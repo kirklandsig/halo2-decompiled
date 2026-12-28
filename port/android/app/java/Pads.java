@@ -205,12 +205,12 @@ final class Pads implements InputManager.InputDeviceListener {
             return false;
         Pad pad = pads[i];
         InputDevice device = devices[i];
-        pad.stick(0, event.getAxisValue(AXIS_X));
-        pad.stick(1, event.getAxisValue(AXIS_Y));
+        pad.stick(Pad.LEFT_X, event.getAxisValue(AXIS_X));
+        pad.stick(Pad.LEFT_Y, event.getAxisValue(AXIS_Y));
 
         boolean hasZPair = device.getMotionRange(AXIS_Z) != null && device.getMotionRange(AXIS_RZ) != null;
-        pad.stick(2, event.getAxisValue(hasZPair ? AXIS_Z : AXIS_RX));
-        pad.stick(3, event.getAxisValue(hasZPair ? AXIS_RZ : AXIS_RY));
+        pad.stick(Pad.RIGHT_X, event.getAxisValue(hasZPair ? AXIS_Z : AXIS_RX));
+        pad.stick(Pad.RIGHT_Y, event.getAxisValue(hasZPair ? AXIS_RZ : AXIS_RY));
 
         pull(pad, KEYCODE_BUTTON_L2, leftTrigger(device, event));
         pull(pad, KEYCODE_BUTTON_R2, rightTrigger(device, event));

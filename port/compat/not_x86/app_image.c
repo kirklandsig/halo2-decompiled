@@ -75,11 +75,18 @@ static ssize_t note(void *unused, const char *text, size_t size)
 }
 
 /* Whole lines that a player's report needs however long the game went on
-   behind them. They take the place of the ones kept before. */
-void port_app_keep(const char *text)
+   behind them. They take the place of the ones kept before on the same
+   subject. */
+void port_app_keep(enum port_app_kept about, const char *text)
 {
+	struct port_kept_lines *kept = &session->kept;
 	pthread_mutex_lock(&session->lock);
-	snprintf(session->kept, sizeof(session->kept), "%s", text);
+	if (about == PORT_KEPT_SOUND)
+		snprintf(kept->sound, sizeof(kept->sound), "%s", text);
+	else if (about == PORT_KEPT_FILMS)
+		snprintf(kept->films, sizeof(kept->films), "%s", text);
+	else
+		snprintf(kept->packs, sizeof(kept->packs), "%s", text);
 	pthread_mutex_unlock(&session->lock);
 	flockfile(port_app_stderr);
 #ifdef __ANDROID__

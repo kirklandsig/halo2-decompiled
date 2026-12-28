@@ -3,34 +3,16 @@
    The host also checks that the game leaves its memory and other state intact.
    check_java_range tests how the game borrows and returns Java heap pages. */
 #define _GNU_SOURCE
-#include "app.h"
+#include "app_test_library.h"
 #include "app_space.h"
 #include <dirent.h>
-#include <dlfcn.h>
 #include <pthread.h>
 #include <limits.h>
 #include <malloc.h>
 #include <signal.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
-
-#define CHECK(test) do { if (!(test)) { fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #test); exit(1); } } while (0)
-
-/* the library, and its calls as the host finds them */
-static struct
-{
-	void *handle;
-	__typeof__(&port_start) start;
-	__typeof__(&port_status) status;
-	__typeof__(&port_pause) pause;
-	__typeof__(&port_resume) resume;
-	__typeof__(&port_stop) stop;
-	__typeof__(&port_last) last;
-} game;
 
 /* Settings from the command line. With TEST_FRAMES zero or absent,
    wait for both frame 150 and a mention of mainmenu.map in the log. */
@@ -305,23 +287,6 @@ static void let_memory_go(void)
 
 /* ---- the game's side ---- */
 
-#define FIND(name) CHECK((game.name = dlsym(game.handle, "port_" #name)))
-
-static void open_library(const char *path)
-{
-	game.handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
-	if (!game.handle)
-		fprintf(stderr, "%s\n", dlerror());
-	CHECK(game.handle);
-	FIND(start);
-	FIND(status);
-	FIND(pause);
-	FIND(resume);
-	FIND(stop);
-	FIND(last);
-	CHECK(game.status().state == PORT_IDLE);
-}
-
 /* Reads the game settings and test options by splitting each NAME=value argument in place.
    It reserves one extra setting for check_end_by_itself. */
 static void read_words(int count, char **words)
@@ -331,10 +296,8 @@ static void read_words(int count, char **words)
 	wanted.count = count;
 	for (int i = 0; i < count; i++)
 	{
-		char *value = strchr(words[i], '=');
-		CHECK(value);
-		*value++ = 0;
-		wanted.settings[i] = (struct port_setting_pair){words[i], value};
+		wanted.settings[i] = split_setting(words[i]);
+		const char *value = wanted.settings[i].value;
 		if (!strcmp(words[i], "HALO2_PORT_FRAME_FILE"))
 			wanted.frame = value;
 		if (!strcmp(words[i], "HALO2_PORT_SOUND_WAV"))

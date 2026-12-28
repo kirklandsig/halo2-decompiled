@@ -48,12 +48,6 @@ static void put_away(const char *next)
 	make_file_in(g_one, name, g_one.copied, words_length(g_one.copied) * sizeof(wchar_t));
 }
 
-static void two_of_one_name()
-{
-	copied_save(g_first, 1);
-	copied_save(g_second, 2);
-}
-
 /* the number that the second of two would get is taken by a third */
 static void a_number_that_is_taken()
 {
@@ -158,7 +152,7 @@ static void a_save_never_written()
 /* outcome: a part of describe_u's text after the two starts.
    old: the folders are to look as if they had been left days ago */
 static const struct s_state { const char *what; void (*make)(); const char *outcome; bool old; } g_states[] = {
-	{"two saves of one name", two_of_one_name,
+	{"two saves of one name", make_matching_saves,
 		"Copy is Profile: Halo0001 2, inside too", false},
 	{"two saves of one name, whose number is taken", a_number_that_is_taken,
 		"00000003 is Profile: Halo0001 2, inside too", false},

@@ -22,7 +22,7 @@ struct low_map
 };
 
 /* Reads the mappings below 4 GB, in the order of their addresses. The map is empty if there are none, if the system's list
-   could not be opened, or without memory for them. */
+   could not be opened, or without memory for them. If the list breaks off, the map has what was read until then. */
 struct low_map low_map_read(void);
 void low_map_free(struct low_map *map);
 

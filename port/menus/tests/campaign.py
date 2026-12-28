@@ -7,17 +7,20 @@ import os
 import re
 import zlib
 
-from measures.campaign import LINE, LINE_AT, SCENE_AT, TEXT, campaign_state, campaign_step, spoken_lines
+from measures.campaign import (
+    FURTHEST_LEVEL, LEVELS, LEVEL_ID, LEVEL_SIZE, LINE, LINE_AT, SCENE_AT, TEXT, campaign_state, campaign_step,
+    spoken_lines)
 from measures.game import CAMPAIGN, SLAYER, STATE_AT
 from measures.layout import (
     DIFFICULTY, LANGUAGE, MAP_GLOBALS, MAP_LANGUAGE, MAP_NAME, PROFILE, STORE, STORE_SAVED, STORE_TIME)
-from measures.probe import Probe
+from measures.probe import Probe, probe_name
 from measures.profile import LANGUAGE_COUNT, SUBTITLES_AT
 from measures.words import measurement_faults
 from runner import ROOT
+from runner.screens import POOL_DATA, POOL_HIGH_WATER
 from runner.session import PLAYER_SLOTS, SLOT_FLAGS, SLOT_SIGNED_IN, SLOT_SIZE
 from runner.source_numbers import source_in_numbers
-from tests.common import check, place_read, read_file, replaced
+from tests.common import check, hold_places, place_read, read_file, replaced
 from tests.made_up import PlayedGame, walking_sticks
 
 
@@ -205,3 +208,48 @@ def a_checkpoint_is_the_levels_own_new_save():
         assert not walks((1600, 90000))[0]
         # (a save made between the scene skip and this step counts, the one there at the skip does not)
         assert walks(before=990, scene=30) == (True, 990) and walks(before=30, scene=30) == (False, 30)
+
+
+@check
+def the_later_levels_open_for_a_profile():
+    """{campaign opens N} writes the level before the Nth as the last one completed on the first difficulty into the
+    profile at the step's gamepad, and nothing else. It writes nothing, and says so, for an N below 2 or above the number
+    of levels. The offsets of both fields and a level's size are held to the game's headers. An "opens" or "plays" without
+    its number, a "plays" with a difficulty the game does not have and a "skips" with a number ask for no measurement."""
+    headers = ("player_profile_storage.h", "level_definitions.h")
+    hold_places([os.path.join(ROOT, "include", name) for name in headers],
+                [("offsetof(s_player_profile, furthest_levels)", FURTHEST_LEVEL),
+                 ("offsetof(s_level_datum, map_id)", LEVEL_ID), ("sizeof(s_level_datum)", LEVEL_SIZE)])
+
+    pad = 1
+
+    def opens(count):
+        game = PlayedGame(SLAYER, {})
+        game.raw += bytes(4 * SLOT_SIZE)
+        pool, data = 0x120, 0x200
+        game.names.update({PLAYER_SLOTS: game.SIZE, LEVELS: 0x110})
+        game.put(game.names[LEVELS], "<I", pool)
+        game.put(pool + POOL_DATA, "<I", data)
+        game.put(pool + POOL_HIGH_WATER, "<I", 4)
+        for i, level in enumerate((1, 101, 105, 109)):
+            game.put(data + i * LEVEL_SIZE + LEVEL_ID, "<I", level)
+        put = []
+
+        def write(at, raw):
+            put.append((at, raw))
+            game.put(at, "<4s", raw)
+        probe = Probe(None, game.names.get, lambda mem: None, pad=pad, put=write)
+        probe.mem = game
+        for wait in campaign_step(probe, "opens %s" % count):
+            assert wait()
+        return put, measurement_faults(probe.results), game.SIZE + pad * SLOT_SIZE + PROFILE + FURTHEST_LEVEL
+    for count, level in ((2, 1), (3, 101), (4, 105)):
+        put, wrong, furthest = opens(count)
+        assert put == [(furthest, level.to_bytes(4, "little"))] and not wrong, (count, put, wrong)
+    for count in (0, 1, 5):
+        put, wrong, _ = opens(count)
+        assert not put and wrong, (count, put, wrong)
+    for words, asks in (("opens 10", True), ("opens", False), ("plays 3", True), ("plays 4", False), ("plays", False),
+                        ("skips", True), ("skips 1", False)):
+        name = "campaign " + words
+        assert probe_name("a step {%s}" % name) == (name if asks else None), name

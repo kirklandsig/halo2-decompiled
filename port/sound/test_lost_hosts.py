@@ -20,6 +20,7 @@ HOST_GRACE_MS = 3000
 HOST_LATE_MS = 3000
 NAP_MS = 500
 FRAMES_PER_SECOND = 48000
+FRAMES_PER_MS = FRAMES_PER_SECOND // 1000
 BEFORE_SECOND_WRITE_FRAMES = FRAMES_PER_SECOND
 MIN_GAP_FRAMES = FRAMES_PER_SECOND
 MIN_RECOVERED_FRAMES = FRAMES_PER_SECOND // 4
@@ -115,8 +116,9 @@ def opens_late(s):
     s.plays_to(past_last, whole=True)
     if not active or len(s.numbers) < FRAMES_PER_SECOND:
         s.problems.append(f"{len(s.numbers)} frames, output open: {active}")
-    return (f"no answer to the open for a while: silence after {s.opens[0][1]} ms, the sound from {s.numbers[0] // 48} ms "
-            f"later, in the channels the game goes by")
+    begins = f"from {s.numbers[0] // FRAMES_PER_MS} ms later" if s.numbers else "never"
+    return (f"no answer to the open for a while: silence after {s.opens[0][1]} ms, the sound {begins}, "
+            f"in the channels the game goes by")
 
 
 def opens_late_and_is_lost(s):
@@ -336,12 +338,12 @@ def lost_device(run, kind, how, auto=None):
         problems.append("blocks that the device still had were touched")
     least = 0 if how == "stuck" else LOST_MS - QUEUE_DEFAULT_MS
     most = LOST_MS + 1000 + LOST_SLACK_MS + (STUCK_PATIENCE_MS if how == "stuck" else 0)
-    if len(gaps) != 1 or not least * 48 <= gaps[0][1] <= most * 48:
+    if len(gaps) != 1 or not least * FRAMES_PER_MS <= gaps[0][1] <= most * FRAMES_PER_MS:
         problems.append(f"{len(taken)} frames taken, gaps {gaps[:4]}")
     if taken[-1:] != [LOST_FRAMES - 1]:
         problems.append(f"the last frame taken is {taken[-1:]}, not {LOST_FRAMES - 1}")
     return (f"{'auto, then ' if auto else ''}{kind}: a device gone for {LOST_MS} ms ({LOST_HOW[how]}): found again, and "
-            f"played to the end (a gap of {gaps[0][1] // 48 if gaps else 0} ms, {run.write_text()})", problems)
+            f"played to the end (a gap of {gaps[0][1] // FRAMES_PER_MS if gaps else 0} ms, {run.write_text()})", problems)
 
 
 def lost_device_runs(kind):

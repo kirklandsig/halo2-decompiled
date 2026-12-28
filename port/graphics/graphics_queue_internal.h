@@ -49,7 +49,9 @@ static inline __attribute__((always_inline)) void port_raster_prepare_slot(struc
 	q->answered = 0;
 }
 
-/* one more draw, clear or copy that writes the memory */
+/* Moves the epoch that the memory should be at on by one, for a draw, a clear or a copy of the device's own. If the memory's
+   epoch is another one, something else has written: that is noted, and every kept level is compared with the memory before it
+   is read again. */
 void port_raster_epoch_own(void);
 
 /* what the device's thread waits for */

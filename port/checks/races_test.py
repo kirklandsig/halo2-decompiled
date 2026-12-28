@@ -1,18 +1,26 @@
 """port/checks/races_test.py: the race detector (races.c) and its reports (race_reports.py). A small program whose threads
 share values in each way that the port and the game have (races_test.c): no report while all of them are in order, and one
 for each pair of functions that is not. run.py --command does the same to a program that another command builds. And the
-calls by which the port's threads wait for each other are all followed. test.py runs it."""
+calls by which the port's threads wait for each other are all followed. test.py runs it, and with --windows the program as a
+Windows one too."""
 
+import argparse
 import re
+import subprocess
 import sys
 
-from testing import CHECKS, HOST_CC, OUT, ROOT, check, checked_words, must, run
+from testing import CHECKS, HOST_CC, OUT, ROOT, check, checked_words, load, must, run
 
 # the pairs that races_test.c has in no order, and the variable of each
 RACES = {"race_count and race_count_beside": "bare", "race_clear_block and race_last_byte": "block +0x3f",
          "race_look_at_file and race_read_file": "from_file +0x3", "race_announce and race_read_flag": "announced"}
 # the C library's calls that hold a thread until another has done something
 WAITS = re.compile(r"\b(pthread_(?:mutex_\w*lock|cond_\w*wait|join|once|rwlock_\w*lock|barrier_wait)|sem_\w*wait)\s*\(")
+# the system's calls that start a thread or hold one on Windows
+WINDOWS_WAITS = re.compile(r"\b(\w+SRWLock(?:Exclusive|Shared)|SleepConditionVariable\w+|InitOnce\w+|_beginthread(?:ex)?|"
+                           r"\w*WaitFor\w+Objects?(?:Ex)?|\w+CriticalSection)\s*\(")
+# a thread is waited for to its very end behind a lock that it has given back by then (pthread_join)
+WINDOWS_NOT_FOLLOWED = {"NtWaitForSingleObject"}
 # port/library's header of the C library for the game, and what only a Mac has
 NOT_CALLED = {"pthread_cond_timedwait_relative_np"}
 
@@ -45,6 +53,16 @@ def test_races(checks, reports, log):
     said = {thread for f in found for detail in f["details"] for thread in re.findall(r" by (the .*?)(?: after |$)", detail)}
     check(said == {"the main thread", "the thread of beside"}, "races: a report names the thread that began in a function by "
           "that function", str(said))
+
+
+def test_at_once(checks, reports, log):
+    """Two threads that come to a value at the same moment: neither finds the other's mark there when it looks first."""
+    for old in OUT.glob("races_log.*"):
+        old.unlink()
+    run([OUT / "races", "at-once"], log, env={checks.RACES_SETTING: str(OUT / "races_log")}, timeout=60)
+    found = reports.race_findings(reports.read_logs(OUT.glob("races_log.*"))[0], reports.plain_function)
+    told = [f["function"] for f in found if f["function"].startswith("touch_")]
+    check(len(told) == 32, "races: each of 32 values that two threads come to at the same moment is found", "%d found" % len(told))
 
 
 def test_no_room(checks, reports, log):
@@ -91,7 +109,7 @@ def test_races_command(log):
 def test_waits_followed(checks):
     """A wait that races.c does not know would look like no order at all. One with an end has a second name in the C library,
     for a program with times of 64 bits."""
-    source = checks.RACES.read_text()
+    source = checks.RACES_SYSTEMS["linux"].read_text()
     known = set(re.findall(r"^RACES_OVER_BOTH\((pthread_\w+),", source, re.M))
     known |= {name for name in re.findall(r"^RACES_OVER\((pthread_\w+),", source, re.M) if not re.search("time|clock", name)}
     called = {}
@@ -103,3 +121,67 @@ def test_waits_followed(checks):
     lacking = ["%s (%s)" % row for row in sorted(called.items()) if row[0] not in known | NOT_CALLED]
     check(len(called) > 5 and not lacking, "races: each call by which the port's threads wait for each other is followed",
           ", ".join(lacking))
+
+
+def test_windows_waits_followed(checks):
+    """The same of the calls that the port's threads on Windows are made of."""
+    known = set(re.findall(r"^(?:RACES_SYSTEM\([^,]+, |RACES_OWN uintptr_t __cdecl )(\w+)",
+                           checks.RACES_SYSTEMS["windows"].read_text(), re.M))
+    called = {name for source in (ROOT / "port" / "runtime").glob("host_windows*.c")
+              for name in WINDOWS_WAITS.findall(source.read_text())}
+    check(len(called) > 6 and called <= known | WINDOWS_NOT_FOLLOWED, "races: each call that the port's threads on Windows are "
+          "made of is followed", ", ".join(sorted(called - known - WINDOWS_NOT_FOLLOWED)))
+
+
+def test_entries(checks, log):
+    """Clang ends a function in a jump to the next one where it can, and one that gives back every register then does that
+    first: the arguments of the next are lost with it. No entry of the detector may end so, on either system."""
+    jumps = []
+    for system, target in (("Linux", "i686-linux-gnu"), ("Windows", "i686-pc-windows-msvc")):
+        code = must(["clang", "--target=" + target, "-O3", "-msse2", "-w", *checks.RACES_WORDS, "-S", "-o", "-", checks.RACES], log)
+        entries = re.findall(r"^_*(__tsan_\w+):(.*?)(?=^(?!L)\w+:|\Z)", code, re.M | re.S)
+        jumps += ["%s: %s" % (system, name) for name, body in entries
+                  if not name.startswith("__tsan_mem") and re.search(r"^\s+jmp\s+(?!\.?L)[\w\"]", body, re.M)]
+        check(len(entries) > 80, "races: the detector's entries are found in its code for " + system, str(len(entries)))
+    check(not jumps, "races: each entry of the detector comes back to its caller itself", ", ".join(jumps[:6]))
+
+
+def windows_program(checks, library):
+    """races_test.c as a Windows program over the port's own threads, with the detector in it and in them."""
+    sys.path[:0] = [str(ROOT / "port" / "runtime")]
+    lists = load("port_runtime_test", ROOT / "port" / "runtime" / "test.py")
+    import windows_tests
+    lists.WINDOWS_CC = [*lists.WINDOWS_CC, *checks.RACES_WORDS, "-w"]
+    windows_tests.tools.OUT = OUT / "races-windows"
+    windows_tests.tools.OUT.mkdir(exist_ok=True)
+    build = windows_tests.WindowsBuild(argparse.Namespace(windows_library=library, windows_dlls=None), lists)
+    own = [build.host_object("../checks/races_test.c", ["-std=gnu99", "-fno-inline", "-Xclang", "-fms-volatile",
+                                                        "-Iport/runtime/windows"], "races_test"),
+           build.host_object("../checks/races.c", [], "races")]
+    # (races.c has some of the C library's names itself, as in the game's program)
+    return build.link(own + build.host_layer + build.start_files(), build.out / "races.exe", ["/FORCE:MULTIPLE"])
+
+
+def test_races_windows(checks, reports, library, log):
+    """The same program under Wine, linked with one of the two C libraries that the port's programs have there: memory and files
+    have to go through that one alone."""
+    from winplay import wine
+    program = windows_program(checks, library)
+    prefix = wine.default_prefix()
+    problem = wine.prefix_problem(prefix) or wine.ensure_prefix("wine", prefix, str(OUT / "prefix.log"))
+    if problem:
+        raise RuntimeError(problem)
+    # (what a file's bytes are read by is a function of the port's there)
+    racing = {pair.replace("race_read_file", "read"): where for pair, where in RACES.items()}
+    for words, wanted in (([], {}), (["racing"], racing)):
+        checks.clear_reports(program.parent)
+        p = subprocess.run(["wine", program] + words, cwd=program.parent, capture_output=True, text=True, timeout=120,
+                           env=dict(wine.wine_environment(prefix), WINEDEBUG="-all", HALO2_PORT_ROOT="Z:%s" % (OUT / "root"),
+                                    **{checks.RACES_SETTING: "Z:%s" % (program.parent / "log")}), preexec_fn=wine.no_randomisation)
+        log.write("%s %s\n%s%s\n" % (program, words, p.stdout, p.stderr))
+        found = reports.race_findings(reports.read_logs(program.parent.glob("log.*"))[0], reports.plain_function)
+        got = {f["function"]: f["where"] for f in found}
+        what = "the same are found" if wanted else \
+            "nothing is found in what is in order, nor in the port's own threads and waits"
+        check(p.returncode == 0 and p.stdout.startswith("600 600 600 42 1 ") and got == wanted,
+              "races, on Windows with %s: %s" % (library, what), "exit %d, %s %s" % (p.returncode, p.stdout.strip(), got))

@@ -18,7 +18,8 @@
    game has the names in its memory too, and would ask for a changed save by the
    name it had before. So a search changes only a save that the game does not
    have yet: a copy that came while the game runs. The save that the game has
-   keeps its name then, whichever folder comes first. */
+   keeps its name then, whichever folder comes first. A copy that cannot get
+   another name yet stays out of the game's list until it can. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -296,8 +297,9 @@ static int port_save_name_change(const char *folder, const WCHAR *old, const WCH
 	return -1;
 }
 
-/* What became of a save's name, for the log. TWIN: the name stands for another one. CHANGED: port_save_name_change's answer. */
-static const char *port_save_name_news(int twin, int changed, int all_read)
+/* What became of a save's name, for the log. TWIN: the name stands for another one. CHANGED: port_save_name_change's answer.
+   LATE: the save came while the game runs. */
+static const char *port_save_name_news(int twin, int changed, int all_read, int late)
 {
 	if (!twin)
 		return changed > 0 ? "had another name inside its file. The file has the name now that the game lists it by." :
@@ -305,6 +307,9 @@ static const char *port_save_name_news(int twin, int changed, int all_read)
 			"until the next start of the game.";
 	if (changed > 0)
 		return "had the name of another, and the game would take one for the other. It has a number behind its name now.";
+	if (late)
+		return "came while the game runs, under the name of another save, and cannot have a name of its own now: another program "
+			"holds a file of the saves, or nothing can be written there. It is not in the game's list until it can.";
 	if (!all_read)
 		return "has the name of another, and gets a number behind it at the next start of the game. The name of a third save "
 			"cannot be read now, and that one may have the same number.";
@@ -312,11 +317,30 @@ static const char *port_save_name_news(int twin, int changed, int all_read)
 		"The next start of the game tries again.";
 }
 
-/* Gives each new save whose name stands for another one a name of its own, and each whose two names differ the one beside
-   its file. Where not all names can be read none gets a new one, which could be one of those. */
-void port_save_names_apart(XGAME_FIND_DATA *saves, size_t count, int all_read, const char *host_root)
+/* Takes the newcomers whose name stands for another save out of the list. Returns how many saves are left. */
+static size_t port_save_leave_twins_out(XGAME_FIND_DATA *saves, size_t count)
 {
-	const int64_t until = port_monotonic_ms() + PORT_SAVE_NAMES_MS;
+	size_t i = 0;
+	while (i < count)
+	{
+		if (port_save_known(saves[i].wfd.cFileName) || !port_save_is_second(saves, count, i))
+		{
+			i++;
+			continue;
+		}
+		count--;
+		memmove(saves + i, saves + i + 1, (count - i) * sizeof(*saves));
+	}
+	return count;
+}
+
+/* Tries to give each new save whose name stands for another one a name of its own, and each whose two names differ the one
+   beside its file. Where not all names can be read none gets a new one, which could be one of those. The start waits a little
+   for other programs. A late search does not, since the game soon searches again, and it leaves out of the list each new save
+   that still has the name of another. Those that the game has already stay in it. Returns the number of saves in the list. */
+size_t port_save_names_apart(XGAME_FIND_DATA *saves, size_t count, int all_read, int late, const char *host_root)
+{
+	const int64_t until = late ? 0 : port_monotonic_ms() + PORT_SAVE_NAMES_MS;
 	size_t i;
 	for (i = 0; i < count; i++)
 	{
@@ -334,6 +358,7 @@ void port_save_names_apart(XGAME_FIND_DATA *saves, size_t count, int all_read, c
 		if (changed > 0)
 			memcpy(saves[i].szSaveGameName, name, sizeof(name));
 		if (changed || (twin && !all_read))
-			port_save_say(folder, port_save_name_news(twin, twin && !all_read ? 0 : changed, all_read));
+			port_save_say(folder, port_save_name_news(twin, twin && !all_read ? 0 : changed, all_read, late));
 	}
+	return late ? port_save_leave_twins_out(saves, count) : count;
 }

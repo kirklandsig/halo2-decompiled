@@ -70,7 +70,7 @@ Each command has `--help`.
 | `name_report.py` | the functions a player's game was in when it crashed or stopped showing pictures, from the report the player sends |
 | `link_test.py`, `whole_test.py`, `start_test.py`, `library_windows_test.py`, `two_programs_test.py`, `first_start_test.py`, `player_folder_test.py`, `saved_state_test.py`, `name_report_test.py`, `loops_test.py`, `check_results_test.py`, `object_readers_test.py` | the tests |
 | `folder_tests/` | the checks of `player_folder_test.py`, a file for each part it can be asked for |
-| `first_start_tests/` | the checks of `first_start_test.py`, a file for each kind, the C programs and the script that stand in for the game, Windows's windows and the desktop's, and `player_at_windows.c`, a player who answers Windows's real windows |
+| `first_start_tests/` | the checks of `first_start_test.py`, a file for each kind, and what they play with: `stand_in_game.c` in the place of the game, `stand_in_windows.c` and `zenity.sh` in the place of the two systems' dialogs, and `player_at_windows.c`, which answers the system's own dialogs under Wine |
 
 ## What is surprising here
 

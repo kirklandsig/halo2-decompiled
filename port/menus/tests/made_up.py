@@ -202,6 +202,7 @@ MAX_WAVE_WAIT_TICKS = 9998  # The simulation must find a wave within this many t
 # Variant setting numbers used to simulate rounds and respawns.
 ROUND_FORMAT, TIME_LIMIT = 0x0, 0xa
 LIVES, RESPAWN_DELAY, SUICIDE_PENALTY, TEAM_RESPAWN = 0x10, 0x11, 0x12, 0x19
+HILL_SECONDS = 0x28         # how long a hill stays before it moves, 0 for the whole round
 
 
 class PlayedGame(object):

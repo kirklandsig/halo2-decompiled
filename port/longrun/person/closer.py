@@ -76,9 +76,7 @@ class Closer:
         kept.second = True
         if place == "maps":
             # Leave the list open for the close request. pick() would confirm a map and return to the lobby.
-            yield from self.sideways("dpad-right")
-            yield from self.press("a-button", screens.SQUAD)
-            yield from self.choose(0, screens.MAPS)
+            yield from self.open_lobby_list(0, screens.MAPS)
         elif place == "shared loading":
             self.tap("a-button")
             yield from self.wait(3)

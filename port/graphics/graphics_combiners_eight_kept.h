@@ -227,6 +227,9 @@ static void port_mix_remember(struct port_mix_set *set, struct port_mix_key cons
 	__atomic_store_n(&into->busy, 0, __ATOMIC_RELEASE);
 }
 
+/* so many checked programs go by between two lines of the check in the log */
+enum { PORT_MIX_CHECKS_PER_REPORT = 65536 };
+
 /* the check: a kept program written again and compared, leaving the new
    program and description in place */
 static void port_mix_check(struct port_pixel_plan const *plan, DWORD const *modes, unsigned char *region, size_t bytes,
@@ -242,6 +245,6 @@ static void port_mix_check(struct port_pixel_plan const *plan, DWORD const *mode
 	checked = __atomic_add_fetch(&port_mix_kept_checked, 1, __ATOMIC_RELAXED);
 	if (checked == 1)
 		atexit(port_mix_kept_last_report);
-	if (!(checked & 0xffff))
+	if (checked % PORT_MIX_CHECKS_PER_REPORT == 0)
 		port_mix_kept_report("");
 }

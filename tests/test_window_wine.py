@@ -48,7 +48,8 @@ def test_thread_settings(runner, mode, own, thread):
 
 
 def test_fullscreen_modes_keep_separate_output(runner, tmp_path, monkeypatch):
-    """The full-screen run and its companion read only their own files, even on a retry."""
+    """The full-screen run and its companion each write to files of their own, which are not there yet when each starts:
+    those that the full-screen run left behind last time are removed."""
     modes = runner.WineModes("wine", tmp_path / "test.exe", tmp_path, {}, [], None)
     given = "fullscreen-display+own"
     for suffix in (".out", ".err", ".status"):

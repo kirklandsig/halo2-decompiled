@@ -5,15 +5,15 @@ from test_discs import BUILD, MAP_CHECKSUM_OFFSET, MAP_SHARED_FLAG_OFFSET, MAP_S
 from .common import Place
 
 
-# Replace 64 bytes near the middle of a map with zeros, starting on an 8-byte boundary.
-def hole(data):
-    middle = len(data) // 2 & ~7
-    return data[:middle] + b"\0" * 64 + data[middle + 64:]
-
-
 def replace_field(data, offset, value):
-    """Overwrite just the supplied bytes of a map header."""
+    """Return a copy of a map's bytes that has value in the place of those at offset."""
     return data[:offset] + value + data[offset + len(value):]
+
+
+def hole(data):
+    """Put zeros in the place of 64 bytes near the middle of a map, from an 8-byte boundary on."""
+    middle = len(data) // 2 & ~7
+    return replace_field(data, middle, b"\0" * 64)
 
 
 def change_shared_time(data):

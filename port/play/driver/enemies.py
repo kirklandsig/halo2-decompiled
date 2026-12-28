@@ -3,7 +3,9 @@ Start with actors for each reading, foes for the list of enemies and hunt for th
 
 Each Actor has a record number in the game's list. sight measures how well it sees the unit.
 A value of 0 means it cannot see the unit. A value of -1 means it knows nothing about the unit.
-left is its remaining body and shield combined. sight and left are None when unread."""
+left is its remaining body and shield combined. sight and left are None when unread.
+rides is True for one in a vehicle or at a mounted gun. The unit fires at it, but the hunt does not go to it on foot:
+only a goal that boards an enemy's vehicle does."""
 import collections
 import math
 import struct
@@ -11,8 +13,8 @@ import struct
 from driver import levels, watches
 from driver.geometry import box_at, half_turn, heading
 from driver.levels import later, level3, level4, level6, level7
-from driver.objects import (INDEX_MASK, NONE, PARENT, POOL_HEADER, POSITION_SIZE, WORLD_MIDDLE, strictly_inside_world,
-                            valid_place)
+from driver.objects import (INDEX_MASK, NONE, PARENT, POOL_HEADER, POSITION_SIZE, WORLD_MIDDLE, has_parent,
+                            strictly_inside_world, valid_place)
 from driver.watches import triple
 
 Actor = collections.namedtuple("Actor", "record squad team place sight left rides", defaults=(None, None, False))
@@ -25,6 +27,8 @@ IDLE = 300                  # ticks with nobody to go to before those left alone
 AT_ITS_BACK = 5.0           # one so near that hits the unit is never left alone
 KNOWN_MOST = 4096           # more than the actors can know of
 HALF_HIGH = 0.35            # how far over its place the middle of a unit is
+# What is left of a body that a script protects from death (k_vitality_floor_threshold in src/object_vitality_floor.cpp)
+VITALITY_FLOOR = 0.0002
 
 
 class Enemies:
@@ -79,7 +83,7 @@ class Enemies:
         actor is returned as it is."""
         address = self.actor_unit_address(reads, a)
         raw = self.memory(address, PARENT + 4) if address else None
-        if raw is None or struct.unpack_from("<I", raw, PARENT)[0] & INDEX_MASK == NONE:
+        if raw is None or not has_parent(raw):
             return a
         middle = self.world_middle(address)
         return a._replace(place=(*middle[:2], middle[2] - HALF_HIGH) if middle else a.place, rides=True)
@@ -171,6 +175,13 @@ class Enemies:
     def left_of(a):
         """What is left of the actor's body and shield together, or None where that is not read."""
         return a.left
+
+    @staticmethod
+    def past_harm(a):
+        """Whether it looks as if nothing more can be taken from the actor: what is left of its body and shield is not zero
+        but as low as a script that protects it from death lets it go. Two of the crew in the fifth level's yard are so
+        until their vehicle has come through."""
+        return a.left is not None and 0.0 < a.left <= VITALITY_FLOOR
 
     def hidden(self, a, d, tick):
         """Whether the enemy a, d away, is one the fight passes over: it has not seen the unit for UNSEEN ticks, for a

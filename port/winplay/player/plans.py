@@ -159,8 +159,7 @@ class Plans:
         b = self.box
         ways = self.ways_here(b.get("volume count"))
         # If the box is unreachable, the planner can aim for the furthest reachable point on the file's way.
-        self.plan_via = self.way_places(self.index) \
-            if ways and self.frame is not None and ways["ways"].get(self.index) else []
+        self.plan_via = self.way_places(self.index) if ways and self.frame is not None else []
         return self.ask_plan(self.target, {
             "box": dict((k, b["volume " + k]) for k in ("position", "forward", "up", "extents")),
             "avoid": self.avoided() + list(self.things.values()), "via": self.plan_via}, second, r)

@@ -1,10 +1,12 @@
 /* port/graphics/graphics_combiners_eight.c: compile a draw's register
-   combiners into a color program for eight pixels at once. The parts it
-   includes write the program and cache it for later draws:
+   combiners into a color program for eight pixels at once. Start at
+   port_plan_eight_of, at the end: it looks for a kept program, and
+   port_mix_make builds one where there is none. A draw that gets no
+   program is colored four pixels at a time. The parts it includes:
 
-     graphics_combiners_eight_code.h   as machine code
-     graphics_combiners_eight_list.h   as a list of steps, without machine code
-     graphics_combiners_eight_kept.h   the programs kept
+     graphics_combiners_eight_code.h   writes a program as machine code
+     graphics_combiners_eight_list.h   writes it as a list of steps, without machine code
+     graphics_combiners_eight_kept.h   keeps the programs for later draws
 
    port_mix_put_down builds the values the four output parts depend on.
    It shares identical calculations across parts and stages and drops
@@ -599,15 +601,6 @@ static void port_mix_let_go(struct port_mix *m, struct port_mix_step const *step
 #include "graphics_combiners_eight_code.h"
 #endif
 
-/* Texture modes that affect which components the program needs (port_pixel_run_stage). */
-enum
-{
-	PORT_MIX_PROJECT_2D = 1,
-	PORT_MIX_VOLUME = 2,
-	PORT_MIX_COORDINATES = 4,
-	PORT_MIX_DOT_2D = 9
-};
-
 /* Build references to the initial register values that port_wide8_span
    supplies. Their ranges tell port_mix_clamp which bounds it can omit.
    Texture components come from bytes or shadow comparisons with weights
@@ -636,14 +629,14 @@ static void port_mix_inputs(struct port_mix_program *p, DWORD const *modes)
 			continue;
 		for (part = 0; part < 4; part++)
 		{
-			int const texel = modes[stage] != PORT_MIX_COORDINATES;
+			int const texel = modes[stage] != PORT_MODE_COORDINATES;
 			int read = texel && part && part < t->grey ? 0 : part;
 			float const low = texel && (t->signs >> read & 1) ? PORT_MIX_LEAST_SIGNED : 0.0f;
 			slot = PORT_REG_T0 + (int)stage;
 			if (plan->alike & (1u << stage))
 				p->s[slot][part] = port_mix_number(m, plan->alike_value[stage][part]);
-			else if (part == 3 && t->alpha_one && (modes[stage] == PORT_MIX_PROJECT_2D ||
-				modes[stage] == PORT_MIX_VOLUME || modes[stage] == PORT_MIX_DOT_2D))
+			else if (part == 3 && t->alpha_one && (modes[stage] == PORT_MODE_FLAT ||
+				modes[stage] == PORT_MODE_VOLUME || modes[stage] == PORT_MODE_DOT_FLAT))
 				p->s[slot][part] = port_mix_number(m, 1.0f);
 			else
 				p->s[slot][part] = port_mix_value_of(m, PORT_MIX_INPUT, 4 * slot + read, 0, 0, 0.0f, low, 1.0f);

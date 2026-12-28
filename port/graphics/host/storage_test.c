@@ -85,9 +85,9 @@ static void test_program(void)
 	plan.g_lane = 4;
 	test_check("the final alpha lane must exist", !port_code_final_inputs_valid(&plan));
 	plan.g_lane = 3;
-	plan.final[5].slot = PORT_PLAN_SLOTS;
+	plan.final[PORT_FINAL_D].slot = PORT_PLAN_SLOTS;
 	test_check("an unavailable final input needs a known value", !port_code_final_inputs_valid(&plan));
-	plan.final_known[5] = 1;
+	plan.final_known[PORT_FINAL_D] = 1;
 	test_check("a known final input needs no slot", port_code_final_inputs_valid(&plan));
 }
 
@@ -123,7 +123,7 @@ static void test_program_key(void)
 	struct port_mix_key original;
 	plan.count = 1;
 	plan.alike = 1;
-	plan.final_known[5] = 1;
+	plan.final_known[PORT_FINAL_D] = 1;
 	port_mix_key_of(&original, &plan, modes);
 	plan.fog_color[0] = 1;
 	test_check("the key includes fog colour", key_changed(&original, &plan, modes));
@@ -134,7 +134,7 @@ static void test_program_key(void)
 	plan.stages[0].span_bias[2][3][0] = 1;
 	test_check("the key includes stage input biases", key_changed(&original, &plan, modes));
 	plan.stages[0].span_bias[2][3][0] = 0;
-	plan.span_final[5][2][0] = 1;
+	plan.span_final[PORT_FINAL_D][2][0] = 1;
 	test_check("the key includes known final inputs", key_changed(&original, &plan, modes));
 }
 

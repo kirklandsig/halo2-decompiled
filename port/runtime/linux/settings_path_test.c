@@ -7,7 +7,8 @@
 /* Keep the test independent of the user's home folder. */
 int port_home_path(char *folder, size_t size) { return -1; }
 
-/* Report a file's explicit default but skip the same value supplied by the environment. */
+/* Check which settings port_settings_differing lists: one that the file sets to its default, but none that the environment
+   sets to that value. Return zero if both are right. */
 static int test_setting_sources(void)
 {
 	static const char line[] = "HALO2_PORT_LOG_MB = 8";

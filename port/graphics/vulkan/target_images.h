@@ -77,7 +77,8 @@ static int port_vk_image_picture(struct port_vulkan_image *image, uint32_t forma
 		vkBindImageMemory(port_vk_device, image->image, image->image_memory, 0) == VK_SUCCESS;
 }
 
-/* Describe a 2D view of the selected channels in the first level and layer. */
+/* Describe a 2D view of an image's first level and layer. ASPECTS chooses its color, its depths, its stencils or both of the
+   latter. */
 PORT_VK_INLINE VkImageViewCreateInfo port_vk_describe_view(VkImage image, uint32_t format, VkFlags aspects)
 {
 	VkImageViewCreateInfo view = { .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = image,
@@ -570,4 +571,21 @@ static int port_vk_download_memory(struct port_vulkan_image *image)
 	}
 	port_time_leave();
 	return done;
+}
+
+/* Discard every target image on device release or shutdown. The caller holds the backend lock. */
+static void port_vk_destroy_target_images(void)
+{
+	int i;
+	for (i = 0; i < PORT_VULKAN_IMAGES; i++)
+		port_vk_image_destroy(&port_vulkan_images[i]);
+}
+
+void port_vulkan_forget_all(void)
+{
+	pthread_mutex_lock(&port_vulkan_lock);
+	if (port_vulkan_state > 0)
+		port_vk_destroy_target_images();
+	port_vk_carried.count = 0;
+	pthread_mutex_unlock(&port_vulkan_lock);
 }

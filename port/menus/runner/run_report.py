@@ -3,6 +3,7 @@ import json
 import os
 import re
 
+from films import NO_FILMS
 from runner.gamepads import PADS
 
 # The runtime uses these phrases when the tick count falls between two readings: another level has begun, or the game
@@ -195,8 +196,7 @@ def written_since(path, since):
 # the program ends with status 0)
 DASHBOARD_RE = re.compile(r"port runtime: the game asked for the dashboard \(reason (?P<reason>\d+)[^)]*\): "
                           r"its (?P<page>[^;]+?) page")
-# the port's line when it can show none of the game's films (port/library/movie.c)
-NO_FILMS_RE = re.compile(r"film: the game's films are skipped: (?P<why>.+)")
+NO_FILMS_RE = re.compile(re.escape(NO_FILMS) + r"(?P<why>.+)")
 
 
 def said_in_run(run_dir, line, since=None):

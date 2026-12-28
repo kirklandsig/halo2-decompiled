@@ -4,11 +4,10 @@ arm_step() walks directly to a nearby weapon when ammunition is scarce. fetch_st
 for a better supply and return to the interrupted way afterward."""
 
 import collections
-import struct
 
 from winplay.geometry import flat
 from winplay.memory import UNIT_CENTRE
-from winplay.player.arms import WEAPON_ROUNDS, rounds_of
+from winplay.player.arms import ROUND_COUNTS, WEAPON_ROUNDS, rounds_of
 from winplay.player.common import (
     LEVEL_ARMS_AT, LEVEL_ARMS_HOLD, LEVEL_ARMS_PUSHES, LEVEL_FIGHT_RANGE, LEVEL_SHIELD_FULL, OBJECT_WEAPON_TYPES,
     WAY_HIGH, WAY_HOPS, WAY_JOIN)
@@ -16,7 +15,6 @@ from winplay.player.riding import VECTOR3
 from winplay.player.way_walk import first_file_index
 from winplay.player.weapons import lies_free, weapon_barred, weapon_charge, weapon_kind, weapon_kinds
 
-ROUND_COUNTS = struct.Struct("<2h")   # spare and loaded rounds
 NOTES_KEPT = 60                 # the walks to a weapon that the report keeps, of each kind
 # a unit with no more than FEW rounds in all, or LEAST in one of its weapons, looks for one near that has MORE than that one
 ARMS_FEW, ARMS_LEAST, ARMS_MORE, ARMS_FAR = 40, 10, 8, 6.0

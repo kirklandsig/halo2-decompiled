@@ -97,7 +97,8 @@ class Plan:
         return os.path.join(self.run_dir, name)
 
     def with_film_taps(self, text):
-        """Record whether the taps were inserted. Scripts that wait for the title screen stay unchanged."""
+        """Return the script TEXT with the taps that end the opening films (script_copy.with_film), and record whether this
+        added any. A script that waits for the title screen needs none and stays as it is."""
         changed = script_copy.with_film(text)
         self.film_taps_added = changed != text
         return changed

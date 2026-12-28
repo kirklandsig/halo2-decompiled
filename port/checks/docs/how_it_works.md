@@ -68,14 +68,15 @@ hands the option past the driver, and `races.c` has the calls, so the game is pl
 Each thread counts its steps and knows how far each other thread had come when the two last met. Two threads meet
 
 - where one gives back a mutex that the other then takes (the game's own mutexes and semaphores are made of the host's);
-- where one starts the other, or waits for its end (`races.c` defines these calls under the C library's own names, so it
-  sees them behind a test's stand-in as well);
+- where one starts the other, or waits for its end (`races_linux.h` defines these calls under the C library's own names, so
+  it sees them behind a test's stand-in as well);
 - at a flag: a value that both reach with an atomic call, or that one writes as `volatile`, which is how the game's file
   thread says that a piece of a map has arrived.
 
 For every four bytes of memory the detector keeps the last two writes and the last read, each with its thread and step.
 An access by a thread that has not heard of one of them is a race, whether or not anything went wrong in this run: so one
-run finds what goes wrong once in a thousand. A report is a pair of functions and the variable they met at.
+run finds what goes wrong once in a thousand. Where two threads come to a value at the same moment, each leaves its mark
+first and then looks once more. A report is a pair of functions and the variable they met at.
 
 A flag that the reader does not declare `volatile` is reported once for each function that reads it so, and counts as a
 meeting all the same. An x86 keeps the order of such reads, and the compiler may move them; ARM keeps none, which is why
@@ -89,6 +90,15 @@ the detector had no room for something, the summary says so.
 A log keeps the program it came from beside it (`log-program.PID`) once it has a report, since a test builds one program
 after another at the same place and the reports have numbers for names. A library that the program loads, such as a test's
 stand-in for one of the host's, is looked at with it; what lies there is called "a library".
+
+**The Windows program.** `states.py --threads --windows` and `menus.py --threads --windows` play it under Wine. The port
+has its own mutexes, waits and thread starts there, made of the system's slim locks and condition variables
+(`port/runtime/host_windows_threads.c`), so `races_windows.h` follows those, and the port's code round them is looked at
+like all other. The port calls the system through pointers that the linker takes from the system's list; one that the
+program defines itself comes first, and that is how the detector gets in front. The names in its reports come from the
+linker's map beside the program, so a log has to be sorted before the program is built again. Not looked at is the
+start-up (`port/runtime/windows/start*`), which runs for each thread before the detector knows it and after it is over.
+A thread that the system starts itself, as for the report of a crash, is taken to know all that was done before.
 
 ## What a run leaves, and the list
 
@@ -138,5 +148,5 @@ wrong. On Linux the paths that look for the marker over a flag, a bomb or a ball
 it) are too: their runner finds the marker's record on the game's stack, behind a call from one short function. The
 address checker keeps such records elsewhere, and makes that function longer than the runner allows for.
 
-`--threads` plays the paths with the race detector in the place of the two others, its reports in
-`build/checks/menus-threads/`.
+`--threads` plays the paths with the race detector instead, on either system, its reports in `build/checks/menus-threads/`
+and `build/checks/menus-threads-windows/`.

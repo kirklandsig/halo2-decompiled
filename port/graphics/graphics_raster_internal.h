@@ -154,13 +154,18 @@ struct port_raster_carry
 	long left, right, top, bottom;
 };
 
-/* Among the groups of four parts that a pixel's inputs have (port_raster_wide.groups), a bit a group: the coordinates of the
-   four texture stages. Bit 0 is the second color. */
+/* The texture coordinates among the groups of four parts that a pixel's inputs have (port_raster_wide.groups): bits 1 to 4 for
+   the stages 0 to 3. Bit 0 is the second color. */
 #define PORT_COORDINATE_GROUPS 0x1eu
 
 /* whether a pass's triangle leaves groups of pixels as they are: none, some, by its texels
    (port_wide8_even_unchanged), or all, by its corners' colors */
 enum port_raster_dark { PORT_DARK_NONE, PORT_DARK_SOME, PORT_DARK_ALL };
+
+/* Whether every pixel of the triangle has one color before its blend (port_raster_still_of), and how much of that is worked
+   out: nothing yet; STILL_OUT, which is the color; or the blend too, a number and a share of the pixel's own byte for each
+   part (STILL_ADDS and STILL_KEEPS). */
+enum port_raster_still { PORT_STILL_NO, PORT_STILL_WANTED, PORT_STILL_COLOR_READY, PORT_STILL_BLEND_READY };
 
 /* a triangle's numbers for its rows, as port_raster_band set them up */
 struct port_raster_wide
@@ -210,16 +215,12 @@ struct port_raster_wide
 	int even;
 	long even_least, even_most;
 	enum port_raster_dark even_dark;           /* whether groups of it may stay as they are */
-	/* every pixel of the triangle has one colour before its blend
-	   (port_raster_still_of): 1, not worked out yet; 2, STILL_OUT is it; 3,
-	   and the blend is a number and a share of the pixel's own byte
-	   (STILL_ADDS and STILL_KEEPS, a part each) */
-	int still;
+	enum port_raster_still still;
 	float still_out[4], still_adds[4], still_keeps[4];
 };
 
-/* the colors, coordinates and fog of the corners of the triangle the walk is at. They are written out only for a triangle
-   that comes to need them: of many no pixel passes its tests */
+/* Writes out the colors, coordinates and fog of the corners of the triangle the walk is at, the first time that this band needs
+   them. The walk itself has only the corners' places: of many triangles no pixel passes the band's tests. */
 static inline __attribute__((always_inline)) void port_raster_corner_inputs(struct port_raster_wide *w)
 {
 	if (!w->inputs_loaded)

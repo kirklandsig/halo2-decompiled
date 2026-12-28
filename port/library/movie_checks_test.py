@@ -1,4 +1,4 @@
-"""Check the film fixture's verdicts on incomplete output."""
+"""Check what the film tests make of a play: of output that is cut short, of the pictures' times and of the tone's limits."""
 from unittest.mock import Mock
 
 import movie_test

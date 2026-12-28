@@ -96,7 +96,7 @@ int main(void)
 
 def rename_limits():
     """same_code.py follows a chain of renames for a few steps, and looks for a name behind a few letters of a type.
-    One step or one letter more leaves the name as it is."""
+    A longer chain ends at the last step allowed, and a name behind more letters stays as it is."""
     steps, letters = same_code.MAX_RENAME_STEPS, same_code.MAX_PREFIX_LENGTH
     chain = ["name_%d" % i for i in range(steps + 2)]
     names = same_code.Names([("identifier", old, new) for old, new in zip(chain, chain[1:])], [])
@@ -135,8 +135,8 @@ def type_checks():
 
 
 def observed_calls(folder):
-    """update_rate_test.py counts called functions by their addresses, also when two share a name or when there are too few
-    pictures to say what a function's calls go by.
+    """update_rate_test.py says whether a function's calls go by the pictures, by the game's updates or by both, and counts the
+    functions by their addresses, also when two share a name or when there are too few pictures to say.
 
     A pictures row gives the game type, updates per picture and picture count.
     A call row gives the address, game type, updates per picture, call count

@@ -32,7 +32,12 @@ where it is made to its last use, and an edge leads from one block to another:
   force the expression into SSE. A store or a branch can also put a result from the float unit in memory.
   A result that passes through a record field counts as a variable even when clang splits the record into
   separate values. If the source then copies the whole record, the float unit reads its fields from memory.
-- a comparison is made on the float unit, with both its sides, if one of them is a result of the unit or the source compares
+- The float unit computes an expression that uses its numbers twice, or that sets a variable read only in other
+  basic blocks, if the other inputs are in memory. A field that SSE has already read counts as in memory here.
+  A variable that is a copy of a field (real x = v->x) does not.
+- After a branch, the float unit reads some results of SSE from memory: a field of a record, and a variable that
+  is widened to double, as for a square root. Any other variable is still available in SSE.
+- a comparison is made on the float unit, with both its sides, if one of them is worked out there or the source compares
   doubles (a - b > 0.0); and a step in double, (real)(1.0 / x), is worked out there, though clang does both in float;
 - A value can wait on the float unit until its next use if only that unit reads it. A call in between,
   a read by SSE or a read in a loop makes the unit store the value and round it.
@@ -47,7 +52,8 @@ where it is made to its last use, and an edge leads from one block to another:
   calls or calls only functions already treated this way. Functions in float_returns.txt stay calls.
   A value can wait through a vector square root (sqrtss) unless it also has to survive a branch.
   The console calls fmod, pow, acos and asin where they appear, and they take from the unit only what the same basic
-  block has made. It computes a square root or sine with an instruction where the only user of the result needs it;
+  block has made. It computes a square root or sine with an instruction where the only user of the result needs it.
+  floor and ceil are functions that get their number from the unit;
 - a loop with a few turns of a step or two each is written out, on the console and here: what follows it can still find
   the value of its last turn on the unit;
 - what is made of a call's result cannot wait on the unit while another call runs: it is stored;
@@ -56,8 +62,9 @@ where it is made to its last use, and an edge leads from one block to another:
 - in a file with SSE a variable that the arms of a branch set is in memory where they meet, so each arm rounds what it sets;
   and behind a branch the float unit reads a field that the function has stored from memory, where a variable is SSE's;
 - a choice between two floats, a step that one arm alone has, and the truth of a comparison that is kept or is one part of a
-  condition, are branches on the console, though clang folds them: a basic block ends there. A product by a sign that such
-  a choice made is a product, though clang chooses between x and -x;
+  condition, are branches on the console, though clang folds them: a basic block ends there, and of (a || b) the way to the
+  arm is open as soon as a holds. A product by a sign that such a choice made is a product, though clang chooses between x
+  and -x;
 - a float that becomes a byte or another unsigned number, (byte)(x * 255.0f), is worked out on the unit and cut off there;
   one that becomes a signed number is SSE's unless only its low byte is used;
 - in a file without SSE a field that a value read through another pointer was added to (field += *step) is read back

@@ -39,7 +39,9 @@ static int earpiece_runs_dry(void)
 	return ear->lead == 20 && port_voice_sound_left(0) == 0;
 }
 
-/* Check that adding to a full queue wraps the head, then mixing takes the next block. */
+/* Return 1 if a frame added to a full queue pushes out the oldest block, and the head wraps to the first place. The
+   mixer then has to play the next oldest block and, since that one is quiet, to drop what is left of the queue down to
+   the lead and the extra blocks. */
 static int earpiece_drops_oldest(void)
 {
 	struct port_voice_ear *ear = &port_voice_sound_ears[1];

@@ -33,6 +33,17 @@ static inline __attribute__((always_inline)) int port_triangle_in_front(struct p
 	return t->w[0] > 0.0f && t->w[1] > 0.0f && t->w[2] > 0.0f;
 }
 
+/* Mark the corners at or beyond the plane where w is NEAR and return 1 if all three are inside.
+   A NaN fails the comparison even when the other corners are inside. */
+static inline __attribute__((always_inline)) int port_triangle_at_or_beyond(struct port_triangle const *t,
+	float near, int inside[3])
+{
+	inside[0] = t->w[0] >= near;
+	inside[1] = t->w[1] >= near;
+	inside[2] = t->w[2] >= near;
+	return inside[0] && inside[1] && inside[2];
+}
+
 /* Round window coordinates to the raster grid relative to the pixel centre. */
 static inline __attribute__((always_inline)) __m128 port_corner_stepped(__m128 at)
 {

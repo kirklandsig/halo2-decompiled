@@ -20,6 +20,7 @@ says why each part is as it is.
 | `emmintrin.h`, `xmmintrin.h` | the vector calls that the port's own C files make, in plain C. On the include path of a build for another processor only |
 | `x86_names.h` | clang's names of single x86 instructions that the port's C files use, put in front of each of them |
 | `link_arm.py` | the whole game for either kind of ARM, out of a PC link's folder: the folder `build/port/TAG` that `port/link.py --tag TAG` leaves, which has the order and the names of the objects |
+| `made_of.py`, `made_of_test.py` | the list of the files that a link was made of. The tests of a link and the builder of the app refuse one that is older than the tree |
 | `same_answers.py`, `same_answers.c` | thousands of the game's own functions called with the same made-up values on a PC and on each kind of ARM, and the answers compared bit for bit |
 | `same_levels.py` | the levels of the campaign, or a game of each type for four on one screen, played on a PC and on ARM by the same made-up presses, and the game's state compared after every tick |
 | `console_floats.py` | rounds the game's floats [where the console does](../docs/float_rounding.md), between the steps that make an ARM object |
@@ -27,8 +28,9 @@ says why each part is as it is.
 | `arm64_test.py`, `arm64_test.c`, `arm64_test.h`, `arm64_test_game.cpp` | a small program of both kinds of 64-bit code, and what they hand each other |
 | `low_memory.c` | the stacks, the heap and the start of a 64-bit program whose game code has 4-byte addresses |
 | `loader.c` | a 64-bit program that carries the game inside itself and puts it where there is room |
-| `app.h`, `app.c`, `app_*.h`, `app_*.c`, `app_*_test.c` | the game as a library that a running app loads, and its tests ([A library loaded by a running app](docs/app_library.md)) |
+| `app.h`, `app.c`, `app_*.h`, `app_*.c`, `app_*_test.c`, `app_test_library.h` | the game as a library that a running app loads, and its tests ([A library loaded by a running app](docs/app_library.md)) |
 | `family_test.py` | headless tests of the 64-bit link's objects, with the game's layout on the calling side |
+| `film_in_app.py` | makes the film with sound that the app's library plays in its tests, and listens for it |
 | `game_c.h`, `host_test.c`, `counts_test.c` | the game-side C declaration, Linux calls made only by tests, and the graphics tests' four-byte copies of host counters |
 
 ## What it needs
@@ -101,6 +103,9 @@ ARM's arithmetic does wrong comes at the same tick each time.
 - **A call through a pointer of another type** can go wrong on ARM where it does not on a PC: floats and whole numbers
   go in different registers ([how such a fault shows](docs/finding_faults.md)).
 - **The emulator says nothing about the order in which threads see memory**, and nothing about speed.
+- **A test of a link builds its own part from the tree.** Beside an older library the two parts have the same record laid
+  out in two ways, and the program crashes at address zero as it starts. So `link_arm.py` writes `made-of.tsv` beside
+  each program, and the tests ask for a new link when a file in it has changed.
 - **A C++ function that returns a float returns a `double`** in ARM objects, unrounded as on the
   console, so C code that calls one [declares a
   `double`](docs/arm64.md#how-the-two-kinds-of-code-call-each-other).

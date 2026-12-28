@@ -65,6 +65,9 @@ what the hardware did:
   plays at its own rate.
 - Between two samples the mixer draws a straight line, also over the edge of a loop
   or of two packets.
+- Some of the game's recordings begin in the middle of a wave, so such a sound
+  starts with a click. Others lie off the middle as a whole, and so does the mix
+  while several of them play. The port plays both as they are.
 
 ## Levels and the way to the speakers
 
@@ -162,15 +165,17 @@ in `modulation.c`.
 
 The scripts of ten levels play some lines by radio. The game sends them through a low-pass at 1,200 Hz to
 bin 13. There one of the console's effect programs distorted the sound. The game describes the effect in seven
-numbers ([its writer](../../../src/sound_transmission_and_effects.cpp)): a level, and the middle, the gain and the
-quality of an equalizer before the distortion and of one behind it. The lines by radio ask for a level of 0.25 or 0.2,
+numbers ([its writer](../../../src/sound_transmission_and_effects.cpp)): a level, and three for each of two equalizers,
+one before the distortion and one behind it: the frequency in the middle of its band, the gain there, and its quality.
+The lower the quality, the wider the band. The lines by radio ask for a level of 0.25 or 0.2,
 for 30 dB less around 120 Hz before the distortion and for 30 dB less around 80 Hz behind it. The input that reads the
 bin plays to all six speaker bins at full level.
 
 `distortion.c` uses these numbers. What the console's program did to the wave between the two equalizers is not known.
-The port divides each sample, of a wave of 1 at full scale, by the square root of its size plus 1/256. That gives the
-speech overtones above the low-pass and leaves a line about as loud by radio as without. The 1/256 is the port's own
-choice: without it the least noise in a pause would be as loud as the speech.
+The port makes `x / sqrt(abs(x) + 1/256)` of each sample `x`, where 1 is full scale. That gives the speech overtones
+above the low-pass and leaves a line about as loud by radio as without. The 1/256 is the port's own choice. It keeps
+the gain at 16 or less: without it the gain would grow without end toward silence, and the least noise in a pause
+would be heard.
 
 ## Rooms
 

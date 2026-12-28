@@ -146,7 +146,7 @@ static void test_point_sprite(void)
 	g_program.PSCombinerCount = COMBINER_FLAGS | 1;
 	enum
 	{
-		UNUSED_CONSTANTS = 0xffffffffu, FINAL_CONSTANT_SETTINGS = 0x1ff,
+		UNUSED_CONSTANTS = 0xffffffffu,
 		CLAMP_V1_R0_SUM = 0x80, SPRITE_COLOR = SIGNED_INPUT | V0, SPRITE_TEXEL = SIGNED_INPUT | T3
 	};
 	g_program.PSTextureModes = pack_texture_modes(0, 0, 0, MODE_FLAT);
@@ -159,7 +159,7 @@ static void test_point_sprite(void)
 	g_program.PSC1Mapping = UNUSED_CONSTANTS;
 	g_program.PSFinalCombinerInputsABCD = combiner_inputs(R0, INPUT_ONE);
 	g_program.PSFinalCombinerInputsEFG = FINAL_ALPHA_FROM_R0 | CLAMP_V1_R0_SUM;
-	g_program.PSFinalCombinerConstants = FINAL_CONSTANT_SETTINGS;
+	g_program.PSFinalCombinerConstants = GAME_FINAL_CONSTANTS;
 	D3DDevice_SetPixelShaderProgram(&g_program);
 	D3DDevice_SetTexture(3, (D3DBaseTexture *)sprite);
 	sampler_states(3, D3DTEXF_POINT);
@@ -178,7 +178,7 @@ static void test_point_sprite(void)
 	D3DDevice_SetTexture(3, NULL);
 	D3DResource_Release(sprite);
 	/* the vertex program and the pixel program the next test draws with */
-	use_game_program(game_program);
+	load_and_select_program(game_program);
 	plain_program(MODE_FLAT, FIRST_TEXTURE_REGISTER);
 }
 

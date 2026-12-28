@@ -431,8 +431,8 @@ static void test_fours(void)
 	test_check("random programs run four vertices at once (every vector and scalar operation, NaNs and infinities "
 		"among the values): each vertex the words' interpreter's, bit for bit",
 		lanes > 0 && checked == lanes && different == 0);
-	test_check("the four-lane runs did their reciprocals and square roots on all lanes at once and the other "
-		"scalar operations lane by lane", wide > 0 && lane_steps > 0);
+	test_check("the four-lane runs did some of their scalar operations on all lanes at once and some lane by lane",
+		wide > 0 && lane_steps > 0);
 	printf("random programs %d (%lu refused), four vertices at once: %lu in %lu runs, different %lu; scalar steps on "
 		"all lanes %lu, lane by lane %lu\n", TEST_PROGRAMS, refused, lanes, runs, different, wide, lane_steps);
 }
@@ -686,8 +686,8 @@ static void test_turns(void)
 			}
 		}
 	}
-	test_check("random programs loaded in turn, each found again by its words after the others ran: each block the "
-		"same as by the loops over its plan, bit for bit", blocks == 9ul * TEST_TURNS && different == 0);
+	test_check("random programs loaded in turn, each again after the others ran: each block the same as by the loops "
+		"over its plan, bit for bit", blocks == 9ul * TEST_TURNS && different == 0);
 	printf("random programs %d, loaded in turn: %lu blocks, different %lu\n", 3 * TEST_TURNS, blocks, different);
 }
 

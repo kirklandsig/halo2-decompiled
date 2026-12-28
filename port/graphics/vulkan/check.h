@@ -150,7 +150,7 @@ static void port_vk_compared_tell(struct port_vulkan_image const *image, struct 
 	   includes every one-step difference, regardless of PORT_CLOSE_BLEND. */
 	if (!found->far && !image->depth && found->pixels <= (unsigned long)image->width * image->height / 10000 + 1)
 	{
-		if (port_target_counts.frames_near++ < 8)
+		if (port_target_counts.frames_one_step_off++ < 8)
 			fprintf(stderr, "graphics: check: frame %lu: %lu pixels of the colour image are one step from the "
 				"device's memory in a byte, first at %lu, %lu\n", frame, found->pixels, column, row);
 		return;
@@ -244,6 +244,6 @@ static void port_vk_check_frame(struct port_vulkan_image *image)
 	if (!image->depth && (port_target_counts.frames_checked == 1 || port_target_counts.frames_checked % 600 == 0))
 		fprintf(stderr, "graphics: check: %lu frames compared with the device's memory byte for byte, %lu different, "
 			"%lu one step apart in a few blended pixels, %lu one step apart at most in more\n",
-			port_target_counts.frames_checked, port_target_counts.frames_different, port_target_counts.frames_near,
+			port_target_counts.frames_checked, port_target_counts.frames_different, port_target_counts.frames_one_step_off,
 			port_vk_pixel_count[PORT_VKP_FRAMES_ONE_STEP]);
 }

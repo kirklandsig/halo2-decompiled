@@ -11,6 +11,7 @@ from driver import watches
 from driver.geometry import DEEP, SPEED, TO_THE_RIM, bearing, box, centre, flat, half_turn, heading, inside
 from driver.enemies import SWARM
 from driver.look import move_stick
+from driver.steps import STEP_WIDE, project_step
 from planner.client import Planner
 
 ARRIVED = 0.3               # so near a place of the way counts as come to
@@ -343,7 +344,7 @@ class PlannedWalk:
     def hop_off(self, tick, pos, fw, aim, times):
         """On a rim or a wreck beside the floor that leads on: a hop toward the goal, but into no fall. From the fifth
         time on, a quarter turn more each time, for in a crack beside the floor the goal's side is a wall."""
-        way = heading(pos, aim) + (math.radians(90.0 * (times % 4)) if times > 3 else 0.0)
+        way = heading(pos, aim) + (math.radians(90.0 * (times % 4)) if times > 4 else 0.0)
         to = pos[0] + math.cos(way), pos[1] + math.sin(way), pos[2]
         if self.later_safe(pos, to, 1.2):
             self.step_to(pos, fw, to, 14, tick, jump="crouched")
@@ -411,8 +412,7 @@ class PlannedWalk:
             return flat(pos, back) >= reach / 2 and math.cos(way - heading(pos, back)) > 0.95
         g = self.s.get("ground")
         if g is None or flat(g["at"], pos) > 3.0 or abs(g["at"][2] - pos[2]) > 0.7:
-            to = pos[0] + 0.6 * math.cos(way), pos[1] + 0.6 * math.sin(way)
-            return any(flat(to, p) <= 0.5 and abs(p[2] - pos[2]) <= 0.6 for p in self.s.get("trail") or ())
+            return self.has_trail_footing(project_step(pos, way, STEP_WIDE))
         rows, size = g["rows"], g["size"]
 
         def ground(along, aside):
@@ -423,9 +423,10 @@ class PlannedWalk:
             return rows[i][j] if 0 <= i < len(rows) and 0 <= j < len(rows[i]) else "o"
         cells = 1
         while cells * size <= reach + 0.5:
-            if ground(cells * size, 0.0) == "#":
+            on_line = ground(cells * size, 0.0)
+            if on_line == "#":
                 return not any(ground((cells + n) * size, 0.0) == "o" for n in range(1, RIM + 1))
-            if "o" in (ground(cells * size, aside) for aside in (0.0, 2 * size, -2 * size)):
+            if "o" in (on_line, ground(cells * size, 2 * size), ground(cells * size, -2 * size)):
                 return False
             cells += 1
         return True

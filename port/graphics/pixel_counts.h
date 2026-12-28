@@ -28,7 +28,7 @@ enum port_vulkan_pixel_count
 	PORT_VKP_NEAR, PORT_VKP_SMALL, PORT_VKP_FAR, PORT_VKP_NEAR_BLENDED, PORT_VKP_SMALL_BLENDED,
 	/* Count color frames whose differing pixels are all within one step
 	   per byte and number more than width * height / 10000 + 1, using
-	   integer division. Smaller nonzero counts go to frames_near.
+	   integer division. Smaller nonzero counts go to frames_one_step_off.
 	   Count depth buffers with at least one difference, all depths
 	   within one step and all stencils equal. */
 	PORT_VKP_FRAMES_ONE_STEP, PORT_VKP_DEPTH_ONE_STEP,

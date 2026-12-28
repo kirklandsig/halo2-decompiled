@@ -196,6 +196,7 @@ KEYS = {
     "return_stuck": ("retreat", "the pushes in a row that hardly moved the unit"),
     "run_on": ("retreat", "the tick a stand under fire was given up for the way on: no retreat for a while"),
     "shelter": ("retreat", "{goal, tick, i, n}: the walk to a place out of the fire while a goal waits"),
+    "crouched_at": ("retreat", "the sample at which the unit last had to crouch, while it does"),
     # ---- runs through fire
     "rush": ("goals, runs, set_backs", "the tick from which the current run's time limit counts"),
     "rush_for": ("runs", "the ticks this one may last where that is not the usual number"),
@@ -241,7 +242,7 @@ KEYS = {
     # ---- other players
     "other_car": ("later_play, later_rides, shared_campaign", "the vehicle meant for the second player"),
     "both_now": ("shared_campaign", "the box of the volume in which all players are waited for now, or None"),
-    "both_waits": ("shared_campaign", "{volume: {since, in, over}}: the waits of all players in a volume"),
+    "both_waits": ("shared_campaign", "{goal: {since, in, over}}: the waits of all players in a goal's volume"),
     # ---- menus and films
     "menu": ("menus", "{screen, since, at, row_at, presses, ...}: the menus by their screens"),
     "menus_done": ("menus", "True once they have led into a level"),
@@ -264,6 +265,7 @@ KEYS = {
         "{tick, place, body, said, still}: where it is, its axes, and since when it stands still"),
     "crew_said": ("levels.level5_platform", "the tick its crew was last told of"),
     "crossings": ("levels.level5_platform", "the jumps onto it"),
+    "rims_held": ("levels.level5_platform", "{offset in x from LEDGE, to one decimal: tick}: the places at the rim it was held before"),
     "rim5": ("levels.level5_platform", "(first tick, last tick, last tick with an enemy above) of the stand at the rim"),
     "rim_said": ("levels.level5_platform", "the first tick of the stand that was told of"),
     "on_deck": ("levels.level5_platform", "the tick the unit came on board, None off it"),

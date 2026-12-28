@@ -146,7 +146,7 @@ class Watch:
 
     def probe(self):
         """Creates the probe that measures the script's steps on this game.
-        A {variant puts ...} step writes to game memory."""
+        The steps {variant puts ...} and {campaign opens N} write to the game's memory."""
         driver, at = self.driver, self.at
         return Probe(
             lambda text: driver.put({"text": text.rstrip("\n"), "line": None}), self.program.address,
@@ -159,7 +159,8 @@ class Watch:
     # reading it
 
     def refresh_screens(self):
-        """Keep the last reading if an extra check fails. Regular checks must show failures to the guard."""
+        """Read the screens again between two regular checks. If that fails the last reading stays: only a regular check
+        shows the guard that the screens cannot be read."""
         self.screens = self.look_at_screens() or self.screens
 
     def look(self):

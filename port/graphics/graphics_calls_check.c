@@ -149,8 +149,8 @@ void port_calls_check_draw(UINT start, UINT count, WORD const *indices)
 	for (i = 0; i < PORT_CALL_STREAMS; i++)
 	{
 		struct D3DResource const *buffer = port_game_piece_addresses[PORT_PIECE_STREAM + i];
-		DWORD const stride = port_looked_streams[i][PORT_CALL_STREAM_STRIDE];
-		DWORD const offset = port_looked_streams[i][PORT_CALL_STREAM_OFFSET];
+		DWORD const stride = port_looked_streams[i][PORT_STREAM_STRIDE];
+		DWORD const offset = port_looked_streams[i][PORT_STREAM_OFFSET];
 		if (buffer && (streams >> i & 1))
 			port_keep_physical((buffer->Data & PORT_PHYSICAL_MASK) + offset + (unsigned long long)first * stride,
 				(unsigned long long)(last - first + 1) * stride, "a vertex buffer");

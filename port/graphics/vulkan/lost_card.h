@@ -392,8 +392,8 @@ static struct
 static pthread_mutex_t port_vk_ask_lock = PTHREAD_MUTEX_INITIALIZER;
 static int port_vk_ending;
 
-/* Return 1 if the card opens with any graphics queue, then close it.
-   Only startup (port_vulkan_pick) needs to prefer a queue that also runs compute shaders. */
+/* Try to open the card with its first queue family that can draw, of the first 16, and close it again. Return 1 if it opened.
+   Only startup (port_vulkan_pick) looks for a queue that can compute too. */
 static int port_vk_ask_card(VkPhysicalDevice physical)
 {
 	VkQueueFamilyProperties families[16];

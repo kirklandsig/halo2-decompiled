@@ -18,7 +18,8 @@
      used (the game keeps no memory units on the port: always none).
    - XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL) returns a
      handle or NULL; XInputGetCapabilities returns ERROR_SUCCESS with
-     SubType XINPUT_DEVSUBTYPE_GC_GAMEPAD (1). The game also accepts _ALT (2).
+     SubType XINPUT_DEVSUBTYPE_GC_GAMEPAD (1) or _ALT (2), which the game
+     only chooses pictures with (HALO2_PORT_GAMEPAD_KIND).
    - input_read_gamepads tests XInputGetState with SUCCEEDED, so a failure must
      have the top bit set: the port returns E_FAIL then.
    - input_send_rumble sends rumble again only when the request's status is
@@ -38,6 +39,7 @@
 #endif
 
 #include "runtime.h"
+#include "host_settings.h"
 #include "monotonic.h"
 #include "input_presses.h"
 #include "stick_reach.h"
@@ -850,6 +852,14 @@ void WINAPI port_XInputClose(HANDLE device)
 	port_handle_close_kind(device, PORT_HANDLE_DEVICE);
 }
 
+/* Which of the console's two gamepads the game's screens are to show: the big one, or the slim one if the player asks
+   for it. */
+static BYTE port_gamepad_kind(void)
+{
+	const char *kind = port_setting("HALO2_PORT_GAMEPAD_KIND");
+	return kind && !strcmp(kind, "slim") ? XINPUT_DEVSUBTYPE_GC_GAMEPAD_ALT : XINPUT_DEVSUBTYPE_GC_GAMEPAD;
+}
+
 PORT_EXPORT(XInputGetCapabilities, "_XInputGetCapabilities@8");
 DWORD WINAPI port_XInputGetCapabilities(HANDLE device, XINPUT_CAPABILITIES *capabilities)
 {
@@ -862,7 +872,7 @@ DWORD WINAPI port_XInputGetCapabilities(HANDLE device, XINPUT_CAPABILITIES *capa
 	pthread_mutex_unlock(&port_input_lock);
 	if (!connected)
 		return PORT_ERROR_HOST(19);
-	capabilities->SubType = XINPUT_DEVSUBTYPE_GC_GAMEPAD;
+	capabilities->SubType = port_gamepad_kind();
 	return ERROR_SUCCESS;
 }
 

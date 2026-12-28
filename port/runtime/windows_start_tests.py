@@ -716,11 +716,11 @@ PLAY_RUNS = [
      False, False),
     ("a game whose pictures stopped, ended in the Task Manager", "play-standstill", 1, 1, [PLAY_STOPPED, PLAY_HELP], ["may say why"],
      False, False),
-    ("the same, ended by its text window's Ctrl+C", "play-standstill", CONSOLE_EVENT_STATUS, 1, [PLAY_STOPPED, PLAY_HELP],
+    ("a game whose pictures stopped, ended by its text window's Ctrl+C", "play-standstill", CONSOLE_EVENT_STATUS, 1, [PLAY_STOPPED, PLAY_HELP],
      ["by Ctrl+C"], False, False),
-    ("the same, closed as Windows offered it", "play-standstill", NO_ANSWER_STATUS, 1, [PLAY_STOPPED, PLAY_HELP], ["Windows ended"],
+    ("a game whose pictures stopped, closed as Windows offered it", "play-standstill", NO_ANSWER_STATUS, 1, [PLAY_STOPPED, PLAY_HELP], ["Windows ended"],
      False, False),
-    ("a window closed so before the log had a word of it", "play-status", NO_ANSWER_STATUS, 1, [
+    ("a window that did not answer, closed as Windows offered it before the log had a word of it", "play-status", NO_ANSWER_STATUS, 1, [
         "its window had not answered for some seconds.", "Wait 15 seconds the next time", PLAY_HELP], [PLAY_STOPPED], False, False),
     ("a second crash", "play-crash", 0, 1, ["port windows: the program crashed: "], [], True, False),
     ("a start that was " + PLAY_CLOSED, "play-fine", 0, 0, ["The game ended by itself."], [], False, True),

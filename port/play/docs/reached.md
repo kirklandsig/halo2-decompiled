@@ -11,11 +11,11 @@ runs from kept saves, on easy, with no window.
 | Level | Played to | How surely |
 | --- | --- | --- |
 | first, second | their ends | every run |
-| third | its end | once with no life lost; in other runs most lives go at volumes 31 and 26, and at the group round the last lift's foot |
+| third | its end | twice with no life lost, one of them from the level's start; in other runs most lives go at volumes 31 and 26, and at the group round the last lift's foot |
 | fourth | its end | at best with one life lost, in the vehicle; else some four, most there or on the way to it |
 | fifth | its end | both crews of the walking platform beaten in the first life on board; before that a life or two in the yard before volume 24 and on the bridge |
 | sixth | its end | at best without a life lost, else two |
-| seventh | its end | in one run from its start with six lives lost: in the hall under the ledge, twice round the core, at its north door, on the last ramp and in the last fight |
+| seventh | its end | in two runs from its start, with six and with eight lives lost: in the hall under the ledge, round the core, at its north door, on the last ramp and in the last fight, which alone took seven of the eight |
 
 **Every level of the campaign has been played.** The eighth to the fifteenth were gone
 through goal by goal from their starts, with test settings that are not part of the
@@ -96,10 +96,14 @@ The table gives the effects visible in the units' records or in pictures.
 | triple impulse | the fallen fly at some three times the speed |
 | double fire rate | nearly three times as many shots were counted |
 | shields by melee | the shield does not fill by itself; an enemy killed by a blow gives a whole one |
+| grenade on lethal hit | a shot at the head that kills sets off a grenade's blast there: another unit 1.1 away lost a third of its body once and nothing another time |
+| grenades without pause | the enemies threw 5 grenades in 3,000 ticks and none in 4,500 without it, though they saw the unit about as often |
+| rare sounds | a variation that the game skips four times in five comes three times as often |
+| no hard reactions | the hardest reaction to a hit that the game chooses for an enemy is the soft one |
+| same noise | enemies hear a unit that stands still out of their sight, tried at 2.5, 6 and 11 away. Without it none of them did |
 | no cooperative respawn | a partner's fall sets both players back to the checkpoint, as on the hardest difficulty without it |
 
-Not looked at: grenades on lethal hits and without pause, rare sounds, no hard reactions and
-the same noise for every unit.
+In the test of grenades without pause each enemy had two in the hand all the time, with and without the modifier.
 
 ## Open places
 
@@ -115,15 +119,21 @@ the same noise for every unit.
   Enemies from squads 60 to 63 can reach the plate first.
 - **The top floor of the seventh level's core** (`cut7`) has no cover in which
   to wait for the shield. It was won five times, three of them in the first life there.
+- **The seventh level's last fight.** For most of the time the strongest enemy's shield
+  holds everything that the unit fires at it. Now and then it goes down for some 100 ticks,
+  and only then a burst does harm. The driver does not wait for that: it fires all the
+  while, within the enemy's reach.
 - **From volume 63 to 76** of the seventh level the unit passes between two
   sides fighting along a corridor and a narrow ramp.
 - **The eighth to the fifteenth level by an ordinary unit**, without `port/winplay`'s
   rules: the driver knows no cover and no weapons there.
 - **Harder settings.** The driver's rules were made on easy. On normal it played the
   third level to its end with eight lives lost and the fourth with 18, most of them
-  between volumes 17 and 29. On the fifth it came to the wait behind volume 29. There a
-  vehicle with a crew of three sees into the niche in which the unit waits. It lost seven
-  lives before volume 11 of the sixth. The heroic runs used the test settings above.
+  between volumes 17 and 29. The fifth it played to its end in parts, from kept saves. It
+  won the last fight in its first life on the platform, after some 15,600 ticks there. On the
+  sixth it came to volume 51 with 13 lives lost, seven of them before volume 54, where the
+  game may make its checkpoint in view of seven enemies. The heroic runs used the test
+  settings of the campaign's last eight levels: nothing harms the unit, and the enemies near it are weak.
 - **Two copies past the first seconds of a match**: no driver plays it.
 - **A busy machine.** Under some 10 frames a second a push of the look stick is rough
   and fights go worse ("held still by the sampler" in the report).

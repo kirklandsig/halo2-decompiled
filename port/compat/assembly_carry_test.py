@@ -51,7 +51,7 @@ LOST_IN_A_CALL = {"eax", "ecx", "edx"} | {"xmm%d" % i for i in range(8)}
 # Treat the first register operand as write-only for these instructions.
 # movhlps, punpcklwd and punpckhwd keep some old bits that the game shifts out or ignores.
 WRITES = re.compile(r"(mov(?!s$|sb|sd$)\w*|movsd|lea|pop|cvt\w+|r?sqrt\w+|rcp\w+|bs[fr]|set\w+|pshuf\w+|punpck[lh]wd)$")
-# These write none of the registers that they name.
+# These read the registers that they name. What multiplication and division write besides is added at the end of effect().
 READS = re.compile(r"(cmp|test|u?comis\w|j\w+|bt|prefetch\w*|f\w+|nop|ret|mul|div|idiv)$")
 
 
@@ -194,7 +194,7 @@ def listing_of(compiler, folder, source, target, flags):
 
 
 def finds_the_planted_problem(compiler, folder):
-    """Whether the search reports the register that the compiler overwrites in PLANT. Print what is wrong otherwise."""
+    """Whether PLANT compiles and the search reports a problem in it. Print what is wrong otherwise."""
     plant = Path(folder) / "plant.cpp"
     plant.write_text(PLANT)
     done = listing_of(compiler, folder, str(plant), None, compiler.levels["-O2"])

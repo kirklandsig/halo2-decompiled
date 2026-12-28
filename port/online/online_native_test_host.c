@@ -333,8 +333,8 @@ static double port_test_correlation(const short *a, const short *b, int count, d
 int PORT_TEST_CALL port_test_heard(const char *spoken, const char *heard, int skip, int word, int *later, int *alike, int *loud)
 {
 	static short a[PORT_TEST_RATE * 8], b[PORT_TEST_RATE * 12];
-	int count_a = port_test_sound(spoken, PORT_TEST_WAV_HEADER_BYTES, a, PORT_TEST_RATE * 8);
-	int count_b = port_test_sound(heard, skip, b, PORT_TEST_RATE * 12);
+	int count_a = port_test_sound(spoken, PORT_TEST_WAV_HEADER_BYTES, a, (int)(sizeof(a) / sizeof(a[0])));
+	int count_b = port_test_sound(heard, skip, b, (int)(sizeof(b) / sizeof(b[0])));
 	int from = port_test_words[word][0] * (PORT_TEST_RATE / 1000), to = port_test_words[word][1] * (PORT_TEST_RATE / 1000);
 	double best = -2, own;
 	int lag;
@@ -436,13 +436,16 @@ typedef unsigned int port_test_size;
 typedef unsigned long port_test_size;
 #endif
 
+#ifdef _WIN32
 int PORT_TEST_CALL port_test_thread_stacks(const char *name, port_test_size *recording, port_test_size *playing)
 {
-#ifdef _WIN32
 	(void)name;
 	*recording = *playing = 0;
 	return port_host_fault_stack() == 1 ? -1 : -2;
+}
 #else
+int PORT_TEST_CALL port_test_thread_stacks(const char *name, port_test_size *recording, port_test_size *playing)
+{
 	FILE *file = fopen(name, "r");
 	char line[160], kind[16];
 	int count = 0, seen[2] = { 0, 0 }, number;
@@ -465,8 +468,8 @@ int PORT_TEST_CALL port_test_thread_stacks(const char *name, port_test_size *rec
 	*recording = least[0];
 	*playing = least[1];
 	return count;
-#endif
 }
+#endif
 
 /* the setting of a run whose only part is a stack overflow on one of the
    sound headset's threads (build_test.py's runs with the stand-in's

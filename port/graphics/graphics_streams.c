@@ -24,14 +24,10 @@
 #include "graphics_frames.h"
 #include "graphics_time.h"
 
-/* The buffer word points to a resource header. Its data word is a game physical address
-   with a different lower bound (PORT_PHYSICAL_START in graphics_resources.c). */
-#define PORT_STREAM_HEADER_MIN 0x10000u
+/* The data word of a stream's buffer header is a game physical address, which has a lower bound of its own
+   (PORT_PHYSICAL_START in graphics_resources.c). */
 #define PORT_STREAM_PHYSICAL_START 0x61000u
 #define PORT_STREAM_COUNT (sizeof(port_graphics.streams) / sizeof(port_graphics.streams[0]))
-
-/* D3DDevice_SetVertexShaderInputDirect supplies three words per stream. */
-enum { PORT_STREAM_BUFFER, PORT_STREAM_STRIDE, PORT_STREAM_OFFSET };
 
 /* where a stream's vertices are: the buffer word is a resource header
    whose data word is the vertices' physical address (decal_vertex_cache_initialize sets

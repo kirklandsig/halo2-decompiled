@@ -26,8 +26,8 @@ from menu_screens import (LOBBY_SCREEN, RESULTS_SCREEN, SESSION_IN_GAME, SESSION
 #       has been shown for MENU_SETTLE seconds, a dpad-down (or up) tap for
 #       each item from the item in focus, then A. The screen that follows says which item was chosen
 #       (MENU_RESULTS); when it is another one (a move the menu did not take
-#       yet), B goes back and the choice is made again from there, at most
-#       three times.
+#       yet), B goes back and the choice is made again from there. A plan
+#       has MENU_CHOICE_RETRIES such retries in all, with those of "expect".
 #   ("expect", SCREEN, ITEM): the screens the last press led to must have
 #       SCREEN; when they do not (the main menu's split screen item leads to
 #       the same sign-in screen as system link, and then to a lobby without

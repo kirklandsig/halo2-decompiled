@@ -58,14 +58,14 @@ void port_level_trail_keep(DWORD data)
 	struct port_level_trail one;
 	unsigned blend;
 	int other;
-	if (!t || port_level_word(t + TRAIL_SHADER_MODE) != TRAIL_TEXTURED)
+	if (!t || port_word16(t + TRAIL_SHADER_MODE) != TRAIL_TEXTURED)
 		return;
-	blend = port_level_word(t + TRAIL_BLEND_MODE);
+	blend = port_word16(t + TRAIL_BLEND_MODE);
 	if (blend >= sizeof(port_trail_blends) / sizeof(port_trail_blends[0]))
 		return;
 	memset(&one, 0, sizeof(one));
 	one.blend = (unsigned char)blend;
-	one.twice = (t[TRAIL_COMBINER_FLAGS] & TRAIL_BRIGHT_CORE) != 0;
+	one.bright_core = (t[TRAIL_COMBINER_FLAGS] & TRAIL_BRIGHT_CORE) != 0;
 	one.clamped = t[TRAIL_SAMPLER_FLAGS] >> 1 & 3;
 	one.nearest = t[TRAIL_SAMPLER_FLAGS] & 1;
 
@@ -115,15 +115,14 @@ enum { TRAIL_FINAL_ALPHA_R0 = (PORT_INPUT_ALPHA | PORT_REG_R0) << PORT_FINAL_G_S
 static void port_level_trail_program(struct port_level_trail const *one, D3DPIXELSHADERDEF *p)
 {
 	/* The bright core takes three colour stages. A plain trail takes one. */
-	int const bright_core = one->twice;
-	int const fade_stage = bright_core ? 3 : 1;
+	int const fade_stage = one->bright_core ? 3 : 1;
 	memset(p, 0, sizeof(*p));
 	p->PSTextureModes = 1;
 	p->PSAlphaInputs[0] = TRAIL_BITMAP_AND_TINT_ALPHA;
 	p->PSAlphaOutputs[0] = TRAIL_AB_TO_R0_CD_TO_V0;
-	p->PSRGBInputs[0] = bright_core ? TRAIL_SQUARE_BITMAP : TRAIL_BITMAP_TIMES_TINT;
+	p->PSRGBInputs[0] = one->bright_core ? TRAIL_SQUARE_BITMAP : TRAIL_BITMAP_TIMES_TINT;
 	p->PSRGBOutputs[0] = TRAIL_AB_TO_R0;
-	if (bright_core)
+	if (one->bright_core)
 	{
 		p->PSRGBInputs[1] = TRAIL_SQUARE_RESULT;
 		p->PSRGBOutputs[1] = TRAIL_AB_TO_R0;

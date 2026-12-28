@@ -77,11 +77,11 @@ def is_planned_leg(way, index):
     return bool(way.get("planned")) and index < first_file_index(way)
 
 
-def places_at_height(u, places):
-    """Yield (horizontal distance, index) for each waypoint within WAY_HIGH of the unit's height."""
-    for j, q in enumerate(places):
-        if abs(u[2] - q[2]) <= WAY_HIGH:
-            yield flat(u, q), j
+def places_at_height(u, places, indices=None):
+    """Yield (horizontal distance, index) for each waypoint within WAY_HIGH of the unit's height, of all or of INDICES."""
+    for j in range(len(places)) if indices is None else indices:
+        if abs(u[2] - places[j][2]) <= WAY_HIGH:
+            yield flat(u, places[j]), j
 
 
 def nearest_place(candidates):
@@ -228,8 +228,11 @@ class WayWalk:
             # a push over several places: on from the furthest of them the unit has come to, else at the nearest
             pushed = range(chain[0], chain[1] + 1)
             came = [j + 1 for j in pushed if self.reached(k, u, j, ride)]
-            near = [(flat(u, places[j]), j) for j in pushed if abs(u[2] - places[j][2]) <= WAY_HIGH]
-            on = max(came) if came else min(near)[1] if near else chain[0]
+            if came:
+                on = max(came)
+            else:
+                _, nearest = nearest_place(places_at_height(u, places, pushed))
+                on = chain[0] if nearest is None else nearest
             if on > k["at"]:
                 note["reached"] += on - k["at"]
                 k["at"], k["fails"], moved_on = on, 0, True

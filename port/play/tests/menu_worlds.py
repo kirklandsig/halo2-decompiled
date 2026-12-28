@@ -26,6 +26,7 @@ class Screens:
     Rows start at zero. A target of None accepts any row. Record early presses and incorrect choices in wrong."""
 
     TAB_ADDRESS, ROW_ADDRESS = 0x1000, 0x2000
+    TRANSITION = 9.0            # seconds from the right press until the next screen is up
 
     def __init__(self, way, screens):
         drive = load_drive()
@@ -49,7 +50,7 @@ class Screens:
         elif button != press or want is not None and self.row != want:
             self.wrong.append((self.sec, l, self.row))
         else:
-            self.at, self.up = self.at + 1, self.sec + 9.0
+            self.at, self.up = self.at + 1, self.sec + self.TRANSITION
             if self.at < len(self.screens):
                 self.row = self.screens[self.at][1]
 

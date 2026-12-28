@@ -178,7 +178,7 @@ def a_program_without_its_films_is_told_of():
     player; one that shows them has no such line."""
     source = read_file(os.path.join(ROOT, "port", "library", "movie.c"))
     skipped, = re.findall(r'film_report_once\("(the game\'s films are skipped)", why\);', source)
-    assert r'"film: %s: %s\n", name, why' in source
+    assert r'"film: %s: %s\n", name, why' in read_file(os.path.join(ROOT, "port", "library", "film_report.h"))
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         for log in ("run.log", "stderr.txt"):
             run_dir, out = os.path.join(d, log, "menus-x"), os.path.join(d, "menus")

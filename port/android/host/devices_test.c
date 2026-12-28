@@ -190,7 +190,7 @@ static void start_game(void)
 enum { start_mask = 0x10 };
 enum { pressure_a = 0, pressure_x = 2, pressure_y = 3, left_trigger = 6, right_trigger = 7 };
 
-enum { FRAME_MS = 33, TILT_WANTED_MS = 500, LOADING_MS = 600 };
+enum { FRAME_MS = 33, SLOW_FRAME_MS = 200, STANDSTILL_MS = 2000, TILT_WANTED_MS = 500, LOADING_MS = 600 };
 static const uint64_t NS_PER_MS = 1000000;
 
 /* Advance the clock by the given milliseconds and read the first pad for the next picture.
@@ -273,8 +273,8 @@ static void tilt_play_test(HANDLE device)
 	set_clock += LOADING_MS * NS_PER_MS;
 	assert(!port_tilt(.5f, .5f) && tilt_turns(device, 0, 0, 0));
 	/* A slow picture has the whole turn. A game that stood still has none. */
-	assert(port_tilt(.1f, 0) && tilt_picture(device, 200, 1, 0, &x, &y) && fabsf(x - .1f) < 1e-6f);
-	assert(port_tilt(.1f, 0) && !tilt_picture(device, 2000, 1, 0, &x, &y) && tilt_turns(device, 0, 0, 0));
+	assert(port_tilt(.1f, 0) && tilt_picture(device, SLOW_FRAME_MS, 1, 0, &x, &y) && fabsf(x - .1f) < 1e-6f);
+	assert(port_tilt(.1f, 0) && !tilt_picture(device, STANDSTILL_MS, 1, 0, &x, &y) && tilt_turns(device, 0, 0, 0));
 	assert(port_tilt(.5f, .5f));
 	port_gamepad_film(1);
 	assert(!port_tilt(.5f, .5f));

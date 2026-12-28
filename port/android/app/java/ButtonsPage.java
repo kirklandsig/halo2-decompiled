@@ -114,11 +114,11 @@ final class ButtonsPage extends AlertDialog {
     // The pull ranges from 0 to 1. The page must see this trigger released before it accepts a pull.
     // A pull counts as used even when no line waits. A trigger held when the page opens or when
     // the player taps a line must be released before it can answer.
-    private boolean answers(int controller, int trigger, float place) {
+    private boolean answers(int controller, int trigger, float pull) {
         List<Integer> which = List.of(controller, trigger);
-        if (place < LET_GO)
+        if (pull < LET_GO)
             letGo.add(which);
-        if (place < PULLED)
+        if (pull < PULLED)
             return false;
         boolean wasReleased = letGo.remove(which);      // Also while no line waits: this pull is over for the next one.
         if (!wasReleased || waiting == null)

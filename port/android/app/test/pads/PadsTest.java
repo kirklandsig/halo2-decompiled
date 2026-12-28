@@ -29,6 +29,9 @@ class Bridge {
 }
 
 public class PadsTest {
+    // The devices' numbers: the stand-in InputManager counts controllers from 0, and the stand-in KeyEvent takes a number
+    // below 0 for the phone's own keys, which belong to no controller.
+    private static final int CONTROLLER = 0, PHONE = -1;
     private static final int MAX_MOTOR_FORCE = 65535;
     // Pad.key's bits from here on have a word of their own in Pad.snapshot(). Those below share its first word.
     private static final int FIRST_PRESSURE_BIT = 8, FIRST_PRESSURE_WORD = 1;
@@ -49,7 +52,7 @@ public class PadsTest {
 
     // Move one axis of the controller and leave the others at rest. Return how hard the game sees the button pressed.
     private static int pull(Pads pads, int axis, float place, ConsoleButton seen) {
-        assert pads.motion(new MotionEvent(0).with(axis, place));
+        assert pads.motion(new MotionEvent(CONTROLLER).with(axis, place));
         return pressure(seen);
     }
 
@@ -75,8 +78,8 @@ public class PadsTest {
     private static void checkKeys(ButtonChoice choice) {
         Pads pads = playing(choice);
         for (ConsoleButton one : ConsoleButton.values()) {
-            assert key(pads, 0, choice.button(one), true) && pressure(one) == 255;
-            assert key(pads, 0, choice.button(one), false) && pressure(one) == 0;
+            assert key(pads, CONTROLLER, choice.button(one), true) && pressure(one) == 255;
+            assert key(pads, CONTROLLER, choice.button(one), false) && pressure(one) == 0;
         }
     }
 
@@ -88,16 +91,16 @@ public class PadsTest {
         choice.set(ConsoleButton.B, BUTTON_1);
         checkKeys(choice);
         Pads pads = playing(choice);
-        assert key(pads, 0, BUTTON_B, true) && key(pads, 0, BUTTON_MODE, true) && pressure(ConsoleButton.B) == 0;
-        assert key(pads, 0, KeyEvent.KEYCODE_DPAD_UP, true) && Bridge.states[0][0] == 1 << Touch.UP;
-        assert key(pads, 0, KeyEvent.KEYCODE_DPAD_UP, false);
+        assert key(pads, CONTROLLER, BUTTON_B, true) && key(pads, CONTROLLER, BUTTON_MODE, true) && pressure(ConsoleButton.B) == 0;
+        assert key(pads, CONTROLLER, KeyEvent.KEYCODE_DPAD_UP, true) && Bridge.states[0][0] == 1 << Touch.UP;
+        assert key(pads, CONTROLLER, KeyEvent.KEYCODE_DPAD_UP, false);
         System.out.println("PASS each button as chosen, and one that stands for nothing does nothing");
 
         // A controller's Back is a button like the others. The phone's own always goes to Android.
         choice.set(ConsoleButton.Y, BUTTON_SELECT);
-        assert key(pads, 0, KeyEvent.KEYCODE_BACK, true) && pressure(ConsoleButton.Y) == 255;
-        assert key(pads, 0, KeyEvent.KEYCODE_BACK, false) && pressure(ConsoleButton.Y) == 0;
-        assert !key(pads, -1, KeyEvent.KEYCODE_BACK, true) && !key(pads, 0, KeyEvent.KEYCODE_VOLUME_UP, true);
+        assert key(pads, CONTROLLER, KeyEvent.KEYCODE_BACK, true) && pressure(ConsoleButton.Y) == 255;
+        assert key(pads, CONTROLLER, KeyEvent.KEYCODE_BACK, false) && pressure(ConsoleButton.Y) == 0;
+        assert !key(pads, PHONE, KeyEvent.KEYCODE_BACK, true) && !key(pads, CONTROLLER, KeyEvent.KEYCODE_VOLUME_UP, true);
         System.out.println("PASS the controller's Back can be another button, and the phone's Back stays Android's");
     }
 
@@ -114,11 +117,11 @@ public class PadsTest {
         choice.set(ConsoleButton.A, BUTTON_L2);
         choice.set(ConsoleButton.LEFT_STICK, BUTTON_R2);
         assert pull(pads, AXIS_BRAKE, .5f, ConsoleButton.A) == 128;
-        assert key(pads, 0, BUTTON_L2, true) && pressure(ConsoleButton.A) == 255;
+        assert key(pads, CONTROLLER, BUTTON_L2, true) && pressure(ConsoleButton.A) == 255;
         assert pull(pads, AXIS_BRAKE, 0, ConsoleButton.A) == 255;
-        assert key(pads, 0, BUTTON_L2, false) && pressure(ConsoleButton.A) == 0;
-        assert key(pads, 0, BUTTON_A, true) && pressure(ConsoleButton.LEFT_TRIGGER) == 255;
-        assert key(pads, 0, BUTTON_A, false) && pressure(ConsoleButton.LEFT_TRIGGER) == 0;
+        assert key(pads, CONTROLLER, BUTTON_L2, false) && pressure(ConsoleButton.A) == 0;
+        assert key(pads, CONTROLLER, BUTTON_A, true) && pressure(ConsoleButton.LEFT_TRIGGER) == 255;
+        assert key(pads, CONTROLLER, BUTTON_A, false) && pressure(ConsoleButton.LEFT_TRIGGER) == 0;
         // A stick button goes down at half way and comes up again below a third. In between it stays as it was.
         float pressed = .6f, between = .4f, released = .3f;
         float[] places = {between, pressed, between, released, between, 1, 0};

@@ -22,7 +22,7 @@ crashed, from that report and your build ([how](../link/docs/running.md#reading-
 | a black window and no more | the game cannot use your copy of its files. Its lines, "port link: game data: ...", say which file is missing, cut short or of another build |
 | the menus work and the game stops as a level begins | `default.xbe` is not beside the `maps` folder ("Physics library start-up values were not found") |
 | the picture stands still for some seconds, mostly the first time a level or a match begins on this PC | the graphics driver may be making shaders. [The log](../graphics/docs/slow_frames.md) says what took the time. Sound goes on except during scenes. To quit, [close the window once and wait](../window/docs/closing.md#closed-in-a-campaign-level). In system link a PC silent for more than 22 seconds drops out of the match and can join again |
-| the picture stands still and stays so, and a line says that a folder is no longer there | the stick or drive with the game's copies of the maps, its settings and its checkpoints was pulled out, or its network is down. They are in the same folder as [your saves](saves.md) unless you moved them. The game waits: plug the drive in again and it goes on from there |
+| the picture stands still and stays so, and a line says that a folder is no longer there | the stick or drive with the game's copies of the maps, its settings and its checkpoints was pulled out, or its network is down. The window's title says so too. They are in the same folder as [your saves](saves.md) unless you moved them. The game waits: plug the drive in again and it goes on from there. To quit instead, close the window twice, a second apart |
 | the picture stands still for good | wait 15 seconds, so that the log gets the places where the game is. Then end the game: on Windows close its text window, on Linux press Ctrl+C where you started it or let the desktop end it. The next start still has the log. Send `report.txt` |
 | a second or more for each picture | look for "graphics: Vulkan backend" in the log. Both "off" and "on (llvmpipe" mean the processor draws. Run the PC check to see whether a 32-bit program can use the card's Vulkan driver |
 | the picture is jerky everywhere, on a PC whose graphics chip is part of the processor | the chip may be too slow for the exact way of drawing. `HALO2_PORT_VULKAN_LIGHT = 1` in `settings.txt` draws nearly the same picture with a small part of the work |
@@ -32,7 +32,7 @@ crashed, from that report and your build ([how](../link/docs/running.md#reading-
 | a gamepad does nothing | if you began with the keyboard, return to the title and press Start on the pad. Check the log and the PC check. A pad shown through another program may need a button press of its own. On Linux check read access to `/dev/input`. If the log asks for a controller line, put it in `HALO2_PORT_GAMEPAD_MAP` in `settings.txt`. See [how to give a pad a layout](../runtime/docs/gamepads.md#maps-for-pads-with-another-layout) and [which pads Windows knows](../runtime/docs/gamepads.md#gamepads-on-windows) |
 | the voices are there and the music is not | the decoder is missing: `check-pc` says so, and what to install |
 | no sound at all | the start files and `demo.py` use `auto`. Check the log and the PC check for a missing library or device. With `demo.py`, remove `--no-sound`. The drivers `dummy` and `offscreen` need `--sound auto` to play sound. For a direct run set `HALO2_PORT_SOUND_OUTPUT=auto` |
-| short holes in the sound, with the Windows program under Wine on Linux | Wine asks the sound server to keep little ahead, and a busy PC lets that run out. Set `PULSE_LATENCY_MSEC=100` in the environment before you start the program |
+| short holes in the sound, with the Windows program under Wine on Linux | Wine asks the sound server to keep little ahead, and a busy PC lets that run out. Set `PULSE_LATENCY_MSEC=100` in the environment before you start the program. One hole of about 0.1 s remains, half a minute after the start: Wine writes its registry then, and its sound waits for that. The Linux program has neither |
 | the first start asks for your copy again and again | read the reason above the question. Choose the disc image or `default.xbe` beside the `maps` folder. If you play from an image, keep it in its place: if you moved it, choose it where it is now. If copying stopped halfway through, choose the same image again. The game keeps the files it finished ([the first start](../link/docs/first_start.md)) |
 | "a fixed place of the program was taken" | another program, often one that draws over games, sits where the game needs its memory. The game starts again by itself and mostly gets it. Where it does not, end that program |
 | "The game's program ... is not the one of ..." | `play.cmd` or `play.sh` and the program are of two builds: one stayed from an older version, or a virus scanner took the new program away. Unpack the whole file into a new folder |
@@ -54,11 +54,12 @@ belongs to another build.
 | 2 | another copy runs on one of the same folders, or a fixed place in memory could not be had |
 | 3 | a crash, on Windows |
 | 4 | no window could be opened |
-| 5 | a time limit that was asked for. On Linux also a request to end, by the desktop's list of programs for one |
+| 5 | a time limit that was asked for |
 | 6 | no copy of the game's files was given |
 | 99 | a fault on Linux, or a call to a missing function in a test build |
 | 130, or -1073741510 on Windows | you ended it, by its window or by Ctrl+C |
 | 137, on Linux | it was ended by force: by you, by the desktop, or by Linux for want of memory |
+| 143, on Linux | it was asked to end, by the desktop's list of programs for one |
 
 ## When a virus scanner takes the program away
 

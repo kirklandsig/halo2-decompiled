@@ -9,7 +9,9 @@
    its negative. For mono the port repeats the first channel on both sides.
    As a real decoder does, each stand-in holds a block until it accepts
    the next one or reaches the end. It refuses a block whose fifth byte
-   is 255 and keeps the block it already holds.
+   is 255 and keeps the block it already holds. The one for Linux also
+   leaves out the first two blocks and fades the last one unless it is
+   asked as music_linux.c should ask.
 
    The settings, in the environment:
 
@@ -24,7 +26,8 @@
        separate array for each channel, 6 gives 16-bit integers and 8 gives
        floats. The default is 8.
    MUSIC_STAND_IN_OLDER=1       it takes the number of channels, as the library's
-       older versions do, and not their layout */
+       older versions do, and not their layout. It leaves nothing out at the
+       start and gives nothing at the end for the block it holds */
 #ifndef PORT_SOUND_MUSIC_TEST_DECODER_H
 #define PORT_SOUND_MUSIC_TEST_DECODER_H
 

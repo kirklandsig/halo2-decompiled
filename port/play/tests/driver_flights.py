@@ -8,7 +8,7 @@ import struct
 
 from driver import geometry, later_rides, watches
 from driver.levels import level7
-from tests.common import AHEAD, ORIGIN, check, facing, load_drive, walk_of
+from tests.common import AHEAD, ORIGIN, a_driver, check, facing, load_drive, walk_of
 from tests.worlds import MADE_UP, made_up_level, move_on_foot
 
 SECOND = watches.other_specs(2)             # what is read of the second player
@@ -201,8 +201,7 @@ def flight_requires_driver_seat():
     seat_one = (1 << 16) | 4
     seat_zero_high_byte = (0xff << 24) | 5
     for offer in (None, 3, 4, 5, 6, 7, seat_one, seat_zero_high_byte):
-        sent = []
-        d = load_drive().Driver(sent.extend, lambda: "", lambda text: None)
+        d, sent, _ = a_driver()
         d.parked = lambda reads, objects: [{"place": ORIGIN, "forward": AHEAD}]
         d.later_take(1.0, 100, {later_rides.OFFER: offer}, ORIGIN, AHEAD, "air", (5,))
         assert any("x-button" in line for line in sent) == (offer in (4, 5, 6, seat_zero_high_byte)), (offer, sent)
@@ -211,8 +210,7 @@ def flight_requires_driver_seat():
 @check
 def flight_reverses_when_stalled():
     """Reverse after 60 slow ticks with the stick forward. Resume forward motion 45 ticks later."""
-    sent = []
-    d = load_drive().Driver(sent.extend, lambda: "", lambda text: None)
+    d, sent, _ = a_driver()
     d.s["view"] = (0.0, 0.0)
     d.steer_view = lambda *args: []
     flight = dict(slow=0, back=-1, said=100, line=LINE, i=1)

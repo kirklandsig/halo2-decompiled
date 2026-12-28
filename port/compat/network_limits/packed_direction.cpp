@@ -52,16 +52,17 @@ static void port_test(void)
 	enum { INDEX_STEP = 61 };
 	long const first_invalid_index = k_direction_face_count << k_direction_face_shift;
 	vector3f direction, velocity, last_valid_direction;
-	bool right = true, same = true;
+	bool all_agree = true, all_like_the_last = true;
 
 	for (long index = 0; index < first_invalid_index; index += INDEX_STEP)
-		right = right && decode_and_compare(index, &direction, &velocity);
-	limit_check(right, "every face gives a direction of length 1, by both ways to read one");
+		all_agree = all_agree && decode_and_compare(index, &direction, &velocity);
+	limit_check(all_agree, "every face gives a direction of length 1, the same by both ways to read one");
 	decode_and_compare(first_invalid_index - 1, &last_valid_direction, &velocity);
 	for (long index = first_invalid_index; index < 1 << k_direction_bits; index += INDEX_STEP)
 	{
 		decode_and_compare(index, &direction, &velocity);
-		same = same && agree(&direction, &last_valid_direction) && agree(&velocity, &last_valid_direction);
+		all_like_the_last = all_like_the_last && agree(&direction, &last_valid_direction) &&
+			agree(&velocity, &last_valid_direction);
 	}
-	limit_check(same, "a face past the last one counts as the last");
+	limit_check(all_like_the_last, "a face past the last one counts as the last");
 }

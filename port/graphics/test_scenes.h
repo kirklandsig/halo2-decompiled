@@ -22,13 +22,6 @@ static inline __attribute__((always_inline)) DWORD next_24_bits(DWORD &state)
 	return state >> 8;
 }
 
-/* Load and select the built-in program at slot 0, as vertex_shader_load and vertex_shader_apply do. */
-static inline void use_game_program(DWORD const *program)
-{
-	D3DDevice_LoadVertexShaderProgram(program, 0);
-	D3DDevice_SelectVertexShaderDirect(NULL, 0);
-}
-
 /* Sets the window and quad constants for the game's vertex program.
    As in render_view_set_constants, registers -86 and -85 map positions to a
    window at the origin with scale 1. The scale uses half the width, negative
@@ -65,14 +58,6 @@ static inline __attribute__((always_inline)) void send_position(int reg, float x
 	float place[4];
 	window_position(x, y, place, z, w);
 	D3DDevice_SetVertexData4f(reg, place[0], place[1], place[2], place[3]);
-}
-
-/* Undo the 640 by 480 window transform, including its half-pixel offset. Unlike
-   window_position, this puts whole coordinates on pixel edges.
-   Supply z before division by w. */
-static inline __attribute__((always_inline)) void window_vertex(float x, float y, float z, float w)
-{
-	set_window_vertex(x, y, z, w);
 }
 
 /* The spread and water tests use a fixed vertex color that stands out if the pixel program is skipped.

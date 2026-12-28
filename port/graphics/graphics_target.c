@@ -669,7 +669,7 @@ void port_backend_draw_counts(unsigned long counts[10])
 	counts[3] = port_target_counts.triangles;
 	counts[4] = port_target_counts.pixels;
 	port_program_counts(&counts[5], &counts[6]);
-	counts[7] = port_target_counts.frames_near;
+	counts[7] = port_target_counts.frames_one_step_off;
 	port_push_counts(&counts[8], &counts[9]);
 }
 

@@ -65,15 +65,19 @@ static void PORT_VKAPI test_device_features(VkPhysicalDevice physical, port_vk_p
 	features->words[PORT_VK_FEATURE_SAMPLER_ANISOTROPY] = 1;
 }
 
+enum { TEST_LAZY_KIND, TEST_DEVICE_LOCAL_KIND, TEST_MEMORY_KINDS };
+
 static void PORT_VKAPI test_device_memory(VkPhysicalDevice physical, VkPhysicalDeviceMemoryProperties *memory)
 {
 	memory_queries++;
-	memory->memoryTypeCount = 2;
-	memory->memoryTypes[0].propertyFlags = VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT;
-	memory->memoryTypes[1].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+	memory->memoryTypeCount = TEST_MEMORY_KINDS;
+	memory->memoryTypes[TEST_LAZY_KIND].propertyFlags = VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT;
+	memory->memoryTypes[TEST_DEVICE_LOCAL_KIND].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
 }
 
-/* Startup wants the last family for compute. A recovery probe can open the first family without features. */
+/* Open the device for a request as the port makes it, or refuse. It asks for one queue at priority 1: at the start from the last
+   family, which can compute, with exact queries and the anisotropic filter and without depth clamp, and as it probes a lost
+   card from the first family with no features. */
 static VkResult PORT_VKAPI test_open_device(VkPhysicalDevice physical, VkDeviceCreateInfo const *info,
 	void const *allocator, VkDevice *device)
 {
@@ -108,7 +112,7 @@ static void test_device_setup(void)
 	vkGetDeviceQueue = test_device_queue;
 	vkDestroyDevice = test_probe_close;
 	test_check("shading and device setup share one feature and memory query",
-		port_vk_prepare_device() && port_vk_queue && port_vk_light && port_vk_kinds_usable == 2 &&
+		port_vk_prepare_device() && port_vk_queue && port_vk_light && port_vk_kinds_usable == 1u << TEST_DEVICE_LOCAL_KIND &&
 		feature_queries == 1 && memory_queries == 1);
 	test_check("recovery opens and closes the first graphics queue without requesting features",
 		port_vk_ask_card(NULL) && probe_closed);
@@ -141,21 +145,23 @@ static VkResult PORT_VKAPI test_wait_fences(VkDevice device, uint32_t count, VkF
 
 static void test_pending_fences(void)
 {
+	enum { FIRST_FRAME_FENCE = 1, SECOND_FRAME_FENCE, IDLE_FENCE };
 	char const *what;
 	vkResetFences = test_reset_fences;
 	vkQueueSubmit = test_queue_submit;
 	vkWaitForFences = test_wait_fences;
-	port_vk_idle_fence = 3;
-	port_vk_fences[0] = 1;
-	port_vk_fences[1] = 2;
+	port_vk_idle_fence = IDLE_FENCE;
+	port_vk_fences[0] = FIRST_FRAME_FENCE;
+	port_vk_fences[1] = SECOND_FRAME_FENCE;
 	port_vk_pending[0] = port_vk_pending[1] = 1;
 	test_check("a successful submission waits for the idle fence before both frame fences",
 		port_vk_wait_idle(0, NULL, &what) == VK_SUCCESS && waited_count == 3 &&
-		waited_fences[0] == 3 && waited_fences[1] == 1 && waited_fences[2] == 2);
+		waited_fences[0] == IDLE_FENCE && waited_fences[1] == FIRST_FRAME_FENCE && waited_fences[2] == SECOND_FRAME_FENCE);
 	submit_result = VK_ERROR_OUT_OF_DEVICE_MEMORY;
 	port_vk_pending[0] = 0;
 	test_check("a refused submission waits only for pending frames",
-		port_vk_wait_idle(0, NULL, &what) == submit_result && waited_count == 1 && waited_fences[0] == 2);
+		port_vk_wait_idle(0, NULL, &what) == submit_result && waited_count == 1 &&
+		waited_fences[0] == SECOND_FRAME_FENCE);
 	port_vk_pending[1] = 0;
 	waited_count = 0;
 	test_check("nothing pending after a refusal skips the wait",
@@ -163,8 +169,8 @@ static void test_pending_fences(void)
 	port_vk_processor = port_vk_idle_out = port_vk_pending[1] = 1;
 	port_vk_leave_hung();
 	test_check("a hung software driver leaves the idle fence last",
-		port_vk_left_at_work.count == 2 && port_vk_left_at_work.fences[0] == 2 &&
-		port_vk_left_at_work.fences[1] == 3 && !port_vk_idle_out);
+		port_vk_left_at_work.count == 2 && port_vk_left_at_work.fences[0] == SECOND_FRAME_FENCE &&
+		port_vk_left_at_work.fences[1] == IDLE_FENCE && !port_vk_idle_out);
 	port_vk_processor = 0;
 	port_vk_idle_out = 1;
 	port_vk_leave_hung();
@@ -334,7 +340,7 @@ static void test_draws(void)
 	int i;
 	port_vk_pixel_uniforms(&pixel, NULL, uniforms);
 	test_check("no bump stages need no matrix", !pushes);
-	pixel.texture_modes[1] = pixel.texture_modes[3] = PORT_VK_BUMP_ENV_MAP;
+	pixel.texture_modes[1] = pixel.texture_modes[3] = PORT_MODE_BUMP;
 	port_vk_pixel_uniforms(&pixel, NULL, uniforms);
 	memcpy(words, uniforms + 4 * PORT_U_PUSH, sizeof(words));
 	test_check("two bump stages fetch once and keep separate rows",
@@ -556,7 +562,6 @@ static VkResult PORT_VKAPI test_new_view(VkDevice device, VkImageViewCreateInfo 
 /* Reuse a view only for the target's layout. A mip read also needs the next level. */
 static void test_target_reads(void)
 {
-	enum { TEST_LINEAR_ARGB = 0x12 };
 	struct port_vulkan_image *held = &port_vulkan_images[0];
 	struct port_vulkan_texture *view = &port_vk_textures[0];
 	struct port_sampler sampler = { .width = 2, .height = 2, .pitch = 8, .format = D3DFMT_A8R8G8B8, .swizzled = 1 };
@@ -572,7 +577,7 @@ static void test_target_reads(void)
 	sampler.mip_reads = sampler.swizzled = 0;
 	test_check("swizzled format needs swizzled addressing", !port_vk_target_texture(&sampler, 8, 16));
 	sampler.linear = 1;
-	sampler.format = view->format = TEST_LINEAR_ARGB;
+	sampler.format = view->format = PORT_VK_LINEAR_ARGB8888;
 	test_check("a linear format cannot read a swizzled target", !port_vk_target_texture(&sampler, 8, 16));
 	held->swizzled = 0;
 	test_check("matching linear target reuses its view", port_vk_target_texture(&sampler, 8, 16) == view);
@@ -586,7 +591,7 @@ static void test_target_reads(void)
 		requested_view.format == VK_FORMAT_B8G8R8A8_UNORM && !requested_view.components.a &&
 		requested_view.subresourceRange.aspectMask == VK_IMAGE_ASPECT_COLOR_BIT &&
 		requested_view.subresourceRange.levelCount == 1 && requested_view.subresourceRange.layerCount == 1);
-	sampler.format = 0x1e;
+	sampler.format = PORT_VK_LINEAR_XRGB8888;
 	test_check("a target view makes XRGB pixels opaque",
 		!port_vk_target_view(&sampler, held, 11, sampler.format) && requested_view.components.a == VK_COMPONENT_SWIZZLE_ONE);
 	port_vk_texture_top = port_vk_recording = 0;

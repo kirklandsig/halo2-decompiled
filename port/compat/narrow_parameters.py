@@ -27,7 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# The bytes of the narrow types. All others count as four.
+# The bytes of the narrow types. All others count as four, but void as none (width).
 WIDTHS = {"bool": 1, "char": 1, "signed char": 1, "unsigned char": 1, "byte": 1,
           "short": 2, "unsigned short": 2, "word": 2, "wchar_t": 2}
 NARROW = "|".join(re.escape(name) for name in sorted(WIDTHS, key=len, reverse=True))
@@ -48,9 +48,9 @@ CAST = re.compile(r"^(\S+?):(\d+):\d+: warning: cast from '([^']*)'(?: \(aka '([
 
 
 def functions_of(lines):
-    """Yield (index of the line with the opening brace, the text before it that may be a function's first line, index of the
-    line with the closing brace) for each block between braces in the first column. A block without an end goes on to
-    len(lines)."""
+    """Yield (opening line, head, closing line) for each block between braces that stand alone in the first column.
+    The lines are given by their indices from 0. head has the lines right before the block, joined by spaces: a function's
+    name and parameters, if the block is one. For a block without an end the closing line is len(lines)."""
     end = 0
     for begin, line in enumerate(lines):
         if begin < end or line.rstrip() != "{":
@@ -167,7 +167,7 @@ def report_casts(files, jobs):
             rows.append("  %s:%d %s" % (where, line, "; ".join(differences)))
     failed = sum(not compiles for compiles, _ in results)
     summary = ("casts between function types: %d (%d to or from a type with another number of parameters, %d not read); a "
-               "parameter or the result narrow on one side only: %d" %
+               "parameter or the result has another width: %d" %
                (len(casts), different_counts, unparsed_casts, len(rows)))
     if failed:
         rows.append("%d of %d files do not compile: some of their casts may be missing here" % (failed, len(files)))

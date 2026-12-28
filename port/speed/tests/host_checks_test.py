@@ -15,6 +15,13 @@ SPEED = Path(__file__).resolve().parents[1]
 ROOT = SPEED.parents[1]
 
 
+def temporary_build_folder():
+    """A temporary folder in build/, which is made if it is not there. For a with statement."""
+    build = ROOT / "build"
+    build.mkdir(exist_ok=True)
+    return tempfile.TemporaryDirectory(dir=build)
+
+
 class HostChecks(unittest.TestCase):
     def test_missing_arm_tools(self):
         """A failed search must report the same result without probing the host again."""
@@ -41,8 +48,7 @@ class HostChecks(unittest.TestCase):
         """Reject a truncated or foreign header, but accept a header with no samples."""
         common = runpy.run_path(str(SPEED / "test.py"))["common"]
         files = common.run_files
-        (ROOT / "build").mkdir(exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=ROOT / "build") as folder:
+        with temporary_build_folder() as folder:
             path = Path(folder) / files.SAMPLES
             common.write_samples(folder, [])
             header, samples = files.read_samples(path)
@@ -68,9 +74,7 @@ int main(void)
 	return 0;
 }
 """
-        build = ROOT / "build"
-        build.mkdir(exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=build) as folder:
+        with temporary_build_folder() as folder:
             program = Path(folder) / "card"
             subprocess.run(["clang", "-std=gnu99", "-I", SPEED / "host", "-I", ROOT / "port/platform",
                             "-x", "c", "-", "-o", program], input=source, text=True, check=True)

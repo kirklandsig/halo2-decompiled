@@ -510,21 +510,21 @@ static int port_passed_draw_reads(DWORD state, D3DPRIMITIVETYPE primitive)
 	return 0;
 }
 
-/* Decides whether a texture stage uses this state in its current mode.
-   Mode 6 uses the 2 by 2 matrix to offset the coordinates. Only mode 2
-   counts the W address mode. Border color counts if U, V or, in mode 2,
-   W uses border addressing (4). */
+/* Decides whether the report counts this state for a texture stage in its
+   current mode. PORT_MODE_BUMP moves the coordinates by the 2 by 2 matrix.
+   The address mode for W counts in PORT_MODE_VOLUME alone. The border color
+   counts if U, V or, in that mode, W uses border addressing. */
 static int port_passed_stage_reads(unsigned stage, unsigned state, DWORD mode)
 {
 	if (state == D3DTSS_ADDRESSW)
-		return mode == 2;
+		return mode == PORT_MODE_VOLUME;
 	if (state == D3DTSS_BUMPENVMAT00 || state == D3DTSS_BUMPENVMAT01 || state == D3DTSS_BUMPENVMAT11 ||
 		state == D3DTSS_BUMPENVMAT10)
-		return mode == 6;
+		return mode == PORT_MODE_BUMP;
 	if (state == D3DTSS_BORDERCOLOR)
 		return D3D__TextureState[stage][D3DTSS_ADDRESSU] == D3DTADDRESS_BORDER ||
 			D3D__TextureState[stage][D3DTSS_ADDRESSV] == D3DTADDRESS_BORDER ||
-			(mode == 2 && D3D__TextureState[stage][D3DTSS_ADDRESSW] == D3DTADDRESS_BORDER);
+			(mode == PORT_MODE_VOLUME && D3D__TextureState[stage][D3DTSS_ADDRESSW] == D3DTADDRESS_BORDER);
 	return 1;
 }
 

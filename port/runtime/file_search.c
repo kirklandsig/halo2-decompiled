@@ -14,6 +14,7 @@
 #include "disc_files.h"
 #include "host_paths.h"
 #include "runtime.h"
+#include "lost_files.h"
 
 #define PORT_PATH_SIZE 1024
 #define PORT_FIND_PATTERN_SIZE 256
@@ -149,6 +150,7 @@ static void *port_find_open(const char *console_pattern, WIN32_FIND_DATA *data)
 		port_set_error(PORT_ERROR_NOT_ENOUGH_MEMORY);
 		return NULL;
 	}
+	port_name_waits(port_path_drive(console_folder));
 	/* a pattern alone is on d:, as a name alone is */
 	if (port_host_path(console_folder[0] ? console_folder : "d:", find->folder, sizeof(find->folder)) != 0 ||
 		strlen(name) >= sizeof(find->pattern))

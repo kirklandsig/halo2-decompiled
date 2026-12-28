@@ -97,15 +97,18 @@ class OutputRun:
                 return int(match[1]), int(match[2])
         return 0, 0
 
+    @staticmethod
+    def no_frame_was_lost(line, kind=r"\w+"):
+        """Whether a line tells of underruns that lost no frame, on the output KIND or on any."""
+        return re.fullmatch(rf"sound: {kind} output: \d+ underruns, 0 frames dropped", line) is not None
+
     def has_unexpected_messages(self, kind):
         """Return True for any message except KIND's underrun counts with zero dropped frames."""
-        return any(not re.fullmatch(rf"sound: {kind} output: \d+ underruns, 0 frames dropped", line)
-                   for line in self.stderr)
+        return any(not self.no_frame_was_lost(line, kind) for line in self.stderr)
 
     def said(self):
         """The lines it said, but for a busy machine's underruns that lost no frame"""
-        return [line for line in self.stderr
-                if not re.fullmatch(r"sound: \w+ output: \d+ underruns, 0 frames dropped", line)]
+        return [line for line in self.stderr if not self.no_frame_was_lost(line)]
 
     def write_problems(self, a_thousand=False):
         """Return problems with the mixer's write times or a missing or incomplete WRITES line.

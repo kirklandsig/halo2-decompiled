@@ -150,17 +150,24 @@ def extended_program_count():
     assert len(elf.ElfFile(io.BytesIO(header + part * 2 + section)).parts()) == 2
 
 
+def pack_note(name, kind, desc):
+    """One note of an ELF file: its three numbers, the NAME with its final zero, and DESC, each filled up to a multiple of
+    four bytes."""
+    name += b"\0"
+    return elf.NOTE_HEADER.pack(len(name), len(desc), kind) + b"".join(
+        part + b"\0" * (-len(part) % 4) for part in (name, bytes(desc)))
+
+
 @check
 def mixed_segments():
     """Read both note segments in order and skip the loaded bytes between them, even if they look like a note."""
     head = elf_header(elf.CORE, 3)
     start = len(head) + 3 * PROGRAM_HEADER
-    note = elf.NOTE_HEADER.pack(2, 1, 7) + b"X\0\0\0"
-    size = len(note) + 4
+    notes = [pack_note(b"X", 7, value) for value in (b"a", b"b", b"c")]
+    size = len(notes[0])
     table = b"".join(struct.pack("<8I", kind, start + i * size, 0, 0, size, size, 0, 4)
                      for i, kind in enumerate((elf.NOTES, elf.LOADED, elf.NOTES)))
-    data = b"".join(note + value + b"\0\0\0" for value in (b"a", b"b", b"c"))
-    file = elf.ElfFile(io.BytesIO(head + table + data))
+    file = elf.ElfFile(io.BytesIO(head + table + b"".join(notes)))
     file.read = Mock(wraps=file.read)
     assert list(file.notes()) == [(b"X", 7, b"a"), (b"X", 7, b"c")]
     assert (start + size, size) not in [call.args for call in file.read.call_args_list]
@@ -171,7 +178,7 @@ def fault_file(path, threads, signal_code, address, ranges, files, call_page=0xf
     pointer, {register: value}), each with a thread id of its own (the first thread's the highest: the newest thread faults),
     RANGES as (start, end, flags, bytes kept), FILES as (start, end, offset, name)."""
     def note(kind, desc):
-        return struct.pack("<III", 5, len(desc), kind) + b"CORE\0\0\0\0" + desc + b"\0" * (-len(desc) % 4)
+        return pack_note(b"CORE", kind, desc)
     notes = b""
     for n, t in enumerate(threads):
         ip, sp = t[0], t[1]

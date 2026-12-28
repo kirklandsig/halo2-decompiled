@@ -12,8 +12,8 @@ import types
 
 from measures.bombs import arm_bomb
 from measures.carrying import (
-    BASE_SIDES, CARRIER_SPEEDS, EXTRA, EXTRA_SECONDS, IN_THE_OPEN, LIES_FOR, MARKERS, MARKER_SIZE, REACH, drop_thing,
-    may_take, nearest_goal, outlast_round, pick_up)
+    BASE_SIDES, CARRIER_SPEEDS, EXTRA_SECONDS, EXTRA_SETTING, IN_THE_OPEN, MARKERS, MARKER_SIZE, REACH, RETURN_SETTING,
+    drop_thing, may_take, nearest_goal, outlast_round, pick_up)
 from measures.flags import bring_home, lying_about, send_home
 from measures.game import (
     ARMED, ASSAULT, BASES, BOUNDS_APART, CARRIERS, CHARGE_AT, CLOCK, CTF, FLAG_AWAY, FLAG_SECONDS, FLAG_STATE,
@@ -174,7 +174,7 @@ class MadeUpField:
             for side, thing in self.things.items():
                 if thing[1] == pad:
                     thing[1] = None
-                    self.left[side] = self.settings[LIES_FOR[self.engine]]
+                    self.left[side] = self.settings[RETURN_SETTING[self.engine]]
                     if self.engine == ASSAULT and bool(self.settings.get(0x61)) == ("reverse_charge_rule" in self.wrong):
                         self.charge[side] = -1
 
@@ -239,7 +239,7 @@ class MadeUpField:
                    for side, (_, carrier) in self.things.items())
         left = max(self.settings[TIME_LIMIT] * int(TICKS) - tick, 0)
         if left <= self.OVERTIME_TICKS:
-            on = bool(self.settings.get(EXTRA[self.engine])) != ("time" in self.wrong)
+            on = bool(self.settings.get(EXTRA_SETTING[self.engine])) != ("time" in self.wrong)
             if not on:
                 self.extra = 0
             elif held:
@@ -308,7 +308,8 @@ def the_nearest_goal_uses_all_three_coordinates():
 
 @check
 def a_player_returns_its_own_flag_or_an_opposing_bomb():
-    """Skip carried and neutral objectives even when they appear first."""
+    """A player can send home their own team's flag and the other team's bomb. One that somebody carries and one that
+    nobody owns do not count, even when they come first in the list."""
     got = {"objectives": [(1, 0, 2), (2, NEUTRAL, -1)]}
     assert lying_about(got, 0, CTF) == (-1, 0)
     got["objectives"] += [(3, 1, -1), (4, 0, -1)]
@@ -332,7 +333,8 @@ def both_flag_readings_keep_the_signed_countdown():
 
 @check
 def a_pickup_can_arrive_while_the_player_is_unreadable():
-    """Without a position, wait ten ticks unless the player already has the flag."""
+    """A pickup counts although the player's position cannot be read. Each wait for the flag is ten ticks long; once the
+    player has it, the next wait is the second that they are to keep it."""
     field = MadeUpField(CTF, {}, [(0, 0), (10, 0)], {})
     field.carried = lambda unit: None
     probe = field.probe
@@ -400,6 +402,10 @@ def a_bomb_is_armed_and_let_fall_by_its_settings():
         """Allow five seconds to arm the bomb and sixty for its return after a drop."""
         return {0x3f: 5, 0x3d: 60, 0x61: keep_charge}
 
+    def bomb_field(settings, other_player=(30.0, 9.0), wrong=()):
+        """A made-up level whose first player carries their side's bomb, a little over eight units from the other side's goal."""
+        return MadeUpField(ASSAULT, settings, [(12.0, 2.0), other_player], {0: 0}, wrong)
+
     for ends, asked, variant, wrong, wants in (
             ("gone off", 1, bomb_variant(0), (), []),
             ("gone off", 1, bomb_variant(0), ("slow",), ["arming it"]),
@@ -410,7 +416,7 @@ def a_bomb_is_armed_and_let_fall_by_its_settings():
             ("falls", 2, bomb_variant(1), (), []), ("falls", 2, bomb_variant(0), (), []),
             ("falls", 2, bomb_variant(1), ("reverse_charge_rule",), ["its charge"]),
             ("falls", 2, bomb_variant(0), ("reverse_charge_rule",), ["its charge"])):
-        field = MadeUpField(ASSAULT, variant, [(12.0, 2.0), (30.0, 9.0)], {0: 0}, wrong)
+        field = bomb_field(variant, wrong=wrong)
         field.settings[TIME_LIMIT] = 600  # Extend the simulated clock after the game has recorded the variant.
         found, got = field.play(lambda probe, n: arm_bomb(probe, n, ends), asked)
         assert found == wants, (ends, variant, wrong, got)
@@ -419,7 +425,7 @@ def a_bomb_is_armed_and_let_fall_by_its_settings():
     # (planted and gone before the next look: its point tells it, and a bomb that only went home has none)
     long_round = {**bomb_variant(0), TIME_LIMIT: 600}
     for wants in ([], ["the bomb", "the point"]):
-        field = MadeUpField(ASSAULT, long_round, [(12.0, 2.0), (30.0, 9.0)], {0: 0})
+        field = bomb_field(long_round)
         field.FUSE, field.PLANTS, home = 0, 1.6, field.home
         if wants:
             field.home = lambda side: (field.score.__setitem__(0, 0), home(side))
@@ -427,14 +433,20 @@ def a_bomb_is_armed_and_let_fall_by_its_settings():
         found, got = field.play(lambda probe, n: arm_bomb(probe, n, "gone off"), 1)
         assert found == wants, (wants, got)
     # (the other player stands on the goal, and gets out of the way)
-    field = MadeUpField(ASSAULT, long_round, [(12.0, 2.0), (20.1, 0.0)], {0: 0})
+    field = bomb_field(long_round, other_player=(20.1, 0.0))
     found, got = field.play(lambda probe, n: arm_bomb(probe, n, "gone off"), 1)
     assert found == [] and math.dist(field.at[1], field.homes[1]) > 2, (got, field.at)
     # (planted in the tick after it is armed, between two looks)
-    field = MadeUpField(ASSAULT, long_round, [(12.0, 2.0), (30.0, 9.0)], {0: 0})
+    field = bomb_field(long_round)
     field.PLANTS = 1.6
     found, got = field.play(lambda probe, n: arm_bomb(probe, n, "gone off"), 1)
     assert found == [], got
+    # (a goal on the floor above: the table says how near the carrier came, and that it was under it)
+    field = bomb_field(long_round)
+    field.homes[1] = (60.0, 60.0)
+    with replaced(goals=lambda *asked: [((20.0, 0.0, 3.0), 1.5, 0.5, 0.5)], WALK_MOST=120.0):
+        found, got = field.play(lambda probe, n: arm_bomb(probe, n, "gone off"), 1)
+    assert found == ["the bomb"] and got[0][2].endswith(" from it at the nearest, 3.0 below it"), got
     assert [FIELDS[n] for n in (0x61, 0x5c, 0x3d)] == [("bit", 0xf0, 5), ("bit", 0xf0, 2), ("long", 0xf4)]
     charge = re.search(r"else if \(!\(ctf_options\(\)->engine_flags\.flags & %d\)\)\s*(\w+->\w+)\[slot\] = -1;" %
                        (1 << FIELDS[0x61][2]), source_in_numbers(CARRYING))
@@ -471,7 +483,7 @@ def a_round_goes_on_while_somebody_has_a_flag():
         assert field.can_pick_up(0), engine
         for on, wrong, wants in ((1, (), []), (0, (), []), (1, ("time",), ["the round", "its clock"]),
                                  (0, ("time",), ["the round"])):
-            field = MadeUpField(engine, {setting: on, TIME_LIMIT: 60, LIES_FOR[engine]: 60, 0x3f: 5, 0x61: 0, 0x35: 0},
+            field = MadeUpField(engine, {setting: on, TIME_LIMIT: 60, RETURN_SETTING[engine]: 60, 0x3f: 5, 0x61: 0, 0x35: 0},
                                 [(0.0, 3.0), (0.0, 60.0)], {0: 1 if engine == CTF else 0}, wrong)
             field.probe.seen.games.append({})
             found, got = field.play(outlast_round, 8, begins=int(50 * TICKS))

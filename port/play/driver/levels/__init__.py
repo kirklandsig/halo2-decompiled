@@ -6,12 +6,23 @@ so the driver can look up a goal without knowing its level."""
 from driver.levels import later, level3, level4, level5, level6, level7
 
 WITH_WAYS = (level3, level4, level5, level6, level7)
-BY_NUMBER = dict(enumerate(WITH_WAYS, start=3))
+FIRST_LEVEL, GOALS_A_LEVEL = 3, 1000        # the first level with numeric goals, and how far apart two levels' goals are
+BY_NUMBER = dict(enumerate(WITH_WAYS, start=FIRST_LEVEL))
 
 
 def thousand(number):
-    """Return the offset added to volume numbers, starting at 0 for level 3 and 1000 for level 4."""
-    return 1000 * (number - 3)
+    """Return the offset added to a level's volume numbers, starting at 0 for level 3 and 1000 for level 4."""
+    return GOALS_A_LEVEL * (number - FIRST_LEVEL)
+
+
+def level_of(offset):
+    """Return the number of the level that has this offset (thousand)."""
+    return offset // GOALS_A_LEVEL + FIRST_LEVEL
+
+
+def volume_number(goal):
+    """Return a numeric goal's trigger volume, without the level's offset."""
+    return goal % GOALS_A_LEVEL
 
 
 def joined(name):
@@ -25,7 +36,7 @@ def gathered(name):
 
 
 WAYS, LEADS, DWELL = joined("WAYS"), joined("LEADS"), joined("DWELL")
-DOORS, COVER, SHELTER = joined("DOORS"), joined("COVER"), joined("SHELTER")
+DOORS, COVER, SHELTER, CROUCHED = joined("DOORS"), joined("COVER"), joined("SHELTER"), gathered("CROUCHED")
 ARMS, ARMS_UNDER, RUN_DRY, NO_FLOOR = joined("ARMS"), joined("ARMS_UNDER"), gathered("RUN_DRY"), gathered("NO_FLOOR")
 NEAR, HIGH, ONLY, ARMOURED, AMBUSH = (joined(name) for name in ("NEAR", "HIGH", "ONLY", "ARMOURED", "AMBUSH"))
 DASH, RUSH, RUSH_DRY, NO_BACK = joined("DASH"), joined("RUSH"), gathered("RUSH_DRY"), gathered("NO_BACK")

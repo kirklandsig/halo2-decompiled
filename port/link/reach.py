@@ -135,6 +135,16 @@ class Types:
             struct_alignment = max(struct_alignment, member_alignment)
         return align_up(offset, struct_alignment), struct_alignment, ("struct", members)
 
+    def lay_out_sequence(self, element, count, is_vector):
+        """Lay out an array, which is aligned as its elements are, or a vector, which is aligned to its whole size.
+        Return None if the element's size is unknown."""
+        element_layout = self.info(element)
+        if not element_layout:
+            return None
+        stride, alignment, _ = element_layout
+        size = stride * count
+        return size, size if is_vector else alignment, ("array", element, stride)
+
     def info(self, t):
         """Return None if the size is unknown, otherwise (size, alignment, form).
         The form is ("array", element, stride) for arrays and vectors,
@@ -152,21 +162,11 @@ class Types:
             layout = self.lay_out_struct(t[2:-2] if packed else t[1:-1], packed)
         elif t.startswith("["):
             match = re.match(r"\[(\d+) x ", t)
-            element = t[match.end():-1]
-            element_layout = self.info(element)
-            if element_layout:
-                stride, alignment, _ = element_layout
-                layout = (stride * int(match.group(1)), alignment, ("array", element, stride))
+            layout = self.lay_out_sequence(t[match.end():-1], int(match.group(1)), is_vector=False)
         elif t.startswith("<"):
-            # Only fixed-length vectors have a known size. They align to the whole vector.
-            match = re.match(r"<(\d+) x ", t)
+            match = re.match(r"<(\d+) x ", t)      # (a vector of no fixed length has no known size)
             if match:
-                element = t[match.end():-1]
-                element_layout = self.info(element)
-                if element_layout:
-                    stride = element_layout[0]
-                    size = stride * int(match.group(1))
-                    layout = (size, size, ("array", element, stride))
+                layout = self.lay_out_sequence(t[match.end():-1], int(match.group(1)), is_vector=True)
         elif t in self.align:
             size = {"i1": 1, "i8": 1, "i16": 2, "half": 2, "i32": 4, "float": 4, "ptr": 4, "i64": 8, "double": 8}.get(t)
             if t == "x86_fp80":
@@ -190,22 +190,25 @@ class Types:
         layout = self.info(t)
         if not layout:
             return None
-        off = indices[0] * layout[0]
-        for i in indices[1:]:
-            form = layout[2]
+        size, _, form = layout
+        total = indices[0] * size
+        for index in indices[1:]:
             if not form:
                 return None
             if form[0] == "array":
-                off += i * form[2]
-                layout = self.info(form[1])
+                _, element, stride = form
+                total += index * stride
             else:
-                if not 0 <= i < len(form[1]):
+                _, members = form
+                if not 0 <= index < len(members):
                     return None
-                off += form[1][i][0]
-                layout = self.info(form[1][i][1])
+                member_offset, element = members[index]
+                total += member_offset
+            layout = self.info(element)
             if not layout:
                 return None
-        return off
+            _, _, form = layout
+        return total
 
 
 # ------------------------------------------------------------ one file

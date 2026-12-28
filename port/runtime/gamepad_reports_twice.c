@@ -6,9 +6,9 @@
    to tell whether the library pad is a copy.
    - When a library pad is already playing, a new pad waits for a press
      that no library pad shares. After the comparison it can claim a port.
-     If it gets one at once, the game gets that press first, since a short
-     one may already be over, and then the pad's current state. A pad that
-     has to wait for a free port can lose that press to a later one.
+     If it gets one at once, that press is queued before the pad's current
+     state, so the game sees a short one even if it is already over. A pad
+     that has to wait for a free port can lose that press to a later one.
    - A returning pad can try to reclaim its port immediately if it has
      already shown that it is separate or if no library pad has arrived
      since it left. A library pad that stayed connected the whole time

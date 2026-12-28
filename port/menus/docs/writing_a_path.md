@@ -34,7 +34,7 @@ the path. Look for `as the script is written: yes` in `build/menus/NAME.txt`.
 `python3 port/menus/test.py` checks the scripts together, including the following rules.
 
 - **Start with the presses to the main menu** from `port/play/scripts/campaign-slow.txt`
-  as above, or from `campaign-timed.txt`. With `--saves` or `--saves-given`, choose the kept
+  as above, or from `campaign-timed.txt`. With `--saves`, choose the kept
   profile and skip the name keyboard. With `--preferences reset` on kept saves, move down
   from the new-profile entry and press A 12 s later. For `--saves-harm` only the first
   press is fixed.

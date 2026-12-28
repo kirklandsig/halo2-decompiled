@@ -131,7 +131,7 @@ def test_writer_reports_what_matched_when_notes_lag(reports):
 
 
 @pytest.mark.parametrize("mode", ["headless-window", "vulkan-window"])
-def test_window_replaces_stale_files_and_captures_the_requested_frame(reports, mode, tmp_path, monkeypatch):
+def test_window_run_clears_stale_files_and_asks_for_the_wanted_frame(reports, mode, tmp_path, monkeypatch):
     host_settings = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "SDL_VIDEO_DRIVER")
     for setting in host_settings + ("SDL_VIDEODRIVER",):
         monkeypatch.setenv(setting, "host")

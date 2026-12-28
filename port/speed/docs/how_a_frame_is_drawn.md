@@ -38,13 +38,19 @@ copy, a wait for that memory) puts the held draw out first.
 The draw is copied into a queue of 256 places, and the device's thread goes on
 with the game (`graphics_queue.c`). Triangles that are given by the numbers of
 their corners stay so there: each vertex that one of them still has is copied
-once, 128 bytes on two cache lines (`graphics_queue_triangles.c`). Triangles
-that are given written out get a vertex for each corner. A frame of 60,000
-triangles has about as many such vertices, so 8 MB are copied where the
-triangles written out would be 21. A thread writes a triangle out when it comes to draw it, and mostly its
-colors and coordinates only once a pixel has passed the depth test. It needs
-them earlier where it draws a pixel at a time, where it counts, and where it
-looks whether all corners are alike. With the copy go the pixel state, the
+once, 128 bytes on two cache lines (`graphics_queue_triangles.c`). So a frame of
+60,000 triangles with about 60,000 shared vertices copies 8 MB. Written out,
+the same triangles would be 21 MB. Triangles that the game already gives
+written out get a vertex for each corner.
+
+A thread writes a triangle out when it comes to draw it, and mostly its colors
+and coordinates only once a pixel has passed the depth test. It needs them
+earlier where it draws a pixel at a time, where it counts triangles for the
+statistics, and where a texture has one color all over. That color can stand
+for all its reads only if none of them could come out as a number that is none
+(NaN). So the coordinates at the three corners have to be finite and small enough
+to calculate with, and what they are divided by above 0 and not close to it
+(`port_raster_alike_holds`). With the copy go the pixel state, the
 processor's rounding, the fog's colour, the [pattern of pixels to leave
 out](../../graphics/docs/picture_rules.md#the-stipple-pattern-which-bit-goes-with-which-pixel)
 and the numbers that move the water's texture reads. Later changes to these
@@ -214,7 +220,7 @@ program, but not the blend: the row below gets a copy of the color too.) What
 the draw writes to the depth and the stencil is still written. Such groups lie
 side by side. So where the texels alone gave the answer, the next group is asked
 first whether its texels are 0 as they lie in memory, before any is weighed
-(`port_wide8_still_dark`).
+(`port_wide8_still_dark`, for flat textures that it can look at so).
 
 A [pass over the whole screen](#passes-over-the-whole-screen) looks at its
 texels as they lie in memory, before it weighs any, and passes over whole

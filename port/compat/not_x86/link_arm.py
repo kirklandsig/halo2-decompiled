@@ -21,7 +21,9 @@ The program is build/port/arm/game-arm.elf (arm64 with --arm64). With --loader i
 With --app the result is build/port/arm64-app/libgame.so (arm64-android with --android). The host includes app.h.
 README.md beside this file says how to run it and how far it comes.
 
---keep-game leaves the game's objects of the last call as they are, for a change in the port's own files alone. --source
+--keep-game leaves the game's objects of the last call as they are, for a change in the port's own files alone. It ends
+with an error if a file that they were made of has changed. The list of all files that a program was made of lies beside it
+(made_of.py), and the tests of the program ask for it first. --source
 and --link-flag are for a program that measures itself, as port/link.py's options of those names.
 Needs clang, lld, llvm-objcopy and llvm-nm, and an ARM C library (Debian and Ubuntu: libc6-dev-armhf-cross and
 libstdc++-13-dev-armhf-cross). The exit status is 0 when the program was linked with no name missing."""
@@ -77,6 +79,8 @@ def tool(name):
 
 
 HERE = "port/compat/not_x86"
+# what the commands of the port's own files name beside them, and this program, which writes some of the source
+OWN_HEADERS = [HERE + "/" + name for name in ("app_calls.h", "x86_names.h", "game_c.h", "link_arm.py")]
 # These four files exchange whole lists and method tables with the game.
 # No system structures cross here. The one mutex stays in low_memory.c.
 GAME_C = {"port/library/" + stem + ".c" for stem in ("blocks", "checksum", "encode", "pages")}
@@ -218,6 +222,10 @@ class ArmLink:
         self.files = {self.link.port_object_stem(f): f for f in self.link.port_link_files()}
         self.own, self.omit = self.choose_own_files()
         self.units = {f.stem: str(f) for f in (self.pc / "keep").glob("*.cpp")}
+        self.sources = load("made_of", ROOT / HERE / "made_of.py")
+        self.tree = self.sources.Tree()
+        self.sources.forget(self.out)
+        self.made = self.tree.read_files(self.own_sources())     # as the link begins: a later change counts as one
         self.work = None    # the function behind the sound work's entry, where the PC link has one
 
     def choose_commands(self):
@@ -267,6 +275,12 @@ class ArmLink:
             omit |= {stem for stem in own if stem.startswith(("port__runtime__gamepad_evdev", "port__window__window_library"))}
         return {stem: f for stem, f in own.items() if stem not in omit}, omit
 
+    def own_sources(self):
+        """what this link compiles of the port, and the headers that its commands name"""
+        app = ["app.c", "app_image.c", "app_threads.c"] if self.args.app else []
+        android = ["port/android/link.py", "port/android/host/screen.c", "port/android/host/surface.c"] if self.args.android else []
+        return [*self.own.values(), *OWN_HEADERS, *(HERE + "/" + name for name in ["low_memory.c", "loader.c", *app]), *android]
+
     # ---- the objects ----
 
     def make_game_objects(self):
@@ -279,7 +293,14 @@ class ArmLink:
             (not args.android or (folder / "reserved-x18").exists())
         self.game = (folder if kept else own_folder) / "obj"
         if kept:
+            wrong = self.sources.fault(folder)
+            if wrong:
+                sys.exit("link_arm.py: build/port/%s has other objects of the game than the tree would give (%s): leave out "
+                         "--keep-game" % (folder.name, wrong))
+            self.made.update(self.sources.read(folder))
             return
+        self.sources.forget(own_folder)
+        made = self.tree.read_files(sorted("src/" + path.name for path in (ROOT / "src").glob("*.cpp")))
         (own_folder / "reserved-x18").unlink(missing_ok=True)
         done = subprocess.run([sys.executable, "port/probe.py", "--compiler", "clang", "--target", self.target, "--objects",
                                "--opt", "2", "--tag", own_folder.name, "--jobs", str(args.jobs)],
@@ -289,6 +310,8 @@ class ArmLink:
             sys.exit(done.stdout[-3000:] + done.stderr[-3000:])
         if args.android:
             (own_folder / "reserved-x18").touch()
+        self.sources.write(own_folder, made)
+        self.made.update(made)
 
     def compile_one(self, job):
         """one of the port's own files or of the units: (the file, the exit status, what the compiler says)"""
@@ -481,6 +504,7 @@ class ArmLink:
         self.link_program(list(self.pool.map(self.copy, range(len(self.objects)), self.objects)), joins)
         if self.embedded:
             build_loader(self.out, self.native, self.flags, self.args.app, self.clang if self.args.android else None)
+        self.sources.write(self.out, self.made)
 
 
 def main():

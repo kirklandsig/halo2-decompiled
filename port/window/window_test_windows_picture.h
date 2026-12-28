@@ -74,34 +74,6 @@ static inline __attribute__((always_inline)) int in_black_bar(const struct port_
 	return x < fit->x || x >= fit->x + fit->width || y < fit->y || y >= fit->y + fit->height;
 }
 
-/* Count pixels that differ from the frame scaled equally in both directions.
-   Return -1 when the window cannot be read. */
-static long compare_window(unsigned width, unsigned height, unsigned pitch, unsigned scale)
-{
-	void *dc = system_get_dc(test_window);
-	long wrong = 0;
-	unsigned x, y;
-	if (!dc)
-		return -1;
-	for (y = 0; y < height * scale && wrong >= 0; y++)
-	{
-		const unsigned row = (y / scale) * pitch;
-		for (x = 0; x < width * scale; x++)
-		{
-			const unsigned char *f = test_frame + row + (x / scale) * 4;
-			uint32_t pixel;
-			if (!read_window_pixel(dc, x, y, &pixel))
-			{
-				wrong = -1;
-				break;
-			}
-			wrong += pixel_differs(pixel, f);
-		}
-	}
-	system_release_dc(test_window, dc);
-	return wrong;
-}
-
 static int client_is(int width, int height)
 {
 	struct test_rect rect = {0, 0, 0, 0};
@@ -153,7 +125,7 @@ static enum fit_result check_fit(unsigned width, unsigned height, struct port_wi
 
 #include "window_test_filter.h"
 
-/* Count a mismatch against the source pixel at this position in the fitted picture. */
+/* Return 1 if the pixel at this position in the fitted picture is not the frame's nearest one there, else 0. */
 static inline __attribute__((always_inline)) int fitted_pixel_differs(const struct filter_frame *frame,
 	unsigned x, unsigned y, uint32_t pixel, double *unused)
 {
@@ -162,7 +134,8 @@ static inline __attribute__((always_inline)) int fitted_pixel_differs(const stru
 	return pixel_differs(pixel, source);
 }
 
-/* Count a pixel once if any channel misses the blend by more than half a rounding step. */
+/* Return 1 if any channel of the pixel at this position misses the blend by more than half a rounding step, else 0. *MOST is
+   the largest miss of all pixels so far, which this one may raise. */
 static inline __attribute__((always_inline)) int filtered_pixel_differs(const struct filter_frame *frame,
 	unsigned x, unsigned y, uint32_t pixel, double *most)
 {
@@ -207,6 +180,25 @@ static inline __attribute__((always_inline)) long scan_picture(void *dc, const s
 	return wrong;
 }
 
+/* Count the window's pixels that differ from the test frame drawn at the place FIT, or from the black bars around it.
+   Return -1 when the window cannot be read. */
+static long scan_fitted_frame(unsigned width, unsigned height, unsigned pitch, const struct port_window_picture *fit)
+{
+	const struct filter_frame frame = {.pixels = test_frame, .width = width, .height = height, .pitch = pitch,
+		.across = fit->width, .down = fit->height};
+	void *dc = system_get_dc(test_window);
+	return dc ? scan_picture(dc, fit, &frame, fitted_pixel_differs, NULL) : -1;
+}
+
+/* Count pixels that differ from the frame scaled equally in both directions.
+   Return -1 when the window cannot be read. */
+static long compare_window(unsigned width, unsigned height, unsigned pitch, unsigned scale)
+{
+	const unsigned across = width * scale, down = height * scale;
+	const struct port_window_picture whole = {.area_width = across, .area_height = down, .width = across, .height = down};
+	return scan_fitted_frame(width, height, pitch, &whole);
+}
+
 /* Count pixels that differ from the fitted frame or its black bars.
    The tests use whole scale factors so the expected colours are exact.
    A mismatch in the reported window size or picture rectangle counts
@@ -216,7 +208,6 @@ static long compare_fitted(unsigned width, unsigned height, unsigned pitch)
 	struct port_window_status status;
 	struct port_window_picture fit;
 	enum fit_result result;
-	void *dc;
 	long wrong;
 	result = check_fit(width, height, &fit, &status);
 	if (result == FIT_UNREADABLE)
@@ -231,13 +222,8 @@ static long compare_fitted(unsigned width, unsigned height, unsigned pitch)
 		test_line("NOTE", "picture", text);
 		return (long)fit.area_width * fit.area_height;
 	}
-	struct filter_frame frame = {.pixels = test_frame, .width = width, .height = height, .pitch = pitch,
-		.across = fit.width, .down = fit.height};
-	dc = system_get_dc(test_window);
-	if (!dc)
-		return -1;
-	wrong = scan_picture(dc, &fit, &frame, fitted_pixel_differs, NULL);
-	if (wrong)
+	wrong = scan_fitted_frame(width, height, pitch, &fit);
+	if (wrong > 0)
 	{
 		char text[160];
 		snprintf(text, sizeof(text), "the picture: %ld of the %u x %u inside's pixels differ from the rule's", wrong,

@@ -98,7 +98,7 @@ in the Windows terminal or a Linux message when nobody reads the log.
 | the profiles' folder may not be written to | too many profiles | the folder, and that the game's reason is not the true one |
 | the profiles' folder may not be listed | no profile and no saved game | that your account has no right to it, or that another program holds it |
 | the folder of the game's files, or the disc image, goes away | problems reading the disc; that map is not tried again until the next start | that the folder or the image is no longer there |
-| the folder of the maps' copies goes away | the last picture, until the folder is back; then the game goes on | that the game waits for it, and that it is there again |
+| the folder of the maps' copies goes away | the game itself, while all it needs is in memory; then the last picture, until the folder is back | that the game waits for it, and that it is there again |
 | too little room for a save, and the player takes the game's offer to make some (its first choice) | nothing more: the program ends | which folder's disk is full, how much the game wants, how much is free and missing, and how many saves lie there and their size |
 | the same page, for as many saves as the game can list (4,096) | the same | their number, and how to get rid of some |
 | another copy of the game has one of the folders | nothing: this copy ends with status 2 | which folder, and which setting gives this copy another one |
@@ -122,8 +122,17 @@ however long that takes, and opens the file anew (`lost_files.c`). What was writ
 - The player's own maps on `d:`, in a folder or in the disc's image, are opened anew too, but not waited for by
   themselves, since the game reads them only to copy one. When the disk of the copies is away too, as on a stick that
   holds everything, they wait with it.
-- A read or a write that fails on a disk that is there is not waited for. If the file cannot even be opened again,
-  as on a disk that still fails, the game waits until it can.
+- [Saves](saves.md#saved-games) wait when the disk of the copies is away too. One that is being written is written anew
+  if the runtime still has it in memory.
+- A call that names a file or a folder waits as well, before it looks (`port_name_waits`): on `z:` and `n:` for their
+  disk, on any other drive only while the disk of the copies is away with it. It would find nothing, and the game would
+  take that for the truth: no profiles in its list, or no room for a new one.
+- A read or a write that fails on a disk that is there is not waited for. If a file of `z:` or `n:` cannot be opened
+  again because its disk still fails, the game waits until it can. It gives the file up when it is missing on a disk
+  that is there, twice in a row.
+- The window takes its events with the frames, and none comes meanwhile. So the game's thread has the window answer
+  wherever it waits (`port_away_turn`): the desktop does not call the game hung, the title says what it waits for,
+  and it can be [closed](../../window/docs/closing.md#closed-in-a-campaign-level).
 
 **One copy per folder.** To protect maps and saves the game locks `z:`, `n:` and `u:` until exit. Linux locks the
 folder, Windows a hidden `port~saves.lock` file. A second copy waits three seconds for the first to finish, then ends.

@@ -134,6 +134,11 @@ def load_drive():
     return mod
 
 
+def pool_handle(salt, slot):
+    """Combine a pool entry's salt (the high half of a handle) with its slot number."""
+    return (salt << 16) | slot
+
+
 def a_driver(opts=()):
     """(a driver with these options, what it sends, its log)."""
     sent, logs = [], []

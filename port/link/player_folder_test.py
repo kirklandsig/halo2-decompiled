@@ -22,6 +22,8 @@ linux    Start play.sh with simulated desktop dialogs and in a terminal. Try dis
          paths, maps and drives beside the program, cancellation and a program that cannot start.
 windows  Under Wine, start the program directly and through play.cmd. Try dropped paths with special characters,
          an upgrade with existing saves, settings, missing game files and interruptions during the copy check.
+update   Under Wine, start update.cmd with stand-ins for curl, tar and certutil and a made-up list of builds. Try each
+         answer, faulty downloads, a running game and a stop before each file that it moves.
 shells   Run play.sh in each available shell in SHELLS with a script in the game's place. Check settings,
          an environment with only HOME, a read-only folder, logging with and without a reader, two games
          at once, Ctrl+C and the exit status.
@@ -50,13 +52,13 @@ from first_start_tests import common as first  # noqa: E402
 from folder_tests.game import GAME_SECONDS, LACKS, OTHERS, check_game  # noqa: E402
 
 OUT = ROOT / "build" / "port" / "player-folder-test"      # (a folder in it for each part)
-PARTS = ("folders", "linux", "windows", "shells", "pc", "other")        # each a file in folder_tests, as game is
+PARTS = ("folders", "linux", "windows", "update", "shells", "pc", "other")        # each a file in folder_tests, as game is
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("parts", nargs="*", metavar="PART", help="folders, linux, windows, shells, pc, other or game (default: all but game)")
-    ap.add_argument("--no-wine", action="store_true", help="leave the part windows out, unless it is named")
+    ap.add_argument("parts", nargs="*", metavar="PART", help="folders, linux, windows, update, shells, pc, other or game (default: all but game)")
+    ap.add_argument("--no-wine", action="store_true", help="leave the parts windows and update out, unless they are named")
     ap.add_argument("--keep", action="store_true", help="leave the made-up files there")
     ap.add_argument("--program", metavar="FILE", help="for game: the game's program, as port/link.py made it")
     ap.add_argument("--data", metavar="COPY", help="for game: the folder that holds the game's maps folder")
@@ -64,7 +66,7 @@ def main():
     ap.add_argument("--only", metavar="NAME,NAME", help="for game: these of " + "; ".join(list(LACKS) + list(OTHERS)))
     ap.add_argument("--seconds", type=int, default=GAME_SECONDS, help="for game: how long one that plays on is left to (default %(default)s)")
     args = ap.parse_args()
-    parts = args.parts or [part for part in PARTS if part != "windows" or not args.no_wine]
+    parts = args.parts or [part for part in PARTS if part not in ("windows", "update") or not args.no_wine]
     # (a name of these has a comma in it)
     only = [name for name in list(LACKS) + list(OTHERS) if args.only and re.search("(^|,)%s(,|$)" % re.escape(name), args.only)]
     if set(parts) - set(PARTS) - {"game"} or args.only and len(",".join(only)) != len(args.only) or \

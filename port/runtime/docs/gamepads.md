@@ -34,11 +34,11 @@ others off and hold L and R on the two at once. When one half goes, the gamepad 
 buttons on each half's edge do nothing. A line for one half, as launchers hand on in their lists, does not count: it
 would play alone, with one stick. The player's own does (`HALO2_PORT_GAMEPAD_MAP` or its file).
 
-**A pad shown twice.** On Linux a program such as Steam can present a second, virtual copy of a real pad.
-A virtual pad beside a real one waits for a press that the real one does not share, and the log says so. The port takes
-150 ms from the press to be sure of that, and then the game gets the press too. A virtual pad can take a silent pad's
-port. With no real pad it plays at once, until the same real one shares twelve presses in a row with it at a nearly
-constant delay: that one gets its port. A real pad that the program has closed is no fault.
+**A pad shown twice.** On Linux a program such as Steam can present a second, virtual copy of a real pad. A virtual
+pad beside a real one waits for a press that the real one does not share, and the log says so. The port takes at
+least 150 ms from the press to be sure of that. If the pad then gets a port, the game gets the press too. A virtual
+pad can take a silent pad's port. With no real pad it plays at once, until the same real one shares twelve presses in
+a row with it at a nearly constant delay: that one gets its port. A real pad that the program has closed is no fault.
 
 **A pad that goes** brings up the game's own dialog, which pauses the campaign and not a shared match. The keyboard can
 answer for its player with the next key. When three pads have the other ports, a fourth can share the keyboard's
@@ -60,6 +60,10 @@ On Android the app reads the gamepads. There too the left bumper is white and th
 
 `HALO2_PORT_GAMEPAD_SWAP_XY=1` swaps X and Y. `0` leaves them alone. On Linux a map supplied by the player or
 a launcher takes precedence over this setting.
+
+**The picture of a gamepad.** The sign-in screen and two pages of the settings show the gamepad that is plugged in. The
+console had two kinds, and the game asks which one it is only for these pictures. The port says the big one, or with
+`HALO2_PORT_GAMEPAD_KIND=slim` the later, slimmer one.
 
 **What the game gets.** The game takes a dead zone off each axis of a stick (9000 of 32767, about 27 % of the
 travel), shapes the stick's response and handles aim and recoil. No other part of the port has a dead zone for sticks.

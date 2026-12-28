@@ -432,10 +432,11 @@ static void delete_second()
 
 enum { minimum_release_wait_ms = 250, minimum_timeout_ms = 1900, maximum_timeout_ms = 10000 };
 
-/* A wait for the 300 ms release should finish before the two-second timeout. */
-static bool waited(long took)
+/* Whether a call of so many milliseconds waited until the other copy let the lock go, which it does after 300 ms. One that
+   went on at once is shorter, and one that gave up waiting took two seconds. */
+static bool waited(long call_ms)
 {
-	return took >= minimum_release_wait_ms && took < minimum_timeout_ms;
+	return call_ms >= minimum_release_wait_ms && call_ms < minimum_timeout_ms;
 }
 
 /* Checks that creating, listing and deleting saves wait for another copy
@@ -866,7 +867,7 @@ static void test_saves_order()
 				named = named && same_wide(save.szSaveGameName, g_names[i]);
 	});
 	/* The 13 saves appear in ascending folder order. The newest takes the fifth save's freed folder. */
-	TEST_CHECK("XFindNextSaveGame", "lists the saves by their folders' names, the order they were made in "
+	TEST_CHECK("XFindNextSaveGame", "lists the saves in the order of their folders' names "
 		"(13: the one left above and 12 of these)", found == 13 && ascending && named);
 	if (found != 13 || !ascending || !named)
 		printf("NOTE the search's order: %ld saves, ascending %d, names %d; first %s, second %s\n", found,

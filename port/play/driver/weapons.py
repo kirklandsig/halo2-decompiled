@@ -32,6 +32,9 @@ BURSTS_WITH = 8
 MAX_DROP_PER_SAMPLE = 20
 MIN_TRIGGER_AGE, MAX_TRIGGER_AGE = 60, 2000     # ticks, upper bound excluded
 FIRING_SAMPLES = 4
+# pushes toward a weapon's spot, on a rack or on the floor, before the button is held there; and toward each spot beside it
+# that is tried after that
+WALKS_MOST, WALKS_AGAIN = 6, 2
 
 # The goals around volume 17 allow longer walks to weapons as ammunition runs low.
 RACK_GOALS = (17, 41, 40)
@@ -342,40 +345,48 @@ class Weapons:
             not (self.level == 7 and x0 <= x <= x1 and y0 <= y <= y1 and z >= low) and self.floor_to(place, pos)
 
     def floor_to(self, place, pos):
-        """Whether the straight walk to a place has floor all along, by the towers' narrow places."""
+        """Whether the straight walk to a place has floor all along, where has_floor knows of edges."""
         steps = max(1, math.ceil(flat(place, pos) / 0.3))
-        return self.level not in (6, 7) or all(self.tower_footing([a + (b - a) * k / steps for a, b in zip(pos, place)])
-                                               for k in range(1, steps + 1))
+        return all(self.has_floor([a + (b - a) * k / steps for a, b in zip(pos, place)]) for k in range(1, steps + 1))
 
     def go_and_take(self, t, tick, pos, fw):
-        """Walk to the weapon and try to pick it up. Return True while the trip continues.
-        Hold X for 30 ticks at up to three nearby spots. For the left hand, hold Y for 25 ticks
-        and try only once. Y switches weapons if it picks up nothing."""
-        s, pend = self.s, self.s.get("pending")
-        if pend and tick < pend["t0"] + pend["n"] + 5:
+        """Walk to the weapon and try to pick it up. Return True while the trip continues."""
+        if self.pending_push(tick):
             return True
-        s.pop("pending", None)
+        self.s.pop("pending", None)
         if tick < t.get("changed", -1000) + 40 or t["held"] is not None and tick < t["held"] + 40:
             return True
-        now, _ = s.get("rounds") or (None, None)
+        if t["held"] is not None and self.last_try_ends_it(t, tick, pos):
+            return False
+        self.reach_for(t, tick, pos, fw)
+        return True
+
+    def last_try_ends_it(self, t, tick, pos):
+        """Judge the try whose button has been let go. Return True if it ends the trip: a weapon was taken, or it was
+        the last try. There are three, each at a spot of its own, but only one for the left hand."""
+        s, (now, _) = self.s, self.s.get("rounds") or (None, None)
         rounds = now or 0
-        if t["held"] is not None:
-            taken = s.get("left") if t.get("left") else s.get("weapon") != t["weapon"] or rounds
-            if taken:
-                self.log("t%d a weapon taken at %s, rounds %s" % (tick, self.where(pos), now))
-                s["fresh"], s["fresh_bursts"] = s.get("weapon"), 0
-                if t.get("bursts"):
-                    s["bursting"] = -1
-                if self.level == 5 and 0 < rounds <= BURSTS_WITH and not s.get("energy"):
-                    s["bursting"] = s.get("weapon")
-                self.end_take(t, pos, tick)
-                return False
-            t["held"], t["tries"], t["walks"] = None, t["tries"] + 1, 4
-            if t["tries"] >= (1 if t.get("left") else 3):
-                self.log("t%d no weapon taken at %s" % (tick, self.where(pos)))
-                self.in_vain(t)
-                self.end_take(t, pos, tick)
-                return False
+        taken = s.get("left") if t.get("left") else s.get("weapon") != t["weapon"] or rounds
+        if taken:
+            self.log("t%d a weapon taken at %s, rounds %s" % (tick, self.where(pos), now))
+            s["fresh"], s["fresh_bursts"] = s.get("weapon"), 0
+            if t.get("bursts"):
+                s["bursting"] = -1
+            if self.level == 5 and 0 < rounds <= BURSTS_WITH and not s.get("energy"):
+                s["bursting"] = s.get("weapon")
+            self.end_take(t, pos, tick)
+            return True
+        t["held"], t["tries"], t["walks"] = None, t["tries"] + 1, WALKS_MOST - WALKS_AGAIN
+        if t["tries"] < (1 if t.get("left") else 3):
+            return False
+        self.log("t%d no weapon taken at %s" % (tick, self.where(pos)))
+        self.in_vain(t)
+        self.end_take(t, pos, tick)
+        return True
+
+    def reach_for(self, t, tick, pos, fw):
+        """Walk on to the next spot of the trip, or hold the button there: X for 30 ticks, or Y for 25 for the left hand,
+        which switches weapons if it picks up nothing."""
         via = t.get("via")
         while via and (flat(pos, via[0]) <= 0.45 or t["walks"] >= 5):
             via.pop(0)
@@ -383,7 +394,7 @@ class Weapons:
         aside = ((0.0, 0.0), (0.7, 0.4), (-0.7, -0.4))[t["tries"]]
         spot = via[0] if via else (t["place"][0] + aside[0], t["place"][1] + aside[1])
         distance = flat(pos, spot)
-        if via or distance > 0.4 and t["walks"] < 6:
+        if via or distance > 0.4 and t["walks"] < WALKS_MOST:
             t["walks"] += 1
             self.push(pos, fw, spot, push_ticks(distance, least=4, most=40), tick, "away")
         elif t.pop("spare", False):
@@ -392,8 +403,7 @@ class Weapons:
             t["changed"] = tick
         else:
             self.send(["+0 " + TAKE_LEFT if t.get("left") else "+0 press x-button 30t"])
-            t["held"], t["weapon"] = tick, s.get("weapon")
-        return True
+            t["held"], t["weapon"] = tick, self.s.get("weapon")
 
     def in_vain(self, t):
         """Count a failed trip to a weapon kept by the level, using its destination as the key.

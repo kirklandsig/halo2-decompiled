@@ -489,6 +489,7 @@ def the_row_with_the_focus_from_a_stand_in_memory():
 
 
 SESSION, WINDOW_SCREEN = 0x20000, 0x60000          # where session_in_memory puts the session, and the screen on top
+GAME_OPTIONS_SCREEN = 0xde                         # that screen's id: the lobby's game options
 
 
 def session_in_memory():
@@ -504,7 +505,7 @@ def session_in_memory():
                       (0x1000 + SLOT_SIZE + SLOT_FLAGS, SLOT_SIGNED_IN), (0x1000 + SLOT_SIZE + SLOT_TEAM, 0xffffffff),
                       (0x1000 + SLOT_SIZE + SLOT_HANDICAP, 3), (0x200, 0x40000), (0x40000 + FINISH_TICKS, 205),
                       (0x210, 0x50000), (0x50000 + TIME_TICK, 1234), (0x8000 + off, WINDOW_SCREEN),
-                      (WINDOW_SCREEN + SCREEN_ID, 0xde), (WINDOW_SCREEN + OPTION_CATEGORY, 0x16),
+                      (WINDOW_SCREEN + SCREEN_ID, GAME_OPTIONS_SCREEN), (WINDOW_SCREEN + OPTION_CATEGORY, 0x16),
                       (WINDOW_SCREEN + OPTION_LIST, 0x70000), (0x70000 + OPTION_LIST_COUNT, 3),
                       (0x70000 + OPTION_LIST_REFS, 0x71000), (0x220, 0x80000), (SESSION + SESSION_OWN_MEMBER, 0),
                       (SESSION + SESSION_HOST_MEMBER, 0), (SESSION + SESSION_LEADER_MEMBER, 0),
@@ -546,7 +547,7 @@ def extra_screen_checks_keep_the_last_reading():
         assert watch.screens == previous
         watch.mem.put(watch.at[INPUT] + INPUT_STATES + ANALOG_FRAMES, 1, 1)
         watch.look_at_buttons()
-        assert watch.screens == previous and watch.reads[0]["top"] == 0xde, watch.reads
+        assert watch.screens == previous and watch.reads[0]["top"] == GAME_OPTIONS_SCREEN, watch.reads
         watch.look_at_state(1)
         assert watch.screens is None
 

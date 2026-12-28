@@ -1,7 +1,9 @@
-"""These checks cover the opening film, the film at an idle title and how the runner skips films.
+"""These checks cover the opening film, the film at an idle title, how the runner skips films and where it puts the
+Windows program's film decoder.
 Start at another_runner_can_leave_the_films_to_films_py for skipping and the_opening_film_has_nothing_under_it
 for startup timing. The restart checks begin at the_opening_follows_a_program_that_starts_itself_again.
-See a_film_comes_when_nobody_presses for idle playback."""
+See a_film_comes_when_nobody_presses for idle playback, and the_films_decoder_is_laid_beside_the_windows_program for
+the decoder's files and the option that names their folder."""
 import contextlib
 import io
 import os
@@ -11,16 +13,19 @@ import sys
 import tempfile
 
 import opening
+import suite
 from films import AGAIN, ALLOW_DURING_MAP_COPY, FILM, FILM_FLAGS, FILM_PLAYS, SKIPPABLE, pass_films
 from measures.idle import IDLE_WAIT, LAST_FILM, LAST_PRESS, MENU_TIME, MUSIC
 from measures.probe import Probe
 from runner import MENUS, ROOT
+from runner.arguments import parse, problem
 from runner.facts import GAME_OPTIONS
 from runner.ready import ReadyClock
 from runner.screens import MANAGER
 from runner.source_numbers import source_in_numbers
 from runner.step_driver import StepDriver
-from tests.common import check, read_file, written
+from runner.windows_program import WINDOWS_TAG, lay_film_decoder
+from tests.common import check, read_file, scratch_root, written
 from tests.made_up import BASE_FILM_FLAGS, FakeMemory
 
 
@@ -125,7 +130,8 @@ def a_start_that_cannot_be_judged_says_why():
         assert result == 2 and said.startswith("cannot be judged, no film was shown: ") and words in said, said
         assert opening.verdict(a_start((0.1, 6.0), 6.2, title=5.0), [line])[0] == 1, line
     assert opening.verdict([], [])[0] == 2 and "before the game read its gamepads" in opening.verdict([], [])[1]
-    for path, words in ((("port", "library", "movie.c"), ("the game's films are skipped", '"film: %s: %s\\n"')),
+    for path, words in ((("port", "library", "movie.c"), ("the game's films are skipped",)),
+                        (("port", "library", "film_report.h"), ('"film: %s: %s\\n"',)),
                         (("port", "library", "film_file.h"), ('"%s"' % opening.NO_FILE,)),
                         (("port", "runtime", "places_windows.c"), (opening.AGAIN,))):
         source = read_file(os.path.join(ROOT, *path))
@@ -282,3 +288,37 @@ def a_film_comes_when_nobody_presses():
     driver.prober.done("film comes")
     driver.end_film()
     assert len(lines) == 1
+
+
+@check
+def the_films_decoder_is_laid_beside_the_windows_program():
+    """--film-decoder puts the two libraries where the program looks for them, again after a link has emptied that
+    place, and leaves those that are there; a folder without them, or with two of one, is refused in words. The set
+    hands the option on to its Windows runs, and neither command takes it for the Linux program."""
+    libraries = ("avcodec-62.dll", "avutil-60.dll")
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        decoder, beside = os.path.join(d, "decoder"), os.path.join(d, WINDOWS_TAG, "windows")
+        os.makedirs(decoder), os.makedirs(beside)
+        assert lay_film_decoder(decoder, d) == "--film-decoder: no file named avcodec-*.dll in " + decoder
+        for name in libraries + ("film-decoder.txt",):
+            written(os.path.join(decoder, name), name)
+        for _ in range(2):
+            assert lay_film_decoder(decoder, d) is None and sorted(os.listdir(beside)) == sorted(libraries)
+            assert [read_file(os.path.join(beside, name)) for name in libraries] == list(libraries)
+            os.remove(os.path.join(beside, libraries[0]))
+        written(os.path.join(beside, libraries[0]), "there already")
+        assert lay_film_decoder(decoder, d) is None
+        assert read_file(os.path.join(beside, libraries[0])) == "there already"
+        written(os.path.join(decoder, "avutil-61.dll"), "")
+        assert "more than one file named avutil-*.dll" in lay_film_decoder(decoder, d)
+    asked = ["settings", "--ready", "90", "--film-decoder", "F"]
+    assert problem(parse("", asked + ["--windows"])) is None and "--windows" in problem(parse("", asked))
+    group = {"names": ["settings"], "game": False}
+    args = suite.arguments(["--film-decoder", "F", "--windows"])
+    assert "--windows --film-decoder F" in " ".join(suite.run_command(group, [0], args))
+    try:
+        suite.check_playable(suite.arguments(["--film-decoder", "F"]), [group])
+    except suite.Refused as why:
+        assert "--windows" in str(why), why
+    else:
+        raise AssertionError("the Linux set took a decoder")

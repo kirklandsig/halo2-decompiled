@@ -1,6 +1,6 @@
 /* port/window/window_test_library_title.h: part of window_test_library.c.
-   Checks when the title shows the loading message or the frame rate, including
-   periods with no frames or only black frames. */
+   Checks when the title shows the loading message, the one for a disk that is
+   away or the frame rate, including periods with no frames or only black frames. */
 
 /* Advance the test clock in tenths of a second and handle window events
    without presenting a frame. */
@@ -21,6 +21,15 @@ static int title_says(const char *words)
 
 #define PLAIN_TITLE "Halo 2 (native port)"
 #define LOADS PLAIN_TITLE ": loading, please wait"
+#define DISK_AWAY PLAIN_TITLE ": waiting for the disk with your saves"
+
+/* Has the game's clock tell of a level that runs, and gives it enough updates to count as played. */
+static void play_a_level(void)
+{
+	level_time = time_record;
+	time_record[0] = 1;
+	updates_pass(1000);
+}
 
 static void part_loads(void)
 {
@@ -46,9 +55,7 @@ static void part_loads(void)
 
 	/* At 150 updates the map counts as being played. Try a running level,
 	   the gap between levels and the first updates of a new map. */
-	level_time = time_record;
-	time_record[0] = 1;
-	updates_pass(1000);
+	play_a_level();
 	answers(5);
 	check("loads", "in a level that is played a PC that draws slowly does not load",
 		title_says(PLAIN_TITLE));
@@ -70,6 +77,33 @@ static void part_loads(void)
 	push_cross();
 	present();
 	check("loads", "the close is taken meanwhile", interrupts == 1);
+}
+
+static int disk_away;
+int PORT_WINDOW_CALL port_host_disk_away(void)
+{
+	return disk_away;
+}
+
+static void part_disk(void)
+{
+	play_a_level();
+	present();
+	disk_away = 1;
+	answers(0.2);
+	check("disk", "in a level, while the game waits for a disk: the title says what for",
+		title_says(DISK_AWAY));
+	present();
+	check("disk", "a frame that comes meanwhile changes nothing",
+		title_says(DISK_AWAY));
+	disk_away = 0;
+	present();
+	check("disk", "with the disk back the title is the window's own again", title_says(PLAIN_TITLE));
+	disk_away = 1;
+	answers(0.2);
+	push_cross();
+	answers(0.2);
+	check("disk", "the close is taken while the game waits for a disk", interrupts == 1);
 }
 
 static void dark_frame(void)

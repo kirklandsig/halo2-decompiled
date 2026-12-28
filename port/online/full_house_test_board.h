@@ -250,8 +250,9 @@ static real board_reach(long unit, long vehicle, real *reach)
 	return separation(a->bounds_center.n, b->bounds_center.n);
 }
 
-/* Return the nearest vehicle in range, preferring one the player can turn upright.
-   Keep the first on ties and return NONE if no vehicle qualifies. */
+/* Of the vehicles within BOARD_SEARCH_RADIUS, return the nearest one on its roof that the player can turn upright from
+   here. If there is none, return the nearest upright one, or NONE. Of two of a kind that are equally near, take the
+   first. */
 static long board_nearest(long unit, const real *at)
 {
 	long vehicles[MAXIMUM_VEHICLES], count = find_vehicles(vehicles), best = NONE;
@@ -879,8 +880,8 @@ static void board_ends(const char *directory)
 			board_roofs[2], board_roofs[3], board_roofs[4]);
 		check(board_roofs[1] > 0 && board_roofs[1] * 3 >= board_roofs[0] * 2, "a player turns a vehicle over, two times of three at least");
 	}
-	/* This line counts offers to flip the vehicle, including offers seen while X was up. */
-	printf("%sthis copy's players asked %ld times to turn a vehicle over\n", who, board_flip_offers);
+	/* The count includes offers seen while X was up. */
+	printf("%sthe game offered this copy's players %ld times to turn a vehicle over\n", who, board_flip_offers);
 	board_tries = board_seated = board_boarded = board_taken = board_thrown = board_note_count = 0;
 	memset(board_between, 0, sizeof(board_between));
 	memset(board_moving, 0, sizeof(board_moving));

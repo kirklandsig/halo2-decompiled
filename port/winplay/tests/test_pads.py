@@ -78,7 +78,8 @@ def followed_pieces():
 
 @check
 def followed_actions():
-    """One press adds one action and produces two step notes, including in reports with the old key."""
+    """The report tells the one press that was added from the two notes that the game wrote of it (made up here), also for a
+    run whose summary has the count under its old key."""
     with scratch_folder() as folder:
         pad = follow_pad.FollowPad(written(folder, "pad.txt", ""), [], [])
         pad.found_at, pad.followed = 0, True

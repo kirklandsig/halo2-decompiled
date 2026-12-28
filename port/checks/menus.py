@@ -4,14 +4,15 @@
     python3 port/checks/menus.py --part menus --data DIR        # the paths of one copy with no game
     python3 port/checks/menus.py settings 'profile-*' --data DIR
     python3 port/checks/menus.py --part menus --windows --data DIR      # on the Windows program, under Wine
-    python3 port/checks/menus.py --threads --part link-games --data DIR # with the race detector in the place of the two others
+    python3 port/checks/menus.py --threads --part link-games --data DIR # with the race detector instead, on either system
 
 What follows is port/menus/suite.py's own: its parts and paths, --copies, --resume. menus_runner.py puts the checkers into
 each game.
 
 The reports lie in build/checks/menus/, those of each group of paths in a folder with its first path's name, and findings.tsv
 and summary.txt beside them; those of --threads in build/checks/menus-threads/. The Windows program has the
-undefined-behavior checker alone; build/checks/menus-windows/ has a folder for each path, whose stderr.txt holds its reports.
+undefined-behavior checker alone; build/checks/menus-windows/, or menus-threads-windows/, has a folder for each path, whose
+stderr.txt holds its reports.
 
 The exit status is 1 when a finding is new and the set's own otherwise. A path that goes wrong here and right without the
 checkers went wrong by their slowness."""
@@ -21,7 +22,8 @@ import signal
 import subprocess
 import sys
 
-from menus_runner import CHECKS, FOLDER, THREADS, THREADS_SETTING, WINDOWS, checks, windows_map
+from menus_runner import (
+    CHECKS, FOLDER, THREADS, THREADS_SETTING, WINDOWS, WINDOWS_THREADS, checks, windows_files)
 
 SUITE = checks.ROOT / "port" / "menus" / "suite.py"
 PLAYS_NOTHING = {"--list", "--table", "--help", "-h"}
@@ -29,8 +31,10 @@ PLAYS_NOTHING = {"--list", "--table", "--help", "-h"}
 
 def report(folder):
     """Sorts what the paths' programs wrote; the number of new findings."""
-    if folder == WINDOWS:
-        return checks.reports.report(WINDOWS, sorted(WINDOWS.glob("*/stderr.txt")), program_map=windows_map())
+    if folder in (WINDOWS, WINDOWS_THREADS):
+        # (the race detector's reports name the program, and those of the other checker need its map)
+        program_map = windows_files(folder)[1] if folder == WINDOWS else None
+        return checks.reports.report(folder, sorted(folder.glob("*/stderr.txt")), program_map=program_map)
     return checks.reports.report(folder, sorted(folder.glob("*/log.*")))
 
 
@@ -54,9 +58,8 @@ def play(command):
 
 def main(words):
     windows, threads, plays = "--windows" in words, "--threads" in words, not PLAYS_NOTHING & set(words)
-    if windows and threads:
-        sys.exit("menus.py: --threads is for the Linux program")
-    folder = WINDOWS if windows else THREADS if threads else FOLDER
+    linux, on_windows = (THREADS, WINDOWS_THREADS) if threads else (FOLDER, WINDOWS)
+    folder = on_windows if windows else linux
     if threads:
         words = [word for word in words if word != "--threads"]
         os.environ[THREADS_SETTING] = "1"

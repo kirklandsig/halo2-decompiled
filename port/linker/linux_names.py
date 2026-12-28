@@ -575,30 +575,47 @@ class Bridge:
         """The summary's line."""
         if not self.rows:
             return "linux names: none to bridge (no name the game lacks is one the port defines under a Microsoft name)"
-        ok = [r for r in self.rows.values() if r.status == "bridged"]
+        bridged = [r for r in self.rows.values() if r.status == "bridged"]
+        return "linux names: " + "; ".join(filter(None, (
+            self.game_words(bridged), self.refused_words(), self.port_words(bridged), self.global_words(bridged))))
+
+    def game_words(self, bridged):
+        """How many of the names that the game's files lack got a bridge, by kind. Most lead to the port, and a constructor's
+        or destructor's other variant to the one that a game file has. The names that only the port lacks are not among them."""
         reverse = self.backed | self.backed_data
-        game_to_port = [r for r in ok if r.name not in reverse]
-        data_count = sum(1 for r in game_to_port if r.convention == CC_NAMES[CC_DATA])
+        rows = [r for r in bridged if r.name not in reverse]
+        data = sum(r.convention == CC_NAMES[CC_DATA] for r in rows)
+        members = sum(r.convention == CC_NAMES[CC_MEMBER] for r in rows)
+        tables = len({r.name for r in rows} & {table[0] for table in self.tables})
+        return "%d of %d names the game lacks bridged (linux-names.tsv): %d functions, %d of them members, checked in %d game " \
+            "files, %d data and %d tables of virtual functions" % (
+                len(rows), len(self.rows) - len(reverse), len(rows) - data - tables, members, len(self.units), data, tables)
+
+    def refused_words(self):
+        """The names that got no bridge, counted by reason; empty where each has one."""
         why = collections.Counter(re.sub(r"^not bridged: | \(.*$|: the game calls.*$", "", r.status)
                                   for r in self.rows.values() if r.status != "bridged")
-        port_to_runtime = [r for r in ok if r.name in self.backed]
-        globals_kept = [r.target_name for r in ok if r.name in self.backed_data]
-        return "linux names: %d of %d names the game lacks bridged (linux-names.tsv): %d functions, %d of them members, checked in " \
-            "%d game files, %d data and %d tables of virtual functions%s%s%s" % (
-                len(game_to_port), len(self.rows) - len(reverse),
-                len(game_to_port) - data_count - len(self.tables),
-                sum(1 for r in game_to_port if r.convention == CC_NAMES[CC_MEMBER]), len(self.units),
-                data_count, len(self.tables),
-                "; not bridged: " + ", ".join("%d %s" % (n, reason) for reason, n in why.most_common()) if why else "",
-                "; the other way round, %d Microsoft name%s only the port's own code calls: %s%s" % (
-                    len(port_to_runtime), plural(len(port_to_runtime)),
-                    ", ".join("%s to %s" % (r.plain, r.target_name) for r in port_to_runtime),
-                    "; %d of them defined by %s, whose definitions step aside" % (
-                        len(set(n for names in self.aside.values() for n in names)), self.asked_in(self.aside, self.port_file))
-                    if self.aside else "") if port_to_runtime else "",
-                "; %d of %d globals of the game's that only the port's own code names given the game's names (%s)" % (
-                    len(globals_kept), len(self.backed_data),
-                    ", ".join(globals_kept) or "none") if self.backed_data else "")
+        return "not bridged: " + ", ".join("%d %s" % (n, reason) for reason, n in why.most_common()) if why else ""
+
+    def port_words(self, bridged):
+        """The Microsoft names that only the port's own code calls; empty where there are none."""
+        rows = [r for r in bridged if r.name in self.backed]
+        if not rows:
+            return ""
+        words = "the other way round, %d Microsoft name%s only the port's own code calls: %s" % (
+            len(rows), plural(len(rows)), ", ".join("%s to %s" % (r.plain, r.target_name) for r in rows))
+        if self.aside:
+            words += "; %d of them defined by %s, whose definitions step aside" % (
+                len(set(n for names in self.aside.values() for n in names)), self.asked_in(self.aside, self.port_file))
+        return words
+
+    def global_words(self, bridged):
+        """The game's globals that only the port's own code names; empty where there are none."""
+        if not self.backed_data:
+            return ""
+        kept = [r.target_name for r in bridged if r.name in self.backed_data]
+        return "%d of %d globals of the game's that only the port's own code names given the game's names (%s)" % (
+            len(kept), len(self.backed_data), ", ".join(kept) or "none")
 
 
 def bridge_names(link):

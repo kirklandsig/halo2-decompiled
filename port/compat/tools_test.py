@@ -36,6 +36,7 @@ import replaced_names_test
 import two_forms_test as two_forms
 import type_reports
 import x86_in_c_test
+from registers import BITS  # console_code_test.py puts console_code/ on the path
 
 
 class SourceTests(unittest.TestCase):
@@ -77,6 +78,18 @@ mov ebx, esi
         self.assertEqual(program.shared((set(), set(), {("caller", ())}), read), set())
         self.assertEqual(program.shared(({(None, "y")}, set(), set()), (set(), {(None, "x")}, set())), set())
 
+    def test_recursion_takes_on_other_calls(self):
+        # The function calls itself with its two arguments exchanged, and then another one that writes through the first.
+        # The write reaches both arguments only if the call to itself is looked at again.
+        first, second = ("given", 0), ("given", 1)
+        program = evaluation.Program({
+            "exchange": (set(), set(), [("exchange", ((0, second), (1, first))), ("write", ((0, first),))]),
+            "write": (set(), {(first, "field x")}, []),
+        }, {}, set())
+        write = (set(), set(), {("exchange", ((0, first), (1, second)))})
+        read = ({(first, "field x"), (second, "field x")}, set(), set())
+        self.assertEqual(program.shared(write, read), read[0])
+
     def test_conflict_description(self):
         self.assertEqual(evaluation.shown([]), "")
         places = [(None, "z"), (("given", 0), "field x"), (("local", "s"), ""), (None, "a"), (None, "b")]
@@ -110,10 +123,12 @@ mov ebx, esi
         log = call % "void (*)(long)" + (call % "long (*)(char)") * 2
         summary = list(type_reports.report_calls(log, functions, False))
         listed = list(type_reports.report_calls(log, functions, True))
-        self.assertEqual(listed[:2], summary)
+        count = len(summary)
+        self.assertEqual(listed[:count], summary)
         self.assertIn("parameter 1 long as char", summary[1])
-        self.assertEqual(listed[3:], ["  f:4 through long (*)(char): long __cdecl step(long)",
-                                      "  f:4 through void (*)(long): long __cdecl step(long)"])
+        self.assertEqual(listed[count], "every place of such a call with each pointer type used there: 2")
+        self.assertEqual(listed[count + 1:], ["  f:4 through long (*)(char): long __cdecl step(long)",
+                                              "  f:4 through void (*)(long): long __cdecl step(long)"])
 
     def test_stack_reports(self):
         functions = SimpleNamespace(read_names=lambda addresses: None, around=lambda address: 16, name=lambda start: "step")
@@ -198,15 +213,15 @@ class DriverTests(unittest.TestCase):
         # Its console address is 1 and its port address is 2.
         # A console record holds the calls, the variables, the count of floating-point operations and
         # the stack words popped. The default search needs at least two of those operations.
-        # The row uses "i" for int, "A" for the port's cdecl and 0x0 for no argument in a register.
+        # The row uses "i" for int, "A" for the port's cdecl and 0x2 for the console's argument in ecx.
         name = "?twice@@YAHH@Z"
         console = SimpleNamespace(starts=[1], name={1: name}, facts={1: (set(), {}, 1, 1)},
-                                  registers=SimpleNamespace(taken_by=lambda start: 0),
+                                  registers=SimpleNamespace(taken_by=lambda start: BITS["ecx"]),
                                   works_on=lambda start: {}, parts=[], base=0, size=0)
         self.assertEqual(console_code.choose(console, {name: (2, 4)}, False, []), [])
         console.facts[1] = (set(), {}, 2, 1)
         chosen = console_code.choose(console, {name: (2, 4)}, False, [])
-        self.assertIn('{"twice", (void *)0x2, 0x1, "i", \'i\', \'A\', 1, 0x0, NULL, 0}', console_code.table(console, chosen))
+        self.assertIn('{"twice", (void *)0x2, 0x1, "i", \'i\', \'A\', 1, 0x2, NULL, 0}', console_code.table(console, chosen))
 
     def test_implicit_pointers(self):
         self.assertEqual(console_code.Signature("?get@Thing@@QAEHXZ").arguments, "P")
@@ -231,6 +246,11 @@ class DriverTests(unittest.TestCase):
             code = subprocess.check_output(["objdump", "-dr", obj], text=True)
             self.assertRegex(code, r"\bcall\b.*\n.*port_fill_stack")
 
+    @staticmethod
+    def two_part_stream(first, second):
+        """What a test with the parts a and b prints: for each its letter, a count of 1 and its two numbers."""
+        return struct.pack("8I", ord("a"), 1, *first, ord("b"), 1, *second)
+
     def run_two_forms(self, run, parts, status):
         """Run a two-part test at both levels and return the report and number of decoded streams."""
         compiler = SimpleNamespace(levels={"-O0": ["-O0"], "-O2": ["-O2"]})
@@ -245,8 +265,7 @@ class DriverTests(unittest.TestCase):
         # Both parts share one output stream per build. Only the second part depends on GAME_BUILD.
         def run(compiler, sources, flags, stem, text):
             on = int(flags[-1].split("=")[1])
-            data = struct.pack("8I", ord("a"), 1, 4, 4, ord("b"), 1, 1, on)
-            return subprocess.CompletedProcess([], 0, data)
+            return subprocess.CompletedProcess([], 0, self.two_part_stream((4, 4), (1, on)))
 
         output, decoded = self.run_two_forms(run, ["a agree: first", "b differ: second"], 0)
         self.assertEqual(decoded, 4)
@@ -260,7 +279,7 @@ class DriverTests(unittest.TestCase):
         def run(compiler, sources, flags, stem, text):
             if "-O2" in flags:
                 return subprocess.CompletedProcess([], 2, b"", error if flags[-1].endswith("1") else b"second failure")
-            return subprocess.CompletedProcess([], 0, struct.pack("8I", ord("a"), 1, 4, 4, ord("b"), 1, 5, 5))
+            return subprocess.CompletedProcess([], 0, self.two_part_stream((4, 4), (5, 5)))
 
         output, decoded = self.run_two_forms(run, ["a agree: first", "b agree: second"], 1)
         self.assertEqual(decoded, 2)

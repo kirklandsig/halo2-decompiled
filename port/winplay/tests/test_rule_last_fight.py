@@ -1,5 +1,5 @@
 """port/winplay/tests/test_rule_last_fight.py: driver_rules/last_fight.py: the last level's hall and the fight on its round
-floor."""
+floor. Start at Floor, a unit without a game, and at look_on_floor, which hands the rule one look at an opponent."""
 
 import math
 from types import SimpleNamespace
@@ -11,7 +11,8 @@ from winplay.tests.support import check
 
 FIGHT_SAMPLE_TICKS = 12
 PURSUIT_PER_TICK = 0.05        # distance the opponent covers in one tick
-PUSH_STOP_DISTANCE = 0.05     # distance left to the target at the end of a push
+PUSH_STOP_DISTANCE = 0.05     # a push brings the unit no nearer to its target than this
+LATER_GO_TICKS = 4            # the ticks of one step along a planned way
 
 
 class Floor:
@@ -43,7 +44,7 @@ class Floor:
         self.lines.append("walk %s" % (goal,))
 
     def later_go(self, seconds, tick, reads, pos, fw, key, to):
-        self.step(to["point"], last_fight.RING_PER_TICK * 4, to["near"])
+        self.step(to["point"], last_fight.RING_PER_TICK * LATER_GO_TICKS, to["near"])
 
     def fight(self, seconds, tick, pos, fw, stand=False):
         return math.dist(self.s["actors"][0].place, pos) <= self.o["fight_near"]
@@ -210,9 +211,10 @@ def walker(at):
 
 # The checkpoint's ledge at the door's goal
 LEDGE = -7.0, 196.0, 22.7
-# The unit at the opening waits for an opponent far off to move: the first look at it, the last at which it still waits, and
-# the first at which it has waited long enough
-SEEN, STILL_WAITS, WAITED = 5400, 5400 + last_fight.STILL - 1, 5401 + last_fight.STILL
+# The unit at the opening waits for an opponent far off to move, for STILL ticks and no more: the first look at it, one
+# within the wait and the first behind it
+SEEN = 5400
+STILL_WAITS, WAITED = SEEN + last_fight.STILL - 1, SEEN + last_fight.STILL + 1
 
 
 def waiting_at_the_opening():
@@ -235,7 +237,9 @@ def last_fight_wait_and_search():
 
 @check
 def last_fight_stop_reasons():
-    """A closed window takes priority over proximity. An open window with no opponent uses distance zero."""
+    """What the unit says as it leaves the fight. While the window is closed: that nothing hurts the opponent, however near
+    that one is. While it is open: that the opponent is too near, if it is within reach or if none is read. On the ledge:
+    that it is no place for a fight."""
     d, _ = walker(0.0)
     pos, ahead, reasons = tuple(d.at), (0.0, 1.0), []
     d.fight_end = lambda tick, why: reasons.append(why)
@@ -257,12 +261,12 @@ def driven_last_fight_far():
     d, pushes = walker(-46.0)
     look_on_floor(d, 5000, foe)
     assert len(pushes) == 1 and pushes[0][0] and math.dist(pushes[0][1], last_fight.ring_place(-63.0)) < 0.1, pushes
-    d, pushes = waiting, waiting_pushes
-    look_on_floor(d, SEEN, foe)
-    look_on_floor(d, STILL_WAITS, foe)
-    assert not pushes, pushes
-    look_on_floor(d, WAITED, foe)
-    assert len(pushes) == 1 and math.dist(pushes[0][1][:2], foe[:2]) < math.dist(d.at[:2], foe[:2]), pushes
+    look_on_floor(waiting, SEEN, foe)
+    look_on_floor(waiting, STILL_WAITS, foe)
+    assert not waiting_pushes, waiting_pushes
+    look_on_floor(waiting, WAITED, foe)
+    assert len(waiting_pushes) == 1, waiting_pushes
+    assert math.dist(waiting_pushes[0][1][:2], foe[:2]) < math.dist(waiting.at[:2], foe[:2]), waiting_pushes
 
 
 @check
@@ -290,7 +294,7 @@ def driven_last_fight_left():
     assert d.fight(0.0, 1, above, ahead) and d.shield(0.0, 1, above, ahead)
     d.s["restored"] = {"tick": 0, "n": 2}
     assert d.restored(0.0, 1, LEDGE), "it stands at any other goal"
-    d.s["goal"] += 1
+    d.s["goal"] = d.goals.index(last_fight.DOOR)
     assert not d.restored(0.0, 1, LEDGE) and "restored" not in d.s, "it stood by the guards"
     d.s["actors"] = [Actor(0, 104, 7, (-9.0, 196.0, 22.7))]
     assert not d.fight(0.0, 1, LEDGE, ahead) and not d.shield(0.0, 1, LEDGE, ahead)

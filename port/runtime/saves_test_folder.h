@@ -90,39 +90,39 @@ static void half_made_saves()
 		{"the same in a folder whose time is ahead of the PC's clock is none", 0, FUTURE_SAVE_TIME, 0, ""},
 		{"the same with its file written is one", 5, OLD_SAVE_TIME, 1, ""},
 		{"a save another program is making now is one", 0, 0, 1, ""}};
-	for (int i = 0; i < 5; i++)
+	for (const auto &one : half)
 	{
 		CreateDirectoryA("u:\\00000001", NULL);
 		port_host_path("u:\\00000001\\savename.port", host, sizeof(host));
 		make_file(host, g_other_name, sizeof(g_other_name) - sizeof(g_other_name[0]));
 		port_host_path("u:\\00000001\\profile", host, sizeof(host));
-		make_file(host, "words", half[i].size);
+		make_file(host, "words", one.size);
 		port_host_path("u:\\00000001\\SaveImage.xbx", host, sizeof(host));
-		make_file(beside(host, half[i].picture), "picture", 7);
+		make_file(beside(host, one.picture), "picture", 7);
 #ifdef __ELF__
 		port_host_path("u:\\00000001", host, sizeof(host));
-		if (half[i].made)
-			host_age(host, half[i].made);
+		if (one.made)
+			host_age(host, one.made);
 #else
-		if (half[i].made && !half[i].size)
+		if (one.made && !one.size)
 			Sleep(400); /* (Windows's C library sets no folder's time) */
 #endif
-		bool good = list() == half[i].saves && (!half[i].made || list() == half[i].saves);
-		for (int again = 0; !good && !half[i].made && again < 20; again++)
+		bool good = list() == one.saves && (!one.made || list() == one.saves);
+		for (int again = 0; !good && !one.made && again < 20; again++)
 		{
 			/* Refresh the folder's timestamp in case the test outlasts the wait for a new profile. */
 			CreateDirectoryA("u:\\00000001\\now", NULL);
 			RemoveDirectoryA("u:\\00000001\\now");
-			good = list() == half[i].saves;
+			good = list() == one.saves;
 		}
 		/* The name is free exactly when the old save is absent from the list. */
-		if (half[i].made)
+		if (one.made)
 			good = good &&
 				(XCreateSaveGame("u:\\", g_other_name, CREATE_NEW, 0, folder, sizeof(folder)) == ERROR_SUCCESS)
-					== !half[i].saves &&
+					== !one.saves &&
 				list() == 1;
 		XDeleteSaveGame("u:\\", g_other_name);
-		TEST_CHECK("XFindFirstSaveGame", half[i].what, good && (!half[i].made || list() == 0));
+		TEST_CHECK("XFindFirstSaveGame", one.what, good && (!one.made || list() == 0));
 		DeleteFileA("u:\\00000001\\SaveImage.xbx");
 		DeleteFileA("u:\\00000001\\SaveImage.xbx.port-whole");
 		DeleteFileA("u:\\00000001\\savename.port");

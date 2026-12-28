@@ -88,16 +88,10 @@ DWORD port_swizzle3(DWORD x, DWORD y, DWORD z, DWORD width, DWORD height, DWORD 
 	return offset;
 }
 
-/* Read a little-endian halfword from a possibly unaligned texel or block. */
-static inline __attribute__((always_inline)) unsigned port_texel_u16(BYTE const *p)
-{
-	return p[0] | (p[1] << 8);
-}
-
 /* Read a little-endian colour or depth word without assuming alignment. */
 static inline __attribute__((always_inline)) unsigned port_texel_u32(BYTE const *p)
 {
-	return port_texel_u16(p) | (port_texel_u16(p + 2) << 16);
+	return port_word16(p) | (port_word16(p + 2) << 16);
 }
 
 /* Locate a 4 by 4 block of compressed texels. DXT3 and DXT5 put eight bytes of alpha before the colours. */
@@ -118,7 +112,7 @@ static inline __attribute__((always_inline)) BYTE const *port_dxt_endpoints(BYTE
 	struct port_dxt_palette *palette)
 {
 	BYTE const *colors = kind == PORT_TEXEL_DXT1 ? block : block + 8;
-	unsigned const c0 = port_texel_u16(colors), c1 = port_texel_u16(colors + 2);
+	unsigned const c0 = port_word16(colors), c1 = port_word16(colors + 2);
 	port_565(c0, palette->a);
 	port_565(c1, palette->b);
 	palette->four_colors = kind != PORT_TEXEL_DXT1 || c0 > c1;
@@ -259,7 +253,7 @@ void port_texel_bytes(struct port_sampler const *s, BYTE const *p, float out[4])
 			out[3] = 1.0f;
 		break;
 	case PORT_TEXEL_ARGB4444:
-		v = port_texel_u16(p);
+		v = port_word16(p);
 		out[0] = port_over_15[(v >> 8) & 15];
 		out[1] = port_over_15[(v >> 4) & 15];
 		out[2] = port_over_15[v & 15];
@@ -267,14 +261,14 @@ void port_texel_bytes(struct port_sampler const *s, BYTE const *p, float out[4])
 		break;
 	case PORT_TEXEL_ARGB1555:
 	case PORT_TEXEL_XRGB1555:
-		v = port_texel_u16(p);
+		v = port_word16(p);
 		out[0] = port_over_31[(v >> 10) & 31];
 		out[1] = port_over_31[(v >> 5) & 31];
 		out[2] = port_over_31[v & 31];
 		out[3] = s->kind == PORT_TEXEL_XRGB1555 || (v & 0x8000) ? 1.0f : 0.0f;
 		break;
 	case PORT_TEXEL_RGB565:
-		v = port_texel_u16(p);
+		v = port_word16(p);
 		out[0] = port_over_31[(v >> 11) & 31];
 		out[1] = port_over_63[(v >> 5) & 63];
 		out[2] = port_over_31[v & 31];

@@ -227,11 +227,11 @@ static XNetStartupParams test_parameters(void)
 	return parameters;
 }
 
-/* the secure layer started anew, so that the settings are read again */
-static void restart_xnet(void)
+/* Starts the secure layer, or starts it anew so that it reads the settings again. Returns XNetStartup's result. */
+static int restart_xnet(void)
 {
 	XNetStartupParams parameters = test_parameters();
-	XNetStartup(&parameters);
+	return XNetStartup(&parameters);
 }
 
 /* starts the network with this port base; an open QoS socket keeps its old port */
@@ -276,9 +276,8 @@ static bool test_secure(IN_ADDR in)
 static void startup(void)
 {
 	/* transport_start_network_libraries: link, then the three start-up calls, each 0 */
-	XNetStartupParams parameters = test_parameters();
 	check((XNetGetEthernetLinkStatus() & XNET_ETHERNET_LINK_ACTIVE) != 0, "the link is up (PORT_ONLINE_ADDRESS set)");
-	check(XNetStartup(&parameters) == 0, "XNetStartup with transport_start_network_libraries's parameters: 0");
+	check(restart_xnet() == 0, "XNetStartup with transport_start_network_libraries's parameters: 0");
 	WSADATA data;
 	memset(&data, 0xab, sizeof(data));
 	check(WSAStartup(MAKEWORD(2, 0), &data) == 0 && data.port_unused00 == 0, "WSAStartup: 0, data cleared");
@@ -360,6 +359,31 @@ static void accounts(void)
 	check(XOnlineGetUsers(users, &count) == S_OK && count == 0, "the setting removed: no accounts again");
 }
 
+/* Checks that a secure address that belongs to no peer cannot be closed or looked up, nor a datagram be sent to it, and that
+   the machine's own address is no secure one. connections() tries to connect to such an address. */
+static void unknown_addresses(void)
+{
+	IN_ADDR unknown;
+	unknown.s_addr = htonl(0x007f7f7fUL);
+	check(XNetUnregisterInAddr(unknown) != 0, "an unknown secure address: no connection to close");
+	XNADDR back;
+	XNKID back_kid;
+	memset(&back, 0xff, sizeof(back));
+	memset(&back_kid, 0xff, sizeof(back_kid));
+	check(XNetInAddrToXnAddr(unknown, &back, &back_kid) != 0 && all_zero(&back, sizeof(back)) &&
+		all_zero(&back_kid, sizeof(back_kid)), "an unknown secure address: fails, clears");
+	IN_ADDR loopback;
+	loopback.s_addr = htonl(test_loopback);
+	check(XNetInAddrToXnAddr(loopback, &back, &back_kid) != 0, "127.0.0.1 is not a secure address (transport_address_to_secure_xnet_ip never asks)");
+
+	/* a datagram to an unknown secure address has no route (transport_endpoint_send_to) */
+	long s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
+	test_socket_address to_unknown = test_ipv4(byte_swap(unknown.s_addr), 1000);
+	check(sendto(s, "x", 1, 0, (const sockaddr *)&to_unknown, test_ipv4_size) == -1 && WSAGetLastError() == WSAEHOSTUNREACH,
+		"sendto an unknown secure address: WSAEHOSTUNREACH");
+	closesocket(s);
+}
+
 static void addresses(void)
 {
 	/* transport_title_address_update 0x7a9b0 and transport_store_hardware_address 0x7ae70 */
@@ -413,23 +437,7 @@ static void addresses(void)
 		kept.s_addr == in.s_addr && XNetUnregisterInAddr(in) == 0 && XNetGetConnectStatus(kept) == 2,
 		"another session with the same peer gets the same address, and closing the connection leaves it connected");
 	check(XNetUnregisterKey(&other_kid) == 0 && XNetGetConnectStatus(in) == 2, "the first session keeps the address when the other ends");
-	IN_ADDR unknown;
-	unknown.s_addr = htonl(0x007f7f7fUL);
-	check(XNetUnregisterInAddr(unknown) != 0, "an unknown secure address: no connection to close");
-	memset(&back, 0xff, sizeof(back));
-	memset(&back_kid, 0xff, sizeof(back_kid));
-	check(XNetInAddrToXnAddr(unknown, &back, &back_kid) != 0 && all_zero(&back, sizeof(back)) &&
-		all_zero(&back_kid, sizeof(back_kid)), "an unknown secure address: fails, clears");
-	IN_ADDR loopback;
-	loopback.s_addr = htonl(test_loopback);
-	check(XNetInAddrToXnAddr(loopback, &back, &back_kid) != 0, "127.0.0.1 is not a secure address (transport_address_to_secure_xnet_ip never asks)");
-
-	/* a datagram to an unknown secure address has no route (transport_endpoint_send_to) */
-	long s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
-	test_socket_address to_unknown = test_ipv4(byte_swap(unknown.s_addr), 1000);
-	check(sendto(s, "x", 1, 0, (const sockaddr *)&to_unknown, test_ipv4_size) == -1 && WSAGetLastError() == WSAEHOSTUNREACH,
-		"sendto an unknown secure address: WSAEHOSTUNREACH");
-	closesocket(s);
+	unknown_addresses();
 
 	/* 40 peers (cfgSecRegMax), not 41 */
 	int made = 1;
@@ -715,7 +723,7 @@ static void check_broadcast_number_spacing(long s, long reader)
 		too_close = too_close || (count && number - last + 256 < 512);
 		last = number;
 	}
-	check(count == 16 && !too_close, "broadcasts: the number of one says nothing of the next one's");
+	check(count == 16 && !too_close, "broadcasts: the number of each is far from the one before");
 }
 
 static const char session_query[] = "session query";

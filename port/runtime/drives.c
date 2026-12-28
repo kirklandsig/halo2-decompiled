@@ -173,11 +173,7 @@ static int port_folder_trial(const char *folder)
 	static unsigned long count;
 	char path[PORT_PATH_SIZE + 64];
 	int file, e = 0;
-#ifdef _WIN32
-	unsigned long program = port_host_process_id();
-#else
-	unsigned long program = (unsigned long)getpid();
-#endif
+	const unsigned long program = port_host_process_id();
 	/* A background flush can fail while the game tries the same folder. */
 	snprintf(path, sizeof(path), "%s/port~trial-%lx-%lx.tmp", folder, program, __atomic_add_fetch(&count, 1, __ATOMIC_RELAXED));
 	errno = 0;
@@ -251,8 +247,8 @@ static unsigned port_said_bit(enum port_drive_group group, enum port_drive_kind 
 	return 1u << (group * PORT_KINDS + kind);
 }
 
-/* what the player reads of a reason, by what the folder (%s) holds. A row that has no words of its own for the player's
-   copy of the game has those for the copies of the maps */
+/* what the player reads of a reason that needs only the folder's name (%s), by what the folder holds. A row that has no
+   words of its own for the player's copy of the game has those for the copies of the maps */
 static const char *const port_fault_words[PORT_KINDS][PORT_GROUPS] = {
 	[PORT_KIND_FULL] = {
 		[PORT_GROUP_COPIES] = "the disk of %s is full: the game could not write its copy of a map, its settings or a level's "
@@ -268,8 +264,8 @@ static const char *const port_fault_words[PORT_KINDS][PORT_GROUPS] = {
 		[PORT_GROUP_SAVES] = "the game may not write in %s, so it can keep no profile and no saved game, whatever reason it gives "
 			"(too many profiles). Give your account the right to write there, or move the game's folder to a place of your own."},
 	[PORT_KIND_GONE] = { /* (for the player's copy of the game see port_own_copy_gone_words) */
-		[PORT_GROUP_COPIES] = "the folder %s is no longer there: its drive was unplugged, or its network is down. The game stands "
-			"still until it is back: plug it in again, and it goes on.",
+		[PORT_GROUP_COPIES] = "the folder %s is no longer there: its drive was unplugged, or its network is down. The game waits "
+			"for it: plug it in again, and it goes on.",
 		[PORT_GROUP_SAVES] = "the folder %s is no longer there: its drive was unplugged, or its network is down. The game cannot "
 			"save anything until it is back: plug it in again, then save again."}
 };
@@ -539,6 +535,11 @@ void port_host_folder_let_go(intptr_t lock)
 	close((int)lock);
 }
 
+unsigned long port_host_process_id(void)
+{
+	return (unsigned long)getpid();
+}
+
 int port_host_folder_identity(const char *folder, uint64_t identity[2])
 {
 	struct stat status;
@@ -649,9 +650,9 @@ static char port_drives_in_use(int make)
 	return 0;
 }
 
-/* Tries to lock each folder again once a disk is back, since a lock goes with its disk. A folder that cannot be locked
-   keeps the lock it has: either that one still holds, because the folder's disk was never away, or another copy of the
-   game was faster. */
+/* Tries to lock each folder again once a disk is back, since a lock goes with its disk. Where that fails the old lock is
+   kept: it may still hold, if the folder's disk was never away. Else another copy of the game was faster, or the disk
+   takes no lock. */
 static void port_drives_lock_again(void)
 {
 	int i;
@@ -668,7 +669,9 @@ static void port_drives_lock_again(void)
 	}
 }
 
-/* Locks the folders again once a lost drive is back, sends the log on, and tells the player if the loss was told. */
+/* Once a lost drive is back: tries to lock the folders again. If the player was told that a drive of its group was away or
+   fails, has the log opened again where it is one of the runtime's own files (port_player_log_back) and tells them that
+   the folder is back. */
 void port_drive_back(char drive)
 {
 	char folder[PORT_PATH_SIZE], line[PORT_LINE_SIZE], shown[PORT_PATH_SIZE];

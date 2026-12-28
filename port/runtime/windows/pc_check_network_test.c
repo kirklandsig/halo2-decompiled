@@ -12,11 +12,21 @@
 enum { STAYS = 1, LEAVES, SECOND, SENDER };
 static struct
 {
-	int sockets, closed[SENDER + 1], first_port, last_port, sends, errors, reads, delays;
+	int sockets, closed[SENDER + 1];
+	int stays_port, leaves_port;	/* the last one that each asked for */
+	int sends, reads_after_close, reads, delays;	/* the reads before SENDER is there, and those after */
 	int busy, duplicate, refused, timeout, departure_port;
 	char results[3];
 	int count, invalid;
 } trial;
+
+static const unsigned char this_pc[] = {127, 0, 0, 1};
+enum { DELAY_AFTER_CLOSE_MS = 50, POLL_MS = 10, MOST_POLLS = 200 };
+
+static int port_number(const struct port_net_address *address)
+{
+	return address->port[0] * 256 + address->port[1];
+}
 
 int PORT_NET_CALL port_net_socket(int family, int kind)
 {
@@ -27,23 +37,23 @@ int PORT_NET_CALL port_net_socket(int family, int kind)
 /* Normally STAYS gets its third choice. LEAVES can bind only to departure_port. */
 int port_net_host_bind(int socket, const struct port_net_address *address, int choosing)
 {
-	int port = address->port[0] * 256 + address->port[1];
-	trial.invalid |= choosing || address->family != PORT_NET_FAMILY_IPV4 || memcmp(address->address, "\177\0\0\1", 4);
+	int port = port_number(address);
+	trial.invalid |= choosing || address->family != PORT_NET_FAMILY_IPV4 || memcmp(address->address, this_pc, sizeof(this_pc));
 	if (socket == STAYS)
 	{
-		trial.invalid |= port != (trial.first_port ? trial.first_port + 1 : FIRST_TEST_PORT);
-		trial.first_port = port;
+		trial.invalid |= port != (trial.stays_port ? trial.stays_port + 1 : FIRST_TEST_PORT);
+		trial.stays_port = port;
 		return trial.busy || port < FIRST_TEST_PORT + 2 ? -1 : 0;
 	}
 	if (socket == SECOND)
 	{
-		trial.invalid |= port != trial.first_port;
+		trial.invalid |= port != trial.stays_port;
 		return trial.duplicate ? 0 : -1;
 	}
 	if (socket == LEAVES)
 	{
-		trial.invalid |= !trial.closed[SECOND] || port != (trial.last_port ? trial.last_port : trial.first_port) + 1;
-		trial.last_port = port;
+		trial.invalid |= !trial.closed[SECOND] || port != (trial.leaves_port ? trial.leaves_port : trial.stays_port) + 1;
+		trial.leaves_port = port;
 		return port == trial.departure_port ? 0 : -1;
 	}
 	trial.invalid |= socket != SENDER || port != 0;
@@ -59,15 +69,15 @@ int port_net_host_close(int socket)
 int port_net_host_send_frame(int socket, const struct port_net_frame *frame, const void *data,
 	int length, const struct port_net_address *to)
 {
-	int port = to->port[0] * 256 + to->port[1];
+	int port = port_number(to);
 	trial.invalid |= length != 4 || memcmp(frame->magic, "port", 4) || frame->kind != PORT_NET_FRAME_PLAIN;
 	if (socket == STAYS)
 	{
-		trial.invalid |= !trial.closed[LEAVES] || port != trial.last_port || memcmp(data, "gone", 4);
+		trial.invalid |= !trial.closed[LEAVES] || port != trial.leaves_port || memcmp(data, "gone", 4);
 		trial.sends++;
 	}
 	else
-		trial.invalid |= socket != SENDER || port != trial.first_port || memcmp(data, "back", 4);
+		trial.invalid |= socket != SENDER || port != trial.stays_port || memcmp(data, "back", 4);
 	return length;
 }
 
@@ -78,7 +88,7 @@ int port_net_host_read_frame(int socket, struct port_net_frame *frame, void *dat
 	trial.invalid |= socket != STAYS || !no_wait || length < 4;
 	if (trial.sockets < SENDER)
 	{
-		trial.errors++;
+		trial.reads_after_close++;
 		return -1;
 	}
 	trial.reads++;
@@ -90,14 +100,14 @@ int port_net_host_read_frame(int socket, struct port_net_frame *frame, void *dat
 
 int port_net_host_last_reason(void)
 {
-	return trial.refused && trial.errors == 1 ? PORT_NET_ERROR_UNREACHABLE : PORT_NET_ERROR_WOULD_BLOCK;
+	return trial.refused && trial.reads_after_close == 1 ? PORT_NET_ERROR_UNREACHABLE : PORT_NET_ERROR_WOULD_BLOCK;
 }
 
 int port_net_host_last_detail(void) { return 1; }
 
 void pause_ms(long milliseconds)
 {
-	trial.invalid |= milliseconds != (trial.delays ? 10 : 50);
+	trial.invalid |= milliseconds != (trial.delays ? POLL_MS : DELAY_AFTER_CLOSE_MS);
 	trial.delays++;
 }
 
@@ -113,19 +123,20 @@ int main(void)
 {
 	trial.busy = 1;
 	look_at_packets();
-	CHECK(!trial.invalid && trial.first_port == LAST_STAYS_PORT && !strcmp(trial.results, "F"));
+	CHECK(!trial.invalid && trial.stays_port == LAST_STAYS_PORT && !strcmp(trial.results, "F"));
 
 	memset(&trial, 0, sizeof(trial));
 	look_at_packets();
-	CHECK(!trial.invalid && trial.last_port == LAST_LEAVES_PORT && !strcmp(trial.results, "PP"));
-	CHECK(trial.sends == 5 && trial.errors == 8 && trial.reads == 3 && trial.delays == 2);
+	CHECK(!trial.invalid && trial.leaves_port == LAST_LEAVES_PORT && !strcmp(trial.results, "PP"));
+	CHECK(trial.sends == SENDS_AFTER_CLOSE && trial.reads_after_close == ERROR_READ_LIMIT);
+	CHECK(trial.reads == 3 && trial.delays == 2);
 	CHECK(trial.closed[STAYS] == 1 && trial.closed[SENDER] == 1);
 
 	memset(&trial, 0, sizeof(trial));
 	trial.departure_port = FIRST_TEST_PORT + 4;
 	trial.duplicate = 1;
 	look_at_packets();
-	CHECK(!trial.invalid && trial.last_port == trial.departure_port && !strcmp(trial.results, "FP"));
+	CHECK(!trial.invalid && trial.leaves_port == trial.departure_port && !strcmp(trial.results, "FP"));
 
 	memset(&trial, 0, sizeof(trial));
 	trial.refused = 1;
@@ -135,6 +146,6 @@ int main(void)
 	memset(&trial, 0, sizeof(trial));
 	trial.timeout = 1;
 	look_at_packets();
-	CHECK(!trial.invalid && !strcmp(trial.results, "PF") && trial.reads == 200 && trial.delays == 201);
+	CHECK(!trial.invalid && !strcmp(trial.results, "PF") && trial.reads == MOST_POLLS && trial.delays == 1 + MOST_POLLS);
 	return 0;
 }

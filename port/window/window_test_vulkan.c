@@ -65,8 +65,8 @@ VkResult PORT_VKAPI vkCreateInstance(const VkInstanceCreateInfo *info, const voi
 	return VK_SUCCESS;
 }
 
-/* Without a buffer, report the device count. Otherwise *count is
-   the capacity on entry and the number written on return. */
+/* Lists the made-up devices. Without a buffer *count becomes their number. With one *count is its room at first and then
+   how many were written; where that is not all of them the result is VK_INCOMPLETE. */
 VkResult PORT_VKAPI vkEnumeratePhysicalDevices(VkInstance instance, uint32_t *count, VkPhysicalDevice *devices)
 {
 	const uint32_t available_count = read_devices();

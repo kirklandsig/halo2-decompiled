@@ -591,7 +591,8 @@ def failures(name, checks):
 
 
 def all_checks(calls):
-    """Return every check in call order, preserving the order within each call."""
+    """Return the checks of all calls. A call's checks stand together, in their order. The calls stand in the order in which the
+    first check of each was printed."""
     return [check for checks in calls.values() for check in checks]
 
 

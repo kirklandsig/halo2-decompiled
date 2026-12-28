@@ -105,7 +105,8 @@ def call_differences(function, pointer_text):
 
 
 def report_calls(log, functions, every):
-    """Group distinct calls by location, target and pointer type. Either type may be unreadable."""
+    """Yield a summary of the distinct calls, a call being its place, the function's address and the pointer's type, and a row
+    for each difference at a place. If every is set, also yield each place with each pointer type used there."""
     calls = sorted({(m.group(1), int(m.group(2)), int(m.group(3), 16), m.group(4)) for m in CALL.finditer(log)})
     functions.read_names(address for _, _, address, _ in calls)
     rows = collections.defaultdict(list)
@@ -122,13 +123,13 @@ def report_calls(log, functions, every):
             rows[where, line, "; ".join(differences)].append(function)
         else:
             no_detected_difference += 1
-    yield ("calls through a pointer of another type: %d pairs of place and function; %d differ in names only, %d not "
-           "named, %d differ in what is handed over (%d rows):"
+    yield ("calls through a pointer of another type: %d that differ in place, function address or pointer type; in %d the check "
+           "finds no difference, in %d it cannot read a type, %d differ in what is handed over (%d rows):"
            % (len(calls), no_detected_difference, unreadable_types, sum(map(len, rows.values())), len(rows)))
     for (where, line, what), called in sorted(rows.items()):
         yield "  %s:%d %s: %s%s" % (where, line, what, called[0], " and %d more" % (len(called) - 1) if called[1:] else "")
     if every:
-        yield "every place of such a call: %d" % len(by_site_and_type)
+        yield "every place of such a call with each pointer type used there: %d" % len(by_site_and_type)
         for (where, line, through), called in sorted(by_site_and_type.items()):
             yield "  %s:%d through %s: %s" % (where, line, through, "; ".join(sorted(called)))
 
@@ -136,7 +137,7 @@ def report_calls(log, functions, every):
 def report_bools(log):
     """Count distinct reports. One location can produce several values or test results."""
     reads = sorted({(m.group(1), int(m.group(2)), m.group(3), bool(m.group(4))) for m in BOOL.finditer(log)})
-    yield "bools read that hold neither 0 nor 1: %d places" % len(reads)
+    yield "bools read that hold neither 0 nor 1: %d that differ in place, value or result" % len(reads)
     for where, line, value, false_here in reads:
         yield "  %s:%d holds 0x%s: %s" % (where, line, value,
                                           "true on the console, false where clang tests the lowest bit alone" if false_here else

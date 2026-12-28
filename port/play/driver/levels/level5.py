@@ -163,8 +163,11 @@ TURNED_BACK = RUSH_DRY
 RUSH = {2023: 70.0, 2024: 60.0, 2025: 60.0, 2039: 60.0, 2041: 32.0, 2029: 45.0}
 FIGHT_FOR = (2024,)                         # the run to volume 23 ends at the yard, which is fought for with rounds in hand
 NO_BACK = (2041, 2029, 2032)                # where nobody turns back to rest: it would be through that hall
-# where the unit stands in cover during a wait: the niche's north end, behind its wall's edge and a crate
-SHELTER = {2032: ((986.9, 713.0, -18.37), (987.45, 714.5, -18.37))}
+# Where the unit waits in cover: the niche's northwest corner, behind a low wall that hides only a crouched unit.
+# The rest of the niche lies open to the vehicles that come through the hall, even 0.3 short of the corner. So the last
+# place is in the wall, and the unit is there once it is pressed into the corner.
+SHELTER = {2032: ((985.7, 713.5, -18.37), (985.25, 715.7, -18.37))}
+CROUCHED = (2032,)
 # places out of the enemies' sight, as the third level's: by the wall of the passage into the yard before volume 24, for
 # the group at the yard's far end hits the unit from 13 away and more
 COVER = {2024: ((((838.0, 780.5, -21.45), (836.5, 782.6, -21.3), (836.2, 784.6, -21.1)),

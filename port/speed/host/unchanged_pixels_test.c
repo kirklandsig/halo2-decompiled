@@ -1,10 +1,12 @@
 /* port/speed/host/unchanged_pixels_test.c: draws that leave a pixel's colour
    as it was where a texel or a corner's colour is 0, a host C test of
    port/speed/test.py's. It takes graphics_plan_unchanged.c in whole, to turn its
-   setting.
+   setting. Start at main, which has test_both make each draw twice and compares
+   the two.
 
    Random draws, each made twice on the same memory: every span worked out,
-   then as the settings ask. A draw is a few triangles weighed through 1/w or
+   then as the settings ask. A pair whose counts alone differ is made again, eight
+   times at most (test_both says why). A draw is a few triangles weighed through 1/w or
    not, of one to four stages that read textures of every kind, half of each
    often black or with an alpha of 0, some of one colour, with borders, several
    levels, up to four reads a pixel and a coordinate that is NaN now and
@@ -13,9 +15,10 @@
    channels, its depth test and its stencil. A third of the draws are passes: a
    rectangle whose textures step evenly, so whole runs of spans can be left out
    (port_wide8_even_unchanged). A color or the fog at their corners is
-   infinite or NaN in half of them. A sixth of the draws are lights: two textures,
-   mostly 0 and in several levels, whose sum is added. Color, depth and every
-   count must be the same.
+   infinite or NaN in half of them. A sixth of the draws are lights: two textures
+   of one to three levels, mostly 0, whose sum is added, one time in four
+   multiplied with the texel of a cube map. Color, depth and every count must be
+   the same.
 
    Prints the number of draws, draws that qualify for the shortcut, passes
    read by rows that qualify, pixels shaded, an estimate of pixels left
@@ -117,7 +120,7 @@ static void test_product_program(void)
 		test_pixel.samplers[stage].on = 0;
 	}
 	memset(p, 0, sizeof(*p));
-	p->PSCombinerCount = 0x11001;
+	p->PSCombinerCount = TEST_SEPARATE_CONSTANTS | 1;
 	/* (the texel's color times the corner's, or the corner's alone where the blue is the alpha) */
 	p->PSRGBInputs[0] = blue ? 0x04200000 : 0x08040000;
 	p->PSAlphaInputs[0] = (blue ? 0x08000000 : 0x18000000) | second[test_next(3)] << 16;
@@ -249,8 +252,16 @@ static void test_light_texture(unsigned stage)
 	for (level = 0; level < s->mip_levels; level++)
 	{
 		DWORD *texels = (DWORD *)(void *)(s->bits + s->mips[level].offset);
-		unsigned const count = s->mips[level].width * s->mips[level].height, way = test_next(4);
-		unsigned const from = way ? test_next(count) : 0, past = way == 0 ? count : way == 1 ? 0 : from + 1 + test_next(count / 4);
+		unsigned const count = s->mips[level].width * s->mips[level].height;
+		unsigned from = 0, past = count;    /* the texels with light: all of them, */
+		enum { TEST_ALL_LIT, TEST_ALL_DARK };
+		unsigned const light = test_next(4);
+		if (light != TEST_ALL_LIT)
+			from = test_next(count);
+		if (light == TEST_ALL_DARK)
+			past = 0;                       /* none, */
+		else if (light != TEST_ALL_LIT)
+			past = from + 1 + test_next(count / 4); /* or a quarter in a row at most */
 		for (k = 0; k < count; k++)
 			texels[k] = k >= from && k < past ? (test_word() | 0x01010101u) & lit : 0;
 	}
@@ -305,13 +316,8 @@ static void test_as_light(void)
 	p->PSRGBOutputs[0] = 0xc00;         /* their sum in R0 */
 	p->PSRGBInputs[1] = 0x0c0a0000;     /* and R0 by the third stage's */
 	p->PSRGBOutputs[1] = 0xc0;
-	p->PSFinalCombinerInputsABCD = 0x0c;    /* the pixel's color is R0's, */
-	p->PSFinalCombinerInputsEFG = 0x3000;   /* its alpha is 1 */
 	test_pixel.fog = 0;
-	test_pixel.alpha_test = 0;
-	test_pixel.blend = 1;
-	test_pixel.source_factor = test_pixel.destination_factor = D3DBLEND_ONE;
-	test_pixel.operation = D3DBLENDOP_ADD;
+	test_add_light(&test_pixel);
 	for (k = 0; k < test_count; k++)
 		for (i = 0; i < 3; i++)
 		{

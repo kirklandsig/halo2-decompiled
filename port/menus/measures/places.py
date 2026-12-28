@@ -77,7 +77,7 @@ def came_right(asks, tick):
 
 
 def read_saved_places(rows):
-    """Give the fields of the rows that a table has kept as JSON their names again (map_places)."""
+    """Return the ROWS of map_places as SavedPlace records again, after a table kept in JSON made plain lists of them."""
     return [SavedPlace(*row) for row in rows]
 
 
@@ -196,14 +196,15 @@ def watch_map_places(probe):
     came, again = {}, {}
 
     def see():
-        for place, _, _, stands, wait in map_places(probe):
-            if place in waits:
-                waits[place].add(wait if stands is None else 0)
-                if stands is not None:
-                    came.setdefault(place, probe.tick)
-                elif wait > last[place] >= 0 and max(waits[place] - {wait}) > 1 and place not in came:
-                    again.setdefault(place, probe.tick)
-                last[place] = wait
+        for place in map_places(probe):
+            if place.index in waits:
+                waited = waits[place.index]
+                waited.add(place.wait if place.stands is None else 0)
+                if place.stands is not None:
+                    came.setdefault(place.index, probe.tick)
+                elif place.wait > last[place.index] >= 0 and max(waited - {place.wait}) > 1 and place.index not in came:
+                    again.setdefault(place.index, probe.tick)
+                last[place.index] = place.wait
     if waits:
         delays = (respawn_seconds(p.seconds, got["respawn"]) for p in places if p.index in waits)
         longest = max(max(delays) * 1.1 + 5, 20.0)

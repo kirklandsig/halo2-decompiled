@@ -80,29 +80,29 @@ static int port_compare_equal_second(const void *a, const void *b)
 /* a plain quicksort (middle pivot, the two halves swapped toward each
    other), standing for any qsort that is not stable; it is no particular
    library's */
-static void port_quicksort(struct port_player *v, int count,
+static void port_quicksort(struct port_player *players, int count,
                            int (*compare)(const void *, const void *))
 {
-	int i = 0, j = count - 1;
-	struct port_player pivot, t;
+	int low = 0, high = count - 1;
+	struct port_player pivot, held;
 	if (count < 2)
 		return;
-	pivot = v[count / 2];
-	while (i <= j) {
-		while (compare(&v[i], &pivot) < 0)
-			i++;
-		while (compare(&v[j], &pivot) > 0)
-			j--;
-		if (i <= j) {
-			t = v[i];
-			v[i] = v[j];
-			v[j] = t;
-			i++;
-			j--;
+	pivot = players[count / 2];
+	while (low <= high) {
+		while (compare(&players[low], &pivot) < 0)
+			low++;
+		while (compare(&players[high], &pivot) > 0)
+			high--;
+		if (low <= high) {
+			held = players[low];
+			players[low] = players[high];
+			players[high] = held;
+			low++;
+			high--;
 		}
 	}
-	port_quicksort(v, j + 1, compare);
-	port_quicksort(v + i, count - i, compare);
+	port_quicksort(players, high + 1, compare);
+	port_quicksort(players + low, count - low, compare);
 }
 
 static void port_print_order(const char *what, const struct port_player *v, int count)
@@ -136,7 +136,8 @@ static int port_orders_kept(int rounds, int (*compare)(const void *, const void 
 	return kept;
 }
 
-/* Print the order in which the host's qsort leaves a lobby of eight players. */
+/* Prints the order in which the host's qsort leaves a lobby of eight players that it sorts by team alone, and the order that a
+   plain quicksort leaves. */
 static void port_lobby_test(void)
 {
 	enum { players = 8 };
@@ -150,8 +151,10 @@ static void port_lobby_test(void)
 	}
 	qsort(host, players, sizeof(host[0]), port_compare_team);
 	port_quicksort(other, players, port_compare_team);
-	printf("sort: the lobby's case, players 0 to 7 in join order on teams 1 0 1 0 0 1 1 0, "
-	       "sorted by team:\n");
+	printf("sort: the lobby's case, players 0 to 7 in join order on teams");
+	for (i = 0; i < players; i++)
+		printf(" %d", teams[i]);
+	printf(", sorted by team:\n");
 	port_print_order("  the host's qsort", host, players);
 	port_print_order("  a plain quicksort", other, players);
 }
@@ -160,11 +163,9 @@ static void port_sort_test(void)
 {
 	static const struct {
 		const char *candidates;
-		int for_equal; /* what the comparison returns for equal elements */
 		int (*compare)(const void *, const void *);
-	} never_equal[] = {
-		{"tracking", -1, port_compare_equal_first}, {"prop", 1, port_compare_equal_second}
-	};
+	} never_equal[] = {{"tracking", port_compare_equal_first}, {"prop", port_compare_equal_second}};
+	static const struct port_player anybody;
 	const int rounds = 10000;
 	int i;
 
@@ -175,7 +176,7 @@ static void port_sort_test(void)
 	for (i = 0; i < PORT_COUNT(never_equal); i++)
 		printf("sort: with a compare that returns %d for equal elements (as the AI's %s "
 		       "candidates do), the host's qsort changed their first order in %d of %d "
-		       "arrays\n", never_equal[i].for_equal, never_equal[i].candidates,
+		       "arrays\n", never_equal[i].compare(&anybody, &anybody), never_equal[i].candidates,
 		       rounds - port_orders_kept(rounds, never_equal[i].compare), rounds);
 }
 

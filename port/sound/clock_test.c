@@ -374,18 +374,25 @@ static int rooms(LONG room_highs, float decay_highs)
 }
 #endif
 
+/* Runs the part that the arguments name and returns its exit status. Returns -1 where this system has no such part or the
+   part's own arguments are not all there. */
+static int run_part(int argc, char **argv)
+{
+    if (argc > 2 && !strcmp(argv[1], "play"))
+        return play(argv[2]);
+#ifdef __linux__
+    if (argc == 4 && !strcmp(argv[1], "rooms"))
+        return rooms(strtol(argv[2], NULL, 10), (float)atof(argv[3]));
+    if (argc == 2 && !strcmp(argv[1], "jump"))
+        return jump();
+#endif
+    return -1;
+}
+
 int main(int argc, char **argv)
 {
-    int code;
-    if (argc > 2 && !strcmp(argv[1], "play"))
-        code = play(argv[2]);
-#ifdef __linux__
-    else if (argc == 4 && !strcmp(argv[1], "rooms"))
-        code = rooms(strtol(argv[2], NULL, 10), (float)atof(argv[3]));
-    else if (argc == 2 && !strcmp(argv[1], "jump"))
-        code = jump();
-#endif
-    else {
+    int code = run_part(argc, argv);
+    if (code < 0) {
         printf("usage: clock_test play PAUSES | rooms HIGHS RATIO | jump\n");
         return 2;
     }

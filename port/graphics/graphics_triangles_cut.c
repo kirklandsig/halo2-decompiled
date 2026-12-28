@@ -140,17 +140,6 @@ static unsigned port_clip_pieces(struct port_triangle const *triangle, int const
 	return made;
 }
 
-/* Mark the corners at or beyond the plane and return 1 if all three are inside.
-   A NaN fails the comparison even when the other corners are inside. */
-static inline __attribute__((always_inline)) int port_triangle_at_or_beyond(struct port_triangle const *t,
-	float near, int inside[3])
-{
-	inside[0] = t->w[0] >= near;
-	inside[1] = t->w[1] >= near;
-	inside[2] = t->w[2] >= near;
-	return inside[0] && inside[1] && inside[2];
-}
-
 /* the cut at the plane where w is NEAR, each triangle cut counted in CUTS */
 static unsigned port_clip_w(struct port_triangle const *triangles, unsigned count, struct port_triangle *out, float near,
 	unsigned long *cuts)

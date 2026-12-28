@@ -17,6 +17,17 @@ a search gives them in the order of their folders' names, so the game lists the 
   file that a virus scanner holds for longer than six seconds gets its place when the game next opens the save or lists
   the saves. When several files wait the newest whole one counts, by the files' own times (`port_new_is_last`). So a
   `.port-whole` that another program held while a later save took its place does not come back.
+- **A disk that goes away meanwhile**, such as a stick that is pulled out. The game saves a campaign once, as the
+  player leaves the level, and goes on to the menus whether that worked or not. So the runtime keeps what the new file
+  holds in memory until it is closed, unless that is more than 4 MB or there is no memory for it. When the
+  [folder of the maps' copies](files.md#when-a-drive-fails) is away too, the game stands still in any case: the save waits
+  with it, and is written anew once the disk is back. For one failed write that is tried five times at most, in case the
+  disk goes away again and again (`port_save_written_again` in `save_lost_disk.c`).
+  A new profile, another name, a delete and the list of the saves wait too. Saves on a disk of their own
+  (`HALO2_PORT_DRIVE_U`) do not wait: the write fails.
+  The old save stays as long as the new one goes to a second file. Where the disk has no room for that, the save is
+  written over the old one, on either disk: if the disk goes away in the middle and does not come back, neither of the
+  two is whole.
 - **A mark against writing**, as on files and folders that came back from a backup or a disc. The runtime takes it off
   a save's folder at the first call for a save and off a file when the game writes it. With the mark such a save would
   stay as it was, and where the folder has it too no campaign could begin.
@@ -34,8 +45,9 @@ a search gives them in the order of their folders' names, so the game lists the 
 - **A copy that comes while the game runs** gets the number at the next search, before the game sees it. That holds for a
   copy whose folder comes first too: the name stands for the save that the game has had longer (`port_save_comes_first`).
   The game remembers a player by the name alone. With that name on the copy it would sign the player in there after the
-  next level and write the settings into it. Where the start could not read the name of every save, no search gives a
-  number: the save that turns up then may have been there all the time. The next start does.
+  next level and write the settings into it. So a copy that cannot have another name yet is not in the game's list. All
+  of this holds only if the start could read the name of every save. Else a save that turns up later may have been there
+  all the time: until the next start no search gives a number, and none keeps a copy out of the list.
 - **The name inside a save's file.** The game shows and saves a profile or a game type under the name in its own file.
   Where that is not the name beside it, the next write is a new name for the save, and when that name is taken the game
   deletes the save that has it. So a number goes into both places, and the start gives a save whose two names differ the
@@ -77,7 +89,7 @@ missing. The log names the folder, and the next search or the next start asks ag
 
 | What cannot be read | What happens until it can |
 | --- | --- |
-| a save's display name | the save is not in the game's list, no new save is made, no other save is deleted, and no save gets a number behind its name, which could be that one's |
+| a save's display name | the save is not in the game's list, no new save is made, no other save is deleted, and no save gets a number behind its name, which could be that one's. If the start could still read every name, a copy that came while the game runs under the name of another save is not in the list either |
 | a save's file, or a newer one beside it | the save is listed, and the game reads the file that has the save's name, if it can. Nothing takes that file's place |
 | a save's folder | the same. A delete or a new name that was cut off there waits |
 | the folder of all saves | the game shows no saves, and the player is told why |

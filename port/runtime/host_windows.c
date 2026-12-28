@@ -85,8 +85,9 @@ int __cdecl port_c_fputc(int character, FILE *stream) __asm__("_fputc");
 
 /* ---- text ---- */
 
-/* Return the text length if it fits in the nonempty buffer, or -1 to retry.
-   Reserve one byte because _vsnprintf can fill its buffer without a final zero. */
+/* Return the length of the text if it and its final zero leave a byte of the nonempty buffer over, or -1 to retry with a
+   larger one. _vsnprintf gets one byte less, since it can fill its buffer without a final zero, and a text that fills
+   that exactly may have been cut. */
 static int port_print_if_fits(char *buffer, size_t size, const char *format, va_list arguments)
 {
 	const int printed = _vsnprintf(buffer, size - 1, format, arguments);

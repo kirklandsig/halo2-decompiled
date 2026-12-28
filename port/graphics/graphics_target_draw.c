@@ -150,13 +150,13 @@ static void port_target_swap(struct port_target_list *one, struct port_target_li
 	*other = list;
 }
 
-/* 1 where some corner's w is not at or past near, a w that is NaN among them (port_clip_w's own test,
-   graphics_triangles_cut.c). With no such corner port_clip_near would give the same list back */
+/* 1 where some corner's w is not at or past near, a w that is NaN among them, as port_clip_w asks. With no such corner port_clip_near would give the same list back */
 static int port_near_cut_needed(struct port_triangle const *triangles, unsigned count, float near)
 {
 	unsigned t;
+	int inside[3];
 	for (t = 0; t < count; t++)
-		if (!(triangles[t].w[0] >= near && triangles[t].w[1] >= near && triangles[t].w[2] >= near))
+		if (!port_triangle_at_or_beyond(&triangles[t], near, inside))
 			return 1;
 	return 0;
 }

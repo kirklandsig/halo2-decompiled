@@ -120,20 +120,20 @@ class SharedCampaign:
         s["both_now"] = None
         if not others or not self.o["menus"].startswith("shared") or any(other.sits is not None for other in others):
             return False
-        thousand = levels.thousand(self.level)
         for goal in levels.FOR_BOTH:
-            if goal // 1000 * 1000 != thousand:
+            volume = levels.volume_number(goal)
+            if goal - volume != levels.thousand(self.level):
                 continue
-            b, seen = box(reads, goal - thousand), s.setdefault("both_waits", {})
+            b, seen = box(reads, volume), s.setdefault("both_waits", {})
             w = seen.get(goal)
             if b is None or not inside(pos, b) or w and w["over"] and w["since"] <= tick:
                 continue
             if not w or w["since"] > tick:
                 w = seen[goal] = {"since": tick, "in": None, "over": False}
                 self.log("%.1f s t%d: in volume %d, where a script waits for both: %s" % (
-                    seconds, tick, goal - thousand, ", ".join("the %s player is %s" % (
+                    seconds, tick, volume, ", ".join("the %s player is %s" % (
                         other.name, "without a unit" if other.own is None else "%.1f away" % math.dist(other.own, pos))
-                                                              for other in others)))
+                                                     for other in others)))
             if any(other.own is None or not inside(other.own, b) for other in others):
                 w["in"] = None
             elif w["in"] is None or w["in"] > tick:
@@ -143,6 +143,5 @@ class SharedCampaign:
                 s["both_now"] = b
                 return True
             self.log("%.1f s t%d: volume %d, %s after %d ticks" % (
-                seconds, tick, goal - thousand, "all in it" if w["in"] is not None else "not waited in any longer",
-                tick - w["since"]))
+                seconds, tick, volume, "all in it" if w["in"] is not None else "not waited in any longer", tick - w["since"]))
         return False

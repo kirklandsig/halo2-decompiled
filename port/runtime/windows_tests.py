@@ -231,8 +231,9 @@ WRAPS = {"gamepad_script_test.cpp": CLOCK_WRAPS, "gamepad_windows_test.cpp": CLO
          "files_test.cpp": ["/WRAP:port_host_user_folder", "/WRAP:port_host_opendir"],
          "map_copies_test.cpp": ["/WRAP:_write", "/WRAP:_commit", "/WRAP:port_host_clock_gettime", "/WRAP:port_host_ftruncate",
                                  "/WRAP:port_host_disk_fills_room", "/WRAP:port_copies_fit"],
-         "lost_files_test.cpp": ["/WRAP:port_host_open", "/WRAP:_read", "/WRAP:_write", "/WRAP:_commit", "/WRAP:port_host_stat",
-                                "/WRAP:port_host_read_at"]}
+         "lost_files_test.cpp": ["/WRAP:port_host_open", "/WRAP:_read", "/WRAP:port_host_read_at", "/WRAP:_write", "/WRAP:_commit",
+                                "/WRAP:_close", "/WRAP:port_host_stat", "/WRAP:port_host_ftruncate",
+                                "/WRAP:port_host_fstat"]}
 # the C library's calls that take a file's name as bytes, or have a fault of their own (host_windows_files.c, "names"): no file of
 # the runtime's may call one
 PLAIN_FILE_CALLS = ("fopen", "remove", "rename", "_open", "_unlink", "_mkdir", "_rmdir", "_chsize", "_chsize_s",

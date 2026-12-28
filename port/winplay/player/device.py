@@ -19,6 +19,7 @@ from winplay.player.common import DEVICE_FLAG, DEVICE_PRESS_READS, DEVICE_TURN_R
 from winplay.player.look import fast_turned, fast_weight
 from winplay.player.look_tests import PUSH_RATE_MIN, TURN_MIN_DEGREES
 from winplay.player.pushes import Pushes, held, reads_for
+from winplay.player.view import release_sticks
 
 DEVICE_OBJECT = 79              # the control's object index in the first level
 DEVICE_GROUP = 6                # the device group it sets
@@ -249,8 +250,7 @@ class DeviceAnswer(Pushes):
         if self.set_at is not None:
             self.state = "done"
             self._row(second, "group %d reads %.2f: the device test's value" % (self.group, r["group"]), r, answered=True)
-            view._step(pad, now, [("stick", ["left", "0", "0"]), ("stick", ["right", "0", "0"])],
-                       "the device answered: the sticks centred")
+            view._step(pad, now, release_sticks(), "the device answered: the sticks centred")
             return
         if self.push and self.judge_push(view, pad, now, second, samples, r) is None or \
                 self.state not in ("go", "face") or r is None:

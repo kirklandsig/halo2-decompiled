@@ -473,7 +473,7 @@ static void test_refused_reset(void)
 	struct port_resource *back = port_graphics.back_buffer, *front = port_graphics.front_buffer;
 	struct port_resource *depth = port_graphics.depth_buffer;
 	port_graphics.render_target = port_graphics.depth_target = NULL;
-	parameters.BackBufferWidth = 4097;
+	parameters.BackBufferWidth = PORT_FRAME_SIDE_MOST + 1;
 	port_D3DDevice_Reset(&parameters);
 	test_check("a refused reset restores the buffers and selects the back and depth surfaces",
 		back && front && depth && port_graphics.back_buffer == back && port_graphics.front_buffer == front &&

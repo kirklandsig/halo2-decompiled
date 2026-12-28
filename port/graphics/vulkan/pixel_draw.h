@@ -83,7 +83,7 @@ static int port_vk_draw_shape(struct port_vk_draw *draw, uint64_t number)
 		int by_hand, bytes;
 		if (!(draw->samplers[stage] = port_vk_sampler()))
 			return PORT_VKP_OTHER;
-		if (!(shape->reads & (1u << stage)) || !port_vk_mode_reads(mode))
+		if (!(shape->reads & (1u << stage)) || !port_pixel_mode_reads(mode))
 			continue;
 		/* a depth texture: the shaders compare it under modes 1 and 2
 		   alone; the software path reads it under the rest */
@@ -178,8 +178,7 @@ static int port_vk_draw_stencils(struct port_vk_draw *draw)
 static int port_vk_draw_pipeline(struct port_vk_draw *draw)
 {
 	struct port_vulkan_pipeline_key key;
-	int const pass = draw->stencils ? PORT_VK_PASS_STENCIL_BYTES : draw->depth_only ? PORT_VK_PASS_DEPTH :
-		draw->depth ? PORT_VK_PASS_COLOUR_DEPTH : PORT_VK_PASS_COLOUR;
+	int const pass = port_vk_pass_kind(draw->stencils, draw->depth_only, draw->depth != NULL);
 	int shader;
 	port_vk_states_of(draw->pixel, pass, draw->write, draw->depth && draw->depth->over_w, &key);
 	/* most draws have the pipeline of the draw before: both its keys are

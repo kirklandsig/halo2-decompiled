@@ -14,7 +14,7 @@ static const uint64_t WAIT_START_NS = 1000000000;
 static const uint64_t PREPARATION_DUE_NS = 3000000000;
 
 /* Bridge.start supplies the game folder, save folder and online setting.
-   The second start adds the player's choices for tilting and the picture. */
+   The second start adds the player's choices for tilting, the picture and the controller shown. */
 static const struct port_setting_pair expected_settings[] = {
 	{"HALO2_PORT_DRIVE_D", "/game/🎮"},
 	{"HALO2_PORT_ROOT", "/saves"},
@@ -24,7 +24,8 @@ static const struct port_setting_pair expected_settings[] = {
 	{"HALO2_PORT_TILT_AIM_INVERT_HORIZONTAL", "0"},
 	{"HALO2_PORT_TILT_AIM_INVERT_VERTICAL", "1"},
 	{"HALO2_PORT_WIDESCREEN", "1"},
-	{"HALO2_PORT_WINDOW_FIT", "stretch"}
+	{"HALO2_PORT_WINDOW_FIT", "stretch"},
+	{"HALO2_PORT_GAMEPAD_KIND", "slim"}
 };
 enum { bridge_settings = 3, all_settings = sizeof(expected_settings) / sizeof(expected_settings[0]) };
 

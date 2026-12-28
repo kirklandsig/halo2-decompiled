@@ -194,8 +194,8 @@ static void *waits(void *name)
 		pause();
 	return 0;
 }
-/* the map watcher's thread, while the pictures stop, come again and stop, once more than the port tells of (TOLD_STOPS).
-   It looks twelve times at each stop, as it does in a minute of the game */
+/* the map watcher's thread. It looks once a second in a game, and here each look stands for a second. The pictures stop once
+   more than the port tells of (TOLD_STOPS). At each stop the first look sees a new picture, and eleven more see the same one */
 static void *looks(void *data)
 {
 	int stops, seconds;
@@ -411,7 +411,7 @@ def stops_case(image):
     faults = [] if got == 7 else ["ended with %s, expected 7" % got]
     faults += ["said %d times, not %d: %s" % (said[line], STOPS.get(line, 0), line)
                for line in sorted(set(said) | set(STOPS)) if said[line] != STOPS.get(line, 0)]
-    return "pictures that stop: the game's threads say where they are, 20 times at most", faults
+    return "pictures that stop: the game's threads say where they are, %d times at most" % TOLD_STOPS, faults
 
 
 def main():

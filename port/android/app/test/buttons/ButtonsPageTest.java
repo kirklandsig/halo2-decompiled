@@ -107,7 +107,7 @@ public class ButtonsPageTest {
 
     // A trigger that is down when a line begins to wait has to be let go before it can answer.
     private void heldTriggers() {
-        // The page opens and finds both triggers of the first controller held.
+        // Both triggers of the first controller are held before the page opens. Its first events show neither at rest.
         page = open();
         line(ConsoleButton.Y).tap();
         assert !pull(CONTROLLER, .8f, .8f) && !pull(CONTROLLER, 1, .9f);

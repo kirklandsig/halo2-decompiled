@@ -446,9 +446,10 @@ static void port_script_say_waits(struct port_script_step *step, const struct po
 	char text[128], wanted[64];
 	if (step->waits_since <= 0)
 		step->waits_since = now;
-	if (now - step->waits_since < PORT_SCRIPT_WAIT_TOLD * (step->told + 1))
+	if (now - step->waits_since < PORT_SCRIPT_WAIT_TOLD * (step->intervals_told + 1))
 		return;
-	step->told++;
+	/* (nobody looks during a film: what it hid is told once, not for each half minute) */
+	step->intervals_told = (int)((now - step->waits_since) / PORT_SCRIPT_WAIT_TOLD);
 	port_script_say_front(front, text, sizeof(text));
 	if (step->wait == PORT_SCRIPT_WAIT_PLAYERS)
 	{
@@ -673,37 +674,46 @@ static void port_script_make_all_due(struct port_script *script, int first_pad_r
 	port_script_make_due(script, PORT_SCRIPT_TICKS, first_pad_read);
 }
 
+/* Lets go of PAD's tapped buttons, which the game has read as down. The lock
+   is held. */
+static void port_script_end_taps(int pad)
+{
+	char prefix[16];
+	int button;
+	port_script_pad_prefix(prefix, sizeof(prefix), pad);
+	for (button = 0; button < PORT_SCRIPT_BUTTONS; button++)
+	{
+		struct port_script_step up;
+		if (!port_script_tapped[pad][button])
+			continue;
+		memset(&up, 0, sizeof(up));
+		up.action = PORT_SCRIPT_UP;
+		up.pad = pad;
+		up.button = button;
+		port_script_apply(&port_script_pads[pad], &up);
+		fprintf(stderr, "port runtime: gamepad script: %.2f s (line %d): %s%s up (read by the game)\n", port_script_now(),
+			port_script_tapped[pad][button], prefix, port_script_buttons[button].name);
+		port_script_tapped[pad][button] = 0;
+		port_script_release_unread[pad] |= 1u << button;
+	}
+	port_script_taps_down[pad] = 0;
+	port_script_send(pad);
+}
+
 /* the taps' part of each look: a tap's button goes up once the game has
    read its pad's state with it down, and its release is what the game must
    read next. The lock is held. */
 static void port_script_taps(void)
 {
-	int pad, b;
+	int pad;
 	for (pad = 0; pad < PORT_SCRIPT_PADS; pad++)
 	{
-		if (port_script_taps_down[pad] && port_gamepad_state_read(pad))
-		{
-			char prefix[16];
-			port_script_pad_prefix(prefix, sizeof(prefix), pad);
-			for (b = 0; b < PORT_SCRIPT_BUTTONS; b++)
-			{
-				struct port_script_step up;
-				if (!port_script_tapped[pad][b])
-					continue;
-				memset(&up, 0, sizeof(up));
-				up.action = PORT_SCRIPT_UP;
-				up.pad = pad;
-				up.button = b;
-				port_script_apply(&port_script_pads[pad], &up);
-				fprintf(stderr, "port runtime: gamepad script: %.2f s (line %d): %s%s up (read by the game)\n",
-					port_script_now(), port_script_tapped[pad][b], prefix, port_script_buttons[b].name);
-				port_script_tapped[pad][b] = 0;
-				port_script_release_unread[pad] |= 1u << b;
-			}
-			port_script_taps_down[pad] = 0;
-			port_script_send(pad);
-		}
-		else if (port_script_release_unread[pad] && port_gamepad_state_read(pad))
+		const int waits = port_script_taps_down[pad] || port_script_release_unread[pad];
+		if (!waits || !port_gamepad_state_read(pad))
+			continue;
+		if (port_script_taps_down[pad])
+			port_script_end_taps(pad);
+		else
 			port_script_release_unread[pad] = 0;
 	}
 }

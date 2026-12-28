@@ -25,17 +25,25 @@ def named_corners():
 
 
 def queued_corners():
-    """A queued draw's triangles, each vertex kept once, against the triangles written out."""
+    """Compare the triangles that the queue keeps with those it was given, in order. A draw given by numbers keeps each
+    vertex that a triangle names once, and one given written out keeps a vertex for every corner. The runs also make the
+    numbering of the vertices begin again, bring the memory to its bound and refuse some."""
     what = "a queued draw's corners"
     runs = host_test(what, "queued_corners_test.c", [(6000, n, "as set") for n in (0, 1)], without=["graphics_queue.c"])
     if not runs:
         return
-    # draws, joined, triangles, corners, vertices, counted from the start, given back, refused, wrong
     ok, bad = right(runs, "6000 draws, ", 9)
     numbers = [r.numbers for r in runs]
-    check(what + ": the same triangles in the same order, each vertex once, and the memory counted right", ok, bad)
+    check(what + ": the same triangles in the same order, each vertex of an indexed draw once, and the memory counted right",
+          ok, bad)
+
+    def covers_every_case(run_numbers):
+        """Whether draws were joined, vertices shared by corners, the numbering begun again, memory given back and memory
+        refused often enough in one run."""
+        _, joined, _, corners, vertices, restarts, given_back, refused, _ = run_numbers
+        return joined > 10000 and vertices < corners * 2 / 3 and restarts > 40 and given_back > 3 and refused > 3
     check(what + ": thousands of draws joined, the count begun again, the memory given back and missing many times",
-          ok and all(n[1] > 10000 and n[4] * 3 < n[3] * 2 and n[5] > 40 and min(n[6:8]) > 3 for n in numbers), numbers)
+          ok and all(covers_every_case(n) for n in numbers), numbers)
 
 
 def hidden_blocks():

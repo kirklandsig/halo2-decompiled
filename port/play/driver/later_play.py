@@ -9,7 +9,7 @@ from driver.conditions import At, StepKey, device_value
 from driver.geometry import box, centre, flat, inside, unit_inside
 from driver.later_rides import OFFER
 from driver.level_changes import KEPT
-from driver.levels import later
+from driver.levels import later, level_of, volume_number
 from driver.look import LET_GO
 
 # ticks inside a volume before its wait counts as passed: a script asks once a second by default
@@ -59,7 +59,7 @@ class LaterPlay:
         for k in [k for k in s if k not in KEPT]:
             del s[k]
         i = level["goals"].index(goal) if goal in level["goals"] else 0
-        s.update({"level": level["thousand"] // 1000 + 3, "later": count, "play": seconds, "max_tick": tick, "goal": i,
+        s.update({"level": level_of(level["thousand"]), "later": count, "play": seconds, "max_tick": tick, "goal": i,
                   "passed": [(g, 0) for g in level["goals"][:i]], "fixed": None, "start_facing_settled": True, "moved_once": True,
                   "origin": (0.0, 0.0, 0.0), "start_facing": 0.0, "planner": planner})
         self.send(["+0 stick left 0 0", "+0 stick right 0 0"])
@@ -179,7 +179,8 @@ class LaterPlay:
         While a scene plays, the scene itself completes the last volume. For other volumes,
         stop any active route and wait. Outside a scene, an unread volume counts as passed."""
         s, level = self.s, self.later_level()
-        last, at_once, volume = goal == level["goals"][-2], goal in level.get("at once", ()), box(reads, goal % 1000)
+        last, at_once, number = goal == level["goals"][-2], goal in level.get("at once", ()), volume_number(goal)
+        volume = box(reads, number)
         if at_once and self.taken_away(seconds, tick, pos, goal, volume):
             return
         if self.scene_plays(reads):
@@ -193,7 +194,7 @@ class LaterPlay:
             self.passed(seconds, tick, pos, "volume not read")
         elif not inside(pos, volume):
             s["inside_since"] = None
-            self.later_go(seconds, tick, reads, pos, fw, goal, {"volume": goal % 1000})
+            self.later_go(seconds, tick, reads, pos, fw, goal, {"volume": number})
         elif not unit_inside(pos, volume):
             # (it stands on something just under the volume's top: down from that, and on)
             s["inside_since"] = None

@@ -64,7 +64,7 @@ static void gathers(real walkers, real vehicles, real first_player_height)
 
 static void port_test(void)
 {
-	real const foot_flag_height = 1.0f, vehicle_flag_height = 2.0f;
+	real const foot_flag_height = 1.0f, vehicle_flag_height = 2.0f, player_height = 5.0f;
 	real const foot_destination = foot_flag_height + collision_radius;
 	real const vehicle_destination = vehicle_flag_height + k_vehicle_regroup_lift;
 
@@ -81,16 +81,16 @@ static void port_test(void)
 	scenario.cutscene_flags = flags;
 	g_scenario = &scenario;
 
-	gathers(foot_flag_height, vehicle_flag_height, 5.0f);
+	gathers(foot_flag_height, vehicle_flag_height, player_height);
 	limit_check(walks_to == foot_destination && drives_to == vehicle_destination, "a player goes to the flags");
 	limit_check(moved == second_player && globals.bsp_switch_trigger_index == NONE,
 		"it is the other one, and the move is over");
-	gathers(-foot_flag_height, vehicle_flag_height, 5.0f);
-	limit_check(walks_to == 5.0f && drives_to == vehicle_destination,
+	gathers(-foot_flag_height, vehicle_flag_height, player_height);
+	limit_check(walks_to == player_height && drives_to == vehicle_destination,
 		"with the first flag in the ground one on foot goes to the first player");
-	gathers(foot_flag_height, -vehicle_flag_height, 5.0f);
+	gathers(foot_flag_height, -vehicle_flag_height, player_height);
 	limit_check(walks_to == foot_destination && drives_to == NO_DESTINATION, "with the second one in the ground no vehicle moves");
-	gathers(-foot_flag_height, -vehicle_flag_height, -5.0f);
+	gathers(-foot_flag_height, -vehicle_flag_height, -player_height);
 	limit_check(walks_to == NO_DESTINATION && globals.bsp_switch_trigger_index == NONE,
 		"with no free place nobody moves");
 }

@@ -136,21 +136,6 @@ static void mode_resize()
 	check_automatic_resize();
 }
 
-/* Queue a complete key press between reads. */
-static void push_key_tap(int position)
-{
-	push_key(position, true);
-	push_key(position, false);
-}
-
-/* Read the size and refresh rate of the test driver's only display. */
-static library_mode desktop_mode()
-{
-	library_mode mode = {};
-	g_desktop_mode(0, &mode);
-	return mode;
-}
-
 /* Check F11, a change of frame size in full screen and the return to a window. */
 static void check_fullscreen_f11()
 {

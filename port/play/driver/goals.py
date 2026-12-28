@@ -13,11 +13,6 @@ RUN_ON = 30                 # ticks after the script's own steps before the driv
 MENU_UP = 15.0              # seconds the pause screen has to bring the level back to its checkpoint
 
 
-def volume_number(goal):
-    """Return the trigger volume number by removing the level offset from a numeric goal."""
-    return goal % level4.THOUSAND
-
-
 class Goals:
     """The play of the third to the seventh level (and, up to later_walk, of the ones after). A level's goals are passed
     in their order, each by its own sign: a stand in a volume, or a state of a script or a device."""
@@ -42,12 +37,13 @@ class Goals:
             return
         passive = self.only_counts(seconds, tick, pos)
         goal = self.goal
-        volume = box(reads, volume_number(goal)) if isinstance(goal, int) else None
+        volume = box(reads, levels.volume_number(goal)) if isinstance(goal, int) else None
         self.actors(tick, reads, pos, fw)
         if passive:
             self.count_goal(seconds, tick, reads, pos, goal, volume)
             return
         self.act(seconds, tick, reads, pos, fw, goal, volume)
+        self.stand_up(tick)
         # (last, whatever took the sample: this short press of the action button would end a long one at a control)
         self.load_in_a_lull(tick, reads, pos)
 

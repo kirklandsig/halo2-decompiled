@@ -41,7 +41,7 @@ puts a function in front of each game function that hands such memory out or tak
 | `reports.py`, `known.tsv` | reads the checkers' reports and sorts them against the list of what is known |
 | `states.py`, `states_compare.py`, `states_windows.py` | the same play on two builds, or once on a checked one; the comparison; the Windows program |
 | `checks.c`, `marks.h`; `pools.c`, `page_caches.c`, `heaps.c`, `level_data.c` | how the address checker starts; the marks on the game's own memory, a file for each kind |
-| `races.c`, `race_reports.py`, `races_left_out.txt` | the race detector, the reader of its reports, and the files it does not look at |
+| `races.c`, `races_linux.h`, `races_windows.h`; `race_reports.py`, `races_left_out.txt` | the race detector, and what it has of each system; the reader of its reports, and the files it does not look at |
 | `promises.c`, `undefined.c` | the reports of broken promises, and of the checker in a Windows program |
 | `host/` | what is linked into some of these games only: the state writer (`states.cpp`), its gamepads and menu presses, the thread start |
 | `test.py`, `*_test.py`, `*_test*.c*`, `testing.py` | the tests, a file for each subject, and what they share |
@@ -75,7 +75,8 @@ The exit status says whether a finding is new. The test's own answer counts with
 checker takes half a gigabyte of a 32-bit program's addresses, which a test may count, and changes the instructions that
 a test may look for. Three kinds are left out: `float` and `bool`, for which `port/compat/msvc_runtime.c` has functions
 of its own, and the `promises`. The test of `graphics/` runs out of addresses with the address checker; with the other
-it takes 24 minutes and has no finding. A test's parts for Windows do not link and count as failed.
+it takes 24 minutes and has no finding. A test's parts for Windows do not link with these two and count as failed; the
+race detector goes into them as well.
 
 `port/compat/two_forms_test.py` and the three tests of limits beside it (`network_limits_test.py`,
 `file_limits_test.py`, `level_limits_test.py`) have findings on purpose, in the forms without the port's part. The logs
@@ -93,8 +94,10 @@ programs for the compiler's own race detector do not build beside a checker.
 ## Tests
 
     python3 port/checks/test.py
+    python3 port/checks/test.py --windows
 
-takes some ten seconds and needs no game data. The names in the list, those this folder stands in front of and the
+takes some ten seconds and needs no game data. `--windows` adds the race detector in a small Windows program, which runs
+under Wine in the prefix that `port/winplay` keeps. The names in the list, those this folder stands in front of and the
 fields that `host/states.cpp` reads must all be in the game's source.
 
 ## What is surprising here
@@ -129,8 +132,8 @@ fields that `host/states.cpp` reads must all be in the game's source.
 - The Windows program under the address checker. Under the other it has played the campaign for two and for four and the
   games of four, by the tick, 15 menu paths of one copy and 12 pairs of two, and nothing was found that Linux had not
   found.
-- The race detector is for Linux on an x86. The Windows program's own thread code has been under none, and ARM's looser
-  order of writes shows only in what the detector finds here.
+- The race detector is for an x86, and ARM's looser order of writes shows only in what it finds here. The Windows
+  program's start-up is left out of it, and so is its sound on a real device: Wine has none in these runs.
 - The menus draw 5 to 8 frames a second in a run: a script for these runs makes each move a tap.
 - Never played: the parts of the levels between the stretches in [the list of what was played](docs/played.md), but for
   the trigger volumes that `states.py --tour` came to.

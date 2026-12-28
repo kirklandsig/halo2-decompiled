@@ -4,6 +4,9 @@
 `HALO2_PORT_SOUND_WAV` names a wave file and takes precedence over
 `HALO2_PORT_SOUND_OUTPUT`. Set the latter to `off` for silence or `auto` to
 let the port choose an output. Look for `sound: auto output:` in the log.
+In an app the report of the run keeps the last line on where the sound goes: which output
+`auto` chose, or that none answers or a device is gone (`sound_tell_where` in
+`host_output.h`). A wave file and a name that no output has are not told of there.
 
 On Linux `auto` tries PulseAudio (`pulse.c`) and then ALSA (`alsa.c`). A sound server
 that takes the connection and does not answer within a second is passed over: the

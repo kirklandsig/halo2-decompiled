@@ -10,7 +10,8 @@ from winplay import geometry, memory
 from winplay.player import arms, common, riding, scripts_read, switches, weapons
 from winplay.tests.support import check, put_back
 from winplay.tests.test_goals import way_text
-from winplay.tests.worlds import DEFAULT_BOXES, EYE_ABOVE_CENTRE, DeviceWorld, level_report_text, stand_in_ways
+from winplay.tests.worlds import (
+    DEFAULT_BOXES, EYE_ABOVE_CENTRE, DeviceWorld, last_rows, level_report_text, stand_in_ways)
 from winplay.tests.level_worlds import LevelWorld, answer_of, level_world_run
 from winplay.tests.fight_worlds import (
     FAR, LOOSE_WEAPON_INDEX, ArmsWatcher, ArmsWorld, FightWatcher, FightWorld,
@@ -133,7 +134,7 @@ def level_switch_on_way():
     w, lv = go(120.0, presses={9: [[2.0, 1.1, 0.5]]})
     s = lv.summary()["switches"]
     assert [q[0] for q in w.passed] == [9] and w.used_at and len(s) == 1 and 1 <= s[0]["presses"] <= 3 and s[0]["moved"] == [60], (
-        w.passed, w.used_at, s, [q["what"] for q in lv.rows][-12:])
+        w.passed, w.used_at, s, last_rows(lv))
     text = level_report_text(lv.summary(), lv.rows)
     assert "The switch beside the way to volume 9, at 2.0 1.1 0.5" in text and "it moved object 60" in text, text
     w2, lv2 = go(120.0)
@@ -218,7 +219,7 @@ def level_cut():
     w, lv = cut_run(CUT_LINES)
     s = lv.summary()["struck down"]
     assert [n["object"] for n in s] == [380, 379] and all(n["gone"] and n["strokes"] >= 3 for n in s) and w.first_blow > 40.0 and \
-        [q[0] for q in w.passed] == [9, 12], (s, w.hung, w.first_blow, w.passed, [q["what"] for q in lv.rows][-14:])
+        [q[0] for q in w.passed] == [9, 12], (s, w.hung, w.first_blow, w.passed, last_rows(lv, 14))
     text = level_report_text(lv.summary(), lv.rows)
     assert "Object 380, struck at with a blade" in text and "down at" in text, text
     w2, lv2 = cut_run({})
@@ -234,7 +235,7 @@ def level_cut_set_back():
             CutWorld.__init__(self, start, boxes, (), **k)
     w, lv = cut_run(CUT_LINES, kind=NoWaitWorld, limit=200.0, back_at=48.0)
     assert w.backs == 1 and len(lv.backs) == 1 and abs(lv.backs[0]["run second"] - 48.0) < 3.0 and not lv.passed and \
-        not any(w.hung.values()), (w.backs, lv.backs, w.hung, [q["what"] for q in lv.rows][-12:])
+        not any(w.hung.values()), (w.backs, lv.backs, w.hung, last_rows(lv))
 
 
 def check_bad_way_lines(*examples):
@@ -476,7 +477,7 @@ def level_flight_onward():
     assert [q[0] for q in world.passed] == [9, 12] and \
         world.passed[0][1] < world.taken < world.passed[1][1] < world.left_car, (
             world.taken, world.passed, world.left_car, world.eye, answer.summary()["flights"],
-            [q["what"] for q in answer.rows][-15:])
+            last_rows(answer, 15))
     # and a volume of a "once" line is not gone for again, whichever script asks
     remaining = answer.goal_waits([(77, 9), (77, 12)])
     assert (77, 9) not in remaining and (77, 12) in remaining, answer.passed

@@ -1,11 +1,12 @@
 /* port/link/first_start_tests/stand_in_game.c: the runtime and the game stood in for, for the program that looks for the
    player's copy. main prints what the game would read, a folder or an image, and any settings the test asks for.
-   PORT_TEST_LIST=1 has it list every file there, with its length and a sum of its bytes.
+   PORT_TEST_LIST=1 has it list every file there, with its length and its checksum (CRC-32).
 
    On Linux, PORT_TEST_ROOM sets the free space in bytes. For writes of at least 1024 bytes, PORT_TEST_FULL and
    PORT_TEST_KILLED set the byte counts after which writes fail or the process dies. PORT_TEST_OPENED (a file) holds the
-   first such write until the file is there. PORT_TEST_CLOSED gives a byte count and a file name separated by a space. Once
-   the total exceeds that count, each such write waits for the process named in the file to end.
+   first such write until the file is there, but goes on after two minutes. PORT_TEST_CLOSED gives a byte count and a file
+   name separated by a space. Once the total exceeds that count, each such write waits for the process named in the file to
+   end, and the program ends with status 99 if that takes more than two minutes.
    On Windows, PORT_TEST_HELD makes the first N attempts to rename u.part fail with EACCES. */
 #ifdef _WIN32
 #include "port/runtime/host_windows.h"
@@ -45,19 +46,21 @@ static int wait_for_end(const char *file)
 	for (i = 0; i < TWO_MINUTES_OF_POLLS; i++)
 	{
 		char name[64], state = 0;
-		int process;
+		int process, ended = 0;
 		FILE *in = fopen(file, "r");
 		if (in && fscanf(in, "%d", &process) == 1)
 		{
 			FILE *stat;
 			snprintf(name, sizeof(name), "/proc/%d/stat", process);
 			stat = fopen(name, "r");
-			if (!stat || (fscanf(stat, "%*d %*s %c", &state) == 1 && state == 'Z'))
-				return 0;
-			fclose(stat);
+			ended = !stat || (fscanf(stat, "%*d %*s %c", &state) == 1 && state == 'Z');
+			if (stat)
+				fclose(stat);
 		}
 		if (in)
 			fclose(in);
+		if (ended)
+			return 0;
 		usleep(POLL_US);
 	}
 	return 1;
@@ -103,7 +106,7 @@ int __wrap_statvfs64(const char *path, struct statvfs64 *room)
 #endif
 #include "port/runtime/disc_files.h"
 /* every file of a folder on drive d:, by the calls of the port's own readers: its name from the drive's top, its length
-   and a sum of its bytes (CRC-32) */
+   and its checksum (CRC-32) */
 static void list_files(const char *drive, const char *inner)
 {
 	static unsigned char block[65536];
@@ -142,13 +145,13 @@ static void list_files(const char *drive, const char *inner)
 		port_disc_folder_close(folder);
 }
 #include "port/runtime/host_player.h"
-void PORT_HOST_CALL port_host_player_say(const char *prefix, const char *text)
-{ fprintf(stderr, "SAY|%s%s\n", prefix, text); fflush(stderr); }
-void PORT_HOST_CALL port_host_player_note(const char *prefix, const char *text)
-{ fprintf(stderr, "%s%s\n", prefix, text); fflush(stderr); }
+/* A line for the player. SAY| or END| in front tells the test which call it came by. A note's has no mark. */
+static void write_line(const char *mark, const char *prefix, const char *text)
+{ fprintf(stderr, "%s%s%s\n", mark, prefix, text); fflush(stderr); }
+void PORT_HOST_CALL port_host_player_say(const char *prefix, const char *text) { write_line("SAY|", prefix, text); }
+void PORT_HOST_CALL port_host_player_note(const char *prefix, const char *text) { write_line("", prefix, text); }
 void port_player_say_end(const char *prefix, const char *text);
-void port_player_say_end(const char *prefix, const char *text)
-{ fprintf(stderr, "END|%s%s\n", prefix, text); fflush(stderr); }
+void port_player_say_end(const char *prefix, const char *text) { write_line("END|", prefix, text); }
 int port_root_folder(char *folder, size_t size);
 int port_root_folder(char *folder, size_t size)
 {
@@ -169,7 +172,8 @@ int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, siz
 			at[-1] = '/';
 	return 0;
 }
-/* The next word of a list with a | between two, or NULL behind the last. REST is what is left of the list, and is cut there. */
+/* Returns the next word of a list with a | between two, or NULL behind the last. It ends the word there and moves *rest behind
+   the |, or makes it NULL behind the last word. */
 static char *next_word(char **rest)
 {
 	char *word = *rest, *end = word ? strchr(word, '|') : NULL;

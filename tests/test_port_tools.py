@@ -118,7 +118,7 @@ def test_android_test_selection(monkeypatch, tmp_path):
     monkeypatch.setattr(android, "ROOT", tmp_path)
     monkeypatch.setattr(android, "load", lambda name, path: None)
     device_steps = ["run_device_tests", "run_surface_test"]
-    all_steps = device_steps + ["check_exports", "play_on_loan", "compare_bionic_pictures"]
+    all_steps = ["require_current_links"] + device_steps + ["check_exports", "play_on_loan", "compare_bionic_pictures"]
     steps = []
     for step in all_steps:
         monkeypatch.setattr(android, step, lambda *args, step=step: steps.append(step))
@@ -146,9 +146,22 @@ def test_android_hashes_the_picture_it_compared(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(android, "run_test", run_test)
     pictures = {"bionic-4096.bmp": b"first", "link-start.bmp": b"first",
                 "bionic-16384.bmp": b"second", "link-moved.bmp": b"second"}
+    films = []
+    monkeypatch.setattr(android.film_in_app, "make_drive", films.append)
+    monkeypatch.setattr(android.film_in_app, "heard", lambda wave: None)
     # Each file can be read only once.
+    kept = dict(pictures)
     monkeypatch.setattr(Path, "read_bytes", lambda path: pictures.pop(path.name))
-    android.compare_bionic_pictures(tmp_path, tmp_path, tmp_path, answers)
-    assert not pictures
+    linux = tmp_path / "linux"
+    android.compare_bionic_pictures(tmp_path, tmp_path, tmp_path, linux, answers)
+    assert not pictures and len(films) == 2
+    tones = "PASS the film's own tones arrive on both sides"
     assert capsys.readouterr().out.splitlines() == [
-        "PASS same BMP sha256 " + sha256(data).hexdigest() for data in (b"first", b"second")]
+        "PASS same BMP sha256 " + sha256(b"first").hexdigest(), tones,
+        "PASS same BMP sha256 " + sha256(b"second").hexdigest(), tones]
+
+    # A film whose sound does not arrive ends the test and says what was heard.
+    pictures.update(kept)
+    monkeypatch.setattr(android.film_in_app, "heard", lambda wave: "the left side has 0.00 s of sound in a row")
+    with pytest.raises(SystemExit, match="the film's sound does not arrive: the left side has 0.00 s"):
+        android.compare_bionic_pictures(tmp_path, tmp_path, tmp_path, linux, answers)

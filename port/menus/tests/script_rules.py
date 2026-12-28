@@ -34,7 +34,7 @@ def scripts_start_with_the_presses_to_the_main_menu():
     """Each script opens with the presses of one of port/play's scripts to the main menu: campaign-timed.txt's, or
     campaign-slow.txt's for a busy machine, the same buttons at the same times, except that the first may come later: a
     first press before the title screen is up is lost (it comes at 6 to 12 s), and it must leave a screen change's 25 s
-    before the second. A script with saved profiles (--saves or --saves-given) has the first two only: a saved
+    before the second. A script with saved profiles (--saves) has the first two only: a saved
     profile needs no name; one with a damaged save (--saves-harm) only the first. One that starts on kept saves
     without preferences (--preferences reset) finds the list on its first entry, a new profile, so a move down comes
     where the second press would, and the second press 12 s after it."""
@@ -47,7 +47,7 @@ def scripts_start_with_the_presses_to_the_main_menu():
         own = [(s["time"], s["words"][0]) for s in presses(steps_of(path))][:3]
         second = own[1][0]
         settings, _ = script_settings(path)
-        need = 1 if "--saves-harm" in settings else 2 if "--saves" in settings or "--saves-given" in settings else 3
+        need = 1 if "--saves-harm" in settings else 2 if "--saves" in settings else 3
         if need == 2 and settings.get("--preferences") == ["reset"]:
             assert own[1][1] == "dpad-down" and own[2] == (own[1][0] + 12, "a-button"), "%s: %s" % (path, own)
             own = [own[0], (own[1][0], "a-button")]
@@ -245,12 +245,11 @@ def scripts_hold_buttons_past_a_slow_frame():
 def script_settings_line():
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         p = written(os.path.join(d, "s.txt"),
-                    "# a test script\n# menus: --seconds 90 --env A=1 --link-arg=--online-native --tag t\n"
+                    "# a test script\n# menus: --seconds 90 --env A=1 --env=B=--two --tag t\n"
                     "8 press start-button 3   # title screen [0x9]: start\n")
         own, problems = script_settings(p)
         assert not problems, problems
-        assert own == {"--seconds": ["90"], "--env": ["A=1"], "--link-arg": ["--online-native"],
-                       "--tag": ["t"]}, own
+        assert own == {"--seconds": ["90"], "--env": ["A=1", "B=--two"], "--tag": ["t"]}, own
         written(p, "# a test script\n# menus: --define x=1 --seconds\n"
                 "8 press start-button 3   # title screen: start\n")
         own, problems = script_settings(p)

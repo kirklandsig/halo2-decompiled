@@ -219,13 +219,7 @@ static int port_vk_fixed_power(DWORD size)
    Other modes take one sample here. */
 static DWORD port_vk_spread_of(struct port_sampler const *s, DWORD mode)
 {
-	return mode == 1 && s->on && !s->cube && !s->volume && s->format != PORT_SHADOW_FORMAT ? port_sampler_spread(s) : 1;
-}
-
-/* A cube map is read at the stage coordinates, three dot products or the eye's reflection. */
-PORT_VK_INLINE int port_vk_cube_mode(DWORD mode)
-{
-	return mode == 3 || mode == 11 || mode == 12;
+	return mode == PORT_MODE_FLAT && s->on && !s->cube && !s->volume && s->format != PORT_SHADOW_FORMAT ? port_sampler_spread(s) : 1;
 }
 
 /* Returns the PORT_FIXED_ bits for one texture stage in the shader key (graphics_shader.h).
@@ -242,7 +236,7 @@ PORT_VK_INLINE int port_vk_cube_mode(DWORD mode)
 static DWORD port_vk_fixed_of(struct port_sampler const *s, DWORD mode, int shadow, int bytes, float const *fours,
 	int by_hand)
 {
-	int const cube = port_vk_cube_mode(mode), volume = mode == 2 && !shadow;
+	int const cube = port_pixel_mode_reads_cube(mode), volume = mode == PORT_MODE_VOLUME && !shadow;
 	DWORD const linear_filters = PORT_FIXED_MAG_LINEAR | PORT_FIXED_MIN_LINEAR;
 	float numbers[PORT_LOD_FIELDS];
 	DWORD fixed = (port_vk_spread_of(s, mode) - 1u) << PORT_FIXED_SPREAD;

@@ -5,7 +5,8 @@
    tries to collect changes in memory until close so an earlier interruption
    leaves the old file intact. If it cannot collect them, writes go directly
    to disk. A write outside the buffer or a change in file length can also
-   send the collected bytes to disk before close. */
+   send the collected bytes to disk before close. They stay in memory until
+   then, for a disk that goes away while they are written (save_lost_disk.c). */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -28,7 +29,6 @@
 #include "save_files.h"
 
 #define PORT_SAVE_ROOM_FILE "port~saves.room"
-#define PORT_SAVE_GATHERED 0x400000 /* the largest file gathered: more than a campaign */
 #define PORT_SAVE_ROOM 0x3ff000 /* a campaign's 0x3fe014 bytes, in whole blocks */
 /* what the game looks for before a player signs in: 281 blocks of 16 KB
    (minimal_storage_size_in_blocks, window_manager.cpp). With less it shows a
@@ -125,57 +125,79 @@ void port_save_room_again(const char *host_path)
 	port_save_room_keep(root);
 }
 
+/* ---- a save's file in memory ---- */
+
+/* Reads all bytes of an open file into memory, which the caller frees. Returns NULL where they are too many or cannot be
+   read. */
+char *port_save_read_whole(int from, off_t *size)
+{
+	struct stat status;
+	char *bytes;
+	off_t got = 0;
+	if (fstat(from, &status) != 0 || status.st_size > PORT_SAVE_IN_MEMORY || lseek(from, 0, SEEK_SET) != 0 ||
+		(bytes = (char *)malloc(status.st_size ? (size_t)status.st_size : 1)) == NULL)
+		return NULL;
+	while (got < status.st_size)
+	{
+		const ssize_t n = read(from, bytes + got, (size_t)(status.st_size - got));
+		if (n <= 0)
+		{
+			free(bytes);
+			return NULL;
+		}
+		got += n;
+	}
+	*size = got;
+	return bytes;
+}
+
+/* Writes the bytes to an open file from its position on. Returns 0 or errno's number. A write that takes nothing means a
+   full disk. */
+int port_save_write_whole(int to, const char *bytes, off_t size)
+{
+	off_t done = 0;
+	while (done < size)
+	{
+		const ssize_t n = write(to, bytes + done, (size_t)(size - done));
+		if (n > 0)
+			done += n;
+		else if (n == 0 || errno != EINTR)
+			return n == 0 ? ENOSPC : errno;
+	}
+	return 0;
+}
+
 /* ---- a save written in place ---- */
 
 /* Takes the bytes of a save that has to be written in place into memory, for the game to write over. */
 void port_save_gather(struct port_file *file, const char *host_path)
 {
-	struct stat status;
-	off_t got = 0;
+	off_t size = 0;
 	const int from = open(host_path, O_RDONLY | O_CLOEXEC);
 	if (from < 0)
 		return;
-	if (fstat(from, &status) == 0 && status.st_size > 0 && status.st_size <= PORT_SAVE_GATHERED &&
-		(file->gathered = (char *)malloc((size_t)status.st_size)) != NULL)
-	{
-		while (got < status.st_size)
-		{
-			const ssize_t n = read(from, file->gathered + got, (size_t)(status.st_size - got));
-			if (n <= 0)
-				break;
-			got += n;
-		}
-		if (got == status.st_size && pthread_mutex_init(&file->gathered_lock, NULL) == 0)
-			file->gathered_size = got;
-		else
-		{
-			free(file->gathered);
-			file->gathered = NULL;
-		}
-	}
+	file->gathered = port_save_read_whole(from, &size);
 	close(from);
+	if (size > 0 && pthread_mutex_init(&file->gathered_lock, NULL) == 0)
+		file->gathered_size = size;
+	else
+	{
+		free(file->gathered);
+		file->gathered = NULL;
+	}
 }
 
-/* Writes what was gathered into the file. The memory goes even on failure. */
+/* Writes what was gathered into the file, and keeps it for a disk that is away (save_lost_disk.c). */
 int port_save_gathered_out(struct port_file *file)
 {
 	const off_t position = lseek(file->descriptor, 0, SEEK_CUR);
-	off_t done = 0;
-	int e = position < 0 || lseek(file->descriptor, 0, SEEK_SET) != 0 ? errno : 0;
-	while (!e && done < file->gathered_size)
-	{
-		const ssize_t n = write(file->descriptor, file->gathered + done, (size_t)(file->gathered_size - done));
-		if (n > 0)
-			done += n;
-		else if (n == 0 || errno != EINTR)
-			e = n == 0 ? EIO : errno;
-	}
+	int e = position < 0 || lseek(file->descriptor, 0, SEEK_SET) != 0 ? errno :
+		port_save_write_whole(file->descriptor, file->gathered, file->gathered_size);
 	if (!e && lseek(file->descriptor, position, SEEK_SET) != position)
 		e = errno;
-	free(file->gathered);
+	file->kept = file->gathered;
+	file->kept_size = file->gathered_size;
 	file->gathered = NULL;
-	if (e)
-		__atomic_store_n(&file->failed, 1, __ATOMIC_RELAXED);
 	return e;
 }
 

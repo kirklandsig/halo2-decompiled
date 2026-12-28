@@ -8,9 +8,9 @@ block control comes from."""
 import re
 
 from float_rules.forms import (
-    BINARY, CALL, CALLEE, CHOICE, COMPARE, DOUBLED, EDGE, EDGES, FROM_INTEGER, INTRINSIC, IN_DOUBLE, IN_PLACE, LABEL,
-    LIBRARY, LOW_BYTE, MATHS, MERGED, NARROW, NEGATE, PHI, PLACE, RESULT, RETURN, TOKEN, TO_INTEGER, TURNS, WIDEN, gives_rounded,
-    is_call, is_vector_root, plain)
+    BEHIND, BINARY, CALL, CALLEE, CHOICE, COMPARE, DOUBLED, EDGE, EDGES, FIELD, FROM_INTEGER, INTRINSIC, IN_DOUBLE, IN_PLACE,
+    LABEL, LIBRARY, LOW_BYTE, MATHS, MERGED, NARROW, NEGATE, PART, PHI, PLACE, RESULT, RETURN, TOKEN, TO_INTEGER, TURNS, TWO_WAYS,
+    WIDEN, gives_rounded, is_call, is_vector_root, plain)
 
 
 class Function:
@@ -149,12 +149,13 @@ class Function:
         """Assign an eligible operation to the block of its only use when the console computes it there.
         For ordinary arithmetic, some path from the original block must bypass the block that uses it.
         Roots, sines and similar operations do not need that path. Clang leaves the call in its original
-        block. The console also calls the functions of LIBRARY in their original block."""
+        block. The console also calls the functions of LIBRARY in their original block. An operation
+        that the source stores in a field stays with its store."""
         for i in sorted(self.defined.values(), reverse=True):
             reads = self.reads(i)
             if len(reads) != 1 or self.block[reads[0]] == self.block[i] or LIBRARY.match(self.lines[i]) or not (
                     MATHS.match(self.lines[i]) or self.steps.get(i, ("call",))[0] not in
-                    ("call", "phi", "choice", "compare", "to", "return")):
+                    ("call", "phi", "choice", "compare", "to", "return") and FIELD not in self.steps[i][1].group(1)):
                 continue
             to = self.block[reads[0]]
             if self.from_memory(i) and any(self.stores[k] or self.lines[k].startswith("  store ") for k in range(i, reads[0])):
@@ -202,7 +203,7 @@ class Function:
         return self.loop_blocks[outside, long]
 
     def predecessors(self):
-        """By basic block: the blocks that branch to it."""
+        """By basic block: the blocks that branch to it, on the console."""
         predecessors = [set() for _ in range(self.block_count)]
         for i, line in enumerate(self.lines):
             if re.match(r"  (?:br|switch|indirectbr|invoke) ", line) or line.startswith("    i") or "to label" in line:
@@ -210,7 +211,33 @@ class Function:
                     t = self.labels.get(target.strip('"'))
                     if t is not None:
                         predecessors[t].add(self.block[i])
+        for block, arm in self.short_cuts():
+            predecessors[arm].add(block)
         return predecessors
+
+    def short_cuts(self):
+        """Yields (block, arm) for each part of a condition that decides it alone: of (a || b) the console goes to the arm without
+        a look at b if a holds. clang takes the parts together, and source_form.branches() ends a block behind each."""
+        for i, line in enumerate(self.lines):
+            if " = fcmp " not in line or not BEHIND.match(self.lines[i + 1]):
+                continue
+            name, kind = RESULT.match(line).group(1), None
+            while True:
+                uses = set(self.uses.get(name, ()))
+                if len(uses) != 1:
+                    break
+                user = self.lines[uses.pop()]
+                part = PART.match(user)
+                if not part:
+                    ways = TWO_WAYS.match(user)
+                    arm = self.labels.get(ways.group(kind).strip('"')) if ways and kind else None
+                    if arm is not None:
+                        yield self.block[i], arm
+                    break
+                joined = part.group(2) or ("or" if "i1 true" in user else "and")
+                if kind not in (None, joined):
+                    break
+                name, kind = part.group(1), joined
 
     def live_range(self, i):
         """Where the value of line i is live beyond the basic block that makes it: the blocks it is live into, those it is live

@@ -8,8 +8,8 @@ Microsoft's compiler reads the memory on every iteration. Clang can move the rea
 so the loop never sees an update. compat/msvc.h marks functions that need these waits with PORT_WAITS
 to keep clang from optimising them.
 
-The search takes clang's unoptimized intermediate code. LLVM's opt puts the local variables into registers and small
-functions in their place there. A loop counts as a wait if
+The search takes clang's unoptimized intermediate code, in which LLVM's opt has put local variables into registers and the
+bodies of small functions in the place of their calls. A loop counts as a wait if
 - no call in it can write memory, and no access is volatile or atomic,
 - the conditions that end it depend on reads, and not on values carried over from the iteration before,
 - no store in it can change what those conditions read.
@@ -54,8 +54,8 @@ PASSES = "function(sroa,simplifycfg),cgscc(inline,function-attrs),function(sroa,
 
 def cycles(nodes, following):
     """Return the loops among some nodes: groups in which every node can be reached from every other.
-    following has the nodes behind each one. Paths go only through the given nodes. A node alone is a loop if it follows
-    itself."""
+    following[node] has the nodes that come right after a node. Paths go only through the given nodes. Each group is as large
+    as it can be, and a node alone is one if it follows itself."""
     groups = components(nodes, lambda node: [other for other in following[node] if other in nodes])
     return [set(group) for group in groups if len(group) > 1 or group[0] in following[group[0]]]
 
@@ -105,7 +105,8 @@ class Code:
                               if not any(map(self.rules_out_wait, code))})
 
     def waits_in(self, nodes):
-        """Return the waits among some blocks, in the form of waits. Look into a loop that is none for a smaller one."""
+        """Return the waits among some blocks, each as the list of instructions that read what ends it. If a loop is none,
+        look for a smaller one inside it: without one of the blocks through which it is entered."""
         found = []
         for part in cycles(nodes, self.following):
             # A head is a block that execution can enter from outside the cycle.
@@ -124,7 +125,8 @@ class Code:
 
     def reads_of_exits(self, part, heads):
         """Follow the conditions that end a loop back to the loads and the calls of readers in it, and return these.
-        Return an empty list if a condition depends on a phi at a head: then the loop counts or walks on by itself."""
+        Return an empty list if a condition depends on a phi at a head. That may be a value that one turn hands to the next,
+        so the loop may count or walk on by itself."""
         exits = [block for block in part if any(other not in part for other in self.following[block])]
         pending = [m.group(1) for m in (re.match(r"(?:br i1|switch i\d+) (%s)" % VALUE, self.blocks[block][-1])
                                         for block in exits) if m]
@@ -144,10 +146,15 @@ class Code:
 
     def may_change_exit_reads(self, part, reads):
         """Whether a store in a loop might change what the conditions that end it read.
-        A store to the same address always counts. Otherwise one to the function's own variable does not, and if all reads
-        are of global variables, one to another place of a global does not either."""
-        places = [re.search(r"ptr (.*?), align", text).group(1) if text.startswith("load") else "" for text in reads]
-        all_global = all(map(GLOBAL_PLACE.match, places))
+        The addresses are compared as text. A store counts if its address is the same text as a read's, or if one of the
+        addresses cannot be made out.
+        Of the others, a store straight to a variable of the function does not count. One to a global variable does not
+        either if all reads are of global variables too, since it is then to another place."""
+        loads = [re.search(r"ptr (.*?), align", text) for text in reads if text.startswith("load")]
+        if None in loads:
+            return True
+        places = [load.group(1) for load in loads]
+        all_global = len(loads) == len(reads) and all(map(GLOBAL_PLACE.match, places))
         for text in (text for block in part for text in self.blocks[block] if text.startswith("store")):
             m = re.match(r"store .*?, ptr (.*?), align", text)
             if not m or m.group(1) in places:

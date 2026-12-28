@@ -261,12 +261,7 @@ class Top:
             return
         if len(left) == len(PARTS) and self.awaits_crew("the middle", TOP_MIDDLE, seconds, tick, pos, fw):
             return
-        n = s.get("part7")
-        if n not in left:
-            ways = dict((n, self.web(self.swung(pos, True), self.swung(at, True))) for n, at in left.items())
-            n = s["part7"] = min(ways, key=lambda n: sum(math.dist(a, b) for a, b in zip(ways[n], ways[n][1:])))
-            s["stand7"] = min(STANDS[n], key=lambda p: flat(self.swung(p), pos))
-            s.pop("web", None)
+        n = self.part_to_cut(pos, left)
         if not self.walk_web("part %d" % n, self.swung(s["stand7"]), 0.5, seconds, tick, pos, fw):
             return
         # (the machine swings, and nothing harms its parts)
@@ -277,12 +272,28 @@ class Top:
         elif flat(left[n], pos) > ARM:
             self.push(pos, fw, left[n], 6, tick, "away", pace=0.5)
         elif not self.look_to(left[n], pos, fw, tick, 10.0) and not 0 <= tick - s.get("cut_at", -1000) < 40:
-            s["cut_at"], cuts = tick, s.get("cuts", 0)
-            s["cuts"] = cuts + 1
-            action, button = ("trigger", "right-trigger") if cuts % 2 == 0 else ("button", "b-button")
-            self.log("t%d a blow at part %d with the %s, %.1f off and %.1f up, its body %.3f" % (
-                tick, n, action, flat(left[n], pos), left[n][2] - pos[2], found[n]["body"]))
-            self.send(["+0 press %s 6t" % button])
+            self.cut(tick, pos, n, left[n], found[n]["body"])
+
+    def part_to_cut(self, pos, left):
+        """The number of the part to cut, of those in LEFT, which has each one's place. It is the part being cut, or once
+        that is gone the one with the shortest way to it over the crossings (web). Of the places from which the new part can
+        be cut, the one nearest to the unit in a straight line is noted."""
+        s = self.s
+        if s.get("part7") not in left:
+            ways = dict((n, self.web(self.swung(pos, True), self.swung(at, True))) for n, at in left.items())
+            n = s["part7"] = min(ways, key=lambda n: sum(math.dist(a, b) for a, b in zip(ways[n], ways[n][1:])))
+            s["stand7"] = min(STANDS[n], key=lambda p: flat(self.swung(p), pos))
+            s.pop("web", None)
+        return s["part7"]
+
+    def cut(self, tick, pos, n, at, body):
+        """A blow with the blade at part n, by the trigger and by the blow's button in turn."""
+        s, cuts = self.s, self.s.get("cuts", 0)
+        s["cut_at"], s["cuts"] = tick, cuts + 1
+        action, button = ("trigger", "right-trigger") if cuts % 2 == 0 else ("button", "b-button")
+        self.log("t%d a blow at part %d with the %s, %.1f off and %.1f up, its body %.3f" % (
+            tick, n, action, flat(at, pos), at[2] - pos[2], body))
+        self.send(["+0 press %s 6t" % button])
 
     def awaits_crew(self, name, place, seconds, tick, pos, fw):
         """Move to a wide place and wait for nearby enemies before the first cut and after the last.

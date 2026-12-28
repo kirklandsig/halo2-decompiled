@@ -243,8 +243,8 @@ static void add(char *to, size_t size, size_t *used, const char *text)
 
 enum { REPORT_WIDTH = 96 };
 
-/* Align continuation lines with the first line's text. Split long words to fit the report.
-   add_aloud keeps long paths together in the window. */
+/* Adds a line of the report, wrapped at REPORT_WIDTH, with its further lines under the first one's text. A word that is
+   longer than a line is split. (The window's own words are never split: add_aloud.) */
 static void add_wrapped(char *to, size_t size, size_t *used, const char *label, const char *text)
 {
 	const size_t indent = 17;
@@ -277,8 +277,8 @@ static void add_wrapped(char *to, size_t size, size_t *used, const char *label, 
 	add(to, size, used, "\n");
 }
 
-/* the words for the window alone (ALOUD), in lines of 96 letters where the
-   folders' names leave it: a line breaks only at a space */
+/* the words for the window alone (ALOUD), in lines of REPORT_WIDTH letters
+   where the folders' names leave it: a line breaks only at a space */
 static void add_aloud(const char *text)
 {
 	size_t at = 0, word;
@@ -429,15 +429,15 @@ static void ten_starts(const struct part *part, int first)
 			tell_part(part, starts[i].text, starts[i].answer, starts[i].status);
 		}
 	}
-	snprintf(line, sizeof(line), good == TOTAL_STARTS ? "%d of 10 starts got the game's memory and the graphics memory where they must be." :
-		"Only %d of 10 starts got the game's memory and the graphics memory where they must be: the game may need several "
-		"starts.", good);
+	snprintf(line, sizeof(line), good == TOTAL_STARTS ? "%d of %d starts got the game's memory and the graphics memory where they must be." :
+		"Only %d of %d starts got the game's memory and the graphics memory where they must be: the game may need several "
+		"starts.", good, TOTAL_STARTS);
 	tell(good == TOTAL_STARTS ? PASSED : FAILED, line);
 	if (!taken_at_first.starts)
 		return;
-	snprintf(line, sizeof(line), "In %d of the 10 something was in one of these places first (%s), and the program started again "
+	snprintf(line, sizeof(line), "In %d of the %d something was in one of these places first (%s), and the program started again "
 		"by itself until it had them, %d time%s at most. The game does the same, so there is nothing to do.", taken_at_first.starts,
-		taken_at_first.who, taken_at_first.most, taken_at_first.most == 1 ? "" : "s");
+		TOTAL_STARTS, taken_at_first.who, taken_at_first.most, taken_at_first.most == 1 ? "" : "s");
 	tell(TO_KNOW, line);
 }
 

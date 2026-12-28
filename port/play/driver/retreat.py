@@ -56,6 +56,7 @@ class Retreat:
 
     def shelter(self, goal, tick, pos, fw):
         """Walk to the goal's SHELTER during a wait. Return True while the walk is under way.
+        Crouch there if the goal is in CROUCHED.
         Try again if a fight moves the unit away. Stop after twelve pushes in one attempt.
         An attempt more than 700 ticks old starts over."""
         s, way = self.s, levels.SHELTER.get(goal)
@@ -66,11 +67,12 @@ class Retreat:
             c = s["shelter"] = {"goal": goal, "tick": tick, "i": 0 if flat(at, way[-1]) > 1.0 else len(way) - 1, "n": 0}
         while c["i"] < len(way) and flat(at, way[c["i"]]) <= 0.35:
             c["i"] += 1
-        if c["i"] >= len(way):
-            if flat(at, way[-1]) > 0.8:
+        if c["i"] >= len(way) or c["n"] >= 12:
+            if flat(at, way[-1]) <= 0.8:
+                if goal in levels.CROUCHED:
+                    self.crouch(tick)
+            elif c["i"] >= len(way):
                 s.pop("shelter")            # (a fight since)
-            return False
-        if c["n"] >= 12:
             return False
         if self.pending_push(tick):
             return True
@@ -81,6 +83,18 @@ class Retreat:
                 tick, *way[-1][:2], goal, self.where(pos)))
         self.push(pos, fw, self.world(to), walk.push_ticks(flat(at, to), least=4, most=40), tick, "away")
         return True
+
+    def crouch(self, tick):
+        """Crouch, and stay so for as long as every tick with a sample asks for it again (stand_up)."""
+        if "crouched_at" not in self.s:
+            self.send(["+0 down left-thumb"])
+        self.s["crouched_at"] = tick
+
+    def stand_up(self, tick):
+        """End the crouch if nothing asked for it at this TICK. Goals.play calls it after the choice of what to do."""
+        if self.s.get("crouched_at", tick) != tick:
+            self.s.pop("crouched_at")
+            self.send(["+0 up left-thumb"])
 
     # ---- back
 
@@ -192,7 +206,8 @@ class Retreat:
             back = s.pop("retreat_back", None) or []
             if back:
                 k = min(range(len(back)), key=lambda i: flat(pos, back[i]))
-                s["return"], s["return_from"] = back[k + 1:], tick
+                # (not to where the unit had slipped off a floor's edge as it turned back, or stood right at it)
+                s["return"], s["return_from"] = [p for p in back[k + 1:] if self.has_floor(p)], tick
             self.log("t%d shield %.2f at %s: forward again by %d places of the trail" % (
                 tick, vitality.shield, self.where(pos), len(s.get("return") or ())))
             s.pop("retreat", None)

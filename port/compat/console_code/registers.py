@@ -125,10 +125,10 @@ class Registers:
         if target is not None:
             if word == "call":
                 return self.taken_by(target), RESULT, (i + 1,)
-            on = () if word == "jmp" else (i + 1,)
+            not_taken = () if word == "jmp" else (i + 1,)
             if target in places:
-                return 0, 0, on + (places[target],)
-            return self.taken_by(target), 0, on
+                return 0, 0, not_taken + (places[target],)
+            return self.taken_by(target), 0, not_taken
         if word == "jmp":
             return bits(operands), 0, None
         return (*reads_and_writes(word, operands), (i + 1,))

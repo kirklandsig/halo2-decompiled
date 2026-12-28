@@ -22,6 +22,7 @@ command writes the folder `DIR` and beside it `DIR.zip` for Windows or `DIR.tar.
 | `check-pc.exe`; `check-pc.sh` | says in plain words what the PC lacks and leaves the same in `pc-check.txt` |
 | `make-report.cmd`; `make-report.sh`; `version.txt` | make the one file to send for help, `report.txt`; which commit the folder is of |
 | `by-hand.txt` | what to try by hand on each system, from the Windows checklist or `port/runtime/linux/by-hand.txt` |
+| `update.cmd` | on Windows: fetches the newest build when the player starts it, and puts it in place ([how](../../runtime/docs/windows.md#the-update-file)). A start by hand is the only one: the game never runs it |
 | `recomplauncher.json` | on Windows: how RecompLauncher installs and starts the folder ([more](../../window/docs/demo.md#on-a-windows-pc)) |
 | `avcodec-N.dll`, `avutil-M.dll`, `film-decoder-licence.txt`, `film-decoder.txt` | on Windows, with `--film-decoder DIR`: the decoder of the game's films, which `port/library/film_decoder_build.sh` left in DIR. A Linux PC has its own |
 | `LICENSE.txt` | the GNU General Public License |
@@ -106,7 +107,8 @@ The Linux desktop launcher still needs a test on a real PC.
 ## A newer version
 
 The saves and everything else the game writes are the user's, not the folder's. So a newer version is a new folder,
-unpacked anywhere: it finds the copy of the game and the saved games, and the old folder can be deleted. [Where the
+unpacked anywhere: it finds the copy of the game and the saved games, and the old folder can be deleted. On Windows
+`update.cmd` puts it into the folder that is there instead, if the player wants that. [Where the
 saves are](../../docs/saves.md) has the places, and what two games at once on one PC need.
 
 ## After a game

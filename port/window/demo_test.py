@@ -744,7 +744,9 @@ def demo_sound_queue(log, dry, quiet):
 
 @contextlib.contextmanager
 def sound_test_tree(name, host_output):
-    """Provide a copy of demo.py with the given sound output and a mixer with its own clock."""
+    """Give the path of a new folder NAME for as long as the with block runs. It has a copy of demo.py and the two sound
+    sources that it looks into: a host_output.c with the text HOST_OUTPUT, and a mixer.c with the setting by which demo.py
+    knows a mixer that has a clock of its own. A folder of that name from before is replaced."""
     tree = OUT / name
     shutil.rmtree(tree, ignore_errors=True)
     folder = tree / "port" / "sound"

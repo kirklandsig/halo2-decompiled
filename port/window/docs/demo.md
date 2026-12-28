@@ -116,8 +116,9 @@ none of the game's data.
 [RecompLauncher](https://recomplauncher.com) how to install the folder: it takes the
 player's disc image or folder into `game`, starts `play.cmd` on that with the drives in
 the launcher's own data folder, and backs up the saves (`u:`) and the preferences. With
-`RECOMPLAUNCHER` set, no start waits for a key. The file is checked against the
-launcher's published format; nobody has started the port from the launcher yet.
+`RECOMPLAUNCHER` set, no start waits for a key, and `update.cmd` leaves updates to
+the launcher. The file is checked against the launcher's published format; nobody has
+started the port from the launcher yet.
 
 ## The Windows program under Wine
 

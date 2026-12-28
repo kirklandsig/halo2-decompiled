@@ -566,7 +566,8 @@ static inline __m128 port_row_unit(__m128 v)
 	return _mm_andnot_ps(below, _mm_or_ps(_mm_and_ps(above, one), _mm_andnot_ps(above, v)));
 }
 
-/* After the transpose, each lane holds all four components for one vertex. */
+/* Store four parts of a result, at byte PLACE of it, for four vertices. After the transpose each vector has all the parts of
+   one vertex. */
 static inline void port_rows_place(struct port_vertex_out *const lanes[4], size_t place,
 	__m128 lane0, __m128 lane1, __m128 lane2, __m128 lane3)
 {
@@ -616,6 +617,17 @@ static void port_rows_results(port_row *rows, int g, struct port_vertex_out *con
 	}
 }
 
+/* Return 1 if nobody has to call port_rows_begin first, since the program's machine code sets the rows' first values itself, as
+   the ARM writer's does. With the check the loops run on the same rows and need these values too. */
+static inline int port_rows_code_begins(void)
+{
+#if defined(__aarch64__)
+	return port_rows_way == PORT_ROWS_CODE;
+#else
+	return 0;
+#endif
+}
+
 int port_program_run_rows(float const (*const inputs[])[4], port_program_fill *fill, void const *what,
 	struct port_vertex_out *const outs[], int groups)
 {
@@ -623,10 +635,7 @@ int port_program_run_rows(float const (*const inputs[])[4], port_program_fill *f
 	int g;
 	if (port_rows_way == PORT_ROWS_UNKNOWN || port_rows_start != port_program_start)
 		port_rows_ready();
-#if defined(__aarch64__)
-	/* The ARM writer supplies the initial values itself. */
-	if (port_rows_way != PORT_ROWS_CODE)
-#endif
+	if (!port_rows_code_begins())
 		port_rows_begin(rows);
 	if (fill)
 		fill(what, 4 * groups, port_program_blocks.inputs, (float *)rows[PORT_ROW_INPUT]);

@@ -541,7 +541,8 @@ def nearby_objects_in_order():
     d.pool = lambda reads: [(i, True, objects.UNIT, i) for i in range(1, len(places) + 1)]
 
     def memory(at, size):
-        """Only the last unit has a parent, in slot zero. The high half never selects a slot."""
+        """The record of the unit whose number is its address: its place, and the handle of what it sits in. Only the last
+        one sits in something, in slot 0. The others have 0xffff there, which is no slot, whatever the upper half is."""
         raw = bytearray(size)
         struct.pack_into("<I", raw, objects.PARENT, 0xabcd0000 if at == len(places) else 0xabcdffff)
         struct.pack_into("<3f", raw, objects.PLACE, *places[at - 1])

@@ -181,7 +181,8 @@ def counts_on_a_full_disk(folder):
 
 
 def vector_test_failures(folder):
-    """Check the order of vector checksums and failures on missing inputs, rounding errors and a full disk."""
+    """The vector test numbers its checksums from 0 in the order it prints them, and a second input adds to the same ones.
+    It fails without inputs, when the rounding mode cannot be set and on a full disk."""
     vectors = build(folder, "vectors.c", VECTORS, "-mssse3", "-mfpmath=sse", "-ffp-contract=off", "-frounding-math",
                     "-Wl,--wrap=fesetround")
 

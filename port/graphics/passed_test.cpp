@@ -55,14 +55,7 @@ static D3DPIXELSHADERDEF g_def;
    READS no stage; COMPARE is its compare word */
 static void program(int reads, DWORD compare)
 {
-	DWORD const reg = reads ? FIRST_TEXTURE_REGISTER : VERTEX_COLOR_REGISTER;
-	memset(&g_def, 0, sizeof(g_def));
-	g_def.PSTextureModes = reads ? 1 : 0;
-	g_def.PSCombinerCount = FINAL_COMBINER_ONLY;
-	g_def.PSCompareMode = compare;
-	g_def.PSFinalCombinerInputsABCD = reg;
-	g_def.PSFinalCombinerInputsEFG = (ALPHA_INPUT | reg) << 8;
-	D3DDevice_SetPixelShaderProgram(&g_def);
+	show_register(&g_def, reads ? MODE_FLAT : 0, reads ? T0 : V0, 0, compare);
 }
 
 /* the first stage's texel under the fog: the final sum weighs it against
@@ -70,13 +63,11 @@ static void program(int reads, DWORD compare)
    texel, C the fog's colour) */
 static void fog_program(void)
 {
-	enum { FOG_REGISTER = 3 };
 	memset(&g_def, 0, sizeof(g_def));
-	g_def.PSTextureModes = 1;
+	g_def.PSTextureModes = MODE_FLAT;
 	g_def.PSCombinerCount = FINAL_COMBINER_ONLY;
-	g_def.PSFinalCombinerInputsABCD = ((ALPHA_INPUT | FOG_REGISTER) << 24) |
-		(FIRST_TEXTURE_REGISTER << 16) | (FOG_REGISTER << 8);
-	g_def.PSFinalCombinerInputsEFG = (ALPHA_INPUT | FIRST_TEXTURE_REGISTER) << 8;
+	g_def.PSFinalCombinerInputsABCD = combiner_inputs(ALPHA_INPUT | FOG_REGISTER, T0, FOG_REGISTER);
+	g_def.PSFinalCombinerInputsEFG = (ALPHA_INPUT | T0) << 8;
 	D3DDevice_SetPixelShaderProgram(&g_def);
 }
 

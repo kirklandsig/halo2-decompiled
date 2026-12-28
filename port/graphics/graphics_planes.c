@@ -85,20 +85,26 @@ static void port_setup_last_report(void)
 		port_setup_report("at the end, ");
 }
 
+unsigned short port_raster_x87_control(void)
+{
+	unsigned short word;
+#if defined(__i386__) || defined(__x86_64__)
+	__asm__ __volatile__("fnstcw %0" : "=m"(word));
+#else
+	word = port_x87_control_word();   /* port/compat/not_x86 */
+#endif
+	return word;
+}
+
 /* 1 when the x87 unit (the 32-bit host library's lrintf converts there)
    and the SSE unit both round to the nearest, ties to even, as they do from
    the start and the game leaves them. Then the SSE unit's conversion gives
    lrintf's whole number for any number in the signed 32-bit range, tiny ones
    included (0 either way, whether or not the SSE unit takes them as 0) */
-static inline int port_raster_both_nearest(void)
+int port_raster_both_nearest(void)
 {
-	unsigned short control;
-#if defined(__i386__) || defined(__x86_64__)
-	__asm__ __volatile__("fnstcw %0" : "=m"(control));
-#else
-	control = port_x87_control_word();   /* port/compat/not_x86 */
-#endif
-	return !(control & 0x0c00u) && !(_mm_getcsr() & 0x6000u);
+	enum { PORT_X87_ROUND_MASK = 0x0c00, PORT_SSE_ROUND_MASK = 0x6000 };
+	return !(port_raster_x87_control() & PORT_X87_ROUND_MASK) && !(_mm_getcsr() & PORT_SSE_ROUND_MASK);
 }
 
 /* ---- a corner's place in steps ---- */
@@ -341,7 +347,7 @@ static inline __attribute__((always_inline)) int port_prepare_planes(struct port
 	needs = port_pixel_lookup_needs(state->texture_modes, reads);
 	if (port_triangle_perspective(triangle))
 		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-			if ((reads & (1u << stage)) && !port_pixel_mode_looks_up(state->texture_modes[stage]))
+			if ((reads & (1u << stage)) && !port_pixel_mode_uses_lookup_lod(state->texture_modes[stage]))
 				stages |= 1u << stage;
 	stages |= spreads;
 	needs |= spreads;

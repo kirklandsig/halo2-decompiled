@@ -30,8 +30,9 @@ enum { PORT_VK_DEPTH_Z = 1, PORT_VK_DEPTH_W = D3DZB_USEW };
 /* Each of the four texture coordinates has a value and two slopes in port_lod_planes.p. */
 enum { PORT_VK_STAGE_PLANE_FLOATS = 4 * 3 };
 
-/* the draw's masks: the stages on, of them those whose texture is flat (not a cube map's or a dot
-   product's read: port_pixel_mode_looks_up), and the stages the reads need at the pixel */
+/* The draw's masks, a bit for each stage. ON has the stages that are on, and FLAT_ON those of them whose level goes by
+   the stage's own coordinates. A cube map's and a dot product's read take theirs from the lookup and are not among
+   them (port_pixel_mode_uses_lookup_lod). NEEDS has the stages whose coordinates the reads need at the pixel. */
 struct port_vk_record_stages
 {
 	DWORD on, flat_on, needs;
@@ -51,7 +52,7 @@ static void port_vk_record_stages_of(struct port_pixel_state const *pixel, struc
 			out->on |= 1u << stage;
 			if (port_vk_spread_of(&pixel->samplers[stage], pixel->texture_modes[stage]) > 1)
 				out->spreads |= 1u << stage;
-			if (!port_pixel_mode_looks_up(pixel->texture_modes[stage]))
+			if (!port_pixel_mode_uses_lookup_lod(pixel->texture_modes[stage]))
 				out->flat_on |= 1u << stage;
 		}
 	out->needs = port_pixel_lookup_needs(pixel->texture_modes, out->on) | out->spreads;

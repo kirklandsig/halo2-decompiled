@@ -420,10 +420,10 @@ static void pc_check_shifts(void)
 	test_check("keys", "all up: nothing held", nothing_held());
 }
 
-/* Run the keyboard checks with or without scan-code lookup. */
-static void pc_keys(int old)
+/* Run the keyboard checks. LOOKUP_KNOWS_NO_KEY says that MapVirtualKeyA has no scan code for any key. */
+static void pc_keys(int lookup_knows_no_key)
 {
-	pc_check_virtual_keys(old);
+	pc_check_virtual_keys(lookup_knows_no_key);
 	pc_check_shared_codes();
 	pc_check_right_alt();
 	pc_check_shifts();
@@ -780,13 +780,13 @@ static void pc_densities(void)
 		"the eye", checks.restored_apparent_size);
 }
 
-/* Check focus, capture and input with or without scan-code lookup. */
-static void pc_check_input(int old)
+/* Check focus, capture and input. LOOKUP_KNOWS_NO_KEY says that MapVirtualKeyA has no scan code for any key. */
+static void pc_check_input(int lookup_knows_no_key)
 {
 	struct port_window_status status;
 	port_window_read_status(&status);
 	test_check("pc", "the window has the focus and the mouse", status.focused == 1 && status.captured == 1);
-	pc_keys(old);
+	pc_keys(lookup_knows_no_key);
 	pc_mouse();
 	pc_pointer();
 }

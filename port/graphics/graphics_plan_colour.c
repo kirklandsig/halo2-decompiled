@@ -302,31 +302,32 @@ static int port_plan_final_constant(struct port_plan_final_input in)
 /* Precompute the final combiner's constant inputs and, when possible,
    A * B + (1 - A) * C. Record whether each pixel needs V1 + R0 or
    E times F.
-   The inputs are E, F, A, B, C, D in that order. E and F read both
-   special results as zero. Only A through D can require them. */
+   E and F read both special results as zero. Only A through D can
+   require them. */
 static void port_plan_final_known_of(struct port_pixel_plan *plan, port_vec const *r)
 {
 	port_vec zero = port_vsplat(0.0f);
 	int k;
 	plan->needs_sum = plan->needs_ef = 0;
-	for (k = 0; k < 6; k++)
+	for (k = 0; k < PORT_FINAL_INPUTS; k++)
 	{
 		plan->final_known[k] = port_plan_final_constant(plan->final[k]);
 		if (plan->final_known[k])
 			plan->final_value[k] = port_plan_final_read(r, plan->final[k], zero, zero);
-		if (k >= 2 && plan->final[k].kind == PORT_PLAN_FINAL_SUM)
+		if (k >= PORT_FINAL_A && plan->final[k].kind == PORT_PLAN_FINAL_SUM)
 			plan->needs_sum = 1;
-		if (k >= 2 && plan->final[k].kind == PORT_PLAN_FINAL_EF)
+		if (k >= PORT_FINAL_A && plan->final[k].kind == PORT_PLAN_FINAL_EF)
 			plan->needs_ef = 1;
 	}
-	plan->abc_known = plan->final_known[2] && plan->final_known[3] && plan->final_known[4];
+	plan->abc_known = plan->final_known[PORT_FINAL_A] && plan->final_known[PORT_FINAL_B] && plan->final_known[PORT_FINAL_C];
 	if (plan->abc_known)
 	{
-		port_vec a = plan->final_value[2], b = plan->final_value[3], c = plan->final_value[4];
+		port_vec a = plan->final_value[PORT_FINAL_A], b = plan->final_value[PORT_FINAL_B];
+		port_vec c = plan->final_value[PORT_FINAL_C];
 		plan->abc_value = a * b + (port_vsplat(1.0f) - a) * c;
 	}
 	/* the same values in every lane, for the spans */
-	for (k = 0; k < 6; k++)
+	for (k = 0; k < PORT_FINAL_INPUTS; k++)
 	{
 		int part;
 		for (part = 0; part < 4; part++)
@@ -371,7 +372,7 @@ unsigned port_plan_registers_of(struct port_pixel_plan const *plan)
 			for (part = 0; part < 4; part++)
 				if (plan->stages[i].span[k][part].slot < 16)
 					named |= 1u << plan->stages[i].span[k][part].slot;
-	for (k = 0; k < 6; k++)
+	for (k = 0; k < PORT_FINAL_INPUTS; k++)
 		if (plan->final[k].kind == PORT_PLAN_FINAL_SLOT && plan->final[k].slot < 16)
 			named |= 1u << plan->final[k].slot;
 	return named;
@@ -389,12 +390,12 @@ void port_plan_program_of(struct port_pixel_plan *plan, struct port_pixel_state 
 	plan->mux_msb = (def->PSCombinerCount & 0x100) != 0;
 	for (i = 0; i < plan->count; i++)
 		port_plan_stage_of(&plan->stages[i], def, i);
-	port_plan_final_of(&plan->final[0], (def->PSFinalCombinerInputsEFG >> 24) & 0xff);
-	port_plan_final_of(&plan->final[1], (def->PSFinalCombinerInputsEFG >> 16) & 0xff);
-	port_plan_final_of(&plan->final[2], (def->PSFinalCombinerInputsABCD >> 24) & 0xff);
-	port_plan_final_of(&plan->final[3], (def->PSFinalCombinerInputsABCD >> 16) & 0xff);
-	port_plan_final_of(&plan->final[4], (def->PSFinalCombinerInputsABCD >> 8) & 0xff);
-	port_plan_final_of(&plan->final[5], def->PSFinalCombinerInputsABCD & 0xff);
+	port_plan_final_of(&plan->final[PORT_FINAL_E], (def->PSFinalCombinerInputsEFG >> 24) & 0xff);
+	port_plan_final_of(&plan->final[PORT_FINAL_F], (def->PSFinalCombinerInputsEFG >> 16) & 0xff);
+	port_plan_final_of(&plan->final[PORT_FINAL_A], (def->PSFinalCombinerInputsABCD >> 24) & 0xff);
+	port_plan_final_of(&plan->final[PORT_FINAL_B], (def->PSFinalCombinerInputsABCD >> 16) & 0xff);
+	port_plan_final_of(&plan->final[PORT_FINAL_C], (def->PSFinalCombinerInputsABCD >> 8) & 0xff);
+	port_plan_final_of(&plan->final[PORT_FINAL_D], def->PSFinalCombinerInputsABCD & 0xff);
 	plan->g_slot = port_plan_final_slot(g & 15);
 	plan->g_lane = (g >> 4) & 1 ? 3 : 2;
 	plan->g_invert = (g >> 5) & 1;
@@ -501,13 +502,13 @@ void port_plan_combine(struct port_pixel_plan const *plan, port_vec *r, float ou
 	   either or neither) */
 	if (plan->needs_ef)
 	{
-		e = port_plan_final_input(plan, r, 0, zero, zero);
-		f = port_plan_final_input(plan, r, 1, zero, zero);
+		e = port_plan_final_input(plan, r, PORT_FINAL_E, zero, zero);
+		f = port_plan_final_input(plan, r, PORT_FINAL_F, zero, zero);
 		ef = e * f;
 	}
 	if (plan->needs_sum)
 		sum = port_plan_v1_r0(plan, r[PORT_REG_V1], r[PORT_REG_R0]);
-	d = port_plan_final_input(plan, r, 5, sum, ef);
+	d = port_plan_final_input(plan, r, PORT_FINAL_D, sum, ef);
 	g = port_clamp(r[plan->g_slot][plan->g_lane], 0.0f, 1.0f);
 	if (plan->g_invert)
 		g = 1.0f - g;
@@ -515,9 +516,9 @@ void port_plan_combine(struct port_pixel_plan const *plan, port_vec *r, float ou
 		rgb = port_vclamp(plan->abc_value + d, 0.0f, 1.0f);
 	else
 	{
-		a = port_plan_final_input(plan, r, 2, sum, ef);
-		b = port_plan_final_input(plan, r, 3, sum, ef);
-		c = port_plan_final_input(plan, r, 4, sum, ef);
+		a = port_plan_final_input(plan, r, PORT_FINAL_A, sum, ef);
+		b = port_plan_final_input(plan, r, PORT_FINAL_B, sum, ef);
+		c = port_plan_final_input(plan, r, PORT_FINAL_C, sum, ef);
 		rgb = port_vclamp(a * b + (port_vsplat(1.0f) - a) * c + d, 0.0f, 1.0f);
 	}
 	out[0] = rgb[0];
@@ -731,20 +732,20 @@ void port_span_combine(struct port_pixel_plan const *plan, port_vec (*s)[4], por
 		port_vec sum = zero, ef = zero, d;
 		if (plan->needs_ef)
 		{
-			port_vec e = port_span_final_input(plan, s, 0, part, zero, zero);
-			port_vec f = port_span_final_input(plan, s, 1, part, zero, zero);
+			port_vec e = port_span_final_input(plan, s, PORT_FINAL_E, part, zero, zero);
+			port_vec f = port_span_final_input(plan, s, PORT_FINAL_F, part, zero, zero);
 			ef = e * f;
 		}
 		if (plan->needs_sum)
 			sum = port_plan_v1_r0(plan, s[PORT_REG_V1][part], s[PORT_REG_R0][part]);
-		d = port_span_final_input(plan, s, 5, part, sum, ef);
+		d = port_span_final_input(plan, s, PORT_FINAL_D, part, sum, ef);
 		if (plan->abc_known)
 			out[part] = port_vclamp(plan->span_abc[part] + d, 0.0f, 1.0f);
 		else
 		{
-			port_vec a = port_span_final_input(plan, s, 2, part, sum, ef);
-			port_vec b = port_span_final_input(plan, s, 3, part, sum, ef);
-			port_vec c = port_span_final_input(plan, s, 4, part, sum, ef);
+			port_vec a = port_span_final_input(plan, s, PORT_FINAL_A, part, sum, ef);
+			port_vec b = port_span_final_input(plan, s, PORT_FINAL_B, part, sum, ef);
+			port_vec c = port_span_final_input(plan, s, PORT_FINAL_C, part, sum, ef);
 			out[part] = port_vclamp(a * b + (port_vsplat(1.0f) - a) * c + d, 0.0f, 1.0f);
 		}
 	}

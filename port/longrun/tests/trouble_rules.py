@@ -25,6 +25,14 @@ BACK = "sound: pulse output: a sound device opened, playing on it"
 STOPPED = "sound: pulse output: the host stopped %d times"
 WINDOWS_CTRL_C = -1073741510     # Signed status as reported by a Windows batch file.
 WINE_ENDS = UnderWine.usual_end
+
+
+def sleep_case(tick_after_wait, state_after_wait=reading.CAMPAIGN):
+    """The faults of a sleep in a campaign level after which the game stood at tick 100 and had eight seconds to go on."""
+    return judge_sleep("level", tick_on_waking=100, tick_after_wait=tick_after_wait, seconds=8.0,
+                       state_before_sleep=reading.CAMPAIGN, state_after_wait=state_after_wait)
+
+
 # (what happened, the rule's faults, how many they must be)
 RULES = (
     ("a close in a menu", judge_close("main", 1, -signal.SIGINT, [CLOSED]), 0),
@@ -37,16 +45,11 @@ RULES = (
     ("a close under Wine", judge_close("main", 1, WINDOWS_CTRL_C, [CLOSED], WINE_ENDS), 0),
     ("an end under Wine that was no close", judge_close("main", 1, 0, [CLOSED], WINE_ENDS), 1),
     ("a close that takes long", judge_close("maps", 30, -signal.SIGINT, [CLOSED]), 1),
-    ("a sleep", judge_sleep("x", tick_on_waking=100, tick_after_wait=340, seconds=8.0,
-                            state_before_sleep="m", state_after_wait="m"), 0),
-    ("a sleep on a slow machine", judge_sleep("x", tick_on_waking=100, tick_after_wait=160, seconds=8.0,
-                                              state_before_sleep="m", state_after_wait="m"), 0),
-    ("a sleep that is made up for", judge_sleep("x", tick_on_waking=100, tick_after_wait=1000, seconds=8.0,
-                                                state_before_sleep="m", state_after_wait="m"), 1),
-    ("a sleep it does not wake from", judge_sleep("x", tick_on_waking=100, tick_after_wait=100, seconds=8.0,
-                                                  state_before_sleep="m", state_after_wait="m"), 1),
-    ("a sleep that ends the level", judge_sleep("x", tick_on_waking=100, tick_after_wait=340, seconds=8.0,
-                                                state_before_sleep="m", state_after_wait="n"), 1),
+    ("a sleep", sleep_case(340), 0),
+    ("a sleep on a slow machine", sleep_case(160), 0),
+    ("a sleep that is made up for", sleep_case(1000), 1),
+    ("a sleep it does not wake from", sleep_case(100), 1),
+    ("a sleep that ends the level", sleep_case(340, state_after_wait=reading.MENU), 1),
     ("a card that comes back", judge_card(ticks=29, heard_before=5, heard_after=6, lines=[LOST, BACK]), 0),
     ("a card that stays away", judge_card(ticks=29, heard_before=5, heard_after=0, lines=[LOST]), 2),
     ("a card the game waits for", judge_card(ticks=0, heard_before=5, heard_after=5, lines=[LOST, BACK]), 1),

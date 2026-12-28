@@ -10,7 +10,14 @@ static char diagnostic[128];
 #undef printf
 
 static D3DTexture texture;
-static DWORD rows[32][65], block[160 * 120];
+enum
+{
+	SHADOW_WIDTH = 64, SHADOW_HEIGHT = 32, PADDED_WIDTH = SHADOW_WIDTH + 1,
+	BLOCK_WIDTH = 160, BLOCK_WORDS = BLOCK_WIDTH * 120,
+	/* a caster's depth: the scan takes those between 1,000,000 and 4,000,000, above a stencil byte of 0 */
+	CASTER_WORD = 2000000u << 8
+};
+static DWORD rows[SHADOW_HEIGHT][PADDED_WIDTH], block[BLOCK_WORDS];
 static unsigned locks, unlocks;
 extern "C" void __cdecl port_calls_finish(void) {}
 
@@ -19,7 +26,7 @@ void WINAPI D3DTexture_LockRect(D3DTexture *source, UINT, D3DLOCKED_RECT *locked
 {
 	locks++;
 	locked->pBits = source == &texture ? rows[0] : block;
-	locked->Pitch = source == &texture ? sizeof(rows[0]) : 160 * sizeof(DWORD);
+	locked->Pitch = source == &texture ? sizeof(rows[0]) : BLOCK_WIDTH * sizeof(DWORD);
 }
 
 void WINAPI D3DTexture_UnlockRect(D3DTexture *, UINT)
@@ -34,29 +41,30 @@ int main()
 		words_near(0, LIGHT_STEPS, LIGHT_STEPS) && !words_near(LIGHT_STEPS + 1, 0, LIGHT_STEPS));
 	TEST_CHECK("scan", "missing textures fail without locking",
 		!slanted_depths_match(NULL) && !eye_pixels_match(NULL) && !locks && !unlocks);
-	for (int y = 0; y < 32; y++)
-		for (int x = 0; x < 64; x++)
-			rows[y][x] = 2000000u << 8;
+	for (int y = 0; y < SHADOW_HEIGHT; y++)
+		for (int x = 0; x < SHADOW_WIDTH; x++)
+			rows[y][x] = CASTER_WORD;
 	TEST_CHECK("scan", "caster depths skip the padding in one lock",
 		slanted_depths_match(&texture) && locks == 1 && unlocks == 1);
-	rows[31][63] = 1;
+	rows[SHADOW_HEIGHT - 1][SHADOW_WIDTH - 1] = 1;
 	TEST_CHECK("scan", "the last invalid depth fails and releases the lock",
 		!slanted_depths_match(&texture) && locks == 2 && unlocks == 2);
 
 	memset(rows, 0, sizeof(rows));
-	for (int y = 0; y < 32; y++)
-		rows[y][64] = 1;
+	for (int y = 0; y < SHADOW_HEIGHT; y++)
+		rows[y][SHADOW_WIDTH] = 1;
 	rows[22][48] = rows[30][48] = rows[31][30] = 0xffffffffu;
 	TEST_CHECK("scan", "the clear rows and five samples use one lock",
 		eye_pixels_match(&texture) && locks == 3 && unlocks == 3);
-	rows[17][63] = 1;
+	rows[17][SHADOW_WIDTH - 1] = 1;
 	TEST_CHECK("scan", "the last pixel above the triangle must be clear",
 		!eye_pixels_match(&texture) && locks == 4 && unlocks == 4);
 
 	D3DLOCKED_RECT const filled = fill_xy_texture(&texture, 0x40);
 	TEST_CHECK("scan", "the fill returns the same rows and leaves their padding alone",
 		filled.pBits == rows[0] && filled.Pitch == sizeof(rows[0]) && locks == 5 && unlocks == 5 &&
-		rows[0][0] == 0xff000040u && rows[31][63] == 0xfffcf840u && rows[31][64] == 1);
+		rows[0][0] == 0xff000040u && rows[SHADOW_HEIGHT - 1][SHADOW_WIDTH - 1] == 0xfffcf840u &&
+		rows[SHADOW_HEIGHT - 1][SHADOW_WIDTH] == 1);
 	depth_word_errors errors = {};
 	record_depth_mismatch(&errors, 0, 1);
 	record_depth_mismatch(&errors, 2, 3);
@@ -64,10 +72,10 @@ int main()
 		errors.wrong == 2 && errors.first_got == 0 && errors.first_wanted == 1);
 
 	D3DTexture shared = {};
-	for (DWORD i = 0; i < 160 * 120; i++)
+	for (DWORD i = 0; i < BLOCK_WORDS; i++)
 		block[i] = shared_block_word(i);
 	block[0] ^= 0x80;
-	block[160 * 120 - 1] ^= 0x80;
+	block[BLOCK_WORDS - 1] ^= 0x80;
 	TEST_CHECK("scan", "a mismatch at word zero remains the first when the last also differs",
 		!block_holds_words(&shared) && !strcmp(diagnostic, "note shared memory: 2 words wrong, the first at word 0\n"));
 	printf("done %d failures\n", test_failures);

@@ -35,10 +35,10 @@ static void use_pixel_program(DWORD stages, DWORD two, DWORD three, DWORD shown)
 {
 	static D3DPIXELSHADERDEF program;
 	/* show_register submits the program immediately. Water also needs the input stages set before submission. */
-	DWORD modes = PROJECT_2D;
+	DWORD modes = MODE_FLAT;
 	for (DWORD stage = 1; stage < 4; stage++)
 		if (stages & (1u << stage))
-			modes |= BUMP_ENV_MAP << (TEXTURE_MODE_BITS * stage);
+			modes |= MODE_BUMP << (TEXTURE_MODE_BITS * stage);
 	memset(&program, 0, sizeof(program));
 	program.PSTextureModes = modes;
 	program.PSInputTexture = (two << 16) | (three << 20);
@@ -57,7 +57,7 @@ static void push_numbers(DWORD stage, float const m[4])
 	D3DDevice_SetTextureStageState(stage, D3DTSS_BUMPENVMAT11, *(DWORD const *)&m[3]);
 }
 
-/* Count quads so the test can check how many draws reached the backend. */
+/* Draws a textured quad and counts it, so that the test can check how many draws reached the backend. */
 static inline __attribute__((always_inline)) void quad(texture_test_corner const corners[4])
 {
 	draw_textured_quad(corners);
@@ -364,7 +364,7 @@ static void draw_noise(void)
 		set_viewport(0, 0, SIDE, SIDE);
 		D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff112233, 1.0f, 0);
 		D3DDevice_SetTexture(0, noise);
-		set_sampler_states(0, D3DTEXF_POINT, 0, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
+		stage_states(D3DTEXF_POINT, D3DTADDRESS_CLAMP);
 		use_pixel_program(0, 0, 0, 0);
 		plain_quad(0.0f, 0.0f, (float)SIDE, (float)SIDE);
 		D3DDevice_SetTexture(0, NULL);
@@ -387,7 +387,7 @@ static void read_noise(D3DTexture *const textures[KINDS])
 				DWORD const filter = (signed_parts ^ k) & 1 ? D3DTEXF_LINEAR : D3DTEXF_POINT;
 				D3DDevice_SetTexture(0, textures[k]);
 				D3DDevice_SetTexture(1, shown ? colors[0] : NULL);
-				set_sampler_states(0, filter, 0, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
+				stage_states(filter, D3DTADDRESS_CLAMP);
 				set_sampler_states(1, D3DTEXF_POINT, 0, D3DTEXF_NONE, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
 				D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, signed_parts << 28);
 				push_numbers(1, noise_displacement);
@@ -432,7 +432,7 @@ static void begin_shared_target(D3DSurface *target, DWORD width, DWORD height)
 	D3DDevice_SetRenderTarget(target, NULL);
 	set_viewport(0, 0, width, height);
 	D3DDevice_SetTexture(0, noise);
-	set_sampler_states(0, D3DTEXF_POINT, 0, D3DTEXF_NONE, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
+	stage_states(D3DTEXF_POINT, D3DTADDRESS_WRAP);
 	use_pixel_program(0, 0, 0, 0);
 }
 
@@ -593,8 +593,9 @@ static unsigned long download_count(void)
 	return counts[BACKEND_DOWNLOADS];
 }
 
-/* Present each frame and return false if the written texture differs from its drawn counterpart.
-   Count downloads before the checksum reads the pixels back. */
+/* Ends a frame: keeps its checksum, presents it and lets the back buffer go. The frame with the DRAWN texture comes first. The one
+   with the WRITTEN texture has to give the same checksum, or the function returns false.
+   The downloads are counted before the checksum reads the pixels back. */
 static inline __attribute__((always_inline)) bool finish_texture_frame(fill_method method, unsigned long before,
 	DWORD sums[FILL_METHODS])
 {
@@ -644,7 +645,7 @@ static void reads_in_shared_memory(void)
 		for (int k = 0; k < SHAPES; k++)
 		{
 			D3DDevice_SetTexture(0, shared[k]);
-			set_sampler_states(0, D3DTEXF_POINT, 0, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
+			stage_states(D3DTEXF_POINT, D3DTADDRESS_CLAMP);
 			use_pixel_program(0, 0, 0, 0);
 			plain_quad(k * 140.0f, 0.0f, 128.0f, 1.0f);
 		}

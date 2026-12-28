@@ -3,20 +3,23 @@
    the others keep an order in each way that the port and the game have, and are to be named nowhere.
 
    races_test [racing|in-order [LIBRARY]]: LIBRARY is this file built with RACES_TEST_LIBRARY, whose one function both threads
-   call as well. With RACES_TEST_OWN_CALLS the program has functions of its own in front of those that start a thread, wait for
-   its end and take a mutex, as some of the port's tests do. */
+   call as well. "at-once" has two threads come to each of 32 values at the same moment, once, and nothing else.
+   With RACES_TEST_OWN_CALLS the program has functions of its own in front of those that start a thread, wait for its end
+   and take a mutex, as some of the port's tests do. */
 
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <pthread.h>
-#include <sched.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#ifndef _WIN32
+#include <sched.h>
+#endif
 
 enum { TIMES = 300 };
 
@@ -150,9 +153,9 @@ static void race_count(void) { bare++; }
 static void race_count_beside(void) { bare++; }
 static void race_clear_block(void) { memset(block, 1, sizeof(block)); }
 static void race_last_byte(void) { block[sizeof(block) - 1] = 2; }
-static void race_read_file(void)
+static void race_read_file(const char *path)
 {
-	int file = open("/dev/zero", O_RDONLY);
+	int file = open(path, O_RDONLY);
 	if (read(file, from_file, sizeof(from_file)) < 0)
 		from_file[0] = 1;
 	close(file);
@@ -175,6 +178,35 @@ static int read_behind_flag(void)
 	return behind_announced;
 }
 
+/* ---- at the same moment ---- */
+
+#define TOUCH(number) static void touch_##number(void) { at_once[number * 16]++; }
+#define TOUCH_NAME(number) touch_##number,
+#define EIGHT(row, what) what(row##0) what(row##1) what(row##2) what(row##3) what(row##4) what(row##5) what(row##6) what(row##7)
+#define EVERY_TOUCH(what) EIGHT(1, what) EIGHT(2, what) EIGHT(3, what) EIGHT(4, what)
+int at_once[48 * 16];	/* (each in a line of the processor's cache of its own) */
+EVERY_TOUCH(TOUCH)
+static void (*const touches[])(void) = {EVERY_TOUCH(TOUCH_NAME)};
+static int arrived[2];
+
+/* (the detector may not see the two meet) */
+__attribute__((disable_sanitizer_instrumentation)) static void arrive_together(int mine, int number)
+{
+	__atomic_store_n(&arrived[mine], number, __ATOMIC_SEQ_CST);
+	while (__atomic_load_n(&arrived[!mine], __ATOMIC_SEQ_CST) < number)
+		;
+}
+
+static void *touch_all(void *mine)
+{
+	for (int i = 0; i < (int)(sizeof(touches) / sizeof(touches[0])); i++)
+	{
+		arrive_together(mine != NULL, i + 1);
+		touches[i]();
+	}
+	return NULL;
+}
+
 static void *beside(void *argument)
 {
 	int racing = argument != NULL;
@@ -192,7 +224,7 @@ static void *beside(void *argument)
 	{
 		race_count_beside();
 		race_clear_block();
-		race_read_file();
+		race_read_file(argument);
 		race_announce();
 		write_beside_flag();
 	}
@@ -203,11 +235,18 @@ int main(int count, char **words)
 {
 	pthread_t thread;
 	int racing = count > 1 && !strcmp(words[1], "racing"), seen, looked = 0;
+	if (count > 1 && !strcmp(words[1], "at-once"))
+	{
+		pthread_create(&thread, NULL, touch_all, words);
+		touch_all(NULL);
+		pthread_join(thread, NULL);
+		return 0;
+	}
 	if (count > 2)
 	{
 		void *library = dlopen(words[2], RTLD_NOW);
 		if (!library)
-			return puts(dlerror()), 2;
+			return 2;
 		library_count = dlsym(library, "library_count");
 	}
 	for (int i = 0; i < 40; i++)	/* more threads one after another than there are numbers for */
@@ -216,7 +255,7 @@ int main(int count, char **words)
 		pthread_join(thread, NULL);
 	}
 	given = calloc(8, sizeof(int));
-	pthread_create(&thread, NULL, beside, racing ? words : NULL);
+	pthread_create(&thread, NULL, beside, racing ? words[0] : NULL);	/* (its own file is one that is there) */
 	pthread_once(&once, make);
 	side_by_side[1]++;
 	count_locked();
@@ -230,7 +269,7 @@ int main(int count, char **words)
 	{
 		race_count();
 		race_last_byte();
-		usleep(100000);
+		nanosleep(&(struct timespec){0, 100000000}, NULL);
 		looked = race_look_at_file() + read_behind_flag();
 	}
 	pthread_join(thread, NULL);

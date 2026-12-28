@@ -85,7 +85,7 @@ static void voice_mail_on_the_host(void)
 	printf("%svoice mail: %u frames recorded, %u at most lost to frames of the game that took too long; the game has %lu ms and %lu bytes, the message %s\n",
 		who, recorded, stalled,
 		(unsigned long)duration, (unsigned long)size, voice_data_is_wave((const long *)message, (long)size) ? "a RIFF file" : "not a RIFF file");
-	check(!voice_mail_is_active(0) && (recorded + stalled) * 10 > (unsigned int)(VOICE_MAIL_TALK / PORT_VOICE_FRAME_MILLISECONDS) * 9 &&
+	check(!voice_mail_is_active(0) && more_than_nine_tenths(recorded + stalled, VOICE_MAIL_TALK) &&
 		duration == recorded * PORT_VOICE_FRAME_MILLISECONDS && size == VOICE_MAIL_RIFF_HEADER_BYTES + recorded * PORT_VOICE_HEADSET_SIZE,
 		"voice mail: the stop ends the recording at once, and the game has its time and size (VoiceMailDataReady 0x55640)");
 	check(voice_data_is_wave((const long *)message, (long)size), "voice mail: the message is one the send list takes (voice_data_is_wave 0x53db0)");
@@ -608,10 +608,8 @@ static void voice_report(long own, bool placed)
 	for (long k = 0; k < voice_turn_count; k++)
 	{
 		const s_voice_turn *turn = &voice_turns[k];
-		/* A whole turn needs an average of at least 20 game frames per second
-   of scheduled speech and at least one frame a second or more after
-   speech ends. */
-		bool whole = turn->frames * 1000 >= (VOICE_TALK_TO - VOICE_TALK_FROM) * 20 && turn->quiet > 0;
+		/* A whole turn has enough frames during its talk, and at least one a second or more after it. */
+		bool whole = turn->frames * 1000 >= VOICE_MAP_TALK * VOICE_LEAST_FRAME_RATE && turn->quiet > 0;
 		if (!turn->begun)
 			continue;
 		if (turn->talker == own)

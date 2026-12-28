@@ -1,5 +1,6 @@
 /* port/runtime/places_test.cpp: test how the runtime gets its fixed memory
-   ranges at startup and what happens when a range stays occupied.
+   ranges at startup and what happens when a range stays occupied. Start
+   with sits_at for what the test puts in the way, and main for the checks.
 
    Before the runtime starts, the test tries to occupy 64 KB at the address
    in PORT_TEST_SITS. The setting also gives the number of starts to try.

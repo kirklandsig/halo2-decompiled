@@ -30,6 +30,7 @@ MACHINE_DOOR = 0                # a door's type there
 DOOR_NOT_ITSELF, DOOR_STAYS, DOOR_ONE_SIDE, DOOR_ONE_SIDE_PLAYER = 1, 2, 4, 8   # a door's flags
 DOOR_EVERY = 0.5                # seconds between two reads of the doors
 DOOR_NEAR = 6.0                 # those this near the unit are kept
+DOOR_RADIUS_LEAST = 0.0001      # a kind of door with a smaller radius has none of its own
 DOOR_ROWS, DOOR_NOTES = 60, 200     # the rows the report keeps of a door, and the doors
 STAY_MOST = 300.0               # seconds a "stay" line keeps the unit back from a shut door
 # a unit stands before a shut door on its way, so long at most and this near its middle; the door is one that lies this near
@@ -119,10 +120,13 @@ class Doors:
             self.note_door(door, kind, forward, near, u, second)
 
     def door_from(self, index, kind, raw, u, second):
-        """Two things of a door from its record RAW: what the rules ask of it, seen from the unit at U, and the door's
-        forward vector"""
+        """Returns what the rules ask of a door, as a dictionary, and the door's forward vector. RAW is the door's record.
+        The radius within which it opens is that of its KIND, or the record's where the kind has none. "away" is how far
+        its center is from the unit's place U on the ground, "front" whether the unit is on its front side, and "others"
+        how many other units with body strength left have their center within the radius. (door_holders counts otherwise:
+        what holds a door open may have no body strength.)"""
         centre, forward = (struct.unpack_from("<3f", raw, MACHINE_AT[k]) for k in ("centre", "forward"))
-        radius = kind["radius"] if kind["radius"] >= 0.0001 else struct.unpack_from("<f", raw, MACHINE_AT["radius"])[0]
+        radius = kind["radius"] if kind["radius"] >= DOOR_RADIUS_LEAST else struct.unpack_from("<f", raw, MACHINE_AT["radius"])[0]
         open_fraction, moving = struct.unpack_from("<2f", raw, MACHINE_AT["open"])
         state = door_state(open_fraction, moving)
         return {"index": index, "second": second, "centre": list(centre), "away": flat(u, centre), "radius": radius,

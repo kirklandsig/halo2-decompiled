@@ -796,8 +796,9 @@ class Planner:
             faults, notes, carry, align = self.join(t, r, t.address - r.address, state)
             verdict, why = (CANNOT, "; ".join(faults)) if faults else (JOINED, "; ".join(
                 [why] + notes + (["its start value written into the record"] if carry else [])))
-        return Row(t.name, t.ident, t.size, r.ident, r.name, t.address - r.address, r.size, verdict, why, tuple(t.homes), home,
-                   tuple(carry), align, state)
+        return Row(name=t.name, ident=t.ident, size=t.size, record=r.ident, record_name=r.name, at=t.address - r.address,
+                   record_size=r.size, verdict=verdict, why=why, homes=tuple(t.homes), record_home=home, carry=tuple(carry),
+                   align=align, state=state)
 
 
 def plan(tables, load, offsets, is_array, known=None, bases=None, aligned=None):

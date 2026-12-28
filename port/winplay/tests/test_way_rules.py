@@ -354,40 +354,39 @@ def level_dash():
 
     (w, lv), (w2, lv2) = go({12}), go(set())
     s = lv.summary()
-    n, n2 = first_walk_in(s), first_walk_in(lv2.summary())
-    assert [p[0] for p in w.passed] == [9, 12] == [p[0] for p in w2.passed], (w.passed, w2.passed, n, n2)
+    dash, run_only = first_walk_in(s), first_walk_in(lv2.summary())
+    assert [p[0] for p in w.passed] == [9, 12] == [p[0] for p in w2.passed], (w.passed, w2.passed, dash, run_only)
     spent = lambda q: q["to"] - q["run from"][0]
-    assert n.get("dashed", 0) >= 3 and not n2.get("dashed") and n["reached"] >= n["places"] - 1 and \
-        spent(n) < spent(n2) - 1.0, (n, n2)
+    rest_seconds = lambda q: q["rested"][0][1] - q["rested"][0][0]
+    assert dash.get("dashed", 0) >= 3 and not run_only.get("dashed") and dash["reached"] >= dash["places"] - 1 and \
+        spent(dash) < spent(run_only) - 1.0, (dash, run_only)
     assert not lv.left_on and w.sticks["left"] == (0.0, 0.0), w.sticks
     assert s["way file"]["dashes"] == [12] and "dash to 12" in level_report_text(s, lv.rows)
     got = way_text("way 12: 1 2 0, 2 3 0\ndash 12\nrest 12 2 3 0\nway 9: 0 0 0, 1 1 0\nrun 9\n")
     assert got["dashes"] == {12} and got["runs"] == {9, 12} and got["rests"] == {12: [[2.0, 3.0, 0.0]]}, got
     # a place to rest at (its rest line): hit on the way there, the unit stands at it with the stick let go until its
     # shield is whole, and dashes on
-    def dash_with_rest():
-        """Mark a rest at the twelfth place on the dash."""
-        return stand_in_ways({12: places}, runs={12}, dashes={12}, rests={12: [[-10.4, 8.8, 0.0]]})
+    def dash_with_rest(**fight):
+        """Dash with a rest at the twelfth place, past an opponent behind the wall. FIGHT has the settings of the fight."""
+        ways = stand_in_ways({12: places}, runs={12}, dashes={12}, rests={12: [[-10.4, 8.8, 0.0]]})
+        return fire_world_run(boxes=boxes, watcher=FightWatcher, kind=FightWorld, foe_until=1e9, wall=True, walk=0.15,
+                              foe=(-3.0, 7.4, 1.0), body=0.02, ways=ways, **fight)
 
-    w3, lv3 = fire_world_run(boxes=boxes, watcher=FightWatcher, kind=FightWorld, foe_until=1e9, wall=True, fight=True,
-                             walk=0.15, foe=(-3.0, 7.4, 1.0), reach=6.4, shield=0.4, body=0.02,
-                             ways=dash_with_rest())
+    w3, lv3 = dash_with_rest(fight=True, reach=6.4, shield=0.4)
     s3 = lv3.summary()
-    n3 = first_walk_in(s3)
-    assert [p[0] for p in w3.passed] == [9, 12] and w3.deaths == 0 and len(n3.get("rested") or []) == 1 and \
-        n3["rested"][0][1] - n3["rested"][0][0] > 1.0 and n3["rested"][0][2] == 12 and n3["dashed"] >= 3, (w3.passed, n3)
+    rested = first_walk_in(s3)
+    assert [p[0] for p in w3.passed] == [9, 12] and w3.deaths == 0 and len(rested.get("rested") or []) == 1 and \
+        rest_seconds(rested) > 1.0 and rested["rested"][0][2] == 12 and rested["dashed"] >= 3, (w3.passed, rested)
     text = level_report_text(s3, lv3.rows)
     assert "a rest at place 12 of the way" in text and "rests on the way to 12" in text, text
     # struck where it rests, it goes on at once, not after RUN_REST seconds of it
-    w4, lv4 = fire_world_run(boxes=boxes, watcher=FightWatcher, kind=FightWorld, foe_until=1e9, wall=True, fight=False, retreat=False,
-                             walk=0.15, foe=(-3.0, 7.4, 1.0), reach=8.2, shield=0.09, body=0.02,
-                             ways=dash_with_rest())
-    n4 = first_walk_in(lv4.summary())
-    assert [p[0] for p in w4.passed] == [9, 12] and n4.get("struck at rest") == 1 and len(n4["rested"]) == 1 and \
-        n4["rested"][0][1] - n4["rested"][0][0] < 4.0, (w4.passed, n4)
+    w4, lv4 = dash_with_rest(fight=False, retreat=False, reach=8.2, shield=0.09)
+    struck_at_rest = first_walk_in(lv4.summary())
+    assert [p[0] for p in w4.passed] == [9, 12] and struck_at_rest.get("struck at rest") == 1 and \
+        len(struck_at_rest["rested"]) == 1 and rest_seconds(struck_at_rest) < 4.0, (w4.passed, struck_at_rest)
     return "%d places in %.1f s with the stick kept over (%d pushes), %.1f s only run (%d pushes); a rest of %.1f s, one of %.1f s " \
-        "where the unit was struck" % (n["places"], spent(n), n["pushes"], spent(n2), n2["pushes"], n3["rested"][0][1] - n3["rested"][0][0],
-                                       n4["rested"][0][1] - n4["rested"][0][0])
+        "where the unit was struck" % (dash["places"], spent(dash), dash["pushes"], spent(run_only), run_only["pushes"],
+                                       rest_seconds(rested), rest_seconds(struck_at_rest))
 
 
 class LateWorld(LevelWorld):

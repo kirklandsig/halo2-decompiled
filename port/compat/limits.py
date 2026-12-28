@@ -2,8 +2,8 @@
 
 Each test calls a game function with valid data and with made-up data that exceeds a limit.
 By default each one runs as a Linux program at -O0 and at -O2, both with the port's checks and without them.
-With the checks (GAME_BUILD=1) it must pass, and without them (GAME_BUILD=0) it must fail. So a test that would not miss
-a check is found out.
+With the checks (GAME_BUILD=1) it must pass, and without them (GAME_BUILD=0) it must fail: a test that passes either way
+would not notice that a check is gone. A test marked @without is the exception.
 
 At the top of a test, "// @with FILE..." names the other files to link.
 "// @without passes: WHY" explains why the test must pass even without the port's checks.
@@ -31,7 +31,8 @@ from pathlib import Path
 
 import game_tests
 
-# Linked to every test: a protected page behind each buffer and a limit of time, and the compiler layer's runtime
+# Linked to every test: a protected page behind each buffer and, on Linux, a limit of processor time (under Wine run ends a
+# program that takes too long), and the compiler layer's runtime
 HOST = "port/compat/limits_test_host.c"
 RUNTIME = "port/compat/msvc_runtime.c"
 ARM = "port/compat/not_x86"
@@ -202,7 +203,9 @@ def requested_systems(args, compiler, folder):
 
 
 def outcome(test, on, job):
-    """Wait for a run. Return whether it went as it should, its status in words, and what it printed."""
+    """Wait for a run. Return whether it went as it should, its status in words, and what it printed.
+    The status has to be 0 with the port's checks and for a test marked "@without". Otherwise it must not be 0.
+    A test that was not built never went as it should."""
     try:
         done = job.result()
     except Failed as why:

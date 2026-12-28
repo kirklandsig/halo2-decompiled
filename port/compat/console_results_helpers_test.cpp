@@ -8,7 +8,7 @@
 class c_havok_memory_allocator {};
 #include "console_results/memory_blocks.h"
 
-/* Each block is filled up to its size, and the gap behind it stays zero. A size of zero or less gives an empty block.
+/* Each block is filled up to its size, and the byte behind it is zero. A size of zero or less gives an empty block.
    The sizes lie on both sides of the allocator's step of 16 bytes. */
 static void check_block_fill(void)
 {

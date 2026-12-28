@@ -23,6 +23,8 @@ import java.util.function.LongSupplier;
 
 public final class Main extends Activity {
     private static final int PROGRESS_UPDATE_MS = 200;
+    // What a copy leaves free on the phone, for the port's working maps and the saves.
+    private static final long BYTES_FOR_WORKING_MAPS_AND_SAVES = 2L << 30;
     private static final int PICK = 1, PLAY = 2, PICK_PACKS = 3, PICK_IMAGE = 4;
     // The unfinished copy: the folder or the image it is from, and which kind it is.
     private static final String COPY_TREE = "tree", COPY_PACKS = "packs", COPY_IMAGE = "image-copy";
@@ -342,9 +344,7 @@ public final class Main extends Activity {
                 if (picked)
                     getContentResolver().takePersistableUriPermission(tree, READ);
                 remember(tree.toString(), kind);
-                // The port keeps working maps and saves on internal storage.
-                long reserve = 2L << 30;
-                LongSupplier available = () -> parent.getUsableSpace() - reserve;
+                LongSupplier available = () -> parent.getUsableSpace() - BYTES_FOR_WORKING_MAPS_AND_SAVES;
                 if (packs) {
                     copy.installPacks(source, tree.toString(), available, this::progress);
                 } else {
@@ -371,8 +371,7 @@ public final class Main extends Activity {
         nextUpdate = now + PROGRESS_UPDATE_MS;
         runOnUiThread(() -> {
             progress.setIndeterminate(false);
-            // The progress bar in the launcher layout has 1,000 steps.
-            progress.setProgress((int)(1000.0 * (total - left) / total));
+            progress.setProgress((int)((double)progress.getMax() * (total - left) / total));
             status.setText(getString(R.string.copying, Formatter.formatFileSize(this, left)));
         });
     }

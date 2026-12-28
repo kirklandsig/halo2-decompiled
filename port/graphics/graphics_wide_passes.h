@@ -1,6 +1,8 @@
-/* port/graphics/graphics_wide_passes.h: what graphics_pixel_lanes_passes.h
-   keeps of a pass over the screen from one group of pixels to the next, for
-   both forms of eight. A part of graphics_wide.c. */
+/* port/graphics/graphics_wide_passes.h: what a pass over the screen keeps from one group of eight pixels to the next. Where
+   every stage steps a texel a pixel and begins on the grid of whole pixels, that is a list of the texels that the stages read
+   in common. Otherwise it is two of the texture's rows for each stage, filtered along the row.
+   graphics_pixel_lanes_passes.h works with it, whether eight pixels go in one vector or in two halves. A part of
+   graphics_wide.c. */
 
 #define PORT_EVEN_TEXELS 16      /* texels a pass's stages read at a pixel, four a stage */
 #define PORT_EVEN_FAR 4096.0f    /* how far out a place in texels may lie */
@@ -9,17 +11,17 @@ static int port_pixel_even_value = -1;
 
 /* Fills the 25 inputs to PORT_W(span) for eight pixels starting at COLUMN on ROW.
    The first argument supplies the triangle data for the ordinary raster calculation. */
-typedef void (*port_even_places)(void const *of, long column, long row, void *inputs);
+typedef void (*port_even_places)(void const *triangle_data, long column, long row, void *inputs);
 
 static struct __attribute__((aligned(64))) port_wide_even
 {
 	int texels, stages;
 	int scaled;                      /* some stage steps other than a texel a pixel, or lies off the grid: ROWS, below */
 	int plain;                       /* every stage reads its four parts, none a gray */
-	int moved;                       /* stage 2's place comes from a texel: modes 17 and 9 */
+	int moved;                       /* stage 2's place comes from a texel: PORT_MODE_DOT and PORT_MODE_DOT_FLAT */
 	int given;                       /* some stage's places are off the grid: from PLACES */
 	port_even_places places;
-	void const *of;
+	void const *triangle_data;                 /* what PLACES is given first */
 	long row;                                  /* the row AT is for */
 	struct
 	{
@@ -35,14 +37,14 @@ static struct __attribute__((aligned(64))) port_wide_even
 		int slot, weighed, own, grey;
 		uint32_t dark;                         /* port_even_dark_bits */
 		int from[4];                           /* its four texels (the first alone when it weighs none) */
-		float a, b;
+		float weight_x, weight_y;              /* of the second column and of the second row */
 	} stage[PORT_TEXTURE_STAGES];
 	/* the rows weighed along themselves, of the thread that walks the band */
 	struct port_even_rows *rows;
 	struct
 	{
 		int top, bottom;                       /* which of its two rows (bottom -1: it weighs one) */
-		float b;
+		float weight_bottom;
 	} between[PORT_TEXTURE_STAGES];
 } port_wide_evens[PORT_PLAN_BANDS];
 
@@ -73,12 +75,12 @@ struct port_even_rows
 			int last, wrap, own, given;
 			uint32_t dark;                     /* port_even_dark_bits */
 		} down;
-		long of[2];                            /* the texture's rows held (-1: none) */
+		long source_rows[2];                   /* the texture's rows that are held (-1: none) */
 		unsigned char have[2][PORT_EVEN_UNITS];   /* which eight columns of each are worked out (0: not yet) */
 		unsigned char how[PORT_EVEN_UNITS];    /* how eight columns' texels are read (PORT_W(even_fill)) */
 		int __attribute__((aligned(32))) at[2][8 * PORT_EVEN_UNITS];
-		float __attribute__((aligned(32))) a[8 * PORT_EVEN_UNITS];
-		float __attribute__((aligned(32))) number[2][4][8 * PORT_EVEN_UNITS];
+		float __attribute__((aligned(32))) weight_x[8 * PORT_EVEN_UNITS];
+		float __attribute__((aligned(32))) filtered[2][4][8 * PORT_EVEN_UNITS];   /* by row, part and column */
 	} stage[PORT_TEXTURE_STAGES];
 };
 static __thread struct port_even_rows *port_even_rows_own;
@@ -93,7 +95,7 @@ struct port_even_triangle
 	long left, right;
 };
 
-/* whether passes go by rows at all */
+/* whether passes over the screen take these short ways: yes, but for HALO2_PORT_PIXEL_EVEN=0 */
 static int port_even_on(void)
 {
 	if (port_pixel_even_value < 0)
@@ -123,8 +125,8 @@ static uint32_t port_even_dark_bits(struct port_pixel_plan const *plan, DWORD st
 	return port_wide_bits_of(plan->dark ? plan->dark_parts[stage] : 0);
 }
 
-/* where a stage's texels lie as words in rows: in the texture itself, or in its level
-   kept worked out; 0 when neither is available */
+/* Finds level 0 of a texture as rows of 32-bit texels: in the texture itself, or as port_kept_at has it decoded. Returns 1 with
+   the first row in *BITS and the bytes from one row to the next in *PITCH, or 0 where there is neither. */
 static int port_even_words(struct port_plan_texture const *t, BYTE const **bits, size_t *pitch)
 {
 	struct port_plan_level const *l = &t->level[0];

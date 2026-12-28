@@ -121,6 +121,13 @@ struct own_move { DWORD from, to; };
 
 enum { MAX_OWN_MOVES = 8 };
 
+/* Load a vertex program at slot 0 and select it, as the game's vertex_shader_load and vertex_shader_apply do. */
+static inline void load_and_select_program(DWORD const *program)
+{
+	D3DDevice_LoadVertexShaderProgram(program, 0);
+	D3DDevice_SelectVertexShaderDirect(NULL, 0);
+}
+
 /* Loads and selects a vertex program with the requested moves followed by the color and position instructions.
    Supply at most MAX_OWN_MOVES moves. The buffer reserves four more instructions for color and position.
    The program header holds the instruction count. */
@@ -132,8 +139,7 @@ static inline void load_own_program(own_move const *moves, DWORD count)
 	for (DWORD i = 0; i < count; i++, words += 4)
 		own_program_move(words, moves[i].from, moves[i].to);
 	own_program_tail(words);
-	D3DDevice_LoadVertexShaderProgram(own, 0);
-	D3DDevice_SelectVertexShaderDirect(NULL, 0);
+	load_and_select_program(own);
 }
 
 /* Sets the vertex program's scale and center to map positions into the window and depth into [0, depth_steps].
@@ -152,7 +158,8 @@ static inline void set_window_constants(float width, float height, float depth_s
 }
 #define DEPTH_STEPS 16777215.0f      /* the largest depth in 24 bits */
 
-/* Undo the 640 by 480 window transform for x and y. Supply z and w in clip coordinates. */
+/* Undo the 640 by 480 window transform for x and y, so that whole coordinates lie on the edges of pixels. Supply z and w in
+   clip coordinates. */
 static inline __attribute__((always_inline)) void set_window_vertex(float x, float y, float clip_z, float w)
 {
 	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (x - 320.5f) * w / 320.0f, (y - 240.5f) * w / -240.0f, clip_z, w);
@@ -347,21 +354,83 @@ static inline void stage_states(DWORD filter, DWORD address)
 	set_sampler_states(0, filter, 0, D3DTEXF_NONE, address, address);
 }
 
-/* Each stage takes five bits of PSTextureModes. Projected reads divide coordinates by q. */
-enum { TEXTURE_MODE_BITS = 5, PROJECT_2D = 1, PROJECT_3D = 2, CUBE_MAP = 3, BUMP_ENV_MAP = 6 };
-
-/* The final combiner selects RGB and alpha from the pixel program's registers. */
+/* How each stage of PSTextureModes reads its texture (enum port_texture_mode). The flat and the volume mode divide the
+   coordinates by q, and the
+   volume mode also reads shadow maps. MODE_COORDINATES returns the coordinates themselves as color. MODE_BUMP is a flat
+   texture read at a place that an earlier texel moves. The last four work with dot products: a flat texture at two of
+   them, a cube map at three or at the eye's reflection, and a product alone without a texture. */
 enum
 {
-	FINAL_COMBINER_ONLY = 0x11100, VERTEX_COLOR_REGISTER = 4, FIRST_TEXTURE_REGISTER = 8, ALPHA_INPUT = 0x10
+	MODE_FLAT = PORT_MODE_FLAT, MODE_VOLUME = PORT_MODE_VOLUME, MODE_CUBE = PORT_MODE_CUBE,
+	MODE_COORDINATES = PORT_MODE_COORDINATES, MODE_BUMP = PORT_MODE_BUMP, MODE_DOT_FLAT = PORT_MODE_DOT_FLAT,
+	MODE_DOT_CUBE = PORT_MODE_DOT_CUBE, MODE_REFLECTION = PORT_MODE_REFLECTION, MODE_DOT = PORT_MODE_DOT,
+	TEXTURE_MODE_BITS = 5
 };
 
+/* Pack the four modes in stage order, starting at the low end. */
+static inline __attribute__((always_inline)) constexpr DWORD pack_texture_modes(DWORD first, DWORD second,
+	DWORD third = 0, DWORD fourth = 0)
+{
+	return first | second << TEXTURE_MODE_BITS | third << 2 * TEXTURE_MODE_BITS | fourth << 3 * TEXTURE_MODE_BITS;
+}
+
+/* PSDotMapping uses four bits per stage starting at stage 1. Mapping 1 treats each texel as a signed vector. */
+enum
+{
+	DOT_SIGNED = 1, TWO_SIGNED_DOTS = DOT_SIGNED | (DOT_SIGNED << 4),
+	THREE_SIGNED_DOTS = TWO_SIGNED_DOTS | (DOT_SIGNED << 8)
+};
+
+/* The registers of a pixel program: two constants, the fog color, the two colors of the corners, the texels of the four
+   stages, and the two for results on the way. */
+enum
+{
+	VERTEX_COLOR_REGISTER = 4, FIRST_TEXTURE_REGISTER = 8,
+	C0 = 1, C1 = 2, FOG_REGISTER = 3, V0 = VERTEX_COLOR_REGISTER, V1,
+	T0 = FIRST_TEXTURE_REGISTER, T1, T2, T3, R0, R1
+};
+
+/* PSCombinerCount: the number of general stages and three flags. MUX_ALPHA_MSB says which bit of R0's alpha chooses where a
+   stage takes one of its two products instead of their sum: the high one instead of the low one. PER_STAGE_C0 and
+   PER_STAGE_C1 give each stage a C0 and a C1 of its own. FINAL_COMBINER_ONLY has the three flags and no general stage. */
+enum
+{
+	MUX_ALPHA_MSB = 0x100, PER_STAGE_C0 = 0x1000, PER_STAGE_C1 = 0x10000,
+	COMBINER_FLAGS = MUX_ALPHA_MSB | PER_STAGE_C0 | PER_STAGE_C1, FINAL_COMBINER_ONLY = COMBINER_FLAGS
+};
+
+/* An input is a byte: the register, ALPHA_INPUT for its alpha, and above that the mapping. A general stage makes A*B and C*D,
+   for the color each a dot product if its output word says so, and as a third result their sum or one of the two. The output
+   word has four bits for the destination of each: C*D, A*B and the third, from the low end. The final stage makes
+   A*B + (1-A)*C + D for the color and has G for the alpha (graphics_pixel_colour.c). */
+enum
+{
+	ALPHA_INPUT = 0x10, MAPPING_SHIFT = 5,
+	INVERT_INPUT = 1 << MAPPING_SHIFT, SIGNED_INPUT = 6 << MAPPING_SHIFT, INPUT_ONE = INVERT_INPUT,   /* inverted zero */
+	AB_TO_R0 = R0 << 4, SUM_TO_R0 = R0 << 8, DOUBLE_OUTPUT = 2 << 15, HALF_OUTPUT = 6 << 15,
+	R0_ALPHA = ALPHA_INPUT | R0, FINAL_ALPHA_FROM_R0 = R0_ALPHA << 8
+};
+
+/* PSFinalCombinerConstants as the game sets it for its weather and its water (render_filters_and_visibility.cpp,
+   render_queue.cpp). The device does not look at it. */
+enum { GAME_FINAL_CONSTANTS = 0x1ff };
+
+/* Pack the four input bytes in the order the pixel program reads them. */
+static inline __attribute__((always_inline)) constexpr DWORD combiner_inputs(DWORD a, DWORD b, DWORD c = 0, DWORD d = 0)
+{
+	return a << 24 | b << 16 | c << 8 | d;
+}
+
 /* Sets up and selects a pixel program that shows register `reg` through the final combiner alone.
-   The register can hold a texture sample or the vertex color. */
-static inline void show_register(D3DPIXELSHADERDEF *program, DWORD modes, DWORD reg)
+   The register can hold a texture sample or the vertex color. dot_mapping is for the modes that take dot products.
+   compare is the word for modes that compare the texture coordinates with 0. The device supports none of these and only
+   counts the draws whose word is not 0, which is what passed_test.cpp gives it for. */
+static inline void show_register(D3DPIXELSHADERDEF *program, DWORD modes, DWORD reg, DWORD dot_mapping = 0, DWORD compare = 0)
 {
 	memset(program, 0, sizeof(*program));
 	program->PSTextureModes = modes;
+	program->PSDotMapping = dot_mapping;
+	program->PSCompareMode = compare;
 	program->PSCombinerCount = FINAL_COMBINER_ONLY;
 	program->PSFinalCombinerInputsABCD = reg;
 	program->PSFinalCombinerInputsEFG = (ALPHA_INPUT | reg) << 8;

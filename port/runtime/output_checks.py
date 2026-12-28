@@ -353,34 +353,53 @@ def drives_line_checks(output, errors, mode):
 
 # what the player reads as a disk goes away and comes back (lost_files_test.cpp), each once for every time it does
 LOST_DISK_LINES = {
-    "goes": re.compile(r"^the folder \S.*[/\\]n is no longer there: its drive was unplugged, or its network is down\. "
-                       r"The game stands still until it is back: plug it in again, and it goes on\.$"),
-    "returns": re.compile(r"^the folder \S.*[/\\]n is there again, and the game goes on\.$"),
-    "own": re.compile(r"^the folder of your copy of the game, \S.*[/\\]data, is no longer there: "),
+    "goes": re.compile(r"^the folder \S.*[/\\][nz] is no longer there: its drive was unplugged, or its network is down\. "
+                       r"The game waits for it: plug it in again, and it goes on\.$"),
+    "returns": re.compile(r"^the folder \S.*[/\\][nz] is there again, and the game goes on\.$"),
+    "saves": re.compile(r"^the folder \S.*[/\\]u is no longer there: .* The game cannot save anything until it is back: "),
+    "save fails": re.compile(r"^\S.*[/\\]u cannot be written to: .* or it is failing\. "),
+    "own": re.compile(r"^the folder of your copy of the game, \S.*[/\\]copy, is no longer there: "),
     "fails": re.compile(r"^\S.*[/\\]n cannot be (?:read|written to): .* or it is failing\. ")}
 
 
+def lost_disk_message(line):
+    """The name in LOST_DISK_LINES of a line for the player, or the line itself if it is none of them."""
+    for name, pattern in LOST_DISK_LINES.items():
+        if pattern.search(line[len(DRIVES_PREFIX):]):
+            return name
+    return line
+
+
 def lost_disk_line_checks(output, errors, mode):
-    """The player hears of the disk each time that the game waits for it and goes on, and once of one that fails until
-    the next return: a disk that was away and back before the game asked for anything counts as that too."""
-    said = [next((what for what, line in LOST_DISK_LINES.items() if line.search(text[len(DRIVES_PREFIX):])), text)
-            for text in errors.replace("\r", "").splitlines()
-            if text.startswith(DRIVES_PREFIX) and " free, and the game may take " not in text]
+    """The lines for the player that lost_files_test.cpp leads to, all of them and in their order: two for each wait of
+    the game's, as the disk goes and as it is back, and one for a disk that fails, until the next return. A disk that was
+    away and back before the game asked for anything counts as such a return too."""
+    said = [lost_disk_message(line) for line in errors.replace("\r", "").splitlines()
+            if line.startswith(DRIVES_PREFIX) and " free, and the game may take " not in line]
     waited = ["goes", "returns"]
+    profile_waits = sum(int(times) for times in re.findall(r"^the game waited for the stick (\d+) times", output, re.M))
+    # a disk that breaks off a write and is back at once makes nobody wait: five of g_save_steps' six do. They are written
+    # beside the old save and over it, then one save is written in part and one read
+    save_waits = 2 * 5 + 2
     want = [                      # by the test's functions, in the order of its main:
         *waited,                  # copy_is_read_on
         *waited, *waited,         # copy_in_the_making_begins_anew
         "fails",                  # writes_that_only_seem_to_work
         *waited, "fails",         # checkpoint_is_not_trusted
-        "own", *waited, *waited,  # own_files_wait_with_the_copies
-        *waited,                  # image_waits_with_the_copies
+        *waited, *waited, "own",  # own_files_wait_with_the_copies, for a folder
+        *waited, *waited,         # and for an image: the player has read of their copy of the game once
         *waited,                  # dead_file_seems_to_work
+        *waited, *waited,         # window_answers_meanwhile
+        *waited * 6,              # names_wait
+        *waited * profile_waits,  # names_wait_with_the_copies
+        *waited * save_waits, "saves",  # save_waits_with_the_copies
+        "save fails",             # the end of the same function
         "fails"]                  # failing_disk
     if "this copy's own again" in output:
         want += waited            # folder_is_locked_again, which Linux alone has
     good = said == want
     return [("PASS" if good else "FAIL", "port_drive_back", "the player hears each time that the disk is away and that it is back, "
-             "and once each of the player's own files and of a disk that fails%s" % ("" if good else " (it says: %s)" % "; ".join(said)))]
+             "and once each of the player's own files, of a save and of a disk that fails%s" % ("" if good else " (it says: %s)" % "; ".join(said)))]
 
 
 def user_folder_line_checks(output, errors, mode):
@@ -506,70 +525,87 @@ class PlayStationCounts(NamedTuple):
     disconnected: int = 0
 
 
+def guessed_order_checks(errors):
+    """Check that the one pad nobody knows is said to have a guessed order of its controls."""
+    plays = re.findall(r"port runtime: gamepads: a gamepad that .* \((\w+:\w+)\) is in port 1 all the same", errors)
+    guessed = re.findall(r"port runtime: gamepads: the list is that of PlayStation pads, .* the one with (\w+) in its first word", errors)
+    return [("PASS" if len(plays) == 8 and plays[-1] == "1234:0006" and guessed == ["341200000600"] else "FAIL", "XGetDeviceChanges",
+             "says of the pad that nobody knows, and of no other, that its order is guessed (%d play, guessed: %s)" % (len(plays), guessed))]
+
+
+def switch_checks(errors, mode):
+    """Count what is said of the Switch Pro Controllers."""
+    said = tuple(len(re.findall(r"port runtime: gamepads: (?:a|the) Switch Pro Controller \(057e:2009\) " + words, errors)) for words in (
+        r"plays in port \d", "is plugged in and does not answer", "takes nothing for its motors", ""))
+    wanted = {
+        "switch": SwitchCounts(playing=4, total=4),
+        "switch-open": SwitchCounts(playing=1, total=2),
+        "switch-silent": SwitchCounts(playing=6, silent=1, motors_held=1, total=8),
+        "switch-end": SwitchCounts(playing=2, total=2),
+        "switch-crash": SwitchCounts(playing=2, total=2),
+    }[mode]
+    return [("PASS" if said == wanted else "FAIL", "port_report_pads_search",
+             "what is said of the pads (it plays: %d, it does not answer: %d, its motors are kept: %d, all lines: %d)" % said)]
+
+
+def halves_checks(errors, mode):
+    """Count what is said of the gamepads in two halves."""
+    said = tuple(len(re.findall("port runtime: gamepads: " + words, errors)) for words in (
+        r"the (?:left|right) half of a gamepad is there \(057e:20\w\w\)\. It plays once the (?:left|right) one is there too",
+        r"the two halves of a gamepad \(057e:20\w\w and 057e:20\w\w\) play in port \d",
+        r"a side of a charging grip \(057e:200e\) does not answer",
+        r"a Joy-Con \(057e:200[67]\) is plugged in and does not answer\. Switch it off",
+        r"a Joy-Con \(057e:2006\) is there beside an Xbox pad",
+        r"the Joy-Con \(057e:2006\) in port 2 is shown to Windows as an Xbox pad too",
+        r"nothing comes from the Joy-Con \(057e:20\w\w\) any more", ""))
+    wanted = {
+        "halves": HalvesCounts(waiting=14, paired=11, disconnected=3, total=28),
+        "halves-together": HalvesCounts(waiting=0, paired=2, total=2),
+        "halves-mute": HalvesCounts(waiting=2, paired=3, silent_grip=1, silent_half=1, total=7),
+        "halves-grip": HalvesCounts(waiting=2, paired=2, silent_grip=1, silent_half=1, total=6),
+        "halves-beside": HalvesCounts(waiting=0, paired=1, beside_xbox=1, also_xbox=1, total=3),
+    }[mode]
+    return [("PASS" if said == wanted else "FAIL", "port_report_pads_search", "what is said of the halves (one waits: %d, two "
+             "play: %d, a side of the grip is silent: %d, a half is: %d, they may be an Xbox pad: %d, they are one: %d, one fell silent: %d, all lines: %d)"
+             % said)]
+
+
+def playstation_checks(errors, mode):
+    """Count what is said of the PlayStation gamepads."""
+    said = [(name, len(re.findall(words, errors.replace("\r", "")))) for name, words in (
+        ("it plays", r"a PlayStation gamepad \(054c:0(?:ce6|9cc|ba0)\) plays in port \d"),
+        ("it is there beside an Xbox pad", r"a PlayStation gamepad \(054c:0ce6\) is there beside an Xbox pad"),
+        ("it is that one", r"the PlayStation gamepad \(054c:0ce6\) in port 1 is shown to Windows as an Xbox pad too"),
+        ("its form is its own", r"a PlayStation gamepad \(054c:0ce6\) reports in a form of its own"),
+        ("nobody knows it", r"gamepad library does not know"),
+        ("its motors are kept", r"the PlayStation gamepad \(054c:09cc\) takes nothing for its motors"),
+        ("it refuses them", r"the PlayStation gamepad \(054c:(?:09cc|0ce6)\) refuses what its motors are sent"),
+        ("it fell silent", r"nothing comes from the PlayStation gamepad \(054c:0ce6\) any more"))]
+    wanted = {
+        "playstation": PlayStationCounts(playing=6, motors_held=1, motors_refused=1),
+        "playstation-order": PlayStationCounts(playing=3),
+        "playstation-beside": PlayStationCounts(playing=5, beside_xbox=3, also_xbox=1),
+        "playstation-form": PlayStationCounts(playing=1, unknown_format=1),
+        "playstation-wireless": PlayStationCounts(playing=6, disconnected=2),
+        "playstation-crash": PlayStationCounts(playing=1),
+        "playstation-kept": PlayStationCounts(playing=1),
+        "playstation-adapter": PlayStationCounts(playing=3),
+        "playstation-busy": PlayStationCounts(playing=4, motors_refused=1, disconnected=1),
+    }[mode]
+    return [("PASS" if tuple(n for _, n in said) == wanted else "FAIL", "port_report_pads_search",
+             "what is said of the pads (%s)" % ", ".join("%s: %d" % one for one in said))]
+
+
 def gamepad_line_checks(output, errors, mode):
     """Check the Windows gamepad test's messages for the selected mode.
     The controller tests count reports about connections, button mappings and motors.
     Each model the gamepad library does not recognize gets one warning unless another
     gamepad is playing. The stack overflow tests check the crash report."""
     if mode == "joypads-sticks":
-        plays = re.findall(r"port runtime: gamepads: a gamepad that .* \((\w+:\w+)\) is in port 1 all the same", errors)
-        guessed = re.findall(r"port runtime: gamepads: the list is that of PlayStation pads, .* the one with (\w+) in its first word", errors)
-        return [("PASS" if len(plays) == 8 and plays[-1] == "1234:0006" and guessed == ["341200000600"] else "FAIL", "XGetDeviceChanges",
-                 "says of the pad that nobody knows, and of no other, that its order is guessed (%d play, guessed: %s)" % (len(plays), guessed))]
-    if (mode or "").startswith("switch"):
-        said = tuple(len(re.findall(r"port runtime: gamepads: (?:a|the) Switch Pro Controller \(057e:2009\) " + words, errors)) for words in (
-            r"plays in port \d", "is plugged in and does not answer", "takes nothing for its motors", ""))
-        wanted = {
-            "switch": SwitchCounts(playing=4, total=4),
-            "switch-open": SwitchCounts(playing=1, total=2),
-            "switch-silent": SwitchCounts(playing=6, silent=1, motors_held=1, total=8),
-            "switch-end": SwitchCounts(playing=2, total=2),
-            "switch-crash": SwitchCounts(playing=2, total=2),
-        }[mode]
-        return [("PASS" if said == wanted else "FAIL", "port_report_pads_search",
-                 "what is said of the pads (it plays: %d, it does not answer: %d, its motors are kept: %d, all lines: %d)" % said)]
-    if (mode or "").startswith("halves"):
-        said = tuple(len(re.findall("port runtime: gamepads: " + words, errors)) for words in (
-            r"the (?:left|right) half of a gamepad is there \(057e:20\w\w\)\. It plays once the (?:left|right) one is there too",
-            r"the two halves of a gamepad \(057e:20\w\w and 057e:20\w\w\) play in port \d",
-            r"a side of a charging grip \(057e:200e\) does not answer",
-            r"a Joy-Con \(057e:200[67]\) is plugged in and does not answer\. Switch it off",
-            r"a Joy-Con \(057e:2006\) is there beside an Xbox pad",
-            r"the Joy-Con \(057e:2006\) in port 2 is shown to Windows as an Xbox pad too",
-            r"nothing comes from the Joy-Con \(057e:20\w\w\) any more", ""))
-        wanted = {
-            "halves": HalvesCounts(waiting=14, paired=11, disconnected=3, total=28),
-            "halves-together": HalvesCounts(waiting=0, paired=2, total=2),
-            "halves-mute": HalvesCounts(waiting=2, paired=3, silent_grip=1, silent_half=1, total=7),
-            "halves-grip": HalvesCounts(waiting=2, paired=2, silent_grip=1, silent_half=1, total=6),
-            "halves-beside": HalvesCounts(waiting=0, paired=1, beside_xbox=1, also_xbox=1, total=3),
-        }[mode]
-        return [("PASS" if said == wanted else "FAIL", "port_report_pads_search", "what is said of the halves (one waits: %d, two "
-                 "play: %d, a side of the grip is silent: %d, a half is: %d, they may be an Xbox pad: %d, they are one: %d, one fell silent: %d, all lines: %d)"
-                 % said)]
-    if (mode or "").startswith("playstation"):
-        said = [(name, len(re.findall(words, errors.replace("\r", "")))) for name, words in (
-            ("it plays", r"a PlayStation gamepad \(054c:0(?:ce6|9cc|ba0)\) plays in port \d"),
-            ("it is there beside an Xbox pad", r"a PlayStation gamepad \(054c:0ce6\) is there beside an Xbox pad"),
-            ("it is that one", r"the PlayStation gamepad \(054c:0ce6\) in port 1 is shown to Windows as an Xbox pad too"),
-            ("its form is its own", r"a PlayStation gamepad \(054c:0ce6\) reports in a form of its own"),
-            ("nobody knows it", r"gamepad library does not know"),
-            ("its motors are kept", r"the PlayStation gamepad \(054c:09cc\) takes nothing for its motors"),
-            ("it refuses them", r"the PlayStation gamepad \(054c:(?:09cc|0ce6)\) refuses what its motors are sent"),
-            ("it fell silent", r"nothing comes from the PlayStation gamepad \(054c:0ce6\) any more"))]
-        wanted = {
-            "playstation": PlayStationCounts(playing=6, motors_held=1, motors_refused=1),
-            "playstation-order": PlayStationCounts(playing=3),
-            "playstation-beside": PlayStationCounts(playing=5, beside_xbox=3, also_xbox=1),
-            "playstation-form": PlayStationCounts(playing=1, unknown_format=1),
-            "playstation-wireless": PlayStationCounts(playing=6, disconnected=2),
-            "playstation-crash": PlayStationCounts(playing=1),
-            "playstation-kept": PlayStationCounts(playing=1),
-            "playstation-adapter": PlayStationCounts(playing=3),
-            "playstation-busy": PlayStationCounts(playing=4, motors_refused=1, disconnected=1),
-        }[mode]
-        return [("PASS" if tuple(n for _, n in said) == wanted else "FAIL", "port_report_pads_search",
-                 "what is said of the pads (%s)" % ", ".join("%s: %d" % one for one in said))]
+        return guessed_order_checks(errors)
+    for family, checks in (("switch", switch_checks), ("halves", halves_checks), ("playstation", playstation_checks)):
+        if (mode or "").startswith(family):
+            return checks(errors, mode)
     if mode == "others":
         lines = re.findall(r"\((\w+:\w+)\) that its .* the one with (\w+) in its first word\.", errors.replace("\r", ""))
         if lines != [("1234:0003", "341200000300"), ("1234:0004", "341200000400")]:

@@ -187,16 +187,20 @@ void port_copies_start(void)
 #define PORT_ROOM_TRIAL 0x100000
 
 /* Returns 1 if the runtime should keep the copy's extra length in memory
-   to save disk space. On Windows it checks the file system and the space
-   for all the copies. On Linux it tries to extend the file. It returns 1
-   if the disk is full or if the extension uses at least half its length
-   in disk space and the original file size is restored. */
+   to save disk space. */
+#ifdef _WIN32
+/* Asks the file system, and whether the disk has space for all the copies. */
 static int port_length_costs(int descriptor, off_t size)
 {
-#ifdef _WIN32
 	(void)size;
 	return port_host_disk_fills_room(descriptor) || !port_copies_fit();
+}
 #else
+/* Tries to extend the file. The length costs if the disk is full, or if the
+   extension uses at least half its length in disk space and the original
+   file size is restored. */
+static int port_length_costs(int descriptor, off_t size)
+{
 	enum { BYTES_PER_STAT_BLOCK = 512 };
 	struct stat before, after;
 	int fills;
@@ -207,8 +211,8 @@ static int port_length_costs(int descriptor, off_t size)
 	fills = fstat(descriptor, &after) == 0 &&
 		(int64_t)(after.st_blocks - before.st_blocks) * BYTES_PER_STAT_BLOCK >= PORT_ROOM_TRIAL / 2;
 	return ftruncate(descriptor, size) == 0 && fills;
-#endif
 }
+#endif
 
 /* Records the expected length of a short map copy from an earlier run.
    Otherwise the game treats the length as an error, empties this file
@@ -337,21 +341,23 @@ static void *port_flusher(void *unused)
 	return NULL;
 }
 
-/* Returns the descriptor by which an unbuffered file is flushed beside the game. */
+#ifdef _WIN32
+/* Opens the file again for the flushes beside the game. Windows handles one call at a time on an open file, so a write
+   would otherwise wait for the flush. If this open fails, the writer flushes the file itself when enough bytes have come
+   together (port_behind_add). */
 int port_behind_open(const char *host_path, int descriptor)
 {
-#ifdef _WIN32
-	/* Open the file again for background flushes. Windows handles one call
-	   at a time on an open file, so a write would otherwise wait for the
-	   flush. If this open fails, the writer handles flushes itself when
-	   enough bytes accumulate (port_behind_add). */
 	(void)descriptor;
 	return open(host_path, O_RDWR | O_CLOEXEC);
+}
 #else
+/* On other systems the file's own descriptor will do. */
+int port_behind_open(const char *host_path, int descriptor)
+{
 	(void)host_path;
 	return descriptor;
-#endif
 }
+#endif
 
 /* Returns 1 if the background flush thread is running.
    The first call tries to start it. Later calls do not retry a failed start.
@@ -437,12 +443,12 @@ void port_behind_add(HANDLE handle, struct port_file *file, DWORD size)
 void port_behind_move(struct port_file *file, int descriptor)
 {
 	const int before = file->descriptor, beside = file->beside;
-	int flusher_closes_it;
+	int flusher_closes_beside;
 	pthread_mutex_lock(&port_flusher_lock);
 	/* a flush of the old opening may take long: its thread closes that one. If the flush fails, the player hears of it,
 	   and the new opening does not count it as its own (port_flush_failed) */
-	flusher_closes_it = port_flusher_file == file && port_flusher_closes < 0;
-	if (flusher_closes_it)
+	flusher_closes_beside = port_flusher_file == file && port_flusher_closes < 0;
+	if (flusher_closes_beside)
 	{
 		port_flusher_closes = beside;
 		port_flusher_discard = 1;
@@ -453,9 +459,9 @@ void port_behind_move(struct port_file *file, int descriptor)
 	file->behind = 0;
 	file->owed = 0;
 	pthread_mutex_unlock(&port_flusher_lock);
-	if (beside >= 0 && beside != before && !flusher_closes_it)
+	if (beside >= 0 && beside != before && !flusher_closes_beside)
 		close(beside);
-	if (beside != before || !flusher_closes_it)
+	if (beside != before || !flusher_closes_beside)
 		close(before);
 }
 

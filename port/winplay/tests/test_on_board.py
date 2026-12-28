@@ -11,7 +11,7 @@ from winplay.player import deck, level, volume
 from winplay.player.common import VOLUME_NONE
 from winplay.tests.support import check
 from winplay.tests.test_goals import way_text
-from winplay.tests.worlds import last_rows, level_report_text
+from winplay.tests.worlds import EYE_ABOVE_CENTRE, last_rows, level_report_text
 from winplay.tests.level_worlds import with_planner
 from winplay.tests.fight_worlds import FightWatcher, FightWorld, fire_world_run
 
@@ -101,7 +101,7 @@ class DeckWorld(FightWorld):
         x, y, _ = self.frame()
         if self.t > self.scene_end and -6.0 <= x <= 7.0:
             floor = 3.31 if abs(y) > 0.7 or x > -0.6 else max(1.55, 3.31 - (-0.6 - x) * 0.52)
-            self.eye[2] = geometry.from_node(MATRIX, [x, y, floor])[2] + 0.6
+            self.eye[2] = geometry.from_node(MATRIX, [x, y, floor])[2] + EYE_ABOVE_CENTRE
             self.min_deck_x = min(self.min_deck_x, x)
         up = self.called is not None and self.t - self.called >= 3.0
         self.foe = geometry.from_node(MATRIX, [0.0, 0.0, 3.31] if up else [-5.2, 1.6, 1.55])
@@ -304,7 +304,8 @@ def aboard(lv, phase):
 
 
 def step_on_deck(lv, x):
-    """Return the deck decision at ten seconds for a unit facing along the upper deck at X."""
+    """One step of the deck's rules at ten seconds, for a unit at X that faces along the upper deck. True: they have seen to
+    this step, or the unit is just coming to rest. False: the play goes on as anywhere else."""
     reading = {"unit centre": [x, 0.0, 3.31], "direction": [1.0, 0.0, 0.0]}
     return lv.deck_step(None, None, 0.0, 10.0, reading, None)
 

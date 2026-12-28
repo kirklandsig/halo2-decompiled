@@ -34,15 +34,11 @@ static void fill_textures(void)
 	}
 }
 
-/* The texture registers are consecutive. R0 and R1 hold temporary results. */
-enum { T0 = FIRST_TEXTURE_REGISTER, T1 = T0 + 1, R0 = 12, R1 = 13 };
-
 /* the registers a program reads: the two constants, the fog colour, the
    corners' two colours, the four texels and the two it keeps numbers in */
 static DWORD readable(void)
 {
-	enum { C0 = 1, C1 = 2, FOG = 3, V0 = VERTEX_COLOR_REGISTER, V1 = V0 + 1 };
-	static DWORD const registers[] = { C0, C1, FOG, V0, V1, T0, T1, T0 + 2, T0 + 3, R0, R1 };
+	static DWORD const registers[] = { C0, C1, FOG_REGISTER, V0, V1, T0, T1, T2, T3, R0, R1 };
 	return registers[next() % (sizeof(registers) / sizeof(registers[0]))];
 }
 

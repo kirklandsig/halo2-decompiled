@@ -47,10 +47,10 @@ BLACK, FADED = 3000, 4000           # window_manager_render: black so long from 
 EVERY = 0.01                        # seconds between two looks
 AFTER, LONGEST = 1.0, 30.0          # how long the menu is watched past its fade; and past the film at the most
 PARENT_OF_ORPHANS = 36              # prctl's PR_SET_CHILD_SUBREAPER
-# what the program says on its standard error: that it started itself again (port/runtime/places_windows.c), that it has
-# no decoder for the films, and that one film cannot be shown (port/library/movie.c)
+# what the program says on its standard error: that it started itself again (port/runtime/places_windows.c), and that one
+# film cannot be shown (port/library/movie.c and film_report.h)
 AGAIN = "a fixed place of the program was taken as it started"
-NO_DECODER, FILM_LINE, NO_FILE = "film: the game's films are skipped: ", "film: ", "the file is not there"
+FILM_LINE, NO_FILE = "film: ", "the file is not there"
 
 
 def look(mem, at):
@@ -109,8 +109,8 @@ class Missing(Exception):
 def lacking(lines):
     """Why the program had no film to show, from the lines it wrote, or None when it does not say."""
     for line in lines:
-        if line.startswith(NO_DECODER):
-            return "the films' decoder is missing: " + line[len(NO_DECODER):]
+        if line.startswith(films.NO_FILMS):
+            return "the films' decoder is missing: " + line[len(films.NO_FILMS):]
     for line in lines:
         if line.startswith(FILM_LINE):
             why = line.split(": ", 2)[-1]           # (after the film's name)

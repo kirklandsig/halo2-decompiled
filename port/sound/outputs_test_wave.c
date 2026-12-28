@@ -470,9 +470,11 @@ static void stand_in_tables(void)
     fill_table(list_calls, sizeof(list_calls) / sizeof(list_calls[0]));
     fill_table(device_calls, sizeof(device_calls) / sizeof(device_calls[0]));
     fill_table(client_calls, sizeof(client_calls) / sizeof(client_calls[0]));
-    list_calls[4] = (void *)list_default;
-    device_calls[3] = (void *)device_activate;
-    client_calls[8] = (void *)client_mix_format;
+    /* each one's place among its object's calls */
+    enum { call_default_device = 4, call_activate = 3, call_mix_format = 8 };
+    list_calls[call_default_device] = (void *)list_default;
+    device_calls[call_activate] = (void *)device_activate;
+    client_calls[call_mix_format] = (void *)client_mix_format;
 }
 
 long __stdcall stand_in_setup(void *reserved, unsigned long model)

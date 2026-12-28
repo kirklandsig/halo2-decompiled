@@ -11,7 +11,7 @@ import textwrap
 
 from tests.common import Skip, compile_stand_in, raise_build_failure
 
-# Keep the options in harness order so --help and argument errors list them in the same order.
+# The options that STAND_IN, GUARD_PLAY and TAP_PLAY take, so that these name them in the same order in help and errors.
 HARNESS_ARGUMENTS = textwrap.dedent('''\
     import argparse
     ap = argparse.ArgumentParser()

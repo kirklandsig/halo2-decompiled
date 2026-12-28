@@ -78,7 +78,8 @@ static __attribute__((noinline)) void port_wide_block_fill(struct port_wide_tile
 }
 
 #if PORT_WIDE_AVX2
-/* the same eight texels at a time */
+/* Decode the block at BLOCK into PLACE of the tile as port_wide_block_fill does, but eight texels at a time with AVX2.
+   A DXT3 block goes to port_wide_block_fill. */
 __attribute__((noinline, target("avx2"))) static void port_wide_block_fill_eight(struct port_wide_tile *p,
 	unsigned place, BYTE const *block, int kind)
 {
@@ -118,6 +119,21 @@ __attribute__((noinline, target("avx2"))) static void port_wide_block_fill_eight
 }
 #endif
 
+/* Decode a block into its place by port_wide_block_fill_eight where eight pixels go in one AVX2 vector, else by
+   port_wide_block_fill. */
+static inline __attribute__((always_inline)) void port_wide_block_fill_in_form(struct port_wide_tile *p, unsigned place,
+	BYTE const *block, int kind)
+{
+#if PORT_WIDE_AVX2
+	if (port_form() == PORT_FORM_EIGHT)
+	{
+		port_wide_block_fill_eight(p, place, block, kind);
+		return;
+	}
+#endif
+	port_wide_block_fill(p, place, block, kind);
+}
+
 /* the block at BLOCK in its PLACE of the tile, worked out again where the
    place holds another's */
 static inline __attribute__((always_inline)) void port_wide_block_at(BYTE const *block, int kind, unsigned place,
@@ -127,18 +143,11 @@ static inline __attribute__((always_inline)) void port_wide_block_at(BYTE const 
 		_mm_loadu_si128((__m128i const *)(void const *)block);
 	if (__builtin_expect(_mm_movemask_epi8(_mm_cmpeq_epi32(own, _mm_load_si128((__m128i const *)(void const *)
 			p->bytes[place]))) != 0xffff || p->kinds[place] != kind, 0))
-	{
-#if PORT_WIDE_AVX2
-		if (port_form() == PORT_FORM_EIGHT)
-			port_wide_block_fill_eight(p, place, block, kind);
-		else
-#endif
-			port_wide_block_fill(p, place, block, kind);
-	}
+		port_wide_block_fill_in_form(p, place, block, kind);
 }
 
-/* the same, by the block's column and row (X and Y over 4): its first
-   texel, a row PORT_WIDE_TILE_ROW words after the last */
+/* The first texel of the block at BLOCK, which has the texel at X, Y of its level, decoded. Its rows lie PORT_WIDE_TILE_ROW
+   words apart. They stay only until a block that shares its place is asked for. */
 static inline __attribute__((always_inline)) uint32_t const *port_wide_block_of(BYTE const *block, int kind, DWORD x,
 	DWORD y, struct port_wide_tile *p)
 {
@@ -301,6 +310,13 @@ static inline __attribute__((always_inline)) void port_wide_fetch_rows(struct po
 	}
 }
 
+/* The bits of a coordinate as they lie in the place of a swizzled texel, AXIS 0 for x and 1 for y. The first COMMON bits of
+   both sides (MASK) take turns. What a longer side has more goes above them: from bit common to bit 2 * common. */
+static inline __attribute__((always_inline)) DWORD port_wide_swizzled_place(DWORD at, DWORD mask, DWORD common, int axis)
+{
+	return port_wide_spread[at & mask] << axis | (at & ~mask) << common;
+}
+
 static inline __attribute__((always_inline)) void port_wide_fetch_swizzled(
 	struct port_plan_level const *const levels[], struct port_wide_places const *at, int point,
 	uint32_t t[][4], unsigned lanes, int kind)
@@ -313,12 +329,9 @@ static inline __attribute__((always_inline)) void port_wide_fetch_swizzled(
 		struct port_sampler const *s = &l->s;
 		struct port_kept_level const *kept = port_kept_at(l);
 		DWORD mask = l->swizzle_mask, common = l->swizzle_common;
-		DWORD x0 = at->x0[lane], y0 = at->y0[lane], x1, y1;
-		/* the common bits spread, a longer side's other bits (the shorter
-		   side has none) above them: from bit common to bit 2 * common */
-		DWORD sx0 = port_wide_spread[x0 & mask] | ((x0 & ~mask) << common);
-		DWORD sy0 = (port_wide_spread[y0 & mask] << 1) | ((y0 & ~mask) << common);
-		DWORD sx1, sy1;
+		DWORD const x0 = port_wide_swizzled_place(at->x0[lane], mask, common, 0);
+		DWORD const y0 = port_wide_swizzled_place(at->y0[lane], mask, common, 1);
+		DWORD x1, y1;
 		if (kept)
 		{
 			port_wide_quad_kept(kept, at, point, t[lane], lane);
@@ -326,16 +339,14 @@ static inline __attribute__((always_inline)) void port_wide_fetch_swizzled(
 		}
 		if (point)
 		{
-			t[lane][0] = port_wide_word(s, kind, s->bits + (sx0 | sy0) * bytes);
+			t[lane][0] = port_wide_word(s, kind, s->bits + (x0 | y0) * bytes);
 			continue;
 		}
-		x1 = at->x1[lane];
-		y1 = at->y1[lane];
-		sx1 = port_wide_spread[x1 & mask] | ((x1 & ~mask) << common);
-		sy1 = (port_wide_spread[y1 & mask] << 1) | ((y1 & ~mask) << common);
-		port_wide_quad(t[lane], port_wide_word(s, kind, s->bits + (sx0 | sy0) * bytes),
-			port_wide_word(s, kind, s->bits + (sx1 | sy0) * bytes), port_wide_word(s, kind, s->bits + (sx0 | sy1) * bytes),
-			port_wide_word(s, kind, s->bits + (sx1 | sy1) * bytes));
+		x1 = port_wide_swizzled_place(at->x1[lane], mask, common, 0);
+		y1 = port_wide_swizzled_place(at->y1[lane], mask, common, 1);
+		port_wide_quad(t[lane], port_wide_word(s, kind, s->bits + (x0 | y0) * bytes),
+			port_wide_word(s, kind, s->bits + (x1 | y0) * bytes), port_wide_word(s, kind, s->bits + (x0 | y1) * bytes),
+			port_wide_word(s, kind, s->bits + (x1 | y1) * bytes));
 	}
 }
 
@@ -432,17 +443,24 @@ PORT_WIDE_FORMATS(PORT_WIDE_TEXELS)
 PORT_EACH_FORM_OF_EIGHT(PORT_WIDE_FETCH)
 #undef PORT_WIDE_FETCH
 
-/* a level's reader of words, or none */
-static port_wide_fetch port_wide_fetch_of(int read, int kind)
+/* Return the reader of a level for eight pixels at once. Return NULL where pixels go by four or no such reader is there for this
+   layout and kind. port_wide_fetch_of then looks among the readers for any number of pixels. */
+static port_wide_fetch port_wide_fetch_of_eight(int read, int kind)
 {
 #if PORT_WIDE_EIGHT
 	if (port_form() != PORT_FORM_FOUR)
-	{
-		port_wide_fetch eight = PORT_FORM_OF_EIGHT(fetch_of)(read, kind);
-		if (eight)
-			return eight;
-	}
+		return PORT_FORM_OF_EIGHT(fetch_of)(read, kind);
 #endif
+	(void)read, (void)kind;
+	return NULL;
+}
+
+/* a level's reader of words, or none */
+static port_wide_fetch port_wide_fetch_of(int read, int kind)
+{
+	port_wide_fetch const eight = port_wide_fetch_of_eight(read, kind);
+	if (eight)
+		return eight;
 	if (read == PORT_PLAN_READ_BLOCKS)
 		return kind == PORT_TEXEL_DXT1 ? port_wide_blocks_dxt1 : kind == PORT_TEXEL_DXT3 ? port_wide_blocks_dxt3 :
 			port_wide_blocks_dxt5;

@@ -41,7 +41,7 @@ DWORD port_push_segment_size = 0x8000;
 /* The game can write one slack region past push_limit. Keep a second
    region beyond that, outside the space port_push_reserve hands out. */
 #define PORT_PUSH_LIMIT_GAP (2 * PORT_PUSH_SLACK_WORDS)
-#define PORT_PUSH_EXTRA_WORDS (4 * PORT_PUSH_SLACK_WORDS)   /* added on creation or growth */
+#define PORT_PUSH_EXTRA_WORDS (4 * PORT_PUSH_SLACK_WORDS)   /* on top of the smallest buffer, and of a request that needs a larger one */
 #define PORT_PUSH_CHECK_WORDS 1u   /* push_buffer_reserve checks one word beyond the request */
 
 int port_push_create(void)
@@ -243,6 +243,18 @@ static void port_app_insert(void *argument)
 	call->callback(call->context);
 }
 #endif
+
+/* Calls the game back. In the app the game's code runs on its own side of the library (port_app_callback). */
+static void port_callback_run(D3DCALLBACK callback, DWORD context)
+{
+#ifdef PORT_APP
+	struct port_insert call = {callback, context};
+	port_app_callback(port_app_insert, &call);
+#else
+	callback(context);
+#endif
+}
+
 void WINAPI port_D3DDevice_InsertCallback(port_d3dcallbacktype type, D3DCALLBACK callback, DWORD context)
 {
 	(void)type;
@@ -251,12 +263,7 @@ void WINAPI port_D3DDevice_InsertCallback(port_d3dcallbacktype type, D3DCALLBACK
 		/* the callback reads what the draws before it drew */
 		port_raster_wait(PORT_STEP_CALLBACK);
 		port_graphics.callbacks++;
-#ifdef PORT_APP
-		struct port_insert call = {callback, context};
-		port_app_callback(port_app_insert, &call);
-#else
-		callback(context);
-#endif
+		port_callback_run(callback, context);
 		/* the callback may have written the memory (graphics_target.h) */
 		port_memory_changes();
 	}

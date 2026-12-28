@@ -45,7 +45,7 @@ class Aboard:
     requests without walking them. The platform is the level's first machine type, facing a quarter turn left."""
     PLACE, BODY = (1070.0, 620.0, -22.0), (1074.5, 629.0, -11.5)
     POOL, TYPES, OBJECT, TYPE = 0x1000, 0x9000, 0x5000, 0xe1230045
-    SLOT, ACTIVE, MACHINE = 7, 1, 7
+    SLOT, ACTIVE, MACHINE, OTHER_KIND = 7, 1, 7, 6
     RECORD_SIZE, BODY_OFFSET_FIELD, BODY_OFFSET = 0x118, 0x116, 0x400
     FIRST_MACHINE_TYPE_OFFSET = 4
     FORWARD, LEFT, UP = (0.0, 1.0, 0.0), (-1.0, 0.0, 0.0), (0.0, 0.0, 1.0)
@@ -137,6 +137,18 @@ class Aboard:
 
 
 @check
+def no_grenade_from_behind_the_crates():
+    """On the ledge a grenade is thrown at two enemies together from the rim only. From farther back it would come back from
+    the crates before the unit."""
+    d = Aboard().d
+    for back, throws in ((0.0, True), (1.0, False)):
+        here = at4(level5.LEDGE[0], level5.LEDGE[1] + back, level5.LEDGE[2])
+        d.s["actors"] = [Actor(i, CREW_SQUAD, 3, (here[0] + i, here[1] - 5.0, here[2]), 3, 1.0) for i in range(2)]
+        d.s.pop("threw", None)
+        assert bool(d.throw({}, 10000, here, 5.0, d.s["actors"][0])) == throws, back
+
+
+@check
 def jump_past_a_friend():
     """A friend who stands before the ledge's rim sends the jump from there short, so the unit goes along the rim until its
     way is free. One behind it, or beside the way, is let be; and an enemy is no friend."""
@@ -147,13 +159,16 @@ def jump_past_a_friend():
     def rim(*friends, team=1, west=0.0):
         d.s["actors"] = [Actor(i, 78, team, at4(ledge[0] + x, ledge[1] + y, ledge[2]), 3, 1.0)
                          for i, (x, y) in enumerate(friends)]
-        return round(d.free_rim(at4(ledge[0] + west, *ledge[1:]), to)[0] - ledge[0], 1)
+        return round(d.free_rim(10410, at4(ledge[0] + west, *ledge[1:]), to)[0] - ledge[0], 1)
     assert rim() == rim((0.0, 0.8)) == rim((1.2, -0.2)) == rim((0.0, -0.2), team=3) == 0.0
-    assert rim((0.0, -0.2)) == -0.9 and rim((0.0, -0.2), (-0.9, -0.2)) == -1.8
+    assert rim((0.0, -0.2)) == -0.5 and rim((0.0, -0.2), (-0.5, -0.2)) == -3.9
     assert rim((0.0, -0.2), west=-0.7) == -0.7 and rim((-0.7, -0.2), west=-0.7) == 0.0, "from where it stands"
     d.s["actors"] = [Actor(0, 78, 1, at4(ledge[0], ledge[1] - 0.2, ledge[2]), 3, 1.0)]
     w.jump()
     assert "across" not in "".join(w.logs) and d.s["pending"]["why"] == "rim", w.logs[-3:]
+    # (it has not moved since: something else stands before that place, so the next one is tried)
+    d.platform(10400, w.reads, LEDGE)
+    assert d.aboard(100.0, 10400, LEDGE, AHEAD) and rim((0.0, -0.2)) == -3.9, (d.s["rims_held"], w.logs[-3:])
 
 
 @check
@@ -237,17 +252,39 @@ def waits_of_the_fifth_level():
 
 @check
 def shelter_of_the_fifth_level():
-    """The wait before volume 32 is stood in the niche's north end: gone to again after a fight, but not for ever."""
-    d, pushes = on_level5(2032), []
+    """The wait before volume 32 is spent crouched in the niche's corner. The unit goes there again after a fight, but not
+    for ever, and stands up for anything else."""
+    d, pushes, sent = on_level5(2032), [], []
+    d.send = sent.extend
     d.push = lambda pos, fw, target, *_, **__: pushes.append(d.frame(target)[:2])
     first, last = levels.SHELTER[2032]
     assert d.shelter(2032, 7100, at4(985.0, 711.6, -18.37), AHEAD) and geometry.flat(pushes[-1], first) < 0.01, pushes
-    assert d.shelter(2032, 7140, at4(986.8, 713.1, -18.37), AHEAD) and geometry.flat(pushes[-1], last) < 0.01, pushes
-    assert not d.shelter(2032, 7180, at4(987.4, 714.4, -18.37), AHEAD) and len(pushes) == 2, pushes
+    assert d.shelter(2032, 7140, at4(985.6, 713.4, -18.37), AHEAD) and geometry.flat(pushes[-1], last) < 0.01, pushes
+    assert not sent and d.shelter(2032, 7160, at4(985.5, 715.1, -18.37), AHEAD) and pushes[-1] == pushes[-2], pushes
+    for tick in (7180, 7186):
+        assert not d.shelter(2032, tick, at4(985.4, 715.42, -18.37), AHEAD) and len(pushes) == 3, pushes
+        d.stand_up(tick)
+        assert sent == ["+0 down left-thumb"], sent
+    d.stand_up(7192)
+    assert sent[1:] == ["+0 up left-thumb"], sent
     moved = at4(984.0, 711.0, -18.37)
     assert not d.shelter(2032, 7300, moved, AHEAD)
-    assert sum(d.shelter(2032, 7340 + 40 * i, moved, AHEAD) for i in range(15)) == 12 and len(pushes) == 14, pushes
+    assert sum(d.shelter(2032, 7340 + 40 * i, moved, AHEAD) for i in range(15)) == 12 and len(pushes) == 3 + 12, pushes
+    # (one that cannot get right into the corner crouches as near to it as it came)
+    del sent[:]
+    assert not d.shelter(2032, 7960, at4(985.6, 715.1, -18.37), AHEAD) and sent == ["+0 down left-thumb"], sent
     assert not d.shelter(2061, 7400, moved, AHEAD)
+
+
+@check
+def crew_let_pass_the_niche():
+    """The unit that waits there does not fight the crew of the vehicle in the hall, but anyone who comes on foot."""
+    d, here = on_level5(2032), at4(985.4, 715.3, -18.37)
+    d.s["team"] = 1
+    for rides in (True, False):
+        d.s["actors"] = [Actor(0, 60, 3, at4(987.0, 713.0, -18.37), 3, 1.0, rides)]
+        foes, _, _ = d.fight_with(7186, here, {})
+        assert bool(foes) != rides, (rides, foes)
 
 
 @check
@@ -366,7 +403,7 @@ def platform_is_found():
     assert not d.aboard(107.0, 10700, LEDGE, AHEAD)
     del p.held[p.OBJECT + p.BODY_OFFSET]
     assert d.find_platform(p.reads) == (got["place"], None)
-    for active, object_type in ((0, p.MACHINE), (p.ACTIVE, 6)):
+    for active, object_type in ((0, p.MACHINE), (p.ACTIVE, p.OTHER_KIND)):
         p.write_platform_entry(active, object_type)
         assert d.find_platform(p.reads) is None
 

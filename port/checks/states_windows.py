@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT / "port") not in sys.path:
     sys.path.append(str(ROOT / "port"))
+from linker.common import DIFFER_STATUS  # noqa: E402
 from winplay import wine  # noqa: E402
 from winplay.paths import wine_path  # noqa: E402
 
@@ -33,9 +34,9 @@ def llvm(name):
     return found
 
 
-def said(cmd, **options):
+def said(cmd, fine=(0,), **options):
     done = subprocess.run([str(w) for w in cmd], capture_output=True, text=True, cwd=ROOT, **options)
-    if done.returncode:
+    if done.returncode not in fine:
         raise ValueError("%s ends with %d: %s" % (Path(str(cmd[0])).name, done.returncode, (done.stdout + done.stderr)[-800:]))
     return done.stdout
 
@@ -60,13 +61,15 @@ def in_front(objects, before, folder, names):
     return swap
 
 
-def program(tag, source, names, options, env=None, link_words=()):
+def program(tag, source, names, options, env=None, link_words=(), may_differ=False):
     """The Windows program with a source file in the place of the port's start-up, whose functions stand in front of the
     game's of these names: linked once more from the objects of port/link.py's link, by the commands in its log and with
-    these words for the linker besides. The program's path; its map lies beside it."""
+    these words for the linker besides. may_differ: port/link.py may find that some function of the game is not the same
+    in the Linux program. The program's path; its map lies beside it."""
     folder = ROOT / "build" / "port" / tag / "windows"
     said([sys.executable, ROOT / "port" / "link.py", "--compiler", "clang", "--tag", tag, "--reuse", "--port-opt", "3",
-          *options, "--windows", "--windows-library", LIBRARY], env=env)
+          *options, "--windows", "--windows-library", LIBRARY],
+         (0, DIFFER_STATUS) if may_differ else (0,), env=env)
     out, image = folder / "states", folder / ("image-%s.exe" % LIBRARY)
     out.mkdir(exist_ok=True)
     commands = [line[2:] for line in (folder / "link.log").read_text().splitlines() if line.startswith("$ ")]

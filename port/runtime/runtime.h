@@ -238,6 +238,8 @@ void port_host_folder_let_go(intptr_t lock);
 /* what a folder is, whatever name it is given: 0, or -1 when the system
    does not say */
 int port_host_folder_identity(const char *folder, uint64_t identity[2]);
+/* this program's number in the system, for the names of the files it makes for itself */
+unsigned long port_host_process_id(void);
 #endif
 /* Lock the folder for one game call. Return 1 on success, 0 if the lock
    is busy or -1 if the folder cannot be locked. Return 1 immediately if
@@ -265,8 +267,9 @@ void port_player_settings(void);
    handler */
 void port_log_settle(void);
 
-/* the disk of the log was away and is back (drives.c): the lines go to the
-   log again, behind those it has. Does nothing on Windows (player.c) */
+/* opens the runtime's own log again, so new lines go behind those it has:
+   for a disk that was away and is back (drives.c). Does nothing without such
+   a log, nor on Windows (player.c) */
 void port_player_log_back(void);
 
 #ifndef _WIN32

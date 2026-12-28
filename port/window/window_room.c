@@ -114,6 +114,12 @@ void PORT_WINDOW_CALL port_player_say_end(const char *prefix, const char *text)
 	fprintf(stderr, "%s%s\n", prefix, text);
 	fflush(stderr);
 }
+
+int PORT_WINDOW_CALL __attribute__((weak)) port_host_disk_away(void)
+{
+	return 0;
+}
+
 #define PORT_ROOM_MB (1u << 20)
 #define PORT_ROOM_LEAVE 60.0 /* seconds the game has to leave a level at the most */
 #define PORT_ROOM_SAVED 6.0  /* and the menus stand before the end: the save is written behind them */
@@ -345,11 +351,12 @@ int port_window_close_waits(double now)
 {
 	const char *setting = getenv("HALO2_PORT_WINDOW_CLOSE"), *said;
 	/* Until the next frame handles the first close, allow the full leave
-	   timeout for a stalled driver. After that, ignore only duplicate
-	   close events within PORT_CLOSE_AGAIN of the first. */
+	   timeout for a stalled driver. After that, or while the game waits for
+	   a disk that is away and may never make another frame, ignore only
+	   duplicate close events within PORT_CLOSE_AGAIN of the first. */
 	if (port_window_closing())
-		return now - port_close.at <
-			(port_window_closing() == PORT_WINDOW_CLOSING_ASKED ? PORT_CLOSE_LEAVE : PORT_CLOSE_AGAIN);
+		return now - port_close.at < (port_window_closing() == PORT_WINDOW_CLOSING_ASKED && !port_host_disk_away() ?
+			PORT_CLOSE_LEAVE : PORT_CLOSE_AGAIN);
 	if (setting && strcmp(setting, "now") == 0)
 		return 0;
 	if (port_room_state() == PORT_ROOM_CAMPAIGN)

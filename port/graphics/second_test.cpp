@@ -121,9 +121,9 @@ static void indexed_rectangle(int first)
 /* Give each test its own row of vertices so queued draws can still read the preceding rows. */
 enum
 {
-	CORNERS_PER_ROW = 4 * CELLS, BUFFER_ROWS = 8,
+	CORNERS_PER_ROW = 4 * CELLS,
 	INDICES_REGION = 0, LAYOUT_REGION = CORNERS_PER_ROW,
-	HEADER_REGION = 2 * CORNERS_PER_ROW, BUSY_REGION = 3 * CORNERS_PER_ROW
+	HEADER_REGION = 2 * CORNERS_PER_ROW, BUSY_REGION = 3 * CORNERS_PER_ROW, BUFFER_CORNERS = 4 * CORNERS_PER_ROW
 };
 static corner_words *buffer;
 static D3DTexture *texture, *numbered;     /* one of colours, one of numbers for a palette's */
@@ -141,7 +141,7 @@ static void corner_colors(void)
 static void texture_colors(void)
 {
 	D3DPIXELSHADERDEF program;
-	show_register(&program, PROJECT_2D, FIRST_TEXTURE_REGISTER);
+	show_register(&program, MODE_FLAT, FIRST_TEXTURE_REGISTER);
 }
 
 static void fill(BYTE *to, DWORD color)
@@ -204,8 +204,7 @@ static void vertex_program_row(int row)
 		int const from = cell & 1 ? ALTERNATE_COLOR_INPUT : TEST_COLOR_INPUT;
 		program[0] = 4u << 16;
 		own_program_tail(program + 1, from);
-		D3DDevice_LoadVertexShaderProgram(program, 0);
-		D3DDevice_SelectVertexShaderDirect(NULL, 0);
+		load_and_select_program(program);
 		spoil(program, sizeof(program));
 		D3DDevice_SetVertexDataColor(ALTERNATE_COLOR_INPUT, from == ALTERNATE_COLOR_INPUT ? color_of(cell) : WHITE);
 		given_rectangle(cell, row, from == TEST_COLOR_INPUT ? color_of(cell) : WHITE);
@@ -719,7 +718,7 @@ int main(int argc, char **argv)
 	printf("backend %s\n", port_backend_name());
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_GetDepthStencilSurface(&depth);
-	buffer = (corner_words *)port_video_alloc(BUFFER_ROWS * CORNERS_PER_ROW * sizeof(corner_words), 4096);
+	buffer = (corner_words *)port_video_alloc(BUFFER_CORNERS * sizeof(corner_words), 4096);
 	texture = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
 	numbered = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, PALETTE_INDEX_FORMAT, D3DRTYPE_TEXTURE);
 	D3DLOCKED_RECT locked;

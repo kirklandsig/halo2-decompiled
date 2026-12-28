@@ -68,7 +68,7 @@ static void port_test(void)
 		g_game_state_module_callback_table[i] = nothing;
 	load(UNCHANGED_THROUGH_LOAD, true);
 	limit_check(body_is_filled_with(SAVED) && loads == 1 && checkpoints == 1 &&
-		g_game_state_globals.was_loaded_from_profile && !told,
+		g_game_state_globals.was_loaded_from_profile && !reports,
 		"a saved campaign comes back, and the game makes a checkpoint of it");
 	load(UNCHANGED_THROUGH_LOAD, false);
 	limit_check(body_is_filled_with(IN_THE_GAME) && !loads && !checkpoints && !resets &&
@@ -78,5 +78,5 @@ static void port_test(void)
 	limit_check(!body_is_filled_with(CHANGED), "what comes into the game is what was checked");
 	limit_check(body_is_filled_with(SAVED) && loads == 1, "a file that changes behind that does not matter");
 	load(0, true);
-	limit_check(body_is_filled_with(IN_THE_GAME) && !loads && told, "one that cannot be read is told");
+	limit_check(body_is_filled_with(IN_THE_GAME) && !loads && reports, "one that cannot be read is told");
 }

@@ -791,7 +791,7 @@ def check_windows_pending(link, out):
     errors = request_log(folder)
     requests = link.WindowsPlaceRequests(folder / "request", errors)
     sampler = link.WindowsSampler(folder / "empty.map", 1, requests=requests)
-    sampler.take(lambda address, size: None, 1, 42)
+    sampler.take(lambda address, size: None, 1)
     sampler.take(lambda address, size: None, 2)
     errors.write_text("\n".join(winrequest_lines(1, link.WINDOWS_BASE)) + "\n")
     requests.file.unlink()

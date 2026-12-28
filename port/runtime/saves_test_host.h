@@ -97,7 +97,7 @@ enum { HOST_NEW_FILE = HOST_WRITE_ONLY | HOST_MAKE | HOST_EMPTY };
 extern "C" int __cdecl HOST_UTIME(const char *path, const long long *times);
 
 /* Give stale saves a fixed time well before any file created by the test. */
-static const long long OLD_SAVE_TIME = 1000000000;
+static const long long OLD_SAVE_TIME = 1000000000, EARLIER_SAVE_TIME = 900000000; /* 2001 and 1998 */
 
 /* Set both the access and modification times to seconds since the Unix epoch. */
 static void host_age(const char *path, long long seconds)

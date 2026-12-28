@@ -33,6 +33,15 @@ def drive_folders(proot):
     return got
 
 
+@dataclass
+class FileUse:
+    """How often a path was asked for, how often in vain or to write, and the first refusal."""
+    opens: int = 0
+    failed: int = 0
+    writes: int = 0
+    first_error: str = ""
+
+
 def traced_files(trace, proot):
     """Summarize the file open attempts that TRACE_RE recognizes by console drive path.
     The pattern requires a directory argument before the path, so ordinary open and creat calls do not count.
@@ -42,7 +51,7 @@ def traced_files(trace, proot):
     # When drive folders overlap, the longest matching path identifies the drive.
     folders = drive_folders(proot)
     longest_first = sorted(folders.items(), key=lambda item: -len(item[1]))
-    rows, other = {}, set()
+    uses, other = collections.defaultdict(FileUse), set()
     pending = {}
     try:
         with open(trace, errors="replace") as calls:
@@ -71,22 +80,22 @@ def traced_files(trace, proot):
             other.add(full)
             continue
         rel = os.path.relpath(full, folders[drive])
-        row = rows.setdefault((drive, rel), [0, 0, 0, ""])
-        row[0] += 1
+        use = uses[drive, rel]
+        use.opens += 1
         if failed:
-            row[1] += 1
-            row[3] = row[3] or (m.group(6) or "")
+            use.failed += 1
+            use.first_error = use.first_error or (m.group(6) or "")
         if m.group(2) == "creat" or any(f in flags for f in ("O_WRONLY", "O_RDWR", "O_CREAT")):
-            row[2] += 1
+            use.writes += 1
     got = []
-    for (drive, rel), row in rows.items():
+    for (drive, rel), use in uses.items():
         host = os.path.join(folders[drive], rel)
         try:
             size = os.stat(host).st_size
             kind = "folder" if os.path.isdir(host) else "file"
         except OSError:
             size, kind = -1, "missing"
-        got.append((drive, rel) + tuple(row) + (size, kind))
+        got.append((drive, rel, use.opens, use.failed, use.writes, use.first_error, size, kind))
     return got, len(other)
 
 

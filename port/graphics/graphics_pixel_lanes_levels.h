@@ -170,7 +170,8 @@ PORT_W_INLINE struct PORT_W(lod_place) PORT_W(locate_pixels)(struct port_lod_pla
 	return at;
 }
 
-/* STAGE's levels, and its count and steps of several reads, from an earlier stage that has the same. */
+/* Give STAGE the levels of SOURCE_STAGE, and the count and the steps of its several reads if it takes them. The two have the
+   same settings for levels and reads (port_wide_like_of) and the same planes for u and v (port_wide_triangle_begin). */
 PORT_W_INLINE void PORT_W(copy_lod)(struct port_plan_texture const *t, DWORD stage, int source_stage,
 	wide_vec lods[PORT_PIXEL_LEVELS])
 {
@@ -272,6 +273,21 @@ static __attribute__((noinline)) int PORT_W(lods)(struct port_pixel_plan const *
 	return !port_w_bits(odd);
 }
 
+/* Read a cube map with all lanes together, where they all look at one face and the span has a reader for that. Return 1 with
+   the result in OUT, or 0: then the lanes need the general reader. Four lanes always do. */
+PORT_W_INLINE int PORT_W(try_one_face)(struct port_wide_read const *r, int const face[PORT_WIDE_LANES], wide_vec const place[2],
+	wide_vec const *lod, int live, wide_vec out[4])
+{
+#if PORT_WIDE_LANES == 8
+	struct port_plan_texture const *t = r->texture;
+	return t->flat && port_w_bits(*(wide_ivec const *)face == port_w_splati(face[0])) == PORT_W_ALL &&
+		PORT_W(flat)(r, t->faces[face[0]], place[0], place[1], *lod, live, out);
+#else
+	(void)r, (void)face, (void)place, (void)lod, (void)live, (void)out;
+	return 0;
+#endif
+}
+
 /* Use each lane's direction to select a face and a place on it, then
    sample at LOD. Invalid directions give zero and do not count as reads.
    Return a bit for each lane whose face coordinates fall outside the
@@ -285,25 +301,16 @@ static __attribute__((noinline)) int PORT_W(cube)(struct port_wide_read const *r
 	int __attribute__((aligned(32))) face[PORT_WIDE_LANES];
 	wide_vec index, place[3];
 	wide_ivec valid;
-	int counted, part, lane, odd;
+	int counted, part, lane, odd = 0;
 	PORT_W(lod_cube_place)(direction, &index, &place[0], &place[1], &valid);
 	*(wide_ivec *)face = port_w_whole(index);
 	counted = live & port_w_bits(valid);
-#if PORT_WIDE_LANES == 8
-	/* one face in every lane */
-	if (t->flat && port_w_bits(*(wide_ivec *)face == port_w_splati(face[0])) == PORT_W_ALL &&
-		PORT_W(flat)(r, t->faces[face[0]], place[0], place[1], *lod, counted, out))
+	if (!PORT_W(try_one_face)(r, face, place, lod, counted, out))
 	{
-		odd = 0;
-		goto read;
+		for (lane = 0; lane < PORT_WIDE_LANES; lane++)
+			base[lane] = t->faces[face[lane]];
+		odd = PORT_W(sample)(r, base, place, lod, counted, out);
 	}
-#endif
-	for (lane = 0; lane < PORT_WIDE_LANES; lane++)
-		base[lane] = t->faces[face[lane]];
-	odd = PORT_W(sample)(r, base, place, lod, counted, out);
-#if PORT_WIDE_LANES == 8
-read:
-#endif
 	for (part = 0; part < 4; part++)
 		out[part] = (wide_vec)((wide_ivec)out[part] & valid);
 	r->state->counts->cube_lookups += (unsigned long)__builtin_popcount((unsigned)counted);
@@ -317,6 +324,14 @@ PORT_W_INLINE void PORT_W(count_lod)(struct port_pixel_state const *state, wide_
 		port_w_bits(lod > port_w_splat(0.0f))));
 	state->counts->lookups_past_level0 += (unsigned long)__builtin_popcount((unsigned)(live &
 		port_w_bits(lod > port_w_splat(0.25f))));
+}
+
+/* Give each lane the texture's own levels. */
+PORT_W_INLINE void PORT_W(base_levels)(struct port_plan_texture const *t, struct port_plan_level const *base[PORT_WIDE_LANES])
+{
+	int lane;
+	for (lane = 0; lane < PORT_WIDE_LANES; lane++)
+		base[lane] = t->level;
 }
 
 /* Average each lane's samples of a flat texture. HOW holds the count
@@ -333,13 +348,12 @@ static __attribute__((noinline)) int PORT_W(spread)(struct port_wide_read const 
 	struct port_plan_level const *base[PORT_WIDE_LANES];
 	wide_ivec count = (wide_ivec)how[0], on = port_w_splati(-1);
 	wide_vec read[4], sum[4], at[3], over;
-	int part, lane, i, odd = 0;
+	int part, i, odd = 0;
 #if PORT_WIDE_LANES == 8
 	if (t->flat && t->together && PORT_W(flat_spread)(r, place, lod, how, live, out))
 		return 0;
 #endif
-	for (lane = 0; lane < PORT_WIDE_LANES; lane++)
-		base[lane] = t->level;
+	PORT_W(base_levels)(t, base);
 	for (part = 0; part < 4; part++)
 		sum[part] = port_w_splat(0.0f);
 	for (i = 0; i < (int)t->most; i++)

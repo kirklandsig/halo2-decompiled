@@ -11,12 +11,12 @@ import subprocess
 import zlib
 
 from .common import ROOT, find_tool
+from .objects import NM_WRITABLE_DATA_TYPES
 
 
 # the globals that hold the game's script runtime, and the offsets its headers give (include/hs_scheduler.h, data_array.h,
 # globals.h, hs.h)
 SCRIPT_GLOBALS = ("g_hs_threads", "g_hs_expression_nodes", "g_game_time_globals", "g_hs_functions_table")
-SCRIPT_DATA_TYPES = "BbDdGgSs"      # nm letters for writable data, including local symbols
 POOL_SIZE, POOL_HIGH_WATER, POOL_DATA = 0x24, 0x38, 0x44       # s_record_pool's size, high_water_index, data
 HS_THREAD_SIZE, HS_NODE_SIZE = 0x418, 0x14                     # s_hs_thread, s_hs_expression_node
 HS_THREAD_STACK = 0x18                                         # s_hs_thread::stack, the bottom frame
@@ -50,6 +50,7 @@ HS_SCRIPTS_MOST = 0x8000
 
 # a thread of the script runtime, as read_scripts gives it
 Thread = collections.namedtuple("Thread", "id kind script sleep flags frames")
+ScriptBody = collections.namedtuple("ScriptBody", "kind returns root nodes expression name")
 
 
 def script_globals(image):
@@ -59,7 +60,7 @@ def script_globals(image):
     got = {}
     for line in p.stdout.splitlines():
         parts = line.split()
-        if len(parts) != 3 or parts[1] not in SCRIPT_DATA_TYPES:
+        if len(parts) != 3 or parts[1] not in NM_WRITABLE_DATA_TYPES:
             continue
         m = re.match(r"^\??(g_\w+?)(?:$|@@|[^\w])", parts[2])
         if m and (m.group(1) in SCRIPT_GLOBALS or m.group(1) == SCENARIO_GLOBAL):
@@ -202,7 +203,7 @@ def script_name(raw):
 
 def read_script_bodies(read_mem, addrs, wanted, cache=None):
     """Reads the bodies of the level's scripts selected by wanted, or all of them if wanted is None.
-    Returns (script count, bodies by index, block key), or None if the required data is unavailable.
+    Returns (script count, a ScriptBody by index, block key), or None if the required data is unavailable.
     Each selection needs its own cache, which checks both the script block and the expression nodes."""
     u32, s32, read_evaluator = script_readers(read_mem, addrs)
     if SCENARIO_GLOBAL not in addrs:
@@ -244,8 +245,8 @@ def read_script_bodies(read_mem, addrs, wanted, cache=None):
         stype, rtype, root = struct.unpack_from("<hhi", sraw, i * HS_SCRIPT_SIZE + HS_SCRIPT_TYPE)
         budget = [HS_BODY_NODES]
         expr = hs_expression(node_at, evaluator, root, HS_BODY_DEPTH, budget, HS_BODY_ARGUMENTS)
-        got[i] = (stype, rtype, root & 0xffffffff, HS_BODY_NODES - budget[0], expr,
-                  script_name(sraw[i * HS_SCRIPT_SIZE:i * HS_SCRIPT_SIZE + HS_SCRIPT_NAME_BYTES]))
+        got[i] = ScriptBody(stype, rtype, root & 0xffffffff, HS_BODY_NODES - budget[0], expr,
+                            script_name(sraw[i * HS_SCRIPT_SIZE:i * HS_SCRIPT_SIZE + HS_SCRIPT_NAME_BYTES]))
     if cache is not None:
         cache["key"], cache["got"] = key, (count, got, scripts_key)
     return count, got, scripts_key

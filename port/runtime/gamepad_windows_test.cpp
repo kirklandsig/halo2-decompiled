@@ -128,6 +128,8 @@ static bool just_these_come(DWORD wanted_in, DWORD milliseconds)
 	return (seen_in | later_in) == wanted_in && (seen_out | later_out) == 0;
 }
 
+enum { PAST_A_SEARCH_MS = 1800 };        /* longer than from one search for new gamepads to the next, a second */
+
 /* whether no port gets or loses a gamepad in so long */
 static bool nothing_changes(DWORD milliseconds)
 {

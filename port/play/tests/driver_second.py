@@ -76,7 +76,10 @@ class Follower:
         return all(any(w in l for l in self.logs) for w in words)
 
 
-def walks_to(x, speed=0.066):
+WALK = 0.066                # how far a first player goes along x in a tick
+
+
+def walks_to(x, speed=WALK):
     """A first player who walks along x to a place."""
     return lambda t: (min(speed * t, x), 0.0, 0.0)
 
@@ -178,12 +181,12 @@ def second_hops():
 @check
 def second_under_a_jump():
     """The first one jumps on the spot and goes on. The second one that comes to stand right under that jump goes on too."""
-    spot = 13 * STEP
+    spot, takes_off, lands = 13 * STEP, 60, 72
 
     def first(t):
-        if t < 72:
-            return min(0.066 * t, spot), 0.0, 0.73 if t >= 60 else 0.0
-        return min(4.2 + 0.066 * (t - 72), 9.0), 0.0, 0.0
+        if t < lands:
+            return min(WALK * t, spot), 0.0, 0.73 if t >= takes_off else 0.0
+        return min(4.2 + WALK * (t - lands), 9.0), 0.0, 0.0
     f = Follower(first).run(600)
     assert f.apart() < other_player.NEAR, (f.at, f.two.trail[:3])
 
@@ -217,10 +220,10 @@ def second_leaves_a_place_out():
     """A place of the trail that nobody gets to (the first one was thrown there) is left out after a while, and told."""
     def first(t):
         if t < 60:
-            return 0.066 * t, 0.0, 0.0
+            return WALK * t, 0.0, 0.0
         if t < 72:
             return 4.0, 4.0, 0.0
-        return min(6.0 + 0.066 * (t - 72), 12.0), 0.0, 0.0
+        return min(6.0 + WALK * (t - 72), 12.0), 0.0, 0.0
 
     w = Follower(first, lambda a, b: math.dist(b[:2], (4.0, 4.0)) < 1.5).run(1800)
     assert math.dist(w.two.own, (12.0, 0.0, 0.0)) < other_player.NEAR + 0.5 and w.told("next places"), w.logs
@@ -288,17 +291,18 @@ def second_without_a_first():
 
 @check
 def second_goes_back_alone():
-    """The first one falls ahead of it and does not come back. After a while the second one goes back to where it began to
-    follow, and once the first is beside it again it goes on with that one."""
+    """The first one falls ahead of it and is gone for a long time. After ALONE ticks the second one goes back to where it
+    began to follow and stands there. Once the first is back beside it, it follows again."""
     falls, comes, approach = 200, 1100, walks_to(12.0)
+    gone = falls + 40
 
     def first(t):
         if t < falls:
             return approach(t)
-        if t < falls + 40:
+        if t < gone:
             return 12.0, 0.0, -2.0 * (t - falls)            # (8.0 from look to look, as if it had been put there)
-        return None if t < comes else (1.0 + min(0.066 * (t - comes), 9.0), 0.0, 0.0)
-    ahead = Follower(first).run(falls + 40 + other_player.ALONE)
+        return None if t < comes else (1.0 + min(WALK * (t - comes), 9.0), 0.0, 0.0)
+    ahead = Follower(first).run(gone + other_player.ALONE)
     assert ahead.at[0] > 9.0 and ahead.stick == STILL, ahead.at
     back = Follower(first).run(comes)
     assert back.at[0] < 0.6 + other_player.NEAR and back.stick == STILL and back.told("goes back over"), (back.at, back.logs)

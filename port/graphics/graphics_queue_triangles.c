@@ -10,16 +10,21 @@
    vertex for each corner. Each vertex occupies two cache lines. Three
    vertex indices identify a triangle in struct port_band_triangles.
 
-   port_queued_triangles_put begins a draw's, and port_queued_triangles_add
-   puts a small draw's behind them ("small draws joined" in graphics_queue.c).
+   Start at port_queued_triangles_put, which gives a place in the queue a new
+   draw's triangles. port_queued_triangles_add puts a small draw's behind
+   those that are there ("small draws joined" in graphics_queue.c). Both
+   number the vertices first and then copy them.
 
    A place in the queue keeps its memory from draw to draw, so without a bound
    each would grow to the longest list it ever held: hundreds of megabytes
-   together, in a program with 32-bit addresses. Past PORT_QUEUED_KEPT a place
-   with over four times what its next draw needs gives the rest back. Past
-   PORT_QUEUED_MOST, which only draws of thousands of triangles one after the
-   other reach, the queue is drawn to its end and every other place's memory
-   given back before one grows. */
+   together, in a program with 32-bit addresses. The buffer of the draws that
+   the device's thread makes itself (port_raster_alone) counts with them.
+   While they all together have more than PORT_QUEUED_KEPT, one with over four
+   times what its next draw needs takes a smaller buffer, but none below
+   PORT_QUEUED_LEAST. Only draws of thousands of triangles one after the other
+   reach PORT_QUEUED_MOST. A new draw's buffer that would go past that waits
+   until the queue is drawn to its end and the memory of every other place in
+   the queue is given back. A small draw that would is not put behind another. */
 
 #define _GNU_SOURCE
 
@@ -129,7 +134,7 @@ static int port_number_vertices(struct port_triangle_list const *list, unsigned 
 			port_numbered.from[next - base] = vertex;
 			numbers[vertex] = number = next++;
 		}
-		corners[i] = number + (first - base);
+		corners[i] = first + (number - base);
 	}
 	port_new_number_next = next;
 	port_numbered.used = next - base;
@@ -138,8 +143,8 @@ static int port_number_vertices(struct port_triangle_list const *list, unsigned 
 
 /* ---- the copies ---- */
 
-/* a vertex past the caches: the drawing threads read it, and this thread does not again. That takes a third less time
-   than the processor's own string move */
+/* Copies a vertex past the caches, since the thread that reads it next is mostly another one. That takes a third less time than
+   the processor's own string move. */
 static inline __attribute__((always_inline)) void port_vertex_stream(struct port_band_vertex *to, __m128 place,
 	float const *color, float const *specular, float const (*texture)[4], float const *fog)
 {
@@ -197,13 +202,15 @@ void port_queued_triangles_free(struct port_queued_triangles *q)
 	port_queued_room_is(q, 0);
 }
 
-/* The vertices lie behind the corners' numbers, which take CORNERS bytes. */
+/* Sets where the vertices lie: behind the CORNERS bytes for the corners' numbers, which have room for draws that may join and
+   go up to a cache line. */
 static void port_queued_vertices_behind(struct port_queued_triangles *q, size_t corners)
 {
 	q->band_list.vertices = (struct port_band_vertex const *)(void const *)((BYTE const *)q->band_list.corners + corners);
 }
 
-/* memory of ROOM bytes from a cache line's start, with the first KEEP of the old's; 0 when there is none */
+/* Gives the place a buffer of ROOM bytes from a cache line's start, with the first KEEP bytes of its old one. Returns 0 without
+   memory for it, and the old one stays. */
 static int port_queued_memory(struct port_queued_triangles *q, size_t room, size_t keep)
 {
 	BYTE *memory = malloc(room + 63), *aligned;

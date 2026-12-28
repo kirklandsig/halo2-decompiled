@@ -277,11 +277,11 @@ static int write_chunk(const struct sound_host *output, const int16_t *chunk, un
     port_app_output_end();
 #endif
     if (first_loss) {
-        fprintf(stderr, "sound: %s output: no sound device now, silence until one opens. Plug in or switch on "
-                "speakers or headphones: the sound comes by itself\n", output->name);
+        sound_tell_where("sound: %s output: no sound device now, silence until one opens. Plug in or switch on "
+                         "speakers or headphones: the sound comes by itself\n", output->name);
         *silence = silent;
     } else if (ok && *silence == silent) {
-        fprintf(stderr, "sound: %s output: a sound device opened, playing on it\n", output->name);
+        sound_tell_where("sound: %s output: a sound device opened, playing on it\n", output->name);
         *silence = stops ? recovered : no_loss;
     }
     *host_has = ok && output->holding ? output->holding() : 0;

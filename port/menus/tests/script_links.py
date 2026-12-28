@@ -515,12 +515,11 @@ def a_new_hosts_second_game_keeps_its_order():
     paths = scripts_by_name()
     host, second, third = loopback_group(
         paths, ("game-link-rehost-host", "game-link-rehost-guest", "game-link-rehost-third"))
-    second_join, joins = third_joins_first(second, third)
+    second_join, _ = third_joins_first(second, third)
     pads = [s["time"] for s in presses(steps_of(second)) if s.get("pad", 1) == 2 and s["time"] is not None
             and s["time"] < second_join and expected_screen(s["note"]) == PROFILE_NAME_KEYBOARD]
     assert len(pads) == 1, pads
-    start = menu_seconds(host, LOBBY, "a-button", "start entry")
-    assert len(start) == 1 and start[0] >= second_join + 60, (start, joins)
+    check_start_after_join(host, second_join)
 
     quit_time = host_quit_time(host)
     starts = {p: first_pad_starts(p) for p in (host, second, third)}

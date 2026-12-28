@@ -256,6 +256,16 @@ static void first_axis_report(const kind *k, int held)
 	event(g_pad, EV_SYN, 0, 0);
 }
 
+/* Returns what the game is to have of a key of the pad's, or 0 for a key that the table has nothing on. */
+static const act *act_of_key(const kind *k, int code)
+{
+	for (const act *one = k->acts; one < k->acts + MAX_ACTS && one->type; one++)
+		if (one->type == EV_KEY && one->code == code)
+			return one;
+	return 0;
+}
+
+/* Checks a kind of pad: silent, with a button pressed, at rest, with each control, and with a stick held as it first speaks. */
 static void check_kind(const kind *k)
 {
 	enum { minimum_actions_per_pad = 11 };
@@ -264,10 +274,13 @@ static void check_kind(const kind *k)
 	HANDLE pad = connect_and_open_pad(k);
 	snprintf(what, sizeof(what), "%s: nothing is pushed or pressed before the pad has said anything", k->name);
 	TEST_CHECK(g_call, what, pad && stays(pad, 0));
+	/* The button goes up only once the game has it down. A game that reads while the backend's thread is at
+	   the press still has the pad at rest, which would pass for the time after the button. */
 	report(g_pad, EV_KEY, k->keys[0], 1);
+	const bool alone = wait_for_act(pad, act_of_key(k, k->keys[0]));
 	report(g_pad, EV_KEY, k->keys[0], 0);
 	snprintf(what, sizeof(what), "%s: nor after a button, with no word on the sticks yet", k->name);
-	TEST_CHECK(g_call, what, wait_for_act(pad, 0) && stays(pad, 0));
+	TEST_CHECK(g_call, what, alone && wait_for_act(pad, 0) && stays(pad, 0));
 	first_axis_report(k, -1);
 	snprintf(what, sizeof(what), "%s: nor when it has said that all is at rest", k->name);
 	TEST_CHECK(g_call, what, stays(pad, 0));

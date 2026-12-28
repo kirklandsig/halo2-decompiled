@@ -54,7 +54,7 @@ it). What the driver knows of the run is in the dictionary `s`, its options in `
 | `goals.py`, `walk.py`, `search.py`, `runs.py` | what comes next, the known way there, the search where that fails, and the stretches that are run |
 | `look.py`, `view.py`, `pace.py` | the game's own rules for the two sticks, where the view goes, and how often a sample is taken |
 | `enemies.py`, `swarms.py`, `fight.py`, `steps.py`, `aim.py`, `shooting.py`, `weapons.py`, `both_hands.py` | who is there, when a fight begins and ends, the feet, the aim, the trigger, the rounds, and a second weapon in the left hand |
-| `retreat.py`, `set_backs.py` | the shield, and the stand after a set back |
+| `retreat.py`, `set_backs.py` | the shield, the cover during a wait, and the stand after a set back |
 | `boarding.py`, `driving.py`, `flying.py` | into a vehicle, along a road, through the air |
 | `later_play.py`, `later_steps.py`, `later_rides.py`, `planned_walk.py`, `conditions.py` | the eighth to the fifteenth level: their steps, their vehicles, the walk along the planner's ways, and what a step waits for |
 | `other_player.py`, `shared_campaign.py` | the second player of a campaign on one copy, and a third and a fourth, who walk after the first; what the driver does for them |
@@ -97,11 +97,14 @@ of the same meaning in the part's file.
 to the latest where its shield was full, or to a place of `COVER` known to be
 out of sight, and stands until it is full. If it is still hit there it goes on
 to an older of those places. A lift or a fall ends the list of them, for there is
-no way back up. Some stretches are run instead, with no fight and no way back
-(`RUSH`): open ground where standing costs more than going on. On such a run
-each push of the stick takes over from the last one while that is still held,
-and the view does not turn first, so the unit never stands still between two
-looks at the game.
+no way back up. Then it walks forward again by the same places, but not to one beside a
+narrow floor of the towers, where it had slipped off, nor to the rim of the ledge before
+the fifth level's platform (`has_floor`).
+
+Some stretches are run instead, with no fight and no way back (`RUSH`): open ground
+where standing costs more than going on. On such a run each push of the stick takes
+over from the last one while that is still held, and the view does not turn first, so
+the unit never stands still between two looks at the game.
 
 **After the game restores a checkpoint** the driver takes up the goals again
 from that tick. It normally waits up to 600 ticks for a full shield. On a repeat
@@ -120,10 +123,15 @@ It reads what each enemy knows (`include/props.h`). It favours nearby enemies th
 see the unit and usually keeps its target until another comes much closer.
 It leaves a target alone if four full bursts do no harm while the target stays
 in place. Where a script waits for the group to fall, the driver can try again.
+A script can also protect an enemy from death for a while: its body then stops just above
+zero. The driver passes over an enemy whose body and shield together are that low, but
+not at zero (`past_harm`).
 Within 2.2 the unit steps back, within 1.5 it strikes a blow. It throws grenades
 at groups or a strong enemy and steps from side to side under fire. The game counts the
 place of whoever sits in a vehicle or at a mounted gun from there, so for these the
-driver takes the middle of the body. It fires at them and does not go to them on foot.
+driver takes a point 0.35 below the middle of the body, which the game keeps for the
+world. In a fight it fires at them and does not go to them on foot. Only a goal that
+boards an enemy's vehicle sends the unit there (`later_rides.py`).
 
 **Swarms.** From the seventh level on small creatures come by the dozen, run at the unit
 and burst on it, each for a seventh of its shield on easy. A whole swarm is one actor
@@ -188,9 +196,12 @@ The fourth level's vehicles turn with the view, so their guns fire ahead only.
 The fifth level's vehicle follows the move stick relative to the view. It can follow
 the road while its gun turns toward the nearest enemy in range that sees the unit,
 even one behind it. The driver waits at least 40 ticks between shots. It fires when
-the horizontal aim is within 2.5 degrees of the predicted target or within 0.35
-at the target's distance. It avoids shots closer than 5.5 because the blast can
-reach the unit.
+the horizontal aim is within 2.5 degrees of the target or within 0.35 at the
+target's distance. It aims where the enemy will be six ticks later if it goes on as it
+did between the last two looks. If those were more than 30 ticks apart, or at two
+different enemies, it aims where the enemy is now. With no such enemy it fires at
+the nearest one if the view happens to be on it. It avoids shots closer than 5.5
+because the blast can reach the unit.
 
 **Slow stretches.** The driver can look down during a quiet wait or walk to
 give the game less to draw. Outside fights `pace.py` measures the last 15 to

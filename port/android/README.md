@@ -48,7 +48,7 @@ See [Building the app](docs/building.md) for signing and debugging.
 | `app/java/Overlay.java`, `Touch.java`, `Pad.java`, `Pads.java`, `Slots.java` | the touch controls and the gamepads |
 | `app/java/ButtonChoice.java`, `ConsoleButton.java`, `ButtonsPage.java` | which button of a controller stands for which of the console's, and the page where the player chooses |
 | `app/java/Tilt.java`, `host/tilt.c`, `tilt.h` | aiming by tilting the phone: the gyroscope, and the turn on its way into the game ([how](docs/app_calls.md#the-phones-turn)) |
-| `app/java/SettingsPage.java`, `PictureChoice.java`, `TiltChoice.java` | the app's settings, and how the game gets them |
+| `app/java/SettingsPage.java`, `PictureChoice.java`, `ControllerChoice.java`, `TiltChoice.java` | the app's settings, and how the game gets them |
 | `app/java/Sound.java` | audio focus, headphones pulled out |
 | `app/java/Report.java`, `LastRun.java` | the report of the last run |
 | `app/driver.c`, `host/requirements.h` | the check of the phone's graphics driver |
@@ -96,7 +96,8 @@ made-up taps, keys and triggers.
 After the Android build, keep `NDK` set and use the same PC build in `build/port/link`.
 The comparisons need `qemu-aarch64` and the AArch64 Linux cross libraries
 under `/usr/aarch64-linux-gnu`. Run these commands in order. The last test
-uses the pictures saved by `family_test.py`.
+uses the pictures saved by `family_test.py`. Both tests, and `build_app.py`, refuse a
+library that is older than the source it was made of, and name the changed files.
 
     arm=port/compat/not_x86
     python3 "$arm/link_arm.py" --arm64 --pc link
@@ -112,6 +113,8 @@ library (Bionic), the game, its import table and the loader. Under
 `qemu-aarch64` it starts with an empty drive and tests a restart with only
 the game and save folders set. For each page size, 4 KB and 16 KB, it
 compares the disc error picture byte for byte with the Linux library's.
+It also plays a made-up film with sound and looks for its two tones in the wave file
+(`PASS the film's own tones arrive on both sides`).
 Look for `PASS same BMP sha256` twice. Logs and pictures are in
 `build/port/arm64-android/tests`.
 

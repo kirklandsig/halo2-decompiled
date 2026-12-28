@@ -245,10 +245,13 @@ static void check_pause(void)
 
 static void check_kept_lines(void)
 {
-	port_app_keep("the lines of a first look\n");
-	port_app_keep("the lines of the last one\n");
+	port_app_keep(PORT_KEPT_PACKS, "the lines of a first look\n");
+	port_app_keep(PORT_KEPT_PACKS, "the lines of the last one\n");
+	port_app_keep(PORT_KEPT_SOUND, "where the sound goes\n");
+	port_app_keep(PORT_KEPT_FILMS, "a film\n");
 	fputs("a line of the game's\n", port_app_stderr);
-	CHECK(!strcmp(session->kept, "the lines of the last one\n"));
+	CHECK(!strcmp(session->kept.packs, "the lines of the last one\n"));
+	CHECK(!strcmp(session->kept.sound, "where the sound goes\n") && !strcmp(session->kept.films, "a film\n"));
 	CHECK(strstr(session->last, "a line of the game's") && !strstr(session->last, "the lines of"));
 	puts("PASS lines that are to stay have a place of their own");
 }
@@ -281,14 +284,20 @@ static void interrupt_sleep(int signal_number)
 }
 
 /* Run before the workers start so the timer interrupts this thread.
-   The port's callers retry with the same timespec for request and rest. */
+   The port's callers retry with the same timespec for request and rest.
+   The timer goes on until the sleep has ended: on a busy PC the first signals can come before it begins.
+   Nothing of the whole wait may be lost: the rest and the time that the call took are as long together. */
 static void check_sleep(void)
 {
+	enum { SIGNAL_EVERY_US = 10000 };
 	struct timespec wait = {1, 50000000};
+	const uint64_t whole = 1050000000, start = port_monotonic_ns();
 	CHECK(signal(SIGALRM, interrupt_sleep) != SIG_ERR);
-	ualarm(10000, 0);
+	ualarm(SIGNAL_EVERY_US, SIGNAL_EVERY_US);
 	CHECK(port_app_nanosleep(&wait, &wait) == -1 && errno == EINTR);
-	CHECK(wait.tv_sec == 1 || (wait.tv_sec == 0 && wait.tv_nsec >= 950000000));
+	const uint64_t took = port_monotonic_ns() - start, rest = wait.tv_sec * 1000000000ull + wait.tv_nsec;
+	ualarm(0, 0);
+	CHECK(rest <= whole && rest + took >= whole);
 	CHECK(signal(SIGALRM, SIG_DFL) != SIG_ERR);
 	puts("PASS interruption preserves the unslept part of the whole wait");
 }
@@ -296,6 +305,7 @@ static void check_sleep(void)
 int main(int argc, char **argv)
 {
 	fail_primary = argc > 1 && !strcmp(argv[1], "primary");
+	setvbuf(stdout, NULL, _IONBF, 0);	/* a crash leaves the lines before it */
 	char *pairs[] = {"TEST=copy", NULL};
 	struct port_session app = {.lock = PTHREAD_MUTEX_INITIALIZER, .changed = PTHREAD_COND_INITIALIZER,
 		.began = port_monotonic_ns(), .settings = pairs};

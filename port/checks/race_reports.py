@@ -3,7 +3,7 @@
 A report is one line: where the memory is, what a thread did to it and by which calls it had come there, and what another
 thread had done before, with nothing in between that puts the two in an order. All places are numbers. Their names are the
 program's own. Each log's first line names the program; "kept as" the copy of it that is still there when a test has built
-its next program at the same place.
+its next program at the same place. A Windows program has its names in the linker's map beside it.
 
 A finding is a pair of functions, whichever of the two came first in this run, with the variables they met at."""
 
@@ -12,23 +12,42 @@ import collections
 import functools
 import re
 import subprocess
+from pathlib import Path, PureWindowsPath
 
 PROGRAM_LINE = re.compile(r"^races of (.+)\n", re.M)
 KEPT_LINE = re.compile(r"^kept as (.+)$", re.M)
 FULL_LINE = re.compile(r"^race: (?!0x)(.+)$", re.M)
 RACE_LINE = re.compile(r"^race: 0x(\w+) (\w+) (\w+) thread((?: 0x\w+)+) at((?: 0x\w+)+) "
                        r"after (\w+) (\w+) thread((?: 0x\w+)+) at 0x(\w+)$", re.M)
+# a line of the map: where a name lies in its part of the program, the name, its address
+# (a C name has a "_" in front there, and "@" with the size of its arguments behind it where the system calls it)
+MAP_NAME = re.compile(r"^ *\w{4}:\w{8} +(?:_([^\s@]+)(?:@\d+)?|(\S+)) +([0-9a-f]{16})\b", re.M)
 # the port's functions that a thread begins in before the one it was started for
-STARTERS = {"port_link_thread_begin", "port_thread_start"}
+STARTERS = {"port_link_thread_begin", "port_thread_start", "port_thread_entry", "port_thread_run"}
+
+
+def names_in_program(program):
+    """[(address, size, name)] of a Linux program, by its own table."""
+    listed = subprocess.run(["nm", "-n", "-S", "--defined-only", program], capture_output=True, text=True).stdout
+    rows = [line.split(None, 3) for line in listed.splitlines()]
+    return [(int(row[0], 16), int(row[1], 16), row[3]) for row in rows if len(row) == 4]
+
+
+def names_in_map(program):
+    """The same of a Windows program, whose path is Wine's, by its map; none without one. A map has no sizes: a name goes on to
+    the next one."""
+    path = Path("/", *PureWindowsPath(program).with_suffix(".map").parts[1:])
+    text = path.read_text(errors="replace") if path.exists() else ""
+    rows = sorted((int(address, 16), c_name or name) for c_name, name, address in MAP_NAME.findall(text))
+    ends = [address for address, _ in rows[1:]] + [rows[-1][0] + 1 if rows else 0]
+    return [(address, end - address, name) for (address, name), end in zip(rows, ends) if end > address]
 
 
 class Names:
     """What lies where in a program, by its symbols."""
 
     def __init__(self, program, plain):
-        listed = subprocess.run(["nm", "-n", "-S", "--defined-only", program], capture_output=True, text=True).stdout
-        rows = [line.split(None, 3) for line in listed.splitlines()]
-        self.rows = [(int(row[0], 16), int(row[1], 16), row[3]) for row in rows if len(row) == 4]
+        self.rows = names_in_map(program) if program.endswith(".exe") else names_in_program(program)
         self.starts = [row[0] for row in self.rows]
         self.plain = plain
 

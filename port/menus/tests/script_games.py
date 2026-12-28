@@ -15,6 +15,10 @@ from tests.common import PLAY, check, presses, read_file, scratch_root, scripts,
 
 
 START, SQUAD, UNKNOWN = "the start entry", "the squad settings' entry", "not known"      # a lobby's focus
+# Screen ids in the scripts' notes.
+MAPS, GAME_VARIANTS, GAME_OPTIONS_SCREEN, CHOICE_DIALOG = 0xce, 0xd0, 0xde, 0x7
+CHOOSE_PROFILE, PROFILE_NAME_KEYBOARD = 0xa, 0xa7
+SQUAD_SETTINGS, SQUAD_PRIVACY = 0x17, 0x19
 CAMPAIGN_ROW, LOST = 3, 99      # the downs to the squad settings' switch to a campaign; and after a move that may wrap
 
 
@@ -56,13 +60,13 @@ class LobbyRules:
             self.other_gamepad(press, screen, button, pad)
         elif screen == SESSION_LOBBY:
             self.on_lobby(press, button)
-        elif screen == 0x17:
+        elif screen == SQUAD_SETTINGS:
             self.on_squad_settings(press, button)
-        elif screen == 0x19 and button == "a-button":
+        elif screen == SQUAD_PRIVACY and button == "a-button":
             self.downs, self.focus = None, UNKNOWN      # (the squad's privacy closes the squad settings with it)
-        elif screen in (0xce, 0xd0) and button == "a-button" and self.downs is not None:
+        elif screen in (MAPS, GAME_VARIANTS) and button == "a-button" and self.downs is not None:
             self.downs, self.focus = None, SQUAD        # (a map or a variant that is picked closes them as well)
-        elif screen == 0xde and button == "b-button" and self.downs is not None:
+        elif screen == GAME_OPTIONS_SCREEN and button == "b-button" and self.downs is not None:
             self.downs = 0      # (B on the game options opens them afresh: c_variant_category_options_screen)
 
     def on_lobby(self, press, button):
@@ -91,11 +95,11 @@ class LobbyRules:
             self.downs, self.focus = None, UNKNOWN
 
     def other_gamepad(self, press, screen, button, pad):
-        if screen in (0xa, 0xa7):
+        if screen in (CHOOSE_PROFILE, PROFILE_NAME_KEYBOARD):
             self.signed_in.add(pad)
-        elif screen == 0x7 and button.startswith("dpad-"):
+        elif screen == CHOICE_DIALOG and button.startswith("dpad-"):
             self.on_sign_out.add(pad)
-        elif screen == 0x7:
+        elif screen == CHOICE_DIALOG:
             if button == "a-button" and pad in self.on_sign_out:
                 self.signed_in.discard(pad)
             self.on_sign_out.discard(pad)
@@ -300,15 +304,15 @@ def later_lobby_press(mine):
     back = (POSTGAME_RESULTS, "b-button")
     if found[-2:-1] == [back] or found[-3:-1] == [back, (SESSION_LOBBY, "dpad-right")]:
         return None
-    if found[-3:-1] == [(0xd0, "a-button"), (SESSION_LOBBY, "dpad-left")]:
+    if found[-3:-1] == [(GAME_VARIANTS, "a-button"), (SESSION_LOBBY, "dpad-left")]:
         return None
     if found[-2:-1] == [(SIGN_IN, "a-button")]:
         return None                 # the sign-in opens the lobby afresh
     if found[-3:-1] == [(SESSION_LOBBY, "dpad-right"), (SESSION_LOBBY, "dpad-left")]:
         return None                 # right, then left: back to the entry that had the focus
-    if found[-2:-1] == [(0xce, "a-button")]:
+    if found[-2:-1] == [(MAPS, "a-button")]:
         return None                 # a map that was picked leaves the second entry focused too
-    if found[-3:-1] == [(0x7, "dpad-up"), (0x7, "a-button")] and "(not signed in)" in mine[-1]["note"]:
+    if found[-3:-1] == [(CHOICE_DIALOG, "dpad-up"), (CHOICE_DIALOG, "a-button")] and "(not signed in)" in mine[-1]["note"]:
         return None                 # the player left the game: its A asks for a profile, whatever the lobby's focus
     return "A on a lobby whose focus no run has read"
 

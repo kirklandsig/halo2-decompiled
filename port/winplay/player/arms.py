@@ -12,7 +12,8 @@ from winplay.player.weapons import definition_field, weapon_charge, weapon_kind,
 
 UNIT_WEAPON_SLOT, UNIT_WEAPONS = 0x212, 0x218   # a unit's two hand slots (one char each), and its four weapons' handles
 UNIT_GRENADES = 0x23e           # the grenades of each kind it holds (two chars)
-WEAPON_ROUNDS = 0x22a           # two shorts of a weapon: the rounds to spare, the rounds loaded
+WEAPON_ROUNDS = 0x22a           # where a weapon has its ROUND_COUNTS:
+ROUND_COUNTS = struct.Struct("<2h")     # the rounds to spare, the rounds loaded
 # Release the trigger at HEAT_STOP of the overheat threshold or when the game shuts the weapon down.
 # Resume at HEAT_GO or below once the shutdown flag clears.
 WEAPON_HEAT, WEAPON_STATUS_FLAGS, WEAPON_SHUT, DEFINITION_HEAT = 0x180, 0x16c, 2, 0x154
@@ -62,9 +63,9 @@ class Arms:
         slot, held = struct.unpack("<2b", slots)[0], []
         for k, handle in enumerate(struct.unpack("<4i", handles)):
             obj = w.object_address(handle) if handle != -1 else None
-            rounds = w.read_at(obj + WEAPON_ROUNDS, 4) if obj else None
+            rounds = w.read_at(obj + WEAPON_ROUNDS, ROUND_COUNTS.size) if obj else None
             if rounds is not None:
-                held.append(self.held_weapon(k, handle & 0xffff, obj, struct.unpack("<2h", rounds), k == slot, second))
+                held.append(self.held_weapon(k, handle & 0xffff, obj, ROUND_COUNTS.unpack(rounds), k == slot, second))
         self.arms = {"slot": slot, "held": held}
         counts = w.read_at(me + UNIT_GRENADES, 2)
         self.grenades = None if counts is None else sum(max(0, n) for n in struct.unpack("<2b", counts))

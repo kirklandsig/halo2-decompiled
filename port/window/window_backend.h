@@ -177,6 +177,9 @@ enum { PORT_WINDOW_CLOSING_ASKED = 1, PORT_WINDOW_CLOSING_LEVEL, PORT_WINDOW_CLO
 int port_window_closing(void);
 /* what the title says meanwhile; NULL with no close on its way */
 const char *port_window_closing_words(void);
+/* 1 while the game, on any of its threads, waits for a disk that is away. The runtime has this call
+   (port/runtime/host_waits.h); in a program without the runtime window_room.c's own gives 0 */
+int PORT_WINDOW_CALL port_host_disk_away(void);
 /* once a presented frame: a close that waits, and the look at the addresses left */
 void port_window_room_step(double now);
 /* 1 while the game's time runs, in a level or in the menus' own map, with its updates so far

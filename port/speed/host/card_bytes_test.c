@@ -11,7 +11,7 @@
    texel, the one after it, the one below and the one below and after. A kind
    that has no such bytes, and a divisor one too small, must be refused.
 
-   Argument 1: how many levels; 2: another row of random numbers. With "time" in
+   Argument 1: how many levels; 2: which of the test's random sequences (0, 1, ...). With "time" in
    place of them it prints how long each kind takes a texel, the long way and
    this one.
 

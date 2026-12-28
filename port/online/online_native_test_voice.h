@@ -268,9 +268,9 @@ static void voice_flood(XHVEngine *engine)
 	unsigned int elapsed = port_net_milliseconds() - began;
 	port_voice_heard after = test_ear(14);
 	unsigned int played = after.frames + after.unknown - before.frames - before.unknown;
-	/* The check's "10 seconds" is approximate. The decoder allows 512 frames
-	   (10.24 seconds) up front, plus frames earned during the loop. */
-	check(taken && within_decoder_allowance(played, elapsed), "voice flood: of 5,000 frames at once, 100 seconds of talk, no more than 10 seconds' are played");
+	check(taken && within_decoder_allowance(played, elapsed),
+		"voice flood: of 5,000 frames at once, 100 seconds of talk, 512 are played, about 10 seconds, and then no more than "
+		"those earned meanwhile and one");
 	port_test_sleep(100);
 	for (int i = 0; i < 3; i++)
 	{
@@ -683,7 +683,7 @@ static void voice_on_the_speakers(XHVEngine *engine)
 
 	port_test_speakers_reset();
 	bool reset = !speakers->routes && !speakers->route_bins && !speakers->enables && !speakers->feeds && !speakers->last_count;
-	for (unsigned i = 0; i < PORT_VOICE_MAIL_EAR + PORT_VOICE_PORTS; i++)
+	for (unsigned i = 0; i < sound_voice_talkers; i++)
 		reset = reset && !speakers->fed[i] && speakers->on[i] == (i >= PORT_VOICE_MAIL_EAR);
 	check(reset, "speakers: resetting the stand-in clears its calls and leaves only voice mail enabled");
 }

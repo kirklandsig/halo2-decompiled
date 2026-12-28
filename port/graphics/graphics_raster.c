@@ -424,7 +424,7 @@ void port_raster_plan_own(struct port_pixel_plan *plan, struct port_target const
 	unsigned stage, t;
 	if (!plan || !port_pixel_plan_wide(plan))
 		return;
-	if (count <= PORT_OWN_TRIANGLES)
+	if (count <= PORT_OWN_TRIANGLES) /* (port_raster_own_texel refuses more) */
 		for (t = 0; t < count; t++)
 			port_band_triangle(&written[t], triangles, t);
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
@@ -435,7 +435,7 @@ void port_raster_plan_own(struct port_pixel_plan *plan, struct port_target const
 			continue;
 		end = s->bits + port_raster_stage_bytes(s);
 		if ((s->bits < target->bits + (size_t)target->height * target->pitch && end > target->bits &&
-				(count > PORT_OWN_TRIANGLES || !port_raster_own_texel(target, pixel, stage, written, count))) ||
+				!port_raster_own_texel(target, pixel, stage, written, count)) ||
 			(((pixel->depth && pixel->writes_depth) || pixel->stencil) &&
 				s->bits < pixel->depth_bits + (size_t)pixel->depth_height * pixel->depth_pitch && end > pixel->depth_bits))
 			port_pixel_plan_walk_alone(plan);
@@ -550,16 +550,16 @@ static __attribute__((noinline)) int port_raster_still_read(void)
 #define PORT_TEST_STILL(count, pixels) ((void)0)
 #endif
 
-static int port_raster_still_of(struct port_raster_wide const *w)
+static enum port_raster_still port_raster_still_of(struct port_raster_wide const *w)
 {
 	struct port_pixel_state const *pixel = w->pixel;
 	int k, c, moves = 0;
 	if (w->perspective || w->planes || w->points || w->half || pixel->kill ||
 		!(port_raster_still_value < 0 ? port_raster_still_read() : port_raster_still_value))
-		return 0;
+		return PORT_STILL_NO;
 	for (k = 0; k < w->weighed_count; k++)
 		if (w->groups[k])
-			return 0;
+			return PORT_STILL_NO;
 	/* (a change that is NaN counts as a change) */
 	for (c = 0; c < 4; c++)
 	{
@@ -567,7 +567,7 @@ static int port_raster_still_of(struct port_raster_wide const *w)
 		moves |= (w->reads & PORT_WIDE_READS_V1) && !(w->part_dx[c] == 0.0f && w->part_dy[c] == 0.0f);
 	}
 	moves |= w->fog_used && !(w->part_dx[PORT_PIXEL_FOG_PART] == 0.0f && w->part_dy[PORT_PIXEL_FOG_PART] == 0.0f);
-	return !moves;
+	return moves ? PORT_STILL_NO : PORT_STILL_WANTED;
 }
 
 #if PORT_WIDE_EIGHT
@@ -618,22 +618,14 @@ static inline __attribute__((always_inline)) long port_raster_first_row(long top
 	return apart ? (long)((block + apart) * PORT_RASTER_BAND_ROWS) : top;
 }
 
-/* Prepares the triangle's colors, texture coordinates and levels of detail
-   for drawing several pixels at a time. Normally this runs when the first
-   pixel passes the depth and stencil tests. It also checks whether pixels
-   can share a color or reuse texture reads.
-   The function writes to NUMBERS despite the const qualifier. */
-static __attribute__((noinline)) void port_raster_set_up(struct port_raster_wide const *numbers)
+/* Prepares the numbers by which the triangle's colors and texture coordinates go from its corners to a pixel: the reciprocals
+   for perspective, or the changes from one pixel to the next. */
+static inline __attribute__((always_inline)) void port_raster_interpolation_begin(struct port_raster_wide *w)
 {
-	struct port_raster_wide *w = (struct port_raster_wide *)numbers;
 	struct port_triangle const *triangle = w->triangle;
 	struct port_pixel_state *pixel = w->pixel;
-	unsigned band = w->band, bands = w->bands;
+	float const dx01 = w->edges[0], dy01 = w->edges[1], dx20 = w->edges[2], dy20 = w->edges[3];
 	int i, c;
-	port_raster_corner_inputs(w);
-	w->late = 0;
-	w->even = 0;
-	w->still = 0;
 	if (w->perspective)
 	{
 		for (i = 0; i < 3; i++)
@@ -642,65 +634,87 @@ static __attribute__((noinline)) void port_raster_set_up(struct port_raster_wide
 		pixel->point_set = 0;
 		for (i = 0; i < PORT_TEXTURE_STAGES; i++)
 			pixel->lods[i] = 0.0f;
+		return;
 	}
-	else
+	for (c = 0; c < 4; c++)
 	{
-		float const dx01 = w->edges[0], dy01 = w->edges[1], dx20 = w->edges[2], dy20 = w->edges[3];
-		for (c = 0; c < 4; c++)
-		{
-			float da01 = triangle->color[0][c] - triangle->color[1][c];
-			float da20 = triangle->color[2][c] - triangle->color[0][c];
-			w->color_dx[c] = (da01 * dy20 - dy01 * da20) * w->inverse;
-			w->color_dy[c] = (da20 * dx01 - dx20 * da01) * w->inverse;
-		}
-		port_raster_part_planes(triangle, dx01, dy01, dx20, dy20, w->inverse, w->part_dx, w->part_dy);
-		port_pixel_triangle(pixel, (float const (*)[4])&w->part_dx[4], (float const (*)[4])&w->part_dy[4]);
+		float da01 = triangle->color[0][c] - triangle->color[1][c];
+		float da20 = triangle->color[2][c] - triangle->color[0][c];
+		w->color_dx[c] = (da01 * dy20 - dy01 * da20) * w->inverse;
+		w->color_dy[c] = (da20 * dx01 - dx20 * da01) * w->inverse;
 	}
+	port_raster_part_planes(triangle, dx01, dy01, dx20, dy20, w->inverse, w->part_dx, w->part_dy);
+	port_pixel_triangle(pixel, (float const (*)[4])&w->part_dx[4], (float const (*)[4])&w->part_dy[4]);
+}
+
+/* Gives level 0 once to the stages that are not minified anywhere in the triangle's box on this band's rows. A cube map's is
+   marked beside NEEDS, whose bits the steps pixel by pixel still read. A small box is left to the pixels. */
+static inline __attribute__((always_inline)) void port_raster_near_levels(struct port_raster_wide *w)
+{
+	unsigned const band = w->band, bands = w->bands;
+	long from, to = w->bottom;
+	DWORD near, stage;
+	if (!(w->levels.stages | w->levels.needs) || (w->right - w->left + 1) * (w->bottom - w->top + 1) < PORT_RASTER_NEAR_PIXELS)
+		return;
+	from = port_raster_first_row(w->top, band, bands, NULL);
+	if (bands > 1)
+	{
+		unsigned long last = (unsigned long)to / PORT_RASTER_BAND_ROWS;
+		unsigned long before = (last % bands + bands - band) % bands;
+		if (before)
+			to = (long)((last - before) * PORT_RASTER_BAND_ROWS + PORT_RASTER_BAND_ROWS - 1);
+	}
+	if ((w->right - w->left + 1) * (to - from + 1) < PORT_RASTER_NEAR_PIXELS)
+		return;
+	near = port_pixel_plan_near(w->plan, &w->levels, w->left, w->right, from, to);
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		if (near & (1u << stage))
+			w->pixel->lods[stage] = 0.0f;
+	w->levels.stages &= ~near;
+	/* (and one that takes several reads has one) */
+	w->levels.needs |= (near & (((1u << PORT_TEXTURE_STAGES) - 1) << PORT_LOD_NEAR_CUBES)) |
+		(near & w->spreads) << PORT_LOD_NEAR_CUBES;
+}
+
+/* Finds the stages whose level of detail has to be worked out at the pixels, and leaves the planes for that in w->planes, or
+   NULL if there is none. */
+static inline __attribute__((always_inline)) void port_raster_levels_begin(struct port_raster_wide *w)
+{
 	w->planes = NULL;
-	if (port_triangle_planes(triangle, pixel, &w->levels, w->spreads))
-	{
-		/* without the stages of one colour, and the coordinates a cube map's
-		   or a dot-product read's level comes from where no such level is
-		   asked for */
-		w->levels.stages &= ~w->alike;
-		if (!w->points)
-			w->levels.needs = w->spreads & ~w->alike;
-		/* the stages not minified anywhere in the triangle's box on this
-		   band's rows take level 0 once (a cube map's too, marked beside
-		   NEEDS, whose bits the steps pixel by pixel still read) */
-		if ((w->levels.stages | w->levels.needs) && (w->right - w->left + 1) * (w->bottom - w->top + 1) >= PORT_RASTER_NEAR_PIXELS)
-		{
-			long from = port_raster_first_row(w->top, band, bands, NULL), to = w->bottom;
-			if (bands > 1)
-			{
-				unsigned long last = (unsigned long)to / PORT_RASTER_BAND_ROWS;
-				unsigned long before = (last % bands + bands - band) % bands;
-				if (before)
-					to = (long)((last - before) * PORT_RASTER_BAND_ROWS + PORT_RASTER_BAND_ROWS - 1);
-			}
-			if ((w->right - w->left + 1) * (to - from + 1) >= PORT_RASTER_NEAR_PIXELS)
-			{
-				DWORD near = port_pixel_plan_near(w->plan, &w->levels, w->left, w->right, from, to), stage;
-				for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-					if (near & (1u << stage))
-						pixel->lods[stage] = 0.0f;
-				w->levels.stages &= ~near;
-				/* (and one that takes several reads has one) */
-				w->levels.needs |= (near & (((1u << PORT_TEXTURE_STAGES) - 1) << PORT_LOD_NEAR_CUBES)) |
-					(near & w->spreads) << PORT_LOD_NEAR_CUBES;
-			}
-		}
-		if (w->levels.stages || (w->levels.needs & ~(w->levels.needs >> PORT_LOD_NEAR_CUBES) & ((1u << PORT_TEXTURE_STAGES) - 1)))
-			w->planes = &w->levels;
-	}
-	if (w->reads)
-		port_wide_triangle_begin(w->plan, band, pixel, w->planes);
+	if (!port_triangle_planes(w->triangle, w->pixel, &w->levels, w->spreads))
+		return;
+	/* without the stages of one colour, and the coordinates a cube map's
+	   or a dot-product read's level comes from where no such level is
+	   asked for */
+	w->levels.stages &= ~w->alike;
+	if (!w->points)
+		w->levels.needs = w->spreads & ~w->alike;
+	port_raster_near_levels(w);
+	if (w->levels.stages || (w->levels.needs & ~(w->levels.needs >> PORT_LOD_NEAR_CUBES) & ((1u << PORT_TEXTURE_STAGES) - 1)))
+		w->planes = &w->levels;
+}
+
+/* Prepares the triangle's colors, texture coordinates and levels of detail
+   for drawing several pixels at a time. Normally this runs when the first
+   pixel passes the depth and stencil tests. It also checks whether pixels
+   can share a color or reuse texture reads. Only the wide path comes here.
+   The function writes to NUMBERS despite the const qualifier. */
+static __attribute__((noinline)) void port_raster_set_up(struct port_raster_wide const *numbers)
+{
+	struct port_raster_wide *w = (struct port_raster_wide *)numbers;
+	port_raster_corner_inputs(w);
+	w->late = 0;
+	w->even = 0;
+	w->still = PORT_STILL_NO;
+	port_raster_interpolation_begin(w);
+	port_raster_levels_begin(w);
+	port_wide_triangle_begin(w->plan, w->band, w->pixel, w->planes);
 	w->still = port_raster_still_of(w);
 #if PORT_WIDE_EIGHT
 	/* stages that step a texel a pixel, or another power of two */
 	if (!w->perspective && w->right - w->left >= PORT_RASTER_EVEN_COLUMNS && w->bottom - w->top >= PORT_RASTER_EVEN_ROWS &&
 		port_form() != PORT_FORM_FOUR)
-		w->even = PORT_FORM_OF_EIGHT(even_begin)(w->plan, band, pixel, w->planes, triangle->texture[0],
+		w->even = PORT_FORM_OF_EIGHT(even_begin)(w->plan, w->band, w->pixel, w->planes, w->triangle->texture[0],
 			(float const (*)[4])&w->part_dx[4], (float const (*)[4])&w->part_dy[4], w->fx, w->fy, w->left, w->right,
 			&w->even_least, &w->even_most, PORT_FORM_OF_EIGHT(even_places), w);
 	if (w->even)

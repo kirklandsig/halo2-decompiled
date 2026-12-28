@@ -1,4 +1,8 @@
-"""Exercise the graphics tests' reports and their runs of cards and caches with small logs, without a Vulkan driver."""
+"""Check what the graphics tests make of small logs, without a Vulkan driver: their reports, the checks of shape lists and
+pipeline counts, and their runs of cards and caches.
+
+The checks of shapes and pipelines call the module shapes (port/graphics/shape_tests.py). The ones of cards and caches start
+at the fixture runners, which gives the modules of the card tests and of the code tests with nothing to compile."""
 
 import importlib.util
 import subprocess
@@ -113,24 +117,36 @@ def test_failures_keep_run_order():
     assert wrong == ["a: ended with 2", "a: FAIL second", "b: FAIL third", "pictures differ"]
 
 
+def level_row(**counts):
+    """A level's row of numbers as the test program's log has it: COUNTS by their names in LevelCounts, 0 for all others."""
+    return list(shapes.LevelCounts(**dict(dict.fromkeys(shapes.LevelCounts._fields, 0), **counts)))
+
+
+# What a level's row has when all went well: at the level's first visit, and when it is come back to.
+FIRST_VISIT = dict(loaded=1, passes=62, listed=62, made_ahead=62, ready=62, taken=28, wait_ms=10, temporary=49,
+                   before_wait=1)
+RETURN = dict(loaded=8, passes=62, listed=111, made_ahead=111, ready=111, taken=49, wait_ms=12)
+
+
 def test_return_to_first_level():
-    row = [8, 62, 0, 111, 111, 111, 49, 0, 1846, 0, 0, 0]
+    """Each count but the time and the two that say nothing of the pipelines has to be the expected one."""
+    row = level_row(**RETURN)
     assert shapes.level_return_ready(row)
     assert not shapes.level_return_ready(row[:10])
-    for column in range(len(row)):
-        changed = row.copy()
-        changed[column] += 1
-        assert shapes.level_return_ready(changed) == (column in (0, 8, 11))
+    for name in shapes.LevelCounts._fields:
+        changed = level_row(**dict(RETURN, **{name: RETURN.get(name, 0) + 1}))
+        assert shapes.level_return_ready(changed) == (name in ("loaded", "wait_ms", "before_wait"))
 
 
 def test_level_counts_and_exact_lists():
-    first = [1, 62, 0, 62, 62, 62, 28, 0, 10, 49, 0, 1]
-    revisit = [8, 62, 0, 111, 111, 111, 49, 0, 12, 0, 0, 0]
-    got = {"ahead": {"level": [first] * shapes.LEVELS + [revisit], "kept": [[500, 55, 1, 96, 49]]},
-           "open": {"level": [first[:9] + [0, 0, 0]] * (shapes.LEVELS + 1)},
-           "short": {"level": [first[:5] + [61] + first[6:]]},
-           "off": {"level": [[0] * 12], "kept": [[0, 0, 0, 1, 1]]},
-           "young": {"kept": [[0, 0, 0, 1, 1]]}, "settled": {"lines": ["list 49 0"]},
+    first = level_row(**FIRST_VISIT)
+    pipelines = list(shapes.PipelineCounts(used_released=500, unused_released=55, rebuilt=1, used=96, unused=49))
+    none_released = list(shapes.PipelineCounts(used_released=0, unused_released=0, rebuilt=0, used=1, unused=1))
+    got = {"ahead": {"level": [first] * shapes.LEVELS + [level_row(**RETURN)], "kept": [pipelines]},
+           "open": {"level": [level_row(**dict(FIRST_VISIT, temporary=0, before_wait=0))] * (shapes.LEVELS + 1)},
+           "short": {"level": [level_row(**dict(FIRST_VISIT, ready=61))]},
+           "off": {"level": [level_row()], "kept": [none_released]},
+           "young": {"kept": [none_released]}, "settled": {"lines": ["list 49 0"]},
            "quiet": {"lines": ["quiet 25 1 24 0"] * 2}, "few": {"lines": ["few 62 20 0"]},
            "trails": {"lines": ["trails 0 made at a draw, 1 drawn"], "hash": ["a", "b"]},
            "trails-headless": {"hash": ["a", "b"]}}
@@ -330,7 +346,7 @@ def test_cache_loader_and_recovery_arguments(runners, tmp_path, monkeypatch):
     assert code.recovery_args(losses=1, reopenings=0, backend_active=False, pause_ms=0) == ("again", 1, 0, 0, 0)
 
 
-def test_rules_share_one_run_per_card_regardless_of_setting_order(runners, monkeypatch):
+def test_checks_of_one_rule_share_a_run_per_card_whatever_the_order_of_settings(runners, monkeypatch):
     cards, _ = runners
     calls = []
     rules = [("sample", {"WATCH_CARDS": "red", "WATCH_LOST": "1"}, "bad call"),
@@ -365,3 +381,4 @@ def test_cache_counts_keep_the_first_report_and_failure_text(runners, tmp_path, 
     runs.first_of("first", got)
     assert runs.wrong == ["first: a first start that compiled nothing or was given code: [5, 2, 64, 3]"]
     assert runs.go(tmp_path, "interrupted")["code"] == [4]
+    assert runs.wrong[1:] == ["interrupted: the CODE line breaks off after [4]"]

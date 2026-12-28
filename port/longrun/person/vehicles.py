@@ -57,7 +57,8 @@ class Vehicles:
             yield from self.by_the_floors(place, until=offered)
 
     def offer_checks(self, code, wanted=lambda at: True):
-        """Return checks for the requested offer on a supplied reading and on a fresh reading."""
+        """Return two functions that tell whether the game offers CODE to a player with a body, and WANTED(reading) holds: one for
+        a reading that it is given, and one that takes a reading of its own."""
         def offers(at):
             return at.there and at.offer == code and wanted(at)
 

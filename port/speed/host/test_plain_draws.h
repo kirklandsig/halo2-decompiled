@@ -49,7 +49,7 @@ static void test_corner(struct port_triangle *t, int i, float x, float y, float 
 static void test_random_state(void)
 {
 	static DWORD const compare[] = { D3DCMP_ALWAYS, D3DCMP_ALWAYS, D3DCMP_LESSEQUAL, D3DCMP_GREATER, TEST_CMP_LESS };
-	static DWORD const steps[] = { D3DSTENCILOP_REPLACE, D3DSTENCILOP_KEEP, TEST_STENCIL_INCRSAT, TEST_STENCIL_INVERT, TEST_STENCIL_ZERO };
+	static DWORD const steps[] = { D3DSTENCILOP_REPLACE, D3DSTENCILOP_KEEP, PORT_PIXEL_STENCIL_INCREMENT_SATURATE, PORT_PIXEL_STENCIL_INVERT, TEST_STENCIL_ZERO };
 	memset(&test_pixel, 0, sizeof(test_pixel));
 	test_first_colour_alone(&test_pixel);
 	test_pixel.counts = &test_counts;

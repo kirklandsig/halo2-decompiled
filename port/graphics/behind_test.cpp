@@ -103,7 +103,7 @@ static DWORD shown_checksum(void)
 {
 	D3DSurface *front = NULL;
 	D3DLOCKED_RECT locked;
-	DWORD sum = 2166136261u;
+	DWORD sum = PORT_HASH32;
 	D3DDevice_GetBackBuffer(-1, D3DBACKBUFFER_TYPE_MONO, &front);
 	if (!front)
 		return 0;
@@ -112,7 +112,7 @@ static DWORD shown_checksum(void)
 	{
 		unsigned char const *row = (unsigned char const *)locked.pBits + y * locked.Pitch;
 		for (DWORD x = 0; x < WIDTH * 4; x++)
-			sum = (sum ^ row[x]) * 16777619u;
+			sum = checksum_step(sum, row[x]);
 	}
 	D3DSurface_UnlockRect(front);
 	D3DResource_Release(front);
@@ -230,7 +230,7 @@ int main()
 	D3DDevice_GetDepthStencilSurface(&depth);
 	D3DDevice_SetRenderTarget(back, depth);
 	set_viewport(0, 0, WIDTH, HEIGHT);
-	use_game_program(game_program);
+	load_and_select_program(game_program);
 	set_window_registers(WIDTH, HEIGHT);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);

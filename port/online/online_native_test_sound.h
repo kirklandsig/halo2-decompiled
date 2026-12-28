@@ -114,7 +114,7 @@ static void sound_from_file_to_file(XHVEngine *engine)
 	int sounding = 0;
 	engine->RegisterRemoteTalker(five);
 	/* Both files are configured. Of the first two ports, only port 0 has a headset. */
-	check(test_headset(engine, 0) && !test_headset(engine, 1), "sound: a microphone alone gives port 0 its headset");
+	check(test_headset(engine, 0) && !test_headset(engine, 1), "sound: files at both ends give port 0 alone a headset");
 	s_sound_run run = sound_run(engine, five, 4200, 3700, 0, 0);
 	/* the two words are 1,700 ms of 3,600: 85 frames, and up to 15 after
 	   and 2 before each */
@@ -258,8 +258,8 @@ static void sound_of_a_talker_off_the_headset(XHVEngine *engine)
 static BYTE message[sizeof(mail_message)];  /* same capacity as the scripted headset and g_voice_message_data */
 static DWORD message_size;
 
-/* Drive the engine for the requested time, starting immediately.
-   The scripted headset's mail_updates waits a frame before its first call. */
+/* Drive the engine for the requested time, a call each 16 ms. The first call comes at once: mail_updates, which does
+   the same for the scripted headset, waits 16 ms before it. */
 static void sound_work_for(XHVEngine *engine, unsigned int milliseconds)
 {
 	unsigned int start = port_net_milliseconds();

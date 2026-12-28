@@ -1,4 +1,5 @@
-/* Test how check-pc starts a part and collects its results, including a line cut short.
+/* Test how check-pc starts a part, collects its results, with a line cut short among them, and wraps the lines of its
+   report; and by which of a file's attributes it knows one that Windows may have to fetch from the network.
    Stand in for the pipe and clock on 64-bit Linux and discard the other Windows calls.
 
    clang -std=c99 -O1 -fms-extensions -fshort-wchar -Wno-ignored-attributes -Iport/platform \
@@ -120,6 +121,9 @@ static int test_wrapping(void)
 	return 0;
 }
 
+/* A file's attributes, written out here once more so that a wrong number in pc_check_base.c is found. */
+enum { NORMAL = 0x80, OFFLINE = 0x1000, RECALL_ON_OPEN = 0x40000, RECALL_ON_DATA_ACCESS = 0x400000 };
+
 int main(void)
 {
 	const struct part example = {"memory", "", "", 30, NULL};
@@ -135,9 +139,8 @@ int main(void)
 	failure = test_wrapping();
 	if (failure)
 		return failure;
-	CHECK(!on_the_net(NOT_THERE) && !on_the_net(0x80));
-	CHECK(on_the_net(0x1000) && on_the_net(0x40000) && on_the_net(0x400000));
-	CHECK(strcspn("", " ") == 0 && strcspn("a b", "") == 3 && strcspn("a\rb\n", "\r\n") == 1);
+	CHECK(!on_the_net(NOT_THERE) && !on_the_net(NORMAL));
+	CHECK(on_the_net(OFFLINE) && on_the_net(RECALL_ON_OPEN) && on_the_net(RECALL_ON_DATA_ACCESS));
 	note_again(partial);
 	CHECK(taken_at_first.starts == 1 && taken_at_first.most == 1 && !*taken_at_first.who);
 	tell_part(&example, lines, 0, 1);

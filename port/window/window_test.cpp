@@ -156,6 +156,14 @@ static bool load_library()
 	return g_push && g_window_from_id && g_window_surface && g_set_size && g_desktop_mode && g_window_flags;
 }
 
+/* Read the size and refresh rate of the test driver's only display. */
+static library_mode desktop_mode()
+{
+	library_mode mode = {};
+	g_desktop_mode(0, &mode);
+	return mode;
+}
+
 /* whether SDL 2 is only a layer over SDL 3 here, as on newer Linux systems: its version's third number is 50 or more
    then. Its software renderer misses the first change of the window's size */
 static bool made_on_3()
@@ -182,6 +190,13 @@ static void push_key(int position, bool down)
 	event.key.pressed = down ? 1 : 0;
 	event.key.position = position;
 	push(&event);
+}
+
+/* Queue a complete key press between reads. */
+static void push_key_tap(int position)
+{
+	push_key(position, true);
+	push_key(position, false);
 }
 
 static void push_button(int button, bool down)

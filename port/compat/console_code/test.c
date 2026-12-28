@@ -31,7 +31,12 @@
 struct part { unsigned address, offset, size, writable; };
 #include "functions.h"
 
-enum { AT_ONCE = 6, SECONDS = 5, SHOWN = 3, NUMBERS_SHOWN = 12, MOST_LOOKS = 60 };
+/* how many processes work at once, and the seconds each has for a function */
+enum { AT_ONCE = 6, SECONDS = 5 };
+/* With details asked for: the inputs with a difference that are told of, and the numbers that are told for each. */
+enum { INPUTS_SHOWN = 3, NUMBERS_SHOWN = 12 };
+/* how often a function's differences may be searched for a word that is a bool */
+enum { MOST_BOOL_SEARCHES = 60 };
 /* what a line says instead of a count of differences (console_code_test.py, WHY_NOT) */
 enum { NO_WAY = -1, SEVERAL_WAYS = -2, NOT_LEARNT = -3, NO_TIME = -4 };
 
@@ -50,7 +55,7 @@ static void tell_shape(struct function const *f)
 	for (i = 0; i < shape.blocks * WORDS_PER_BLOCK; i++)
 		if (shape.kind[i] != NUMBER || shape.truths[i])
 		{
-			tell_block_position(i);
+			tell_block_position("# ", i);
 			printf(shape.kind[i] == POINTER ? "points to block %d\n" : shape.kind[i] == WHOLE ? "a small number\n" :
 				"has truths\n", shape.to[i] + 1);
 		}
@@ -69,23 +74,25 @@ static void tell_causes(struct function const *f, struct trial *input)
 			continue;
 		input->words[i] = shape.kind[i] == WHOLE ? !word : word ^ sign_and_two_fraction_bits;
 		if (compare_with_best_way(f, input) == SAME)
-			printf("#     by block %d, +0x%x: %08x (%.9g)\n",
-				i / WORDS_PER_BLOCK + 1, i % WORDS_PER_BLOCK * 4, word, *(float const *)&word);
+		{
+			tell_block_position("#     by ", i);
+			printf("%08x (%.9g)\n", word, *(float const *)&word);
+		}
 		input->words[i] = word;
 	}
 }
 
 /* Retry this input as we identify bool bytes. Return 1 for a remaining difference, 0 even if a call fails.
-   The function shares a budget of MOST_LOOKS searches across all its inputs. */
+   The function shares a budget of MOST_BOOL_SEARCHES across all its inputs. */
 static int difference_of(struct function const *f, unsigned number, struct trial *input)
 {
-	static int looked;
+	static int searches;
 	int apart;
 	do
 	{
 		make_input(f, number, input);
 		apart = compare_with_best_way(f, input);
-	} while ((apart == NEAR || apart == OTHERWISE) && looked++ < MOST_LOOKS && learn_truth(f, input));
+	} while ((apart == NEAR || apart == OTHERWISE) && searches++ < MOST_BOOL_SEARCHES && learn_truth(f, input));
 	return apart == NEAR || apart == OTHERWISE;
 }
 
@@ -117,7 +124,7 @@ static int differences(struct function const *f, unsigned many, int told, unsign
 	if (best.score <= 0)
 		return NO_WAY;
 	for (i = 0; i < many && clock() < (SECONDS - 1) * CLOCKS_PER_SEC; i++)
-		if (difference_of(f, TRIES + i, &input) && ++differ <= SHOWN && told)
+		if (difference_of(f, TRIES + i, &input) && ++differ <= INPUTS_SHOWN && told)
 		{
 			show = NUMBERS_SHOWN;
 			compare_with_best_way(f, &input);
@@ -159,7 +166,7 @@ static void __attribute__((noreturn)) test_one(struct function const *f, unsigne
 	_exit(0);
 }
 
-/* Reap one child. A signal, WRITTEN_OVER or a function that ends the program leaves the function untested.
+/* Reap one child. One that a signal ends, or that call.h ends with WRITTEN_OVER, leaves its function untested.
    Return 0 if the comparison itself broke so the parent stops launching tests. */
 static int wait_for_one(void)
 {

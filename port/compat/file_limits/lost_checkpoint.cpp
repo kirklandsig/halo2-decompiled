@@ -69,7 +69,7 @@ static bool is_loaded(void)
 
 static bool goes_to_the_menu(void)
 {
-	return loads == 0 && menus == 1 && told == 1 && !main_globals.reset_map && body_is_filled_with(IN_THE_GAME);
+	return loads == 0 && menus == 1 && reports == 1 && !main_globals.reset_map && body_is_filled_with(IN_THE_GAME);
 }
 
 static void port_test(void)

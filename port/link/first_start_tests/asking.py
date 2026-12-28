@@ -7,7 +7,7 @@ import subprocess
 
 from test_discs import game_files, make_folder, make_image, taken
 
-from .common import CHOOSER, COPIED, IN_PLACE, OUT, ended, Place, ran
+from .common import CANNOT_OPEN, CHOOSER, COPIED, IN_PLACE, NO, OUT, YES, chosen, ended, Place, ran
 
 
 class Copies:
@@ -77,8 +77,12 @@ def check_nobody_to_ask(check, image, have):
 
 def check_desktop(check, image, have, program, more):
     """The windows of one desktop, by the program that shows them."""
+    def start(place, answers, **settings):
+        """Start with a player who gives these answers to the desktop's windows."""
+        return place.start(**dict(place.desktop(answers, program, "zenity"), **settings, **more))
+
     p = Place("desktop " + program, image)
-    got = p.start(**dict(p.desktop(["0", "0 %s" % have.notes, "0", "0 %s" % have.iso, "0"], program, "zenity"), **more))
+    got = start(p, [YES, chosen(have.notes), YES, chosen(have.iso), YES])
     asked = [x for x in p.asked() if "--progress" not in x]
     check("%s: a wrong file, then the image" % program, ran(got, p.root / "d") and p.copy() == taken(have.files), got, asked)
     check("%s: what it is asked" % program, len(asked) == 5 and "Copy the files?" in asked[4] and "Play from the image" in asked[4] and
@@ -86,45 +90,48 @@ def check_desktop(check, image, have, program, more):
           "The game needs the files of your own copy" in asked[0] and str(p.root / "d") in asked[0] and
           CHOOSER in asked[1] and ".iso" in asked[1] and "default.xbe" in asked[1] and
           "notes.txt is no image of an Xbox disc" in asked[2] and "no maps folder beside it" in asked[2], asked)
-    got = p.start(**dict(p.desktop([], program, "zenity"), **more))
+    got = start(p, [])
     asked = p.asked()
     check("%s: not asked again" % program, ran(got, p.root / "d") and not asked, got, asked)
     p = Place("desktop in place " + program, image)
-    got = p.start(**dict(p.desktop(["0", "0 %s" % have.iso, "1"], program, "zenity"), **more))
+    got = start(p, [YES, chosen(have.iso), NO])
     check("%s: the player wants no copy" % program, ran(got, have.iso) and not p.copy() and len(p.asked()) == 3 and
           IN_PLACE % have.iso in got[2], got, p.asked())
-    got = p.start(**dict(p.desktop([], program, "zenity"), **more))
+    got = start(p, [])
     check("%s: and the next start asks nothing" % program, ran(got, have.iso) and not p.asked(), got, p.asked())
     p = Place("desktop by the setting " + program, image)
-    got = p.start(**dict(p.desktop(["0", "0 %s" % have.iso], program, "zenity"), HALO2_PORT_COPY_IMAGE="0", **more))
+    got = start(p, [YES, chosen(have.iso)], HALO2_PORT_COPY_IMAGE="0")
     check("%s: no question where the setting has the answer" % program, ran(got, have.iso) and len(p.asked()) == 2, got, p.asked())
     p = Place("desktop none " + program, image)
-    got = p.start(**dict(p.desktop([], program, "zenity"), **more))
+    got = start(p, [])
     check("%s: the player ends it" % program, ended(got, "no copy of the game was given") and "SAY|" not in got[2], got)
-    got = p.start(**dict(p.desktop(["0"], program, "zenity"), **more))
+    got = start(p, [YES])
     check("%s: no file is chosen" % program, ended(got, "no copy of the game was given"), got)
 
 
 def check_copy_window(check, image, have):
     """The window that says how far the copy is, and a desktop that can show none."""
+    def start_with_window(place, iso):
+        """Copy an image. The first large write waits for the window: a small game would be copied before it is there."""
+        return place.start(**place.desktop([YES, chosen(iso), YES]), PORT_TEST_OPENED=str(place.bin / "opened"))
+
     p = Place("desktop broken", image)
-    got = p.start(**p.desktop(["255"], "zenity"))
+    got = p.start(**p.desktop([CANNOT_OPEN], "zenity"))
     check("a desktop's program that cannot open its window", ended(got, "Start it with your copy's name"), got)
-    # (the first large write waits for the window: a small game would be copied before it is there)
     p = Place("progress", image)
-    got = p.start(**dict(p.desktop(["0", "0 %s" % have.iso, "0"]), PORT_TEST_OPENED=str(p.bin / "opened")))
+    got = start_with_window(p, have.iso)
     shown = [int(x) for x in (p.bin / "progress").read_text().split()]
     check("the copy's window", ran(got, p.root / "d") and shown == sorted(set(shown)) and shown[-1] == 99 and len(shown) > 3,
           got, shown)
     p = Place("progress with an odd name", image)
     odd = p.base / "A & <b> 100% \\n.iso"
     shutil.copyfile(have.iso, odd)
-    got = p.start(**dict(p.desktop(["0", "0 %s" % odd, "0"]), PORT_TEST_OPENED=str(p.bin / "opened")))
+    got = start_with_window(p, odd)
     asked = [x for x in p.asked() if "--progress" in x]
     check("the copy's window: a name with the signs of markup", ran(got, p.root / "d") and len(asked) == 1 and
           "copied from A &amp; &lt;b> 100% \\\\n.iso to " in asked[0] and "no-markup" not in asked[0], got, asked)
     p = Place("progress closed", image)
-    env = p.desktop(["0", "0 %s" % have.iso, "0"])
+    env = p.desktop([YES, chosen(have.iso), YES])
     (p.bin / "close").write_text(str(shown[1]))
     # Wait for the window to close once writes of at least 1024 bytes
     # total more than three quarters of the disc image's size.
@@ -140,7 +147,7 @@ def check_moved(check, image, have):
     old, new = make_folder(p.base / "old place", have.files), p.base / "new place"
     p.start("ask:%s" % old)
     old.rename(new)
-    got = p.start(**p.desktop(["0", "0 %s" % (new / "default.xbe")]))
+    got = p.start(**p.desktop([YES, chosen(new / "default.xbe")]))
     asked = p.asked()
     check("a folder that was moved", ran(got, new) and p.memory() == "%s\n" % new and
           "is not where it was last time: there is no maps folder in %s" % old in asked[0], got, asked)

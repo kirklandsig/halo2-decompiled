@@ -20,7 +20,7 @@ It selects changed sources and sources that include a changed header directly or
 --all selects every game file. The script needs git, tar and clang, and about two minutes for the full set of files.
 It clears build/port/same-code/ before putting its files there.
 
-A small program of its own comes first: two renamed ones must come out the same, and six changed ones must not. The exit
+A small program of its own comes first: two renamed ones must come out the same, and nine changed ones must not. The exit
 status is 0 when nothing differs, 1 when something does: read each function named, since other code need not be other
 behaviour.
 
@@ -382,6 +382,7 @@ long points_of_kind(long kind)
 	return 0;
 }
 """
+SMALL_PARTS = 9 + 5     # the functions and the variables of SMALL, each of which has to be compared
 ANOTHER_TABLE = """
 long lives_of_kind(long kind)
 {
@@ -418,7 +419,7 @@ def check_itself(probe, jobs):
         made[i] = objects(ROOT, probe, [str(source)], folder / ("made%d" % i), jobs)
     for i, (what, _, other, alone) in enumerate(cases, 1):
         both, differ, single, named_anew = compare(made[0], made[i], names)
-        good = both + named_anew + alone // 2 >= 14 and (len(differ), len(single)) == (other, alone)
+        good = both + named_anew + alone // 2 >= SMALL_PARTS and (len(differ), len(single)) == (other, alone)
         right &= good
         print("%s: %s: %d differ, %d in one only, %d the same" %
               ("ok" if good else "FAIL", what, len(differ), len(single), both + named_anew - len(differ)))
@@ -477,7 +478,7 @@ def report(both, differ, single, named_anew):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("commit", help="the commit to compare with")
-    ap.add_argument("--files", nargs="+", help="only these files of this checkout (default: every game file)")
+    ap.add_argument("--files", nargs="+", help="only these files of this checkout (default: every game file that may have changed)")
     ap.add_argument("--all", action="store_true", help="also the files that cannot have changed")
     ap.add_argument("--jobs", type=int, default=6, help="files compiled at once (default 6)")
     ap.add_argument("--this-port", action="store_true", help="build COMMIT's source with this checkout's port/ too")

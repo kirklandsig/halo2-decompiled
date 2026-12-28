@@ -103,18 +103,23 @@ level's opening scene and the start of play after that scene.
 - **The streets** past volume 114 have two steps: a ramp taken from the west, and a
   jump. The way to volume 23, with a drop of 3.3 on it, is run: marksmen and the walking
   platform look down on it. **The yard before volume 24** is fought for while the unit has
-  rounds. A weapon of six rounds that burst lies there, which gets it through.
-- **The hall before volume 29** is run, and the unit then waits in a niche out of sight
-  for global 26 (`SHELTER`), 9,000 ticks at most. There is no way back through it. The
+  rounds. A weapon of six rounds that burst lies there, which gets it through. A vehicle
+  with a crew of three comes through the yard. Script 356 protects two of them from death
+  until it has, and then makes them get out.
+- **The hall before volume 29** is run, and the unit then waits in a niche for global 26,
+  9,000 ticks at most. A vehicle that comes through the hall sees into almost all of the
+  niche, so the unit crouches in its northwest corner behind a low wall (`SHELTER`,
+  `CROUCHED`) and does not fire at the crew. There is no way back through the hall. The
   doors on the deck open on global 33.
 - **The bridge** is open on one side. After volume 66 the unit goes back to
   `PASSAGE` and waits for global 18. The walking platform has then stopped.
 - **The jump onto the platform** starts at `LEDGE` (1077.3, 637.4, -7.17).
   `at_rim` brings the unit within 0.35 of the rim before the jump. From farther
-  back it falls short. Hitting a friend during the jump also leaves it short.
-  `free_rim` checks the current spot if the unit is already at the rim west of
-  `LEDGE`. It then tries `LEDGE` and three spots farther west. If all are
-  blocked, it returns `LEDGE`.
+  back it falls short, and so it does against a friend who stands before it.
+  If the unit is already at the rim west of `LEDGE` and near enough to jump, `free_rim`
+  first checks the rim just there. It then tries `LEDGE` and two spots farther west
+  (`BESIDE_LEDGE`), clear of the crates and the mounted gun there. It leaves out for 600
+  ticks a spot that something keeps the unit from. If none is left, it returns `LEDGE`.
 - **The platform** is script object 102. Volumes 84, 85, 86 and 116 move with it.
   The unit fights the upper crew, goes down into 85, then returns to the front.
   Script 263 places a second crew below. `call_up` in `level5_platform.py`
@@ -246,7 +251,8 @@ The same tower, from the landing's door in.
 level needs. `planner/floors.py` finds routes between them during play.
 
 - **A numbered goal** is a trigger volume. The driver normally stays inside
-  for 45 ticks, its middle too, which the game asks for. Goals marked `at once`
+  for 45 ticks with the unit's feet and its middle: the game asks for the
+  middle. Goals marked `at once`
   and a volume just before the closing scene can pass sooner. `volume not read`
   in the log means the goal passed without a check that the unit reached it.
 - **A named goal** has steps. `wait` waits for a condition, `use` works a
@@ -281,7 +287,8 @@ the same passage costs extra.
 
 The planner keeps the grids made from the player's data in `build/play/grids`
 and begins the next structures ahead of time. `run.py --clean` deletes the
-grids **and all kept saves, caches and runs**.
+grids **and all kept saves**, with the unused caches and the frames and scratch
+folders of finished runs. The reports, traces and logs stay.
 
 To try a route by hand, give the folder containing `maps/`, the count of
 volumes, a start in world coordinates and the volume's own number. This

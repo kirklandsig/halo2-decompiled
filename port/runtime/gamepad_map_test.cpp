@@ -48,11 +48,7 @@ extern "C" long __cdecl readlink(const char *path, char *buffer, unsigned long s
 extern "C" unsigned int __cdecl alarm(unsigned int seconds);
 extern "C" int __cdecl unlink(const char *path);
 extern "C" int __cdecl fcntl(int fd, int command, ...);
-extern "C" int __cdecl unlockpt(int fd);
-extern "C" int __cdecl ptsname_r(int fd, char *buffer, unsigned long size);
 #define HOST_F_GETFL 3
-#define HOST_O_RDWR 02
-#define HOST_O_NOCTTY 0400
 #define HOST_O_NONBLOCK 04000
 #define HOST_O_WRONLY 01
 #define HOST_O_CREAT 0100
@@ -976,6 +972,12 @@ static void test_twins_come_back()
 	unplug(pads, ends, 3, PORTS_1_AND_2 | (1u << 3));
 }
 
+/* whether X, or with Y_HELD Y, is the only analog button held in the report just read, and held all the way */
+static bool only_x_or_y(bool y_held)
+{
+	return y_held ? analog_only(0, 0, 0, 0xff, 0, 0, 0, 0) : analog_only(0, 0, 0xff, 0, 0, 0, 0, 0);
+}
+
 /* pads of the kernel's layout whose drivers name X and Y by position: the left button (0x134) is X there; the setting
    still rules */
 static void test_buttons_by_position()
@@ -1000,12 +1002,10 @@ static void test_buttons_by_position()
 		bool right = handle && SUCCEEDED(XInputGetState(handle, &g_state));
 		count = g_state.port_change_count;
 		send_event(end, EV_KEY, BTN_Y, 1);
-		right = right && report(end, handle, &count) &&
-			(kinds[k].swap_xy ? analog_only(0, 0, 0xff, 0, 0, 0, 0, 0) : analog_only(0, 0, 0, 0xff, 0, 0, 0, 0));
+		right = right && report(end, handle, &count) && only_x_or_y(!kinds[k].swap_xy);
 		send_event(end, EV_KEY, BTN_Y, 0);
 		send_event(end, EV_KEY, BTN_X, 1);
-		right = right && report(end, handle, &count) &&
-			(kinds[k].swap_xy ? analog_only(0, 0, 0, 0xff, 0, 0, 0, 0) : analog_only(0, 0, 0xff, 0, 0, 0, 0, 0));
+		right = right && report(end, handle, &count) && only_x_or_y(kinds[k].swap_xy);
 		TEST_CHECK("port_evdev_attach", kinds[k].name, right);
 		XInputClose(handle);
 		stand_in *const gone[1] = {kind};
@@ -1093,18 +1093,6 @@ static const char *stranger_path(char *path, const char *input, int i)
 	return join(path, input, name);
 }
 
-/* Open a pseudo-terminal and keep its master open so the search sees no end of file. */
-static int open_test_master()
-{
-	return open("/dev/ptmx", HOST_O_RDWR | HOST_O_NOCTTY);
-}
-
-/* Return true if the slave was unlocked and its path fits in the buffer. */
-static bool terminal_slave_path(int master, char *slave, unsigned long size)
-{
-	return master >= 0 && unlockpt(master) == 0 && ptsname_r(master, slave, size) == 0;
-}
-
 /* Checks that the search opens 70 devices that are not gamepads once
    each, in number order. It must check a device again when its entry
    disappears and comes back. */
@@ -1117,7 +1105,7 @@ static void test_strangers(const char *input)
 	int made = 0, asked_before = g_strangers_asked, in_order = 0;
 	for (int i = 0; i < STRANGERS; i++)
 	{
-		if (terminal_slave_path(open_test_master(), slave, sizeof(slave)) &&
+		if (open_test_terminal(slave, sizeof(slave)) >= 0 &&
 			symlink(slave, stranger_path(path, input, i)) == 0)
 			made++;
 		test_copy(slaves[i], slave);
@@ -1156,8 +1144,7 @@ static void test_two_found_together(const char *input)
 	bool right = device_change(&insertions, &removals) && removals == (1u << 2);
 	for (int k = 0; k < 2; k++)
 	{
-		const int master = open_test_master();
-		right = right && terminal_slave_path(master, slaves[k], sizeof(slaves[k]));
+		right = open_test_terminal(slaves[k], sizeof(slaves[k])) >= 0 && right;
 		stand_in *pad = new_pad(slaves[k], 0x7777, 0x0001, 0, "Pair pad");
 		add_key(pad, BTN_A);
 		add_axis(pad, ABS_RX, -32768, 32767, 1000 + k);

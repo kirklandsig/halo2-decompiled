@@ -130,7 +130,7 @@ static void tell_choice(const char *choice)
 {
     static const char *told;
     if (!told || strcmp(told, choice))
-        fprintf(stderr, "sound: auto output: %s\n", strcmp(choice, "silence") ? choice :
+        sound_tell_where("sound: auto output: %s\n", strcmp(choice, "silence") ? choice :
             "silence, as no way to the speakers opened: check-pc, beside the program, says what is missing");
     told = choice;
 }
@@ -233,9 +233,9 @@ static const struct sound_sink *open_host(const char *name)
     if (!sound_host_call(open_wanted, name, channels ? channels : 2, &later)) {
         if (!channels)
             __atomic_store_n(&channels, 2, __ATOMIC_RELAXED);
-        fputs(later ? "sound: no answer from the sound host yet, silence until it opens\n"
-                    : "sound: no answer from the sound host, using silence. Start the game again; if it stays "
-                      "silent, restart the PC\n", stderr);
+        sound_tell_where("%s", later ? "sound: no answer from the sound host yet, silence until it opens\n"
+                                     : "sound: no answer from the sound host, using silence. Start the game again; if it "
+                                       "stays silent, restart the PC\n");
         return later;
     }
     int automatic = !strcmp(name, "auto");
@@ -244,7 +244,7 @@ static const struct sound_sink *open_host(const char *name)
     else if (!tried)
         fprintf(stderr, "sound: no output named %s, using silence. HALO2_PORT_SOUND_OUTPUT takes " OUTPUT_NAMES "\n", name);
     else if (!opened)
-        fputs(tried->unavailable, stderr);
+        sound_tell_where("%s", tried->unavailable);
     if (opened && !channels)
         tell_speakers(tried->name);
     return opened;
@@ -292,7 +292,7 @@ unsigned sound_output_behind(void)
 void sound_output_write(const int16_t *frames, unsigned count)
 {
     if (sink && !sink->write(frames, count)) {
-        fputs("sound: output stopped, using silence. Start the game again to have sound\n", stderr);
+        sound_tell_where("sound: output stopped, using silence. Start the game again to have sound\n");
         sound_output_close();
     }
 }

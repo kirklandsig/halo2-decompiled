@@ -31,7 +31,8 @@ struct port_tilt_turn
 #endif
 
 enum { PORT_APP_FAILURE = 125, PORT_APP_DISPLAY_FAILURE = 126 };
-enum { PORT_LOG_TAIL_BYTES = 4096 };
+enum { PORT_LOG_TAIL_BYTES = 4096, PORT_KEPT_SOUND_BYTES = 512, PORT_KEPT_FILMS_BYTES = 2560,
+	PORT_KEPT_PACKS_BYTES = PORT_LAST_BYTES - PORT_LOG_TAIL_BYTES - PORT_KEPT_SOUND_BYTES - PORT_KEPT_FILMS_BYTES };
 
 struct port_session
 {
@@ -42,7 +43,10 @@ struct port_session
 	/* All times are in nanoseconds. A zero pause_start means the clocks are not frozen. */
 	uint64_t began, pause_start, paused_wall_time, paused_duration;
 	char last[PORT_LOG_TAIL_BYTES]; /* the end of the game's log */
-	char kept[PORT_LAST_BYTES - PORT_LOG_TAIL_BYTES]; /* its lines that are to stay (port_app_keep) */
+	struct port_kept_lines /* its lines that are to stay (port_app_keep) */
+	{
+		char sound[PORT_KEPT_SOUND_BYTES], films[PORT_KEPT_FILMS_BYTES], packs[PORT_KEPT_PACKS_BYTES];
+	} kept;
 	char **settings;
 #if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
 	port_show *show;

@@ -11,8 +11,6 @@ from saves import harm, saves_in
 # with them empty. So a path that changes settings is followed by one that starts the game again on what it saved.
 # --saves-harm KIND beside --saves NAME gives the run a copy in NAME-KIND. KIND selects what happens to the save
 # whose folder sorts last by name (HARMS in saves.py). "twin" makes a second intact copy. Other kinds damage the save.
-# --saves-given NAME uses saves that a player or port/play's --keep-saves puts in NAME. No path creates them.
-# Each program gets a fresh copy in NAME-given.
 SAVES = "saves"
 SAVES_DRIVES = ("u", "t")
 # The saves on the run's writable drives: port/runtime keeps each save (a profile, a game variant) in a folder of its
@@ -55,28 +53,15 @@ def saves_at(saves, second):
 def saves_folder(own, program="", out=None):
     """The folder of a script's kept saves (its settings OWN), or None, with the tables in OUT; each PROGRAM keeps its
     own, so that both can play the paths at once."""
-    name = (own.get("--saves") or own.get("--saves-new") or own.get("--saves-given") or [None])[-1]
-    harm = "-" + own["--saves-harm"][-1] if "--saves-harm" in own else "-given" if "--saves-given" in own else ""
+    name = (own.get("--saves") or own.get("--saves-new") or [None])[-1]
+    harm = "-" + own["--saves-harm"][-1] if "--saves-harm" in own else ""
     return name and os.path.join(out or MENUS_OUT, SAVES, name + harm + program)
 
 
-def given_saves(own, out=None):
-    """The folder of the saves a script's --saves-given names, or None while nobody has laid any there."""
-    folder = saves_folder({"--saves": own["--saves-given"]}, "", out)
-    return folder if os.path.isdir(os.path.join(folder, SAVES_DRIVES[0])) and saves_in(folder) else None
-
-
 def ready_saves(own, folder, program="", out=None):
-    """Prepare FOLDER for the run. Delete it first for --saves-new, --saves-harm and --saves-given.
+    """Prepare FOLDER for the run. Delete it first for --saves-new and --saves-harm.
     Start empty for --saves-new. For --saves-harm, copy the saves and apply the requested change.
-    For --saves-given, make a fresh copy. Otherwise keep the saves as the last run leaves them."""
-    if "--saves-given" in own:
-        source = given_saves(own, out)
-        if source is None:
-            raise SystemExit("menus/run.py: no saves in %s: copy the u and t folders of kept saves there (port/play's "
-                             "--keep-saves makes them)" % saves_folder({"--saves": own["--saves-given"]}, "", out))
-        shutil.rmtree(folder, ignore_errors=True)
-        shutil.copytree(source, folder)
+    Otherwise keep the saves as the last run leaves them."""
     if "--saves-new" in own or "--saves-harm" in own:
         shutil.rmtree(folder, ignore_errors=True)
     if "--saves-harm" in own:

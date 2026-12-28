@@ -61,6 +61,8 @@
     <string name="wide_picture_about">A level shows more to the sides, and menus and letters get wider, as on the console.</string>
     <string name="stretched_picture">Stretch over the whole screen</string>
     <string name="stretched_picture_about">The picture fills the screen without bars around it, and on a long phone everything in it looks wider. The bars of a story scene stay, unless the picture is wide too.</string>
+    <string name="slim_controller">Show the slim controller</string>
+    <string name="slim_controller_about">The console had a big controller first and a slimmer one later. The sign-in screen and the game’s settings show the big one until you tick this. Nothing else changes.</string>
     <string name="controller_buttons">Controller buttons</string>
     <string name="controller_buttons_about">Tap a line, then press the button on your controller that you want for it. If that button stood for another one, the two change places. The directions, the way the sticks move and the buttons on the screen stay as they are. This holds for every controller, from the next start of the game.</string>
     <string name="white_and_black">The console’s controller had a white and a black button, and today’s controllers do not. The left shoulder button, L1 or LB, stands for white and the right one, R1 or RB, for black, until you change them here.</string>

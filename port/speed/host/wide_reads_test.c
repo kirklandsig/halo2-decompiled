@@ -60,8 +60,6 @@
 #include "test_random.h"
 #include "test_target.h"
 
-enum { TEST_ADDRESS_MIRROR = 2 };
-
 #define TEST_FACE (3u << 17)
 #define TEST_BYTES (6 * TEST_FACE + 64)
 
@@ -187,7 +185,7 @@ way:
 	s->address_w = D3DTADDRESS_WRAP;
 	s->border = test_next(0x10000) * 0x10001u;
 	test_random_filters(s);
-	test_pixel.texture_modes[0] = s->cube ? 3 : 1;
+	test_pixel.texture_modes[0] = s->cube ? PORT_MODE_CUBE : PORT_MODE_FLAT;
 }
 
 /* Check which cached levels a reported memory change marks. A level
@@ -512,7 +510,7 @@ TEST_STEPS static unsigned test_volume_span(struct port_sampler const *s, struct
 static int test_plan_of(void)
 {
 	test_pixel.program = 1;
-	test_pixel.definition.PSCombinerCount = 0x11001;
+	test_pixel.definition.PSCombinerCount = TEST_SEPARATE_CONSTANTS | 1;
 	test_plan.busy = 0;
 	return port_plan_begin_in(&test_plan, &test_pixel) && test_plan.wide;
 }
@@ -610,7 +608,8 @@ static int test_alike(TEST_W(vec) const a[16][4], TEST_W(vec) const b[16][4], st
 	return memcmp(a[PORT_REG_T0], b[PORT_REG_T0], sizeof(a[0])) == 0 && memcmp(of_a, of_b, sizeof(*of_a)) == 0;
 }
 
-/* whether a cube map's eight reads were counted by their levels LODS, as a pixel alone counts them (port_lookup_lod) */
+/* Whether the counts of a cube map's eight reads are those that port_lookup_lod gives them one by one. LODS has their
+   levels: each above 0 counts as a texture made smaller, and each above a quarter also as a read past the first level. */
 static int test_counted(TEST_W(vec) const *lods, struct port_pixel_counts const *counts)
 {
 	unsigned lane, minified = 0, past = 0;

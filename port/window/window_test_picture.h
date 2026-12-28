@@ -34,10 +34,9 @@ static unsigned int nearest(double x)
 	return (unsigned int)(x + 0.5);
 }
 
-/* the largest picture of the shape that fits the area (with
-   HALO2_PORT_WINDOW_FIT=whole: the frame's height times the largest whole
-   factor that fits, when one does), centered. With HALO2_PORT_WINDOW_FIT=stretch
-   the whole area */
+/* Where the picture has to be in the area: the largest one of its shape (shape_of) that fits, in the middle. With
+   HALO2_PORT_WINDOW_FIT=whole its height is the largest whole multiple of the frame's that fits, if one does. With
+   HALO2_PORT_WINDOW_FIT=stretch it is the whole area. */
 static fit expected_fit(unsigned int frame_width, unsigned int frame_height, unsigned int area_width,
 	unsigned int area_height)
 {
@@ -439,13 +438,10 @@ static void renderer_drawn_again()
 static void renderer_fullscreen()
 {
 	struct port_window_status status;
-	library_mode mode;
-	test_fill(&mode, 0, sizeof(mode));
-	g_desktop_mode(0, &mode);
+	const library_mode mode = desktop_mode();
 	g_set_size(test_window(), 640, 480);
 	present(320, 240, 18);
-	push_key(KEY_F11, true);
-	push_key(KEY_F11, false);
+	push_key_tap(KEY_F11);
 	present(320, 240, 19);
 	port_window_read_status(&status);
 	printf("NOTE renderer: full screen %u x %u, picture %u x %u at %u, %u\n", status.width, status.height,
@@ -455,8 +451,7 @@ static void renderer_fullscreen()
 		shown_right(320, 240, 320 * 4, false));
 	present(640, 480, 20);
 	TEST_CHECK("renderer", "a frame of another size in full screen", shown_right(640, 480, 640 * 4, false));
-	push_key(KEY_F11, true);
-	push_key(KEY_F11, false);
+	push_key_tap(KEY_F11);
 	present(320, 240, 21);
 	port_window_read_status(&status);
 	TEST_CHECK("renderer", "F11 again: the window as before", status.fullscreen == 0 && window_is(640, 480) &&
@@ -780,13 +775,10 @@ static void target_reset_redraws_filtered_frame(int filter, unsigned long redraw
 static void filter_fits_fullscreen(int filter)
 {
 	struct port_window_status status;
-	library_mode mode;
-	test_fill(&mode, 0, sizeof(mode));
-	g_desktop_mode(0, &mode);
+	const library_mode mode = desktop_mode();
 	g_set_size(test_window(), 640, 480);
 	present_noise(320, 240, 34);
-	push_key(KEY_F11, true);
-	push_key(KEY_F11, false);
+	push_key_tap(KEY_F11);
 	present_noise(320, 240, 35);
 	port_window_read_status(&status);
 	printf("NOTE filter: full screen %u x %u, picture %u x %u at %u, %u\n", status.width, status.height,
@@ -799,8 +791,7 @@ static void filter_fits_fullscreen(int filter)
 /* Check the filtered picture after F11 restores the previous window size. */
 static void filter_fits_restored_window(int filter)
 {
-	push_key(KEY_F11, true);
-	push_key(KEY_F11, false);
+	push_key_tap(KEY_F11);
 	present_noise(320, 240, 36);
 	TEST_CHECK("filter", "F11 again: the window as before, filtered right", window_is(640, 480) &&
 		matches_filter(filter, 320, 240, 320 * 4, true));

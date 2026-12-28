@@ -64,7 +64,7 @@ def level_vitality():
     text = level_report_text(lv.summary(), lv.rows)
     assert "death at" in text and "enemies within 5, 10, 20: 1, 1, 1" in text and \
         "(a biped, " in text and "the retreat off" in text, text
-    for index, limit in enumerate(level_report.ENEMY_DISTANCES):
+    for index, limit in enumerate(level_report.UNIT_DISTANCES):
         counts = vitals.counts_within([{"distance": limit}, {"distance": limit + 0.01}])
         assert counts[index] == 1
     assert "normally every" in text and "near fast-moving vehicles" in text

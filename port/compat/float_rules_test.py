@@ -7,7 +7,7 @@ from float_rules.compiling import free_to_inline
 from float_rules.divisions import divisions
 from float_rules.function import Function
 from float_rules.on_the_unit import Beside, on_the_stack
-from float_rules.source_form import arms, equal_results, index_names, signs, widened_at_use
+from float_rules.source_form import arms, branches, equal_results, index_names, signs, widened_at_use
 from float_rules.waiting import in_memory, lasting, read_back
 
 
@@ -148,6 +148,19 @@ class FloatRules(unittest.TestCase):
                                  defined | {"%y", "%z", "%k", "%l", "%c", "%d"}, last)
             self.assertIn(lines[5], got)
             self.assertEqual(lines[2] in got, last == "%mul, %mul1", last)
+
+    def test_each_part_of_a_condition_is_a_branch(self):
+        """From the first of two comparisons the console goes straight to the arm that it decides alone.
+        Of (x > a || x < b) that is the arm for true, and of (x > a && x < b) the one for false."""
+        for words, arm in (("or i1 %c, %d", "arm"), ("select i1 %c, i1 %d, i1 false", "rest")):
+            lines = branches(["define float @limits(float %x, float %a, float %b) {", "entry:", "  %c = fcmp ogt float %x, %a",
+                              "  %d = fcmp olt float %x, %b", "  %e = " + words, "  br i1 %e, label %arm, label %rest", "arm:",
+                              "  ret float 0.000000e+00", "rest:", "  %s = fadd float %x, %a", "  ret float %s"])
+            f = Function(lines)
+            self.assertIn((f.labels["entry"], f.labels[arm]), list(f.short_cuts()))
+            self.assertIn(f.labels["entry"], f.predecessors()[f.labels[arm]])
+            other = {"arm": "rest", "rest": "arm"}[arm]
+            self.assertNotIn(f.labels["entry"], f.predecessors()[f.labels[other]])
 
     def test_phi_uses_only_the_supplying_edges(self):
         lines = ['define float @pick(float %x, i1 %c) {', 'entry:', '  %v = fneg float %x',

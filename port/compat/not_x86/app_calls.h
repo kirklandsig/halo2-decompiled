@@ -4,7 +4,9 @@
 #ifndef PORT_APP_CALLS_H
 #define PORT_APP_CALLS_H
 void port_app_no_room(const char *what);
-void port_app_keep(const char *text);
+/* The lines that stay in the report of a run, by what they are about. A later text takes the place of the one before. */
+enum port_app_kept { PORT_KEPT_SOUND, PORT_KEPT_FILMS, PORT_KEPT_PACKS };
+void port_app_keep(enum port_app_kept about, const char *text);
 int port_app_finishing(void);
 void port_app_frame(void);
 void port_app_wait(void);

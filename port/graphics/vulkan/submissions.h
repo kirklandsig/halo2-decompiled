@@ -145,14 +145,58 @@ static int port_vk_give(int present)
 	return 1;
 }
 
+/* Returns the stages of the card that work with an image in this layout, and gives in *ACCESS the ways they read or write it. A
+   new image, whose layout is still undefined, has nothing to wait for: the top of the pipeline and no access. */
+PORT_VK_INLINE VkFlags port_vk_layout_stage(uint32_t layout, VkFlags *access)
+{
+	switch (layout)
+	{
+	case VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL:
+		*access = VK_ACCESS_TRANSFER_WRITE_BIT;
+		return VK_PIPELINE_STAGE_TRANSFER_BIT;
+	case VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:
+		*access = VK_ACCESS_TRANSFER_READ_BIT;
+		return VK_PIPELINE_STAGE_TRANSFER_BIT;
+	case VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL:
+		*access = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+		return VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	case VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL:
+		*access = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+		return VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+	case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
+		/* a texture, or a render target that the pixel stage reads as one */
+		*access = VK_ACCESS_SHADER_READ_BIT;
+		return VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+	default:
+		*access = 0;
+		return VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+	}
+}
+
+/* Describes the barrier that moves IMAGE from one layout to another, and gives the stages of the card that it stands between.
+   The caller fills in which part of the image it is about (subresourceRange). */
+PORT_VK_INLINE VkImageMemoryBarrier port_vk_layout_barrier(VkImage image, uint32_t from, uint32_t to, VkFlags *source_stage,
+	VkFlags *target_stage)
+{
+	VkImageMemoryBarrier barrier;
+	memset(&barrier, 0, sizeof(barrier));
+	barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+	*source_stage = port_vk_layout_stage(from, &barrier.srcAccessMask);
+	*target_stage = port_vk_layout_stage(to, &barrier.dstAccessMask);
+	barrier.oldLayout = from;
+	barrier.newLayout = to;
+	barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+	barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+	barrier.image = image;
+	return barrier;
+}
+
 /* moves the image to the layout the next command needs, keeping its
    pixels (a new image has none to keep) */
 static void port_vk_layout(struct port_vulkan_image *image, uint32_t layout)
 {
 	VkImageMemoryBarrier barrier;
-	VkFlags stages[2], access[2];
-	uint32_t which[2];
-	int i;
+	VkFlags source_stage, target_stage;
 	/* (two copies into an image one after another need their order too) */
 	if (image->layout == layout && layout != VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
 		return;
@@ -163,54 +207,13 @@ static void port_vk_layout(struct port_vulkan_image *image, uint32_t layout)
 	/* every layout but these two may be written in */
 	if (layout != VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL && layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
 		image->changes = ++port_vk_change_clock;
-	which[0] = image->layout;
-	which[1] = layout;
-	for (i = 0; i < 2; i++)
-	{
-		switch (which[i])
-		{
-		case VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL:
-			access[i] = VK_ACCESS_TRANSFER_WRITE_BIT;
-			stages[i] = VK_PIPELINE_STAGE_TRANSFER_BIT;
-			break;
-		case VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:
-			access[i] = VK_ACCESS_TRANSFER_READ_BIT;
-			stages[i] = VK_PIPELINE_STAGE_TRANSFER_BIT;
-			break;
-		case VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL:
-			access[i] = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-			stages[i] = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-			break;
-		case VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL:
-			access[i] = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-			stages[i] = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
-			break;
-		case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
-			/* a render target the pixel stage reads as a texture */
-			access[i] = VK_ACCESS_SHADER_READ_BIT;
-			stages[i] = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-			break;
-		default:
-			access[i] = 0;
-			stages[i] = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
-			break;
-		}
-	}
-	memset(&barrier, 0, sizeof(barrier));
-	barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-	barrier.srcAccessMask = access[0];
-	barrier.dstAccessMask = access[1];
-	barrier.oldLayout = image->layout;
-	barrier.newLayout = layout;
-	barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	barrier.image = image->image;
+	barrier = port_vk_layout_barrier(image->image, image->layout, layout, &source_stage, &target_stage);
 	barrier.subresourceRange.aspectMask = image->depth ? VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT :
 		VK_IMAGE_ASPECT_COLOR_BIT;
 	barrier.subresourceRange.levelCount = 1;
 	barrier.subresourceRange.layerCount = 1;
 	port_vk_close_pass();
 	port_time_count(PORT_COUNT_BARRIERS);
-	vkCmdPipelineBarrier(port_vk_commands, stages[0], stages[1], 0, 0, NULL, 0, NULL, 1, &barrier);
+	vkCmdPipelineBarrier(port_vk_commands, source_stage, target_stage, 0, 0, NULL, 0, NULL, 1, &barrier);
 	image->layout = layout;
 }

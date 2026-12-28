@@ -3,6 +3,7 @@ from measures.game import TEAMS_MOST, read_game
 from measures.layout import TICKS
 from runner.facts import VARIANT_ENGINE
 
+LOOK_TICKS = 3              # how far the level may go on while one look reads the game
 SUICIDE_WINDOW = 90         # ticks between the report and the death, in either order
 
 
@@ -13,9 +14,11 @@ def matches_suicide(death, player, tick):
 
 class GamesSeen:
     """The games of one run, as look() found them, the newest last: what the verdicts on a game's end and on its
-    players' lives (endings.py, lives.py) go by."""
+    players' lives (endings.py, lives.py) go by. ADDRESS gives a global's place by its name, CLOCK the level's tick at
+    the moment it is asked."""
 
-    def __init__(self, address):
+    def __init__(self, address, clock=None):
+        self.clock = clock
         self.address, self.games, self.now, self.last, self.tick, self.own = address, [], None, None, None, []
 
     def look(self, mem, tick):
@@ -25,6 +28,8 @@ class GamesSeen:
         got = read_game(mem, self.address) if tick is not None else None
         if got is None or got["state"] < 1:
             self.close()
+            return
+        if self.was_held_up(tick):
             return
         if self.now is not None and tick < self.tick:
             self.close()
@@ -53,6 +58,14 @@ class GamesSeen:
         if got["finish"] and self.now["finish"] is None:
             self.now["finish"] = tick
         self.last, self.tick = got, tick
+
+    def was_held_up(self, tick):
+        """Whether what a look just read of the game is too late to belong to the look's TICK. A busy PC can stop the runner for a
+        while between the two. The level's clock, read once more, tells: it has gone on by more than LOOK_TICKS, or back as
+        when another level begins, or there is none any more. The next look is a tenth of a second away.
+        If the runner gave no way to read the clock (self.clock), every reading counts."""
+        now = self.clock() if self.clock else tick
+        return now is None or not 0 <= now - tick <= LOOK_TICKS
 
     def changes_round(self, got):
         """Whether the game is just changing to its next round, which goes on already by its state and its number: its

@@ -168,7 +168,7 @@ struct port_voice_ear
 	int loud;                    /* the last block's mean absolute sample value exceeds both the minimum and a quarter of the recent peak */
 	int peak;                    /* how loud the talk got lately (a block's mean size) */
 	int waited;                  /* blocks since the first one that waits came */
-	int silence_after_break;     /* counts from the fade-out block when the queue runs dry mid-word, zero otherwise */
+	int silence_after_break;     /* while nothing plays: blocks since the queue ran dry within a word, or 0 for no such break */
 	int first, count;
 	short block[EAR_ROOM][BLOCK];
 	struct port_voice_decoder decoder;
@@ -505,18 +505,25 @@ static void *device_record_thread(void *unused)
 	return NULL;
 }
 
+#ifdef PORT_APP
+/* Plays one block and returns what port_voice_device_write gives for it: 0, also for a device that has gone away.
+   The app's two calls around it let a pause hold the next block back and wait for this one. */
 static int device_play(const short *samples)
 {
 	int result;
-#ifdef PORT_APP
 	port_app_output_begin();
-#endif
 	result = port_voice_device_write(port_voice_playing.device, samples, BLOCK);
-#ifdef PORT_APP
 	port_app_output_end();
-#endif
 	return result;
 }
+#else
+/* Plays one block and returns what port_voice_device_write gives for it: 0, also for a device that has gone away, or -1 on
+   Windows for a wrong direction or length. */
+static int device_play(const short *samples)
+{
+	return port_voice_device_write(port_voice_playing.device, samples, BLOCK);
+}
+#endif
 
 static void *device_play_thread(void *unused)
 {

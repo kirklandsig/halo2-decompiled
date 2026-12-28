@@ -13,6 +13,7 @@
 
 /* ---- the system's calls ---- */
 
+#define PORT_CODE_PAGE_UTF8 65001u
 PORT_IMPORT unsigned int __stdcall GetACP(void);
 PORT_IMPORT void __stdcall AcquireSRWLockShared(void **lock);
 PORT_IMPORT void __stdcall ReleaseSRWLockShared(void **lock);
@@ -755,8 +756,8 @@ static int port_host_folder_given(const unsigned short *name, char *folder, size
 {
 	int lost = 0;
 	int length = WideCharToMultiByte(0 /* the process's code page */, 0, name, -1, folder, (int)size, NULL,
-		GetACP() == 65001 ? NULL : &lost) - 1;
-	while (length > 0 && (folder[length - 1] == '\\' || folder[length - 1] == '/') && !(length == 3 && folder[1] == ':'))
+		GetACP() == PORT_CODE_PAGE_UTF8 ? NULL : &lost) - 1;
+	while (length > 0 && port_separator((unsigned char)folder[length - 1]) && !(length == 3 && folder[1] == ':'))
 		folder[--length] = 0;
 	return length > 0 && !lost ? 0 : -1;
 }
@@ -1020,8 +1021,7 @@ static int port_name_status(const char *path, struct stat *status, int of_the_li
 		return -1;
 	}
 	memcpy(trimmed, path, length + 1);
-	while (length > 1 && (trimmed[length - 1] == '/' || trimmed[length - 1] == '\\') &&
-		!(length == 3 && trimmed[1] == ':'))
+	while (length > 1 && port_separator((unsigned char)trimmed[length - 1]) && !(length == 3 && trimmed[1] == ':'))
 		trimmed[--length] = 0;
 	if (port_host_wide_name(trimmed, wide, PORT_HOST_WIDE_SIZE) != 0)
 		return -1;

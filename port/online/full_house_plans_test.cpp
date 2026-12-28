@@ -48,6 +48,8 @@ enum
 	UNITS = 1,
 	WEAPON = 50,
 	VEHICLES = 100,
+	/* the crate of the ground checks, which is in no table */
+	TEST_CRATE = 7,
 	OBJECT_SIZE = 0x400,
 	/* and what lies in the game's table of objects: a weapon that somebody carries,
 	   one that lies free, a power-up and a grenade. Their numbers are as the game
@@ -354,13 +356,19 @@ enum { SEARCH_DIRECTIONS = 1 };
 static const double SEARCH_ANGLE = 0.0;
 static void objective_put_somebody(const real *, bool (*)(long, long), long) {}
 
-/* Put a hole under one of the five points and count how far the test looks. */
-static long ground_checks, hole;
+/* The ground under the crate: world_on_ground has to ask for these points, its center and four sides, in this order. */
+static const real crate_at[] = {2, 3, 4};
+static const real ground_points[][2] = {{2, 3}, {2.4f, 3}, {1.6f, 3}, {2, 3.4f}, {2, 2.6f}};
+static const long GROUND_POINTS = sizeof(ground_points) / sizeof(ground_points[0]);
+static long ground_checks;	/* calls of ground_below so far */
+static long hole;	/* the point with no ground under it, or one past the last for none */
+
+/* Whether there is ground: true for each point in its turn but the hole, false for anything unexpected. */
 static bool ground_below(long thing, real x, real y, real z, real depth)
 {
-	static const real points[][2] = {{2, 3}, {2.4f, 3}, {1.6f, 3}, {2, 3.4f}, {2, 2.6f}};
 	long i = ground_checks++;
-	return i < 5 && thing == 7 && x == points[i][0] && y == points[i][1] && z == 4 && depth == 1 && i != hole;
+	return i < GROUND_POINTS && i != hole && thing == TEST_CRATE && x == ground_points[i][0] && y == ground_points[i][1] &&
+		z == crate_at[2] && depth == 1;
 }
 
 #include "full_house_test_board.h"
@@ -561,14 +569,13 @@ static void a_copy_knows_who_was_near(void)
 /* Check the centre and four sides in order, stopping at the first gap. */
 static void check_crate_ground(void)
 {
-	const real at[] = {2, 3, 4};
-	for (hole = 0; hole < 5; hole++)
+	for (hole = 0; hole < GROUND_POINTS; hole++)
 	{
 		ground_checks = 0;
-		check(!world_on_ground(7, at) && ground_checks == hole + 1, "a gap under the crate stops the ground check");
+		check(!world_on_ground(TEST_CRATE, crate_at) && ground_checks == hole + 1, "a gap under the crate stops the ground check");
 	}
 	ground_checks = 0;
-	check(world_on_ground(7, at) && ground_checks == 5, "ground under the centre and all four sides supports the crate");
+	check(world_on_ground(TEST_CRATE, crate_at) && ground_checks == GROUND_POINTS, "ground under the centre and all four sides supports the crate");
 }
 
 int __cdecl main(void)

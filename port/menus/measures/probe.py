@@ -15,12 +15,14 @@ from runner.facts import TAGS, TAG_DATA, TAG_SIZE
 from runner.gamepads import PADS
 from runner.memory import read_block, read_word
 
+# the campaign's words: "opens" takes a number of levels and "plays" a difficulty, the others stand alone
+CAMPAIGN_NUMBERS = {"opens": r" \d+", "plays": " [0-3]"}
 # what a step's comment can ask for: {probe NAME}, a player's gamepad and profile, or one of the others by its words
 PROBE_RE = re.compile(r"\{(?:probe ([a-z0-9-]+)|(%s))\}" % "|".join((
     r"variant (?:begins|kept|plays|places|puts) [a-z0-9-]+(?: [0-9a-f]+-[0-9a-f]+)*",
     r"game (?:%s) [a-z0-9-]+" % "|".join(LOOKS), r"game (?:%s) \d+" % "|".join(DEEDS),
-    r"campaign (?:%s)(?: [0-3])?" % "|".join(CAMPAIGN_STEPS), r"page [1-6]", r"session \d+(?: host| guest)?",
-    r"film (?:comes|(?:ends|stays) [a-z0-9-]+)", r"program stops")))
+    r"campaign (?:%s)" % "|".join(word + CAMPAIGN_NUMBERS.get(word, "") for word in CAMPAIGN_STEPS),
+    r"page [1-6]", r"session \d+(?: host| guest)?", r"film (?:comes|(?:ends|stays) [a-z0-9-]+)", r"program stops")))
 # those that are read with no level running, too
 TICKLESS = ("variant ", "page ", "game ends", "game places", "game near over", "session ", "film ")
 STILL_VIEW, STILL_WALK = 0.5, 0.05                      # degrees between two looks, and a part of the stick's way
@@ -49,7 +51,7 @@ class Probe:
         self.front, self.clock = front, clock or (lambda: self.tick)
         self.add, self.address, self.session, self.pad, self.put = add, address, session, pad, put
         self.members, self.shared = members, {} if shared is None else shared
-        self.page, self.seen, self.kept = page, GamesSeen(address), {}
+        self.page, self.seen, self.kept = page, GamesSeen(address, clock), {}
         self.name = self.steps = self.wait = None
         self.addresses, self.results, self.finished = {}, [], set()
         self.mem = self.tick = None

@@ -235,6 +235,8 @@ def summarise_profile_files(copy):
             changes.append("%s now remembers %s" % (name, account))
         else:
             changes.append("%s forgot %s" % (name, before[name]))
+    left = [name for name, _ in end]
+    changes += ["%s is gone" % name for name in before if name not in left]
     return ["  saved profiles (the game's profile files): at the start %s; at the end %s%s" % (
         describe_accounts(copy.profiles_start), describe_accounts(end), " (%s)" % "; ".join(changes) if changes else ", the same")]
 

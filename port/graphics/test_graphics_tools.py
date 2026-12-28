@@ -62,7 +62,7 @@ class GraphicsToolsTest(unittest.TestCase):
             self.assertEqual(run.call_count, 2)
             self.assertEqual(said.getvalue(), "%s: %s failed\nerror\n" % (label, name))
 
-    def test_only_host_build_rejects_warnings(self):
+    def test_game_build_takes_warnings_and_host_build_does_not(self):
         with patch.object(tools, "game_cxx", return_value=["cxx"]), \
                 patch.object(tools, "run", side_effect=[self.warning, self.clean, self.warning]) as run, \
                 contextlib.redirect_stdout(io.StringIO()) as said:

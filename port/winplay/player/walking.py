@@ -243,14 +243,14 @@ class Walking(WayWalk):
             self.kept_notes.append(note)
         return note
 
-    def join_at(self, vol, places, own, second, r, on):
+    def join_at(self, vol, places, first_moving, second, r, on):
         """Return the nearest distance and index at the unit's height, or (infinity, None).
         For an onward way with no such place within WAY_REACH, assume a moving floor.
-        Try nearby places from index OWN onward regardless of height."""
+        Try nearby places from index FIRST_MOVING onward regardless of height."""
         u = r["unit centre"]
         away, at = nearest_place(places_at_height(u, places))
         if on and away > WAY_REACH:
-            candidates = ((flat(u, q), j) for j, q in enumerate(places) if j >= own)
+            candidates = ((flat(u, q), j) for j, q in enumerate(places) if j >= first_moving)
             away, at = nearest_place(pair for pair in candidates if pair[0] <= WAY_JOIN)
             if at is not None:
                 self.ride = (second, list(u))
@@ -268,9 +268,10 @@ class Walking(WayWalk):
         self.open_way(vol, second, r)
         places, linked = self.linked_way(vol, ways)
         places = [frame_to_world(self.frame, q) for q in places]
-        # LINKED lists the destination first. Allow the moving-floor fallback on its way and the one just before it.
-        own = len(places) - sum(len(ways["ways"][v]) for v in linked[:2])
-        away, at = self.join_at(vol, places, own, second, r, on)
+        # LINKED lists the destination first. Where join_at takes the floor to move, it tries only the places of the
+        # destination's own way and of the one just before it.
+        first_moving = len(places) - sum(len(ways["ways"][v]) for v in linked[:2])
+        away, at = self.join_at(vol, places, first_moving, second, r, on)
         note = self.keep_note(self.way_note(vol, len(places), second))
         if len(linked) > 1:
             note["with the ways to"] = linked[:0:-1]

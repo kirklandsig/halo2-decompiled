@@ -73,7 +73,8 @@ static int any_page_in_memory(uintptr_t start, uintptr_t end)
 	return 0;
 }
 
-/* Finds the part of a place that the heap has to lend. Returns NULL, or in words why it cannot lend it. */
+/* Finds the part of a place that the heap has to lend. Returns NULL and gives the part in *loan, or returns in words why
+   the heap cannot lend it. *loan counts only with NULL. */
 static const char *find_loan(const struct low_map *map, struct range place, struct range *loan)
 {
 	struct range space = {0, 0};
@@ -89,9 +90,10 @@ static const char *find_loan(const struct low_map *map, struct range place, stru
 				"not lent, not a part of the Java heap";
 		if (strcmp(mapping->rights, OPEN_RIGHTS))
 			return "not lent, the Java heap closes its free parts";
-		if (space.end && space.end < mapping->end)
+		if (!space.end)
+			space = whole_space(map, i);
+		else if (space.end < mapping->end)
 			return "not lent, two parts of the Java heap";
-		space = whole_space(map, i);
 	}
 	loan->start = space.start > place.start ? space.start : place.start;
 	loan->end = space.end < place.end ? space.end : place.end;
@@ -178,7 +180,8 @@ int heap_loan_too_near(void)
 
 /* Puts new, empty pages at the lent addresses, as the runtime has its free ones, and opens the heap's last pages before them.
    The loan stays open if something else has taken the addresses in the meantime, which is left alone, or if the system
-   refuses the pages. The heap's last pages then stay closed, so that no object can come close to the addresses. */
+   refuses the pages. The heap's last pages then stay closed, so that no object can come close to the addresses.
+   Once the pages are there the loan is over, also where the system then refuses their name or keeps the last pages closed. */
 void heap_loan_return(void)
 {
 	static const char name[] = "dalvik-" LENDER; /* older kernels read the name later, so it has to stay */
@@ -186,7 +189,11 @@ void heap_loan_return(void)
 	{
 		void *start = (void *)loans[i].start;
 		size_t size = loans[i].end - loans[i].start;
-		if (!loans[i].end || !port_reserve_exact(loans[i].start, size) || mprotect(start, size, PROT_READ | PROT_WRITE))
+		if (!loans[i].end)
+			continue;
+		if (!port_reserve_exact(loans[i].start, size))
+			continue;
+		if (mprotect(start, size, PROT_READ | PROT_WRITE))
 			continue;
 		prctl(PR_SET_VMA, PR_SET_VMA_ANON_NAME, start, size, name);
 		mprotect((char *)start - HEAP_GUARD_BYTES, HEAP_GUARD_BYTES, PROT_READ | PROT_WRITE);

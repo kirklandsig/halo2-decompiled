@@ -23,8 +23,8 @@ function of the game that makes it.
 | Call | Game caller | Native behavior |
 | --- | --- | --- |
 | Install memory callbacks | Lifecycle initialization at 0x155ea0 | Keep the allocation and release pointers for every film opened afterwards. Return 0. The caller ignores the return value and marks playback initialized. |
-| Select movie audio (0x3e0450) | Playback setup at 0x156090, when its sound device is present | Keep the supplied opener and device. A film opened afterwards plays its sound on that device when the opener is the call in the next row. Return void. |
-| Open movie audio (0x3e3c90) | Address passed by setup at 0x156090 | Only its address is used, as the mark of the sound the game wants. Called, it returns null. |
+| Select movie audio (0x3e0450) | Playback setup at 0x156090, when its sound device is present | Keep the supplied opener and device. A film opened afterwards plays its sound on that device if both were given. Return void. |
+| Open movie audio (0x3e3c90) | Address passed by setup at 0x156090 | Never called. That its address is given says that the game wants sound. In an app and on the Mac it is the address of a function in front of this one, so the player does not compare it. Called, it returns null. |
 | Open movie (0x3e0af0) | Setup at 0x156090 passes a name and either 0 or 0x08002000 | Open the file, check its header and its list of pictures, load the decoder, take the film's memory from the game and make its sound stream, paused. Return the film's record, or null and one line on standard error. The flag value changes nothing. |
 | Select track outputs (0x3e2630) | Setup at 0x156090 passes track zero, a bin array and a count of two or four | Give the sound stream those outputs, eight at most, each at full level. Return 1, or 0 for another track, a handle that is no open film, or a film without sound. The arrays belong to the caller. |
 | Set track gains (0x3e2680) | The same setup passes the selected bins and a parallel gain array | Set the level of each named output: 0x8000 is full level and a smaller number is that share of it (0x5472, which the game gives the back pair, is 3.6 dB lower). Return 1 or 0 as above and leave the input arrays alone. |
@@ -162,7 +162,28 @@ times at most.
 | `the decoder does not take its sound`, `the sound device does not take its sound`, `its sound has no thread to come from`, each with `the film is silent` | the film plays without sound, by the host's clock |
 | `the sound device takes none of its sound: the film goes on by the clock` | no packet was finished for a second |
 | `the file is cut off: the film ends early`, `the file is damaged: the film ends early` | a picture could not be read or decoded |
+| `the game has no sound device for it: the film is silent` | the film has a sound track, and the game gave no device or opener, or the program was linked without the device's stream calls |
 | the film's name and `the game closed it at picture N of M, S s after it opened it; buttons down:` and which, each with how far | the game ended the film before its last picture: at a button, or to go on to something else |
+
+## Lines in the app's report
+
+The report of the [Android app](../../android/docs/playing.md#share-a-report) has one line for each film of the run. It
+stays however long the game goes on (`film_report.h`), and it is written again each time the film opens or closes:
+
+    film: intro_60.bik: 640 by 480, 556 pictures in 18.6 s, sound at 44100 Hz in 2 channels; closed at picture 556 after 18.6 s, 18.6 s of its sound played, buttons down: none
+
+- **First the file:** the picture's size, the count and the length, and the sound track.
+- **Then what went wrong, if anything did.** These are the reasons in the table above and one more,
+  `the game's sound goes nowhere: the film is silent`, for a run with the sound switched off.
+- **Then how far it came:** `it plays` while it is open, also when the run ended there. Once the game has closed it, the
+  number its picture counter had then, the seconds it was open and those of its sound that the device played. A film that
+  went to its end has the count of all its pictures, and so does one that a fault in the file ended early: what went
+  wrong stands before it. `(opened 3 times)` comes behind it for a film that the menu showed again. Without this part the
+  film did not open.
+
+The disc's three films are 640 by 480. The game draws a film at its own size in the middle of the picture. An image of
+the disc that somebody made smaller can have a short black film in the place of the menu's: after 75 seconds a black
+square stands in the menu for a moment. The line then shows a small size and few seconds, and the port is right.
 
 ## Not done
 
@@ -187,6 +208,12 @@ makes a stand-in for the system's loader, which the test puts in front of it, re
 stand-in also notes each name asked for, which shows the order of the search. When `HALO2_PORT_DRIVE_D` names a copy of
 the game that has its films, each is also decoded to its end and its picture count, length and sound length are compared
 with the file's own header; the films are read in place and nothing of them is kept.
+
+The game as an app has it plays a film too, in the emulator for 64-bit ARM. `family_test.py --app` of
+[`not_x86`](../../compat/not_x86/README.md) loads the library for Linux, and
+[`port/android/test.py`](../../android/README.md#checks-without-a-phone) runs a program with Android's C library that has
+the game inside. In both the game's own code opens the film, `film_test_decoder.c` stands in for the decoder, and its two
+tones have to be in the wave file.
 
 The film tests keep their own time (`movie_clock_test.c`). The linker puts four calls in the place of the host's, the
 look at the clock, the sleep, and the start and the end of a thread, and leaves the player's object as the port links

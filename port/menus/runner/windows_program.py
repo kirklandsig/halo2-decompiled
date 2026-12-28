@@ -1,8 +1,10 @@
 """Use port/winplay to build and run the Windows game under Wine, find its process and read its report."""
 import argparse
+import glob
 import json
 import os
 import re
+import shutil
 import signal
 import sys
 import time
@@ -19,6 +21,8 @@ from winplay.paths import LINK, wine_path
 # build/winplay.
 WINDOWS_TAG = "menus-win"
 WINDOWS_LIBRARY = "msvcrt"
+# the two libraries of the films' decoder, as port/library/film_decoder_build.sh leaves them
+FILM_DECODER = ("avcodec-*.dll", "avutil-*.dll")
 # the start-up's line when the program is asked to end (port/runtime/docs/crashes.md)
 INTERRUPT_TEXT = "port windows: Ctrl+C; the program ends through exit"
 # how long the harness waits after the time limit before it steps in: the runner ends every run long before
@@ -44,6 +48,23 @@ def build_windows_image(port_out=None, again=False):
     if status or not image.image_ready(args, WINDOWS_TAG, WINDOWS_LIBRARY)[0]:
         return "port/link.py made no Windows image for the tag %s (exit %s; %s)" % (
             WINDOWS_TAG, status, image.link_refusal(log) or os.path.relpath(log, ROOT))
+    return None
+
+
+def lay_film_decoder(folder, port_out=None):
+    """Copy the films' decoder from FOLDER to the program's own folder, where the program looks first (then in the Windows
+    system folder). Every link empties that folder, so this comes before each run. A file that is there already stays.
+    Return None on success, or what is wrong with FOLDER, which must have one file for each pattern of FILM_DECODER."""
+    beside = os.path.dirname(image.image_files(port_out or PORT_OUT, WINDOWS_TAG, WINDOWS_LIBRARY)[0])
+    for pattern in FILM_DECODER:
+        found = glob.glob(os.path.join(folder, pattern))
+        if len(found) != 1:
+            return "--film-decoder: %s named %s in %s" % ("more than one file" if found else "no file", pattern, folder)
+        target = os.path.join(beside, os.path.basename(found[0]))
+        if not os.path.exists(target):
+            part = "%s.%d" % (target, os.getpid())      # (several runners can do this at once)
+            shutil.copy(found[0], part)
+            os.replace(part, target)
     return None
 
 

@@ -11,6 +11,7 @@ from measures.profile import read_profile, spoken_language, want_subtitles
 from measures.walking import explore, feet
 from runner.facts import GAME_OPTIONS
 from runner.memory import read_block, read_word
+from runner.screens import POOL_DATA, POOL_HIGH_WATER
 from runner.session import PLAYER_SLOTS, SLOT_COUNT, SLOT_FLAGS, SLOT_SIGNED_IN, SLOT_SIZE
 
 # SCENE_AT and LINE_AT locate the playing flag and subtitle handle in g_cutscene_globals.
@@ -18,6 +19,9 @@ from runner.session import PLAYER_SLOTS, SLOT_COUNT, SLOT_FLAGS, SLOT_SIGNED_IN,
 LINE, SCENE_AT, LINE_AT, TEXT, TEXT_SIZE = "g_cutscene_globals", 0x5, 0x18, "g_text_draw_state", 0x20
 SUBTITLE_FONT, CENTERED = 9, 2
 COLOR_TOLERANCE = 0.02
+# the levels of the campaign in their order (s_level_datum), and the furthest one a profile has finished on the first
+# difficulty, from the profile's start
+LEVELS, LEVEL_SIZE, LEVEL_ID, FURTHEST_LEVEL = "g_level_campaign_handles", 0x8, 0x4, 0xec
 MIN_SUBTITLE_LINES, MIN_SUBTITLE_SAMPLES = 3, 40
 SUBTITLE_TIMEOUT_SECONDS = 120
 SKIP_TIMEOUT_SECONDS = 230
@@ -213,10 +217,28 @@ def level_goes_back(probe, what):
     probe.said([(what, wants, shows, same and right)])
 
 
+def levels_opened(probe, count):
+    """{campaign opens N}: write the level before the Nth into the profile of the player at the step's gamepad, as the last one
+    completed on the first difficulty, and hold what is read back there to that. The list of levels then offers the first N.
+    N goes from 2 to the number of levels. No menu can do that: a player gets there by playing."""
+    yield lambda: True
+    levels, count = read_word(probe.mem, probe.at(LEVELS)), int(count)
+    data, most = read_word(probe.mem, levels + POOL_DATA), read_word(probe.mem, levels + POOL_HIGH_WATER)
+    ids = [read_word(probe.mem, data + i * LEVEL_SIZE + LEVEL_ID) for i in range(most)]
+    furthest = probe.at(PLAYER_SLOTS) + probe.pad * SLOT_SIZE + PROFILE + FURTHEST_LEVEL
+    wanted = ids[count - 2] if 2 <= count <= most else None
+    if wanted is not None:
+        probe.put(furthest, struct.pack("<I", wanted))
+    now = read_word(probe.mem, furthest)
+    probe.said([("the levels", "%d of them open, by the runner's hand" % count,
+                 "%d of %d" % (ids.index(now) + 2 if now in ids else 1, most), wanted is not None and now == wanted)])
+
+
 # the steps of the campaign, by the word after {campaign
-CAMPAIGN_STEPS = {"skips": scene_skipped, "subtitles": spoken_lines, "checkpoint": checkpoint_made,
-                  "plays": level_plays, "walk": level_walked, "saved": level_past_its_save, "reverted": level_goes_back,
-                  "resumed": level_goes_back, "restarted": level_goes_back}
+CAMPAIGN_STEPS = {"opens": levels_opened, "skips": scene_skipped, "subtitles": spoken_lines,
+                  "checkpoint": checkpoint_made, "plays": level_plays, "walk": level_walked,
+                  "saved": level_past_its_save, "reverted": level_goes_back, "resumed": level_goes_back,
+                  "restarted": level_goes_back}
 
 
 def campaign_step(probe, asked):

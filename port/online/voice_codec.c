@@ -54,7 +54,8 @@
 #define SHAPES 128
 #define SHAPE_PULSES 5
 
-/* The second half stores signed changes to the first half's lag and gain index. */
+/* The second half of a frame stores its lag and its shape gain's index as changes from the first half's. CHANGE_BIAS is
+   added to a change, which can be negative, so that it fits a field without a sign. */
 enum
 {
 	LAG_BITS = 7,

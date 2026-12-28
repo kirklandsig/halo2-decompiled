@@ -2,11 +2,18 @@
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from port.online import full_house_compare as compare
 
 
-def test_windows_native_host_is_private(monkeypatch):
+@pytest.fixture
+def online_path(monkeypatch):
+    """Make the online build's modules importable as they are when run from port/online."""
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "port" / "online"))
+
+
+def test_windows_native_host_is_private(online_path):
     import build_test as build
     import build_test_windows as windows
 
@@ -102,18 +109,21 @@ def test_crate_fall_begins_after_seventy_seconds():
     assert [cases.falls(t) for t in (69000, 70000, 70500, 71000)] == [0, 0, 1.25, 5]
 
 
-def test_build_reports_last_output_after_header_retry(monkeypatch, tmp_path, capsys):
+def test_build_reports_last_output_after_header_retry(online_path, monkeypatch, tmp_path, capsys):
     import subprocess
 
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "port" / "online"))
     import build_test as build
     import build_test_windows as windows
 
     def completed(status, out="", err=""):
         return subprocess.CompletedProcess([], status, out, err)
 
+    # A failed step shows its output and then its errors as one text, without the blanks around it and with no more than
+    # its last SHOWN_MOST characters.
+    shown_most = 4000
+    end_of_output = "x" * (shown_most - len("!"))
     results = iter([completed(0), completed(1, err="'stdio.h' file not found"),
-                    completed(2, "discard" + "x" * 3999, "!\n"), completed(1, err="bad type")])
+                    completed(2, "discard" + end_of_output, "!\n"), completed(1, err="bad type")])
     calls = []
 
     def run(cmd, **kwargs):
@@ -132,12 +142,11 @@ def test_build_reports_last_output_after_header_retry(monkeypatch, tmp_path, cap
     assert ["-Iheaders" in cmd for cmd in calls] == [False, False, True, False]
     assert len(test.log) == 4 and "file not found" in test.log[1]
     assert capsys.readouterr().out.splitlines() == [
-        "empty: exit 0", "compile first.c (Windows host, over headers): exit 2", "x" * 3999 + "!",
+        "empty: exit 0", "compile first.c (Windows host, over headers): exit 2", end_of_output + "!",
         "compile second.c (Windows host, the compiler's own headers): exit 1", "bad type"]
 
 
-def test_name_rule_labels_clashes_and_lists_all_references(monkeypatch, tmp_path, capsys):
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "port" / "online"))
+def test_name_rule_labels_clashes_and_lists_all_references(online_path, tmp_path, capsys):
     import build_test as build
 
     refs = {"host.c": ["__imp__shared@8", "other"]}

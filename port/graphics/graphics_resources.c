@@ -246,8 +246,9 @@ static int port_is_set(void const *header)
 	return 0;
 }
 
-/* At zero references, free only device resources that no frame buffer or stage retains.
-   Test the bound header itself because a queued draw can use a copy of the resource header. */
+/* Return 1 if nothing but references can still hold resource R: it is no frame buffer, and no stage has HEADER set. The caller
+   looks at the references first. HEADER is the game's own address of the resource, which is what a stage holds, while R may be
+   what port_resource_lookup found for it. */
 static inline __attribute__((always_inline)) int port_resource_can_free(struct port_resource const *r, void const *header)
 {
 	return !port_is_frame_buffer(r) && !port_is_set(header);

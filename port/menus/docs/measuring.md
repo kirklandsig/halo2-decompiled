@@ -102,9 +102,6 @@ readings in `settings.json` there. `suite.py` deletes the kept saves at the end.
 
 ## How a game ends
 
-Before running the campaign paths, [supply the saves for
-`campaign-later`](paths.md#the-campaigns-menus---part-campaign).
-
     python3 port/menus/suite.py 'end-*' 'rules-*' 'campaign-*'
 
 The runner looks at the running game ten times a second and keeps, for each game that is played, its
@@ -136,7 +133,7 @@ for a verdict, given before the press is made:
 | `{session N}`, `{session N host}`, `{session N guest}` | the step waits until the session has N machines, and this copy is its host, or a guest; the table has the seconds |
 | `{page N}` | the results show their page N |
 | `{film comes}`, `{film ends BUTTON}`, `{film stays away}` | the runner leaves the film alone that the game opens when nobody presses: whether it opens after the game's own wait, with the music over; that it runs to its last picture, or ends at one press of the step's gamepad; that the music comes back and the screen behind it is as it was. `stays away`: that none comes over this screen in that time |
-| `{campaign WHAT}` | `plays N`: a level runs at difficulty N, 0 to 3; `walk`: the player walks for a while, and where the level stands is remembered; `subtitles`: a scene's spoken lines are drawn, or not, as the profiles say; `skips`: A leaves the opening scene out, and the level goes back to where it was as the scene began, or another level runs; `saved`: the step waits until five seconds after the last save the level made by itself, or after its beginning where it has made none; `checkpoint`: the runner walks through the level, by another way after a fall, until the level makes one; `reverted`, `restarted`, `resumed`: the level stands where the pause screen's entry or the main menu's saved game must put it |
+| `{campaign WHAT}` | `opens N`: makes the list of levels offer the first N, from 2 to all of them: the runner writes the level before the Nth into the player's profile as the last one completed on the first difficulty, which takes hours of play otherwise, and holds what it reads back there to that. The path's next steps show the list itself; `plays N`: a level runs at difficulty N, 0 to 3; `walk`: the player walks for a while, and where the level stands is remembered; `subtitles`: a scene's spoken lines are drawn, or not, as the profiles say; `skips`: A leaves the opening scene out, and the level goes back to where it was as the scene began, or another level runs; `saved`: the step waits until five seconds after the last save the level made by itself, or after its beginning where it has made none; `checkpoint`: the runner walks through the level, by another way after a fall, until the level makes one; `reverted`, `restarted`, `resumed`: the level stands where the pause screen's entry or the main menu's saved game must put it |
 
 What `{game holds NAME}` reads, and what the game's code asks for:
 

@@ -71,7 +71,6 @@ static int port_vk_texture_of_bytes(struct port_vulkan_texture const *texture)
 		(texture->depth_copy && !texture->raw_depths));
 }
 
-enum { PORT_VK_BUMP_ENV_MAP = 6 };    /* PORT_U_PUSH holds this stage's bump environment matrix. */
 
 /* Fills one uniform slot with the draw's shader constants. Each PORT_U_ offset in graphics_shader.h
    counts vectors of four floats. It uses the texture images' channel divisors when available and 255 otherwise. */
@@ -120,7 +119,7 @@ static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct 
 			textures[k]->texel_bytes == PORT_VK_FOURS) ? textures[k]->divisors : bytes, uniforms);
 		uniforms[4 * PORT_U_DEPTH + k] = sampler->volume ? (float)(sampler->depth ? sampler->depth : 1) : 1.0f;
 		uniforms[4 * PORT_U_ADDRESS_W + k] = (float)sampler->address_w;
-		if (pixel->texture_modes[k] == PORT_VK_BUMP_ENV_MAP)
+		if (pixel->texture_modes[k] == PORT_MODE_BUMP)
 		{
 			if (!have_matrices)
 			{

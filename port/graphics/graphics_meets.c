@@ -217,7 +217,7 @@ static int port_pipe_sources(struct port_pipe_draw *d, unsigned stage)
 	unsigned const count = q->triangles.band_list.count;
 	unsigned t;
 	if (!port_pipe_passes() || !count || count > PORT_PIPE_SOURCE_TRIANGLES ||
-		q->pixel.texture_modes[stage] != 1 || !s->linear == !s->swizzled ||
+		q->pixel.texture_modes[stage] != PORT_MODE_FLAT || !s->linear == !s->swizzled ||
 		s->cube || s->volume || s->mip_levels != 1 ||
 		s->format == PORT_SHADOW_FORMAT || !s->height || s->height > 8192 || !d->y1 || q->y0 >= d->y1)
 		return 0;

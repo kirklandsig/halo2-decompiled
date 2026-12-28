@@ -5,6 +5,19 @@
 
 #include "output.h"
 
+/* Tells where the sound goes from now on, with printf's arguments. On standard error, or in an app through port_app_keep,
+   which keeps the last such line in the report of the run however long the log grows behind it. */
+#ifdef PORT_APP
+#define sound_tell_where(...) \
+    do { \
+        char line[400]; \
+        snprintf(line, sizeof(line), __VA_ARGS__); \
+        port_app_keep(PORT_KEPT_SOUND, line); \
+    } while (0)
+#else
+#define sound_tell_where(...) fprintf(stderr, __VA_ARGS__)
+#endif
+
 /* What an output gives the queue, which calls all of it on its own thread. */
 struct sound_host {
     const char *name;

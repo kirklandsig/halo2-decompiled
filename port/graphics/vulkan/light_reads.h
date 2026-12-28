@@ -70,7 +70,7 @@ static int port_vk_light_by_hand(struct port_sampler const *s, int unbiased_byte
    smaller picture's from a level just above 0 on: so its last level is 0.25 */
 static void port_vk_sampler_state_of(struct port_sampler const *s, DWORD mode, struct port_vk_sampler_state *state)
 {
-	int const cube = port_vk_cube_mode(mode), shadow = s->format == PORT_SHADOW_FORMAT;
+	int const cube = port_pixel_mode_reads_cube(mode), shadow = s->format == PORT_SHADOW_FORMAT;
 	float numbers[PORT_LOD_FIELDS];
 	port_stage_lod_numbers(s, numbers);
 	memset(state, 0, sizeof(*state));

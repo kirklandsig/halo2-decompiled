@@ -278,10 +278,8 @@ static int done(bool good)
 /* steps or scanner, over one save made here */
 static int over_a_save(void (*checks)())
 {
-	HANDLE file;
-	if (!open_save(CREATE_NEW) || (file = test_open(g_profile, GENERIC_WRITE, CREATE_ALWAYS, 0)) == INVALID_HANDLE_VALUE)
+	if (!open_save(CREATE_NEW) || !create_empty_profile())
 		return 2;
-	CloseHandle(file);
 	checks();
 	return done(!test_failures);
 }

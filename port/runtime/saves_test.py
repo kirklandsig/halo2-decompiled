@@ -119,7 +119,8 @@ class Part:
 # what the log has to say in a mode, where something stays as it is because it cannot be read or changed now
 SAID = {
     "names": ("cannot be changed now: another program holds it", "The name of a third save cannot be read now",
-              "the name of the save in the folder 00000001 - Copy cannot be read now. It could be the same one"),
+              "the name of the save in the folder 00000001 - Copy cannot be read now. It could be the same one",
+              "It is not in the game's list until it can"),
     "unread": ("has a file that may be newer than the one the game reads", "may have a delete or a new name to finish",
                "is not in the game's list, since its name cannot be read now", "has a file that cannot be read or changed now")}
 LONGEST_ROOT = 1023 - len("/00000001/auxilary.bin")     # of a folder of saves in which the game can still open a campaign

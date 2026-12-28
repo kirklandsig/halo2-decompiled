@@ -4,21 +4,22 @@
 #include "state.h"
 #include <math.h>
 
-/* The game's seven numbers behind the kind of the effect (sound_effect_build_component_block): the level, and for each
-   equalizer the middle of its band in hertz, its gain in decibels and its quality. */
-struct numbers { float level, equalizer[2][3]; };
+/* The game's seven numbers behind the kind of the effect (sound_effect_build_component_block). HZ is the middle of an
+   equalizer's band, which is the wider the lower its quality is. */
+struct equalizer_settings { float hz, boost_db, quality; };
+struct distortion_settings { float level; struct equalizer_settings equalizer[2]; };
 
-/* Turns the distortion on with the game's level and its settings for the two equalizers. These keep the samples that
-   they remember, so a change in mid-speech makes no click. */
+/* Turns the distortion on with the game's level and its settings for the two equalizers. Each goes on from the samples it
+   had last, since one that started from silence in mid-speech would click. */
 void sound_distortion_set(struct sound_distortion *d, const DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION *desc)
 {
-    struct numbers n;
-    memcpy(&n, (const BYTE *)desc + sizeof(desc->effectType), sizeof(n));
+    struct distortion_settings settings;
+    memcpy(&settings, (const BYTE *)desc + sizeof(desc->effectType), sizeof(settings));
     d->on = 1;
-    d->level = n.level;
+    d->level = settings.level;
     for (unsigned i = 0; i < 2; ++i) {
-        const float *band = n.equalizer[i];
-        sound_peak_set(&d->equalizer[i], band[0], pow(10, band[1] / 20), band[2]);
+        const struct equalizer_settings *band = &settings.equalizer[i];
+        sound_peak_set(&d->equalizer[i], band->hz, pow(10, band->boost_db / 20), band->quality);
     }
 }
 

@@ -390,7 +390,8 @@ static dword hits_busy(void)
 	return busy;
 }
 
-/* Plan the next pairs and try once per plan to move the shooters after the targets stop. */
+/* Plan the next pairs. HITS_STOP milliseconds after each plan, time enough for the targets to stand still, try once to
+   move its shooters to their places. */
 static void hits_host_frame(void)
 {
 	static long turn;

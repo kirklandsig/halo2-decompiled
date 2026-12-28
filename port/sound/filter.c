@@ -1,6 +1,6 @@
 /* Applies the driver's low-pass and peaking filters to each channel.
    sound_filter_apply runs one or two biquads, filters that keep the last
-   two input and output samples. */
+   two input and output samples. distortion.c uses the peaking one too. */
 #include "state.h"
 #include <math.h>
 
@@ -64,8 +64,9 @@ static void design_low_pass(struct sound_biquad *s, const DWORD *pair, double sh
 }
 
 /* Sets the coefficients of the peaking filter from the Audio EQ Cookbook
-   linked in docs/mixing.md: GAIN, an amplitude, at HZ, and the wider the
-   lower QUALITY is. Divide the coefficients by a0 so the leading
+   linked in docs/mixing.md. HZ is the middle of the band that it changes,
+   GAIN what it multiplies a tone there with, and the lower QUALITY is, the
+   wider is the band. Divide the coefficients by a0 so the leading
    denominator coefficient is 1. */
 void sound_peak_set(struct sound_biquad *s, double hz, double gain, double quality)
 {

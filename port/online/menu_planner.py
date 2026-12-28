@@ -263,14 +263,13 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
         """Return the index of the last main menu choice before this step."""
         return max(i for i in range(self.index) if self.steps[i][0] == "menu")
 
-    def retry_menu_choice(self, t, stop_message):
-        """Count a failed choice and return True if the plan may retry it.
-        The menu and its expected screen share one retry limit across the plan."""
+    def retry_menu_choice(self, t, failure):
+        """Count a choice that went wrong, as FAILURE says, and return True if the plan may make it again.
+        The menu and its expected screen share one retry limit across the plan, which stops past it."""
         self.menu_choice_failures += 1
         if self.menu_choice_failures <= MENU_CHOICE_RETRIES:
             return True
-        self.note(t, stop_message)
-        self.halt()
+        self.give_up(t, "%s, the menu's failure number %d" % (failure, self.menu_choice_failures))
         return False
 
     def expect_step(self, t, screens, settled, screen, item):
@@ -280,10 +279,9 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
             self.index += 1
         elif "c_main_menu_screen" in screens and not any(
                 n in screens for n in (SIGN_IN_SCREEN, LOBBY_SCREEN)):
-            self.note(t, "%s not shown: the main menu's choice again, from item %d" % (screen, item))
-            self.focus = item
-            stop = "%s not shown after three choices: the plan stops at step %d" % (screen, self.index + 1)
-            if self.retry_menu_choice(t, stop):
+            if self.retry_menu_choice(t, "%s not shown" % screen):
+                self.note(t, "%s not shown: the main menu's choice again, from item %d" % (screen, item))
+                self.focus = item
                 self.index = self.previous_menu_step()
         else:
             self.press(t, "b-button", 2, "%s not shown, back" % screen)
@@ -466,11 +464,11 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
                 self.menu = None
                 self.index += 1
                 return
-            stop = "main menu: item %s chosen in place of %d three times: the plan stops" % (chosen, target)
-            if not self.retry_menu_choice(t, stop):
+            failure = "main menu: item %s chosen in place of %d" % (chosen, target)
+            if not self.retry_menu_choice(t, failure):
                 return
             self.focus = chosen if chosen is not None else 0
-            self.press(t, "b-button", 2, "main menu: item %s chosen in place of %d, back" % (chosen, target))
+            self.press(t, "b-button", 2, failure + ", back")
             self.menu = ["back", screens, t]
         elif phase == "back":
             if screens == before and t - at >= CHANGE_WAIT:

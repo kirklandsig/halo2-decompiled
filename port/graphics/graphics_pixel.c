@@ -81,50 +81,50 @@ static void port_pixel_begin_stage(struct port_pixel_state *state, DWORD stage)
 		state->input_textures[stage] = 0;
 	switch (mode)
 	{
-	case 0: case 4:
+	case 0: case PORT_MODE_COORDINATES:
 		break;
-	case 1:
+	case PORT_MODE_FLAT:
 		port_sampler_setup(stage, &state->samplers[stage], PORT_LIGHT_FLAT);
 		break;
-	case 2:
+	case PORT_MODE_VOLUME:
 		/* a volume at the stage's three coordinates: the public descriptions of
 		   the graphics unit's texture modes give 2 for it, between the flat
 		   texture's 1 and the cube map's 3 */
 		port_sampler_setup(stage, &state->samplers[stage], PORT_LIGHT_VOLUME);
 		break;
-	case 3:
+	case PORT_MODE_CUBE:
 		port_sampler_setup(stage, &state->samplers[stage], PORT_LIGHT_CUBE);
 		break;
-	case 6:
+	case PORT_MODE_BUMP:
 		/* a flat texture at the stage's own place moved by what an earlier
 		   stage read (the part headed "the water") */
 		known = stage >= 1;
 		if (known)
 			port_sampler_setup(stage, &state->samplers[stage], PORT_LIGHT_FLAT);
 		break;
-	case 17:
+	case PORT_MODE_DOT:
 		/* a dot product alone: stages 1 and 2 */
 		known = stage == 1 || stage == 2;
 		break;
-	case 9:
+	case PORT_MODE_DOT_FLAT:
 		/* a flat texture at two dot products: stage 2 after a dot product on
 		   stage 1 (fullscreen_passes.cpp's 0x2621) */
-		known = stage == 2 && state->texture_modes[1] == 17;
+		known = stage == 2 && state->texture_modes[1] == PORT_MODE_DOT;
 		if (known)
 			port_sampler_setup(stage, &state->samplers[stage], PORT_LIGHT_FLAT);
 		break;
-	case 11:
+	case PORT_MODE_DOT_CUBE:
 		/* a cube map at three dot products: stage 2, between a dot product on
 		   stage 1 and stage 3's */
-		known = stage == 2 && state->texture_modes[1] == 17;
+		known = stage == 2 && state->texture_modes[1] == PORT_MODE_DOT;
 		if (known)
 			port_sampler_setup(stage, &state->samplers[stage], PORT_LIGHT_CUBE);
 		break;
-	case 12:
+	case PORT_MODE_REFLECTION:
 		/* a cube map at the reflection of the eye: stage 3 after dot products
 		   on stages 1 and 2 */
-		known = stage == 3 && state->texture_modes[1] == 17 &&
-			(state->texture_modes[2] == 17 || state->texture_modes[2] == 11);
+		known = stage == 3 && state->texture_modes[1] == PORT_MODE_DOT &&
+			(state->texture_modes[2] == PORT_MODE_DOT || state->texture_modes[2] == PORT_MODE_DOT_CUBE);
 		if (known)
 			port_sampler_setup(stage, &state->samplers[stage], PORT_LIGHT_CUBE);
 		break;
@@ -284,11 +284,11 @@ int port_pixel_begin(struct port_pixel_state *state)
 			port_pixel_counts.fog_reads++;
 		}
 		/* stage 2's cube map at three dot products needs stage 3's */
-		if (state->texture_modes[2] == 11 && state->texture_modes[3] != 12)
+		if (state->texture_modes[2] == PORT_MODE_DOT_CUBE && state->texture_modes[3] != PORT_MODE_REFLECTION)
 		{
 			state->texture_modes[2] = 0;
 			port_pixel_counts.texture_modes_unknown++;
-			port_pixel_unread.modes[11]++;
+			port_pixel_unread.modes[PORT_MODE_DOT_CUBE]++;
 		}
 		port_pixel_begin_kill(state);
 	}
@@ -470,15 +470,15 @@ static int port_dot_place(struct port_pixel_state const *state, DWORD stage, flo
 {
 	DWORD const mode = state->texture_modes[stage];
 	dots->product[stage] = port_dot_product(state, stage, texture[stage], texel, dots);
-	if (mode == 17)
+	if (mode == PORT_MODE_DOT)
 		return 0;
 	state->counts->dot_lookups++;
 	if (!state->samplers[stage].on)
 		return 0;
 	place[0] = dots->product[1];
 	place[1] = dots->product[2];
-	place[2] = mode == 11 ? port_dot_product(state, 3, texture[3], third, dots) : dots->product[3];
-	if (mode == 12)
+	place[2] = mode == PORT_MODE_DOT_CUBE ? port_dot_product(state, 3, texture[3], third, dots) : dots->product[3];
+	if (mode == PORT_MODE_REFLECTION)
 	{
 		float const eye[3] = { texture[1][3], texture[2][3], texture[3][3] };
 		float const length_squared = place[0] * place[0] + place[1] * place[1] + place[2] * place[2];
@@ -666,14 +666,14 @@ static inline __attribute__((always_inline)) void port_pixel_run_stage(struct po
 	DWORD mode = state->texture_modes[stage];
 	switch (mode)
 	{
-	case 1:
+	case PORT_MODE_FLAT:
 		if (port_pixel_regular_read(state, stage, texture[stage], t))
 		{
 			float over = port_pixel_over_q(texture[stage][3]);
 			port_sample_flat(state, s, stage, texture[stage][0] * over, texture[stage][1] * over, t);
 		}
 		break;
-	case 2:
+	case PORT_MODE_VOLUME:
 		if (port_pixel_regular_read(state, stage, texture[stage], t))
 		{
 			float over = port_pixel_over_q(texture[stage][3]);
@@ -681,13 +681,13 @@ static inline __attribute__((always_inline)) void port_pixel_run_stage(struct po
 				state->lods[stage], t);
 		}
 		break;
-	case 3:
+	case PORT_MODE_CUBE:
 		/* a cube map at the direction the coordinates give */
 		if (s->on)
 			port_sample_cube(state, stage, texture[stage],
 				port_lookup_lod(state, stage, mode, (float const (*)[3])dots->vector), t);
 		break;
-	case 4:
+	case PORT_MODE_COORDINATES:
 	{
 		int c;
 		/* the coordinates themselves, as a colour */
@@ -695,19 +695,19 @@ static inline __attribute__((always_inline)) void port_pixel_run_stage(struct po
 			t[c] = port_clamp(texture[stage][c], 0.0f, 1.0f);
 		break;
 	}
-	case 6:
+	case PORT_MODE_BUMP:
 		if (s->on)
 		{
 			port_pixel_push(stage, texture[stage], registers[PORT_REG_T0 + state->input_textures[stage]], place);
 			port_sample_lod(state, s, 0, place[0], place[1], state->lods[stage], t);
 		}
 		break;
-	case 17: case 9: case 11: case 12:
+	case PORT_MODE_DOT: case PORT_MODE_DOT_FLAT: case PORT_MODE_DOT_CUBE: case PORT_MODE_REFLECTION:
 		if (port_dot_place(state, stage, texture, registers[PORT_REG_T0 + state->input_textures[stage]],
 			registers[PORT_REG_T0 + state->input_textures[3]], dots, place))
 		{
 			float const lod = port_lookup_lod(state, stage, mode, (float const (*)[3])dots->vector);
-			if (mode == 9)
+			if (mode == PORT_MODE_DOT_FLAT)
 				port_sample_lod(state, s, 0, place[0], place[1], lod, t);
 			else
 				port_sample_cube(state, stage, place, lod, t);
@@ -963,7 +963,7 @@ static inline __attribute__((always_inline)) int port_pixel_lods_read(struct por
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{
 		float numbers[PORT_LOD_FIELDS], rho, half_log = 0.0f;
-		if (port_pixel_mode_looks_up(state->texture_modes[stage]))
+		if (port_pixel_mode_uses_lookup_lod(state->texture_modes[stage]))
 		{
 			lods[stage] = 0.0f;
 			continue;

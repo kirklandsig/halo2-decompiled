@@ -13,15 +13,17 @@ script's presses, and reads the running game's memory: which screen is on top, w
 read each press. At the end it writes a table that says of every press whether it came to the screen and the row the
 script names. With `--ready` each press waits until its screen is up, so a loaded machine changes nothing.
 
-Nothing here changes the port, and only [one measurement](docs/measuring.md#a-players-settings) puts anything into the
-running game (`{variant puts ...}`).
+Nothing here changes the port. Two steps put something into the running game, for what no menu offers:
+`{variant puts ...}` ([A player's settings](docs/measuring.md#a-players-settings)) and `{campaign opens N}`
+([How a game ends](docs/measuring.md#how-a-game-ends)).
 
 ## Running it
 
 You need Python 3, clang and your own copy of the game: in `HALO2_PORT_DRIVE_D`, or `--data`, the folder that has
 `maps` in it, and for a path that starts a game in `HALO2_PORT_XBE` its executable, where the physics library's
-start-up values are. For the Windows program you need Wine too. Run everything from the repository's root, with
-`DISPLAY` and `WAYLAND_DISPLAY` unset: the port draws without a screen.
+start-up values are. For the Windows program you need Wine too, and [the films'
+decoder](docs/paths.md#on-the-windows-program) to see the game's films. Run everything from the repository's root,
+with `DISPLAY` and `WAYLAND_DISPLAY` unset: the port draws without a screen.
 
 **One path.** The first run builds the program, which takes some minutes; later runs link it again, about two. It is the
 program that a player gets, with the game's code optimised.

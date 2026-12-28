@@ -47,7 +47,8 @@ def port_command(link, asm):
 
 
 def make_test_bridge(case, folder, command, game, port_built):
-    """Return the bridge, its symbol tables and its report rows, with no definitions from host libraries."""
+    """Return the bridge, its symbol tables, its report rows and the status of each name in them, with no definitions from host
+    libraries."""
     keys = [row["object"] for row in [game] + port_built]
     tables = read_test_symbols(case.link, keys)
     host = argparse.Namespace(runtime={}, helper={})
@@ -56,13 +57,13 @@ def make_test_bridge(case, folder, command, game, port_built):
     if bridge.made:
         key = bridge.made["object"]
         tables[key] = case.link.read_symbols(ROOT / key)
-    return bridge, tables, rows
+    return bridge, tables, rows, {row.name: row.status for row in rows}
 
 
-def bridge_faults(link, bridge, rows, second, cpp):
-    """What is wrong with the bridge's rows, the globals it renames and the definitions it sets aside; second: the object of the
-    port file that defines the array form itself; cpp: whether the C++ names could be read."""
-    status = {r.name: r.status for r in rows}
+def bridge_faults(link, bridge, rows, status, second, cpp):
+    """Return what is wrong with the bridge's rows, the globals it renames and the definitions it sets aside. status gives the
+    status of each name in the rows. second is the object of the port file that defines the array form of delete itself. cpp
+    tells whether the C++ names could be read."""
     reached = {r.name: r.target_name for r in rows}
     wanted = dict.fromkeys(BRIDGED_C + ((BRIDGED_CPP, DELETE, DELETE_ARRAY, LEVEL) if cpp else ()), "bridged")
     faults = ["%s: %s (expected %s)" % (name, status.get(name), words)
@@ -90,8 +91,8 @@ def check_bridge(case, link, out):
     game, port, second = built_files(link, folder, (
         ("bridge-game.cpp", BRIDGE_GAME, command), ("bridge-port.c", BRIDGE_PORT, port_cmd),
         ("bridge-second.c", BRIDGE_SECOND, port_cmd)))
-    bridge, tables, rows = make_test_bridge(case, folder, command, game, [port, second])
-    faults = bridge_faults(link, bridge, rows, second["object"], cpp)
+    bridge, tables, rows, status = make_test_bridge(case, folder, command, game, [port, second])
+    faults = bridge_faults(link, bridge, rows, status, second["object"], cpp)
     if faults:
         return verdict("bridge", faults, "")
     keys = [r["object"] for r in (game, port, second, bridge.made)]
@@ -175,8 +176,7 @@ def members_program(case, folder, game, port_built):
     Return (bridge and replacement faults, (exit status, stripped stdout))."""
     folder.mkdir()
     link, faults = case.link, []
-    bridge, tables, rows = make_test_bridge(case, folder, case.compile_cmd, game, port_built)
-    status = {r.name: r.status for r in rows}
+    bridge, tables, _, status = make_test_bridge(case, folder, case.compile_cmd, game, port_built)
     if any(status.get(name) != "bridged" for name in MEMBERS_BRIDGED) or \
             not status.get("_ZTV17port_test_counted", "").startswith("not bridged: the class has a virtual") or \
             bridge.data != {"?count@port_test_device@@2JA": "_ZN16port_test_device5countE"}:

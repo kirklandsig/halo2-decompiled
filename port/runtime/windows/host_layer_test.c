@@ -942,9 +942,23 @@ static void *make_and_remove(void *argument)
 	return argument;
 }
 
+/* Runs COUNT threads at once, eight at most, the first, the third and so on with ROUTINE and the others with OTHER, and waits
+   until all have ended. Returns how many could be started. */
+static int run_threads(int count, void *(*routine)(void *), void *(*other)(void *))
+{
+	pthread_t threads[8];
+	int i, started = 0;
+	for (i = 0; i < count; i++)
+		if (pthread_create(&threads[started], NULL, i % 2 ? other : routine, NULL) == 0)
+			started++;
+	for (i = 0; i < started; i++)
+		pthread_join(threads[i], NULL);
+	return started;
+}
+
 static void test_names_from_threads(const char *folder)
 {
-	pthread_t threads[4];
+	pthread_t threads[2];
 	struct stat status;
 	int i, started = 0;
 	snprintf(g_shared, sizeof(g_shared), "%s/shared.bin", folder);
@@ -954,7 +968,8 @@ static void test_names_from_threads(const char *folder)
 		look_at_a_deleted_name, 200);
 	g_race_faults = g_round = g_taken_away = 0;
 	for (i = 0; i < 2; i++)
-		started += pthread_create(&threads[i], NULL, delete_each_round, NULL) == 0;
+		if (pthread_create(&threads[started], NULL, delete_each_round, NULL) == 0)
+			started++;
 	for (i = 1; started == 2 && i <= DELETE_ROUNDS; i++)
 	{
 		if (!make_whole(g_shared, 'x'))
@@ -975,10 +990,7 @@ static void test_names_from_threads(const char *folder)
 		printf("NOTE %d names taken, %d faults, the first %s (errno %d)\n", g_taken_away, g_race_faults,
 			g_race_faults ? g_race_fault.what : "none", g_race_faults ? g_race_fault.error : 0);
 	g_race_faults = g_folders_made = 0;
-	for (i = started = 0; i < 4; i++)
-		started += pthread_create(&threads[i], NULL, make_and_remove, NULL) == 0;
-	for (i = 0; i < started; i++)
-		pthread_join(threads[i], NULL);
+	started = run_threads(4, make_and_remove, make_and_remove);
 	TEST_CHECK("mkdir", "of one folder by four threads: made or there already, and removed by its maker",
 		started == 4 && g_race_faults == 0 && g_folders_made > 0 && stat(g_shared, &status) != 0);
 	if (g_race_faults)
@@ -1073,22 +1085,24 @@ static void *run_and_end(void *argument)
 	return argument;
 }
 
-static void test_many_threads(void)
+static void test_items_of_eight_threads(void)
 {
-	static pthread_t threads[200];
-	int i, started = 0, joined = 0, detached = 0, failed;
-	for (i = 0; i < 8; i++)
-		started += pthread_create(&threads[i], NULL, i % 2 ? take_items : put_items, NULL) == 0;
-	for (i = 0; i < started; i++)
-		pthread_join(threads[i], NULL);
+	const int started = run_threads(8, put_items, take_items);
 	TEST_CHECK("pthread_cond_timedwait", "no signal is lost: four threads take what four put (6000 items)",
 		started == 8 && g_items == 0 && g_items_taken == 4 * ITEMS_EACH && g_items_late == 0);
-	for (i = started = 0; i < 8; i++)
-		started += pthread_create(&threads[i], NULL, call_first, NULL) == 0;
-	for (i = 0; i < started; i++)
-		pthread_join(threads[i], NULL);
+}
+
+static void test_first_call_of_eight_threads(void)
+{
+	const int started = run_threads(8, call_first, call_first);
 	TEST_CHECK("pthread_once", "of eight threads at once: one runs the routine, and all return after it",
 		started == 8 && g_first_calls == 1 && g_first_seen == 8);
+}
+
+static void test_joined_and_detached_threads(void)
+{
+	static pthread_t threads[200];
+	int i, joined = 0, detached = 0;
 	for (i = 0; i < 200; i++)
 	{
 		void *result = NULL;
@@ -1106,49 +1120,53 @@ static void test_many_threads(void)
 	}
 	TEST_CHECK("pthread_create", "200 threads one after another, every second one detached as it runs or ends",
 		joined == 100 && detached == 100 && g_threads_run == 200);
-	/* a clock kept of a thread that is gone */
+}
+
+/* A detached thread's clock, kept beyond its end: a look at it has to fail with EINVAL, also once another allocation has the
+   memory that the thread's record had. */
+static void test_clock_of_a_gone_thread(void)
+{
+	pthread_t thread;
+	clockid_t clock = 0;
+	struct timespec now, moment = {0, 1000000L};
+	enum { THREAD_RECORD_WORDS = 7 };
+	int *blocks[200];
+	int i, have, failed, word;
+	pthread_mutex_lock(&g_clock_guard);
+	g_idle_read = 0;
+	pthread_mutex_unlock(&g_clock_guard);
+	have = pthread_create(&thread, NULL, sleep_a_while, NULL) == 0 && pthread_getcpuclockid(thread, &clock) == 0;
+	have = have && pthread_detach(thread) == 0 && clock_gettime(clock, &now) == 0;
+	pthread_mutex_lock(&g_clock_guard);
+	g_idle_read = 1;
+	pthread_cond_broadcast(&g_clock_changed);
+	pthread_mutex_unlock(&g_clock_guard);
+	errno = 0;
+	for (i = 0, failed = 0; have && i < 20000 && !(failed = clock_gettime(clock, &now) != 0); i++)
+		nanosleep(&moment, NULL);
+	TEST_CHECK("clock_gettime", "a detached thread's clock fails (EINVAL) once the thread is gone",
+		have && failed && errno == EINVAL);
+	/* Try to reuse the detached thread's memory. On 32-bit Windows,
+	   port_thread_record in host_windows_threads.c takes seven
+	   4-byte words. The clock ID encodes the record's address.
+	   Fill every word with -2, the Windows handle for the calling
+	   thread. A clock that still reads the freed record could then
+	   return the calling thread's time instead of failing. */
+	for (i = 0; i < 200; i++)
 	{
-		clockid_t clock = 0;
-		struct timespec now, moment = {0, 1000000L};
-		enum { THREAD_RECORD_WORDS = 7 };
-		int *blocks[200];
-		int have, word;
-		pthread_mutex_lock(&g_clock_guard);
-		g_idle_read = 0;
-		pthread_mutex_unlock(&g_clock_guard);
-		have = pthread_create(&threads[0], NULL, sleep_a_while, NULL) == 0 && pthread_getcpuclockid(threads[0], &clock) == 0;
-		have = have && pthread_detach(threads[0]) == 0 && clock_gettime(clock, &now) == 0;
-		pthread_mutex_lock(&g_clock_guard);
-		g_idle_read = 1;
-		pthread_cond_broadcast(&g_clock_changed);
-		pthread_mutex_unlock(&g_clock_guard);
-		errno = 0;
-		for (i = 0, failed = 0; have && i < 20000 && !(failed = clock_gettime(clock, &now) != 0); i++)
-			nanosleep(&moment, NULL);
-		TEST_CHECK("clock_gettime", "a detached thread's clock fails (EINVAL) once the thread is gone",
-			have && failed && errno == EINVAL);
-		/* Try to reuse the detached thread's memory. On 32-bit Windows,
-		   port_thread_record in host_windows_threads.c takes seven
-		   4-byte words. The clock ID encodes the record's address.
-		   Fill every word with -2, the Windows handle for the calling
-		   thread. A clock that still reads the freed record could then
-		   return the calling thread's time instead of failing. */
-		for (i = 0; i < 200; i++)
-		{
-			blocks[i] = malloc(THREAD_RECORD_WORDS * sizeof(*blocks[i]));
-			if (blocks[i])
-				for (word = 0; word < THREAD_RECORD_WORDS; word++)
-					blocks[i][word] = -2;
-		}
-		errno = 0;
-		failed = clock_gettime(clock, &now) != 0;
-		TEST_CHECK("clock_gettime", "and goes on failing when its memory is used again", have && failed && errno == EINVAL);
-		for (i = 0; i < 200; i++)
-			free(blocks[i]);
-		pthread_mutex_lock(&g_clock_guard);
-		g_idle_read = 0; /* for the next thread that sleeps a while */
-		pthread_mutex_unlock(&g_clock_guard);
+		blocks[i] = malloc(THREAD_RECORD_WORDS * sizeof(*blocks[i]));
+		if (blocks[i])
+			for (word = 0; word < THREAD_RECORD_WORDS; word++)
+				blocks[i][word] = -2;
 	}
+	errno = 0;
+	failed = clock_gettime(clock, &now) != 0;
+	TEST_CHECK("clock_gettime", "and goes on failing when its memory is used again", have && failed && errno == EINVAL);
+	for (i = 0; i < 200; i++)
+		free(blocks[i]);
+	pthread_mutex_lock(&g_clock_guard);
+	g_idle_read = 0; /* for the next thread that sleeps a while */
+	pthread_mutex_unlock(&g_clock_guard);
 }
 
 /* a sleep is never shorter than asked */
@@ -2583,7 +2601,10 @@ int main(void)
 	test_joined_threads();
 #endif
 	test_condition();
-	test_many_threads();
+	test_items_of_eight_threads();
+	test_first_call_of_eight_threads();
+	test_joined_and_detached_threads();
+	test_clock_of_a_gone_thread();
 	test_system_numbers();
 	test_thread_clocks();
 	test_library();

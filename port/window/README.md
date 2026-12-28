@@ -37,7 +37,7 @@ checkpoint. In a system link session with other machines it first tells them it 
 | `window_map.c` | which key drives what on the gamepad: the port's own map, a player's lines and what the log says of them |
 | `window_draw.c` | the picture's place in the window, and its drawing by the processor through each filter |
 | `window_script.c` | keys and the mouse played by a script |
-| `window_title.c` | what the title says beside the game's name: that it loads, its frame rate, what a close waits for |
+| `window_title.c` | what the title says beside the game's name: that it loads, that it waits for a disk, its frame rate, what a close waits for |
 | `window_counts.c` | what the window did and what that cost, for a status and the log's lines of counts |
 | `window_parts.h` | what these seven share |
 | `window_backend.h` | what they and the backends say to each other |

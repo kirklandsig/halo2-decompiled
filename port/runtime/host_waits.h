@@ -39,6 +39,10 @@ struct port_game_waits
    Each call copies the cumulative totals into *out without resetting them. */
 void PORT_HOST_CALL port_host_game_waits(struct port_game_waits *out);
 
+/* Whether a call on a file waits now for a disk that is away (lost_files.c), on any thread. The game makes no frame
+   once it needs what that call is for, until the disk is back. */
+int PORT_HOST_CALL port_host_disk_away(void);
+
 #ifdef __cplusplus
 }
 #endif

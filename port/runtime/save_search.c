@@ -23,6 +23,7 @@
 
 #include "runtime.h"
 #include "save_folders.h"
+#include "lost_files.h"
 
 struct port_save_search
 {
@@ -41,15 +42,14 @@ static void port_save_search_close(void *object)
 }
 
 /* Fill data for one save. Return 1 if listed, 0 if skipped or -1 if its
-   display name cannot be read now. Match port_save_is_listed in save_folders.c
-   so the game can open every folder it lists without truncating its path. */
+   display name cannot be read now. */
 static int port_save_fill(const char *root, const char *host_root, const char *name, XGAME_FIND_DATA *data)
 {
 	char folder[PORT_PATH_SIZE + 256];
 	struct stat status;
 	int there, named;
 	memset(data, 0, sizeof(*data));
-	if (name[0] == '.' || port_save_directory(root, name, data->szSaveGameDirectory, PORT_SAVE_DIRECTORY_KEPT + 1) != 0)
+	if (!port_save_is_listed(root, name, data->szSaveGameDirectory))
 		return 0;
 	snprintf(folder, sizeof(folder), "%s/%s", host_root, name);
 	there = port_is_there(stat(folder, &status));
@@ -123,11 +123,12 @@ static int port_save_list(struct port_save_search *search, const char *root, con
    is no newcomer. */
 static int port_saves_all_seen;
 
-/* Gives those of the saves found that are new to the game their names (save_names.c). The game has them all from then on. */
-static void port_save_give(struct port_save_search *search, int all_read, const char *host_root)
+/* Gives those of the saves found that are new to the game their names (save_names.c). The game has all that are left in the
+   list from then on. LATE: the game runs already. */
+static void port_save_give(struct port_save_search *search, int all_read, int late, const char *host_root)
 {
 	size_t i;
-	port_save_names_apart(search->saves, search->count, all_read, host_root);
+	search->count = port_save_names_apart(search->saves, search->count, all_read, late, host_root);
 	for (i = 0; i < search->count; i++)
 		port_save_known_note(search->saves[i].wfd.cFileName);
 }
@@ -141,7 +142,7 @@ void port_save_search_start(const char *host_root)
 	fault = port_save_list(&search, "u:\\", host_root, &all_read);
 	port_saves_all_seen = !fault && all_read;
 	if (!fault)
-		port_save_give(&search, all_read, host_root);
+		port_save_give(&search, all_read, 0, host_root);
 	free(search.saves);
 }
 
@@ -155,6 +156,7 @@ HANDLE WINAPI port_XFindFirstSaveGame(const char *root, XGAME_FIND_DATA *data)
 	HANDLE handle;
 	struct port_save_search *search;
 	int fault, all_read;
+	port_name_waits(port_path_drive(root));
 	port_save_not_made_forget();
 	if (port_save_root(root, host_root, sizeof(host_root)) != 0)
 		return INVALID_HANDLE_VALUE;
@@ -169,7 +171,7 @@ HANDLE WINAPI port_XFindFirstSaveGame(const char *root, XGAME_FIND_DATA *data)
 	port_save_begin(root);
 	fault = port_save_list(search, root, host_root, &all_read);
 	if (!fault && port_saves_all_seen)
-		port_save_give(search, all_read, host_root);
+		port_save_give(search, all_read, 1, host_root);
 	port_save_end();
 	if (fault || !search->count)
 	{

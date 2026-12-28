@@ -50,14 +50,23 @@ IN_PLACE = {before + name for name in MATHEMATICAL for before in ("", "port_x87_
 TURNS = re.compile(r"^  %s = icmp (?:eq|ne|ult|slt|ule|sle) i\d+ %s, [1-8]$" % (NAME, NAME))
 BITS_READ = re.compile(r"^  (%s) = load i32, (ptr [^!]*?)(?:, !.*)?$" % NAME)
 BITS_TAKEN = re.compile(r"^  (%s) = bitcast i32 (%s) to float$" % (NAME, NAME))
+# A float that is loaded. LOADED gives its name and its place, or None for the place of a global variable. LOADED_PLACE gives
+# the place alone, a global variable's (@) too.
 LOADED = re.compile(r"^  (%s) = load float, ptr (%s)?" % (NAME, NAME))
-LOAD = re.compile(r"^  %s = load float, ptr ((?:%s|@(?:\"[^\"]*\"|[-\w$.]+)))," % (NAME, NAME))
+LOADED_PLACE = re.compile(r"^  %s = load float, ptr ((?:%s|@(?:\"[^\"]*\"|[-\w$.]+)))," % (NAME, NAME))
 PLACE = re.compile(r"^  (%s) = getelementptr [^,]*, ptr (%s)," % (NAME, NAME))
 STORE = re.compile(r'^  store float (%s), ptr ((?:%s|@(?:"[^"]*"|[-\w$.]+))),' % (NAME, NAME))
 WIDENED = re.compile(r"^  (%s) = fpext (?:%s)float (%s) to double" % (NAME, FLAG, NAME), re.M)
 FIELD = ".field"             # behind the name of a float that the source stores in a field of a record
+OF_A_COPY = ".copy"          # behind the name of a step that reads a variable that is a copy of a number in memory (compiling.py)
 IN_DOUBLES = ".compared"     # behind the name of a float that the source compares as a double (compiling.py)
 RESULT = re.compile(r"^  (%s) = " % NAME)
+BEHIND = re.compile(r'^  br label %"[^"]*\.behind\d+"$')      # where source_form.branches() has ended a block
+# PART is a condition that clang has put together of two, and TWO_WAYS the branch on one. The groups of TWO_WAYS are called
+# after the condition that goes there early: (a || b) to its first way as soon as a holds, (a && b) to its second one as soon
+# as a does not.
+PART = re.compile(r"^  (%s) = (?:(or|and) i1 |select i1 .*i1 (?:true|false)(?:,|$))" % NAME)
+TWO_WAYS = re.compile(r'^  br i1 [^,]+, label %(?P<or>"[^"]*"|[-\w$.]+), label %(?P<and>"[^"]*"|[-\w$.]+)')
 MATHS = re.compile(r'^  %s = (?:tail |notail )?call [^@]*\bdouble @"?(?:llvm\.|(?:\\01_?)?port_x87_)?(?:%s)(?:\.f64)?"?\(' % (
     NAME, "|".join(MATHEMATICAL)))
 # the ones that are functions on the console as well, called at their place; the others are instructions of the float unit

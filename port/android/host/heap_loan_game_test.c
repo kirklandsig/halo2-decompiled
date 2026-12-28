@@ -8,6 +8,7 @@
 #include "../app/test/reported_phone.h"
 #include <dlfcn.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -20,10 +21,12 @@
 /* The runtime's few objects lie in the first regions. */
 #define USED_BYTES (8ul << 20)
 #define OBJECT 0x12345678u
-/* The least that the paused game has to have written in the place, so that a check of its memory means something */
-#define LEAST_WRITTEN_BYTES 100000
+/* The words of the paused game's memory that are not zero have to take more bytes than this, or its checksum says nothing. */
+#define NONZERO_BYTES_TO_EXCEED 100000
 
 enum { MICROSECONDS_BETWEEN_COLLECTIONS = 10000, MICROSECONDS_BETWEEN_LOOKS = 50000 };
+/* How long the game plays: pictures before the pause and after it, and more collections of the heap than this in all */
+enum { FRAMES_BEFORE_PAUSE = 150, FRAMES_AFTER_PAUSE = 20, COLLECTIONS_TO_EXCEED = 10 };
 
 static __typeof__(&port_start) start;
 static __typeof__(&port_status) status;
@@ -54,7 +57,8 @@ static void map_phone(void)
 	{
 		const struct phone_range *range = &reported_phone[i];
 		/* Whole pages of 16 KB. A small range can lie in the last page of the one before it. */
-		uintptr_t start = range->start & ~(uintptr_t)0x3fff, end = (range->start + range->size + 0x3fff) & ~(uintptr_t)0x3fff;
+		const uintptr_t in_page = (16ul << 10) - 1;
+		uintptr_t start = range->start & ~in_page, end = (range->start + range->size + in_page) & ~in_page;
 		if (start < mapped)
 			start = mapped;
 		if (start >= end || ((uintptr_t)map_phone >= start && (uintptr_t)map_phone < end))
@@ -76,13 +80,13 @@ static void drop_free_regions(void)
 		CHECK(!madvise((void *)at, REGION_BYTES, MADV_DONTNEED));
 }
 
-static volatile int collecting = 1;
-static unsigned long collections;
+static atomic_int collecting = 1;
+static unsigned long collections;   /* read only once the collector has ended */
 
 static void *collector(void *unused)
 {
 	(void)unused;
-	for (; collecting; collections++)
+	for (; atomic_load(&collecting); collections++)
 	{
 		drop_free_regions();
 		usleep(MICROSECONDS_BETWEEN_COLLECTIONS);
@@ -91,12 +95,12 @@ static void *collector(void *unused)
 }
 
 /* Returns a checksum of the game's memory in the place as far as it can be read, in which the order of the words counts.
-   written gets the bytes of the words that are not zero. The game has to be paused. */
-static unsigned long checksum_of_place(size_t *written)
+   nonzero gets the bytes of the words that are not zero. The game has to be paused. */
+static unsigned long checksum_of_place(size_t *nonzero)
 {
 	unsigned long sum = 0;
 	struct low_map map = low_map_read();
-	*written = 0;
+	*nonzero = 0;
 	for (size_t i = 0; i < map.count; i++)
 	{
 		const struct low_mapping *mapping = &map.mappings[i];
@@ -105,7 +109,7 @@ static unsigned long checksum_of_place(size_t *written)
 		for (uintptr_t at = mapping->start; at < mapping->end; at += sizeof(unsigned))
 		{
 			sum = sum * 31 + *(const unsigned *)at;
-			*written += *(const unsigned *)at ? sizeof(unsigned) : 0;
+			*nonzero += *(const unsigned *)at ? sizeof(unsigned) : 0;
 		}
 	}
 	low_map_free(&map);
@@ -133,13 +137,13 @@ static void wait_for_frames(uint64_t frames)
 /* The memory of a paused game is the same before and after a collection of the heap that lends its place. */
 static void check_paused_memory(void)
 {
-	size_t written, written_after;
+	size_t nonzero, nonzero_after;
 	CHECK(!pause_game());
-	unsigned long sum = checksum_of_place(&written);
-	CHECK(written > LEAST_WRITTEN_BYTES);
+	unsigned long sum = checksum_of_place(&nonzero);
+	CHECK(nonzero > NONZERO_BYTES_TO_EXCEED);
 	drop_free_regions();
-	CHECK(sum == checksum_of_place(&written_after) && written == written_after);
-	printf("PASS %zu bytes of the paused game outlive a collection\n", written);
+	CHECK(sum == checksum_of_place(&nonzero_after) && nonzero == nonzero_after);
+	printf("PASS %zu bytes of the paused game outlive a collection\n", nonzero);
 	CHECK(!resume());
 }
 
@@ -162,12 +166,12 @@ int main(int argc, char **argv)
 	low_map_free(&map);
 	CHECK(!start(settings, sizeof(settings) / sizeof(*settings)));
 	CHECK(!pthread_create(&thread, NULL, collector, NULL));
-	wait_for_frames(150);
+	wait_for_frames(FRAMES_BEFORE_PAUSE);
 	check_paused_memory();
-	wait_for_frames(status().frames + 20);
+	wait_for_frames(status().frames + FRAMES_AFTER_PAUSE);
 	CHECK(!stop() && !status().result && !status().mappings);
-	collecting = 0;
-	CHECK(!pthread_join(thread, NULL) && collections > 10);
+	atomic_store(&collecting, 0);
+	CHECK(!pthread_join(thread, NULL) && collections > COLLECTIONS_TO_EXCEED);
 	printf("PASS the game played on through %lu collections of the Java heap that lends its place\n", collections);
 
 	heap_loan_return();

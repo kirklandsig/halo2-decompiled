@@ -300,12 +300,17 @@ def link_and_run(build, built, env):
     return good
 
 
+def standalone_test(build, host_cc, env, name, flags):
+    """Build the test program NAME from its one C file with FLAGS and run it. Return True if both succeed."""
+    exe = os.path.join(build.out, name)
+    cmd = host_cc + flags + ["-pthread", os.path.join(HERE, name + ".c"), "-lm", "-o", exe]
+    return build.step("build " + name, cmd) and build.step("run " + name, [exe], cwd=build.out, env=env)
+
+
 def pad_test(build, host_cc, env):
     """The scripted gamepads' own test: true when it passes. It has the runtime's
     input calls in itself, so it stands alone."""
-    exe = os.path.join(build.out, "menu_pad_test")
-    cmd = host_cc + [NATIVE_FLAG, "-pthread", os.path.join(HERE, "menu_pad_test.c"), "-lm", "-o", exe]
-    return build.step("build menu_pad_test", cmd) and build.step("run menu_pad_test", [exe], cwd=build.out, env=env)
+    return standalone_test(build, host_cc, env, "menu_pad_test", [NATIVE_FLAG])
 
 
 def windows_parts_test(build, host_cc, env):
@@ -313,11 +318,7 @@ def windows_parts_test(build, host_cc, env):
     Return True if both the build and the test succeed. The test includes both Windows sources.
     Compile each function into its own section so the linker can discard unused functions
     that call Windows services."""
-    exe = os.path.join(build.out, "online_windows_parts_test")
-    cmd = host_cc + ["-ffunction-sections", "-Wl,--gc-sections", "-pthread",
-                     os.path.join(HERE, "online_windows_parts_test.c"), "-lm", "-o", exe]
-    return build.step("build online_windows_parts_test", cmd) and \
-        build.step("run online_windows_parts_test", [exe], cwd=build.out, env=env)
+    return standalone_test(build, host_cc, env, "online_windows_parts_test", ["-ffunction-sections", "-Wl,--gc-sections"])
 
 
 def cards_runs(start):

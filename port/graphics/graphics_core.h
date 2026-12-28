@@ -169,6 +169,11 @@ void port_resource_unset(void *header);
 /* PORT_RENDER_STATE_COUNT and PORT_TEXTURE_STAGES: graphics_push.h */
 #define PORT_VERTEX_CONSTANTS 192    /* addresses -96 to 95 (render_projection_set_constants writes at -96) */
 #define PORT_VERTEX_REGISTERS 16
+
+/* The three words of a vertex stream, in the order in which vertex_stream_add keeps them in s_shader_cache: the address of
+   its buffer's header, the bytes from one vertex to the next and the byte at which the first begins. */
+enum { PORT_STREAM_BUFFER, PORT_STREAM_STRIDE, PORT_STREAM_OFFSET, PORT_STREAM_WORDS };
+
 struct port_graphics_state
 {
 	/* the device object, the game's view of it first */
@@ -215,10 +220,8 @@ struct port_graphics_state
 	struct D3DPalette *palettes[PORT_TEXTURE_STAGES];
 	struct D3DResource *indices;
 	UINT index_base;
-	/* the vertex streams D3DDevice_SetVertexShaderInputDirect last gave:
-	   per stream the buffer word, the stride and the offset (vertex_stream_add
-	   keeps them in that order, 12 bytes a stream, in s_shader_cache) */
-	DWORD streams[16][3];
+	/* the vertex streams that D3DDevice_SetVertexShaderInputDirect last gave */
+	DWORD streams[16][PORT_STREAM_WORDS];
 	UINT stream_count;
 	/* immediate drawing */
 	int in_begin;
@@ -299,11 +302,20 @@ int port_addresses_left(unsigned megabytes);
 /* (graphics_files.c) the path of a file of this name in the port's own folder, which need not exist.
    0 when the path does not fit */
 int port_own_file(char *out, size_t room, char const *name);
+/* the most pixels that a side of the frame buffers can have */
+enum { PORT_FRAME_SIDE_MOST = 4096 };
+
 /* Replaces path with the completed temporary file written beside it.
    Writing that file first keeps the old file intact if the program stops
    before the replacement. Returns 1 on success. If the rename fails,
    tries to remove the temporary file and returns 0. */
 int port_file_replace(char const *written, char const *path);
+/* the little-endian word of 16 bits at P, wherever it lies */
+static inline __attribute__((always_inline)) unsigned port_word16(unsigned char const *p)
+{
+	return p[0] | (unsigned)p[1] << 8;
+}
+
 /* Both functions continue from the supplied hash. port_hash32 uses
    FNV-1a one byte at a time. port_hash64 uses a faster variant that
    mixes eight bytes at a time, then each remaining byte. Each call

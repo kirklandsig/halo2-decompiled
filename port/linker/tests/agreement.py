@@ -19,7 +19,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import loops
-from .case import ROOT, failed, fresh, options_with, passed, rel, small_link, source, verdict
+from .case import ROOT, failed, fresh, options_with, passed, read_test_symbols, rel, small_link, source, verdict
 
 
 # The first two files in NAMES_SOURCES include this code with different definitions of the same names.
@@ -188,7 +188,7 @@ class NamesFiles:
         paths = [case.compiled(self.folder, stem + ".cpp", text) for stem, text in sorted(NAMES_SOURCES.items())]
         self.objects = dict((rel(path), path) for path in paths)
         self.sources = dict((key, key[:-2] + ".cpp") for key in self.objects)
-        self.tables = dict((key, case.link.read_symbols(path)) for key, path in self.objects.items())
+        self.tables = read_test_symbols(case.link, self.objects)
         self.pairs = list(self.objects.items())
 
 
@@ -242,7 +242,7 @@ def check_bodies_of_c(link, out, ms_names):
             return failed("bodies of C files: one does not compile: " + p.stderr[-300:])
         objects[rel(obj)] = obj
     sections = link.run(["readelf", "-SW"] + list(objects)).stdout
-    rows, shared = link.body_rows(list(objects.items()), dict((key, link.read_symbols(path)) for key, path in objects.items()))
+    rows, shared = link.body_rows(list(objects.items()), read_test_symbols(link, objects))
     want, faults = ["port_test_c_number", "port_test_c_text", "port_test_c_wide"], []
     if [r[0] for r in rows] != want or shared != 6:
         faults.append("%s of %d listed, expected %s" % ([r[0] for r in rows], shared, want))

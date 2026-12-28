@@ -16,6 +16,11 @@ struct av_frame { uint8_t *data[8]; int linesize[8]; uint8_t **extended_data; in
 enum { format_s16 = 1, format_float = 3, format_s16_planar = 6, format_float_planar = 8 };
 /* The room the library wants behind a buffer it reads. */
 enum { buffer_padding = 64 };
+/* The library decodes the music in frames of 2,048 pairs. Each piece of the game's begins with two frames of silence,
+   which the encoder put there and the console's decoder left out. */
+enum { frame_pairs = 2048, lead_in_pairs = 2 * frame_pairs };
+/* In the fifth byte of the music's settings: a frame may begin in one block and end in the next. */
+enum { settings_options = 4, option_frames_cross_blocks = 2 };
 
 static struct {
     const struct av_codec *(*find_decoder_by_name)(const char *);
@@ -105,7 +110,15 @@ static const char *load(void)
 #endif
 }
 
-struct decoder { void *context; struct av_packet *packet; struct av_frame *frame; unsigned channels; };
+/* An open decoder. LEAD_IN counts the pairs still to leave out at the start. With HOLDS_FRAME the library keeps
+   the last frame that begins in a block until the next block comes. */
+struct decoder {
+    void *context;
+    struct av_packet *packet;
+    struct av_frame *frame;
+    unsigned channels, block, lead_in;
+    int holds_frame;
+};
 
 static void close_decoder(void *made)
 {
@@ -119,6 +132,8 @@ static void close_decoder(void *made)
     free(d);
 }
 
+/* Opens the library's decoder for one piece. A version may leave the lead-in out by itself, as FFmpeg 6.1 and 8.1 do.
+   skip_manual asks every version for all frames, so that it is left out once. */
 static void *open_decoder(const struct sound_music_form *form)
 {
     const struct av_codec *codec = library.find_decoder_by_name("wmav2");
@@ -132,6 +147,9 @@ static void *open_decoder(const struct sound_music_form *form)
         memcpy(given->extradata, form->settings, sizeof(form->settings));
         given->extradata_size = sizeof(form->settings);
         d->channels = form->channels;
+        d->block = form->block;
+        d->lead_in = lead_in_pairs;
+        d->holds_frame = form->settings[settings_options] & option_frames_cross_blocks;
         d->context = library.alloc_context(codec);
         d->packet = library.packet_alloc();
         d->frame = library.frame_alloc();
@@ -139,6 +157,7 @@ static void *open_decoder(const struct sound_music_form *form)
                library.opt_set_int(d->context, "ar", form->rate, 0) >= 0 &&
                library.opt_set_int(d->context, "b", form->bytes_a_second * 8, 0) >= 0 &&
                library.opt_set_int(d->context, "block_align", form->block, 0) >= 0 &&
+               library.opt_set(d->context, "flags2", "+skip_manual", 0) >= 0 &&
                /* the channels by name, or in the older versions by number */
                (library.opt_set(d->context, "ch_layout", form->channels == 2 ? "stereo" : "mono", 0) >= 0 ||
                 library.opt_set_int(d->context, "ac", form->channels, 0) >= 0) &&
@@ -165,35 +184,58 @@ static int16_t sample(const struct av_frame *frame, unsigned channels, unsigned 
     return 0;
 }
 
-/* Sends one compressed block, or NULL to drain the decoder at the end.
-   Appends every available frame as stereo pairs, repeating mono samples
-   on both channels. Returns 0 if packet allocation, submission or
-   output allocation fails. A negative result from receive_frame ends
-   the loop and returns 1, even if no samples are ready. */
+/* Fills the library's packet with a block of COUNT bytes. With BYTES NULL the block is empty behind its head,
+   which says that one frame begins in it and that nothing of the held frame is still to come. Returns 0 if
+   memory runs out. */
+static int fill_packet(struct decoder *d, const uint8_t *bytes, unsigned count)
+{
+    if (library.new_packet(d->packet, (int)count) < 0)
+        return 0;
+    if (bytes) {
+        memcpy(d->packet->data, bytes, count);
+    } else {
+        memset(d->packet->data, 0, count);
+        d->packet->data[0] = 1; /* the number of frames in the low half */
+    }
+    return 1;
+}
+
+/* Appends the decoded frames in FRAME as stereo pairs, without what is left of the lead-in. A mono sample goes to both
+   channels. Returns 0 if memory runs out. */
+static int append_frames(struct decoder *d, struct sound_music_pairs *sound)
+{
+    unsigned samples = d->frame->nb_samples > 0 ? (unsigned)d->frame->nb_samples : 0;
+    unsigned left_out = samples < d->lead_in ? samples : d->lead_in;
+    int16_t (*room)[2] = sound_music_room(sound, samples - left_out);
+    if (!room)
+        return 0;
+    for (unsigned i = left_out; i < samples; ++i, ++room) {
+        (*room)[0] = sample(d->frame, d->channels, 0, i);
+        (*room)[1] = d->channels == 2 ? sample(d->frame, d->channels, 1, i) : (*room)[0];
+    }
+    d->lead_in -= left_out;
+    sound->count += samples - left_out;
+    return 1;
+}
+
+/* Sends one compressed block and appends every frame that is ready. At the end, with BYTES NULL, an empty block
+   makes the library give the frame it holds. Draining the library would lose that frame: FFmpeg 6.1 then gives
+   the fading rest of the one before it. Returns 0 if memory runs out or the library refuses the block. A
+   negative result from receive_frame ends the loop and returns 1, even if no samples are ready. */
 static int decode(void *made, const uint8_t *bytes, unsigned count, struct sound_music_pairs *sound)
 {
     struct decoder *d = made;
-    if (bytes) {
-        if (library.new_packet(d->packet, (int)count) < 0)
-            return 0;
-        memcpy(d->packet->data, bytes, count);
-    }
-    int sent = library.send_packet(d->context, bytes ? d->packet : NULL);
-    if (bytes)
-        library.packet_unref(d->packet);
+    if (!bytes && !d->holds_frame)
+        return 1;
+    if (!fill_packet(d, bytes, bytes ? count : d->block))
+        return 0;
+    int sent = library.send_packet(d->context, d->packet);
+    library.packet_unref(d->packet);
     if (sent < 0)
         return 0;
-    while (library.receive_frame(d->context, d->frame) >= 0) {
-        unsigned samples = d->frame->nb_samples > 0 ? (unsigned)d->frame->nb_samples : 0;
-        int16_t (*room)[2] = sound_music_room(sound, samples);
-        if (!room)
+    while (library.receive_frame(d->context, d->frame) >= 0)
+        if (!append_frames(d, sound))
             return 0;
-        for (unsigned i = 0; i < samples; ++i) {
-            room[i][0] = sample(d->frame, d->channels, 0, i);
-            room[i][1] = d->channels == 2 ? sample(d->frame, d->channels, 1, i) : room[i][0];
-        }
-        sound->count += samples;
-    }
     return 1;
 }
 

@@ -45,6 +45,8 @@ volatile port_game_address test_options __asm__("?g_current_game@@3PAUs_current_
    is paused, and the update count starts at offset 8. */
 static unsigned char time_record[16];
 volatile port_game_address test_level_time __asm__("?g_game_time_globals@@3PAUs_game_time_globals@@A");
+static int disk_away; /* the game waits for a disk */
+int PORT_WINDOW_CALL port_host_disk_away(void) { return disk_away; }
 
 /* The session manager holds two session addresses. join() sets up
    session_a. test_leave() records the request, and frames() clears
@@ -352,6 +354,15 @@ static void case_close_hung(void)
 	check(port_window_close_waits(now + 1) == 0, "closed again after it the game ends at once");
 }
 
+static void case_close_disk(void)
+{
+	/* a stick with the saves was pulled out: it may never come back, and no frame comes before it does */
+	disk_away = 1;
+	check(port_window_close_waits(now) == 1, "closed while the game waits for a disk: the disk may still come back");
+	check(port_window_close_waits(now + 0.1) == 1, "the same close told twice is one");
+	check(port_window_close_waits(now + 1) == 0, "closed again, the game ends at once");
+}
+
 static void case_close_hung_long(void)
 {
 	port_window_close_waits(now);
@@ -490,8 +501,8 @@ static const struct
 	{"shared", case_shared}, {"shared-end", case_shared_end}, {"menu", case_menu}, {"refused", case_refused},
 	{"driver", case_driver}, {"driver-room", case_driver_room}, {"driver-gone", case_driver_gone},
 	{"sleep", case_sleep}, {"close", case_close}, {"close-hung", case_close_hung},
-	{"close-hung-long", case_close_hung_long}, {"close-again", case_close_again}, {"close-menu", case_close_menu},
-	{"close-stuck", case_close_stuck}, {"close-now", case_close_now}, {"close-off", case_close_off},
+	{"close-hung-long", case_close_hung_long}, {"close-disk", case_close_disk}, {"close-again", case_close_again},
+	{"close-menu", case_close_menu}, {"close-stuck", case_close_stuck}, {"close-now", case_close_now}, {"close-off", case_close_off},
 	{"close-others", case_close_others}, {"close-lobby", case_close_lobby}, {"close-alone", case_close_alone},
 	{"close-deaf", case_close_deaf}, {"others-room", case_others_room}};
 

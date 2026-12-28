@@ -57,7 +57,11 @@ def time_per_frame():
     assert "39 frames in 19.5 s" in text and "250.0 ms  c_text_widget::v4+0x1a8 -> port_vk_flush" in text, text
     assert frame_time.frame_time(samples, progress, 50.0) is None, "a window with no sample gives nothing"
 
-    # Only the notes for frames 100 and 104 fall in the time window. Divide each counter's change by four frames.
+
+@check
+def work_in_a_frame():
+    """Take the counters from the notes beside the frames and divide each one's change by the frames between.
+    Only the notes for frames 100 and 104 fall in the time window."""
     with tempfile.TemporaryDirectory(prefix="notes-", dir=scratch()) as work:
         notes = []
         for second, frame, draws, copies in ((5.0, 90, 100, 3), (12.0, 100, 600, 3), (20.0, 104, 2600, 7),

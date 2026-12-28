@@ -78,31 +78,11 @@ static D3DTexture *make_texture_of_levels(void)
 	return levels;
 }
 
-/* Show a texture register after mapping the inputs to the dot products.
-   Set PSDotMapping before selecting the program, since the device copies it at that call. */
-static inline __attribute__((always_inline)) void show_dot_register(DWORD modes, DWORD mapping, DWORD reg)
-{
-	memset(&g_program, 0, sizeof(g_program));
-	g_program.PSTextureModes = modes;
-	g_program.PSDotMapping = mapping;
-	g_program.PSCombinerCount = COMBINER_FLAGS;
-	g_program.PSFinalCombinerInputsABCD = reg;
-	g_program.PSFinalCombinerInputsEFG = (ALPHA_INPUT | reg) << 8;
-	D3DDevice_SetPixelShaderProgram(&g_program);
-}
-
-/* PSDotMapping uses four bits per stage starting at stage 1. Mapping 1 treats each texel as a signed vector. */
-enum
-{
-	DOT_SIGNED = 1, TWO_SIGNED_DOTS = DOT_SIGNED | (DOT_SIGNED << 4),
-	THREE_SIGNED_DOTS = TWO_SIGNED_DOTS | (DOT_SIGNED << 8)
-};
-
 /* fullscreen_passes.cpp's modes (0x2621, mappings 0x11): a flat texture on stage 0 whose texel is a
    vector, a dot product on stage 1, and stage 2's flat texture read at stage 1's and stage 2's products, shown */
 static void dot_product_program(void)
 {
-	show_dot_register(pack_texture_modes(MODE_FLAT, MODE_DOT, MODE_DOT_FLAT), TWO_SIGNED_DOTS, T2);
+	show_register(&g_program, pack_texture_modes(MODE_FLAT, MODE_DOT, MODE_DOT_FLAT), T2, TWO_SIGNED_DOTS);
 }
 
 /* The reflection modes: the dot products of stages 1, 2 and 3 make a vector; stage 2 (mode 11) reads its cube map at
@@ -111,7 +91,7 @@ static void dot_product_program(void)
 static void reflection_program(int output)
 {
 	DWORD const modes = pack_texture_modes(MODE_FLAT, MODE_DOT, MODE_DOT_CUBE, MODE_REFLECTION);
-	show_dot_register(modes, THREE_SIGNED_DOTS, T2 + output);
+	show_register(&g_program, modes, T2 + output, THREE_SIGNED_DOTS);
 }
 
 /* Stage address modes in the order used by the volume and random filter tests. */
@@ -773,13 +753,11 @@ static void test_volume_and_flat_stages(D3DVolumeTexture *volume)
 	plain_program(MODE_FLAT, FIRST_TEXTURE_REGISTER);
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)volume);
 	float const first[4][4] = { { 0.625f, 0.375f, 0.9f, 1.0f } };
-	coordinate_quad(140, 110, 148, 118, first);
-	expect_rectangle(140, 110, 148, 118, 0xffffffffu, volume_texel(2, 1, 0));
+	draw_sample(4, first, volume_texel(2, 1, 0));
 	D3DTexture *flat = make_face_texture(1);
 	plain_program(MODE_VOLUME, FIRST_TEXTURE_REGISTER);
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)flat);
-	coordinate_quad(150, 110, 158, 118, first);
-	expect_rectangle(150, 110, 158, 118, 0xffffffffu, cube_texel(1, 2, 1));
+	draw_sample(5, first, cube_texel(1, 2, 1));
 	bool const same = drawn_as_expected("volume and flat stages");
 	port_pixel_kind_counts(kinds_after);
 	TEST_CHECK("pixel", "a volume on a stage whose mode reads a flat texture is read as its first slice, and a "
@@ -797,10 +775,8 @@ static void test_volume_on_a_cube_stage(D3DVolumeTexture *volume)
 	port_pixel_kind_counts(kinds);
 	plain_program(MODE_CUBE, FIRST_TEXTURE_REGISTER);
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)volume);
-	coordinate_quad(240, 110, 248, 118, plus_x);
-	expect_rectangle(240, 110, 248, 118, 0xffffffffu, volume_texel(2, 1, 0));
-	coordinate_quad(250, 110, 258, 118, minus_z);
-	expect_rectangle(250, 110, 258, 118, 0xffffffffu, volume_texel(1, 1, 0));
+	draw_sample(14, plus_x, volume_texel(2, 1, 0));
+	draw_sample(15, minus_z, volume_texel(1, 1, 0));
 	bool same = drawn_as_expected("volume on a cube stage");
 	port_pixel_kind_counts(kinds_after);
 	TEST_CHECK("pixel", "a volume on a stage whose mode reads a cube map is read as its first slice on every "

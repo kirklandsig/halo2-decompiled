@@ -6,12 +6,14 @@
     python3 port/compat/not_x86/family_test.py --app
 
 Start at main for test selection and FamilyTests.check for one test.
+The tests compile their own part from the tree. So main ends at once if the link was made of other files than the tree has
+now (made_of.py).
 Each C++ test is built as game code and uses the port objects from the link.
 The link tests start the game on an empty drive and check its error screen.
 --loader checks a normal start and a start with the preferred address
 occupied. Only the second run must report a nonzero relocation.
---app checks parts of the runtime and compares the library's picture on
-both page sizes with the picture from the fixed link.
+--app checks parts of the runtime, plays a film in the library and compares
+the library's picture on both page sizes with the picture from the fixed link.
 """
 
 import argparse
@@ -19,6 +21,7 @@ import functools
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,6 +29,8 @@ import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
+import film_in_app
+import made_of
 from link_arm import GAME_COPY, IMAGE_PAGES, HERE, ROOT, load, tool
 
 LARGE_PAGE_ARGS = ["-p", "16384"]
@@ -39,6 +44,9 @@ FAMILIES = {
     "link": ["start"],
 }
 MISSING_MAPS = ("mainmenu", "shared", "single_player_shared")      # the maps the game asks for on an empty drive
+# The number of the frame whose picture of the error screen --app takes from the fixed link. The game's first frame is still
+# another picture, and from the second on all are the same. The library's picture has to be of this frame or a later one.
+PICTURE_FRAME = 30
 # how long a program may take, in seconds, before it is held to stand still; and the status of one that was stopped
 GIVE_UP, STOPPED = 1200, 124
 # the line that ends a family's test when it went well, where there is one beside its checks
@@ -46,7 +54,7 @@ ENDS = {"window": "done 0", "library": "DONE", "sound": "DONE", "graphics": "don
 # --app's small programs, each by app_NAME_test.c with these files of the runtime, built as the app has them
 APP_PARTS = {
     "files": ("files", "disc_files", "disc_image", "map_copies", "game_waits", "handles", "saves", "save_full_disk", "errors",
-              "lost_files"),
+              "lost_files", "save_lost_disk"),
     "protect": ("memory", "errors"),
     "evdev": (),
     "faults": ("arm_faults",),
@@ -274,6 +282,31 @@ class FamilyTests:
         with tempfile.TemporaryDirectory(dir=self.out) as folder:
             return self.run(self.start + LARGE_PAGE_ARGS + [program], folder)
 
+    def app_film(self):
+        """a film with sound in the library: the stand-in decoder's tones have to reach the wave file"""
+        program, decoder = self.out / "film" / "app-film", self.out / "film" / "libavcodec.so.63"
+        shutil.rmtree(program.parent, ignore_errors=True)
+        film_in_app.make_drive(program.parent / "d")
+        self.run(["clang", *self.cc, *self.flags, IMAGE_PAGES, "-O2", "-Wall", "-Wextra", "-fPIE", "-pie", HERE + "/app_film_test.c",
+                  "-ldl", "-o", program])
+        self.run(["clang", *self.cc, *self.flags, "-O2", "-Wall", "-Wextra", "-shared", "-fPIC",
+                  "port/library/film_test_decoder.c", "-lm", "-o", decoder])
+        shutil.copy(decoder, decoder.with_name("libavutil.so.61"))      # the player looks for a pair beside the program
+        wave = program.parent / "sound.wav"
+        settings = dict(self.env, HOME=str(program.parent), HALO2_PORT_ROOT=str(program.parent / "root"),
+                        HALO2_PORT_DRIVE_D=str(program.parent / "d"), HALO2_PORT_SOUND_WAV=str(wave), HALO2_PORT_RASTER_THREADS="4",
+                        PORT_ONLINE_ADDRESS="off")
+        library, *settings = self.app_arguments(settings)
+        text = self.run(self.start + [program, library, wave, *settings])
+        wrong = film_in_app.heard(wave)
+        if wrong:
+            raise RuntimeError(text + "the film's sound does not arrive: " + wrong)
+        return text + "PASS the film's own tones arrive on both sides\n"
+
+    def app_arguments(self, settings):
+        """what a program that loads the library is given: its path and each setting as NAME=VALUE"""
+        return [self.base / "libgame.so", *(name + "=" + value for name, value in settings.items())]
+
     def app_driver(self):
         """an ordinary program with no object of the port's that loads the library as an app does"""
         driver = self.out / "app-test"
@@ -298,10 +331,11 @@ class FamilyTests:
             command += LARGE_PAGE_ARGS
         if use_app_driver:
             settings.update(HALO2_PORT_FRAME_FILE_SECONDS="0.15", HALO2_PORT_SOUND_WAV=str(root / "silence.wav"))
-            command += [self.app_driver(), self.base / "libgame.so"] + [k + "=" + v for k, v in settings.items()]
+            command += [self.app_driver(), *self.app_arguments(settings)]
             settings = dict(PATH=os.environ["PATH"], LC_ALL="C")
         else:
             # The game keeps drawing the error screen until stopped, which is when it has shown and said all that is asked.
+            settings["HALO2_PORT_FRAME_NUMBER"] = str(PICTURE_FRAME)
             program = self.base.parent / "arm64/game-arm.elf" if self.args.app else \
                 self.base / ("game-pie.elf" if self.args.loader else "game-arm.elf")
             return self.play_until(command + [program], root, settings,
@@ -355,6 +389,10 @@ class FamilyTests:
                 if not slide or (test == "moved" and int(slide[1], 0) == 0):
                     raise RuntimeError(text + "missing loader handoff or relocation")
             if use_app_driver:
+                number = re.search(r"^frame\t(\d+)$", notes.read_text(), re.M)
+                if not number or int(number[1]) < PICTURE_FRAME:
+                    raise RuntimeError(text + "the picture is of frame %s, before frame %d" % (
+                        number and number[1], PICTURE_FRAME))
                 if frame.read_bytes() != (self.out / "link-plain.bmp").read_bytes():
                     raise RuntimeError(text + "different from the fixed link's picture")
                 text += "PASS same BMP sha256 " + hashlib.sha256(frame.read_bytes()).hexdigest() + "\n"
@@ -376,6 +414,8 @@ class FamilyTests:
                 text = self.app_part(test)
             elif test == "memory":
                 text = self.app_memory()
+            elif test == "film":
+                text = self.app_film()
             else:
                 text = self.start_game(test)
             passed = re.search(r"(\d+) of (\d+) checks pass", text)
@@ -397,10 +437,19 @@ class FamilyTests:
 
     def tests(self, folder):
         if folder == "link" and self.args.app:
-            return [*APP_PARTS, "memory", "plain", "start", "moved"]
+            return [*APP_PARTS, "memory", "film", "plain", "start", "moved"]
         if folder == "link" and self.args.loader:
             return ["start", "moved"]
         return [test for test in FAMILIES[folder] if not (self.args.no_sockets and test == "online_native")]
+
+
+def require_current_links(args):
+    """End the program if a link that the tests use is not the one that the tree would give."""
+    link = "python3 " + HERE + "/link_arm.py --arm64 "
+    mode = "--app" if args.app else "--pc link --loader" if args.loader else "--pc link"
+    made_of.require_current(ROOT / "build/port" / args.tag, link + mode)
+    if args.app:
+        made_of.require_current(ROOT / "build/port/arm64", link + "--pc link")     # its picture is what the library's has to be
 
 
 def main():
@@ -423,6 +472,7 @@ def main():
     os.chdir(ROOT)
     if not (ROOT / "build/port" / args.tag / "objects.rsp").is_file():
         ap.error("no link in build/port/%s (run link_arm.py --arm64 first)" % args.tag)
+    require_current_links(args)
     family = FamilyTests(args)
     results = [family.check(folder, test) for folder in args.families or FAMILIES for test in family.tests(folder)]
     return 0 if all(results) else 1

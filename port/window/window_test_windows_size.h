@@ -303,8 +303,8 @@ static void mode_wide(void)
 }
 
 /* HALO2_PORT_WINDOW_FIT=stretch: the window opens at the frame's shape, and at each size that the player
-   gives it the picture fills it. The sizes are whole multiples of the frame, another one across than down,
-   where the system's stretch is exact */
+   gives it the picture fills it. Each size is a whole multiple of the frame's width and another of its height, such as
+   5 times across and 3 times down: at those the system's stretch is exact, so every pixel can be compared */
 static void mode_stretch(void)
 {
 	test_stretched = 1;

@@ -12,13 +12,15 @@ import shutil
 import signal
 import struct
 
-from test_discs import ENTRY_HEADER, SECTOR, WHOLE_DISC, game_files, made_map, make_image, taken
+from test_discs import ENTRY_HEADER, MAP_LENGTH_OFFSET, SECTOR, WHOLE_DISC, game_files, made_map, make_image, taken
 
 from .common import COPIED, NO_COPY, NO_IMAGE, OUT, SAID, ended, image_cases, listing, Place, ran
 
 # The entry of the top folder in an image: its offset, behind the 20 letters of the mark in sector 32, and its bytes, which
 # are the sector and the size of that folder's list
 ROOT_ENTRY = 32 * SECTOR + 20, 8
+# A list of files counts the places in it in units of so many bytes.
+DIRECTORY_LINK_UNIT_BYTES = 4
 
 
 def check_images(check, image):
@@ -71,23 +73,24 @@ BAD_LIST = ["the list of its files does not read"]
 
 class WrongImages:
     """Images that the program has to refuse, in a folder.
-    cases: [(name, the image, the words its sentence has, whether the fault shows only as the files are copied)]"""
+    cases: [(name, the image, the words its sentence has, the file whose fault shows only as it is copied, or None)]"""
 
     def __init__(self, folder):
         self.folder, self.files, self.cases = folder, game_files(), []
 
-    def add(self, name, words, seen_in_copying=False):
+    def add(self, name, words, copy_failure_file=None):
         path = self.folder / ("%d.iso" % len(self.cases))
-        self.cases.append((name, path, words, seen_in_copying))
+        self.cases.append((name, path, words, copy_failure_file))
         return path
 
-    def image(self, name, words, held=None, base=0, cut=None, change=None, last=False, seen_in_copying=False, **bytes_at):
+    def image(self, name, words, held=None, base=0, cut=None, change=None, last=False, copy_failure_file=None,
+              **bytes_at):
         """Register a bad image and build it from held or the default game files.
         cut is the new length in bytes or a function of the file offsets returned by make_image.
         Each bytes_at argument overwrites part of a file with (offset in the file, bytes).
         For example, maps__a_map names maps/a.map. Pass base, change and last through to make_image.
         """
-        path = self.add(name, words, seen_in_copying)
+        path = self.add(name, words, copy_failure_file)
         at = make_image(path, self.files if held is None else held, base, change, last=last)
         if cut is not None:
             os.truncate(path, cut(at) if callable(cut) else cut)
@@ -145,12 +148,12 @@ def other_discs(wrong):
 
 def damaged_maps(wrong):
     wrong.image("a map's head", ["is damaged: maps/a.map", AGAIN], maps__a_map=(0, b"xx"))
-    wrong.image("a map's length", ["is damaged: maps/a.map"], maps__a_map=(8, struct.pack("<I", 900000)))
+    wrong.image("a map's length", ["is damaged: maps/a.map"], maps__a_map=(MAP_LENGTH_OFFSET, struct.pack("<I", 900000)))
     shared_bytes, end = len(wrong.files["maps/shared.map"]), b"\0" * 4096
     wrong.image("a map's end", ["is damaged: maps/shared.map"], maps__shared_map=(shared_bytes - len(end), end))
     # (a map's contents are held to its checksum as they are copied; played in place, the game does that itself)
     wrong.image("a map's middle", ["is damaged: what is in maps/shared.map does not agree with that file's own checksum"],
-                seen_in_copying=True, maps__shared_map=(shared_bytes // 2, b"\5\6\7"))
+                copy_failure_file="maps/shared.map", maps__shared_map=(shared_bytes // 2, b"\5\6\7"))
 
 
 def damaged_lists(wrong):
@@ -173,12 +176,16 @@ def damaged_lists(wrong):
     for name, old, new in (("a name that leads up", "xx", b".."), ("a name with a folder in it", "x-y", b"x/y"),
                            ("a name with a drive", "x-y", b"c:y"), ("a name with other letters", "x-y", b"x\xe9y")):
         wrong.image(name, BAD_LIST, held=dict(wrong.files, **{"maps/" + old: b"1"}), change=renamed(old, new))
-    wrong.image("a list in a circle", BAD_LIST, change=led_to(lambda at: at // 4))
+    wrong.image("a list in a circle", BAD_LIST, change=led_to(lambda at: at // DIRECTORY_LINK_UNIT_BYTES))
     wrong.image("a list that leads outside", BAD_LIST, change=led_to(lambda at: 0xfff0))
     # the fonts folder is the maps folder again
     places, tables = {}, {}
+
+    def keep_places(folder, table, places_there):
+        places[folder] = dict(places_there)
+        return table
     path = wrong.add("a folder in itself", BAD_LIST)
-    make_image(path, wrong.files, change=lambda name, table, at: places.update({name: dict(at)}) or table, tables=tables)
+    make_image(path, wrong.files, change=keep_places, tables=tables)
     place, size = tables["maps"]
     with open(path, "r+b") as f:
         f.seek(place + places["maps"]["fonts"] + 4)
@@ -195,14 +202,14 @@ def wrong_images(folder):
 def check_wrong(check, image):
     folder = OUT / "cases" / "wrong images"
     folder.mkdir()
-    for i, (name, path, words, seen_in_copying) in enumerate(wrong_images(folder)):
+    for i, (name, path, words, copy_failure_file) in enumerate(wrong_images(folder)):
         p = Place("wrong %d" % i, image)
-        how = COPIED if seen_in_copying else {}
+        how = COPIED if copy_failure_file else {}
         got = p.start("ask:%s" % path, **how)
         # with nobody to ask it ends, and says how to start it with another
         check(name, ended(got, "SAY|port link: ", "Start it with your copy's name", *words), name, got)
         copied, remembered = p.copy(), p.memory()
-        check(name + ": nothing kept", not copied or (seen_in_copying and "maps/shared.map" not in copied and
+        check(name + ": nothing kept", not copied or (copy_failure_file and copy_failure_file not in copied and
                                                      not any(n.endswith(".part") for n in copied)), sorted(copied))
         check(name + ": not remembered", remembered is None, remembered)
         got = p.start(path, **how)
@@ -263,7 +270,7 @@ def check_stopped(check, image):
     files = game_files()
     p = Place("stopped", image)
     make_image(p.base / "x.iso", files)
-    # as it writes the last large map: some files are whole then, and one is not
+    # as it writes one of the large maps: some files are whole then, that one is not, and others are not there yet
     dead = p.start_image(PORT_TEST_KILLED=str(p.killed_at(files)))
     held = p.copy()
     check("killed in the middle", dead[0] == -signal.SIGKILL and len(held) > 1 and

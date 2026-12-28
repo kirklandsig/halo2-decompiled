@@ -34,8 +34,9 @@
 
 /* This mark sends a call to port_NAME on every host. fopen turns the
    console's paths into the host's, and qsort leaves equal items in the
-   order of the game's own sort. On 64-bit ARM fseek has it too, since its
-   offset is wider there. */
+   order of the game's own sort. On 64-bit ARM fseek has it too: the game
+   gives a long of 32 bits there and the host takes one of 64, so the port's
+   function has to widen it with its sign. */
 #define PORT_RUNTIME(name) __asm__(PORT_C_NAME_PREFIX "port_" #name)
 
 /* math.h and stdlib.h both declare abs. The overload for long keeps a

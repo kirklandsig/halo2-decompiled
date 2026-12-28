@@ -1,7 +1,6 @@
 /* port/graphics/vulkan/counts.h: counts of the backend's work, for the notes beside a frame file and for the tests
    (graphics_test_calls.h and graphics_vulkan.h say what each number of a list is).
-   Device release and shutdown also discard target images here. A busy test calls port_vulkan_memory_marked
-   because the game may write a texture's memory afterward. port_vulkan_computes reports queue support for compute shaders.
+   port_vulkan_computes reports queue support for compute shaders.
    Part of graphics_vulkan.c. */
 
 void port_vulkan_submit_counts(unsigned long counts[3])
@@ -10,23 +9,6 @@ void port_vulkan_submit_counts(unsigned long counts[3])
 	counts[0] = port_vk_submits_unwaited;
 	counts[1] = port_vk_fence_waits;
 	counts[2] = port_vk_window_frames;
-	pthread_mutex_unlock(&port_vulkan_lock);
-}
-
-/* Discard every target image on device release or shutdown. The caller holds the backend lock. */
-static void port_vk_destroy_target_images(void)
-{
-	int i;
-	for (i = 0; i < PORT_VULKAN_IMAGES; i++)
-		port_vk_image_destroy(&port_vulkan_images[i]);
-}
-
-void port_vulkan_forget_all(void)
-{
-	pthread_mutex_lock(&port_vulkan_lock);
-	if (port_vulkan_state > 0)
-		port_vk_destroy_target_images();
-	port_vk_carried.count = 0;
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
@@ -41,47 +23,6 @@ void port_vulkan_texture_compare_counts(unsigned long counts[4])
 	for (i = 0; i < port_vk_texture_top; i++)
 		counts[3] += port_vk_textures[i].kept_size;
 	pthread_mutex_unlock(&port_vulkan_lock);
-}
-
-/* Marks textures whose bytes or palette overlap this memory and returns the number newly marked.
-   Clearing a texture's comparison epoch makes its next draw compare its bytes with the saved copy.
-   Textures whose epoch is already clear do not count again. */
-unsigned port_vulkan_memory_marked(void const *bits, size_t bytes)
-{
-	BYTE const *low = (BYTE const *)bits, *high = low + bytes;
-	unsigned marked = 0;
-	size_t from, to;
-	int inside, i;
-	pthread_mutex_lock(&port_vulkan_lock);
-	/* no compared texture in any page asked (compared_pages.h): none to mark */
-	inside = port_vk_video_part(low, high, &from, &to);
-	if (inside && port_vk_busy_pages_wanted() &&
-		!port_vk_pages(from / PORT_VK_PAGE, (to - 1) / PORT_VK_PAGE + 1, PORT_VK_PAGES_LOOK))
-	{
-		pthread_mutex_unlock(&port_vulkan_lock);
-		return 0;
-	}
-	if (port_vulkan_state > 0)
-	{
-		for (i = 0; i < port_vk_texture_top; i++)
-		{
-			struct port_vulkan_texture *texture = &port_vk_textures[i];
-			BYTE const *palette = (BYTE const *)texture->palette;
-			if (!texture->used || !texture->compared_epoch)
-				continue;
-			if ((texture->kept_low < high && low < texture->kept_high) ||
-				(palette && palette < high && low < palette + PORT_VK_PALETTE_BYTES))
-			{
-				texture->compared_epoch = 0;
-				marked++;
-			}
-		}
-		/* no compared texture is left on a page that was asked about as a whole */
-		if (from < to)
-			port_vk_pages((from + PORT_VK_PAGE - 1) / PORT_VK_PAGE, to / PORT_VK_PAGE, PORT_VK_PAGES_CLEAR);
-	}
-	pthread_mutex_unlock(&port_vulkan_lock);
-	return marked;
 }
 
 /* In order, byte images created, four-float images created, byte images filled and

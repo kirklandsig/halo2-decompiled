@@ -63,7 +63,7 @@ def everything_passes(status, output, errors):
 
 
 def stops_at_assume(status, output, errors):
-    """With the setting for it the runtime ends the program at an __assume(0), and says so."""
+    """With HALO2_PORT_ASSUME_STOP=1 the runtime ends the program at an __assume(0), and says so."""
     said = type_reports.ASSUME.search(output + "\n" + errors)
     wrong = ""
     if "__assume(0) returned" in output or not status:
@@ -88,7 +88,8 @@ def refuses_delete(status, output, errors):
 
 def reports_types(status, output, errors):
     """The runtime reports each of these once, and the program goes on with the console's results: four bools that hold
-    neither 0 nor 1, two functions of another type called at one place, and two floats too large for a long."""
+    neither 0 nor 1, two functions of another type called at one place, and two numbers too large for what they are made: a
+    float for a long and a double for an unsigned long."""
     bools = sorted((m.group(3), bool(m.group(4))) for m in type_reports.BOOL.finditer(errors))
     calls = [m.groups()[:3] for m in type_reports.CALL.finditer(errors)]
     floats = sorted(m.group(3, 4, 5, 6) for m in type_reports.FLOAT.finditer(errors))
@@ -253,8 +254,8 @@ def runs_of(args):
 
 
 def try_runs(build, say):
-    """Build the test in both ways and check each run. say takes the C library, what a run shows, the failure or "", and the
-    summary."""
+    """Build the test in each of the two ways that has a run on this system, and check those runs. say takes the C library,
+    what a run shows, the failure or "", and the summary."""
     for kind in ("test", "checks"):
         runs = [run for run in runs_of(build.args) if run[1] == kind]
         for library, program in build.programs(kind) if runs else ():
@@ -265,20 +266,25 @@ def try_runs(build, say):
 
 def try_prints(build, host, count, say):
     """Compare each program's printed floats with print_model.py and its integers with the Linux host's C library.
-    host is the Linux build, whose program prints both answers, and count the number of random inputs of each kind.
-    The exit status is not looked at: a program that ends early lacks answers, and these count as wrong."""
+    host is the Linux build, whose program prints the runtime's answer and the C library's for an integer. count is the number
+    of random inputs of each kind. The exit status is not looked at: each line that a program or the host lacks counts as
+    wrong."""
     cases = [("f", *case) for case in print_model.random_doubles(count)] + \
             [("i", *case) for case in print_model.random_integers(count)]
     lines = "".join("%s %s %x\n" % (kind, form.replace(" ", "_"), bits) for kind, form, bits in cases)
 
     def printed(on, program):
-        return on.start(program, input=lines)[1].split("\n")
+        return on.start(program, input=lines)[1].splitlines()
+
+    def host_library_answer(line):
+        _, tab, answer = line.partition("\t")
+        return answer if tab else None
 
     # Each Linux integer line gives the runtime's answer, a tab and the host library's answer.
     # Keep the float lines too so the indices still match cases.
     library, program = host.print_programs()[0]
     linux = printed(host, program)
-    hosts = [line.partition("\t")[2] for line in linux]
+    hosts = [host_library_answer(line) for line in linux] + [None] * len(cases)
     expected = [print_model.printed(form, bits) if kind == "f" else hosts[i]
                 for i, (kind, form, bits) in enumerate(cases)]
     if build is host:
@@ -286,10 +292,10 @@ def try_prints(build, host, count, say):
     else:
         outputs = ((name, printed(build, path)) for name, path in build.print_programs())
     for library, output in outputs:
-        got = [line.partition("\t")[0] for line in output] + [""] * len(cases)
+        got = [line.partition("\t")[0] for line in output] + [None] * len(cases)
         for kind, shows in (("f", "floats"), ("i", "integers")):
             wrong = ["%s of %x: %r, not %r" % (*case[1:], have, want)
-                     for case, have, want in zip(cases, got, expected) if case[0] == kind and have != want]
+                     for case, have, want in zip(cases, got, expected) if case[0] == kind and (have is None or have != want)]
             say(library, "%d random %s" % (count, shows),
                 "%d differ: %s" % (len(wrong), "; ".join(wrong[:MOST_WRONG_PRINTS])) if wrong else "",
                 "printed as they have to be")

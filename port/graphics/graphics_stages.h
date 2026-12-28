@@ -375,8 +375,10 @@ enum port_even_end { PORT_EVEN_REFUSED, PORT_EVEN_SHADED, PORT_EVEN_UNCHANGED };
 
    _levels returns the band's PORT_PIXEL_LEVELS vectors for a group.
    Copy any values you need to keep before the next group or triangle
-   reuses the band's storage. If a level is NaN or a stage reads an
-   earlier stage's texel, _levels returns NULL. Use _span for that group. */
+   reuses the band's storage. _levels returns NULL if a stage reads an
+   earlier stage's texel. It also does if the distance that a level is
+   chosen by, a direction in a cube map or its change is a NaN. Use _span
+   for that group. */
 void port_wide_triangle_begin(struct port_pixel_plan const *plan, unsigned band, struct port_pixel_state const *state,
 	struct port_lod_planes const *planes);
 /* _shade and _span return 1 when port_pixel_plan_dark shows that every

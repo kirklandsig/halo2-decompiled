@@ -6,8 +6,10 @@
    It runs each pattern on the same 20,000 inputs and compares the checksum with one from the console compiler's code, or
    with one worked out by hand. It skips the comparison where the game has no matching function.
 
-   The parameters say what a pattern gets. The buffer o holds 24 floats. The first 8 start at zero and the remaining 16 hold
-   input values. v, b and in are input values too. The driver finds a pattern by its first line: keep that in one piece. */
+   The driver finds a pattern by its first line, so keep that in one piece, and picks the arguments by their types. Numbers get
+   one of the inputs each. A float const * is an array of 16 more, with 8 zeros behind them for a loop that looks at the
+   numbers of its next turn. A float * or v3 * is the buffer o of 24 floats, of which the first 8 start at zero and the rest
+   are copies of those 16. An s_fields * points to these copies. */
 
 #include <math.h>
 #include <xmmintrin.h>
@@ -376,7 +378,7 @@ T field_for_sine_and_cosine(float *o, float const *v, float a, float b) {
 	o[1] = (float)cos(a) * x - b;
 }
 
-T two_fields_turned(float *o, float const *v, float a, float b) {
+T two_fields_turned(float *o, float const *v, float a) {
 	float t = (float)sin(a), u = (float)cos(a), x = v[0], y = v[1];
 	o[0] = x * t + y * u;
 	o[1] = y * t - x * u;
@@ -483,7 +485,7 @@ T three_values_last_first(float *o, float a, float b, float c) {
 	o[4] = u * c;
 }
 
-T three_sums_of_three(float *o, float const *v, float a, float b, float c) {
+T three_sums_of_three(float *o, float a, float b, float c) {
 	float t = a * a, u = b * b, w = c * c;
 	o[0] = t + u;
 	o[1] = u + w;
@@ -1255,4 +1257,71 @@ T sine_of_a_stored_field(float *o, float a, float b) {
 		o[4] = (float)sin(r.i * b) * s;
 	else
 		keep(&r, o);
+}
+
+/* the console calls floor and ceil with the number as the float unit has it */
+T whole_part_of_a_product(float *o, float a, float b, float c) { o[0] = (float)(long)floor((1.0f - a) * b * c * 100000.0f); }
+
+/* behind a branch the float unit finds what SSE has made in memory: the fields of a record, and a variable that it takes the
+   root of */
+T record_made_and_shortened(float *o, float const *v, float a) {
+	v3 d;
+	d.i = v[0] * a;
+	d.j = v[1] * a;
+	d.k = v[2] * a;
+	float s = d.i * d.i + d.j * d.j + d.k * d.k;
+	if (s > 0.5f) {
+		float f = 0.7f / (float)sqrt(s);
+		d.i *= f;
+		d.j *= f;
+		d.k *= f;
+	}
+	o[0] = d.i * a + v[3];
+	o[1] = d.j * a - v[3];
+	o[2] = d.k * v[4];
+}
+T rate_across_a_distance(float *o, float const *v) {
+	v3 d;
+	away((v3 const *)(v + 3), (v3 const *)v, &d);
+	float s = v[6] * v[6] + v[7] * v[7];
+	if (s > 0.5f) {
+		float r = (float)sqrt(s);
+		float t = v[6] * d.i + v[7] * d.j;
+		o[0] = (d.k * r - t / r * v[8]) / (v[8] * v[8] + s);
+	}
+}
+
+/* numbers that only other basic blocks read go to memory, so they are made where the sine and the cosine are */
+T turned_ahead_of_a_branch(float *o, float const *v, float a, float b) {
+	v3 d;
+	float c = (float)cos(a), s = (float)sin(a);
+	d.i = c * v[0] - s * v[1];
+	d.j = s * v[0] + c * v[1];
+	if (b > 1.0f) {
+		o[0] = d.i * b;
+		o[1] = d.j * b;
+	} else {
+		o[0] = d.i + b;
+		o[1] = d.j - b;
+	}
+}
+
+/* each part of a condition is a branch, and both can lead to the zero, which needs neither d.i nor d.j: so these two lie in
+   memory until the last call */
+T angles_within_limits(float *o, float const *v) {
+	v3 d;
+	d.i = dot((v3 const *)v, (v3 const *)(v + 9));
+	d.j = dot((v3 const *)(v + 3), (v3 const *)(v + 9));
+	d.k = dot((v3 const *)(v + 6), (v3 const *)(v + 9));
+	float up = (float)atan2(d.k, sqrt(d.i * d.i + d.j * d.j));
+	if (up > 0.9f || up < -0.8f)
+		o[0] = 0.0f;
+	else
+		o[0] = (float)atan2(d.j, d.i);
+}
+
+/* a comparison with an expression of the float unit is made there too */
+T product_beside_a_product(float *o, float a, float b, float c) {
+	if (a * c * b > (float)sqrt(a * a) * b * c)
+		o[0] = 1.0f;
 }

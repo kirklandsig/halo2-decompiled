@@ -70,7 +70,7 @@ class KeyCases(AtTheKeyboard):
         yield from self.close_the_window()
 
     def from_title_to_lobby(self):
-        """Start at the title with a fresh profile check and enter the lobby alone."""
+        """Go from the title to the lobby, alone. No run came before, so there is no profile and no setting to look for."""
         yield from self.begin(Kept())
         yield from self.to_lobby()
 

@@ -86,7 +86,9 @@ static inline __attribute__((always_inline)) uint32_t port_shader_constant(struc
 	return ids[i];
 }
 
-/* Compare bit patterns so positive and negative zero have distinct IDs. */
+/* Return the ID of a float constant, which is made once. The bits are compared, so that 0 and -0 are two constants. A new one
+   that the full table has no room for gives 0. Where only the instructions run out of room, the module fails too, but the ID
+   is given all the same. */
 uint32_t port_const_f(struct port_spirv *s, float value)
 {
 	uint32_t bits;

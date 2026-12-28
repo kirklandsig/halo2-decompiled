@@ -350,7 +350,7 @@ void port_fragment_textures(struct port_fragment *f)
 	{
 		DWORD mode = key->modes[stage];
 		/* Volume slices and cube faces are layers. A depth texture under mode 2 is flat. */
-		int layered = (mode == 2 && !key->shadow_functions[stage]) || mode == 3 || mode == 11 || mode == 12;
+		int layered = (mode == PORT_MODE_VOLUME && !key->shadow_functions[stage]) || port_pixel_mode_reads_cube(mode);
 		if (port_pixel_mode_reads(mode) && (key->reads & (1u << stage)))
 		{
 			f->samplers[stage] = port_light_filters(f, stage) ? port_light_sampler(f, stage) : port_declare(s,
@@ -529,7 +529,7 @@ void port_shader_key_of(struct port_pixel_state const *state, struct port_shader
 		key->input_textures[i] = state->input_textures[i];
 		/* a depth texture through the shadow compare, as modes 1 and 2 read it (graphics_pixel.c's port_pixel_shade) */
 		if (state->samplers[i].on && state->samplers[i].format == PORT_SHADOW_FORMAT &&
-			(state->texture_modes[i] == 1 || state->texture_modes[i] == 2))
+			(state->texture_modes[i] == PORT_MODE_FLAT || state->texture_modes[i] == PORT_MODE_VOLUME))
 		{
 			DWORD function = state->samplers[i].shadow_function;
 			key->shadow_functions[i] = function >= PORT_SHADER_COMPARE_LESS && function <= D3DCMP_ALWAYS ?

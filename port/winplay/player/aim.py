@@ -15,8 +15,9 @@ from winplay.player.common import (
     LEVEL_FIGHT_SHIELD, LEVEL_PULL_EVERY, LEVEL_PULL_TICKS, LEVEL_THROW_FAR, LOOK_LEAST, LOOK_LEAST_FRAMES)
 from winplay.player.look import LOOK_HELD, LOOK_VIEW, read_look
 from winplay.player.pushes import toward
+from winplay.player.saves import GAME_TICKS_PER_SECOND
 
-# Indices in both the current fight's aim counts and the level totals in tracks.
+# Indices in the aim counts of the current fight and in tracks, those of all levels that this player plays.
 AIM_READS, AIM_ON_TARGET_READS, AIM_FIRING_READS = range(3)
 MAX_YAW_RADIANS, MAX_PITCH_RADIANS = 10.0, 1.6  # reject readings at or beyond these limits
 MAX_HELD_SECONDS = 5.0
@@ -251,7 +252,8 @@ class Aim:
             f.setdefault("held from", now + begin)
             return [(begin, 0) + down]
         # (a pull goes on over the drop: the next one's time is kept)
-        every, pulled = (PULL_QUICK if f.get("quick") else LEVEL_PULL_EVERY) / 30.0, LEVEL_PULL_TICKS / 30.0
+        every, pulled = (PULL_QUICK if f.get("quick") else LEVEL_PULL_EVERY) / GAME_TICKS_PER_SECOND, \
+            LEVEL_PULL_TICKS / GAME_TICKS_PER_SECOND
         tap = f.get("tap")
         if tap is None or not -3.0 * every <= tap - now <= every:
             tap = now + begin
@@ -265,10 +267,10 @@ class Aim:
             lines.append((0.0, -1) + up)
         return lines
 
-    def note_aim(self, second, r, s, off_it, on, firing):
-        """Counts this read for the fight and for the whole level: whether the view was on the enemy, and whether the unit
-        fired. Now and then a row of the report says how much of the fight's time the view was on it."""
-        f, o = self.fight, s.enemy
+    def note_aim(self, second, reading, shot, off_it, on, firing):
+        """Counts this read for the fight and for all that is played: whether the view was on the enemy, and whether the
+        trigger was to be pulled. Now and then a row of the report says at how many of the fight's reads it was on it."""
+        f, o = self.fight, shot.enemy
         fight_counts = f["note"].setdefault("aim", [0, 0, 0])
         for counts in (fight_counts, self.tracks):
             counts[AIM_READS] += 1
@@ -282,4 +284,4 @@ class Aim:
             self._row(second, "the fight, the view kept on an enemy %.2f away (body %.2f, shield %.2f; %.1f and %.1f degrees "
                               "off; on it at %d of %d reads)%s" % (
                                   (o["distance"], o["body"], o["shield"]) + off_it + (on_it, reads) + (
-                                      ", backing away" if s.keep else "",)), r)
+                                      ", backing away" if shot.keep else "",)), reading)

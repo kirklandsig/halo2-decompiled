@@ -55,7 +55,7 @@ SQUARE, READS_FIELD = "afn", "arcp"
 
 # LLVM's text: the name of a value, a name or a number, and the lines that are looked at.
 # The groups of STEP: the value, the operation, its flags, the two operands and the rest of the line.
-# The groups of READER: the line up to its flags, the line from there on, and in that the two operands.
+# The groups of READER: the line up to and with its flags, the line from "float" on, and in that the two operands.
 NAME = r'%(?:"[^"]*"|[-\w$.]+)'
 VALUE = r'(?:%s|[-+.\w]+)' % NAME
 FLAGS = r'(?:(?:nnan|ninf|nsz|arcp|contract|afn|reassoc|fast) )*'
@@ -220,7 +220,7 @@ class Body:
         return True in crosswise and False not in crosswise
 
     def reads_field(self, value):
-        """Whether a value is read through a pointer."""
+        """Whether a value is loaded through a pointer that was itself loaded, at a constant distance from it."""
         m = LOAD.match(self.text(value))
         return bool(m and self.where(m.group(2))[0][0] == "read")
 

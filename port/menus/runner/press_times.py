@@ -216,18 +216,16 @@ def frame_rows(samples, first, last, parts):
         frames = max(1, b.frame - a.frame)
         row = {"frame": a.frame + 1, "frames": frames, "seconds": b.second - a.second, "cpu": b.cpu - a.cpu,
                "run": b.run - a.run, "queue": b.queue - a.queue, "read": b.read - a.read,
-               "moves": any(s.moving for s in samples[i:j]), "parts": {}}
-        for n in range(a.frame + 1, a.frame + frames + 1):
-            for name, x in (parts.get(n) or {}).items():
-                if name not in NON_PART_COLUMNS:
-                    row["parts"][name] = row["parts"].get(name, 0.0) + x
+               "moves": any(s.moving for s in samples[i:j])}
+        totals = sum_timings(parts.get(n) or {} for n in range(a.frame + 1, a.frame + frames + 1))
+        row["parts"] = {name: total for name, total in totals.items() if name not in NON_PART_COLUMNS}
         got.append(row)
         i = j
     return got
 
 
 def sum_timings(timings):
-    """Return the total seconds for each part named in the timing dictionaries."""
+    """Add up dictionaries of numbers by name, such as the seconds of each part of several frames."""
     totals = {}
     for parts in timings:
         for name, seconds in parts.items():

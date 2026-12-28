@@ -81,8 +81,9 @@
    It then checks for a press on any playing pad of the other kind
    from 150 ms before the new pad's press through the time of the check.
    If it finds one, the new pad waits for another press. Otherwise it
-   tries to claim a port, and the game gets that press first, since it
-   may be over by then.
+   tries to claim a port. With a port, the game gets the pad's state with
+   the buttons of that press first, since it may be over by then. Without
+   one, the next press asks again.
    The wait also ends when the last pad of the other kind leaves.
    A returning pad that already had a port skips the wait. */
 

@@ -336,11 +336,13 @@ uint32_t port_to_whole_far(struct port_spirv *s, uint32_t x);
    11-22    Planes of each texture coordinate divided by w for all four stages, in port_lod_planes order.
    23       Window z plane for depth on z, the first three numbers from port_triangle_z_plane. */
 #define PORT_CORNER_VECTORS 24
-/* The 1/w plane occupies three components. Its origin follows across the row boundary. */
+/* The rows as the fragment shader's inputs, which leave out the place and so count from row 1.
+   The 1/w plane occupies three components. Its origin follows across the row boundary. */
+#define PORT_SHADER_LODS_INPUT 6
 #define PORT_SHADER_W_INPUT 7
 #define PORT_SHADER_ORIGIN_Y_INPUT 8
 #define PORT_SHADER_FOG_INPUT 9
-#define PORT_SHADER_LOD_INPUT 10
+#define PORT_SHADER_LOD_PLANES_INPUT 10
 #define PORT_SHADER_Z_INPUT 22
 #define PORT_FLAT_ROW(r) (((r) >= 7 && (r) <= 9) || (r) >= 11)
 /* what the fragment shader takes of them: all but the place */

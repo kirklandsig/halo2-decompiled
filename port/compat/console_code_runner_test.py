@@ -131,12 +131,16 @@ def rows_match(result, differences, tried):
         re.fullmatch(rf"{name}\t{SOME}\t{differences[name]}\t{tried}", row) for name, row in zip(sorted(differences), rows))
 
 
+# The functions of the program, and how often each differs
+DIFFERENCES = {"identity": "0", "pixel": SOME, "guarded": SOME, "left": SOME}
+
+
 def compares(result):
-    return rows_match(result, {"identity": "0", "pixel": SOME, "guarded": SOME, "left": SOME}, INPUTS)
+    return rows_match(result, DIFFERENCES, INPUTS)
 
 
 def compares_nothing(result):
-    return rows_match(result, dict.fromkeys(("identity", "pixel", "guarded", "left"), NO_TIME), "0")
+    return rows_match(result, dict.fromkeys(DIFFERENCES, NO_TIME), "0")
 
 
 def refuses(result):
@@ -151,7 +155,8 @@ RUNS = ((INPUTS, "", compares), (INPUTS, "NO_TIME", compares_nothing),
 
 
 def build(folder):
-    """Build the program with FUNCTIONS and FAULTS in it. Return it and a file of which it reads one byte."""
+    """Build the program with FUNCTIONS and FAULTS in it. Return it and a stand-in for the console's program, of which it
+    reads one byte."""
     header, faults, program = (Path(folder) / name for name in ("functions.h", "faults.h", "runner"))
     header.write_text(FUNCTIONS)
     faults.write_text(FAULTS)
@@ -163,10 +168,10 @@ def build(folder):
 def main():
     failed = 0
     with tempfile.TemporaryDirectory() as folder:
-        program, one_byte = build(folder)
+        program, console_program = build(folder)
         for count, fault, good_result in RUNS:
-            result = subprocess.run([program, one_byte] + ([count] if count else []), env={fault: "1"} if fault else {},
-                                    capture_output=True, text=True, timeout=SECONDS)
+            result = subprocess.run([program, console_program] + ([count] if count else []),
+                                    env={fault: "1"} if fault else {}, capture_output=True, text=True, timeout=SECONDS)
             good = good_result(result)
             print(f"{fault or count or 'missing count'}: {'ok' if good else 'FAIL'}")
             if not good:

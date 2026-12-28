@@ -17,6 +17,7 @@ SECTOR, MARK = 2048, b"MICROSOFT*XBOX*MEDIA"
 # WHOLE_DISC is the byte offset of the game partition. FAR adds 3,200,000 empty sectors before the files.
 WHOLE_DISC, FAR = 0x18300000, 3200000
 BUILD = b"02.09.27.09809"               # the build of the game these sources are (src/version_compatibility.cpp)
+MAP_LENGTH_OFFSET = 8
 MAP_BUILD_OFFSET, MAP_BUILD_BYTES = 0x120, 0x20
 MAP_SHARED_FLAG_OFFSET, MAP_SHARED_TIME_OFFSET = 0x175, 0x188
 MAP_NAME_OFFSET, MAP_NAME_BYTES = 0x198, 0x20
