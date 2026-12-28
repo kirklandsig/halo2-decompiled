@@ -678,11 +678,13 @@ static void test_shader_slots(void)
 	test_check("the last pipeline releases the slot", shaders[1].gone && port_vk_shaders_gone == 2);
 	port_vk_own_done = 1;
 	record.shape.fixed[0] = PORT_FIXED_SET;
-	test_check("looking for an open shape neither allocates nor counts a shader lookup",
-		port_vk_pipeline_open(&record) < 0 && port_vk_shaders_gone == 2 && !port_vk_lookups[0]);
+	/* Each search for a key that is not there skips the slot of its hint and then both slots. */
+	test_check("looking for an open shape allocates nothing and counts one lookup",
+		port_vk_pipeline_open(&record) < 0 && port_vk_shaders_gone == 2 &&
+		port_vk_lookups[0] == 1 && port_vk_lookups[1] == 3 && port_vk_lookups[2] == 0);
 	test_check("a normal lookup reuses the free slot and counts the hit",
 		port_vk_shader_of(&record.shape) == 0 && port_vk_shader_of(&record.shape) == 0 &&
-		port_vk_lookups[0] == 2 && port_vk_lookups[1] == 2 && port_vk_lookups[2] == 1);
+		port_vk_lookups[0] == 3 && port_vk_lookups[1] == 6 && port_vk_lookups[2] == 1);
 	for (i = 0; i < 5; i++)
 		port_vk_shapes_counts[i] = i + 1;
 	port_vulkan_shapes_counts(counts);

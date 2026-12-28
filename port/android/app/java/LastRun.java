@@ -4,6 +4,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.concurrent.*;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -26,12 +27,18 @@ final class LastRun {
 
     private final ScheduledExecutorService writer = Executors.newSingleThreadScheduledExecutor();
     private final Path file;
+    private final Supplier<String> gamepads;
     private ScheduledFuture<?> pending;
     private boolean finished;
     private String shading = "";    // The game's line on its way of shading, from the last log that had one.
 
-    LastRun(File folder) {
+    // For the launcher, which only reads what the game's process saved.
+    LastRun(File folder) { this(folder, () -> ""); }
+
+    // The second argument returns the line on the gamepads (PadList), on any thread.
+    LastRun(File folder, Supplier<String> gamepads) {
         file = new File(folder, "last-run.txt").toPath();
+        this.gamepads = gamepads;
     }
 
     void start() {
@@ -62,10 +69,17 @@ final class LastRun {
         return line.isEmpty() && !shading.isEmpty() ? shading + "\n" + tail : tail;
     }
 
+    // Returns the line on the gamepads with its end of line, or nothing for a run that did not get its place in memory.
+    // Nobody played that one, and what the report says of the memory has to stay at its beginning.
+    private String gamepadLine(int result) {
+        String line = result == Report.ADDRESS_IN_USE ? "" : gamepads.get();
+        return line.isEmpty() ? "" : line + "\n";
+    }
+
     private String save(Ending ending, int result) {
         String log = new String(Bridge.last(), StandardCharsets.UTF_8);
         String line = ending == Ending.INTERRUPTED ? ending.line : ending.line + " (status " + result + ")";
-        String text = line + "\n" + withShading(Report.tail(log, result));
+        String text = line + "\n" + gamepadLine(result) + withShading(Report.tail(log, result));
         Path next = file.resolveSibling("last-run.new");
         try {
             Files.write(next, text.getBytes(StandardCharsets.UTF_8));

@@ -253,7 +253,7 @@ static bool put_beside_vehicle(long i, long unit_index, long vehicle, long first
 	if (placing_is_told(i))
 		printf("%splayer %ld is put beside vehicle 0x%lx (%ld of %ld here, at %.3f %.3f %.3f): side %ld, %.1f away, at game time %ld (try %ld; "
 			"it stood %.2f from its last place)\n", who, i, (unsigned long)vehicle, slot, count, centre.x, centre.y, centre.z, search.side,
-			search.distance, g_game_time_globals ? g_game_time_globals->game_time : 0, placed_count[i], off);
+			search.distance, game_ticks(), placed_count[i], off);
 	placed_where[i][0] = place.x;
 	placed_where[i][1] = place.y;
 	placed_where[i][2] = place.z;

@@ -8,7 +8,8 @@ import sys
 import tempfile
 
 import float_order
-from float_rules.forms import FIELD, IN_DOUBLES, NAME, OF_A_COPY, TOKEN, VALUE, WIDENED, gives_rounded
+from float_rules.forms import (
+    BEGINS_WITH_VARIABLE, FIELD, IN_DOUBLES, NAME, OF_A_COPY, OF_A_DOUBLE, TOKEN, VALUE, WIDENED, gives_rounded)
 from float_rules.unrounded import convert
 
 
@@ -45,15 +46,24 @@ def free_to_inline(text):
     return re.sub(r"^attributes #(\d+) =(.*)", group, text, flags=re.M)
 
 
-# in what clang reads out of the source: a float that a step or a cast makes, a store of one, the place of a field, a float
-# variable of the function (or a parameter: NAME.addr), a float and the place it is loaded from, a step and its two sides, a
-# comparison of doubles
+# Patterns for what clang reads out of the source, ahead of its optimizer.
+# a number that a step or a cast makes
 MADE = re.compile(r"^  (%[A-Za-z][-\w$.]*) = f(?:add|sub|mul|div|neg|ptrunc) ", re.M)
+# a store of a float: the value and its place
 PLACED = re.compile(r"^  store float (%s), ptr (%s)," % (NAME, NAME), re.M)
+# the place of a field
 MEMBER = re.compile(r"^  (%s) = getelementptr " % NAME, re.M)
+# a float variable of the function, or a float parameter (NAME.addr)
 OWN_FLOAT = re.compile(r"^  (%s) = alloca float," % NAME, re.M)
+# the same for a double
+OWN_DOUBLE = re.compile(r"^  (%s) = alloca double," % NAME, re.M)
+# a store of a double: the value and its place
+DOUBLE_PLACED = re.compile(r"^  store double (%s), ptr (%s)," % (NAME, NAME), re.M)
+# a float and the place it is loaded from
 LOADED_FROM = re.compile(r"^  (%s) = load float, ptr ([^,]+)," % NAME, re.M)
+# a step and its two sides
 STEP_AND_SIDES = re.compile(r"^  (%[A-Za-z][-\w$.]*) = f(?:add|sub|mul|div) (.*)$", re.M)
+# a comparison of doubles: its two sides
 COMPARED = re.compile(r"^  %s = fcmp [^\n]*\bdouble (%s), (%s)" % (NAME, VALUE, VALUE), re.M)
 
 
@@ -69,18 +79,36 @@ def of_copies(body):
             if any(loaded.get(x) in copies for x in TOKEN.findall(sides))}
 
 
+def beginning_with_variables(body):
+    """The names of the steps of a function whose expression begins with a float variable or a parameter of the function
+    (cosine * v->x - sine * v->y). The optimizer puts the factors of a product in an order of its own, so this is read
+    ahead of it."""
+    own, loaded, begun = set(OWN_FLOAT.findall(body)), dict(LOADED_FROM.findall(body)), set()
+    for name, sides in STEP_AND_SIDES.findall(body):
+        first = sides.split(", ")[0].split()[-1]
+        if loaded.get(first) in own or first in begun:
+            begun.add(name)
+    return begun
+
+
 def with_uses_named(text):
-    """Return LLVM text with three uses of float results marked in their names before optimization.
+    """Return LLVM text with five things about float results marked in their names before optimization.
     FIELD marks a result stored in a record field. The optimizer can split the record into separate values.
     OF_A_COPY marks a result made with a variable that is a copy of a number in memory (of_copies).
+    BEGINS_WITH_VARIABLE marks a result whose expression begins with a float variable (beginning_with_variables).
+    OF_A_DOUBLE marks a result that the source keeps in a double, which nothing may round to a float.
     IN_DOUBLES marks a result compared as a double, as in a - b > 0.0. The optimizer can compare floats instead."""
     def one(m):
         body = m.group(0)
         members, wide = set(MEMBER.findall(body)), dict(WIDENED.findall(body))
         stored = {value for value, place in PLACED.findall(body) if place in members}
         compared = {wide.get(value) for pair in COMPARED.findall(body) for value in pair}
-        copied = of_copies(body)
-        names = {x: x + FIELD * (x in stored) + OF_A_COPY * (x in copied) + IN_DOUBLES * (x in compared)
+        copied, begun = of_copies(body), beginning_with_variables(body)
+        doubles = set(OWN_DOUBLE.findall(body))
+        kept_wide = {value for value, place in DOUBLE_PLACED.findall(body) if place in doubles}
+        marks = ((FIELD, stored), (OF_A_COPY, copied), (BEGINS_WITH_VARIABLE, begun), (OF_A_DOUBLE, kept_wide),
+                 (IN_DOUBLES, compared))
+        names = {x: x + "".join(mark for mark, marked in marks if x in marked)
                  for x in MADE.findall(body)}
         return TOKEN.sub(lambda t: names.get(t.group(0), t.group(0)), body)
 
@@ -94,7 +122,8 @@ def with_uses_named(text):
 READING = ["-fno-discard-value-names", "-finline-hint-functions", "-fno-builtin-fabs", "-fno-builtin-floor", "-fno-builtin-ceil"]
 # what its optimiser is told ahead of the roundings: compile_rounded says why
 FIRST_RUN = ("-inline-threshold=1000", "-inlinehint-threshold=1000", "-unroll-full-max-count=4", "-unroll-threshold=24",
-             "-unroll-allow-partial=false", "-unroll-runtime=false", "-disable-vector-combine", "-instcombine-code-sinking=0")
+             "-unroll-allow-partial=false", "-unroll-runtime=false", "-disable-vector-combine", "-instcombine-code-sinking=0",
+             "-simplifycfg-hoist-common=false")
 # A shared LLVM attribute group keeps its number on functions that must stay calls.
 # The copy that allows inlining gets a number in a separate range.
 INLINE_GROUP_OFFSET = 100000
@@ -141,12 +170,13 @@ def compile_rounded(command, whole, rule=None):
     LLVM text and the last produces the object. Otherwise the console can use SSE. A separate run optimizes
     the text so the pass can put sums in console order before optimization and sums of squares after it.
 
-    Four optimizations wait until the rounding rules have run. Vectorization hides which operations belong
+    Five optimizations wait until the rounding rules have run. Vectorization hides which operations belong
     together. Inlining can leave a result unrounded where the console makes a call and stores it, so only
     functions marked inline or defined in a class are candidates at first. Unrolling a long loop can make one
     division look like several and keep a value on the float unit from turn to turn, so only loops that the
     console's compiler unrolls too, with a few turns of a step or two each, are unrolled at first. Moving an
-    operation into the branch that uses it can hide where it runs in the source."""
+    operation into the branch that uses it can hide where it runs in the source, and so can taking one that both arms of a
+    branch have, such as the cosine of one angle, out ahead of the branch."""
     target = command[command.index("-o") + 1]
     handle, middle = tempfile.mkstemp(suffix=".ll", prefix=".float-unit-", dir=os.path.dirname(target) or ".")
     os.close(handle)

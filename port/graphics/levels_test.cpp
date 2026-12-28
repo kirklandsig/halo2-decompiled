@@ -16,7 +16,8 @@
      quiet   Present without drawing until at most one used pipeline remains.
      few     Load a level without drawing. Check which pipelines go first.
      late    Keep drawing while slow pipeline builds finish just before
-             the backend checks for unused pipelines.
+             the backend checks for unused pipelines. Count the lookups of
+             one frame's draws and the table entries that they skip.
      left    Leave each level immediately. Count pipelines given back undrawn.
      refused Retry the same level after the driver refuses some pipelines.
      place   After a refusal, let another level reuse the shader slots.
@@ -237,17 +238,25 @@ static unsigned long frame_drawn(int level)
    that the level still uses. Draw every shape each frame so none goes
    unused for long. Pause before every sixteenth present, when the backend
    looks for unused pipelines. This gives the build thread time to finish
-   one or two pipelines just before the search. */
+   one or two pipelines just before the search.
+   Also print how often one frame's draws look into the tables and how many
+   entries they skip there. watch_tests.py judges both numbers. */
 static void late_part(int pause)
 {
 	enum { LOOK = 16 };
 	level_counts counts;
 	unsigned long pipelines[PIPELINE_COUNTS];
+	unsigned long long before[3], after[3];   /* lookups, entries of another hash, entries of the same */
 	DWORD hashes[2];
 	int frames = 0;
 	arrive(0);
 	frame(0, 0);                         /* (the first draws of the level: its shapes asked for) */
 	hashes[0] = frame(0, 0);
+	/* The same draws again. Each pipeline has been found before, so few entries of the tables should be looked at.
+	   Most draws still use their open shape's pipeline. */
+	port_vulkan_lookup_counts(before);
+	frame(0, 0);
+	port_vulkan_lookup_counts(after);
 	for (port_vulkan_level_counts(&counts); frames < 2000 && counts.standing; frames++)
 	{
 		clear_all(0xff203040);
@@ -261,6 +270,7 @@ static void late_part(int pause)
 	hashes[1] = frame(0, 0);
 	port_vulkan_pipeline_counts(pipelines);
 	printf("late %d %lu %lu %lu %lu\n", frames, counts.stood, counts.standing, counts.own, pipelines[RELEASED_UNUSED]);
+	printf("searches %llu %llu\n", after[0] - before[0], after[1] - before[1]);
 	TEST_CHECK("late", "a shape's own pipeline draws what the open one drew before it", hashes[0] == hashes[1]);
 }
 
@@ -637,24 +647,10 @@ static DWORD trails_build(void)
 	return tags;
 }
 
-/* contrail_set_shader's states and program, and a quad */
-static void trail_draw(int t, int small)
+/* the pixel shader program that contrail_set_shader makes for a trail */
+static D3DPIXELSHADERDEF trail_program(int t)
 {
-	static DWORD const blends[10][3] = {
-		{ D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, D3DBLENDOP_ADD },
-		{ PORT_BLEND_DEST_COLOR, PORT_BLEND_ZERO, D3DBLENDOP_ADD },
-		{ PORT_BLEND_DEST_COLOR, PORT_BLEND_SRC_COLOR, D3DBLENDOP_ADD },
-		{ D3DBLEND_ONE, D3DBLEND_ONE, D3DBLENDOP_ADD },
-		{ D3DBLEND_ONE, D3DBLEND_ONE, PORT_BLEND_OP_REVERSE_SUBTRACT },
-		{ D3DBLEND_ONE, D3DBLEND_ONE, PORT_BLEND_OP_MIN },
-		{ D3DBLEND_ONE, D3DBLEND_ONE, PORT_BLEND_OP_MAX },
-		{ D3DBLEND_ONE, D3DBLEND_INVSRCALPHA, D3DBLENDOP_ADD },
-		{ D3DBLEND_CONSTANTCOLOR, PORT_BLEND_INV_CONSTANT_COLOR, D3DBLENDOP_ADD },
-		{ PORT_BLEND_INV_CONSTANT_COLOR, D3DBLEND_CONSTANTCOLOR, D3DBLENDOP_ADD }
-	};
-	int const mode = trail_blend(t), reads = trail_reads(t);
-	DWORD const filter = reads & 1 ? D3DTEXF_POINT : D3DTEXF_LINEAR;
-	cell_corners const corners = corners_of_cell(t);
+	int const mode = trail_blend(t);
 	D3DPIXELSHADERDEF p;
 	int n = 1;
 	memset(&p, 0, sizeof(p));
@@ -683,6 +679,26 @@ static void trail_draw(int t, int small)
 	p.PSCombinerCount = n + 1;
 	p.PSFinalCombinerInputsABCD = 0xc;
 	p.PSFinalCombinerInputsEFG = 0x1c00;
+	return p;
+}
+
+/* the states that contrail_set_shader sets for a trail, and its bitmap or the small one in its place */
+static void trail_states(int t, int small)
+{
+	static DWORD const blends[10][3] = {
+		{ D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, D3DBLENDOP_ADD },
+		{ PORT_BLEND_DEST_COLOR, PORT_BLEND_ZERO, D3DBLENDOP_ADD },
+		{ PORT_BLEND_DEST_COLOR, PORT_BLEND_SRC_COLOR, D3DBLENDOP_ADD },
+		{ D3DBLEND_ONE, D3DBLEND_ONE, D3DBLENDOP_ADD },
+		{ D3DBLEND_ONE, D3DBLEND_ONE, PORT_BLEND_OP_REVERSE_SUBTRACT },
+		{ D3DBLEND_ONE, D3DBLEND_ONE, PORT_BLEND_OP_MIN },
+		{ D3DBLEND_ONE, D3DBLEND_ONE, PORT_BLEND_OP_MAX },
+		{ D3DBLEND_ONE, D3DBLEND_INVSRCALPHA, D3DBLENDOP_ADD },
+		{ D3DBLEND_CONSTANTCOLOR, PORT_BLEND_INV_CONSTANT_COLOR, D3DBLENDOP_ADD },
+		{ PORT_BLEND_INV_CONSTANT_COLOR, D3DBLEND_CONSTANTCOLOR, D3DBLENDOP_ADD }
+	};
+	int const mode = trail_blend(t), reads = trail_reads(t);
+	DWORD const filter = reads & 1 ? D3DTEXF_POINT : D3DTEXF_LINEAR;
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, D3DZB_USEW);
 	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
 	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
@@ -707,7 +723,15 @@ static void trail_draw(int t, int small)
 	D3DDevice_SetTextureStageState(0, D3DTSS_MAXANISOTROPY, 0);
 	D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, 0);
 	D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
-	D3DDevice_SetPixelShaderProgram(&p);
+}
+
+/* A trail as a quad in its cell, with contrail_set_shader's states and program. */
+static void trail_draw(int t, int small)
+{
+	cell_corners const corners = corners_of_cell(t);
+	D3DPIXELSHADERDEF const program = trail_program(t);
+	trail_states(t, small);
+	D3DDevice_SetPixelShaderProgram(&program);
 	D3DDevice_Begin(D3DPT_QUADLIST);
 	for (int i = 0; i < 4; i++)
 	{

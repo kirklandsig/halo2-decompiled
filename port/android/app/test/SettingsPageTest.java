@@ -130,6 +130,31 @@ public class SettingsPageTest {
         }
     }
 
+    // The slider for the camera's speed by touch has the usual speed in its middle, slower ones to its left and faster ones
+    // to its right. The speed goes to the touch controls and into the report, and not among the game's settings.
+    // The saved speed is taken out again at the end: its line in the report would follow the one that buttons() expects last.
+    private static void cameraSpeed(Map<String, Object> values) {
+        String[] settings = reopened(values).forGame();
+        String words = reopened(values).forReport();
+        TouchChoice choice = new TouchChoice();
+        int[] speeds = TouchChoice.SPEEDS;
+        assert choice.place() == speeds.length / 2 && speeds.length % 2 == 1 && choice.speedText().equals("1.0");
+        assert reopened(values).cameraSpeed() == 1;
+        for (int place = 0; place < speeds.length; place++) {
+            assert place == 0 || speeds[place - 1] < speeds[place];
+            choice.speed = speeds[place];
+            assert choice.place() == place;
+            reopened(values).keep(choice);
+            assert values.get("touch-speed").equals(speeds[place]);
+            assert reopened(values).cameraSpeed() == speeds[place] / 10f;
+            assert Arrays.equals(reopened(values).forGame(), settings);
+            boolean usual = place == speeds.length / 2;
+            assert reopened(values).forReport().equals(words + (usual ? "" : "\ncamera speed by touch " + choice.speedText()));
+        }
+        assert choice.speedText().equals("6.0");
+        values.remove("touch-speed");
+    }
+
     // The buttons go to the game's process and into the report, and not among the game's settings.
     private static void buttons(Map<String, Object> values) {
         String[] settings = reopened(values).forGame();
@@ -161,10 +186,12 @@ public class SettingsPageTest {
         shading(values);
         shadingOnThePage();
         controllerPictures(values);
+        cameraSpeed(values);
         buttons(values);
         codes();
         System.out.println("PASS tilting, wide and stretched picture and controller buttons: off at first, kept, for the game and in the report");
         System.out.println("PASS the slim controller's pictures: off at first, kept, for the game and in the report");
         System.out.println("PASS the way of drawing: the game's own choice at first, faster or exact kept, for the game and in the report");
+        System.out.println("PASS the camera's speed by touch: as usual at first, kept, for the touch controls and in the report");
     }
 }

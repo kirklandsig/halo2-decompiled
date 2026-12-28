@@ -138,6 +138,12 @@ static byte *objective_state(void)
 	return (byte *)&game_engine_multiplayer_state()->game_type_state;
 }
 
+/* the place of a player among the 16, from the identifier by which the game's lists name them; NONE for nobody */
+static long objective_player_of(long player_index)
+{
+	return player_index == NONE ? NONE : player_index & 15;
+}
+
 /* Returns true when the test tracks objectives and helps players reach them.
    This includes every game except Slayer without a menu preset. */
 static bool objective_looks(void)
@@ -326,7 +332,7 @@ static void objective_says_what_holds(void)
 		if (objective_kind != KIND_BALL && things[i].objective_slot >= 0 && things[i].objective_slot < THINGS)
 			printf(" thing %d %s (%x), carried by %ld;", things[i].objective_slot,
 				g_ctf_objective_table->flags[things[i].objective_slot] & k_ctf_slot_away_from_home_flag ? "away" : "at home",
-				g_ctf_objective_table->flags[things[i].objective_slot], things[i].carrier_player_index == NONE ? -1L : things[i].carrier_player_index & 15);
+				g_ctf_objective_table->flags[things[i].objective_slot], objective_player_of(things[i].carrier_player_index));
 	for (long i = 0; count && objective_kind != KIND_BALL && i < PLAYERS; i++)
 	{
 		long thing = player_unit_position(i, at) ? objective_fights(i, at, 0.0f, &apart) : NONE;
@@ -352,8 +358,7 @@ static short objective_territory_marker(long territory)
 /* and the player who holds it, or NONE */
 static long objective_holder(long territory)
 {
-	long holder = ((long *)(objective_state() + TERRITORY_HOLDERS))[territory];
-	return holder == NONE ? NONE : holder & 15;
+	return objective_player_of(((long *)(objective_state() + TERRITORY_HOLDERS))[territory]);
 }
 
 /* Sets along to the direction from one player's eyes to the other's body.
@@ -418,7 +423,7 @@ static void objective_duel(long local, long player, const real *at, unsigned int
 static long objective_carried_by(long player, const s_game_engine_object_entry *things, long count)
 {
 	for (long i = count - 1; i >= 0; i--)
-		if (things[i].carrier_player_index != NONE && (things[i].carrier_player_index & 15) == player)
+		if (objective_player_of(things[i].carrier_player_index) == player)
 			return i;
 	return NONE;
 }
@@ -662,7 +667,7 @@ static void objective_host_frame(void)
 			if (things[i].carrier_player_index != NONE)
 			{
 				/* not too soon after the host's last move: every copy is to see it carried */
-				long player = things[i].carrier_player_index & 15;
+				long player = objective_player_of(things[i].carrier_player_index);
 				bool neutral_flag = objective_kind == KIND_FLAG && things[i].objective_slot == EVERYBODYS_THING;
 				bool try_other_goal = neutral_flag && turn / NEUTRAL_FLAG_TURNS_PER_GOAL % 2 == 1;
 				if (now - objective_put_at[player] >= OBJECTIVE_CARRIER_DELAY_MS && objective_goal(player, place, try_other_goal))
@@ -724,7 +729,7 @@ static void objective_note(long key, long value)
 	if (objective_note_count >= NOTES)
 		return;
 	objective_notes[objective_note_count].clock = port_link_test_shared_milliseconds();
-	objective_notes[objective_note_count].game_time = g_game_time_globals ? g_game_time_globals->game_time : NONE;
+	objective_notes[objective_note_count].game_time = game_ticks();
 	objective_notes[objective_note_count].key = key;
 	objective_notes[objective_note_count++].value = value;
 }
@@ -774,7 +779,7 @@ static void objective_frame(void)
 			carrier[i] = -2;
 		for (long i = 0; i < count; i++)
 			if (things[i].objective_slot >= 0 && things[i].objective_slot < THINGS)
-				carrier[things[i].objective_slot] = things[i].carrier_player_index == NONE ? NONE : things[i].carrier_player_index & 15;
+				carrier[things[i].objective_slot] = objective_player_of(things[i].carrier_player_index);
 		for (long i = 0; i < THINGS; i++)
 			if (carrier[i] != -2 || objective_known[NOTE_CARRIER + i])
 				objective_note(NOTE_CARRIER + i, carrier[i]);

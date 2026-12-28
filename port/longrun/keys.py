@@ -5,8 +5,8 @@
     python3 port/longrun/keys.py --image build/port/TAG/windows/image-ucrtbase.exe --wine-prefix FOLDER --data FOLDER --xbe FILE
     python3 port/longrun/keys.py --list
 
-port/window/docs/controls.md says what each key does in the game's own layout. Here the made-up player of trouble.py has
-no gamepad except in keys-own. It uses the window's scripted keyboard and mouse even in the menus.
+port/window/docs/controls.md says what each key does in the game's own layout. Here the made-up player
+(person/keyboard.py) has no gamepad except in keys-own. It uses the window's scripted keyboard and mouse even in the menus.
 In a game it presses one key after another (rules/presses.py) and reads the player's
 own records in the game's memory before, during and after. Each press has a rule for what must have come of it
 (rules/keys.py). The cases are in docs/keys.md, "Every key, in a real game".
@@ -21,7 +21,7 @@ sys.dont_write_bytecode = True
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "online")]         # (the second for menu_fight.py)
 from person import body, reading, screens                                                                   # noqa: E402
-from person.careful import Kept                                                                             # noqa: E402
+from person.player import Kept                                                                              # noqa: E402
 from person.keyboard import AtTheKeyboard                                                                   # noqa: E402
 from person.vehicles import BODIES                                                                          # noqa: E402
 from person.walking import FLOORS                                                                           # noqa: E402

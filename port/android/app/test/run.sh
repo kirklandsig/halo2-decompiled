@@ -1,6 +1,6 @@
 #!/bin/sh
 # Test the Android app on the host with a stand-in game.
-# Run the API, page, controller and tilt checks when their SDK files are available.
+# Run the API, page, controller, overlay and tilt checks when their SDK files are available.
 set -eu
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)
@@ -9,9 +9,10 @@ python3 test/manifest.py
 platform="${ANDROID_HOME:-}/platforms/android-35"
 sdk="$platform/android.jar"
 # The gamepads, their buttons and the touch controls, which most of the tests below need.
-gamepads="java/Pad.java java/Slots.java java/Touch.java java/ButtonChoice.java java/ConsoleButton.java"
+gamepads="java/Pad.java java/Slots.java java/Pushes.java java/PadList.java java/Touch.java java/ButtonChoice.java
+    java/ConsoleButton.java"
 # The player's choices on the settings page.
-choices="java/PictureChoice.java java/ShadingChoice.java java/ControllerChoice.java java/TiltChoice.java"
+choices="java/PictureChoice.java java/ShadingChoice.java java/ControllerChoice.java java/TouchChoice.java java/TiltChoice.java"
 if test -f "$platform/data/api-versions.xml"; then
     python3 test/api.py "$out"
     # The two pages. The one of the controller's buttons has stand-ins for its window and for the controller.
@@ -37,11 +38,16 @@ clang -shared -fPIC -DPORT_ANDROID_TEST -Wall -Wextra -Werror -I../../compat/not
 "$JAVA_HOME/bin/java" -ea -Xcheck:jni -Djava.awt.headless=true -Djava.library.path="$out" \
     -Djava.io.tmpdir="$out" -cp "$out" io.github.kirklandsig.halo2port.Test "$out/discs"
 
-# Compile the controller and tilt tests separately. Each defines its own Bridge.
-# The controller test also defines an Overlay.
+# Compile the controller, overlay and tilt tests separately, each with a stand-in for the native bridge.
+# The controller test also has one for the Overlay. The overlay test takes the app's own, and the controller test's stand-ins
+# for the bridge, the devices and their events.
 if test -f "$sdk"; then
     "$JAVA_HOME/bin/javac" -cp "$sdk" -d "$out/pads" $gamepads java/Pads.java test/pads/*.java
     "$JAVA_HOME/bin/java" -ea -cp "$out/pads:$sdk" io.github.kirklandsig.halo2port.PadsTest
+    stand_ins=$(ls test/pads/*.java | grep -v PadsTest)
+    "$JAVA_HOME/bin/javac" -cp "$sdk" -d "$out/overlay" $gamepads java/Pads.java java/Overlay.java $stand_ins \
+        test/overlay/*.java
+    "$JAVA_HOME/bin/java" -ea -cp "$out/overlay:$sdk" io.github.kirklandsig.halo2port.OverlayTest
     "$JAVA_HOME/bin/javac" -cp "$sdk" -d "$out/tilt" java/Tilt.java test/tilt/*.java
     "$JAVA_HOME/bin/java" -ea -cp "$out/tilt:$sdk" io.github.kirklandsig.halo2port.TiltTest
 fi

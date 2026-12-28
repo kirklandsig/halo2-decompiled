@@ -1,6 +1,6 @@
 // Check what the game gets from a controller: each button as the player chose it, and a trigger as an axis and as a key.
-// Then check pauses, controllers that come and go, and the motors. The fake bridge records pad snapshots and supplies
-// motor requests.
+// Then check who plays for the first player, the touch controls or a controller, with several players and with devices that
+// Android lists and nobody uses. Last come pauses, controllers that come and go, and the motors.
 package io.github.kirklandsig.halo2port;
 
 import android.hardware.input.InputManager;
@@ -12,31 +12,30 @@ import java.util.Arrays;
 import static android.view.MotionEvent.*;
 import static io.github.kirklandsig.halo2port.ButtonChoice.*;
 
+// Stand in for the touch controls: whether they are on the screen, and nothing held.
 class Overlay {
+    boolean shown;
+
     void enable(boolean on) {
+        shown = on;
         if (on)
             Bridge.pad(0, new Pad(true).snapshot());
     }
+    void showForFinger() { enable(true); }
     void setAlpha(float value) {}
-}
-
-class Bridge {
-    static int[][] states = new int[4][];
-    static void pad(int slot, int[] state) { states[slot] = state; }
-    static int force;
-    static int rumble(int slot) { return slot == 0 ? force : 0; }
-    static boolean film(boolean tap) { return false; }
 }
 
 public class PadsTest {
     // The devices' numbers: the stand-in InputManager counts controllers from 0, and the stand-in KeyEvent takes a number
     // below 0 for the phone's own keys, which belong to no controller.
-    private static final int CONTROLLER = 0, PHONE = -1;
+    private static final int CONTROLLER = 0, FIFTH_CONTROLLER = 4, PHONE = -1;
     private static final int MAX_MOTOR_FORCE = 65535;
     // Pad.key's bits from here on have a word of their own in Pad.snapshot(). Those below share its first word.
     private static final int FIRST_PRESSURE_BIT = 8, FIRST_PRESSURE_WORD = 1;
+    // The words with the horizontal places of the sticks.
+    private static final int LEFT_X = Pad.STICKS + Pad.LEFT_X, RIGHT_X = Pad.STICKS + Pad.RIGHT_X;
 
-    // One controller in play whose buttons stand for what the choice says.
+    // One controller that Android lists, whose buttons stand for what the choice says.
     private static Pads playing(ButtonChoice choice) {
         InputManager manager = new InputManager();
         manager.count = 1;
@@ -54,6 +53,26 @@ public class PadsTest {
     private static int pull(Pads pads, int axis, float place, ConsoleButton seen) {
         assert pads.motion(new MotionEvent(CONTROLLER).with(axis, place));
         return pressure(seen);
+    }
+
+    // Move the left stick of a controller sideways. Return whether the app took the event.
+    private static boolean stick(Pads pads, int device, float place) {
+        return pads.motion(new MotionEvent(device).with(AXIS_X, place));
+    }
+
+    // Press and release the A button of a controller. Return whether the app took both.
+    private static boolean tapA(Pads pads, int device) {
+        return key(pads, device, BUTTON_A, true) & key(pads, device, BUTTON_A, false);
+    }
+
+    // Whether the touch controls are on the screen and play for the first player with nothing held.
+    private static boolean touchPlays(Overlay overlay) {
+        return overlay.shown && Arrays.equals(Bridge.states[0], new Pad(true).snapshot());
+    }
+
+    // Whether a controller plays in a slot of the game with nothing held.
+    private static boolean controllerPlays(int slot) {
+        return Bridge.states[slot] != null && Arrays.equals(Bridge.states[slot], new Pad(false).snapshot());
     }
 
     // How hard the game sees one of the console's buttons pressed, 0 to 255. Start, Back and the stick buttons are 0 or 255.
@@ -134,14 +153,152 @@ public class PadsTest {
         System.out.println("PASS a trigger as an axis, as a key and as both, for a trigger, for A and for a stick button");
     }
 
-    public static void main(String[] args) {
-        buttons();
-        triggers();
+    // A phone may list a part of itself as a gamepad. It never sends anything, or only what is no use of it.
+    // The touch controls stay, and a real gamepad is player one all the same.
+    private static void phantom() {
+        InputManager manager = new InputManager();
+        manager.count = 1;
+        Overlay overlay = new Overlay();
+        Pads pads = new Pads(manager, overlay, new ButtonChoice());
+        Arrays.fill(Bridge.states, null);
+        pads.listen();
+        assert touchPlays(overlay);
+        pads.onInputDeviceAdded(CONTROLLER);
+        pads.onInputDeviceChanged(CONTROLLER);
+        assert touchPlays(overlay);
+        // The app keeps small moves of a stick, of which Android would make direction keys.
+        assert stick(pads, CONTROLLER, .3f) && !key(pads, CONTROLLER, BUTTON_A, false);
+        assert !key(pads, CONTROLLER, KeyEvent.KEYCODE_VOLUME_UP, true) && touchPlays(overlay);
+        pads.pause();
+        assert !overlay.shown;
+        pads.listen();
+        assert touchPlays(overlay) && Bridge.states[1] == null;
+        assert pads.reportLine().equals("gamepads: Pad 0 045e:0b00, not used");
+
+        int real = 1;
+        manager.count = 2;
+        pads.onInputDeviceAdded(real);
+        assert touchPlays(overlay);
+        assert key(pads, real, BUTTON_A, true) && !overlay.shown;
+        assert pressure(ConsoleButton.A) == 255 && Bridge.states[1] == null;
+        assert pads.reportLine().equals("gamepads: Pad 0 045e:0b00, not used; Pad 1 045e:0b01, used as player 1");
+        System.out.println("PASS a gamepad that only stands in Android's list takes neither the buttons nor a player's place");
+    }
+
+    // The first player's place goes to the controller by a button, a stick, a trigger or a direction, and to the touch
+    // controls by a finger. Whatever is still held at the change counts for nothing until it is let go and used again.
+    private static void takeTurns() {
+        InputManager manager = new InputManager();
+        manager.count = 1;
+        Overlay overlay = new Overlay();
+        Pads pads = new Pads(manager, overlay, new ButtonChoice());
+        pads.listen();
+        int[] axes = {AXIS_X, AXIS_Y, AXIS_Z, AXIS_RZ, AXIS_LTRIGGER, AXIS_RTRIGGER, AXIS_HAT_X, AXIS_HAT_Y};
+        for (int axis : axes) {
+            assert pads.motion(new MotionEvent(CONTROLLER).with(axis, .4f)) && touchPlays(overlay) : axis;
+            assert pads.motion(new MotionEvent(CONTROLLER).with(axis, 1)) && !overlay.shown : axis;
+            assert !Arrays.equals(Bridge.states[0], new Pad(false).snapshot()) : axis;
+            pads.finger();
+            assert touchPlays(overlay) : axis;
+            // It is still held and trembles, as a part of a device that is no real controller may do. At .4 it is not let go
+            // yet (Pushes.LET_GO), so the way back up is no new push.
+            for (float place : new float[]{.9f, 1, .4f, 1})
+                assert pads.motion(new MotionEvent(CONTROLLER).with(axis, place)) && touchPlays(overlay) : axis;
+            assert pads.motion(new MotionEvent(CONTROLLER)) && touchPlays(overlay) : axis;
+        }
+
+        // One stick is held. The other one is a use of its own, and the game gets both.
+        pads.motion(new MotionEvent(CONTROLLER).with(AXIS_X, 1));
+        pads.finger();
+        pads.motion(new MotionEvent(CONTROLLER).with(AXIS_X, 1).with(AXIS_Z, -1));
+        assert !overlay.shown && Bridge.states[0][LEFT_X] == 32767 && Bridge.states[0][RIGHT_X] == -32768;
+        pads.motion(new MotionEvent(CONTROLLER));
+
+        assert key(pads, CONTROLLER, BUTTON_A, true);
+        pads.finger();
+        KeyEvent held = new KeyEvent(CONTROLLER, KeyEvent.ACTION_DOWN, BUTTON_A);
+        held.repeats = 1;
+        assert touchPlays(overlay) && pads.key(held) && touchPlays(overlay);
+        assert key(pads, CONTROLLER, BUTTON_A, false) && touchPlays(overlay);
+        assert key(pads, CONTROLLER, BUTTON_B, true) && !overlay.shown && pressure(ConsoleButton.B) == 255;
+        assert key(pads, CONTROLLER, BUTTON_B, false) && controllerPlays(0);
+
+        // A film takes every finger, and a pause leaves the place as it is.
+        Bridge.film = true;
+        pads.finger();
+        assert !overlay.shown && controllerPlays(0);
+        Bridge.film = false;
+        pads.pause();
+        pads.finger();
+        assert !overlay.shown && controllerPlays(0);
+        pads.listen();
+        assert !overlay.shown && controllerPlays(0);
+        pads.finger();
+        pads.pause();
+        assert !overlay.shown && Arrays.equals(Bridge.states[0], new Pad(true).snapshot());
+        pads.listen();
+        assert touchPlays(overlay);
+        System.out.println("PASS a finger brings the buttons back until the gamepad is used again, and nothing stays held");
+    }
+
+    // Controllers become player one, two and so on as they are first used, and keep their places while a finger plays.
+    // A fifth one gets no place as long as four have theirs. Its buttons go to Android, but the app keeps the events of its
+    // sticks, of which Android would make direction keys.
+    private static void severalPlayers() {
+        InputManager manager = new InputManager();
+        manager.count = 5;
+        Overlay overlay = new Overlay();
+        Pads pads = new Pads(manager, overlay, new ButtonChoice());
+        Arrays.fill(Bridge.states, null);
+        pads.listen();
+        int[] used = {2, 0, 3, 1};
+        for (int player = 0; player < used.length; player++) {
+            assert (player == 0 ? touchPlays(overlay) : Bridge.states[player] == null);
+            assert tapA(pads, used[player]) && controllerPlays(player) && !overlay.shown;
+        }
+        assert !tapA(pads, FIFTH_CONTROLLER) && stick(pads, FIFTH_CONTROLLER, 1);
+        for (int player = 0; player < used.length; player++)
+            assert controllerPlays(player);
+
+        pads.finger();
+        for (int player = 1; player < used.length; player++) {
+            assert key(pads, used[player], BUTTON_A, true) && Bridge.states[player][FIRST_PRESSURE_WORD] == 255;
+            assert key(pads, used[player], BUTTON_A, false) && controllerPlays(player) && touchPlays(overlay);
+        }
+        assert tapA(pads, used[0]) && !overlay.shown && controllerPlays(0);
+
+        // The first player's controller goes, once while it plays and once while a finger does. Nobody else moves up.
+        for (boolean finger : new boolean[]{false, true}) {
+            if (finger)
+                pads.finger();
+            manager.gone.add(used[0]);
+            pads.onInputDeviceRemoved(used[0]);
+            assert touchPlays(overlay) && controllerPlays(1) && tapA(pads, used[1]) && touchPlays(overlay);
+            manager.gone.clear();
+            pads.onInputDeviceAdded(used[0]);
+            assert touchPlays(overlay) && tapA(pads, used[0]) && controllerPlays(0) && !overlay.shown;
+        }
+        // The third player's place is free now. The controller that had none gets it.
+        manager.gone.add(used[2]);
+        pads.onInputDeviceRemoved(used[2]);
+        assert Bridge.states[2] == null && !overlay.shown && tapA(pads, FIFTH_CONTROLLER) && controllerPlays(2);
+        assert pads.reportLine().equals("gamepads: Pad 0 045e:0b00, used as player 2; Pad 1 045e:0b01, used as player 4; " +
+                "Pad 2 045e:0b02, used as player 1; Pad 4 045e:0b04, used as player 3; " +
+                "Pad 3 045e:0b03, used as player 3, gone");
+        System.out.println("PASS four players by first use, their places while a finger plays, and a place given back");
+    }
+
+    // A pause lets go of everything, also when controllers went while the app was away. A controller shakes as long as the
+    // game asks for it and its player holds it.
+    private static void pausesAndMotors() {
         InputManager manager = new InputManager();
         Pads pads = new Pads(manager, new Overlay(), new ButtonChoice());
+        Arrays.fill(Bridge.states, null);
         for (int count : new int[]{0, 4, 2}) {
             manager.count = count;
             pads.listen();
+            for (int i = 0; i < count; i++)
+                assert tapA(pads, i);
             // Touch keeps slot zero connected when there are no controllers.
             int connected = Math.max(1, count);
             for (int i = 0; i < 4; i++) {
@@ -170,7 +327,23 @@ public class PadsTest {
         pads.poll();
         pads.poll();
         assert Vibrator.stops == stops + 1;
+        // A controller does not shake for a player who uses the screen.
+        Bridge.force = MAX_MOTOR_FORCE;
+        pads.poll();
+        pads.finger();
+        assert Vibrator.pulses == 3 && Vibrator.stops == stops + 2;
+        pads.poll();
+        assert Vibrator.pulses == 3;
         pads.pause();
         System.out.println("PASS repeated pulses, one stop and no idle motor requests");
+    }
+
+    public static void main(String[] args) {
+        buttons();
+        triggers();
+        phantom();
+        takeTurns();
+        severalPlayers();
+        pausesAndMotors();
     }
 }

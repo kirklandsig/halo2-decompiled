@@ -52,7 +52,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         getWindow().setDecorFitsSystemWindows(false);
         SurfaceView view = new SurfaceView(this);
         view.getHolder().addCallback(this);
-        Overlay overlay = new Overlay(this);
+        Overlay overlay = new Overlay(this, getIntent().getFloatExtra("cameraSpeed", 1));
         FrameLayout screen = new FrameLayout(this);
         screen.addView(view);
         screen.addView(overlay);
@@ -66,7 +66,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
             }
             return insets;
         });
-        // Independent of the touch controls, which disappear for a gamepad.
+        // Independent of the touch controls, which disappear while a gamepad plays.
         preparing = new TextView(this);
         preparing.setText(R.string.preparing);
         preparing.setGravity(Gravity.CENTER);
@@ -79,7 +79,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         pads = new Pads(getSystemService(InputManager.class), overlay, ButtonChoice.read(getIntent().getStringExtra("buttons")));
         tilt = new Tilt(getSystemService(SensorManager.class), () -> getDisplay().getRotation());
         audio = new Sound(this);
-        lastRun = new LastRun(getFilesDir());
+        lastRun = new LastRun(getFilesDir(), pads::reportLine);
         try {
             Bridge.load();
         } catch (LinkageError error) {
@@ -239,11 +239,18 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         ui.postDelayed(poll, POLL_MS);
     }
 
-    // A film takes the whole gesture, even with a controller connected.
+    // A film takes the whole gesture, also while a controller plays.
+    // Any other finger brings the touch controls back before the event looks for the view under it.
     public boolean dispatchTouchEvent(MotionEvent event) {
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN)
+        int action = event.getActionMasked();
+        // The call also tells the game of the tap, which skips the film.
+        if (action == MotionEvent.ACTION_DOWN)
             filmTouch = runRequested && Bridge.film(true);
-        return filmTouch || super.dispatchTouchEvent(event);
+        if (filmTouch)
+            return true;
+        if (runRequested && (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN))
+            pads.finger();
+        return super.dispatchTouchEvent(event);
     }
 
     public boolean dispatchKeyEvent(KeyEvent event) {

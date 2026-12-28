@@ -213,10 +213,8 @@ class Copy:
         if self.on_windows:
             self.wine_folder = wine_layer(args.wine_base, os.path.join(os.path.dirname(self.folder), "wine", self.name))
             program, exchange = [wine[0], programs["windows"]], whole_game.windows_path(exchange)
-            for key in ("HALO2_PORT_ROOT", "HALO2_PORT_DRIVE_D", "HALO2_PORT_XBE"):
-                if key in env:
-                    env[key] = whole_game.windows_path(env[key])
-            env.update(WINEDEBUG="-all", WINEPREFIX=self.wine_folder, HALO2_PORT_WINDOWS_SECONDS=str(seconds))
+            whole_game.settings_for_windows(env, seconds)
+            env["WINEPREFIX"] = self.wine_folder
         words = ["client" if self.number % self.each else "host", exchange, "0", args.map]
         self.process = whole_game.start_copy(private_network.enter(self.holder) + program + words, self.folder, env,
                                              wine[1] if self.on_windows else None)

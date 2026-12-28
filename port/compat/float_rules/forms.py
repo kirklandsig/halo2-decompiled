@@ -57,9 +57,12 @@ LOADED_PLACE = re.compile(r"^  %s = load float, ptr ((?:%s|@(?:\"[^\"]*\"|[-\w$.
 PLACE = re.compile(r"^  (%s) = getelementptr [^,]*, ptr (%s)," % (NAME, NAME))
 STORE = re.compile(r'^  store float (%s), ptr ((?:%s|@(?:"[^"]*"|[-\w$.]+))),' % (NAME, NAME))
 WIDENED = re.compile(r"^  (%s) = fpext (?:%s)float (%s) to double" % (NAME, FLAG, NAME), re.M)
-FIELD = ".field"             # behind the name of a float that the source stores in a field of a record
-OF_A_COPY = ".copy"          # behind the name of a step that reads a variable that is a copy of a number in memory (compiling.py)
-IN_DOUBLES = ".compared"     # behind the name of a float that the source compares as a double (compiling.py)
+# The marks that compiling.py puts behind the name of a result, for what the source does with it:
+FIELD = ".field"                    # it is stored in a field of a record
+OF_A_COPY = ".copy"                 # a step of it reads a variable that is a copy of a number in memory
+BEGINS_WITH_VARIABLE = ".begun"     # its expression begins with a float variable
+OF_A_DOUBLE = ".wide"               # it is kept in a double of the function
+IN_DOUBLES = ".compared"            # it is compared as a double
 RESULT = re.compile(r"^  (%s) = " % NAME)
 BEHIND = re.compile(r'^  br label %"[^"]*\.behind\d+"$')      # where source_form.branches() has ended a block
 # PART is a condition that clang has put together of two, and TWO_WAYS the branch on one. The groups of TWO_WAYS are called

@@ -5,9 +5,10 @@ import unittest
 
 from float_rules.compiling import free_to_inline
 from float_rules.divisions import divisions
+from float_rules.forms import OF_A_DOUBLE
 from float_rules.function import Function
 from float_rules.on_the_unit import Beside, on_the_stack
-from float_rules.source_form import arms, branches, equal_results, index_names, signs, widened_at_use
+from float_rules.source_form import arms, branches, equal_results, in_floats, index_names, signs, widened_at_use
 from float_rules.waiting import in_memory, lasting, read_back
 
 
@@ -161,6 +162,18 @@ class FloatRules(unittest.TestCase):
             self.assertIn(f.labels["entry"], f.predecessors()[f.labels[arm]])
             other = {"arm": "rest", "rest": "arm"}[arm]
             self.assertNotIn(f.labels["entry"], f.predecessors()[f.labels[other]])
+
+    def test_a_double_of_the_source_stays_one(self):
+        """clang works out sqrt((a - b) * (a - b)) in doubles for the root alone, so floats are right there.
+        In `double d = a - b; sqrt(d * d)` the source itself asks for a double: its name has the mark for that, and it stays."""
+        for name, in_float in (("%d", True), ("%d" + OF_A_DOUBLE, False)):
+            lines = ["define float @length(float %a, float %b) {", "entry:", "  %x = fpext float %a to double",
+                     "  %y = fpext float %b to double", "  NAME = fsub contract double %x, %y",
+                     "  %s = fmul contract double NAME, NAME", "  %r = call double @llvm.sqrt.f64(double %s)",
+                     "  %f = fptrunc double %r to float", "  ret float %f"]
+            got = in_floats([line.replace("NAME", name) for line in lines])
+            self.assertEqual(any(" = fsub contract float " in line for line in got), in_float, name)
+            self.assertEqual(any(" = fmul contract float " in line for line in got), in_float, name)
 
     def test_phi_uses_only_the_supplying_edges(self):
         lines = ['define float @pick(float %x, i1 %c) {', 'entry:', '  %v = fneg float %x',

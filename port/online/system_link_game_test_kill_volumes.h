@@ -364,7 +364,7 @@ static void kill_edge_put(long vehicle, const s_kill_edge *edge, const point3f *
 	kill_edge_vehicle = vehicle;
 	printf("%sthe kill volume edge: vehicle 0x%lx moved from (%.3f %.3f %.3f) to (%.3f %.3f %.3f), %.1f outside a side of kill volume %ld (trigger volume %ld), its left towards it, at game time %ld (%ld sides looked at, %ld spots nearer than the one before)\n",
 		who, (unsigned long)vehicle, origin->x, origin->y, origin->z, place.x, place.y, place.z, edge->offset, edge->index,
-		edge->volume, g_game_time_globals ? g_game_time_globals->game_time : -1L, sides, edge->spots);
+		edge->volume, game_ticks(), sides, edge->spots);
 }
 
 /* the host, once a game: finds the spot and moves the vehicle there */

@@ -691,11 +691,20 @@ People who took part without a merged pull request of their own:
   asked for aiming by tilting the phone (#2497), which is in since Android build 15.
 - [volatlaxolotl](https://github.com/volatlaxolotl): measured the Android app on
   a Galaxy A14 and asked for the wide picture and for buttons that can be
-  changed (#2509). Both are made and come with the next Android build.
+  changed (#2509). Both are in, and so are buttons that leave the counters free.
 - [rockman6554](https://github.com/rockman6554): found the phones on which the
   Android app cannot start yet (#2512), with the list of memory that shows why.
 - [michaelmouton](https://github.com/michaelmouton): the first two levels on a
   laptop chip (Iris Xe), and a clear list of wishes for Windows
+- [firenova1283](https://github.com/firenova1283): found that an empty battle
+  rifle reloads late while one goes on pulling the trigger (#2524). Their two
+  videos helped to show that the port does this just as the original does.
+- [denisirnazarov290-ai](https://github.com/denisirnazarov290-ai): sent the
+  report from which we learned that phones with a small graphics chip and a new
+  driver were given the slow way of drawing (#2526). They get the fast one now.
+  They also asked for a faster camera by touch, which is a setting since build 19.
+- [geminisaipro2000-alt](https://github.com/geminisaipro2000-alt): had no touch
+  buttons at all on a POCO F6 (#2529). That led to two faults that could hide them.
 
 If you took part and are not named here, or your entry leaves something out,
 open an issue and it will be put right.

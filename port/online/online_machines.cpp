@@ -190,9 +190,11 @@ DWORD port_loopback(void)
      neither, there is no room, and the peer cannot be reached.
    - After a peer's first secure datagram, its secure datagrams come from
      one of the host addresses its console address names, or from the one
-     its last came from. One from anywhere else is dropped unless the peer has been silent for
-     port_association_silence: then its way here has changed (a cable out and
-     the wireless network in its place).
+     its last came from. One from anywhere else is dropped, unless this copy has
+     sent to the peer for port_association_silence and got no answer: then its way
+     here has changed (a cable out and the wireless network in its place). A peer
+     that is merely silent keeps its address, since two clients of one host say
+     nothing to each other during a game.
    - The game knows a machine that comes back with another address by its name.
      So the same holds for a datagram under the name of a peer that the game
      asked for, whatever else its sender's console address says.
@@ -358,18 +360,37 @@ static bool port_names_host(const XNADDR *address, const unsigned char *host)
 	return false;
 }
 
-/* Returns true if the source address passes every recent peer's check.
-   A peer heard within port_association_silence checks the sender if their
-   console addresses match, or if the game asks for that peer and their
-   names match. The source must be the peer's last source address or one
-   of the host addresses in the peer's console address. */
-bool port_source_fits(const XNADDR *sender, const unsigned char *source)
+/* Notes that a datagram goes to the peer. port_does_not_answer measures how long
+   this copy has been sending without an answer. After a pause in the sending of
+   port_association_silence that time begins anew, since the peer had no reason
+   to say anything in the pause. */
+void port_sent_to(port_association *entry)
 {
 	unsigned now = port_net_milliseconds();
+	entry->used_time = now;
+	if (!entry->unanswered || now - entry->unanswered_to >= port_association_silence)
+		entry->unanswered_from = now;
+	entry->unanswered = true;
+	entry->unanswered_to = now;
+}
+
+/* Returns true if this copy has kept sending for port_association_silence and the peer has not answered. */
+static bool port_does_not_answer(const port_association *entry)
+{
+	return entry->unanswered && entry->unanswered_to - entry->unanswered_from >= port_association_silence;
+}
+
+/* Returns true if the source address passes the check of every peer that was heard
+   and has not stopped answering. Such a peer checks the sender if their console
+   addresses match, or if the game asks for that peer and their names match. The
+   source must be the peer's last source address or one of the host addresses in
+   the peer's console address. */
+bool port_source_fits(const XNADDR *sender, const unsigned char *source)
+{
 	for (int i = 0; i < port_association_room; i++)
 	{
 		const port_association *entry = &port_associations[i];
-		bool heard = entry->secure && entry->heard && now - entry->heard_time < port_association_silence;
+		bool heard = entry->secure && entry->heard && !port_does_not_answer(entry);
 		bool itself = memcmp(&entry->address, sender, sizeof(*sender)) == 0;
 		if (heard && (itself || (entry->asked && port_same_name(&entry->address, sender))) &&
 			memcmp(source, entry->source, 4) != 0 && !port_names_host(&entry->address, source))

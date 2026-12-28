@@ -23,7 +23,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from person import reading, scenes                                                                          # noqa: E402
-from person.careful import Kept                                                                             # noqa: E402
+from person.player import Kept                                                                              # noqa: E402
 from person.troubled import Troubled                                                                        # noqa: E402
 from rules import progress                                                                                  # noqa: E402
 from rules.places import CASES, CLOSES, KILLS, PLACES                                                       # noqa: E402
@@ -98,5 +98,11 @@ class Trouble(command.Case):
         self.tell_all(run)
 
 
+def add_options(parser):
+    parser.add_argument("--place", nargs="+", help="these places of a closes case alone, or who begins in gamepads")
+    parser.add_argument("--stopped", type=float, default=40, help="sleep-stop: how many seconds the program stands still (default 40)")
+    parser.add_argument("--disk", default="1700m", help="folder-full: the size of the small disk (default 1700m)")
+
+
 if __name__ == "__main__":
-    sys.exit(command.main(__doc__, CASES, Trouble, NAMES, PLACES))
+    sys.exit(command.main(__doc__, CASES, Trouble, NAMES, PLACES, add_options))

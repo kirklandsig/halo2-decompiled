@@ -204,7 +204,7 @@ static void put_out_as_a_betrayer(const char *directory)
 static void play_on_without_one(const char *directory, long members)
 {
 	enum { PLAY_TICK_THRESHOLD = 3 * 30 };	/* more than three seconds of game time */
-	long before = g_game_time_globals ? g_game_time_globals->game_time : 0;
+	long before = game_ticks();
 	unsigned int start = port_link_test_milliseconds();
 	while (session()->member_count != members - 1 && port_link_test_milliseconds() - start < 60000)
 	{
@@ -226,7 +226,7 @@ static void play_on_without_one(const char *directory, long members)
 			objective_frame();
 		pace();
 	}
-	check(g_game_time_globals && g_game_time_globals->game_time > before + PLAY_TICK_THRESHOLD, "the game's time goes on");
+	check(game_ticks() > before + PLAY_TICK_THRESHOLD, "the game's time goes on");
 }
 
 /* the game after somebody left or came back. stayed: this copy was in it all the

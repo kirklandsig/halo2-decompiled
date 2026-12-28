@@ -116,8 +116,7 @@ class Copy:
         if self.on_windows:
             role, exchange, *extra = self.words
             command = [wine[0], program, role, whole_game.windows_path(exchange), *extra]
-            env.update(HALO2_PORT_ROOT=whole_game.windows_path(env["HALO2_PORT_ROOT"]), WINEDEBUG="-all",
-                       HALO2_PORT_WINDOWS_SECONDS=str(RUN_SECONDS))
+            whole_game.settings_for_windows(env, RUN_SECONDS)
         else:
             command = [program, *self.words]
         self.process = whole_game.start_copy(command, self.folder, env, wine[1] if self.on_windows else None)

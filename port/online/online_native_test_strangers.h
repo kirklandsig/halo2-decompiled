@@ -185,12 +185,15 @@ static XNADDR members_name_at(DWORD host)
 	return address;
 }
 
-/* a member's name comes from where the member is, unless it has fallen
-   silent: then its PC may have another address */
+/* Checks that a member's name is taken only from where the member is, unless it has
+   stopped answering: then its PC may have another address. A member that says
+   nothing because nothing is said to it has not stopped, and one datagram long
+   ago does not count either. */
 static void with_a_members_name(void)
 {
 	char buffer[64];
 	IN_ADDR from;
+	const test_socket_address to_member = test_ipv4(byte_swap(victim.member_in.s_addr), 1000);
 	const XNADDR other = members_name_at(elsewhere), moved = members_name_at(0x0a090807UL);
 	send_forged(here, victim.port, PORT_NET_FRAME_SECURE, &victim.member, &victim.kid, "mine", 4);
 	send_forged(elsewhere, victim.port, PORT_NET_FRAME_SECURE, &other, &victim.kid, "fake", 4);
@@ -198,10 +201,20 @@ static void with_a_members_name(void)
 	check(read_now(victim.s, buffer, sizeof(buffer), &from) == 4 && memcmp(buffer, "mine", 4) == 0 &&
 		read_now(victim.s, buffer, sizeof(buffer), &from) == 5 && memcmp(buffer, "moved", 5) == 0,
 		"outsiders: the name of a member that is heard, with another machine's address: dropped; from the member's own machine: read");
+	sendto(victim.s, "hello", 5, 0, (const sockaddr *)&to_member, 0x10);
 	port_test_sleep(2100);
+	sendto(victim.s, "hello", 5, 0, (const sockaddr *)&to_member, 0x10);
+	send_forged(elsewhere, victim.port, PORT_NET_FRAME_SECURE, &other, &victim.kid, "fake", 4);
+	check(read_now(victim.s, buffer, sizeof(buffer), &from) == -1,
+		"outsiders: the same after 2 seconds in which nobody said anything: dropped");
+	for (int i = 0; i < 5; i++)
+	{
+		port_test_sleep(500);
+		sendto(victim.s, "hello", 5, 0, (const sockaddr *)&to_member, 0x10);
+	}
 	send_forged(elsewhere, victim.port, PORT_NET_FRAME_SECURE, &other, &victim.kid, "back", 4);
 	check(read_now(victim.s, buffer, sizeof(buffer), &from) == 4 && still_peer(from, &other, &victim.kid),
-		"outsiders: after 2 seconds of silence the member may be at another address");
+		"outsiders: a member that has not answered for 2 seconds may be at another address");
 	read_out(victim.s);
 }
 

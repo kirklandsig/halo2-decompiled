@@ -33,6 +33,15 @@
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:paddingBottom="16dp" android:text="@string/slim_controller_about" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/touch" android:textSize="18sp" android:textColor="#7DE0CE" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingTop="8dp" android:text="@string/touch_about" />
+        <TextView android:id="@+id/touch_speed_text" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:paddingTop="16dp" android:labelFor="@+id/touch_speed" />
+        <!-- Its places are TouchChoice.SPEEDS. -->
+        <SeekBar android:id="@+id/touch_speed" android:layout_width="match_parent"
+            android:layout_height="48dp" android:layout_marginBottom="16dp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/tilt" android:textSize="18sp" android:textColor="#7DE0CE" />
         <TextView android:id="@+id/tilt_missing" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:paddingTop="8dp" android:text="@string/tilt_missing" android:visibility="gone" />

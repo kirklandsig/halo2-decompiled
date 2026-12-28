@@ -270,6 +270,12 @@ static void frame(void)
 		advance_network_and_game();
 }
 
+/* Returns the game's clock, 30 ticks a second, or -1 before there is one. */
+static long game_ticks(void)
+{
+	return g_game_time_globals ? g_game_time_globals->game_time : -1;
+}
+
 /* one line on the game's state: its options, whether a map change is pending,
    and the state the session manager is in */
 static void status(const char *label)

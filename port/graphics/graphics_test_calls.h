@@ -430,6 +430,9 @@ void __cdecl port_vulkan_loss_counts(unsigned long counts[3]);
    [3] Shapes from any list that a draw waits for.
    [4] Attempts to build a pipeline at a draw, including failed attempts. */
 void __cdecl port_vulkan_shapes_counts(unsigned long counts[5]);
+/* Combined counts for shapes and pipelines at a draw: lookups, entries skipped
+   for a different hash, and entries with a matching hash. */
+void __cdecl port_vulkan_lookup_counts(unsigned long long counts[3]);
 /* a level's shapes worked out from its materials and made ahead, some after its first frame */
 struct port_vulkan_level_counts
 {

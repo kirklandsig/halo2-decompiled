@@ -540,7 +540,7 @@ static int port_send_to_peer(int s, const char *buffer, int length, const port_n
 		return port_net_fail(PORT_NET_ERROR_UNREACHABLE);
 	}
 	if (entry)
-		entry->used_time = port_net_milliseconds();
+		port_sent_to(entry);
 	const XNADDR *address = entry ? &entry->address : &parting->address;
 	port_net_address ways[port_way_room];
 	int count = port_ways(address, port_read_be16(to->port), ways);
@@ -585,7 +585,8 @@ int __stdcall sendto(long s, const char *buffer, int length, int flags, const st
    base. A plain one's sender is given by its host address, a secure one's by
    its secure address here, made if there was none
    (transport_security_resolve_address 0x7ab60 then finds its console address
-   and key). */
+   and key). A secure one that is for the game is also noted with its peer: where
+   it came from, when, and that the peer has answered. */
 static int port_judge_datagram(long s, const port_net_frame *frame, int size, const port_net_address *came, port_net_address *shown)
 {
 	if (!port_frame_ours(frame, came))
@@ -621,6 +622,7 @@ static int port_judge_datagram(long s, const port_net_frame *frame, int size, co
 	entry->heard = true;
 	memcpy(entry->source, came->address, 4);
 	entry->heard_time = entry->used_time;
+	entry->unanswered = false;
 	memcpy(shown->address, &entry->secure, 4);
 	return PORT_NET_TRACE_RECEIVE;
 }

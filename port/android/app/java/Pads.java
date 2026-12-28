@@ -1,5 +1,8 @@
 // Connect Android controllers to the game's four slots on the UI thread.
 // Pass complete snapshots to the game and send its motor requests to each pad.
+// Android's list of controllers alone changes nothing, since some phones list a part of the phone itself as one. A
+// controller plays from the first button pressed or the first push of a stick or a trigger on. Start at use() and at
+// finger(), by which the first player's place changes between a controller and the touch controls.
 package io.github.kirklandsig.halo2port;
 
 import android.hardware.input.InputManager;
@@ -9,6 +12,8 @@ import android.view.InputDevice;
 import android.view.InputDevice.MotionRange;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import static android.view.KeyEvent.*;
 import static android.view.MotionEvent.*;
@@ -16,6 +21,8 @@ import static android.view.MotionEvent.*;
 final class Pads implements InputManager.InputDeviceListener {
     private final InputManager manager;
     private final Slots slots;
+    private final Pushes pushes = new Pushes();
+    private final PadList list = new PadList();
     private final Pad[] pads = new Pad[4]; // one for each of the game's ports
     private final InputDevice[] devices = new InputDevice[pads.length];
     private final boolean[] vibrating = new boolean[devices.length];
@@ -29,6 +36,7 @@ final class Pads implements InputManager.InputDeviceListener {
         this.overlay = overlay;
         this.choice = choice;
         slots = new Slots(() -> overlay.enable(false));
+        updateReportLine();
     }
 
     // Return true for a physical device that supports joystick input and has
@@ -39,9 +47,12 @@ final class Pads implements InputManager.InputDeviceListener {
                 device.supportsSource(InputDevice.SOURCE_JOYSTICK) && device.getMotionRange(AXIS_X) != null;
     }
 
-    // Start watching for controller changes and assign connected pads to slots.
-    // Recheck assigned slots first. Devices can disappear while the
-    // listener is unregistered, and surviving pads keep their slots.
+    // Whether the controller of a slot plays there. In slot zero the touch controls may play in its place.
+    private boolean plays(int i) { return devices[i] != null && (i != 0 || !slots.touch()); }
+
+    // Start watching for controller changes and show the touch controls if they play.
+    // Look first which controllers with a slot are still there. They can disappear while the
+    // listener is unregistered, and the others keep their slots.
     void listen() {
         playing = true;
         manager.registerInputDeviceListener(this, null);
@@ -69,52 +80,95 @@ final class Pads implements InputManager.InputDeviceListener {
         if (slots.touch())
             Bridge.pad(0, new Pad(true).snapshot());
         for (int i = 0; i < devices.length; i++)
-            if (devices[i] != null)
+            if (plays(i))
                 connect(i, devices[i]);
+    }
+
+    // Let a controller play that the player has just used. The first one plays for the first player, in the place of the
+    // touch controls, and each further one for the next player. One that plays already goes on.
+    private void use(InputDevice device) {
+        int id = device.getId(), i = slots.find(id);
+        if (i >= 0 && plays(i))
+            return;
+        i = slots.connect(id, device.getDescriptor());
+        if (i < 0)
+            return;
+        connect(i, device);
+        list.use(id, name(device), i + 1);
+        updateReportLine();
+    }
+
+    // The player puts a finger on the screen. Bring the touch controls back if a controller plays for the first player.
+    // It gets the place again when it is used again. A finger during a film is for the film alone.
+    void finger() {
+        if (!playing || slots.touch() || Bridge.film(false))
+            return;
+        stopMotor(0);
+        slots.useTouch();
+        overlay.showForFinger();
+    }
+
+    // Stop the motors of the controller in a slot at once.
+    private void stopMotor(int i) {
+        devices[i].getVibrator().cancel();
+        vibrating[i] = false;
     }
 
     // Stops the pad's motors and removes it from its slot.
     // Slot zero stays connected when switching between a pad and touch.
     // The new source sends a neutral snapshot.
     private void disconnect(int i) {
-        if (devices[i] != null) {
-            devices[i].getVibrator().cancel();
-            slots.remove(devices[i].getId());
-            devices[i] = null;
-            pads[i] = null;
-            if (i != 0)
-                Bridge.pad(i, null);
-        }
+        stopMotor(i);
+        slots.remove(devices[i].getId());
+        pushes.remove(devices[i].getId());
+        devices[i] = null;
+        pads[i] = null;
+        if (i != 0)
+            Bridge.pad(i, null);
     }
 
+    // Connect a controller to its slot with nothing held.
     private void connect(int i, InputDevice device) {
-        if (devices[i] != null)
-            devices[i].getVibrator().cancel();
         devices[i] = device;
-        vibrating[i] = false;
+        stopMotor(i);
         pads[i] = new Pad(false);
         Bridge.pad(i, pads[i].snapshot());
     }
 
+    // Show the touch controls if they play, and note for the report what Android lists now.
     private void refresh() {
-        if (!playing)
-            return;
-        for (int id : manager.getInputDeviceIds()) {
-            InputDevice device = manager.getInputDevice(id);
-            if (!controller(device))
-                continue;
-            int i = slots.connect(id, device.getDescriptor());
-            if (i >= 0 && pads[i] == null)
-                connect(i, device);
-        }
         if (slots.touch())
             overlay.enable(true);
+        updateReportLine();
     }
 
-    public void onInputDeviceAdded(int id) { refresh(); }
+    // Return a controller as the report names it.
+    private static String name(InputDevice device) {
+        return PadList.name(device.getName(), device.getVendorId(), device.getProductId());
+    }
 
-    // Reconnect a changed controller in its current slot. Otherwise,
-    // remove any old assignment and check the connected devices again.
+    // Write the report's line on the gamepads anew.
+    private void updateReportLine() {
+        Map<Integer, String> listed = new LinkedHashMap<>();
+        for (int id : manager.getInputDeviceIds()) {
+            InputDevice device = manager.getInputDevice(id);
+            if (controller(device))
+                listed.put(id, name(device));
+        }
+        list.update(listed);
+    }
+
+    // Return the report's line on the gamepads. Any thread may ask.
+    String reportLine() { return list.line(); }
+
+    public void onInputDeviceAdded(int id) {
+        if (playing)
+            refresh();
+    }
+
+    // Reconnect a changed controller in its current slot, or take the slot
+    // from a device that is no controller any more. For a controller without
+    // a slot only forget its pushes and write the report's line anew.
     // A change of axes or buttons must not move player two into
     // player one's place while the touch controls are in use.
     public void onInputDeviceChanged(int id) {
@@ -122,10 +176,15 @@ final class Pads implements InputManager.InputDeviceListener {
             return;
         int i = slots.find(id);
         InputDevice device = manager.getInputDevice(id);
-        if (i >= 0 && controller(device))
+        if (i < 0 || !controller(device)) {
+            onInputDeviceRemoved(id);
+            return;
+        }
+        if (plays(i))
             connect(i, device);
         else
-            onInputDeviceRemoved(id);
+            devices[i] = device;
+        updateReportLine();
     }
 
     public void onInputDeviceRemoved(int id) {
@@ -134,6 +193,7 @@ final class Pads implements InputManager.InputDeviceListener {
         int i = slots.find(id);
         if (i >= 0)
             disconnect(i);
+        pushes.remove(id);
         refresh();
     }
 
@@ -157,20 +217,28 @@ final class Pads implements InputManager.InputDeviceListener {
         return wanted == null ? -1 : wanted.bit;
     }
 
-    // Handle a key from a controller in play. Return true if the app keeps the event.
+    // Handle a key from a controller. Any button pressed lets the controller play. Return true if the app keeps the event.
     // Directions and the buttons that stand for one of the console's reach the game.
     // The app keeps the other buttons too, because Android can turn them into other
-    // keys, such as B into Back.
+    // keys, such as B into Back. It keeps them all as long as the controller has a slot,
+    // also while the touch controls play there. The keys of one without a slot go to Android.
     boolean key(KeyEvent event) {
-        int i = playing ? slots.find(event.getDeviceId()) : -1;
-        if (i < 0)
-            return false;
         int button = button(event), bit = bit(button);
-        if (bit >= 0) {
-            pads[i].key(bit, event.getAction() == KeyEvent.ACTION_DOWN);
+        if (!playing || (bit < 0 && !ButtonChoice.isButton(button)))
+            return false;
+        InputDevice device = manager.getInputDevice(event.getDeviceId());
+        if (!controller(device))
+            return false;
+        boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
+        // Android repeats the press of a button that is held. That is no new use of the controller.
+        if (down && event.getRepeatCount() == 0)
+            use(device);
+        int i = slots.find(device.getId());
+        if (i >= 0 && plays(i) && bit >= 0) {
+            pads[i].key(bit, down);
             Bridge.pad(i, pads[i].snapshot());
         }
-        return bit >= 0 || ButtonChoice.isButton(button);
+        return i >= 0;
     }
 
     // Return how far the left or the right trigger is pulled, 0 to 1. Controllers use
@@ -199,18 +267,42 @@ final class Pads implements InputManager.InputDeviceListener {
             pad.pull(bit, value);
     }
 
+    // Return the horizontal axis of the right stick: Z on a controller that has Z and RZ, else RX.
+    private static int rightX(InputDevice device) {
+        return device.getMotionRange(AXIS_Z) != null && device.getMotionRange(AXIS_RZ) != null ? AXIS_Z : AXIS_RX;
+    }
+
+    private static int rightY(InputDevice device) { return rightX(device) == AXIS_Z ? AXIS_RZ : AXIS_RY; }
+
+    // Return how far a stick or the directions are from rest, by the event's two axes.
+    private static double distance(MotionEvent event, int x, int y) {
+        return Math.hypot(event.getAxisValue(x), event.getAxisValue(y));
+    }
+
+    // Note how far the sticks, the triggers and the directions are pushed now. Return true if one of them has a new push.
+    private boolean updatePushes(InputDevice device, MotionEvent event) {
+        return pushes.update(device.getId(), distance(event, AXIS_X, AXIS_Y), distance(event, rightX(device), rightY(device)),
+                leftTrigger(device, event), rightTrigger(device, event), distance(event, AXIS_HAT_X, AXIS_HAT_Y));
+    }
+
+    // Handle an event of a controller's sticks and triggers. A push lets the controller play. Return true if the app keeps
+    // the event. It keeps those of a controller that does not play too: Android would make direction keys of them.
     boolean motion(MotionEvent event) {
-        int i = playing ? slots.find(event.getDeviceId()) : -1;
-        if (i < 0 || !event.isFromSource(InputDevice.SOURCE_JOYSTICK))
+        if (!playing || !event.isFromSource(InputDevice.SOURCE_JOYSTICK))
             return false;
+        InputDevice device = manager.getInputDevice(event.getDeviceId());
+        if (!controller(device))
+            return false;
+        if (updatePushes(device, event))
+            use(device);
+        int i = slots.find(device.getId());
+        if (i < 0 || !plays(i))
+            return true;
         Pad pad = pads[i];
-        InputDevice device = devices[i];
         pad.stick(Pad.LEFT_X, event.getAxisValue(AXIS_X));
         pad.stick(Pad.LEFT_Y, event.getAxisValue(AXIS_Y));
-
-        boolean hasZPair = device.getMotionRange(AXIS_Z) != null && device.getMotionRange(AXIS_RZ) != null;
-        pad.stick(Pad.RIGHT_X, event.getAxisValue(hasZPair ? AXIS_Z : AXIS_RX));
-        pad.stick(Pad.RIGHT_Y, event.getAxisValue(hasZPair ? AXIS_RZ : AXIS_RY));
+        pad.stick(Pad.RIGHT_X, event.getAxisValue(rightX(device)));
+        pad.stick(Pad.RIGHT_Y, event.getAxisValue(rightY(device)));
 
         pull(pad, KEYCODE_BUTTON_L2, leftTrigger(device, event));
         pull(pad, KEYCODE_BUTTON_R2, rightTrigger(device, event));
@@ -219,11 +311,12 @@ final class Pads implements InputManager.InputDeviceListener {
         return true;
     }
 
+    // Hide the touch controls while a film plays, and hand the game's motor requests on. Play calls this every 50 ms.
     void poll() {
         // Keep receiving releases for fingers already down when a film opens.
         overlay.setAlpha(Bridge.film(false) ? 0 : 1);
         for (int i = 0; i < devices.length; i++) {
-            if (devices[i] == null)
+            if (!plays(i))
                 continue;
             Vibrator motor = devices[i].getVibrator();
             if (!motor.hasVibrator())

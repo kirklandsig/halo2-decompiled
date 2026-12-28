@@ -300,7 +300,7 @@ static void house_sample(void)
 	if (!keep)
 		return;
 	s_house_sample *sample = &house.samples[house.count];
-	sample->game_time = g_game_time_globals ? g_game_time_globals->game_time : NONE;
+	sample->game_time = game_ticks();
 	sample->clock = port_link_test_shared_milliseconds();
 	sample->unit_mask = mask;
 	memcpy(sample->position, places, sizeof(places));
@@ -339,7 +339,7 @@ static bool into_the_map(unsigned int limit)
 static void play_the_house(unsigned int milliseconds)
 {
 	unsigned int start = port_link_test_milliseconds(), shown = start, longest = 0;
-	long ticks = g_game_time_globals ? g_game_time_globals->game_time : 0;
+	long ticks = game_ticks();
 	house_play_from = start;
 	while (port_link_test_milliseconds() - start < milliseconds && g_session_lifecycle_state.state == _session_manager_state_in_game)
 	{
@@ -373,7 +373,7 @@ static void play_the_house(unsigned int milliseconds)
 			c_network_game_session *s = session();
 			printf("%splaying for %u s: members %ld, players %ld, with a unit at once %ld at most, game time %ld\n", who,
 				(shown - start) / 1000, s ? s->member_count : -1L, s ? s->player_count : -1L, house_most,
-				g_game_time_globals ? g_game_time_globals->game_time : -1L);
+				game_ticks());
 			if (objective_time_is_up())
 				objective_says_what_holds();
 			fflush(NULL);
@@ -382,7 +382,7 @@ static void play_the_house(unsigned int milliseconds)
 	house_pads_still();
 	unsigned int took = port_link_test_milliseconds() - start;
 	printf("%splayed for %u ms: %ld ticks of the game in %ld frames, the longest %u ms; owner state %ld\n", who, took,
-		(g_game_time_globals ? g_game_time_globals->game_time : 0) - ticks, house_play_frames, longest, g_session_lifecycle_state.state);
+		game_ticks() - ticks, house_play_frames, longest, g_session_lifecycle_state.state);
 	house_play_frames = 0;
 	fflush(NULL);
 }

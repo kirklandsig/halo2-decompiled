@@ -33,6 +33,11 @@ ahead of time from three sources.
 A draw that takes a pipeline made ahead writes no shader. The thread that made
 the pipeline wrote one and let it go, since a finished pipeline does not need it.
 
+A draw whose own pipeline is not made yet uses the one of its open form, where
+that is made, and asks a thread for its own. The open form's shader takes from
+the uniform buffer how a texture's levels are read; the settled form has that
+built in ([both forms](shaders.md)). Both draw the same pixels.
+
 **Which first.** `vulkan/level_shapes.h` starts with passes known from the
 file or drawn in this level earlier in the run. Next come passes drawn in
 other levels, then the rest in order of likelihood (`port_level_chance`).

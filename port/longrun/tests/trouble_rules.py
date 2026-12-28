@@ -10,7 +10,7 @@ import signal
 from unittest import mock
 
 from person import reading, screens
-from person.careful import Careful, Kept
+from person.player import Kept, Player
 from person.troubled import Troubled
 from rules import saves
 from rules.troubles import judge_card, judge_cards, judge_close, judge_folder, judge_killed, judge_sleep
@@ -126,7 +126,7 @@ def saved_map(folder):
     previous.look_at_play()
     kept.place = previous.map_key, 100
     game = reading.Game(memory)
-    player = Careful(game, Asked(folder))
+    player = Player(game, Asked(folder))
     player.main_row = player.row = lambda *args: ()
     player.tap = mock.Mock()
     list(player.to_level(kept))
@@ -142,7 +142,7 @@ def saved_map(folder):
 def look_speed(folder):
     """An unreadable speed stays unknown. Changing speed keeps the other settings."""
     game = Screens()
-    player = Careful(game, Asked(folder))
+    player = Player(game, Asked(folder))
     player.choose = player.wait = player.take = lambda *args: ()
     player.tap = mock.Mock()
     got = []

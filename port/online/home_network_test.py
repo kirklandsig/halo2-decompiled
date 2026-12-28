@@ -216,10 +216,9 @@ def play(args, programs, name, work):
             command = [programs.get("posix"), copy, exchange, "join"]
             if copy in args.on_windows:
                 command = [wine, programs["windows"], copy, whole_game.windows_path(exchange), "join"]
-                env["HALO2_PORT_ROOT"] = whole_game.windows_path(env["HALO2_PORT_ROOT"])
+                whole_game.settings_for_windows(env, SECONDS)
                 # two copies on one PC are two programs of one Windows
-                env.update(WINEDEBUG="-all", WINEPREFIX=os.path.join(args.wine_folder, "host" if layout.one_pc else copy),
-                           HALO2_PORT_WINDOWS_SECONDS=str(SECONDS))
+                env["WINEPREFIX"] = os.path.join(args.wine_folder, "host" if layout.one_pc else copy)
             copies.append((copy, folder, whole_game.start_copy(
                 private_network.enter(holders[copy]) + command, folder, env, no_randomisation if copy in args.on_windows else None)))
         limit = time.monotonic() + SECONDS

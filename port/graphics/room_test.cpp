@@ -72,7 +72,9 @@
              for more of the buffer that brings them back: the depth buffer's
              words are right
      showing the program ends on a thread of its own while the window reads
-             a frame: its pixels stay until the window has them
+             a frame: its pixels stay until the window has them. With one
+             more word it ends on the thread that shows the frame: the end
+             does not wait for itself
      beside  the program ends on a thread of its own while the window's
              question is with the driver: the device stays until it is
              answered */
@@ -1086,8 +1088,11 @@ static void beside_part(void)
 
 /* The window of the run "showing". The test is linked so that the device calls these in place of the window's own
    (watch_tests.py) */
-static int window_there, ended_beside;
+static int window_there, end_called, end_while_showing;
 static long memory_held;
+static double end_took;
+/* An end that waits for a lock of its own thread takes longer than so many seconds: port_vulkan_stop gives a lock two at least. */
+static double const END_WITHOUT_A_WAIT = 1.5;
 extern "C" int __cdecl __real_port_window_wanted(void);
 extern "C" int __cdecl __wrap_port_window_wanted(void)
 {
@@ -1096,30 +1101,49 @@ extern "C" int __cdecl __wrap_port_window_wanted(void)
 
 /* Simulates a window that takes half a second to read the first frame.
    Start shutdown on another thread and count the allocations still held
-   before the window returns. */
+   before the window returns. With end_while_showing set, end the program on this
+   thread instead, as the window's library does when its display is gone. */
 extern "C" int __cdecl __wrap_port_window_present(void const *, DWORD, DWORD, DWORD, DWORD)
 {
-	if (!ended_beside)
+	if (end_called)
+		return 1;
+	if (end_while_showing)
 	{
-		ended_beside = test_end_beside(port_vulkan_end, 0);
+		double const from = seconds();
+		end_called = 1;
+		port_vulkan_end();
+		end_took = seconds() - from;
+	}
+	else
+	{
+		end_called = test_end_beside(port_vulkan_end, 0);
 		usleep(500000);
 		memory_held = test_ask("live");
 	}
 	return 1;
 }
 
-static void showing_part(void)
+/* Ends the program while the window has a frame: on a thread of its own or, with on_this_thread, on the one that shows it. */
+static void showing_part(int on_this_thread)
 {
 	long answers[2];
+	end_while_showing = on_this_thread;
 	plain_textures(1, 64);
 	window_there = 1;
-	for (int n = 0; n < 4 && !ended_beside; n++)
+	for (int n = 0; n < 4 && !end_called; n++)
 		plain_frame(0, 1);
 	window_there = 0;
-	if (ended_beside)
+	if (on_this_thread)
+	{
+		printf("note the end took %.1f s\n", end_took);
+		TEST_CHECK("showing", "an end in the middle of showing a frame does not wait for itself, and the device goes",
+			end_called && end_took < END_WITHOUT_A_WAIT && !port_vulkan_on() && test_ask("live") == 0);
+		return;
+	}
+	if (end_called)
 		test_end_answers(answers);
 	TEST_CHECK("showing", "a frame's memory stays while the window reads it, though the program ends", memory_held > 0);
-	TEST_CHECK("showing", "and goes once the window has it", ended_beside && test_ask("live") == 0);
+	TEST_CHECK("showing", "and goes once the window has it", end_called && test_ask("live") == 0);
 }
 
 int main(int count, char **words)
@@ -1185,7 +1209,7 @@ int main(int count, char **words)
 	else if (!strcmp(part, "goes"))
 		goes_part(count > 2 ? atoi(words[2]) : 0);
 	else if (!strcmp(part, "showing"))
-		showing_part();
+		showing_part(count > 2);
 	else if (!strcmp(part, "refused"))
 		refused_part();
 	else if (!strcmp(part, "coverage"))

@@ -1,8 +1,9 @@
-"""Made-up games of a few screens, and the player let loose on them."""
+"""Made-up games of a few screens, and the player let loose on them. Start with Screens, a main menu that the other games here build on,
+and with play, which runs evening.py's player on one of them."""
 
-from evening import Evening
 from person import screens
 from person.hands import GaveUp
+from person.plans import Plans
 from person.reading import CAMPAIGN, MENU
 from person.troubled import Troubled
 from rules.troubles import RATE
@@ -25,10 +26,13 @@ class Screens:
         self.lost, self.stick = lost, (0, 32767, 0, 0)
         self.state, self.tick, self.map, self.map_key, self.paused, self.scene = MENU, 0, "A", "m", 0, 0
         self.pads, self.asked, self.slots = [True] * 4, [0] * 4, [DEFAULT_SETTINGS, None, None, None]
-        self.memory = None
+        self.memory, self.letters = None, {}
 
     def look(self):
         self.tick += RATE
+
+    def letter_for(self, key):
+        return self.letters.setdefault(key, chr(ord("A") + len(self.letters)))
 
     def top(self):
         return "5.4", self.screens["5.4"]
@@ -136,6 +140,46 @@ class Endless(Screens):
         pass
 
 
+class Party(Screens):
+    """A lobby of four players. B signs a player out, and the first player's B leaves the lobby once nobody else is there."""
+
+    def __init__(self):
+        super().__init__()
+        self.screens["5.4"], self.slots = screens.LOBBY, [DEFAULT_SETTINGS] * 4
+
+    def press(self, line):
+        words = line.split()
+        if words[-1] != "b-button":
+            return
+        pad = int(words[2]) if words[1] == "pad" else 1
+        if pad > 1:
+            self.slots[pad - 1] = None
+        elif not any(self.slots[1:]):
+            self.screens["5.4"] = screens.MAIN
+
+
+class Campaign(Screens):
+    """The menus on the way into a campaign. One can be resumed that was left at tick LEFT.
+    The screen DEAF does not take the first press of A."""
+
+    def __init__(self, left, deaf=None):
+        super().__init__()
+        self.left, self.deaf = left, deaf
+
+    def tapped(self, button):
+        now, row = self.screens["5.4"], self.rows["5.4"]
+        if button != "a-button":
+            super().tapped(button)
+        elif now == self.deaf:
+            self.deaf = None
+        elif now == screens.MAIN:
+            self.screens["5.4"] = screens.CAMPAIGN_OPTIONS
+        elif now == screens.CAMPAIGN_OPTIONS and row:
+            self.screens["5.4"] = screens.DIFFICULTY
+        else:
+            self.state, self.tick = CAMPAIGN, 1 if now == screens.DIFFICULTY else self.left
+
+
 class Opening(Screens):
     """From the title screen to the main menu and the settings; with a new player if NEW."""
 
@@ -161,7 +205,7 @@ class Asked:
 
     def __init__(self, folder):
         self.folder, self.faults, self.told, self.closed = folder / "out", [], [], 0
-        self.pads = None
+        self.pads = self.frame = None
         self.folder.mkdir(exist_ok=True)
 
     def close(self):
@@ -196,7 +240,7 @@ def advance_player(player, running, second):
 def play(folder, game, steps, looks=80):
     """Advance STEPS once per simulated second for at most LOOKS seconds.
     Return the player, the GaveUp message or None, and the text of events.tsv."""
-    player = heard(Evening(game, str(folder / "pad.txt"), str(folder / "out"), 1), game)
+    player = heard(Plans(1, game, Asked(folder)), game)
     running = steps(player)
     fault = None
     for second in range(looks):

@@ -109,6 +109,9 @@
         <item>Mode (the button in the middle)</item>
     </string-array>
     <string name="numbered_button">Button %1$d</string>
+    <string name="touch">Look around by touch</string>
+    <string name="touch_about">How fast the view turns when you drag on the right side of the screen, also while your finger holds Fire or Grenade. Above 1.0 the view keeps turning for a moment after a quick flick, although your finger has left the screen. Touch a free place on the right side to stop it.</string>
+    <string name="touch_speed">Speed: %1$s\n(at 2.0 half the drag turns the view as far)</string>
     <string name="tilt">Aim by tilting the phone</string>
     <string name="tilt_about">The view turns as you turn the phone, together with your thumb or a gamepad. The gyroscope runs only while you play a level.</string>
     <string name="tilt_missing">This phone has no gyroscope, so the game cannot tell how you turn it.</string>
@@ -118,8 +121,10 @@
     <string name="tilt_speed">Speed: %1$s\n(at 1.0 the view turns as far as the phone)</string>
     <string name="tilt_invert_horizontal">Swap left and right</string>
     <string name="tilt_invert_vertical">Swap up and down</string>
-    <string name="delete">Delete game files</string>
-    <string name="confirm">Delete this app’s game files, including map packs, any files copied by cable and any unfinished copy? Your saves and a disc image you chose will stay.</string>
+    <!-- The first page's button, the question that it opens, and that question's own button. The first two say what goes and what stays. -->
+    <string name="delete">Delete game files\n(only this app’s own copy: your disc image or folder, your saves and your settings stay)</string>
+    <string name="confirm_delete">Delete the copy of the game that this app keeps for itself?\n\nThis goes: the files the app copied, its map packs, what you put into the app’s own folder by cable, and an unfinished copy.\n\nThis stays: your own disc image or folder, your saves and your settings.</string>
+    <string name="delete_copy">Delete the app’s copy</string>
     <string name="cancel">Cancel</string>
     <string name="checking">Checking the game files…</string>
     <string name="copying">Copying · %1$s left</string>

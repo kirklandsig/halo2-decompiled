@@ -235,6 +235,8 @@ EXPECTED = {
     "turned_ahead_of_a_branch": ("7e265d2c", None),
     "angles_within_limits": ("f799f926", None),
     "product_beside_a_product": ("ed3dca48", None),
+    "turned_to_both_sides": ("030a3fa9", None),
+    "turned_in_each_arm": ("c5b23867", None),
 }
 # The start of the program that runs the patterns: the functions that they call, the inputs and the checksum (FNV-1a).
 # RUN calls one pattern 20,000 times. Its call can use the numbers a to d, the 16 inputs in, and the outputs o, whose last 16

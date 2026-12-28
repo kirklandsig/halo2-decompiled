@@ -4,8 +4,8 @@ import math
 import re
 
 from person.body import GRENADES, Reading
-from person.careful import Careful
 from person.hands import GaveUp
+from person.player import Player
 from person.reading import front_selection
 from person.things import Things
 from person.vehicles import Vehicles
@@ -17,7 +17,7 @@ from rules.troubles import RATE
 AIM_TOLERANCE_DEGREES = 0.7
 
 
-class AtTheKeyboard(Vehicles, Things, Walking, Careful):
+class AtTheKeyboard(Vehicles, Things, Walking, Player):
     """The player in keys.py that tests the keyboard and mouse, alone or with a gamepad."""
     at_keyboard = True
 

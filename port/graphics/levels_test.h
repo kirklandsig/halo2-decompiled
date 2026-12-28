@@ -69,11 +69,6 @@ static int start(void)
 	return 1;
 }
 
-/* What port_vulkan_pipeline_counts counts, by its places. Two counts are of pipelines given back, with a draw and without one
-   since they were made. REBUILT is of shapes asked for that this run had made a pipeline for before. The last two are of the
-   pipelines that are kept, with a draw and without. */
-enum { RELEASED_USED, RELEASED_UNUSED, REBUILT, HELD_USED, HELD_UNUSED, PIPELINE_COUNTS };
-
 /* ---- a level's materials ---- */
 
 enum { MATERIALS = 24, TEXTURE_SLOT = 7 };

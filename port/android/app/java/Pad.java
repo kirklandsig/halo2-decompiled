@@ -10,7 +10,8 @@ final class Pad {
     // Pad.key bits 8 through 15 have a word each in snapshot() for how far they are down. Those below are only up or down.
     private static final int FIRST_PRESSURE = 8, PRESSURE_COUNT = 8;
     private static final int BUTTONS = 0, PRESSURES = 1;
-    private static final int STICKS = PRESSURES + PRESSURE_COUNT, TOUCH = STICKS + STICK_AXES;
+    static final int STICKS = PRESSURES + PRESSURE_COUNT;
+    private static final int TOUCH = STICKS + STICK_AXES;
     private static final int FULL = 255, HALF = 128, THIRD = 85;
 
     // keys holds all pressed buttons, including directions. hat holds the directions that some

@@ -39,9 +39,11 @@ POLL_SECONDS, MOST_SECONDS = 0.01, 10
 def wait_until(ready):
     """Wait until READY() is true, or for ten seconds. Return whether it is true in the end."""
     end = time.time() + MOST_SECONDS
-    while time.time() < end and not ready():
+    while not ready():
+        if time.time() >= end:
+            return False
         time.sleep(POLL_SECONDS)
-    return bool(ready())
+    return True
 
 
 def plugged_and_pulled(hands, asker, env, place):

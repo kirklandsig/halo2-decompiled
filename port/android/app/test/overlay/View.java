@@ -1,0 +1,69 @@
+// Stand in for a view over the game's picture. It keeps to Android's own rule for that place: what a layout found
+// invisible stays unseen until the next layout, however often it is drawn. Only a view's change to or from GONE asks for a
+// layout by itself, which this one never has.
+package android.view;
+
+import android.content.Context;
+import android.content.res.Resources;
+import android.graphics.Canvas;
+import android.graphics.Rect;
+import java.util.List;
+
+public class View {
+    public static final int VISIBLE = 0, INVISIBLE = 4;
+    private final Context context;
+    private int visibility, width, height;
+    private float alpha = 1;
+    private boolean layoutRequested = true, foundVisible;
+    public boolean focused = true;
+
+    public View(Context context) { this.context = context; }
+
+    public int getVisibility() { return visibility; }
+    public void setVisibility(int value) { visibility = value; }
+    public void setAlpha(float value) { alpha = value; }
+    public int getWidth() { return width; }
+    public int getHeight() { return height; }
+    public boolean hasWindowFocus() { return focused; }
+    public Resources getResources() { return context.getResources(); }
+    public Display getDisplay() { return null; }
+    public WindowInsets getRootWindowInsets() { return null; }
+    public void requestLayout() { layoutRequested = true; }
+    public void requestApplyInsets() {}
+    public void invalidate() {}
+    public void setSystemGestureExclusionRects(List<Rect> places) {}
+    public boolean postDelayed(Runnable action, long milliseconds) { return true; }
+    public boolean removeCallbacks(Runnable action) { return true; }
+
+    protected void onAttachedToWindow() {}
+    protected void onDetachedFromWindow() {}
+    protected void onSizeChanged(int newWidth, int newHeight, int oldWidth, int oldHeight) {}
+    protected void onDraw(Canvas canvas) {}
+    public void onWindowFocusChanged(boolean gained) {}
+
+    // The window gives the view another size.
+    public void resize(int newWidth, int newHeight) {
+        int oldWidth = width, oldHeight = height;
+        width = newWidth;
+        height = newHeight;
+        onSizeChanged(width, height, oldWidth, oldHeight);
+        requestLayout();
+    }
+
+    // The window takes away its focus or gives it back.
+    public void focus(boolean gained) {
+        focused = gained;
+        onWindowFocusChanged(gained);
+    }
+
+    // Show the next picture of the window. Return what the player sees of this view in it.
+    public Canvas picture() {
+        if (layoutRequested)
+            foundVisible = visibility == VISIBLE;
+        layoutRequested = false;
+        Canvas seen = new Canvas();
+        if (visibility == VISIBLE && foundVisible && alpha > 0)
+            onDraw(seen);
+        return seen;
+    }
+}

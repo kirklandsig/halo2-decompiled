@@ -588,13 +588,51 @@ public class Test {
         System.out.println("PASS the line on the way of shading and why");
     }
 
+    // Check the report's line on the gamepads: the name and two numbers of each, who used it, and no name of a person or path.
+    private static void checkGamepads() {
+        PadList list = new PadList();
+        assert list.line().isEmpty();
+        Map<Integer, String> listed = new LinkedHashMap<>();
+        list.update(listed);
+        assert list.line().equals("gamepads: none");
+        String pad = PadList.name("Wireless Controller", 0x54c, 0xce6);
+        listed.put(7, PadList.name("uinput-part_of_phone", 0, 0));
+        listed.put(8, pad);
+        listed.put(9, pad);
+        list.update(listed);
+        list.use(9, pad, 1);
+        list.update(listed);
+        String line = "gamepads: uinput-part_of_phone 0000:0000, not used; Wireless Controller 054c:0ce6, not used; " +
+                "Wireless Controller 054c:0ce6, used as player 1";
+        assert list.line().equals(line);
+        // It goes twice and comes back under another number, and is there once.
+        listed.remove(9);
+        list.use(10, pad, 1);
+        list.update(listed);
+        assert list.line().equals(line + ", gone");
+        for (String person : new String[]{"Anna's phone", "Anna\u2019s phone", "someone\u0040example.org", null})
+            assert PadList.name(person, 1, 0xffff).equals("name left out 0001:ffff");
+        listed.clear();
+        listed.put(1, PadList.name("d:\\Private/pad; one\nline", 1, 2));
+        listed.put(2, PadList.name("long ".repeat(40), 1, 2));
+        list.update(listed);
+        assert list.line().startsWith("gamepads: d??Private?pad? one?line 0001:0002, not used; long ");
+        assert PadList.name("long ".repeat(40), 1, 2).length() == PadList.LONGEST_NAME + " 0001:0002".length();
+        assert Report.tail(list.line() + "\n", 0).equals(list.line() + "\n");
+        assert Report.tail("gamepads: /Private/pad\n", 0).isEmpty();
+        System.out.println("PASS the line on the gamepads: names, numbers and players, nothing that names a person");
+    }
+
+    // Check the saved report of a run from its start to its end: how the run ended, the gamepads, the times, the way of
+    // shading once, and no name of a file. Then a file that somebody has changed gives only lines of the report's own kinds.
     private static void reports(File folder) throws IOException {
         startGame();
-        LastRun run = new LastRun(folder);
+        String gamepads = "gamepads: Wireless Controller 054c:0ce6, used as player 1";
+        LastRun run = new LastRun(folder, () -> gamepads);
         assert run.read().isEmpty();
         run.start();
         String saved = new LastRun(folder).read();
-        assert saved.startsWith("Run cut off") && !saved.contains("Private");
+        assert saved.startsWith("Run cut off\n" + gamepads + "\n") && !saved.contains("Private");
         assert saved.contains("Pictures 17, menus 3 mean 17 ms, levels 2 mean 34 ms");
         assert saved.contains("Time in ms, game 32, vertex 7, drawing 35, driver 22, chip wait 15, showing 6, pacing 1");
         assert saved.contains("Waiting in ms, checkpoint 3, level data 9, map copy 4, saves 1, files 2, memory 8, processor 11, pictures held 14");
@@ -602,6 +640,8 @@ public class Test {
         assert Bridge.stop() == 0;
         String end = run.finish(LastRun.Ending.PLAYER, Bridge.result());
         assert end.startsWith("Run ended by the player") && end.contains("First picture 3500 ms, programs 5");
+        // The run found no room in memory. What the report says of that comes first, and nobody used a gamepad.
+        assert Bridge.result() == ADDRESS_IN_USE && !end.contains("gamepads");
         // The game's line on its way of shading was in the log at first and is gone by now. Each report has it once.
         String shading = "graphics: the exact way of shading, as the player chose\n";
         assert Report.shading(new String(Bridge.last(), "UTF-8")).isEmpty();
@@ -643,6 +683,7 @@ public class Test {
         TouchTest.run();
         ButtonChoiceTest.run();
         int[] snapshot = pads();
+        checkGamepads();
         checkBridge(snapshot);
         checkLowMemory();
         checkReportPrivacy();

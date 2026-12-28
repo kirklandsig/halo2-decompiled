@@ -1,5 +1,6 @@
 // Exercise the touch layout and input without an Android display.
 // Simulate timed drags and check the pad snapshots the game reads.
+// Start at run for the order of the tests. Thumb is the finger in the tests of the camera speeds and the flicks.
 package io.github.kirklandsig.halo2port;
 
 import java.util.ArrayList;
@@ -16,6 +17,9 @@ final class TouchTest {
     private static final float PIXELS_PER_MM = pixelsPerMm(PHONE_DPI);
     private static final int FINGER_ID_COUNT = Integer.SIZE; // One bit per finger in Touch.
     private static final int STICK_DEAD_ZONE = 9000;
+    // How often the tests of the camera speeds read the stick, and the drag that takes all of it at the usual speed.
+    private static final int READS_PER_SECOND = 30, FULL_STICK_MM_PER_SECOND = 80;
+    private static final int FLICK_READS = 4, FLICK_MM_PER_READ = 6;
     private static final int[] neutral = new int[TOUCH_FLAG + 1];
     static { neutral[TOUCH_FLAG] = 1; }
 
@@ -25,23 +29,28 @@ final class TouchTest {
     private record Screen(int width, int height, int dotsPerInch, boolean cameraOnRight) {
         float pixelsPerMm() { return TouchTest.pixelsPerMm(dotsPerInch); }
 
-        // The edges of the part that the camera and the system's bars leave free.
+        // The edges of the part that the controls may use: free of the camera and the system's bars, below the game's counters.
         float left() { return (cameraOnRight ? 4 : 8) * pixelsPerMm(); }
         float right() { return width - (cameraOnRight ? 8 : 4) * pixelsPerMm(); }
-        float top() { return 4 * pixelsPerMm(); }
+        float top() { return Math.max(4 * pixelsPerMm(), countersEnd(width, height)); }
         float bottom() { return height - 5 * pixelsPerMm(); }
+
+        void layOut(Touch touch) {
+            touch.layout(left(), top(), right(), bottom(), wantedUnit(pixelsPerMm(), height), pixelsPerMm());
+        }
 
         Touch touch() {
             Touch touch = new Touch();
-            touch.layout(left(), top(), right(), bottom(), pixelsPerMm());
+            layOut(touch);
             return touch;
         }
     }
 
-    // Phones of 16:9 and 20:9 and a tablet of 4:3, each with its camera on either side.
+    // Phones of 16:9, 19.5:9 and 20:9 and tablets of 16:10 and 4:3, each with its camera on either side.
     private static final List<Screen> SCREENS = new ArrayList<>();
     static {
-        int[][] sizes = {{1280, 720, 320}, {2400, 1080, 400}, {PHONE_WIDTH, PHONE_HEIGHT, PHONE_DPI}, {3200, 1440, 420}, {2048, 1536, 264}};
+        int[][] sizes = {{1280, 720, 320}, {2340, 1080, 400}, {2400, 1080, 400}, {PHONE_WIDTH, PHONE_HEIGHT, PHONE_DPI},
+                {3200, 1440, 420}, {1920, 1200, 224}, {2048, 1536, 264}};
         for (int[] size : sizes)
             for (boolean cameraOnRight : new boolean[]{false, true})
                 SCREENS.add(new Screen(size[0], size[1], size[2], cameraOnRight));
@@ -49,7 +58,8 @@ final class TouchTest {
 
     private static Touch phone() {
         Touch touch = new Touch();
-        touch.layout(INSET_LEFT, INSET_TOP, PHONE_WIDTH - INSET_RIGHT, PHONE_HEIGHT - INSET_BOTTOM, PIXELS_PER_MM);
+        touch.layout(INSET_LEFT, Math.max(INSET_TOP, countersEnd(PHONE_WIDTH, PHONE_HEIGHT)), PHONE_WIDTH - INSET_RIGHT,
+                PHONE_HEIGHT - INSET_BOTTOM, wantedUnit(PIXELS_PER_MM, PHONE_HEIGHT), PIXELS_PER_MM);
         return touch;
     }
 
@@ -64,18 +74,84 @@ final class TouchTest {
             for (int i = 0; i < touch.places.length; i++) {
                 Place p = touch.places[i];
                 assert touch.hit(p.x, p.y) == i;
-                if (i >= MOVE)
-                    continue;
                 assert p.x - p.radius >= screen.left() - .01 && p.x + p.radius <= screen.right() + .01;
                 assert p.y - p.radius >= screen.top() - .01 && p.y + p.radius <= screen.bottom() + .01;
                 assert 2 * p.radius >= 7 * screen.pixelsPerMm();
                 for (int j = 0; j < i; j++) {
                     Place q = touch.places[j];
-                    assert Math.hypot(p.x - q.x, p.y - q.y) >= p.radius + q.radius;
+                    assert Math.hypot(p.x - q.x, p.y - q.y) >= p.radius + q.radius : "controls " + j + " and " + i + " on " + screen;
                 }
             }
         }
-        System.out.println("PASS five screen sizes, both landscapes, insets and separate targets");
+        System.out.println("PASS " + SCREENS.size() / 2 + " screen sizes, both landscapes, insets and separate targets, those of "
+                + "the stick and of looking too");
+    }
+
+    // Put a thumb down all over the left half. The circle that is drawn for the stick has to stay on the screen and off
+    // every button, and the stick itself is where the thumb is.
+    private static void stick() {
+        for (Screen screen : SCREENS) {
+            float step = 2 * screen.pixelsPerMm();
+            for (float x = 1; x < (screen.left() + screen.right()) / 2; x += step) {
+                for (float y = 1; y < screen.height; y += step) {
+                    Touch touch = screen.touch();
+                    if (touch.hit(x, y) != MOVE)
+                        continue;
+                    touch.down(0, x, y, 0);
+                    Place stick = touch.places[MOVE];
+                    assert stick.x == x && stick.y == y;
+                    assert touch.circleX - stick.radius >= screen.left() - .01;
+                    assert touch.circleY - stick.radius >= screen.top() - .01 && touch.circleY + stick.radius <= screen.bottom() + .01;
+                    for (int i = 0; i < MOVE; i++) {
+                        Place button = touch.places[i];
+                        double apart = Math.hypot(button.x - touch.circleX, button.y - touch.circleY);
+                        assert apart >= button.radius + stick.radius - .01 :
+                                "control " + i + " and the stick's circle for a thumb at " + x + ", " + y + " on " + screen;
+                    }
+                }
+            }
+        }
+        System.out.println("PASS the stick's circle covers no button, wherever the thumb comes down");
+    }
+
+    // The game's counters in its picture of 640 by 480: the grenades or the left weapon's ammunition in the one upper corner and
+    // the weapon's ammunition in the other, as left, top, right and bottom. The wide picture has them at the same places.
+    private static final float[][] COUNTERS = {{47, 36, 152, 78}, {489, 36, 592, 78}};
+    // The shapes of the game's two pictures: the width by the height.
+    private static final float NORMAL = 4 / 3f, WIDE = 16 / 9f;
+
+    // Returns whether a circle reaches into a box, given as its left, top, right and lower edges.
+    private static boolean covers(float x, float y, float radius, float[] box) {
+        double across = Math.max(0, Math.max(box[0] - x, x - box[2]));
+        double down = Math.max(0, Math.max(box[1] - y, y - box[3]));
+        return Math.hypot(across, down) < radius - .01;
+    }
+
+    // The player has to read the counters in every picture that the settings offer: the normal and the wide one between
+    // their bars, and either of them over the whole screen. The circle of a stick that is held high counts, too.
+    private static void counters() {
+        for (Screen screen : SCREENS) {
+            Touch touch = screen.touch();
+            touch.down(0, (screen.left() + screen.right()) / 2 - 1, 1, 0);
+            float stretched = (float)screen.width / screen.height;
+            for (float shape : new float[]{NORMAL, WIDE, stretched}) {
+                float width = Math.min(screen.width, screen.height * shape);
+                float height = Math.min(screen.height, screen.width / shape);
+                float left = (screen.width - width) / 2, top = (screen.height - height) / 2;
+                for (float[] box : COUNTERS) {
+                    float[] shown = {left + box[0] * width / 640, top + box[1] * height / 480,
+                            left + box[2] * width / 640, top + box[3] * height / 480};
+                    for (int i = 0; i < touch.places.length; i++) {
+                        Place p = touch.places[i];
+                        boolean stick = i == MOVE;
+                        assert !covers(stick ? touch.circleX : p.x, stick ? touch.circleY : p.y, p.radius, shown) :
+                                "control " + i + " covers a counter of the picture of shape " + shape + " on " + screen;
+                    }
+                }
+            }
+        }
+        System.out.println("PASS both counters free in the normal, the wide and the stretched picture on " + SCREENS.size() / 2
+                + " screens");
     }
 
     // How far a button stays away from the middle of a screen, from side to side.
@@ -91,11 +167,12 @@ final class TouchTest {
         for (Screen screen : SCREENS)
             for (Place button : Arrays.copyOf(screen.touch().places, MOVE))
                 assert fromMiddle(button, screen.width) >= screen.width / 6f;
-        System.out.println("PASS buttons beside the normal picture on a long phone, and none in the middle third of five screens");
+        System.out.println("PASS buttons beside the normal picture on a long phone, and none in the middle third of "
+                + SCREENS.size() / 2 + " screens");
     }
 
     private static void menus() {
-        // Sample on either side of the 66 ms minimum tap in Touch.down().
+        // Sample on either side of Touch's SHORTEST_PRESS_MS.
         final int beforeTapEndsMs = 60, afterTapEndsMs = 70;
         for (int i = 0; i < MOVE; i++) {
             Touch touch = phone();
@@ -106,7 +183,7 @@ final class TouchTest {
             else
                 expected[A_PRESSURE + i - A] = 255;
             assert Arrays.equals(touch.snapshot(0), expected);
-            touch.up(FINGER_ID_COUNT - 1);
+            touch.up(FINGER_ID_COUNT - 1, false);
             assert Arrays.equals(touch.snapshot(beforeTapEndsMs), expected);
             assert touch.needsSample(beforeTapEndsMs);
             assert Arrays.equals(touch.snapshot(afterTapEndsMs), neutral);
@@ -115,9 +192,9 @@ final class TouchTest {
         Touch touch = phone();
         press(touch, 3, LEFT);
         press(touch, 1, A);
-        touch.up(1);
+        touch.up(1, false);
         assert touch.snapshot(500)[BUTTONS] == (1 << LEFT) && touch.snapshot(500)[A_PRESSURE] == 0;
-        touch.up(3);
+        touch.up(3, false);
         assert Arrays.equals(touch.snapshot(501), neutral);
         System.out.println("PASS all 16 buttons, short menu taps and held direction with A");
     }
@@ -138,7 +215,7 @@ final class TouchTest {
         int[] state = touch.snapshot(100);
         assert state[LEFT_Y] == 32767 && state[RIGHT_X] > STICK_DEAD_ZONE && state[RIGHT_Y] > STICK_DEAD_ZONE;
         assert state[X_PRESSURE] == 255 && state[A_PRESSURE] == 0;
-        touch.up(7);
+        touch.up(7, false);
         touch.sample(1f / 30);
         state = touch.snapshot(101);
         assert state[X_PRESSURE] == 0 && state[RIGHT_X] == 0 && state[RIGHT_Y] == 0;
@@ -156,7 +233,7 @@ final class TouchTest {
         for (int id = touch.places.length; id < FINGER_ID_COUNT; id++) {
             press(touch, id, FIRE);
             touch.move(id, 500, 800);
-            touch.up(id);
+            touch.up(id, false);
         }
         touch.sample(1f / 30);
         state = touch.snapshot(100);
@@ -203,16 +280,17 @@ final class TouchTest {
     // dead zone and the 160 degrees/s base rate for sensitivity 5.
     private static double yaw(int hz, int frames, float speed) {
         Touch touch = phone();
-        touch.down(2, 1850, 800, 0);
+        final float x = 1850, y = 800;      // a free place in the right half of the phone
+        touch.down(2, x, y, 0);
         double degrees = 0;
         int step = 240 / hz;
         for (int frame = 1; frame <= frames; frame++) {
             for (int j = 1; j <= step; j++) {
                 float distance = speed * ((frame - 1) * step + j) / 240;
-                touch.move(2, 1850 + distance * PIXELS_PER_MM, 800);
+                touch.move(2, x + distance * PIXELS_PER_MM, y);
             }
             if (frame == frames)
-                touch.up(2);
+                touch.up(2, false);
             touch.sample(1f / hz);
             int raw = touch.snapshot(1000)[RIGHT_X];
             assert raw > STICK_DEAD_ZONE;
@@ -223,8 +301,175 @@ final class TouchTest {
         return degrees;
     }
 
+    // A thumb that looks around on a screen at one of the player's camera speeds. It moves up and to the right by the same
+    // way, or back.
+    private static final class Thumb {
+        final Touch touch;
+        final int id = 4;
+        private final float pixelsPerMm;
+        private float x, y;
+
+        // The thumb comes down on a control: LOOK, FIRE or GRENADE.
+        Thumb(Screen screen, float speed, int control) {
+            touch = new Touch(speed);
+            pixelsPerMm = screen.pixelsPerMm();
+            screen.layOut(touch);
+            down(control);
+        }
+
+        void down(int control) {
+            x = touch.places[control].x;
+            y = touch.places[control].y;
+            touch.down(id, x, y, 0);
+        }
+
+        // Moves the thumb by so many millimeters along each axis until the next read, and returns that.
+        double drag(float mm) {
+            x += mm * pixelsPerMm;
+            y -= mm * pixelsPerMm;
+            touch.move(id, x, y);
+            return read();
+        }
+
+        // Returns how far the stick is pushed once the game has taken its dead zone off, -1 to 1, the same on both axes.
+        double read() {
+            touch.sample(1f / READS_PER_SECOND);
+            int[] state = touch.snapshot(1000);
+            int raw = state[RIGHT_X];
+            assert raw == state[RIGHT_Y] && (raw == 0 || Math.abs(raw) >= STICK_DEAD_ZONE);
+            return raw == 0 ? 0 : (raw - Math.copySign(STICK_DEAD_ZONE, raw)) / ((raw < 0 ? 32768 : 32767) - STICK_DEAD_ZONE);
+        }
+
+        // Reads the stick until it comes to rest and returns how long it was pushed, in seconds of the full stick. A push to
+        // the left and down counts below zero.
+        double secondsLeftToTurn() {
+            double seconds = 0;
+            for (double push = read(); push != 0; push = read())
+                seconds += push / READS_PER_SECOND;
+            return seconds;
+        }
+    }
+
+    // The same drag in millimeters pushes the stick as far on every screen, also on one of 720 by 1600 dots. The drag that is
+    // needed is divided by the player's camera speed: half of it at 2.0, twice as much at 0.5. That holds with the thumb on
+    // Look, on Fire or on Grenade.
+    private static void cameraSpeeds() {
+        final float mm = .8f, push = mm * READS_PER_SECOND / FULL_STICK_MM_PER_SECOND;
+        final float more = 1.01f * FULL_STICK_MM_PER_SECOND / READS_PER_SECOND;     // than the whole stick takes in a read
+        List<Screen> screens = new ArrayList<>(SCREENS);
+        screens.add(new Screen(1600, 720, 270, false));
+        for (Screen screen : screens)
+            for (int control : new int[]{LOOK, FIRE, GRENADE})
+                for (int tenths : TouchChoice.SPEEDS) {
+                    float speed = tenths / 10f;
+                    assert Math.abs(new Thumb(screen, speed, control).drag(mm / speed) - push) < .0001;
+                    assert new Thumb(screen, speed, control).drag(-more / speed) == -1;
+                }
+        System.out.printf("PASS the same drag on %d screens, and %d camera speeds on Look, Fire and Grenade%n",
+                screens.size(), TouchChoice.SPEEDS.length);
+    }
+
+    // Flicks the thumb: 24 mm in four reads, and it is gone. Returns the thumb after the last of them. At the slowest speeds
+    // so short a drag does not take the whole stick.
+    private static Thumb flick(float speed) {
+        Thumb thumb = new Thumb(SCREENS.get(0), speed, LOOK);
+        boolean wholeStick = FLICK_MM_PER_READ * READS_PER_SECOND * speed >= FULL_STICK_MM_PER_SECOND;
+        for (int i = 0; i < FLICK_READS; i++)
+            assert (thumb.drag(FLICK_MM_PER_READ) == 1) == wholeStick : "camera speed " + speed;
+        thumb.touch.up(thumb.id, false);
+        return thumb;
+    }
+
+    // Returns how long the view should keep turning after a drag of so many millimeters in so many reads, in seconds of the
+    // full stick: what the drag asked for less the reads that it had, and no more than the flick's limit at this speed.
+    private static double expectedRest(float mm, int reads, float speed) {
+        double asked = mm * speed / FULL_STICK_MM_PER_SECOND, had = (double)reads / READS_PER_SECOND;
+        return Math.max(0, Math.min(asked - had, .2 * (speed - 1)));
+    }
+
+    // The game turns no faster than with the full stick. Above the usual speed a flick has the rest of its turn after the
+    // finger is gone, up to a fifth of a second for each step of 1.0. At the usual speed and below the view stops at once.
+    private static void flicks() {
+        for (int tenths : TouchChoice.SPEEDS) {
+            float speed = tenths / 10f;
+            double rest = expectedRest(FLICK_READS * FLICK_MM_PER_READ, FLICK_READS, speed);
+            Thumb thumb = flick(speed);
+            assert Math.abs(thumb.secondsLeftToTurn() - rest) < .001 : "camera speed " + speed;
+            assert !thumb.touch.needsSample(1000);
+        }
+        // Half a turn takes 0.85 seconds of the full stick at the look sensitivity that the game begins with. That is 3, with
+        // 120 degrees/s at first, and the game speeds a turn up while the stick is held.
+        assert (double)FLICK_READS / READS_PER_SECOND + flick(5).secondsLeftToTurn() > .85;
+
+        // The view stops with a thumb that stays on the screen, and with one that comes down again.
+        Thumb held = new Thumb(SCREENS.get(0), 6, LOOK);
+        assert held.drag(6) == 1 && held.drag(6) == 1 && held.drag(0) == 0;
+        held.touch.up(held.id, false);
+        assert held.read() == 0;
+        for (int control : new int[]{LOOK, FIRE, GRENADE}) {
+            Thumb thumb = flick(6);
+            assert thumb.read() == 1;
+            thumb.down(control);
+            assert thumb.read() == 0;
+        }
+        // A palm that Android takes back is no flick, and neither is a pause.
+        Thumb palm = new Thumb(SCREENS.get(0), 6, LOOK);
+        assert palm.drag(6) == 1;
+        palm.touch.up(palm.id, true);
+        assert palm.read() == 0;
+        Thumb paused = flick(6);
+        paused.touch.cancel();
+        assert !paused.touch.needsSample(1000) && paused.read() == 0;
+        // Nothing of the flick before the pause is added to the next one.
+        paused = flick(6);
+        paused.touch.cancel();
+        paused.down(LOOK);
+        assert paused.drag(3) == 1;
+        paused.touch.up(paused.id, false);
+        assert Math.abs(paused.secondsLeftToTurn() - expectedRest(3, 1, 6)) < .001;
+        System.out.println("PASS above the usual camera speed the view keeps turning after a flick, and a finger that stays or comes down stops it");
+    }
+
+    // A finger that holds Fire trembles a little. It neither ends the thumb's flick nor makes one of a slower drag by being
+    // lifted. Its own full drag the other way turns the view back at once.
+    private static void flicksWhileFiring() {
+        Thumb thumb = new Thumb(SCREENS.get(0), 6, LOOK);
+        press(thumb.touch, 9, FIRE);
+        Place fire = thumb.touch.places[FIRE];
+        assert thumb.drag(6) == 1 && thumb.drag(6) == 1;
+        thumb.touch.up(thumb.id, false);
+        for (int i = 0; i < 5; i++) {
+            float tremble = i % 2 == 0 ? .5f : -.5f;
+            thumb.touch.move(9, fire.lastX + tremble, fire.lastY - tremble);
+            assert thumb.read() == 1;
+        }
+        thumb.touch.move(9, fire.lastX - 100, fire.lastY + 100);
+        assert thumb.read() == -1;
+        // That drag leaves a rest of its own, which runs out in the next line and ends the flick. After it the view stops
+        // with the finger on Fire.
+        assert thumb.secondsLeftToTurn() < 0;
+        thumb.touch.move(9, fire.lastX + 100, fire.lastY - 100);
+        assert thumb.read() == 1 && thumb.read() == 0;
+
+        Thumb steady = new Thumb(SCREENS.get(0), 6, LOOK);
+        press(steady.touch, 9, FIRE);
+        assert steady.drag(6) == 1;
+        steady.touch.up(9, false);
+        assert steady.drag(0) == 0;
+
+        // The same with a finger on each trigger: the one on Fire turns the view, and the other one lifts.
+        Thumb firing = new Thumb(SCREENS.get(0), 6, FIRE);
+        press(firing.touch, 9, GRENADE);
+        assert firing.drag(6) == 1;
+        firing.touch.up(9, false);
+        assert firing.drag(0) == 0;
+        System.out.println("PASS a flick beside a finger that holds Fire");
+    }
+
     static void run() {
         screens();
+        stick();
+        counters();
         pictures();
         menus();
         fingers();
@@ -238,5 +483,8 @@ final class TouchTest {
             System.out.printf("PASS %d Hz, 20 mm in 0.5 s gives %.3f base degrees, slow drag, cap and stop%n",
                     hz, turn);
         }
+        cameraSpeeds();
+        flicks();
+        flicksWhileFiring();
     }
 }

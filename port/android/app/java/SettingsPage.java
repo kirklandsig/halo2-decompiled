@@ -1,5 +1,6 @@
 // Show the app's settings over the first page and keep what the player chooses.
-// The game gets them at its next start.
+// They count from the next start of the game, which gets most of them itself. The touch controls get the camera speed, and
+// the gamepads get the choice of buttons.
 package io.github.kirklandsig.halo2port;
 
 import android.app.Activity;
@@ -10,12 +11,14 @@ import android.hardware.SensorManager;
 import android.view.View;
 import android.widget.*;
 import java.util.*;
+import java.util.function.IntConsumer;
 
 final class SettingsPage {
     private static final String WIDE_PICTURE = "wide-picture";
     private static final String STRETCHED_PICTURE = "stretched-picture";
     private static final String SHADING = "shading";
     private static final String SLIM_CONTROLLER = "slim-controller";
+    private static final String TOUCH_SPEED = "touch-speed";
     private static final String TILT_MODE = "tilt";
     private static final String TILT_SPEED = "tilt-speed";
     private static final String INVERT_HORIZONTAL = "tilt-invert-horizontal";
@@ -48,7 +51,7 @@ final class SettingsPage {
     String forReport() {
         StringBuilder lines = new StringBuilder(tilt().words());
         for (String words : new String[] {picture().words(), shading().words(), controller().words(),
-                ButtonsPage.saved(preferences).words()})
+                ButtonsPage.saved(preferences).words(), touch().words()})
             if (!words.isEmpty())
                 lines.append('\n').append(words);
         return lines.toString();
@@ -57,6 +60,11 @@ final class SettingsPage {
     // The player's choice of controller buttons, as the game's process reads it.
     String buttons() {
         return ButtonsPage.saved(preferences).text();
+    }
+
+    // The player's camera speed by touch, as Touch takes it: 1 is the usual one.
+    float cameraSpeed() {
+        return touch().speed / 10f;
     }
 
     private PictureChoice picture() {
@@ -90,6 +98,16 @@ final class SettingsPage {
         preferences.edit().putBoolean(SLIM_CONTROLLER, choice.slim).apply();
     }
 
+    private TouchChoice touch() {
+        TouchChoice choice = new TouchChoice();
+        choice.speed = preferences.getInt(TOUCH_SPEED, choice.speed);
+        return choice;
+    }
+
+    void keep(TouchChoice choice) {
+        preferences.edit().putInt(TOUCH_SPEED, choice.speed).apply();
+    }
+
     private TiltChoice tilt() {
         TiltChoice choice = new TiltChoice();
         choice.mode = preferences.getInt(TILT_MODE, choice.mode);
@@ -111,12 +129,14 @@ final class SettingsPage {
         Runnable keepPicture = showPicture(page);
         Runnable keepShading = showShading(page);
         Runnable keepController = showController(page);
+        Runnable keepTouch = showTouch(page);
         Runnable keepTilt = showTilt(page);
         new AlertDialog.Builder(activity).setTitle(R.string.settings).setView(page)
                 .setNegativeButton(R.string.cancel, null).setPositiveButton(android.R.string.ok, (shown, which) -> {
                     keepPicture.run();
                     keepShading.run();
                     keepController.run();
+                    keepTouch.run();
                     keepTilt.run();
                 }).show();
     }
@@ -168,6 +188,19 @@ final class SettingsPage {
         };
     }
 
+    // Fills in the page's part about looking around by touch and returns what keeps the player's speed.
+    private Runnable showTouch(View page) {
+        TouchChoice choice = touch();
+        TextView number = page.findViewById(R.id.touch_speed_text);
+        SeekBar slider = page.findViewById(R.id.touch_speed);
+        slider.setMax(TouchChoice.SPEEDS.length - 1);
+        followSlider(slider, choice.place(), place -> {
+            choice.speed = TouchChoice.SPEEDS[place];
+            number.setText(activity.getString(R.string.touch_speed, choice.speedText()));
+        });
+        return () -> keep(choice);
+    }
+
     // Fills in the page's part about tilting and returns what keeps the player's changes there.
     // Without a gyroscope the page says so and offers no choice.
     private Runnable showTilt(View page) {
@@ -183,7 +216,11 @@ final class SettingsPage {
         CheckBox vertical = page.findViewById(R.id.tilt_invert_vertical);
         horizontal.setChecked(choice.invertHorizontal);
         vertical.setChecked(choice.invertVertical);
-        followSpeed(page, choice);
+        TextView number = page.findViewById(R.id.tilt_speed_text);
+        followSlider(page.findViewById(R.id.tilt_speed), choice.speed, speed -> {
+            choice.speed = speed;
+            number.setText(activity.getString(R.string.tilt_speed, choice.speedText()));
+        });
         return () -> {
             choice.mode = checkedPlace(modes);
             choice.invertHorizontal = horizontal.isChecked();
@@ -192,21 +229,13 @@ final class SettingsPage {
         };
     }
 
-    // Show the chosen tilt speed above the slider.
-    private void showSpeed(TextView number, TiltChoice choice) {
-        number.setText(activity.getString(R.string.tilt_speed, choice.speedText()));
-    }
-
-    // Puts the slider at the chosen speed. As it moves, the choice and the number above it follow.
-    private void followSpeed(View page, TiltChoice choice) {
-        TextView number = page.findViewById(R.id.tilt_speed_text);
-        SeekBar slider = page.findViewById(R.id.tilt_speed);
-        showSpeed(number, choice);
-        slider.setProgress(choice.speed);
+    // Puts the slider at a place and tells follow of it, now and whenever it moves.
+    private static void followSlider(SeekBar slider, int place, IntConsumer follow) {
+        slider.setProgress(place);
+        follow.accept(place);
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar bar, int progress, boolean player) {
-                choice.speed = progress;
-                showSpeed(number, choice);
+                follow.accept(progress);
             }
 
             public void onStartTrackingTouch(SeekBar bar) {}

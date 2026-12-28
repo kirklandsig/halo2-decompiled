@@ -226,7 +226,7 @@ static void put_on_the_way(const s_fire_party *party, const s_way_out *way)
 		object_set_position_and_axes(unit_index, &place, &forward, g_real_math_up3d, NULL, false);
 		printf("%splayer %ld is put %.1f from vehicle 0x%lx (at %.3f %.3f %.3f), %.1f to the side, at %.3f %.3f %.3f, at game time %ld\n",
 			who, party->others[t], way->distance, (unsigned long)party->vehicle, centre.x, centre.y, centre.z,
-			across, place.x, place.y, place.z, g_game_time_globals ? g_game_time_globals->game_time : -1L);
+			across, place.x, place.y, place.z, game_ticks());
 	}
 }
 
