@@ -10,7 +10,7 @@
 - What "matching" means: built with the compiler of the time (Visual C++ 7.1, with link-time code generation), each function gives exactly the bytes of the retail executable. `tools/check.py` checks that for the whole game.
 - Native port: playable as test builds on Windows, Mac (Apple Silicon) and Android, and on Linux from source. Campaign, split screen, system link and films work. It draws with Vulkan and needs no emulator.
 - Needed to play: your own copy of the Xbox disc. The repository and the downloads hold no game data.
-- Origin: new source, written by a community of contributors and AI coding agents by analysing the retail executable. None of the original source is in it. PROVENANCE.md tells where everything comes from, and which early names were replaced.
+- Origin: new source, written by a community of contributors and AI coding agents by analysing the retail executable. None of the original source is in it. PROVENANCE.md says where the information comes from, and which early names were replaced.
 - License: GPL-3.0-or-later. Not affiliated with or endorsed by Microsoft, Bungie or 343 Industries.
 
 ## Documents
