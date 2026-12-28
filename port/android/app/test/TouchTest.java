@@ -20,6 +20,8 @@ final class TouchTest {
     // How often the tests of the camera speeds read the stick, and the drag that takes all of it at the usual speed.
     private static final int READS_PER_SECOND = 30, FULL_STICK_MM_PER_SECOND = 80;
     private static final int FLICK_READS = 4, FLICK_MM_PER_READ = 6;
+    // The longest time that the view may turn after a flick, for each step of 1.0 above the usual camera speed.
+    private static final double FLICK_SECONDS_PER_STEP = .2;
     private static final int[] neutral = new int[TOUCH_FLAG + 1];
     static { neutral[TOUCH_FLAG] = 1; }
 
@@ -211,12 +213,12 @@ final class TouchTest {
         touch.move(21, 600, 600);
         touch.move(7, touch.places[A].x, touch.places[A].y);
         touch.move(0, 1920, 895);
-        touch.sample(1f / 30);
+        touch.sample(1f / READS_PER_SECOND);
         int[] state = touch.snapshot(100);
         assert state[LEFT_Y] == 32767 && state[RIGHT_X] > STICK_DEAD_ZONE && state[RIGHT_Y] > STICK_DEAD_ZONE;
         assert state[X_PRESSURE] == 255 && state[A_PRESSURE] == 0;
         touch.up(7, false);
-        touch.sample(1f / 30);
+        touch.sample(1f / READS_PER_SECOND);
         state = touch.snapshot(101);
         assert state[X_PRESSURE] == 0 && state[RIGHT_X] == 0 && state[RIGHT_Y] == 0;
         touch.move(21, 2000, 900);
@@ -235,12 +237,12 @@ final class TouchTest {
             touch.move(id, 500, 800);
             touch.up(id, false);
         }
-        touch.sample(1f / 30);
+        touch.sample(1f / READS_PER_SECOND);
         state = touch.snapshot(100);
         assert state[BUTTONS] == 255 && state[RIGHT_TRIGGER] == 255 && state[RIGHT_X] == 0;
         touch.move(FIRE, 500, 800);
         touch.move(MOVE, 50, 800);
-        touch.sample(1f / 30);
+        touch.sample(1f / READS_PER_SECOND);
         state = touch.snapshot(101);
         assert state[RIGHT_X] == -32768 && state[LEFT_X] == -32768;
         touch.move(LOOK, 300, 200);
@@ -258,7 +260,7 @@ final class TouchTest {
             press(touch, 5, trigger);
             Place p = touch.places[trigger];
             touch.move(5, p.x - 10, p.y + 20);
-            touch.sample(1f / 30);
+            touch.sample(1f / READS_PER_SECOND);
             int[] state = touch.snapshot(1);
             int pressure = trigger == FIRE ? RIGHT_TRIGGER : LEFT_TRIGGER;
             assert state[pressure] == 255 && state[RIGHT_X] < -STICK_DEAD_ZONE && state[RIGHT_Y] < -STICK_DEAD_ZONE;
@@ -355,7 +357,8 @@ final class TouchTest {
     // Look, on Fire or on Grenade.
     private static void cameraSpeeds() {
         final float mm = .8f, push = mm * READS_PER_SECOND / FULL_STICK_MM_PER_SECOND;
-        final float more = 1.01f * FULL_STICK_MM_PER_SECOND / READS_PER_SECOND;     // than the whole stick takes in a read
+        // A drag in one read that asks for a little more than the whole stick.
+        final float beyondFullStick = 1.01f * FULL_STICK_MM_PER_SECOND / READS_PER_SECOND;
         List<Screen> screens = new ArrayList<>(SCREENS);
         screens.add(new Screen(1600, 720, 270, false));
         for (Screen screen : screens)
@@ -363,7 +366,7 @@ final class TouchTest {
                 for (int tenths : TouchChoice.SPEEDS) {
                     float speed = tenths / 10f;
                     assert Math.abs(new Thumb(screen, speed, control).drag(mm / speed) - push) < .0001;
-                    assert new Thumb(screen, speed, control).drag(-more / speed) == -1;
+                    assert new Thumb(screen, speed, control).drag(-beyondFullStick / speed) == -1;
                 }
         System.out.printf("PASS the same drag on %d screens, and %d camera speeds on Look, Fire and Grenade%n",
                 screens.size(), TouchChoice.SPEEDS.length);
@@ -381,10 +384,10 @@ final class TouchTest {
     }
 
     // Returns how long the view should keep turning after a drag of so many millimeters in so many reads, in seconds of the
-    // full stick: what the drag asked for less the reads that it had, and no more than the flick's limit at this speed.
+    // full stick: what the drag asked for less the time of its reads, and no more than the flick's limit at this speed.
     private static double expectedRest(float mm, int reads, float speed) {
         double asked = mm * speed / FULL_STICK_MM_PER_SECOND, had = (double)reads / READS_PER_SECOND;
-        return Math.max(0, Math.min(asked - had, .2 * (speed - 1)));
+        return Math.max(0, Math.min(asked - had, FLICK_SECONDS_PER_STEP * (speed - 1)));
     }
 
     // The game turns no faster than with the full stick. Above the usual speed a flick has the rest of its turn after the
@@ -397,8 +400,8 @@ final class TouchTest {
             assert Math.abs(thumb.secondsLeftToTurn() - rest) < .001 : "camera speed " + speed;
             assert !thumb.touch.needsSample(1000);
         }
-        // Half a turn takes 0.85 seconds of the full stick at the look sensitivity that the game begins with. That is 3, with
-        // 120 degrees/s at first, and the game speeds a turn up while the stick is held.
+        // The game begins with the look sensitivity 3. It then turns the view by 120 degrees/s at first, and faster while the
+        // stick is held. So half a turn takes 0.85 seconds of the full stick.
         assert (double)FLICK_READS / READS_PER_SECOND + flick(5).secondsLeftToTurn() > .85;
 
         // The view stops with a thumb that stays on the screen, and with one that comes down again.

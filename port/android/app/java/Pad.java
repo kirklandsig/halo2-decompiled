@@ -9,6 +9,7 @@ final class Pad {
     private static final int STICK_AXES = 4;
     // Pad.key bits 8 through 15 have a word each in snapshot() for how far they are down. Those below are only up or down.
     private static final int FIRST_PRESSURE = 8, PRESSURE_COUNT = 8;
+    // Where the words of snapshot() begin: the button bits, the pressures, the sticks' axes and the flag for touch.
     private static final int BUTTONS = 0, PRESSURES = 1;
     static final int STICKS = PRESSURES + PRESSURE_COUNT;
     private static final int TOUCH = STICKS + STICK_AXES;

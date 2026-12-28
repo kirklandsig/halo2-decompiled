@@ -1,5 +1,5 @@
 /* Test windows, gamepad slots, tilt aiming and shutdown without Android devices.
-   Start at main for the order of the tests and at tilt_test for aiming.
+   Start at main for the order of the tests and at tilt_test for aiming and for whether the player can look around.
    A stand-in keeps a frame in flight while the app removes the window.
    Check that a failed worker limits how long stop waits and that the game
    cannot restart until the old game thread exits. */
@@ -190,7 +190,7 @@ static void start_game(void)
 enum { start_mask = 0x10 };
 enum { pressure_a = 0, pressure_x = 2, pressure_y = 3, left_trigger = 6, right_trigger = 7 };
 
-enum { FRAME_MS = 33, SLOW_FRAME_MS = 200, STANDSTILL_MS = 2000, TILT_WANTED_MS = 500, LOADING_MS = 600 };
+enum { FRAME_MS = 33, SLOW_FRAME_MS = 200, STANDSTILL_MS = 2000, IN_PLAY_MS = 500, LOADING_MS = 600 };
 static const uint64_t NS_PER_MS = 1000000;
 
 /* Advance the clock by the given milliseconds and read the first pad for the next picture.
@@ -264,8 +264,8 @@ static void tilt_play_test(HANDLE device)
 	assert(port_tilt(.5f, .5f));
 	assert(!XInputGetState(device, &(XINPUT_STATE){0}) && tilt_turns(device, 0, 0, 0));
 	/* A menu reads the pad without asking for a turn. Step past the
-	   last full frame within app.c's TILT_WANTED_NS. */
-	for (int i = 0; i < TILT_WANTED_MS / FRAME_MS; i++)
+	   last full frame within app.c's IN_PLAY_NS. */
+	for (int i = 0; i < IN_PLAY_MS / FRAME_MS; i++)
 		assert(port_tilt(.5f, .5f) && !tilt_picture(device, FRAME_MS, 0, 0, &x, &y));
 	assert(!tilt_picture(device, FRAME_MS, 0, 0, &x, &y) && !port_tilt(.5f, .5f));
 	assert(tilt_turns(device, 0, 0, 0) && port_tilt(0, 0));
@@ -290,6 +290,31 @@ static void tilt_play_test(HANDLE device)
 	puts("PASS tilting in play alone: no jump after a pause, a menu, a film or a stop, beside touch, for player one");
 }
 
+/* Check that the app learns whether the first player can look around, whatever the settings say of tilting.
+   A pause, a menu and a scene that holds the view say no with their first picture. Loading a level has no such picture,
+   so the answer becomes no after IN_PLAY_MS. A film says no at once. A picture of the second player does not count. */
+static void may_look_test(HANDLE device)
+{
+	static const char *const modes[] = {"off", "always", "zoomed"};
+	float x, y;
+	for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); i++)
+	{
+		tilt_settings(device, modes[i], "1", "0", "0");
+		int tilting = i != 0; /* modes[0] is off. */
+		assert(port_status().may_look && port_tilt(0, 0) == tilting && port_status().may_look);
+		assert(!tilt_picture(device, FRAME_MS, 0, 0, &x, &y) && !port_status().may_look);
+		assert(tilt_turns(device, 0, 0, 0) && port_status().may_look);
+		set_clock += LOADING_MS * NS_PER_MS;
+		assert(!port_status().may_look);
+		assert(!port_gamepad_tilt(1, 1, 0, &x, &y) && !port_status().may_look);
+		assert(tilt_turns(device, 0, 0, 0) && port_status().may_look);
+		port_gamepad_film(1);
+		assert(!port_status().may_look);
+		port_gamepad_film(0);
+	}
+	puts("PASS the app learns when player one can look around: no pause, menu, loading or film, with tilting on or off");
+}
+
 /* The app's own pause forgets the turn, although the game's clocks stand still in it. */
 static void tilt_app_pause_test(HANDLE device)
 {
@@ -297,7 +322,7 @@ static void tilt_app_pause_test(HANDLE device)
 	pthread_mutex_lock(&session->lock);
 	session->progress.state = PORT_PAUSED;
 	pthread_mutex_unlock(&session->lock);
-	assert(!port_pause() && !port_tilt(.5f, .5f));
+	assert(!port_pause() && !port_tilt(.5f, .5f) && !port_status().may_look);
 	pthread_mutex_lock(&session->lock);
 	session->progress.state = PORT_RUNNING;
 	pthread_mutex_unlock(&session->lock);
@@ -316,6 +341,7 @@ static void tilt_test(void)
 	tilt_settings_test(device);
 	tilt_play_test(device);
 	tilt_app_pause_test(device);
+	may_look_test(device);
 	set_clock = 0;
 	XInputClose(device);
 }
@@ -360,6 +386,7 @@ static void gamepad_test(void)
 	assert(XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &added, &gone) && !added && gone == slot_three);
 	assert(!port_rumble(3).left && XInputGetState(device, &got));
 	XInputClose(device);
+	puts("PASS four pads, disable, swap, trigger threshold, sticks, motors and disconnect");
 }
 
 /* A film tap lasts until the next state read on slot zero or the film ends. */
@@ -411,8 +438,6 @@ int main(void)
 	film_tap_test();
 	tilt_test();
 	assert(!port_stop() && !port_tilt(0, 0));
-	puts("PASS four pads, disable, swap, trigger threshold, sticks, motors and disconnect");
-
 	failed_worker_test();
 	return 0;
 }

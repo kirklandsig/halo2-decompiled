@@ -14,6 +14,7 @@ static s_player_control_globals_view g_test_control;
 static s_game_time_globals g_test_time;
 static real g_test_magnification;
 static bool g_test_flies;
+static bool g_test_in_menu;
 /* the player's unit and the tag with the players' rules, as far as they are read */
 static s_object_header_datum g_test_object_header;
 static s_record_pool g_test_objects;
@@ -38,6 +39,18 @@ bool input_is_using_flight_controls(long gamepad_index)
 	return g_test_flies;
 }
 
+/* whether a menu has the player's input */
+bool __stdcall window_manager_is_input_captured(long controller_index)
+{
+	return g_test_in_menu;
+}
+
+/* Opens or closes a menu over a game that goes on. */
+void aim_test_menu(bool open)
+{
+	g_test_in_menu = open;
+}
+
 /* how stunned the player is, 0 to 1, and how much of the turn that takes at most */
 void aim_test_stun(real amount, real most)
 {
@@ -57,7 +70,7 @@ void aim_test_player(long port)
 	memset(&g_test_time, 0, sizeof(g_test_time));
 	g_test_time.active = true;
 	memset(g_input_gamepad_globals, 0, sizeof(g_input_gamepad_globals));
-	g_test_flies = false;
+	g_test_flies = g_test_in_menu = false;
 	g_test_object_header.object = &g_test_unit;
 	g_test_objects.data = (byte *)&g_test_object_header;
 	g_test_globals.player_information = (byte *)&g_test_player_rules;
@@ -79,10 +92,10 @@ void aim_test_zoom(real magnification)
 	g_test_magnification = magnification;
 }
 
-/* The turn of a phone that comes with the next picture, in radians, and whether the last picture was asked for while the
-   player was zoomed in. */
+/* The turn of a phone that comes with the next picture, in radians, and two things that the game said with the last
+   picture: whether the player was zoomed in, and whether the player could look around. */
 static real g_test_tilt_right, g_test_tilt_down;
-static bool g_test_tilt_zoomed;
+static bool g_test_tilt_zoomed, g_test_tilt_may_turn;
 
 /* Turns the phone by these angles before the next picture. */
 void aim_test_phone(real right, real down)
@@ -97,11 +110,17 @@ bool aim_test_phone_zoomed()
 	return g_test_tilt_zoomed;
 }
 
+/* Whether the phone's part was told with the last picture that the player can look around. */
+bool aim_test_phone_may_turn()
+{
+	return g_test_tilt_may_turn;
+}
+
 /* Stand in for port_gamepad_tilt and consume the phone's pending turn.
    Return 1 and give the angles if the first gamepad's player may turn
    and either angle is nonzero. Otherwise return 0 and give two zeros.
-   Even a call that returns 0 clears the pending turn. Record whether
-   the player is zoomed in on every call. */
+   Even a call that returns 0 clears the pending turn. Every call records
+   whether the player is zoomed in and whether the player may turn. */
 int aim_test_tilt(int port, int may_turn, int zoomed, float *right, float *down)
 {
 	bool turns = port == 0 && may_turn && (g_test_tilt_right != 0 || g_test_tilt_down != 0);
@@ -109,6 +128,7 @@ int aim_test_tilt(int port, int may_turn, int zoomed, float *right, float *down)
 	*down = turns ? g_test_tilt_down : 0;
 	g_test_tilt_right = g_test_tilt_down = 0;
 	g_test_tilt_zoomed = zoomed != 0;
+	g_test_tilt_may_turn = may_turn != 0;
 	return turns;
 }
 

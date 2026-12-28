@@ -16,8 +16,10 @@ the game finds its memory.
 - [bridge.c](../app/bridge.c) hands Java's calls to the library. Build the two together, so that they agree on the
   picture counters in `port_progress`.
 - [Overlay](../app/java/Overlay.java) draws the touch controls over the picture, inside the screen's safe edges and below
-  the game's counters. They are laid out in millimeters by the dots per inch that the phone states. As some state a wrong
-  number, a millimeter there is no less than a 120th and no more than a 50th of the picture's height.
+  the game's counters. Its two hints, **Drag to move** and **Drag to look**, are there [while the player can look
+  around](#whether-the-player-can-look-around), until the first drag in a level. The controls are laid out in millimeters
+  by the dots per inch that the phone states. As some state a wrong number, a millimeter there is no less than a 120th and
+  no more than a 50th of the picture's height.
 - [Touch](../app/java/Touch.java) keeps each finger on the control it touched first. A drag that looks around is added
   up for about 33 ms and becomes the right stick's place. It counts in millimeters, so the screen's size and density do
   not matter. At the usual camera speed 80 mm a second is the whole way, at twice [the speed](playing.md#look-around-by-touch)
@@ -40,7 +42,9 @@ What Android itself does, and what the app makes of it:
   that finger is let go.
 - **Sound.** Android grants the audio focus and tells when another app takes it or the headphones are pulled out. The
   library plays through AAudio. A device that refuses six channels gets stereo, mixed by the port.
-- **The picture.** The surface leaves room for the display's cutout, and Vulkan shows the picture on it. The controls
+- **The picture.** The surface leaves room for the display's cutout, and Vulkan shows the picture on it. The strip beside
+  the camera shows the window's background, which the [theme of the game's window](../app/res/values/styles.xml) makes
+  black, as Vulkan makes the bars around the picture. From Android 15 on, the window always covers that strip. The controls
   use the full screen and keep clear of the edges where the system waits for its gestures. Android works out only at a
   layout where something lies over the picture, so the app asks for one whenever the controls appear or disappear.
 
@@ -110,6 +114,7 @@ port_last(tail, sizeof tail);
   on failure.
   - Zero from `port_start` means that the start was accepted. Poll `port_status()` for how it goes: the state, the
     frames, the nanoseconds without the pauses, the live stacks and mappings. At `PORT_ENDED` read `result`.
+    `may_look` there says [whether the player can look around](#whether-the-player-can-look-around).
   - `port_pause` waits for a frame and for the sound's writes, and up to three seconds for a save to finish and for the
     graphics driver, both together. It then goes on without a driver that does not answer, and the log says so.
   - `port_stop` wakes a paused game and joins its threads. A frame that is stuck can hold up either call.
@@ -183,12 +188,25 @@ the view turns by that angle at any frame rate.
 4. **`mouse_look.cpp`** adds it once to the turn that the sticks made of that picture, under the game's rules: smaller
    by the zoom's magnification, slower for a stunned player, and nothing in a pause or while a script holds the view.
 
-**When the gyroscope runs.** `port_tilt` returns true while the setting is on and the game has asked for a turn within
-the last half second. So the sensor rests in menus, films and scenes that hold the view, while a level loads,
+**When the gyroscope runs.** `port_tilt` returns true while the setting is on and the game has let the player turn the view
+within the last half second. So the sensor rests in menus, films and scenes that hold the view, while a level loads,
 and whenever the app is not in front. With `zoomed` it runs in the whole level, since it takes a moment to start.
 
 **The help with the aim stays**, unlike with the mouse. The player's thumb is still on a stick, whose help the game
 gives as before: the view slows down on a target only for the stick's part of the turn, and a shot bends towards it.
+
+## Whether the player can look around
+
+The hints that say where to drag would cover words in the game's menus, such as those on **A** and **B** at the lower
+edge. So the app shows them by one rule: **the game lets the first player turn the view now.** The game itself says so.
+
+1. **`mouse_look.cpp`** runs for each picture in which the game reads the player's sticks for the view. It says whether
+   they may turn it: not in a pause, not in a menu, and not while a script holds the view.
+2. **`host/tilt.c`** notes the answer for the first player, also when aiming by tilting is off.
+3. **`port_status`** gives it as `may_look`. It is 0 from the first picture that says no, and also when no picture has said
+   yes for half a second, as in the main menu, during a film and while a level loads.
+4. **`Overlay.java`** learns it every 50 ms. The first drag while it is 1 takes the hints away until the next start of the
+   game. A finger beside the buttons of a menu does not count.
 
 ## Driver checks
 

@@ -18,7 +18,7 @@ final class TouchChoice {
 
     // The speed as the page and the report show it.
     String speedText() {
-        return TiltChoice.inTenths(speed);
+        return TiltChoice.tenthsText(speed);
     }
 
     // The choice in words, for the report that a player shares. Empty while the speed is the usual one.

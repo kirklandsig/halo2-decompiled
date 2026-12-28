@@ -2,7 +2,8 @@
    Start with port_start, then follow start_monitor to run_game. The monitor thread loads
    the game below 4 GB, runs it and unloads it. It owns the game's image from load to unload.
    Status and log readers use only the session, which stays alive after the image is gone.
-   The Android calls at the end handle gamepads, taps during films and controller vibration. */
+   The Android calls at the end handle gamepads, taps during films, turns of the phone and controller vibration.
+   Also on Android, in_play tells port_status and port_tilt whether a picture has just let the first player turn the view. */
 #define _GNU_SOURCE
 #include "app_internal.h"
 #include <math.h>
@@ -146,17 +147,30 @@ int port_start(const struct port_setting_pair *settings, size_t count)
 	return result;
 }
 
-struct port_progress port_status(void)
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+/* The first player no longer plays when no picture has let the view turn for this long: the game shows a menu or a film,
+   or loads a level. */
+#define IN_PLAY_NS 500000000u
+
+/* Returns whether a picture let the first player turn the view within the last IN_PLAY_NS. The caller holds the input lock.
+   A picture only sets played. This call clears it and notes the time, since the game's clocks stop in a pause. */
+static int in_play(void)
 {
-	pthread_mutex_lock(&app.lock);
-	struct port_progress progress = app.progress;
-	if (progress.state != PORT_IDLE && progress.state != PORT_ENDED)
-		progress.nanoseconds = (app.pause_start ? app.pause_start : port_monotonic_ns()) - app.began - app.paused_duration;
-	pthread_mutex_unlock(&app.lock);
-	return progress;
+	uint64_t now = port_monotonic_ns();
+	if (app.tilt.played)
+		app.tilt.played_at = now;
+	app.tilt.played = 0;
+	return app.tilt.played_at && now - app.tilt.played_at <= IN_PLAY_NS;
 }
 
-#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+/* Notes whether the first player can look around now. A pause or a menu says no with its first picture. */
+static void add_may_look(struct port_progress *progress)
+{
+	pthread_mutex_lock(&app.input);
+	progress->may_look = in_play() && app.tilt.may_look;
+	pthread_mutex_unlock(&app.input);
+}
+
 /* Forgets the phone's turn, so that none from before a pause or in it moves the view afterwards.
    The game asks for the next one itself. */
 static void forget_tilt(void)
@@ -166,9 +180,21 @@ static void forget_tilt(void)
 	pthread_mutex_unlock(&app.input);
 }
 #else
-/* Only a phone is turned. */
+/* Only a phone is turned, and only its app shows where to drag. */
+static void add_may_look(struct port_progress *progress) { (void)progress; }
 static void forget_tilt(void) {}
 #endif
+
+struct port_progress port_status(void)
+{
+	pthread_mutex_lock(&app.lock);
+	struct port_progress progress = app.progress;
+	if (progress.state != PORT_IDLE && progress.state != PORT_ENDED)
+		progress.nanoseconds = (app.pause_start ? app.pause_start : port_monotonic_ns()) - app.began - app.paused_duration;
+	pthread_mutex_unlock(&app.lock);
+	add_may_look(&progress);
+	return progress;
+}
 
 /* Requests a pause or a resume and returns zero when the game reaches the requested state.
    Returns -1 if the game has not started, a stop is requested or the game ends.
@@ -262,7 +288,7 @@ void port_last(char *text, size_t size)
 #if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
 void port_pad(unsigned slot, const struct port_pad_state *state)
 {
-	if (slot >= 4)
+	if (slot >= PORT_PAD_SLOTS)
 		return;
 	pthread_mutex_lock(&app.input);
 	if (state)
@@ -285,18 +311,10 @@ int port_film(int tap)
 	return film;
 }
 
-/* The game stopped asking for the phone's turn when it has not done so for this long: it shows a menu or a film,
-   or loads a level. */
-#define TILT_WANTED_NS 500000000u
-
 int port_tilt(float right, float down)
 {
-	uint64_t now = port_monotonic_ns();
 	pthread_mutex_lock(&app.input);
-	if (app.tilt.asked)
-		app.tilt.asked_at = now;
-	app.tilt.asked = 0;
-	int wanted = app.tilt.asked_at && now - app.tilt.asked_at <= TILT_WANTED_NS;
+	int wanted = in_play() && app.tilt.wanted;
 	if (wanted && isfinite(right) && isfinite(down))
 	{
 		app.tilt.right += right;
@@ -309,7 +327,7 @@ int port_tilt(float right, float down)
 struct port_motors port_rumble(unsigned slot)
 {
 	struct port_motors result = {0};
-	if (slot < 4 && port_status().state == PORT_RUNNING)
+	if (slot < PORT_PAD_SLOTS && port_status().state == PORT_RUNNING)
 	{
 		pthread_mutex_lock(&app.input);
 		result = app.pads[slot].motors;

@@ -13,6 +13,7 @@
 
 #if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
 #include "../../android/host/screen.h"
+enum { PORT_PAD_SLOTS = 4 };
 struct port_pad_slot
 {
 	int connected;
@@ -20,13 +21,16 @@ struct port_pad_slot
 	struct port_motors motors;
 };
 /* How far the phone was turned since the game's last read of the first
-   pad, in radians. The game sets asked when a picture in play takes the turn.
-   The app's side then notes the time, since the game's clocks stop in a pause. */
+   pad, in radians, and whether the first player can look around.
+   may_look is 1 if the last picture let the player turn the view. Each picture
+   that does so sets played. The app's side clears it and notes the time in
+   played_at (in_play in app.c), since the game's clocks stop in a pause.
+   wanted is 1 if the player's settings ask for tilting. */
 struct port_tilt_turn
 {
 	float right, down;
-	int asked;
-	uint64_t asked_at;
+	int may_look, played, wanted;
+	uint64_t played_at;
 };
 #endif
 
@@ -52,7 +56,7 @@ struct port_session
 	port_show *show;
 	port_driver_answers *driver_answers;
 	pthread_mutex_t input; /* Pads, motors, taps during films and the phone's turn. */
-	struct port_pad_slot pads[4];
+	struct port_pad_slot pads[PORT_PAD_SLOTS];
 	int film, tap;
 	struct port_tilt_turn tilt;
 #endif

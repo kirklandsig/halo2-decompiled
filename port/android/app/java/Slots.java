@@ -7,7 +7,9 @@ import java.util.Arrays;
 // A controller gets its slot when the player uses it, not when Android lists it, and keeps it until it is gone.
 final class Slots {
     private final int[] ids = new int[4];
-    private final String[] last = new String[4];    // the descriptor of the controller that had each slot last
+    // The descriptor of the controller that had each slot last. A controller that comes back may have another number, but
+    // it has the same descriptor, by which free() finds its old slot.
+    private final String[] last = new String[4];
     private final Runnable releaseTouch;
     private boolean touch = true;   // Whether the touch controls play in slot zero.
 

@@ -1,0 +1,7 @@
+<resources>
+    <!-- The window that the game is seen in. The picture leaves out the strip beside the phone's camera, and the window's
+         background shows there. It is black like the bars around the picture. The app's own theme would make it gray. -->
+    <style name="GameScreen" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>

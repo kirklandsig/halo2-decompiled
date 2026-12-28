@@ -143,9 +143,12 @@ int PORT_HOST_CALL port_gamepad_seat(int port);
 /* How far the view turns with a phone that its player tilts, for mouse_look.cpp:
    the turn that came with the game's last read of the first player's port, in
    radians, right and down positive, given once. PORT is the game's. may_turn
-   is 0 in a pause and while a script holds the view still, which loses the turn;
-   zoomed is 1 while the player looks through a scope. Returns 1 when there is a
-   turn, and 0 with two zeros when there is none, as always on a PC. */
+   is 0 in a pause, in a menu and while a script holds the view still, which
+   loses the turn; zoomed is 1 while the player looks through a scope. Returns
+   1 when there is a turn, and 0 with two zeros when there is none, as always
+   on a PC. On Android may_turn also tells the app whether the first player can
+   look around. So make the call for every picture, even if may_turn is 0 or
+   tilting is off (port/android/host/tilt.c). */
 int PORT_HOST_CALL port_gamepad_tilt(int port, int may_turn, int zoomed, float *right, float *down);
 /* every motor off: zeroes the speeds the game asked for in all four ports
    and at exit has the backend send them before the call returns.

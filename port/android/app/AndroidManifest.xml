@@ -17,6 +17,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".Play" android:process=":game" android:exported="false"
+            android:theme="@style/GameScreen"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|keyboard|keyboardHidden|navigation|touchscreen" />
     </application>

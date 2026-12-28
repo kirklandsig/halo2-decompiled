@@ -1,4 +1,4 @@
-"""Activity lifetime requirements for a running game and a long import."""
+"""Activity lifetime requirements for a running game and a long import, and the color of the game's window."""
 
 from xml.etree import ElementTree
 
@@ -12,3 +12,10 @@ for activity in (".Play", ".Main"):
                 "density", "fontScale", "keyboard", "keyboardHidden", "navigation", "touchscreen"}
     assert required <= changes, (activity, required - changes)
 print("PASS display and input changes keep both activities")
+
+# The picture leaves out the strip beside the phone's camera (Play.java), and the background of the window shows there.
+styles = {s.get("name"): s for s in ElementTree.parse("res/values/styles.xml").iter("style")}
+style = styles[activities[".Play"].get(android + "theme", "").removeprefix("@style/")]
+items = {item.get("name"): item.text for item in style.iter("item")}
+assert items["android:windowBackground"] == "@android:color/black", items
+print("PASS the game's window is black where no picture is")

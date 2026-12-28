@@ -8,7 +8,7 @@ import java.util.*;
 import java.util.regex.*;
 
 public class SettingsPageTest {
-    private static final int ZOOMED = 2, SPEED_2_5_IN_TENTHS = 25;
+    private static final int SPEED_2_5_IN_TENTHS = 25;
 
     // What the page kept in values, as the next start of the app finds it.
     private static SettingsPage reopened(Map<String, Object> values) {
@@ -23,7 +23,7 @@ public class SettingsPageTest {
         assert page.forGame().length == 0 && page.forReport().equals("tilt aiming off");
         TiltChoice choice = new TiltChoice();
         assert choice.speedText().equals("1.0");
-        choice.mode = ZOOMED;
+        choice.mode = TiltChoice.ZOOMED;
         choice.speed = SPEED_2_5_IN_TENTHS;
         assert choice.speedText().equals("2.5");
         choice.invertVertical = true;
