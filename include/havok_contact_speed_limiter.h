@@ -1,5 +1,7 @@
-/* The contact listener slows each swept body that records an impact to its speed limit minus
-   its margin and clears restitution for the contact. The world's collision filter must allow
+/* Slows fast bodies when they hit something. A swept shape extends a body's shape along its motion
+   over one time step. When a contact with a swept shape records an impact, the contact listener slows
+   the body to the shape's speed_threshold less its speed_reduction. It also clears the contact's restitution,
+   the amount of bounce. The world's pair filter, which selects pairs for a contact time search, must allow
    the pair. */
 
 #ifndef HAVOK_CONTACT_SPEED_LIMITER_H

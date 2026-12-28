@@ -71,13 +71,13 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 		{
 			if (definition->flags & k_firing_position_perch_flag)
 				started = actor_set_firing_position_goal(actor_index, _goal_perch, reference,
-					has_reusable_path_data ? scratch : NULL, false);
+					has_reusable_path_data ? (s_path_search_state *)scratch : NULL, false);
 			else if (!(definition->flags & k_firing_position_standing_flag))
 				started = actor_set_firing_position_goal(actor_index, _goal_direct_firing_position, reference,
-					has_reusable_path_data ? scratch : NULL, true);
+					has_reusable_path_data ? (s_path_search_state *)scratch : NULL, true);
 			else
 				started = actor_set_firing_position_goal(actor_index, _goal_firing_position, reference,
-					has_reusable_path_data ? scratch : NULL, false);
+					has_reusable_path_data ? (s_path_search_state *)scratch : NULL, false);
 
 			if (started)
 				return actor->claimed_firing_position;

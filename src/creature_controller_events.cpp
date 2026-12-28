@@ -8,12 +8,6 @@
 #include "scenario_flocks.h"
 #include "swarm_creature_death.h"
 
-enum e_creature_controller_type
-{
-	_creature_controller_swarm = 0,
-	_creature_controller_flock = 1
-};
-
 void swarm_creature_dispose(long object_index);
 
 // Tells the creature's swarm or flock that it died. A swarm reports the loss as damage to its actor.

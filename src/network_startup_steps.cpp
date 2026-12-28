@@ -9,8 +9,9 @@
 #include "network_message_types.h"
 #include "simulation_message_codecs.h"
 
-/* Fills the network configuration with its defaults, if its online file supplies a callback for that,
-   and marks the file as holding available default contents accordingly. */
+/* Fills the network configuration with its defaults through the set_defaults callback of its online file.
+   Sets the file's data and defaults flags if the callback succeeds and clears both if it fails.
+   Without a callback it changes nothing. */
 // @retail 0x662f0
 void network_configuration_initialize()
 {

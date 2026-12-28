@@ -4,6 +4,8 @@
 #ifndef HAVOK_CAPSULE_CAPSULE_QUERIES_H
 #define HAVOK_CAPSULE_CAPSULE_QUERIES_H
 
+/* The closest point query of the agent for two capsules. The agent is cast to this class for the call.
+   The class has no fields because the query does not use the agent's state. */
 class c_havok_capsule_capsule_closest_view
 {
 public:

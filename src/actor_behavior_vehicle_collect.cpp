@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// A driver looking for a gunner approaches an ally on foot. Vehicle entry handles the invitations.
+// Decides when a driver looking for a gunner stops driving toward an ally who is on foot.
+// Vehicle entry then handles the invitations. This file holds only the evaluate callback of the behavior.
+// Its handler and the other callbacks are in actor_behavior_vehicle_crew.cpp.
 
 #include "base_definitions.h"
 #include "slot_handler.h"

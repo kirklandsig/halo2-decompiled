@@ -1,5 +1,7 @@
 // @flags /O2 /GL-
-// The penetration search finds the first three vertices of its simplex: a point, an edge, then a triangle.
+// The search for how deep two convex shapes penetrate each other grows a simplex, a set of up to four vertices,
+// around the origin. This file finds the first three: a point, an edge, then a triangle.
+// havok_convex_query_penetration in havok_convex_penetration_query.cpp calls these functions and adds the fourth.
 // A support point is the farthest point of a shape in some direction. Each vertex is the difference of two
 // support points, taken on the two shapes in opposite directions, in the first shape's frame.
 // The first direction is the offset between the shapes. The second runs through the first vertex and the third

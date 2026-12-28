@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// The dispatcher uses these callbacks for pairs of convex shapes. The pair agent can reuse
-// the last separation to avoid a new closest point search.
+// Registers the callbacks that the collision dispatcher uses for pairs of convex shapes. The file also holds
+// the closest point query of the pair agent, the object that keeps what is known of two shapes between queries.
+// The pair agent can reuse the last separation to avoid a new closest point search.
 #include "havok_agent_table.h"
 #include "havok_shape_type_names.h"
 #include "havok_convex_pair.h"

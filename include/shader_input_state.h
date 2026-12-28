@@ -89,7 +89,7 @@ struct s_shader_input_state
 	byte shader_context_and_transform_storage[0x485a60 - 0x485a48];
 	long bitmap_index;  /* bitmap within the current lightmap's bitmap tag, or NONE */
 	long secondary_color_mode;
-	long material_switch;
+	long shader_switch_5;
 	real primary_light_scale;
 	real ambient_light_boost;
 	/* The render flags, display setup, clip distances and texture stage dimensions have their own globals. */

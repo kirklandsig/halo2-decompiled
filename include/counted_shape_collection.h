@@ -4,6 +4,7 @@
 #ifndef COUNTED_SHAPE_COLLECTION_H
 #define COUNTED_SHAPE_COLLECTION_H
 
+#include "collision_flags.h"
 #include "havok_shape_collection.h"
 #include "counted_reference_objects.h"
 #include "layout_checks.h"
@@ -12,7 +13,8 @@ struct s_bsp3d;
 struct c_vertex_shape;
 struct transform4x3f;
 
-/* The level collection fills its center and half extents one component at a time. */
+/* A vector of four components. The level collection fills its center and half extents one component at a time.
+   The fields are volatile to match the original's code. */
 struct s_shape_four_values
 {
 	volatile real x;
@@ -21,7 +23,7 @@ struct s_shape_four_values
 	volatile real w;
 };
 
-/* A fixed local box bounds the whole collection. */
+/* A shape collection whose bounds come from one fixed local box and not from its children. */
 struct bounded_shape_collection : c_havok_shape_collection
 {
 	long user_value;
@@ -49,13 +51,13 @@ struct bounded_shape_collection : c_havok_shape_collection
 
 CHECK_SIZE(bounded_shape_collection, 0x30);
 
-/* Marks a surface that has no child shape. Only the last surface of a collision BSP is tested for it. */
-#define k_collision_surface_excluded_flag 0x10
-
-/* A collision BSP uses surface indices as child keys. k_collision_surface_excluded_flag on the last surface
-   leaves it out of the count and the key walk. */
+/* The surfaces of a collision BSP as the children of one shape, with the surface index as the key.
+   k_collision_surface_excluded_flag (collision_flags.h) on the last surface leaves it out of the count and the
+   key walk. The collection is built in a tag's own storage and belongs to the tag. */
 struct c_bsp_surface_collection : bounded_shape_collection
 {
+	/* The references that a shape in a tag's storage starts with. The count is this high so that releases do not
+	   bring it to zero (havok_reference_remove). */
 	enum { k_tag_shape_reference_count = 0x80 };
 
 	/* The model tag whose materials the surfaces use, or NONE for the loaded level section (structure BSP).

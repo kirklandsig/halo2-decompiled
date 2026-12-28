@@ -16,7 +16,7 @@ static void port_test(void)
 	((s_damage_object *)port_object)->type = _object_kind_projectile;
 	for (int kind = 0; kind < 256; kind++)
 	{
-		data.attack_category = (byte)kind;
+		data.damage_kind = (byte)kind;
 		damage_build_object_report(&data, &accumulator, &report, 0);
 		port_arrived(kind, report.damage_kind);
 	}

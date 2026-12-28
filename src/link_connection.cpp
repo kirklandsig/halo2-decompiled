@@ -144,7 +144,7 @@ long network_message_stream_allocate(long owner)
 				message_stream_reset(stream);
 				stream->m_owner = owner;
 				stream->m_active = true;
-				stream->codec_table = &g_network_runtime_objects.collection;
+				stream->codec_table = &g_network_runtime_objects.known_message_types;
 				result = i;
 				break;
 			}
@@ -190,7 +190,7 @@ void link_connection_close(s_link_connection *connection, long reason)
 	}
 	if (connection->callback)
 		connection->callback->function(connection->callback->context);
-	link_remove_entry(connection->packet_link, connection->id);
+	network_link_remove_route(connection->packet_link, connection->id);
 	connection->previous_address = connection->address;
 	connection->state = _link_connection_state_closed;
 	connection->close_reason = reason;
@@ -885,7 +885,7 @@ long link_connection_allocate(long unused_connection_name, dword flags)
 			if (link_connection_get(i)->state == _link_connection_state_free)
 			{
 				if (link_connection_initialize(link_connection_get(i), i, flags, &g_network_runtime_objects.link,
-					&g_network_runtime_objects.gateway, (c_session_message_dispatcher *)&g_network_runtime_objects.handler,
+					&g_network_runtime_objects.gateway, (c_session_message_dispatcher *)&g_network_runtime_objects.dispatcher,
 					&g_network_configuration.connection))
 					result = i;
 				break;

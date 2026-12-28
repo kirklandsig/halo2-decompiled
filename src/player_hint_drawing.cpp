@@ -221,7 +221,7 @@ PRIVATE inline real player_hint_get_view_alpha(long local_user_index)
 {
 	real result;
 	if (local_user_index >= 0 && local_user_index < k_hud_user_count)
-		result = g_interface_draw_inputs.user_values[local_user_index];
+		result = g_interface_draw_inputs.hud_opacity[local_user_index];
 	else
 		result = 1.0f;
 	return result;

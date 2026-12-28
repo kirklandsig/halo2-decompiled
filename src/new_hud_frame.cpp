@@ -26,18 +26,19 @@
 #include "render_filters_and_visibility.h"
 #include "render_modes_storage.h"
 
-/* the colors of the nine motion sensor blip types */
+/* The colors of the motion sensor's blips as red, green and blue, one row for each e_sensor_blip_type in its order.
+   motion_sensor_draw_blip in radar_blips.cpp reads them. */
 extern color3f const g_motion_sensor_blip_color_table[k_sensor_blip_type_count] =
 {
-	{ 0.0f, 0.0f, 0.0f },
-	{ 1.0f, 0.5f, 0.0f },
-	{ 1.0f, 1.0f, 0.0f },
-	{ 1.0f, 0.0f, 0.0f },
-	{ 1.0f, 1.0f, 0.0f },
-	{ 1.0f, 0.0f, 0.0f },
-	{ 0.5f, 0.5f, 1.0f },
-	{ 1.0f, 1.0f, 0.3f },
-	{ 1.0f, 0.3f, 0.3f },
+	{ 0.0f, 0.0f, 0.0f }, /* _sensor_blip_none */
+	{ 1.0f, 0.5f, 0.0f }, /* _sensor_blip_self */
+	{ 1.0f, 1.0f, 0.0f }, /* _sensor_blip_ally */
+	{ 1.0f, 0.0f, 0.0f }, /* _sensor_blip_enemy */
+	{ 1.0f, 1.0f, 0.0f }, /* _sensor_blip_allied_vehicle */
+	{ 1.0f, 0.0f, 0.0f }, /* _sensor_blip_enemy_vehicle */
+	{ 0.5f, 0.5f, 1.0f }, /* _sensor_blip_pulse */
+	{ 1.0f, 1.0f, 0.3f }, /* _sensor_blip_speaking_ally */
+	{ 1.0f, 0.3f, 0.3f }, /* _sensor_blip_speaking_enemy */
 };
 
 /* the motion sensor's offset in pixels from the bottom left corner of the safe area, for each layout size */

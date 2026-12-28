@@ -11,6 +11,8 @@
 #include "vector_magnitudes.h"
 #include "layout_checks.h"
 
+struct s_function_data;
+
 /* The flags of a light. Those of its definition are in render_pass_states.h. */
 enum
 {
@@ -83,15 +85,16 @@ struct s_light_datum
 	vector3f attach_forward;
 	vector3f attach_up;
 	s_light_frame frame;
-	real camouflage_fade;
+	real camouflage_fade;  /* 0 leaves the light as it is and 1 hides it. */
 	real scale;  /* Initial blend fraction for an effect, 1 for placed and attached lights. */
 	/* An attachment takes its fraction from an object function. A timed effect multiplies scale by the
 	   remaining fraction of its transition. Both blend colors and intensity. All lights blend radius scales. */
 	real fraction;
 	color3f primary_color;
-	color3f secondary_color;
+	color3f secondary_color;  /* Black for none. It has its own fade and sphere radius, and a material can skip it. */
 	real intensity;
 	real texture_offsets[k_light_texture_offset_count];  /* U and V */
+	/* The next five fall from 1 to 0 with the distance from the camera (light_update_distance_fades). */
 	real shadow_opacity;
 	real shadow_resolution_scale;
 	union
@@ -179,16 +182,18 @@ struct s_light_shape
 };
 
 /* The light tag can animate intensity, color and texture coordinates. Synchronized lights use the same clock
-   without a separate time offset for each light. */
+   without a separate time offset for each light. Each pointer leads to a curve (tag_function_data.h) with the time
+   in seconds as its input. A count of zero means no curve. texture_offsets leads to two curves in a row, the first
+   for U and the second for V. */
 struct s_light_animation
 {
-	dword flags;
+	dword flags;  /* k_light_animation_is_synchronized_flag */
 	long intensity_count;
-	byte *intensity;
+	s_function_data *intensity;
 	long color_count;
-	byte *color;
+	s_function_data *color;
 	long texture_offset_count;
-	byte *texture_offsets;
+	s_function_data *texture_offsets;
 };
 
 /* Light tag fields used by dynamic lights. The renderer reads projection and shadow settings through
@@ -203,16 +208,20 @@ struct s_light_settings
 	};
 	short kind;  /* e_light_kind */
 	byte unknown06[2];
-	real initial_radius_scale;
-	real radius_scale;
-	real shadow_size_bias;
-	short shadow_filter_mode;
+	/* The radii and distances are scaled by the first at fraction 0 and by the second at 1, with a blend of both in
+	   between. The fraction of a timed effect falls, so it ends with the first. */
+	real first_radius_scale;
+	real second_radius_scale;
+	real shadow_size_bias;  /* a higher value makes the shadow map larger, up to its limit */
+	short shadow_filter_mode;  /* explained at the same field of s_light_projection_definition */
 	byte unknown16[2];
 	real primary_color_radius;
 	real secondary_color_radius;
 	s_light_cone cone;
-	dword interpolation_flags;
+	dword interpolation_flags;  /* the flags of color_interpolate (color_interpolation.h) */
 	byte unknown38[8];
+	/* For attachments and timed effects, fraction in s_light_datum blends each pair from first at 0 to second at 1.
+	   Other lights use the second. */
 	color3f first_secondary_color;
 	color3f second_secondary_color;
 	color3f first_primary_color;
@@ -237,7 +246,7 @@ struct s_light_settings
 	byte unknowna6[0xb0 - 0xa6];
 	real duration;  /* Seconds. Only a positive duration gives an effect light a lifetime. */
 	byte unknownb4[2];
-	short transition;
+	short transition;  /* e_transition_curve (curve_tables.h) */
 	/* Indices into the fade distance tables, 0 to 4. */
 	short fade_distance;
 	short fade_shadow;  /* Shadow opacity and shadow map resolution. */
@@ -296,8 +305,8 @@ CHECK_SIZE(s_light_settings, 0xdc);
 CHECK_OFFSET(s_light_settings, flags, 0x0);
 CHECK_OFFSET(s_light_settings, signed_flags, 0x0);
 CHECK_OFFSET(s_light_settings, flags_low, 0x0);
-CHECK_OFFSET(s_light_settings, initial_radius_scale, 0x8);
-CHECK_OFFSET(s_light_settings, radius_scale, 0xc);
+CHECK_OFFSET(s_light_settings, first_radius_scale, 0x8);
+CHECK_OFFSET(s_light_settings, second_radius_scale, 0xc);
 CHECK_OFFSET(s_light_settings, shadow_size_bias, 0x10);
 CHECK_OFFSET(s_light_settings, shadow_filter_mode, 0x14);
 CHECK_OFFSET(s_light_settings, interpolation_flags, 0x34);

@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* In the stalk behavior (type 0x12), an actor sneaks up on an inattentive target and attacks at close range.
+/* In the stalk behavior (_behavior_stalk), an actor sneaks up on an inattentive target and attacks at close range.
    It can invite members of its clump, a group of nearby teammates, to follow a little way behind.
    The initiator and its followers share one behavior, called a joint (ai_joint_behaviors.cpp).
    Start at actor_behavior_stalk_priority to see who can stalk. Then follow actor_behavior_stalk_join
@@ -20,13 +20,14 @@ enum
 {
 	k_stalk_priority = 3,
 	k_stalk_target_change_alert_state = 4,
-	k_stalk_states = 0x780, // Alert states 7 through 9 on foot.
 	k_stalk_minimum_participants = 1
 };
 
 #define k_stalk_minimum_distance 1.6f
 #define k_stalk_maximum_distance 15.0f
 #define k_stalk_maximum_speed 1.0f
+// Attention estimates from 0 to 1 how much the enemy minds the actor (prop_update_enemy_attention).
+// An enemy standing sideways scores 0.3 and can be stalked. One that faces the actor scores 0.6 or more.
 #define k_stalk_attention_limit 0.31
 #define k_stalk_melee_distance 0.8f
 #define k_stalk_leader_radius 0.3f
@@ -34,7 +35,8 @@ enum
 #define k_stalk_invitation_seconds 1.0f
 #define k_stalk_duration_seconds 10.0f
 
-// Each participant uses its own prop reference, the record of what it knows about the shared target.
+// What one participant of a stalk keeps in its behavior slot. Each has its own prop reference, the record of
+// what it knows about the shared target.
 struct s_stalk_slot
 {
 	s_joint_behavior_state joint;
@@ -49,6 +51,7 @@ CHECK_OFFSET(s_stalk_slot, prop_ref_index, 0x1c);
 CHECK_OFFSET(s_stalk_slot, remaining_ticks, 0x20);
 
 long __stdcall actor_behavior_stalk_join(long actor_index, s_slot *slot);
+
 // Counts down the time left to reach the target.
 // @retail 0x1b8360
 void __stdcall actor_behavior_stalk_tick(long actor_index, s_slot *slot, long joint_address)
@@ -230,7 +233,7 @@ PRIVATE __forceinline s_actor_view *actor_stalk_next_member(long *index, long *c
 	return actor;
 }
 
-// Returns the number of other clump members added as candidates for a stalking invitation.
+// Adds the other clump members as candidates for the stalk and returns how many it added.
 // Checking candidates can displace existing invitations.
 // @retail 0x1b83b0
 short __stdcall actor_behavior_stalk_gather_candidates(long actor_index, long joint_index, s_slot *slot, s_joint_invitation_request *request)
@@ -256,7 +259,8 @@ done:
 	return (short)count;
 }
 
-long g_actor_behavior_stalk_mask = k_stalk_states;
+// The states in which an actor may stalk. The initializer after the handler copies them into its mask at startup.
+long g_actor_behavior_stalk_mask = k_combat_on_foot_mask;
 
 s_slot_joint_action_handler g_actor_behavior_stalk =
 {

@@ -37,7 +37,9 @@ struct s_havok_support_simplex
 	int count;
 };
 
-/* The first vertex and flat simplex cases set the weight to 0.5. The hull leaves it unchanged. */
+/* The result of the search: the penetration direction, the contact point in the first shape's frame and the depth.
+   The first vertex and flat simplex cases set the weight to 0.5. The hull leaves it unchanged.
+   The caller in havok_convex_feature_search.cpp does not read the weight. */
 struct s_havok_penetration_result
 {
 	__m128 direction;
@@ -104,6 +106,8 @@ public:
 	char value;
 };
 
+// Adds the first three vertices to the simplex. This is a view of c_havok_convex_penetration_query below,
+// which casts itself to this class.
 class c_havok_simplex_support_search
 {
 public:
@@ -130,7 +134,8 @@ public:
 	void havok_penetration_generate_retry_offset(long seed, float low, float high, float *out);
 };
 
-/* The first three vectors rotate the second shape into the first shape's frame.
+/* The state of one penetration search. havok_convex_query_penetration runs the search.
+   The first three vectors rotate the second shape into the first shape's frame.
    Retries shift the fourth vector, the position of the second shape. */
 class c_havok_convex_penetration_query
 {

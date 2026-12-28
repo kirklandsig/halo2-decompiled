@@ -20,10 +20,6 @@
 
 enum
 {
-	_joint_inviting = 0,
-	_joint_active = 1,
-	_joint_ending = 2,
-	_joint_too_few_participants = 3,
 	k_joint_leader_slot = 0,
 	k_first_guest_slot = 1,
 	k_minimum_invitation_ticks = 2
@@ -139,7 +135,7 @@ short joint_find_invitation(long actor_index, long joint_index)
 
 // Declines the actor's invitation and always returns true.
 // Clears the invitation and marks the actor's place in the joint withdrawn.
-// The joint uses _participant_declined when it turns an actor away.
+// The joint uses _participant_rejected when it turns an actor away.
 // Neither action changes the count of accepted participants.
 // @retail 0x26ed40
 bool joint_decline(long actor_index, short invitation_index)
@@ -320,7 +316,7 @@ void joint_reject_participant(long joint_index, short participant_index)
 			}
 		}
 	}
-	participant->status = _participant_declined;
+	participant->status = _participant_rejected;
 }
 
 // Removes the actor from its joint. The last counted participant frees the joint
@@ -463,7 +459,7 @@ bool joint_update_participation(long joint_index, short minimum_participants, sh
 				}
 			}
 		}
-		else if (joint->participants[behavior->participant_index].status == _participant_declined)
+		else if (joint->participants[behavior->participant_index].status == _participant_rejected)
 		{
 			result = false;
 		}
@@ -472,7 +468,7 @@ bool joint_update_participation(long joint_index, short minimum_participants, sh
 		// A waiting guest checks for rejection on the transition to active.
 		// A guest who joined an active joint already saved _joint_active at entry.
 		if (behavior->state == _joint_inviting && !behavior->is_initiator &&
-			joint->participants[behavior->participant_index].status == _participant_declined)
+			joint->participants[behavior->participant_index].status == _participant_rejected)
 			result = false;
 		break;
 	case _joint_ending:

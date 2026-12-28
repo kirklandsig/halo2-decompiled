@@ -25,7 +25,8 @@ struct s_havok_hull_face_batch
 	long size;
 };
 
-// This view of c_havok_penetration_hull_storage in havok_penetration_hull.h has the hull's faces.
+// This view of c_havok_penetration_hull_storage in havok_penetration_hull.h ends before the vertices.
+// It treats each face as 80 plain bytes. The allocator only hands out pointers and reads no field of a face.
 class c_havok_hull_face_pool
 {
 public:

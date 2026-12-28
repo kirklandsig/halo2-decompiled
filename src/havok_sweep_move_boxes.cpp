@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
 // The sweep moves boxes by sliding their endpoints through three sorted lists.
+// A slot is an endpoint's position in its list. Each box stores its six slots.
 // Start with havok_sweep_move_boxes at the end. havok_sweep_move_axis_interval moves
 // the ends outward and then inward on one axis. Crossings change which pairs overlap
 // and which grid cells contain each box.
@@ -251,8 +252,10 @@ __forceinline void havok_sweep_move_box(c_havok_axis_sweep *sweep, long *owner, 
 	havok_sweep_move_axis_interval(sweep, 2, data, box, index, bounds.low[2], bounds.high[2], false, added, removed);
 }
 
-// Move boxes in the supplied order. A pair can appear in both lists as the endpoints move.
-// The broad-phase dispatcher skips matching pairs after the caller prepares both lists.
+// Moves count boxes, one for each owner, to new world bounds. Appends the overlaps that begin to added and
+// those that end to removed. The boxes move in the supplied order. A pair can appear in both lists as the
+// endpoints move. The broad phase dispatcher skips such pairs after the caller sorts both lists with
+// havok_broadphase_prepare_pair_list.
 // @retail 0x2e0350
 void c_havok_axis_sweep::havok_sweep_move_boxes(long *const *owners, s_havok_bounds const *bounds, long count, s_havok_sweep_pair_array *added, s_havok_sweep_pair_array *removed)
 {

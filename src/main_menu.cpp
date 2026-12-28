@@ -32,7 +32,7 @@
 #include "saved_preferences.h"
 #include "screen_ids.h"
 
-/* The rows of the legal notice. */
+/* The rows of the legal notice, then the string handles of their labels (see string_handles.h). */
 enum
 {
 	_legal_notice_row_decline = 0,
@@ -56,13 +56,14 @@ enum e_main_menu_row
 
 enum
 {
+	/* String handles for the labels of three rows. Those of Campaign and Settings are in settings_menu_rows.h. */
 	_text_xbox_live = 0x9000283,
 	_text_split_screen = 0xb000284,
 	_text_system_link = 0xa000285
 };
 
-/* The legal notice's virtual table at 0x4537b8 uses the same deleting destructor
-   as the Appear Offline screen. */
+/* The legal notice, a screen with a list of two answers, Decline and Accept.
+   Its virtual table at 0x4537b8 uses the same deleting destructor as the Appear Offline screen. */
 class c_legalese_screen : public c_screen_with_menu
 {
 public:
@@ -74,8 +75,9 @@ public:
 	c_legalese_acceptance_list list;
 };
 
-/* The main menu's virtual table at 0x453828 shares a deleting destructor with
-   the multiplayer controller settings screen. */
+/* The main menu, a screen with a list of five choices. pending_live_controller_index is the controller
+   whose choice of Xbox Live waits until a user is signed in online, or NONE.
+   The virtual table at 0x453828 shares a deleting destructor with the multiplayer controller settings screen. */
 class c_main_menu_screen : public c_screen_with_menu
 {
 public:
@@ -160,7 +162,7 @@ c_legalese_acceptance_list::c_legalese_acceptance_list(word user_flags) :
 		record_pool_allocate(data);
 	}
 	delegate_register(&item_handlers, &handler);
-	accepted = false;
+	unused_acceptance_flag = false;
 }
 
 // Allocates one record per menu choice and connects the list to its selection handler.
@@ -543,8 +545,8 @@ bool c_main_menu_screen::handle_event(s_widget_event *event)
 		{
 		case _gamepad_button_b:
 		case _gamepad_button_back:
-			// The sign-in view adds the pending profile. The lookup stays written out
-			// for the original compiler.
+			// The sign-in view is another layout of the same slot, which names the pending profile.
+			// The lookup is the one in player_slot_profile_get. It stays written out to match the original's code.
 			((s_player_slot_sign_in_view *)g_player_slots)[controller_index].sign_in_profile.show_dialog(
 				main_menu_screen_sign_out_done, _dialog_sign_out);
 			return true;

@@ -1,7 +1,8 @@
 // @flags /O1 /arch:SSE /Gr
 /* Draws HUD bitmap widgets. Start at new_hud_draw_bitmap_widget.
    It places, turns and scales the image, then selects the shader colors from the player's status.
-   The color switch draws shield layers and zone icons itself. Other images can have mirrored copies. */
+   The color switch draws shield layers and zone icons itself. A zone is a territory of the Territories
+   game type. Other images can have mirrored copies. */
 
 #include "hud_status.h"
 #include "hud_widgets.h"
@@ -47,6 +48,7 @@ PRIVATE __forceinline real new_hud_clamp_shield_fraction(real fraction)
 #pragma intrinsic(memcpy)
 // Draws a bitmap widget: places the image's pivot at the anchor, moved by the offset for the layout size,
 // applies the widget's functions and gives the shader the colors that the widget selects from the status.
+// widget_inputs holds the four numbers that the widget selects (e_hud_widget_input), not a color.
 // @retail 0x22aff1
 void new_hud_draw_bitmap_widget(long local_player_index, s_hud_player_status const *status,
 	s_new_hud_bitmap_widget const *widget, color4f const *widget_inputs)
@@ -157,7 +159,8 @@ void new_hud_draw_bitmap_widget(long local_player_index, s_hud_player_status con
 				byte const *shield_data = (byte const *)g_new_hud_state + local_player_index * sizeof(s_new_hud_user);
 				s_new_hud_user const *shield_state = (s_new_hud_user const *)shield_data;
 				skip_standard_draw = true;
-				/* The first layer takes the colors of the hud's style instead. */
+				/* The layers of an overcharge are red, green, yellow and violet. The first layer takes the colors of the
+				   hud's style instead of the zero here. */
 				dword layer_colors[k_shield_layer_count] = {0, 0xff0000, 0xff00, 0xffff00, 0x7f00ff};
 				dword const *palette = layer_colors;
 				for (long layer = 0; layer <= k_shield_layer_count - 1; ++layer)

@@ -22,15 +22,15 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	virtual s_havok_deactivation_result strict_sleep_test(void const *context) const { return false; }
-	virtual s_havok_deactivation_result relaxed_sleep_test(void const *context) const { return false; }
+	virtual s_havok_deactivation_result strict_sleep_test(void const *body) const { return false; }
+	virtual s_havok_deactivation_result relaxed_sleep_test(void const *body) const { return false; }
 	virtual long kind() { return 0; }
 };
 
 // Selects the entity's deactivator by kind, keeping the existing one if its kind already matches.
 // Other values leave the selection unchanged.
 // @retail 0x311690
-void c_havok_entity_deactivator_view::update(long deactivator_kind)
+void c_havok_entity_deactivator_view::select_deactivator(long deactivator_kind)
 {
 	c_havok_deactivator_type *current_deactivator = (c_havok_deactivator_type *)deactivator;
 	if (current_deactivator && current_deactivator->kind() == deactivator_kind)

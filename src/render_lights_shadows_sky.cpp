@@ -50,7 +50,7 @@
 #include "split_screen_detail.h"
 #include "particle_tag_views.h"
 #include "globals.h"
-#include "depth_groups_storage.h"
+#include "depth_groups_layout_checks.h"
 #include <string.h>
 #include <math.h>
 #include <xtl.h>
@@ -1259,7 +1259,7 @@ real shader_input_get_scalar(long selector)
 		break;
 	case 40:
 		if (g_render_view_storage.view_context.local_user >= 0 && g_render_view_storage.view_context.local_user < k_local_player_limit)
-			result = g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user];
+			result = g_interface_draw_inputs.hud_opacity[g_render_view_storage.view_context.local_user];
 		else
 			result = 1.0f;
 		break;

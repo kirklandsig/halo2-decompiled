@@ -244,7 +244,7 @@ static long surface_group_identifier(long group_index)
 	long id = NONE;
 
 	if (group_index >= 0 && group_index < s_breakable_surface_slot_tables::k_surface_group_count)
-		id = g_breakable_surface_slot_tables.slot_identifiers[group_index];
+		id = g_breakable_surface_slot_tables.group_identifiers[group_index];
 	return id;
 }
 
@@ -321,14 +321,14 @@ void c_unit_type::estimate_creation_bits(long entity, long observers, long *bits
 }
 
 // Reports the relevance of this unit, a score from 0 to 1 for how much it matters to the receiving players.
-// A positive creation weight skips the distance check and leaves the reported relevance at -1.
+// A positive fixed creation priority skips the distance check and leaves the reported relevance at -1.
 // @retail 0x9dd00
 void c_unit_type::describe_creation(s_entity_relevance_request *request, long observers, long buffer_size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
-	if (!(entry->weight > g_math_real_zero))
-		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)observers, 0);
+	s_creation_settings *entry = &g_network_configuration.creation_settings[request->entity_type];
+	if (!(entry->fixed_creation_priority > g_math_real_zero))
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->creation_maximum_distance, (s_relevance_observers const *)observers, 0);
 	string_format_bounded(buffer, buffer_size, "unit creation: relevance=%5.3f", relevance);
 }
 
@@ -478,14 +478,14 @@ void c_game_engine_player_entity_definition::estimate_creation_bits(long entity,
 	*bits = k_player_slot_bits;
 }
 
-// Reports the relevance of creating this player for the receiving machines, or -1 for a positive fixed weight.
+// Reports the relevance of creating this player for the receiving machines, or -1 for a positive fixed priority.
 // @retail 0x9aca0
 void c_game_engine_player_entity_definition::describe_creation(s_entity_relevance_request *request, long observers, long buffer_size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
-	if (!(entry->weight > g_math_real_zero))
-		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)observers, 0);
+	s_creation_settings *entry = &g_network_configuration.creation_settings[request->entity_type];
+	if (!(entry->fixed_creation_priority > g_math_real_zero))
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->creation_maximum_distance, (s_relevance_observers const *)observers, 0);
 	string_format_bounded(buffer, buffer_size, "player creation: relevance=%5.3f", relevance);
 }
 
@@ -656,7 +656,7 @@ bool c_game_engine_player_entity_definition::remove_from_game(s_entity_slot *ent
 }
 
 // The entity of a group of up to 32 breakable surfaces, such as window panes. entity->slot is the group's number, and
-// g_breakable_surface_slot_tables.slot_identifiers holds the entity identifier of each group.
+// g_breakable_surface_slot_tables.group_identifiers holds the entity identifier of each group.
 
 // @retail 0x9cd70
 long c_breakable_surface_group_entity_definition::get_entity_type()
@@ -682,14 +682,14 @@ void c_breakable_surface_group_entity_definition::estimate_creation_bits(long en
 	*bits = k_surface_group_index_bits;
 }
 
-// Reports how much creating this surface group matters to the receivers, or -1 for a positive fixed weight.
+// Reports how much creating this surface group matters to the receivers, or -1 for a positive fixed priority.
 // @retail 0x9cdb0
 void c_breakable_surface_group_entity_definition::describe_creation(s_entity_relevance_request *request, long observers, long buffer_size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
-	if (!(entry->weight > g_math_real_zero))
-		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)observers, 0);
+	s_creation_settings *entry = &g_network_configuration.creation_settings[request->entity_type];
+	if (!(entry->fixed_creation_priority > g_math_real_zero))
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->creation_maximum_distance, (s_relevance_observers const *)observers, 0);
 	string_format_bounded(buffer, buffer_size, "breakable surface group creation: relevance=%5.3f", relevance);
 }
 
@@ -735,7 +735,7 @@ void c_breakable_surface_group_entity_definition::on_identifier_changed(s_entity
 	long id = surface_group_identifier(group_index);
 
 	if (id != NONE && ((entity->id ^ id) & k_entity_index_mask) == 0)
-		g_breakable_surface_slot_tables.slot_identifiers[group_index] = entity->id;
+		g_breakable_surface_slot_tables.group_identifiers[group_index] = entity->id;
 }
 
 // Stores the group number and always returns true. If breaking is enabled, an initial
@@ -767,8 +767,8 @@ bool c_breakable_surface_group_entity_definition::accept_on_host_change(s_entity
 	if (group_index >= 0 && group_index < s_breakable_surface_slot_tables::k_surface_group_count)
 	{
 		if (surface_group_identifier(group_index) != NONE)
-			g_breakable_surface_slot_tables.slot_identifiers[group_index] = NONE;
-		g_breakable_surface_slot_tables.slot_identifiers[group_index] = entity->id;
+			g_breakable_surface_slot_tables.group_identifiers[group_index] = NONE;
+		g_breakable_surface_slot_tables.group_identifiers[group_index] = entity->id;
 	}
 	return true;
 }
@@ -1758,7 +1758,7 @@ bool c_breakable_surface_group_entity_definition::apply_update(s_entity_slot *en
 				if (instance_index != NONE || breakable_index != instance_index)
 				{
 					if ((byte)breakable_surface_is_intact(instance_index, breakable_index) &&
-						((s_breakable_surface_state *)g_breakable_surface_state)->breaking_enabled)
+						g_breakable_surface_state->breaking_enabled)
 					{
 						dword *intact_bits = (dword *)breakable_surface_intact_mask(instance_index);
 						intact_bits[breakable_index >> k_bit_vector_dword_shift] &= ~(1 << (breakable_index & k_bit_vector_dword_mask));

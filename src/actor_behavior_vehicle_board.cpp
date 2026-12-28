@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* An actor boards a vehicle to attack a rider (behavior 0x50).
+/* An actor boards a vehicle to attack a rider (_behavior_boarding_vehicle, 0x50).
    Start at actor_behavior_vehicle_board_priority to see when it tries. The start callback chooses
    a boarding seat and the move callback handles the approach and the attack aboard.
    actor_behavior_vehicle_board_control in actor_behavior.cpp aims the actor during the approach.
-   A prop reference records what the actor knows about the rider. The tracking lookup takes
-   the full reference behind the list node. */
+   A prop reference records what the actor knows about the rider. s_prop_node_view and s_prop_datum
+   are two views of this record. The code casts to s_prop_datum for the tracking lookup. */
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -101,14 +101,14 @@ short __stdcall actor_behavior_vehicle_board_priority(long actor_index)
 
 				if (prop_view_get_from_node((s_prop_datum *)node) && state->vehicle_index != NONE)
 				{
-					s_slot_object_view *object = object_get(state->vehicle_index);
+					s_slot_object_view *vehicle = object_get(state->vehicle_index);
 
-					if (length_sq3f(&object->velocity) < character->maximum_boarding_speed * character->maximum_boarding_speed)
+					if (length_sq3f(&vehicle->velocity) < character->maximum_boarding_speed * character->maximum_boarding_speed)
 					{
-						s_slot_object_view *unit = object_get(node->object_index);
+						s_slot_object_view *rider = object_get(node->object_index);
 
-						if (unit->parent_index != NONE && vehicle_has_boarding_seat(actor_index, unit->seat_index,
-							unit->parent_index))
+						if (rider->parent_index != NONE &&
+							vehicle_has_boarding_seat(actor_index, rider->seat_index, rider->parent_index))
 							result = k_actor_priority_high;
 					}
 				}
@@ -184,10 +184,10 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index,
 
 						if (prop_view_get_from_node((s_prop_datum *)node) && prop_state->vehicle_index != NONE)
 						{
-							s_slot_object_view *object = object_get(prop_state->vehicle_index);
+							s_slot_object_view *vehicle = object_get(prop_state->vehicle_index);
 							real speed = character->maximum_boarding_speed * k_boarding_abort_speed_scale;
 
-							if (!(length_sq3f(&object->velocity) > speed * speed))
+							if (!(length_sq3f(&vehicle->velocity) > speed * speed))
 								return result;
 						}
 					}
@@ -236,12 +236,13 @@ short __stdcall actor_behavior_vehicle_board_evaluate(long actor_index, s_slot *
 	return (short)actor_behavior_vehicle_board_status(actor_index, slot, candidate_slot_byte);
 }
 
+// The states in which an actor may board. The initializer after the handler copies them into its mask at startup.
 long g_actor_behavior_vehicle_board_mask = k_vehicle_board_states;
 
 s_slot_action_handler g_actor_behavior_vehicle_board =
 {
 	{
-		_behavior_take_vehicle, _slot_action, 0, k_initial_decision_stamp, 0,
+		_behavior_boarding_vehicle, _slot_action, 0, k_initial_decision_stamp, 0,
 		actor_behavior_vehicle_board_priority, actor_behavior_vehicle_board_evaluate,
 			actor_behavior_vehicle_board_start, actor_behavior_vehicle_board_stop, NONE, {0},
 		0, actor_behavior_release_prop, actor_behavior_clear_matching_slot_index, 0, 0, 0, 0
@@ -260,8 +261,8 @@ bool __stdcall actor_behavior_vehicle_board_start(long actor_index, s_slot *slot
 	bool result = false;
 	s_vehicle_board_slot_state *state = (s_vehicle_board_slot_state *)slot_state_get(slot);
 	s_actor_view *actor = actor_get(actor_index);
-	s_slot_object_view *unit = object_get(prop_node_get(actor->prop_ref_index)->object_index);
-	long vehicle_index = unit->parent_index;
+	s_slot_object_view *rider = object_get(prop_node_get(actor->prop_ref_index)->object_index);
+	long vehicle_index = rider->parent_index;
 	if (object_header_get(vehicle_index)->type == _object_kind_vehicle)
 	{
 		s_character_movement_view *movement =
@@ -270,12 +271,12 @@ bool __stdcall actor_behavior_vehicle_board_start(long actor_index, s_slot *slot
 			(s_character_boarding_settings *)character_vehicle_settings_get(actor->character_index);
 		bool vertical = (boarding->flags & k_vertical_boarding_flag) &&
 			(actor->is_flying || (movement && (movement->flags & k_movement_flight_flag)));
-		short seat = vehicle_choose_boarding_seat(actor_index, vehicle_index, unit->seat_index, vertical);
+		short seat = vehicle_choose_boarding_seat(actor_index, vehicle_index, rider->seat_index, vertical);
 		if (seat != NONE)
 		{
 			state->boarding.prop_ref_index = actor->prop_ref_index;
-			state->boarding.vehicle_index = unit->parent_index;
-			state->boarding.target_seat_index = unit->seat_index;
+			state->boarding.vehicle_index = rider->parent_index;
+			state->boarding.target_seat_index = rider->seat_index;
 			state->boarding.boarding_seat_index = seat;
 			state->boarding.entry_complete = false;
 			state->boarding.requested_boarding_action = false;
@@ -288,7 +289,8 @@ bool __stdcall actor_behavior_vehicle_board_start(long actor_index, s_slot *slot
 }
 
 // Handles the approach, entry and attack, and returns true while boarding can continue.
-// Once idle in the boarding seat, the actor requests the boarding action once.
+// Once idle in the boarding seat, the actor requests the boarding action once. In this action the unit
+// throws the rider out and can take the rider's seat (unit_action_vehicle_board in unit_actions.cpp).
 // Even a refused request counts as the attempt. On each later call while idle,
 // the actor requests a strike if the rider is still there.
 // @retail 0x1bff80
@@ -303,7 +305,8 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 	s_boarding_state *state = &((s_vehicle_board_slot_state *)slot)->boarding;
 	s_slot_object_view *target = object_get(prop_node_get(actor->prop_ref_index)->object_index);
 
-	// Even a rejected transfer counts as the one attempt. The next idle action can be a strike.
+	// Aboard, request the boarding action once and strike on later calls.
+	// Even a refused boarding request counts as the one attempt.
 	if (state->entry_complete)
 	{
 		if (unit->parent_index == state->vehicle_index &&

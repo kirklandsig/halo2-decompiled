@@ -1,5 +1,8 @@
-/* Scripts can wake a sleeping thread. Verbose evaluation formats supported results in a local
-   buffer and discards the text. */
+/* Declares the functions that format script values as text and the function that wakes a sleeping
+   script thread. Verbose evaluation, the script function at index 23, formats supported results
+   in a local buffer and discards the text.
+   hs_evaluation.cpp also defines g_hs_functions_table, which hs.h declares, and
+   hs_thread_return_value, which hs_game_evaluators.h declares. */
 
 #ifndef HS_EVALUATION_H
 #define HS_EVALUATION_H
@@ -27,9 +30,10 @@ void __stdcall hs_enum_format(short type, short value, char *buffer, long maximu
    Finished threads ignore wake requests. When another thread first imposes a delay,
    it saves the original wake tick or sleep state. A wake restores that value even after
    the delay expires. This can leave the thread asleep.
-   If there is no saved wait, the function also pops through the first condition wait
-   in the top two frames, including any pending argument evaluation. The index test
-   also matches a call to scenario script 21. */
+   If there is no saved wait, the function also ends a condition wait, a call to built-in
+   function 21 that sleeps until a condition is true. It pops the first such call in the top
+   two frames, including any pending argument evaluation above it. The test checks only the
+   index, so a call to scenario script 21 also matches. */
 void __stdcall hs_thread_wake(long thread_index);
 
 #endif

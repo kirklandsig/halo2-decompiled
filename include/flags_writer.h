@@ -7,8 +7,10 @@
 #include "base_definitions.h"
 #include "bitstream.h"
 
-/* Each update tracks fields by their bit positions in requested, including blocks that start
-   partway through the mask. The caller checks space before starting the block. */
+/* Writes one block, a run of flag_count optional fields, into an update. Bit n of requested, started,
+   written, discarded and truncated stands for field n. An update can have several blocks that share
+   one mask, so a block can start partway through the mask. The caller checks space before starting
+   the block. Afterward written tells which fields are in the packet. */
 struct s_flags_writer
 {
 	s_bitstream *stream;

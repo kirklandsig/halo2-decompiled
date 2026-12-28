@@ -9,7 +9,7 @@
    it queues sleep only if requested and the body is alone in an active, non-fixed island, the group of
    bodies it is solved with. It then checks islands marked for recovery after a change in overflow
    memory use. Recovery can give selected client copies fixed motion or request deletion of other
-   objects. */
+   objects. Client copies are a client's copies of objects that the host controls. */
 void __stdcall havok_world_add_entity(void *entity, bool starts_asleep);
 
 #endif

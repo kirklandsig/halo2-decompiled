@@ -64,8 +64,6 @@ enum
 	k_peek_hit_minimum_seconds = 2,
 	k_peek_hit_delay_choices = 3,
 	_line_going_to_cover = 0x47,
-	_firing_position_cover = 2,
-	_firing_position_vehicle_reposition = 7,
 	_vehicle_trick_none = 0,
 	_vehicle_trick_roll_left = 1,
 	_vehicle_trick_roll_right = 2,
@@ -762,7 +760,7 @@ bool __stdcall actor_behavior_vehicle_reposition_move(long actor_index, s_slot *
 				s_firing_position_request request;
 				memset(&request, 0, sizeof(request));
 				request.forward_score_weight = k_vehicle_forward_score_weight;
-				request.type = _firing_position_vehicle_reposition;
+				request.type = _firing_position_search_reposition;
 				request.allows_random_fallback = true;
 				request.prefers_forward_positions = true;
 				real wanted_range = vehicle_settings->preferred_range > 0.0f ? vehicle_settings->preferred_range : k_default_vehicle_range;
@@ -952,7 +950,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 									long sector_index;
 									if (dynamic_firing_points_project_marker(record_index, marker,
 										marker_types[marker_index], NULL, &path_point, &sector_index) &&
-										sector_index != NONE && sector_index != k_invalid_sector_index)
+										sector_index != NONE && sector_index != k_pathfinding_invalid_index)
 										dynamic_firing_points_add_marker(record_index, &path_point, marker_index,
 											marker_types[marker_index], sector_index, marker_direction);
 								}
@@ -997,7 +995,7 @@ bool actor_move_to_cover_position(long actor_index, s_reference reference, s_fir
 	// A nonzero side selects a pose. It needs a valid sector of the pathfinding map.
 	if (candidate->cover_side != 0 &&
 		firing_position->sector_index != NONE &&
-		firing_position->sector_index != k_invalid_sector_index)
+		firing_position->sector_index != k_pathfinding_invalid_index)
 	{
 		result = actor_set_cover_pose_goal(candidate, actor_index, reference,
 			markers, false, &state->point, &state->facing, &state->signed_pose_type, &pose_available);
@@ -1094,7 +1092,7 @@ bool __stdcall actor_find_and_enter_cover(long actor_index, s_actor_cover_state 
 	// ground routes. Flight paths bypass it.
 	s_firing_position_request request;
 	memset(&request, 0, sizeof(request));
-	request.type = _firing_position_cover;
+	request.type = _firing_position_search_cover;
 	request.uses_target_repeller = true;
 	request.repeller_weight = k_cover_repeller_weight;
 	request.repeller_radius = k_cover_repeller_radius;
@@ -1200,7 +1198,7 @@ bool __stdcall actor_behavior_cover_move(long actor_index, s_slot *slot)
 		{
 			s_firing_position_request request;
 			memset(&request, 0, sizeof(request));
-			request.type = _firing_position_cover;
+			request.type = _firing_position_search_cover;
 			request.uses_target_repeller = true;
 			request.repeller_weight = k_cover_repeller_weight;
 			request.repeller_radius = k_cover_repeller_radius;

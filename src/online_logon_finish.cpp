@@ -78,10 +78,10 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 			for (long i = 0; i < NUMBEROF(g_online_logon_service_table); i++)
 			{
 				if (SUCCEEDED(XOnlineGetServiceInfo(g_online_logon_service_table[i].service_id, NULL)))
-					g_online_logon_service_table[i].connect = true;
+					g_online_logon_service_table[i].is_available = true;
 				else
 				{
-					g_online_logon_service_table[i].connect = false;
+					g_online_logon_service_table[i].is_available = false;
 					if (g_online_logon_service_table[i].is_required)
 					{
 						result = _online_logon_failed;

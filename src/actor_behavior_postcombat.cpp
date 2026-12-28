@@ -1,11 +1,17 @@
 // @flags /O2 /arch:SSE /Gr
 // After a fight, actors can visit an enemy body before checking on fallen allies or regrouping.
-// The joint search in actor_behavior_joint_search.cpp also uses the inspection and grenade triggers here.
+// This takes two phases, each a behavior group with its own children. In the first, _behavior_after_combat,
+// the actor visits an enemy body or holds position. After ten to fifteen seconds it can enter the allies phase,
+// _behavior_after_combat_allies, where it visits a fallen ally, regroups or holds position.
+// The file also has a second subject, the inspect and grenade probe triggers. Only the joint search in
+// actor_behavior_joint_search.cpp lists them as children.
 // The regroup move and grenade probe follow the handler tables.
 // A clump is a group of nearby teammates. A prop reference links an actor to a known object.
 // The actor can use its own observation or one shared with other actors.
 // This file reads the reference as a node in the actor's list or as the full s_prop_datum.
-// Start at actor_behavior_postcombat_choose_initial for the first phase and actor_behavior_postcombat_choose for both.
+// Start at g_actor_behavior_postcombat_child_table and g_actor_behavior_postcombat_allies_child_table for the
+// children of each phase. actor_behavior_postcombat_choose_initial chooses in the first phase and calls
+// actor_behavior_postcombat_choose, which the allies phase uses directly.
 
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -37,7 +43,7 @@
 
 enum
 {
-	k_body_claimed_flag = 1,
+	k_body_claimed_flag = 1, // Set when a visit starts. This file never clears it, so each body gets one visit.
 	k_body_visit_initial_value = 2, // Both visits write unused_visit_value. Its purpose is unknown.
 	k_postcombat_callout_seconds = 8,
 	k_postcombat_states = 0x1c0f, // Alert states 0 through 3 in any movement mode.
@@ -90,7 +96,7 @@ inline void actor_request_unit_vocalization(long actor_index, short callout_type
 		vocalization_request(callout_type, unit_index, NONE, NONE, NONE, NULL);
 }
 
-// Returns whether the body visit continues or ends. Losing the body reference ends either phase.
+// Returns whether the body visit continues or ends. Losing the body reference ends the visit at once.
 // Count down the approach timeout until the route ends in arrival or the visit marks arrival.
 // Then count down the wait. An ally visit can mark arrival while the actor is still moving.
 // The visit ends when either timer expires.
@@ -338,9 +344,9 @@ bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Chooses a child behavior by priority. Once the actor's group (clump) leaves postcombat,
-// end this behavior if the child index is unset or the current child slot holds the hold position behavior.
-// The second test reads the slot before the new choice takes effect.
+// Chooses a child behavior by priority in either phase. Once the actor's group (clump) leaves postcombat,
+// ends the phase if no child is chosen or the actor was holding position. A visit or regroup already
+// under way can still finish. The hold position test reads the child slot before the new choice takes effect.
 // @retail 0x1b3e20
 short __stdcall actor_behavior_postcombat_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
@@ -404,7 +410,8 @@ short __stdcall actor_behavior_regroup_evaluate(long actor_index, s_slot *slot, 
 	return result;
 }
 
-// Starts the first postcombat phase and always returns true. Requests a callout and clears pairing flags.
+// Starts the first postcombat phase and always returns true. Requests a callout and clears the
+// flags that record regrouping.
 // After ten to fifteen seconds, the actor can enter the allies phase when it is holding position.
 // @retail 0x1b4240
 bool __stdcall actor_behavior_postcombat_start(long actor_index, s_slot *slot)
@@ -458,7 +465,8 @@ void __stdcall actor_behavior_postcombat_reset(long actor_index, s_slot *slot)
 	state->visit.sector_index = NONE;
 }
 
-// Chooses between visiting an enemy body and holding position, and requests a casualty callout after a delay.
+// Chooses between visiting an enemy body and holding position, and requests a casualty callout after eight seconds.
+// In this slot wait_ticks counts up to that callout. A body visit counts the same field down instead.
 // Once the timeout expires, the actor can enter the allies phase when it is holding position.
 // The volatile accesses match the original's code.
 // @retail 0x1b4390
@@ -499,8 +507,9 @@ short __stdcall actor_behavior_postcombat_choose_initial(long actor_index, short
 	return result;
 }
 
-// Starts the allies phase and always returns true. Saves the current target and resets the timer
-// and flags for visiting fallen allies or regrouping.
+// Starts the allies phase and always returns true. Saves the current target and clears the group's own timer
+// and flags. No callback of this phase reads that timer or those flags. A visit or regroup keeps its state
+// in its own slot.
 // @retail 0x1b4490
 bool __stdcall actor_behavior_postcombat_allies_start(long actor_index, s_slot *slot)
 {
@@ -713,6 +722,7 @@ bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot)
 
 // Tries to plan a grenade throw at the last sighting and always returns no behavior, even on success.
 // The actor tries only when sight is blocked near the target and calls out only if the plan succeeds.
+// The actor keeps the plan, and actor_update_weapon_fire in actor_firing_update.cpp requests the throw.
 // @retail 0x1b4560
 short __stdcall actor_behavior_grenade_probe_trigger(long actor_index, s_slot *slot)
 {
@@ -738,7 +748,7 @@ short __stdcall actor_behavior_grenade_probe_trigger(long actor_index, s_slot *s
 					grenades->throw_cooldown_time) &&
 				random_draw_fraction(&g_random_seeds->deterministic_seed) < grenades->probe_throw_chance &&
 				actor->clump_index != NONE &&
-				actor_plan_grenade_throw(actor_index, &view->last_seen_position, NONE, false))
+				actor_plan_grenade_throw(actor_index, &view->last_seen_position, NONE, false /* tracks_target */))
 			{
 				ai_dialogue_request_actor_line(_dialogue_grenade_probe, actor_index, 0, node->object_index, NONE);
 			}

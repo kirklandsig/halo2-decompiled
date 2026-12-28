@@ -33,13 +33,6 @@
 /* Forward flight limits the desired pitch to 30 degrees when the heading has a horizontal part. */
 real g_actor_flight_max_pitch_sine = 0.5f;
 
-enum
-{
-	_flight_steering_stationary = 1,
-	_flight_steering_forward = 2,
-	_flight_steering_hover = 3
-};
-
 #define k_resume_forward_cosine 0.99
 #define k_flight_boost_cosine 0.85f
 
@@ -65,7 +58,8 @@ static bool vectors_closely_aligned(vector3f const *velocity, vector3f const *di
 	return alignment > k_flight_boost_cosine;
 }
 
-// Compute facing and throttle for this steering pass.
+// Compute facing and throttle for one steering pass. The caller runs another pass in the same tick
+// each time the actor reaches a waypoint and has a next one.
 // Fly forward when the actor can make the turn. Hover to aim or to approach a tight waypoint.
 // Reaching a waypoint leaves the throttle at zero for this pass.
 // Only forward flight clears is_blocked_out. Hovering leaves it unchanged.
@@ -74,12 +68,13 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 	vector3f *facing_out, short *movement_axis_out, vector3f *throttle_out, bool *is_blocked_out, bool *reached_waypoint, short pass)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	// Keep the behavior lookup and use the common object record for its up vector.
+	// Keep the lookup through object_get. Its view of the object holds the up vector as raw bytes,
+	// so read the fields through the common object record.
 	s_object_common_datum *object = (s_object_common_datum *)object_get(object_index);
 	long tag_index = object->definition_index;
 	s_character_vehicle_entry const *settings = actor_get_character_vehicle_entry(actor_index, tag_index);
 	bool is_last_waypoint = false;
-	actor->can_look_freely = false;
+	actor->can_turn_freely = false;
 	/* Pass 0 saves the last turn angles and throttle for smoothing across all passes this tick. */
 	if (!pass)
 	{
@@ -138,7 +133,8 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 			real speed_limit = 1.0f;
 			bool can_turn;
 			/* A hovering actor must face within about 8 degrees of the waypoint to resume forward flight.
-			   Otherwise the point must be ahead or beyond the turn center. Inside the turning circle,
+			   An actor that is not hovering can turn to a point ahead of it or farther to the side than
+			   the center of its turning circle. Inside the turning circle,
 			   only an actor already flying forward may continue, and only if it can pass through.
 			   For a waypoint that requires a stop, forward flight needs at least half the slowdown radius. */
 			if (actor->is_hovering)
@@ -234,7 +230,8 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 				actor_flight_avoid_obstacles(actor_index, object_index, &facing, &avoidance, &speed_limit, &turn_urgency, false);
 			}
 
-			/* In forward flight the turn scale ranges from 0.05 to 1. Unless the actor overrides it,
+			/* The turn scale sets how fast a turn may tighten, as a share of the character's limit for
+			   the vehicle. In forward flight it ranges from 0.05 to 1. Unless the actor overrides it,
 			   the scale rises as the waypoint gets closer or farther off course. An obstacle ahead
 			   can raise it even with an override. */
 			real turn_scale = 0.0f;

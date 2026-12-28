@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok tests a wrapper for collisions by substituting its child at the same placement and shape key.
+// Havok tests a wrapper, a shape that holds one child shape, for collisions by substituting the child at
+// the same placement and shape key. The shape key identifies a child inside a compound shape.
 // Start at havok_wrapped_child_agent_register at the end. It selects the functions for each body order.
 // An agent handles collision tests for a pair of shapes. The wrapper's agent keeps the child's agent
 // for later tests. A single query asks the dispatcher to select a test from the two shape types.
@@ -47,8 +48,8 @@ c_havok_wrapper_agent::c_havok_wrapper_agent(
 	s_havok_wrapped_child_side child(wrapped_body, wrapped_body->placement,
 		(s_havok_child_shape_wrapper const *)wrapped_body->shape);
 	s_havok_dispatch *table = *input;
-	long first = ((c_havok_transform_type_view *)child.shape)->type();
-	long second = ((c_havok_transform_type_view *)other_body->shape)->type();
+	long first = ((c_havok_shape_type_view *)child.shape)->type();
+	long second = ((c_havok_shape_type_view *)other_body->shape)->type();
 	havok_create_handler_proc handler = table->create[first][second];
 	agent = handler(&child, other_body, input, manager);
 }
@@ -73,8 +74,8 @@ void __cdecl havok_wrapped_child_query_penetrations(
 	void const *shape = ((s_havok_child_shape_wrapper const *)wrapped_body->shape)->child;
 	child.key = wrapped_body->key;
 	child.shape = shape;
-	long second = ((c_havok_transform_type_view *)other_body->shape)->type();
-	long first = ((c_havok_transform_type_view *)shape)->type();
+	long second = ((c_havok_shape_type_view *)other_body->shape)->type();
+	long first = ((c_havok_shape_type_view *)shape)->type();
 	(*input)->penetration[first][second](&child, other_body, input, collector);
 }
 
@@ -98,8 +99,8 @@ void __cdecl havok_wrapped_child_query_closest_points(
 	void const *shape = ((s_havok_child_shape_wrapper const *)wrapped_body->shape)->child;
 	child.key = wrapped_body->key;
 	child.shape = shape;
-	long second = ((c_havok_transform_type_view *)other_body->shape)->type();
-	long first = ((c_havok_transform_type_view *)shape)->type();
+	long second = ((c_havok_shape_type_view *)other_body->shape)->type();
+	long first = ((c_havok_shape_type_view *)shape)->type();
 	(*input)->closest[first][second](&child, other_body, input, collector);
 }
 
@@ -124,8 +125,8 @@ void __cdecl havok_wrapped_child_query_linear_cast(
 	void const *shape = ((s_havok_child_shape_wrapper const *)wrapped_body->shape)->child;
 	child.key = wrapped_body->key;
 	child.shape = shape;
-	long second = ((c_havok_transform_type_view *)other_body->shape)->type();
-	long first = ((c_havok_transform_type_view *)shape)->type();
+	long second = ((c_havok_shape_type_view *)other_body->shape)->type();
+	long first = ((c_havok_shape_type_view *)shape)->type();
 	(*input)->linear_cast[first][second](&child, other_body, input, collector, start_collector);
 }
 

@@ -1,4 +1,5 @@
-/* Both motion types store diagonal inertia in body coordinates and save velocities for sweep interpolation.
+/* The two motions of a body with diagonal inertia: c_havok_diagonal_inertia_motion and c_havok_mean_velocity_motion.
+   Both store the inertia in body coordinates and save velocities for sweep interpolation.
    In these coordinates each axis has its own moment of inertia, the resistance to turning about that axis.
    The sweep is the path through one step. Both motions use the mean velocities along it.
    They differ in which velocities they keep after the solver step. */
@@ -12,8 +13,7 @@
 
 enum
 {
-	k_havok_inverse_mass_lane = 3,
-	k_havok_pending_torque_lane = 3
+	k_havok_inverse_mass_lane = 3
 };
 
 /* The first three entries hold inverse moments about the body axes. The fourth holds inverse mass. */
@@ -43,7 +43,7 @@ public:
 	s_havok_inverse_mass_properties diagonal; /* One vector in c_havok_motion_force_view. */
 	union
 	{
-		__m128 accumulated_force;
+		__m128 accumulated_force; /* The constructor uses the accumulated names. add_force and add_torque use the short ones. */
 		__m128 force;
 	};
 	union
@@ -103,8 +103,8 @@ protected:
 	HAVOK_MOTION_STEP
 };
 
-/* This motion converts the mean angular velocity from body to world coordinates and keeps the mean
-   velocities after the step. */
+/* This motion keeps the mean velocities after the step. c_havok_diagonal_inertia_motion takes the solver's final
+   velocities instead. Both convert the mean angular velocity from body to world coordinates. */
 class c_havok_mean_velocity_motion : public c_havok_diagonal_inertia_motion
 {
 public:
@@ -125,7 +125,9 @@ CHECK_OFFSET(c_havok_diagonal_inertia_motion, saved_linear, 0xc0);
 CHECK_OFFSET(c_havok_diagonal_inertia_motion, diagonal, 0xe0);
 CHECK_SIZE(c_havok_mean_velocity_motion, 0x110);
 
-/* Both diagonal motions share the pose step and the saved velocities it uses for interpolation. */
+/* A view of the first part of either diagonal motion, up to the saved velocities. integrate casts the motion to
+   this class to run the pose step that both share. HAVOK_MOTION_STEP in havok_motion_integration.h supplies the step.
+   The checks below make sure that the layouts agree. */
 class c_havok_diagonal_motion_step : public c_havok_motion_dispatch_base
 {
 public:

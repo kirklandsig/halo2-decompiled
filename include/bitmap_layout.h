@@ -6,9 +6,11 @@
 
 #include "base_definitions.h"
 
-/* The format word starts with 9, with bit 2 also set for a cube. The dimension count starts at bit 4,
+/* The format word is the Format field of a texture header (D3DTexture). Bits 0 and 3 are always set, which gives
+   the base of 9. Bit 2 is also set for a cube. The dimension count starts at bit 4,
    the device format at bit 8 and the level count at bit 16. The base 2 logarithms of width, height
-   and depth start at bits 20, 24 and 28. Linear textures store dimensions and row pitch in Size. */
+   and depth start at bits 20, 24 and 28. Linear textures store dimensions and row pitch
+   in the header's Size field. */
 enum
 {
 	k_texture_format_base = 9,
@@ -21,7 +23,8 @@ enum
 	k_device_format_color_linear = 0x12,
 	k_device_format_depth_linear = 0x2e,
 
-	/* the device's formats for the colors of bitmaps with k_bitmap_has_own_color_format_flag */
+	/* The device's formats for the 32-bit colors of bitmaps with k_bitmap_has_own_color_format_flag. Nothing in this
+	   source shows how they divide the 32 bits, so the names say only whose formats they are. */
 	k_device_format_own_color = 0x33,
 	k_device_format_own_color_linear = 0x36,
 };

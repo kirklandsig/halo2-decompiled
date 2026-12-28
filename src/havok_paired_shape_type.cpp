@@ -1,6 +1,10 @@
 // @flags /O2 /GL-
-// A paired shape has its own type descriptor and takes its bounds from the first shape.
-// The base query derives its reach in a given direction from the shape bounds.
+// A paired shape joins a shape that supplies the bounds with a child shape that is tested inside them.
+// It has its own type descriptor, the record from which the physics library creates and exports shapes of a type,
+// and takes its bounds from the first shape.
+// The file also holds two default methods of c_shape_query_base, the base class of this and other shapes.
+// One returns the shared type descriptor. The other derives the reach from the shape bounds.
+// The reach is an upper bound on how far a shape extends in a given direction.
 #include "descriptor_callbacks.h"
 #include "paired_shape.h"
 #include "havok_paired_shape_export.h"
@@ -15,12 +19,14 @@ struct s_havok_paired_shape_type
 	c_havok_type_descriptor fields;
 };
 
+// Describes the paired shape's type. The zeros mean that it has no name and declares no items or members.
 // The size covers the user value and both child pointers. Only the live shape has a reference header.
 s_havok_paired_shape_type g_havok_paired_shape_type = {
 	c_havok_type_descriptor(0, (long)&g_havok_shape_base_type, g_havok_paired_shape_callback_table,
 		(long)sizeof(s_havok_paired_shape_description), 0, 0, 0, 0)
 };
 
+// Returns the type descriptor shared by all paired shapes.
 // @retail 0x2fe0b0
 void *c_pair_shape::get_type_descriptor()
 {

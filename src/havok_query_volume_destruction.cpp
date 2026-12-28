@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
-// Query volumes notify destruction listeners from the last array entry to the first,
-// skipping empty entries before the base class releases the shape.
+// The destructors of the query volumes. A query volume is a box or a shape placed in the physics world
+// that keeps a list of the bodies overlapping it. When it goes away, it notifies its destruction listeners
+// from the last array entry to the first, skipping empty entries. Then the base class releases the shape.
 
 #include "observed_query_volume.h"
 #include "placed_query_shape.h"

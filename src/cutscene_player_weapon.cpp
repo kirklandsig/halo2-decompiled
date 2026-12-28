@@ -21,19 +21,21 @@
 #include "local_player_lookup.h"
 #include "port_differences.h"
 
-// Returns the object from a live slot in the supplied pool of headers.
+// Returns the object whose header the index selects in the pool. The slot must be in use.
 __forceinline s_object_common_datum *object_pool_get_object(s_record_pool *objects, long object_index)
 {
 	return ((s_object_header_datum *)objects->data)[object_index & k_object_pool_index_mask].object;
 }
 
-__forceinline bool object_flag_bits_is_dead(s_object_common_datum const *object)
+// Returns true if the object is dead, that is, if its body has no vitality left.
+__forceinline bool object_is_dead(s_object_common_datum const *object)
 {
 	return TEST_FIELD_BIT(object->body_depleted);
 }
 
 /* The kinds of weapon (s_weapon_definition::animation_weapon_class) by the rank in which they are chosen. One of the
-   best kind is taken at once. */
+   best kind is taken at once. A kind that is not listed comes last. The values are string handles
+   (string_handles.h). The source has no text for them, so these names give only the rank. */
 enum
 {
 	_weapon_class_best = 0x5000720,
@@ -52,9 +54,11 @@ struct s_tag_candidates
 	long tags[k_cutscene_weapon_candidate_count];
 };
 
-/* Attaches a new weapon by its marker. The first active local player with a living unit supplies
-   the weapons in both hands and the first weapon held in neither. An empty list falls back to
-   the first starting profile, then to the object's own weapon list if it is a biped. */
+/* Creates a weapon like one of the player's and attaches it to the object, marker to marker. It lists the
+   weapons to choose from and takes the one with the best class (the enum above), or the first in a tie.
+   The first active local player with a living unit supplies the weapons in both hands and the first
+   weapon held in neither. An empty list falls back to the first starting profile, then to the object's
+   own weapon list if it is a biped. Does nothing if the object is NONE or no weapon is found. */
 // @retail 0x13c250
 void __stdcall object_attach_player_weapon(long object_index, long object_marker_name, long weapon_marker_name)
 {
@@ -70,7 +74,7 @@ void __stdcall object_attach_player_weapon(long object_index, long object_marker
 			if (local_player_is_active(local_player_index))
 			{
 				long player_unit = PLAYER_DATUM_AT(player_get_index(local_player_index))->unit_index;
-				if (player_unit != NONE && !object_flag_bits_is_dead(object_pool_get_object(g_object_headers, player_unit)))
+				if (player_unit != NONE && !object_is_dead(object_pool_get_object(g_object_headers, player_unit)))
 				{
 					long current_weapon = unit_get_current_weapon(player_unit);
 					/* The unit is looked up twice here to match the original's code. */

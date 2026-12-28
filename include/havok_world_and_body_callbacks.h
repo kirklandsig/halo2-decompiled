@@ -7,8 +7,9 @@
 class c_havok_body_motion_view;
 struct s_havok_body_motion_description;
 
-/* Build the defaults in 0x90 bytes of caller storage. Islands can sleep independently and the solver
-   uses four iterations. */
+/* Builds the default s_havok_world_settings in block. The caller supplies the storage of 0x90 bytes.
+   By default the solver uses four iterations and islands can sleep independently. An island is a group
+   of bodies simulated together. */
 void __cdecl havok_world_settings_initialize(void *block);
 
 /* Exports the body's properties, transform, velocities, mass and deactivation mode.

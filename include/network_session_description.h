@@ -23,7 +23,7 @@ enum
 
 	/* Bit widths shared with the matchmaking probe reply in s_session_description_payload. */
 	k_description_version_bits = 8,
-	k_description_local_key_bits = 2,
+	k_description_local_key_bits = 2,          /* unlisted here, uses_local_transport in the probe reply */
 	k_description_protocol_bits = 3,
 	k_description_build_bits = 16              /* a build number plus one */
 };
@@ -40,14 +40,16 @@ enum e_session_clock_kind
 
 struct s_bitstream;
 
-/* An XUID identifies an online player. The browser's list of these IDs starts at 0xbe,
-   so each ID has word alignment. Matchmaking uses dwords in s_message_identity. */
+/* The online ID of a player, an XUID, in words. The list of these IDs below starts at 0xbe, an address that suits
+   only words. Matchmaking uses dwords in s_message_identity. */
 struct s_session_player_identifier
 {
 	word words[sizeof(XUID) / sizeof(word)];
 };
 
-/* The host fills the parallel player lists in display order. Only player_count entries are in use. */
+/* The listing of one session. XNKID, XNKEY and XNADDR are the console's types for the ID and the key of a session
+   and the address of a machine. The host fills the parallel player lists in display order. Only player_count
+   entries are in use. */
 struct s_session_description
 {
 	short version;           /* the host sends k_session_description_version, the decoder accepts any version */
@@ -95,7 +97,8 @@ struct s_session_description
 	   the kept and the sent mask and leaves the others as they were. */
 	long team_scores[k_session_description_maximum_teams];
 	bool optional_data_present;  /* the host leaves this clear */
-	byte optional_data[k_session_description_optional_bytes];  /* omitted when the flag is clear */
+	/* Omitted when the flag is clear. Only the encoder and the decoder touch it, so its content is unknown. */
+	byte optional_data[k_session_description_optional_bytes];
 };
 
 CHECK_SIZE(s_session_player_identifier, 12);
@@ -145,8 +148,9 @@ bool session_description_valid(const s_session_description *description);
 void __stdcall session_description_encode(s_bitstream *stream, void *description_data);
 
 /* Unpack a listing and return true if the counts and settings are valid and the stream does not overflow.
-   The second player count must cover the first. Store a team score only if both masks include that team.
-   Ignore appearance errors. */
+   The stream holds the player count and the team mask twice each, first what to keep and then what follows. The
+   second count must cover the first. Store a team score only if both masks include that team. Ignore appearance
+   errors. */
 bool __stdcall session_description_decode(s_bitstream *stream, void *description_data);
 
 /* Unpack a probe reply and return true if a valid listing fits in size bytes.

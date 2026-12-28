@@ -96,8 +96,9 @@ void __stdcall liquid_delete(long index)
 		record_pool_release(array, index);
 }
 
-/* Entry 2 of g_object_widget_type_table holds these seven callbacks in order,
-   immediately after the 'tdtl' tag and a 32-bit zero. */
+/* The callbacks that make liquids a type of object widget, an attachment like antennas and cloth. No code uses this
+   record. The table g_object_widget_type_table in object_widgets.cpp declares its entries as s_widget_type.
+   Entry 2 holds these seven callbacks in order, immediately after the 'tdtl' tag and a 32-bit zero. */
 struct s_liquid_callbacks
 {
 	void (*initialize)();
@@ -203,6 +204,7 @@ static __forceinline long liquid_datum_get(s_record_pool *pool, long index)
 	return result;
 }
 
+/* Makes no instruction. It keeps the compiler from moving loads and stores across it. */
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
@@ -261,8 +263,9 @@ long __stdcall liquid_create_or_retarget(long tag_index, long object_index)
 				liquid->flags = (liquid->flags & ~k_liquid_unused_flag) | k_liquid_active_flag;
 				liquid->fade_start_time = definition->kind == _liquid_kind_effect_driven ? k_liquid_no_fade_time : 0.0f;
 				liquid->unused03 = 0;
-				/* A new effect-driven liquid is invisible until its effect sets the opacity. The repeated stores and
-				   the barrier match the original's code. */
+				/* A new effect-driven liquid is invisible until its effect sets the opacity. A targeted liquid starts
+				   its fade at game time zero. Once the game has run for a third of a second, it is invisible until a
+				   projectile restarts the fade. The repeated stores and the barrier match the original's code. */
 				real opacity;
 				if (definition->kind == _liquid_kind_effect_driven)
 				{

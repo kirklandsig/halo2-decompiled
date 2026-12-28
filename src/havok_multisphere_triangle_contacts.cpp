@@ -1,6 +1,10 @@
 // @flags /O2 /GL-
-// The multisphere agent keeps each sphere's contact ID while it stays within tolerance of the
-// triangle. Each update places the contact on the sphere's surface in world space.
+// The agent for a multisphere (up to eight spheres in one shape) and a triangle keeps each sphere's contact ID
+// while the sphere stays within tolerance of the triangle. Each update places the contact on the sphere's surface
+// in world space. The distance test uses the agent's cached terms. These are edge and area measures of the
+// triangle that turn a point into weights for the three corners.
+// The function is a member of c_havok_multisphere_update_view in havok_agent_queries.h, a view of the agent with
+// the terms, the contact IDs and owner, which is the contact manager of the pair.
 
 #include "havok_shape_type_names.h"
 #include "havok_timer_marks.h"
@@ -22,6 +26,7 @@ inline __m128 havok_multisphere_update_place_point(c_query_transform const *tran
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
+// A contact between one sphere and the triangle, as the update adds it to the output.
 // The fourth component of the contact point holds the signed separation. Overlap makes it negative.
 struct s_havok_multisphere_kept_contact
 {
@@ -36,6 +41,7 @@ struct s_havok_multisphere_kept_contact
 
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_multisphere_kept_contacts, s_havok_multisphere_kept_contact);
 
+// The shared output of a collision step. It starts with a pointer to the growable contact array.
 struct s_havok_multisphere_results
 {
 	s_havok_multisphere_kept_contacts *contacts;
@@ -92,8 +98,7 @@ void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(vo
 		}
 	}
 
-	// The shared output starts with a pointer to the growable contact array.
-	// Each sphere can add at most one point.
+	// Each sphere can add at most one point to the shared output.
 	s_havok_multisphere_results *results = (s_havok_multisphere_results *)collision_output;
 	__m128 const *centre = centres;
 	results->contacts->ensure_capacity(results->contacts->size + sphere_count);

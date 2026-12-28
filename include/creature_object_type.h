@@ -1,4 +1,5 @@
-/* How swarms and flocks direct creatures, query their pose and respond to pushes.
+/* The creature object type: small creatures that a swarm or a flock can control. These calls direct a creature,
+   push it, find its head and tell whether a requested animation is active.
    object_get_facing_vector serves every kind of object. */
 
 #ifndef CREATURE_OBJECT_TYPE_H

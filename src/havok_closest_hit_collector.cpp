@@ -3,7 +3,8 @@
 #include "havok_closest_hit_collector.h"
 
 // Keeps the hit with the smallest signed separation, so the deepest overlap wins.
-// The first hit sets early_out. Each closer hit replaces the stored hit and lowers early_out.
+// early_out is the separation limit that a closest point query can use. The first hit sets it.
+// Each closer hit replaces the stored hit and lowers early_out.
 // @retail 0x301a00
 void c_havok_closest_hit_collector::add_hit(const s_havok_closest_hit *candidate)
 {

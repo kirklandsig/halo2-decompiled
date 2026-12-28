@@ -1,8 +1,10 @@
-/* These macros forward collision results from a query that swaps the two bodies.
+/* These macros are the bodies of add_pair and add_hit in collector classes that stand in for a flip collector.
+   They forward collision results from a query that swaps the two bodies.
    The flip collectors restore the caller's body order before passing on a pair, a contact or a sweep hit.
+   Each macro casts this to a flip collector, so the class that uses it must have the same layout.
    The original virtual tables use the add methods of c_havok_flip_body_pair_collector,
-   c_havok_flip_point_collector and c_havok_flip_cast_collector in these slots.
-   The matching build needs only the table's address, so its methods are empty. */
+   c_havok_flip_point_collector and c_havok_flip_cast_collector in the slots of add_pair and add_hit.
+   The matching build needs only the address of the virtual table, so its methods are empty. */
 
 #ifndef HAVOK_FLIP_FORWARDING_H
 #define HAVOK_FLIP_FORWARDING_H

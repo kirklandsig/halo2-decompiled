@@ -21,12 +21,15 @@ long __stdcall cloth_new(long tag_index, long object_index);
    heading if both horizontal components have magnitude below 0.01. */
 void __fastcall vector3f_limit_steepness(vector3f const *input, vector3f *output, real angle);
 
-/* Draws both sides with opposite normals, unless hidden from the wearer in first person.
-   The sort record supplies the material variant. */
+/* Draws a cloth with one pass of its material. tag_index is the tag of the material, not of the cloth.
+   group is a level of detail of the material, stage a render mode and pass the place in the list of
+   passes for that stage. Draws both sides with opposite normals, unless hidden from the wearer in
+   first person. The sort record supplies the material variant. */
 void __stdcall cloth_draw_pass(
 	long tag_index, long unused, long group, long stage, long pass, long cloth_index, void *sort_record);
 
-/* Runs cloth_draw_pass for each transparent layer with a usable variant. */
+/* Runs cloth_draw_pass for each transparent layer with a usable variant.
+   submission points to the material tag followed by the cloth index. */
 void __stdcall cloth_draw_transparent_layers(void *submission);
 
 #endif

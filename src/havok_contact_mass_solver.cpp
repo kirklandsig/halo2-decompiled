@@ -32,19 +32,19 @@ void c_havok_mass_scaled_contact::build(s_havok_solver_input const *input, s_hav
 	__declspec(align(16)) float saved[k_saved_inverse_mass_term_count];
 	for (int i = 0; i < k_inverse_mass_term_count; ++i)
 	{
-		saved[i] = accumulator_a->inverse_mass[i];
+		saved[i] = accumulator_a->inverse_inertia_and_mass[i];
 	}
 	for (int i = 0; i < k_inverse_mass_term_count; ++i)
 	{
-		saved[i + k_inverse_mass_term_count] = accumulator_b->inverse_mass[i];
+		saved[i + k_inverse_mass_term_count] = accumulator_b->inverse_inertia_and_mass[i];
 	}
 	for (int i = 0; i < k_inverse_mass_term_count; ++i)
 	{
-		accumulator_a->inverse_mass[i] = first_scale * accumulator_a->inverse_mass[i];
+		accumulator_a->inverse_inertia_and_mass[i] = first_scale * accumulator_a->inverse_inertia_and_mass[i];
 	}
 	for (int i = 0; i < k_inverse_mass_term_count; ++i)
 	{
-		accumulator_b->inverse_mass[i] = second_scale * accumulator_b->inverse_mass[i];
+		accumulator_b->inverse_inertia_and_mass[i] = second_scale * accumulator_b->inverse_inertia_and_mass[i];
 	}
 
 	c_havok_default_contact_constraint::build(input, output);
@@ -59,11 +59,11 @@ void c_havok_mass_scaled_contact::build(s_havok_solver_input const *input, s_hav
 	}
 	for (int i = 0; i < k_inverse_mass_term_count; ++i)
 	{
-		accumulator_a->inverse_mass[i] = saved[i];
+		accumulator_a->inverse_inertia_and_mass[i] = saved[i];
 	}
 	for (int i = 0; i < k_inverse_mass_term_count; ++i)
 	{
-		accumulator_b->inverse_mass[i] = saved[i + k_inverse_mass_term_count];
+		accumulator_b->inverse_inertia_and_mass[i] = saved[i + k_inverse_mass_term_count];
 	}
 	record->b = accumulator_b;
 	record->a = accumulator_a;

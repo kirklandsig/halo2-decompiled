@@ -1,5 +1,6 @@
 /* Drives the rumble motors of the gamepads and declares g_main_loop_suspended. Each local player
-   has a constant rumble level and up to eight timed effects, combined with shared rumble levels. */
+   has a constant rumble level and up to eight timed effects, combined with the rumble of the camera
+   shake that all players share. */
 
 #ifndef GAMEPAD_RUMBLE_H
 #define GAMEPAD_RUMBLE_H
@@ -24,7 +25,8 @@ void __fastcall rumble_clear_all(void);
 /* Starts a timed rumble effect for one local player. definition_index selects the damage tag
    and effect_index selects a response in it. Does nothing if either is NONE.
    The response adds its motor levels multiplied by scale to the player's rumble.
-   The longest-running timer wins, including empty slots. Ties go to the first slot. */
+   The new effect takes the slot whose timer has run longest and replaces any effect there.
+   The timers of empty slots run too. Ties go to the first slot. */
 void __fastcall rumble_player_play_effect(
 	long local_player_index, long definition_index, long effect_index, real scale);
 

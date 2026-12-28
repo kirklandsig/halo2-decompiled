@@ -112,9 +112,9 @@ long cache_file_find(char const *map_name)
 
 // Finds the record of the failed copies of a map, or NULL.
 // @retail 0x214060
-s_cache_copy *cache_copy_find(char const *map_name)
+s_cache_copy_failure *cache_copy_find_failure(char const *map_name)
 {
-	s_cache_copy *result;
+	s_cache_copy_failure *result;
 	char path[k_cache_map_path_capacity];
 	dword index;
 
@@ -123,11 +123,11 @@ s_cache_copy *cache_copy_find(char const *map_name)
 	((s_map_name const *)map_name)->map_file_path_get(path);
 	for (index = 0; index < k_cache_copy_failure_record_count; index++)
 	{
-		s_cache_copy *copy = &g_cache_file_table.copies[index];
+		s_cache_copy_failure *failure = &g_cache_file_table.failures[index];
 
-		if (!strcmp(path, copy->path))
+		if (!strcmp(path, failure->path))
 		{
-			result = copy;
+			result = failure;
 			break;
 		}
 	}
@@ -138,11 +138,11 @@ s_cache_copy *cache_copy_find(char const *map_name)
 // @retail 0x2141b0
 void cache_copy_forget(char const *map_name)
 {
-	s_cache_copy *copy = cache_copy_find(map_name);
+	s_cache_copy_failure *failure = cache_copy_find_failure(map_name);
 
-	if (copy)
+	if (failure)
 	{
-		memset(copy, 0, sizeof(*copy));
+		memset(failure, 0, sizeof(*failure));
 	}
 }
 
@@ -151,41 +151,41 @@ void cache_copy_forget(char const *map_name)
 void __stdcall cache_copy_record_failure(char const *map_name)
 {
 	s_map_file_path path;
-	s_cache_copy *copy;
+	s_cache_copy_failure *failure;
 
 	path.text[0] = 0;
 	path.get(map_name);
-	copy = cache_copy_find(path.text);
-	if (!copy)
+	failure = cache_copy_find_failure(path.text);
+	if (!failure)
 	{
 		dword index;
 
 		for (index = 0; index < k_cache_copy_failure_record_count; index++)
 		{
-			s_cache_copy *candidate = &g_cache_file_table.copies[index];
+			s_cache_copy_failure *candidate = &g_cache_file_table.failures[index];
 
 			if (!candidate->path[0])
 			{
-				copy = candidate;
+				failure = candidate;
 				break;
 			}
-			if (!copy || candidate->last_failure_time < copy->last_failure_time)
+			if (!failure || candidate->last_failure_time < failure->last_failure_time)
 			{
-				copy = candidate;
+				failure = candidate;
 			}
 		}
-		if (copy)
+		if (failure)
 		{
-			memcpy(copy->path, path.text, sizeof(path.text));
-			copy->failure_count = 0;
+			memcpy(failure->path, path.text, sizeof(path.text));
+			failure->failure_count = 0;
 		}
 	}
-	if (copy)
+	if (failure)
 	{
-		copy->last_failure_time = GetTickCount();
-		copy->failure_count++;
+		failure->last_failure_time = GetTickCount();
+		failure->failure_count++;
 		// The game repeats the lookup here and discards the result.
-		cache_copy_find(map_name);
+		cache_copy_find_failure(map_name);
 	}
 }
 
@@ -193,12 +193,12 @@ void __stdcall cache_copy_record_failure(char const *map_name)
 // @retail 0x2141d0
 bool cache_copy_has_failed(char const *map_name)
 {
-	s_cache_copy *copy = cache_copy_find(map_name);
+	s_cache_copy_failure *failure = cache_copy_find_failure(map_name);
 	long failure_count = 0;
 
-	if (copy)
+	if (failure)
 	{
-		failure_count = copy->failure_count;
+		failure_count = failure->failure_count;
 	}
 	return failure_count >= k_maximum_map_copy_failures ? true : false;
 }
@@ -217,7 +217,7 @@ void cache_copy_buffer_release(void)
 
 // Runs the copy until it gives the buffer back to the texture cache. The texture cache calls this when
 // it needs its memory back. The loop waits for each outstanding file operation to finish before it
-// advances the copy.
+// advances the copy. The two parameters belong to the texture cache's callback and are not used.
 // @retail 0x213fa0
 void __stdcall cache_copy_buffer_reclaim(long address, long user_data)
 {
@@ -309,7 +309,7 @@ long cache_copy_priority(char const *map_name)
 long map_location_get(char const *map_name)
 {
 	s_map_file_path path;
-	s_cache_copy *copy;
+	s_cache_copy_failure *failure;
 
 	path.text[0] = 0;
 	path.get(map_name);
@@ -317,8 +317,8 @@ long map_location_get(char const *map_name)
 	{
 		return _map_location_cached;
 	}
-	copy = cache_copy_find(map_name);
-	if (copy && copy->failure_count >= k_maximum_map_copy_failures)
+	failure = cache_copy_find_failure(map_name);
+	if (failure && failure->failure_count >= k_maximum_map_copy_failures)
 	{
 		return _map_location_failed;
 	}
@@ -360,9 +360,10 @@ void cache_copy_abort(void)
 }
 
 // Requests a map copy at the given priority and returns true if the map is cached or the request is accepted.
-// An existing request gets the new priority. A new request loses to a higher priority waiting request
-// or is refused after too many failures. Even after a refusal, a waiting request with at least the
-// current priority stops an active copy that has not reached cleanup.
+// An existing request gets the new priority. A new request takes the only waiting slot and drops the map in it,
+// unless that map has a higher priority. A map that has failed too often is refused.
+// Even after a refusal, a waiting request with at least the current priority stops an active copy that has not
+// reached cleanup.
 // @retail 0x213d20
 bool map_copy_request(char const *map_name, long priority)
 {

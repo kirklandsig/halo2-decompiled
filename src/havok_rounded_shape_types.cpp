@@ -3,7 +3,7 @@
 #include "havok_type_descriptor.h"
 #include "havok_rounded_shape_types.h"
 #include "havok_shape_user_value.h"
-#include "havok_sweep_settings.h"
+#include "havok_shape_descriptions.h"
 
 // A descriptor gives the size of the record from which such a shape is created. For a rounded shape that is
 // the user value and the radius, four bytes each. For the parent it is the user value alone.

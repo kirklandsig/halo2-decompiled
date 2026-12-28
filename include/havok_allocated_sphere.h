@@ -1,6 +1,6 @@
-/* A sphere built from a physics description stores its radius separately from its one vertex.
-   A support query asks for the vertex farthest in a given direction. For this sphere,
-   every direction gives the local origin. */
+/* A sphere built from a physics description. It stores a radius but no vertex. Its one vertex
+   is always the local origin. A support query asks for the vertex farthest in a given direction.
+   For this sphere, every direction gives the local origin. */
 
 #ifndef HAVOK_ALLOCATED_SPHERE_H
 #define HAVOK_ALLOCATED_SPHERE_H
@@ -8,8 +8,9 @@
 #include "havok_shape_base.h"
 #include "havok_virtual_methods.h"
 
-/* The factory and constructor share this virtual table. The sphere uses the same layout and
-   collision queries as a sphere stored in tag data. */
+/* A sphere on the heap, made by the factory havok_sphere_type_create. It uses the same layout and
+   collision queries as a sphere stored in tag data.
+   The factory and constructor share this virtual table. */
 class c_havok_allocated_sphere : public c_havok_rounded_shape_base
 {
 public:

@@ -1,9 +1,10 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* This file updates and samples the wind in a level. Each source varies its strength and
-   direction in small random steps. Sampling adds noise that moves through the level.
+   direction in small random steps. A source is a weather palette entry of the level, and its
+   changing state is an s_wind_cell. Sampling adds noise that moves through the level.
    Start at level_wind_sample_location and level_wind_update.
-   The last function, point3d_interpolate_cubic, interpolates four points. The camera
-   code uses it too. */
+   The last function, point3d_interpolate_cubic, interpolates four points for the camera code in
+   unit_cameras.cpp. Nothing here calls it. level_wind_initialize_noise writes the same cubic out inline. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -19,19 +20,13 @@
 #include "structure_geometry.h"
 #include "value_limits.h"
 
-enum
-{
-	k_wind_keep_direction_flag = 1,
-	k_wind_apply_damping_flag = 2
-};
+#define k_wind_sample_magnitude_mask 0x7fffffff /* all bits of a real but the sign */
 
-#define k_wind_sample_magnitude_mask 0x7fffffff
-
-#define k_wind_random_step 0.01f
-#define k_wind_sample_step 0.125f
-#define k_wind_samples_per_unit 8.0f
-#define k_wind_rounding_bias 8388608.0f
-#define k_wind_half_span 0.5f
+#define k_wind_random_step 0.01f /* what an update adds to or takes from a source's strength fraction, yaw and pitch */
+#define k_wind_sample_step 0.125f /* one of the eight samples of a noise row, as a part of the row */
+#define k_wind_samples_per_unit 8.0f /* noise samples along one unit of distance */
+#define k_wind_rounding_bias 8388608.0f /* 2 to the power of 23. The sum has the whole number in its low bits. */
+#define k_wind_half_span 0.5f /* a variation of 1 turns the wind by half the span in the tag */
 
 /* The part of the wind tag that level_wind_update reads. The angles are in radians. */
 struct s_wind_strength_settings
@@ -53,8 +48,9 @@ struct s_wind_noise_settings
 	real damping;
 };
 
-// Gets the wind of a source at a position: its direction mixed with noise. Bit 0 of flags keeps the direction
-// at full strength under the noise, bit 1 applies the tag's damping. A source that is not active gives zero.
+// Gets the wind of a source at a position: its direction mixed with noise. k_wind_keep_direction_flag keeps the
+// direction at full strength under the noise, k_wind_apply_damping_flag applies the tag's damping.
+// A source that is not active gives zero.
 // @retail 0x211b70
 void level_wind_sample_cell(short cell_index, real const *position, byte flags, vector3f *out)
 {
@@ -92,6 +88,7 @@ void level_wind_sample_cell(short cell_index, real const *position, byte flags, 
 }
 
 // Writes the wind at the given position to out and always returns false.
+// physics_move_point takes the false to mean that the point is not in water.
 // The location's cluster selects the wind source.
 // @retail 0x211b30
 bool level_wind_sample_location(byte const *location, real const *position, byte flags, vector3f *out)
@@ -171,7 +168,7 @@ void level_wind_update(void)
 	g_level_wind.cell_field.cell_count = (short)structure->weather_count;
 }
 
-/* Build the noise table that sampling adds to the wind. Each of three bands has eight rows
+/* Builds the noise table that sampling adds to the wind. Each of three bands has eight rows
    of eight samples. Sample 0 of each row is a random direction. Samples 1 to 7 follow a cubic
    curve through the first samples of the previous, current and next two rows, wrapping
    within the band. */

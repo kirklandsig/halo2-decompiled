@@ -1,5 +1,7 @@
-/* Each object kind has a table of callbacks. A biped, for example, uses the callbacks for objects,
-   then units, then bipeds. Movement, animation, physics and sound follow that order. */
+/* Defines the table of callbacks that each object kind has and declares the calls that run them for movement,
+   animation, physics and sound. A biped, for example, uses the callbacks for objects, then units, then bipeds.
+   All these calls follow that order. object_dispatch_sse.h has the calls for creation, updates, removal, queries
+   and network entities. object_type_linking.h has those for placement and map structures. */
 
 #ifndef OBJECT_DISPATCH_H
 #define OBJECT_DISPATCH_H

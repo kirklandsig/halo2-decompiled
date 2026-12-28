@@ -36,10 +36,22 @@ struct s_havok_world_setting_flag
 };
 
 /* What a new physics world is built from. The constructor fills in the library's defaults.
+   With uses_separate_islands each movable body starts in an island of its own, and the world splits islands
+   whose bodies are no longer linked. Without it all movable bodies join the first active island.
+   pair_capacity is the initial size, in pairs, of the lists of overlaps that begin or end.
+   solver_error_scale is the share of an error that one solver iteration makes up for. solver_velocity_scale
+   is the share of the bodies' velocity along a constraint row that one iteration takes away.
+   A pair of bodies keeps its contact points between steps. It drops a point when the separation reaches
+   contact_margin or the point has slid by contact_slide_limit. A new point within contact_merge_distance of a
+   saved one updates that point if their normals nearly agree.
+   can_cache_separation allows reuse of the gap between two shapes.
+   A shape cast treats a gap of cast_tolerance or less as touching.
    The contact threshold test flags new contacts for rejection when their signed separation falls
    below the threshold. uses_threshold_listener controls whether the world registers the listener.
    The world multiplies penetration_limit by penetration_step_ratio to get the penetration increment.
-   minimum_time_fraction is a fraction of a simulation step. The two sleep test times are in seconds.
+   minimum_time_fraction is a fraction of a simulation step.
+   The two sleep test times are the seconds between tests of an island. In a test every body votes on whether
+   it can sleep. The island sleeps after six unanimous strict tests or one unanimous relaxed test.
    Contact welding discards contacts hidden by neighboring shapes. The convex welder compares the
    signed distance along a contact normal with weld_plane_tolerance and the dot product of two
    contact normals with weld_alignment_limit.

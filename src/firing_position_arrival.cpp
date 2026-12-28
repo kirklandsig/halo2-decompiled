@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Arrival points for flying actors. Perching needs a horizontal facing. Landing uses world up to
-   align the animation and keeps the actor's heading. */
+/* Finds where a flying actor arrives at a firing position, a place from which actors fight. The actor
+   perches there or lands. Perching needs a horizontal facing. Landing uses world up to align the
+   animation and keeps the actor's heading. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -38,7 +39,8 @@ bool firing_position_get_perch_target(s_reference reference, point3f *point, vec
 }
 
 // Gives the landing point in world coordinates and, if requested, world up for alignment.
-// Keeps the stored coordinates if the node is unavailable. Returns false only if the firing position is missing.
+// The position can follow a node of an object. If that node is unavailable, gives the stored coordinates
+// without converting them. Returns false only if the firing position is missing.
 // @retail 0x262af0
 bool firing_position_get_landing_target(s_reference reference, point3f *point, vector3f *alignment_direction)
 {

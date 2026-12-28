@@ -150,15 +150,15 @@ bool c_object_type_definition::read_creation_data(long data_size, s_entity_info 
 
 // Writes a one-line report on the creation of a vehicle to the caller's buffer. It gives the relevance, a rating of
 // how much the vehicle matters to the observers, the players on the receiving machine. When the vehicle type has a
-// positive fixed weight, no relevance is worked out and the report shows -1.
+// positive fixed priority, no relevance is worked out and the report shows -1.
 // @retail 0xa09f0
 void c_vehicle_type::describe_creation(s_entity_relevance_request *request, long observers, long size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
+	s_creation_settings *entry = &g_network_configuration.creation_settings[request->entity_type];
 
-	if (!(entry->weight > g_math_real_zero))
-		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance,
+	if (!(entry->fixed_creation_priority > g_math_real_zero))
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->creation_maximum_distance,
 			(s_relevance_observers const *)observers, NULL);
 	string_format_bounded(buffer, size, "vehicle creation: relevance=%5.3f", relevance);
 }

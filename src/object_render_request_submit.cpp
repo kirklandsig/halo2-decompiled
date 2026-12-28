@@ -9,16 +9,17 @@
 #include "object_datum.h"
 #include "weapon_definition.h"
 #include "visible_geometry_entries.h"
-#include "depth_groups_storage.h"
+#include "depth_groups_layout_checks.h"
 #include <string.h>
 #include "object_render_request_submit.h"
 #include "visible_geometry_add.h"
 
 // Submits the selected model sections to the visible geometry list. first_object_only limits the batch
 // to the first model's object. A depth group keeps transparent surfaces together in the draw order.
-// An objective weapon in a camouflage group gets a copy of the request without the depth group
-// or material override. The copy turns off the camouflage pass and sets its strength to zero.
-// It keeps the batch flags. Material overrides also update cached shader inputs.
+// An objective weapon (a flag, bomb or ball) stays out of a camouflage group and keeps its own material.
+// It gets a copy of the request without the depth group or material override. The copy turns off the
+// camouflage pass and sets its strength to zero. It keeps the batch flags.
+// visible_geometry_add also writes the strength of a material override to the cached shader inputs.
 // @retail 0x133f70
 void object_render_request_submit(s_object_render_request const *record, bool first_object_only)
 {

@@ -1,5 +1,7 @@
 /* Queries of a collision BSP, the tree of planes whose leaves lead to the surfaces of a level or a model:
-   the outline of a surface, the first surface that a segment hits, and what a sphere touches. */
+   the outline of a surface, the first surface that a segment hits, and what a sphere touches.
+   The tree is an s_bsp3d (structure_geometry.h). collision_bsp_queries.cpp reads the same record as
+   s_bsp_collision_tree, which also names the leaves, edges and vertices. */
 
 #ifndef COLLISION_BSP_QUERIES_H
 #define COLLISION_BSP_QUERIES_H
@@ -8,7 +10,7 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-/* Each list has its own room for this many indices. */
+/* The room for indices in s_bsp_trace_result::leaf_indices and in each s_bsp_index_list. */
 enum { k_collision_bsp_index_capacity = 256 };
 
 struct s_bsp3d;
@@ -17,8 +19,18 @@ struct plane3f;
 union vector3f;
 struct s_bsp_collision_tree;
 
+/* What a segment trace tests: s_bsp_trace_context::flags and test_flags in collision_bsp_trace_segment. */
+#define k_bsp_trace_entering_solid_flag 1
+#define k_bsp_trace_leaving_solid_flag 2
+#define k_bsp_trace_skip_two_sided_flag 4 /* skips crossings between two leaves marked for two-sided surfaces */
+/* Shot and sight traces skip surfaces with k_surface_shot_pass_through_flag. */
+#define k_bsp_trace_skip_shot_pass_through_flag 8
+#define k_bsp_trace_skip_breakable_flag 0x10
+
+// A surface of the tree with its plane, the first edge of its outline and its material. collision_flags.h names
+// the flags, from k_surface_two_sided_flag on.
 // Surface walks read both indices unsigned. The signed view is s_collision_bsp_surface_view in structure_geometry.h.
-// s_bsp_part in breakable_surface_effects.cpp uses a signed plane index, an array of sides
+// s_collision_mesh_view in breakable_surface_effects.cpp uses a signed plane index, an array of sides
 // and a long for the first edge of a vertex. Here that edge occupies a word followed by padding.
 struct s_bsp_collision_surface
 {
@@ -78,14 +90,13 @@ enum e_bsp_trace_leaf_state
 	_bsp_trace_leaf_outside
 };
 
-/* The state of a segment trace. previous_leaf_state is 0 initially, 1 in an ordinary leaf,
-   2 in a leaf marked for two-sided surfaces and 3 in solid space. */
+/* The state of a segment trace. previous_leaf_state is _bsp_trace_leaf_none initially,
+   _bsp_trace_leaf_inside in an ordinary leaf, _bsp_trace_leaf_two_sided in a leaf marked for two-sided
+   surfaces and _bsp_trace_leaf_outside in solid space. */
 struct s_bsp_trace_context
 {
-	/* Normally these are bits 23 through 28 of the query shifted down. Evasion passes the query directly.
-	   Bit 0 tests entry into solid space and bit 1 tests exit. Bit 2 skips crossings between two
-	   leaves marked for two-sided surfaces. Bit 3 skips surfaces with flag bit 1. Bit 4 skips
-	   breakable surfaces. The BSP trace ignores bit 5. */
+	/* k_bsp_trace_entering_solid_flag and the rest above. Normally these are bits 23 through 28 of the query
+	   (collision_flags.h) shifted down. The BSP trace ignores bit 5. Evasion passes the query directly. */
 	dword flags;
 	s_bsp_collision_tree const *geometry;
 	short breakable_surface_count;
@@ -128,7 +139,7 @@ bool __stdcall collision_bsp_trace_node(
    Records the first such hit in result. A crossing exactly at the limit does not count.
    The result identifies the leaf, surface, plane and material. The hit point is segment_start
    plus result->fraction times segment_offset. The trace lists leaves even on a miss.
-   test_flags uses the low bits described in s_bsp_trace_context.
+   test_flags takes k_bsp_trace_entering_solid_flag and the rest above.
    Traversal stops at maximum_fraction clamped to [0, 1]. A miss keeps the nonnegative limit in
    result->fraction, even above 1.
    Only crossings between two leaves marked for two-sided surfaces check the outline and the
@@ -138,9 +149,9 @@ bool __fastcall collision_bsp_trace_segment(
 	real maximum_fraction, long breakable_count, byte const *intact_surface_mask,
 	point3f const *segment_start, vector3f const *segment_offset);
 
-/* Returns true if the sphere query records a face, edge or vertex.
-   The sphere must cross a splitting plane for the walk to test its faces. A tangent alone does not count.
-   Lists the faces, edges, vertices and leaves it reaches. Each full list drops further indices.
+/* Returns true if the sphere query records a surface, edge or vertex.
+   The sphere must cross a splitting plane for the walk to test the surfaces on it. A tangent alone does not count.
+   Lists the surfaces, edges, vertices and leaves it reaches. Each full list drops further indices.
    The mask has one bit per breakable surface, set while intact. Pass zero for breakable_count
    with a NULL mask. */
 bool __fastcall collision_bsp_sphere_gather_hits(

@@ -35,7 +35,7 @@
 #include "x87_round.h"
 #include "object_memory_and_update.h"
 #include "object_transforms.h"
-#include "object_default_placement.h"
+#include "object_placement_flags.h"
 #include "resource_requests.h"
 #include "breakable_surface_groups.h"
 #include "structure_cluster_portals.h"
@@ -80,7 +80,6 @@ enum
 enum
 {
 	k_object_hidden = 1 << _object_hidden_bit,
-	k_object_placement_hidden_flag = 0x80,  /* kept out of the world, as while stowed */
 	k_object_item_creation_flag = 0x1000,  /* set on creation, purpose unknown */
 	_object_on_garbage_list_bit = 14  /* cleanup may delete the object */
 };
@@ -159,7 +158,7 @@ struct s_item_object
 		struct
 		{
 			dword : 7;
-			dword is_placement_hidden : 1;
+			dword is_removed_from_world : 1;
 		};
 	};
 	byte unknown008[0x14 - 8];
@@ -310,11 +309,10 @@ bool item_is_held_in_hand(long item_index)
 	return result;
 }
 
-// Writes the objective marker's world position. A loose item uses its own position.
-// A carried item uses the carrier's head marker, possibly on a parent, or the carrier's
-// first node if the marker is missing.
+// Writes the world position of a loose item or, for a carried one, of its carrier's head: the head marker,
+// possibly on a parent, or the carrier's first node if the marker is missing.
 // @retail 0x10da60
-void item_get_carried_position(long item_index, point3f *position)
+void item_get_position_or_carrier_head(long item_index, point3f *position)
 {
 	s_item *item = ITEM_GET(item_index);
 
@@ -630,7 +628,7 @@ void item_take_out_of_inventory(long object_index)
 			_predicted_resources_without_bitmaps);
 	item->item.is_stowed = false;
 	item = ITEM_GET(object_index);
-	item->object.object_flags &= ~k_object_placement_hidden_flag;
+	item->object.object_flags &= ~k_object_removed_from_world_flag;
 	if (!(bool)((item->object.object_flags >> _object_in_clusters_bit) & 1) &&
 		g_object_globals && g_object_globals->structure_loaded)
 		object_add_to_clusters(object_index, 0);
@@ -666,7 +664,7 @@ void item_put_in_inventory(long item_index)
 	object_make_inactive(item_index);
 	if ((bool)((item->object.object_flags >> _object_in_clusters_bit) & 1))
 		object_remove_from_clusters(item_index);
-	item->object.object_flags |= k_object_placement_hidden_flag;
+	item->object.object_flags |= k_object_removed_from_world_flag;
 	// The stowed item still gets its ticks if its header holds a cluster.
 	object_make_active(item_index);
 }
@@ -692,7 +690,7 @@ void item_stand_upright(long object_index)
 	s_item *item = ITEM_GET(object_index);
 	s_item_definition *definition = (s_item_definition *)
 		g_tag_instances[item->object.definition_index & k_tag_index_mask].bytes;
-	if (item->object.parent_index == NONE && !TEST_FIELD_BIT(item->object.is_placement_hidden) &&
+	if (item->object.parent_index == NONE && !TEST_FIELD_BIT(item->object.is_removed_from_world) &&
 		(definition->flags_low & k_item_upright) && !(fabs(item->object.axes.up.k - 1.0f) < k_item_epsilon))
 	{
 		item->object.axes.up = *g_real_math_up3d;
@@ -980,7 +978,7 @@ void item_set_owner_unit(long object_index, long owner_index)
 			bool add_to_cleanup = true;
 			if (TEST_FIELD_BIT(item->item.is_held_by_player) &&
 				header[offsetof(s_object_header_datum, type)] == _object_kind_weapon && weapon_has_ammunition(object_index) &&
-				!(item->item.flags_high & k_item_allow_cleanup_high))
+				!(item->item.flags_high & k_item_campaign_cleanup_high_flag))
 				add_to_cleanup = false;
 			object_garbage_update(object_index, add_to_cleanup,
 				real_to_long((real)g_game_time_globals->ticks_per_second * k_campaign_drop_seconds));
@@ -1431,7 +1429,7 @@ bool __stdcall item_advance_tick(long object_index)
 					s_damage_event blast;
 					object_get_world_position(object_index, &position);
 					damage_event_initialize(&blast, damage_index);
-					blast.attack_category = _damage_item_detonation;
+					blast.damage_kind = _damage_item_detonation;
 					blast.owner = owner;
 					blast.scale = 1.0f;
 					object_get_root_location(object_index, &blast.location);

@@ -15,6 +15,8 @@
 #include "physics_part_tables.h"
 
 // Walks the tags of the loaded map and constructs their collision shapes in place.
+// The tags already hold the geometry. Construction makes the shapes usable in the tag's own memory.
+// It installs their virtual functions and connects shapes that refer to each other.
 // The physics settings of bipeds and creatures hold the same sphere and capsule tables, which s_part_table shows.
 // Collision models, physics models and vehicles each have their own shape layout.
 // @retail 0x11c840

@@ -44,20 +44,19 @@ void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placeme
 	rect.y1 = center.y + (placement->scale * k_marker_icon_half_size + k_marker_border_padding);
 
 	g_interface_draw_inputs.marker_color = list->primary_color.rgb;
-	// The shader takes red, green and blue as the coordinates of one point.
-	g_interface_draw_inputs.secondary_marker_color = *(point3f const *)&list->secondary_color.rgb;
+	g_interface_draw_inputs.secondary_marker_color = list->secondary_color.rgb;
 	g_interface_draw_inputs.marker_input = 0.0f;
 	g_interface_draw_inputs.marker_fill_fraction = list->fill_fraction;
 	// The repeated test of is_at_edge matches the original's code.
 	if (list->never_fades)
 		g_interface_draw_inputs.marker_opacity =
-			g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * list->alpha;
+			g_interface_draw_inputs.hud_opacity[g_render_view_storage.view_context.local_user] * list->alpha;
 	else if (placement->is_at_edge)
 		g_interface_draw_inputs.marker_opacity = 0.0f;
 	else
 		g_interface_draw_inputs.marker_opacity =
 			(1.0f - placement->fade) *
-			g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * list->alpha;
+			g_interface_draw_inputs.hud_opacity[g_render_view_storage.view_context.local_user] * list->alpha;
 
 	// The top half of the bitmap supplies all four corners. The bottom half supplies the edges.
 	box2f bounds;

@@ -73,7 +73,8 @@ struct s_creature_release_flags
 };
 
 // Counts down to release and returns k_actor_result_continue while time remains.
-// At expiry, tries to spawn the creature named by the unit's tag at the marker or, if missing,
+// At expiry, tries to spawn the creature named by the unit's tag. It appears at the body's first revival
+// marker, a place where a swarm creature can attach, or, if the marker is missing,
 // at the actor's head. Swarm creatures use the nearest swarm less than 5 units away. Without a selected
 // swarm the game tries to create an actor in the same squad.
 // Requests the original unit's or swarm's death and returns NONE even if spawning fails.

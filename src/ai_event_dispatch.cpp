@@ -341,6 +341,7 @@ void __stdcall ai_event_dispatch(long actor_index, long source_object_index, sho
 		location = &headers[object_get_root(source_object_index) & k_record_pool_index_mask].object->location;
 
 	// Only units have a controlling player. Other sources use just the common object fields.
+	// The player's team found here goes unused. Only an actor sender tests clumps for hostility below.
 	// A biped's shot updates its player's timer before the hearing test.
 	if (actor_index != NONE)
 	{

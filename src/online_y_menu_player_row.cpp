@@ -91,7 +91,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 		}
 		else if (local_clan_get(&clan_info))
 		{
-			display_name.load((c_widget *)list->get_screen(), _player_text_empty_row_with_clan);
+			display_name.load((c_widget *)list->get_screen(), _player_text_invite_player_to_clan);
 		}
 		else
 		{

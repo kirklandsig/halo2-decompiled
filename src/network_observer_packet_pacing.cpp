@@ -16,23 +16,26 @@
 #include "network_streams.h"
 #include "x87_round.h"
 
+/* A channel's send clock says when its last packet was due. The count of video refreshes (vertical blanks, or
+   vblanks) paces the packets. time gets the current time in milliseconds at each advance, but nothing
+   reads it. In s_network_observer_channel the two fields are send_clock_time and send_clock_vblank_count. */
 struct s_channel_send_clock
 {
-	long send_clock_time;
-	byte unknown474[4];
-	__int64 send_clock_vblank_count;
+	long time;
+	byte padding_before_vblank_count[4];
+	__int64 vblank_count;
 	inline bool is_behind(long interval, __int64 current_vblank) const
 	{
-		return send_clock_vblank_count + interval <= current_vblank;
+		return vblank_count + interval <= current_vblank;
 	}
 };
 
-/* The part of an s_network_observer_channel that paces its packets, with the same names. Reading it from the
-   channel itself changes the code. */
+/* The part of an s_network_observer_channel that paces its packets: the send clock, and the limits and flags under
+   the names that they have there. Reading them from the channel itself changes the code. */
 struct s_channel_send_limits_view
 {
-	byte connection_fields[0x470];
-	s_channel_send_clock counter;
+	byte connection_fields[offsetof(s_network_observer_channel, send_clock_time)];
+	s_channel_send_clock send_clock;
 	long shared_budget;
 	real shared_rate;
 	long shared_burst;
@@ -41,17 +44,18 @@ struct s_channel_send_limits_view
 	bool has_callback;
 	bool callback_active;
 	bool callback_inactive;
-	byte unknown491[3];
+	byte padding_before_budget[3];
 	long budget;
 	long burst;
 	real rate;
 	bool rate_limited;
 	bool budget_limited;
 	bool burst_limited;
-	byte measurement_fields[0x4dc - 0x4a3];
+	byte padding_before_sent_bytes;
+	byte measurement_fields[offsetof(s_network_observer_channel, probe_state) - offsetof(s_network_observer_channel, sent_bytes)];
 	long probe_state;
 };
-CHECK_OFFSET(s_channel_send_limits_view, counter, offsetof(s_network_observer_channel, send_clock_time));
+CHECK_OFFSET(s_channel_send_limits_view, send_clock, offsetof(s_network_observer_channel, send_clock_time));
 CHECK_OFFSET(s_channel_send_limits_view, budget, offsetof(s_network_observer_channel, budget));
 CHECK_OFFSET(s_channel_send_limits_view, probe_state, offsetof(s_network_observer_channel, probe_state));
 
@@ -101,7 +105,7 @@ bool s_network_observer::build_packet(long connection_index,
 		s_link_connection *connection = link_connection_get(connection_index);
 		long packet_bytes = NONE;
 		long payload_bytes = NONE;
-		s_channel_send_clock *counter = &SEND_LIMITS(self, channel_index)->counter;
+		s_channel_send_clock *send_clock = &SEND_LIMITS(self, channel_index)->send_clock;
 		bool pad_packet = false;
 		bool host_keepalive = false;
 
@@ -178,7 +182,8 @@ bool s_network_observer::build_packet(long connection_index,
 			}
 		}
 
-		// A budget limits both the send rate and the bytes awaiting acknowledgement.
+		// A budget limits both the send rate and the bytes awaiting acknowledgement. Only a reliable packet
+		// gets a sequence number, so only its bytes count toward the second limit.
 		if (use_budget)
 		{
 			bits_per_second = channel_active ?
@@ -189,14 +194,14 @@ bool s_network_observer::build_packet(long connection_index,
 		}
 
 		// Restart the clock if the refresh count went backwards.
-		long elapsed_vblanks = g_main_time_last_frame_vblank_count.low - (long)counter->send_clock_vblank_count;
+		long elapsed_vblanks = g_main_time_last_frame_vblank_count.low - (long)send_clock->vblank_count;
 		long refresh_rate = g_video_refresh_rate;
 		if (refresh_rate <= 0)
 			refresh_rate = k_default_video_refresh_rate;
 		if (elapsed_vblanks < 0)
 		{
-			counter->send_clock_vblank_count = g_main_time_last_frame_vblank_count.value;
-			counter->send_clock_time = now;
+			send_clock->vblank_count = g_main_time_last_frame_vblank_count.value;
+			send_clock->time = now;
 			elapsed_vblanks = 0;
 		}
 
@@ -225,11 +230,11 @@ bool s_network_observer::build_packet(long connection_index,
 		{
 			if (send_interval >= 0)
 			{
-				counter->send_clock_time = now;
-				counter->send_clock_vblank_count += send_interval;
+				send_clock->time = now;
+				send_clock->vblank_count += send_interval;
 				// Skipping missed intervals prevents a burst of late packets.
-				if (counter->is_behind(send_interval, current_vblank))
-					counter->send_clock_vblank_count = current_vblank;
+				if (send_clock->is_behind(send_interval, current_vblank))
+					send_clock->vblank_count = current_vblank;
 			}
 			send = true;
 			if (needs_padding)
@@ -244,7 +249,7 @@ bool s_network_observer::build_packet(long connection_index,
 				{
 					long burst_remaining = burst_limit - pending_bytes;
 					long headroom = burst_remaining - k_packet_overhead_bytes;
-					// The remaining budget must cover the average size of a pending packet.
+					// The room left under the burst limit must cover the average size of a pending packet.
 					// Packets acknowledged ahead of a gap still count until the gap closes.
 					if (burst_remaining < pending_bytes / pending_packets)
 						send = false;

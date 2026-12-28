@@ -62,8 +62,9 @@ struct s_object_mapping_key
 };
 CHECK_SIZE(s_object_mapping_key, sizeof(s_placement_identifier));
 
-/* Each placed machine controls a range of portal references. Its key is the placement identifier
-   described in placement_identifier.h. On the live object it spans identifier and identifier_info
+/* Each placed machine controls a range of portal references. A portal reference is a position in
+   portal_indices of s_machine_portal_references, which gives the portal. The key is the placement identifier
+   described in placement_identifier.h. On the live object it spans unique_id and origin_bsp_type_source
    in s_object_common_datum. */
 struct s_object_mapping_entry
 {
@@ -74,7 +75,7 @@ struct s_object_mapping_entry
 
 struct s_mapped_object_view
 {
-	byte unknown000[offsetof(s_object_common_datum, identifier)];
+	byte unknown000[offsetof(s_object_common_datum, unique_id)];
 	s_object_mapping_key key;
 	// The key ends just before name_index. The portal fields start at 0x1da in s_machine.
 	byte unknown0ac[0x1da - offsetof(s_object_common_datum, name_index)];

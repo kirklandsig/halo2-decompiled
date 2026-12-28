@@ -82,7 +82,8 @@ enum e_variant_rule_bit
 };
 
 /* s_game_variant::engine_flags. The game types use the same bits for rules of their own. The names are those of capture
-   the flag and assault, or the first type that has the bit. */
+   the flag and assault, or the first type that has the bit. The functions of game_variant_fields.cpp tell what each
+   bit does in each game type. */
 enum e_variant_engine_bit
 {
 	_variant_slayer_bonus_bit = 0,
@@ -152,14 +153,15 @@ enum
 	k_variant_default_reset_seconds = 0x1e,
 	k_variant_default_capture_seconds = 5,
 	k_variant_default_neutralization_seconds = 5,
-	k_slayer_default_off = 5,
-	k_slayer_default_on = 2,
-	k_juggernaut_default_off = 0x24,
-	k_juggernaut_default_on = 0x1b,
-	k_assault_default_off = 0xdc,
-	k_assault_default_on = 0x22,
-	k_ctf_default_off = 0xfc,
-	k_ctf_default_on = 2
+	/* The engine_flags that the defaults of each game type turn off and on. */
+	k_slayer_default_off = 5,         /* Bonus points and the death penalty. */
+	k_slayer_default_on = 2,          /* The suicide penalty. */
+	k_juggernaut_default_off = 0x24,  /* Camouflage and unlimited ammunition. */
+	k_juggernaut_default_on = 0x1b,   /* Motion sensor, extra shields, bystander kill penalty and extra damage. */
+	k_assault_default_off = 0xdc,     /* Bits 2, 3, 4, 6 and 7 of e_variant_engine_bit. */
+	k_assault_default_on = 0x22,      /* Overtime, and a dropped bomb keeps its charge. */
+	k_ctf_default_off = 0xfc,         /* Bits 2 through 7 of e_variant_engine_bit. */
+	k_ctf_default_on = 2              /* Overtime. */
 };
 
 /* The weapon sets are the choices for map_pickup_palette. game_engine_apply_weapon_set replaces or removes
@@ -197,10 +199,10 @@ struct s_game_variant_flag_settings
 {
 	dword flags;                /* 8 bits */
 	long reset_time;            /* 0..0x7fff */
-	long carrier_speed;         /* 0..2 */
-	long carrier_damage;        /* 0..1 */
+	long carrier_speed;         /* 0..2 for 75%, 100% and 125% of normal speed */
+	long carrier_damage;        /* 0..1, where 0 gives the carrier extra damage */
 	long marker_mode;           /* 0..3 */
-	long objective_mode;        /* 0..2 */
+	long objective_mode;        /* 0 for one item per team, 1 for a single defending team, 2 for one neutral item */
 	short bomb_arming_time;     /* 0..15 (assault) */
 	short bomb_fuse_time;       /* 0..15 (assault) */
 };
@@ -211,13 +213,14 @@ struct s_game_variant_ball_settings
 {
 	dword flags;                /* 3 bits */
 	short ball_count;           /* 0..3 */
-	short carrier_damage;       /* 0..1 */
-	short carrier_speed;        /* 0..2 */
+	short carrier_damage;       /* 0..1, where 0 gives the carrier extra damage */
+	short carrier_speed;        /* 0..2 for 75%, 100% and 125% of normal speed */
 	short marker_mode;          /* 0..3 */
 };
 
 /* The settings of king of the hill (engine type 4) and juggernaut (7). mode_parameter is the number of
-   seconds between moves of the hill (0..0x7fff), or the speed of the juggernaut (0..2). */
+   seconds between moves of the hill (0..0x7fff), or the speed of the juggernaut (0..2 for 75%, 100% and
+   150% of normal speed). */
 struct s_game_variant_king_settings
 {
 	dword flags;                /* 5 bits (king), 7 bits (juggernaut) */
@@ -236,7 +239,7 @@ struct s_game_variant_territories_settings
    the selected engine. The vehicle and weapon choices use zero for the map's own equipment. */
 struct s_game_variant
 {
-	word flags;  /* only bit 0 can be set */
+	word flags;  /* only bit 0 can be set. New variants clear it. What it marks is unknown. */
 	byte unknown02;
 	char preset_text_index;  /* NONE for no preset description */
 	wchar_t name[k_variant_name_capacity];
@@ -259,9 +262,11 @@ struct s_game_variant
 	long round_limit;  /* 0..3 play 1, 2, 4 or 6 rounds. 4..6 end at 2, 3 or 4 wins. */
 	long score_limit;  /* 0 disables the score target */
 	long round_time_limit;  /* seconds, 0 for an untimed round */
-	long menu_setting_0e;  /* default 0. The network can encode 0..3, but validation accepts only 0..2. */
+	/* Menu index 0x0e, default 0. Its effect on play is unknown.
+	   The network can encode 0..3, but validation accepts only 0..2. */
+	long menu_setting_0e;
 	byte unknown5c[0x74 - 0x5c];
-	long menu_setting_0f;  /* menu index 0x0f, 0 through 16, default 16 */
+	long menu_setting_0f;  /* menu index 0x0f, 0 through 16, default 16. Its effect on play is unknown. */
 	long living_player_limit;  /* per side, 0 disables the limit */
 	long starting_lives;  /* per round, 0 for unlimited lives */
 	long respawn_time;  /* seconds */
@@ -277,7 +282,8 @@ struct s_game_variant
 	/* Both vehicle and weapon respawn rates use 0 for normal, 1 for never, 2 for half the
 	   usual delay and 3 for twice the delay.
 	   The map assigns each vehicle placement a kind from 1 through 7. That number selects
-	   which of the seven vehicle choices applies to the placement. */
+	   which of the seven vehicle choices applies to the placement. The highest value of a choice means
+	   no vehicle. It is 7 for kinds 1 and 2, 4 for kinds 3 to 5 and 6 for kinds 6 and 7. */
 	char vehicle_respawn_rate;
 	char first_vehicle_choice;
 	char second_vehicle_choice;
@@ -288,6 +294,7 @@ struct s_game_variant
 	char seventh_vehicle_choice;
 	char map_pickup_palette;
 	char weapon_respawn_rate;
+	/* Both starting weapons use the _starting_weapon_* numbers in multiplayer_starting_weapons.cpp. */
 	char primary_starting_weapon;
 	char secondary_starting_weapon;
 	byte unknownd8[k_game_variant_engine_settings_offset - 0xd8];

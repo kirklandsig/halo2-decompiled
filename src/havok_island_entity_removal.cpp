@@ -1,12 +1,14 @@
 // @flags /O2 /GL-
-// An island groups bodies for the physics solver. A constraint links two bodies, for example at a joint.
-// Removing an entity or constraint updates the simulation island's storage requirements and marks
-// the island for a split check.
+// Removes entities, the bodies of the physics world, and constraints from a simulation island.
+// An island groups bodies that the solver processes together. A constraint links two bodies, for example at a joint.
+// Each removal takes the member's solver storage off the island's totals and marks the island for a split check,
+// since the bodies that stay may no longer be linked.
 #include "havok_referenced_objects.h"
 #include "havok_simulation_island.h"
 #include "havok_island_membership.h"
 #include "havok_reference.h"
 
+// The start of a motion's virtual table, as in c_motion_dispatch. output_size gives the bytes of its solver record.
 class c_havok_entity_size_provider
 {
 public:
@@ -19,6 +21,7 @@ public:
 };
 
 // This view of c_havok_indexed_island_entity uses the reference-counted base to match the original's code.
+// Removal reads only the fields and calls none of the virtual functions.
 class c_havok_indexed_island_entity_view : public c_havok_referenced_object
 {
 public:
@@ -26,14 +29,6 @@ public:
 	virtual void set_name_slot() {}
 	virtual void get_type_descriptor_slot() {}
 	virtual void add_referenced_object_slot() {}
-	// Removal reads only the fields below. No call here identifies the remaining
-	// placeholders, even though the last has the same signature as constraint info.
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
-	virtual void slot_8() {}
-	virtual void slot_9() {}
-	virtual void slot_10(s_havok_constraint_info *amount) {}
 
 	char unknown8[0xc];
 	long placement;
@@ -42,7 +37,7 @@ public:
 	char unknown40[4];
 	long island;
 	char unknown48[0x10];
-	long index;
+	long index; // Its place in the island's list of entities.
 };
 
 class c_havok_indexed_island_constraint : public c_havok_referenced_object
@@ -57,13 +52,14 @@ public:
 	virtual void valid_slot() {}
 	virtual void kind_slot() {}
 	virtual void build_slot() {}
-	virtual void info(s_havok_constraint_info *amount) {}
+	virtual void info(s_havok_constraint_info *output) {}
 
 	char unknown8[0xc];
 	long constraint_owner;
 };
 
-class c_havok_entity_destroy_interface
+// Slot 0 of the constraint's virtual table, the deleting destructor.
+class c_havok_constraint_destroy_interface
 {
 public:
 	virtual void destroy(unsigned int flags) = 0;
@@ -86,7 +82,8 @@ void c_havok_entity_island::havok_island_remove_entity(c_havok_indexed_island_en
 
 // Removes a constraint, preserves the order of the others and drops the island's reference.
 // The constraint must belong to this island because removal uses the search result directly.
-// If that was the last reference, a cached constraint keeps a count of one instead of being destroyed.
+// Dropping the last reference destroys the constraint, unless it is cached: stored in the loaded map's tag data.
+// A cached constraint keeps a count of one.
 // @retail 0x316060
 void c_havok_simulation_island::havok_island_remove_constraint(c_havok_indexed_island_constraint *constraint)
 {
@@ -106,7 +103,7 @@ void c_havok_simulation_island::havok_island_remove_constraint(c_havok_indexed_i
 		else
 		{
 			// The deleting destructor takes a flag to free the constraint's storage.
-			((c_havok_entity_destroy_interface *)constraint)->destroy(k_havok_island_destructor_free_flag);
+			((c_havok_constraint_destroy_interface *)constraint)->destroy(k_havok_island_destructor_free_flag);
 		}
 	}
 }

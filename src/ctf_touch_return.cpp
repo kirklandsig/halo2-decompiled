@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Handles a player touching a flag or bomb, including one attached to a crate or machine. */
+/* Sends a flag or bomb home when a player touches it: the flag of the player's own team or the bomb of another team.
+   The search for items in reach, player_touch_nearby_items in player_interaction.cpp, also finds one attached
+   to a crate or machine. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"

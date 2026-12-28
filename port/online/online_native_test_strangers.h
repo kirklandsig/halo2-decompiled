@@ -527,7 +527,7 @@ static struct
 	const XNKEY *keys[1];
 } lost;
 
-/* 8 probes (network_observer_channel_probe 0x77480); the first two and the
+/* 8 probes (network_observer_channel_update_qos_lookup 0x77480); the first two and the
    fifth are lost */
 static void three_of_eight_lost(void)
 {

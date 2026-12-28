@@ -407,11 +407,7 @@ struct s_simulation_world_owner
 {
 	byte vtable[sizeof(void *)];  /* c_lifecycle_watcher in network_lifecycle.h */
 	c_simulation_world_state *world;
-	union
-	{
-		byte observer[sizeof(s_network_observer *)];
-		s_network_observer *channel_monitor;
-	};
+	s_network_observer *observer;
 	c_network_game_session *session;
 	long machine_update_number;  /* Session change count last applied to machines, or NONE. */
 	long membership_version;
@@ -503,7 +499,7 @@ public:
 
 CHECK_OFFSET(c_simulation_world_state, local_member_index, 0x14);
 CHECK_OFFSET(c_simulation_world_state, last_send_failure_time, 0x1208);
-CHECK_OFFSET(s_simulation_world_owner, channel_monitor, 8);
+CHECK_OFFSET(s_simulation_world_owner, observer, 8);
 
 /* Updates the watcher's roster. Swaps move keys and departure times while settings stay with the slot. */
 void simulation_player_collection_apply_update(

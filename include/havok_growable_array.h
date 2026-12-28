@@ -79,7 +79,9 @@ void __cdecl havok_array_double_capacity(void *array, long element_size);
 		(*this)[index] = (*this)[size]; \
 	}
 
-/* This form also accepts an element by value. */
+/* Declares the struct name, a growable array of type. This form also accepts an element by value.
+   The struct has no constructor or destructor. Its user must set the three fields before the first
+   operation and release the block if the array owns it. */
 #define HAVOK_GROWABLE_ARRAY(name, type) \
 	struct name \
 	{ \
@@ -96,7 +98,8 @@ void __cdecl havok_array_double_capacity(void *array, long element_size);
 		} \
 	}
 
-/* Elements with 16-byte alignment cannot be passed by value. Use append_copy for these arrays. */
+/* Declares the same kind of struct without append. Elements with 16-byte alignment cannot be passed
+   by value. Use append_copy for these arrays. */
 #define HAVOK_GROWABLE_ARRAY_ALIGNED(name, type) \
 	struct name \
 	{ \

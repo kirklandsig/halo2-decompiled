@@ -7,7 +7,7 @@
 // Initializes one inactive contact slot per ray and saves the contact manager.
 // The factory passes the collision input by its dispatcher field. Construction ignores it and the convex body.
 // @retail 0x2f8ff0
-c_havok_multiray_convex_agent::c_havok_multiray_convex_agent(s_havok_multiray_body const *multiray_body, c_havok_transform_type_view **convex_body, s_havok_transform_factory_table **collision_input, long manager) :
+c_havok_multiray_convex_agent::c_havok_multiray_convex_agent(s_havok_multiray_body const *multiray_body, c_havok_shape_type_view **convex_body, s_havok_transform_factory_table **collision_input, long manager) :
 	c_ray_pair_storage(manager)
 {
 	long ray_count = multiray_body->shape->ray_count;

@@ -1,4 +1,5 @@
 /* Reports the bytes physics uses for overflow allocations in the scratch and physical memory pools.
+   An allocation overflows when the runtime page pool cannot serve it.
    Also declares the pointer to the physical overflow pool. */
 
 #ifndef HAVOK_OVERFLOW_USAGE_H

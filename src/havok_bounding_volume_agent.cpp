@@ -17,8 +17,8 @@
 
 // This temporary body represents the bounding volume first. set_shape switches it to the inner shape
 // while keeping the parent's key and placement. The parent is set before the placement to match the original's code.
-// get_penetrations and update_filter use the shared child body constructor instead.
-// Its wrapper reads the same outer shape pointer under the name child.
+// get_penetrations and update_filter use the constructor of s_havok_child_query_body instead.
+// It reads the bounding volume through s_havok_child_shape_wrapper, which calls that field child.
 struct s_havok_bounding_volume_child_side : s_havok_child_query_body
 {
 	s_havok_bounding_volume_child_side(s_havok_child_query_body const *parent_body, void const *body_placement, s_havok_bounding_volume_shape const *wrapper)
@@ -61,16 +61,15 @@ static __forceinline void havok_bounding_volume_mark_time(char const *label)
 }
 
 // Cleans up the agent for the bounding volume and any agent for the shape inside, then deletes itself.
-// The child agents' slots are 1 for penetrations, 2 for closest points, 3 for the linear cast, 4 for the
-// collision step, 5 for cleanup and 7 for the filter update.
+// c_havok_child_agent in havok_multisphere_query.h declares the methods of both agents.
 // @retail 0x2e6d40
 void c_havok_bounding_volume_agent::cleanup()
 {
 	bounding_agent->cleanup();
-	if (child_agent)
+	if (inner_agent)
 	{
-		child_agent->cleanup();
-		child_agent = 0;
+		inner_agent->cleanup();
+		inner_agent = 0;
 	}
 	delete this;
 }
@@ -81,11 +80,11 @@ c_havok_bounding_volume_agent::c_havok_bounding_volume_agent(s_havok_child_query
 {
 	s_havok_bounding_volume_child_side child(bounded_body, bounded_body->placement, (s_havok_bounding_volume_shape const *)bounded_body->shape);
 	s_havok_dispatch *table = *input;
-	long bounding_type = ((c_havok_transform_type_view *)child.shape)->type();
-	long other_type = ((c_havok_transform_type_view *)other_body->shape)->type();
+	long bounding_type = ((c_havok_shape_type_view *)child.shape)->type();
+	long other_type = ((c_havok_shape_type_view *)other_body->shape)->type();
 	havok_create_handler_proc handler = table->create[bounding_type][other_type];
 	bounding_agent = handler(&child, other_body, input, manager);
-	child_agent = 0;
+	inner_agent = 0;
 }
 
 // Creates a collision agent for a pair whose first shape has a bounding volume.
@@ -109,22 +108,22 @@ void c_havok_bounding_volume_agent::process_collision(s_havok_child_query_body c
 	{
 		havok_timer_try_append("Stchild");
 		child.set_shape(shape->inner_shape);
-		if (!child_agent)
+		if (!inner_agent)
 		{
 			void *manager = contact_manager;
 			s_havok_dispatch *table = ((s_havok_collision_input const *)input)->dispatcher;
-			long child_type = ((c_havok_transform_type_view *)child.shape)->type();
-			long other_type = ((c_havok_transform_type_view *)((s_havok_child_query_body const *)other_body)->shape)->type();
+			long child_type = ((c_havok_shape_type_view *)child.shape)->type();
+			long other_type = ((c_havok_shape_type_view *)((s_havok_child_query_body const *)other_body)->shape)->type();
 			havok_create_handler_proc handler = table->create[child_type][other_type];
-			child_agent = handler(&child, (s_havok_child_query_body const *)other_body,
+			inner_agent = handler(&child, (s_havok_child_query_body const *)other_body,
 				&((s_havok_collision_input const *)input)->dispatcher, manager);
 		}
-		child_agent->process_collision(&child, other_body, input, collision_output);
+		inner_agent->process_collision(&child, other_body, input, collision_output);
 	}
-	else if (child_agent)
+	else if (inner_agent)
 	{
-		child_agent->cleanup();
-		child_agent = 0;
+		inner_agent->cleanup();
+		inner_agent = 0;
 	}
 	havok_timer_try_append("lt");
 }
@@ -143,22 +142,22 @@ void c_havok_bounding_volume_agent::linear_cast(s_havok_child_query_body const *
 	{
 		havok_timer_try_append("Stchild");
 		child.set_shape(shape->inner_shape);
-		if (!child_agent)
+		if (!inner_agent)
 		{
 			void *manager = contact_manager;
 			s_havok_dispatch *table = ((s_havok_linear_cast_query const *)input)->header.dispatcher;
-			long child_type = ((c_havok_transform_type_view *)child.shape)->type();
-			long other_type = ((c_havok_transform_type_view *)((s_havok_child_query_body const *)other_body)->shape)->type();
+			long child_type = ((c_havok_shape_type_view *)child.shape)->type();
+			long other_type = ((c_havok_shape_type_view *)((s_havok_child_query_body const *)other_body)->shape)->type();
 			havok_create_handler_proc handler = table->create[child_type][other_type];
-			child_agent = handler(&child, (s_havok_child_query_body const *)other_body,
+			inner_agent = handler(&child, (s_havok_child_query_body const *)other_body,
 				&((s_havok_linear_cast_query const *)input)->header.dispatcher, manager);
 		}
-		child_agent->linear_cast(&child, other_body, input, collector, start_collector);
+		inner_agent->linear_cast(&child, other_body, input, collector, start_collector);
 	}
-	else if (child_agent)
+	else if (inner_agent)
 	{
-		child_agent->cleanup();
-		child_agent = 0;
+		inner_agent->cleanup();
+		inner_agent = 0;
 	}
 	havok_timer_try_append("lt");
 }
@@ -171,8 +170,8 @@ void __cdecl havok_bounding_volume_query_linear_cast(s_havok_child_query_body co
 	havok_bounding_volume_mark_time("LthkBvAgent");
 	s_havok_bounding_volume_shape const *shape = (s_havok_bounding_volume_shape const *)bounded_body->shape;
 	s_havok_bounding_volume_child_side child(bounded_body, bounded_body->placement, shape);
-	long bounding_type = ((c_havok_transform_type_view *)child.shape)->type();
-	long other_type = ((c_havok_transform_type_view *)other_body->shape)->type();
+	long bounding_type = ((c_havok_shape_type_view *)child.shape)->type();
+	long other_type = ((c_havok_shape_type_view *)other_body->shape)->type();
 	havok_cast_handler_proc handler = (*input)->linear_cast[bounding_type][other_type];
 	c_havok_closest_point_collector closest;
 	handler(&child, other_body, input, &closest, &closest);
@@ -180,7 +179,7 @@ void __cdecl havok_bounding_volume_query_linear_cast(s_havok_child_query_body co
 	{
 		havok_timer_try_append("Stchild");
 		child.set_shape(shape->inner_shape);
-		long child_type = ((c_havok_transform_type_view *)child.shape)->type();
+		long child_type = ((c_havok_shape_type_view *)child.shape)->type();
 		(*input)->linear_cast[child_type][other_type](&child, other_body, input, collector, start_collector);
 	}
 	havok_timer_try_append("lt");
@@ -200,22 +199,22 @@ void c_havok_bounding_volume_agent::get_closest_points(s_havok_child_query_body 
 		{
 			havok_timer_try_append("Stchild");
 			child.set_shape(shape->inner_shape);
-			if (!child_agent)
+			if (!inner_agent)
 			{
 				void *manager = contact_manager;
 				s_havok_dispatch *table = ((s_havok_collision_input const *)input)->dispatcher;
-				long child_type = ((c_havok_transform_type_view *)child.shape)->type();
-				long other_type = ((c_havok_transform_type_view *)((s_havok_child_query_body const *)other_body)->shape)->type();
+				long child_type = ((c_havok_shape_type_view *)child.shape)->type();
+				long other_type = ((c_havok_shape_type_view *)((s_havok_child_query_body const *)other_body)->shape)->type();
 				havok_create_handler_proc handler = table->create[child_type][other_type];
-				child_agent = handler(&child, (s_havok_child_query_body const *)other_body,
+				inner_agent = handler(&child, (s_havok_child_query_body const *)other_body,
 					&((s_havok_collision_input const *)input)->dispatcher, manager);
 			}
-			child_agent->get_closest_points(&child, other_body, input, collector);
+			inner_agent->get_closest_points(&child, other_body, input, collector);
 		}
-		else if (child_agent)
+		else if (inner_agent)
 		{
-			child_agent->cleanup();
-			child_agent = 0;
+			inner_agent->cleanup();
+			inner_agent = 0;
 		}
 		havok_timer_try_append("lt");
 	}
@@ -230,8 +229,8 @@ void __cdecl havok_bounding_volume_query_closest_points(s_havok_child_query_body
 	{
 		s_havok_bounding_volume_shape const *shape = (s_havok_bounding_volume_shape const *)bounded_body->shape;
 		s_havok_bounding_volume_child_side child(bounded_body, bounded_body->placement, shape);
-		long bounding_type = ((c_havok_transform_type_view *)child.shape)->type();
-		long other_type = ((c_havok_transform_type_view *)other_body->shape)->type();
+		long bounding_type = ((c_havok_shape_type_view *)child.shape)->type();
+		long other_type = ((c_havok_shape_type_view *)other_body->shape)->type();
 		havok_query_handler_proc handler = (*input)->penetration[bounding_type][other_type];
 		c_havok_flag_body_pair_collector overlap;
 		handler(&child, other_body, input, &overlap);
@@ -239,7 +238,7 @@ void __cdecl havok_bounding_volume_query_closest_points(s_havok_child_query_body
 		{
 			havok_timer_try_append("Stchild");
 			child.set_shape(shape->inner_shape);
-			long child_type = ((c_havok_transform_type_view *)child.shape)->type();
+			long child_type = ((c_havok_shape_type_view *)child.shape)->type();
 			(*input)->closest[child_type][other_type](&child, other_body, input, collector);
 		}
 		havok_timer_try_append("lt");
@@ -263,8 +262,8 @@ void __cdecl havok_bounding_volume_query_penetrations(s_havok_child_query_body c
 {
 	havok_timer_try_append("TthkBvAgent");
 	s_havok_bounding_volume_child_side child(bounded_body, bounded_body->placement, (s_havok_bounding_volume_shape const *)bounded_body->shape);
-	long bounding_type = ((c_havok_transform_type_view *)child.shape)->type();
-	long other_type = ((c_havok_transform_type_view *)other_body->shape)->type();
+	long bounding_type = ((c_havok_shape_type_view *)child.shape)->type();
+	long other_type = ((c_havok_shape_type_view *)other_body->shape)->type();
 	(*input)->penetration[bounding_type][other_type](&child, other_body, input, collector);
 	havok_timer_try_append("Et");
 }
@@ -277,13 +276,13 @@ void c_havok_bounding_volume_agent::update_filter(s_havok_child_query_body const
 	s_havok_child_query_body child(bounded_body, bounded_body->placement, (s_havok_child_shape_wrapper const *)shape);
 	// Update both existing agents. A filter change alone never creates the inner agent.
 	bounding_agent->update_filter(&child, other_body, input);
-	if (child_agent)
+	if (inner_agent)
 	{
 		long key = child.parent->key;
 		void const *child_shape = shape->inner_shape;
 		child.key = key;
 		child.shape = child_shape;
-		child_agent->update_filter(&child, other_body, input);
+		inner_agent->update_filter(&child, other_body, input);
 	}
 }
 

@@ -207,7 +207,7 @@ c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *descripti
 		motion->linear_damping = description->linear_damping;
 		motion->angular_damping = description->angular_damping;
 		placement = motion->centers_and_axes;
-		((c_havok_entity_deactivator_view *)this)->update(description->deactivator_type);
+		((c_havok_entity_deactivator_view *)this)->select_deactivator(description->deactivator_type);
 		if (collision_shape != 0)
 		{
 			((c_havok_motion_radius_calculator *)this)->havok_motion_compute_bounding_radius();
@@ -278,7 +278,7 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 				s_havok_saved_inertia inertia;
 				old->inertia(&inertia);
 				c_havok_body_motion *created = havok_body_create_motion(kind, old->position, old->rotation,
-					((s_mass_holder const *)old)->get_body_mass(), (s_havok_body_inertia_matrix const *)&inertia, old->local_center_of_mass);
+					((s_motion_mass_view const *)old)->get_body_mass(), (s_havok_body_inertia_matrix const *)&inertia, old->local_center_of_mass);
 				old->snapshot_into(created);
 				created->linear_damping = old->linear_damping;
 				created->angular_damping = old->angular_damping;
@@ -296,7 +296,7 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 				c_havok_body_motion *saved_motion = body->motion;
 				saved_motion->inertia(&inertia);
 				c_havok_body_motion *created = havok_body_create_motion(kind, saved_motion->position, saved_motion->rotation,
-					((s_mass_holder const *)saved_motion)->get_body_mass(),
+					((s_motion_mass_view const *)saved_motion)->get_body_mass(),
 					(s_havok_body_inertia_matrix const *)&inertia, saved_motion->local_center_of_mass);
 				created->linear_damping = saved_motion->linear_damping;
 				created->angular_damping = saved_motion->angular_damping;

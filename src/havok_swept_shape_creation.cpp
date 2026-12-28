@@ -1,11 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
 // The game wraps a child shape to account for its owning body's motion in collision queries.
+// havok_component_shape_sweeps.cpp calls this function for the shapes of a body.
+// The factory that creates a swept shape from a description is in havok_swept_shape_create.cpp.
 #include "base_definitions.h"
 #include "globals.h"
 #include "physics_allocator.h"
 #include <new>
 #include "havok_swept_shape_creation.h"
-#include "havok_sweep_settings.h"
+#include "havok_shape_descriptions.h"
 #include "counted_reference_objects.h"
 
 #define k_havok_initial_sweep_speed_threshold 10.0f

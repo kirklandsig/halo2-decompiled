@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
-/* The renderer uses masked lists to visit visible clusters for decals and visible lights
-   for lens flares. */
+/* Walks a masked list and calls a function for each item whose flags share a bit with a mask.
+   A masked list is a c_entry_list, the visible items of one kind with 16 flag bits for each.
+   The renderer uses masked lists to visit visible clusters, the regions of the level, for decals
+   and visible lights for lens flares. Both callers set all 16 bits and so visit every item. */
 
 #include "visible_item_list.h"
 

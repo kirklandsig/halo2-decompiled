@@ -3,7 +3,9 @@
 // A welder is the collision agent for this wrapped tree. It discards contacts with the other body
 // that neighboring shapes in the tree hide.
 // The tree inherits the wrapper's placement and key, and keeps the wrapper as its parent.
-// Agent queries reuse child agents. The direct penetration query dispatches a test for each accepted key.
+// Agent queries reuse child agents. havok_welder_query_penetrations has no agent. It dispatches a test for
+// each child whose key passes the collision filter. The closest point query without an agent is
+// havok_welder_query_closest_points in havok_wrapper_proximity_filter.cpp.
 
 #include "havok_agent_queries.h"
 #include "havok_wrapped_shape_queries.h"

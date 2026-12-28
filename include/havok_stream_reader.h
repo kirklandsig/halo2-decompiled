@@ -6,7 +6,8 @@
 
 #include "havok_buffered_writer.h"
 
-/* The file factory tests this result before adding a buffer for marks. */
+/* The result of mark_supported. It is true if the reader can save its position with set_mark and return to it.
+   The file factory tests this result and adds a buffer to a reader without marks. */
 class c_havok_reader_mark_support
 {
 	char value;
@@ -20,9 +21,9 @@ public:
 class c_havok_stream_reader : public c_sized_reference_base
 {
 public:
-	/* Returns a status whose value field is true if the reader is marked readable.
+	/* Returns a status whose value field is true while the reader counts as readable.
 	   A buffered reader stays readable while it has unread bytes or its source is readable.
-	   A file reader stays marked unreadable after a zero-byte read, even after a successful seek. */
+	   After a zero-byte read a file reader counts as unreadable for good, even after a successful seek. */
 	virtual s_havok_stream_status status() = 0;
 	/* Returns the number of bytes read into data. Zero stops a skip. */
 	virtual int read(void *data, int count) = 0;

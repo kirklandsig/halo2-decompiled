@@ -650,7 +650,7 @@ void port_machines_end(void)
    If either pointer is null, XNetCreateKey fails without writing either.
    transport_security_register_key
    0x7a920 registers it, or a peer's, and keeps it only on 0;
-   online_result_register 0xb3a70 does the same. No caller reads
+   online_upload_server_register 0xb3a70 does the same. No caller reads
    XNetUnregisterKey's result. The three go to the online service trace
    (online_host.h, PORT_ONLINE_TRACE): a key created is a session this
    copy hosts, so a run through the menus tells a game made from a game

@@ -1,5 +1,6 @@
-/* Doors and gears move with their physics bodies. Animated objects also use these callbacks to play sounds,
-   trigger effects and take footsteps. */
+/* The machine object type: the doors, platforms and gears of a level. This header has their flags, moves
+   their physics bodies and reports phantom activity. Other animated objects also use
+   object_play_animation_event to play sounds, trigger effects and take footsteps. */
 
 #ifndef MACHINE_OBJECT_TYPE_H
 #define MACHINE_OBJECT_TYPE_H
@@ -9,8 +10,11 @@
 /* A door can still close on its timer when automatic opening is off. */
 #define k_machine_not_automatic_flag 1
 #define k_machine_disable_automatic_closing_flag 2
+/* While a one-sided door is closed, units in front of it do not trigger automatic opening.
+   The second flag applies this only to units that a player controls. */
 #define k_machine_one_sided_flag 4
 #define k_machine_one_sided_for_player_flag 8
+// Keeps the machine from showing as locked to effects and sounds.
 // For a machine with a position group, device_export_function reports _device_function_locked as zero,
 // just as it does for a fully open door.
 #define k_machine_lock_override_flag 0x10

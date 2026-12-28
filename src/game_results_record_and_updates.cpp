@@ -1236,7 +1236,7 @@ void game_results_update(void)
 					// Keep this channel check inline, as in the original update loop.
 					// The watcher and observer take the six address bytes as one s_machine_address.
 					machine->is_host = false;
-					observer = g_simulation_session_tracker->channel_monitor;
+					observer = g_simulation_session_tracker->observer;
 					connected = false;
 					if (observer && simulation_watcher_find_machine(g_simulation_session_tracker,
 						(s_machine_address const *)machine->hardware_address) != NONE)
@@ -1626,7 +1626,7 @@ static inline bool results_machine_is_host(byte const *address)
 static inline bool results_machine_is_connected(byte const *address)
 {
 	bool result = false;
-	s_network_observer *observer = g_simulation_session_tracker->channel_monitor;
+	s_network_observer *observer = g_simulation_session_tracker->observer;
 
 	if (observer && simulation_watcher_find_machine(g_simulation_session_tracker, (s_machine_address const *)address) != NONE)
 	{

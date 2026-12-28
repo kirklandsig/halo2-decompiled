@@ -357,10 +357,10 @@ struct s_section_damage_message : s_damage_section_response_event_data
 CHECK_SIZE(s_section_damage_message, sizeof(s_damage_section_response_event_data));
 
 // Reports from the host that a stage of an object's damage region is destroyed or that the stage's delay effect
-// starts. A damage region is a part of the model that takes damage of its own. Its permutations are the stages
-// of its destruction, and permutation_index selects one.
+// starts. A damage region is a part of the model that takes damage of its own. Its destruction goes
+// in stages, and stage_index selects one.
 // @retail 0xa8360
-void simulation_event_send_section_damage(long object_index, long region_index, long permutation_index, long delay_effect_only)
+void simulation_event_send_section_damage(long object_index, long region_index, long stage_index, long delay_effect_only)
 {
 	long mode = g_current_game->simulation_mode;
 	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority &&
@@ -369,7 +369,7 @@ void simulation_event_send_section_damage(long object_index, long region_index, 
 		long object = object_index;
 		s_section_damage_message message;
 		message.section_index = region_index;
-		message.response_index = permutation_index;
+		message.response_index = stage_index;
 		message.kind = delay_effect_only;
 		simulation_event_send_excluding_player(NONE, _simulation_event_section_damage,
 			k_single_event_object, (long)&object, sizeof(message), &message,

@@ -90,9 +90,6 @@ enum
 
 enum
 {
-	// Event type 4 marks when some unit actions can be interrupted.
-	// Weapons use it to time drawing, putting away and recovery.
-	k_weapon_interrupt_event = 4,
 	// Neither animation_set nor animation_lookup tests bit 0x80.
 	k_weapon_animation_flags = 0x80 | k_animation_set_tries_default_set_flag,
 	k_weapon_primary_channel_flags = k_channel_usual_flags | k_channel_plays_primary_weapon_entries_flag,
@@ -145,13 +142,13 @@ static inline void first_person_overlay_id_reset(c_animation_in_graph *pair)
 	pair->index = NONE;
 }
 
-// Clears each overlay's graph and animation indices as one c_animation_in_graph
-// to match the original's code.
-static inline void first_person_indices_reset(s_first_person_indices *indices)
+// Clears the graph and animation indices of the sway, ammunition and aiming overlays, each pair as one
+// c_animation_in_graph to match the original's code. Leaves the recoil alone.
+static inline void first_person_overlay_ids_reset(s_first_person_overlays *overlays)
 {
-	first_person_overlay_id_reset((c_animation_in_graph *)&indices->sway_graph_index);
-	first_person_overlay_id_reset((c_animation_in_graph *)&indices->ammo_graph_index);
-	first_person_overlay_id_reset((c_animation_in_graph *)&indices->aiming_graph_index);
+	first_person_overlay_id_reset((c_animation_in_graph *)&overlays->sway_graph_index);
+	first_person_overlay_id_reset((c_animation_in_graph *)&overlays->ammo_graph_index);
+	first_person_overlay_id_reset((c_animation_in_graph *)&overlays->aiming_graph_index);
 }
 
 // World and first person markers share the s_object_marker layout.
@@ -758,7 +755,7 @@ short first_person_weapon_animation_ticks(long weapon_index, long animation_name
 	if (animation)
 	{
 		long frame_count = animation->frame_count;
-		long event_frame = animation_find_event_frame(animation, k_weapon_interrupt_event);
+		long event_frame = animation_find_event_frame(animation, _animation_event_interrupt);
 		long frame;
 
 		switch (timing)
@@ -860,7 +857,7 @@ void first_person_users_reset_all(void)
 			weapon->animation.reset();
 			weapon->movement_overlay.reset();
 			weapon->charged_overlay.reset();
-			first_person_indices_reset(&weapon->indices);
+			first_person_overlay_ids_reset(&weapon->overlays);
 		}
 		first_person_overlay_blend_reset(&user->overlay_blend);
 		user->overlay_blend.curve_type = _animation_blend_smoothstep;
@@ -979,7 +976,7 @@ void first_person_weapon_play_state(long user_index, long weapon_index, long equ
 		{
 		case _first_person_fire_0:
 			weapon->fire_hold_ticks = k_firing_pose_hold_ticks;
-			weapon->indices.recoil_velocity += k_barrel_0_recoil_velocity_increment;
+			weapon->overlays.recoil_velocity += k_barrel_0_recoil_velocity_increment;
 			break;
 		case _first_person_draw:
 		case _first_person_offhand_draw:
@@ -1363,23 +1360,23 @@ void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_i
 
 						first_person_weapon_set_object(user_index, equipped_slot_index, weapon_index);
 						weapon->idle_ticks = 0;
-						weapon->indices.recoil_weight = 0.0f;
-						weapon->indices.recoil_velocity = 0.0f;
+						weapon->overlays.recoil_weight = 0.0f;
+						weapon->overlays.recoil_velocity = 0.0f;
 						first_person_weapon_set_animation(user_index, equipped_slot_index, _animation_idle, true);
 						weapon->sound_index = NONE;
 						weapon->sound_animation = NONE;
 						weapon->charged_overlay.clear();
 						weapon->movement_overlay.clear();
-						first_person_indices_reset(&weapon->indices);
+						first_person_overlay_ids_reset(&weapon->overlays);
 						state->overlay_play_for_class(&weapon->charged_overlay, k_weapon_delayed_overlay_flags, weapon_class,
 							_string_id_current, _animation_charge_overlay);
 						// Each clip fills two adjacent shorts, the graph and the animation within it.
 						// The casts copy the pair without adding constructors to the slot.
-						*(c_animation_in_graph *)&weapon->indices.sway_graph_index = state->overlay_find_for_class(weapon_class,
+						*(c_animation_in_graph *)&weapon->overlays.sway_graph_index = state->overlay_find_for_class(weapon_class,
 							_string_id_current, _animation_sway_overlay);
-						*(c_animation_in_graph *)&weapon->indices.ammo_graph_index = state->overlay_find_for_class(weapon_class,
+						*(c_animation_in_graph *)&weapon->overlays.ammo_graph_index = state->overlay_find_for_class(weapon_class,
 							_string_id_current, _animation_ammunition_overlay);
-						*(c_animation_in_graph *)&weapon->indices.aiming_graph_index = state->overlay_find_for_class(weapon_class,
+						*(c_animation_in_graph *)&weapon->overlays.aiming_graph_index = state->overlay_find_for_class(weapon_class,
 							_string_id_current, _animation_aiming_overlay);
 						if (active)
 						{
@@ -1637,17 +1634,17 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 				}
 
 				// Recoil from barrel 0 settles back to zero in either hand.
-				real_approach_with_acceleration(&weapon->indices.recoil_weight, &weapon->indices.recoil_velocity, 0.0f,
+				real_approach_with_acceleration(&weapon->overlays.recoil_weight, &weapon->overlays.recoil_velocity, 0.0f,
 					g_game_time_globals->seconds_per_tick, k_recoil_return_speed, k_recoil_return_acceleration, false, 0.0f, 1.0f);
-				if (weapon->indices.recoil_weight == 1.0f)
+				if (weapon->overlays.recoil_weight == 1.0f)
 				{
-					weapon->indices.recoil_velocity = 0.0f;
+					weapon->overlays.recoil_velocity = 0.0f;
 				}
 				weapon->animation.blend_counters_update();
 
 				// Random idle requires zero aim score, no zoom request and zero recoil and sway weights.
 				if (player_control_get_aim_score(user_index) == 0.0f && player_control_requested_magnification_index(user_index) == NONE &&
-					weapon->indices.recoil_weight == 0.0f && user->sway.forward == 0.0f &&
+					weapon->overlays.recoil_weight == 0.0f && user->sway.forward == 0.0f &&
 					user->sway.left == 0.0f && user->sway.yaw == 0.0f &&
 					user->sway.pitch == 0.0f)
 				{
@@ -1827,15 +1824,15 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 					}
 					// channel_play takes both indices together as a clip reference.
 					aiming_channel_started = false;
-					if (weapon->indices.aiming_animation_index != NONE &&
-						state->channel_play(&channel, *(c_animation_in_graph *)&weapon->indices.aiming_graph_index, 0))
+					if (weapon->overlays.aiming_animation_index != NONE &&
+						state->channel_play(&channel, *(c_animation_in_graph *)&weapon->overlays.aiming_graph_index, 0))
 					{
 						channel.sample_aiming(user->sway.yaw, user->sway.last_angles.y, weight, NULL,
 							weapon->orientation_count, (real_quaternion_transform *)orientations);
 						aiming_channel_started = true;
 					}
-					if (weapon->indices.sway_animation_index != NONE &&
-						state->channel_play(&channel, *(c_animation_in_graph *)&weapon->indices.sway_graph_index, 0))
+					if (weapon->overlays.sway_animation_index != NONE &&
+						state->channel_play(&channel, *(c_animation_in_graph *)&weapon->overlays.sway_graph_index, 0))
 					{
 						// Starting the aiming channel skips the turning frames even if the clip
 						// has no aiming screen (poses for different yaw and pitch angles).
@@ -1852,17 +1849,17 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 								FIRST_PERSON_CHANNEL_SAMPLE_SWAY(channel, user->sway.pitch, k_sway_positive_pitch_frame,
 									k_sway_negative_pitch_frame, weight, weapon->orientation_count, orientations);
 							}
-							if (weapon->indices.recoil_weight > 0.0f)
+							if (weapon->overlays.recoil_weight > 0.0f)
 							{
 								channel.set_frame_position(k_sway_recoil_frame);
-								channel.sample(NULL, weapon->indices.recoil_weight * weight, NULL, weapon->orientation_count,
+								channel.sample(NULL, weapon->overlays.recoil_weight * weight, NULL, weapon->orientation_count,
 									(real_quaternion_transform *)orientations, 0, 0);
 							}
 						}
 						else
 						{
-							weapon->indices.sway_graph_index = NONE;
-							weapon->indices.sway_animation_index = NONE;
+							weapon->overlays.sway_graph_index = NONE;
+							weapon->overlays.sway_animation_index = NONE;
 						}
 					}
 				}
@@ -1870,8 +1867,8 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 
 			// The ammo display is independent of the movement and aiming fade.
 			// Its graph and animation indices also travel as one clip reference.
-			if (weapon->indices.ammo_animation_index != NONE &&
-				state->channel_play(&channel, *(c_animation_in_graph *)&weapon->indices.ammo_graph_index, 0))
+			if (weapon->overlays.ammo_animation_index != NONE &&
+				state->channel_play(&channel, *(c_animation_in_graph *)&weapon->overlays.ammo_graph_index, 0))
 			{
 				s_animation *ammo_animation = channel.animation_channel_get_clip();
 				long frame;

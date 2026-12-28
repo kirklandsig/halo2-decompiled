@@ -86,7 +86,7 @@ public:
 
 	/* Reverse only the normals appended by this pair. */
 	virtual void process_contacts(void const *triangle_body, void const *sphere_body, void const *input,
-		s_havok_collision_output *collector);
+		s_havok_collision_output *output);
 };
 
 CHECK_OFFSET(c_havok_sphere_triangle_agent, owner, 0x8);

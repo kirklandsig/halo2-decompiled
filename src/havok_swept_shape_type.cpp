@@ -1,9 +1,15 @@
 // @flags /O2 /GL-
-// Swept shapes share a type descriptor derived from the rounded shape descriptor.
+// The type descriptor shared by all swept shapes. A swept shape wraps one child shape and adds the motion of its
+// body to some collision queries.
+// The descriptor gives the parent type, which is that of all shapes with a radius, the size of the settings from
+// which a shape is created, and the callbacks.
+
 #include "descriptor_callbacks.h"
 #include "havok_swept_shape.h"
 #include "havok_rounded_shape_types.h"
 
+// The callbacks that create a shape and fill, read or apply its settings. The table stands in
+// havok_class_descriptors.cpp.
 extern descriptor_callback const g_havok_swept_shape_callback_table[k_havok_descriptor_callback_count];
 
 struct s_havok_swept_shape_type
@@ -11,6 +17,8 @@ struct s_havok_swept_shape_type
 	c_havok_type_descriptor fields;
 };
 
+// The type has no name of its own, so the first value is zero. The last four are zero because its lists
+// of items and members are empty.
 s_havok_swept_shape_type g_havok_swept_shape_type = {
 	c_havok_type_descriptor(0, (long)&g_havok_rounded_shape_type, g_havok_swept_shape_callback_table,
 		(long)sizeof(s_havok_swept_shape_description), 0, 0, 0, 0)

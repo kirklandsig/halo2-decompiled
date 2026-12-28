@@ -9,7 +9,7 @@
    The new total can change the message to its plural form. */
 void __stdcall hud_message_item_announce_single(long definition_index, long local_player_index);
 
-/* Adds count to the player's pickup message. Ammunition pickups count the rounds taken from the other weapon. */
+/* Adds count to the player's pickup message. Ammunition pickups count the rounds that the player's weapon receives. */
 void __stdcall hud_message_item_announce_quantity(long local_player_index, long definition_index, short count);
 
 /* Ends the count of an item in the player's pickup message. The old total stays visible, but the next

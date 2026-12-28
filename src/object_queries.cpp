@@ -16,7 +16,8 @@ static inline s_object_header_datum *object_query_header(long object_index)
 	return (s_object_header_datum *)g_object_headers->data + (object_index & k_object_pool_index_mask);
 }
 
-// Returns the live transform for a valid node. The object stores the array offset in bytes.
+// Returns the world transform of a valid node, as a pointer into the live object.
+// The object stores the array offset in bytes.
 // @retail 0xb8bd0
 transform4x3f *object_node_transform(long object_index, short node_index)
 {

@@ -19,10 +19,8 @@
 
 enum
 {
-	_firing_position_search_combat = 0,
 	k_combat_preferred_flags = 2,
-	k_allow_perches_flag = 1,
-	_cover_side_none = 0
+	k_allow_perches_flag = 1
 };
 
 #define k_position_change_seconds 5.0f
@@ -92,7 +90,7 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
 		s_firing_position_definition_view *position_definition = firing_position_resolve_reference(chosen_position);
 		bool has_pose_goal = false;
 		if (candidate.cover_side != _cover_side_none &&
-			position_definition->sector_index != NONE && position_definition->sector_index != k_invalid_sector_index)
+			position_definition->sector_index != NONE && position_definition->sector_index != k_pathfinding_invalid_index)
 		{
 			has_pose_goal = actor_set_cover_pose_goal(&candidate, actor_index, chosen_position,
 				usable_markers, true, &state->point, &state->cover_facing,

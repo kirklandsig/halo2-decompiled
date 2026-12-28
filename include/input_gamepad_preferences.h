@@ -12,6 +12,7 @@ struct s_gamepad_preferences;
 void __fastcall input_preferences_set_defaults(s_gamepad_preferences *preferences);
 
 /* Records the first gamepad insertion and ends eligible movies on a gamepad change.
+   device_changes has a bit for each port: removals in bits 0 through 3, insertions in bits 12 through 15.
    It ignores changes until gamepad preferences are initialized. Either the latest grace
    timer reset or the first insertion must be at least two seconds ago. Movies allowed
    during map copying and those that ignore gamepad changes keep playing. */

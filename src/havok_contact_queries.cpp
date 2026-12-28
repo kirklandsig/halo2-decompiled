@@ -36,7 +36,6 @@
 #include "layout_checks.h"
 
 #define k_distance_query_inline_contact_count 8
-#define k_sse_exception_status_mask 0x3f
 #define k_havok_ray_padding_lane 3
 #define k_sphere_set_result_group_size 8
 
@@ -48,6 +47,7 @@ c_query_array_collector::~c_query_array_collector()
 {
 }
 
+// The root of a hit chain. The chain starts at the shape that was struck, and s_node::next leads to its parents.
 // Only the root has the fields that the broad phase uses to find overlapping boxes.
 // The entity follows them, as in s_contact_body_view.
 struct s_query_node : s_node
@@ -59,6 +59,7 @@ struct s_query_node : s_node
 	hkEntity *entity;
 };
 
+// One hit of the ray. The fraction measures progress along the ray.
 struct s_query_hit
 {
 	vector3f normal;
@@ -68,6 +69,7 @@ struct s_query_hit
 
 // @retail 0x181a60 deleting c_query_callback
 
+// Keeps the nearest hit of one ray for havok_bounded_ray_find_nearest.
 class c_nearest_query_callback : public c_query_callback
 {
 public:
@@ -124,6 +126,7 @@ void c_nearest_query_callback::query(s_node *node, s_query_hit const *hit)
 	}
 }
 
+// Keeps the nearest ground contact of each vehicle sphere for havok_component_query_ground_contacts.
 class c_query_batch_collector : public c_query_collector
 {
 public:
@@ -147,7 +150,7 @@ public:
 	virtual void get_bounds_slot() {}
 	virtual void add_body_slot() {}
 	virtual void remove_body_slot() {}
-	virtual void empty_overlap_callback_slot() {}
+	virtual void overlaps_changed_slot() {}
 	virtual void cast_bodies_slot() {}
 	virtual void query_closest_points(c_query_collector *collector) {}
 };
@@ -298,7 +301,8 @@ struct s_distance_query_collector
 	s_havok_stored_contact contacts[k_distance_query_inline_contact_count];
 };
 
-void voice_fpu_enter();
+// Defined in network_voice.cpp. The voice engine needs the same floating point modes.
+void fpu_mask_exceptions();
 
 // Projects the point on B along the contact normal to recover the point on A.
 __forceinline void havok_get_opposite_contact_point(point3f *opposite_point, point3f const *contact_point, __m128 const *contact_normal, real distance)
@@ -330,7 +334,7 @@ bool __stdcall havok_components_find_closest_points(long component_a, long compo
 			s_distance_query_context context =
 				*(s_distance_query_context *)((c_havok_world *)g_physics_simulation_world)->collision_input;
 			// Masks x87 and SSE floating-point exceptions for the distance queries.
-			voice_fpu_enter();
+			fpu_mask_exceptions();
 			*distance = FLT_MAX;
 			context.contact_margin = FLT_MAX;
 			for (long body_a_index = 0; body_a_index < first_component->rigid_body_count; body_a_index++)
@@ -383,6 +387,7 @@ bool __stdcall havok_components_find_closest_points(long component_a, long compo
 CHECK_OFFSET(s_havok_contact_body_link, placement, offsetof(s_contact_body_view, transform));
 CHECK_OFFSET(s_havok_contact_body_link, material_shape, offsetof(s_contact_body_view, shape));
 
+// One contact between a sphere of the vehicle and a surface, as the shape query reports it.
 struct s_batch_contact
 {
 	point3f position;
@@ -409,7 +414,7 @@ struct s_contact_body_type
 	long value;
 };
 
-// Returns the kind of body at the root of the shape chain.
+// Returns the kind stored in this link of the shape chain. Only the root has one, so the caller passes the root.
 PRIVATE __forceinline s_contact_body_type contact_body_type_get(s_contact_body_view const *body)
 {
 	return *(s_contact_body_type const *)&body->type;
@@ -439,7 +444,8 @@ PRIVATE __forceinline c_contact_shape_view *contact_body_shape_get(s_contact_bod
 	return body ? body->shape : NULL;
 }
 
-/* Returns true if the shape's user data holds a shape number from 1 through 16. */
+/* Returns true if the shape's user data holds a number from 1 through 16.
+   vehicle_construct_sphere_shapes numbers a vehicle's sphere sets this way. */
 PRIVATE __forceinline bool contact_shape_is_numbered(c_contact_shape_view const *shape)
 {
 	return (contact_shape_word_get(shape).value < c_contact_shape_view::k_shape_user_data_minimum_number ?
@@ -489,9 +495,10 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 		return;
 	}
 
-	// Use the sphere key as the result index. If the hit shape has a number from 1 through 16
-	// and the query sphere has a multisphere parent, read the group number from that parent.
-	// Each group has eight result slots. Group 1 starts at slot zero.
+	// Use the sphere key as the result index. A vehicle's spheres form sets of up to eight, each a multisphere shape.
+	// vehicle_construct_sphere_shapes numbers the sets from 1 in their user data. If the hit shape has a number
+	// from 1 through 16 and the query sphere has a multisphere parent, the parent's number selects the set.
+	// Each set has eight result slots. Set 1 starts at slot zero.
 	long result_index = query_body->key;
 	if (query_body->parent && contact_body_shape_get(query_body->parent) &&
 		contact_body_shape_get(query_body->parent)->type() == _havok_shape_type_multisphere &&
@@ -525,8 +532,9 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 	long hit_rigid_body_index = NONE;
 
 	// Check that the sphere center lies in front of the plane for a collision surface with a nonzero key.
-	// An instance stores its plane in local coordinates. Transform it to world space for the test.
-	// A structure plane is already in world space.
+	// An instance is a piece of geometry that the level places with a transform. It stores its plane in local
+	// coordinates. Transform it to world space for the test.
+	// The structure is the level's own geometry. Its plane is already in world space.
 	if (hit_body->shape->type() == _havok_shape_type_surface)
 	{
 		c_contact_shape_view *shape = hit_body->shape;

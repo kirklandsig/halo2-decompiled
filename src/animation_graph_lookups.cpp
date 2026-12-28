@@ -29,11 +29,10 @@ enum
 	_weapon_lookup_exact = 0
 };
 
-// Both marker searches start with the exact names. The weapon fallbacks replace the class,
-// then the mode, then both with "any".
+// Both marker searches start with the exact names (_marker_pair_exact). The weapon fallbacks replace
+// the class, then the mode, then both with "any".
 enum
 {
-	_marker_pair_exact = 0,
 	_mode_pair_any_mode = 1,
 	k_mode_pair_step_count = 2
 };

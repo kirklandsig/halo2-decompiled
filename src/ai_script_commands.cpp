@@ -336,7 +336,7 @@ long __stdcall ai_build_object_list(long ai_index)
 					object_list_prepend(list_index, actor->unit_index);
 				if (actor->swarm_index != NONE)
 				{
-					s_ai_object_iterator object_iterator;
+					s_swarm_creature_iterator object_iterator;
 					object_iterator.next_index = swarm_get(actor->swarm_index)->first_creature_index;
 					object_iterator.index = NONE;
 					while (swarm_creature_iterator_next(&object_iterator))
@@ -420,7 +420,7 @@ void ai_set_death_prevention(long ai_index, bool prevent_death)
 		}
 		else if (actor->swarm_index != NONE)
 		{
-			s_ai_object_iterator object_iterator;
+			s_swarm_creature_iterator object_iterator;
 
 			object_iterator.next_index = swarm_get(actor->swarm_index)->first_creature_index;
 			object_iterator.index = NONE;
@@ -449,7 +449,7 @@ bool ai_is_at_vitality_floor(long ai_index)
 		}
 		else if (actor->swarm_index != NONE)
 		{
-			s_ai_object_iterator object_iterator;
+			s_swarm_creature_iterator object_iterator;
 
 			object_iterator.next_index = swarm_get(actor->swarm_index)->first_creature_index;
 			object_iterator.index = NONE;
@@ -1796,7 +1796,7 @@ struct s_ai_actor_prop_iterator
 
 /* Starts a walk through the actor's prop references. Each reference links the actor to its
    group's record of an object or swarm. The original inlines actor_prop_iterator_begin here
-   and actor_advance_contact_walk in actor_prop_iterator_next. */
+   and actor_prop_iterator_step in actor_prop_iterator_next. */
 static inline void actor_prop_iterator_new(long actor_index, s_ai_actor_prop_iterator *iterator)
 {
 	s_actor_view *actor = &((s_actor_view *)g_actors->data)[actor_index & k_record_pool_index_mask];

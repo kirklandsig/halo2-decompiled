@@ -167,7 +167,7 @@ PRIVATE __forceinline void network_message_abort_reply_fill(s_network_message_jo
 void network_message_handle_join_abort(c_session_message_dispatcher *handler, long address, const s_session_id *message)
 {
 	c_network_game_session *session = network_session_manager_find_session(handler->session_list, message);
-	if (session && network_session_is_established(session) && session->is_session_host())
+	if (session && network_session_is_live(session) && session->is_session_host())
 	{
 		long member_index = network_session_find_member_by_address(session, (const s_network_address_and_port *)address);
 		bool success = true;
@@ -259,7 +259,7 @@ void c_session_message_dispatcher::handle_host_handoff(const s_network_message_h
 void c_session_message_dispatcher::handle_host_handoff_acknowledge(const s_network_message_handoff *message, long connection_index)
 {
 	c_network_game_session *session = network_session_manager_find_session(session_list, &message->session_id);
-	if (session && network_session_is_established(session) && session->is_session_host())
+	if (session && network_session_is_live(session) && session->is_session_host())
 		network_session_handle_host_handoff_acknowledge(session, connection_index, message);
 }
 
@@ -476,7 +476,7 @@ void c_session_message_dispatcher::handle_countdown_timer(const s_network_messag
 void c_session_message_dispatcher::handle_mode_acknowledge(const s_network_message_mode_acknowledge *message, long connection_index)
 {
 	c_network_game_session *session = network_session_manager_find_session(session_list, &message->session_id);
-	if (session && network_session_is_established(session) && session->is_session_host())
+	if (session && network_session_is_live(session) && session->is_session_host())
 		network_session_handle_mode_acknowledge(session, message, connection_index);
 }
 

@@ -1,4 +1,6 @@
-/* A sleep request follows the body if it changes islands. Activating the body asks the world
+/* The world's queue of requests to put a body's island to sleep, and the call that cancels them.
+   An island is a group of bodies that wake and sleep together.
+   A sleep request follows the body if it changes islands. Activating the body asks the world
    to cancel its pending requests, even if the island is already awake. */
 
 #ifndef HAVOK_WORLD_ISLAND_TRANSITIONS_H

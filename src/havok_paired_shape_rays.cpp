@@ -52,7 +52,8 @@ c_havok_ray_test_result c_pair_shape::cast_ray(
 	return target->cast_ray(ray, hit);
 }
 
-// Reports hits through a child body linked to the original pair.
+// Sends the ray to the second shape, which reports its hits to the collector. The second shape gets a body record of
+// its own. Reports hits through a child body linked to the original pair.
 // @retail 0x2fe1c0
 void c_pair_shape::collect_hit(void const *ray, const s_shape_query_body *body, void *collector) const
 {

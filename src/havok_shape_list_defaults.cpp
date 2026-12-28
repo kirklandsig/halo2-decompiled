@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // A new shape list description starts with empty arrays for child shapes and collision filters.
 #include <new>
-#include "havok_sweep_settings.h"
+#include "havok_shape_descriptions.h"
 #include "havok_shape_list_defaults.h"
 
 // Initialize both arrays of s_havok_shape_list_info without allocating entries.

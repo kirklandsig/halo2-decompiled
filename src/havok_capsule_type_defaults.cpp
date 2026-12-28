@@ -2,7 +2,7 @@
 // The default description of a capsule.
 #include <new>
 #include <xmmintrin.h>
-#include "havok_sweep_settings.h"
+#include "havok_shape_descriptions.h"
 #include "havok_capsule_type_defaults.h"
 
 // Defaults use a float radius. s_havok_capsule_values copies its bits as a word.

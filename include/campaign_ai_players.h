@@ -1,5 +1,5 @@
 /* The AI's records of the players. The original saves two. With three or four campaign players the PC version keeps the
-   others behind the saved blocks, so that these two and all that follows keep their places. globals.h includes this
+   others at the end of the saved memory, so that these two and all that follows keep their places. globals.h includes this
    header behind s_ai_player. */
 
 #ifndef CAMPAIGN_AI_PLAYERS_H

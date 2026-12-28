@@ -17,12 +17,12 @@
 
 /* Returns the next creature's object, saves its index and advances to the following creature.
    Returns NULL at the end. This is the inline form of swarm_creature_iterator_next. */
-PRIVATE __forceinline s_handler_object_view *swarm_creature_iterator_advance(s_ai_object_iterator *iterator)
+PRIVATE __forceinline s_object_controller_view *swarm_creature_iterator_advance(s_swarm_creature_iterator *iterator)
 {
-	s_handler_object_view *object = NULL;
+	s_object_controller_view *object = NULL;
 	if (iterator->next_index != NONE)
 	{
-		object = handler_object_get(iterator->next_index);
+		object = object_controller_view_get(iterator->next_index);
 		iterator->index = iterator->next_index;
 		s_object_ai_data *creature = object_ai_data_checked(object);
 		iterator->next_index = creature ? creature->next_creature_index : NONE;
@@ -41,7 +41,7 @@ void __stdcall swarm_update(long actor_index)
 		k_swarm_death_reset_seconds)
 		swarm->recent_death_count = 0;
 
-	s_ai_object_iterator iterator;
+	s_swarm_creature_iterator iterator;
 	iterator.next_index = swarm_get(actor->swarm_index)->first_creature_index;
 	while (swarm_creature_iterator_advance(&iterator) != NULL)
 	{
@@ -73,7 +73,7 @@ void __stdcall swarm_update(long actor_index)
 // @retail 0x28fe50
 void __stdcall swarm_creature_convert_parent_unit(long object_index)
 {
-	s_handler_object_view *object = handler_object_get(object_index);
+	s_object_controller_view *object = object_controller_view_get(object_index);
 	s_object_ai_data *creature = object_ai_data_checked(object);
 	if (creature)
 	{
@@ -95,7 +95,7 @@ void __stdcall swarm_creature_convert_parent_unit(long object_index)
 				// The body's upward-facing revival marker selects the animation variant.
 				if (TEST_FIELD_BIT(parent->body_depleted))
 				{
-					long created_actor_index = actor_initialize_parent(((s_swarm_object *)object)->team, parent_index,
+					long created_actor_index = actor_revive_ridden_body(((s_swarm_object *)object)->team, parent_index,
 						creature->body_marker_side, (short)squad_index);
 					if (leader)
 					{
@@ -121,11 +121,6 @@ void __stdcall swarm_creature_convert_parent_unit(long object_index)
 		}
 	}
 }
-
-enum
-{
-	_creature_controller_swarm = 0
-};
 
 // Returns true when it copies the creature's pending leap velocity and clears the pending request.
 // Returns false if a swarm does not control the creature or no velocity is waiting.

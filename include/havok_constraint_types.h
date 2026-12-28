@@ -37,7 +37,8 @@ struct s_havok_rigid_constraint_description : s_havok_constraint_description
 	s_havok_rigid_constraint_description();
 };
 
-/* Each solver row handles one direction of force or torque. A contact normal starts a new
+/* Each solver row handles one direction of force or torque. An operation is an entry in the
+   stream that tells the solver how to use the rows. A contact normal starts a new
    operation or joins the preceding normal in a two-row operation. */
 #define k_havok_contact_row_starts_operation 0
 #define k_havok_contact_row_pairs_with_previous 1
@@ -68,8 +69,9 @@ typedef c_havok_named_reference c_havok_constraint_reference;
 /* Frees the storage of a partially constructed constraint using its stored size. */
 void __cdecl havok_constraint_free_storage(void *object);
 
-/* For joints, get_type_descriptor returns the type record and runtime points to the solver results. Contacts return
-   null from both. The solver uses info to reserve space for the rows that build writes. */
+/* Ties two bodies together as a joint or keeps them apart as a contact. The solver uses info to reserve space
+   for the rows that build writes. For joints, get_type_descriptor returns the type record and runtime points to
+   the solver results. Contacts return null from both. */
 class c_havok_constraint : public c_havok_constraint_reference, public s_havok_constraint_interface
 {
 public:
@@ -135,14 +137,16 @@ struct s_havok_ragdoll_description : s_havok_rigid_constraint_description
 	float friction;
 };
 
-/* A limited hinge measures its angle in radians from the two reference directions. */
+/* A limited hinge measures its angle in radians from the two reference directions.
+   perpendicular_a is the direction on A perpendicular to both axle_a and reference_a. The solver
+   measures the angle with it. */
 struct s_havok_limited_hinge_description : s_havok_rigid_constraint_description
 {
 	__m128 pivot_a;
 	__m128 pivot_b;
 	__m128 axle_a;
 	__m128 axle_b;
-	__m128 perp_a;
+	__m128 perpendicular_a;
 	__m128 reference_a;
 	__m128 reference_b;
 	float angle_min;
@@ -220,12 +224,21 @@ public:
 class c_havok_limited_hinge : public c_havok_rigid_constraint
 {
 public:
-	enum { k_result_count = 7 };
+	/* Two rows align the axles, one limits the angle, three hold the pivots together and the last is friction. */
+	enum
+	{
+		k_alignment_row_count = 2, /* Hold the axles parallel. */
+		k_limit_row_count = 1, /* Keeps the angle between its two limits. */
+		k_pivot_row_count = 3, /* Hold the pivots together along the axes of the world. */
+		k_friction_row_count = 1, /* About the axle. */
+		k_frictionless_result_count = k_alignment_row_count + k_limit_row_count + k_pivot_row_count,
+		k_result_count = k_frictionless_result_count + k_friction_row_count
+	};
 
 	c_havok_limited_hinge(s_havok_limited_hinge_description const *description);
 	__m128 pivot_a;
 	__m128 axle_a;
-	__m128 perp_a;
+	__m128 perpendicular_a;
 	__m128 reference_a;
 	__m128 pivot_b;
 	__m128 axle_b;
@@ -244,7 +257,7 @@ public:
 
 	/* Returns true if the axes pass the length and perpendicularity checks and angle_max
 	   is at most one turn above angle_min. Reversed limits can pass.
-	   Both axles, perp_a and reference_a must have unit length. perp_a must be perpendicular
+	   Both axles, perpendicular_a and reference_a must have unit length. perpendicular_a must be perpendicular
 	   to reference_a. reference_b must be perpendicular to axle_b but its length is unchecked. */
 	virtual s_havok_bool_result valid() const;
 	virtual long kind() const { return _havok_constraint_kind_limited_hinge; }
@@ -258,7 +271,13 @@ public:
 class c_havok_hinge : public c_havok_rigid_constraint
 {
 public:
-	enum { k_result_count = 5 };
+	/* Two rows align the axles and three hold the pivots together. */
+	enum
+	{
+		k_alignment_row_count = 2, /* Hold the axles parallel. */
+		k_pivot_row_count = 3, /* Hold the pivots together along the axes of the world. */
+		k_result_count = k_alignment_row_count + k_pivot_row_count
+	};
 
 	c_havok_hinge(s_havok_hinge_description const *description);
 	__m128 pivot_a;

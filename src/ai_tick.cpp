@@ -14,6 +14,8 @@
 #include "actor_unit_management.h"
 
 // Runs the AI for one game tick if it is active and enabled and the game is not a distributed client.
+// Starting a map makes the AI active, except in multiplayer. Scripts can disable and enable it.
+// A distributed client receives the actors' controls from the host.
 // Only the first eligible tick after the AI is disabled stops the active actors.
 // @retail 0x1c83c0
 void ai_run_tick()

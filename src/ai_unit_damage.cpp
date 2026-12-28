@@ -14,7 +14,6 @@
 #include "props.h"
 #include "unit_record.h"
 
-enum { _damage_category_driver_credit = 9 };
 #define k_hit_attention_increase 0.2f
 
 // Reports damage to a unit to the AI. Fresh and delayed reports can update the attacker's knowledge

@@ -1,5 +1,7 @@
-/* An actor can watch one thing while aiming at another. Its path, targets and nearby activity all help it
-   choose where to look. */
+/* Where an actor points its weapon and where it looks. It can watch one thing while aiming at another. Its path,
+   targets and nearby activity all help it choose. Start at actor_update_looking, which decides facing, aim and
+   gaze together. The other functions tell whether the actor aims or looks at its target, rate how much a prop
+   draws its attention, turn a request into a direction and find the point it aims from. */
 
 #ifndef ACTOR_AIM_AND_GAZE_H
 #define ACTOR_AIM_AND_GAZE_H
@@ -10,21 +12,30 @@ struct s_actor_direction_specification;
 union vector3f;
 union point3f;
 
-/* True while aiming on a request naming the target or matching its prop reference. Neither test requires
-   the actor to have a target. A prop represents an object or swarm known to the actor's group. */
+/* Returns true if the actor is aiming and its aim request names the target or the target's prop. A prop represents
+   an object or swarm known to the actor's group. Only the request counts, so the result can be true even for an
+   actor without a target. */
 bool __fastcall actor_is_aiming_at_target(long actor_index);
 
-/* True for a gaze request naming the target or its prop. Default gaze follows the aim test at
-   k_alert_fast_notice or above. */
+/* Returns true if the actor's gaze request names the target or its prop. With the default gaze, which makes no
+   request, returns the result of actor_is_aiming_at_target if the actor's alert state is k_alert_fast_notice or
+   higher, otherwise false. */
 bool __fastcall actor_is_looking_at_target(long actor_index);
 
-/* Rates a prop for idle glances. Motion and gunfire can draw attention even when sharing a vehicle index,
-   including NONE, cancels the base score. Distant and untracked props get the same discount. */
+/* Scores how much a prop draws the actor's attention. The caller stores the score as the interest of a tracked
+   prop, and nothing in the source reads it from there. The base score depends on whether the prop is hostile or a
+   body. It is dropped for the actor's own vehicle and for a prop with the same vehicle index as the actor, even if
+   both are NONE. The bonuses for motion and gunfire still count then. Distant and untracked props get the same
+   discount. */
 real __fastcall actor_score_prop_interest(long actor_index, long prop_ref_index);
 
-/* Returns true if the request yields a direction. For a point, try the weapon solution, then a straight line
-   from the aim origin. Gaze and unarmed aim use a line from the head. Only a successful point solution with
-   both optional outputs supplied sets has_target_point and writes aim_position. Otherwise both stay untouched. */
+/* Turns a request to aim or look into a unit vector in direction. Returns true if the request yields one.
+   specification holds a direction type (_actor_direction_path and the rest in actor_datum.h) and the index,
+   point or vector that goes with it. aiming is true for the weapon and false for the gaze.
+   Aim at a point takes the weapon's own solution or, if there is none, a straight line from the aim origin.
+   Gaze and unarmed aim use a line from the head.
+   has_target_point and aim_position are optional. If both are supplied and the actor aims or looks at a point,
+   success sets the first and writes that point to the second. Otherwise both stay untouched. */
 bool __fastcall actor_resolve_direction(
 	long actor_index, s_actor_direction_specification *specification, bool aiming, vector3f *direction,
 	bool *has_target_point, point3f *aim_position);

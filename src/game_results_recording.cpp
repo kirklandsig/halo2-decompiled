@@ -47,8 +47,8 @@ void game_results_get_player_appearance(long index, s_game_results_appearance *a
 }
 
 // Gets the player's adjusted skill level from the final results, or -1.
-// In s_game_results_player_record, hopper_skill_level follows adjusted_skill_level.
-// It holds the player's skill level for the matchmaking playlist (the hopper).
+// This is the level at which matchmaking matched the player. It can be higher than hopper_skill_level,
+// the player's own level in the matchmaking playlist (the hopper), to suit the highest level in the party.
 // @retail 0x196da0
 long game_results_get_player_level(long index)
 {
@@ -58,7 +58,8 @@ long game_results_get_player_level(long index)
 	return level;
 }
 
-// Adds to the player's kills (0) or deaths (1) against this opponent within the statistic limits.
+// Adds to the player's kills (_versus_kills) or deaths (_versus_deaths) against this opponent within the
+// statistic limits.
 // @retail 0x196dd0
 void game_results_add_versus_statistic(long player_slot, long statistic_index, long opponent_slot, long delta)
 {
@@ -74,7 +75,7 @@ void game_results_add_versus_statistic(long player_slot, long statistic_index, l
 }
 
 // Adds to one of the player's counters for this damage category within the statistic limits.
-// The statistics run from kills (0) through headshots (6).
+// statistic_index is an e_game_category_statistic, from kills (0) through headshots (6).
 // @retail 0x196e60
 void game_results_add_category_statistic(long player_slot, long statistic_index, long damage_category, long delta)
 {
@@ -92,6 +93,8 @@ void game_results_add_category_statistic(long player_slot, long statistic_index,
 
 // Turns a damage code into the category its statistics are kept under. The low six bits select the kind of
 // damage. Kinds above 40 use the same category as kind zero.
+// The named kinds are in e_damage_reporting_kind (damage.h). The numbered ones have no name there.
+// Projectiles, weapons and melee strikes take their kind from their tags.
 // @retail 0x196ef0
 long game_results_category_from_damage_type(byte damage_code)
 {

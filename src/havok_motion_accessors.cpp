@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /GL-
-// These setters change mass, velocities and pose. A pose change keeps the body transform
-// and world centre of mass in sync. The sweep tracks the centre and angular travel over a step.
+// The setters that all rigid body motions inherit, for mass, velocities and pose, and the step of a
+// keyframed motion. A pose change keeps the body transform and world centre of mass in sync. The sweep
+// tracks the centre and angular travel over a step.
 // Keyframed bodies follow prescribed velocities. write_state supplies them to the solver.
 // integrate and read_state advance the pose independently of the solver's results.
 
@@ -91,6 +92,9 @@ void *c_havok_keyframed_motion::write_state(s_havok_motion_step const *step, __m
 // Set the local center of mass and recompute its world position.
 // Preserve the inverse mass and the current sweep fraction.
 // Add one million to the angular sweep distance stored with the previous center.
+// The other pose setters do the same. A pair of convex shapes subtracts this distance from its cached gap
+// and skips the search while a gap remains. The large number uses up the gap, so the pair searches again.
+// See havok_convex_query_cached_contact.
 // @retail 0x319750
 void c_motion_dispatch::set_local_centre(__m128 const *local_centre)
 {
@@ -175,10 +179,10 @@ void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 con
 		* havok_motion_as_vector(world_angular_velocity).xyz_length(); \
 	{ \
 		c_havok_rotation_quaternion omega, product; \
-		havok_motion_as_vector(omega.vector).set_mul(havok_motion_broadcast_scalar(k_havok_half_angular_velocity_factor), world_angular_velocity); \
-		omega.vector = _mm_and_ps(omega.vector, *(__m128 const *)g_havok_motion_xyz_mask); \
+		havok_motion_as_vector(omega.components).set_mul(havok_motion_broadcast_scalar(k_havok_half_angular_velocity_factor), world_angular_velocity); \
+		omega.components = _mm_and_ps(omega.components, *(__m128 const *)g_havok_motion_xyz_mask); \
 		product.havok_quaternion_multiply(omega, *(c_havok_rotation_quaternion const *)&rotation); \
-		rotation = _mm_add_ps(rotation, _mm_mul_ps(havok_motion_broadcast_scalar(step->delta_time), product.vector)); \
+		rotation = _mm_add_ps(rotation, _mm_mul_ps(havok_motion_broadcast_scalar(step->delta_time), product.components)); \
 		((s_havok_rotation_quaternion *)&rotation)->havok_quaternion_normalize(); \
 	} \
 	transform_rotation.havok_rotation_from_quaternion(&rotation); \

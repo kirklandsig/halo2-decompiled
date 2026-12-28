@@ -1,6 +1,8 @@
 /* Queues background work and file operations for a worker that runs higher priorities first.
-   Use async_category_has_tasks to check for work in a category. The worker sets done only
-   when the callback returns 1, even if a file operation failed. */
+   Start with async_task_submit, or with async_read_queue_task for a file operation.
+   The caller passes a done flag with a task and can wait for it with async_wait_until_done.
+   The worker sets done only when the callback returns 1, even if a file operation failed.
+   Use async_category_has_tasks to check for work in a category. */
 
 #ifndef ASYNC_H
 #define ASYNC_H
@@ -41,7 +43,7 @@ struct s_async_globals
 	s_job_node nodes[k_async_node_count];
 	s_job_node *free_list;
 	s_job_node *work_list;
-	long tasks_added; /* Total submissions, including finished tasks. */
+	long tasks_added; /* Pending tasks at the last recount plus all submissions since, even finished ones. */
 };
 
 /* Read ordering uses the file and offset of the last read compared during insertion. */
@@ -64,7 +66,8 @@ struct s_file_write_flags
 	s_file_write_flags(dword value) { bits = value; }
 };
 
-/* The worker uses storage unless a separate buffer is supplied. When a task claims the buffer,
+/* Working space that the tasks on the worker share, for example to check a signed file in chunks.
+   The worker uses storage unless a separate buffer is supplied. When a task claims the buffer,
    owner records the task and external says whether the buffer differs from storage. */
 struct s_async_scratch_buffer
 {
@@ -81,7 +84,7 @@ extern s_async_scratch_buffer g_async_scratch_buffer;
 /* Takes a task node from the free list, waiting until there is one. */
 s_job_node *__fastcall async_task_node_allocate(void);
 
-/* Sets up the task lists, mutexes and semaphore and starts the worker thread. */
+/* Sets up the task lists, mutexes, semaphore and shared scratch buffer, then starts the worker thread. */
 void __fastcall async_queue_start(void);
 
 /* Return the number of tasks on the work list. A running task counts because it stays on the list
@@ -96,9 +99,9 @@ bool __fastcall async_task_set_priority(long task_id, long priority);
    by async_read_queue_task come first. Whole-file loads get no such preference.
    Between two such reads, the smaller unsigned difference from the last read examined wins.
    Compare file handles first, then offsets.
-   Start with state cleared. Save each such queued read examined for the next comparison, whatever
-   its priority. The first one examined has none before it and wins a tie. The insertion loop skips
-   the head of the list. */
+   The caller clears state before the first comparison. If other_task is such a read, the function saves
+   it in state for the next comparison, whatever its priority. The first one examined has none before it
+   and wins a tie. The insertion loop skips the head of the list. */
 bool async_task_should_run_before(
 	s_async_insert_state *state,
 	async_work_callback callback,
@@ -148,10 +151,10 @@ long async_read_queue_task(s_file_handle file, void *buffer, dword size, dword o
 long async_write_queue_task(s_file_handle file, void const *buffer, dword size, dword offset,
 	s_file_write_flags flags, long category, long priority, dword *bytes_written, bool volatile *done);
 
-/* Queue a copy of size bytes between the two file offsets through buffer.
+/* Queues a copy of size bytes between the two file offsets through buffer.
    The buffer must hold the entire range. A short read ends the copy without writing that part.
    A short write ends it after adding the bytes written to the optional running total in bytes_copied. */
-long async_copy_position(s_file_handle source, s_file_handle destination, void *buffer, dword size,
+long async_copy_range_queue_task(s_file_handle source, s_file_handle destination, void *buffer, dword size,
 	dword source_offset, dword destination_offset, long category, long priority,
 	dword *bytes_copied, bool volatile *done);
 
@@ -172,7 +175,8 @@ long async_close_queue_task(s_file_handle file, long category, long priority, bo
    The worker writes the file size in bytes to *size, or NONE on failure. */
 long async_size_queue_task(s_file_handle file, long category, long priority, dword *size, bool volatile *done);
 
-long async_flush_file(s_file_handle file, long category, long priority, bool volatile *done);
+/* Queues a task that writes what is still buffered for the file to disk. */
+long async_flush_queue_task(s_file_handle file, long category, long priority, bool volatile *done);
 
 /* Waits for the flush without reporting errors. */
 void async_flush_file_blocking(s_file_handle file, long category);

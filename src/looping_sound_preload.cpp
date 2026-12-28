@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Scripts can preload a looping sound before it plays. Each track requests the first
-   chunk of the first variation of its normal loop sound. A variation is called a permutation. */
+   chunk of the first variation of its normal loop sound. A variation is called a permutation.
+   Sound data loads in pieces called chunks, and a sound needs its first chunk to start.
+   The request does not wait for the load. */
 
 #include "sound_permutation_timing.h"
 #include "looping_sounds.h"

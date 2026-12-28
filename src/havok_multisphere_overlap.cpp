@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
-// An overlap query tests each sphere against the other body without keeping an agent.
+// Tests a multisphere, one shape made of up to eight spheres, for overlap with another body.
+// The query tests each sphere by itself. It keeps no agent, the object Havok otherwise keeps for a pair of shapes.
 // The collector can stop the search after any sphere.
 
 #include "havok_multisphere_dispatch.h"
@@ -14,7 +15,7 @@ void __cdecl havok_multisphere_query_penetrations(s_havok_transform_agent_side c
 	c_havok_sphere_shape sphere(0.0f);
 	s_havok_sphere_body child(multisphere_body, &placement);
 	// The body stores an untyped shape pointer. Its virtual type query selects the handler.
-	long other_type = ((c_havok_transform_type_view *)other_body->shape)->type();
+	long other_type = ((c_havok_shape_type_view *)other_body->shape)->type();
 	for (long i = 0; i < shape->sphere_count; ++i)
 	{
 		__m128 const *point = &shape->spheres[i];

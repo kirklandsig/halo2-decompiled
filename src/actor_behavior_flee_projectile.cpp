@@ -1,5 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* An actor with a projectile stuck to its unit runs about in panic. Start at actor_behavior_flee_projectile_start. */
+/* An actor with a projectile stuck to its unit runs about in panic. No group lists this behavior as a child.
+   actor_update_tracked_hazard in prop_tracking_and_hazards.cpp queues a request for it while a projectile is
+   attached. The damage code in actor_lifecycle.cpp does so when enough projectiles of the kind that combines
+   on its victim (combines_attached_projectiles in the projectile's tag) are attached.
+   Start at actor_behavior_flee_projectile_start. */
 
 #include "object_kinds.h"
 #include "unit_request_ticks.h"
@@ -49,7 +53,7 @@ short g_actor_behavior_flee_projectile_done = NONE;
 short g_actor_behavior_flee_projectile_continue = k_actor_result_continue;
 
 short __stdcall actor_behavior_flee_projectile_priority(long actor_index);
-short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot *slot, bool candidate_slot);
+short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte);
 bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_flee_projectile_stop(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_flee_projectile_update_movement(long actor_index, s_slot *slot);
@@ -65,7 +69,8 @@ s_slot_action_handler g_actor_behavior_flee_projectile =
 	slot_start_true, 0, actor_behavior_flee_projectile_update_movement
 };
 
-// Gives fleeing high priority whenever the actor has a unit.
+// Gives fleeing high priority whenever the actor has a unit. It does not test for a projectile.
+// The code that queues the request for this behavior has done that.
 // @retail 0x2551c0
 short __stdcall actor_behavior_flee_projectile_priority(long actor_index)
 {
@@ -86,7 +91,8 @@ static inline real direction_score(vector3f const *forward_direction, vector3f c
 	return alignment * reach;
 }
 
-// Start up to ten seconds of wandering and return true if the actor has a unit
+// Choose a direction to run in and start up to ten seconds of flight. The unit also starts wandering, so its
+// facing strays from the direction of the run. Return true if the actor has a unit
 // and a horizontal heading that can be normalized. Use that heading as a fallback.
 // With ground contact and a valid sector, the actor tries eight directions and
 // favors open paths close to its forward direction.
@@ -168,14 +174,14 @@ done:
 // @retail 0x255520
 void __stdcall actor_behavior_flee_projectile_stop(long actor_index, s_slot *slot)
 {
-	dword *flags = &handler_object_get(actor_get(actor_index)->unit_index)->unit_flags;
+	dword *flags = &object_controller_view_get(actor_get(actor_index)->unit_index)->unit_flags;
 	*flags &= ~k_unit_wander_flag;
 }
 
 // Returns continue until the flight timer runs out, then NONE.
 // A unit with no projectile still attached gets at most another half second to run.
 // @retail 0x255570
-short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_flee_projectile_slot *state = (s_flee_projectile_slot *)slot;
 	short result = g_actor_behavior_flee_projectile_continue;
@@ -192,11 +198,11 @@ short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot
 
 		if (actor->unit_index != NONE)
 		{
-			long child_index = handler_object_get(actor->unit_index)->first_child_index;
+			long child_index = object_controller_view_get(actor->unit_index)->first_child_index;
 
 			while (child_index != NONE)
 			{
-				s_handler_object_view *child = handler_object_get(child_index);
+				s_object_controller_view *child = object_controller_view_get(child_index);
 				if (child->type == _object_kind_projectile)
 				{
 					return result;

@@ -51,6 +51,7 @@ long game_variant_create_saved_file(long saved_type, long controller_index, byte
 			__assume(0);
 		}
 
+		// A new variant starts with bit 0 of its flags clear. What the bit marks is unknown.
 		variant.flags &= k_new_variant_flags_mask;
 		game_variant_validate_or_reset(&variant);
 		wcsncpy(variant.name, (wchar_t const *)variant_name, k_variant_name_limit);

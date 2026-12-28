@@ -38,7 +38,7 @@ void havok_component_build_biped_bodies(s_havok_component *component)
 	is_crouched = (bool)((biped->state_flags >> k_unit_state_crouching_bit) & 1) || biped_is_lunge_crouched(object_index);
 #pragma inline_depth()
 	byte *physics_state = &biped->physics_mode;
-	bool is_fallen = *physics_state == _biped_physics_ragdoll;
+	bool is_fallen = *physics_state == _biped_physics_fallen;
 	// Bit 11 is _biped_definition_disable_ragdoll_bit, local to bipeds.cpp. A set bit
 	// lets the fallen biped use the model even if it never entered active ragdoll mode.
 	if (is_fallen && model->physics_model_index != NONE &&

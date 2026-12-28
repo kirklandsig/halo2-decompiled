@@ -1,4 +1,5 @@
-/* The shared deactivator keeps bodies awake and needs no settings.
+/* The base of the saved settings (the description) of a deactivator. A deactivator decides when a resting body
+   can sleep. The shared deactivator keeps bodies awake and needs no settings, so this base is empty.
    The motion deactivator adds a squared radius and strict and relaxed motion limits to this base. */
 
 #ifndef HAVOK_DEACTIVATOR_DESCRIPTION_H

@@ -135,7 +135,9 @@ public:
 };
 #undef c_havok_entity_reinsertion_view
 
-// Reinserts the entity into a simulation island and, if it has a shape, the broad phase while the world is locked.
+// Reinserts the entity into a simulation island and, if it has a shape, the broad phase.
+// The world is locked during this work, so it queues requests to remove bodies and constraints.
+// The previous state of the lock comes back at the end.
 // Reinsertion keeps the entity's ID and the world's reference and skips the insertion event.
 // @retail 0x30f340
 void c_havok_entity_inserter::havok_world_reinsert_entity(s_havok_world_entity *member)

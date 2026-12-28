@@ -1,5 +1,7 @@
-/* Liquid effects draw strips of sprites along arcs. Animated noise moves the strips.
-   Curves control their opacity over time and with the viewing angle. */
+/* Holds the records of the liquid tag and the functions that animate and draw a liquid.
+   Liquid effects draw strips of sprites along arcs. Animated noise moves the strips.
+   Curves control their opacity over time and with the viewing angle.
+   The pool of liquids that objects carry is in liquids.h. */
 
 #ifndef LIQUID_DRAW_H
 #define LIQUID_DRAW_H
@@ -41,16 +43,17 @@ struct s_liquid_draw_payload
 CHECK_SIZE(s_liquid_draw_payload, 0x40);
 
 // One strip of sprites along an arc. The strips share the arc's bitmap tag. Each selects a bitmap within it and
-// supplies its own curves.
+// supplies its own curves. Each curve is a block of tag data that tag_function_evaluate (tag_function.h) reads.
 struct s_liquid_strip
 {
 	byte unknown00[0xc];
 	short bitmap_index;
 	byte unknown0e[2];
+	/* The size and the color run along the arc, from 0 at its start to 1 at its end. */
 	s_tag_data half_height_curve;
 	s_tag_data color_curve;
-	s_tag_data opacity_curve;
-	s_tag_data facing_opacity_curve;
+	s_tag_data opacity_curve;  /* Over time, in seconds. Each strip is a second ahead of the one before. */
+	s_tag_data facing_opacity_curve;  /* 0 if the camera looks across the marker's forward axis, 1 if along it. */
 	s_tag_data half_width_curve;
 };
 
@@ -58,7 +61,7 @@ struct s_liquid_strip
 // each halve the spacing of the one before.
 struct s_liquid_arc
 {
-	byte flags;
+	byte flags;  /* k_liquid_arc_*_flag in liquid_draw.cpp */
 	byte unknown01;
 	short subdivision_exponent;  /* The arc has 4 << this many segments. */
 	real length;
@@ -67,7 +70,7 @@ struct s_liquid_arc
 	real cone_angle;
 	real period;  /* Seconds for one turn of the copies. Zero keeps them still. */
 	byte unknown14[0x20 - 0x14];
-	long effect_tag_index;
+	long material_effects_tag_index;  /* The sounds and effects of a surface that the arc hits, or NONE. */
 	byte unknown24[4];
 	long bitmap_tag_index;
 	byte unknown2c[0x34 - 0x2c];
@@ -84,6 +87,8 @@ struct s_liquid_arc
 	byte unknownd2[2];
 	long strip_count;
 	s_liquid_strip *strips;
+	/* Each of these two gives one value for a whole copy of the arc. The first scales the noise and the second
+	   the opacity. The input is the fraction of length that the copy reaches, at most 1. */
 	s_tag_data amplitude_curve;
 	s_tag_data alpha_curve;
 };

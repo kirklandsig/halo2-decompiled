@@ -22,8 +22,8 @@
 
 // Writes the host's session settings, either all of them or the changes since a baseline. The baseline is the
 // version of the settings that the receiver needs before it can apply the changes. A full update has NONE.
-// The host sets a bit for each group that differs from the baseline. A second bit lets the host clear a
-// summary, roster or destination.
+// The host sets a bit for each group that differs from the baseline. The listing ID, summary, round ID, roster
+// and destination have a second bit. The host leaves it clear to mark the old value absent.
 // @retail 0x000af890
 void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, s_message_parameters_update *message)
 {
@@ -118,7 +118,9 @@ void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, 
 	if (message->has_lobby_status_update)
 		stream_write_checked(stream, message->lobby_status, k_lobby_status_bits);
 
-	// The summary precedes the round identifier in the stream.
+	// The summary lists the parties and players for matchmaking, including those still on their way into the match.
+	// The round ID is the key for registering the match with the online service.
+	// The summary precedes the round ID in the stream, but follows it in the record.
 	stream_write_bit(stream, message->has_summary_update);
 	if (message->has_summary_update)
 	{
@@ -216,7 +218,8 @@ void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, 
 		}
 	}
 
-	// What the leader does, the countdown, and where the party goes next.
+	// What the leader does, the countdown, where the party goes next, and the voice relay.
+	// The relay is the member that passes voice chat on to the others.
 	stream_write_bit(stream, message->has_editing_status);
 	if (message->has_editing_status)
 		stream_write_bit(stream, message->leader_is_editing);
@@ -442,6 +445,7 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long size, 
 			}
 		}
 	}
+	// What the leader does, the countdown, where the party goes next, and the voice relay.
 	message->has_editing_status = stream_read_bit(stream);
 	if (message->has_editing_status)
 		message->leader_is_editing = stream_read_bit(stream);
@@ -482,6 +486,7 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long size, 
 	message->has_voice_relay_update = stream_read_bit(stream);
 	if (message->has_voice_relay_update)
 		message->voice_relay_member_index = bitstream_read_number(stream, k_session_count_bits) - 1;
+
 	// The settings are read. Check the update version and the ranges of the settings below.
 	valid = valid && !stream_overflowed(stream) &&
 		(message->baseline_update_count == NONE || message->baseline_update_count < message->update_count);
@@ -561,7 +566,7 @@ void __stdcall message_parameters_request_encode(s_bitstream *stream, long size,
 	if (message->change_lobby_status)
 		stream_write_checked(stream, message->lobby_status, k_lobby_status_bits);
 
-	// The game to play.
+	// The parties and players for matchmaking, then the game to play: its map, kind of simulation, rules and name.
 	stream_write_bit(stream, message->change_summary);
 	if (message->change_summary)
 	{
@@ -653,7 +658,7 @@ bool __stdcall message_parameters_request_decode(s_bitstream *stream, long size,
 	if (message->change_lobby_status)
 		message->lobby_status = bitstream_read_number(stream, k_lobby_status_bits);
 
-	// The game to play.
+	// The parties and players for matchmaking, then the game to play: its map, kind of simulation, rules and name.
 	message->change_summary = bitstream_read_flag(stream);
 	if (message->change_summary)
 	{
@@ -680,6 +685,8 @@ bool __stdcall message_parameters_request_decode(s_bitstream *stream, long size,
 	message->change_name = bitstream_read_flag(stream);
 	if (message->change_name)
 		bitstream_read_wide_string(stream, message->name_words, (long)NUMBEROF(message->name_words));
+
+	// What the leader does, and where the party goes next.
 	message->change_editing_status = bitstream_read_flag(stream);
 	if (message->change_editing_status)
 		message->leader_is_editing_flag = bitstream_read_flag(stream);
@@ -729,8 +736,8 @@ void __stdcall message_countdown_timer_encode(s_bitstream *stream, long size, s_
 	bitstream_write_buffer(stream, message, k_session_id_bits);
 	stream_write_bit(stream, message->start);
 	stream_write_checked(stream, message->countdown, k_countdown_seconds_bits);
-	stream_write_checked(stream, message->mode, k_countdown_delay_bits);
-	if (message->mode == _countdown_delay_by_player)
+	stream_write_checked(stream, message->countdown_mode, k_countdown_delay_bits);
+	if (message->countdown_mode == _countdown_delay_by_player)
 		bitstream_write_buffer(stream, message->delaying_player_id, k_user_id_bits);
 }
 
@@ -741,10 +748,11 @@ bool __stdcall message_countdown_timer_decode(s_bitstream *stream, long size, s_
 	bitstream_read_buffer(stream, message, k_session_id_bits);
 	message->start = bitstream_read_flag(stream);
 	message->countdown = bitstream_read_number(stream, k_countdown_seconds_bits);
-	message->mode = bitstream_read_number(stream, k_countdown_delay_bits);
-	if (message->mode == _countdown_delay_by_player)
+	message->countdown_mode = bitstream_read_number(stream, k_countdown_delay_bits);
+	if (message->countdown_mode == _countdown_delay_by_player)
 		bitstream_read_buffer(stream, message->delaying_player_id, k_user_id_bits);
-	if (!stream_overflowed(stream) && message->countdown >= 0 && message->mode >= 0 && message->mode < k_countdown_delay_count)
+	if (!stream_overflowed(stream) && message->countdown >= 0 && message->countdown_mode >= 0 &&
+		message->countdown_mode < k_countdown_delay_count)
 		return true;
 	return false;
 }

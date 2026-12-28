@@ -627,7 +627,6 @@ port/longrun/pads.py	3	a comment that is wrong; a name; a number without a meani
 port/longrun/person/addresses.py	4	a name
 port/longrun/person/blocked_saves.py	3	a function's comment; one thing written twice
 port/longrun/person/body.py	4	one thing written twice
-port/longrun/person/careful.py	4	the file's first comment
 port/longrun/person/closer.py	4	one thing written twice
 port/longrun/person/games.py	4	a name; code that is harder than what it does
 port/longrun/person/hands.py	4	a number without a meaning

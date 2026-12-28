@@ -1,4 +1,6 @@
 // @flags /O2 /GL-
+// Measures how far two convex shapes penetrate each other. This entry point fills in a query and runs it.
+// The search is in havok_convex_penetration_query.cpp. It grows a simplex and then expands a convex hull from it.
 // The penetration search updates the caller's simplex and point differences in place.
 // The simplex holds up to four pairs of points, one point from each shape in its own frame.
 // Each difference subtracts the second point from the first after placing both in the first shape's frame.

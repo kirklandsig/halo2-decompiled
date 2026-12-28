@@ -34,7 +34,6 @@
 
 enum
 {
-	_firing_position_search_reposition = 7,
 	k_support_ally_states = 0xffe // Alert states 1 through 9 on foot or driving.
 };
 

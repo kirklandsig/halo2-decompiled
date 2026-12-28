@@ -9,8 +9,9 @@
 #include "havok_pair_linear_cast.h"
 #include "havok_capsule_triangle_queries.h"
 
-// Reports the closer of the capsule's first two contacts with the triangle if its separation is below the
-// query tolerance. The collector moves the point from the triangle to the capsule along the contact normal.
+// Reports the closest contact between the triangle and the capsule if its separation is below the query
+// tolerance. The test finds up to two contacts, as a rule one for each end of the capsule, and keeps the closer.
+// The collector moves the point from the triangle to the capsule along the contact normal.
 // @retail 0x2f78b0
 void __cdecl havok_triangle_capsule_closest_points(void const *triangle_body, void const *capsule_body, void const *input, void *collector)
 {
@@ -27,10 +28,10 @@ void __cdecl havok_triangle_capsule_linear_cast(void const *triangle_body, void 
 	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
 	s_havok_swapped_cast_query swapped;
 	havok_pair_reverse_cast_query(&swapped, query);
-	c_havok_reversed_cast_collector first(query->direction, collector);
+	c_havok_flip_cast_collector first(query->displacement, collector);
 	if (start_collector)
 	{
-		c_havok_reversed_cast_collector second(query->direction, start_collector);
+		c_havok_flip_cast_collector second(query->displacement, start_collector);
 		havok_pair_linear_cast(capsule_body, triangle_body, &swapped, &first, &second);
 	}
 	else

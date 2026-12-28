@@ -2,7 +2,9 @@
 /* Keeps each object's lighting and packed colors between frames. Each player's view also remembers the
    last detail level and the permutation of each model region, the choice of how that region looks.
    object_can_be_rendered checks visibility and render_model_get_shown_sections maps the choices
-   to the pieces of geometry to draw. A new map clears the cache. Ending a map marks it invalid. */
+   to the pieces of geometry to draw. A new map clears the cache. Ending a map marks it invalid.
+   The cache is g_object_lighting_cache_pool. Its slots are s_object_drawing_state records, which the function
+   names call render states. object_cached_state_acquire in object_lighting_cache.cpp hands them out. */
 #include "first_person_render_models.h"
 #include "object_datum.h"
 
@@ -20,13 +22,14 @@
 #include "render_queue.h"
 #include "color_packing.h"
 #include "record_pool.h"
-#include "object_default_placement.h"
+#include "object_placement_flags.h"
 #include "object_lighting_cache.h"
 #include "real_math_types.h"
 
 s_record_pool *g_object_lighting_cache_pool;
 double g_render_time;
-// From byte 0x20 on it holds the sky model's node matrices (s_node_matrix_cache in render_lights_shadows_sky.cpp).
+// Keeps the sky model's node matrices from sky_model_build_nodes to sky_model_render. They start at byte 0x20
+// (s_node_matrix_cache in render_lights_shadows_sky.cpp).
 byte g_sky_render_cache[k_sky_model_cache_bytes];
 
 // Tells whether the object can be drawn. A hidden object or one pending deletion also hides its descendants.
@@ -69,7 +72,7 @@ void render_reset_for_map(void)
 	record_pool_release_all(g_object_lighting_cache_pool);
 	memset(g_object_camera, 0, sizeof(g_object_camera));
 	memset(g_sky_render_cache, 0, sizeof(g_sky_render_cache));
-	g_object_camera[0] = NONE;
+	g_object_camera[k_object_camera_index_slot] = NONE;
 	g_object_camera_replaces_view = false;
 }
 
@@ -101,7 +104,7 @@ void object_render_state_update_colors(long object_index, bool force)
 			k_object_shows_change_colors_flag)))
 	{
 		s_object_drawing_state *state = &((s_object_drawing_state *)g_object_lighting_cache_pool->data)[
-			cache_index & k_object_pool_index_mask];
+			cache_index & k_record_pool_index_mask];
 		// As in the original, an evicted object's index can now select another object's tints.
 		state->inputs.tint_count = 0;
 		for (long i = 0; i < k_object_tint_limit; ++i)
@@ -215,6 +218,7 @@ void render_model_get_shown_sections(
 	}
 }
 
+// With this off, an object's light takes each new sample at once instead of moving toward it. Scripts can change it.
 bool g_object_lighting_blend_enabled = true;
 
 s_lighting_record g_object_lighting_uncached_record;

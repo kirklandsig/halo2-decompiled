@@ -1,5 +1,9 @@
-/* The observer blends each local view, keeps the camera clear of walls and finds the clusters visible
-   through the level's portals. */
+/* The observer blends each local view and keeps the camera clear of walls. A view moves in channels, such as
+   position or distance (e_camera_channel in camera_command.h). Each channel follows a curve over the time left
+   for its blend. camera_observer_advance in resource_requests.cpp fits the curves and calls
+   camera_observer_get_state_difference and the three camera_observer_step functions.
+   The header also has the search for the clusters (regions of the level) that a camera sees through portals
+   (the flat openings between two clusters). */
 
 #ifndef CAMERA_OBSERVER_MOTION_H
 #define CAMERA_OBSERVER_MOTION_H
@@ -33,7 +37,8 @@ struct s_view_setup
 CHECK_SIZE(s_view_setup, 0x54);
 CHECK_OFFSET(s_view_setup, forward, 0x20);
 
-/* Ten scalar components and a three-component rotation vector. */
+/* The number of values in the curves of all channels: ten for position, offset, screen shift, distance and
+   field of view, and three for the rotation vector of the orientation. */
 enum { k_camera_curve_value_count = 13 };
 
 /* Number of curve values per channel. Orientation uses a rotation vector in place of two axes. */
@@ -46,7 +51,8 @@ extern box2f *g_real_math_empty_bounds2d;
    blend at once, together with the channels that have the same time left. */
 void __fastcall camera_observer_step_acceleration(long user_index);
 
-/* Stores the derivative with respect to time left, so its sign is opposite to velocity. */
+/* Computes the velocity of each camera channel. It is stored as the derivative with respect to time left,
+   so its sign is opposite to velocity. */
 void __fastcall camera_observer_step_velocity(long user_index);
 
 /* Computes the change from the current camera state to the target state.
@@ -68,9 +74,15 @@ bool __fastcall point3f_is_in_world_bounds(point3f const *point);
    with no view requested. */
 void __fastcall camera_command_make_valid(s_observer_command *command);
 
+/* How camera_observer_is_near_point measures the distance from a camera to the point. */
+enum e_camera_distance_mode
+{
+	_camera_distance_unscaled = 0,
+	_camera_distance_with_zoom = 1 /* times the field of view ratio, so a zoomed-in camera counts as nearer */
+};
+
 /* Tests whether any assigned local camera is strictly inside the radius in world units.
-   A structure must be loaded if any local player is assigned. Mode 1 (_camera_distance_with_zoom)
-   scales distance by the field of view ratio, so a zoomed-in camera counts as nearer. */
+   mode is an e_camera_distance_mode. A structure must be loaded if any local player is assigned. */
 bool __fastcall camera_observer_is_near_point(long mode, point3f const *point, real radius);
 
 /* Uses the level's visibility bits to list potentially visible clusters with the full camera volume,

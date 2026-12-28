@@ -45,7 +45,8 @@ public:
 	virtual void add_contact(s_havok_sphere_box_hit const *contact) {}
 };
 
-// Reports the contact of a sphere and a box to the collector if there is one. Both closest-point queries use it.
+// Reports the contact of a sphere and a box to the collector. A pair that is too far apart reports nothing.
+// The caller must supply a collector. Both closest-point queries use this function.
 // Outside the box they accept separation up to and including the tolerance.
 // When the sphere centre is inside or on the box, the nearest face supplies the normal
 // and the queries skip the tolerance test.

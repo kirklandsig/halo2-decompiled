@@ -45,7 +45,7 @@ void __fastcall render_model_build_node_matrices(
    region_choices saves the variant entries and state for later changes. Fixed regions stay at NONE. */
 void __fastcall render_model_choose_permutations(
 	long model_index, long variant_index, char *permutation_indices,
-	s_region_permutation_choice *region_choices, dword fixed_region_mask);
+	s_region_permutation_choice *region_choices, dword hidden_region_mask);
 
 /* Changes the selected regions' looks and returns true if any region finds a match in the variant.
    Each region searches its saved variant entry. If that entry is NONE, it searches all entries for

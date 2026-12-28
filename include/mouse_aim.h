@@ -1,6 +1,8 @@
-/* On the PC a mouse can turn the view without aim assist. A tracking weapon can still send
-   its aim target to other machines. Two zero aim strengths tell them to use the target
-   for tracking alone. A stored weapon lock travels separately. */
+/* Keeps aim assist away from a player who turns the view with a mouse, on PC only. The aim target
+   of such a player's shots serves tracking alone: a shot can follow it but is not corrected toward it.
+   Start with shot_tracks_only, which tests for this. The functions after it send the target to other
+   machines and restore it there. Two zero aim strengths tell them to use the target for tracking
+   alone. A stored weapon lock travels separately. */
 
 #ifndef MOUSE_AIM_H
 #define MOUSE_AIM_H
@@ -37,8 +39,9 @@ inline bool shot_tracks_only(long player_index, word flags)
 }
 
 /* Returns true if the shot may include its aim target in the data sent to other machines.
-   Ordinary shots always pass this test. For tracking alone, either hand needs a positive primary
-   aim strength and a barrel that tracks the aim target. barrel has no type because the two
+   Ordinary shots always pass this test. A shot that only tracks needs a barrel that tracks the
+   aim target and a positive primary aim strength, even if the weapon is in the secondary hand.
+   barrel has no type because the two
    callers work out the address of the s_weapon_barrel_definition in bytes. */
 inline bool shot_target_is_sent(long player_index, void const *barrel, s_object_aim_target const *target)
 {
@@ -80,6 +83,8 @@ inline void restore_tracking_target(s_object_aim_target *target)
 	}
 }
 
+/* Prepares a shot's aim target in source that both builds share. Without GAME_BUILD, in the matching
+   build, it is the console's plain conversion (below). */
 #define SEND_SHOT_TARGET(player_index, source, result) send_shot_target(player_index, source, result)
 
 #else

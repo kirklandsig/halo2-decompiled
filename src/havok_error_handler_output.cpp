@@ -53,5 +53,5 @@ void c_havok_default_error_handler::havok_error_handler_write_text(char const *t
 // @retail 0x2d7fe0
 s_havok_boolean_flag c_havok_default_error_handler::havok_error_handler_is_report_enabled(long id)
 {
-	return s_havok_boolean_flag(silenced.find(id) == 0);
+	return s_havok_boolean_flag(silenced_ids.find(id) == 0);
 }

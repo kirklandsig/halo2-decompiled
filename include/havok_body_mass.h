@@ -7,8 +7,9 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* View of a rigid body's motion. The fourth component of its local center of mass holds inverse mass. */
-struct s_mass_holder
+/* The part of a rigid body's motion that gives its mass. In memory the inverse mass is the fourth component of
+   the local center of mass. */
+struct s_motion_mass_view
 {
 	byte unknown00[0x14];
 	real linear_damping;
@@ -19,16 +20,16 @@ struct s_mass_holder
 
 	real get_body_mass() const;
 };
-CHECK_OFFSET(s_mass_holder, inverse_mass, 0x2c);
+CHECK_OFFSET(s_motion_mass_view, inverse_mass, 0x2c);
 
-/* A rigid body reaches its mass through its current motion. */
-struct s_mass_owner
+/* The part of a rigid body that gives its mass: the pointer to its current motion. */
+struct s_body_mass_view
 {
 	byte unknown00[0x3c];
-	s_mass_holder *motion;
+	s_motion_mass_view *motion;
 
 	real get_body_mass() const;
 };
-CHECK_OFFSET(s_mass_owner, motion, 0x3c);
+CHECK_OFFSET(s_body_mass_view, motion, 0x3c);
 
 #endif

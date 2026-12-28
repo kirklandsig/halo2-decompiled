@@ -56,8 +56,8 @@ static __forceinline long long_clamp_to_range(long value, long minimum, long max
 }
 
 // Returns true if it passes the host's request for destruction or a warning effect to the damage system.
-// Each permutation is one stage of damage to a region of the object. The warning effect plays during
-// the delay before destruction. Ignores stages already destroyed here and delay notifications with
+// A damage region of an object is destroyed in stages. The warning effect plays during
+// the delay before a stage. Ignores stages already destroyed here and delay notifications with
 // no effect to play.
 // @retail 0x9c910
 bool c_damage_section_response_event_definition::apply(long entity_count, long const *entities, long data_size, void const *event_data)
@@ -80,20 +80,20 @@ bool c_damage_section_response_event_definition::apply(long entity_count, long c
 				if (model->damage_info_count > 0)
 				{
 					s_damage_info_region *region = &model->damage_info->regions[region_index];
-					/* From here on event_data holds the permutation index, to match the original's code. */
-					long permutation_index = event->response_index;
-					event_data = (void const *)permutation_index;
-					if (permutation_index >= 0 && permutation_index < region->permutation_count)
+					/* From here on event_data holds the stage index, to match the original's code. */
+					long stage_index = event->response_index;
+					event_data = (void const *)stage_index;
+					if (stage_index >= 0 && stage_index < region->stage_count)
 					{
 						if (long_clamp_to_range(event->kind, _damage_section_destroy, _damage_section_delay_effect) == event->kind)
 						{
-							long permutation_bit = event->response_index;
-							if (!(states[region_index].spent_stages & (1 << permutation_bit)))
+							long stage_bit = event->response_index;
+							if (!(states[region_index].spent_stages & (1 << stage_bit)))
 							{
 								if (event->kind != _damage_section_delay_effect ||
-									region->permutations[permutation_bit].effect_index != NONE)
+									region->stages[stage_bit].effect_index != NONE)
 								{
-									damage_apply_remote_permutation(region_index, object_index, (long)event_data, event->kind);
+									damage_apply_remote_stage(region_index, object_index, (long)event_data, event->kind);
 									result = true;
 								}
 							}
@@ -148,7 +148,7 @@ bool c_breakable_surface_damage_event_definition::apply(long entity_count, long 
 		// Both versions make this check for a melee hit below.
 		PORT_RETURN_IF(!breakable_surface_matches_index(event->instance_index, event->collision_surface_index,
 			event->breakable_index), false);
-		if (*g_breakable_surface_state && damage.definition_index != NONE)
+		if (g_breakable_surface_state->breaking_enabled && damage.definition_index != NONE)
 			breakable_surface_play_effects(event->instance_index, event->breakable_index,
 				(s_surface_shatter_event const *)&damage, event->collision_surface_index);
 	}
@@ -318,7 +318,7 @@ bool c_unit_pickup_event_definition::apply(long entity_count, long const *entiti
 					{
 						// Only weapon tags have a separate sound for ammunition.
 						s_weapon_definition *item_definition = (s_weapon_definition *)g_tag_instances[event->item_definition_index & k_tag_index_mask].bytes;
-						if ((1 << item_definition->object_type) & k_object_weapon_flag)
+						if ((1 << item_definition->object_type_low) & k_object_weapon_flag)
 						{
 							long pickup_sound_index = item_definition->ammunition_pickup_sound;
 							if (pickup_sound_index != NONE)

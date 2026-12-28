@@ -34,8 +34,8 @@ c_havok_standard_streams::c_havok_standard_streams()
 	: first(((c_havok_standard_stream_factory *)g_havok_stream_factory)->open(k_havok_first_standard_stream)),
 	  second(((c_havok_standard_stream_factory *)g_havok_stream_factory)->open(k_havok_second_standard_stream))
 {
-	release_stream_reference(first.stream);
-	release_stream_reference(second.stream);
+	release_stream_reference(first.destination);
+	release_stream_reference(second.destination);
 }
 
 // @retail 0x2d7650

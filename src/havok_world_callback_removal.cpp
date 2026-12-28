@@ -7,7 +7,7 @@
 // Removes an island callback by clearing its slot in the world's list.
 // The callback must be registered. A failed search returns -1, so removal clears the slot before the array.
 // @retail 0x30c3e0
-void c_world_callback_registration::remove(void *callback)
+void c_havok_world_island_listener_list::remove(void *callback)
 {
 	entries[find(callback)] = 0;
 }

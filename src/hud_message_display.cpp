@@ -43,7 +43,8 @@
 /* The original uses the intrinsic form of pow. */
 #pragma intrinsic(pow)
 
-/* Any HUD message entry can serve as a tutorial. Only type 1 can reserve the single timed message slot. */
+/* One entry of the map's HUD message tag. Any entry can serve as a tutorial.
+   Only type 1 can take the single timed message slot. */
 struct s_hud_element
 {
 	byte unknown00[0x22];
@@ -93,7 +94,9 @@ enum
 enum
 {
 	k_hud_has_alternate_tutorial_color_flag = 1, /* s_hud_globals_definition::tutorial_color_flags */
-	k_prompt_quiet_fraction = 4 /* A quarter second, rounded down to ticks. */
+	/* The tick rate divided by this gives a quarter second, rounded down to ticks. A new prompt flashes for
+	   that long, and its sound plays only after more than that without a prompt key. */
+	k_prompt_flash_divisor = 4
 };
 
 s_hud_state *g_hud_state;
@@ -191,8 +194,8 @@ void hud_timer_set_paused(bool is_paused)
 }
 
 // Shows or hides a local player's prompt. Showing it clears its text.
-// Changes made here stay recorded until a message is queued or a count is added.
-// Setting the text can show the prompt without recording a change.
+// A change made here stays recorded in prompt_visibility_changed until a message is queued or a count
+// is added. Setting the text can show the prompt without recording a change.
 // @retail 0x24c98c
 void hud_prompt_set_visible(long local_player_index, bool is_visible)
 {
@@ -234,7 +237,7 @@ void hud_prompt_set_text(long local_player_index, word const *text, long prompt_
 	if (player->prompt_key != prompt_key)
 	{
 		if (player->prompt_key == NONE &&
-			player->prompt_age_ticks > g_game_time_globals->ticks_per_second / k_prompt_quiet_fraction &&
+			player->prompt_age_ticks > g_game_time_globals->ticks_per_second / k_prompt_flash_divisor &&
 			sound_tag_index != NONE)
 			sound_play_nonspatial(1.0f, sound_tag_index);
 		player->prompt_key = prompt_key;
@@ -288,7 +291,8 @@ s_hud_message *hud_message_select_slot(s_hud_player *player, word const *text, w
 	return oldest;
 }
 
-// Adds a pickup or game event to a matching message or starts a new message if a free slot comes first.
+// Adds a pickup or game event to a matching message. If a free slot comes first or nothing matches,
+// starts a new message, in place of the oldest when the queue is full.
 // Each addition refreshes the message time. Supply both text forms. Totals above one use the plural.
 // A player index of NONE does nothing.
 // @retail 0x24caac
@@ -484,7 +488,7 @@ bool __stdcall hud_prompt_on_quad_draw(real *vertices, long flash_bits)
 	return true;
 }
 
-/* Measures visible glyphs from the given top left corner. Both outputs get their bounds.
+/* Measures visible glyphs from the given top left corner. Both outputs end up with the bounds of the glyphs.
    With no visible glyphs, left and top are SHRT_MAX, right and bottom SHRT_MIN. */
 // @retail 0x24ce9d
 void hud_measure_message_text(long left, long top, short_rectangle2d *bounds, short_rectangle2d *result,
@@ -532,16 +536,16 @@ void hud_draw_player_messages(long local_player_index)
 			top -= k_split_screen_message_rise;
 
 		s_hud_player *player = hud_player_get(local_player_index);
-		short count = k_hud_message_count - (split_screen != 0);
+		short queue_draw_limit = k_hud_message_count - (split_screen != 0);
 		s_hud_state *hud = g_hud_state;
 
 		/* The timed message, tutorial and prompt can share the top area. */
 		bool has_timed_message = hud->timed_message && hud->message_remaining_ticks;
-		bool tutorial_message = g_hud_visibility_flags->tutorials_enabled && hud->tutorial_message;
-		bool prompt_message = player->is_prompt_visible && (player->prompt_override || player->prompt_text[0]);
-		long height = 0;
+		bool has_tutorial_message = g_hud_visibility_flags->tutorials_enabled && hud->tutorial_message;
+		bool has_prompt_message = player->is_prompt_visible && (player->prompt_override || player->prompt_text[0]);
+		long reserved_height = 0;
 
-		if (has_timed_message || tutorial_message || prompt_message)
+		if (has_timed_message || has_tutorial_message || has_prompt_message)
 		{
 			color4f color;
 			color4f shadow_color;
@@ -555,7 +559,7 @@ void hud_draw_player_messages(long local_player_index)
 				color.alpha = (fraction > 1.0f ? 1.0f : fraction) * color.alpha;
 				pack_color4f(&color);
 			}
-			else if (tutorial_message)
+			else if (has_tutorial_message)
 			{
 				s_hud_globals_definition *globals = g_hud_tag_settings;
 
@@ -572,7 +576,7 @@ void hud_draw_player_messages(long local_player_index)
 			// The player's marker color and HUD opacity replace the colors selected above.
 			color.rgb = player_get_marker_color(local_player_index)->rgb;
 			color.alpha = new_hud_get_opacity(local_player_index);
-			long fade_ticks = g_game_time_globals->ticks_per_second / k_prompt_quiet_fraction;
+			long flash_ticks = g_game_time_globals->ticks_per_second / k_prompt_flash_divisor;
 			// The shared black colors store RGB as a point and ARGB as alpha bits and a vector.
 			color3f const *black = (color3f *)g_color_rgb_black;
 			shadow_color.rgb = *black;
@@ -580,9 +584,9 @@ void hud_draw_player_messages(long local_player_index)
 
 			/* A new prompt key makes the text flash white and swell for a quarter second of HUD updates. */
 			short ticks = player->prompt_age_ticks;
-			if (ticks < fade_ticks)
+			if (ticks < flash_ticks)
 			{
-				real fraction = (real)ticks / (real)fade_ticks;
+				real fraction = (real)ticks / (real)flash_ticks;
 				if (fraction < 0.0f)
 					fraction = 0.0f;
 				else if (fraction > 1.0f)
@@ -611,7 +615,7 @@ void hud_draw_player_messages(long local_player_index)
 
 			// Only a prompt supplies text here, even when a timed or tutorial message is active.
 			// Without measured prompt text, the queue starts below the full five-line box.
-			if (prompt_message && !player->prompt_override)
+			if (has_prompt_message && !player->prompt_override)
 			{
 				unicode_string_copy(text, player->prompt_text, k_hud_message_text_length);
 				parse_text_substitutions(text, k_hud_message_text_length);
@@ -629,15 +633,15 @@ void hud_draw_player_messages(long local_player_index)
 
 			long text_height = text_bounds.bottom - top;
 			if (text_height >= 0)
-				height = text_height;
+				reserved_height = text_height;
 			if (split_screen)
-				count--;
+				queue_draw_limit--;
 		}
 
 		/* Draw the queue newest first, stopping at the first inactive slot or the display limit. */
-		top += height;
+		top += reserved_height;
 		qsort(player->messages, k_hud_message_count, sizeof(s_hud_message), hud_message_compare);
-		for (short i = 0; i < count; i++)
+		for (short i = 0; i < queue_draw_limit; i++)
 		{
 			color4f color;
 			color4f shadow_color;
@@ -647,7 +651,8 @@ void hud_draw_player_messages(long local_player_index)
 				break;
 			long game_time = g_game_time_globals->game_time;
 
-			// Each draw during a blackout advances the message time one tick, even while glyphs load.
+			// During a blackout, while the view stays black for the level's geometry to load, each draw advances
+			// the message time one tick, even while glyphs load.
 			if (game_engine_is_blackout_held(local_player_index))
 				message->time++;
 
@@ -708,41 +713,42 @@ void hud_draw_player_messages(long local_player_index)
 		/* The event line near the bottom, while it fades. */
 		color4f color;
 		color4f shadow_color;
-		s_hud_player *status_player = hud_player_get(local_player_index);
+		s_hud_player *event_player = hud_player_get(local_player_index);
 		color4f const *shadow = (color4f *)g_color_argb_black;
 		shadow_color = *shadow;
 		long game_time = g_game_time_globals->game_time;
-		long status_top =
+		long line_top =
 			g_render_view_storage.camera.safe_area.bottom - g_render_view_storage.camera.top - k_event_line_bottom_offset;
 		color.rgb = player_get_marker_color(local_player_index)->rgb;
 		bounds.left = g_render_view_storage.camera.safe_area.left - g_render_view_storage.camera.left;
 		bounds.right = g_render_view_storage.camera.safe_area.right - g_render_view_storage.camera.left;
-		bounds.bottom = status_top + line_height * k_message_box_line_count;
-		bounds.top = status_top;
+		bounds.bottom = line_top + line_height * k_message_box_line_count;
+		bounds.top = line_top;
 
-		if (game_time >= status_player->event_start_time &&
-			game_time < status_player->event_start_time + status_player->event_duration_ticks)
+		if (game_time >= event_player->event_start_time &&
+			game_time < event_player->event_start_time + event_player->event_duration_ticks)
 		{
-			long duration = !status_player->event_duration_ticks ? 1 : status_player->event_duration_ticks;
-			real fade = pow(1.0f - (real)(game_time - status_player->event_start_time) / (real)duration,
+			long duration = !event_player->event_duration_ticks ? 1 : event_player->event_duration_ticks;
+			real fade = pow(1.0f - (real)(game_time - event_player->event_start_time) / (real)duration,
 				k_event_fade_power);
 
 			color.alpha = new_hud_get_opacity(local_player_index) * fade;
 			shadow_color.alpha = new_hud_get_opacity(local_player_index) * fade;
 			text_set_style(font, NONE, _text_justification_center, 0, &color, &shadow_color);
-			if (text_string_is_ready_as_styled(status_player->event_text))
-				text_draw_string_in_bounds(&bounds, status_player->event_text);
+			if (text_string_is_ready_as_styled(event_player->event_text))
+				text_draw_string_in_bounds(&bounds, event_player->event_text);
 		}
 
-		/* The status of a multiplayer game below it. */
+		/* The status of a multiplayer game below it, without the lead, tie and trailing notices during play. */
 		bounds.bottom += k_status_line_offset;
-		status_top += k_status_line_offset;
-		bounds.top = status_top;
+		line_top += k_status_line_offset;
+		bounds.top = line_top;
 		color.rgb = player_get_marker_color(local_player_index)->rgb;
 		color.alpha = new_hud_get_opacity(local_player_index);
 		shadow_color.alpha = new_hud_get_opacity(local_player_index);
 
-		if (game_engine_get_status_text(player_get_index(local_player_index), text, k_hud_message_text_length, true))
+		if (game_engine_get_status_text(player_get_index(local_player_index), text, k_hud_message_text_length,
+			/* suppress_score */ true))
 		{
 			text_set_style(font, NONE, _text_justification_center, 0, &color, &shadow_color);
 			if (text_string_is_ready(text, g_text_draw_state.font))

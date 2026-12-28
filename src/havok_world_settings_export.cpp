@@ -30,6 +30,7 @@ struct s_havok_world_collision_input
 	s_havok_world_step_options *step_settings;
 };
 
+// The same record as s_havok_world_settings in havok_world_settings.h, as the export writes it.
 // Export copies scalar floats as words except for the two penetration terms.
 struct s_havok_world_settings_snapshot
 {

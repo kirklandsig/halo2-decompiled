@@ -1249,8 +1249,6 @@ public:
 		c_contact_shape_container *container, long key);
 };
 
-enum { k_havok_material_excludes_bsp_flag = 1 };
-
 /* Returns true if the material excludes contact with the level's fixed body.
    Returning the material flag in a separate record matches the original's code. */
 PRIVATE __forceinline hkBool material_excludes_bsp_contact(s_shape_material const *material)
@@ -1472,7 +1470,7 @@ void havok_world_dispose(void)
 {
 	if (g_havok_island_listener)
 	{
-		((c_world_callback_registration *)g_physics_simulation_world)->remove(g_havok_island_listener);
+		((c_havok_world_island_listener_list *)g_physics_simulation_world)->remove(g_havok_island_listener);
 		delete g_havok_island_listener;
 		g_havok_island_listener = NULL;
 	}
@@ -1645,20 +1643,20 @@ void __stdcall havok_report_statistics(long flags)
 
 	// Both walks share one interval in which entity iteration is in progress.
 	s_havok_island_entity_iterator iterator;
-	iterator.groups = (s_havok_world_islands *)g_physics_simulation_world;
+	iterator.world = (s_havok_world_islands *)g_physics_simulation_world;
 	iterator.mode = _havok_island_walk_active;
 	iterator.visiting_inactive_islands = false;
-	iterator.group = NONE;
-	iterator.index = NONE;
+	iterator.island_index = NONE;
+	iterator.body_index = NONE;
 	iterator.unused_walk_flag = 1;
 	++g_havok_entity_iteration_depth;
 	while (havok_island_entity_iterator_next(&iterator))
 		++active_entities;
-	iterator.groups = (s_havok_world_islands *)g_physics_simulation_world;
+	iterator.world = (s_havok_world_islands *)g_physics_simulation_world;
 	iterator.mode = _havok_island_walk_inactive;
 	iterator.visiting_inactive_islands = false;
-	iterator.group = NONE;
-	iterator.index = NONE;
+	iterator.island_index = NONE;
+	iterator.body_index = NONE;
 	iterator.unused_walk_flag = 1;
 	while (havok_island_entity_iterator_next(&iterator))
 		++inactive_entities;

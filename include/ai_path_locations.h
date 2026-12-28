@@ -14,7 +14,8 @@ void __fastcall path_find_root_ground_point(long object_index, long *sector_out,
 
 /* Cache the ground contact until has_cached_location is cleared. Flyers use their vehicle or unit
    position without a sector. On foot, an airborne biped or creature in walking mode
-   falls back to the actor position. */
+   falls back to the actor position. Walking mode is a physics mode, like flying and ragdoll.
+   A body in walking mode can be in the air. */
 void __fastcall actor_update_path_location(long actor_index);
 
 /* Return true if the actor can update its path location.
@@ -23,7 +24,7 @@ bool __fastcall actor_can_update_path_location(long actor_index);
 
 /* Copy the controlling actor's path location into the observation. Without an actor, find the
    ground under the observed vehicle or the object itself. */
-void __fastcall path_get_target_location(long object_index, s_actor_object_observation *target);
+void __fastcall path_get_target_location(long object_index, s_actor_object_observation *observation);
 
 /* Update the cached path location of a perceived or just-lost object.
    If its outermost parent (or the object itself) is an airborne biped or creature in
@@ -38,7 +39,8 @@ bool __fastcall biped_can_update_ground_location(long object_index);
 /* Return true if pathfinding can update the root object's location.
    The root is the outermost parent or the object itself if unattached.
    Return false only for an airborne biped or creature in walking mode.
-   For creatures both root checks use the latest ground contact, before the airborne flag catches up. */
+   For a creature, this function and path_can_use_ground_contact test the latest contact
+   (k_creature_contact_airborne_flag). The creature's is_airborne flag can change later. */
 bool __fastcall path_can_update_root_location(long object_index);
 
 /* Return true if pathfinding can use the root object's ground contact.

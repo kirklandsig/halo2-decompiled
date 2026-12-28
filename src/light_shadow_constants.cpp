@@ -1,5 +1,5 @@
 // @flags /O2 /Gr /arch:SSE
-/* Choose a light's shadow map size and set nine rows of vertex shader constants.
+/* Chooses the size of a light's shadow map and sets nine rows of vertex shader constants.
    The shader uses them to project geometry into the map and measure depth along the light. */
 
 #include "base_definitions.h"
@@ -20,8 +20,12 @@
 #include "view_projection_and_weather.h"
 #include "depth_of_field_layers.h"
 
-/* Clearing the low six bits rounds a dimension down to a multiple of 64 pixels. */
-#define ROUND_DOWN_TO_MAP_STEP(size) ((size) & ~63)
+/* The sides of a shadow map are multiples of 64 pixels. Clearing the low six bits of a size rounds it down to one. */
+#define k_shadow_map_step_mask 63
+#define ROUND_DOWN_TO_MAP_STEP(size) ((size) & ~k_shadow_map_step_mask)
+
+/* The least size of a shadow map in pixels, before the aspect ratio is applied */
+#define k_shadow_map_least_size 128.0f
 
 /* The direction of a light, reached by its offset to match the original's code */
 #define LIGHT_FORWARD(frame) ((vector3f const *)((byte const *)(frame) + offsetof(s_light_frame_view, forward)))
@@ -33,7 +37,7 @@ void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_s
 {
 	real border = 0.0f;
 	real sqrt_aspect = (real)sqrt(light_shape->aspect);
-	// Scale depth along forward by the far distance; projection mode 1 also offsets by origin_offset.
+	// Scale depth along forward by the far distance. _light_depth_from_near_plane also offsets by origin_offset.
 	real distance;
 	real offset;
 	switch (LIGHT_DEPTH_MODE(light_definition->projection_mode))
@@ -58,8 +62,9 @@ void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_s
 	g_shadow_map_vertex_constants[k_shadow_row_light_direction + 1] = 0.0f - LIGHT_FORWARD(light_frame)->j;
 	g_shadow_map_vertex_constants[k_shadow_row_light_direction + 2] = 0.0f - LIGHT_FORWARD(light_frame)->k;
 	g_shadow_map_vertex_constants[k_shadow_row_light_direction + 3] = 0.0f;
-	// Two things give the map a border. The first is that nothing in the queue casts a shadow. The second is the
-	// filter: its fade is above zero and shadow_filter_mode, a setting of the light tag with values of its own, is 0.
+	// A border moves the two numbers of k_shadow_row_border apart, as set below. Two things give the map a border.
+	// The first is that nothing in the queue casts a shadow. The second is the filter: its fade is above zero and
+	// shadow_filter_mode, a setting of the light tag with values of its own, is 0.
 	long border_mode;
 	if ((bool)((~(g_render_queues.groups[_render_queue_shadow_casters].flags >> _render_mode_shadow_casters)) & 1))
 		border_mode = _shadow_border_no_caster;
@@ -67,7 +72,8 @@ void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_s
 		border_mode = _shadow_border_filtered;
 	else
 		border_mode = _shadow_border_none;
-	// The width at the far plane and aspect set the base size, from 128 pixels up. The pixel budget is
+	// A wider light gets a larger map, from the least size up to the budget. The fraction between the two is a third of
+	// the light's mean side at the far plane, in world units, plus an eighth of shadow_size_bias. The pixel budget is
 	// 128 by 128 for an object shadow unless it requests the full 512 by 512 budget.
 	real extent = light_shape->cone_width;
 	if (light_shape->cone_angle > 0.0f)
@@ -81,12 +87,12 @@ void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_s
 	real maximum = (real)budget_width;
 	real size = ((real)sqrt(extent * extent * light_shape->aspect) * 0.33333334f +
 		light_definition->shadow_size_bias * 0.125f) *
-		(maximum - 128.0f) * g_shader_input_state.shadow_resolution_scale + 128.0f;
-	real clamped = size < 128.0f ? 128.0f : size > maximum ? maximum : size;
+		(maximum - k_shadow_map_least_size) * g_shader_input_state.shadow_resolution_scale + k_shadow_map_least_size;
+	real clamped = size < k_shadow_map_least_size ? k_shadow_map_least_size : size > maximum ? maximum : size;
 	// Each side is rounded up to a multiple of 64 pixels after the aspect ratio is applied. If the map would have too
 	// many pixels, the longer side shrinks.
-	long width = ROUND_DOWN_TO_MAP_STEP(real_ceiled_to_long(clamped / sqrt_aspect) + 63);
-	long height = ROUND_DOWN_TO_MAP_STEP(real_ceiled_to_long(clamped * sqrt_aspect) + 63);
+	long width = ROUND_DOWN_TO_MAP_STEP(real_ceiled_to_long(clamped / sqrt_aspect) + k_shadow_map_step_mask);
+	long height = ROUND_DOWN_TO_MAP_STEP(real_ceiled_to_long(clamped * sqrt_aspect) + k_shadow_map_step_mask);
 	if (width * height > budget_width * budget_height)
 	{
 		if (width > height)
@@ -95,10 +101,10 @@ void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_s
 			height = ROUND_DOWN_TO_MAP_STEP(budget_width * budget_height / width);
 	}
 	g_shader_input_state.shadow_border_mode = (byte)border_mode;
-	g_texture_stage_storage.textures[1][0] = 0;
-	g_texture_stage_storage.textures[1][1] = 0;
-	g_texture_stage_storage.textures[1][2] = 0;
-	g_texture_stage_storage.textures[1][3] = 0;
+	g_texture_stage_storage.textures[_texture_stage_row_next_draw][0] = 0;
+	g_texture_stage_storage.textures[_texture_stage_row_next_draw][1] = 0;
+	g_texture_stage_storage.textures[_texture_stage_row_next_draw][2] = 0;
+	g_texture_stage_storage.textures[_texture_stage_row_next_draw][3] = 0;
 	texture_stages_apply();
 	// Only the small object shadow target stays at its fixed size.
 	if ((bool)((g_render_view_storage.flags >> _view_light_is_object_shadow_bit) & 1) &&
@@ -123,12 +129,14 @@ void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_s
 	g_shadow_map_vertex_constants[k_shadow_row_window + 2] = 0.0f;
 	g_shadow_map_vertex_constants[k_shadow_row_window + 3] = 0.0f;
 	// Without a border both constants are one half. A border moves them apart in proportion to the map's width.
+	// Nothing sets the third number of this row, so it stays zero.
 	if (border_mode > _shadow_border_none)
 		border = (0.75f * (real)width) / maximum;
 	g_shadow_map_vertex_constants[k_shadow_row_border] = border + 0.5f;
 	g_shadow_map_vertex_constants[k_shadow_row_border + 1] = 0.5f - border;
 	g_shadow_map_vertex_constants[k_shadow_row_border + 3] = 0.0f;
-	// A plane 0.01 units in front of the light, which faces back toward it
+	// A plane 0.01 units in front of the light, which faces back toward it. The factor of 100 makes the row
+	// give 1 at the light and 0 on the plane.
 	vector3f const &direction = light_frame->forward;
 	point3f const &origin = light_frame->position;
 	plane3f *plane = (plane3f *)&g_shadow_map_vertex_constants[k_shadow_row_light_plane];

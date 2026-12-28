@@ -30,15 +30,15 @@
 
 enum
 {
-	k_idle_alert_cutoff = 6,
-	_impulse_blend_long = 2
+	k_idle_alert_cutoff = 6
 };
 
 /* Write the object's forward vector in world space, using the parent node if attached.
    This call is inline in actor_transform_movement_input to match the original. */
 __forceinline void object_get_forward(long object_index, vector3f *forward);
 
-// Store the full world-space offset to the current waypoint. Steering also uses its length.
+// Start the actor toward the current waypoint. Mark it as moving and the waypoint as not yet reached.
+// Store the full world-space offset to the waypoint in path_direction. Steering also uses its length.
 // Flyers measure from the vehicle or unit. Other actors use their cached position.
 // @retail 0x1f2fe0
 void actor_path_update_direction(long actor_index)
@@ -228,16 +228,17 @@ bool actor_path_finish_on_arrival(long actor_index)
 	return result;
 }
 
-// Start a move along normal and always return true. The move ends when the actor passes
-// the distance limit measured from the plane through point, gets stuck or runs out of ticks.
+// Start a move along direction and always return true. The move ends when the actor passes the distance
+// limit measured from the plane through point across the direction, gets stuck or runs out of ticks.
 // NONE sets no time limit. The plane's d is written this way to match the original's code.
 // @retail 0x1f34b0
-bool actor_start_directional_move(long actor_index, point3f const *point, vector3f const *normal, real distance, short ticks)
+bool actor_start_directional_move(
+	long actor_index, point3f const *point, vector3f const *direction, real distance, short ticks)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	plane3f *plane = &actor->movement_plane;
 
-	plane->n = *normal;
+	plane->n = *direction;
 	plane->d = plane->k * point->z + plane->j * point->y + *(real const volatile *)&point->x * plane->i;
 	actor->movement_distance_limit = distance;
 	actor->movement_override_ticks = ticks;
@@ -248,9 +249,9 @@ bool actor_start_directional_move(long actor_index, point3f const *point, vector
 
 // Return true and write the direction if the actor can continue the move this tick.
 // Count down the remaining ticks if the move has a time limit.
-// Return false if there is no move or if the move ends. Leave normal unchanged in either case.
+// Return false if there is no move or if the move ends. Leave direction unchanged in either case.
 // @retail 0x1f3540
-bool actor_get_movement_override(long actor_index, vector3f *normal)
+bool actor_get_movement_override(long actor_index, vector3f *direction)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	bool result = false;
@@ -263,7 +264,7 @@ bool actor_get_movement_override(long actor_index, vector3f *normal)
 			result = false;
 		if (result)
 		{
-			*normal = actor->movement_plane.n;
+			*direction = actor->movement_plane.n;
 			if (actor->movement_override_ticks > 0)
 				actor->movement_override_ticks--;
 		}
@@ -325,7 +326,8 @@ void __stdcall actor_transform_movement_input(long object_index, vector3f const 
 	*vector = result;
 }
 
-// Character style block 9 gives the range of delays between random idle requests, in seconds.
+// The range of delays between random idle requests, in seconds. It comes from the character's idle animation
+// block (_character_style_block_idle_animation in character_tag_accessors.cpp).
 struct s_character_idle_animation_settings
 {
 	byte unknown00[4];
@@ -337,7 +339,8 @@ CHECK_OFFSET(s_character_idle_animation_settings, minimum_delay, 4);
 CHECK_OFFSET(s_character_idle_animation_settings, maximum_delay, 8);
 
 // Requests idle animations at random intervals outside vehicles and tries to stop an idle when it is no longer allowed.
-// An idle already playing can continue into movement with permission to idle at rest.
+// At rest an idle needs allows_idle_animation. On the move it needs allows_moving_idle_animation.
+// An idle that is already playing can go on into movement with allows_idle_animation alone.
 // @retail 0x1f3640
 void actor_update_idle_animation(long actor_index)
 {

@@ -142,19 +142,6 @@ enum
 	_unit_variant_3 = 3
 };
 
-// The overlay choice of unit_animation_play_name for the current weapon. _action_channel_secondary is the offhand's.
-enum
-{
-	_action_channel_default = 0
-};
-
-// animation_impulse.mode of a request: how long the animation blends in. Any other mode asks for no blend.
-enum
-{
-	_impulse_blend_short = 1,
-	_impulse_blend_long = 2
-};
-
 // Flags for finding an animation. The search for the start of a pose can fall back to idle.
 enum
 {
@@ -764,7 +751,7 @@ void __stdcall unit_action_weapon_reload_interrupted(long unit_index, long reque
 // @retail 0xe7440
 bool __stdcall unit_action_play_weapon_animation(long unit_index, s_unit_request *request)
 {
-	real blend = k_weapon_blend_seconds;
+	real blend = k_animation_quarter_blend_seconds;
 	long channel;
 	long animation_name;
 
@@ -904,7 +891,7 @@ void __stdcall unit_action_create_held_grenade(long unit_index)
 			owner.object_index = unit_index;
 			owner.team = unit->team;
 			object_placement_set_defaults(&placement, grenade->projectile_tag_index, unit_index, &owner);
-			placement.flags |= k_placement_allow_no_cluster;
+			placement.flags |= k_placement_allow_no_cluster_flag;
 			placement.forward = UNIT_RECORD_AT(unit_index)->aim_direction;
 			vector3f_normalize_get_length(vector3f_get_any_perpendicular(&placement.forward, &placement.up));
 			placement.position = marker.matrix.position;
@@ -3702,13 +3689,13 @@ struct s_smash_damage_event_view
 	short material_index;
 	short shot_identifier;
 	void const *material_response;
-	byte attack_category;
-	byte unused_after_attack_category[3];
+	byte damage_kind;
+	byte unused_after_damage_kind[3];
 };
 #undef s_smash_damage_event_view
 CHECK_SIZE(s_damage_event, 0x88);
 CHECK_OFFSET(s_damage_event, location, 0x1c);
-CHECK_OFFSET(s_damage_event, attack_category, 0x84);
+CHECK_OFFSET(s_damage_event, damage_kind, 0x84);
 
 // Counts down to the blow and returns true while a target is specified and the blow is pending.
 // On the strike tick, tries to damage the obstacle if it is still ahead, then ends the action even on a miss.
@@ -3796,7 +3783,7 @@ bool __stdcall unit_action_smash_obstacle_update(long unit_index, long request_t
 							// Clears the event and sets defaults. The unit's index only fills the place of the damage
 							// definition, which is set below.
 							damage_event_initialize(&damage, unit_index);
-							damage.attack_category = _damage_melee_ordinary;
+							damage.damage_kind = _damage_melee_ordinary;
 							damage.scale = 1.0f;
 							object_get_damage_owner(unit_index, &damage.owner);
 							damage.definition_index = unit_tag->unit.boarding_melee.obstacle_smash_damage.tag_index;
@@ -4308,7 +4295,7 @@ bool __stdcall unit_action_begin_squad_spawn(long unit_index, s_unit_request *re
 	bool result;
 
 	actions->squad_index = request->squad_spawn.squad_index;
-	actions->squad_placement_index = request->squad_spawn.placement_index;
+	actions->squad_starting_location_index = request->squad_spawn.starting_location_index;
 	actions->squad_spawn_ticks = NONE;
 	unit_animation_get_current_names(unit_index, &mode_name, &action_name);
 	if (action_name == _animation_close)
@@ -4350,9 +4337,9 @@ bool __stdcall unit_action_squad_spawn_update(long unit_index, long request_type
 		{
 			// Spawn one member without requesting garbage collection.
 			if (!TEST_FIELD_BIT((unit->vitality_flags_word >> _body_depleted_bit) & 1))
-				squad_spawn(1, actions->squad_index, actions->squad_placement_index, true, false);
+				squad_spawn(1, actions->squad_index, actions->squad_starting_location_index, true, false);
 			actions->squad_index = NONE;
-			actions->squad_placement_index = NONE;
+			actions->squad_starting_location_index = NONE;
 			result = false;
 		}
 	}

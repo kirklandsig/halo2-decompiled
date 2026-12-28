@@ -1,15 +1,16 @@
-/* Havok reserves a scenery lookup table in game state and rebuilds it for the active BSP,
-   the loaded part of the level. */
+/* Reserves the scenery lookup table in game state and rebuilds it for the active BSP, the loaded part of the level.
+   The level's physics shape names a scenery object by its slot in this table, g_havok_scenery_map. */
 
 #ifndef HAVOK_SCENERY_MAP_SETUP_H
 #define HAVOK_SCENERY_MAP_SETUP_H
 
-/* Reserve the table in game state on the first call. */
+/* Reserves the table in game state on the first call. Later calls do nothing. */
 void __fastcall havok_scenery_map_allocate(void);
 
-/* Clear the table, then enter scenery with a cluster, a scenario placement and a nonzero mapping index.
-   Skip objects pending deletion. Bypass the initial automatic placement check but still apply the
-   placement's BSP rules, including any explicit mask. */
+/* Clears the table, then enters the scenery objects that lie in a cluster and come from a scenario placement with a
+   nonzero mapping index. A cluster is an area within the BSP. The mapping index minus one is the slot that gets the
+   object. Objects pending deletion are skipped. The placement's flag that prevents automatic creation
+   (k_scenario_placement_skip_automatic_flag) is ignored, but its BSP rules still apply, including any explicit mask. */
 void __fastcall havok_scenery_map_rebuild();
 
 #endif

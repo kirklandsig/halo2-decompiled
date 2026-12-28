@@ -1,7 +1,8 @@
 /* Before physics, moving platforms wake nearby objects and mark them as riders.
    After physics, each platform that asked for a late update (one after physics) takes a sample of its pose and
-   velocity. The change between two samples moves its riders. A platform whose updates wait for the end of
-   the tick, such as one just created, takes no sample. */
+   velocity. The change between two samples moves the items and projectiles among its riders. Nothing here moves
+   a unit. Bipeds read the platform's velocity instead (moving_platform_velocity.h). A platform whose updates
+   wait for the end of the tick, such as one just created, takes no sample. */
 
 #ifndef MOVING_PLATFORMS_H
 #define MOVING_PLATFORMS_H
@@ -23,9 +24,9 @@ bool __fastcall object_move_with_platform(long object_index, vector3f *platform_
    platform's new motion. */
 void __fastcall platform_mark_carried_objects(long object_index);
 
-/* Sample the first body marked for carrier motion, falling back to the main body. Two consecutive samples
-   give the platform's entry in g_object_carrier_list a change in pose. With no body the entry becomes
-   inactive. */
+/* Records the platform's pose and velocities for its riders. entry_index is the platform's entry in
+   g_object_carrier_list. The sample is of the first body marked for carrier motion, or else of the main body.
+   Two consecutive samples give the entry a change in pose. With no body the entry becomes inactive. */
 void __fastcall platform_update_motion(long object_index, long entry_index);
 
 #endif

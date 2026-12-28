@@ -47,7 +47,9 @@ enum
 
 s_cache_file_table g_cache_file_table;
 
-/* Each has its own constructor to match the original's code. Only the first byte is cleared. */
+/* These two structures hold the strings of a map header and start them empty. The longer one is for a path
+   or full map name, the shorter one for a build version or short name.
+   Each has its own constructor to match the original's code. Only the first byte is cleared. */
 struct s_cleared_string_256
 {
 	char string[sizeof(((s_cache_header *)0)->map_file_path)];
@@ -91,9 +93,10 @@ struct s_cache_initial_file
 	s_cache_initial_header header;
 };
 
+/* Startup view of s_cache_copy_failure, the record of a map's failed copies. Its constructor empties the path. */
 struct s_cache_initial_path
 {
-	char path[sizeof(((s_cache_copy *)0)->path)];
+	char path[sizeof(((s_cache_copy_failure *)0)->path)];
 	long last_failure_time;
 	long failure_count;
 	s_cache_initial_path()
@@ -108,11 +111,11 @@ struct s_cache_initial_state
 {
 	s_cache_initial_file files[MAXIMUM_CACHE_FILES];
 	long current;
-	s_cache_initial_path copies[k_cache_copy_failure_record_count];
+	s_cache_initial_path failures[k_cache_copy_failure_record_count];
 	s_cache_initial_state();
 };
 
-CHECK_SIZE(s_cache_initial_path, sizeof(s_cache_copy));
+CHECK_SIZE(s_cache_initial_path, sizeof(s_cache_copy_failure));
 CHECK_SIZE(s_cache_initial_file, sizeof(s_cache_file));
 CHECK_SIZE(s_cache_initial_state, sizeof(s_cache_file_table));
 
@@ -122,7 +125,8 @@ s_cache_initial_state::s_cache_initial_state()
 {
 }
 
-// The original's start-up code calls it for the table.
+// Runs the constructor on g_cache_file_table in the PC version.
+// In the original, the start-up code calls the constructor for the table.
 PORT_ONLY(static s_cache_initial_state *const g_cache_file_table_in_place = new (&g_cache_file_table) s_cache_initial_state();)
 
 /* The unpacked image, in memory borrowed from the texture cache, or 0, and the language it is in. */
@@ -1133,8 +1137,9 @@ void disc_error_set_overlay(void)
 #pragma inline_depth(0)
 #pragma optimize("s", on)
 #pragma optimize("y", off)
-// Unpacks the disc error image if needed and requests the dashboard if the player presses A or Start.
-// The first active update fixes the language. Each update waits for any needed image memory before
+// Unpacks the disc error image if needed and opens the dashboard if the player presses A or Start.
+// Opening the dashboard never returns. The first active update chooses the language and later updates keep it,
+// so the test for a changed language never succeeds. Each update waits for any needed image memory before
 // checking the gamepads. A failed unpack is retried on the next update.
 // @retail 0x2133a1
 void disc_error_update(void)

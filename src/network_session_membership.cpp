@@ -637,12 +637,12 @@ static inline void wide_string_copy_bounded(wchar_t *dest, const wchar_t *source
 void session_member_properties_build_update(const s_session_member_properties *properties,
 	const s_session_member_properties *old_properties, s_session_member_properties_update *update)
 {
-	if (!old_properties || wcsncmp(properties->name, old_properties->name, NUMBEROF(properties->name)) ||
-		wcsncmp(properties->description, old_properties->description, NUMBEROF(properties->description)))
+	if (!old_properties || wcsncmp(properties->machine_name, old_properties->machine_name, NUMBEROF(properties->machine_name)) ||
+		wcsncmp(properties->session_name, old_properties->session_name, NUMBEROF(properties->session_name)))
 	{
-		update->name_changed = true;
-		wide_string_copy_bounded(update->name, properties->name, NUMBEROF(update->name));
-		wide_string_copy_bounded(update->description, properties->description, NUMBEROF(update->description));
+		update->names_changed = true;
+		wide_string_copy_bounded(update->machine_name, properties->machine_name, NUMBEROF(update->machine_name));
+		wide_string_copy_bounded(update->session_name, properties->session_name, NUMBEROF(update->session_name));
 	}
 	if (!old_properties || properties->map_load_status != old_properties->map_load_status ||
 		properties->map_load_percent != old_properties->map_load_percent)

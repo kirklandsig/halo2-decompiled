@@ -1,7 +1,9 @@
 // @flags /O2 /GL-
-// The type descriptor of tree shapes, and the methods of its two kinds: c_physics_model_shape_tree in the tag
-// of a physics model and c_havok_level_tree_shape for the level. Both share the ray queries of
-// c_havok_tree_shape. The level's shape can also register a name.
+// The type descriptor of tree shapes, and some methods of two kinds of them: c_physics_model_shape_tree in the
+// tag of a physics model and c_havok_level_tree_shape for the level. A type descriptor links the description of
+// an object to the callbacks that read and write it (havok_type_descriptor.h). Both kinds share the ray queries
+// of c_havok_tree_shape. Their sphere and box queries are in havok_bsp_surface_shapes.cpp. The level's shape can
+// also register a name.
 // The caller sets the initial hit fraction in cast_ray's output.
 // The child collection supplies the bounds used to measure reach along a direction.
 #include "descriptor_callbacks.h"
@@ -20,7 +22,7 @@ extern descriptor_callback const g_havok_tree_shape_callback_table[k_havok_descr
 // and 2 its flags in s_havok_type_member. No other entry has either value, so their meaning stays open. The
 // member types are a list of their own, apart from the shape types of the collision dispatcher.
 static s_havok_type_member const tree_members[] = {
-	{ "code", 0, 18, 0, 2, offsetof(s_havok_tree_shape_description, handle) }
+	{ "code", 0, 18, 0, 2, offsetof(s_havok_tree_shape_description, tree_code) }
 };
 
 struct s_havok_tree_shape_type
@@ -28,6 +30,8 @@ struct s_havok_tree_shape_type
 	c_havok_type_descriptor fields;
 };
 
+// The type has no name. Its parent stands for the user value and the child reference. It declares no items
+// and one member of its own.
 s_havok_tree_shape_type g_havok_tree_shape_type = {
 	c_havok_type_descriptor(0, (long)&g_havok_shape_reference_type, g_havok_tree_shape_callback_table,
 		(long)sizeof(s_havok_tree_shape_description), 0, 0, (long)tree_members, 1)
@@ -48,22 +52,26 @@ void c_physics_model_shape_tree::get_bounds(s_havok_bounds_transform const &tran
 	((c_havok_shape_ray_query const *)child)->bounds(&transform, tolerance, (s_havok_shape_collection_bounds *)&bounds);
 }
 
+// Returns the largest dot product of direction with a corner of the tree's local bounds.
 float c_physics_model_shape_tree::reach(__m128 const &direction) const
 {
 	return ((c_havok_bounded_shape const *)this)->havok_shape_reach_from_bounds(direction);
 }
 
+// Tells whether the ray hits a child, and writes the closest hit and the child's key to output.
 s_havok_tree_cast_answer c_physics_model_shape_tree::cast_ray(void const *ray, void *output)
 {
 	return ((c_havok_tree_shape *)this)->havok_tree_shape_cast_ray(ray, output);
 }
 
+// Reports the ray's hits on the children to callback as the search finds them.
 void c_physics_model_shape_tree::collect_hits(s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback)
 {
 	((c_havok_tree_shape *)this)->havok_tree_shape_collect_hits(ray, body, callback);
 }
 
-// The name copy returns the full length. A full buffer has no terminator.
+// Copies up to size bytes of the shape's name into buffer and returns the full length of the name.
+// A full buffer has no terminator.
 // An unnamed shape returns zero and leaves the buffer untouched.
 unsigned int c_havok_level_tree_shape::copy_name(char *buffer, unsigned int size)
 {
@@ -76,6 +84,7 @@ void c_havok_level_tree_shape::set_name(char const *name)
 	((c_havok_object_base *)this)->c_havok_object_base::set_name(name);
 }
 
+// The three queries below do the same for the level's shape.
 float c_havok_level_tree_shape::reach(__m128 const &direction) const
 {
 	return ((c_havok_bounded_shape const *)this)->havok_shape_reach_from_bounds(direction);

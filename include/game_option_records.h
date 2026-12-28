@@ -1,4 +1,5 @@
-/* The menus, a network session or the previous campaign level choose the next game's map, rules and roster.
+/* The options that start a game: its map, rules and roster. Begin with s_game_options, the last record here.
+   The menus, a network session or the previous campaign level choose them for the next game.
    The running game keeps these options, including the weapons and grenades carried between levels. */
 
 #ifndef GAME_OPTION_RECORDS_H
@@ -18,7 +19,8 @@ enum
 	k_loadout_weapon_count = 3
 };
 
-/* The roster uses all twelve bytes as a key. A session supplies the user ID and flags.
+/* Identifies a player. The roster uses all twelve bytes as a key. A session supplies the user ID and flags.
+   The first four bytes then hold the low half of the user ID, and their names below do not apply.
    session_options_add_local_players uses the slot index followed by three 0xff bytes and eight zeros. */
 struct s_session_player_id
 {
@@ -64,7 +66,7 @@ struct s_session_player
 {
 	byte active; /* occupied even if the player has left */
 	byte has_left_game;
-	short index; /* user slot on the player's machine, 0 to 3. A departing player leaves NONE in the pool. */
+	short index; /* user slot on the player's machine, 0 to 3. NONE if copied from a player who left the running game. */
 	long controller; /* controller on that machine, also cleared to NONE on departure */
 	s_machine_address machine; /* must be zero for a player who left */
 	s_session_player_id id;
@@ -74,7 +76,7 @@ struct s_session_player
 	byte clan_data[0x98 - 0x6c]; /* group title and clan ID */
 	byte team_index; /* 0xff if unassigned */
 	byte other_properties[0xa0 - 0x99]; /* handicap, levels, betrayal limit flag, access level and padding */
-	long matchmaking_list_index; /* playlist, or NONE */
+	long matchmaking_list_index; /* playlist (hopper), or NONE. The same kind of index as hopper_index in s_game_options. */
 	short adjusted_level; /* level used to calculate rating changes, or NONE */
 	short hopper_level; /* player's level in that playlist, or NONE */
 	long hopper_rating; /* rating in that playlist, or NONE */

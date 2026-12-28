@@ -1,4 +1,5 @@
-/* Havok reports overlaps in triangle-first order after testing the set of spheres first. */
+/* The overlap test for a triangle and a set of spheres when the triangle is the first body of the pair.
+   It runs the test that takes the spheres as the first body and reports the pair in the caller's order. */
 
 #ifndef HAVOK_TRIANGLE_MULTISPHERE_QUERIES_H
 #define HAVOK_TRIANGLE_MULTISPHERE_QUERIES_H

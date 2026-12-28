@@ -43,7 +43,7 @@ enum e_immediate_primitive
 struct s_render_reset_state;
 struct s_slot_key;
 struct s_visibility_slot;
-struct s_light_sample_source;
+struct s_light_sample_list;
 union vector3f;
 union point3f;
 struct color4f;
@@ -126,7 +126,7 @@ void __fastcall spherical_harmonics_interpolate(
    Animated lighting needs nine per color even at lower orders. With no samples,
    the green fallback supports order up to 4. Both paths leave direction unchanged. */
 void __stdcall light_samples_evaluate_at_point(
-	s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
+	s_light_sample_list const *source, real *red, real *green, real *blue, byte order,
 	vector3f *direction, point3f const *position);
 
 /* Visibility of water and lens flares */

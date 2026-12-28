@@ -10,12 +10,14 @@
 
 struct s_havok_event_listener_groups;
 
+// This view of a body names the island that the body belongs to.
 struct s_havok_constraint_body_island
 {
 	char unknown0[0x44];
 	c_havok_island_membership *group;
 };
 
+// This view of a constraint names the two bodies that it joins.
 struct s_havok_world_constraint_link
 {
 	char unknown0[0xc];
@@ -23,6 +25,7 @@ struct s_havok_world_constraint_link
 	s_havok_constraint_body_island *second;
 };
 
+// This view of c_havok_world names the fixed island, which holds the immovable bodies.
 struct s_havok_constraint_world_islands
 {
 	char unknown0[0x2c];

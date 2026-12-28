@@ -6,13 +6,15 @@
 
 struct s_havok_collision_dispatcher;
 
-/* Register either order against any shape. Overlap queries report the pair without a shape test.
+/* Registers the phantom agent with the dispatcher for a phantom on either side of a pair, against any shape.
+   Overlap queries report the pair without a shape test.
    Closest point queries and linear casts report no hits. */
-void __cdecl havok_phantom_agent_register(s_havok_collision_dispatcher *table);
+void __cdecl havok_phantom_agent_register(s_havok_collision_dispatcher *dispatcher);
 
 class c_havok_body_pair_listener;
 
-/* Phantoms report the pair on overlap. Empty and multiray agents also use the handlers that ignore queries. */
+/* Shared answers to pair queries that test no shapes. The first reports the pair and the other two do nothing.
+   Phantoms report the pair on overlap. Empty and multiray agents also use the handlers that ignore queries. */
 class c_havok_pair_query_defaults
 {
 public:

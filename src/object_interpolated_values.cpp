@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The function values of objects that scripts blend. Each of the 32 entries of g_object_interpolated_values
-   blends one named value of one object from a first to a last value over a time, and then holds the last. */
+/* Lets scripts blend the function values of objects. A function value is a named number that drives tints,
+   sounds and effects. Each of the 32 entries of g_object_interpolated_values blends one named value of one
+   object from a first to a last value over a time, and then holds the last. */
 
 #include "base_definitions.h"
 #include "globals.h"

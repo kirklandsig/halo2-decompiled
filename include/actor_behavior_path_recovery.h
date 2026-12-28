@@ -1,4 +1,4 @@
-/* Path recovery helps an actor whose searches repeatedly find no way out.
+/* Path recovery helps an actor whose searches for a firing position repeatedly find none within reach.
    It tries a short move toward the nearest clearly visible object it tracks (a prop),
    then tries up to eight headings from front to back. */
 

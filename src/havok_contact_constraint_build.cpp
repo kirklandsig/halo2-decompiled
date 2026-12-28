@@ -2,7 +2,7 @@
 // Havok builds solver rows for two bodies in contact. Each row describes the force or torque
 // along one axis. The three prototypes supply the virtual tables that switch a contact between
 // ordinary response, scaled masses and an added velocity.
-#include "havok_constraint_dependencies.h"
+#include "havok_contact_row_builder.h"
 #include "havok_contact_constraints.h"
 #include "havok_contact_modifiers.h"
 #include <string.h>
@@ -17,9 +17,10 @@ void c_havok_default_contact_constraint::build(s_havok_solver_input const *input
 	havok_contact_build(points.data, points.size, properties.data, &solver_data, input, output);
 }
 
-// The functions that modify a contact (havok_contact_set_mass_scales, havok_contact_set_velocity) use only
-// the primary virtual table of each prototype. Startup constructs the prototypes in this order, and shutdown
-// destroys them in reverse.
+// Holds one contact of each kind for its virtual table. The functions that modify a contact
+// (havok_contact_set_mass_scales, havok_contact_set_velocity) write one of these table pointers into it.
+// They use only the primary virtual table of each prototype. Startup constructs the prototypes in this order,
+// and shutdown destroys them in reverse.
 class c_contact_prototypes
 {
 	c_havok_mass_scaled_contact mass_scales;

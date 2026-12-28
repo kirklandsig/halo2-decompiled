@@ -38,8 +38,6 @@
 enum
 {
 	k_combat_child_count = 27,
-	_first_weapon_range_override = 1,
-	_second_weapon_range_override = 2,
 	_aim_origin_near_ground = 0
 };
 
@@ -168,7 +166,7 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 				bool has_nearby_fighter = false;
 				s_iterator iterator;
 				clump_actor_iterator_begin(actor->clump_index, &iterator);
-				s_actor_view *other = clump_advance_member_walk(&iterator);
+				s_actor_view *other = clump_actor_iterator_step(&iterator);
 				while (other)
 				{
 					if (other != actor && other->vehicle_index == NONE &&
@@ -187,7 +185,7 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 								furthest_forward = forward_distance;
 						}
 					}
-					other = clump_advance_member_walk(&iterator);
+					other = clump_actor_iterator_step(&iterator);
 				}
 
 				// The actor first requests a crouch for the clump if at least one fighter qualifies
@@ -332,7 +330,7 @@ bool actor_lookup_engagement_limits(long actor_index, long *minimum_range, long 
 
 	if (entry)
 	{
-		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+		s_ai_style *style = actor_get_style(actor_index);
 
 		*maximum_range = *(long *)&entry->default_maximum_range;
 		*minimum_range = *(long *)&entry->default_minimum_range;
@@ -344,11 +342,11 @@ bool actor_lookup_engagement_limits(long actor_index, long *minimum_range, long 
 
 			switch (range_index)
 			{
-			case _first_weapon_range_override:
+			case _weapon_range_first_override:
 				*maximum_range = *(long *)&entry->first_override_maximum_range;
 				*minimum_range = *(long *)&entry->first_override_minimum_range;
 				break;
-			case _second_weapon_range_override:
+			case _weapon_range_second_override:
 				*maximum_range = *(long *)&entry->second_override_maximum_range;
 				*minimum_range = *(long *)&entry->second_override_minimum_range;
 				break;
@@ -463,7 +461,7 @@ s_slot_child g_actor_behavior_combat_child_table[k_combat_child_count] =
 	{_behavior_cover_outmatched, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
 	{_behavior_cover_unreachable, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
 	{_behavior_keep_distance, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_take_vehicle, k_child_can_interrupt_flag, _vehicle_board_timer, {0}, k_board_retry_seconds, 0, 0},
+	{_behavior_boarding_vehicle, k_child_can_interrupt_flag, _vehicle_board_timer, {0}, k_board_retry_seconds, 0, 0},
 	{_behavior_cover_proximity, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
 	{_behavior_infantry_grenade, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
 	{_behavior_vehicle_grenade, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
@@ -525,7 +523,7 @@ CHECK_SIZE(s_firing_target_motion, k_firing_target_motion_size);
 // Rates the line of fire to the last observed sight point. Zero means clear. A hit less than one
 // unit from the firing origin on a line at least one unit long gives 2. Other obstructions give 4.
 // @retail 0x1af5c0
-short actor_rate_line_of_fire(long actor_index, long prop_ref_index, point3f const *firing_position, long aim_mode)
+short actor_rate_line_of_fire(long actor_index, long prop_ref_index, point3f const *firing_position, long aim_origin_mode)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_node_view *prop_ref = prop_node_get(prop_ref_index);
@@ -560,13 +558,13 @@ short actor_rate_line_of_fire(long actor_index, long prop_ref_index, point3f con
 		// Mode 0 starts 0.05 units above the firing position. Other modes predict the aim origin.
 		// Prediction can shift a unit's head marker to the new position. Mode 3 is unsafe
 		// for a living biped on foot because it reads the forward vector and offsets passed as null.
-		if ((short)aim_mode == _aim_origin_near_ground)
+		if ((short)aim_origin_mode == _aim_origin_near_ground)
 		{
 			position = base_position;
 			position.z += k_ground_shot_height;
 		}
 		else
-			actor_predict_aim_origin(actor->unit_index, aim_mode, &base_position, NULL, NULL, &position);
+			actor_predict_aim_origin(actor->unit_index, aim_origin_mode, &base_position, NULL, NULL, &position);
 	}
 
 	// Map regions (clusters) that cannot see each other block the shot without a trace.

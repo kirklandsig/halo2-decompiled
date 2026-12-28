@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
-/* Cluster partitions list the items in each cluster and the clusters each item touches. The links from a cluster to
-   its items are in data_references, those from an item to its clusters in cluster_references.
+/* Cluster partitions list the items in each cluster and the clusters each item touches. A cluster is a region of
+   the level. Searches and the visibility query use the lists to visit only the items in the clusters they reach.
+   The links from a cluster to its items are in data_references, those from an item to its clusters in
+   cluster_references.
    Objects and lights have separate partitions. */
 
 #include "cluster_marks_storage.h"

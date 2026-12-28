@@ -268,14 +268,14 @@ void c_simulation_event_dispatcher::release_entity_holds(s_simulation_event_head
 		{
 			s_simulation_entity *datum = simulation_event_entity_try_get(entities, handle);
 			if (datum != 0)
-				datum->pending_event_count--;
+				datum->deletion_hold_count--;
 		}
 		handle = event->handles[1];
 		if (handle != NONE)
 		{
 			s_simulation_entity *datum = simulation_event_entity_try_get(entities, handle);
 			if (datum != 0)
-				datum->pending_event_count--;
+				datum->deletion_hold_count--;
 		}
 	}
 }

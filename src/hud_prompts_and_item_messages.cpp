@@ -136,7 +136,7 @@ void __stdcall hud_message_show_item_pickup(long definition_index, long local_pl
 
 /* An object prompt adds an action key to the low 16 bits of the object index. The fallback
    pickup prompt uses the low bits alone. Respawn keys stand alone. A change of key restarts the flash.
-   The HUD has a key and text for respawn reason 7, but nothing sets that reason. */
+   The HUD has a key and text for _respawn_blocked_unused, but nothing sets that reason. */
 enum e_hud_prompt_key
 {
 	k_prompt_key_respawn_blocked_by_unit = 0x1,
@@ -441,8 +441,8 @@ enum { _interface_tag_teammate_marker = 9 };
 /* The marker stands this far above the head, in world units. */
 #define k_teammate_marker_height 0.3f
 
-// Over the first hundredth of the depth range the marker is cropped from the top.
-// The lower half always remains, along with at least 7.5 percent of the upper half.
+// The marker is cropped from the top. The crop grows within the first hundredth of the depth range, then stays the
+// same. The lower half always remains, along with at least 7.5 percent of the upper half.
 #define k_teammate_marker_depth_scale 100.0f
 #define k_teammate_marker_least_fraction 0.075f
 
@@ -478,15 +478,16 @@ void hud_draw_teammate_marker(long player_index)
 				fraction = 1.0f;
 			{
 				box2f bounds = { 0.0f, 1.0f, (1.0f - fraction) * 0.5f, 1.0f };
-				bitmap_draw_about_origin((byte const *)bitmap, &screen, &bounds, 1.0f, 0.0f, 1.0f);
+				bitmap_draw_about_origin(bitmap, &screen, &bounds, 1.0f, 0.0f, 1.0f);
 			}
 		}
 	}
 }
 
-// Draws the HUD for the current local view. draw_items updates the prompt in any view, but only first person
-// or following views with a unit draw markers. draw_messages draws the prompt with the messages.
-// The new HUD checks its own visibility.
+// Draws the HUD for the current local view. Two flags of g_hud_visibility_flags apply to a player with a visible HUD.
+// With draw_items the prompt updates in any view, but only first person or following views with a unit draw markers.
+// With draw_messages the prompt is drawn with the messages.
+// The new HUD (the layout widgets for units, seats, weapons and scores) always follows and checks its own visibility.
 // @retail 0x1917eb
 void hud_draw_for_current_player(void)
 {

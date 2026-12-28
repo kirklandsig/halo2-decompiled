@@ -1,5 +1,6 @@
-/* The level's physics shape joins the structure BSP search tree to the collection of surfaces,
-   instances and scenery. */
+/* The level's physics shape joins the search tree of the structure BSP (the loaded section of the level) to the
+   collection of surfaces, instances and scenery. havok_bsp_create_level_tree_shape builds it. The name of this file
+   and the global g_havok_bsp_shape_owner (havok_bsp_surface_shapes.h) call this tree shape the shape owner. */
 
 #ifndef HAVOK_BSP_SHAPE_OWNER_H
 #define HAVOK_BSP_SHAPE_OWNER_H
@@ -9,13 +10,6 @@
 #include <xmmintrin.h>
 #include "layout_checks.h"
 
-/* The physics allocator takes a tag that says what a block of the level holds. */
-enum e_havok_memory_tag
-{
-	_havok_memory_tag_shape = 0x22,
-	_havok_memory_tag_entity = 0x28
-};
-
 struct s_surface_key_array;
 struct c_query_transform;
 struct s_query_bounds;
@@ -24,8 +18,9 @@ struct s_havok_tree_shape_type;
 extern s_havok_tree_shape_type g_havok_tree_shape_type;
 
 /* The level tree holds a second reference to the collection. Its volume queries append candidate
-   keys, then filter the whole list for activity. Instances with at most 8192 surfaces are replaced
-   by individual surface keys at the end of the list. */
+   keys, then remove the inactive keys from the whole list. A key names one child of the collection.
+   havok_bsp_surface_keys.h explains its bits and when it is active. Instances with at most 8192 surfaces
+   are replaced by individual surface keys at the end of the list. */
 struct c_havok_level_tree_shape : c_havok_tree_shape
 {
 	c_havok_reference_counted *level_collection;
@@ -75,8 +70,8 @@ struct c_havok_level_tree_shape : c_havok_tree_shape
 CHECK_LAYOUT(offsetof(c_havok_level_tree_shape, user_data) + k_havok_tree_user_bytes == 0xc);
 CHECK_OFFSET(c_havok_level_tree_shape, level_collection, 0x14);
 
-/* Returns the new tree shape. g_havok_bsp_shape_owner points to it until destruction
-   without taking another reference. */
-c_havok_level_tree_shape *__fastcall havok_bsp_create_shape_owner(c_havok_reference_counted *collection);
+/* Builds the level's tree shape over the collection and returns it. g_havok_bsp_shape_owner points to the shape
+   until its destruction, without taking another reference. */
+c_havok_level_tree_shape *__fastcall havok_bsp_create_level_tree_shape(c_havok_reference_counted *collection);
 
 #endif

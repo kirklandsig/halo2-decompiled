@@ -35,9 +35,9 @@ enum
 	k_charge_priority = 4,
 	k_default_ram_recovery_seconds = 2,
 	k_ram_player_on_foot_chance_row = 0x1f,
-	k_edge_jump_transition_flag = 0x200,
+	// A bit of s_pathfinding_edge::flags. An obstacle can still be shoved across such an edge
+	// (k_smash_passable_edge_high_flag in actor_behavior_smash_obstacle.cpp).
 	k_edge_stops_ram_flag = 0x400,
-	k_alert_driver_mask = 0xbfe,
 	k_charge_driver_mask = 0xbc0
 };
 
@@ -215,7 +215,7 @@ void __stdcall actor_behavior_vehicle_ram_control(long actor_index, s_slot *slot
 	}
 }
 
-// Returns true if the driver has a target to charge. Selecting a _special_fire_gunner attack
+// Starts a charge and returns true if the driver has a target. Selecting a _special_fire_gunner attack
 // blocks another special attack until the driver attempts three charges with such a weapon.
 // Each attempt counts even if the driver has no target.
 // @retail 0x1abcf0
@@ -244,7 +244,8 @@ void __stdcall actor_behavior_vehicle_charge_stop(long actor_index, s_slot *slot
 	actor_get(actor_index)->last_vehicle_charge_time = g_game_time_globals->game_time;
 }
 
-// Returns true if the driver has a target and either sets the charge goal or cannot update the path this tick.
+// Sends the driver after its target. Returns true if there is a target and the driver either sets the charge
+// goal or cannot update the path this tick.
 // Returns false without a target or if setting the goal fails. In the latter case the driver
 // tries to hold position and disables further path updates for this tick.
 // @retail 0x1abfa0
@@ -318,8 +319,10 @@ bool actor_vehicle_has_charge_angle(long actor_index, long prop_ref_index, s_cha
 	return result;
 }
 
-// Tells whether a gap remains after subtracting the vehicle radii and the predicted closing distance.
-// The optional output receives the closing distance alone, negative when the gap is growing.
+// Tells whether a gap would remain if both sides kept their present velocity for a short time.
+// That time is closing_speed_scale in seconds, or one second if the setting is not positive.
+// The gap leaves out the bounding radius of the driver's vehicle and of the target's vehicle, if it has one.
+// The optional output receives the distance closed in that time, negative when the gap is growing.
 // Without a tracking view, the test fails and leaves the output untouched.
 // @retail 0x1aba50
 bool actor_vehicle_has_closing_room(long actor_index, long prop_ref_index, real *closing_distance_out)
@@ -335,7 +338,7 @@ bool actor_vehicle_has_closing_room(long actor_index, long prop_ref_index, real 
 
 	if (view)
 	{
-		real scale = 1.0f;
+		real prediction_seconds = 1.0f;
 		real combined_radius = vehicle->bounds_radius;
 		real closing_distance;
 
@@ -346,9 +349,9 @@ bool actor_vehicle_has_closing_room(long actor_index, long prop_ref_index, real 
 		real vehicle_velocity_along_sight_line = dot3f(&vehicle->velocity, &view->direction_to_object);
 
 		if (settings->closing_speed_scale > 0.0f)
-			scale = settings->closing_speed_scale;
+			prediction_seconds = settings->closing_speed_scale;
 		closing_distance = vehicle_velocity_along_sight_line - target_velocity_along_sight_line;
-		closing_distance *= scale;
+		closing_distance *= prediction_seconds;
 		result = prop_ref->distance - combined_radius - closing_distance > 0.0f;
 		if (closing_distance_out)
 			*closing_distance_out = closing_distance;
@@ -487,7 +490,7 @@ bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 			{
 				s_pathfinding_edge *edge = &pathfinding->edges[result->edge_index];
 				if ((edge->flags & k_edge_stops_ram_flag) ||
-					((edge->flags & k_edge_jump_transition_flag) && radius > result->distance))
+					((edge->flags & k_pathfinding_edge_jump_transition_flag) && radius > result->distance))
 					((s_vehicle_ram_slot *)slot)->drive_ticks = 0;
 			}
 		}

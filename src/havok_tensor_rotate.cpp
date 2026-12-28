@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// Havok rotates a tensor in place by multiplying it on the left by a rotation
-// and on the right by the transpose of that rotation.
+// Havok expresses an inertia tensor in another frame. The tensor is a 3x3 matrix that describes
+// a body's resistance to rotation. The function changes it in place by multiplying it on the left
+// by a rotation and on the right by the transpose of that rotation.
 
 #include "havok_constraint_builders.h"
 

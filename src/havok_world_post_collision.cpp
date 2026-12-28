@@ -20,6 +20,7 @@ struct s_havok_post_collision_listeners
 	int capacity_and_flags; // A set high bit marks borrowed storage.
 };
 
+// This view of c_havok_world in havok_world.h names only its post_collision_listeners.
 struct s_havok_post_collision_world
 {
 	char unknown0[0x90];

@@ -27,7 +27,7 @@ static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] =
 };
 
 // Transforms a point from body space to world space as c_transformed_point::transform does.
-// Throughout this file, shuffle masks 0, 0x55 and 0xaa repeat x, y and z respectively in all four lanes.
+// k_shuffle_splat_x, k_shuffle_splat_y and k_shuffle_splat_z repeat x, y and z respectively in all four lanes.
 inline __m128 havok_capsule_capsule_place_point(c_query_transform const *transform, __m128 const *point)
 {
 	__m128 local_point = *point;
@@ -79,7 +79,7 @@ public:
 	virtual void add_contact(s_havok_capsule_capsule_contact const *contact) {}
 };
 
-// Computes the cross product using x, y and z. The masks 0xc9 and 0xd2 put those components
+// Computes the cross product using x, y and z. k_shuffle_yzx and k_shuffle_zxy put those components
 // in y, z, x order and z, x, y order respectively. Both leave the fourth component in place.
 inline __m128 havok_capsule_capsule_cross(__m128 a, __m128 b)
 {
@@ -112,9 +112,11 @@ inline __m128 havok_capsule_capsule_splat(float value)
 	return _mm_shuffle_ps(single, single, k_shuffle_splat_x);
 }
 
-// Reports a contact within tolerance on the second capsule, normally pointing toward the first.
-// For an endpoint contact the normal follows the offset. For two interior points it follows the
-// cross product. If the chosen direction is unusable, the fallback is perpendicular to the first axis.
+// Reports the closest contact of two capsules when the gap is at most the input tolerance.
+// The point lies on the second capsule and the normal points from there toward the first.
+// If a closest point is an endpoint, the normal follows the offset between the two closest points.
+// If both are interior, it follows the cross product of the two axes. If the offset is zero or the
+// cross product too short, the normal is perpendicular to the first axis and can point either way.
 __forceinline void havok_capsule_capsule_report_contact(void const *first_body, void const *second_body, void const *input, void *collector)
 {
 	havok_timer_try_append("TtCapsCaps");

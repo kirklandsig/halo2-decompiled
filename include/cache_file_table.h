@@ -1,4 +1,6 @@
-/* Open map files and failed copies on the hard disk. Include this after the local definition of s_cache_file. */
+/* The table of the open cache files on the hard disk, with records that count the failed copies of each map.
+   Include cache_file_record.h, which brings this header, or define s_cache_file first: the table holds the files
+   whole, and some users read the file record through a definition of their own. */
 
 #ifndef CACHE_FILE_TABLE_H
 #define CACHE_FILE_TABLE_H
@@ -10,9 +12,9 @@
 #define MAXIMUM_CACHE_FILES k_cache_file_slot_count
 #define k_cache_copy_failure_record_count 8
 
-/* Each record counts failed copies of one map. At k_maximum_map_copy_failures the game stops
-   retrying until the record is cleared or reused. A full table reuses the oldest record. */
-struct s_cache_copy
+/* Counts the failed copies of one map. At k_maximum_map_copy_failures (cache_copy_requests.h) the game stops
+   retrying until the record is cleared or reused. A full table reuses the record with the oldest failure. */
+struct s_cache_copy_failure
 {
 	char path[sizeof(s_map_file_path)]; /* Empty in an unused record. */
 	long last_failure_time; /* In milliseconds. */
@@ -25,7 +27,7 @@ struct s_cache_file_table
 {
 	s_cache_file files[MAXIMUM_CACHE_FILES];
 	long current; /* Slot used by the loaded map, or NONE. */
-	s_cache_copy copies[k_cache_copy_failure_record_count];
+	s_cache_copy_failure failures[k_cache_copy_failure_record_count];
 };
 
 CHECK_OFFSET(s_cache_file_table, current, 0x3018);

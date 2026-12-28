@@ -2,7 +2,8 @@
 /* The memory of the game state: one block with everything that a checkpoint has to bring back. The parts of the
    game take their pieces of it at startup, in a fixed order. It is saved here as a checkpoint or to a profile, and
    loaded again from the selected checkpoint, a profile or a core file.
-   For checkpoints, start at game_state_write_next_copy and game_state_restore_selected_save. */
+   For checkpoints, start at game_state_write_next_copy and game_state_restore_selected_save.
+   The file also defines g_vertical_blank_counts, the display's counts that the main loop uses to time frames. */
 
 #include "base_definitions.h"
 #include "vertical_blank_counts.h"
@@ -113,7 +114,9 @@ void *c_game_state_allocator::allocate(long size)
 // Reserve both parts of the state in one allocation.
 void *game_state_cache_allocate(long cpu_size, long gpu_size);
 
-// Reserve the CPU and video blocks together, then open both checkpoint files.
+// Sets up the memory of the game state, unless that is already done. Allocates and clears one block for the
+// CPU and video parts and opens both checkpoint files. Then reserves the header and the allocator that gives
+// data arrays their storage in the game state.
 // @retail 0x123b30
 void game_state_allocate_storage(void)
 {
@@ -135,7 +138,7 @@ void game_state_allocate_storage(void)
 	}
 }
 
-// Closes the files of the two copies and clears the globals. The memory itself is not freed here.
+// Closes both checkpoint files and clears the globals. The memory itself is not freed here.
 // @retail 0x123bf0
 void game_state_release_storage(void)
 {
@@ -147,7 +150,8 @@ void game_state_release_storage(void)
 	}
 }
 
-// Writes to the other slot so the current checkpoint remains available. Each header stays in memory.
+// Saves a checkpoint of the game state and selects it. It goes into the slot that is not selected now, so that
+// the checkpoint before it stays available. A copy of each slot's header stays in memory.
 // The first four callbacks prepare the save and the fifth restores physics. Resetting the frame clock
 // excludes the time spent here from the next frame.
 // @retail 0x123e20

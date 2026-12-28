@@ -3,6 +3,8 @@
    The host tries to choose a juggernaut at random when nobody holds the role.
    After a juggernaut's suicide it draws immediately and excludes the victim.
    The host sends the player mask to distributed clients.
+   The masks have one bit for each player_slot, the low 16 bits of the full player_index. The high 16 bits are the
+   salt, which tells one user of a slot from the next.
    Start at c_juggernaut_engine::on_player_kill for scoring and c_juggernaut_engine::update for replacements. */
 
 #include "simulation_types.h"
@@ -30,7 +32,9 @@
 
 enum
 {
+	/* The type of the notice for the player who is the juggernaut (game_engine_choose_status_message). */
 	_status_message_juggernaut = 0xf,
+	/* Seconds as the juggernaut, a statistic with a number beside those of e_game_statistic (game_results_queries.h). */
 	_statistic_juggernaut_control_time = 0x28
 };
 
@@ -48,7 +52,8 @@ enum e_juggernaut_speed
 	_juggernaut_speed_fast = 2
 };
 
-/* The first mask has one bit for each player who is a juggernaut. The second marks their teams. */
+/* The first mask has one bit for each player who is a juggernaut. The second marks their teams.
+   A new juggernaut is appointed only when nobody holds the role, so each mask has at most one bit set. */
 struct s_juggernaut_globals
 {
 	word players;
@@ -101,7 +106,8 @@ static inline void juggernaut_globals_changed()
 void juggernaut_choose_random(long excluded_player_index);
 
 // Rebuilds the mask of the teams that have a juggernaut. It lets teams_are_hostile test whether two teams
-// are enemies without scanning the players again.
+// are enemies without scanning the players again. The cast to char takes the low byte of the full index, which
+// holds the slot.
 // @retail 0x192b20
 void juggernaut_update_teams()
 {
@@ -120,18 +126,17 @@ void juggernaut_update_teams()
 
 // Returns whether the player in this slot is a juggernaut.
 // @retail 0x192950
-bool juggernaut_is(short player_index)
+bool juggernaut_is(short player_slot)
 {
-	return (bool)(g_juggernaut_globals->players & (1 << player_index));
+	return (bool)(g_juggernaut_globals->players & (1 << player_slot));
 }
 
 // Makes the player a juggernaut or takes the role away. The host announces a new juggernaut before setting
 // the bit. Both changes update the team mask and mark the player mask for the next simulation update.
-// absolute_index is the player's slot, the low 16 bits of the full index.
 // @retail 0x192970
 void juggernaut_set(long player_index, bool juggernaut)
 {
-	long absolute_index = player_index & k_record_pool_index_mask;
+	long player_slot = player_index & k_record_pool_index_mask;
 
 	if (juggernaut)
 	{
@@ -151,11 +156,11 @@ void juggernaut_set(long player_index, bool juggernaut)
 			simulation_event_send_game_engine(&event);
 			game_engine_event_dispatch(&event);
 		}
-		g_juggernaut_globals->players |= 1 << absolute_index;
+		g_juggernaut_globals->players |= 1 << player_slot;
 	}
 	else
 	{
-		g_juggernaut_globals->players &= ~(1 << absolute_index);
+		g_juggernaut_globals->players &= ~(1 << player_slot);
 	}
 
 	juggernaut_globals_changed();
@@ -163,7 +168,8 @@ void juggernaut_set(long player_index, bool juggernaut)
 }
 
 // Choose and appoint a juggernaut, excluding current juggernauts and the specified player.
-// Players whose machines are still getting ready can be chosen without a unit, even if queued to respawn or out of lives.
+// Players whose machines are still getting ready (k_player_connected_flag is clear) can be chosen without a unit,
+// even if queued to respawn or out of lives.
 // @retail 0x192a30
 void juggernaut_choose_random(long excluded_player_index)
 {
@@ -207,13 +213,13 @@ bool c_juggernaut_engine::initialize_for_map()
 
 // Clears the role of a player who joins, since a juggernaut can have used this slot before.
 // @retail 0x1921f0
-void c_juggernaut_engine::on_player_joined(long player_datum_index)
+void c_juggernaut_engine::on_player_joined(long player_index)
 {
-	short player_index = (short)player_datum_index;
+	short player_slot = (short)player_index;
 
 	if (g_current_game->simulation_mode != _simulation_distributed_client)
 	{
-		g_juggernaut_globals->players &= ~(1 << player_index);
+		g_juggernaut_globals->players &= ~(1 << player_slot);
 		juggernaut_globals_changed();
 		juggernaut_update_teams();
 	}
@@ -221,13 +227,13 @@ void c_juggernaut_engine::on_player_joined(long player_datum_index)
 
 /* Clears the role of a player who leaves, as joining does. The two methods, virtual slots 7 and 5, share their
    code in the original. */
-void c_juggernaut_engine::on_player_left(long player_datum_index)
+void c_juggernaut_engine::on_player_left(long player_index)
 {
-	short player_index = (short)player_datum_index;
+	short player_slot = (short)player_index;
 
 	if (g_current_game->simulation_mode != _simulation_distributed_client)
 	{
-		g_juggernaut_globals->players &= ~(1 << player_index);
+		g_juggernaut_globals->players &= ~(1 << player_slot);
 		juggernaut_globals_changed();
 		juggernaut_update_teams();
 	}
@@ -284,12 +290,12 @@ void c_juggernaut_engine::update_player(long player_index)
 			g_multiplayer_match_state->requested_round_state == _match_round_active) &&
 		g_game_time_globals->game_time % g_game_time_globals->ticks_per_second == 0)
 	{
-		long absolute_index = player_index & k_record_pool_index_mask;
+		long player_slot = player_index & k_record_pool_index_mask;
 
-		if (g_juggernaut_globals->players & (1 << absolute_index) &&
+		if (g_juggernaut_globals->players & (1 << player_slot) &&
 			PLAYER_DATUM_AT(player_index)->unit_index != NONE)
 		{
-			game_results_add_statistic(absolute_index, NONE, _statistic_juggernaut_control_time, 1);
+			game_results_add_statistic(player_slot, NONE, _statistic_juggernaut_control_time, 1);
 		}
 	}
 }
@@ -312,9 +318,9 @@ void c_juggernaut_engine::update()
 		while (player_iterator_next((long *)&iterator))
 		{
 			long player_index = iterator.datum_index;
-			long absolute_index = player_index & k_record_pool_index_mask;
+			long player_slot = player_index & k_record_pool_index_mask;
 
-			if (g_juggernaut_globals->players & (1 << absolute_index))
+			if (g_juggernaut_globals->players & (1 << player_slot))
 			{
 				word flags = iterator.player->flags_word;
 
@@ -327,7 +333,7 @@ void c_juggernaut_engine::update()
 				}
 				else
 				{
-					players |= 1 << absolute_index;
+					players |= 1 << player_slot;
 					count++;
 				}
 			}
@@ -349,13 +355,13 @@ void c_juggernaut_engine::update()
 // Returns the player's speed multiplier. The variant's Juggernaut speed setting applies to players holding
 // the role. The others keep their normal speed.
 // @retail 0x1924c0
-real c_juggernaut_engine::get_player_speed_multiplier(long player_datum_index)
+real c_juggernaut_engine::get_player_speed_multiplier(long player_index)
 {
-	short player_index = (short)player_datum_index;
+	short player_slot = (short)player_index;
 
 	real result = k_juggernaut_speed_normal_multiplier;
 
-	if (g_juggernaut_globals->players & (1 << player_index))
+	if (g_juggernaut_globals->players & (1 << player_slot))
 	{
 		switch (g_current_game->mode_setting)
 		{
@@ -394,6 +400,7 @@ bool c_juggernaut_engine::teams_are_hostile(short team_a, short team_b)
 // Scores a kill and passes on the role. Killing a juggernaut transfers it. A juggernaut earns one point for
 // killing a non-juggernaut. The variant can deduct a point when neither player is a juggernaut.
 // A juggernaut's suicide triggers an immediate draw that excludes the victim.
+// killer and victim are full player indices or NONE.
 // @retail 0x1922a0
 void c_juggernaut_engine::on_player_kill(long killer, long victim, bool, long)
 {
@@ -469,14 +476,14 @@ bool c_juggernaut_engine::player_has_bonus(long player_index, long bonus)
 // Returns the status message of a juggernaut, or NONE for a player without the role. Lets
 // game_engine_choose_status_message replace it with a message about the player or the round.
 // @retail 0x192750
-long c_juggernaut_engine::get_player_status_message(long player_datum_index, byte *allow_shared_message)
+long c_juggernaut_engine::get_player_status_message(long player_index, byte *allow_shared_message)
 {
-	short player_index = (short)player_datum_index;
+	short player_slot = (short)player_index;
 
 	long result = NONE;
 
 	*allow_shared_message = true;
-	if (g_juggernaut_globals->players & (1 << player_index))
+	if (g_juggernaut_globals->players & (1 << player_slot))
 		result = _status_message_juggernaut;
 
 	return result;

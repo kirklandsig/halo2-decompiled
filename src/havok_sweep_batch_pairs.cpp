@@ -1,7 +1,10 @@
 // @flags /O2 /GL- /GX
-// The sweep finds overlaps that begin or end when a batch of boxes changes.
-// It reports box pairs to the caller and tracks grid cell membership separately.
-// havok_sweep_report_batch_pairs scans along x. A slot is an endpoint's position in that sorted list.
+// Reports the overlaps that begin or end when a batch of boxes enters or leaves the sweep, the physics
+// library's search for overlapping bounding boxes.
+// Start with havok_sweep_report_batch_pairs at the end. It scans the sorted box ends along x and tests the
+// boxes it meets on y and z. Pairs of bodies go to the caller. Each grid cell, a boundary on x, keeps a list of
+// the boxes across it instead.
+// A slot is an endpoint's position in the sorted list of its axis.
 
 #include "havok_sweep_batches.h"
 #include "havok_sweep_search.h"
@@ -14,9 +17,12 @@ enum
 	k_havok_sweep_open_untested_flag = 2
 };
 
-// Orders entries by their lower x slot. The range includes both low and high.
+// Sorts entries[low] through entries[high], both included, by their lower x slot. The function stands in
+// havok_sweep_queries.cpp. The order object is empty and only passed on.
 void __cdecl havok_sweep_sort_start_slots(s_havok_sweep_sort_entry *entries, int low, int high, c_havok_sweep_endpoint_search order);
 
+// Appends an endpoint to the open list and grows the list if it is full. packed_endpoint holds the
+// two words of an s_havok_sweep_endpoint in one long.
 __forceinline void havok_sweep_append_open_interval(s_havok_long_array &array, long packed_endpoint)
 {
 	if (array.size == (long)(array.capacity_and_flags & k_havok_array_capacity_mask))
@@ -27,7 +33,7 @@ __forceinline void havok_sweep_append_open_interval(s_havok_long_array &array, l
 	array.size++;
 }
 
-// Returns the position of the box in the cell, or -1 if the box is absent.
+// Returns the position of the box with index id in the cell's list, or -1 if the box is absent.
 __forceinline long havok_sweep_batch_find_box(s_havok_sweep_grid_cell const *cell, unsigned short id)
 {
 	for (long index = 0; index < cell->boxes.size; index++)
@@ -40,20 +46,20 @@ __forceinline long havok_sweep_batch_find_box(s_havok_sweep_grid_cell const *cel
 	return -1;
 }
 
-// Records one overlap that begins or ends. Two bodies give a pair. If the other box is a grid cell,
-// the cell's list gains or loses the box instead. An odd owner marks a cell. Without the low bit it is
-// the byte offset into the array of cells.
-__forceinline void havok_sweep_batch_record_overlap(c_havok_axis_sweep *sweep, s_havok_sweep_overlap_pair &pair, long other, unsigned short id,
+// Records one overlap that begins or ends. id is the index of the batch box. Two bodies give a pair.
+// If the other box is a grid cell, the cell's list gains or loses the batch box instead.
+// An odd other_owner marks a cell. Without the low bit it is the byte offset into the array of cells.
+__forceinline void havok_sweep_batch_record_overlap(c_havok_axis_sweep *sweep, s_havok_sweep_overlap_pair &pair, long other_owner, unsigned short id,
 	s_havok_sweep_pair_array *pairs, s_havok_sweep_pair_change change)
 {
-	if ((other & k_havok_sweep_cell_flag) == 0)
+	if ((other_owner & k_havok_sweep_cell_flag) == 0)
 	{
-		pair.second = other;
+		pair.second = other_owner;
 		pairs->append(pair);
 	}
 	else
 	{
-		s_havok_sweep_grid_cell *cell = (s_havok_sweep_grid_cell *)((char *)sweep->cells + (other & ~k_havok_sweep_cell_flag));
+		s_havok_sweep_grid_cell *cell = (s_havok_sweep_grid_cell *)((char *)sweep->cells + (other_owner & ~k_havok_sweep_cell_flag));
 		if (change.starting)
 		{
 			cell->boxes.append(id);
@@ -69,27 +75,28 @@ __forceinline void havok_sweep_batch_record_overlap(c_havok_axis_sweep *sweep, s
 // Visits the batch boxes in order of lower x slot. The open list holds the intervals that start before
 // the current box and still overlap it on x. A forward scan finds those that start inside it. Both
 // searches then test y and z.
-// In the batch, value holds the lower x slot. In the open list it is a coordinate, of which only bit 1
-// is read. It is set for an interval that still has to be tested against the current box. An earlier
+// The batch has one entry per box, with the lower x slot in value and the index of the box in id.
+// In the open list value is a coordinate, of which only bit 1 is read.
+// It is set for an interval that still has to be tested against the current box. An earlier
 // batch box has met the current one in its own forward scan, so its entry has the bit clear.
 // @retail 0x2e2f70
-void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoint *endpoints, long count, s_havok_sweep_pair_array *pairs,
+void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoint *batch, long count, s_havok_sweep_pair_array *pairs,
 	s_havok_sweep_pair_change change)
 {
 	c_havok_sweep_endpoint_search order = {};
 	if (count > 1)
 	{
 		long const last = count - 1;
-		// The lower x slot occupies the sort key in each endpoint.
-		havok_sweep_sort_start_slots((s_havok_sweep_sort_entry *)endpoints, 0, last, order);
+		// The lower x slot occupies the sort key in each entry.
+		havok_sweep_sort_start_slots((s_havok_sweep_sort_entry *)batch, 0, last, order);
 	}
 
 	// Each long in the open list packs the coordinate and box index of one endpoint.
 	s_havok_stack_long_array open(k_havok_sweep_initial_open_capacity);
-	long cursor = 1;
+	long cursor = 1; // Slot 0 holds the sentinel, an endpoint below all boxes.
 	for (long remaining = count; remaining > 0; remaining--)
 	{
-		long const id = endpoints->id;
+		long const id = batch->id;
 		s_havok_sweep_box const &box = elements.data[id];
 		s_havok_sweep_endpoint own = axes[0].data[box.slots[_havok_sweep_slot_lower_x]];
 		// On the way to the next batch box, a lower endpoint opens an interval and an upper endpoint closes one.
@@ -154,6 +161,6 @@ void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoin
 		}
 		own.value &= ~(long)k_havok_sweep_open_untested_flag;
 		havok_sweep_append_open_interval(open, *(long *)&own);
-		endpoints++;
+		batch++;
 	}
 }

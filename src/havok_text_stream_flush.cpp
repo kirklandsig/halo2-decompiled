@@ -16,5 +16,5 @@ struct c_havok_flushable_stream
 // @retail 0x2d9060
 long c_havok_text_stream_flush_view::havok_text_stream_flush_target()
 {
-    return stream->flush_stream();
+    return destination->flush_stream();
 }

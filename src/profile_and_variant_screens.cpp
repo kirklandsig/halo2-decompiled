@@ -3714,7 +3714,7 @@ void c_campaign_level_handles_list::handle_item(s_controller_reference **control
 				session_lobby_set_map(k_main_campaign_id, level->map_id);
 			}
 			player_slots_set_campaign_level(level->map_id);
-			map_request_and_wait(map_path, _map_request_in_background);
+			map_copy_request_by_mode(map_path, _map_request_in_background);
 			if (is_for_squad)
 			{
 				get_screen()->start_animation(_widget_animation_close);
@@ -4397,7 +4397,7 @@ void c_campaign_loading_screen::dispose()
 	{
 		char *map_path = window_manager_campaign_map_path();
 		if (map_path && map_location_progress_get(map_path) == _map_copy_pending)
-			map_request_and_wait(map_path, _map_request_in_background);
+			map_copy_request_by_mode(map_path, _map_request_in_background);
 	}
 	c_ui_widget::dispose();
 	screen_transition_reset();

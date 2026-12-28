@@ -274,8 +274,10 @@ bool font_cache_character_load_pixels(long datum_index, s_font_cache_flags flags
 	return result;
 }
 
-// Returns the checked character header once the pixel read finishes, or NULL until then.
-// A short pixel read also counts as finished.
+// Looks up a character and loads what is missing of its header and pixels. Returns the checked header
+// once the pixel read finishes, or NULL until then. A short pixel read also counts as finished.
+// With wait set, the call waits for the reads. NULL then means that the character is missing and create
+// is not set, or that the cache has no room.
 // @retail 0x140900
 s_font_character_header *font_cache_get_character_header(long font_slot, long character, s_font_cache_flags flags)
 {
@@ -482,8 +484,8 @@ PRIVATE bool font_cache_character_in_use(long datum_index)
 	return in_use;
 }
 
-// Starts to read where the character's header is, from the table in the font file, which has a long for each
-// character.
+// Starts reading the offset of the character's header from the table in the font file. The table has one long
+// for each character.
 // @retail 0x140dc0
 PRIVATE void font_cache_character_read_header_offset(s_font_character *character, bool wait)
 {
@@ -675,7 +677,8 @@ void font_cache_pixels_dispose(void)
 }
 
 // Unlinks the compressed pixels from their character and releases the pixel record.
-// The allocator calls this before it frees the block. Any read still in progress must finish first.
+// The allocator calls this before it frees the block. The function waits for a read still in progress before
+// it does either. Each pass of the wait stores a new count of the pending tasks in async_globals.tasks_added.
 // @retail 0x1411e0
 PRIVATE void __stdcall font_cache_pixels_delete(long pixels_index)
 {

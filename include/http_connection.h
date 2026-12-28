@@ -38,7 +38,9 @@ struct s_http_connection
 	long attempt_count; /* Starting a connection adds one and closing it subtracts one. */
 	long state;                     /* an e_http_connection_state */
 
-	/* Start idle and register a callback to close the connection on transport shutdown. */
+	/* Start idle and register a callback to close the connection on transport shutdown.
+	   The callback of g_online_result_upload_connection never runs, because transport_layer_create
+	   clears all registrations after this constructor. */
 	s_http_connection();
 
 	/* Start a connection and return true if it starts, even if still pending.

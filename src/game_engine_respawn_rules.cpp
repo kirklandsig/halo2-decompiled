@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* A dead player may be out of lives or have to wait for a place under the living player limit.
-   Team balancing can impose a second limit based on the smallest team.
+/* Three tests that can keep a dead player from respawning. The player may be out of lives or have to wait
+   for a place under the living player limit. Team balancing can impose a second limit based on the smallest team.
    Both checks use the slot to break ties between players who died on the same tick. The record
    lookups stay separate from that comparison to match the original code. player_iterator_next
    takes the iterator as an array of longs. */
@@ -98,8 +98,10 @@ bool player_respawn_is_queued(long player_index)
 }
 
 // Tells whether team balancing holds up a player's respawn. The player must have a valid team.
-// The smallest count of living players and eligible respawns on a nonempty team sets the cap, subject
-// to a minimum. Living teammates come first, then those with lives left in death order, even those queued.
+// For each team that has players, the function counts the living ones and the dead ones with lives left whom
+// player_respawn_is_queued does not hold up. The smallest count is the number of places on every team, but
+// never less than two. Living teammates take places first, then those with lives left in death order, even
+// those queued.
 // @retail 0x15d920
 bool player_respawn_is_balance_limited(long player_index)
 {

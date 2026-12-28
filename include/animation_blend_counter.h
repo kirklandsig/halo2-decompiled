@@ -6,8 +6,11 @@
 
 #include "base_definitions.h"
 
-/* The signed tick view of s_animation_blend_counter and s_unit_animation_slot. Each tick moves progress_ticks
-   by one toward duration_ticks or zero. A duration of zero disables blending. */
+/* The state of one timed blend. Each tick moves progress_ticks by one toward duration_ticks or zero.
+   A duration of zero disables blending. animation_state.h names the values of curve_type
+   (e_animation_blend_curve) and the bits of blend_flags (k_animation_blend_counts_up_flag and
+   k_animation_blend_has_finished_flag).
+   This is the signed tick view of s_animation_blend_counter and s_unit_animation_slot. */
 struct s_blend_counter
 {
 	char progress_ticks;
@@ -16,7 +19,8 @@ struct s_blend_counter
 	byte blend_flags;
 };
 
-/* The blend reads the translation of s_animation_node_orientation as three reals. */
+/* The orientation of one node in a pose, defined in animation_blend_counter.cpp. It has the layout of
+   s_animation_node_orientation, but the blend reads the translation as three reals. */
 struct s_blend_orientation;
 
 /* Sets the duration and direction of a blend, with duration in seconds. Pass 1 for counts_up to
@@ -32,9 +36,10 @@ void __fastcall animation_blend_counter_set(s_blend_counter *counter, char count
    return false. */
 bool __fastcall animation_blend_counter_advance(s_blend_counter *counter);
 
+/* Returns the seconds until progress reaches its endpoint, or zero when the blend is disabled. */
 real __fastcall animation_blend_seconds_remaining(s_blend_counter const *counter);
 
-/* Return the curved weight in [0, 1], or zero when disabled. */
+/* Returns the weight of the new pose from 0 to 1 after the blend curve, or zero when the blend is disabled. */
 real __fastcall animation_blend_get_weight(s_blend_counter const *counter);
 
 /* Blends the nodes in the mask, or all of them without one, from previous_orientations toward orientations by the

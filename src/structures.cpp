@@ -85,7 +85,7 @@ bool lightmap_triangle_from_collision(s_collision_test_result const *collision, 
 		{
 			if (!(excluded | has_lightmap_models))
 			{
-				search_level_geometry = collision_trace_line(k_collision_level_geometry_skip_surface_bit_1_mask,
+				search_level_geometry = collision_trace_line(k_collision_level_geometry_skip_shot_pass_through_mask,
 					&collision->point, g_real_math_down3d, NONE, NONE, &local_collision.result);
 				collision = &local_collision.result;
 			}
@@ -160,8 +160,8 @@ bool structure_get_lightmap_triangle(s_collision_test_result const *collision, s
 	point3f point = collision->point;
 	bool result = false;
 	s_structure_bsp_tag *bsp = g_loaded_level_section;
-	long leaf_index = collision->bsp_surface_reference[_bsp_link_to_leaf];
-	long plane_index = collision->bsp_surface_reference[_bsp_link_to_plane] & k_bsp3d_plane_index_mask;
+	long leaf_index = collision->leaf_index;
+	long plane_index = collision->plane_index & k_bsp3d_plane_index_mask;
 	s_flat_instance_definition *definition = NULL;
 	s_draw_geometry *section = NULL;
 	long instance_index = collision->geometry_instance_index;
@@ -325,7 +325,7 @@ bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const 
 		s_collision_model_lookup *lookup_pointer = &lookup;
 		if (!lookup_pointer->initialize(collision->struck_object_index))
 			goto done;
-		s_bsp3d *bsp = (s_bsp3d *)collision_model_object_resolve_bsp_key(lookup_pointer,
+		s_bsp3d *bsp = collision_model_object_resolve_bsp_key(lookup_pointer,
 			collision->bsp_key);
 		s_render_model_section_triangles *section_triangles = &model->section_triangles[triangle->section_index];
 		// The node list follows the draw geometry at the start of the cached section.
@@ -349,7 +349,7 @@ bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const 
 		if (node_triangles->leaf_count != bsp->leaf_count)
 			goto done;
 		// Test triangles in the hit leaf that match the hit plane. A node index of NONE ends the search.
-		s_structure_leaf *leaf = &node_triangles->leaves[collision->bsp_surface_reference[_bsp_link_to_leaf]];
+		s_structure_leaf *leaf = &node_triangles->leaves[collision->leaf_index];
 		for (long reference_index = leaf->first_triangle;
 			reference_index < leaf->first_triangle + leaf->triangle_count; ++reference_index)
 		{
@@ -362,7 +362,7 @@ bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const 
 			if (bsp_node >= bsp->node_count)
 				continue;
 			s_bsp3d_node *bsp_nodes = bsp->nodes;
-			if ((word)bsp_nodes[bsp_node].plane != (collision->bsp_surface_reference[_bsp_link_to_plane] & k_bsp3d_plane_index_mask))
+			if ((word)bsp_nodes[bsp_node].plane != (collision->plane_index & k_bsp3d_plane_index_mask))
 				continue;
 			section_mesh = section->geometry;
 			word *indices = section_mesh->indices + reference->first_index;
@@ -455,7 +455,7 @@ bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3
 				if (!(excluded_scenery_scratch | has_lightmap_models))
 				{
 					// Retry from the same start, ignoring objects for this and later attempts.
-					flags = k_collision_level_geometry_skip_surface_bit_1_mask;
+					flags = k_collision_level_geometry_skip_shot_pass_through_mask;
 					search_level_geometry = collision_trace_line(flags, probe, displacement, NONE, NONE,
 						&collision.result);
 				}
@@ -468,8 +468,7 @@ bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3
 			result = structure_get_lightmap_triangle(&collision.result, triangle);
 
 		// Advance at most twice, each time after a two-sided surface hit yields no triangle.
-		// Slot 0 is _collision_bsp_flags_surface in collision_queries.cpp. Slot 1 is the breakable index.
-		if (!result && (collision.result.bsp_surface_flags[0] & k_surface_two_sided_flag) &&
+		if (!result && (collision.result.surface_flags & k_surface_two_sided_flag) &&
 			++two_sided_misses < k_lightmap_trace_limit)
 		{
 			probe->x += displacement->i * k_lightmap_trace_step;

@@ -2,7 +2,7 @@
 // Every shape description starts with a user value that defaults to zero.
 // The base shape descriptor covers this field for all derived shapes.
 
-#include "havok_sweep_settings.h"
+#include "havok_shape_descriptions.h"
 #include "havok_type_descriptor.h"
 #include "havok_shape_user_value.h"
 #include "havok_object_base.h"

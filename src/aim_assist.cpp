@@ -72,7 +72,7 @@ enum
 #define k_biped_allows_lock 1
 // Either homing bit qualifies here (2 while shielded, 4 always). weapon_charged_shot_can_track tests the shield later.
 #define k_biped_homing_mask 6
-#define k_marker_homing_mask (k_marker_tracks_with_shield | k_marker_tracks_always)
+#define k_marker_homing_mask (k_model_target_tracks_with_shield_flag | k_model_target_tracks_always_flag)
 #define k_minimum_aim_capsule_radius 0.0001f
 #define k_minimum_aim_planar_distance_squared 0.0001f
 #define k_untrackable_score_penalty 0.5f
@@ -385,24 +385,6 @@ void aim_assist_get_object_velocity(long object_index, vector3f *velocity)
 	object_root_read_velocities(object_index, velocity, NULL);
 }
 
-// The marker casts expose two fields left unnamed in s_model_target, the turn score scale and tracking distance.
-struct s_target_marker
-{
-	long marker_name;
-	real radius;
-	real maximum_facing_angle;
-	short damage_region_index;
-	byte unknown0e[2];
-	real turn_score_scale; // Zero excludes the marker from the candidate list.
-	dword flags;
-	real tracking_range;
-};
-
-CHECK_SIZE(s_target_marker, sizeof(s_model_target));
-CHECK_OFFSET(s_target_marker, damage_region_index, offsetof(s_model_target, damage_region_index));
-CHECK_OFFSET(s_target_marker, turn_score_scale, 0x10);
-CHECK_OFFSET(s_target_marker, tracking_range, 0x18);
-
 /* Returns true if it finds the stored object and any requested marker transform.
    k_aim_requires_target blocks lookup. Marker index NONE targets the object itself
    and writes only the indices. Otherwise success gives a definition and one or two
@@ -410,7 +392,7 @@ CHECK_OFFSET(s_target_marker, tracking_range, 0x18);
    Marker lookup can fail after writing the indices and definition. */
 // @retail 0x1a6bf0
 bool aim_target_get_marker(s_unit_aim_target const *target, long *object_index,
-	long *marker_index, s_target_marker **definition, transform4x3f *first,
+	long *marker_index, s_model_target **definition, transform4x3f *first,
 	transform4x3f *second, bool *has_second)
 {
 	bool result = false;
@@ -432,7 +414,7 @@ bool aim_target_get_marker(s_unit_aim_target const *target, long *object_index,
 				if (*marker_index >= 0 && *marker_index < model->target_count)
 				{
 					s_object_marker markers[k_target_marker_limit];
-					*definition = (s_target_marker *)&model->targets[*marker_index];
+					*definition = &model->targets[*marker_index];
 					// Reading through the saved pointer avoids a second target lookup.
 					long marker_name = (*definition)->marker_name;
 					long marker_object = *object_index;
@@ -485,8 +467,8 @@ CHECK_OFFSET(s_sort_element, distance, offsetof(s_sort_candidate_view, distance)
 CHECK_OFFSET(s_sort_element, tracking_flags, offsetof(s_sort_candidate_view, flags));
 
 // Each weapon tag (the weapon's definition in the map) supplies angles and ranges for shots and turning.
-// weapon_zoom_level_to_scale reads the zoom fields through s_weapon_definition. That record leaves
-// the five aim settings after them unnamed.
+// s_weapon_definition gives the zoom fields and the five aim settings after them the same names.
+// weapon_zoom_level_to_scale reads the zoom fields through it.
 struct s_aim_assist_weapon_definition
 {
 	s_item_definition item;
@@ -731,7 +713,7 @@ done:
 // One marker defines a sphere. Two define a capsule. Without a marker, only a biped's aim capsule qualifies.
 // Offsets shorter than 0.0001 give zero distance and an unnormalized direction.
 // @retail 0x1a5e40
-bool aim_assist_candidate_build(long object_index, bool is_nonhostile, long marker_index, s_target_marker const *marker,
+bool aim_assist_candidate_build(long object_index, bool is_nonhostile, long marker_index, s_model_target const *marker,
 	transform4x3f const *first, transform4x3f const *second,
 	point3f const *origin, vector3f const *direction, s_sort_candidate_view *candidate)
 {
@@ -773,11 +755,11 @@ bool aim_assist_candidate_build(long object_index, bool is_nonhostile, long mark
 		}
 		else
 			sphere_find_point_nearest_line(direction, &candidate->point, &first->position, origin, marker->radius);
-		if (marker->flags & (int)k_marker_allows_lock)
+		if (marker->lock_on_flags & (int)k_model_target_allows_lock_flag)
 			candidate->flags |= k_candidate_can_lock_on_flag;
 		else
 			candidate->flags &= ~k_candidate_can_lock_on_flag;
-		if (!(marker->flags & k_marker_homing_mask))
+		if (!(marker->lock_on_flags & k_marker_homing_mask))
 			candidate->flags &= ~k_candidate_can_home_flag;
 		else
 			candidate->flags |= k_candidate_can_home_flag;
@@ -916,7 +898,7 @@ long aim_assist_add_object_candidates(s_aim_assist_weapon_limits const *limits, 
 		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_tag & k_tag_index_mask].bytes;
 		for (long marker_index = 0; marker_index < model->target_count; marker_index++)
 		{
-			s_target_marker *marker = (s_target_marker *)&model->targets[marker_index];
+			s_model_target *marker = &model->targets[marker_index];
 			// Read through the saved pointer to match the original's code.
 			long marker_name = marker->marker_name;
 			s_object_marker markers[k_target_marker_limit];
@@ -1151,7 +1133,7 @@ bool aim_assist_evaluate_target(s_unit_aim_target const *target, point3f const *
 	{
 		long object_index;
 		long marker_index;
-		s_target_marker *definition;
+		s_model_target *definition;
 		transform4x3f first;
 		transform4x3f second;
 		bool has_second;

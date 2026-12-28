@@ -1,4 +1,6 @@
-/* Scripts can attach one object to another by their markers and set velocity along an object's own axes. */
+/* Scripts can attach one object to another by their markers and set velocity along an object's own axes.
+   scripted_vector_scale is a general vector helper that other files use too.
+   object_scale_with_children, from the same source file, is declared in hs_game_evaluators.h. */
 
 #ifndef OBJECT_SCRIPTED_CHANGES_H
 #define OBJECT_SCRIPTED_CHANGES_H

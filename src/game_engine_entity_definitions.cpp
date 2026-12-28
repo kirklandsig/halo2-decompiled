@@ -34,21 +34,10 @@
 
 // Modes with extra fields follow the five shared fields with their own presence bits.
 // Capture the Flag (CTF) and Assault creation allow only the shared fields and the defending team.
-// game_engine_markers.h shares the reset timer bit and mask with the flag and bomb rules.
+// game_engine_markers.h has the bits, which the flag and bomb rules share.
 enum
 {
-	_ctf_defending_team_bit = k_match_update_field_count,
-	_ctf_swap_timer_bit,
-	_ctf_arming_timers_bit = _ctf_reset_timers_bit + 1,
-	_ctf_weapon_flags_bit,
-	_ctf_bomb_placers_bit,
-	k_ctf_field_count,
 	k_ctf_extra_fields = k_ctf_field_count - k_match_update_field_count,
-	k_ctf_update_defending_team_mask = 1 << _ctf_defending_team_bit,
-	k_ctf_swap_timer_flag = 1 << _ctf_swap_timer_bit,
-	k_ctf_update_charge_mask = 1 << _ctf_arming_timers_bit,
-	k_ctf_update_slot_flags_mask = 1 << _ctf_weapon_flags_bit,
-	k_ctf_update_planters_mask = 1 << _ctf_bomb_placers_bit,
 	k_ctf_extra_mask = ((1 << k_ctf_field_count) - 1) & ~k_match_update_mask,
 	k_ctf_creation_mask = k_match_update_mask | k_ctf_update_defending_team_mask
 };
@@ -1064,15 +1053,15 @@ long c_game_engine_statborg_entity_definition::get_state_size()
 }
 
 // Writes a description of the score entity's creation and its relevance.
-// A positive creation weight leaves relevance at -1.
+// A positive fixed creation priority leaves relevance at -1.
 // @retail 0x9b960
 void c_game_engine_statborg_entity_definition::describe_creation(s_entity_relevance_request *request, long observers,
 	long size, char *buffer)
 {
 	real relevance = -1.0f;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
-	if (!(entry->weight > g_math_real_zero))
-		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance,
+	s_creation_settings *entry = &g_network_configuration.creation_settings[request->entity_type];
+	if (!(entry->fixed_creation_priority > g_math_real_zero))
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->creation_maximum_distance,
 			(s_relevance_observers const *)observers, 0);
 	string_format_bounded(buffer, size, "statborg creation: relevance=%5.3f", relevance);
 }
@@ -1369,15 +1358,15 @@ bool c_game_engine_entity_definition::accept_on_host_change(s_entity_slot *entit
 }
 
 // Writes a description of the creation of the match entity, including its relevance.
-// A positive creation weight leaves relevance at -1.
+// A positive fixed creation priority leaves relevance at -1.
 // @retail 0xa4800
 void c_game_engine_entity_definition::describe_creation(s_entity_relevance_request *request, long observers,
 	long size, char *buffer)
 {
 	real relevance = -1.0f;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
-	if (!(entry->weight > g_math_real_zero))
-		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance,
+	s_creation_settings *entry = &g_network_configuration.creation_settings[request->entity_type];
+	if (!(entry->fixed_creation_priority > g_math_real_zero))
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->creation_maximum_distance,
 			(s_relevance_observers const *)observers, 0);
 	string_format_bounded(buffer, size, "game engine global creation: relevance=%5.3f", relevance);
 }

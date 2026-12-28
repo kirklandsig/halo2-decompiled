@@ -21,15 +21,17 @@ static __inline vector3f *vector3f_scale(vector3f const *vector, real scale, vec
 }
 
 /* Scales the vector to unit length and returns its old length. If the length is below
-   k_minimum_normalizable_length, leaves the vector unchanged and returns 0. */
+   k_minimum_normalizable_length, leaves the vector unchanged and returns 0.
+   Both forms in PORT_OR_CONSOLE give the squared length. The PC form avoids rounding it to a float before the
+   square root (unrounded_products.h). */
 static __inline real normalize3d(vector3f *vector)
 {
-	real m = (real)sqrt(PORT_OR_CONSOLE(length_sq3f_unrounded(vector), dot3f(vector, vector)));
-	if (!(fabs(m) < k_minimum_normalizable_length))
-		vector3f_scale(vector, 1.f / m, vector);
+	real length = (real)sqrt(PORT_OR_CONSOLE(length_sq3f_unrounded(vector), dot3f(vector, vector)));
+	if (!(fabs(length) < k_minimum_normalizable_length))
+		vector3f_scale(vector, 1.f / length, vector);
 	else
-		m = 0.f;
-	return m;
+		length = 0.f;
+	return length;
 }
 
 #endif

@@ -40,9 +40,11 @@ struct s_scenery_mapping_scenario
 	s_scenery_mapping_placement *placements;
 };
 
-// Rebuilds the lookup from scenario mapping indices to live scenery objects in clusters for the active BSP.
+// Rebuilds the lookup from scenario mapping indices to live scenery objects for the active BSP.
+// Only objects placed in a cluster count. A cluster is an area within the BSP.
 // Filling every byte with 0xff sets each slot to NONE before the search.
-// The placement check ignores the automatic placement flag but still enforces any explicit BSP mask.
+// The placement check ignores the flag that prevents automatic creation of the object.
+// It still enforces any explicit BSP mask.
 // Scenario mapping indices start at one. Zero leaves the object out of the table.
 // @retail 0x1edc10
 void havok_scenery_map_rebuild()

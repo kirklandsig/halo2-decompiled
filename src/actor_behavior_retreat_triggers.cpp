@@ -24,7 +24,6 @@
 
 enum
 {
-	k_weapon_overheated_flag = 1,
 	k_behavior_type_byte_shift = 3,
 	k_behavior_type_byte_bit_mask = 7,
 	k_repeated_loss_seconds = 2,
@@ -34,6 +33,7 @@ enum
 	_dialogue_retreat_shield = 0x41
 };
 
+// Attention estimates from 0 to 1 how much the enemy minds the actor (prop_update_enemy_attention).
 #define k_outmatched_attention 0.8f
 
 short __stdcall actor_behavior_retreat_outmatched_trigger(long actor_index, s_slot *slot);
@@ -45,7 +45,7 @@ short __stdcall actor_behavior_retreat_overheat_trigger(long actor_index, s_slot
 {
 	short result = g_actor_behavior_result_none;
 
-	if (actor_get(actor_index)->weapon_status_flags & k_weapon_overheated_flag)
+	if (actor_get(actor_index)->weapon_status_flags & k_actor_weapon_overheated_flag)
 		result = _behavior_retreat_group;
 	return result;
 }
@@ -72,8 +72,10 @@ short __stdcall actor_behavior_retreat_surprise_trigger(long actor_index, s_slot
 
 // Requests retreat from the current target if the smoothed threat reaches the character's threshold
 // and the retreat group can run. Otherwise returns NONE.
+// The smoothed threat is the danger the actor feels from hits, from enemy fire and from enemies that face it.
+// It rises and falls gradually (actor_threat_assessment.cpp).
 // The pressure and strength checks read permissions one byte at a time.
-// Keep these tests inline because slot_type_enabled reads a whole word.
+// Keep these tests inline because slot_type_enabled reads a whole dword.
 PRIVATE __forceinline word actor_retreat_check_pressure(s_slot *slot, long actor_index)
 {
 	short result = g_actor_behavior_result_none;
@@ -186,7 +188,7 @@ short __stdcall actor_behavior_retreat_leader_trigger(long actor_index, s_slot *
 
 	s_actor_view *other;
 	long other_index;
-	while ((other = actor_search_next_clump_member(next_index, other_index)) != NULL)
+	while ((other = clump_step_to_next_member(next_index, other_index)) != NULL)
 	{
 		if (other->behavior_class == kind->leader_type)
 		{
@@ -195,6 +197,7 @@ short __stdcall actor_behavior_retreat_leader_trigger(long actor_index, s_slot *
 		}
 	}
 
+	// No such leader is left. This test always passes.
 	if (result != g_actor_behavior_result_none)
 	{
 		s_character_retreat_settings *character = (s_character_retreat_settings *)actor_get_character_retreat_settings(actor_index);
@@ -227,6 +230,7 @@ short __stdcall actor_behavior_retreat_casualty_trigger(long actor_index, s_slot
 	s_actor_view *actor = actor_get(actor_index);
 	short result = _behavior_retreat_group;
 
+	// The result still names the retreat group here, so this test always passes.
 	if (result != g_actor_behavior_result_none)
 	{
 		real chance = 1.0f;
@@ -264,6 +268,8 @@ short __stdcall actor_behavior_retreat_rally_trigger(long actor_index, s_slot *s
 	return result;
 }
 
+// A handler's mask names the alert states and movement modes in which its trigger may run. Where it is 0 below, the
+// initializer after the handler fills it in at startup from the global before the handler.
 long g_actor_behavior_retreat_overheat_trigger_mask = k_combat_on_foot_mask;
 
 s_slot_trigger_handler g_actor_behavior_retreat_overheat =

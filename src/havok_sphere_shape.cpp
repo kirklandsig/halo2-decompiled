@@ -8,7 +8,7 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-class c_havok_sphere_shape : public c_havok_sweep_radius_base
+class c_havok_sphere_shape : public c_havok_typed_rounded_shape_base
 {
 public:
 	c_havok_sphere_shape(real sphere_radius);
@@ -59,6 +59,6 @@ CHECK_LAYOUT(offsetof(c_havok_sphere_shape, radius) == offsetof(c_physics_sphere
 CHECK_SIZE(c_havok_sphere_shape, sizeof(c_physics_sphere_shape));
 
 // @retail 0x2def90
-c_havok_sphere_shape::c_havok_sphere_shape(real sphere_radius) : c_havok_sweep_radius_base(sphere_radius)
+c_havok_sphere_shape::c_havok_sphere_shape(real sphere_radius) : c_havok_typed_rounded_shape_base(sphere_radius)
 {
 }

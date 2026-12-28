@@ -51,9 +51,10 @@ struct s_havok_timer_has_room : s_flag_byte
 		} \
 	}
 
-// This view of a tree shape or its child collection has the three methods that the queries call. The other names
-// hold the places of the methods of c_havok_tree_shape. overlapping_keys is its query_bounds. The collection
-// has other methods in some of those places.
+// This view stands for every shape in the queries: the first shape, the tree, its child collection and a child.
+// The queries ask the first shape and a child for kind, the tree for overlapping_keys and the collection for
+// part. The other names hold the places of the methods of c_havok_tree_shape. overlapping_keys is its
+// query_bounds. The collection has other methods in some of those places.
 class c_havok_overlap_shape_view
 {
 public:
@@ -75,7 +76,8 @@ public:
 	virtual c_havok_overlap_shape_view const *part(long key, char *buffer) const { return 0; }
 };
 
-// Each child uses the tree body's placement and keeps a link to that body as its parent.
+// One side of a tested pair: a shape, its key in the parent, its placement and the parent. This is a view of
+// s_havok_child_query_body. Each child uses the tree body's placement and keeps a link to that body as its parent.
 struct s_havok_overlap_query_side
 {
 	c_havok_overlap_shape_view const *shape;

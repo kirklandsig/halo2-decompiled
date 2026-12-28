@@ -263,8 +263,8 @@ struct s_scenario_order
 	s_order_area_selection_list alternate_areas;
 	long switch_count;
 	s_order_area_switch *switches;
-	long mask_count;
-	long *masks; /* The first mask restricts path surfaces in place of the order style. */
+	long path_surface_mask_count;
+	long *path_surface_masks; /* The first mask restricts path surfaces in place of the order style. */
 	long transition_count;
 	s_ai_order_transition *transitions;
 };
@@ -278,8 +278,8 @@ CHECK_OFFSET(s_scenario_order, area_squad_index, 0x4e);
 CHECK_OFFSET(s_scenario_order, areas, 0x54);
 CHECK_OFFSET(s_scenario_order, alternate_areas, 0x5c);
 CHECK_OFFSET(s_scenario_order, switches, 0x68);
-CHECK_OFFSET(s_scenario_order, mask_count, 0x6c);
-CHECK_OFFSET(s_scenario_order, masks, 0x70);
+CHECK_OFFSET(s_scenario_order, path_surface_mask_count, 0x6c);
+CHECK_OFFSET(s_scenario_order, path_surface_masks, 0x70);
 CHECK_OFFSET(s_scenario_order, transition_count, 0x74);
 CHECK_OFFSET(s_scenario_order, transitions, 0x78);
 

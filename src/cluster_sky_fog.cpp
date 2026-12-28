@@ -26,9 +26,11 @@ enum e_sky_fog_layer
 	k_sky_fog_layer_count
 };
 
-// Return the sky tag and write its scenario index to sky_index. An explicit fog sky
-// in range wins even if its tag is NONE. An out-of-range choice goes straight to
-// the structure fallback. Only NONE lets the cluster's visible sky try first.
+// Chooses the sky that supplies the fog of a cluster. Returns its tag and writes its scenario index to
+// sky_index, or gives NONE for both if no sky is selected. An explicit fog sky in range wins even if its tag
+// is NONE. An out-of-range choice goes straight to the structure fallback, the sky that the scenario names
+// for the loaded structure. Only NONE lets the cluster's visible sky try first, and the flags of that sky can
+// forbid it.
 // @retail 0x130f60
 long cluster_choose_fog_sky(s_level_cluster const *cluster, long *sky_index)
 {
@@ -87,25 +89,28 @@ struct s_fog_direction_sample
 {
 	color3f color;
 	real intensity;
-	real distance;
+	real start_distance;
 	real end_distance;
 	real angle_start;
 	real angle_end;
 	real weights[k_sky_fog_layer_count];
 };
 
+/* One of the sky's three base fogs. It takes the share that the directional samples leave. The third base fog
+   does not use its two distances. */
 struct s_fog_base_layer
 {
 	color3f color;
 	real intensity;
-	real distance;
+	real start_distance;
 	real end_distance;
 };
 
 CHECK_SIZE(s_fog_direction_sample, 0x2c);
 CHECK_SIZE(s_fog_base_layer, 0x18);
 
-// Writes the unit vector for a heading and an elevation. Keep the angle pair together for the original compiler.
+// Writes the unit vector for a heading and an elevation. The two angles come as one pair to match the original's
+// code.
 __forceinline void fog_direction_from_angles(vector3f *out, s_angle_pair const *angles)
 {
 	real pitch_cosine = (real)cos(angles->elevation);
@@ -122,6 +127,7 @@ __forceinline void fog_planar_opposite(vector3f *out, vector3f const *in)
 	out->k = 0.0f;
 }
 
+// Writes base plus added times scale to result, which can be base itself.
 __forceinline void fog_color_add_scaled(color3f const *base, color3f const *added, real scale, color3f *result)
 {
 	result->red = base->red + added->red * scale;
@@ -129,15 +135,16 @@ __forceinline void fog_color_add_scaled(color3f const *base, color3f const *adde
 	result->blue = base->blue + added->blue * scale;
 }
 
-// Add each sample at its full clamped weight. Only the base fog's remaining share
-// shrinks with each sample, so the total weight can exceed one.
+// Adds one fog, a directional sample or a base fog, to the sums of a layer. It counts at its full weight,
+// clamped to [0, 1]. Each fog also shrinks the share that remains for the base fog, but not the weight of the
+// other samples, so the total weight can exceed one.
 __forceinline void fog_accumulate(s_fog_accumulator *out, color3f const *color, real intensity,
-	real distance, real end_distance, real weight)
+	real start_distance, real end_distance, real weight)
 {
 	weight = weight < 0.0f ? 0.0f : (weight > 1.0f ? 1.0f : weight);
 	fog_color_add_scaled(&out->color, color, weight, &out->color);
 	out->intensity += intensity * weight;
-	out->start_distance += distance * weight;
+	out->start_distance += start_distance * weight;
 	out->end_distance += end_distance * weight;
 	out->weight += weight;
 	out->remaining *= 1.0f - weight;
@@ -149,17 +156,20 @@ __forceinline void fog_accumulate_colored(s_fog_accumulator *out, s_fog_base_lay
 	fog_accumulate(out, &layer->color, layer->intensity, 0.0f, 1.0f, weight);
 }
 
+// Adds a base fog to a layer with the fog's own distances.
 __forceinline void fog_accumulate_layer(s_fog_accumulator *out, s_fog_base_layer const *layer, real weight)
 {
-	fog_accumulate(out, &layer->color, layer->intensity, layer->distance, layer->end_distance, weight);
+	fog_accumulate(out, &layer->color, layer->intensity, layer->start_distance, layer->end_distance, weight);
 }
 
+// Adds a directional sample to a layer.
 __forceinline void fog_accumulate_sample(s_fog_accumulator *out, s_fog_direction_sample const *sample, real weight)
 {
-	fog_accumulate(out, &sample->color, sample->intensity, sample->distance, sample->end_distance, weight);
+	fog_accumulate(out, &sample->color, sample->intensity, sample->start_distance, sample->end_distance, weight);
 }
 
-// Blend directional samples with the sky's three base fogs. The caller divides
+// Adds up the sky's three fogs as they look in the given view direction. Each light of the sky brings fog samples for
+// the directions toward it and away from it, and the base fogs take the share that these leave. The caller divides
 // each layer's sums by its total weight when that weight is positive.
 // @retail 0x131030
 void sky_get_fog_for_direction(long tag_index, vector3f const *view_direction,
@@ -174,7 +184,7 @@ void sky_get_fog_for_direction(long tag_index, vector3f const *view_direction,
 	memset(third, 0, sizeof(*third));
 	third->remaining = 1.0f;
 
-	// Use the light vector when present. Otherwise derive it from heading and elevation.
+	// The direction toward the light is its vector, or comes from its heading and elevation if the vector is zero.
 	// The opposite direction uses only the horizontal components.
 	for (long i = 0; i < tag->light_count; i++)
 	{

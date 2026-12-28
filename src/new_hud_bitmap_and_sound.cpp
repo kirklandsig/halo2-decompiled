@@ -88,7 +88,9 @@ void new_hud_get_widget_bitmap(long local_player_index, s_new_hud_bitmap_widget 
 	}
 }
 
-// Both HUD styles use the same triggers and playback scale.
+// A warning sound of the HUD globals tag. The alternate HUD style plays alternate, the other style plays sound.
+// Any active flag of trigger_flags starts it. The flags are the e_hud_warning_sound_flags of
+// new_hud_state_and_layouts.cpp. Both HUD styles use the same triggers and playback scale.
 struct s_interface_sound_entry
 {
 	s_tag_reference sound;
@@ -99,11 +101,12 @@ struct s_interface_sound_entry
 
 CHECK_SIZE(s_interface_sound_entry, 0x18);
 
-// Starts and stops the warning sounds of the player's HUD style according to the active flags.
+// Starts and stops the warning sounds of the player's HUD style according to the active flags. sounds keeps the index
+// of the sound that each entry plays, or NONE, and playing keeps a bit for each entry.
 // When the flags clear, a looping sound gets a stop request. A simple one can finish on its own.
 // A trigger sets the playing bit even if no sound starts. Clearing it requires a sound index.
 // @retail 0x22beb5
-void new_hud_apply_sound_flags(long local_player_index, dword state, s_interface_sound_block const *block,
+void new_hud_apply_sound_flags(long local_player_index, dword active_flags, s_interface_sound_block const *block,
 	long *sounds, word *playing)
 {
 	for (short index = 0; index < block->count; index++)
@@ -115,7 +118,7 @@ void new_hud_apply_sound_flags(long local_player_index, dword state, s_interface
 		else
 			sound = &entry->sound;
 
-		if (entry->trigger_flags & state)
+		if (entry->trigger_flags & active_flags)
 		{
 			switch (sound->group_tag)
 			{

@@ -17,7 +17,7 @@ enum
 enum e_qos_lookup_kind
 {
 	_qos_lookup_eight_probes,      /* Eight per target, 16,384 bits per second by default. */
-	_qos_lookup_default_probes,    /* Pass zero for the probe count, 4,096 bits per second by default. */
+	_qos_lookup_default_probes,    /* As many as the console chooses, 4,096 bits per second by default. */
 
 	k_qos_lookup_kind_count
 };
@@ -40,13 +40,14 @@ struct s_qos_target
 	XNADDR address;
 };
 
-/* One slot in the transport's qos_attempts pool holds the entire lookup. The handle stores the slot
-   index in the low 16 bits and its salt in the high 16 bits so it expires when the slot is reused. */
-struct s_qos_handle
+/* One lookup with all its targets, in a slot of the transport's qos_attempts pool. Callers hold a handle, which is
+   a number with the slot's index in the low 16 bits and its salt in the high 16 bits. The salt changes with each
+   use of the slot, so an old handle no longer finds a lookup. */
+struct s_qos_lookup
 {
 	short salt;
 	short state;                    /* Set to 1 at allocation. Nothing reads it. */
-	XNQOS *qos;
+	XNQOS *qos;                     /* the console's own record of the probes and their replies */
 };
 
 /* The caller keeps the measurements for one target. Only the reply data belongs to the lookup. */

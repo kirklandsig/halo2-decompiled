@@ -14,6 +14,8 @@ extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
 // Finds the expanded axis-aligned bounds of a transformed box from its local center and half extents.
 // The output holds the lower corner followed by the upper corner.
+// The box's reach along each world axis is the sum of the absolute values of its three turned half extents, plus
+// the expansion. The corners first hold the reach and its negative. The transformed center is added at the end.
 // The explicit __cdecl calling convention is for physics library callers.
 // @retail 0x1ce210 standard
 void __cdecl havok_box_compute_bounds(const __m128 *matrix, const __m128 *extent, const __m128 *center, real expansion, __m128 *output)
@@ -22,9 +24,10 @@ void __cdecl havok_box_compute_bounds(const __m128 *matrix, const __m128 *extent
 	__m128 *upper = &output[1];
 	__m128 *lower = &output[0];
 	// box_vector is the half extents here, then the center, then the transformed center.
-	// The shuffle masks 0, 0x55 and 0xaa repeat x, y and z respectively in all four lanes.
+	// k_havok_splat_x, k_havok_splat_y and k_havok_splat_z each repeat that component in all four lanes.
 	__m128 box_vector = *extent;
-	// The masks treat the four integer words as the bit patterns of a single vector.
+	// The casts here and at the sign mask below read four integer words as the bits of a single vector.
+	// ANDing with this mask gives the absolute value of each lane.
 	__m128 absolute_mask = *(__m128 *)g_havok_vector_absolute_value_mask;
 	__m128 z_term = *column_2;
 	__m128 margin = _mm_set1_ps(expansion);

@@ -1,5 +1,7 @@
-/* HUD widgets share shader inputs. Each draw sets the marker values, colors or bitmap it needs.
-   Each local player has a separate HUD opacity. */
+/* The inputs that the shaders of the heads-up display (HUD) read while a widget, a marker or a text is drawn.
+   There is one set, g_interface_draw_inputs. Each draw sets the colors, numbers or bitmap that its shader needs.
+   The set also keeps the opacity of each local player's HUD, which the draws multiply into their own.
+   new_hud_function_evaluate and shader_external_vector_get hand the values to the shaders. */
 
 #ifndef INTERFACE_DRAW_INPUTS_H
 #define INTERFACE_DRAW_INPUTS_H
@@ -9,21 +11,25 @@
 #include "hud_widgets.h"
 #include "layout_checks.h"
 
+/* The index in widget_inputs of the opacity of a player icon. */
 enum { k_player_icon_opacity_input = 3 };
 
+/* What widgets and HUD text give to shader_pass_set (render_device.h). The stage selects one of the lists
+   of passes in the material's shader, by the number of an e_render_mode. The scale controls the detail of the
+   textures. For models without a size on the screen it is 10000 (k_shader_scale_for_full_detail). */
 enum
 {
 	k_widget_shader_stage = 1
 };
-
 #define k_widget_shader_scale 100.0f
 
-/* new_hud_allocate_state clears these inputs at the start of a game. */
-struct s_shader_player_values
+/* The shader inputs of the current HUD draw, and the HUD opacity of each local player.
+   new_hud_allocate_state clears them all at the start of a game. */
+struct s_interface_draw_inputs
 {
 	color3f marker_color;
-	point3f secondary_marker_color;
-	real marker_input;
+	color3f secondary_marker_color;
+	real marker_input; /* Every draw that sets it writes zero. A shader can read it by name. */
 	real marker_opacity;
 	real icon_timer_fraction;
 	real marker_fill_fraction;
@@ -41,16 +47,16 @@ struct s_shader_player_values
 	color3f primary_bitmap_color;
 	color3f secondary_bitmap_color;
 	color3f tertiary_bitmap_color;
-	vector3f shader_vector_39; /* External vector 39 reads three reals here. */
-	real user_values[k_hud_user_count]; /* HUD opacity by local user. */
+	vector3f shader_vector_39; /* External vector 39 reads three reals here. Nothing in src/ sets them, so they stay zero. */
+	real hud_opacity[k_hud_user_count]; /* By local user, from 0 to 1. new_hud_set_opacity sets it. */
 };
 
-CHECK_SIZE(s_shader_player_values, 0x80);
-CHECK_OFFSET(s_shader_player_values, widget_inputs, 0x30);
-CHECK_OFFSET(s_shader_player_values, tertiary_bitmap_color, 0x58);
-CHECK_OFFSET(s_shader_player_values, shader_vector_39, 0x64);
-CHECK_OFFSET(s_shader_player_values, user_values, 0x70);
+CHECK_SIZE(s_interface_draw_inputs, 0x80);
+CHECK_OFFSET(s_interface_draw_inputs, widget_inputs, 0x30);
+CHECK_OFFSET(s_interface_draw_inputs, tertiary_bitmap_color, 0x58);
+CHECK_OFFSET(s_interface_draw_inputs, shader_vector_39, 0x64);
+CHECK_OFFSET(s_interface_draw_inputs, hud_opacity, 0x70);
 
-extern s_shader_player_values g_interface_draw_inputs;
+extern s_interface_draw_inputs g_interface_draw_inputs;
 
 #endif

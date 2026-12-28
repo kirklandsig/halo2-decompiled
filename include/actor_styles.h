@@ -1,4 +1,5 @@
-/* An actor's style selects entries in its character settings. */
+/* An actor's style, a tag that selects entries in its character settings and its weapon range and limits its
+   behaviors and path surfaces. Start at actor_get_style. */
 
 #ifndef ACTOR_STYLES_H
 #define ACTOR_STYLES_H
@@ -13,7 +14,15 @@ enum
 	k_actor_style_choice_count = 11
 };
 
-/* The style tag selects character settings and a weapon range. Choices count from one.
+/* The ranges in the weapon settings that a style can select. Any other choice leaves the default range. */
+enum e_weapon_range_override
+{
+	_weapon_range_first_override = 1,
+	_weapon_range_second_override = 2
+};
+
+/* The style tag selects character settings and a weapon range. It also limits the actor's behaviors and the
+   surfaces on its path. Choices count from one.
    Zero uses the zero-based default_index. The weapon range in slot 9 also treats negative
    choices as the default. */
 struct s_ai_style
@@ -26,23 +35,33 @@ struct s_ai_style
 	/* In order: crouch, evasion, cover, tracking, search, retreat, melee, wait, idle animation,
 	   weapon range and swarm. */
 	char block_indices[k_actor_style_choice_count];
+	byte unknown33[0x38 - 0x33];
+	/* One bit per allowed behavior type. The files that use them have views of their own: s_type_mask_definition
+	   in actor_behavior_choice.cpp and s_style_mask in squad_management.cpp. */
+	byte allowed_behavior_bits[0x4c - 0x38];
+	long path_surface_mask_count;
+	long *path_surface_masks; /* Only the first counts. Its bit 0 allows path surfaces of type 1, bit 1 type 2 and so on. */
 };
 CHECK_OFFSET(s_ai_style, minimum_alertness_index, 0x20);
 CHECK_OFFSET(s_ai_style, default_index, 0x24);
 CHECK_OFFSET(s_ai_style, block_indices, 0x28);
+CHECK_OFFSET(s_ai_style, allowed_behavior_bits, 0x38);
+CHECK_OFFSET(s_ai_style, path_surface_mask_count, 0x4c);
+CHECK_OFFSET(s_ai_style, path_surface_masks, 0x50);
 
 /* Returns the order's style tag or NULL for a missing or out-of-range style. */
-void *scenario_order_get_style(s_scenario_order *order);
+s_ai_style *scenario_order_get_style(s_scenario_order *order);
 
 /* Return the actor's style from its command script or squad order.
    A script override takes precedence if its tag resolves. Return NULL if neither supplies a style. */
-void *actor_get_style(long actor_index);
+s_ai_style *actor_get_style(long actor_index);
 
 /* Returns the style's zero-based default choice for character settings.
    Returns zero when the actor has no style. */
 short actor_get_style_default_index(long actor_index);
 
-/* Return the zero-based weapon range choice. A zero or negative choice uses the style default. */
+/* Return the zero-based weapon range choice, one of e_weapon_range_override or any other value for the default
+   range. A zero or negative choice in the style uses the style default. */
 short ai_style_weapon_range_index(s_ai_style const *style);
 
 #endif

@@ -1,5 +1,6 @@
-/* Dispatch visits the object's type hierarchy base first for creation, updates, removal, function values
-   and network entities. */
+/* Calls each type in the object's hierarchy, base first, for creation, updates, removal, cluster visibility,
+   function values and network entities. The sse in the name is the /arch:SSE flag of object_dispatch_sse.cpp.
+   object_dispatch.h has the table of callbacks and the calls for movement, animation, physics and sound. */
 
 #ifndef OBJECT_DISPATCH_SSE_H
 #define OBJECT_DISPATCH_SSE_H
@@ -14,7 +15,7 @@ bool __fastcall object_dispatch_create(long object_index, long placement, long o
 /* Lets each of the object's types place the object from the scenario placement at address scenario_datum. */
 void __fastcall object_dispatch_place(long object_index, long scenario_datum);
 
-/* Tells each of the object's types that the new object is fully set up. */
+/* Lets each of the object's types finish setting up the new object after it enters the physics world. */
 void __fastcall object_dispatch_finish_creation(long object_index);
 
 /* Lets each of the object's types release what it holds for the object, before the object is deleted. */

@@ -403,10 +403,11 @@ bool matchmaking_hopper_is_always_listed(long index)
 }
 
 char const *g_matchmaking_hopper_filename = g_matchmaking_hopper_cache_filename;
+// No code in this source reads this path. The menu takes the descriptions from g_matchmaking_hoppers.
 char const *g_matchmaking_hopper_descriptions_path = g_matchmaking_hopper_descriptions_path_literal;
 
-// Fills in the path of multiplayer_hopper.dat on the cache drive. The file holds the hopper descriptions and
-// map lists. The reference starts as the drive's directory and then becomes that of the file.
+// Fills in the path of multiplayer_hopper.dat on the cache drive. The file holds the rules and text of all hoppers
+// and their map lists. The reference starts as the drive's directory and then becomes that of the file.
 // @retail 0x193fa0
 void matchmaking_hopper_file_get_reference(s_file_location *file)
 {
@@ -428,7 +429,7 @@ enum
 	k_greatest_hopper_map_weight = 1000
 };
 
-/* The file starts with all 16 hopper descriptions, followed by one fixed block per hopper. */
+/* The file starts with the rules and text of all 16 hoppers, followed by one map block of fixed size per hopper. */
 struct s_matchmaking_hopper_file
 {
 	s_matchmaking_hopper hoppers[k_matchmaking_hopper_count];
@@ -472,7 +473,7 @@ bool matchmaking_hopper_file_write(s_matchmaking_hopper_file *hopper_file)
 }
 
 // Reads one hopper's maps and game variants from the cache drive and returns true if the read succeeds
-// and the build accepts the map count. Only the hopper descriptions stay in memory.
+// and the build accepts the map count. Only the rules and text of the hoppers stay in memory.
 // The caller must supply a slot from 0 to 15 to locate the corresponding map block on disk.
 // The PC version rejects counts above k_hopper_map_limit. The original accepts any count.
 // @retail 0x1943d0
@@ -863,6 +864,8 @@ void matchmaking_hopper_build_default_maps(s_matchmaking_hopper_map_block *block
 				}
 			}
 			map->map_id = presets[i].map_id;
+			/* The destination of copy_bytes starts one name into its source. Copied from front to back, the
+			   first name repeats in the other languages. */
 			char *names = map->names[0];
 			memcpy(names, name, sizeof(name));
 			copy_bytes(names + sizeof(name), names, (k_language_count - 1) * sizeof(name));
@@ -905,8 +908,10 @@ void matchmaking_hopper_file_initialize(s_matchmaking_hopper_file *hopper_file)
 	}
 }
 
-// Borrows memory from the texture cache for the unpacked file. The first failures update the cache, later ones
-// check the time since the start.
+// Borrows memory from the texture cache for a whole hopper file, downloaded or built in. Returns NULL if the cache
+// has no pages or the time runs out. The caller must give the block back with texture_cache_take_back_block.
+// The first k_texture_cache_borrow_maximum_updates failures update the cache. Later ones check the time since the
+// start and give up after k_texture_cache_borrow_timeout_seconds.
 static __forceinline s_matchmaking_hopper_file *matchmaking_hopper_file_allocate(void)
 {
 	s_matchmaking_hopper_file *result = NULL;

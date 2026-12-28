@@ -1,7 +1,8 @@
 // @flags /O2 /GL-
 // A simulation island (a group of interacting bodies) removes collision pairs as it merges its sorted agent records.
-// A pair may still be waiting for an agent on either body's island.
-// havok_island_remove_pair below checks the sorted records first, then the queues on a miss.
+// A pair may still be waiting for an agent on either body's island, or the other island may hold its record.
+// havok_island_remove_pair below checks the sorted records first, then the queues on a miss, then the
+// records of the other body's island.
 
 #include "havok_simulation_island.h"
 
@@ -15,24 +16,27 @@ public:
 	unsigned long id;
 };
 
-class c_havok_collidable_island_link
+// The body that owns a collidable. The removal needs only its island.
+class c_havok_pair_body
 {
 public:
-	char unknown0[0x44];
+	char fields_before_island[0x44];
 	c_havok_collision_cache_island *island;
 };
 
+// The part of a collidable before the endpoint that the pair list points to.
 class c_havok_pair_collidable_prefix
 {
 public:
-	char unknown0[0x10];
+	char shape_key_placement_and_parent[0x10];
 };
 
+// A collidable, the record that links a shape to the body that owns it.
 class c_havok_pair_collidable_view : public c_havok_pair_collidable_prefix, public c_havok_pair_endpoint
 {
 public:
-	char unknown18[0x20 - 0x18];
-	c_havok_collidable_island_link *owner;
+	char type_and_collision_filter[0x20 - 0x18];
+	c_havok_pair_body *owner;
 };
 
 // The start of a contact manager's virtual table, as in c_havok_simple_contact_manager.
@@ -62,12 +66,14 @@ public:
 	c_havok_cached_pair_contact_manager *contact_manager;
 };
 
+// The pair to remove, by the endpoints of its two collidables.
 struct s_havok_cached_pair_key
 {
 	c_havok_pair_endpoint *first;
 	c_havok_pair_endpoint *second;
 };
 
+// This view of s_havok_island_agent_entry in havok_simulation_island.h has typed pointers.
 struct s_havok_pair_agent_record
 {
 	c_havok_pair_endpoint *first;
@@ -76,12 +82,14 @@ struct s_havok_pair_agent_record
 	long search_step;
 };
 
+// The part of an island before its pair listener.
 class c_havok_pair_island_prefix
 {
 public:
 	char solver_usage[sizeof(c_havok_island_solver_usage)];
 };
 
+// The whole island. The removal is a method of its second base, the pair listener.
 class c_havok_collision_cache_island : public c_havok_pair_island_prefix, public c_havok_island_pair_cache
 {
 };
@@ -113,16 +121,18 @@ inline void havok_cached_agent_end(c_havok_cached_pair_agent *agent)
 {
 	if (agent)
 	{
-		c_havok_cached_pair_contact_manager *owner = agent->contact_manager;
+		c_havok_cached_pair_contact_manager *contact_manager = agent->contact_manager;
 		agent->cleanup();
-		owner->cleanup();
+		contact_manager->cleanup();
 	}
 }
 
 // Forgets a pair whose bodies no longer overlap and ends its collision agent.
 // Records before the pair are copied to the output and the matching record is left out.
+// The unread records run from next to end.
 // If the unread records lack the pair, search the first body's pending list, then the second body's.
-// Stop at the first match. If neither list has the pair, search the selected island's agent records.
+// Stop at the first match. If neither list has the pair, search the agent records of the other body's
+// island, or of this island if both bodies belong to it.
 // @retail 0x316110
 void c_havok_island_pair_cache::havok_island_remove_pair(s_havok_cached_pair_key const *pair)
 {
@@ -157,8 +167,9 @@ void c_havok_island_pair_cache::havok_island_remove_pair(s_havok_cached_pair_key
 	c_havok_pair_endpoint *first = pair->first;
 	c_havok_pair_endpoint *const &second = pair->second;
 	{
-		c_havok_collidable_island_link *owner = static_cast<c_havok_pair_collidable_view *>(first)->owner;
-		c_havok_collidable_island_link *&held = owner;
+		c_havok_pair_body *owner = static_cast<c_havok_pair_collidable_view *>(first)->owner;
+		// held is only a second name for owner, as ended is for found above.
+		c_havok_pair_body *&held = owner;
 		s_havok_pending_pair_list &pending_pairs = held->island->pairs;
 		for (int i = 0; i < pending_pairs.size; i++)
 		{
@@ -186,6 +197,7 @@ void c_havok_island_pair_cache::havok_island_remove_pair(s_havok_cached_pair_key
 	}
 
 	{
+		// The island that added the pair holds its record, and that can be the other body's island.
 		// Search the other island's records, or this island's if both bodies belong to it. Preserve their order.
 		c_havok_collision_cache_island *island = havok_collidable_get_island(first);
 		if (island == static_cast<c_havok_collision_cache_island *>(this))

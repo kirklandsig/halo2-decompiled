@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Keeps track of cutscene playback, the letterbox bars, titles and the subtitle.
    This file sets up the saved state and resets it for each map. Start at cutscene_update
-   to see what changes each tick. cutscene_draw.cpp draws the result.
+   to see what changes each tick. cutscene_begin and cutscene_end (cutscene_begin_end.cpp) start and
+   stop playback and the letterbox. cutscene_draw.cpp draws the result.
    cutscene_subtitles_are_wanted checks player preferences and the game and map languages
    to decide whether to show subtitles. */
 
@@ -142,16 +143,14 @@ void cutscene_update(void)
 			state->letterbox_fade = fade;
 		}
 
-		// Delayed titles count up from negative ticks. The scenario stores the signed title count
-		// as four bytes. Only indices unchanged by clamping name a title.
+		// Delayed titles count up from negative ticks. Only an index that clamping leaves unchanged names a title.
 		s_title_state *title = state->titles;
 		long count = k_cutscene_title_slot_count;
 		do
 		{
 			short index = title->index;
 			long pinned = index < 0 ? 0 :
-				(index > *(long const *)scenario->title_count - 1 ?
-					*(long const *)scenario->title_count - 1 : index);
+				(index > scenario->title_count - 1 ? scenario->title_count - 1 : index);
 			if (pinned == index)
 			{
 				s_cutscene_title_definition *definition = &scenario->cutscene_titles[index];
@@ -182,7 +181,7 @@ bool cutscene_is_playing(void)
 }
 
 // Sets the current subtitle for the given number of seconds plus 1.5 seconds for the fade out
-// (display_text_get_alpha). A missing scenario or an empty or missing string leaves the current
+// (cutscene_subtitle_get_opacity). A missing scenario or an empty or missing string leaves the current
 // subtitle alone. cutscene_draw_subtitle checks whether to display it.
 // @retail 0x13cb50
 void cutscene_subtitle_show(long string_handle, real seconds)
@@ -214,19 +213,19 @@ static __forceinline real cutscene_letterbox_get_fraction(void)
 	return result;
 }
 
-// Gets the part of the screen between the letterbox bars, and the rectangles of the two bars.
+// Gets the picture between the letterbox bars and the two bars, each as a rectangle in pixels.
 // @retail 0x13ccf0
-void cutscene_letterbox_get_rectangles(short_rectangle2d *screen, short_rectangle2d *top_bar, short_rectangle2d *bottom_bar)
+void cutscene_letterbox_get_rectangles(short_rectangle2d *picture, short_rectangle2d *top_bar, short_rectangle2d *bottom_bar)
 {
 	real letterbox = cutscene_letterbox_get_fraction();
 	real height;
 
 	height = (real)(g_render_view_storage.camera.bottom - g_render_view_storage.camera.top);
-	screen->left = (short)real_to_long((real)g_render_view_storage.camera.left);
-	screen->right = (short)real_to_long((real)g_render_view_storage.camera.right);
+	picture->left = (short)real_to_long((real)g_render_view_storage.camera.left);
+	picture->right = (short)real_to_long((real)g_render_view_storage.camera.right);
 	letterbox *= height;
-	screen->top = (short)real_to_long((real)g_render_view_storage.camera.top + letterbox);
-	screen->bottom = (short)real_to_long((real)g_render_view_storage.camera.bottom - letterbox);
+	picture->top = (short)real_to_long((real)g_render_view_storage.camera.top + letterbox);
+	picture->bottom = (short)real_to_long((real)g_render_view_storage.camera.bottom - letterbox);
 	top_bar->left = (short)real_to_long((real)g_render_view_storage.camera.left);
 	top_bar->right = (short)real_to_long((real)g_render_view_storage.camera.right);
 	top_bar->top = (short)real_to_long((real)g_render_view_storage.camera.top);
@@ -236,13 +235,6 @@ void cutscene_letterbox_get_rectangles(short_rectangle2d *screen, short_rectangl
 	bottom_bar->top = (short)real_to_long((real)g_render_view_storage.camera.bottom - letterbox);
 	bottom_bar->bottom = (short)real_to_long((real)g_render_view_storage.camera.bottom);
 }
-
-/* The language that the map's globals tag was made for. */
-struct s_language_globals_view
-{
-	byte unknown000[0xac];
-	long language;
-};
 
 // Returns the controller slot with its player profile, or NULL for NONE.
 // The shared slot record exposes the sign-in flags. This view also gives the full profile.
@@ -265,7 +257,7 @@ bool cutscene_subtitles_are_wanted(void)
 	map_language = _language_english;
 	if (g_scenario)
 	{
-		s_language_globals_view *globals = (s_language_globals_view *)g_globals_tag;
+		s_tag_header_globals *globals = g_globals_tag;
 		if (globals->language >= 0 && globals->language < k_language_count)
 		{
 			map_language = globals->language;

@@ -8,6 +8,10 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
+/* Between bursts an actor can try a special attack, also called special fire. special_mode in
+   s_character_weapon_settings (character_tag_accessors.h) selects its form. The actor holds the primary
+   trigger and releases it when the next burst fires, or it fires that burst with the second barrel.
+   special_type holds one of the values below. It selects the conditions for the attempt. */
 enum
 {
 	_special_fire_at_prop = 1,
@@ -20,11 +24,12 @@ struct s_character_weapon_settings;
 union vector3f;
 struct s_path_node_position;
 
-/* The firing update blends the character's patterns for its current weapon.
+/* One firing pattern. It sets how fast an actor shoots, how its aim moves during a burst and how long it
+   waits between bursts. The firing update blends the character's patterns for its current weapon.
    A burst can start wide of the target. The return sweep moves the aim back toward the target
    over the course of the burst.
    Times are in seconds, angles in radians and lengths in world units. */
-struct s_combat_blend_values
+struct s_firing_pattern
 {
 	real firing_rate; /* Primary shots per second. An effective rate below 0.0001 selects continuous fire. */
 	real tracking_fraction; /* Fraction of target movement applied to the aim point. */
@@ -44,9 +49,9 @@ struct s_combat_blend_values
 	real maximum_error_angle; /* Limits the initial miss. The return may span twice this angle. */
 };
 
-CHECK_SIZE(s_combat_blend_values, 0x40);
-CHECK_OFFSET(s_combat_blend_values, minimum_separation_time, 0x28);
-CHECK_OFFSET(s_combat_blend_values, maximum_separation_time, 0x2c);
+CHECK_SIZE(s_firing_pattern, 0x40);
+CHECK_OFFSET(s_firing_pattern, minimum_separation_time, 0x28);
+CHECK_OFFSET(s_firing_pattern, maximum_separation_time, 0x2c);
 
 /* Returns true if the actor qualifies for a chance roll for this kind of special attack.
    Direct and gunner attacks need a prop (a known object or swarm) as the firing target
@@ -70,7 +75,7 @@ s_weapon_definition *__fastcall actor_lookup_equipped_weapon_tag(long actor_inde
 bool __fastcall actor_start_initial_fire_delay(long actor_index, s_character_weapon_settings const *weapon_settings);
 
 /* Draws the wait between bursts in seconds, scales it for the team and stores the result in ticks. */
-void __fastcall actor_set_recovery_time(long actor_index, s_combat_blend_values const *range);
+void __fastcall actor_set_recovery_time(long actor_index, s_firing_pattern const *pattern);
 
 /* Writes the unit's aim within its limits. A gunner uses the weapon holder when available. Some vehicles aim
    straight ahead. */
@@ -79,7 +84,7 @@ void __fastcall actor_resolve_aim_direction(long actor_index, vector3f *directio
 /* Returns true if it writes the current weapon's firing pattern to pattern_out.
    Copies a lone pattern or blends the first two, from the first at 0 to the second at 1.
    Without an active weapon or a matching pattern, returns false and leaves pattern_out alone. */
-bool __fastcall actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_values *pattern_out);
+bool __fastcall actor_blend_firing_patterns(long actor_index, real blend, s_firing_pattern *pattern_out);
 
 /* Returns true if the special attack passes its final target check.
    All attacks except gunner attacks pass automatically.
@@ -92,7 +97,9 @@ bool __fastcall actor_can_commit_special_fire(long actor_index, short special_ty
    nonhostile actor or player is inside the friendly blast radius. On failure keeps the old destination. */
 bool __fastcall actor_try_set_grenade_target(s_path_node_position const *target, long actor_index);
 
-/* Returns true during a burst or primary-only fire and false in all other states.
+/* Gives the direction, spread and speed of a shot.
+   Returns true during a burst or primary-only fire and false in all other states.
+   In primary-only fire the actor pulls the primary trigger without a target until a timer runs out.
    A burst writes direction and spread, keeping the shot within 30 degrees of the weapon.
    Direct shots aim from origin. Ballistic shots use the launch direction and write the optional speed.
    Primary-only fire and failure leave direction, spread and speed alone. On every call the optional object

@@ -1,4 +1,7 @@
-/* Havok tests convex pairs for overlap and reports contacts within the query tolerance. */
+/* Havok tests convex pairs for overlap and reports contacts within the query tolerance.
+   Each side is the address of a body record, laid out as s_havok_convex_query_body in havok_convex_pair.h.
+   That header also has the collectors: c_havok_convex_penetration_collector for the overlap query and
+   c_havok_convex_contact_collector for the closest points. */
 
 #ifndef HAVOK_CONVEX_PAIR_QUERIES_H
 #define HAVOK_CONVEX_PAIR_QUERIES_H

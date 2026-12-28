@@ -9,8 +9,8 @@ struct s_juggernaut_globals;
 /* The round state holds a mask of juggernauts and a mask of their teams. Clients rebuild the team mask. */
 extern s_juggernaut_globals *g_juggernaut_globals;
 
-/* Returns true if the player is a juggernaut. player_index is the player's slot from 0 to 15, the low 16 bits
-   of the full index. The high 16 bits are the salt, which tells one user of a slot from the next. */
-bool __fastcall juggernaut_is(short player_index);
+/* Returns true if the player in this slot is a juggernaut. The slot, from 0 to 15, is the low 16 bits of a player's
+   full index. The high 16 bits are the salt, which tells one user of a slot from the next. */
+bool __fastcall juggernaut_is(short player_slot);
 
 #endif

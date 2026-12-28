@@ -55,7 +55,7 @@ void c_havok_world_pair_refresher::havok_world_refresh_collision_pairs()
 		}
 	}
 
-	// Each volume receives overlaps_changed between removals and additions, even if its query found no pairs.
+	// Each volume receives empty_overlap_callback between removals and additions, even if its query found no pairs.
 	for (int k = 0; k < query_volumes.size; k++)
 	{
 		((c_havok_volume_refilter *)this)->havok_world_refilter_volume_overlaps(query_volumes[k]);

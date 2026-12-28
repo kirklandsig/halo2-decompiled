@@ -11,7 +11,8 @@
 #include "havok_pair_dispatch.h"
 #include "havok_matrix_compare.h"
 
-/* Unsigned view of s_havok_broadphase_record and the first three words of
+/* One end of a pair. It is the handle that the broad phase keeps for an object, inside the object's collidable.
+   This is an unsigned view of s_havok_broadphase_record and the first three words of
    s_havok_broadphase_filter_info. Pair sorting compares object IDs as unsigned. */
 struct s_havok_broadphase_endpoint
 {

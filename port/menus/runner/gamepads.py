@@ -35,7 +35,7 @@ def read_counts(mem, base):
 def dpad_moves(most):
     """Estimate focus moves from the highest observed count of reads down.
     For slow frames (250 ms or more), count the first read and every read
-    from the third on (controller_button_is_repeating, controller_send_direction_event)."""
+    from the third on (controller_button_pressed_or_held, controller_send_direction_event)."""
     if not most:
         return 0
     return 1 if most <= 2 else most - 1

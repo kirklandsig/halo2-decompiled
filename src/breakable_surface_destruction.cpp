@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// Handles damage to breakable surfaces from blasts, projectile hits and collisions.
+// Handles damage to breakable surfaces from blasts, projectile hits, melee strikes and collisions.
 // breakable_surface_apply_area_damage finds the surfaces within reach of a blast. breakable_surface_try_shatter
 // decides for every kind of hit whether it shatters its surface, and carries out the break.
 
@@ -27,7 +27,7 @@
 #include "breakable_surface_places.h"
 
 #define k_breakable_surface_query_hit_capacity 0x200
-#define k_damage_event_collision_flag_bit 8
+#define k_damage_event_collision_flag_bit 8 // of k_damage_collision (damage.h)
 #define k_breakable_surface_collision_resistance_limit 10.0f
 
 // The parts of a damage effect tag that a blast on a surface needs: the two radii at the start of the tag, of which
@@ -93,15 +93,15 @@ struct s_breakable_surface_bounds
 CHECK_SIZE(s_breakable_surface_bounds, 0x20);
 CHECK_OFFSET(s_breakable_surface_bounds, world_bounds, 8);
 
-void voice_fpu_enter(void);
-void voice_fpu_leave(void);
+void fpu_mask_exceptions(void);
+void fpu_clear_exceptions(void);
 
 // Tries to shatter intact surfaces within reach of a blast. The search centers on the damage origin,
 // which can differ from the blast position, and is skipped if both ends of the damage range are zero.
 // @retail 0x184250
 void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 {
-	if (!((s_breakable_surface_state *)g_breakable_surface_state)->breaking_enabled)
+	if (!g_breakable_surface_state->breaking_enabled)
 	{
 		return;
 	}
@@ -131,7 +131,8 @@ void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 			hit_list.capacity_and_flags = k_havok_array_unowned_flag | k_breakable_surface_query_hit_capacity;
 
 			// Mask floating point exceptions during the query and clear pending exceptions afterwards.
-			voice_fpu_enter();
+			// The two functions come from network_voice.cpp but only set floating point modes.
+			fpu_mask_exceptions();
 			real radius = blast_radius < 0.0f ? 0.0f : blast_radius;
 			{
 				s_breakable_surface_query_sphere query_sphere;
@@ -140,7 +141,7 @@ void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 				((c_havok_tree_shape *)g_havok_bsp_surface_shape)->query_sphere(
 					&query_sphere.quad, (s_surface_key_array *)&hit_list);
 			}
-			voice_fpu_leave();
+			fpu_clear_exceptions();
 
 			// A hit names a bounds record, which supplies both the instance and the intact bit.
 			if (hit_list.size > 0)
@@ -151,6 +152,7 @@ void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 					s_breakable_surface_bounds *surface_bounds = &block->elements[hit_list.bounds_indices[hit_index]];
 					long intact_bit = surface_bounds->breakable_index;
 					long geometry_instance = surface_bounds->instance_index;
+					// The function returns a long, of which only the low byte counts.
 					if ((bool)(byte)breakable_surface_is_intact(geometry_instance, intact_bit))
 					{
 						// The shatter call takes a mutable event but only reads it.
@@ -179,7 +181,7 @@ void breakable_surface_try_shatter(long geometry_instance_index, long intact_bit
 {
 	long bit_index = intact_bit;
 	s_damage_event const *hit = damage_event;
-	if (!((s_breakable_surface_state *)g_breakable_surface_state)->breaking_enabled || hit->definition_index == NONE ||
+	if (!g_breakable_surface_state->breaking_enabled || hit->definition_index == NONE ||
 		!((bool)(byte)breakable_surface_is_intact(geometry_instance_index, bit_index)))
 	{
 		return;

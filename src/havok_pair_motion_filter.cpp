@@ -1,5 +1,7 @@
 // @flags /O2 /GL-
-// The pair filter checks whether either body is fixed or follows keyframed motion.
+// The world's default pair filter selects pairs for the search for the time of first contact,
+// the moment within a step at which two bodies meet. A result of 1 selects the pair.
+// The filter checks whether either body is fixed or follows keyframed motion.
 #include "world_pair_filter.h"
 #include "havok_motion_kinds.h"
 

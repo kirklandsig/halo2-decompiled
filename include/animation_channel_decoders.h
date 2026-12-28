@@ -10,8 +10,9 @@
 #include "base_definitions.h"
 #include "estimate_instructions.h"
 
-/* A key stores a value at a particular frame. The low 12 bits of a run give the key count.
-   The upper bits give the starting index in both the key array and the frame number array. */
+/* The two parts of a run, the dword that locates the keys of one channel. The low 12 bits give the
+   key count. The upper bits give the starting index in both the key array and the frame number array.
+   A key stores a value at a particular frame. */
 enum
 {
 	k_animation_key_run_count_bits = 12,
@@ -157,7 +158,7 @@ __forceinline void animation_scale_interpolate(real current, real next, real rec
 }
 
 /* Read the node's fixed rotation, translation or scale into the output.
-   Each static channel stores one value per node with that channel and ignores the frame. */
+   A static channel holds one value for the whole animation, so these decoders ignore the frame. */
 void __fastcall animation_codec_static_rotation_sample();
 void __fastcall animation_codec_static_translation_sample();
 void __fastcall animation_codec_static_scale_sample();

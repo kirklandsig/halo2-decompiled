@@ -103,9 +103,9 @@ static void look_at_maps(int ends)
 		return;
 	for (int i = 0; i < k_cache_copy_failure_record_count; i++)
 	{
-		s_cache_copy const *copy = &g_cache_file_table.copies[i];
-		if (copy->path[0] && copy->failure_count >= k_maximum_map_copy_failures)
-			port_link_map_given_up(copy->path, ends);
+		s_cache_copy_failure const *failure = &g_cache_file_table.failures[i];
+		if (failure->path[0] && failure->failure_count >= k_maximum_map_copy_failures)
+			port_link_map_given_up(failure->path, ends);
 	}
 }
 

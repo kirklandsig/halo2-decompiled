@@ -14,8 +14,17 @@ enum
 
 	_participant_invited = 0,
 	_participant_withdrawn, /* The actor declined or left. */
-	_participant_declined, /* The joint turned the actor away. */
+	_participant_rejected, /* The joint turned the actor away. */
 	_participant_accepted
+};
+
+/* The state of a joint. Each participant's slot keeps the last one it saw. */
+enum
+{
+	_joint_inviting = 0, /* waits for replies */
+	_joint_active = 1, /* runs the behavior */
+	_joint_ending = 2,
+	_joint_too_few_participants = 3 /* ends because too few actors accepted */
 };
 
 /* An invitation as it travels to an actor. It names the behavior and the joint. The actor keeps it as an
@@ -50,14 +59,13 @@ struct joint_participant
 	real score;
 };
 
-/* Shared record in g_joint_states. The first participant leads. State 0 waits for replies,
-   1 runs the behavior, 2 ends it and 3 ends it for lack of participants.
+/* The record in g_joint_states that the participants of a joint share. The first participant leads.
    s_joint_control_view starts each entry four bytes before its participant. s_actor_joint_state
    reads the leader and target directly. */
 struct joint_state
 {
 	short salt;
-	short state;
+	short state; /* _joint_inviting and the values after it */
 	joint_participant participants[k_maximum_joint_participants];
 	short participant_count; /* includes rejected guests who accepted but have yet to leave */
 	byte unknown7e[2];
@@ -93,7 +101,8 @@ CHECK_OFFSET(s_joint_behavior_state, joint_index, 0x10);
 /* The functions down to joint_choose_behavior are callbacks in the behaviors' handlers. */
 
 /* Returns true if the actor joins a joint or starts one with enough candidates.
-   This behavior has no children. Return false if there is no joint or the leader
+   Serves behaviors without children. A group, which chooses a child behavior for each
+   participant, uses joint_group_initiate. Returns false if there is no joint or the leader
    cannot gather enough candidates. Invitations last at least two ticks. */
 bool __stdcall joint_initiate(long actor_index, s_slot *slot);
 

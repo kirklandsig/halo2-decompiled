@@ -37,8 +37,8 @@ struct s_collision_damage_entry
 	short material_index; /* contact material, initially NONE */
 	short shot_identifier; /* damage_event_initialize sets this to NONE */
 	void const *material_response;
-	byte attack_category; /* _damage_collision */
-	byte unused_after_attack_category[3];
+	byte damage_kind; /* _damage_collision */
+	byte unused_after_damage_kind[3];
 	long instance_index;
 	long breakable_index; /* bit in the structure's or instance's mask of intact surfaces */
 	long surface_index;

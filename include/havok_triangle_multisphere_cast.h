@@ -12,7 +12,8 @@ void __cdecl havok_triangle_multisphere_closest_points(
 /* Finds when the moving triangle hits the set of spheres by sweeping the spheres in reverse.
    The cast adds the triangle's displacement times the hit fraction to the position sent to collector.
    The optional start_collector receives only the nearest starting contact if its signed separation
-   is below the original tolerance. The cast uses that separation in place of the fraction
+   is below the tolerance in input, without the extra tolerance that the cast adds for its own search.
+   The cast uses that separation in place of the fraction
    when shifting the starting contact. */
 void __cdecl havok_triangle_multisphere_linear_cast(
 	void const *triangle_body, void const *multisphere_body, void const *input, void *collector,

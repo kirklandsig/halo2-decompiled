@@ -1,6 +1,7 @@
 /* Closest point queries and linear casts when a wrapped shape collection comes before a sphere.
    The sphere welder is the collision agent for this pair that filters redundant contacts between
-   neighboring shapes. Both queries test the collection's child tree with the sphere first. */
+   neighboring shapes. Both queries work without that agent. They test the collection's child tree with
+   the sphere first. */
 
 #ifndef HAVOK_SPHERE_WELDER_REVERSE_QUERIES_H
 #define HAVOK_SPHERE_WELDER_REVERSE_QUERIES_H

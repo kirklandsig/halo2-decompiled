@@ -1,5 +1,7 @@
 // @flags /O2 /GL-
-// The shared empty agent has no contact manager and reports no hits for any pair query.
+// The shared empty agent stands in for pairs of shapes that the collision filter rejects.
+// An agent tests one pair of shapes and manages their contacts. The empty one has no contact manager
+// and reports no hits for any pair query.
 
 #include "empty_pair_agent.h"
 #include "havok_phantom_agent.h"

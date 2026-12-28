@@ -346,7 +346,7 @@ struct s_movement_actor
 			struct
 			{
 				byte unknown6d0;
-				bool can_look_freely;
+				bool can_turn_freely;
 				bool requires_precise_facing;
 				byte unknown6d3;
 			} flags;
@@ -615,17 +615,17 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 	{
 		actor->control.movement.state.is_moving = false;
 		actor->control.movement.direction.movement_axis = _movement_axis_forward;
-		actor->control.animation.flags.can_look_freely = actor->identity.behavior_class == _behavior_class_mounted_weapon ||
+		actor->control.animation.flags.can_turn_freely = actor->identity.behavior_class == _behavior_class_mounted_weapon ||
 			actor->input.unit.seat.weapon_holder_index != NONE;
 	}
 	else if (actor_has_uninterruptible_animation(actor_index))
 	{
 		actor->control.movement.state.is_moving = false;
-		actor->control.animation.flags.can_look_freely = false;
+		actor->control.animation.flags.can_turn_freely = false;
 	}
 	else if (actor->control.animation.pending.pending_animation != _string_id_none)
 	{
-		actor->control.animation.flags.can_look_freely = true;
+		actor->control.animation.flags.can_turn_freely = true;
 		actor->control.movement.state.is_moving = false;
 		actor->control.leap.fire_inhibit_ticks = (short)real_to_long(
 			g_game_time_globals->ticks_per_second * k_animation_fire_delay_seconds);
@@ -669,23 +669,23 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 	}
 	else
 	{
-		// Poses and modes that ignore facing stop walking and looking. Airborne status alone allows looking.
+		// Poses and modes that ignore facing stop walking and free turns. Airborne status alone allows free turns.
 		s_unit_record const *unit = (s_unit_record const *)object_get(actor->identity.unit.unit_index);
 		action = UNIT_ACTIONS_GET(unit);
 		if (action->pose_mode != _unit_pose_none)
 		{
 			actor->control.movement.state.is_moving = false;
-			actor->control.animation.flags.can_look_freely = false;
+			actor->control.animation.flags.can_turn_freely = false;
 		}
 		else if (actor->output.animation_mode == _unit_mode_ignores_facing)
 		{
 			actor->control.movement.state.is_moving = false;
-			actor->control.animation.flags.can_look_freely = false;
+			actor->control.animation.flags.can_turn_freely = false;
 		}
 		else if (actor->input.unit.is_airborne && !actor->requests.pursuit_and_flight.is_flying)
 		{
 			actor->control.movement.state.is_moving = false;
-			actor->control.animation.flags.can_look_freely = true;
+			actor->control.animation.flags.can_turn_freely = true;
 		}
 		else if (actor->timers.firing_line_pause_ticks > 0)
 		{
@@ -964,7 +964,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			*axis_out = _movement_axis_forward;
 			*movement_out = *g_real_math_zero_vector3d;
 			actor->control.animation.flags.requires_precise_facing = true;
-			actor->control.animation.flags.can_look_freely = false;
+			actor->control.animation.flags.can_turn_freely = false;
 			if (actor->input.path_location.sector_index == step->sector_index)
 			{
 				*reached = true;
@@ -1038,7 +1038,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 				*axis_out = _movement_axis_forward;
 				*movement_out = *g_real_math_zero_vector3d;
 				actor->control.animation.flags.requires_precise_facing = true;
-				actor->control.animation.flags.can_look_freely = false;
+				actor->control.animation.flags.can_turn_freely = false;
 				*reached = false;
 				if (travel_direction.j * actor->input.forward.j + travel_direction.i * actor->input.forward.i > k_jump_alignment_cosine)
 				{
@@ -1167,7 +1167,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 							*axis_out = _movement_axis_forward;
 							*movement_out = *g_real_math_zero_vector3d;
 							actor->control.animation.flags.requires_precise_facing = true;
-							actor->control.animation.flags.can_look_freely = false;
+							actor->control.animation.flags.can_turn_freely = false;
 							actor->control.movement.state.is_moving = false;
 						}
 					}

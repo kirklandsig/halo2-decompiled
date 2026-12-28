@@ -110,7 +110,8 @@ void actor_record_path_failure(long actor_index)
 }
 
 // Marks the actor as arrived and checks whether it has reached its firing position.
-// Arrival becomes a path failure if the required perch or landing target is missing or the request fails.
+// With allow_flight_landing, a flying biped also asks its unit to perch or land where the goal requires it.
+// Arrival becomes a path failure if the required perch or landing target is missing or the unit rejects the request.
 // @retail 0x1f8780
 void actor_on_path_arrival(long actor_index, bool allow_flight_landing)
 {
@@ -120,7 +121,8 @@ void actor_on_path_arrival(long actor_index, bool allow_flight_landing)
 	actor->has_valid_path = true;
 	actor->route_status = k_route_arrived;
 
-	// Count squad firing positions within the extra margin, and cover goals (which use a point goal).
+	// A firing position in the squad's areas counts as reached within the arrival radius plus a margin.
+	// A cover goal is a point goal, so it counts on arrival without this distance test.
 	if (!actor->has_reached_firing_position)
 	{
 		short goal = actor->goal_type;
@@ -333,10 +335,11 @@ void __stdcall actor_get_local_movement_direction(bool full_frame, vector3f cons
 	}
 }
 
-// Resolve the goal and return true if the planner can proceed to the route checks.
+// Turn the actor's goal into a destination: a point, its sector and the radius for stopping short.
+// Return true if the planner can proceed to the route checks.
 // Direct goals and flying perches select a flight route.
 // A character without perch movement keeps its previous destination for a perch goal.
-static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *actor, short *route_mode, bool *use_flight_route)
+static __forceinline bool actor_resolve_goal_destination(long actor_index, s_actor_view *actor, short *route_mode, bool *use_flight_route)
 {
 	switch (actor->goal_type)
 	{
@@ -477,7 +480,7 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 			actor->has_reached_waypoint = false;
 			s_path_search_state *search = (s_path_search_state *)existing_search;
 			bool use_flight_route = false;
-			if (!goal_from_target_kind(actor_index, actor, &route_mode, &use_flight_route))
+			if (!actor_resolve_goal_destination(actor_index, actor, &route_mode, &use_flight_route))
 			{
 				route_found = false;
 			}
@@ -565,7 +568,9 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 							path_set_destination(state, &actor->destination, actor->destination_sector_index,
 								actor->destination_radius);
 
-							// If the search succeeds but finalizing fails on an obstructed firing position, remember it.
+							// If the search succeeds but finalizing fails on an obstructed firing position, add the
+							// position to the actor's history of recent ones. Position searches flag the positions in
+							// that history.
 							if (path_search_run(buffer))
 							{
 								route_found = path_finalize_actor_route(actor_index, state, (s_path_result_view *)&actor->has_valid_path);
@@ -586,8 +591,8 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 			}
 
 			// A usable route clears the count of consecutive firing position searches
-			// that find no finite approach while the actor is isolated.
-			// The actor is outside the ground sectors or the search reaches fewer than eight nodes.
+			// that find no route to any candidate while the actor is isolated.
+			// An isolated actor is outside the ground sectors, or its search reaches fewer than eight nodes.
 			if (route_found)
 			{
 				actor->route_status = k_route_following;

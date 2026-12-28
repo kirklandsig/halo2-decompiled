@@ -1,4 +1,6 @@
-/* The friends and clan lists share these status flags, text IDs and icon frames with the selected player screen. */
+/* The friends and clan lists share these status flags, text IDs and icon frames with the selected player screen.
+   The file also holds the ranks of clan members (e_clan_rank) and the values for a friend's activity, lobby
+   privacy and multiplayer mode (s_friend_presence_status in online_friends.h). */
 
 #ifndef ONLINE_PLAYER_STATUS_TEXTS_H
 #define ONLINE_PLAYER_STATUS_TEXTS_H
@@ -41,8 +43,8 @@ enum
 		(1 << _friend_flag_playing_bit) | k_friend_is_joinable_flag
 };
 
-/* The service supplies privilege bits in dwPrivileges. online_team_member_get_details replaces them
-   with the clan rank. Higher ranks keep the rights of lower ranks. */
+/* The rank of a clan member, lowest first. Higher ranks keep the rights of lower ranks. The service supplies
+   privilege bits in dwPrivileges. online_team_member_get_details replaces them with the clan rank. */
 enum e_clan_rank
 {
 	_clan_rank_lowest = 0,
@@ -53,7 +55,8 @@ enum e_clan_rank
 	k_clan_rank_count
 };
 
-/* Friends can report states 2 to 4. The local menus normally publish menus, campaign or multiplayer. */
+/* What a friend is doing in this game (s_friend_presence_status::state). The local menus normally publish menus,
+   campaign or multiplayer. Friends can also report the unused states 2 to 4. */
 enum
 {
 	_friend_presence_in_menus = 1,
@@ -126,9 +129,9 @@ enum
 	_player_text_received_clan_invite = 0x140002e8,
 	_player_text_sent_clan_invite = 0x100002e9,
 
-	/* the empty row at the end of a list */
+	/* The empty row at the end of a list. The options of the friends and of the clan show the first two as well. */
 	_player_text_add_friend = 0x1600029e,
-	_player_text_empty_row_with_clan = 0x180002a2,
+	_player_text_invite_player_to_clan = 0x180002a2,
 	_player_text_empty_row_without_clan = 0xb0002e7,
 
 	_player_text_same_leader_machine = 0x18000250,
@@ -171,18 +174,25 @@ enum
 	_row_image_session = 5
 };
 
-/* The frames of the message icon. From two messages on it shows their number, up to nine. */
+/* The frames of the message icon. Frames 9 to 16 show two to nine messages, frames 20 to 27 the same together with a
+   game invitation from the player. */
 enum
 {
 	_message_frame_received_request = 1,
 	_message_frame_sent_request = 2,
 	_message_frame_one_message = 6,
 	_message_frame_sent_game_invite = 7,
-	k_message_frame_count_offset = 7,
 	_message_frame_many_messages = 17,
 	_message_frame_game_invite = 18,
+	_message_frame_many_messages_with_invite = 28
+};
+
+/* From two messages on, one of the two offsets plus the number of messages gives the frame. From k_first_many_messages
+   on, all numbers share one frame, or another one with a game invitation. */
+enum
+{
+	k_message_frame_count_offset = 7,
 	k_message_frame_invite_count_offset = 18,
-	_message_frame_many_messages_with_invite = 28,
 	k_first_many_messages = 10
 };
 

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The message of the day: it is downloaded at logon, unpacked, and kept in n:\message_of_the_day.dat, from
    where the menus read it. The file holds the message and then a list of lines, both in the game language.
+   The matchmaking screen shows one of the lines at random.
    A download ends in message_of_the_day_received, and the menus call message_of_the_day_read. */
 
 #include "base_definitions.h"
@@ -32,11 +33,13 @@ enum
 struct s_daily_message_data
 {
 	s_name_buffer messages[k_language_count];
-	s_name_list lines[k_language_count];
+	s_daily_message_line_list lines[k_language_count];
 };
 CHECK_SIZE(s_daily_message_data, 0x25224);
 
-/* The menus may read the saved file even if a download has failed. */
+/* The request that downloads the message at logon. For the transfer it borrows
+   k_daily_message_request_capacity bytes from the texture cache.
+   The menus may read the saved file even if a download has failed. */
 extern s_online_file_definition g_message_of_the_day_definition;
 s_pending_request g_online_daily_message_request =
 {
@@ -102,7 +105,7 @@ bool __stdcall message_of_the_day_save(const s_daily_message_data *data)
 			const s_name_buffer *localized_message = &data->messages[g_game_language];
 			long language = g_game_language;
 			if (file_ref_write(&file, sizeof(s_name_buffer), localized_message) &&
-				file_ref_write(&file, sizeof(s_name_list), &data->lines[language]))
+				file_ref_write(&file, sizeof(s_daily_message_line_list), &data->lines[language]))
 				result = true;
 			if (CloseHandle(file.handle))
 			{
@@ -154,12 +157,12 @@ bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 				if (mode == _daily_message_random_line)
 				{
 					// The list of lines follows the full message.
-					s_name_list list;
-					name_list_clear(&list);
+					s_daily_message_line_list list;
+					daily_message_line_list_clear(&list);
 					message_of_the_day_seek(&file, sizeof(s_name_buffer), true);
 					if (file_ref_read(&file, sizeof(list), &list, true))
 					{
-						if (list.count <= k_name_list_capacity)
+						if (list.count <= k_daily_message_line_capacity)
 						{
 							// Even an empty list advances the random seed.
 							short choice_count = (short)list.count;
@@ -167,7 +170,7 @@ bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 								(int)k_random_increment;
 							short index = (short)(((g_random_seeds->local_seed >> (int)k_random_result_shift) * choice_count) >>
 								(int)k_random_result_shift);
-							name_buffer_set(output, list.names[index].name);
+							name_buffer_set(output, list.lines[index].name);
 							result = true;
 						}
 					}

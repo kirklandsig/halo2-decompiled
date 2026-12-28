@@ -1,7 +1,10 @@
 // @flags /O2 /GL- /GX
-// A change to the world's collision filter can affect a query volume even when nothing moves.
+// Rechecks the bodies in a query volume, a region that tracks the bodies in it, after a change to the world's
+// collision filter. Such a change can affect the volume even when nothing moves.
 // The broad phase finds bodies whose bounds overlap the volume. The volume removes rejected
 // bodies and asks its listeners whether to admit those that pass the filter.
+// Start with havok_world_refilter_volume_overlaps at the end. Most classes before it are views of the volume,
+// the broad phase and the filter with only the parts that it needs.
 #include "havok_shape_owner.h"
 #include "havok_stack_arrays.h"
 #include "havok_growable_array.h"
@@ -20,6 +23,8 @@ struct s_havok_overlap_query_bounds
 	__m128 maximum;
 };
 
+// A view of a query volume's virtual functions. add_overlap and remove_overlap are add_body and remove_body in
+// HAVOK_QUERY_VOLUME_METHODS (havok_virtual_methods.h).
 // The volume receives the filter results. Its listeners decide whether to admit each new overlap.
 class c_havok_refilter_volume_receiver
 {
@@ -30,14 +35,14 @@ public:
 	virtual void get_type_descriptor_slot() {}
 	virtual void add_referenced_object_slot() {}
 	virtual void kind_slot() {}
-	virtual void bounding_box(s_havok_overlap_query_bounds *box) {}
-	virtual void add_overlap(c_havok_overlap_collidable *other, s_havok_refilter_flag check_duplicates) {}
-	virtual void remove_overlap(c_havok_overlap_collidable *other) {}
-	virtual void overlaps_changed() {}
+	virtual void get_bounds(s_havok_overlap_query_bounds *box) {}
+	virtual void add_body(c_havok_overlap_collidable *other, s_havok_refilter_flag check_duplicates) {}
+	virtual void remove_body(c_havok_overlap_collidable *other) {}
+	virtual void empty_overlap_callback() {}
 };
 
 // The broad phase returns a handle embedded in the body's collision record (the collidable).
-// The owner pointer identifies a query volume only when the handle has type 2.
+// The pointer after it is a query volume only when the handle has type k_havok_broadphase_volume_kind.
 struct s_havok_broadphase_overlap_entry : s_havok_overlap_pair_endpoint
 {
 	c_havok_refilter_volume_receiver *volume;
@@ -57,6 +62,8 @@ public:
 	c_havok_overlap_collidable collidable;
 };
 
+// A view of the broad phase, the rough search for overlapping boxes. Only query is called here. It appends a pair
+// for each box that overlaps the given one.
 class c_havok_broad_phase_query
 {
 public:
@@ -72,6 +79,7 @@ public:
 	virtual void query(s_havok_overlap_query_bounds const *box, s_havok_stack_pair_array *pairs) {}
 };
 
+// A view of the collision filter. accept tells whether the filter lets the two bodies collide.
 class c_havok_volume_overlap_filter
 {
 public:
@@ -86,7 +94,7 @@ public:
 // Holds pointers to bodies that pass or fail the filter. Separate arrays let the volume finish
 // all filter tests before it removes or adds any bodies.
 // The high bit of the capacity marks storage the array does not own.
-// The first append allocates a block with tag 0x12.
+// The first append allocates a block with the tag k_havok_array_block_tag.
 struct s_havok_overlap_candidate_array
 {
 	HAVOK_GROWABLE_ARRAY_MEMBERS(c_havok_overlap_collidable *)
@@ -126,16 +134,17 @@ static inline s_havok_broadphase_overlap_entry *read_overlap_handle(long const &
 }
 
 // Tests other bodies in the volume's bounds against the current collision filter.
-// Each volume in the pair receives a removal or an addition. If requested, overlaps_changed
-// runs on the original volume between removals and additions, even when the query finds no pairs.
+// The volume removes the bodies that fail and adds those that pass, if its listeners take them. A body that is a
+// volume too does the same with this one. If requested, empty_overlap_callback runs on this volume between
+// removals and additions, even when the query finds no pairs.
 // Additions check for duplicates because the volume may already contain an accepted body.
 // @retail 0x30dce0
 void c_havok_volume_refilter::havok_world_refilter_volume_overlaps(
-	c_havok_overlap_query_volume *object, s_havok_refilter_flag call_overlaps_changed)
+	c_havok_overlap_query_volume *volume, s_havok_refilter_flag call_overlap_callback)
 {
 	s_havok_stack_pair_array pairs(pair_capacity);
 	s_havok_overlap_query_bounds box;
-	object->bounding_box(&box);
+	volume->get_bounds(&box);
 	broad_phase->query(&box, &pairs);
 	s_havok_overlap_candidate_array accepted;
 	s_havok_overlap_candidate_array rejected;
@@ -146,7 +155,7 @@ void c_havok_volume_refilter::havok_world_refilter_volume_overlaps(
 	// the first removal.
 	for (int i = 0; i < pairs.size; i++)
 	{
-		c_havok_overlap_collidable *own = &object->collidable;
+		c_havok_overlap_collidable *own = &volume->collidable;
 		if (read_overlap_handle(pairs.data[i].second) != own)
 		{
 			if (filter_owner->filter.accept(own,
@@ -165,27 +174,27 @@ void c_havok_volume_refilter::havok_world_refilter_volume_overlaps(
 	{
 		for (int i = 0; i < rejected.size; i++)
 		{
-			object->remove_overlap(rejected[i]);
+			volume->remove_body(rejected[i]);
 			if (rejected[i]->type == k_havok_broadphase_volume_kind)
 			{
-				rejected[i]->volume->remove_overlap(&object->collidable);
+				rejected[i]->volume->remove_body(&volume->collidable);
 			}
 		}
 	}
 
-	if (call_overlaps_changed.value)
+	if (call_overlap_callback.value)
 	{
-		object->overlaps_changed();
+		volume->empty_overlap_callback();
 	}
 
 	if (accepted.size != 0)
 	{
 		for (int i = 0; i < accepted.size; i++)
 		{
-			object->add_overlap(accepted[i], true);
+			volume->add_body(accepted[i], true);
 			if (accepted[i]->type == k_havok_broadphase_volume_kind)
 			{
-				accepted[i]->volume->add_overlap(&object->collidable, true);
+				accepted[i]->volume->add_body(&volume->collidable, true);
 			}
 		}
 	}

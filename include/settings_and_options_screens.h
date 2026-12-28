@@ -93,8 +93,8 @@ public:
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 
-	/* Choose the label from the option stored in the row. The index argument is unused. */
-	virtual void bind_item_row(c_ui_widget *widget, long index);
+	/* Choose the label from the option stored in the row. The skin index is unused. */
+	virtual void bind_item_row(c_ui_widget *widget, long skin_index);
 
 	/* Start the chosen campaign action. Resume reads the saved header. The other choices open
 	   level selection or cooperative sign-in. Only one read can run at a time.

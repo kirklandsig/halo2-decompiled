@@ -20,7 +20,8 @@ struct s_havok_separating_plane
 };
 
 // Fills in the contact: the plane's normal reversed, its signed distance, a point in the first shape's frame and a
-// weight. The weight is the first body's share of the world point.
+// weight. havok_contact_manifold_refresh later blends the surface points of both bodies into one world point.
+// The weight is the first body's share of it: 1 takes the first body's point, 0 the second body's.
 // The point is the first shape's closest vertex, if its closest feature is a single vertex. Otherwise a single
 // vertex of the second shape is projected along the reversed normal. If neither shape has one, the point is the
 // closest one on the first edge.

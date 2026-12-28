@@ -25,7 +25,7 @@ struct s_object_ai_properties
 	byte unknown01[3]; /* s_obstacle_ai_properties reads the first two bytes of the record as a word. */
 	long dialogue_kind_name;
 	byte unknown08[4];
-	short obstacle_priority; /* Zero uses the physics component's maximum body level. */
+	short obstacle_priority; /* An actor compares this with the priorities it can ignore, smash or jump over. Zero uses the physics component's maximum body level. */
 	short size; /* Positive values select a jump height class. */
 };
 CHECK_SIZE(s_object_ai_properties, 0x10);
@@ -58,7 +58,7 @@ struct s_object_definition
 	real cull_radius;                                   /* 0x04, world units */
 	point3f bounding_offset;                            /* 0x08 */
 	real acceleration_scale;                            /* 0x14 */
-	short lightmap_shadow_mode;                         /* 0x18 */
+	short lightmap_shadow_mode;                         /* 0x18, own shadow: 0 bipeds and vehicles only, 2 always, others none */
 	byte impact_sound_size;                             /* 0x1a, read unsigned */
 	byte pad_1b[1];
 	union
@@ -120,7 +120,7 @@ struct s_item_definition
 	s_object_definition object;
 	union
 	{
-		dword flags;
+		dword flags; /* Bits 0 and 2 are named in items.cpp. */
 		byte flags_low;
 		struct
 		{
@@ -132,14 +132,15 @@ struct s_item_definition
 	byte unknown0c0[4];
 	real scale_multiplayer;
 	real scale;
-	/* The first five prompts offer a weapon to either hand. Pickups can accumulate.
+	/* The first five prompts offer a weapon to the main hand, to the second hand or to either.
 	   The last two prompts offer a spare weapon or a trade with an ally. */
 	long pickup_prompt;
 	long swap_prompt;
 	long pickup_or_second_hand_prompt;
 	long swap_or_second_hand_prompt;
 	long second_hand_prompt;
-	/* Pickup messages. The last two follow the number of items or rounds picked up. */
+	/* Pickup messages. The last two follow the number of items or rounds picked up. Further pickups add to that
+	   number. */
 	long message;
 	long singular_message;
 	long plural_message;
@@ -206,7 +207,7 @@ struct s_unit_struct_definition
 {
 	union
 	{
-		dword flags;                                    /* 0xbc */
+		dword flags;                                    /* 0xbc, bits named in unit_object_type.cpp and bipeds.cpp */
 		struct
 		{
 			dword : 5;
@@ -247,7 +248,7 @@ struct s_unit_struct_definition
 	long right_hand_marker_name;                        /* 0x158 */
 	long left_hand_marker_name;                         /* 0x15c */
 	long preferred_gun_marker_name;                     /* 0x160, on the weapon */
-	/* Zero, NONE or a missing marker selects the weapon's own hand marker. */
+	/* For preferred_gun_marker_name above, zero, NONE or a missing marker selects the weapon's own hand marker. */
 	s_tag_reference melee_damage;                       /* 0x164 */
 	s_unit_boarding_melee boarding_melee;               /* 0x16c */
 	short motion_sensor_blip_size;                      /* 0x194 */
@@ -301,7 +302,8 @@ CHECK_SIZE(s_unit_definition, 0x1ec);
 
 /* ---- biped ('bipd', 0x314 bytes) ---- */
 
-/* The biped tag sets the flags and distance for target lock. */
+/* The biped tag sets the flags and distance for target lock. Bit 0 of flags lets a weapon lock on.
+   Bit 1 lets a charged shot home on the biped while it has shields, bit 2 at any time. */
 struct s_biped_definition_lock_on
 {
 	dword flags;                                        /* +0x00 */
@@ -309,7 +311,8 @@ struct s_biped_definition_lock_on
 };
 CHECK_SIZE(s_biped_definition_lock_on, 0x8);
 
-/* The last five fields store the cosine of the maximum slope and the sines of the four slope
+/* Slope limits for movement on the ground, and the speed scales for going downhill and uphill.
+   The last five fields store the cosine of the maximum slope and the sines of the four slope
    thresholds. The downhill sines are negated. */
 struct s_biped_movement_ground
 {
@@ -350,7 +353,9 @@ CHECK_OFFSET(s_biped_movement_flying, acceleration, 0x18);
 CHECK_OFFSET(s_biped_movement_flying, deceleration, 0x1c);
 CHECK_OFFSET(s_biped_movement_flying, crouch_velocity_modifier, 0x28);
 
-/* The biped tag stores the character's shape and movement settings at offset 0x264. */
+/* The shape and movement settings of a biped or creature. The biped tag stores them at offset 0x264,
+   the creature tag at 0xd4. The bits of flags are 0 centered shape, 1 sphere, 2 speed-based movement,
+   3 follows surfaces and 4 flies. */
 struct s_biped_movement
 {
 	dword flags;                                        /* +0x00 */
@@ -378,7 +383,7 @@ CHECK_OFFSET(s_biped_movement, flying_physics, 0x68);
 struct s_biped_struct_definition
 {
 	real moving_turning_speed;                          /* 0x1ec, radians per second */
-	dword flags;                                        /* 0x1f0 */
+	dword flags;                                        /* 0x1f0, most bits are _biped_definition_*_bit in bipeds.cpp */
 	real stationary_turning_threshold;                  /* 0x1f4 */
 	real jump_velocity;                                 /* 0x1f8, world units per second */
 	real maximum_soft_landing_time;                     /* 0x1fc, seconds */
@@ -463,7 +468,9 @@ CHECK_OFFSET(s_biped_definition, biped.death_spawn_character.tag_index, 0x30c);
 CHECK_OFFSET(s_biped_definition, biped.death_spawn_count, 0x310);
 CHECK_SIZE(s_biped_definition, 0x314);
 
-/* Creatures have their own steering, attack effects and death delay after the common object fields. */
+/* Creatures have their own steering, attack effects and death delay after the common object fields.
+   In flags, bit 1 exposes the creature to area damage that is meant for creatures only. Bit 4 destroys it when it
+   hits a live shield. Bit 5 attaches it to what it hits. */
 struct s_creature_definition
 {
 	s_object_definition object;
@@ -476,9 +483,9 @@ struct s_creature_definition
 	byte unknownd0[4];
 	s_biped_movement physics;
 	byte unknown168[4];
-	long effect_index;
+	long damage_effect_index; /* The damage effect of a hit, and of the repeated damage while attached. */
 	byte unknown170[4];
-	long alternate_effect_index; /* Damage effect against a live shield. NONE keeps effect_index. */
+	long shield_damage_effect_index; /* The damage effect against a live shield. NONE keeps damage_effect_index. */
 	/* Lethal damage starts a destruction countdown if either bound is positive.
 	   The delay is a random number of seconds between the two bounds. */
 	real minimum_death_time;
@@ -493,8 +500,8 @@ CHECK_OFFSET(s_creature_definition, acceleration, 0xc8);
 CHECK_OFFSET(s_creature_definition, speed_scale, 0xcc);
 CHECK_OFFSET(s_creature_definition, physics.flags, 0xd4);
 CHECK_OFFSET(s_creature_definition, physics.flying_physics, 0x13c);
-CHECK_OFFSET(s_creature_definition, effect_index, 0x16c);
-CHECK_OFFSET(s_creature_definition, alternate_effect_index, 0x174);
+CHECK_OFFSET(s_creature_definition, damage_effect_index, 0x16c);
+CHECK_OFFSET(s_creature_definition, shield_damage_effect_index, 0x174);
 CHECK_OFFSET(s_creature_definition, minimum_death_time, 0x178);
 CHECK_OFFSET(s_creature_definition, maximum_death_time, 0x17c);
 

@@ -1,8 +1,11 @@
 // @flags /O2 /Ob1 /Gr
 // Matchmaking moves the party's players into a match while keeping the party session alive.
-// The party host tracks the transfer and resumes the search if the match falls through.
-// If it also hosts the match, it can request the start. Each machine enters the game or
-// the postgame screen according to the match's mode.
+// c_session_state_matchmaking::update calls one of the three update functions here, by the mode of the party.
+// For a match that the party host found, matchmaking_update_party_transfer comes first. The party host tracks
+// the transfer while the others follow. Then matchmaking_update_joined_wait waits for the start.
+// In both steps the party host resumes the search if the match falls through.
+// For a match that the party host opened, matchmaking_update_match_start requests the start.
+// Each machine enters the game or the postgame screen according to the match's mode.
 
 #include "base_definitions.h"
 #include "session_states.h"
@@ -108,6 +111,7 @@ void matchmaking_follow_party_host(c_session_state *context)
 
 // The pragma keeps the calls in the next function out of line, as in the original.
 #pragma inline_depth(0)
+// Starts the match that the party host opened and takes this machine into it.
 // Returns true when this machine requests entry to the game or its postgame screen, asks the match
 // to start or reports that the party host has lost control of the match.
 // A request to join the party host's match session alone leaves the result false.
@@ -146,6 +150,7 @@ bool __stdcall matchmaking_update_match_start(c_session_state_matchmaking *state
 }
 #pragma inline_depth(255)
 
+// Moves the rest of the party into the match that the party host has joined.
 // Returns true when the party host switches to waiting for the match to start or resumes searching.
 // The party host waits for every party player to appear in the match roster. The others follow the party host.
 // If the match disappears or the transfer times out, the host resumes searching.
@@ -202,6 +207,7 @@ bool __stdcall matchmaking_update_joined_wait(c_session_state_matchmaking *state
 {
 	s_session_owner *session_owner = state->owner;
 	c_network_game_session *party = session_owner->party_session;
+	// This is the match, except in the branch below that runs when the match is gone.
 	c_network_game_session *session = session_owner->match_session;
 	bool advanced = false;
 	if (party->session_mode == _network_session_mode_matchmaking_joined_wait)

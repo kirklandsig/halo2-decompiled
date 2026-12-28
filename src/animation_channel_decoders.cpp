@@ -54,7 +54,9 @@ void animation_codec_static_scale_sample()
 }
 
 /* Blend the node's full quaternions from the current and next frames and normalize the result.
-   The _blend_screen_codec uses this operation. Shuffle 0 copies the frame fraction to all four lanes.
+   The _blend_screen_codec uses this operation. That codec stores a full quaternion for each frame.
+   A blend screen is a grid of aiming poses (s_blend_screen).
+   Shuffle 0 copies the frame fraction to all four lanes.
    After squaring, shuffle 0x4e swaps the two halves so the first addition sums opposite components.
    Shuffle 0x11 exchanges those sums so the next addition gives the squared length in every lane,
    as in QUANTIZED_ROTATION_BLEND. */

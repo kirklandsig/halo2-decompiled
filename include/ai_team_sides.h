@@ -16,7 +16,8 @@ enum
 	k_ai_side_count = 2
 };
 
-/* Return _ai_side_player for k_ai_player_team, its campaign allies even during a dispute, and
+/* Return _ai_side_player for k_ai_player_team, its campaign allies even while their alliance is broken
+   (repeated incidents have made the teams hostile, see game_allegiances.h), and
    teams that do not oppose it in multiplayer. Return _ai_side_other for NONE and all other teams. */
 long __declspec(noinline) ai_team_get_side(short team);
 

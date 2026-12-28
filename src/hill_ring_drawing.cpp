@@ -13,7 +13,7 @@
 #include "render_device.h"
 #include <xtl.h>
 #include <math.h>
-#include "flexible_surface_calls.h"
+#include "material_surface_passes.h"
 #include "geometry_materials.h"
 #include "shader_cache.h"
 #include "shader_pass_records.h"
@@ -59,7 +59,8 @@ PRIVATE inline long polygon_round(real repetitions)
 	return result;
 }
 
-/* The ring stops drawing when the camera reaches 2.5 radii from the center. */
+/* The ring fades out over this many radii beyond its own radius.
+   It stops drawing when the camera reaches 2.5 radii from the center. */
 real g_hill_ring_fade_radius_scale = 1.5f;
 
 // Returns horizontal distance. The fade ignores the height of the camera and the ring.
@@ -78,6 +79,8 @@ void hill_ring_draw(long material_tag, long group, long stage, long pass, void *
 	point2f const *vertices, long count, point3f const *center, real radius,
 	real perimeter, point3f const *rgb_color, real height)
 {
+	// fade first holds the camera's distance beyond the radius. It then becomes a fraction,
+	// one inside the radius and zero at 2.5 radii from the center.
 	// Outside the hill, the distance at which vertices begin to fade shrinks toward zero.
 	real inner_radius = radius - k_ring_radius_inset;
 	real fade = planar_distance((point2f const *)center, (point2f const *)&g_render_view_storage.camera.position) - radius;

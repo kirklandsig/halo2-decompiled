@@ -1,4 +1,6 @@
-/* Each frame the local cameras take movement and look input and tell the observer where to put the view. */
+/* The input that a local camera reads each frame (s_camera_update_input) and the command that it gives in return
+   (s_observer_command). The command tells the camera observer (camera_observer_motion.h) where the view should go.
+   The observer moves the view there over the time that the command gives. This move is called the blend. */
 
 #ifndef CAMERA_COMMAND_H
 #define CAMERA_COMMAND_H
@@ -7,8 +9,10 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-/* s_observer_command::flags. Resetting a blend keeps the new duration, which can be positive.
-   Either reset flag also clears the channel velocity when a view reaches the end of its blend. */
+/* What a command asks of the observer (s_observer_command::flags). Without a reset, time left from the old blend
+   replaces a shorter new duration, but only up to two seconds of it. A reset discards that time and keeps the new
+   duration, which can be positive. A reset flag here or in channel_flags also clears the channel velocity when a
+   view reaches the end of its blend. */
 enum e_camera_command_flags
 {
 	_camera_command_sets_view_bit = 0,
@@ -48,7 +52,8 @@ enum
 struct s_camera_update_input
 {
 	long local_player_index;
-	byte is_active; /* Look input turns the following, free or orbit camera, and overrides scripting in the camera director. */
+	byte is_active; /* True if the look input counts. It then turns the following, free or orbit camera, and overrides
+	                   scripting in the camera director. camera_modes_update leaves this at zero. */
 	byte unknown05[3];
 	real elapsed_seconds;
 	real yaw; /* Changes in yaw, pitch and roll are in radians. */

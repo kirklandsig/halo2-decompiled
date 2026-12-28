@@ -225,7 +225,7 @@ bool c_session_client::session_client_has_request_from(s_session_join_request *r
 // outside a channel, the channel observer, the list of sessions and the client that queues join requests.
 // The manager starts in the state without a session. Its states enter themselves in the empty table later.
 // @retail 0x6de50
-void s_session_owner::session_owner_initialize(long out_of_band_sender, long channel_monitor, void *session_list,
+void s_session_owner::session_owner_initialize(long out_of_band_sender, long observer, void *session_list,
 	c_network_game_session *party_session, c_network_game_session *joining_session,
 		c_network_game_session *match_session, void *client)
 {
@@ -233,7 +233,7 @@ void s_session_owner::session_owner_initialize(long out_of_band_sender, long cha
 	memset(owner->states, 0, sizeof(owner->states));
 	owner->state = _session_manager_state_none;
 	owner->out_of_band_sender = out_of_band_sender;
-	owner->channel_monitor = channel_monitor;
+	owner->observer = observer;
 	owner->session_list = session_list;
 	owner->party_session = party_session;
 	owner->joining_session = joining_session;

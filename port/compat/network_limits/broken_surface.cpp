@@ -9,7 +9,7 @@
 enum { SURFACES = 3, BREAKABLE_INDEX = 4 };
 
 s_structure_bsp_tag *g_loaded_level_section;
-byte *g_breakable_surface_state;
+s_breakable_surface_state *g_breakable_surface_state;
 short g_scenario_loaded_structure;
 
 static long shown;
@@ -39,12 +39,12 @@ static void port_test(void)
 {
 	outside.surface_count = SURFACES;
 	outside.surfaces = (s_collision_bsp_surface_view *)memory_before_a_wall(SURFACES * sizeof(s_collision_bsp_surface_view));
-	outside.surfaces[1].flags = k_collision_surface_breakable_flag;
+	outside.surfaces[1].flags = k_surface_breakable_flag;
 	outside.surfaces[1].breakable_index = BREAKABLE_INDEX;
 	g_structure_collision_bsp = &outside;
 	g_loaded_level_section = &level;
-	g_breakable_surface_state = (byte *)&state;
-	*g_breakable_surface_state = 1;               /* the map's surfaces can break */
+	g_breakable_surface_state = &state;
+	g_breakable_surface_state->breaking_enabled = 1;               /* the map's surfaces can break */
 	limit_check(shows(NONE, BREAKABLE_INDEX, 1) == 1, "the effects of a surface that can break are shown");
 	limit_check(shows(NONE, BREAKABLE_INDEX, SURFACES) == 0, "a surface past the last is left out");
 	limit_check(shows(NONE, BREAKABLE_INDEX, NONE) == 0, "so is one without a number");

@@ -21,9 +21,9 @@ void c_havok_pair_island_recorder::pair_added(void const *pair_input)
 	s_havok_pair_owner_entity *other_entity = static_cast<s_havok_pair_collidable *>(other_link)->owner;
 	if (!other_entity->fixed)
 	{
-		s_havok_island_pair_queue *island = other_entity->group;
+		s_havok_island_pair_queue *island = other_entity->island;
 		island->pairs.append_copy(*pair);
-		((c_havok_pair_recorder_view *)this)->groups.add(island);
+		((c_havok_pair_recorder_view *)this)->islands.add(island);
 	}
 }
 
@@ -39,9 +39,9 @@ void c_havok_pair_island_recorder::pair_removed(void const *pair_input)
 	s_havok_pair_owner_entity *other_entity = static_cast<s_havok_pair_collidable *>(other_link)->owner;
 	if (!other_entity->fixed)
 	{
-		s_havok_island_pair_queue *island = other_entity->group;
+		s_havok_island_pair_queue *island = other_entity->island;
 		// The removal queue follows the addition queue in the same island.
 		((c_havok_island_pair_removals *)island)->havok_island_queue_pair_removal(pair);
-		((c_havok_pair_recorder_view *)this)->groups.add(island);
+		((c_havok_pair_recorder_view *)this)->islands.add(island);
 	}
 }

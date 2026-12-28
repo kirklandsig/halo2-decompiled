@@ -247,9 +247,11 @@ bool __stdcall scoreboard_player_is_after(long first, long second, const void *c
 	return game_engine_compare_players(sort->criteria, first, second, sort->break_ties_by_team_index) > 0;
 }
 
-// Each list holds the criteria in the order they are compared. In a game without teams, players who have left
-// come last. Next come players who are not out of lives, then players on a team, so a player out of lives can
-// rank behind one from a team with a lower score. Team results come before the scores of the players themselves.
+// Each list holds the criteria in the order they are compared. The first one that differs decides.
+// In a game without teams, the first criterion puts players who have left behind the others. The second puts
+// players who are out of lives behind those who are not. The third puts players without a team behind those on
+// a team. So a player out of lives can rank behind one from a team with a lower score. Team results come before
+// the scores of the players themselves.
 PRIVATE const byte g_game_engine_final_criteria_table[] =
 {
 	_rank_stayed_in_game, _rank_player_has_lives, _rank_player_has_team, _rank_team_has_members,
@@ -321,8 +323,8 @@ long game_engine_get_team_rank(long team, long mode)
 	return (tied > 0) + 2 * better;
 }
 
-// Returns the rank of a team among those in the display. They are sorted, so the first one behind ends the
-// count.
+// Returns the rank of a team among those in the display, which is the list of standings. The teams in it are
+// sorted, so the first one behind ends the count.
 // @retail 0x23fd10
 long scoreboard_get_team_rank(long mode, long team, const s_score_display *display)
 {

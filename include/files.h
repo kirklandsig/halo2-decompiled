@@ -44,16 +44,17 @@ enum e_file_open_error
 };
 
 /* A file reference: a path that names a file or a directory. handle and position are those of the file while
-   it is open. The save directory scan combines them in s_storage_file_reference for the original code. */
+   it is open. saved_game_directory_scan.cpp has its own version of this record, s_storage_file_reference,
+   with both in one 64-bit field to match the original's code. */
 struct s_file_location
 {
 	dword signature; /* FILE_REFERENCE_SIGNATURE */
 	union
 	{
 		word flags; /* e_file_reference_flags */
-		byte low_flags; /* The path reader tests the file bit with a byte load. */
+		byte low_flags; /* The low byte of flags, for code that reaches the file bit as a byte, such as file_reference_get_path. */
 	};
-	short location; /* NONE on creation. Search results inherit the directory's location. */
+	short location; /* NONE on creation. Search results copy the directory's value. Nothing acts on it. */
 	char path[k_file_path_capacity];
 	HANDLE handle;
 	dword position; /* Cached byte offset. A failed seek stores INVALID_SET_FILE_POINTER, except during open. */
@@ -96,7 +97,8 @@ bool file_ref_read(s_file_location *file, dword size, void *buffer, bool silent)
 bool file_ref_write(s_file_location *file, dword size, const void *buffer);
 
 /* Read or write at a byte offset and return true if the seek and the full transfer succeed.
-   Both leave the file positioned after the bytes transferred. */
+   Both leave the file positioned after the bytes transferred. If the seek fails, nothing is transferred
+   and the cached position holds INVALID_SET_FILE_POINTER. */
 bool file_ref_read_at(s_file_location *file, dword position, dword size, bool silent, void *buffer);
 bool file_ref_write_at(s_file_location *file, dword position, dword size, const void *buffer);
 

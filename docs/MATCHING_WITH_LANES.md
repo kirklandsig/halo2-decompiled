@@ -210,7 +210,7 @@ you which value got priority. Two consequences follow.
 eax, ecx, edx are handed out in turn, skipping busy ones; a fixed-register need
 (ecx for a receiver) does not advance the turn. A trivial accessor or setter
 shifts the rotation without emitting code. `0x3173f0` matched when the
-tolerance was read through `world->get_tolerance()` and the handler stored
+collision input was read through `world->get_collision_input()` and the handler stored
 through `dispatcher->set_handler(this)`; either alone did not match.
 
 ### XMM registers

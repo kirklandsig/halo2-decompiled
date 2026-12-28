@@ -1,4 +1,4 @@
-/* Scheduling debris removal and delayed dialogue on the game clock. */
+/* Finds the tick of the game clock at which a delay in seconds ends. Debris removal and delayed dialogue use it. */
 
 #ifndef GAME_TIME_DELAY_H
 #define GAME_TIME_DELAY_H

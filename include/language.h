@@ -1,6 +1,5 @@
-/* The game reads the console's language and region and uses language codes in file names.
-   The language selects localized text. The first lookup replaces NONE in g_game_language
-   with the game's language index. */
+/* Gives the console's language and region in the game's own numbers. The language selects the localized text, and its
+   code is part of file names. get_current_language is the usual way to ask for it. */
 
 #ifndef LANGUAGE_H
 #define LANGUAGE_H
@@ -9,13 +8,25 @@
 #include "languages.h"
 #include <xtl.h>
 
+/* The game's current language (e_language), or NONE until the first lookup. */
 extern long g_game_language;
 
-/* Returns the game's language index for a console language setting.
-   Settings 1 through 8 select game languages 0 through 7 in order.
+/* The console's region in the game's own numbers. The console's library uses others (XC_GAME_REGION_...). */
+enum e_console_region
+{
+	_console_region_north_america = 0,
+	_console_region_japan = 1,
+	_console_region_rest_of_world = 2,
+	_console_region_manufacturing = 3
+};
+
+/* Returns the game's language index (e_language in languages.h) for a console language setting.
+   Settings 1 through 8 select _language_english (0) through _language_chinese (7) in order.
    Portuguese (9) and unknown settings give English. */
 long language_from_console_setting(long console_language);
 
+/* Returns the current language (e_language). The first call takes it from the console's setting.
+   language_get_current in cached_language.h does the same as an ordinary function. */
 inline long get_current_language(void)
 {
 	if (g_game_language == NONE)
@@ -28,9 +39,8 @@ inline long get_current_language(void)
 /* Returns the language code used in file names, or an empty string for English or an unknown language. */
 char const *__fastcall language_get_code(long language);
 
-/* Returns the game's region number for the console. The first call saves it for later calls.
-   North America is 0, Japan is 1, the rest of the world is 2 and manufacturing is 3.
-   An unknown region counts as 0. */
+/* Returns the console's region as an e_console_region. The first call saves it for later calls.
+   An unknown region counts as North America. */
 long __fastcall console_get_region();
 
 #endif

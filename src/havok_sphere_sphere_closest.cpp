@@ -12,7 +12,7 @@
 #include "sphere_pair_agent.h"
 #include "havok_sphere_sphere_closest.h"
 
-// Makes the agent for two spheres. It starts without a contact index.
+// Makes the agent for two spheres. It starts without a contact ID.
 // @retail 0x2ef970
 c_havok_sphere_pair_agent *__cdecl havok_sphere_sphere_agent_create(long first_side, long second_side, long collision_input, long contact_manager)
 {

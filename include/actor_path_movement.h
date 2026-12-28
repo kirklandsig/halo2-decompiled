@@ -1,4 +1,6 @@
 /* This header describes the actor data and operations for following a route one waypoint at a time.
+   It also holds the types of movement goal and the functions that clear a goal and record an arrival.
+   Start at actor_update_path_following.
    s_actor_moving is a view of s_actor_view. Its path array starts at the point inside each
    route entry, so path following can step directly between points.
    A move along a direction can take the place of the route until its timer expires,
@@ -14,6 +16,7 @@
 #include "path_point_positions.h"
 #include "path.h"
 
+/* Values of goal_type. A direct goal uses the flight route test without a sector, even for a ground actor. */
 enum
 {
 	_goal_none = 0,
@@ -35,10 +38,13 @@ enum
 	k_route_incomplete = 4
 };
 
+/* Bits of s_character_movement_view::flags. They say whether the character can perch, whether it can fly
+   and whether it never crouches. */
 enum
 {
 	k_movement_perch_flag = 0x10,
-	k_movement_flight_flag = 0x20
+	k_movement_flight_flag = 0x20,
+	k_movement_no_crouch_flag = 0x40
 };
 
 /* Each node starts at the point in s_actor_point_entry. The bytes after it belong to
@@ -158,7 +164,7 @@ struct s_actor_moving
 	byte unknown67c[0x6c0 - 0x67c];
 	bool can_play_idle_animation; /* Result of the last idle check, including temporary restrictions. */
 	byte unknown6c1[0x6d1 - 0x6c1];
-	bool can_look_freely;
+	bool can_turn_freely;
 	byte unknown6d2[0x6fe - 0x6d2];
 	short firing_state;
 	short firing_state_ticks;
@@ -199,7 +205,8 @@ inline s_moving_object *moving_object_get(long object_index)
 	return (s_moving_object *)((s_object_header_view *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
 }
 
-/* Return the goal override or the vehicle or character radius, with a minimum of 0.2 units. */
+/* Return how near the actor must come to its destination to count as arrived. This is the goal override
+   or the vehicle or character radius, with a minimum of 0.2 units. */
 real actor_get_arrival_radius(long actor_index);
 
 /* Start moving toward the current waypoint, measuring from the vehicle or unit in flight. */
@@ -224,21 +231,22 @@ bool actor_has_reached_destination(long actor_index, real radius);
    The landing request can still fail. */
 bool actor_path_finish_on_arrival(long actor_index);
 
-/* Start a move along normal and always return true.
-   The move ends when the signed distance from the plane through point exceeds distance,
+/* Start a move along direction and always return true.
+   The move ends when the signed distance from the plane through point across the direction exceeds distance,
    the timer expires or the actor gets stuck. Negative ticks disable the timer. */
 bool actor_start_directional_move(
-	long actor_index, point3f const *point, vector3f const *normal, real distance, short ticks);
+	long actor_index, point3f const *point, vector3f const *direction, real distance, short ticks);
 
-/* Return true and write the direction to normal while the move is active.
+/* Return true and write the direction while the move is active.
    Count down one tick if the timer is positive. Return false for an absent or finished move. */
-bool actor_get_movement_override(long actor_index, vector3f *normal);
+bool actor_get_movement_override(long actor_index, vector3f *direction);
 
 /* Return true if the actor has a valid path and its route status is k_route_following.
    A paused actor can still be following its path. */
 bool actor_is_following_path(long actor_index);
 
-/* Clear the goal, route status, blocking object and saved link exclusions. */
+/* Clear the goal and mark the path as invalid. Also clear the route status, blocking object and
+   saved link exclusions. */
 void actor_reset_movement_goal(long actor_index);
 
 /* Mark the route as arrived and check the firing position. If allowed, ask a flying biped to land

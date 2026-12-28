@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Registers collision handlers for transform shapes on either side of a shape pair
-// and creates the swapped transform agent.
+// Registers the collision handlers for transform shapes on either side of a shape pair and creates the agent
+// for a pair with the transform shape second. An agent handles the collisions of one pair of shapes.
 
 #include "havok_shape_type_names.h"
 #include "havok_transform_agent.h"
@@ -10,17 +10,19 @@
 #include "havok_transform_swapped_cast.h"
 #include "havok_transform_child_queries.h"
 
-// Creates an agent that swaps the bodies before querying the transformed child.
+// Returns a new agent for a pair with the transform shape second. It swaps the bodies before it queries the
+// transformed child.
 // @retail 0x2ed5d0
 c_havok_transform_agent *__cdecl havok_transform_agent_create_swapped(
-	c_havok_transform_type_view **other, s_havok_transform_agent_side const *description,
-	s_havok_transform_factory_table **dispatcher, long contact_manager)
+	c_havok_shape_type_view **other_body, s_havok_transform_agent_side const *transform_body,
+	s_havok_transform_factory_table **collision_input, long contact_manager)
 {
-	return new c_havok_transform_agent_swapped(other, description, dispatcher, contact_manager);
+	return new c_havok_transform_agent_swapped(other_body, transform_body, collision_input, contact_manager);
 }
 
 // Registers swapped handlers when the transform shape comes second, then ordinary handlers when it comes first.
-// Kind 21 selects the transform shape. The wildcard -1 matches kinds 1 through 31.
+// _havok_shape_type_transform (21) selects the transform shape.
+// The wildcard _havok_shape_type_all (-1) matches types 1 through 31.
 // Both registrations match a pair of transform shapes. The second gives that pair the ordinary handlers.
 // @retail 0x2ed700
 void __cdecl havok_transform_agent_register(s_havok_collision_dispatcher *table)

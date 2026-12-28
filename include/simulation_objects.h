@@ -175,18 +175,18 @@ CHECK_OFFSET(s_object_creation_data, variant_name, 0x10);
 CHECK_OFFSET(s_entity_info, variant_name, 0x10);
 
 /* Creation relevance measures how much the object matters to the players on the receiving machine.
-   A positive fixed creation weight skips the distance test. In that case describe_creation reports
+   A positive fixed creation priority skips the distance test. In that case describe_creation reports
    -1 instead of a score based on distance. */
 #define k_fixed_creation_relevance -1.0f
 
 /* The entity whose creation or update is to be rated or described. These are the first fields of s_simulation_entity, and
-   callers pass that record. entity_type selects the weights in g_network_configuration.creation_weights. */
+   callers pass that record. entity_type selects the entry of g_network_configuration.creation_settings. */
 struct s_entity_relevance_request
 {
 	long entity_index;
 	short entity_type; /* e_simulation_entity_type */
 	byte has_game_entity;
-	signed char pending_event_count; /* queued events that delay deletion */
+	signed char deletion_hold_count; /* queued events that delay deletion */
 	long object_index;
 };
 

@@ -1,7 +1,10 @@
 // @flags /O2 /Gr
 /* Memory for maps, and requests for the next map. The game divides memory among its subsystems by the kind
-   of game (a memory stage) and gives each map a separate heap for its caches. Start at game_memory_switch_stage
-   for the subsystems and at main_map_activate_caches for the caches.
+   of game (a memory stage) and gives each map a separate heap for its caches. The heaps are nested.
+   physical_memory_begin_nested_heap starts a new one inside the current one. Lowering heap_depth frees the
+   current heap with everything in it. physical_memory_stages.h calls each nested heap a stage too, but that is
+   not the memory stage meant here. Start at game_memory_switch_stage for the subsystems and at
+   main_map_activate_caches for the caches.
    The main menu loads as a map too. Start at main_request_map_change to see how a request reaches the main loop
    and when the game keeps its network session. */
 
@@ -26,7 +29,7 @@ extern bool g_animation_cache_initialized;
 extern bool g_animation_cache_active;
 
 /* Values of main_map_resources.h, game_loop.h, game_memory_stage_callbacks.h and window_manager.h,
-   which this file leaves out for the same reason. */
+   which this file leaves out for the same reason. Only k_main_menu_local_player_count is this file's own. */
 enum
 {
 	_main_map_no_heap = 0,
@@ -100,9 +103,11 @@ static inline long current_language()
 }
 
 /* The repeated cleanup and the limits on inlining match the original's code. In particular
-   both paths look up the current language here even though activation uses current_language. */
+   main_map_release_memory_stage and main_map_unload_caches look up the current language themselves, even
+   though main_map_activate_caches uses current_language. */
 #pragma inline_depth(0)
 // Releases the map's heap and sets the map state to _main_map_no_heap.
+// The memory stage that game_memory_switch_stage chose stays as it is.
 // With unload set, first closes the caches and clears the references to the scenario and its BSP (section
 // of the map). The only caller passes false after a failed load, when the caches are not active yet.
 // @retail 0x18ed00

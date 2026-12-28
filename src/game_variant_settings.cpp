@@ -1,6 +1,7 @@
 // @flags /O1 /Gr
 // The variant menus look up categories by id, settings by index and options by value.
-// The current UI mode supplies the categories, each of which refers to individual setting tags.
+// The current UI mode (campaign, multiplayer or main menu) supplies the categories, each of which
+// refers to individual setting tags.
 
 #include "base_definitions.h"
 #include "tag_links.h"

@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* The character, squad, command script and vehicle determine which routes an actor may take. */
+/* Works out what an actor may cross on its way: surfaces, jumps and obstacles. The character, squad,
+   command script and vehicle determine it. */
 
 #include "scenario_squads.h"
 #include "base_definitions.h"
@@ -15,20 +16,13 @@
 enum
 {
 	k_default_path_surface_mask = 0xff,
-	k_base_path_surface_flag = 1,
-	k_path_surface_mask_shift = 1,
+	k_edge_path_surface_flag = 1, /* type 0, an edge between two sectors */
+	k_path_surface_mask_shift = 1, /* The masks in styles and orders start at surface type 1. */
 	k_driver_jump_mask = 1,
 	k_first_unrestricted_jump_class = 7
 };
 
-/* The first style mask selects the allowed path surface types. */
-struct s_path_mask_tag
-{
-	byte unknown00[0x4c];
-	long mask_count;
-	long *masks;
-};
-
+// Returns the scenario's order with this index, or NULL for NONE.
 inline s_scenario_order *path_scenario_order_get(short order_index)
 {
 	s_scenario_order *result = NULL;
@@ -51,22 +45,23 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_character_definition *character = (s_character_definition *)g_tag_instances[actor->character_index & k_tag_index_mask].bytes;
-	s_path_mask_tag *style = NULL;
-	s_character_movement_view *properties;
+	s_ai_style *style = NULL;
+	s_character_movement_view *movement;
 	s_command_script *script;
-	s_path_mask_tag *script_style;
+	s_ai_style *script_style;
 
-	// Style bit zero selects surface type 1. Type 0 (an edge) is always enabled at done.
+	// The surface types are 0 edge, 1 jump, 2 vertical move, 5 climb and 6 jump onto a perch.
+	// See s_pathfinding_surface. Style bit zero selects type 1. Type 0 is always enabled at done.
 	// A missing style allows all eight low bits. A style with no masks allows only edges.
 	if (character->style_tag_index != NONE)
 	{
-		style = (s_path_mask_tag *)g_tag_instances[character->style_tag_index & k_tag_index_mask].bytes;
+		style = (s_ai_style *)g_tag_instances[character->style_tag_index & k_tag_index_mask].bytes;
 	}
 	if (style)
 	{
-		if (style->mask_count > 0)
+		if (style->path_surface_mask_count > 0)
 		{
-			settings->flags = style->masks[0] << k_path_surface_mask_shift;
+			settings->flags = style->path_surface_masks[0] << k_path_surface_mask_shift;
 		}
 		else
 		{
@@ -81,9 +76,9 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 	// Narrow the selection with the script override, or with the squad order or its style.
 	if (actor->first_command_script_index != NONE &&
 		(script = command_script_get(actor->first_command_script_index))->has_style_override &&
-		(script_style = (s_path_mask_tag *)g_tag_instances[script->style_tag_index & k_tag_index_mask].bytes)->mask_count > 0)
+		(script_style = (s_ai_style *)g_tag_instances[script->style_tag_index & k_tag_index_mask].bytes)->path_surface_mask_count > 0)
 	{
-		settings->flags &= script_style->masks[0] << k_path_surface_mask_shift;
+		settings->flags &= script_style->path_surface_masks[0] << k_path_surface_mask_shift;
 	}
 	else if (actor->squad_index != NONE)
 	{
@@ -95,19 +90,19 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 		{
 			long *masks;
 
-			if (order->mask_count > 0)
+			if (order->path_surface_mask_count > 0)
 			{
-				masks = order->masks;
+				masks = order->path_surface_masks;
 			}
 			else
 			{
-				s_path_mask_tag *order_style = (s_path_mask_tag *)scenario_order_get_style(order);
+				s_ai_style *order_style = scenario_order_get_style(order);
 
-				if (!order_style || order_style->mask_count <= 0)
+				if (!order_style || order_style->path_surface_mask_count <= 0)
 				{
 					goto done;
 				}
-				masks = order_style->masks;
+				masks = order_style->path_surface_masks;
 			}
 			if (masks)
 			{
@@ -116,10 +111,14 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 		}
 	}
 done:
-	settings->flags |= k_base_path_surface_flag;
+	settings->flags |= k_edge_path_surface_flag;
 
 	// Clear the obstacle limits before applying vehicle or character settings.
-	properties = (s_character_movement_view *)character_movement_settings_get(actor->character_index);
+	// An obstacle's priority comes from its object definition, or from its physics body if that gives none.
+	// The actor ignores obstacles up to max_ignore_priority and can smash others up to max_smash_priority.
+	// It can jump over those from min_jump_priority through max_jump_priority.
+	// See obstacle_list_collect_nearby.
+	movement = (s_character_movement_view *)character_movement_settings_get(actor->character_index);
 	settings->skips_jump_mask_overlap_test = false;
 	settings->jump_type_mask = 0;
 	settings->marker_flags = 0;
@@ -131,33 +130,33 @@ done:
 	// Drivers use only the vehicle's ignore priority and the lowest jump class.
 	if (actor->is_driver)
 	{
-		s_character_vehicle_entry *vehicle = actor_get_character_vehicle_entry(actor_index, object_get(actor->vehicle_index)->tag_index);
+		s_character_vehicle_entry *vehicle_entry = actor_get_character_vehicle_entry(actor_index, object_get(actor->vehicle_index)->tag_index);
 
-		if (vehicle)
+		if (vehicle_entry)
 		{
-			settings->max_ignore_priority = vehicle->obstacle_ignore_priority;
+			settings->max_ignore_priority = vehicle_entry->obstacle_ignore_priority;
 		}
 		settings->jump_type_mask = k_driver_jump_mask;
 	}
-	else if (properties)
+	else if (movement)
 	{
 		/* Classes 1 through 6 allow jumps up to that class. Higher classes set all six bits
 		   and skip the jump height test. The surface type must still be allowed.
 		   Jumps between frames can still require a trajectory test. */
-		if (properties->jump_height_class > 0)
+		if (movement->jump_height_class > 0)
 		{
-			settings->jump_type_mask = (1 << (properties->jump_height_class > k_jump_height_count ?
-				k_jump_height_count : properties->jump_height_class)) - 1;
-			if (properties->jump_height_class >= k_first_unrestricted_jump_class)
+			settings->jump_type_mask = (1 << (movement->jump_height_class > k_jump_height_count ?
+				k_jump_height_count : movement->jump_height_class)) - 1;
+			if (movement->jump_height_class >= k_first_unrestricted_jump_class)
 			{
 				settings->skips_jump_mask_overlap_test = true;
 			}
 		}
-		settings->marker_flags = properties->signed_marker_flags;
-		settings->max_ignore_priority = properties->max_ignore_priority;
-		settings->max_smash_priority = properties->max_smash_priority;
-		settings->min_jump_priority = properties->min_jump_priority;
-		settings->max_jump_priority = properties->max_jump_priority;
+		settings->marker_flags = movement->signed_marker_flags;
+		settings->max_ignore_priority = movement->max_ignore_priority;
+		settings->max_smash_priority = movement->max_smash_priority;
+		settings->min_jump_priority = movement->min_jump_priority;
+		settings->max_jump_priority = movement->max_jump_priority;
 	}
 	settings->transition_object_index = actor->transition_object_index;
 	return true;

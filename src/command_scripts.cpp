@@ -104,12 +104,6 @@ enum
 	_actor_firing_override_forced = 2
 };
 
-/* The behavior group tries the requested behavior after the child named in the request. */
-enum
-{
-	_insertion_after = 3
-};
-
 /* Selectors for wait-condition and kill orders. */
 enum
 {
@@ -2072,16 +2066,16 @@ void actor_behavior_tick_requests(long actor_index)
    Controller type zero means swarm. A different controller ends the chain after this object.
    It follows the same links as swarm_creature_iterator_next. Written this way to match
    the original's code. */
-__forceinline s_handler_object_view *cs_creature_iterator_next(s_ai_object_iterator *iterator)
+__forceinline s_object_controller_view *cs_creature_iterator_next(s_swarm_creature_iterator *iterator)
 {
-	s_handler_object_view *object = NULL;
+	s_object_controller_view *object = NULL;
 
 	if (iterator->next_index != NONE)
 	{
 		// ai_offset locates the creature links and order inside the object.
 		s_object_ai_data *creature;
 
-		object = handler_object_get(iterator->next_index);
+		object = object_controller_view_get(iterator->next_index);
 		iterator->index = iterator->next_index;
 		if (!object->controller_type)
 		{
@@ -2123,8 +2117,8 @@ short command_script_visit_participants(long actor_index, cs_iterate_proc proc, 
 			short failed_count = 0;
 			short done_count = 0;
 			short count = 0;
-			s_ai_object_iterator iterator;
-			s_handler_object_view *object;
+			s_swarm_creature_iterator iterator;
+			s_object_controller_view *object;
 
 			// Visit each creature's own order regardless of its last result.
 			// The caller repeats the iterator's lookup to get the order at ai_offset.

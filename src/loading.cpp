@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The game copies maps from disc to the hard disk ahead of play.
    Start at map_load_request_get to see how the game chooses the next background copy.
-   map_request_and_wait handles a request for a particular map. If the game must wait for
+   map_copy_request_by_mode handles a request for a particular map. If the game must wait for
    the copy, a movie or progress screen keeps the network session running. */
 
 #include "base_definitions.h"
@@ -49,8 +49,9 @@ char const *g_map_introduction_path = g_map_introduction_path_literal;
 char const *g_loading_awaited_map_name;
 
 // Chooses the map for the next background copy and returns whether there is one. map_load_request_update decides
-// whether to ask for the copy. A queued introduction keeps its priority until the menu no longer needs it, when it
-// can give way to another map.
+// whether to ask for the copy. The introduction is the map of the first level, not the intro movie. Its queued or
+// active copy keeps a high priority until, in the main menu, another level is selected or a live session has a map.
+// Then it drops to the lowest priority and can give way to another map.
 // @retail 0x163680
 bool map_load_request_get(s_map_load_request *request)
 {
@@ -151,11 +152,11 @@ bool map_load_request_get(s_map_load_request *request)
 }
 
 /* Requests the next background map copy. The separate calls from main_loop_run_frame and
-   map_request_and_wait match the original's code. */
+   map_copy_request_by_mode match the original's code. */
 __declspec(noinline) void map_load_request_update(void);
 
 // Requests the next background map copy. With only_if_missing set, a queued or active copy keeps its priority.
-// The menu can clear only_if_missing to lower the introduction's priority.
+// map_load_request_get clears only_if_missing to lower the introduction's priority.
 // @retail 0x163820
 void map_load_request_update(void)
 {
@@ -216,7 +217,7 @@ static __forceinline void loading_screen_idle(void)
 }
 
 /* Returns the priority of the map's copy, in progress or queued, or NONE if there is none. Inlining
-   cache_copy_priority only in map_request_and_wait matches the original's code. */
+   cache_copy_priority only in map_copy_request_by_mode matches the original's code. */
 static inline long cache_copy_priority_inlined(char const *map_name)
 {
 	long result = cache_copy_current_priority(map_name);
@@ -232,7 +233,7 @@ static inline long cache_copy_priority_inlined(char const *map_name)
 // after the last attempt. Background and soon requests return true immediately even if refused.
 // While waiting for a copy, the game shows the intro or a progress screen.
 // @retail 0x163890
-bool __stdcall map_request_and_wait(char const *map_name, long mode)
+bool __stdcall map_copy_request_by_mode(char const *map_name, long mode)
 {
 	// Keep the return value in its stack slot across the wait.
 	volatile bool result = true;

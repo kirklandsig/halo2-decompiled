@@ -61,15 +61,15 @@ public:
 #undef c_havok_broadphase_insertion_view
 
 // Selects the listener that receives overlap changes from the dispatcher.
-static inline void havok_broadphase_set_pair_callback(c_havok_overlap_dispatcher *dispatcher, s_havok_pair_callback_interface *handler)
+static inline void havok_broadphase_set_pair_callback(c_havok_overlap_dispatcher *dispatcher, s_havok_pair_callback_interface *listener)
 {
-	dispatcher->handler = handler;
+	dispatcher->body_pair_listener = listener;
 }
 
 // Puts the entity's bounding box into the broad phase and sends the new overlaps to the islands they affect.
 // An entity without a shape has no box and stays out.
 // The shape expands its transformed bounds by half the world tolerance.
-// After callbacks run, the code reads the dispatcher again to restore its own handler.
+// After callbacks run, the code reads the dispatcher again to restore its default listener.
 // @retail 0x30df80
 void c_havok_entity_inserter::havok_broadphase_insert_entity(s_havok_world_entity *member)
 {
@@ -92,10 +92,10 @@ void c_havok_entity_inserter::havok_broadphase_insert_entity(s_havok_world_entit
 			c_havok_pair_island_recorder recorder(collidable);
 			havok_broadphase_set_pair_callback(dispatcher, (s_havok_pair_callback_interface *)&recorder);
 			dispatcher->havok_broadphase_dispatch_pair_changes(added.data, added.size, 0, 0, pair_filter);
-			havok_broadphase_set_pair_callback(dispatcher, &dispatcher->own_handler);
+			havok_broadphase_set_pair_callback(dispatcher, &dispatcher->default_listener);
 
 			// The recorder lists each affected island once, even if it received several pairs.
-			// The island's update takes the same two link addresses per pair as words.
+			// Each queued pair holds pointers to two broad phase handles. The update reads the same addresses as words.
 			for (int i = 0; i < recorder.values.size; i++)
 			{
 				s_havok_island_pair_queue *island = recorder.values.data[i];

@@ -2,6 +2,9 @@
 // Placed query shapes store their collision settings and pose together. Moving a shape refreshes
 // its bounds and the list of objects it overlaps. The broad phase finds candidate overlaps
 // by comparing those bounds before testing the shapes themselves.
+// The first function is not part of a placed shape. It is the c_havok_world_shape_owner constructor
+// that physics entities such as rigid bodies use (havok_entity_lifetime.cpp). Placed shapes are
+// built through c_havok_world_object instead.
 
 #include "placed_query_shape.h"
 #include "havok_shape_owner.h"

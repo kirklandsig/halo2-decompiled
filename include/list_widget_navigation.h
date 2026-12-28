@@ -1,4 +1,7 @@
-/* A menu list reuses its item widgets as the player scrolls through the records. */
+/* Fills the rows of a menu list with records, lays the rows out, removes them and moves the selection.
+   A menu list reuses its item widgets as the player scrolls through the records.
+   Functions that take a c_widget expect a menu list. c_widget is a second view of such a list
+   (ui_widget_base.h). */
 
 #ifndef LIST_WIDGET_NAVIGATION_H
 #define LIST_WIDGET_NAVIGATION_H
@@ -16,7 +19,8 @@ void __fastcall list_assign_initial_records(c_widget *widget);
    stays put. Even a blocked move notifies the focus handlers if the selected row has a record. */
 void __fastcall list_move_selection(c_widget *widget, char direction);
 
-/* The list stacks rows using the height of each row's children. The low flag bit allows focus to wrap.
+/* Creates the contents of the rows and stacks them using the height of each row's children.
+   Bit zero of s_list_definition::flags allows focus to wrap.
    With remove_extra set, the list drops widgets beyond the defined row count or all widgets if there is
    no definition. */
 void __fastcall list_layout_items(c_ui_item_list *list, bool remove_extra);

@@ -23,11 +23,12 @@ struct s_physics_mass_entry
 	hkTransform transform;
 };
 
+/* The parts to add up. The fields are those of s_havok_growable_array. */
 struct s_physics_mass_array
 {
 	s_physics_mass_entry *data;
 	long size;
-	long capacity;
+	long capacity_and_flags;
 };
 
 CHECK_SIZE(s_physics_mass, 0x50);

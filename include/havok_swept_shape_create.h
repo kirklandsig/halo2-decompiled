@@ -1,4 +1,6 @@
-/* The swept shape type can build a wrapper from settings and copy those settings back out. */
+/* The swept shape type can build a wrapper from settings and copy those settings back out.
+   The settings are the record s_havok_sweep_settings in havok_shape_descriptions.h. Two views of it are used here.
+   s_havok_swept_shape_description has the child as a pointer. s_havok_swept_shape_values has the speeds as words. */
 
 #ifndef HAVOK_SWEPT_SHAPE_CREATE_H
 #define HAVOK_SWEPT_SHAPE_CREATE_H

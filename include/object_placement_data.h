@@ -1,5 +1,5 @@
-/* The caller describes an object to place in the world. Its type can adjust the request or cancel it
-   before the game allocates the object. */
+/* s_object_placement_data, the request to create an object in the world: what it is, where it goes and who made it.
+   The object's type can adjust the request or cancel it before the game allocates the object. */
 
 #ifndef OBJECT_PLACEMENT_DATA_H
 #define OBJECT_PLACEMENT_DATA_H
@@ -11,12 +11,29 @@
 #include "placement_identifier.h"
 #include "layout_checks.h"
 
+/* s_object_placement_data::flags, by bit number. */
 enum
 {
-	k_placement_prevent_inactive_deletion = 2,
-	k_placement_allow_no_cluster = 4,  /* A grenade placed in a hand can start outside the map's clusters. */
-	k_placement_skip_adjustment = 0x10,
-	_placement_was_carried_bit = 5,
+	_placement_mirrored_bit = 0,  /* The object is created as its mirror image. */
+	_placement_prevent_inactive_deletion_bit,  /* Creation does not delete the object for being inactive. */
+	_placement_allow_no_cluster_bit,  /* The same, but only for an object in none of the map's clusters. A grenade
+		placed in a hand can start there. */
+	_placement_at_rest_bit,  /* Its physics starts at rest. */
+	_placement_skip_adjustment_bit,  /* Its type gets no chance to adjust or cancel the placement. */
+	_placement_was_carried_bit  /* Its creator was riding a platform. */
+};
+
+/* The masks of those flags that the code tests or sets as masks. */
+enum
+{
+	k_placement_prevent_inactive_deletion_flag = 1 << _placement_prevent_inactive_deletion_bit,
+	k_placement_allow_no_cluster_flag = 1 << _placement_allow_no_cluster_bit,
+	k_placement_at_rest_flag = 1 << _placement_at_rest_bit,
+	k_placement_skip_adjustment_flag = 1 << _placement_skip_adjustment_bit
+};
+
+enum
+{
 	k_placement_origin_and_type_bytes =
 		offsetof(s_placement_identifier, source) - offsetof(s_placement_identifier, origin_bsp)
 };
@@ -51,14 +68,13 @@ struct s_object_placement_data
 	};
 	union
 	{
-		byte bsp_policy;  /* 0 allows transitions, 1 requires the origin BSP, 2 uses the scenario BSP mask */
+		byte bsp_policy;  /* Which level sections (BSPs) can keep the object, an e_object_bsp_policy
+			(scenario_object_placement.cpp). 0 allows transitions, 1 requires the origin BSP, 2 uses the
+			scenario BSP mask. */
 		char signed_bsp_policy;
 	};
 	byte unknown15[0x3];
-	/* Bit 0 mirrors the object. Bit 1 prevents deletion for inactivity during placement.
-	   Bit 2 grants the same exception only while the object has no cluster. Bit 3 starts it at rest.
-	   Bit 4 skips type adjustment. Bit 5 records that its creator was riding a platform. */
-	dword flags;
+	dword flags;  /* _placement_*_bit */
 	point3f position;
 	vector3f forward;
 	vector3f up;
@@ -74,17 +90,17 @@ struct s_object_placement_data
 	dword tint_mask;  /* one bit per supplied tint */
 	color3f tint_colors[k_object_tint_limit];
 	long emblem_settings;
-	dword permutation_mask;  /* set bits leave the corresponding model regions at NONE */
+	dword hidden_region_mask;  /* one bit per model region that shows nothing (its permutation is NONE) */
 
 	/* One bit per joint, recording constraints already broken or loosened when physics starts. */
 	short broken_constraint_mask;
 	short loosened_constraint_mask;
 	union /* one field, read as two types to match the original's code */
 	{
-		short signed_controller_type;  /* NONE without a controller */
+		short signed_controller_type;  /* what moves a creature: 0 for a swarm, 1 for a flock, NONE for neither */
 		word controller_type;
 	};
-	word controller_size;  /* extra bytes for the controller */
+	word controller_size;  /* extra bytes in the creature for its swarm or flock data */
 	byte has_location;  /* if clear and a map section (structure BSP) is loaded, object_find_location fills in location */
 	byte unknownb9[0x3];
 	s_location location;
@@ -114,7 +130,7 @@ CHECK_OFFSET(s_object_placement_data, owner, 0x68);
 CHECK_OFFSET(s_object_placement_data, tint_mask, 0x74);
 CHECK_OFFSET(s_object_placement_data, tint_colors, 0x78);
 CHECK_OFFSET(s_object_placement_data, emblem_settings, 0xa8);
-CHECK_OFFSET(s_object_placement_data, permutation_mask, 0xac);
+CHECK_OFFSET(s_object_placement_data, hidden_region_mask, 0xac);
 CHECK_OFFSET(s_object_placement_data, broken_constraint_mask, 0xb0);
 CHECK_OFFSET(s_object_placement_data, loosened_constraint_mask, 0xb2);
 CHECK_OFFSET(s_object_placement_data, signed_controller_type, 0xb4);

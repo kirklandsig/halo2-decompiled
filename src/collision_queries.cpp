@@ -57,13 +57,6 @@
 #define TEST_FLAG(flags, bit) (((flags) & FLAG(bit)) != 0)
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
-/* Slots of s_collision_test_result::bsp_surface_flags. */
-enum
-{
-	_collision_bsp_flags_surface = 0,
-	_collision_bsp_flags_breakable_index = 1
-};
-
 enum
 {
 	k_breakable_surface_none = 0xff
@@ -74,7 +67,7 @@ enum
 #define k_collision_test_leaving_solid_bit 1
 /* Skips a crossing only when both leaves are marked for two-sided surfaces. */
 #define k_collision_test_skip_between_marked_leaves_bit 2
-/* Shots and sight tests pass through surfaces with k_surface_bit_1_flag. */
+/* Shots and sight tests pass through surfaces with k_surface_shot_pass_through_flag. */
 #define k_collision_test_skip_shot_pass_through_bit 3
 #define k_collision_test_skip_breakable_bit 4
 #define k_collision_test_any_hit_bit 5
@@ -87,8 +80,6 @@ enum
 #define k_collision_object_depleted_biped_bit 4
 #define k_collision_object_biped_copied_definition_bit 5
 #define k_collision_object_crate_excluded_from_damage_bit 6
-
-#define k_collision_surface_non_collidable_flag 0x10
 
 #define k_fog_minimum_normal_displacement 0.0001f
 #define k_collision_hit_point_nudge_distance 0.00024414062f
@@ -106,7 +97,7 @@ bool collision_instance_passes_filter(s_structure_instance_definition const *def
 	bool valid = true;
 
 	if (definition->bsp.surface_count <= 0 ||
-		(definition->bsp.surfaces[definition->bsp.surface_count - 1].flags_and_material & k_collision_surface_non_collidable_flag))
+		(definition->bsp.surfaces[definition->bsp.surface_count - 1].flags_and_material & k_collision_surface_excluded_flag))
 	{
 		valid = false;
 	}
@@ -140,7 +131,7 @@ inline dword collision_flags_to_test_flags(dword flags)
 	SET_FLAG(result, k_collision_test_entering_solid_bit, TEST_FLAG(flags, k_collision_entering_solid_bit));
 	SET_FLAG(result, k_collision_test_leaving_solid_bit, TEST_FLAG(flags, k_collision_leaving_solid_bit));
 	SET_FLAG(result, k_collision_test_skip_between_marked_leaves_bit, TEST_FLAG(flags, k_collision_skip_two_sided_bit));
-	SET_FLAG(result, k_collision_test_skip_shot_pass_through_bit, TEST_FLAG(flags, k_collision_skip_surface_bit_1_bit));
+	SET_FLAG(result, k_collision_test_skip_shot_pass_through_bit, TEST_FLAG(flags, k_collision_skip_shot_pass_through_bit));
 	SET_FLAG(result, k_collision_test_skip_breakable_bit, TEST_FLAG(flags, k_collision_skip_breakable_bit));
 	SET_FLAG(result, k_collision_test_any_hit_bit, TEST_FLAG(flags, k_collision_any_hit_bit));
 	return result;
@@ -517,7 +508,7 @@ bool __stdcall collision_trace_object_chain(long object_index, bool skip_object_
 				result->struck_object_index = object_index;
 				// The hit node's transform places its local plane in the world.
 				collision_result_set_surface((s_collision_result_surface_view *)result, (s_collision_surface_hit const *)&hit.hit,
-					(transform4x3f const *)lookup.matrices_by_node + hit.node_index);
+					lookup.matrices_by_node + hit.node_index);
 				found = true;
 				if (flags & k_collision_any_hit_flag)
 					goto done;
@@ -734,7 +725,7 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 	// level surface, in a separate row for each level section.
 	if (collision_bsp_trace_segment(test_flags, g_structure_collision_bsp, &bsp_result, k_real_max,
 		s_breakable_surface_slot_tables::k_surface_slot_count,
-		((s_breakable_surface_state const *)g_breakable_surface_state)->structure_bits[g_scenario_loaded_structure],
+		g_breakable_surface_state->structure_bits[g_scenario_loaded_structure],
 		(*point_reference), (*vector_reference)) && (flags & k_collision_level_flag))
 	{
 		short material_index = bsp_result.material_index;
@@ -766,11 +757,11 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 		{
 			collision->plane = *bsp_result.plane;
 		}
-		collision->bsp_surface_reference[_bsp_link_to_leaf] = bsp_result.leaf_index;
-		collision->bsp_surface_reference[_bsp_link_to_surface] = bsp_result.surface_index;
-		collision->bsp_surface_reference[_bsp_link_to_plane] = bsp_result.plane_index;
-		collision->bsp_surface_flags[_collision_bsp_flags_surface] = bsp_result.surface_flags;
-		collision->bsp_surface_flags[_collision_bsp_flags_breakable_index] = bsp_result.breakable_index;
+		collision->leaf_index = bsp_result.leaf_index;
+		collision->surface_index = bsp_result.surface_index;
+		collision->plane_index = bsp_result.plane_index;
+		collision->surface_flags = bsp_result.surface_flags;
+		collision->breakable_index = bsp_result.breakable_index;
 		collision->bsp_material_index = material_index;
 		result = true;
 	}
@@ -962,8 +953,8 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 		   The instance or object BSP takes the world point without a transform. */
 		if ((collision->end_location.leaf_index == NONE ||
 			bsp3d_find_leaf(g_structure_bsp3d, 0 /* root */, &collision->point) == collision->end_location.leaf_index) &&
-			(!surface_bsp || collision->bsp_surface_reference[_bsp_link_to_leaf] == NONE ||
-			bsp3d_find_leaf(surface_bsp, 0 /* root */, &collision->point) == collision->bsp_surface_reference[_bsp_link_to_leaf]))
+			(!surface_bsp || collision->leaf_index == NONE ||
+			bsp3d_find_leaf(surface_bsp, 0 /* root */, &collision->point) == collision->leaf_index))
 		{
 			goto done;
 		}
@@ -1063,8 +1054,8 @@ bool collision_trace_single_instance(dword flags, s_collision_test_result *colli
    The direction and distance come from the possibly adjusted hit point. The step toward
    the start is 0.01 world units and can pass it. Below 0.0001 units the direction stays
    unnormalized, so the step covers 1% of the distance instead.
-   The shot mask skips surfaces with flag bit 1 set. The depleted biped filter applies to cluster entries
-   and child searches, but skips following siblings of cluster entries. */
+   The shot mask skips surfaces with k_surface_shot_pass_through_flag. The depleted biped filter applies
+   to cluster entries and child searches, but skips following siblings of cluster entries. */
 // @retail 0x16a7c0
 bool collision_move_point_until_blocked(point3f const *from, point3f const *to, long ignore_object_index,
 	long other_ignored_object_index, point3f *result)
@@ -1367,7 +1358,7 @@ bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *pos
 		// The sphere walk tests the saved bytes one 32-bit word at a time.
 		bool found = collision_bsp_sphere_gather_hits(g_structure_collision_bsp,
 			s_breakable_surface_slot_tables::k_surface_slot_count,
-			(dword const *)((s_breakable_surface_state const *)g_breakable_surface_state)->structure_bits[g_scenario_loaded_structure],
+			(dword const *)g_breakable_surface_state->structure_bits[g_scenario_loaded_structure],
 			position, extent, &hits);
 		if (found && test_world)
 			collision_bsp_expand_sphere_hits(&hits, (s_collision_bsp_geometry const *)g_structure_collision_bsp,
@@ -1648,12 +1639,12 @@ bool __stdcall collision_model_gather_sphere_hits(s_collision_model_lookup *look
 	// The initializer treats the region choices as one s_collision_permutation_choices record
 	// in s_collision_walk_start.
 	collision_model_bsp_iterator_initialize((dword)lookup->collision_model_definition, (s_collision_walk_start *)&iterator,
-		(s_model_collision_mappings *)lookup->model_tag_data, (signed char *)lookup->region_permutations);
+		(s_model_collision_mappings *)lookup->model_tag_data, lookup->region_permutations);
 	while (iterator.advance())
 	{
 		dword bsp_key = iterator.bsp_key;
 		// This form stands to match the original's code.
-		transform4x3f const *matrix = (transform4x3f const *)lookup->matrices_by_node + (bsp_key & k_bsp_key_node_mask);
+		transform4x3f const *matrix = lookup->matrices_by_node + (bsp_key & k_bsp_key_node_mask);
 		transform4x3f inverse;
 		matrix4x3_invert(matrix, &inverse);
 		real scale = inverse.scale;
@@ -1672,7 +1663,7 @@ bool __stdcall collision_model_gather_sphere_hits(s_collision_model_lookup *look
 		local.z = inverse.up.k * scaled_z + inverse.left.k * scaled_y + inverse.forward.k * scaled_x + inverse.position.z;
 		// The walk reads the tree's planes and leaves, the builders its surface geometry.
 		s_bsp_sphere_hits hits;
-		if (collision_bsp_sphere_gather_hits((s_bsp3d *)iterator.current_bsp, 0, NULL, &local, scale * radius, &hits))
+		if (collision_bsp_sphere_gather_hits(iterator.current_bsp, 0, NULL, &local, scale * radius, &hits))
 		{
 			collision_bsp_expand_sphere_hits(&hits, (s_collision_bsp_geometry *)iterator.current_bsp,
 				matrix, height, thickness, lookup->object_index, bsp_key, collection);

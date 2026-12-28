@@ -746,8 +746,8 @@ void breakable_surface_group_create_entity(long group_index)
 		{
 			c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
 			world->distribution->replicated_entries.capture_from_game(identifier);
-			if (group_index >= 0 && group_index < (long)NUMBEROF(g_breakable_surface_slot_tables.slot_identifiers))
-				g_breakable_surface_slot_tables.slot_identifiers[group_index] = identifier;
+			if (group_index >= 0 && group_index < (long)NUMBEROF(g_breakable_surface_slot_tables.group_identifiers))
+				g_breakable_surface_slot_tables.group_identifiers[group_index] = identifier;
 		}
 	}
 }
@@ -764,7 +764,7 @@ bool simulation_object_fill_placement(void *placement, s_entity_info *info, long
 	if (info->placement_index == NONE)
 	{
 		object_placement_set_defaults(placement, info->definition_index, NONE, 0);
-		creation->flags |= k_placement_prevent_inactive_deletion | k_placement_skip_adjustment;
+		creation->flags |= k_placement_prevent_inactive_deletion_flag | k_placement_skip_adjustment_flag;
 		creation->emblem_settings = info->emblem_settings;
 		if (*flags & k_object_position_flag)
 		{

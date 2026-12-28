@@ -26,7 +26,9 @@ struct s_havok_transform_shape_input : s_havok_shape_description_header
 /* Releases the fixed-size block if construction fails. */
 void __cdecl havok_child_transform_free(void *block);
 
-/* The wrapper retains the child and copies the four placement columns from its description. */
+/* A transform shape built from a description. The wrapper retains the child and copies the four placement
+   columns from its description. c_child_transform in child_transform.h has the same layout but starts with
+   the identity transform. Its destructor and ray queries serve both classes. */
 class c_havok_transform_shape : public c_havok_shape_base
 {
 public:

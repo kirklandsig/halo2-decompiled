@@ -15,12 +15,12 @@
 
 // Steps to the next creature of a swarm. The walk through the creature links is inlined here to match the original's
 // code. swarm_creature_iterator_next is an out-of-line call.
-__forceinline s_handler_object_view *swarm_perception_iterator_next(s_ai_object_iterator *iterator)
+__forceinline s_object_controller_view *swarm_perception_iterator_next(s_swarm_creature_iterator *iterator)
 {
-	s_handler_object_view *object = NULL;
+	s_object_controller_view *object = NULL;
 	if (iterator->next_index != NONE)
 	{
-		object = handler_object_get(iterator->next_index);
+		object = object_controller_view_get(iterator->next_index);
 		iterator->index = iterator->next_index;
 		s_object_ai_data *member;
 		if (!object->controller_type && (member = (s_object_ai_data *)((byte *)object + object->ai_offset)) != NULL)
@@ -37,13 +37,13 @@ __forceinline s_handler_object_view *swarm_perception_iterator_next(s_ai_object_
 // @retail 0x28fa60
 bool swarm_sample_nearest_creature(long swarm_handle, point3f const *point, s_actor_perception_origin *sample)
 {
-	s_ai_object_iterator iterator;
+	s_swarm_creature_iterator iterator;
 	s_swarm *volatile swarm = swarm_get(swarm_handle);
 	real nearest_distance_squared = k_real_max;
 	bool result = false;
 	iterator.next_index = swarm_get(swarm_handle)->first_creature_index;
 	dword nearest_index = NONE;
-	s_handler_object_view *object;
+	s_object_controller_view *object;
 	while ((object = swarm_perception_iterator_next(&iterator)) != NULL)
 	{
 		s_object_ai_data *member = object_ai_data_checked(object);
@@ -89,10 +89,10 @@ __forceinline real swarm_target_distance_squared(point3f const *observer_positio
 long swarm_choose_tracked_creature(long swarm_handle, s_actor_perception_origin const *observer, long tracked_index)
 {
 	long chosen_index = NONE;
-	s_ai_object_iterator iterator;
+	s_swarm_creature_iterator iterator;
 	iterator.next_index = swarm_get(swarm_handle)->first_creature_index;
 	real chosen_distance_squared = k_real_max;
-	s_handler_object_view *object;
+	s_object_controller_view *object;
 	while ((object = swarm_perception_iterator_next(&iterator)) != NULL)
 	{
 		s_object_ai_data *member = object_ai_data_checked(object);

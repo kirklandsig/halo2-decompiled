@@ -43,7 +43,7 @@ void object_carrier_list_initialize_for_new_map(void)
 	g_object_carrier_list->locked = true;
 }
 
-// Releases the map lock. The entries remain until the next map starts.
+// Clears the locked flag when a map ends. Nothing reads the flag. The entries remain until the next map starts.
 // @retail 0x109380
 void object_carrier_list_dispose_from_old_map(void)
 {

@@ -27,6 +27,9 @@ struct s_havok_triangle_contact_vector
 // for a hit. A miss leaves it at k_real_max so the miss sorts after all hits.
 // havok_sphere_triangle_get_contact sets contact_kind to 0 for a miss, 1 for a face hit and
 // 2 for an edge or vertex hit. The welder sets it to 0 for a redundant contact.
+// agent keeps the contact ID of the sphere and this triangle. key finds the triangle in its collection.
+// part is the triangle's shape. It can lie in a buffer that the next triangle reuses, so the welder
+// gets the shape again by its key when it needs it later.
 struct s_havok_triangle_contact_candidate
 {
 	s_havok_triangle_contact_vector point;
@@ -39,7 +42,8 @@ struct s_havok_triangle_contact_candidate
 
 CHECK_SIZE(s_havok_triangle_contact_candidate, 0x30);
 
-// The high bit marks borrowed storage. The low 31 bits count slots, including unused ones.
+// An array of candidates that can grow. size counts the candidates in use. The high bit of capacity_and_flags
+// marks borrowed storage, which the destructor does not release. The low 31 bits count slots, including unused ones.
 struct s_havok_triangle_contact_array
 {
 	s_havok_triangle_contact_candidate *data;

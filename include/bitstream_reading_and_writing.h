@@ -1,4 +1,6 @@
-/* Packs network messages into a bit stream and reads them back. Also tests whether two orientations
+/* Packs network messages into a bit stream and reads them back. Start at bitstream_write_number and
+   bitstream_read_number, at the end. bitstream.h has the record s_bitstream and the functions for flags,
+   buffers and strings. This file also tests whether two orientations
    are close enough for the simulation to treat them as the same. */
 
 #ifndef BITSTREAM_READING_AND_WRITING_H
@@ -30,7 +32,8 @@ void __fastcall bitstream_write_direction(s_bitstream *stream, vector3f const *d
 bool __fastcall forward_and_up_match(
 	vector3f const *forward_a, vector3f const *up_a, vector3f const *forward_b, vector3f const *up_b);
 
-/* Writes up to 32 low bits into a cleared buffer. The position advances by count even on overflow. */
+/* Writes the low count bits of value, at most 32. The unwritten part of the buffer must be zero, because the
+   function combines the bits with OR. The position advances by count even on overflow. */
 void __fastcall bitstream_write_number(s_bitstream *stream, dword value, long count);
 
 /* Reads up to 32 bits and advances by count. Missing high bits read as zero. */

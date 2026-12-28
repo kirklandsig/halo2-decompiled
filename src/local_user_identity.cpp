@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 /* Player slots and session users can use a local identifier when no online ID is available.
-   Its 64-bit value combines the machine's six-byte Ethernet address with the slot index. */
+   Its 64-bit value combines the machine's six-byte Ethernet address with the slot index.
+   The record lies over an XUID. user_id is its qwUserID and signature is its dwUserFlags. */
 
 #include "base_definitions.h"
 #include "transport_and_bandwidth.h"

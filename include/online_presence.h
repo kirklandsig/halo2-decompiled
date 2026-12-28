@@ -1,5 +1,6 @@
 /* What friends and clan members see about a player, from time in a game to lobby privacy.
-   The two lists share a presence task and the menus cache each player's first clan. */
+   The friends list and the clan list share one online task that watches other players
+   (online_presence_task_new). The menus cache each player's first clan (clan_name_cache_update). */
 
 #ifndef ONLINE_PRESENCE_H
 #define ONLINE_PRESENCE_H
@@ -10,7 +11,7 @@
 
 enum
 {
-	k_online_presence_signature = 0xfcf1,
+	k_online_presence_signature = 0xfcf1,           /* marks a record that this game wrote */
 
 	/* In the low four bits of the state byte, zero means menus. The game bit takes precedence. */
 	k_presence_in_game_flag = 1 << 0,
@@ -24,15 +25,18 @@ enum
 
 /* Activity and session times use the same scale. Session codes add 127 to the activity code.
    The scale uses one-minute steps up to one hour, five-minute steps from one hour and
-   ten-minute steps from three hours. The first five-minute code equals the elapsed minutes
-   at that boundary. */
-#define k_presence_five_minute_start 60
-#define k_presence_ten_minute_start 84
-#define k_presence_time_saturated 126
+   ten-minute steps from three hours. ENCODE_MINUTES in online_logon.cpp turns minutes into codes. */
+#define k_presence_five_minute_start 60  /* both a code and the minutes it stands for: up to here they are equal */
+
+/* Codes. */
+#define k_presence_ten_minute_start 84  /* for k_presence_ten_minute_threshold */
+#define k_presence_time_saturated 126  /* for k_presence_maximum_minutes and more */
+
+/* Numbers of minutes. */
+#define k_presence_ten_minute_threshold 180
 #define k_presence_maximum_minutes 600
 #define k_presence_five_minute_step 5
 #define k_presence_ten_minute_step 10
-#define k_presence_ten_minute_threshold 180
 
 /* Widths of the fields in the four bytes sent to friends. */
 enum
@@ -60,7 +64,7 @@ union s_online_presence
 {
 	struct
 	{
-		dword magic : k_presence_signature_bits;
+		dword signature : k_presence_signature_bits;
 		dword time : k_presence_time_bits;
 		dword state : k_presence_state_bits;
 	};
@@ -90,7 +94,8 @@ void online_presence_build(s_online_presence *presence, const s_online_presence_
    non-guest controller. A failed task or an empty list gives an empty name and a clan ID of zero. */
 void __fastcall clan_name_cache_update(s_clan_name_cache *cache);
 
-/* Returns true for a cached answer, even one with no clan. A new lookup needs a non-null user_id.
+/* Looks up a user's first clan in the cache and gives its name and ID. Returns true for a cached answer, even one
+   with no clan. A new lookup needs a non-null user_id.
    The name buffer holds k_clan_name_length wide characters. On a miss, clears name and leaves team_id untouched.
    Matches only the 64-bit user ID. With allow_stale, accepts any age and never queues a lookup.
    Otherwise queues new or expired entries when space permits. */
@@ -113,6 +118,7 @@ void __fastcall online_presence_submit(long task_index);
 void __fastcall online_presence_get_latest(
 	long task_index, DWORD group_id, DWORD count, XONLINE_PRESENCE *presences);
 
+/* Tells whether a title ID, the number of an Xbox game, stands for this game. */
 bool __fastcall online_title_is_this_title(DWORD title_id);
 
 /* Stops watching all groups on this task. */

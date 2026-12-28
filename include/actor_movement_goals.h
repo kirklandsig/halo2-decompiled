@@ -1,4 +1,5 @@
-/* Actors can hold still, pass through a point or head for cover, a firing position or a perch.
+/* Sets where an actor goes. It can hold still, pass through a point or head for cover, a firing position or a perch.
+   Start at actor_set_point_goal. The goal for a prop, actor_set_prop_goal, is declared in slot_handler.h.
    A sector is a patch of walkable ground. A prop is an object or swarm the actor knows about.
    Repeating a point or firing position goal keeps its movement options and waits for the next path update.
    actor_estimate_braking_travel gives the distance to stop now or after accelerating to top speed. */
@@ -12,7 +13,8 @@
 #include "layout_checks.h"
 
 /* The actor keeps the requested goal here, starting at s_actor_view::goal_type.
-   Path planning resolves it to a destination before searching. */
+   goal_type is one of the _goal_ values in actor_path_movement.h and tells which union member holds the goal.
+   Path planning resolves the goal to a destination before searching. */
 struct s_actor_movement_goal
 {
 	short goal_type;
@@ -43,6 +45,7 @@ CHECK_OFFSET(s_actor_movement_goal, target_object_index, 0x38);
 CHECK_SIZE(s_actor_movement_goal, 0x40);
 
 struct s_firing_position_candidate_view;
+struct s_path_search_state;
 struct s_object_marker;
 
 /* Return true if the actor accepts the point as its goal. Return false if path planning fails.
@@ -58,9 +61,9 @@ bool actor_set_point_goal(
    from where the animation starts. An actor already in place can keep its current point.
    Dynamic cover requires markers. Initialize available_out to false.
    A usable pose sets it to true before route planning, even if planning then fails.
-   Only success writes the pose point, world facing and cover side. */
+   Only success writes the pose point, world facing and cover side (e_cover_side). */
 bool __fastcall actor_set_cover_pose_goal(
-	s_firing_position_candidate_view const *pose, long actor_index, s_reference reference,
+	s_firing_position_candidate_view const *candidate, long actor_index, s_reference reference,
 	s_object_marker const *markers, bool peek, s_path_node_position *pose_point_out,
 	vector3f *direction_out, signed char *cover_side_out, bool *available_out);
 
@@ -82,7 +85,7 @@ bool __fastcall actor_set_direct_point_goal(
    discard the supplied search if path_exclusion_mask is positive. Its bits can exclude
    saved links or change how the route handles destructible obstacles. */
 bool __stdcall actor_set_firing_position_goal(
-	long actor_index, short goal_type, s_reference reference, byte *search, bool can_pass_through);
+	long actor_index, short goal_type, s_reference reference, s_path_search_state *search, bool can_pass_through);
 
 /* Estimate stopping distance from forward speed and the distance to accelerate to top speed
    and then stop, both in world units. Either output may be NULL. Vehicles outside the strafing

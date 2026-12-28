@@ -31,7 +31,9 @@ enum e_score_display_type
 };
 
 /* The local player's score and rival, clock and objectives, passed from the game rules to the HUD.
-   The score or number of rounds needed to fill the HUD bar is its limit. */
+   The score or number of rounds needed to fill the HUD bar is its limit.
+   The zones are the territories of a Territories game that have a map marker. For a held territory zone_progress is
+   the fraction left to defend. For a neutral one it is the progress of the player furthest along. */
 struct s_player_score_display
 {
 	long score_display_type; /* e_score_display_type, which the HUD never reads. */
@@ -126,7 +128,8 @@ enum e_hud_warning_icon
 	k_hud_warning_icon_count
 };
 
-/* Before the HUD has shown a shield, and while no lost part of one fades out. */
+/* Special values in s_new_hud_user. shown_shield is k_no_shown_shield before the HUD has shown a shield.
+   shield_fade_time is k_no_shield_fade before the first drop and again after a rise. */
 #define k_no_shown_shield -1.0f
 #define k_no_shield_fade -1.0f
 
@@ -399,7 +402,8 @@ struct s_new_hud_globals
 		dword status_address;
 	};
 	s_player_appearance appearance;
-	short quantity; /* Starts at NONE. The shader reads this divided by 64. */
+	short quantity; /* Index of the range that holds the player's level, set by the emblem widget before it draws.
+	                   Starts at NONE. The shader reads this divided by 64. */
 	bool is_visible;
 	/* Both flags start true on a new map. The game never reads either one. */
 	bool unused_flag_1d3;

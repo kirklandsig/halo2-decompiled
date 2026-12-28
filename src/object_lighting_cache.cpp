@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* The lighting an object is drawn with, kept from frame to frame in a cache of 256 records, and the choice of
-   the unit through whose eyes the view is drawn. */
+/* Finds the lighting an object is drawn with and gives objects their slots in the drawing cache. The cache has
+   256 records of type s_object_drawing_state, also called render states. Each keeps an object's lighting, tint
+   colors, detail levels and model permutations from frame to frame.
+   The first function is a separate subject. It chooses the unit through whose eyes the view is drawn. */
 
 #include "first_person_render_models.h"
 #include "object_tag_definitions.h"
@@ -18,7 +20,7 @@
 #include "fullscreen_passes.h"
 #include "object_queries.h"
 #include "object_base_type.h"
-#include "object_default_placement.h"
+#include "object_placement_flags.h"
 #include "object_surface_lighting.h"
 #include "camera_modes.h"
 #include "first_person_users.h"

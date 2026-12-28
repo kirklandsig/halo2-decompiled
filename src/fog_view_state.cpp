@@ -1,7 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
 /* Combines nearby fog and plane fog, then chooses the background and far clip for the view.
    Plane fog fills the negative side of a plane or a whole cluster (a region of the level).
-   The far clip sets the distance beyond which the renderer can omit hidden geometry. */
+   The first two layers are the distance layers, which thicken with distance. The third has the same amount
+   at every distance. Flat fog is the plane fog mixed with the third layer.
+   The far clip sets the distance beyond which the renderer can omit hidden geometry.
+   The one function here is fog_state_compute_for_view. fog_cluster_blending.cpp blends the nearby fog,
+   fog_plane_lookup.cpp finds the plane fog and fog_state.cpp combines them. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -15,11 +19,12 @@
 #include "fog_records.h"
 #include "tag_links.h"
 
-/* Each view clears these three flags. Nothing reads them. */
+/* Each view clears these three flags. The position is that of the last view whose fog was computed.
+   Nothing reads any of them. */
 bool g_unused_fog_view_flag_1;
 bool g_unused_fog_view_flag_2;
 bool g_unused_fog_view_flag_3;
-point3f g_fog_view_position;
+point3f g_unused_fog_view_position;
 
 // Limits one channel of the blended background color to the range from zero to one.
 static __forceinline real fog_color_channel_pin(real channel)
@@ -31,14 +36,15 @@ static __forceinline real fog_color_channel_pin(real channel)
 	return channel;
 }
 
-// Writes the view's fog to output as an s_fog_state. Opaque flat fog hides the sky if present.
+// Works out the fog of a view and writes it to output. Opaque flat fog hides the sky if present.
 // Without sky or plane fog, an opaque distance layer sets the background and far clip. With first_layer_priority
 // at zero, a translucent second layer over an opaque first mixes their colors and uses the farther end.
 // @retail 0x12e5e0
-void fog_state_compute_for_view(long cluster_index, byte *output, point3f const *position,
+void fog_state_compute_for_view(long cluster_index, s_fog_state *output, point3f const *position,
 	vector3f const *view_direction, byte has_sky, bool enabled)
 {
-	s_fog_state *fog = (s_fog_state *)output;
+	// This second pointer to the record stands to match the original's code.
+	s_fog_state *fog = output;
 	memset(fog, 0, sizeof(*fog));
 	fog->sheets_tag_index = NONE;
 	fog->plane_tag_index = NONE;
@@ -46,7 +52,7 @@ void fog_state_compute_for_view(long cluster_index, byte *output, point3f const 
 	if (g_loaded_level_section && g_scenario && cluster_index != NONE && enabled)
 	{
 		// Blend nearby fog first so it can affect the color and strength of the plane fog.
-		g_fog_view_position = *position;
+		g_unused_fog_view_position = *position;
 		fog_state_blend_clusters(cluster_index, position, view_direction, fog);
 		bool fills_cluster = fog_state_find_plane(fog, cluster_index, position, view_direction);
 
@@ -58,6 +64,7 @@ void fog_state_compute_for_view(long cluster_index, byte *output, point3f const 
 		fog->fog_mode = mode;
 
 		// Flat fog can cover the sky completely. Otherwise keep the sky behind it.
+		// When it covers the sky, the third layer counts as opaque too. Shader inputs read its amount.
 		if (has_sky)
 		{
 			if (fog->flat_amount < 1.0f)

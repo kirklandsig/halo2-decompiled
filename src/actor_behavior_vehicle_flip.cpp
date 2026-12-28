@@ -308,7 +308,7 @@ short __stdcall actor_behavior_vehicle_flip_evaluate(long actor_index, s_slot *s
 	if (!(joint->side.object_index != NONE && state->place.vehicle_index != NONE &&
 		joint->participant_count >= joint->side.required_count && vehicle_is_overturned(joint->side.object_index)))
 	{
-		joint->state = _vehicle_joint_ending;
+		joint->state = _joint_ending;
 		result = g_actor_behavior_result_none;
 	}
 	return result;
@@ -342,7 +342,7 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 		// Assign places on each actor's first update once invitations close.
 		if (movement->signed_place_index == NONE)
 		{
-			if (joint->state == _vehicle_joint_active)
+			if (joint->state == _joint_active)
 				movement->place_index = side->next_place_index++;
 			if (movement->signed_place_index == NONE)
 				goto done;
@@ -354,7 +354,7 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 			// Below the speed limit the actor can take its place and turn to push.
 			if (nearly_still)
 			{
-				if (FLIP_FLAGS(movement) & k_flip_has_position_flag)
+				if (FLIP_FLAGS(movement) & k_flip_has_push_position_flag)
 				{
 					if (!(FLIP_FLAGS(movement) & k_flip_in_place_flag))
 					{
@@ -411,7 +411,7 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 					side->ready_count--;
 					FLIP_FLAGS(movement) &= ~(long)k_flip_ready_flag;
 				}
-				FLIP_FLAGS(movement) &= ~((long)k_flip_in_place_flag | (long)k_flip_has_position_flag);
+				FLIP_FLAGS(movement) &= ~((long)k_flip_in_place_flag | (long)k_flip_has_push_position_flag);
 			}
 
 			// Recheck the chosen side and the approach before setting the goal.
@@ -456,7 +456,7 @@ void __stdcall actor_behavior_vehicle_flip_control(long actor_index, s_slot *slo
 	s_vehicle_flip_slot *state = (s_vehicle_flip_slot *)slot;
 	s_actor_joint_target *target = &joint_state_get(state->joint.joint_index)->target;
 
-	if (shared_joint->state == _vehicle_joint_inviting)
+	if (shared_joint->state == _joint_inviting)
 	{
 		actor->aiming_mode = _actor_aim_requested;
 		actor->aiming_direction_type = _actor_direction_target;
@@ -467,7 +467,7 @@ void __stdcall actor_behavior_vehicle_flip_control(long actor_index, s_slot *slo
 			actor->aiming_direction_type = _actor_direction_target;
 		}
 	}
-	else if ((state->place.flags & k_flip_in_place_flag) && (state->place.flags & k_flip_has_position_flag))
+	else if ((state->place.flags & k_flip_in_place_flag) && (state->place.flags & k_flip_has_push_position_flag))
 	{
 		actor->aiming_mode = _actor_aim_while_moving;
 		actor->aiming_direction_type = _actor_direction_vector;
@@ -532,7 +532,7 @@ void __stdcall actor_behavior_vehicle_flip_release(long actor_index, s_slot *slo
 		joint->target.object_or_leader_index == deleted_object_index)
 	{
 		state->place.vehicle_index = NONE;
-		state->place.flags &= ~((long)k_flip_has_vehicle_flag | (long)k_flip_has_position_flag);
+		state->place.flags &= ~((long)k_flip_has_vehicle_flag | (long)k_flip_has_push_position_flag);
 		joint->target.object_or_leader_index = NONE;
 	}
 }
@@ -543,7 +543,7 @@ void __stdcall actor_behavior_vehicle_flip_reset(long actor_index, s_slot *slot)
 {
 	s_vehicle_flip_slot *state = (s_vehicle_flip_slot *)slot;
 
-	state->place.flags &= ~(long)k_flip_has_position_flag;
+	state->place.flags &= ~(long)k_flip_has_push_position_flag;
 	state->place.sector_index = 0;
 }
 
@@ -561,7 +561,7 @@ s_slot_joint_action_handler g_actor_behavior_vehicle_flip =
 		{
 			_behavior_vehicle_flip, _slot_action, 0, k_initial_decision_stamp, 0,
 			actor_behavior_vehicle_flip_priority, actor_behavior_vehicle_flip_evaluate, joint_initiate, joint_leave, _behavior_top, {0},
-			0, 0, actor_behavior_vehicle_flip_release, actor_behavior_vehicle_flip_reset, 0, 0, k_vehicle_joint_behavior
+			0, 0, actor_behavior_vehicle_flip_release, actor_behavior_vehicle_flip_reset, 0, 0, k_behavior_is_joint
 		},
 		joint_update, joint_tick, joint_update_controls
 	},

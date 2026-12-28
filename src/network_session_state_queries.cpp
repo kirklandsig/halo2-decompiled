@@ -39,9 +39,11 @@ inline bool network_session_local_is_leader(c_network_game_session *session)
 	return result;
 }
 
-// Tells whether the session is running with this machine in it, as host or as member.
+// Tells whether the session is live (SESSION_STATE_IS_LIVE), with this machine in it as host or as member.
+// This is true in six states, not only in _network_session_state_established. Hosting, leaving, disbanding and both
+// states of a change of host count too. Joining and a host election do not.
 // @retail 0x58d70
-inline bool network_session_is_established(c_network_game_session *session)
+inline bool network_session_is_live(c_network_game_session *session)
 {
 	if (SESSION_STATE_IS_LIVE(session->state))
 	{

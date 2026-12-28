@@ -27,6 +27,7 @@ static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] =
 };
 static __declspec(align(16)) const float g_havok_vector_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
+// Returns the cross product of a and b.
 inline __m128 havok_convex_triangle_cross3(__m128 const &a, __m128 const &b)
 {
 	__m128 b_yzx = _mm_shuffle_ps(b, b, k_shuffle_yzx);
@@ -51,8 +52,10 @@ inline void havok_triangle_swap_edge_dots(float &first, float &second)
 	second = saved;
 }
 
-// Either shape can supply the segment. The reduction moves each endpoint with its source slot.
-// Only the second shape needs the original vertex in that slot to recover its ID.
+// An edge in the search's workspace: two of the shape's four working vertices, then their sources.
+// A source is the vertex in its shape's own frame, with its ID in the fourth lane.
+// Either shape can supply the segment. The reduction moves each endpoint with its source.
+// Only the second shape needs the source to recover the ID, because the transform overwrites it in ends.
 struct s_havok_search_segment
 {
 	__m128 ends[k_segment_endpoint_count];
@@ -135,11 +138,11 @@ int c_havok_convex_feature_reducer::havok_convex_test_triangle_edges(__m128 cons
 	return inside_mask;
 }
 
-// Returns 1 if the segment crosses the triangle interior. Otherwise the reduction drops
+// Tests whether the segment crosses the interior of the triangle and returns 1 if it does. If not, it drops
 // a segment endpoint and returns 0, or drops a triangle corner and returns 2.
 // The two tests stay together in this order to match the original code.
 // @retail 0x3037a0
-int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok_search_segment *segment, s_havok_triangle_with_sources *triangle, int *endpoint_count, int *triangle_corner_count, s_havok_triangle_plane_priority recompute_plane, long segment_side)
+int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok_search_segment *segment, s_havok_triangle_with_sources *triangle, int *endpoint_count, int *triangle_corner_count, s_havok_recompute_plane_flag recompute_plane, long segment_side)
 {
 	// If the second shape was an edge at the last reduction, compute the triangle plane afresh.
 	// Otherwise the first endpoint already has a normal and edge tests from the preceding reduction.
@@ -228,8 +231,9 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 		return _segment_triangle_result_dropped_endpoint;
 	}
 	float const *old_dot = old_dots.m128_f32;
-	// Drop the corner opposite the first edge crossed. With two outside edges, compare the
-	// crossing fractions by cross multiplication using the edge dots at both endpoints.
+	// Drop the corner opposite the first edge crossed, or corner 0 if the endpoint is outside all three.
+	// With two outside edges, compare the crossing fractions by cross multiplication, using the edge dots at
+	// both endpoints.
 	if (inside == (k_triangle_edge_opposite_1_flag | k_triangle_edge_opposite_2_flag))
 	{
 		goto drop_first;

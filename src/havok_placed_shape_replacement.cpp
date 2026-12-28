@@ -12,7 +12,8 @@ public:
 // Replaces the volume's collision shape and records its kind. If the volume belongs to a world,
 // it also updates the bounds and overlaps.
 // Taking the new reference first keeps the shape alive even if it replaces itself.
-// A cached shape retains one reference when the volume releases it.
+// A shape in the loaded map's tag data is never freed. If the volume held its last reference,
+// the count goes back to one.
 // @retail 0x30b780
 void c_havok_placed_query_shape::havok_placed_shape_replace(c_havok_query_volume_shape *shape)
 {

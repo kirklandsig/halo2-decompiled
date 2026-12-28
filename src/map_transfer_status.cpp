@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// The loading screen tracks the current copy to the map cache. One more map can wait in the queue.
+// Tells whether the game is copying a map from the disc to the map cache on the hard disk, and how far the copy
+// has come. The loading screen shows the fraction. One more map can wait in the queue.
 
 #include "base_definitions.h"
 #include "cache_copy_globals.h"

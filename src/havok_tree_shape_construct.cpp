@@ -15,11 +15,13 @@ __forceinline c_shape_reference::c_shape_reference(s_havok_tree_shape_descriptio
 
 // Builds a tree shape and retains both the surface collection and the tree code.
 // The level supplies them separately. The user value starts at zero.
+// code is the address of the search tree. Storing it in tree_code also sets tree_reference, because both
+// name the same word (havok_tree_shape.h).
 // @retail 0x2df760
-c_havok_tree_shape::c_havok_tree_shape(c_havok_reference_counted *collection, long tree_code)
+c_havok_tree_shape::c_havok_tree_shape(c_havok_reference_counted *collection, long code)
 	: c_shape_reference(collection)
 {
-	handle = tree_code;
+	tree_code = code;
 	tree_reference->havok_tree_add_reference();
 }
 
@@ -29,6 +31,6 @@ c_havok_tree_shape::c_havok_tree_shape(c_havok_reference_counted *collection, lo
 c_havok_tree_shape::c_havok_tree_shape(s_havok_tree_shape_description const &info)
 	: c_shape_reference(info)
 {
-	handle = info.handle;
+	tree_code = info.tree_code;
 	tree_reference->havok_tree_add_reference();
 }

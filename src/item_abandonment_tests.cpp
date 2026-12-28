@@ -78,7 +78,7 @@ bool item_is_below_kill_plane(long item_index)
 		{
 			point3f position;
 
-			item_get_carried_position(item_index, &position);
+			item_get_position_or_carrier_head(item_index, &position);
 			if (kill_plane->kill_plane_height > position.z)
 			{
 				result = true;

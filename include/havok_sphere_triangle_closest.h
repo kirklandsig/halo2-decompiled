@@ -1,4 +1,5 @@
-/* Closest point queries transform the triangle's corners into world space. */
+/* The closest point query for a sphere and a triangle that needs no collision agent.
+   It transforms the triangle's corners into world space. */
 
 #ifndef HAVOK_SPHERE_TRIANGLE_CLOSEST_H
 #define HAVOK_SPHERE_TRIANGLE_CLOSEST_H

@@ -31,7 +31,8 @@ struct s_counter_bits
 	long bits;
 };
 
-/* At map setup, each team in the starting roster gets its first player's clan ID, playlist
+/* One team in the results: its score, its standing and its matchmaking data.
+   At map setup, each team in the starting roster gets its first player's clan ID, playlist
    skill level and rating if the matchmaking playlist (hopper) makes each party a team
    and the player has a clan ID. Otherwise it gets a zero identity and NONE for both
    matchmaking values. Teams added during play skip this initialization.
@@ -39,7 +40,7 @@ struct s_counter_bits
 struct s_game_results_team_entry
 {
 	byte active;
-	byte standing;  /* 0 for first. s_match_rating_entry reads 0xff as signed NONE. */
+	byte standing;  /* 0 for first, 0xff before the team has a standing. s_match_rating_entry reads 0xff as signed NONE. */
 	short score;    /* Round score clamped to 0 through 32767 during play.
 	                   Total score clamped to the signed 16-bit range at the finish. */
 	short matchmaking_level;
@@ -58,7 +59,7 @@ struct s_game_results_machine
 	byte connected;
 	byte is_host;
 	byte was_initial_host;
-	/* The results upload copies the whole byte. */
+	/* Meaning unknown. The game passes this flag on but never sets it. The results upload copies the whole byte. */
 	byte extra_machine_flag;  /* sent as one bit */
 };
 
@@ -67,8 +68,9 @@ CHECK_OFFSET(s_game_results_machine, is_host, 8);
 
 /* Each simulation view keeps the last snapshot sent or received. The player, team and machine
    arrays each hold 16 slots in four rows. The update functions visit them as one row of 16.
-   Times are in seconds. Players have groups of counters and teams have entries and counters.
-   Each ordered pair of players has two counts. The counter layout matches s_game_results_counters. */
+   Times are in seconds. entries holds the teams and addresses the machines. groups holds the counters of each
+   player and counters the statistics of each team. pairs holds two counts for each ordered pair of players,
+   kills and deaths. The counter layout matches s_game_results_counters. */
 struct s_game_results_snapshot
 {
 	/* In each player row, medals follow the ordinary statistics. A flag word precedes
@@ -122,7 +124,8 @@ struct s_counters_update
 	s_game_results_counter counters[k_results_statistic_count];
 };
 
-/* Each player has 45 statistics and 32 medal counts. Damage categories start eight counters
+/* The changes to the counters of one player.
+   Each player has 45 statistics and 32 medal counts. Damage categories start eight counters
    apart in the snapshot. The update skips each category's flag word and carries its seven
    counters. The flag in entries says whether any of those seven counters changed. */
 struct s_counter_group_update

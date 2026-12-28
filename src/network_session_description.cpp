@@ -126,7 +126,8 @@ bool session_description_valid(const s_session_description *description)
 
 /* Reads the session listing from a search or probe reply and returns true if the counts and
    session description pass their checks and the stream does not overflow.
-   The second player count and team mask say what to read. The first pair says what to keep.
+   The stream holds the player count twice and the team mask twice. The first of each says what to keep.
+   The second says what the stream carries, and so what to read.
    The second count must cover the first, but the masks can differ.
    Scores missing from the second mask stay untouched. The decoder ignores the appearance check. */
 // @retail 0x7c110
@@ -215,8 +216,8 @@ bool __stdcall session_description_decode(s_bitstream *stream, void *description
 	return false;
 }
 
-/* Writes the browser's listing of a session to a bit stream. The host sends matching counts and masks
-   for the roster and scores. Names occupy 32 UTF-8 bytes each. Adding one to the build numbers,
+/* Writes the browser's listing of a session to a bit stream. It sends the player count twice and the
+   team mask twice, with the same value each time. The branch that clears an extra player never runs. Names occupy 32 UTF-8 bytes each. Adding one to the build numbers,
    difficulty and team indices encodes NONE as zero. */
 // @retail 0x7ba10
 void __stdcall session_description_encode(s_bitstream *stream, void *description_data)
@@ -270,6 +271,8 @@ void __stdcall session_description_encode(s_bitstream *stream, void *description
 		if (i < description->player_count)
 		{
 			identifier = description->player_id_list[i];
+			// All 32 bytes of this name go out too. On the console, the bytes past the end of the UTF-8 text
+			// are left over from the wide name copied in first. The PC version clears the buffer.
 			PORT_OR_CONSOLE(memset(name_buffer, 0, sizeof(name_buffer)),
 				memcpy(name_buffer, description->player_names[i], sizeof(name_buffer)));
 			utf16_string_to_utf8_string((const word *)description->player_names[i], name_buffer, sizeof(name_buffer));

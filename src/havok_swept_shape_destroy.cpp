@@ -9,12 +9,13 @@ public:
 	virtual void destroy(unsigned int flags) = 0; // The deleting destructor.
 };
 
-// Releases the child and deletes an uncached child when its reference count reaches zero.
-// A cached child keeps one reference even when the wrapper releases the last one.
+// Releases the child and deletes it when its reference count reaches zero.
+// A child stored in the loaded map's tag data is not deleted. It keeps one reference even when the
+// wrapper releases the last one.
 // @retail 0x2dbc40
 c_havok_swept_shape::~c_havok_swept_shape()
 {
-	c_havok_sweep_radius_base *object = child;
+	c_havok_typed_rounded_shape_base *object = child;
 	object->reference_count--;
 	if (object->reference_count == 0)
 	{

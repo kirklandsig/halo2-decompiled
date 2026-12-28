@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* Update location records for actors and their props when the loaded section of the level
-   (BSP) changes. Props represent the objects and swarms an actor knows about.
-   The script commands in ai_script_commands.cpp also use this file to test for combat,
-   request an actor's death and control camouflage. */
+/* This file has two subjects. actor_update_bsp_locations updates the location records of an actor
+   and its props when the loaded section of the level (BSP) changes. Props represent the objects
+   and swarms an actor knows about.
+   The other functions test for combat, request an actor's death and control camouflage.
+   Their callers are the script commands in ai_script_commands.cpp, the squad statistics,
+   the squad orders and the prop updates. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -35,7 +37,8 @@ enum
 #define k_location_sample_height 0.1f
 #define k_end_camouflage_rate 1.0f
 
-/* Returns whether the actor can activate in g_scenario_loaded_structure.
+/* Updates the locations of the actor and its props for the loaded section of the level.
+   Returns whether the actor can activate in g_scenario_loaded_structure.
    First clear old locations, mark searches using an investigation point to restart at the
    last known position and release firing positions. On success, locate the actor and its
    props 0.1 units above their positions.
@@ -47,6 +50,8 @@ bool actor_update_bsp_locations(long actor_index)
 	s_actor_datum *actor = actor_datum_get(*index_reference);
 
 	// Drop claims and detach from dynamic firing points before testing the new BSP.
+	// The location_record fields name the dynamic firing point and the object that supplies it.
+	// state is the same record as actor, looked up again.
 	actor_clear_bsp_locations(*index_reference);
 	actor_release_position_claims(*index_reference, false);
 	s_actor_datum *state = actor_datum_get(*index_reference);
@@ -160,7 +165,9 @@ bool actor_is_engaged_in_combat(long actor_index)
 	return result;
 }
 
-// Request death for the unit or the whole swarm. Unless kept, the actor is freed immediately and counted as a casualty.
+// Request death for the unit or the whole swarm. A silent death suppresses the normal damage reaction.
+// Unless kept, the actor is freed immediately and counted as a casualty.
+// The script command keeps the actor whose update is running.
 // @retail 0x1e2a00
 void actor_request_death(long actor_index, bool silent, bool keep_actor)
 {
@@ -198,8 +205,9 @@ static __forceinline s_unit_record *actor_unit_get_from_headers(long object_inde
 	return (s_unit_record *)headers[object_index & k_object_pool_index_mask].object;
 }
 
+// Enable the unit's camouflage, or begin fading it out if enable is false.
 // Return true if the actor has a unit and the camouflage request is applied.
-// Enable camouflage or begin fading it out. An actor without a unit cannot cloak.
+// An actor without a unit cannot cloak.
 // @retail 0x1e32e0
 bool actor_toggle_unit_cloaking(long actor_index, bool enable)
 {

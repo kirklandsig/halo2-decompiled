@@ -1,5 +1,6 @@
-/* The sound system keeps a camera for each of the four local player slots.
-   It uses the active cameras to locate the listeners. */
+/* The sound system's listener for each of the four local player slots. The record is called a camera here
+   because it follows the player's camera. sound_playback.cpp calls the same record s_sound_listener.
+   The sound system uses the active cameras as its listeners. */
 
 #ifndef LOCAL_CAMERAS_H
 #define LOCAL_CAMERAS_H

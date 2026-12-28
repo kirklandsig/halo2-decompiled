@@ -24,18 +24,21 @@ enum { k_reverse_burst_side_flag = 0x8000 };
 #define k_burst_duration_limit_scale 1.5f
 #define k_return_angle_limit_scale 2.0f
 
-/* Picks a duration and a random side of the target, then stores the starting offset and aim step per tick.
-   An unseen prop (a known object or swarm) can shift the target point before these offsets apply. */
+/* Sets up a burst. Chooses its barrel, duration, damage scale and spread, then a random side of the target
+   where the aim starts. Stores the starting offset and the aim step per tick.
+   If the actor does not see its target prop (a known object or swarm), scatter can shift the target point
+   before these offsets apply. */
 // @retail 0x1fe620
-void actor_prepare_burst_aim(long actor_index, byte const *firing_pattern, byte const *weapon_settings)
+void actor_prepare_burst_aim(
+	long actor_index, s_firing_pattern const *pattern, s_character_weapon_settings const *weapon_settings)
 {
-	s_combat_blend_values const *pattern = (s_combat_blend_values const *)firing_pattern;
-	s_character_weapon_settings const *entry = (s_character_weapon_settings const *)weapon_settings;
+	// This second pointer to the settings stands to match the original's code.
+	s_character_weapon_settings const *settings = weapon_settings;
 	s_actor_combat_view *actor = (s_actor_combat_view *)actor_get(actor_index);
 	bool scatter = false;
 
 	// Recheck the special shot before committing to a barrel for the whole burst.
-	if (actor->special_second_barrel && !actor_can_commit_special_fire(actor_index, entry->special_type))
+	if (actor->special_second_barrel && !actor_can_commit_special_fire(actor_index, settings->special_type))
 		actor->special_second_barrel = false;
 	actor->second_barrel = actor->special_second_barrel;
 	actor->special_second_barrel = false;
@@ -46,19 +49,19 @@ void actor_prepare_burst_aim(long actor_index, byte const *firing_pattern, byte 
 	actor->burst_start_time = g_game_time_globals->game_time;
 	actor->has_moved_during_burst = actor->is_moving;
 
-	// A special shot can change both damage and spread.
+	// A special shot can change both damage and spread. A damage scale of zero leaves the damage unscaled.
 	actor->projectile_error = pattern->projectile_error;
 	actor->outgoing_damage_scale = 0.0f;
 	if (pattern->damage_scale > 0.0f)
 		actor->outgoing_damage_scale = pattern->damage_scale;
 	if (actor->second_barrel || actor->special_pending)
 	{
-		if (entry->special_damage_scale > 0.0f)
-			actor->outgoing_damage_scale *= entry->special_damage_scale;
-		actor->projectile_error += entry->special_projectile_error;
+		if (settings->special_damage_scale > 0.0f)
+			actor->outgoing_damage_scale *= settings->special_damage_scale;
+		actor->projectile_error += settings->special_projectile_error;
 	}
 
-	if (entry->scatter_distance > 0.0f && actor->target_type == k_actor_target_prop)
+	if (settings->scatter_distance > 0.0f && actor->target_type == k_actor_target_prop)
 	{
 		s_prop_node_view *node = prop_node_get(actor->target.target_prop_ref_index);
 
@@ -79,7 +82,7 @@ void actor_prepare_burst_aim(long actor_index, byte const *firing_pattern, byte 
 			target = aim->point;
 		}
 		if (scatter)
-			actor_scatter_aim_point(&target, entry->scatter_distance);
+			actor_scatter_aim_point(&target, settings->scatter_distance);
 
 		// Build a sideways axis perpendicular to the line of sight.
 		vector3f direction;
@@ -112,9 +115,10 @@ void actor_prepare_burst_aim(long actor_index, byte const *firing_pattern, byte 
 			(real)atan2(length, distance) > pattern->maximum_error_angle * k_return_angle_limit_scale)
 			length = (real)tan(pattern->maximum_error_angle * k_return_angle_limit_scale) * distance;
 
-		/* Use up to 45 degrees of turn and the original target distance to estimate the starting radius.
-		   Extend the burst in proportion to the extra radius needed. If the radius exceeds
-		   1.5 times the estimate, shrink both the starting radius and return length. */
+		/* Find how far the aim can move during the burst at the pattern's angular velocity. Use up to
+		   45 degrees of turn and the original target distance. A starting radius beyond that reach
+		   extends the burst in proportion, up to 1.5 times. If the radius exceeds 1.5 times the reach,
+		   shrink it to that limit and shrink the return length by the same factor. */
 		if (actor->firing_state_ticks > 0 && angular_velocity > 0.0f)
 		{
 			real ticks = (real)actor->firing_state_ticks;

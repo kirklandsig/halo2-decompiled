@@ -14,7 +14,9 @@
 #include "havok_sphere_welder_reverse_penetrations.h"
 #include "havok_sphere_welder_reverse_queries.h"
 
-// Each cast gives the same agent the interface for that query.
+// The sphere welder for a wrapped collection followed by a sphere.
+// Its four query functions are declared in separate views of the same agent (havok_agent_queries.h).
+// Each method converts the agent to the view that has its function.
 // The wrapped collection comes first in all four calls.
 class c_havok_reversed_sphere_welder : public c_reversed_bounded_wrapper
 {

@@ -1,5 +1,7 @@
 // @flags /O2 /GL- /GX
-// The dispatcher holds a reference to each response object in its table and gives them all back at its end.
+// Destroys the collision dispatcher and gives back the references in its table of response objects.
+// A response object is a contact factory. The table has one for each pair of collision response types, which decide
+// what the contacts of two bodies do. The dispatcher holds one reference for each occupied slot.
 
 #include "havok_agent_table.h"
 

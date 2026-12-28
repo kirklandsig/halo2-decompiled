@@ -44,6 +44,7 @@ enum { _collision_layer_creature = 0xf };
 #define k_havok_component_ignores_gravity_flag 4
 #define k_havok_component_cleared_on_wake_flag 8
 #define k_havok_component_in_world_flag 0x20
+#define k_havok_component_transformed_flag 0x40
 #define k_havok_component_machine_flag 0x80
 #define k_havok_component_point_tracked_bit 8
 #define k_havok_component_point_tracked_flag (1 << k_havok_component_point_tracked_bit)
@@ -472,6 +473,14 @@ void havok_object_count(long object_index);
 
 #define k_havok_rigid_body_records_impacts_flag 1
 
+/* Whether a body touches a moving surface, such as a conveyor, and how the surface then carries it. */
+enum e_surface_velocity_mode
+{
+	_surface_velocity_none = 0, /* It touches no moving surface. */
+	_surface_velocity_direct = 1, /* No surface at rest supports it too: the physics solver uses the conveyor's velocity. */
+	_surface_velocity_supported = 2 /* A surface at rest supports it too: contacts only push the body. */
+};
+
 /* havok_component_rigid_body_state_update copies the body's position and velocities here.
    Bit 0 of flags allows contacts to create impacts. */
 struct s_havok_component_rigid_body
@@ -483,7 +492,7 @@ struct s_havok_component_rigid_body
 	/* havok_body_update_surface_velocity combines the velocities of up to three surface materials. */
 	hkVector4 conveyor_motion;
 	hkRigidBody *rigid_body;
-	/* Mode 0 means no moving surface, 1 a moving surface without support and 2 one with support.
+	/* An e_surface_velocity_mode, set by havok_body_update_surface_velocity.
 	   A stationary contact supports the body if its normal dots above 0.25 with the normalized sum
 	   of the first normals for up to three moving materials. Up replaces a sum too short to normalize. */
 	byte surface_velocity_mode;

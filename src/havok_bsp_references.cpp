@@ -11,8 +11,8 @@
 // Separate, optional tree used to find breakable surfaces, or null if the level has none.
 c_havok_reference_counted *g_havok_bsp_surface_shape;
 
-/* Drops the references to the shape of the level's surfaces, if there is one, and to the level's body, and
-   clears both. */
+/* Drops the references to the breakable-surface tree, if there is one, and to the level's fixed body, and
+   clears both global pointers. */
 // @retail 0x1c2890
 void havok_bsp_release_references(void)
 {

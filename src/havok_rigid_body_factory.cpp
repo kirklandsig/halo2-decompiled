@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Havok builds a rigid body from a component's collision shape, pose and physical properties.
+// Builds a rigid body from a collision shape, a pose and physical properties. The body belongs to a component,
+// the record that links a game object to its bodies.
 #include "base_definitions.h"
 #include "object_datum.h"
 #include "object_attachments.h"
@@ -16,9 +17,8 @@
 // Ordinary object slots give filter groups 1 through 0x800.
 // Fallen bodies share group 0x802, outside that range.
 #define k_fallen_body_filter_group 0x802
-// The bit s_havok_component::transformed.
-#define k_havok_component_transformed_flag 0x40
 
+// The first virtual functions of every shape, in their order. Only havok_shape_get_kind is called here.
 class c_havok_shape_type
 {
 public:
@@ -30,6 +30,8 @@ public:
 	virtual long havok_shape_get_kind() = 0;
 };
 
+// A shape that wraps another one. Only a transform wrapper (_havok_shape_type_transform) has local_transform, which
+// places the wrapped shape.
 struct s_havok_shape_wrapper : c_havok_shape_type
 {
 	word size_and_flags;
@@ -78,7 +80,7 @@ struct s_havok_component_body_description_view
 // An object with fixed motion overrides the requested motion.
 // Bodies in the same filter group never collide. A body's group is its object's slot plus one, so the bodies of one
 // object pass through each other. The bodies of fallen characters, in layer 10 (_havok_collision_layer_biped_fallen),
-// all share one group, and they keep it when override_layer moves them to layer 2.
+// all share one group, and they keep it when override_layer moves them to _collision_layer_override.
 // @retail 0x1d70d0
 c_havok_rigid_body *havok_component_create_rigid_body(
 	s_havok_component *component, s_havok_shape_wrapper *shape, bool fold_transform, bool keep_tree,

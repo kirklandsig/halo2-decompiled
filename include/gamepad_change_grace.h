@@ -1,4 +1,5 @@
-/* Records when the grace period for ending movies on a gamepad change starts.
+/* Records when the grace period for ending movies on a gamepad change starts, in milliseconds.
+   A reset of this timer stores the current GetTickCount value in it.
    A change can end an eligible movie once two seconds pass since either the latest reset
    of this timer or the first recorded gamepad insertion.
    The PC version keeps the timer with the gamepads' input, which is cleared as one block.

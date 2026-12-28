@@ -26,7 +26,7 @@
 
 /* ---- sockets ---------------------------------------------------------- */
 
-/* a 32-bit internet address (online_result_describe 0xb3b70 prints s_addr
+/* a 32-bit internet address (online_upload_server_describe 0xb3b70 prints s_addr
    as one dword; the game stores and compares it as a dword) */
 typedef struct port_in_addr
 {
@@ -171,8 +171,8 @@ int __stdcall select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *e
 
 /* ---- the secure network layer ----------------------------------------- */
 
-/* a machine's address: 0x24 bytes (s_online_cached_result, whose size the
-   game asserts, holds one at +0xa; online_result_describe 0xb3b70 reads
+/* a machine's address: 0x24 bytes (s_online_upload_server, whose size the
+   game asserts, holds one at +0xa; online_upload_server_describe 0xb3b70 reads
    ina +0, inaOnline +4, wPortOnline +8, abEnet +0xa (6 bytes) and
    abOnline +0x10 (20 bytes)) */
 typedef struct port_xnaddr
@@ -185,17 +185,17 @@ typedef struct port_xnaddr
 } XNADDR;
 
 /* the same 0x24 bytes under the name the address translation takes
-   (online_result_register 0xb3a70 casts an XNADDR to it) */
+   (online_upload_server_register 0xb3a70 casts an XNADDR to it) */
 typedef XNADDR TSADDR;
 
-/* a key's identifier, 8 bytes (s_online_cached_result +0x30); its first
+/* a key's identifier, 8 bytes (s_online_upload_server +0x30); its first
    byte's top bit marks an online peer's key */
 typedef struct port_xnkid
 {
 	BYTE ab[8];
 } XNKID;
 
-/* a key, 16 bytes (s_online_cached_result +0x3a) */
+/* a key, 16 bytes (s_online_upload_server +0x3a) */
 typedef struct port_xnkey
 {
 	BYTE ab[16];
@@ -287,7 +287,7 @@ typedef struct port_xnet_startup_params
      setting gives the address. Without that setting the first 16 bytes of
      abOnline hold up to four other addresses for peers that cannot reach
      the first. The game copies and compares them whole and describes them
-     (online_result_describe 0xb3b70).
+     (online_upload_server_describe 0xb3b70).
    - The game takes only an address whose first byte is 0 as a peer's
      (transport_address_to_secure_xnet_ip 0x7aec0) and treats 127.0.0.1 as its own
      (network_session_join 0x59e50, network_observer_answer_connect_request). XNetXnAddrToInAddr needs a
@@ -400,7 +400,7 @@ typedef struct port_xnqos
    session_listing_update_probe_reply needs 0), 4 sets the data to answer with (its 5, up
    to cfgQosDataLimitDiv4 0xff times 4 = 0x3fc bytes, its buffer's size),
    8 the rate (its 9), 0x10 stops it. XNetQosLookup schedules up to 16
-   probes per target over most of a second. network_observer_channel_probe
+   probes per target over most of a second. network_observer_channel_update_qos_lookup
    0x77480 asks for 8. A request for zero probes asks for data alone
    (session_state_joining_update_lookup 0x6f4b0). The port repeats that
    request until the target sends the data, says it has none or times out.

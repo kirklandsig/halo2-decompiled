@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Path planning queues a shot at a route obstacle. A joint search can instead choose to shoot
-// an object blocking the actor's view of its target.
+// Two behaviors in which an actor shoots an object that is in the way. shoot_obstacle clears the actor's route.
+// Path planning queues it. shoot_blocker clears the actor's view of its target. A joint search can choose it.
 
 #include "actor_behavior_shoot_object.h"
 #include "actor_behavior.h"
@@ -134,8 +134,9 @@ void __stdcall actor_behavior_shoot_obstacle_control(long actor_index, s_slot *s
 	}
 }
 
-// Fire at the sight blocker's center even when stationary. A moving actor also gets a hold request,
-// which becomes a pass-through goal in forward flight.
+// Makes the actor fire at the center of the object that hides its target, whether or not the actor is moving.
+// A moving actor is also asked to stop (actor_hold_position). In forward flight it gets its present position
+// as a point to pass through instead.
 // @retail 0x1be370
 void __stdcall actor_behavior_shoot_blocker_control(long actor_index, s_slot *slot)
 {

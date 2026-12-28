@@ -21,18 +21,19 @@ struct s_rumble_motor
 
 struct s_damage_screen_response
 {
-	short type; /* 0 for a player with shields up, 1 for one without, any other value for both */
+	short type; /* 0 for a player with shields up, 1 for one without (_damage_response_with_shields and
+	               _damage_response_without_shields in camera_effects.cpp), any other value for both */
 	short unknown02;
 	s_screen_flash_request request;
 	s_rumble_motor motors[k_rumble_motor_count];
-	long label; /* Sound effect to play. */
-	real duration; /* Seconds of sound. */
-	s_function_data scale; /* Sound effect scale over that time. */
+	long sound_effect_label; /* string ID of the sound effect to play */
+	real sound_effect_duration; /* seconds */
+	s_function_data sound_effect_scale; /* the strength of the sound effect over that time */
 };
 
 CHECK_SIZE(s_damage_screen_response, 0x4c);
 CHECK_OFFSET(s_damage_screen_response, motors, 0x24);
-CHECK_OFFSET(s_damage_screen_response, label, 0x3c);
-CHECK_OFFSET(s_damage_screen_response, scale, 0x44);
+CHECK_OFFSET(s_damage_screen_response, sound_effect_label, 0x3c);
+CHECK_OFFSET(s_damage_screen_response, sound_effect_scale, 0x44);
 
 #endif

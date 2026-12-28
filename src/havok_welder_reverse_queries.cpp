@@ -21,19 +21,21 @@ void __cdecl havok_welder_reverse_closest_points(s_havok_child_query_body const 
 
 // Tests a sweep of the wrapped tree against the other body.
 // The tree query casts the other body in the opposite direction. Both collectors use the
-// original direction to put hits back in the caller's frame. The optional second collector
-// shifts starting contacts by the original displacement times their signed separation.
+// original direction to put hits back in the caller's frame. They shift each point by the original
+// displacement times the fourth component of its position. For a hit along the path that is the
+// path fraction. For a starting contact, which goes to the optional second collector, it is the
+// signed separation.
 // @retail 0x2f99d0
 void __cdecl havok_welder_reverse_linear_cast(void const *wrapped_body, void const *other_body, void const *input, void *collector, void *start_collector)
 {
 	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
 	s_havok_swapped_cast_query swapped;
 	havok_pair_reverse_cast_query(&swapped, query);
-	c_havok_reversed_cast_collector reversed_collector(query->direction, collector);
+	c_havok_flip_cast_collector reversed_collector(query->displacement, collector);
 	s_havok_child_query_body const *side = (s_havok_child_query_body const *)wrapped_body;
 	if (start_collector)
 	{
-		c_havok_reversed_cast_collector reversed_start_collector(query->direction, start_collector);
+		c_havok_flip_cast_collector reversed_start_collector(query->displacement, start_collector);
 		s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
 		havok_tree_query_linear_cast(other_body, &child, &swapped, &reversed_collector, &reversed_start_collector);
 	}

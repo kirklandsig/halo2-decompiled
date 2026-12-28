@@ -257,8 +257,9 @@ enum
 	k_sprite_quad_dword_count = 5 * 5 + 2 * 3 + 2 + 3 + k_sprite_corner_words + 2
 };
 
-// Draws one sprite. Its four corners share all attributes, among them two sets of texture coordinates, one for
-// each of two frames, and frame_blend between them.
+// Draws one sprite. Its four corners share all attributes. direction is the velocity of a particle or the forward
+// vector of a beam. size scales the quad and angle turns it, in radians. There are two sets of texture
+// coordinates, one for each of two frames, and frame_blend between them.
 // @retail 0x23ed30
 void effect_sprite_draw_quad(point3f const *position, vector3f const *direction, real size, real angle, dword color,
 	real frame_blend, real *primary_texture_bounds, real *secondary_texture_bounds, real *quad_bounds)

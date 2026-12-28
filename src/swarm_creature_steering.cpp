@@ -120,7 +120,7 @@ __forceinline void swarm_get_displacement(point3f const *to, point3f const *from
 void __stdcall swarm_creature_update_steering(long actor_index, long object_index)
 {
 	s_swarm_actor_orders *actor = &((s_swarm_actor_orders *)g_actors->data)[actor_index & k_record_pool_index_mask];
-	s_swarm_steering_object *object = (s_swarm_steering_object *)handler_object_get(object_index);
+	s_swarm_steering_object *object = (s_swarm_steering_object *)object_controller_view_get(object_index);
 	s_swarm_steering_distances *settings = (s_swarm_steering_distances *)actor_get_character_swarm_settings(actor_index);
 	if (!object->controller_type)
 	{

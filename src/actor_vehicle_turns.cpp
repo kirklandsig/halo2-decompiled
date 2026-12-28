@@ -619,8 +619,8 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 	}
 	vector3f const *facing_axis = &actor->forward;
 	vector3f heading = *facing_axis;
-	bool *can_look_freely = &actor->can_look_freely;
-	*can_look_freely = false;
+	bool *can_turn_freely = &actor->can_turn_freely;
+	*can_turn_freely = false;
 	vector3f_normalize_horizontal(&heading);
 	vector2f const *axis = g_real_math_unit_i2d;
 	real heading_angle = vector2f_signed_angle_between(axis, (vector2f const *)&heading);
@@ -821,8 +821,8 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 					correction_gain = settings->correction_gain;
 				else
 				{
-					correction_gain = k_turn_default_gain;
-					full_throttle_speed = k_turn_default_full_throttle_speed;
+					correction_gain = k_default_throttle_correction_gain;
+					full_throttle_speed = k_default_full_throttle_speed;
 				}
 
 				// Correct for measured speed. A positive rise limit applies only to positive demand.
@@ -849,7 +849,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 			{
 				actor->is_moving = false;
 				actor->movement_axis = _movement_axis_forward;
-				*can_look_freely = false;
+				*can_turn_freely = false;
 				*is_blocked_out = true;
 			}
 			// Both gears use the forward axis. Negative throttle requests reverse.

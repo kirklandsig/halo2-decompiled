@@ -57,18 +57,6 @@ enum
 	k_firing_position_pre_evaluator_count = 12
 };
 
-enum e_firing_position_search_type
-{
-	_firing_position_search_combat = 0,
-	_firing_position_search_retreat = 1,
-	_firing_position_search_cover = 2,
-	_firing_position_search_inspection = 3,
-	_firing_position_search_squad_area = 4,
-	_firing_position_search_avoid_hazard = 6,
-	_firing_position_search_reposition = 7,
-	_firing_position_search_after_search = 8
-};
-
 enum e_firing_position_search_flags
 {
 	k_firing_position_search_all_mask = -1,
@@ -83,25 +71,11 @@ enum e_firing_position_search_flags
 	k_firing_position_search_after_search_flag = 1 << _firing_position_search_after_search
 };
 
-enum e_cover_side
-{
-	_cover_side_none = 0,
-	_cover_side_right = 1,
-	_cover_side_left = 2,
-	_cover_side_center = 3
-};
-
 enum e_firing_line_proximity
 {
 	_firing_line_clear = 0,
 	_firing_line_near = 1,
 	_firing_line_direct = 2
-};
-
-enum e_weapon_range_override
-{
-	_weapon_range_first_override = 1,
-	_weapon_range_second_override = 2
 };
 
 enum e_aim_origin_mode
@@ -1110,7 +1084,7 @@ void __stdcall firing_position_score_weapon_range(
 	}
 
 	// Apply any style override to the weapon's preferred minimum and maximum ranges.
-	s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+	s_ai_style *style = actor_get_style(actor_index);
 	real maximum_range = weapon->default_maximum_range;
 	real minimum_range = weapon->default_minimum_range;
 
@@ -1479,8 +1453,8 @@ bool __stdcall firing_position_score_access(
 		}
 		else if (position->is_valid)
 		{
-			if (firing_position_has_flight_access(context->flight_origin, actor->vehicle_index,
-				position->definition, position->reference, &context->flight_point_cache))
+			if (firing_position_has_flight_access((point3f const *)context->flight_origin, actor->vehicle_index,
+				position->definition, position->reference, (s_flight_point_list *)&context->flight_point_cache))
 			{
 				position->score += k_flight_access_bonus;
 			}

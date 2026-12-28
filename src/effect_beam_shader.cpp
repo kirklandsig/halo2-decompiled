@@ -5,8 +5,9 @@
 #include "effect_beam_shader.h"
 #include "string_handles.h"
 
-// Returns the progress of the effect event that queued the beam for the shader's system age input.
-// Returns zero for other inputs. render_world_view installs this callback for queued effect beams.
+// Gives a beam's shader the value of one of its inputs. For the system age this is the elapsed fraction of
+// the effect event that queued the beam. Other inputs get zero.
+// render_world_view installs this callback for queued effect beams.
 // @retail 0x156b30
 real __stdcall effect_beam_on_shader_input(long beam_index, long input_name)
 {

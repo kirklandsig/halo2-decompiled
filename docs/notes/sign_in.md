@@ -10,7 +10,7 @@ attention. It marks the task as failed, sets the task result to 2 and skips the 
 
 The game checks up to 13 entries in `g_online_logon_service_table`. Only the last service,
 `0x4d530064` for uploading game results, is optional. Each lookup sets the service's
-connection flag on success and clears it on failure. A missing required service stops
+`is_available` on success and clears it on failure. A missing required service stops
 the scan and leaves the remaining flags untouched.
 
 Once all required services pass, both paths refresh mute lists for signed-in users who

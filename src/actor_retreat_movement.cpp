@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The decision of a retreating actor (behavior type 0x3a) whether it needs another position to run to and
-   whether the retreat goes on. */
+/* Decides for a retreating actor (_behavior_retreat in actor_behavior.h) whether it needs another position
+   to run to and whether the retreat goes on. */
 
 #include "base_definitions.h"
 #include "actor_behavior.h"
@@ -9,9 +9,11 @@
 #include "actor_behavior_retreat_start.h"
 
 #pragma inline_depth(0)
-// Updates the actor's retreat destination and reports whether to continue. Forced retreat skips the exposure test.
-// Losing both threats or failing the search stops the move. At safety, actor_behavior_retreat_evaluate ends the
-// retreat. The lookup, jumps and pragma match the original's code.
+// Updates the actor's retreat destination and returns 1 while the retreat goes on, 0 to stop it.
+// Forced retreat skips the exposure test.
+// The move stops if the actor has neither a current threat nor a remembered threat actor, or if the search fails.
+// At safety, actor_behavior_retreat_evaluate ends the retreat. The lookup, jumps and pragma match the
+// original's code.
 // @retail 0x1aff10
 long __stdcall actor_behavior_retreat_move(long actor_index, s_slot *slot)
 {

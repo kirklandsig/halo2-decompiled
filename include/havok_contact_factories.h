@@ -1,4 +1,5 @@
-/* The world chooses a factory from both bodies' response types. Ignoring contacts takes precedence
+/* A contact factory makes the contact manager for a pair of bodies, the object that handles their contacts.
+   The world chooses a factory from both bodies' response types. Ignoring contacts takes precedence
    over reporting them, and reporting alone takes precedence over keeping the bodies apart. */
 
 #ifndef HAVOK_CONTACT_FACTORIES_H
@@ -43,7 +44,8 @@ public:
 
 class c_havok_contact_factory_table;
 
-/* Every pair starts with the world's default factory. Registration replaces the rows and
+/* The world as the registration of its contact factories sees it.
+   Every pair starts with the world's default factory. Registration replaces the rows and
    columns for the three response types in havok_contact_response.h. */
 class c_havok_pair_factory_setup
 {

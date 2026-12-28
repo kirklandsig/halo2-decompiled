@@ -121,7 +121,7 @@ struct s_iterator
    A prop for another creature in the same swarm does not match. */
 long clump_find_object_prop(long clump_index, long object_index);
 
-/* Start at the first member. clump_advance_member_walk returns each actor in turn. */
+/* Start at the first member. clump_actor_iterator_step returns each actor in turn. */
 void clump_actor_iterator_begin(long clump_index, s_iterator *iterator);
 
 /* Returns true if the actor may announce a search. It needs a clump, a target with body vitality left and an

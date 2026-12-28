@@ -9,13 +9,11 @@
 #include "object_queries.h"
 #include "layout_checks.h"
 
-enum { k_bsp_surface_flag_bytes = 2 };
-
 /* A line query fills this record. Only a hit supplies a plane and material. A closer hit in
    a cluster can shorten the segment without changing the last level leaf recorded.
    A missing leaf or cluster is NONE. bsp_index still identifies the loaded structure, if any.
    Items read two indices as shorts in items.cpp. Projectiles overlay the normal and plane in projectiles.cpp.
-   s_biped_ground_collision reads the BSP key as signed and names the surface slot separately.
+   s_biped_ground_collision (bipeds.cpp) reads the BSP key as signed and the plane as a normal and a distance.
    s_decal_placement copies t and each cluster and BSP pair as whole longs. */
 struct s_collision_test_result
 {
@@ -35,9 +33,13 @@ struct s_collision_test_result
 	short region_index;
 	short node_index;
 	dword bsp_key; /* packed key from s_collision_model_walk for an object hit */
-	/* The following fields belong to level, instance and object hits. A fog hit leaves them untouched. */
-	long bsp_surface_reference[k_bsp_link_count]; /* leaf, surface and oriented plane */
-	byte bsp_surface_flags[k_bsp_surface_flag_bytes]; /* surface flags followed by the breakable index */
+	/* The following fields belong to level, instance and object hits. A fog hit leaves them untouched.
+	   The indices are places in the collision tree (BSP) that was hit: that of the level, instance or model. */
+	long leaf_index; /* the leaf that owns the surface */
+	long surface_index;
+	long plane_index; /* includes the flag that reverses the plane, k_bsp3d_plane_is_reversed_flag */
+	byte surface_flags; /* k_surface_two_sided_flag and the other surface flags in collision_flags.h */
+	byte breakable_index; /* which breakable surface it is, if k_surface_breakable_flag is set */
 	short bsp_material_index;
 };
 
@@ -52,6 +54,9 @@ CHECK_OFFSET(s_collision_test_result, struck_object_index, 0x40);
 CHECK_OFFSET(s_collision_test_result, region_index, 0x44);
 CHECK_OFFSET(s_collision_test_result, node_index, 0x46);
 CHECK_OFFSET(s_collision_test_result, bsp_key, 0x48);
+CHECK_OFFSET(s_collision_test_result, leaf_index, 0x4c);
+CHECK_OFFSET(s_collision_test_result, surface_flags, 0x58);
+CHECK_OFFSET(s_collision_test_result, bsp_material_index, 0x5a);
 
 /* Some callers keep the result inside a record of its own to match the original's code. */
 struct s_collision_trace_buffer

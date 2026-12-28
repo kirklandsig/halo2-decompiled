@@ -28,7 +28,7 @@ struct s_havok_hull_vertex_layout
 
 // Report the hull's point count and the stride of each unpacked vertex vector.
 // @retail 0x2fd210
-s_havok_hull_vertex_layout c_shape_array_members::get_descriptor() const
+s_havok_hull_vertex_layout c_model_hull_shape::get_descriptor() const
 {
 	return s_havok_hull_vertex_layout(data, (long)sizeof(__m128));
 }
@@ -36,24 +36,24 @@ s_havok_hull_vertex_layout c_shape_array_members::get_descriptor() const
 // Return the largest vertex projection along the direction plus the hull radius.
 // These methods forward each call to the class that implements it.
 // The method names stay the same except that get_first_vertex calls get.
-float c_shape_array_members::reach(__m128 const *direction) const
+float c_model_hull_shape::reach(__m128 const *direction) const
 {
 	return ((c_convex_shape const *)this)->c_convex_shape::reach(direction);
 }
 
-void c_shape_array_members::collect_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const
+void c_model_hull_shape::collect_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const
 {
 	((c_convex_shape const *)this)->c_convex_shape::collect_hit(query, body, collector);
 }
 
-void c_shape_array_members::get_first_vertex(s_havok_first_shape_vertex *out) const
+void c_model_hull_shape::get_first_vertex(s_havok_first_shape_vertex *out) const
 {
 	((c_havok_hull_first_vertex const *)this)->get(out);
 }
 
 s_havok_hull_vertex_layout c_shape_arrays::get_descriptor() const
 {
-	return ((c_shape_array_members const *)this)->c_shape_array_members::get_descriptor();
+	return ((c_model_hull_shape const *)this)->c_model_hull_shape::get_descriptor();
 }
 
 s_havok_hull_vertex_layout c_havok_allocated_box::get_descriptor() const

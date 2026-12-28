@@ -44,7 +44,8 @@ struct s_havok_entity_attachment_array
 	long capacity_and_flags; /* High bit set for storage the array does not own. */
 };
 
-/* Lifetime events visit the last three lists. The first contact listener fits inside the entity. */
+/* The entity as its events see it: with its lists of listeners, constraints and actions.
+   Lifetime events visit the last three lists. The first contact listener fits inside the entity. */
 class c_havok_entity_listener_view
 {
 public:
@@ -60,7 +61,8 @@ public:
 
 /* Notifies listeners, constraints and actions that the entity is being destroyed.
    Visits listeners in reverse order, then constraints and actions in forward order.
-   Skips cleared slots. The destructor releases the deactivator after these calls. */
+   Skips cleared slots. The destructor releases the deactivator, the object that decides when the entity
+   can sleep, after these calls. */
 void __cdecl havok_entity_notify_destroyed(c_havok_entity_listener_view *entity);
 
 /* Notifies listeners, constraints and actions that the entity is leaving the world.

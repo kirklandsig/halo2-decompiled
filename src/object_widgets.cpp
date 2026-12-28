@@ -35,14 +35,15 @@ enum { k_object_widget_capacity = 0x40 };
 
 // Cloth and objective rings share this group. The other sort groups are in render_queue.h.
 enum { _sort_group_queued_surface = 0 };
-#define k_widget_screen_size 640.0f
+#define k_widget_screen_size 640.0f // In pixels. The size selects the level of detail of the material.
 
+// One widget of an object.
 struct s_widget
 {
-	word identifier;
-	short type;
-	long handle;
-	long next_widget_index;
+	word salt; // The pool's mark that tells this use of the slot from others (data_array.h). Zero in a free slot.
+	short type; // Its place in g_object_widget_type_table.
+	long handle; // In the pool of that type, or NONE.
+	long next_widget_index; // In the object's list, or NONE at its end.
 };
 CHECK_SIZE(s_widget, 0xc);
 CHECK_OFFSET(s_widget, handle, 4);
@@ -59,12 +60,14 @@ CHECK_OFFSET(s_object_definition, widgets, 0x9c);
 
 #define WIDGET_GET(index) TABLE_ENTRY(s_widget, g_object_widgets->data, ((index) & k_record_pool_index_mask))
 
-// Does nothing when the widget system asks cloth to catch up or draw directly.
-// Cloth needs neither operation.
+// Does nothing. Fills the catch_up and draw slots of cloth, which needs neither operation.
+// The widget code calls only draw. Nothing calls catch_up.
 static void __stdcall widget_null_callback(long, long)
 {
 }
 
+// The routines of the three widget types, in the field order of s_widget_type. The second value is unknown04.
+// Any later zero means that the type has no such routine.
 // The table passes handles and function addresses in 32-bit slots for all three widget types.
 s_widget_type g_object_widget_type_table[k_object_widget_type_count] =
 {
@@ -324,16 +327,16 @@ void object_widget_delete(long object_index, long handle)
 // The lightmap stage always uses the object lightmap variant. The shadow caster stage uses the
 // single-object variant for an object shadow in the small shadow map and the model variant otherwise.
 // Both stages override the material's choice. Other stages keep it.
-// NONE returns false so the caller skips this pass.
+// NONE returns false so the caller skips this pass. Nothing here uses context or handle, which every fill routine takes.
 // @retail 0xd4bc0
-bool __stdcall render_queue_fill_surface_record(long tag, long context, long detail_pass, long stage,
-	long stage_entry_index, long handle, void *record)
+bool __stdcall render_queue_fill_surface_record(long tag, long context, long group, long stage,
+	long pass_index, long handle, void *record)
 {
 	s_sort_record *out = (s_sort_record *)record;
 	out->group = _sort_group_queued_surface;
 	out->geometry_key = NONE;
 	out->subkey = k_no_sort_subkey;
-	out->material_variant = material_stage_choose_variant(tag, stage, detail_pass, true, false);
+	out->material_variant = material_stage_choose_variant(tag, stage, group, true, false);
 	if (stage == _render_mode_lightmap)
 		out->material_variant = _lightmap_kind_object;
 	else if (stage == _render_mode_shadow_casters)
@@ -353,10 +356,10 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long det
 			reference = &((s_material_shader *)g_tag_instances[tag & k_tag_index_mask].bytes)->data->template_index;
 		s_shader_pass_tables *tables =
 			((s_material_shader_template *)g_tag_instances[*reference & k_tag_index_mask].bytes)->tables;
-		s_shader_stage_group const *row = TABLE_ENTRY(s_shader_stage_group const, tables->groups, detail_pass);
-		long group = SHADER_RANGE_FIRST(row->stage_range);
-		long first = SHADER_RANGE_FIRST(tables->stage_ranges[group + stage]);
-		s_shader_pass_entry const *selected = TABLE_ENTRY(s_shader_pass_entry const, tables->passes, first + stage_entry_index);
+		s_shader_stage_group const *row = TABLE_ENTRY(s_shader_stage_group const, tables->groups, group);
+		long first_stage = SHADER_RANGE_FIRST(row->stage_range);
+		long first_pass = SHADER_RANGE_FIRST(tables->stage_ranges[first_stage + stage]);
+		s_shader_pass_entry const *selected = TABLE_ENTRY(s_shader_pass_entry const, tables->passes, first_pass + pass_index);
 		long pass_tag = selected->pass_tag;
 		s_shader_pass_program_view *variants =
 			((s_shader_pass_tag *)g_tag_instances[pass_tag & k_tag_index_mask].bytes)->definition->variants;
@@ -367,7 +370,8 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long det
 	return result;
 }
 
-// Submits an object's widgets for drawing in a render group. Cloth enters the queue at a fixed screen size.
+// Submits an object's widgets for drawing in a render queue. group is a _render_queue_* and flags holds the
+// k_visible_item_*_flag bits of the listed object. Cloth enters the queue at a fixed screen size.
 // Antennas queue an empty draw callback in the player view. Liquids skip this path.
 // In a light's queues the listed object's visibility flags apply to its whole attachment tree.
 // @retail 0xd4cf0
@@ -388,7 +392,7 @@ void __stdcall object_widgets_submit_for_draw(long object_index, short group, dw
 			if (type->draw_pass_function)
 			{
 				render_queue_add_surface(group, type->get_material(widget->handle), NONE, k_widget_screen_size,
-					(t_record_fill)render_queue_fill_surface_record, type->draw_pass_function, type->callback,
+					(t_record_fill)render_queue_fill_surface_record, type->draw_pass_function, type->draw_transparent_layers,
 					(void *)widget->handle, &object->bounds_center);
 			}
 			if (type->draw)

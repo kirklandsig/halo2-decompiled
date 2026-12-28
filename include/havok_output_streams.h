@@ -1,4 +1,7 @@
-/* Collision queries write unrecognized commands to the first standard physics stream and flush it immediately. */
+/* The standard text streams of the physics library, as the tree queries use them.
+   A tree query runs the commands stored in a search tree. If it does not know a command, it reports the
+   number of the command to the first stream. It flushes the stream immediately because it then stops the
+   game with a null write. */
 
 #ifndef HAVOK_OUTPUT_STREAMS_H
 #define HAVOK_OUTPUT_STREAMS_H
@@ -14,19 +17,21 @@ public:
 	virtual c_havok_text_stream *first_stream() { return 0; }
 };
 
+/* The destination of a text stream, defined in havok_text_stream_flush.cpp. */
 struct c_havok_flushable_stream;
 
-/* The query asks the text stream to flush its destination. */
+/* This view of c_havok_text_stream has its destination as a stream that a query can flush. */
 struct c_havok_text_stream_flush_view
 {
-	char unknown0[0x8];
-	c_havok_flushable_stream *stream;
+	char reference_header[sizeof(c_sized_reference_base)]; /* Virtual table, block size and reference count. */
+	c_havok_flushable_stream *destination;
 
 	/* Asks the stream's destination to flush pending output.
 	   The buffered writer supplies no return value, so callers ignore the result. */
 	long havok_text_stream_flush_target();
 };
 
+/* The program's one owner of the standard text streams. */
 extern c_havok_output_stream_source *g_havok_output_streams;
 
 #endif

@@ -34,7 +34,9 @@ struct s_havok_sweep_builder
 
 // Builds a swept version of a body's collision shape. Rebuilding a list preserves child transforms
 // but drops child filters. A bounding volume comes back unchanged without an extra reference.
-// The speed threshold covers half the scaled upper width limit plus the contact margin in one tick.
+// The speed threshold comes from the largest width that havok_shape_get_dimensions estimates.
+// At that speed the body crosses, in one tick, half of this width times width_fraction, plus the
+// contact margin.
 // @retail 0x1d7400
 c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_shape *shape, void *owner_body, real width_fraction)
 {
@@ -139,7 +141,8 @@ c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_sha
 // Enables swept collision for the body and returns the same body. Does nothing if swept collision
 // is off or the body is fixed or keyframed. A keyframed body follows prescribed motion.
 // Otherwise marks the component as swept and wraps the shape. A bounding volume keeps its original
-// shape but still gets the component flag.
+// shape but still gets the component flag. The body's reference to the original shape is released
+// in both cases, even though a bounding volume stays in use.
 // The sweep builder that callers pass is the component itself.
 // @retail 0x1d7300
 hkRigidBody *havok_component_enable_body_sweep(hkRigidBody *body, s_havok_sweep_builder *component, real width_fraction)

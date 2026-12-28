@@ -30,7 +30,7 @@ void c_havok_simple_contact_manager::remove(unsigned short id)
 
 // Reports contact results to the world and both entities when the countdown expires.
 // The caller must supply the two root bodies because this function reads their owning entities directly.
-// Each report skips the shorter of the two entities' current delays before the next report.
+// The shorter of the two entities' current delays is the number of calls to skip before the next report.
 // A stored delay of -1 is read as 65535, so two such entities report every 65536 calls.
 // @retail 0x3189f0
 void c_havok_simple_contact_manager::processed(s_havok_contact_entity_body const *first,

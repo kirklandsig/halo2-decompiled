@@ -7,7 +7,8 @@
 #include "path.h"
 
 /* Fills settings with the path surfaces, jump classes, movement markers and obstacle priorities
-   the actor can use, plus its transition object. Restricts the character's surfaces by the script
+   the actor can use, plus its transition object, the obstacle it last tried to cross.
+   Restricts the character's surfaces by the script
    override, otherwise by the squad order or its style, and always allows edges. Drivers take only
    the vehicle's obstacle ignore priority and the lowest jump class. Always returns true. */
 bool actor_build_path_settings(long actor_index, s_path_settings *settings);

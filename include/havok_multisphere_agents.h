@@ -10,7 +10,9 @@
 #include "havok_flip_collectors.h"
 #include "havok_collision_output.h"
 
-/* A cast copies the world query settings and supplies its own tolerance. Reversing it preserves all four words. */
+/* The settings of a collision query: the dispatcher that supplies the handlers, the filter, the contact
+   distance and the cast settings.
+   A cast copies the world query settings and supplies its own tolerance. Reversing it preserves all four words. */
 struct s_havok_collision_input
 {
 	s_havok_dispatch *dispatcher;
@@ -69,6 +71,9 @@ public:
 void __cdecl havok_multisphere_query_penetrations_swapped(
 	s_havok_child_query_body const *other_body, s_havok_transform_agent_side const *multisphere_body,
 	s_havok_dispatch *const *input, c_havok_collision_body_pair_collector *collector);
+
+/* Finds the closest points between each sphere and the other body. The collector receives the bodies
+   and normals in the caller's order. */
 void __cdecl havok_multisphere_query_closest_points_swapped(
 	s_havok_child_query_body const *other_body, s_havok_transform_agent_side const *multisphere_body,
 	s_havok_dispatch *const *input, c_havok_collision_point_collector *collector);

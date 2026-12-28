@@ -20,7 +20,8 @@
 
 // Builds the light's projection, falloff and colors from its shape and placement. unshifted_u_axis and unshifted_v_axis
 // receive the texture rows before the offset. The colors are limited to 0 to 1: they are halved once if the greatest
-// component is above 1, and twice if it is above 2. Parallel lights reuse the texture rows in result.
+// component is above 1, and twice if it is above 2. Parallel lights reuse the texture rows in result,
+// which the light built before them left there.
 // @retail 0x497a0
 void light_build_projection_constants(
 	s_light_shape_view *light_shape,
@@ -104,7 +105,7 @@ void light_build_projection_constants(
 	// A sphere scales its right and up axes by depth. For a cone, the cross products
 	// give the sideways directions. Divide each by the corresponding slope and
 	// subtract it from the forward axis. Parallel lights start with the existing rows.
-	// The texture offsets below apply to all three kinds of light.
+	// The texture offsets below apply to every kind of light.
 	if (light_shape->kind == _light_kind_sphere)
 	{
 		result->texture_u_axis.i = light_shape->right.i * depth_scale;

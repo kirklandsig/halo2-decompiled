@@ -24,7 +24,7 @@ enum
 
 CHECK_OFFSET(s_biped_definition, biped.reanimation_character.tag_index, 0x304);
 
-// Returns whether the unit accepted the request to hold its revival pose.
+// Asks the unit to hold its revival pose and returns whether it accepts.
 PRIVATE inline bool unit_request_revival_hold(long unit_index, short hold_ticks, short animation_variant)
 {
 	s_unit_request request;
@@ -34,11 +34,12 @@ PRIVATE inline bool unit_request_revival_hold(long unit_index, short hold_ticks,
 	return unit_request_dispatch(unit_index, &request);
 }
 
-// Revives the unit and returns its new actor index or NONE. A unit on the given team or an allied team
-// keeps its character if it has one. Otherwise the biped tag supplies the character.
+// Revives the unit and returns its new actor index or NONE. The unit is the creature's parent, the dead
+// body that the creature rides. A unit on the creature's team or an allied team keeps its character
+// if it has one. Otherwise the biped tag supplies the character.
 // The unit can revive even if no actor is created.
 // @retail 0x1e0dc0
-long actor_initialize_parent(short creature_team, long unit_index, short animation_variant, short squad_index)
+long actor_revive_ridden_body(short creature_team, long unit_index, short animation_variant, short squad_index)
 {
 	long actor_index = NONE;
 	// The unit and squad indices and the animation variant stay on the stack to match the original's code.

@@ -65,7 +65,7 @@ public:
 	s_havok_ray_contact_array parts;
 
 	c_havok_multiray_convex_agent(
-		s_havok_multiray_body const *multiray_body, c_havok_transform_type_view **convex_body,
+		s_havok_multiray_body const *multiray_body, c_havok_shape_type_view **convex_body,
 		s_havok_transform_factory_table **collision_input, long manager);
 
 	/* Neither order reports penetrations. */
@@ -91,7 +91,8 @@ public:
 			multiray_body, convex_body, input, collector, start_collector);
 	}
 
-	/* Reuse each ray's contact ID until a miss releases it. Drop a new hit if the manager refuses an ID. */
+	/* Append a contact to the output for each ray that hits. Reuse each ray's contact ID until a miss
+		   releases it. Drop a new hit if the manager refuses an ID. */
 	virtual void process_contacts(
 		void const *multiray_body, void const *convex_body, void const *input,
 		s_havok_collision_output *collision_output)
@@ -111,6 +112,8 @@ public:
 	}
 
 protected:
+	/* Report the ray hits with the rays first. The convex-first agent overrides get_closest_points
+	   and calls this to reach the version of this class. */
 	void havok_multiray_convex_agent_closest(
 		s_havok_multiray_agent_body const *multiray_body, s_havok_multiray_agent_body const *convex_body,
 		void const *input, c_havok_multiray_agent_collector *collector)
@@ -124,7 +127,7 @@ class c_havok_convex_multiray_agent : public c_havok_multiray_convex_agent
 {
 public:
 	c_havok_convex_multiray_agent(
-		c_havok_transform_type_view **convex_body, s_havok_multiray_body const *multiray_body,
+		c_havok_shape_type_view **convex_body, s_havok_multiray_body const *multiray_body,
 		s_havok_transform_factory_table **collision_input, long manager) :
 		c_havok_multiray_convex_agent(multiray_body, convex_body, collision_input, manager)
 	{

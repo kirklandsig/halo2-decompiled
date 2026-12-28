@@ -28,7 +28,9 @@ struct s_havok_entity_observer_view
 	s_havok_entity_observer_array listeners;
 };
 
-// Clears the contact observer's slot without shifting the other listeners. The caller must supply a registered observer.
+// Takes a contact observer off the body's list by clearing its slot, without shifting the other listeners.
+// An observer is a contact listener that havok_body_add_contact_listener put on the list. It hears when the body's
+// contacts are added, updated or removed. The caller must supply a registered observer.
 // A failed lookup returns -1, so the original code writes just before the array.
 // @retail 0x30bd50
 void c_physics_body_island_view::entity_observer_detach(c_havok_entity_observer *listener)

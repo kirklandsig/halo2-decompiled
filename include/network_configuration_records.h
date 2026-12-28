@@ -1,6 +1,6 @@
 /* The network settings govern matchmaking, sessions, simulation updates, bandwidth and voice chat.
-   s_network_configuration holds them all. The smaller records before it are its parts, except that
-   s_creation_weight and s_update_weight give other names to the bytes of s_simulation_entity_settings.
+   s_network_configuration holds them all. The smaller records before it are its parts. Two of them,
+   s_creation_settings and s_update_settings, are other views of the bytes of s_simulation_entity_settings.
    The game starts with built-in defaults. Xbox Live can replace them with network_configuration.dat. */
 
 #ifndef NETWORK_CONFIGURATION_RECORDS_H
@@ -44,7 +44,7 @@ struct s_pending_request;
 struct s_connection_config
 {
 	long retry_interval;
-	long retry_count; /* Requests test this limit, but sending one leaves the count unchanged. */
+	long retry_count; /* A positive limit never stops the requests. They test handshake_count, which stays zero. */
 	long connect_timeout;
 	long establish_timeout;
 };
@@ -54,7 +54,7 @@ struct s_connection_config
 struct s_voice_bandwidth_thresholds
 {
 	long base;
-	long values[k_network_bandwidth_table_size];
+	long values[k_network_bandwidth_table_size]; /* upload rate needed, by number of direct recipients */
 };
 
 /* The simulation ranks outgoing events by type. A positive fixed priority overrides the range
@@ -74,7 +74,8 @@ struct s_simulation_event_settings
 
 CHECK_SIZE(s_simulation_event_settings, 0x14);
 
-/* The simulation has one set of creation and update priorities per entity type.
+/* The simulation has one set of creation and update priorities per entity type. An entity is an object or another
+   thing in the game that the host keeps the same on all machines. A higher priority is sent sooner.
    Distances are in world units and update intervals in milliseconds. */
 struct s_simulation_entity_settings
 {
@@ -82,7 +83,7 @@ struct s_simulation_entity_settings
 	real creation_maximum_distance;
 	real minimum_creation_priority;
 	real maximum_creation_priority;
-	byte fixed_update_priority_bytes[sizeof(real)]; /* s_update_weight reads this as a real. */
+	byte fixed_update_priority_bytes[sizeof(real)]; /* s_update_settings reads this as a real. */
 	real update_maximum_distance;
 	real low_relevance_threshold;
 	real high_relevance_threshold;
@@ -101,9 +102,9 @@ struct s_simulation_entity_settings
 
 /* The update part of s_simulation_entity_settings. As relevance rises between the thresholds,
    the interval falls from update_times[1] to update_times[0] milliseconds. Each priority pair
-   gives the values at relevance 0 and 1. Use early_priority before the interval expires,
+   gives the values at relevance 0 and 1. early_priority counts before the interval expires,
    then due_priority until stale_update_time, then stale_update_priority. */
-struct s_update_weight
+struct s_update_settings
 {
 	real fixed_update_priority; /* A positive value bypasses the relevance and timing checks. */
 	real update_maximum_distance;
@@ -118,26 +119,26 @@ struct s_update_weight
 	real driven_vehicle_bonus;
 };
 
-/* The creation view of the same entity settings. A positive weight overrides the priorities
-   in relevance_bounds at relevance 0 and 1. */
-struct s_creation_weight
+/* The creation part of s_simulation_entity_settings. creation_priority gives the values at relevance 0 and 1. */
+struct s_creation_settings
 {
-	real weight;
-	real maximum_distance;
-	real relevance_bounds[k_simulation_relevance_endpoint_count];
-	byte update[sizeof(s_update_weight)]; /* Read as s_update_weight through a cast to match the original's code. */
+	real fixed_creation_priority; /* A positive value bypasses the relevance check. */
+	real creation_maximum_distance;
+	real creation_priority[k_simulation_relevance_endpoint_count];
+	byte update[sizeof(s_update_settings)]; /* Read as s_update_settings through a cast to match the original's code. */
 };
 
 CHECK_SIZE(s_simulation_entity_settings, 0x4c);
-CHECK_SIZE(s_creation_weight, 0x4c);
-CHECK_OFFSET(s_simulation_entity_settings, fixed_update_priority_bytes, offsetof(s_creation_weight, update));
+CHECK_SIZE(s_creation_settings, 0x4c);
+CHECK_OFFSET(s_simulation_entity_settings, fixed_update_priority_bytes, offsetof(s_creation_settings, update));
 
-/* The online file supplies the live settings. Times are in milliseconds unless marked otherwise,
+/* The live settings. They start as the built-in defaults, and the online file can replace them.
+   Times are in milliseconds unless marked otherwise,
    bandwidths in bits per second and distances in world units. Fields named unused_ receive defaults
    but have no readers. */
 struct s_network_configuration
 {
-	byte unknown0[0x10];
+	byte online_file_header[0x10]; /* s_online_file_header of a downloaded file, zero in the built-in settings */
 
 	/* The bandwidth estimator reads the next nine settings together as s_estimate_configuration. */
 	real sample_trim_fraction; /* share discarded at each end of the sorted samples */
@@ -145,8 +146,9 @@ struct s_network_configuration
 	long bandwidth_reserve;
 	long minimum_bandwidth_estimate;
 	long minimum_measurement_time;
-	/* If either measured rate falls below the estimate, the fraction of periods in which
-	   the observer counts the connection as unconstrained must be below this limit.
+	/* Helps decide whether a hosting measurement of sufficient length is saved. If either
+	   measured rate falls below the estimate, the fraction of periods in which the observer
+	   counts the connection as unconstrained must be below this limit.
 	   The observer counts a period as unconstrained when enough active channels meet
 	   their packet rate targets, with a delivery rate test for channels at their budget. */
 	real maximum_over_threshold_fraction;
@@ -186,7 +188,7 @@ struct s_network_configuration
 	long admission_wait_time; /* seconds */
 	long match_departure_time;
 	bool is_strict_nat_restricted;
-	byte unknown1ad[0x3];
+	byte padding_before_strict_nat_search_count[0x3];
 	long strict_nat_search_count;
 	byte unknown1b4[0x4];
 	long maximum_search_result_count;
@@ -194,8 +196,8 @@ struct s_network_configuration
 
 	/* Search scores interpolate between median round trips 100 ms apart, from 0 to 900 ms. */
 	long latency_scores[k_matchmaking_latency_score_count];
-	long initial_search_score;
-	long final_search_score;
+	long initial_minimum_search_score; /* minimum score for a session before the level range widens */
+	long final_minimum_search_score; /* the same at the widest range or in an unrestricted search */
 	long rewarded_level_gap;
 	long equal_level_bonus;
 	long level_bonus_baseline;
@@ -291,10 +293,13 @@ struct s_network_configuration
 	union
 	{
 		s_simulation_entity_settings simulation_entity_settings[number_of_simulation_entity_types];
-		s_creation_weight creation_weights[number_of_simulation_entity_types];
+		s_creation_settings creation_settings[number_of_simulation_entity_types];
 	};
 	/* Expire events without a timeout after this interval if their priority is nonpositive. */
 	long irrelevant_event_expiry_time;
+	/* Priorities for sending player controls. Motion alone has a fixed priority, and so do controls last
+	   sent at least control_staleness_time ago. Other controls get the base plus the scale times the
+	   relevance. The due pair applies once the update interval has passed, the early pair before that. */
 	real motion_only_priority;
 	long control_staleness_time;
 	real stale_control_priority;
@@ -359,15 +364,20 @@ struct s_network_configuration
 	long late_message_padding_time;
 	long unused_16f0;
 
+	/* Voice chat. A radio transmission ends after this much silence or at the talk limit. On a machine that
+	   is not the simulation host, can_restrict_voice_routing lets congestion send voice by relay. */
 	real radio_silence_time; /* seconds */
 	real maximum_radio_talk_time; /* seconds */
 	bool can_restrict_voice_routing;
-	byte unknown16fd[0x3];
+	byte padding_before_unused_1700[0x3];
 	long unused_1700;
 	long unused_1704;
 	bool unused_1708;
-	byte unknown1709[0x3];
+	byte padding_before_betrayal_decay_time[0x3];
 
+	/* Limits on betraying teammates and on asking to boot a betrayer. The betrayal score and the count of
+	   boot requests each fall by one when their decay time passes. A score that reaches the threshold
+	   marks the player. */
 	dword betrayal_decay_time;
 	dword boot_count_decay_time;
 	real betrayal_score_threshold;

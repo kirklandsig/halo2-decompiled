@@ -1,4 +1,7 @@
-/* A contact constraint keeps a stable ID for each point even when its slot changes.
+/* The records of a contact constraint: its points, their properties and IDs, the friction
+   the points share, and the sizes of the solver rows. s_havok_contact_constraint_prefix
+   holds the records together.
+   A contact constraint keeps a stable ID for each point even when its slot changes.
    An island is a group of bodies that the solver handles together. The island adjusts
    the space reserved for solver rows as the pair gains and loses points.
    Each row handles one direction of force or torque. */
@@ -21,7 +24,9 @@ enum
 };
 
 /* Normal and sliding friction rows each have a linear axis and two angular terms.
-   Turning friction uses only the two angular terms. */
+   Turning friction uses only the two angular terms. A normal row or the turning friction
+   row also adds one word to the operations, the stream that tells the solver how to use
+   the rows. */
 #define k_contact_linear_row_term_bytes 0x30
 #define k_contact_turning_row_term_bytes 0x20
 #define k_contact_row_operation_bytes 4
@@ -84,7 +89,8 @@ struct s_havok_contact_property
 };
 
 /* Friction along two tangents and about the normal is shared by the pair. The solver stores
-   each impulse beside its bias. A single contact point has no spin row.
+   each impulse beside its bias. A single contact point has no
+   turning friction row. The impulse and bias of that row are spin_impulse and angular_bias.
    The constraint aligns this record so s_havok_contact_friction_state in havok_solver_rows.cpp
    can read the two tangent arrays as aligned vectors. */
 struct s_havok_contact_solver_data
@@ -101,7 +107,8 @@ struct s_havok_contact_solver_data
 	float tangent_b[k_havok_contact_vector_lanes];
 };
 
-/* Updates use the arrays of c_havok_contact_constraint without its virtual functions
+/* The first part of c_havok_contact_constraint, up to its properties, as plain data.
+   Updates use the arrays through this view, without the virtual functions
    or the array destructors in contact_array_storage.h. */
 struct s_havok_contact_constraint_prefix
 {

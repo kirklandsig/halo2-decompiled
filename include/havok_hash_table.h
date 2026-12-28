@@ -6,7 +6,8 @@
 #ifndef HAVOK_HASH_TABLE_H
 #define HAVOK_HASH_TABLE_H
 
-/* The registry checks this flag before reading a value at a lookup or iteration index. */
+/* The result of is_valid below. It is true if a lookup or iteration index stands for an entry.
+   The physics name registry checks this flag before reading a value at such an index. */
 struct s_havok_hash_index_validity
 {
 	bool value;

@@ -29,6 +29,8 @@ char __stdcall animation_codec_noop(
 	return 0;
 }
 
+// A second pointer to animation_codec_noop. Nothing in src/ or include/ reads it.
+// g_animation_codec_table names the function directly.
 typedef char (__stdcall *t_animation_codec_callback)(long, long, long, long);
 t_animation_codec_callback g_codec_noop = animation_codec_noop;
 

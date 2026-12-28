@@ -1,6 +1,7 @@
-/* Vehicle ground forces use one result per contact sphere. A batch reports the signed
-   separation plus the sphere radius. A ray callback uses a fraction of the ray.
-   A separate query finds the closest points on two physics components. */
+/* Contact queries in the physics world: the ground under a vehicle's spheres, the hits of a ray
+   and the closest points on two physics components.
+   Vehicle ground forces use one result per contact sphere. Its distance is the signed separation
+   plus the sphere radius. A ray callback uses a fraction of the ray. */
 
 #ifndef HAVOK_CONTACT_QUERIES_H
 #define HAVOK_CONTACT_QUERIES_H
@@ -31,7 +32,7 @@ struct s_query_batch_result
 	byte unknown0a[2];
 	point3f position;
 	vector3f normal;
-	long hit_component_index; // NONE for a structure surface or a miss
+	long hit_component_index; // NONE for a collision surface, the world's fixed body or a miss
 	long hit_rigid_body_index; // Body within the hit component, or NONE
 	bool has_surface_velocity;
 	byte unknown2d[3];

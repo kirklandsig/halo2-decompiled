@@ -1,4 +1,6 @@
-/* The renderer searches the visibility tree with a sphere or a set of planes. */
+/* The renderer searches a geometry's visibility tree for the pieces that a sphere or a volume bounded by planes
+   may touch. Start with havok_tree_collect_in_planes and havok_tree_collect_in_sphere. The types after them serve
+   the walks of the tree, which record a branch wholly inside the volume by its first and last leaf. */
 
 #ifndef HAVOK_TREE_VISIBILITY_H
 #define HAVOK_TREE_VISIBILITY_H
@@ -29,27 +31,31 @@ void __cdecl havok_tree_collect_in_planes(void *tree_data, s_visibility_plane_qu
 
 /* Collects the leaves that the sphere may touch. The walk appends individual leaf indices to leaf_indices.
    For each fully enclosed branch it appends the first and last leaf indices, both inclusive, to
-   enclosed_ranges. Pass the center in the geometry's coordinates and the original radius in the fourth
-   component. */
+   enclosed_ranges. Pass the center in the geometry's coordinates and the radius in the fourth component.
+   The renderer does not scale the radius. The function doubles both itself. */
 void __cdecl havok_tree_collect_in_sphere(
 	void *visibility_tree, s_visibility_sphere_query const *query, s_visibility_query_list *leaf_indices,
 	s_visibility_query_list *enclosed_ranges);
 
-/* A fully enclosed branch contributes its first and last leaf offsets.
-   havok_tree_append_first_leaf and havok_tree_append_last_leaf use only the offset and
-   value slots at the start of s_havok_tree_walk_state. */
+/* The part of a walk's state that havok_tree_append_first_leaf and havok_tree_append_last_leaf use.
+   offset is the base that each leaf adds to its own offset to get its index. Commands of the tree set the values.
+   The fields are the offset and value slots at the start of s_havok_tree_walk_state. */
 struct s_havok_tree_position
 {
 	long offset;
 	long values[HAVOK_TREE_VALUE_SLOTS];
 };
 
-HAVOK_GROWABLE_ARRAY(s_havok_tree_leaf_offsets, long);
+/* A list of leaf indices that grows as a walk appends to it. */
+HAVOK_GROWABLE_ARRAY(s_havok_tree_leaf_indices, long);
 
+/* Records a branch that lies wholly inside the query by the indices of its first and last leaf.
+   commands points to the first command of the branch. Each function appends one index to the list,
+   or nothing if its walk ends at a stop command. */
 class c_havok_tree_node_collector
 {
 public:
-	s_havok_tree_leaf_offsets *offsets;
+	s_havok_tree_leaf_indices *indices;
 
 	void havok_tree_append_last_leaf(s_havok_tree_position const *position, unsigned char const *commands);
 	void havok_tree_append_first_leaf(s_havok_tree_position const *position, unsigned char const *commands);

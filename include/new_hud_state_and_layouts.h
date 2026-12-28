@@ -1,6 +1,7 @@
-/* Each local player has a HUD with weapon, score, unit and seat layouts. The HUD tracks shield and
-   ammunition warnings. While a new status waits for images or text, the HUD draws the last status
-   that passed the loading checks. */
+/* The state of each local player's HUD and the layouts it draws. A layout is a tag that lists the widgets for
+   a weapon, the score, the unit or its seat. The HUD tracks shield and ammunition warnings. While a new status
+   waits for images or text, the HUD draws the last status that passed the loading checks.
+   Start at new_hud_update for the state, or at new_hud_status_is_loaded and new_hud_status_draw for the layouts. */
 
 #ifndef NEW_HUD_STATE_AND_LAYOUTS_H
 #define NEW_HUD_STATE_AND_LAYOUTS_H
@@ -56,7 +57,7 @@ void __fastcall new_hud_allocate_state(void);
 void __fastcall new_hud_get_score_text(long text_token, s_name_buffer *buffer);
 
 /* Tests whether the current view allows the HUD. It must be switched on, the no-HUD campaign
-   modifier must be off and the view must be first-person, following or the observer's.
+   modifier must be off and the view must be first-person, following or the spectator's.
    The game mode can still suppress the player's HUD when the scoreboard is open. */
 bool __fastcall new_hud_is_shown();
 

@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 // Defines the garbage object type for temporary debris. It uses the ordinary item callbacks and adds a
-// creation callback that sets the debris's lifetime.
+// creation callback that puts the debris on the garbage list, whose members cleanup can delete.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -34,7 +34,8 @@ CHECK_SIZE(s_garbage_object_view, 0x170);
 
 // Sets up new debris and always returns true. Sets its expiration 10 to 20 seconds ahead,
 // disables shadows and marks it for deletion on deactivation. Adds it to the garbage list
-// unless it is exempt from cleanup. The list has a separate cleanup time with no added delay here.
+// unless it is exempt from cleanup. Nothing in the source reads the expiration tick. Cleanup tests
+// the object's separate garbage_time, which gets no added delay here.
 // @retail 0x11bb40
 bool __stdcall garbage_create(long object_index, long placement, long out_of_memory_address)
 {

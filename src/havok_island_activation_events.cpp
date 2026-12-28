@@ -1,10 +1,12 @@
 // @flags /O2 /GL-
 // When an island wakes or sleeps, world listeners receive the island first. Each entity's listeners
-// then receive that entity. Each list runs in reverse order. A second backward pass removes
+// then receive that entity. Each list runs in reverse order. Removing a listener only clears its slot,
+// so a callback can leave during the notification. A second backward pass removes
 // empty slots without changing the order of the remaining listeners.
 
 #include "havok_island_activation_events.h"
 
+// The two kinds of listener order their virtual functions differently. Slot 0 is the destructor in both.
 // World island listeners place activation in slot 1 and deactivation in slot 2.
 // Entity listeners reverse that order: deactivation in slot 1 and activation in slot 2.
 class c_havok_island_activation_listener

@@ -22,7 +22,9 @@ enum { k_maximum_count_before_add = 250 };
 #define k_contact_inverse_mass_epsilon 1.0e-10f
 #define k_contact_initial_impulse_fraction 0.2f
 
-// The material pointers start at material_kind. The body stores each float's bits in a long.
+// Reads a body's friction or restitution as a float. The material pointer is the address of the
+// body's material_kind, and the offset leads from there to the field.
+// The body stores each float's bits in a long.
 #define HAVOK_MATERIAL_COEFFICIENT(material, field) \
 	(*(float const *)((material) + ((long)offsetof(c_havok_rigid_body, field) - \
 		(long)offsetof(c_havok_rigid_body, material_kind))))

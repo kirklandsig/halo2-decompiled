@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// A single-contact agent returns its contact ID to the owner before deleting itself
-// through the first virtual slot.
+// A collision agent tests one pair of shapes and manages their contacts. An agent that keeps at most one contact,
+// such as the one for a sphere and a capsule, returns its contact ID to its owner, the contact manager, before
+// deleting itself through the first virtual slot.
 
 #include "havok_shape_type_names.h"
 #include "single_contact_pair.h"

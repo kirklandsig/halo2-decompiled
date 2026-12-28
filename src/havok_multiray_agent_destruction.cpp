@@ -22,10 +22,10 @@ void c_havok_pair_cast_agent::havok_convex_multiray_agent_cast(void const *conve
 	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
 	s_havok_swapped_cast_query reversed_query;
 	havok_pair_reverse_cast_query(&reversed_query, query);
-	c_havok_reversed_cast_collector reversed_collector(query->direction, collector);
+	c_havok_flip_cast_collector reversed_collector(query->displacement, collector);
 	if (start_collector)
 	{
-		c_havok_reversed_cast_collector reversed_start_collector(query->direction, start_collector);
+		c_havok_flip_cast_collector reversed_start_collector(query->displacement, start_collector);
 		havok_pair_agent_linear_cast(multiray_body, convex_body, &reversed_query, &reversed_collector, &reversed_start_collector);
 	}
 	else

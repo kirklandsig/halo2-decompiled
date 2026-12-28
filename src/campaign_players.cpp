@@ -313,8 +313,9 @@ bool campaign_player_has_fallen(long player_index)
 // Respawn flags and timers follow the local assignments in s_players_globals.
 void campaign_retry_placement()
 {
-	// As after a change of the loaded section of the level, wait for the cutscene
-	// to end even on difficulties where a dead player cannot respawn.
+	// Make the request even on difficulties where a dead player cannot respawn. player_relocate_on_bsp_switch
+	// does the same after a change of the loaded section of the level.
+	// players_update_respawn_countdown still waits for a cutscene to end.
 	s_players_globals *state = (s_players_globals *)g_local_player_assignments;
 	state->is_respawn_pending = true;
 	state->bypass_respawn_checks = true;

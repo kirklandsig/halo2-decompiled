@@ -29,8 +29,8 @@ struct s_havok_island_member_entity
 	c_havok_entity_island *island;
 };
 
-// Only the last two slots have known action methods. The island calls apply_action before bodies move.
-// The seventh method lists the entities that the action connects.
+// The first five slots handle destruction, names, the type descriptor and referenced objects. The island calls
+// the sixth, apply_action_slot, before bodies move. The seventh lists the entities that the action connects.
 class c_havok_world_action
 {
 public:
@@ -79,7 +79,8 @@ struct s_havok_action_entity_list
 
 // Takes the entity out of its island and deletes the island if that leaves it empty. The last entry in
 // the active or inactive list takes the slot of the deleted island. The fixed island has index -1 and
-// stays in the world even when empty.
+// stays in the world even when empty. The call also closes the gaps in the lists of all entities
+// that are queued for compaction.
 // @retail 0x30e2c0
 void c_havok_world_island_membership::havok_entity_detach_from_island(c_havok_indexed_island_entity *entity)
 {

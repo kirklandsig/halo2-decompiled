@@ -14,7 +14,7 @@ c_havok_output_stream_source *g_havok_output_streams;
 c_sized_reference_base *g_havok_stream_factory;
 
 // Drop one reference and delete the service when its count reaches zero.
-// If the service lives in the game's cache, restore its last reference instead.
+// If the service lies in the tag data of the loaded map, restore its last reference instead.
 static void release_service(c_sized_reference_base *service)
 {
 	--service->reference_count;

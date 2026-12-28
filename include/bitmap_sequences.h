@@ -21,7 +21,9 @@ enum e_bitmap_type
 	_bitmap_type_cube_map = 2,
 };
 
-/* bitmap_read_pixel decodes the DXT formats by block and passes the others to bitmap_decode_pixel.
+/* How the pixels of a bitmap are stored. Most names list the channels with their bits, and color stands for
+   red, green and blue. bitmap_read_pixel decodes the DXT formats by block and passes the others to
+   bitmap_decode_pixel.
    The gaps have zero bits per pixel in the format table. */
 enum e_bitmap_format
 {
@@ -54,7 +56,7 @@ enum
 	k_bitmap_is_compressed_flag = 2,
 	k_bitmap_has_palette_flag = 4,
 	k_bitmap_is_swizzled_flag = 8,  /* Column and row bits interleave to form the pixel index. */
-	k_bitmap_linear_flag = 0x10,  /* texture coordinates in pixels */
+	k_bitmap_linear_flag = 0x10,  /* rows one after another in memory, and texture coordinates in pixels */
 	k_bitmap_has_own_color_format_flag = 0x20,  /* its 32-bit colors have a device format of their own */
 	k_bitmap_waits_despite_shared_texture_flag = 0x80,  /* in texture_cache_bitmap_fetch_texture */
 	k_bitmap_is_allocated_flag = 0x100,  /* made at run time */
@@ -69,6 +71,8 @@ struct D3DResource;
    s_bitmap_data in texture_cache_bitmaps.cpp with a texture pointer and a numeric base address.
    s_bitmap_predict_view keeps just the fields used for prefetch. The three cache levels are separate
    loads that start at full, half and quarter size. Each load can contain several mipmap levels.
+   A scale is the number of times to halve width and height, so 1 asks for half size. Shared pixels are
+   textures of the map that stay in memory and stand in for levels that are not loaded.
    The movie player uses just the part through base_address for its frame (s_bink_bitmap). */
 struct s_bitmap_element
 {
@@ -88,8 +92,9 @@ struct s_bitmap_element
 	};
 	short registration_point[k_registration_axis_count]; /* Horizontal and vertical pivot in pixels. */
 	short mipmap_count; /* Excludes the full image. */
-	byte level_bias; /* Added to the requested scale in hundredths. */
-	byte cache_format; /* Selects which images may use shared pixels while loading. */
+	byte level_bias; /* In hundredths of a halving. Added to the requested scale. */
+	byte cache_format; /* Tells if shared pixels alone will do while the cache prefers them.
+		The value 3 marks images that are awaited with the map structure. */
 	byte unknown18[4];
 	long data_locations[k_bitmap_level_count]; /* Map in the top two bits and byte offset below, or NONE. */
 	long block_indices[k_bitmap_level_count]; /* Cache entries, or NONE. */
@@ -97,7 +102,7 @@ struct s_bitmap_element
 	long level_addresses[k_bitmap_level_count + 1]; /* The last slot has no corresponding load. */
 	D3DResource *texture; /* Full-size texture. */
 	void *base_address; /* Full-size pixels. The cache sets this before the read finishes. */
-	real minimum_scale; /* Fetch prefers shared pixels at this input bias or above, before bias adjustments. */
+	real minimum_scale; /* Fetch prefers shared pixels if the caller's scale, before adjustments, is at least this. */
 
 	/* The cache builds the shared texture header over the format and dimensions in the tag. */
 	long hardware_common;
@@ -154,7 +159,8 @@ CHECK_SIZE(s_bitmap_sprite, 0x20);
 CHECK_OFFSET(s_bitmap_sprite, bitmap_index, 0x0);
 CHECK_OFFSET(s_bitmap_sprite, bounds, 0x8);
 
-/* A run of whole images starts at first_bitmap. The tag lookup prefers a run when bitmap_count is
+/* A numbered group of frames in a bitmap tag. The frames are whole images or sprites, which are parts of
+   images. A run of whole images starts at first_bitmap. The tag lookup prefers a run when bitmap_count is
    positive. HUD overlays prefer sprites. Warning icons keep first_bitmap and use the sprite bounds. */
 struct s_bitmap_sequence
 {

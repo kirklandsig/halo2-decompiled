@@ -30,8 +30,9 @@ static inline void preference_update(long *field, long value)
 }
 
 /* Resets the map cache and opens its six files. Clears the slot table and the copy state
-   before opening the files. The cache version is the game build number. A failed tag read
-   sets the saved version to zero so the next startup clears the cache. */
+   before opening the files. The cache version is the game build number. When a map loads,
+   cache_files_load_map sets the saved version to zero after a failed tag read or an invalid
+   tag index, so the next startup clears the cache. */
 // @retail 0x2136c0
 void cache_files_reset_and_open(void)
 {

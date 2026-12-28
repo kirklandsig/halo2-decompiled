@@ -4,14 +4,17 @@
 #include <xmmintrin.h>
 #include "havok_contact_array.h"
 
+// One side of a contact, the first four fields of s_havok_contact_body_link in havok_components.h.
+// A shape inside another points to it through parent. The outermost one has no parent.
 struct s_havok_collidable_link
 {
-	long unknown0;
+	void const *shape;
 	long shape_key;
-	long unknown8;
+	void const *placement;
 	s_havok_collidable_link *parent;
 };
 
+// A contact as the query reports it.
 struct s_havok_found_contact
 {
 	__m128 position;
@@ -20,7 +23,7 @@ struct s_havok_found_contact
 	s_havok_collidable_link *second_body;
 };
 
-// The outermost body of a shape that sits inside others.
+// Returns the outermost body of a shape that sits inside others.
 static inline s_havok_collidable_link *havok_contact_get_root_collidable(s_havok_collidable_link *link)
 {
 	while (link->parent != 0)
@@ -30,8 +33,8 @@ static inline s_havok_collidable_link *havok_contact_get_root_collidable(s_havok
 	return link;
 }
 
-// Appends a contact with the outermost body of both sides. The shape keys are those of the sides themselves,
-// not of their outermost bodies.
+// Appends a contact with the outermost body of both sides. A shape key is the key of a child in its parent
+// shape. The stored keys are those of the sides themselves, not of their outermost bodies.
 // @retail 0x2df020
 void c_havok_contact_array_writer::havok_contact_array_append(s_havok_found_contact const *source)
 {

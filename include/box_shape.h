@@ -62,6 +62,7 @@ struct s_havok_box_cast_result
 struct s_havok_segment;
 struct s_havok_collection_ray_hit;
 
+// This view of c_box_shape holds the function behind c_box_shape::cast_ray.
 // The cast uses the half extents of c_box_shape and ignores its rounding radius.
 class c_havok_box_ray_query
 {

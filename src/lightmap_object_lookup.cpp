@@ -9,7 +9,7 @@
 // Returns the first matching index in the lightmap's objects and object_runs arrays, or NONE.
 // The placement identifier and render model checksum must both match.
 // @retail 0x10a8b0
-long lightmap_find_object_entry(s_scenery_location *location, long model_checksum)
+long lightmap_find_object_entry(s_scenery_identifier *identifier, long model_checksum)
 {
 	long result = NONE;
 
@@ -21,15 +21,15 @@ long lightmap_find_object_entry(s_scenery_location *location, long model_checksu
 
 		for (; i < count; i++)
 		{
-			s_bsp_location_entry *entry = &lightmap->objects[i];
-			// Keep the comparison in this order and the extra mask to match the original.
-			byte match = (entry->identifier.type == location->type) &
-				(entry->identifier.source == location->source) &
-				(entry->identifier.unique_id == location->unique_id);
+			s_lightmap_object_entry *entry = &lightmap->objects[i];
+			// The order of the comparison and the extra mask match the original's code.
+			byte match = (entry->identifier.type == identifier->type) &
+				(entry->identifier.source == identifier->source) &
+				(entry->identifier.unique_id == identifier->unique_id);
 
 			match &= 1;
 			if (match && entry->identifier.source == _placement_source_with_origin_bsp)
-				match &= entry->identifier.origin_bsp == location->origin_bsp;
+				match &= entry->identifier.origin_bsp == identifier->origin_bsp;
 			if (match && entry->model_checksum == model_checksum)
 			{
 				result = i;

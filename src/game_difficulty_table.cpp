@@ -48,7 +48,9 @@ real game_get_campaign_modifier(short row)
 
 /* Each entry gives the alternate row for a friendly team. A value of -1 means there is none.
    Rows 0 through 3 cover damage, body capacity, shield capacity and recharge.
-   Rows 4 through 7 give the friendly factors in the same order. */
+   Rows 4 through 7 give the friendly factors in the same order.
+   The files that read a later row name it themselves, such as k_burst_recovery_row in
+   actor_firing_patterns.cpp. */
 const unsigned short g_game_friendly_modifier_table[k_difficulty_modifier_count] =
 {
 	k_first_friendly_modifier, k_first_friendly_modifier + 1, k_first_friendly_modifier + 2, k_first_friendly_modifier + 3,

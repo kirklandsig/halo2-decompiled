@@ -54,7 +54,7 @@ void __stdcall effect_beam_draw_pass(s_effect_beam *definition, point3f const *p
 // Returns the address of the template index of a beam's material, which can be a material shader or a particle.
 // A material shader holds the index in its data. Particles and particle models give its address through their
 // tag interface.
-static __forceinline long const *effect_beam_get_material_reference(long tag)
+static __forceinline long const *effect_beam_get_template_index_address(long tag)
 {
 	// The group lookup uses the low half of the tag index as a signed slot.
 	dword group = g_tag_instances[(short)tag].group_tag;
@@ -74,14 +74,15 @@ void __stdcall effect_beam_on_material_draw(long tag, long context, long pass_gr
 		pass_group_index, stage, entry, beam_index);
 }
 
-// Fills the draw record and returns 1 if the beam's vertex program has at least one 16-byte
-// instruction. Returns 0 to skip the pass otherwise. Beams use the first material variant.
-// Within its vertex shader, they use the second of the two programs for drawing quads.
+// Fills the draw record of a beam for one pass. Returns 1 if the beam's vertex program has at least one
+// 16-byte instruction, or 0 to skip the pass. Beams use the first material variant. Within its vertex
+// shader, they use the second of the two programs for drawing quads. The record's object field gets the
+// address of the shader inputs that all beams share.
 // @retail 0x156ed0
 long __stdcall effect_beam_fill_material_record(long tag, long context, long pass_group_index, long stage,
 	long entry, long beam_index, s_sort_record *record)
 {
-	long template_index = *effect_beam_get_material_reference(tag);
+	long template_index = *effect_beam_get_template_index_address(tag);
 	s_material_shader_template *material_template = (s_material_shader_template *)BEAM_TAG_BYTES(template_index);
 	s_shader_pass_tables *tables = material_template->tables;
 	s_shader_stage_group *groups = tables->groups;
@@ -118,7 +119,7 @@ long __stdcall effect_beam_fill_material_record(long tag, long context, long pas
 void __stdcall effect_beam_on_transparent_draw(long const *beam_index)
 {
 	s_effect_beam_render_entry *beam = &g_effect_beam_queue[*beam_index];
-	long template_index = *effect_beam_get_material_reference(beam->definition->material_tag);
+	long template_index = *effect_beam_get_template_index_address(beam->definition->material_tag);
 	s_material_shader_template *material_template = (s_material_shader_template *)BEAM_TAG_BYTES(template_index);
 	s_shader_pass_tables *tables = material_template->tables;
 	s_shader_stage_group *groups = tables->groups;
@@ -146,9 +147,9 @@ PRIVATE real effect_beam_map_curve_range(s_tag_data const *curve, real value)
 }
 
 // Returns the value of a beam curve at the given event progress.
-PRIVATE real effect_beam_evaluate_curve(s_tag_data const *curve, real input)
+PRIVATE real effect_beam_evaluate_curve(s_tag_data const *curve, real progress)
 {
-	return effect_beam_map_curve_range(curve, tag_function_evaluate_fraction(curve, input, 0.0f));
+	return effect_beam_map_curve_range(curve, tag_function_evaluate_fraction(curve, progress, 0.0f));
 }
 
 // Limits a color or opacity channel to the range from zero to one.
@@ -166,7 +167,7 @@ PRIVATE void effect_beam_clamp_color_component(real *value)
 void __stdcall effect_beam_draw_pass(s_effect_beam *definition, point3f const *position, vector3f const *forward,
 	real progress, long pass_group_index, long stage, long entry, long beam_index)
 {
-	long template_index = *effect_beam_get_material_reference(definition->material_tag);
+	long template_index = *effect_beam_get_template_index_address(definition->material_tag);
 	s_material_shader_template *material_template = (s_material_shader_template *)BEAM_TAG_BYTES(template_index);
 	s_shader_pass_tables *tables = material_template->tables;
 	s_shader_stage_group *groups = tables->groups;
@@ -237,7 +238,7 @@ void effect_beam_queue_draw(s_effect_beam *definition, real progress, transform4
 {
 	if (definition->material_tag == NONE || g_effect_beam_queue_count >= k_effect_beam_queue_limit)
 		return;
-	long template_index = *effect_beam_get_material_reference(definition->material_tag);
+	long template_index = *effect_beam_get_template_index_address(definition->material_tag);
 	s_material_shader_template *material_template = (s_material_shader_template *)BEAM_TAG_BYTES(template_index);
 	s_shader_pass_tables *tables = material_template->tables;
 	dword stage_mask = tables->groups[0].stage_mask;
@@ -281,4 +282,5 @@ void effect_beam_queue_draw(s_effect_beam *definition, real progress, transform4
 	++g_effect_beam_queue_count;
 }
 
+// What the shaders ask for while a beam is drawn (beam_shader_inputs.h).
 s_beam_shader_inputs g_beam_shader_inputs;

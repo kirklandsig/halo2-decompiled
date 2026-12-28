@@ -29,6 +29,7 @@ public:
 	virtual long output_size() { return 0; }
 };
 
+// This view of a body has the fields that change when it moves to another island.
 struct s_havok_island_member
 {
 	char unknown0[0x3c];
@@ -36,7 +37,7 @@ struct s_havok_island_member
 	char unknown40[4];
 	c_havok_split_island *island;
 	char unknown48[0x58 - 0x48];
-	long index;
+	long index; // Its place in the island's list of bodies.
 };
 
 HAVOK_GROWABLE_ARRAY(s_havok_island_bodies, s_havok_island_member *);
@@ -72,8 +73,9 @@ struct s_havok_inline_body_list : s_havok_action_body_list
 	}
 };
 
-// An action follows the first listed body with an island index other than -1.
-// If all indices are -1, the last listed body supplies the island.
+// An action updates its bodies each step and belongs to one island. list_bodies names its bodies.
+// After a split the action follows the first listed body that can move. Fixed bodies belong to the
+// fixed island, whose index is -1. If all listed bodies are fixed, the last one supplies the island.
 // The first five slots are unused here. Only integration calls the action itself.
 class c_havok_island_action
 {
@@ -92,7 +94,8 @@ public:
 
 HAVOK_GROWABLE_ARRAY(s_havok_island_actions, c_havok_island_action *);
 
-// Both islands use the same storage requirements to adjust their totals when a constraint moves.
+// A constraint links two bodies and belongs to one island. info reports the solver storage it needs.
+// When a constraint moves, both islands adjust their totals by the same report.
 class c_havok_island_constraint
 {
 public:
@@ -106,7 +109,7 @@ public:
 	virtual void valid_slot() {}
 	virtual void kind_slot() {}
 	virtual void build_slot() {}
-	virtual void fill_move_info(s_havok_constraint_info *info) {}
+	virtual void info(s_havok_constraint_info *output) {}
 
 	char unknown4[8];
 	s_havok_island_member *first;
@@ -116,7 +119,9 @@ public:
 
 HAVOK_GROWABLE_ARRAY(s_havok_island_constraints, c_havok_island_constraint *);
 
-// A pair endpoint starts 16 bytes into the collidable that points to the body.
+// In this file a collision link is one entry in an island's list of overlapping pairs.
+// A collidable holds the shape and placement of a body and points to that body.
+// Each of the link's two endpoints starts 16 bytes into a collidable.
 struct s_havok_collidable_prefix
 {
 	char unknown0[0x10];
@@ -155,7 +160,7 @@ public:
 	long motion_state_bytes;
 	char unknown18[0x24 - 0x18];
 	long index;
-	bool needs_split;
+	bool needs_split_check;
 	char unknown29[0x30 - 0x29];
 	char can_add_pairs_directly;
 	char unknown31[0x3c - 0x31];
@@ -166,7 +171,7 @@ public:
 	char unknown64[4];
 	s_havok_island_links links;
 	char unknown74[0xae - 0x74];
-	char needs_recovery;
+	char needs_overflow_recovery;
 
 	bool is_fixed_island() const
 	{
@@ -182,6 +187,7 @@ struct s_havok_island_body_pairs : s_havok_stack_pair_array
 		: s_havok_stack_pair_array(actions * k_initial_pairs_per_action + constraints + links) {}
 };
 
+// The number of islands that the list has room for.
 inline long havok_island_array_capacity(s_havok_island_pointer_array const &list)
 {
 	return list.capacity_and_flags & k_havok_array_capacity_mask;
@@ -222,11 +228,13 @@ static __forceinline s_havok_island_member *havok_link_get_body(s_havok_link_end
 	return ((s_havok_linked_collidable *)address)->body;
 }
 
+// The short helpers from here on each do one small thing for the split function at the end.
 static __forceinline void havok_island_set_index(c_havok_split_island *island, long index)
 {
 	island->index = index;
 }
 
+// Moves the last island of the list into the slot of one that is about to go.
 static __forceinline void havok_island_fill_vacancy(c_havok_split_island **const &islands, long last, long index)
 {
 	islands[index] = islands[last];
@@ -258,6 +266,8 @@ static __forceinline s_havok_island_member *havok_constraint_first_body(c_havok_
 }
 
 // Removes empty active islands and splits marked islands whose bodies form separate groups.
+// needs_split_check only asks for this check. Removing a body, action, constraint or overlap sets it. The island
+// stays whole if its bodies are still linked.
 // Walking the original active list backwards lets the last island fill an empty slot and
 // leaves newly created islands out of this pass.
 // @retail 0x30e720
@@ -275,7 +285,7 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 			islands.size--;
 			delete island;
 		}
-		else if (island->needs_split)
+		else if (island->needs_split_check)
 		{
 			// Collect links between movable bodies and find connected groups.
 			s_havok_island_body_pairs pairs(island->links.size, island->constraints.size, island->actions.size);
@@ -303,9 +313,9 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 						havok_array_set_capacity(&moved, groups.data[group_index].size, sizeof(s_havok_island_member *));
 					}
 					moved.resize(groups.data[group_index].size);
-					if (island->needs_recovery)
+					if (island->needs_overflow_recovery)
 					{
-						created->needs_recovery = 1;
+						created->needs_overflow_recovery = 1;
 					}
 					for (int member_index = 0; member_index < groups.data[group_index].size; member_index++)
 					{
@@ -382,7 +392,7 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 						island->constraints.remove_at(constraint_index);
 						owner->constraints.append(constraint);
 						constraint->island = owner;
-						constraint->fill_move_info(&info);
+						constraint->info(&info);
 						owner->add_constraint_usage(constraint, &info);
 						island->subtract_constraint_usage(constraint, &info);
 					}
@@ -415,7 +425,7 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 				}
 				links.resize(kept);
 			}
-			island->needs_split = false;
+			island->needs_split_check = false;
 		}
 	}
 }

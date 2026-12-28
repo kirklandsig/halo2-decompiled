@@ -1,4 +1,5 @@
-/* Scripts can change a named value gradually. Each blend holds its final value until cleared or replaced. */
+/* Scripts can gradually change a named value of an object. Such values drive tints, sounds and effects.
+   Each blend holds its final value until cleared or replaced. */
 
 #ifndef OBJECT_INTERPOLATED_VALUES_H
 #define OBJECT_INTERPOLATED_VALUES_H

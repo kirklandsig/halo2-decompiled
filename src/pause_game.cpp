@@ -73,7 +73,7 @@ void pause_game_list_choose_quit(c_ui_widget *screen, s_controller_reference **c
 	{
 		dialog_id += _dialog_quit_campaign_of_several - _dialog_quit_campaign;
 	}
-	dialog_choice_show_default(_window_channel_submenu, k_window_channel_shared_window,
+	dialog_confirm_show(_window_channel_submenu, k_window_channel_shared_window,
 		1 << (*controller)->controller_index, pause_game_quit_confirmed, dialog_id);
 	screen->start_animation(_widget_animation_close);
 }

@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* When the game builds a local matchmaking file, it fills seven slots with built-in hoppers, the
-   matchmaking playlists. matchmaking_hopper_build_default, at the end, is the place to begin: it has the
+/* The seven built-in hoppers, the matchmaking playlists that the game uses when the download of the online
+   list fails. matchmaking_hopper_file_initialize in matchmaking_hopper_list.cpp puts them in slots 0 to 6.
+   matchmaking_hopper_build_default, at the end, is the place to begin: it has the
    team sizes, party rules and times of each playlist. The builders above it work out the start delay
    for each player count, and matchmaking_hopper_build_common adds what all playlists share, the text
    from the user interface and the level limits. */
@@ -22,12 +23,18 @@
 
 enum
 {
+	/* How long a match with the fewest permitted players waits for more before it starts. The wait gets
+	   shorter as the match fills up, and a full match starts at once. */
 	k_start_delay_30_seconds_ms = 30000,
 	k_start_delay_45_seconds_ms = 45000,
+	/* The host gives up if the match is still not ready to start about this long after the last new high in
+	   player count (matchmaking_update_gathering). */
 	k_gather_limit_120_seconds_ms = 120000,
 	k_gather_limit_150_seconds_ms = 150000,
 	k_gather_limit_300_seconds_ms = 300000,
 
+	/* String handles of the names and descriptions in the list game_variant_strings of the user interface.
+	   The high byte holds the string length (string_handles.h). */
 	_hopper_string_solo_name = 0x90007a4,
 	_hopper_string_solo_description = 0xf0007a5,
 	_hopper_string_small_team_name = 0x100007a6,
@@ -44,7 +51,7 @@ enum
 	_hopper_string_unrestricted_team_description = 0x1f0007b1
 };
 
-/* Teams that parties of any size can join. They can differ by one player. */
+/* Teams that parties of any size can join. If allows_uneven_teams is set, they can differ by one player. */
 struct s_hopper_team_settings
 {
 	long count;
@@ -54,7 +61,7 @@ struct s_hopper_team_settings
 	byte unknown0d[3];
 };
 
-/* Teams that are one party each */
+/* Teams that are one party each. The players of such a party come from one clan. */
 struct s_hopper_whole_team_settings
 {
 	long count;
@@ -70,7 +77,8 @@ struct s_hopper_identifier
 };
 
 /* An s_matchmaking_hopper as the builders write it. The settings are split by type, so each builder copies
-   only its own. Teams that any party can join have a single byte for uneven teams there. */
+   only its own. Where s_matchmaking_hopper_teams has maximum_imbalance, teams that any party can join have
+   the single byte allows_uneven_teams. */
 struct s_built_hopper
 {
 	long type;
@@ -230,7 +238,8 @@ void matchmaking_hopper_build_players(bool solo_only, s_built_hopper *hopper, lo
 	hopper->settings.players = *settings;
 }
 
-/* Builds a hopper for teams that are one party each. They start without delay at any permitted player count. */
+/* Builds a hopper for teams that are one clan party each. They start without delay at any permitted player
+   count. */
 // @retail 0x193c00
 void matchmaking_hopper_build_whole_teams(s_built_hopper *hopper, long name_string, long description_string,
 	s_hopper_identifier identifier, s_hopper_whole_team_settings const *settings,

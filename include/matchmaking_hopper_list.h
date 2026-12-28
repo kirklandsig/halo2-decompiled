@@ -1,5 +1,7 @@
-/* Each matchmaking hopper, a playlist, defines who can play together, when a match can start and which maps and
-   game variants the host can choose. */
+/* Functions that read the rules, text and maps of matchmaking hoppers. Each hopper, a playlist, defines who can play
+   together, when a match can start and which maps and game variants the host can choose.
+   The functions up to matchmaking_hopper_maximum_party_size take the record of a hopper. Most of the others take its
+   slot in the loaded list. matchmaking_hopper.h has the record, the hopper types and e_hopper_map_status. */
 
 #ifndef MATCHMAKING_HOPPER_LIST_H
 #define MATCHMAKING_HOPPER_LIST_H
@@ -97,7 +99,7 @@ long __fastcall matchmaking_hopper_maximum_party_size(s_matchmaking_hopper *hopp
    index just returns false. */
 bool __fastcall matchmaking_hopper_index_is_valid(long index);
 
-/* True once the hopper request has data. Individual slots still need validation. */
+/* True once the list of hoppers is there, downloaded or built in. Individual slots still need validation. */
 bool __fastcall matchmaking_is_available(void);
 
 /* True while the hopper list is downloading, including time in the queue. Only then does the function ask for the

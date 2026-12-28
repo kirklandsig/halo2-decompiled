@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /GL- /GX
 // Havok builds a motion deactivator from an entity or from saved settings.
 // The deactivator checks whether a body has moved little enough to sleep.
-// Both constructors start fresh position and rotation histories for the strict and relaxed sleep tests.
+// Both constructors reset the reference poses of the strict and relaxed sleep tests. Each test compares the body
+// with its own reference pose and replaces that pose only when the body fails.
 // Each sleep test multiplies the squared change in rotation by the shape's squared radius.
 
 #include "havok_motion_deactivator.h"
@@ -15,6 +16,7 @@
 #define k_default_relaxed_distance_limit 0.1f
 #define k_default_relaxed_rotation_distance_limit 0.2f
 
+// havok_class_descriptors.cpp fills in the descriptor at startup.
 s_havok_type_descriptor_storage g_havok_motion_deactivator_type;
 
 // Returns the shared type descriptor for motion deactivators.
@@ -24,14 +26,15 @@ void *c_havok_motion_deactivator::get_type_descriptor()
 	return &g_havok_motion_deactivator_type;
 }
 
-// Destroys the motion deactivator. If deletion releases the storage, operator delete returns
-// the block to the physics allocator under tag 0x26 after the base destructor runs.
+// The compiler generates the deleting destructor. If deletion releases the storage, operator delete returns
+// the block to the physics allocator under k_havok_deactivator_tag after the base destructor runs.
 // If construction fails, havok_deactivator_free returns the block under the same tag.
 // @retail 0x3146e0 deleting c_havok_motion_deactivator
 
-// Initializes the entity's motion deactivator with default sleep limits and fresh pose histories.
-// The first sleep tests save the body's actual pose. The radius is half the diagonal of the shape's
-// bounding box. With no shape, update_radius_squared stores -1 to mark the radius as unset.
+// Initializes the entity's motion deactivator with default sleep limits. The reference positions start at FLT_MAX,
+// so the first run of each sleep test fails and saves the body's actual pose. The reference rotations start as the
+// quaternion for no rotation, with x, y and z zero and w one. The radius is half the diagonal of the
+// shape's bounding box. With no shape, update_radius_squared stores -1 to mark the radius as unset.
 // @retail 0x314710
 c_havok_motion_deactivator::c_havok_motion_deactivator(hkEntity *entity)
 {
@@ -51,7 +54,7 @@ c_havok_motion_deactivator::c_havok_motion_deactivator(hkEntity *entity)
 	update_radius_squared((c_havok_deactivation_shape const *)((c_havok_entity_configuration const *)entity)->collision_shape);
 }
 
-// Restore the limits and start fresh pose histories. The description stores the squared
+// Restores the saved limits and squared radius and resets the reference poses. The description stores the squared
 // radius as the bits of a float in a long.
 // @retail 0x3147c0
 c_havok_motion_deactivator::c_havok_motion_deactivator(s_havok_deactivation_settings const *description)

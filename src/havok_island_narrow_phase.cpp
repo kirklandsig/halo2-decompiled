@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // The narrow phase tests overlapping pairs for contacts. The ordinary pass sends only nonempty
-// contact lists to the pair's handler. The world can also request a search for the time of contact.
+// contact lists to the pair's contact manager, which tracks the contacts between steps.
+// The world can instead request a search for the time of contact, in havok_contact_time_search.cpp.
 // Start at havok_island_detect_collisions, at the end.
 #include "havok_contact_stack_storage.h"
 #include "havok_timer_marks.h"
@@ -8,8 +9,10 @@
 #include "havok_collision_listeners.h"
 #include "havok_collidable_body.h"
 
+// A pair points to the box index of each collidable, which comes after its shape, key, placement and parent.
 #define k_collidable_endpoint_offset ((int)sizeof(s_havok_collidable_body))
 
+// Records a timing mark if the buffer has room. havok_timer_marks.h explains the labels.
 __forceinline void havok_narrow_phase_add_timer(char const *label)
 {
 	s_havok_timer_mark *mark = (s_havok_timer_mark *)g_havok_timing_buffer_cursor;
@@ -28,6 +31,7 @@ __forceinline void havok_narrow_phase_add_timer(char const *label)
 	}
 }
 
+// The collision output that the agents append contacts to, s_havok_collision_output elsewhere.
 struct s_havok_narrow_phase_output
 {
 	s_havok_contact_scratch_array *results;
@@ -35,28 +39,33 @@ struct s_havok_narrow_phase_output
 
 struct s_havok_narrow_phase_collidable;
 
-class c_havok_pair_contact_listener
+// The start of a contact manager's virtual table, as in c_havok_simple_contact_manager.
+// processed takes the contacts that the agent of a pair found in this step.
+class c_havok_narrow_phase_contact_manager
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void handle(s_havok_narrow_phase_collidable *collidable_a, s_havok_narrow_phase_collidable *collidable_b, void const *input, s_havok_narrow_phase_output *contacts) {}
+	virtual void destructor_slot() {}
+	virtual void add_slot() {}
+	virtual void remove_slot() {}
+	virtual void processed(s_havok_narrow_phase_collidable *collidable_a, s_havok_narrow_phase_collidable *collidable_b, void const *input, s_havok_narrow_phase_output *contacts) {}
 };
 
+// The collision agent of a pair finds the contacts between its two shapes. This is the start of its virtual
+// table, as in c_shape_pair_queries, and its contact manager.
 class c_havok_narrow_phase_agent
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
+	virtual void destructor_slot() {}
+	virtual void get_penetrations_slot() {}
+	virtual void get_closest_points_slot() {}
+	virtual void cast_pair_slot() {}
 	virtual void find_contacts(s_havok_narrow_phase_collidable *collidable_a, s_havok_narrow_phase_collidable *collidable_b, void const *input, s_havok_narrow_phase_output *contacts) {}
 
 	long size_and_reference_count;
-	c_havok_pair_contact_listener *handler;
+	c_havok_narrow_phase_contact_manager *contact_manager;
 };
 
+// One of the island's overlapping pairs, s_havok_island_agent_entry in havok_simulation_island.h.
 // Each endpoint points 16 bytes into its collidable.
 struct s_havok_narrow_phase_pair
 {
@@ -66,13 +75,14 @@ struct s_havok_narrow_phase_pair
 	long search_step;
 };
 
+// The part of the world that selects the narrow phase. c_havok_world calls the flag is_contact_threshold_enabled.
 struct s_havok_narrow_phase_settings
 {
 	char unknown0[0x23e];
 	bool uses_contact_time_search;
 };
 
-// Finds contacts at the bodies' current poses and sends each nonempty list to the pair's handler.
+// Finds contacts at the bodies' current poses and sends each nonempty list to the pair's contact manager.
 // Skips pairs without agents and reuses the same contact buffer for all pairs.
 // @retail 0x317c00
 void c_havok_island_collision_detection::havok_narrow_phase_collide_pairs(void const *input)
@@ -97,7 +107,7 @@ void c_havok_island_collision_detection::havok_narrow_phase_collide_pairs(void c
 				pair->agent->find_contacts(collidable_a, collidable_b, input, &contacts);
 				if (contacts.results->size != 0)
 				{
-					pair->agent->handler->handle(collidable_a, collidable_b, input, &contacts);
+					pair->agent->contact_manager->processed(collidable_a, collidable_b, input, &contacts);
 				}
 			}
 		}
@@ -107,8 +117,9 @@ void c_havok_island_collision_detection::havok_narrow_phase_collide_pairs(void c
 
 // Finds overlapping pairs in the broad phase, then checks them for contacts.
 // The world selects either a search for the time of contact or a test at the current poses.
-// Overflow tracking covers both the broad phase and the selected narrow phase. A change in
-// overflow memory use marks the island for recovery.
+// Overflow memory is extra memory that physics borrows when its main pool runs short. Tracking covers both the
+// broad phase and the selected narrow phase. A change in overflow memory use marks the island for recovery.
+// havok_recover_pending_islands can then freeze or remove objects to free memory.
 // @retail 0x317d30
 void c_havok_island_collision_detection::havok_island_detect_collisions(void const *broadphase, void const *input)
 {

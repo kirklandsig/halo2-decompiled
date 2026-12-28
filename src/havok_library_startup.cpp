@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
 // Physics startup supplies the allocator, streams and error handler that registered services use.
+// havok_library_start_up at the end does it all.
 #include "havok_stream_services.h"
 #include "havok_default_error_handler.h"
 #include "havok_buffered_reader.h"
@@ -10,7 +11,8 @@
 #include "game_havok_memory.h"
 #include "havok_service_replacement.h"
 
-static __forceinline void initialize_service_array(s_havok_growable_array *array)
+// Makes the array empty, with no storage.
+static __forceinline void initialize_empty_array(s_havok_growable_array *array)
 {
 	array->data = 0;
 	array->size = 0;
@@ -21,8 +23,8 @@ static __forceinline void initialize_service_array(s_havok_growable_array *array
 // Initializes the default error handler with empty lists of silenced locations and report IDs.
 inline c_havok_default_error_handler::c_havok_default_error_handler()
 {
-	initialize_service_array((s_havok_growable_array *)&counts);
-	initialize_service_array((s_havok_growable_array *)&silenced);
+	initialize_empty_array((s_havok_growable_array *)&silenced_locations);
+	initialize_empty_array((s_havok_growable_array *)&silenced_ids);
 }
 
 class c_havok_startup_service
@@ -36,7 +38,7 @@ public:
 c_havok_startup_service *g_havok_startup_service;
 void __cdecl havok_registered_services_create();
 
-// Release the error handler's list of silenced report IDs, then its list of location counts.
+// Release the error handler's list of silenced report IDs, then its list of silenced locations.
 // The compiler supplies the destructor. The deleting destructor can also return the handler's
 // own storage to the physics allocator.
 // @retail 0x2d84e0 deleting c_havok_default_error_handler

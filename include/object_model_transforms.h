@@ -1,4 +1,5 @@
-/* Physics uses the live object's pose and the selected version of each model part to place its bodies.
+/* Gathers what physics needs to place an object's bodies: the live object's pose, its models and the
+   selected version of each model part.
    A model part is a region. A version of that part is a permutation. */
 
 #ifndef OBJECT_MODEL_TRANSFORMS_H
@@ -9,10 +10,11 @@
 #include "layout_checks.h"
 
 struct s_model_tag_view;
+struct s_shape_block_table;
 
-// Bind the physics model to the object's current pose and region permutations.
-// A body with no node uses the root matrix. The node matrices and permutations
-// point into the live object.
+// One object's physics model with its current pose and region permutations, filled by
+// object_model_bind_transforms. A body with no node uses the root matrix. The node matrices
+// and permutations point into the live object.
 struct s_physics_node_matrices
 {
 	long object_index;
@@ -21,7 +23,7 @@ struct s_physics_node_matrices
 	long model_index;
 	long physics_model_index;
 	s_model_tag_view *model;
-	byte *physics_model_data;
+	s_shape_block_table *physics_model_data;  /* the physics model tag (physics_model_blocks.h) */
 	byte *region_permutations;
 	transform4x3f *bone_transforms;
 };

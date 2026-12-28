@@ -1,8 +1,10 @@
 // @flags /O2 /GL- /GX
-// The type callbacks create transform shapes and initialize descriptions in caller-supplied storage.
+// Two callbacks of the transform shape's type descriptor. One creates the shape from a description. The other
+// sets a description in caller-supplied storage to its defaults. A transform shape places another shape, its
+// child, by a transform. The table is g_havok_transform_shape_callback_table in havok_class_descriptors.cpp.
 
 #include <new>
-#include "havok_sweep_settings.h"
+#include "havok_shape_descriptions.h"
 #include "havok_transform_shape.h"
 #include "havok_transform_type_create.h"
 
@@ -31,8 +33,9 @@ struct s_havok_rotation_columns
 	}
 };
 
-// The default constructor clears the child address and fills the rotation and translation
-// that s_havok_transform_shape_input reads as four columns.
+// A description with its defaults: user value zero, no child and the identity transform.
+// The factory reads the same record as s_havok_transform_shape_input, with the rotation and
+// translation as four columns.
 struct s_havok_transform_shape_description : s_havok_shape_description
 {
 	long child;

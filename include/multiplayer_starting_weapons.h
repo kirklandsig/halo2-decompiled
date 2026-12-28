@@ -1,6 +1,8 @@
-/* Scenario rules and game variants determine starting weapons, grenade counts and map pickups.
-   The runtime multiplayer globals supply the equipment lists, objective effects, radio sounds
-   and scoreboard graphics. See s_multiplayer_globals_data for that record. */
+/* Declares the functions that give a unit its starting weapons and draw an item or vehicle by weight.
+   Scenario rules and game variants determine starting weapons, grenade counts and map pickups.
+   The header also describes the runtime block of the multiplayer globals tag, s_multiplayer_globals_data.
+   It supplies the lists of weapons, vehicles and pickups, the objective items and their effects, the radio
+   sounds and the scoreboard graphics. */
 
 #ifndef MULTIPLAYER_STARTING_WEAPONS_H
 #define MULTIPLAYER_STARTING_WEAPONS_H
@@ -11,7 +13,10 @@
 
 /* Positions in the list of weapons that the multiplayer globals hold (s_multiplayer_globals_data::weapons).
    A name such as _listed_weapon_slot_1 gives only the position, because the code does not tell which weapon
-   stands there. Starting weapon settings and map palettes use different numbers. */
+   stands there. _listed_weapon_rifle is another weapon than the battle rifle, and _listed_weapon_brute is a
+   weapon too. In game_engine_apply_weapon_set one weapon set puts these two in the place of the battle rifle and
+   the rocket launcher, and another set does the reverse.
+   Starting weapon settings and map palettes use different numbers. */
 enum
 {
 	_listed_weapon_pistol = 0,
@@ -36,8 +41,10 @@ enum
 
 struct s_multiplayer_equipment;
 
-/* A nearby player keeps a vehicle from being replaced. Hills and assault sites share the ring
-   material. Flags and bombs share the pickup radius, even when the bomb is planted. */
+/* Distances, effects and a material that the rules of a match use for vehicles, goals and objective items.
+   A player within vehicle_protection_radius keeps a vehicle from being replaced. Hills and assault sites
+   share the ring material. Flags and bombs share the pickup radius, even when the bomb is planted.
+   The detonation and return effects belong to the bomb. */
 struct s_map_item_constants
 {
 	byte unknown00[0x28];
@@ -68,7 +75,7 @@ struct s_multiplayer_globals_data
 	byte unknown00[4];
 	long flag_definition_index;
 	byte unknown08[0x0c - 0x08];
-	long held_item_definition_index;
+	long held_item_definition_index;  /* the ball */
 	byte unknown10[0x3c - 0x10];
 	long bomb_definition_index;
 	byte unknown40[0x68 - 0x40];

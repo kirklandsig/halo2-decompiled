@@ -23,11 +23,6 @@
 struct s_effect_owner;
 struct s_object_ai_data;
 
-enum
-{
-	_creature_controller_swarm = 0
-};
-
 #define k_swarm_spawn_throw_flag 2
 #define k_swarm_spawn_use_angles_flag 4
 #define k_swarm_half_turn_radians 3.1415927f
@@ -46,7 +41,7 @@ __forceinline void swarm_spawn_get_world_position(s_path_node_position const *pa
 		*world_position = path_position->point;
 }
 
-__forceinline s_object_ai_data *swarm_creature_get_ai_state(s_handler_object_view *object)
+__forceinline s_object_ai_data *swarm_creature_get_ai_state(s_object_controller_view *object)
 {
 	s_object_ai_data *creature;
 	if (!object->controller_type)
@@ -120,7 +115,7 @@ long swarm_spawn_creature(long swarm_handle, long character_index, long object_d
 	object_index = object_new_from_placement(&creation);
 	if (object_index != NONE)
 	{
-		s_handler_object_view *object = handler_object_get(object_index);
+		s_object_controller_view *object = object_controller_view_get(object_index);
 		s_object_ai_data *creature = swarm_creature_get_ai_state(object);
 		if (creature)
 		{

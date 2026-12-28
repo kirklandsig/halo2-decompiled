@@ -214,8 +214,8 @@ short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *
 			{
 				s_actor_object_observation *target_observation = prop_state_get_by_index(actor->prop_ref_index);
 				real range = settings->scatter_distance * k_swarm_scatter_completion_fraction;
-				s_ai_object_iterator iterator;
-				s_handler_object_view *object;
+				s_swarm_creature_iterator iterator;
+				s_object_controller_view *object;
 
 				iterator.index = NONE;
 				iterator.next_index = ((s_swarm *)(g_swarms->data +
@@ -480,7 +480,7 @@ short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot
 
 		// Compare one upward-facing marker per usable, unclaimed body.
 		actor_prop_iterator_begin(actor_index, &prop_iterator);
-		while ((prop_ref = (s_prop_datum *)actor_advance_contact_walk(&prop_iterator)) != NULL)
+		while ((prop_ref = (s_prop_datum *)actor_prop_iterator_step(&prop_iterator)) != NULL)
 		{
 			long index = prop_iterator.index;
 			s_object_marker markers[k_revival_marker_capacity];
@@ -508,8 +508,8 @@ short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot
 			// Find the nearest unattached, unassigned creature in the swarm to that body.
 			s_prop_datum *prop_ref = prop_ref_get(best_prop_ref_index);
 			s_ai_prop *prop = prop_get(prop_ref->prop_index);
-			s_ai_object_iterator iterator;
-			s_handler_object_view *object;
+			s_swarm_creature_iterator iterator;
+			s_object_controller_view *object;
 			point3f body_origin;
 			long best_object_index = NONE;
 			real nearest_distance_squared = k_swarm_maximum_distance_squared;
@@ -541,7 +541,7 @@ short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot
 			// Assign the creature to the body and mark the body as claimed.
 			if (best_object_index != NONE)
 			{
-				s_handler_object_view *best = handler_object_get(best_object_index);
+				s_object_controller_view *best = object_controller_view_get(best_object_index);
 				s_object_ai_data *creature_ai = (s_object_ai_data *)(!best->controller_type ?
 					(byte *)best + best->ai_offset : NULL);
 

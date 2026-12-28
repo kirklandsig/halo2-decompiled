@@ -3,7 +3,7 @@
 // from a description and read its settings back.
 #include "havok_referenced_objects.h"
 #include "havok_swept_shape_create.h"
-#include "havok_sweep_settings.h"
+#include "havok_shape_descriptions.h"
 #include "counted_reference_objects.h"
 
 // Sets both speeds to their defaults and leaves the child address null.

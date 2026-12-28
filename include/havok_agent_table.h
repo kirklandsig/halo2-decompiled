@@ -1,5 +1,9 @@
-/* The collision dispatcher looks up a contact factory by response types and four handlers by shape types.
-   A shape can also use the handlers registered for an alternate type. */
+/* The collision dispatcher chooses the code that tests two bodies for contact. It looks up four handlers by
+   the two shape types. The first creates an agent, the object that tests this pair of bodies. The other three
+   find penetrations, closest points and hits along a path. It looks up a contact factory by the two response
+   types. The factory creates the manager of the pair's contacts.
+   A shape can also use the handlers registered for an alternate type.
+   Start with s_havok_collision_dispatcher near the end of this file. */
 
 #ifndef HAVOK_AGENT_TABLE_H
 #define HAVOK_AGENT_TABLE_H
@@ -20,6 +24,7 @@ struct s_havok_agent_override_check
 		: checks_overrides(other.checks_overrides) {}
 };
 
+/* A handler of any of the four kinds. The tables hold them all as this type, and each caller knows the real one. */
 typedef void (__cdecl *s_havok_agent_callback)(void);
 
 enum e_havok_agent_handler_slot
@@ -112,17 +117,20 @@ struct s_havok_alternate_type_list : s_havok_substitutions
 	}
 };
 
-/* Resetting the dispatcher installs this default agent factory for every shape pair. */
+/* The start of the dispatcher: its reference count and the function that creates the default agent.
+   Resetting the dispatcher installs that function for every shape pair. */
 class c_havok_dispatcher_base : public c_sized_reference_base
 {
 public:
-	c_havok_dispatcher_base(void *entry) : default_entry(entry) {}
-	void *default_entry;
+	c_havok_dispatcher_base(void *factory) : default_agent_factory(factory) {}
+	void *default_agent_factory;
 };
 
+/* Where the lists that follow the tables start in the dispatcher. havok_dispatcher_views.h uses it too. */
 #define k_dispatch_alternate_types_offset 0x4d90
 
-/* The collision dispatcher. response_objects has a contact factory for each pair of collision response types.
+/* The collision dispatcher. contact_factories has a contact factory for each pair of collision response types.
+   response_objects is the same table as the destructor reads it.
    type_mask has one bit for each type that a shape type is handled as, its own included. The handler tables
    have one function for each pair of the 32 shape types. When checks_overrides is set, replacing a more
    specific registration formats a warning but still installs the new handlers. */
@@ -131,11 +139,10 @@ struct s_havok_collision_dispatcher : c_havok_dispatcher_base
 	enum
 	{
 		k_havok_response_type_count = 8,
-		k_havok_shape_type_count = 32,
-		_havok_memory_tag_shape = 0x22
+		k_havok_shape_type_count = 32
 	};
 
-	HAVOK_REFERENCED_NEW(_havok_memory_tag_shape)
+	HAVOK_REFERENCED_NEW(k_havok_shape_memory_tag)
 
 	s_havok_collision_dispatcher(void *default_agent_factory, c_havok_referenced_object *default_contact_factory);
 	virtual ~s_havok_collision_dispatcher();
@@ -143,7 +150,7 @@ struct s_havok_collision_dispatcher : c_havok_dispatcher_base
 	/* The constructor retains each reference and the destructor releases it. */
 	union
 	{
-		c_havok_referenced_object *shared[k_havok_response_type_count][k_havok_response_type_count];
+		c_havok_referenced_object *contact_factories[k_havok_response_type_count][k_havok_response_type_count];
 		c_sized_reference_base *response_objects[k_havok_response_type_count][k_havok_response_type_count];
 	};
 	unsigned long type_mask[k_havok_shape_type_count];

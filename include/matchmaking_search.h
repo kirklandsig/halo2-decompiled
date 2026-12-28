@@ -5,8 +5,11 @@
 
 class c_session_state_matchmaking;
 
-/* Advances the search and returns true to request another update after a selection, a reported error
-   or a return to the choice of hosting or searching.
+/* Starts the party host's search, joins the session that it selects and publishes the progress.
+   This function does not advance the queries and probes. While the search is active, the caller runs
+   session_search_update for that on each update.
+   Returns true to request another update after a selection, a reported error or a return to the choice
+   of hosting or searching.
    The host can search while the previous match closes. It waits for that match to close before
    requesting places in the first qualifying session. A search without the memory to start is tried
    again on the next update. A failed probe can rule out one host. If the search reports a failure

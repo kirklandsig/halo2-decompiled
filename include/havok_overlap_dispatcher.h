@@ -27,26 +27,30 @@ class c_havok_referenced_pair_filter : public c_havok_referenced_object, public 
 {
 };
 
-/* The dispatcher calls this listener when two bodies start or stop overlapping. */
+/* A listener that the dispatcher calls when two objects start or stop overlapping, seen only by its virtual table.
+   The calls are those of c_havok_broadphase_pair_listener in pair_island_recorder.h. */
 struct s_havok_pair_callback_interface
 {
-	void const *table;
+	void const *vtable;
 };
 
 /* The dispatcher selects a listener by the kinds of the two objects.
-   handler is the entry for two bodies in the table shown in havok_pair_dispatch.h.
+   This is a view of c_havok_pair_dispatch_table in havok_pair_dispatch.h, a table of 8 by 8 listener pointers, one
+   for each pair of kinds. body_pair_listener is its entry [1][1], for two rigid bodies.
+   An island puts itself in that entry while it updates its pairs.
    Inserting or removing a fixed body temporarily replaces that entry to collect its pairs.
    The other entries keep their listeners. */
 class c_havok_overlap_dispatcher
 {
 public:
-	char listener_slots_before_handler[0x24];
-	s_havok_pair_callback_interface *handler;
-	char listener_slots_after_handler[0x100 - 0x28];
-	/* Callers restore this handler after using a temporary one. */
-	s_havok_pair_callback_interface own_handler;
+	char listener_slots_before_body_pair[0x24];
+	s_havok_pair_callback_interface *body_pair_listener;
+	char listener_slots_after_body_pair[0x100 - 0x28];
+	/* The default listener of the table, which ignores both events.
+	   Callers put it back in body_pair_listener after using a temporary one. */
+	s_havok_pair_callback_interface default_listener;
 
-	void set_handler(s_havok_pair_callback_interface *value) { handler = value; }
+	void set_body_pair_listener(s_havok_pair_callback_interface *value) { body_pair_listener = value; }
 
 	/* Tells the listener for the two object kinds of each pair that the overlap starts or ends.
 	   When both lists have entries, the caller must first put each in the order given by
@@ -58,7 +62,7 @@ public:
 		c_havok_pair_filter_interface *pair_filter);
 };
 
-CHECK_OFFSET(c_havok_overlap_dispatcher, handler, 0x24);
-CHECK_OFFSET(c_havok_overlap_dispatcher, own_handler, 0x100);
+CHECK_OFFSET(c_havok_overlap_dispatcher, body_pair_listener, 0x24);
+CHECK_OFFSET(c_havok_overlap_dispatcher, default_listener, 0x100);
 
 #endif

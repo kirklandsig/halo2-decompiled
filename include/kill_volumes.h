@@ -8,6 +8,7 @@
 #include "layout_checks.h"
 #include "trigger_volumes.h"
 
+/* The switch of kill volume n is bit n & k_kill_volume_bit_mask of word n >> k_kill_volume_word_shift. */
 enum
 {
 	k_kill_volume_word_shift = 5,
@@ -15,12 +16,13 @@ enum
 	k_kill_volume_word_count = 8
 };
 
-/* Game state holds one disable bit per kill volume. A trigger volume's kill_volume_index selects the bit,
-   or is NONE if the trigger has no kill volume. */
+/* The switches of the kill volumes, one bit for each. A set bit switches the volume off. The kill_volume_index of a
+   trigger volume selects the bit, or is NONE if the trigger has no kill volume. */
 struct s_kill_volume_globals
 {
-	dword bits[k_kill_volume_word_count];
-	/* Set from kill_volumes_begin_map to kill_volumes_end_map. The object test checks only the bits above. */
+	dword disabled_bits[k_kill_volume_word_count];
+	/* Set from kill_volumes_begin_map to kill_volumes_end_map. Nothing reads it.
+	   The object test checks only the bits above, so this says nothing about the volumes. */
 	bool enabled;
 };
 
@@ -38,7 +40,7 @@ void kill_volumes_begin_map(void);
 /* Clears the map's enabled flag. The containment test ignores this flag and checks the individual disable bits. */
 void kill_volumes_end_map(void);
 
-/* Enables the trigger's kill volume. Does nothing for NONE or a trigger without a kill volume. */
+/* Switches the trigger's kill volume on again. Does nothing for NONE or a trigger without a kill volume. */
 void __fastcall kill_volume_clear_disable_flag(long trigger_volume_index);
 
 /* Returns true if the object's center is inside the enabled kill volume selected for this tick.

@@ -19,7 +19,8 @@ enum
 	k_arms_and_weapon_render_flags = 1,
 };
 
-/* first_person_weapons_get_models reserves the first slot for the arms shared by both weapons,
+/* One model to draw in first person, with the matrices of its nodes.
+   first_person_weapons_get_models reserves the first slot for the arms shared by both weapons,
    then adds the visible weapons and finally the body if visible. */
 struct s_first_person_model
 {
@@ -30,7 +31,8 @@ struct s_first_person_model
 };
 CHECK_SIZE(s_first_person_model, 0xd0c);
 
-/* first_person_render_models_update selects the camera unit, or NONE if there is none.
+/* The first-person models of the current view and the unit through whose eyes it is drawn.
+   first_person_render_models_update puts that unit in object_index, or NONE if there is none.
    The renderer can hide that unit even when model_count is zero. This is one record to match the original's code. */
 struct s_first_person_render_models
 {

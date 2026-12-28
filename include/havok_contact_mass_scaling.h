@@ -5,7 +5,7 @@
 
 #include "base_definitions.h"
 
-struct s_mass_owner;
+struct s_body_mass_view;
 
 /* Returns true if both masses reach 0.001 and numerator / denominator falls below the configured
    minimum (initially 1/16) or exceeds 16. */
@@ -16,6 +16,6 @@ bool __fastcall havok_mass_ratio_is_extreme(real numerator, real denominator);
    Below the configured minimum ratio it is the ratio divided by that minimum. Above 16 it is 16 divided
    by the ratio. Zero inverse mass counts as zero mass here. */
 void __cdecl havok_contact_compute_mass_scales(
-	s_mass_owner const *body_a, s_mass_owner const *body_b, real *scale_a, real *scale_b);
+	s_body_mass_view const *body_a, s_body_mass_view const *body_b, real *scale_a, real *scale_b);
 
 #endif

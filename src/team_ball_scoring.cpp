@@ -212,7 +212,7 @@ void __stdcall oddball_update_ball(long ball_index)
 
 		// The return test queries the carried position but checks distance from home separately.
 		// This sample goes unused. The home and kill plane tests each obtain their own position.
-		item_get_carried_position(entry->object_index, &position);
+		item_get_position_or_carrier_head(entry->object_index, &position);
 		if (entry->carrier_player_index == NONE && ball_is_away_from_home(ball_index))
 		{
 			dword ticks = g_oddball_game_state->ticks_away[ball_index] + 1;

@@ -5,7 +5,9 @@
 #define HAVOK_OVERLAP_PAIR_H
 
 /* Two broad-phase handle addresses (endpoints) for an overlapping pair.
-   The island queues the same two endpoint addresses that the broad phase copies to its stack. */
+   Each is the address of the handle inside a collidable, an s_havok_broadphase_endpoint in
+   havok_broadphase_pairs.h.
+   A sweep collects its pairs in stack arrays of this record. An island queues its waiting pairs in the same form. */
 struct s_havok_overlap_pair
 {
 	long first;

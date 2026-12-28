@@ -7,8 +7,9 @@
 #include "base_definitions.h"
 #include "screen_widgets.h"
 
-/* Either the dialog or its group in the user interface globals can select the alternate
-   two-choice screen. The OK dialog always uses its own screen. */
+/* The IDs of the screens that show the dialogs. The OK dialog always uses its own screen.
+   A two-choice dialog has a usual screen and an alternate one. The user interface globals keep the dialogs
+   in groups, and either the dialog or its group can select the alternate screen. */
 enum
 {
 	k_choice_dialog_screen_id = 7,
@@ -22,8 +23,8 @@ enum e_dialog
 {
 	/* Leaving or quitting a game. A hopper is a matchmaking playlist.
 	   A limited hopper restricts party size. In an open hopper one party can fill the game.
-	   For quit_online_game_alone and quit_open_hopper_alone, "alone" includes a party
-	   that shares one console. For quit_limited_hopper_alone and quit_network_game_alone,
+	   For leave_matchmaking_alone, quit_online_game_alone and quit_open_hopper_alone, "alone"
+	   includes a party that shares one console. For quit_limited_hopper_alone and quit_network_game_alone,
 	   the party must have just one player. */
 	_dialog_quit_one_of_several_accounts = 0x07,
 	_dialog_leave_game_to_join = 0x09,
@@ -152,7 +153,8 @@ enum e_dialog
 	_dialog_matchmaking_party_changed = 0xae
 };
 
-/* The screen looks up these string IDs, initial focus and layout in the user interface globals. */
+/* What a dialog shows: its string IDs, the choice that gets focus first and the screen for two choices.
+   ui_definition_get_dialog fills it in from the user interface globals. */
 struct s_dialog_definition
 {
 	long dialog_id;
@@ -178,7 +180,8 @@ typedef bool (__stdcall *dialog_update_callback)(c_ui_screen *screen, long dialo
    The dialog passes the controller index of the player who makes the choice. */
 typedef bool (__stdcall *dialog_choice_callback)(long controller_index);
 
-/* Both screens keep their own copies of the localized text and call an optional update callback. */
+/* The base of the OK screen and the two-choice screen in src/dialog_screens.cpp.
+   Each screen keeps its own copies of the localized text and calls an optional update callback. */
 class c_dialog_screen : public c_ui_screen
 {
 public:
@@ -187,7 +190,8 @@ public:
 	/* Refreshes the title and message and checks whether to start closing. */
 	virtual void update_tree();
 
-	/* Returns true for B, Y and Back to handle them without making a choice.
+	/* Makes B, Y and Back do nothing. Returns true for them, so B and Back do not ask the window to go back,
+	   and false for any other event.
 	   The two-choice dialog intercepts B and Back first to select choice two. */
 	virtual bool handle_event(s_widget_event *event);
 
@@ -210,6 +214,8 @@ public:
 };
 
 /* Opens the "ok" dialog with the texts of an e_dialog. user_flags has a bit for each controller that can answer.
+   channel is an e_window_channel. window_slot selects a controller's window or k_window_channel_shared_window.
+   Both are explained in screen_widgets.h.
    Without a choice callback, pressing OK closes the dialog. */
 void dialog_ok_show(long channel, long dialog_id, long window_slot, short user_flags,
 	dialog_choice_callback chosen, dialog_update_callback on_update);
@@ -221,10 +227,11 @@ void dialog_choice_show(long channel, long dialog_id, long window_slot, short us
 
 /* Opens a two-choice dialog with a callback for the first choice only.
    The second choice closes the dialog. */
-void dialog_choice_show_default(long channel, long window_slot, short user_flags,
+void dialog_confirm_show(long channel, long window_slot, short user_flags,
 	dialog_choice_callback first_chosen, long dialog_id);
 
 /* Fills in the dialog's string IDs, initial focus and screen from the user interface globals.
+   The function is in src/ui_drawing_and_resources.cpp.
    Uses the first matching dialog and takes missing strings and focus from its group.
    A missing ID falls back to dialog 1. If that too is missing, the result has ID 1,
    the usual choice screen and no string list. */

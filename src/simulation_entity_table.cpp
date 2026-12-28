@@ -215,7 +215,7 @@ void c_simulation_entity_database::fill_entry(dword identifier, long handler_ind
 	entry->has_game_entity = 0;
 	entry->object_index = NONE;
 	entry->dirty_fields = 0;
-	entry->pending_event_count = 0;
+	entry->deletion_hold_count = 0;
 	entry->creation_data_size = creation_size;
 	entry->creation_data = (void *)creation_address;
 	entry->state_size = state_size;
@@ -490,22 +490,22 @@ void c_simulation_entity_database::creation_relevance(dword identifier, dword fl
 	}
 	else
 	{
-		// Read the same entry as g_network_configuration.creation_weights[entry->handler_index].
+		// The entry is g_network_configuration.creation_settings[entry->handler_index].
 		// The cast between the two views of the settings matches the original's code.
-		s_creation_weight const *weight = (s_creation_weight const *)&g_network_configuration.simulation_entity_settings[entry->handler_index];
+		s_creation_settings const *settings = (s_creation_settings const *)&g_network_configuration.simulation_entity_settings[entry->handler_index];
 		real priority;
 		real priority_range;
-		// A positive weight fixes the priority. Otherwise distance and aim determine it within the bounds.
-		if (weight->weight > 0.0f)
+		// A positive fixed priority counts as it is. Otherwise distance and aim choose one in the range.
+		if (settings->fixed_creation_priority > 0.0f)
 		{
-			priority = weight->weight;
+			priority = settings->fixed_creation_priority;
 		}
 		else
 		{
-			priority_range = weight->relevance_bounds[1] - weight->relevance_bounds[0];
-			priority = simulation_entities_get_relevance(1, (long const *)&entry->identifier, weight->maximum_distance,
+			priority_range = settings->creation_priority[1] - settings->creation_priority[0];
+			priority = simulation_entities_get_relevance(1, (long const *)&entry->identifier, settings->creation_maximum_distance,
 				(s_relevance_observers const *)observers, 0);
-			priority = priority_range * priority + weight->relevance_bounds[0];
+			priority = priority_range * priority + settings->creation_priority[0];
 		}
 		*relevance = priority;
 		handler->estimate_creation_bits(entry, observers, bits);
@@ -525,7 +525,7 @@ void c_simulation_entity_database::creation_relevance(dword identifier, dword fl
 }
 
 // Asks the entity's definition to write its creation relevance to the text buffer.
-// A type with a positive fixed weight can report -1 here even though its creation has a positive priority.
+// A type with a positive fixed priority can report -1 here even though its creation has a positive priority.
 // @retail 0x8a580
 void c_simulation_entity_database::describe_creation(dword identifier, long observers, long buffer_size, long buffer)
 {
@@ -660,7 +660,7 @@ void c_simulation_entity_database::update_relevance(dword identifier, dword flag
 // @retail 0x8aca0
 void c_simulation_entity_database::deletion_relevance(dword identifier, long observers, real *relevance)
 {
-	if (entries[ENTRY_INDEX(identifier)].pending_event_count > 0)
+	if (entries[ENTRY_INDEX(identifier)].deletion_hold_count > 0)
 		*relevance = 0.0f;
 	else
 		*relevance = k_entity_deletion_priority;

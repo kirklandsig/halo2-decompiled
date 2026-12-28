@@ -20,10 +20,10 @@ PRIVATE __forceinline s_hud_warning_icon_definition *new_hud_get_warning_definit
 	return &definitions[icon_index];
 }
 
-// Makes a warning icon flash. Its first flash ends together with that of the first other icon that flashes, or
-// one flash later if less than a quarter second is left of that one. An icon that flashes already only takes
-// the larger count. The sound plays only on a fresh start outside a fade. cancelled_icon names an icon to stop
-// or is NONE.
+// Makes a warning icon flash flash_count times. Its first flash ends together with the current flash of the
+// first other icon that flashes, or half a second later if less than a quarter second is left of that one.
+// An icon that flashes already only takes the larger count. The sound plays only on a fresh start outside a
+// fade. cancelled_icon names an icon to stop or is NONE.
 // @retail 0x2007b3
 void new_hud_flash_warning_icon(long user_index, long icon_index, long flash_count, long cancelled_icon)
 {
@@ -57,7 +57,7 @@ void new_hud_flash_warning_icon(long user_index, long icon_index, long flash_cou
 		{
 			s_hud_warning_icon_definition *icon = new_hud_get_warning_definition(g_hud_tag_settings, icon_index);
 			// The volatile read fetches the sound index before the fade test as in the original.
-			long warning_sound = *(volatile long *)&icon->sound_index;
+			long warning_sound = *(volatile long *)&icon->sound_tag_index;
 			if (warning_sound != NONE && !pulse->fade_ticks)
 				sound_play_nonspatial(1.0f, warning_sound);
 		}

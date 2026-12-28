@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /GL- /GX
-// Constructors and destructors for the contact constraint and its mass-scaled and velocity-bias subclasses.
-// Both modifiers share the contact constraint's storage. The constraint releases its arrays in reverse
+// Destructors for the contact constraint and the base of its modified forms, and constructors for the
+// mass-scaled and velocity-bias subclasses. The subclasses add no fields to the contact constraint.
+// havok_contact_constraint_build.cpp constructs one object of each to get its virtual table. Installing a
+// modifier stores that table in an existing contact. The constraint releases its arrays in reverse
 // declaration order.
 
 #include "havok_contact_constraints.h"

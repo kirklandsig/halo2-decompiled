@@ -132,7 +132,7 @@ struct port_level_use
 	struct port_level_range places;            /* places, in this range of the layout */
 	DWORD tables, record;                      /* the pass's tables, and the implementation's record */
 	int first_implementation, layer;           /* which of the pass's implementations it is; the layer drawn in */
-	unsigned const *material_switches;         /* the material's secondary color mode and material switch */
+	unsigned const *material_switches;         /* the material's values of shader switches 4 and 5 */
 };
 
 /* Read a state number and its unaligned four-byte value. Return 0 for a missing entry. */
@@ -756,7 +756,7 @@ static void port_level_walk(void)
 			break;                       /* (past the table's end) */
 		if (group == PORT_LEVEL_SHADER && (at = port_level_at(data, 0x4c)))
 		{
-			/* a material, and its secondary color mode and material switch (shader_pass_set) */
+			/* a material, and its values of shader switches 4 and 5 (shader_pass_set) */
 			material_switches[0] = port_word16(at + 0x3e);
 			material_switches[1] = port_word16(at + 0x40);
 			port_level_material(port_level_dword(at + 0x24), material_switches);

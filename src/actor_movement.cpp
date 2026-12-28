@@ -27,11 +27,9 @@
 
 enum
 {
-	k_stationary_burst_flag = 1,
-	k_character_no_crouch_flag = 0x40,
+	k_requires_stationary_fire_flag = 1, // The bit s_character_weapon_settings::requires_stationary_fire as a mask.
 	k_isolated_search_limit = 5,
-	k_recovery_request_priority = 3,
-	_insertion_after = 3
+	k_recovery_request_priority = 3
 };
 
 #define k_stuck_distance_squared 0.0009f
@@ -49,9 +47,9 @@ void actor_update_movement(long actor_index)
 	actor_update_movement_aim(actor_index);
 	actor->reference_facing = actor->forward;
 	actor->requires_precise_facing = false;
-	actor->can_look_freely = true;
+	actor->can_turn_freely = true;
 
-	// Direct movement supplies its own direction and keeps body facing from turning freely.
+	// Direct movement supplies its own direction and keeps the body from turning to follow the aim.
 	vector3f override_direction;
 	if (actor->has_movement_override && actor_get_movement_override(actor_index, &override_direction))
 	{
@@ -62,7 +60,7 @@ void actor_update_movement(long actor_index)
 	{
 		actor->path_direction = actor->direct_movement_vector;
 		actor->is_moving = true;
-		actor->can_look_freely = false;
+		actor->can_turn_freely = false;
 	}
 
 	// A pause or a weapon that needs a stationary burst can stop the move.
@@ -82,7 +80,7 @@ void actor_update_movement(long actor_index)
 		{
 			s_character_weapon_settings const *weapon = (s_character_weapon_settings const *)
 				actor_get_character_weapon_settings(actor_index, object_get(weapon_index)->tag_index);
-			if (weapon && (weapon->flags_low & k_stationary_burst_flag) && actor->firing_state == _actor_firing_burst)
+			if (weapon && (weapon->flags_low & k_requires_stationary_fire_flag) && actor->firing_state == _actor_firing_burst)
 				actor->is_moving = false;
 		}
 	}
@@ -170,7 +168,8 @@ void actor_update_movement(long actor_index)
 			actor->stuck_reference_position = actor->position;
 		}
 
-		// Only path followers cycle through the saved link exclusions.
+		// Only path followers try another route. The low bits of path_exclusion_mask each make a new search
+		// avoid one link saved from an earlier route. Counting up tries one combination after another.
 		if (actor->stuck_ticks * g_game_time_globals->seconds_per_tick > k_stuck_seconds)
 		{
 			actor->is_stuck = true;
@@ -199,13 +198,13 @@ void actor_update_movement(long actor_index)
 		actor->isolated_search_count = 0;
 	}
 	if (actor->is_moving)
-		actor->can_look_freely = false;
+		actor->can_turn_freely = false;
 
 	// Choose the moving or resting stance, then pass it to the unit.
 	s_character_movement_view const *character = (s_character_movement_view const *)
 		character_movement_settings_get(actor->character_index);
 	bool should_crouch = false;
-	if ((!character || !(character->flags & k_character_no_crouch_flag)) && !actor->is_passenger)
+	if ((!character || !(character->flags & k_movement_no_crouch_flag)) && !actor->is_passenger)
 	{
 		if (actor_get(actor_index)->has_valid_path && actor->is_moving)
 			should_crouch = actor->should_crouch_while_moving;

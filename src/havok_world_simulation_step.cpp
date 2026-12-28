@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // A physics step finds contacts and advances the bodies in active islands, groups of bodies
 // that wake and sleep together. The world defers removals while it visits the islands and records
-// timing marks for both passes and their callbacks.
+// timing marks for both passes and their callbacks. havok_timer_marks.h explains their labels.
 #include "havok_components.h"
 #include "havok_world_step.h"
 #include "havok_island_step.h"
@@ -79,11 +79,11 @@ void c_havok_world_stepper::havok_world_detect_collisions(s_havok_step_timing co
 		s_havok_collision_step_times &terms = state.terms;
 		terms.scaled_delta = description_->delta_time * terms.iteration_time_fraction;
 		terms.inverse_substep_time = description_->inverse_delta_time * terms.solver_iteration_count;
-		s_havok_solver_step_times &products = terms.products;
-		products.substep_time = terms.scaled_delta;
-		products.inverse_substep_time = terms.inverse_substep_time;
-		products.full_step_time = terms.scaled_delta * terms.solver_iteration_count;
-		products.inverse_full_step_time = terms.inverse_substep_time * terms.iteration_time_fraction;
+		s_havok_solver_step_times &step_times = terms.step_times;
+		step_times.substep_time = terms.scaled_delta;
+		step_times.inverse_substep_time = terms.inverse_substep_time;
+		step_times.full_step_time = terms.scaled_delta * terms.solver_iteration_count;
+		step_times.inverse_full_step_time = terms.inverse_substep_time * terms.iteration_time_fraction;
 	}
 	stepping = true;
 	if (pending_merge_count > 0)

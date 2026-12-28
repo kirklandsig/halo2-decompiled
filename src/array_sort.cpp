@@ -121,7 +121,8 @@ void array_quicksort(void *elements, unsigned long count, unsigned long element_
 			// Place the pivot at hi_scan. Any elements between the scans equal the pivot.
 			SWAP_ELEMENTS(lo, hi_scan, element_size, swap_dwords);
 
-			// Compare byte spans to decide which partition to stack. The left ends just before the pivot.
+			// Stack the larger partition and continue with the smaller one. The spans are in bytes. The left one
+			// ends at hi_scan - 1, just before the pivot.
 			if (hi_scan - 1 - lo >= hi - lo_scan)
 			{
 				if (lo + element_size < hi_scan)
@@ -216,7 +217,9 @@ long binary_search_4byte(long key, const long *base, long count, t_bsearch_4byte
 	return NONE;
 }
 
-// Returns the matching index or NONE. The comparison takes pointers to the key and the array element.
+// Returns the index of a key in a sorted array of elements of element_size bytes, or NONE.
+// compare(key, element, context) takes pointers to the key and the array element. It is positive when the key
+// lies after the element and 0 when they are equal.
 // @retail 0x13ddd0
 long binary_search_elements(const void *key, const void *base, long count, long element_size,
 	t_bsearch_compare_function compare, const void *context)

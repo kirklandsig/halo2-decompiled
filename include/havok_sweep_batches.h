@@ -5,7 +5,8 @@
 
 #include "havok_axis_sweep.h"
 
-/* The editor reads the start of two index stacks as the slots to remove and the new box indices. */
+/* The slots of the endpoints to remove from one axis. The caller passes an s_havok_sweep_index_stack, and
+   this record names its first two fields. s_havok_box_renumbering reads the start of another such stack. */
 struct s_havok_removed_slots
 {
 	unsigned short *indices;
@@ -40,7 +41,8 @@ struct s_havok_sweep_owner_array
 	long capacity_and_flags;
 };
 
-/* The batch adds a box to each overlapping grid cell on entry (1) and removes it on exit (0). */
+/* Tells whether the reported overlaps begin (1) or end (0). Only grid cells need to know. The batch adds
+   a box to each overlapping grid cell on entry (1) and removes it on exit (0). */
 struct s_havok_sweep_pair_change
 {
 	char starting;
@@ -48,14 +50,16 @@ struct s_havok_sweep_pair_change
 	s_havok_sweep_pair_change(char value) : starting(value) {}
 };
 
-/* The sweep edits all three endpoint lists before it reports new overlaps. */
+/* The operations of the sweep on a whole batch of boxes. insert_boxes and remove_boxes of
+   c_havok_axis_sweep call them. Adding edits all three endpoint lists before it reports new overlaps.
+   Removing reports the lost overlaps before it edits the lists. */
 class c_havok_sweep_batches : public c_havok_axis_sweep
 {
 public:
 	/* Appends each overlapping pair involving the batch once, even if both boxes belong to the batch.
-	   Sorts count entries in place. Each holds the lower x slot in value and the box index in id.
+	   Sorts the count entries of batch in place. Each holds the lower x slot in value and the box index in id.
 	   Overlaps with grid cells change their membership lists without producing pairs. */
-	void havok_sweep_report_batch_pairs(s_havok_sweep_endpoint *endpoints, long count,
+	void havok_sweep_report_batch_pairs(s_havok_sweep_endpoint *batch, long count,
 		s_havok_sweep_pair_array *pairs, s_havok_sweep_pair_change change);
 
 	/* Inserts one box per owner in bounds order and writes its index back to the owner.

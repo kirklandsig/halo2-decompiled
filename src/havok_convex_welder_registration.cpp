@@ -18,6 +18,7 @@ class c_havok_convex_welder;
 class c_havok_reversed_convex_welder;
 
 // Registers a welding agent factory and penetration, closest point and sweep queries for each body order.
+// An agent is the object that keeps what is known of a pair of shapes from one step to the next.
 // The dispatcher uses the reversed callbacks when the wrapper around the tree comes first.
 // @retail 0x2faac0
 void __cdecl havok_convex_welder_register(s_havok_collision_dispatcher *table)

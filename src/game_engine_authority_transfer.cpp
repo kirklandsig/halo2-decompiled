@@ -114,7 +114,8 @@ void __stdcall game_engine_on_authority_change(void *engine)
 {
 	long slot_index;
 
-	// Reconnect map items and restore the rules specific to this match.
+	// Reconnect map items, bring teams and player speeds up to date and let the game type repair its own state.
+	// Then create the match's entity if it is missing.
 	game_engine_rebind_map_items(game_engine_multiplayer_state()->netgame_entries);
 	game_engine_refresh_teams();
 	game_engine_update_player_speeds();
@@ -127,7 +128,7 @@ void __stdcall game_engine_on_authority_change(void *engine)
 	// Rebuild missing player entities even for slots without a current player.
 	for (slot_index = 0; slot_index < k_variant_player_limit; slot_index++)
 	{
-		if (!game_engine_get() || game_engine_multiplayer_state()->slots[(short)slot_index] == NONE)
+		if (!game_engine_get() || game_engine_multiplayer_state()->player_entity_indices[(short)slot_index] == NONE)
 		{
 			c_simulation_world_state *world = simulation_world_view_get();
 			long identifier = simulation_entity_create(world, _simulation_entity_game_engine_player);
@@ -135,7 +136,7 @@ void __stdcall game_engine_on_authority_change(void *engine)
 			if (identifier != NONE)
 			{
 				simulation_entity_activate(&world->distribution->replicated_entries,
-					&game_engine_multiplayer_state()->slots[(short)slot_index], identifier);
+					&game_engine_multiplayer_state()->player_entity_indices[(short)slot_index], identifier);
 			}
 		}
 	}

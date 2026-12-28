@@ -26,7 +26,8 @@ void __fastcall main_map_enter_loading_state(bool reuse_heap);
 /* Starts a heap with only a texture cache, which the interface needs while no map is loaded. */
 void __fastcall main_map_enter_unloaded_state(void);
 
-/* Releases the map's heap and sets the map state to _main_map_no_heap. With unload set, first closes the
+/* Releases the map's heap and sets the map state to _main_map_no_heap. The memory stage that
+   game_memory_switch_stage chose stays as it is. With unload set, first closes the
    caches and clears the references to the scenario and its BSP (section of the map). The only caller passes
    false after a failed load, when the caches are not active yet. */
 void __fastcall main_map_release_memory_stage(bool unload);

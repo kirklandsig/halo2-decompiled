@@ -25,7 +25,8 @@ enum
 
 #define k_three_quarter_pi 2.3561945f
 
-/* The mixed layouts fade the weaker axis with distance from the diagonal. The left stick
+/* How the two mixed layouts, _stick_layout_look_sideways_on_left and _stick_layout_look_sideways_on_right,
+   weaken the lesser axis of a stick. That axis fades with distance from the diagonal. The left stick
    reaches zero at 35 degrees. The right uses the same slope but cuts off at 10 degrees.
    The angles below are in radians. */
 #define k_left_stick_diagonal_angle 0.61086524f
@@ -135,7 +136,8 @@ void input_apply_layouts(void)
 			}
 
 			/* The mixed layouts suppress the weaker axis of a stick away from the diagonals, so that aim and
-			   movement do not disturb each other. Both sticks use the same slope. */
+			   movement do not disturb each other. Both sticks use the same slope. The stronger axis takes the
+			   full length of the stick's vector, limited to 1. */
 			short layout = settings->stick_layout;
 			if (layout == _stick_layout_look_sideways_on_left || layout == _stick_layout_look_sideways_on_right)
 			{

@@ -68,8 +68,10 @@ short __stdcall actor_behavior_suppress_priority(long actor_index)
 
 // Starts suppressive fire and returns true if the actor has a recorded sighting and search settings.
 // Clears the movement goal and saves an aim point at sight height above the last seen position.
-// The callout delay is the maximum general search grace time plus up to two seconds.
-// Draw it before the suppression grace period to keep the original random sequence.
+// Draws two delays. The callout delay is the time until the actor speaks its line. It is the maximum
+// general search grace time plus up to two seconds. The suppression grace period is the time in which
+// actor_behavior_suppress_evaluate does not yet check how far the target has moved.
+// Draw the callout delay first to keep the original random sequence.
 // @retail 0x1b79d0
 bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 {
@@ -172,8 +174,8 @@ s_slot_action_handler g_actor_behavior_suppressive_fire =
 static c_slot_mask_initializer actor_suppressive_fire_initialize_mask(g_actor_behavior_suppressive_fire.head.mask,
 	g_actor_behavior_suppress_mask);
 
-// Returns the saved aim point in world coordinates. If it has no path node or the conversion
-// fails, copies the stored coordinates instead. Keep the conversion inline.
+// Returns the saved aim point in world coordinates. The point can be stored relative to a moving object.
+// If it is not, or if the conversion fails, copies the stored coordinates. Keep the conversion inline.
 PRIVATE __forceinline point3f *actor_suppression_get_world_point(s_path_node_position const *source_point, point3f *world_point)
 {
 	if (source_point->binding_index != NONE)
@@ -189,7 +191,9 @@ PRIVATE __forceinline point3f *actor_suppression_get_world_point(s_path_node_pos
 	return world_point;
 }
 
-// Aim, look and fire at the saved point ignoring visibility, using Normal difficulty outside the campaign.
+// Aims, looks and requests fire at the saved point, ignoring visibility.
+// If the weapon has settings, also sets the mix of its two firing patterns to the final value of a ramp.
+// The difficulty selects the ramp. Outside the campaign it counts as Normal.
 // @retail 0x1b7cc0
 void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slot *slot)
 {

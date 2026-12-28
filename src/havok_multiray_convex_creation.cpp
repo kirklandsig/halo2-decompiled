@@ -8,7 +8,7 @@
 // Returns a new agent with all ray contacts inactive. The collision input begins with the dispatcher pointer.
 // @retail 0x2f93e0
 c_havok_multiray_convex_agent *__cdecl havok_multiray_convex_agent_create(
-	s_havok_multiray_body const *multiray_body, c_havok_transform_type_view **convex_body,
+	s_havok_multiray_body const *multiray_body, c_havok_shape_type_view **convex_body,
 	s_havok_transform_factory_table **collision_input, long contact_manager)
 {
 	return new c_havok_multiray_convex_agent(multiray_body, convex_body, collision_input, contact_manager);

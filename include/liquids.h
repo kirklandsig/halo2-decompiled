@@ -1,5 +1,7 @@
-/* A liquid is an effect drawn as strips of sprites along arcs. Objects can carry liquids whose arcs start at a named
-   marker. */
+/* Manages the pool of liquids attached to objects and queues them for drawing.
+   A liquid is an effect drawn as strips of sprites along arcs. Objects can carry liquids whose arcs start at a named
+   marker. The tag records and the drawing are in liquid_draw.h. The widget table in object_widgets.cpp
+   (g_object_widget_type_table) lists the functions that set up the pool and create, update and release liquids. */
 
 #ifndef LIQUIDS_H
 #define LIQUIDS_H

@@ -20,10 +20,10 @@ void __cdecl havok_mopp_query_linear_cast_swapped(void const *mopp_body, void co
 	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
 	s_havok_swapped_cast_query reversed_query;
 	havok_pair_reverse_cast_query(&reversed_query, query);
-	c_havok_reversed_cast_collector reversed_collector(query->direction, collector);
+	c_havok_flip_cast_collector reversed_collector(query->displacement, collector);
 	if (start_collector)
 	{
-		c_havok_reversed_cast_collector reversed_start_collector(query->direction, start_collector);
+		c_havok_flip_cast_collector reversed_start_collector(query->displacement, start_collector);
 		havok_mopp_query_linear_cast(other_body, mopp_body, &reversed_query, &reversed_collector, &reversed_start_collector);
 	}
 	else
@@ -51,13 +51,13 @@ void c_havok_mopp_pair_agent_swapped::get_closest_points(void const *tree_body, 
 // Appends the contacts found with the bodies swapped and turns their normals back to the caller's order.
 // Only contacts appended by this query need their normals reversed.
 // @retail 0x2eb990
-void c_havok_reversed_bounded_agent::process_collision(void const *tree_body, void const *other_body, void const *input, s_havok_collision_output *collector)
+void c_havok_reversed_bounded_agent::process_collision(void const *tree_body, void const *other_body, void const *input, s_havok_collision_output *collision_output)
 {
-	int point_index = collector->points->count;
-	havok_tree_agent_collect_contacts(other_body, tree_body, input, collector);
-	for (; point_index < collector->points->count; point_index++)
+	int point_index = collision_output->points->count;
+	havok_tree_agent_collect_contacts(other_body, tree_body, input, collision_output);
+	for (; point_index < collision_output->points->count; point_index++)
 	{
-		__m128 *normal = &collector->points->data[point_index].normal;
+		__m128 *normal = &collision_output->points->data[point_index].normal;
 		*normal = _mm_xor_ps(*normal, *(const __m128 *)g_havok_vector_sign_mask);
 	}
 }
@@ -70,10 +70,10 @@ void c_havok_mopp_pair_agent_swapped::linear_cast(void const *tree_body, void co
 	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
 	s_havok_swapped_cast_query reversed_query;
 	havok_pair_reverse_cast_query(&reversed_query, query);
-	c_havok_reversed_cast_collector reversed_collector(query->direction, collector);
+	c_havok_flip_cast_collector reversed_collector(query->displacement, collector);
 	if (start_collector)
 	{
-		c_havok_reversed_cast_collector reversed_start_collector(query->direction, start_collector);
+		c_havok_flip_cast_collector reversed_start_collector(query->displacement, start_collector);
 		havok_tree_agent_linear_cast(other_body, tree_body, &reversed_query, &reversed_collector, &reversed_start_collector);
 	}
 	else

@@ -1,5 +1,6 @@
 /* Joins the object types and the types they build on, as a weapon builds on an item, in one list at startup.
-   Also calls the handlers of an object's types when placing it or switching map structures. */
+   Also calls the handlers of an object's types when placing it or when the game switches to another
+   structure, a section of the map. */
 
 #ifndef OBJECT_TYPE_LINKING_H
 #define OBJECT_TYPE_LINKING_H

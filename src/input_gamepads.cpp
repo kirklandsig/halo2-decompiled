@@ -11,13 +11,14 @@
 #include "input_gamepad_preferences.h"
 #include "value_limits.h"
 
-/* These macros are credited to Bungie. */
+/* This macro is credited to Bungie. Nothing in this file uses it. */
 #ifndef CEILING
 #define CEILING(n,ceiling) ((n)>(ceiling)?(ceiling):(n))
 #endif
 
-/* While an analog button is down, its threshold can rise to 32 below the pressure.
-   While it is up, the threshold can fall to 64 above the pressure. */
+/* The limits for reading the gamepads. An analog button counts as down while its pressure exceeds a
+   threshold that follows the pressure. While the button is down, its threshold can rise to 32 below the
+   pressure. While it is up, the threshold can fall to 64 above the pressure. */
 enum
 {
 	k_maximum_update_milliseconds = 100,
@@ -308,6 +309,7 @@ long input_get_gamepad_type(short gamepad_index)
 
 // Looks up the drive letter of a memory unit and returns whether it is mounted.
 // Drive 0 is the built-in utility drive. An unmounted drive clears the letter.
+// Only drive 0 is ever mounted: nothing in src/ sets the bits or letters of drives 1 through 8.
 // @retail 0x1249f0
 bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter)
 {

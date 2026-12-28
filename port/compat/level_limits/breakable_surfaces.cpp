@@ -7,7 +7,7 @@
 
 enum
 {
-	SLOTS = k_breakable_surface_slot_count,
+	SLOTS = s_breakable_surface_slot_tables::k_surface_slot_count,
 	ALL_GROUPS = s_breakable_surface_slot_tables::k_surface_group_count,
 	PER_PIECE = s_breakable_surface_slot_tables::k_instance_breakable_surface_limit,
 	PIECES = 120
@@ -15,7 +15,7 @@ enum
 
 s_structure_bsp_tag *g_loaded_level_section;
 s_current_game *g_current_game;
-byte *g_breakable_surface_state;
+s_breakable_surface_state *g_breakable_surface_state;
 short g_scenario_loaded_structure;
 
 static long told;
@@ -49,7 +49,7 @@ static long slots_of(long in_structure, long piece_count, long in_piece)
 	breakable_surface_clear_mappings();
 	breakable_surface_forget_groups();
 	breakable_surface_build_groups();
-	return g_breakable_surface_slot_tables.assigned_entry_count;
+	return g_breakable_surface_slot_tables.assigned_slot_count;
 }
 
 /* Mark each pane as breakable and store the low byte of its index. */
@@ -57,7 +57,7 @@ static void fill_panes(s_collision_bsp_surface_view *surfaces, long count)
 {
 	for (long i = 0; i < count; i++)
 	{
-		surfaces[i].flags = k_collision_surface_breakable_flag;
+		surfaces[i].flags = k_surface_breakable_flag;
 		surfaces[i].breakable_index = (byte)i;
 	}
 }
@@ -86,7 +86,7 @@ static void port_test(void)
 		"each surface gets a slot");
 	limit_check(slots_of(SLOTS, 0, 0) == SLOTS && highest_group_plus_one == ALL_GROUPS && told == 0, "256 of them");
 	/* Surface 40 is in the second group of 32. */
-	g_breakable_surface_slot_tables.slot_identifiers[1] = 0;
+	g_breakable_surface_slot_tables.group_identifiers[1] = 0;
 	limit_check(breakable_surface_get_group_entity(40, NONE) == 0 && breakable_surface_get_group_entity(40 - SLOTS, 0) == NONE,
 		"a surface with a negative number is not taken for one of the level itself");
 	limit_check(slots_of(2, 3, PER_PIECE + 1) == 2 + 3 * PER_PIECE && told > 0,

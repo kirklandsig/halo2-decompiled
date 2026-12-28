@@ -699,7 +699,7 @@ void render_queue_draw_stage(void *context, s_record_sources *queue, long stage)
 	}
 }
 
-#include "flexible_surface_calls.h"
+#include "material_surface_passes.h"
 
 /* What a surface or a visible part passes to its transparent draw callback: the tag of its material and its geometry
    handle. The two lie together in s_transparent_material_item, starting at tag. */

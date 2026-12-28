@@ -1,5 +1,6 @@
 /* Scales a direction vector for projecting onto an icosahedron face (src/direction_quantization.cpp)
-   or sizing the axes of a melee box. */
+   or sizing the axes of a melee box (src/unit_object_type.cpp).
+   The functions that pack and unpack a direction are declared in bitstream_vectors.h. */
 
 #ifndef DIRECTION_QUANTIZATION_H
 #define DIRECTION_QUANTIZATION_H

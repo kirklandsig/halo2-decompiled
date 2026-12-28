@@ -23,7 +23,7 @@
 #include "object_markers.h"
 #include "object_datum.h"
 #include "unit_record.h"
-#include "object_default_placement.h"
+#include "object_placement_flags.h"
 #include "effect_new_from_impact.h"
 #include "sound_sources.h"
 #include <string.h>
@@ -103,7 +103,6 @@ enum
 	k_effect_default_node = 0,
 	k_first_effect_event = 0,
 	k_first_effect_location = 0,
-	_camera_distance_with_zoom = 1,
 	_tag_code_coln = 'coln',
 };
 
@@ -2221,7 +2220,7 @@ bool __stdcall effect_update_from_object(long effect_index)
 		s_object_common_datum *root = OBJECT_DATUM_AT(root_index);
 
 		// The placement view names the cluster membership bit in object_flags.
-		if (TEST_FIELD_BIT(((s_object_default_placement_view *)root)->is_in_clusters))
+		if (TEST_FIELD_BIT(((s_object_placement_flags_view *)root)->is_in_clusters))
 		{
 			vector3f *velocity = &effect->velocity;
 

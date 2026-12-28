@@ -1,7 +1,8 @@
 // @flags /O2 /GL-
 // Copies a swept shape's settings into a description record. The description includes the user
 // value and radius from the base shape, the child shape, the speed threshold and the speed reduction.
-// This view of s_havok_sweep_settings copies the radius and both speeds bit for bit.
+// s_havok_swept_shape_values is a view of s_havok_sweep_settings. It has the radius and both speeds
+// as words, so the export copies them bit for bit.
 #include "havok_swept_shape_create.h"
 
 struct s_havok_swept_shape_values : s_havok_shape_export_values

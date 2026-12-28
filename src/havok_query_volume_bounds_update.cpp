@@ -21,6 +21,9 @@ inline bool havok_volume_corner_is_close(__m128 const &stored, __m128 const &pro
 		_mm_and_ps(_mm_sub_ps(stored, proposed), *(__m128 const *)havok_vector_absolute_mask))) & k_havok_vector_xyz_mask) == 0;
 }
 
+// c_havok_box_volume_writer and c_havok_query_bounds_volume are two names for the same box volume,
+// c_contact_query_bounds_volume in havok_bounds_volume.h. The first applies a description and the
+// second takes two corners.
 // This view of c_havok_box_volume_writer inherits the box bounds under the same linker name to match the original's code.
 #define c_havok_box_volume_writer_view c_havok_box_volume_writer
 class c_havok_box_volume_writer_view : public c_havok_box_query_volume

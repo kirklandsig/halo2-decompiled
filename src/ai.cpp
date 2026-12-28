@@ -1218,7 +1218,7 @@ long __stdcall actor_create(long definition_index)
 			actor->unit_index = NONE;
 			actor->swarm_index = NONE;
 			actor->squad_index = NONE;
-			actor->reassignment_squad_index = NONE;
+			actor->return_squad_index = NONE;
 			actor->intended_squad_index = NONE;
 			actor->reassignment_ticks = NONE;
 			actor->needs_reactivation = 1;
@@ -1412,7 +1412,7 @@ long __stdcall actor_create(long definition_index)
 			actor->player_gaze_ticks = 0;
 			actor->watching_player_index = NONE;
 			actor->damage_since_taunt = 0.0f;
-			actor->attention_player_index = NONE;
+			actor->attention_player_slot = NONE;
 			actor->player_attention_ticks = 0;
 			actor->player_attention_loss_ticks = 0;
 

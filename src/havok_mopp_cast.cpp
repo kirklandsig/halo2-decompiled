@@ -10,9 +10,9 @@
 #include "havok_mopp_cast.h"
 #include "havok_tree_distance_and_cast.h"
 
-// These two classes hold an initial distance and a value supplied by the caller.
+// Nothing uses these two classes. Both queries report to their caller's collector instead.
+// The classes hold an initial distance and a value supplied by the caller.
 // The largest finite distance means there is no hit yet. Neither class processes hits here.
-// Both queries report to their caller's collector and use neither class.
 class c_havok_mopp_nearest_base
 {
 public:
@@ -40,7 +40,8 @@ void __cdecl havok_mopp_query_closest_points_swapped(s_havok_child_query_body co
 	havok_tree_query_closest_points(other_body, mopp_body, input, &collector);
 }
 
-// The cast reads the four aligned floats as one vector to calculate the complementary weight.
+// Four ones, aligned so that the cast can read them as one vector.
+// One minus the weight of one corner of the box gives the weight of the other corner.
 extern __declspec(align(16)) const float g_havok_interpolation_ones[k_havok_matrix_lane_count];
 
 struct s_havok_mopp_cast_box

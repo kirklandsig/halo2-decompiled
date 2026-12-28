@@ -1,4 +1,6 @@
-/* Projecting a decal onto level geometry, clipping it to faces and storing the resulting quads for drawing. */
+/* The records used while a decal is placed, and the function that stores the result as quads for drawing.
+   Begin with s_decal_preparation. decal_placement.cpp fills it, then clips the decal to the faces of the
+   level and writes s_decal_clipped_polygons. decal_create_from_polygons turns those polygons into quads. */
 
 #ifndef DECAL_QUAD_CREATION_H
 #define DECAL_QUAD_CREATION_H
@@ -42,13 +44,15 @@ struct s_decal_projection_quad
 	real inverse_determinant;  /* zero if either flattened edge has squared length at most 0.0001 */
 };
 
-/* The rectangle a decal starts from. orientation_bounds holds the lowest and highest i, then j, then k of the
-   normals of all rectangles that were used, the folded ones too. */
+/* The rectangle a decal starts from. decal_quad_build makes quad from matrix and bounds and copies both into it.
+   To fold the decal onto steeper faces, placement turns a copy of the rectangle about one edge of those faces.
+   orientation_bounds holds the lowest and highest i, then j, then k of the normals of the first rectangle
+   and all turned copies. */
 struct s_decal_projection_frame
 {
 	s_decal_projection_quad quad;
 	real_bounds orientation_bounds[k_decal_normal_component_count];
-	real radius; /* scaled radius in projection space */
+	real radius; /* random radius from the tag's range times the caller's multiplier, in the coordinates used for clipping */
 	transform4x3f matrix;
 	box2f bounds;
 };
@@ -75,7 +79,9 @@ CHECK_OFFSET(s_decal_preparation, projection.orientation_bounds, 0x8c);
 CHECK_OFFSET(s_decal_preparation, texture_bounds, 0xec);
 CHECK_OFFSET(s_decal_preparation, bitmap_index, 0x100);
 
-/* With reuse set, the next decal in the chain keeps the four random fractions and uses the
+/* The random choices made for one decal, kept for the next decal in its chain. In a chain, each decal's tag
+   names the next decal to place on the same hit.
+   With reuse set, the next decal in the chain keeps the four random fractions and uses the
    saved angle and sequence choice when it needs them. The hit direction can determine the
    orientation. An explicit sequence takes precedence. A saved sequence choice is limited
    to the sequences available in the new bitmap.

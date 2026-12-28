@@ -1,6 +1,8 @@
 // @flags /O2 /GL- /GX
-// The sphere contact welder gathers triangle contacts in a temporary array so it can discard
-// redundant contacts. Its overlap and distance queries pass through the wrapper to the child tree.
+// Two pieces of the sphere contact welder, the agent for a sphere and a collision tree inside a wrapper.
+// The first is the temporary array where it gathers triangle contacts so it can discard redundant contacts.
+// The second is its overlap and distance queries for pairs with the wrapper as the first body. They pass
+// through the wrapper to the child tree and do not use the array.
 #include "havok_triangle_contact_stack.h"
 #include "havok_referenced_objects.h"
 #include "havok_agent_queries.h"
@@ -42,7 +44,8 @@ s_havok_triangle_contact_stack::~s_havok_triangle_contact_stack()
 	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(s_havok_triangle_contact_candidate) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask);
 }
 
-// Tests the sphere for overlap with the wrapped tree and reports each overlapping tree part first.
+// Tests the sphere for overlap with the wrapped tree and reports a pair for each part that it overlaps.
+// The tree's part is the first body of the pair and the sphere is the second.
 // The child tree keeps the wrapper's placement and key. The reversed collector ignores the caller's stop flag.
 // @retail 0x2faff0
 void c_havok_tree_penetration_query::havok_reversed_sphere_welder_penetrations(

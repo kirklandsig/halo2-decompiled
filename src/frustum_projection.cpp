@@ -26,6 +26,7 @@
 #include "polygon2d_geometry.h"
 #include "shader_external_vector.h"
 
+/* The points of a frustum's pyramid, in the order of s_view_frustum::corners: the four far corners and the eye. */
 enum
 {
 	_pyramid_top_left = 0,
@@ -35,6 +36,8 @@ enum
 	_pyramid_tip
 };
 
+/* Behind a portal a frustum is a box: the far corners and four more on the portal's plane. Its 12 edges give
+   24 endpoints. Every edge that survives clipping gives two projected points, and a frustum needs two edges. */
 enum
 {
 	k_pyramid_edge_count = 8,
@@ -81,17 +84,18 @@ static void transform_point(const transform4x3f *matrix, const point3f *point, p
 	out->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
 }
 
-// Returns true and writes the sphere's projected bounds at unit depth unless the sphere lies wholly
-// behind the eye. In that case it returns false and leaves the bounds unchanged.
-// A silhouette angle past either 90-degree limit gives a bound of -10000 or 10000. Both bounds apply
-// if the projected circle covers the eye in that axis's plane. The depth range uses camera z,
-// capped at -1.52588e-5.
+// Projects a sphere onto a view and writes the bounds of its picture at unit depth. Returns false and leaves
+// the bounds unchanged if the sphere lies wholly behind the eye.
+// The x and y bounds are each found in the plane of that axis and camera z, where the sphere is a circle.
+// A bound is the tangent of the angle between the view direction and a line from the eye that just touches
+// the circle. An angle past 90 degrees on either side gives a bound of -10000 or 10000. Both of these bounds
+// apply if the eye lies in or on the circle. The depth range uses camera z, capped at -1.52588e-5.
 // @retail 0x1650a0
 bool view_project_sphere(const s_planar_camera_view *view, const point3f *center, s_bounds3d *bounds, real radius)
 {
 	bool result = true;
 	point3f camera_point;
-	transform_point(&view->matrix, center, &camera_point);
+	transform_point(&view->inverse, center, &camera_point);
 	if (camera_point.z > radius)
 		result = false;
 	else
@@ -160,17 +164,19 @@ CHECK_SIZE(s_view_frustum, sizeof(s_view_volume));
 CHECK_OFFSET(s_view_frustum, bounds, offsetof(s_view_volume, bounds));
 CHECK_OFFSET(s_view_frustum, planes, offsetof(s_view_volume, planes));
 
-/* The camera that a frustum is built behind. Its matrix goes from camera to world space.
-   If has_plane is set, plane is the near plane. The far plane is at depth. */
+/* The camera that a frustum is built behind: s_planar_camera of visible_clusters.h, with names for just the
+   fields that frustum_build_from_camera reads. Its matrix goes from camera to world space.
+   If has_near_plane is set, near_plane is in world space and faces into the view. Without it the near plane
+   goes through the eye. The far plane is far_distance in front of the eye. */
 struct s_frustum_camera_view
 {
 	byte camera_flags_and_world_to_camera[0x38];
 	transform4x3f matrix;
-	bool has_plane;
+	bool has_near_plane;
 	byte padding_and_near_distance[7];
-	s_plane plane;
+	s_plane near_plane;
 	byte far_clip_flags_and_padding[4];
-	real depth;
+	real far_distance;
 };
 
 bool g_frustum_plane_error_warn_once = true;
@@ -230,8 +236,8 @@ PRIVATE inline real plane_get_absolute_distance(s_plane const *plane, point3f co
 	return (real)fabs(plane->normal.k * point->z + plane->normal.j * point->y + plane->normal.i * point->x - plane->d);
 }
 
-// Returns true and builds the frustum if the camera rectangle has positive width and height.
-// An empty rectangle gives false. The rectangle is at a depth of 1.
+// Builds the frustum behind a rectangle of the camera's picture, given at a depth of 1.
+// Returns false and builds nothing if the rectangle is empty.
 // Builds the corners, bounds, planes and edge directions. The plane checks do not change the result.
 // Leaves cluster_index, plane_index and distance to the caller.
 // @retail 0x163db0
@@ -245,15 +251,15 @@ bool frustum_build_from_camera(s_frustum_camera_view const *camera, long camera_
 		box2f const *rect = &result->rectangle;
 		result->rectangle = *rectangle;
 		result->camera_index = camera_index;
-		real depth = camera->depth;
+		real depth = camera->far_distance;
 		real x0 = rect->x0 * depth;
 		real x1 = rect->x1 * depth;
 		real y0 = rect->y0 * depth;
 		real y1 = rect->y1 * depth;
-		real_point3d_set(&result->corners[_pyramid_bottom_left], x0, y0, 0.0f - camera->depth);
-		real_point3d_set(&result->corners[_pyramid_bottom_right], x1, y0, 0.0f - camera->depth);
-		real_point3d_set(points, x0, y1, 0.0f - camera->depth);
-		real_point3d_set(&result->corners[_pyramid_top_right], x1, y1, 0.0f - camera->depth);
+		real_point3d_set(&result->corners[_pyramid_bottom_left], x0, y0, 0.0f - camera->far_distance);
+		real_point3d_set(&result->corners[_pyramid_bottom_right], x1, y0, 0.0f - camera->far_distance);
+		real_point3d_set(points, x0, y1, 0.0f - camera->far_distance);
+		real_point3d_set(&result->corners[_pyramid_top_right], x1, y1, 0.0f - camera->far_distance);
 		matrix4x3_apply_to_point_array(&camera->matrix, k_frustum_corner_count, points, points);
 		result->corners[_pyramid_tip] = camera->matrix.position;
 		result->bounds = *g_real_math_empty_bounds3d;
@@ -279,12 +285,12 @@ bool frustum_build_from_camera(s_frustum_camera_view const *camera, long camera_
 		plane_transform_vertical(&camera->matrix, &result->planes[_frustum_plane_top], &result->planes[_frustum_plane_top]);
 
 		// Build the outward-facing near and far planes.
-		if (camera->has_plane)
+		if (camera->has_near_plane)
 		{
-			result->planes[_frustum_plane_near].normal.i = 0.0f - camera->plane.normal.i;
-			result->planes[_frustum_plane_near].normal.j = 0.0f - camera->plane.normal.j;
-			result->planes[_frustum_plane_near].normal.k = 0.0f - camera->plane.normal.k;
-			result->planes[_frustum_plane_near].d = 0.0f - camera->plane.d;
+			result->planes[_frustum_plane_near].normal.i = 0.0f - camera->near_plane.normal.i;
+			result->planes[_frustum_plane_near].normal.j = 0.0f - camera->near_plane.normal.j;
+			result->planes[_frustum_plane_near].normal.k = 0.0f - camera->near_plane.normal.k;
+			result->planes[_frustum_plane_near].d = 0.0f - camera->near_plane.d;
 		}
 		else
 		{
@@ -293,7 +299,7 @@ bool frustum_build_from_camera(s_frustum_camera_view const *camera, long camera_
 			plane_transform_by_matrix(&camera->matrix, &result->planes[_frustum_plane_near], &result->planes[_frustum_plane_near]);
 		}
 		vector3f_assign(&result->planes[_frustum_plane_far].normal, 0.0f, 0.0f, -1.0f);
-		result->planes[_frustum_plane_far].d = camera->depth;
+		result->planes[_frustum_plane_far].d = camera->far_distance;
 		plane_transform_by_matrix(&camera->matrix, &result->planes[_frustum_plane_far], &result->planes[_frustum_plane_far]);
 
 		// Keep the full edge lengths so a ray parameter of 1 reaches the far corner.
@@ -353,18 +359,19 @@ bool frustum_build_from_camera(s_frustum_camera_view const *camera, long camera_
 	return valid;
 }
 
-/* The query's s_view_volume supplies the clip rectangle and the window's minimum depth.
-   That depth sets the margin for near clipping. */
+/* The window that a projection is trimmed to: s_view_volume of visible_clusters.h, with names for just its
+   rectangle and its distance, the nearest depth of the window. Near clipping starts there. */
 struct s_projection_clip_bounds
 {
 	byte volume_indices_and_padding[0x10];
 	real x0, x1, y0, y1;
-	real margin;
+	real distance;
 };
 
-/* Returns the ray parameter at the plane, or zero for a parallel ray.
-   A parameter of 1 reaches the end of the supplied vector.
-   At each intersection vector3f_add_scaled treats the endpoints as position vectors. */
+/* Returns the ray parameter at a plane, which tells how far along the ray the plane lies: 0 is the origin and
+   1 the end of the supplied vector. A parallel ray gives zero.
+   To find the intersection, the callers add the vector times this parameter to the origin. They cast
+   the points to vectors because vector3f_add_scaled takes vectors. */
 PRIVATE inline real ray_get_plane_parameter(point3f const *origin, vector3f const *direction,
 	s_plane const *plane)
 {
@@ -381,8 +388,8 @@ PRIVATE inline real ray_get_plane_parameter(point3f const *origin, vector3f cons
 	return parameter;
 }
 
-// Returns true if at least two frustum edges survive clipping and their projected bounds touch or overlap
-// the clip rectangle. Writes those bounds and trims only x and y to the rectangle.
+// Projects a frustum onto a view and writes the bounds of its picture. Trims only x and y to the clip rectangle.
+// Returns true if at least two frustum edges survive clipping and their bounds touch or overlap the rectangle.
 // The optional convex hull is the smallest convex outline around the projected points before trimming.
 // The projection uses the eight edges of the source pyramid when plane_index is NONE.
 // Otherwise plane_index names the plane of a portal, an opening between two rooms of the level.
@@ -433,7 +440,7 @@ bool frustum_project_onto_view(s_view_frustum const *source, s_planar_camera_vie
 
 	// Expand the edge indices into endpoint pairs for clipping.
 	long point_count = 0;
-	real margin = k_projection_minimum_depth > (*clip_reference)->margin ? k_projection_minimum_depth : (*clip_reference)->margin;
+	real margin = k_projection_minimum_depth > (*clip_reference)->distance ? k_projection_minimum_depth : (*clip_reference)->distance;
 	s_bounds3d bounds = *g_real_math_empty_bounds3d;
 	point3f segments[k_frustum_maximum_segment_points];
 	point3f projected[k_frustum_maximum_segment_points];
@@ -470,10 +477,11 @@ bool frustum_project_onto_view(s_view_frustum const *source, s_planar_camera_vie
 	return success;
 }
 
-/* Returns true if any segment survives clipping and writes the bounds of the surviving projections.
+/* Clips line segments at the near and far planes of a view, projects what is left and writes its bounds.
+   Returns true if any segment survives. If none does, the bounds are empty.
    Takes up to 16 endpoint pairs. clip_near enables near clipping. clip_far enables far clipping
-   only if the view has a far clip or clips segments at depth. The projected points and count are
-   optional outputs. If no segment survives, the bounds are empty and the function returns false. */
+   only if the view has a far plane or clips far segments. The projected points and count are
+   optional outputs. */
 // @retail 0x1652e0
 bool view_clip_and_project_segments(s_planar_camera_view *view, real margin, const point3f *points, long point_count,
 	point3f *projected_points, short *projected_count, s_bounds3d *bounds, bool clip_near, bool clip_far)
@@ -482,32 +490,33 @@ bool view_clip_and_project_segments(s_planar_camera_view *view, real margin, con
 	byte inside[k_maximum_clip_points];
 	byte segment_culled[k_maximum_clip_segments];
 	plane3f planes[k_clip_plane_count];
-	bool culled = true;
+	bool all_culled = true;
 
-	clip_far &= (view->has_far_clip || view->clips_segments_at_depth);
+	clip_far &= (view->has_far_plane || view->clips_far_segments);
 	*bounds = *g_real_math_empty_bounds3d;
 
 	memset(segment_culled, 0, sizeof(segment_culled));
 
 	// Build the near and far clipping planes with normals pointing into the view volume.
-	real near_sum = view->margin + margin;
+	// The near plane is first put through the eye, then moved forward by near_distance.
+	real near_sum = view->volume_distance + margin;
 	real near_distance = k_projection_minimum_depth > near_sum ? k_projection_minimum_depth : near_sum;
 
-	vector3f const *near_origin = &view->near_plane_origin;
+	vector3f const *eye = &view->eye;
 	planes[_clip_plane_near].n = view->backward_direction;
-	planes[_clip_plane_near].d = near_origin->i * planes[_clip_plane_near].n.i +
-		near_origin->k * planes[_clip_plane_near].n.k +
-		near_origin->j * planes[_clip_plane_near].n.j;
+	planes[_clip_plane_near].d = eye->i * planes[_clip_plane_near].n.i +
+		eye->k * planes[_clip_plane_near].n.k +
+		eye->j * planes[_clip_plane_near].n.j;
 	plane_flip(&planes[_clip_plane_near], &planes[_clip_plane_near]);
 	planes[_clip_plane_near].d += near_distance;
 
 	vector3f negated;
 	vector3f_negate(&view->backward_direction, &negated);
-	vector3f const *far_origin = &view->far_plane_origin;
+	vector3f const *far_corner = &view->far_corner;
 	planes[_clip_plane_far].n = negated;
-	planes[_clip_plane_far].d = far_origin->i * planes[_clip_plane_far].n.i +
-		far_origin->k * planes[_clip_plane_far].n.k +
-		far_origin->j * planes[_clip_plane_far].n.j;
+	planes[_clip_plane_far].d = far_corner->i * planes[_clip_plane_far].n.i +
+		far_corner->k * planes[_clip_plane_far].n.k +
+		far_corner->j * planes[_clip_plane_far].n.j;
 	plane_flip(&planes[_clip_plane_far], &planes[_clip_plane_far]);
 
 	// Copy the endpoints and clip each segment against the enabled planes.
@@ -575,13 +584,13 @@ bool view_clip_and_project_segments(s_planar_camera_view *view, real margin, con
 		{
 			if (!segment_culled[segment])
 			{
-				culled = false;
+				all_culled = false;
 				// As in the original, out advances even when projected_points is NULL.
 				point3f *out = &projected_points[total];
 				for (long endpoint = 0; endpoint < 2; endpoint++)
 				{
 					point3f camera_point;
-					transform_point(&view->matrix, &local_points[segment * 2 + endpoint], &camera_point);
+					transform_point(&view->inverse, &local_points[segment * 2 + endpoint], &camera_point);
 					real clamped_z = camera_point.z > -k_projection_minimum_depth ? -k_projection_minimum_depth : camera_point.z;
 					real inverse_depth = -1.0f / clamped_z;
 					point3f projected_point;
@@ -613,5 +622,5 @@ bool view_clip_and_project_segments(s_planar_camera_view *view, real margin, con
 
 	if (projected_count)
 		*projected_count = (short)total;
-	return !culled;
+	return !all_culled;
 }

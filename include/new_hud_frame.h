@@ -4,6 +4,7 @@
 #ifndef NEW_HUD_FRAME_H
 #define NEW_HUD_FRAME_H
 
+// The kinds of blip on the motion sensor. _sensor_blip_pulse is a marker without an object, and its size pulses.
 // These indices select colors in g_motion_sensor_blip_color_table.
 enum e_sensor_blip_type
 {

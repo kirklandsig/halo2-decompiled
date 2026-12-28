@@ -1,7 +1,7 @@
 /* Network memory for a stage (e_game_memory_stage, the game's memory division for one kind of game):
    connections, heap and simulation views. A view is the simulation's record of one other machine.
-   This header also declares simulation_definitions_register, which registers the entity and event tables
-   that assign the same numbers on every machine and outlast stages. */
+   This header also declares simulation_definitions_register, which fills the registry's tables of entity and
+   event types. The type numbers are the same on every machine, and the tables outlast the stages. */
 
 #ifndef NETWORK_MEMORY_DISPOSE_H
 #define NETWORK_MEMORY_DISPOSE_H

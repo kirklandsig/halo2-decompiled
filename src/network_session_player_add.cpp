@@ -1,5 +1,5 @@
 // @flags /O2 /Gr /arch:SSE
-/* The host handles a peer's request to add a player to one of its four local slots.
+/* The host handles a peer's request to add a player to one of the four player slots of the peer's machine.
    A refusal echoes the slot and player identity so the peer can match it to the request. */
 
 #include "base_definitions.h"
@@ -15,17 +15,18 @@
 #include "network_session_channel.h"
 #include "network_session_host_and_peers.h"
 
-// Returns true if the host handles a peer's request to add a player to a local slot, even on refusal.
-// A different occupant loses the slot even if the host refuses the new player.
+// As the host, adds a player to the slot that a peer asks for on its own machine, or sends the peer a refusal.
+// Returns true if the request was handled, even with a refusal. A different occupant loses the slot even if the host
+// refuses the new player. connection_index is the connection of the packet link that brought the request.
 // @retail 0x5efd0 standard
 bool __stdcall network_session_handle_player_add(
-	c_network_game_session *session, long remote_index, const void *message_data)
+	c_network_game_session *session, long connection_index, const void *message_data)
 {
 	bool result = false;
 
 	if (session_state_is_live(session) && session->is_session_host())
 	{
-		long channel_index = network_observer_find_channel(session->observer, session->owner_index, remote_index);
+		long channel_index = network_observer_find_channel(session->observer, session->owner_index, connection_index);
 		long member_index = network_session_find_member_by_channel(session, channel_index);
 		if (member_index != NONE && member_index != session->local_member_index)
 		{

@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Finds the plane fog around a viewer: a fog that fills the space on the negative side of a plane, or a whole
-   cluster (a region of the level). */
+   cluster (a region of the level). Start with fog_state_find_plane. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -12,19 +12,21 @@
 #include "tag_links.h"
 #include "structure_geometry.h"
 
+// The pragma keeps the call to scenario_get_planar_fog_entry, as in the original.
 #pragma inline_depth(0)
-// Sets the plane fog for the view and returns true for a valid whole-cluster entry.
+// Finds the plane fog for the view, writes it to state and returns true for a valid whole-cluster entry.
 // A missing or suppressed tag still counts. A plane in the level geometry (BSP)
 // returns false even when the viewer is inside the fog.
-// The cluster blend can still supply fog in either case.
+// view_direction is the normal of the plane until a BSP plane replaces it.
+// fog_state_blend_clusters runs first, and its plane blend can still supply fog in either case.
 // @retail 0x12fea0
-bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const *point, vector3f const *normal)
+bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const *point, vector3f const *view_direction)
 {
 	bool fills_cluster = false;
 	s_fog_state *fog = state;
 	s_level_cluster *cluster = &g_loaded_level_section->clusters[cluster_index];
 	// Start with a plane through the viewer, perpendicular to the view direction.
-	fog->plane.n = *normal;
+	fog->plane.n = *view_direction;
 	plane3f *fog_plane = &fog->plane;
 	real plane_offset = fog_plane->k * point->z;
 	plane_offset += fog_plane->j * point->y;
@@ -55,8 +57,7 @@ bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const 
 		{
 			if (cluster->fog_reference == NONE || ((byte)cluster->fog_reference & k_fog_reference_plane_flag))
 				goto done;
-			// The scenario lookup returns the entry as bytes.
-			s_planar_fog_entry *planar_fog = (s_planar_fog_entry *)scenario_get_planar_fog_entry(
+			s_planar_fog_entry *planar_fog = scenario_get_planar_fog_entry(
 				cluster->fog_reference & k_fog_reference_index_mask);
 			if (!planar_fog)
 				goto done;
@@ -93,7 +94,7 @@ bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const 
 				definition->height_offset_scale > 1.0f ? 1.0f : definition->height_offset_scale;
 			if (!fog->has_plane)
 			{
-				fog->plane.n = *normal;
+				fog->plane.n = *view_direction;
 				// Whole-cluster fog uses the larger full distance or depth as the plane constant.
 				fog->plane.d = fog->plane_full_distance > fog->plane_full_depth ?
 					fog->plane_full_distance : fog->plane_full_depth;
@@ -122,16 +123,16 @@ done:
 CHECK_OFFSET(s_loaded_scenario, planar_fog_count, 0x348);
 CHECK_OFFSET(s_loaded_scenario, planar_fogs, 0x34c);
 
-// Returns the scenario's s_planar_fog_entry or NULL if the index has no entry.
+// Returns the scenario's plane fog with this index, or NULL if the index has no entry.
 // @retail 0x1318a0
-byte *scenario_get_planar_fog_entry(long index)
+s_planar_fog_entry *scenario_get_planar_fog_entry(long index)
 {
 	s_loaded_scenario *scenario = g_scenario;
-	byte *result = 0;
+	s_planar_fog_entry *result = NULL;
 
 	if (scenario && index >= 0 && index < scenario->planar_fog_count)
 	{
-		result = (byte *)&scenario->planar_fogs[index];
+		result = &scenario->planar_fogs[index];
 	}
 	return result;
 }

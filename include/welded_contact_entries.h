@@ -33,7 +33,7 @@ public:
 		};
 	};
 
-	/* Adds an entry with is_weldable and has_contact clear and returns its address. Another append can move the
+	/* Adds an entry with can_be_hidden and has_contact clear and returns its address. Another append can move the
 	   array. */
 	s_havok_weld_entry_block *havok_weld_entry_append();
 };

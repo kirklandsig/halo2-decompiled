@@ -1,4 +1,6 @@
-/* The welder casts the first body against the tree inside the second body's wrapper. */
+/* Casts the first body against the tree inside the second body's wrapper, for pairs that a contact welder
+   handles. A contact welder discards contacts hidden by neighboring parts of a wrapped tree when it
+   updates contacts. This cast unwraps the tree and searches it like any other. */
 
 #ifndef HAVOK_WELDER_CASTS_H
 #define HAVOK_WELDER_CASTS_H

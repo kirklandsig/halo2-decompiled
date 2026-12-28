@@ -19,7 +19,8 @@ enum
 	k_font_table_text_size = 0x800,
 	k_unused_font_table_slot = -2,
 
-	/* The offset table gives character header positions in 16-byte units from 0x40400. */
+	/* The layout of a font file. At k_font_file_characters_offset lies a table with a long for each character.
+	   It gives the position of the character's own header in 16-byte units from 0x40400. */
 	k_font_file_header_offset = 0x200,
 	k_font_file_characters_offset = 0x400,
 	k_font_file_unit_shift = 4,
@@ -41,7 +42,8 @@ struct s_kerning_pair
 	short offset;
 };
 
-/* The header at k_font_file_header_offset gives the line heights in pixels. Kerning pairs are
+/* The header at k_font_file_header_offset gives the line heights in pixels: ascending_height above the
+   baseline, descending_height below it and leading_height as the gap between two lines. Kerning pairs are
    sorted by first character, then second. kerning_characters has a bit for each character
    that starts a pair. */
 struct s_font_header
@@ -50,7 +52,7 @@ struct s_font_header
 	short ascending_height;
 	short descending_height;
 	short leading_height;
-	short horizontal_inset;        /* pixels, for the text layout */
+	short horizontal_inset;        /* pixels between the edge of a line and text aligned to it */
 	byte unknown0c[0x20 - 0x0c];
 	long kerning_pair_count;
 	s_kerning_pair kerning_pairs[k_font_kerning_pair_limit];
@@ -88,9 +90,9 @@ s_font_header *font_get(long file_index);
    translation. The first call checks the disc and remembers the choice. buffer_size is in bytes. */
 char *__fastcall font_table_get_name(char *buffer, long buffer_size);
 
-/* Returns true if the disc table's timestamp and language match the saved preferences
-   or if every font copy reports success. A match skips the check of the cached files.
-   A mismatch calls for a fresh copy of the table and its fonts.
+/* Copies the font table and its fonts from the disc to the utility drive if the table's timestamp
+   or language differs from the saved preferences. A match skips the check of the cached files.
+   Returns true on a match or if every font copy reports success.
    Returns false on a missing timestamp, table read failure, failed font open or reported
    copy failure. A short write can count as a successful copy. The table write itself is unchecked. */
 bool __fastcall fonts_copy_to_utility_drive(void);

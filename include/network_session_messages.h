@@ -2,6 +2,8 @@
    choose a new host and synchronize clocks. The field widths in a packet come first. The messages in
    memory begin at s_network_message_parameters_request, with the settings before the roster, joins and
    elections. Some messages carry just the session ID (s_session_id).
+   A field named padding_before_ or padding_after_ its neighbor only fills the gap that alignment leaves there.
+   The packets omit it.
    The code that packs them is in network_messages_parameters.cpp for the settings,
    network_messages_membership.cpp for the roster and join_and_election_messages.cpp for the rest. */
 
@@ -84,7 +86,8 @@ enum e_election_refusal
 	k_election_refusal_end
 };
 
-/* The peer uses its local clock and the host uses the session clock. Both count milliseconds. */
+/* The four times that a peer and the host exchange so that the peer can follow the host's clock. The peer uses its
+   local clock and the host uses the session clock. Both count milliseconds. */
 enum e_time_synchronize_time
 {
 	_peer_send_time,
@@ -95,6 +98,7 @@ enum e_time_synchronize_time
 	k_time_synchronize_time_count
 };
 
+/* Whether an s_network_message_time_synchronize asks for the host's time or gives it. */
 enum e_time_synchronize_type
 {
 	_time_synchronize_request,
@@ -103,54 +107,54 @@ enum e_time_synchronize_type
 	k_time_synchronize_type_count
 };
 
-/* A peer sets a change flag for each setting it sends. Only the leader can change settings,
-   except that any peer can ask to stop matchmaking or withdraw that request. */
+/* A peer asks the host to change settings of the session. It sets a change flag for each setting it sends.
+   Only the leader can change settings, except that any peer can ask to stop matchmaking or withdraw that request. */
 struct s_network_message_parameters_request
 {
 	s_session_id session_id;
 	bool change_mode;
-	byte unknown09[3];
+	byte padding_before_mode[3];
 	long mode;                      /* e_network_session_mode */
 	bool change_language;
-	byte unknown11[3];
+	byte padding_before_language[3];
 	long language;                  /* The host tests for a nonzero value here, even if the flag is clear. */
 	bool change_privacy;
-	byte unknown19[3];
+	byte padding_before_privacy[3];
 	long privacy;                   /* e_network_session_privacy */
 	bool change_party_purpose;
-	byte unknown21[3];
+	byte padding_before_party_purpose[3];
 	long party_purpose;             /* e_party_purpose */
 	bool change_end_request;
 	bool game_end_requested;
 
 	bool change_hopper;
-	byte unknown2b;
+	byte padding_before_matchmaking_list_index;
 	long matchmaking_list_index;    /* Playlist 0 through 15, or NONE to clear it. */
 	bool change_stop_request;
 	bool matchmaking_stop_requested;
 	bool change_lobby_status;
-	byte unknown33;
+	byte padding_before_lobby_status;
 	long lobby_status;              /* e_matchmaking_status */
 
 	bool change_summary;
 	bool has_summary;               /* False with change_summary clears the roster summary. */
-	byte unknown3a[2];
+	byte padding_before_summary[2];
 	byte summary[sizeof(s_session_summary)];
 
 	bool change_map;
-	byte unknown345[3];
+	byte padding_before_campaign_id[3];
 	long campaign_id;               /* NONE for multiplayer. */
 	long map_id;                    /* NONE if no map is selected. */
 	char scenario_path[k_session_scenario_path_length];
 	bool change_simulation_kind;
-	byte unknown3d1[3];
+	byte padding_before_simulation_kind[3];
 	long simulation_kind;           /* e_session_simulation_kind */
 	bool change_game_variant;
-	byte unknown3d9[3];
+	byte padding_before_multiplayer_rules[3];
 	byte multiplayer_rules[k_game_variant_size];
 
 	bool change_name;
-	byte unknown50d;
+	byte padding_before_name;
 	union
 	{
 		wchar_t name[k_session_replicated_name_length];
@@ -163,12 +167,12 @@ struct s_network_message_parameters_request
 		bool leader_is_editing_flag;
 	};
 	bool change_difficulty;
-	byte unknown551;
+	byte padding_before_difficulty;
 	short difficulty;               /* Campaign difficulty 0 through 3, or NONE. */
 
 	bool change_destination;
 	bool has_destination;           /* False with change_destination clears the party's destination. */
-	byte unknown556[2];
+	byte padding_before_destination[2];
 	s_session_join_destination destination;
 };
 CHECK_SIZE(s_network_message_parameters_request, 0x59c);
@@ -181,9 +185,9 @@ struct s_network_message_countdown_timer
 {
 	s_session_id session_id;
 	bool start;                     /* Only the leader can start or stop the timer. Any peer can delay it. */
-	byte unknown09[3];
+	byte padding_before_countdown[3];
 	long countdown;                 /* Seconds remaining. */
-	long mode;                      /* an e_countdown_delay */
+	long countdown_mode;            /* an e_countdown_delay */
 	long delaying_player_id[sizeof(XUID) / sizeof(long)];    /* Only for a delay by a player. */
 };
 CHECK_SIZE(s_network_message_countdown_timer, 0x20);
@@ -192,12 +196,13 @@ CHECK_SIZE(s_network_message_countdown_timer, 0x20);
 struct s_network_message_mode_acknowledge
 {
 	s_session_id session_id;
-	long mode;
+	long mode;                      /* e_network_session_mode */
 	long mode_count;                /* The host increments this on each mode change. */
 };
 CHECK_SIZE(s_network_message_mode_acknowledge, 0x10);
 
-// Player requests carry the two halves of the user ID followed by the user's flags.
+/* The three words of a player's identity (an XUID) in the requests below: the two halves of the user ID, then the
+   user's flags. */
 enum e_session_xuid_word
 {
 	_xuid_low,
@@ -219,7 +224,7 @@ struct s_network_message_player_add
 };
 CHECK_SIZE(s_network_message_player_add, 0xb0);
 
-/* The host's refusal repeats the slot and identity of the request. */
+/* The host refuses to add a player. The slot and identity are those of the request. */
 struct s_network_message_player_refuse
 {
 	s_session_id session_id;
@@ -228,7 +233,8 @@ struct s_network_message_player_refuse
 };
 CHECK_SIZE(s_network_message_player_refuse, 0x18);
 
-/* The host knows the machine from the channel, so the slot is enough to name the player. */
+/* A peer asks the host to remove one of its local players. The host knows the machine from the channel, so the slot
+   is enough to name the player. */
 struct s_network_message_player_remove
 {
 	s_session_id session_id;
@@ -268,7 +274,7 @@ CHECK_SIZE(s_network_message_peer_identity, 0x2c);
 struct s_network_message_join_request
 {
 	word version;                   /* k_session_query_version */
-	word unknown02;
+	word padding_before_session_id;
 	s_session_id session_id;
 	s_session_join_request request;
 };
@@ -308,10 +314,10 @@ CHECK_OFFSET(s_network_message_handoff, member_index, 0x2c);
 struct s_network_message_host_decline
 {
 	s_session_id session_id;
-	bool has_reason;                /* If clear, the message ends here. */
+	bool has_details;               /* Set if the fields below count. If clear, the message ends here. */
 	bool recognizes_sender;         /* The sender of the request has a roster entry. */
-	bool has_identity;              /* The host this machine follows, if known. */
-	byte unknown0b;
+	bool has_identity;              /* Set if identity names the host this machine follows, or the successor. */
+	byte padding_before_identity;
 	s_session_member_identity identity;
 };
 CHECK_SIZE(s_network_message_host_decline, 0x30);
@@ -324,13 +330,15 @@ struct s_network_message_election
 };
 CHECK_SIZE(s_network_message_election, 0xc8);
 
-/* The dispatcher copies the host identity directly after the refusal's flag, without alignment padding. */
+/* An s_session_member_identity as plain bytes. In the message below it follows a single flag without padding for
+   alignment, as the dispatcher copies it. */
 struct s_member_identity_bytes
 {
 	byte bytes[sizeof(s_session_member_identity)];
 };
 
-/* A machine can reject a proposal while still taking part in the election.
+/* A machine refuses a proposed host and gives the reason.
+   It can reject a proposal while still taking part in the election.
    A machine leaving immediately sends this message to all members with _election_refusal_closed. */
 struct s_network_message_election_refuse
 {
@@ -338,18 +346,19 @@ struct s_network_message_election_refuse
 	long reason;                    /* an e_election_refusal */
 	bool has_identity;              /* the sender names the host that it follows */
 	s_member_identity_bytes identity;
-	byte unknown31[3];
+	byte padding_after_identity[3];
 };
 CHECK_SIZE(s_network_message_election_refuse, 0x34);
 
-/* The request carries the peer's send time. The reply echoes it and adds both host times.
+/* A peer asks for the host's time, or the host answers. The request carries the peer's send time. The reply echoes
+   it and adds both host times.
    The peer records arrival locally. Times still missing from a decoded request are NONE. */
 struct s_network_message_time_synchronize
 {
 	s_session_id session_id;
 	long times[k_time_synchronize_time_count];
 	word type;                      /* an e_time_synchronize_type */
-	byte unknown1a[2];
+	byte padding_after_type[2];
 };
 CHECK_SIZE(s_network_message_time_synchronize, 0x1c);
 

@@ -272,8 +272,8 @@ def guard_lets_a_game_start_go_on():
 @check
 def a_dpad_press_that_moves_again_is_called_wrong():
     """A d-pad press that the game reads down more than twice moves the focus again at each slow frame
-    (controller_button_is_repeating): the table counts the moves the game made of it, and the path is called wrong. The
-    save folders that came and went over the run are counted as they came."""
+    (controller_button_pressed_or_held): the table counts the moves the game made of it, and the path is called wrong.
+    The save folders that came and went over the run are counted as they came."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         image, result = build_game(d, HELD_GAME_C, ("menus",)), os.path.join(d, "counted.txt")
         fake = written(os.path.join(d, "guard_play.py"), GUARD_PLAY)

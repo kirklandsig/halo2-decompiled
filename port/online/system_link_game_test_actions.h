@@ -319,7 +319,7 @@ static bool next_active_kill_volume(const s_kill_volume_list &list, long &index,
 	while (list.volumes && ++index < list.count && index < KILL_VOLUMES_MOST)
 	{
 		volume = list.volumes[index];
-		dword disabled = g_kill_volume_globals->bits[index >> k_kill_volume_word_shift];
+		dword disabled = g_kill_volume_globals->disabled_bits[index >> k_kill_volume_word_shift];
 		if (!(disabled & (1u << (index & k_kill_volume_bit_mask))) && volume >= 0 && volume < list.trigger_volume_count)
 			return true;
 	}

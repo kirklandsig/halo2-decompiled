@@ -1,13 +1,14 @@
 /* A swept shape (c_havok_swept_shape) wraps a convex child, uses its radius and adds its body's motion to
    some collision queries. Contact queries extend the child along one step of motion when the body exceeds
-   the speed threshold. They skip the extension for a rider whose current or former platform is still in
-   the carrier list. The bounds include the motion at any speed while the body belongs to a world.
+   the speed threshold. They skip the extension for an object that a moving platform carries, or carried
+   last, while that platform is in g_object_carrier_list.
+   The bounds include the motion at any speed while the body belongs to a world.
    Ray queries test the child without it. */
 
 #ifndef HAVOK_SWEPT_SHAPE_H
 #define HAVOK_SWEPT_SHAPE_H
 
-#include "havok_sweep_settings.h"
+#include "havok_shape_descriptions.h"
 #include "havok_shape_type_names.h"
 #include "counted_reference_objects.h"
 #include "havok_shape_hit_report.h"
@@ -17,13 +18,8 @@
 #include <xmmintrin.h>
 #include "layout_checks.h"
 
-enum
-{
-	k_havok_swept_ray_components = 4,
-	k_havok_swept_repeat_x = 0,
-	k_havok_swept_repeat_y = 0x55,
-	k_havok_swept_repeat_z = 0xaa
-};
+/* The wrapper passes the child's ray result on as this many floats. */
+enum { k_havok_swept_ray_components = 4 };
 
 struct s_havok_swept_shape_type;
 
@@ -34,8 +30,9 @@ struct s_havok_swept_bounds
 	__m128 maximum;
 };
 
-/* The wrapper forwards slot 8 as four floats. collect_hit calls that same slot through
-   c_havok_swept_cast_view for a Boolean answer and reads the hit from the output buffer. */
+/* The result of cast_ray, which the wrapper forwards from its child as four floats. cast_ray is slot 8 of
+   the virtual table, counted from 0. collect_hit calls that same slot through c_havok_swept_cast_view.
+   It reads only the first byte, which is true for a hit, and takes the hit from the output buffer. */
 struct s_havok_swept_ray_result
 {
 	float values[k_havok_swept_ray_components];
@@ -82,34 +79,37 @@ struct s_havok_swept_shape_description
 {
 	long user_value;
 	float radius;
-	class c_havok_sweep_radius_base *child;
+	class c_havok_typed_rounded_shape_base *child;
 	float speed_threshold; // World units per second.
 	float speed_reduction; // World units per second.
 };
 
-/* This base has the same layout as c_havok_shape_base. */
-class c_havok_sweep_shape_base : public c_reference_object
+/* The base of a shape: a reference count, a name and the user value. It is c_havok_shape_base in
+   havok_shape_base.h with the virtual functions for the name and the type. */
+class c_havok_typed_shape_base : public c_reference_object
 {
 public:
 	long user_value;
 
-	c_havok_sweep_shape_base() { user_value = 0; }
-	c_havok_sweep_shape_base(s_havok_swept_shape_description const &info) { user_value = info.user_value; }
+	c_havok_typed_shape_base() { user_value = 0; }
+	c_havok_typed_shape_base(s_havok_swept_shape_description const &info) { user_value = info.user_value; }
 
 	virtual void *get_type_descriptor() { return &g_havok_shape_base_type; }
 };
 
-/* The rounded base holds the radius used in reach queries. */
-class c_havok_sweep_radius_base : public c_havok_sweep_shape_base
+/* The base of a shape with a radius. It is c_havok_rounded_shape_base in havok_shape_base.h with the virtual
+   functions for the name and the type. c_havok_swept_shape, c_havok_sphere_shape and c_vertex_shape derive
+   from it, and a swept shape sees its child as one. Reach queries add the radius. */
+class c_havok_typed_rounded_shape_base : public c_havok_typed_shape_base
 {
 public:
 	float radius;
 
-	c_havok_sweep_radius_base(s_havok_swept_shape_description const &info) : c_havok_sweep_shape_base(info)
+	c_havok_typed_rounded_shape_base(s_havok_swept_shape_description const &info) : c_havok_typed_shape_base(info)
 	{
 		radius = info.radius;
 	}
-	c_havok_sweep_radius_base(float radius_)
+	c_havok_typed_rounded_shape_base(float radius_)
 	{
 		radius = radius_;
 	}
@@ -117,8 +117,9 @@ public:
 	virtual void *get_type_descriptor() { return &g_havok_rounded_shape_type; }
 };
 
-/* The wrapper retains the child. Only contact queries set the local displacement. */
-class c_havok_swept_shape : public c_havok_sweep_radius_base
+/* The swept shape: a wrapper around one child, which it keeps a reference to. Only contact queries set
+   sweep_offset. */
+class c_havok_swept_shape : public c_havok_typed_rounded_shape_base
 {
 public:
 	REFERENCED_SIZED_DELETE(k_havok_shape_memory_tag)
@@ -132,20 +133,22 @@ public:
 	   Otherwise the child's bounds stay unchanged. */
 	virtual void get_bounds(void *transform, float tolerance, s_havok_swept_bounds *out);
 
-	/* Projects the support point onto a unit direction and adds the child radius. */
+	/* Returns how far the shape extends from its local origin along a unit direction.
+	   This is the support point projected onto the direction plus the child radius. */
 	virtual float reach(__m128 const *direction) const
 	{
 		__m128 vertex;
 		get_support(direction, &vertex);
 		__m128 d = _mm_mul_ps(vertex, *direction);
 		float dot;
-		_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(d, d, k_havok_swept_repeat_z),
-			_mm_add_ss(_mm_shuffle_ps(d, d, k_havok_swept_repeat_y), d)));
+		_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(d, d, k_havok_splat_z),
+			_mm_add_ss(_mm_shuffle_ps(d, d, k_havok_splat_y), d)));
 		return dot + radius;
 	}
 
 	/* Returns the child's ray result unchanged as four floats.
-	   The ray tests the child directly and ignores the sweep offset. */
+	   The ray tests the child directly and ignores the sweep offset.
+	   ray is the address of the query. hit is the address of the record that the child fills on a hit. */
 	virtual s_havok_swept_ray_result cast_ray(long ray, long hit);
 
 	/* Casts the ray and reports a hit to the collector, with the shape key and the normal in world space.
@@ -163,11 +166,11 @@ public:
 			__m128 const *rotation = body->placement->transform.axes;
 			hit.normal = _mm_add_ps(_mm_add_ps(
 				_mm_mul_ps(rotation[0],
-					_mm_shuffle_ps(local_normal, local_normal, k_havok_swept_repeat_x)),
+					_mm_shuffle_ps(local_normal, local_normal, k_havok_splat_x)),
 				_mm_mul_ps(rotation[1],
-					_mm_shuffle_ps(local_normal, local_normal, k_havok_swept_repeat_y))),
+					_mm_shuffle_ps(local_normal, local_normal, k_havok_splat_y))),
 				_mm_mul_ps(rotation[2],
-					_mm_shuffle_ps(local_normal, local_normal, k_havok_swept_repeat_z)));
+					_mm_shuffle_ps(local_normal, local_normal, k_havok_splat_z)));
 			collector->add(body, &hit);
 		}
 	}
@@ -201,12 +204,12 @@ public:
 	__m128 sweep_offset;
 
 	/* The pair agent sweeps only when the root body's squared speed exceeds this value.
-	   It also suppresses the sweep for a rider whose current or former platform is still in the carrier list. */
+	   It also skips the sweep for an object on a moving platform, as the top of this file describes. */
 	float speed_threshold_squared;
 	float speed_threshold; // World units per second.
 	float speed_reduction; // World units per second. A contact can slow the body to speed_threshold minus this.
 	float reduced_speed_threshold_squared; // (speed_threshold - speed_reduction) squared.
-	c_havok_sweep_radius_base *child;
+	c_havok_typed_rounded_shape_base *child;
 	long owner_body; // Zero for shapes made from a description.
 
 	/* Updates the user value and both speeds and recomputes the squared speed limits.

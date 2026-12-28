@@ -49,6 +49,8 @@ CHECK_SIZE(s_joint_search_slot, sizeof(s_slot));
 CHECK_OFFSET(s_joint_search_slot, joint.participant_index, 0x18);
 CHECK_OFFSET(s_joint_search_slot, search_start_time, 0x1c);
 
+// The shared record of one joint search, a view of joint_state. s_actor_joint_state is another view of it
+// and reads prop_ref_index as target.prop_ref_index.
 // A prop reference holds one actor's knowledge of an object. The group keeps the reference
 // with the newest observation when a member joins. The node view and full reference share
 // a record. Both s_prop_tracking_view and s_prop_view_fields store the last sighting
@@ -343,8 +345,9 @@ short __stdcall actor_behavior_joint_search_choose(long actor_index, short level
 }
 #pragma inline_depth()
 
-// Returns the number of other actors in the same group (clump) added as candidates
-// for a search invitation. Even a failed addition can displace an existing invitation.
+// Returns the number of other actors added as candidates for a search invitation. They come from the
+// actor's clump, a group of nearby actors on the same team. Even a failed addition can displace an
+// existing invitation.
 // @retail 0x1b4e70
 short __stdcall actor_behavior_joint_search_gather_candidates(long actor_index, long joint_index, long behavior_address, long request_address)
 {
@@ -357,7 +360,7 @@ short __stdcall actor_behavior_joint_search_gather_candidates(long actor_index, 
 
 		s_actor_view *other;
 		long other_index;
-		while ((other = actor_search_next_clump_member(next_index, other_index)) != NULL)
+		while ((other = clump_step_to_next_member(next_index, other_index)) != NULL)
 		{
 			if (actor != other && joint_add_candidate(joint_index, other_index, k_joint_invitation_priority, k_joint_default_invitation_score))
 				count++;

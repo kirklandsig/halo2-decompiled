@@ -1,4 +1,5 @@
-/* A party lists its players before searching for a match. The host publishes a roster that includes
+/* s_session_summary lists the parties and players expected in a match.
+   A party lists its players before searching for a match. The host publishes a roster that includes
    parties still on their way into the game. */
 
 #ifndef NETWORK_SESSION_SUMMARY_H
@@ -10,7 +11,8 @@
 #include <xtl.h>
 #include <xonline.h>
 
-/* The host keeps two lists without gaps in c_network_game_session::roster_summary. A party can have
+/* The host keeps two lists without gaps in c_network_game_session::roster_summary, one of parties and one of
+   players. party_indices gives the party of each player. A party can have
    players on several consoles. Its session ID groups them together. s_matchmaking_setup
    exposes the player arrays separately so the host can pass them directly when creating a match. */
 struct s_session_summary

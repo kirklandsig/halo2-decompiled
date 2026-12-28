@@ -45,7 +45,8 @@ enum e_object_looping_sound_bit
 };
 
 /* Reserves a slot for a sound that plays once and returns its index or NONE. Records the start tick.
-   Reuses a matching tag's slot. It fades the old sound unless the slot holds a unit for animation.
+   Reuses a matching tag's slot. It fades the old sound unless the slot is active. An active slot holds
+   the unit whose animation follows the sound, not a sound to fade.
    With no matching tag, it takes the first free or expired slot, or returns NONE when all are busy.
    If the sound has a single pitch range, it also chooses a permutation (a variation of the sound).
    With several ranges playback chooses later. */
@@ -74,7 +75,8 @@ long __stdcall sound_path_is_farther(long first_source_index, long second_source
 
 /* Creates a silent loop on an object, or an ambient loop if object_index is NONE.
    attachment_index selects the object's attachment marker, or NONE for the first node.
-   The named object function controls both playback and scale. A zero name gives a constant one.
+   The named object function controls both playback and scale. A zero name stands for the number 1,
+   which counts as on.
    An ambient loop has no such function, so the caller must set explicit control and the scale before
    the first update. All four creation calls return a loop index or NONE for a missing tag or a full pool. */
 long __fastcall looping_sound_new_attached(

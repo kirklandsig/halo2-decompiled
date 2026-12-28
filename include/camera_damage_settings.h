@@ -22,7 +22,7 @@ struct s_camera_kick_settings
 CHECK_SIZE(s_camera_kick_settings, 0x18);
 
 /* The local camera moves and turns at random. A periodic wave changes the strength of that motion
-   as the shake fades. */
+   as the shake fades. values spans all seven 32-bit words of the record, and no code reads it. */
 struct s_camera_shake_settings
 {
 	enum { k_camera_shake_word_count = 7 };

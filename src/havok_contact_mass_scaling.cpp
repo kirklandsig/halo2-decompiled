@@ -11,11 +11,11 @@
 #define k_mass_scaling_minimum_scalable_ratio 0.001f
 #define k_havok_maximum_mass_ratio 16.0f
 
-// The minimum ratio takes its value at startup.
+// The lowest mass ratio that counts as normal, 1/16. It takes its value from globals.cpp at startup.
 real g_havok_minimum_mass_ratio = g_havok_mass_ratio_floor;
 
 // Returns true if both masses reach 0.001 and their ratio lies outside the allowed range.
-// The ratio is numerator / denominator. Its lower limit is configurable and its upper limit is 16.
+// The ratio is numerator / denominator. Its lower limit is g_havok_minimum_mass_ratio and its upper limit is 16.
 // Returns false if either mass is below 0.001.
 // @retail 0x181e90
 bool havok_mass_ratio_is_extreme(real numerator, real denominator)
@@ -34,7 +34,7 @@ bool havok_mass_ratio_is_extreme(real numerator, real denominator)
 }
 
 // Gets the body's mass from its inverse mass. A zero inverse mass counts as zero mass, which the ratio tests ignore.
-PRIVATE __forceinline real havok_body_get_mass(s_mass_owner const *body)
+PRIVATE __forceinline real havok_body_get_mass(s_body_mass_view const *body)
 {
 	real reciprocal_mass = body->motion->inverse_mass;
 	real mass;
@@ -50,10 +50,12 @@ PRIVATE __forceinline real havok_body_get_mass(s_mass_owner const *body)
 }
 
 // Computes the contact's inverse mass and inverse inertia scales from the ratio of the bodies' masses.
-// Only A's scale can decrease, even when A is the heavier body. Both scales stay at one when either
-// mass or the ratio of A's mass to B's is too small.
+// Only A's scale can decrease, even when A is the heavier body. The scale multiplies the inverse mass, so a
+// smaller scale makes A act heavier. This raises a light A to the minimum ratio. An A with more than 16 times
+// B's mass gets heavier still. Both scales stay at one when either mass or the ratio of A's mass to B's is
+// too small.
 // @retail 0x181ee0
-void __cdecl havok_contact_compute_mass_scales(s_mass_owner const *body_a, s_mass_owner const *body_b, real *scale_a, real *scale_b)
+void __cdecl havok_contact_compute_mass_scales(s_body_mass_view const *body_a, s_body_mass_view const *body_b, real *scale_a, real *scale_b)
 {
 	real mass_a = havok_body_get_mass(body_a);
 	real mass_b = havok_body_get_mass(body_b);

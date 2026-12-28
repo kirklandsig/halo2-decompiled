@@ -11,7 +11,9 @@
 
 enum { k_file_search_handle_count = 16 };
 
-/* A search returns files unless its flags (e_file_search_flags) say otherwise. path names the current directory.
+/* The state of a search between two calls of file_search_next. A search returns files unless its flags
+   (e_file_search_flags) say otherwise. path names the current directory. depth is its level below the starting
+   directory and selects its handle. It is -1 when the search has run out.
    The starting directory uses the first handle, and nothing keeps a search from going deeper than there are
    handles. */
 struct s_file_search
@@ -25,6 +27,7 @@ struct s_file_search
 	WIN32_FIND_DATA entry;
 };
 
+/* The time of a last write, in the two halves of a FILETIME. */
 struct s_file_time
 {
 	dword low;
@@ -61,7 +64,8 @@ inline void find_files_path_truncate(char *path)
 	path[index] = 0;
 }
 
-static inline char *csstrncpy(char *destination, const char *source, long size)
+// Copies a string, cut short if necessary, and always ends it with a zero.
+static inline char *string_copy_bounded(char *destination, const char *source, long size)
 {
 	strncpy(destination, source, size);
 	destination[size - 1] = 0;
@@ -79,8 +83,8 @@ void file_search_begin(s_file_search *find, dword flags, s_file_location *direct
 	find->flags = flags;
 	find->depth = 0;
 	find->location = directory->location;
-	csstrncpy(find->path, directory->path, k_file_path_capacity);
-	csstrncpy(find->pattern, pattern, k_file_path_capacity);
+	string_copy_bounded(find->path, directory->path, k_file_path_capacity);
+	string_copy_bounded(find->pattern, pattern, k_file_path_capacity);
 }
 
 // Closes the handles that a file search still holds open.
@@ -205,7 +209,7 @@ done:
 }
 
 // Adds a file or directory name to the end of a path, with a backslash between if the path needs one.
-// Allow 256 characters and leave room for the backslash.
+// path must be a buffer of 256 characters with room left for the backslash.
 // @retail 0x137320
 void file_path_append_name(char *path, const char *name)
 {
@@ -225,7 +229,7 @@ void file_path_append_name(char *path, const char *name)
 }
 
 // Appends a nonempty extension to a path. Inserts a dot only if the path already contains text.
-// Allow 256 characters and leave room for the dot.
+// path must be a buffer of 256 characters with room left for the dot.
 // @retail 0x137370
 void file_path_append_extension(char *path, const char *extension)
 {

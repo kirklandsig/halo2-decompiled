@@ -1,11 +1,13 @@
 // @flags /O2 /GL-
-// When the wrapped collection comes first, the welder updates contacts with the sphere first
+// Updates the contacts of a wrapped collection and a sphere when the collection is the first body.
+// The sphere welder is the agent that filters out duplicate contacts between neighboring shapes.
+// Its update takes the sphere as the first body, so this function swaps the two bodies
 // and restores the normals to the caller's orientation.
 #include "havok_agent_queries.h"
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
-// Updates contacts with the sphere first, then reverses the new normals for the caller.
+// Updates the contacts with the sphere as the first body, then reverses the new normals for the caller.
 // Earlier entries belong to other updates and keep their original orientation.
 // @retail 0x2fb910
 void c_havok_sphere_contact_welder::havok_reversed_sphere_welder_update(

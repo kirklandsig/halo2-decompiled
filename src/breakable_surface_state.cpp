@@ -11,9 +11,8 @@
 // Round the allocation up to a dword. A map reset fills only the state itself.
 #define k_breakable_surface_state_allocation_size \
 	(((long)sizeof(s_breakable_surface_state) + k_state_alignment_mask) & ~k_state_alignment_mask)
-#define k_all_surfaces_intact 0xff
 
-byte *g_breakable_surface_state;
+s_breakable_surface_state *g_breakable_surface_state;
 
 // Reserves the memory for the breakable surfaces in the game state and forgets the simulation groups (the
 // network groups of 32 surfaces whose state the host shares across machines).
@@ -25,11 +24,11 @@ void breakable_surface_initialize()
 
 	g_game_state_globals.cpu_allocation_size += k_breakable_surface_state_allocation_size;
 	crc32_add_bytes(&g_game_state_globals.allocation_size_checksum, &size, sizeof(size));
-	g_breakable_surface_state = base;
+	g_breakable_surface_state = (s_breakable_surface_state *)base;
 	g_breakable_surface_slot_tables.active_group_count = 0;
-	for (long i = 0; i < (long)NUMBEROF(g_breakable_surface_slot_tables.slot_identifiers); i++)
+	for (long i = 0; i < (long)NUMBEROF(g_breakable_surface_slot_tables.group_identifiers); i++)
 	{
-		g_breakable_surface_slot_tables.slot_identifiers[i] = NONE;
+		g_breakable_surface_slot_tables.group_identifiers[i] = NONE;
 	}
 }
 

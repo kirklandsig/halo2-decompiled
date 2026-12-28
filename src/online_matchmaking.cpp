@@ -2,7 +2,8 @@
 /* Searches for games a party can join and lists a host's session with the online service.
    Start at online_match_search to find games or online_match_session_create to list one.
    Hosts update the available slots as players come and go. The last two functions check
-   whether an online task has ended or failed. */
+   whether an online task has ended or failed.
+   The file also holds the names of the playlist files. The code calls a playlist a hopper. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -16,6 +17,7 @@
 
 enum
 {
+	// The number of the service's search query, the first argument of XOnlineMatchSearch. The game uses no other.
 	k_online_match_search_procedure = 1,
 	// online_task_exists returns zero or one, so none of the three checks can reach this limit.
 	k_online_match_task_limit = 2
@@ -73,9 +75,10 @@ void online_match_search_get_results(long task_index, s_online_match_session_inf
 		*capacity = 0;
 }
 
-// Search for sessions that can take this party. Return the task index or NONE.
+// Starts a search for sessions that can take this party. Returns the task index or NONE.
+// Once the task has finished, online_match_search_get_results reads the sessions.
 // @retail 0x8fa80
-long online_match_search(const s_range_input *input)
+long online_match_search(const s_online_match_search_input *input)
 {
 	if (online_task_exists(_online_task_type_match_search, k_online_task_any_controller) > k_online_match_task_limit)
 		return NONE;
@@ -84,12 +87,12 @@ long online_match_search(const s_range_input *input)
 	s_online_operation_record *task = online_task_from_index(task_index);
 	if (task)
 	{
-		s_online_search_parameter attributes[k_online_match_parameter_count];
-		long attribute_count = online_match_search_build_parameters(attributes, input);
+		s_online_search_parameter parameters[k_online_match_parameter_count];
+		long parameter_count = online_match_search_build_parameters(parameters, input);
 		DWORD results_size = XOnlineMatchSearchResultsLen(k_maximum_match_search_results,
 			k_online_match_property_count, g_online_match_attribute_spec_table);
 		if (SUCCEEDED(XOnlineMatchSearch(k_online_match_search_procedure, k_maximum_match_search_results,
-			attribute_count, (PXONLINE_ATTRIBUTE)attributes, results_size, NULL, (PXONLINETASK_HANDLE)&task->handle)))
+			parameter_count, (PXONLINE_ATTRIBUTE)parameters, results_size, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 		{
 			task->flags = _online_task_started_flag;
 			task->type = _online_task_type_match_search;

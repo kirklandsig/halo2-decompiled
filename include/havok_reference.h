@@ -1,4 +1,6 @@
-/* Game code releases references to physics objects here. The cache owns objects in its loaded data. */
+/* Game code releases references to physics objects here. The cache is the loaded map file. An object in its
+   tag data belongs to the map and is never deleted, so its count goes back to one.
+   The end of the file has what a call to a deleting destructor through a virtual slot needs. */
 
 #ifndef HAVOK_REFERENCE_H
 #define HAVOK_REFERENCE_H

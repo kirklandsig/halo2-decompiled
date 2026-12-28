@@ -14,7 +14,7 @@
 #include "object_datum.h"
 #include "weapon_definition.h"
 #include "visible_geometry_entries.h"
-#include "depth_groups_storage.h"
+#include "depth_groups_layout_checks.h"
 #include <math.h>
 #include "visible_object_submit.h"
 #include "render_lights_shadows_sky.h"

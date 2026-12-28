@@ -19,7 +19,8 @@ void c_havok_collection_agent::cleanup()
 // Makes an agent for each child that the filter accepts, with the function the dispatcher has for the types
 // of the child and the other shape. A child for which that function makes no agent is left out.
 // The parameter other points to the opposing body, whose first word is its shape pointer.
-// The list interface supplies collection_body and the filter, while shape visits children by key.
+// The body record and the filter are shared with the shape list agent and type the shape as a shape list.
+// The shape here is a collection, so the code casts it and visits its children by key.
 // @retail 0x2ec680
 c_havok_collection_agent::c_havok_collection_agent(s_havok_list_parent_body const *collection_body, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context, long shared_contact_manager) :
 	c_havok_collection_agent_base(shared_contact_manager)

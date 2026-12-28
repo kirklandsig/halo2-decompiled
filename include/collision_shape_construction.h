@@ -1,4 +1,7 @@
 /* Building collision shapes around faces, edges and vertices for an upright capsule.
+   The shapes are grown by the size of the capsule, so that a test of the center of its lower end is enough.
+   In the builders for faces, edges and vertices, height is the distance between the centers of the capsule's
+   ends, and radius or thickness is its radius.
    Each kind of shape stops accumulating when its array fills. */
 
 #ifndef COLLISION_SHAPE_CONSTRUCTION_H
@@ -53,7 +56,8 @@ void __fastcall collision_bsp_build_vertex_capsule(
 	real radius, long object_index, long bsp_key, s_collision_shape_collection *list);
 
 /* Adds a cylinder around a BSP edge using the forward face's properties.
-   Skips joins with identical oriented plane indices and rejects concave folds beyond a tolerance of 0.0001.
+   Skips an edge between two faces with identical oriented plane indices.
+   Rejects a concave edge beyond a tolerance of 0.0001.
    Positive height adds a lowered copy and, if the edge spans at least 0.0001 world units in XY,
    two side faces. A NULL matrix means the edge is already in world space. */
 void __fastcall collision_bsp_add_edge(

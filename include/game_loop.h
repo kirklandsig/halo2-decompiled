@@ -1,4 +1,4 @@
-/* Runs the simulation ticks due each frame, then updates the picture and effects.
+/* Runs the simulation ticks due each frame, then advances the effects and looping sounds.
    The game decides which parts of the map stay active and when to revert or end the match.
    This header also covers simulation roles, campaign rules, ragdoll limits and the script
    named in the launch file. */
@@ -11,7 +11,8 @@
 #include "object_queries.h"
 #include "layout_checks.h"
 
-/* The session chooses the simulation mode. The host takes the authority role.
+/* The simulation mode tells how the machines of a game share the simulation and which part this machine has.
+   The session chooses the mode. The host takes the authority role.
    In synchronous play the host sends the tick update to clients. In distributed play
    it sends player and actor controls and distributes changes to individual entities. */
 enum
@@ -46,8 +47,10 @@ enum e_game_focus
 #define k_game_finish_countdown_seconds 7.0f
 #define k_game_finish_sound_fade_seconds 2.0f
 
-/* players_update_dead_flags records deaths in g_local_player_assignments for the revert countdown.
-   Players awaiting their first spawn count as alive. In the port a unit kept for later affects neither flag. */
+/* The start of the player globals, with the two flags for the revert countdown. No code uses this view.
+   game_revert_countdown_update reads the flags through s_local_player_assignments in globals.h.
+   players_update_dead_flags records deaths in g_local_player_assignments. Players awaiting their first spawn
+   count as alive. In the port a player with only a kept unit, saved for a later spawn, changes neither flag. */
 struct s_game_players_view
 {
 	byte player_count_bytes[sizeof(long)]; /* s_players_globals::player_count */
@@ -61,7 +64,9 @@ CHECK_OFFSET(s_game_players_view, any_player_dead, 0x5);
 CHECK_OFFSET(s_game_players_view, local_player_indices, 0xc);
 CHECK_SIZE(s_game_players_view, 0x1c);
 
-/* The menu uses the first occupied local user's camera in g_camera_observer_cameras to find visible clusters. */
+/* A camera's position and its location in the level. No code uses this record.
+   The menu uses the first occupied local user's camera in g_camera_observer_cameras to find visible clusters.
+   game_visible_clusters_get reads that camera through s_view_setup in camera_observer_motion.h. */
 struct s_game_local_player_location
 {
 	point3f position;
@@ -87,7 +92,9 @@ __forceinline short game_options_difficulty(s_current_game const *options)
 	return options->game_type == _game_state_campaign ? options->difficulty : _game_difficulty_easy;
 }
 
-/* Updates the frame using elapsed game time. Even at zero seconds, effects receive a frame update. */
+/* Advances effects and looping sounds by the frame's elapsed game time, after its ticks.
+   Also reconfigures the graphics device if its settings have changed.
+   At zero seconds only the effects receive a frame update. */
 void __fastcall game_loop_frame_update(real seconds);
 
 /* Runs up to tick_count ticks. A pending main loop request cuts the run short.

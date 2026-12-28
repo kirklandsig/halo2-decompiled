@@ -3,8 +3,8 @@
 // contact and process_contacts updates the stored ones. Both first work out how far each shape sweeps.
 // The agent tracks contacts for one pair of bodies.
 // Above the speed threshold, the agent extends each swept shape by one step of its body's motion.
-// The game suppresses the sweep for a rider whose current or former platform is still
-// in the carrier list. A shape that does not sweep gets a zero local offset.
+// An object that a moving platform carries, or carried last, does not sweep while that platform
+// is in g_object_carrier_list. A shape that does not sweep gets a zero local offset.
 #include "havok_shape_type_names.h"
 #include "havok_agent_table.h"
 #include "havok_convex_pair.h"
@@ -16,7 +16,8 @@
 #include "havok_pair_linear_cast.h"
 #include "havok_collision_listeners.h"
 
-// Registration extends the convex pair test to recognize the swept agent as well.
+// Contact welding calls this test to learn whether the agent of two shape types answers find_contact.
+// Registration extends the test to recognize the swept agent as well.
 typedef s_havok_pair_test_result (__cdecl *t_havok_pair_test_callback)(s_havok_pair_create_table const *dispatcher, long first, long second);
 t_havok_pair_test_callback g_havok_convex_pair_test_callback = havok_dispatcher_uses_convex_agent;
 
@@ -72,7 +73,8 @@ struct s_havok_root_collidable
 };
 
 // The input of a simulation step, which adds the step's length to s_havok_convex_motion_input.
-// When the sides that sweep change, the swept agent turns the switch behind keep_separation off for one query.
+// keep_separation points to the caller's switch that lets a search without a contact save its gap for the next step.
+// When the sides that sweep change, the swept agent turns that switch off for one query.
 struct s_havok_swept_pair_input
 {
 	long dispatcher;
@@ -167,7 +169,7 @@ s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_con
 			root = root->parent;
 		}
 		s_havok_swept_entity_view *entity = ((s_havok_root_collidable const *)root)->entity;
-		if (havok_sweep_length_squared(entity->motion->velocity) > shape->speed_threshold_squared && havok_can_apply_shape_velocity((hkEntity *)entity))
+		if (havok_sweep_length_squared(entity->motion->velocity) > shape->speed_threshold_squared && havok_entity_can_sweep((hkEntity *)entity))
 		{
 			shape->sweep_offset.rotate_inverse(&first_body->placement->transform, entity->motion->velocity);
 			shape->sweep_offset.scale(input->step_length);
@@ -189,7 +191,7 @@ s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_con
 			root = root->parent;
 		}
 		s_havok_swept_entity_view *entity = ((s_havok_root_collidable const *)root)->entity;
-		if (havok_sweep_length_squared(entity->motion->velocity) > shape->speed_threshold_squared && havok_can_apply_shape_velocity((hkEntity *)entity))
+		if (havok_sweep_length_squared(entity->motion->velocity) > shape->speed_threshold_squared && havok_entity_can_sweep((hkEntity *)entity))
 		{
 			shape->sweep_offset.rotate_inverse(&second_body->placement->transform, entity->motion->velocity);
 			shape->sweep_offset.scale(input->step_length);
@@ -234,7 +236,8 @@ query:
 }
 
 // Updates the pair's stored contacts and writes the surviving contacts to out.
-// It uses the same sweep offsets and restart rules as find_contact.
+// It uses the same sweep offsets and restart rules as find_contact. From the timer mark to the query label
+// the statements are the same as there.
 // Both queries restore the caller's separation setting but leave the sweep offsets on the shapes.
 // A separation_distance of -1 forces a fresh search even if the last query found a gap.
 // @retail 0x2db2b0
@@ -255,7 +258,7 @@ void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const 
 			root = root->parent;
 		}
 		s_havok_swept_entity_view *entity = ((s_havok_root_collidable const *)root)->entity;
-		if (havok_sweep_length_squared(entity->motion->velocity) > shape->speed_threshold_squared && havok_can_apply_shape_velocity((hkEntity *)entity))
+		if (havok_sweep_length_squared(entity->motion->velocity) > shape->speed_threshold_squared && havok_entity_can_sweep((hkEntity *)entity))
 		{
 			shape->sweep_offset.rotate_inverse(&first_body->placement->transform, entity->motion->velocity);
 			shape->sweep_offset.scale(input->step_length);
@@ -277,7 +280,7 @@ void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const 
 			root = root->parent;
 		}
 		s_havok_swept_entity_view *entity = ((s_havok_root_collidable const *)root)->entity;
-		if (havok_sweep_length_squared(entity->motion->velocity) > shape->speed_threshold_squared && havok_can_apply_shape_velocity((hkEntity *)entity))
+		if (havok_sweep_length_squared(entity->motion->velocity) > shape->speed_threshold_squared && havok_entity_can_sweep((hkEntity *)entity))
 		{
 			shape->sweep_offset.rotate_inverse(&second_body->placement->transform, entity->motion->velocity);
 			shape->sweep_offset.scale(input->step_length);

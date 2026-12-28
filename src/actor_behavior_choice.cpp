@@ -27,15 +27,6 @@ enum
 
 enum
 {
-	_insertion_first = 0,
-	_insertion_before = 1,
-	_insertion_replace = 2,
-	_insertion_after = 3,
-	_insertion_last = 4
-};
-
-enum
-{
 	_linked_request_before = 0,
 	_linked_request_replace = 1,
 	_linked_request_after = 2
@@ -64,7 +55,7 @@ s_candidate_table g_actor_behavior_requests[k_slot_request_count];
 byte g_actor_behavior_request_counts[k_slot_type_count + 1];
 dword g_actor_behavior_requested_groups[k_behavior_type_mask_words];
 
-s_flag_bits g_actor_behavior_default_types;
+s_behavior_type_set g_actor_behavior_default_types;
 
 // This excludes negative results such as NONE. The table has empty entries in range, including zero.
 #define BEHAVIOR_TYPE_IN_RANGE(type) ((type) >= 0 && (type) < k_slot_type_count)
@@ -158,9 +149,9 @@ short actor_behavior_merge_children(s_action_node **out, s_candidate_list *list,
 // Marks each handler on the actor's stack with a new stamp, regardless of the slot's running state.
 // This counter advances on each walk of the stack, independently of the decision stamp.
 // @retail 0x1a6f70
-void actor_behavior_stamp_running(long owner_index)
+void actor_behavior_stamp_running(long actor_index)
 {
-	s_actor_view *owner = actor_get(owner_index);
+	s_actor_view *owner = actor_get(actor_index);
 	long stamp = ++g_actor_behavior_running_stamp;
 	short level = 0;
 
@@ -634,9 +625,9 @@ void actor_behavior_get_child_priority(long owner_index, s_action_node *candidat
 // Returns the bits of the actor's state: one for its alert state, and bit 12 for a passenger, bit 11 for a
 // driver or bit 10 for any other.
 // @retail 0x1a7ad0
-dword actor_behavior_get_state_mask(long owner_index)
+dword actor_behavior_get_state_mask(long actor_index)
 {
-	s_actor_view *owner = actor_get(owner_index);
+	s_actor_view *owner = actor_get(actor_index);
 	long seat_shift = k_behavior_state_on_foot_shift;
 
 	if (owner->is_passenger)
@@ -651,7 +642,7 @@ dword actor_behavior_get_state_mask(long owner_index)
 // A vehicle style restricts this set unless the actor is in a boarding seat. Without an applicable vehicle
 // style, the character's own style restricts the set if present.
 // @retail 0x1a7b30
-void actor_behavior_get_allowed_types(long owner_index, s_flag_bits *result)
+void actor_behavior_get_allowed_types(long owner_index, s_behavior_type_set *result)
 {
 	s_actor_view *owner = actor_get(owner_index);
 	s_tag_instance *tags = g_tag_instances;
@@ -712,7 +703,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 
 	g_actor_behavior_decision_stamp++;
 	// The style mask fills the whole array of permission words.
-	actor_behavior_get_allowed_types(actor_index, (s_flag_bits *)g_actor_behavior_allowed_types);
+	actor_behavior_get_allowed_types(actor_index, (s_behavior_type_set *)g_actor_behavior_allowed_types);
 	g_actor_behavior_state_mask = actor_behavior_get_state_mask(actor_index);
 
 	// Group the queued requests by parent behavior. Queue priority decides which requests

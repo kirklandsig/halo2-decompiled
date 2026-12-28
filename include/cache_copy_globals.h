@@ -33,7 +33,7 @@ enum e_cache_copy_state
 	_cache_copy_state_finished,
 	_cache_copy_state_clean_up,            /* also reached after cancellation or failure */
 	_cache_copy_state_close_map,
-	_cache_copy_state_end                  /* requests another copy below k_maximum_map_copy_failures */
+	_cache_copy_state_end                  /* after a failure below k_maximum_map_copy_failures, requests the map again */
 };
 
 /* How a copy ended (s_cache_copy_globals::result). */

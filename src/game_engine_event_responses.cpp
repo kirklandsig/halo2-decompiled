@@ -34,11 +34,10 @@
 #include "hud_message_display.h"
 #include "port_differences.h"
 
-#define k_empty_team_score 0x80000000
+#define k_empty_team_score 0x80000000 /* Lowest signed 32-bit value. The search for the best score starts here. */
 
 enum
 {
-	_match_event_game_over = 0x13,
 	_match_event_changed_team = 0x17,
 	_match_event_allows_no_team_45 = 0x2d,
 	k_no_team_name = 8,
@@ -82,6 +81,7 @@ struct s_event_sound_permutation
 	real weight;
 };
 
+// What one audience sees and hears of one kind of event: a message, a timed text and a sound, each optional.
 // The event must include the required participant. The excluded participant skips this response.
 struct s_event_response
 {
@@ -148,7 +148,8 @@ inline long game_seconds_to_ticks_round(real seconds)
 	return ticks;
 }
 
-// Take the first matching response in tag order. Callers must supply a supported group.
+// Returns the first response in tag order that fits the event, the audience and the player, or null if none
+// does. Callers must supply a supported group. Any other group leaves block null.
 // @retail 0x19df10
 s_event_response *game_engine_event_find_response(s_event *event, long player_index, long audience)
 {
@@ -350,7 +351,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		wcsncpy(destination, buffer.text, count);
 	}
 
-	// Two general events can name the no-team entry.
+	// Two general events can name the no-team entry: a change of team and event 45, whose meaning is unknown.
 	else if (!wcsncmp(L"#cause_team", token, token_length) && event)
 	{
 		if (event->type == _match_event_group &&

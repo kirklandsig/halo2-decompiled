@@ -57,7 +57,6 @@
 
 enum
 {
-	k_alert_driver_mask = 0xbfe,
 	k_alert_on_foot_or_seated_mask = 0x1ffe,
 	k_seat_reservation_bits = 32,
 	k_ignore_gun_yaw_flag = 1,
@@ -785,7 +784,7 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 			// The scratch buffer holds one path search for all the vehicles.
 			byte *buffer = ai_scratch_buffer_get();
 			bool prepared = false;
-			s_prop_datum *node = actor_advance_contact_walk(&iterator);
+			s_prop_datum *node = actor_prop_iterator_step(&iterator);
 			while (node)
 			{
 				if (node->type == _prop_vehicle_without_actor && node->state >= _prop_perceived && node->state <= _prop_just_lost)
@@ -864,7 +863,7 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 						}
 					}
 				}
-				node = actor_advance_contact_walk(&iterator);
+				node = actor_prop_iterator_step(&iterator);
 			}
 
 			// Try to flip an overturned vehicle before entering it.
@@ -1109,7 +1108,7 @@ s_slot_joint_action_handler_unpadded g_actor_behavior_vehicle_enter =
 		{
 			_behavior_vehicle_enter, _slot_action, 0, k_initial_decision_stamp, 0,
 			actor_behavior_vehicle_enter_priority, actor_behavior_vehicle_enter_evaluate, joint_initiate, joint_leave, _behavior_top, {0},
-			0, 0, actor_behavior_vehicle_enter_release, 0, 0, 0, k_vehicle_joint_behavior
+			0, 0, actor_behavior_vehicle_enter_release, 0, 0, 0, k_behavior_is_joint
 		},
 		joint_update, joint_tick, joint_update_controls
 	},
@@ -1487,7 +1486,7 @@ void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
 		if (actor->is_awaiting_squad)
 			actor->is_awaiting_squad = false;
 		else if (actor->squad_index != NONE)
-			actor->reassignment_squad_index = actor->squad_index;
+			actor->return_squad_index = actor->squad_index;
 
 		// Use the controlling vehicle to decide which squad the riders join.
 		long controlling_vehicle_index = vehicle_index;
@@ -1508,8 +1507,8 @@ void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
 				actor_reassign_squad_membership(actor_index, vehicle->squad_index_low);
 			else if (driver)
 			{
-				if (actor->squad_index == NONE && actor->reassignment_squad_index != NONE)
-					actor_reassign_squad_membership(actor_index, actor->reassignment_squad_index_low);
+				if (actor->squad_index == NONE && actor->return_squad_index != NONE)
+					actor_reassign_squad_membership(actor_index, actor->return_squad_index_low);
 				if (actor->squad_index != NONE)
 					squad_assign_vehicle(actor->squad_index, controlling_vehicle_index);
 			}
@@ -1620,7 +1619,7 @@ bool __stdcall actor_behavior_vehicle_enter_move(long actor_index, s_slot *slot,
 		return result;
 
 	// Even a candidate with no room for the invitation can keep the group waiting.
-	if (joint->state <= _vehicle_joint_inviting &&
+	if (joint->state <= _joint_inviting &&
 		(short)joint_count_invited_participants((joint_state *)joint) != 0)
 		return result;
 	if (actor->stuck_flag || !vehicle_is_free_of_enemies(actor_index, joint->object_index) ||

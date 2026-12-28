@@ -26,6 +26,8 @@ enum
 	_smash_ahead = 0,
 	_smash_left = 1,
 	_smash_right = 2,
+	// Bit 10 of s_pathfinding_edge::flags, in the high byte. In actor_driver_pursuit_and_ramming.cpp the same bit,
+	// k_edge_stops_ram_flag, ends a ram.
 	k_smash_passable_edge_high_flag = 4
 };
 
@@ -37,7 +39,8 @@ enum
 #define k_smash_fallback_distance 0.4f
 
 // Checks whether there is room to shove the obstacle to one side and reports the available reach
-// even if that side is blocked. A swing can pass an edge with bit 10 set.
+// even if that side is blocked. The caller passes the obstacle's ground point as origin.
+// An edge with bit 10 set counts as open and gives the full k_smash_side_probe_distance.
 // @retail 0x2556b0
 bool actor_obstacle_side_is_clear(point3f const *origin, vector3f const *direction, long sector_index, real *reach)
 {
@@ -67,6 +70,8 @@ bool actor_obstacle_side_is_clear(point3f const *origin, vector3f const *directi
 
 short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *slot);
 
+// The mask is 0 here and is set at startup to alert states 3 to 9 on foot.
+// The PC version sets it in port_startup_values.h.
 s_slot_trigger_handler g_actor_behavior_smash_obstacle =
 {
 	_behavior_smash_obstacle, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_smash_obstacle_trigger
@@ -87,7 +92,8 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *
 			long obstacle_index = actor->blocking_object_index;
 			s_slot_object_view *obstacle = object_get(obstacle_index);
 
-			// Compare the path with the facing in the horizontal plane.
+			// Compare the path with the facing in the horizontal plane. On a route, path_direction is the whole offset
+			// to the current waypoint, so path_length is the distance to it.
 			vector3f path_heading = actor->path_direction;
 			path_heading.k = 0.f;
 			vector3f facing = actor->forward;
@@ -99,6 +105,7 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *
 			if (facing_length > 0.f)
 			{
 				// The obstacle must lie ahead and close enough to the middle of the path.
+				// Its center must be less than both radii beyond the waypoint.
 				real actor_radius =
 					((s_character_movement_view *)character_movement_settings_get(actor->character_index))->radius;
 				vector3f obstacle_offset;
@@ -124,8 +131,10 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *
 							forward_distance -= obstacle->bounds_radius;
 							if (dot3f(&facing, &path_heading) > k_smash_facing_cosine)
 							{
-								// Prefer shoving to the obstacle's side if clear. Otherwise compare reaches adjusted
-								// for its offset when either exceeds k_smash_minimum_side_reach, favoring right on ties; else ahead.
+								// Shove the obstacle to the side of the path it already lies on if that side is clear.
+								// Otherwise, if either reach exceeds k_smash_minimum_side_reach, add the obstacle's
+								// offset toward each side to the reach on that side. The larger sum wins, right on a
+								// tie. If neither reach is long enough, strike ahead.
 								short smash_side;
 								{
 									real left_reach = 0.f;

@@ -8,8 +8,9 @@
 #include <xmmintrin.h>
 
 /* Holds the user value, rounding radius and half extents read from a box shape. Its layout matches
-   s_havok_default_box_description. Only the first vector of s_havok_rounded_primitive_settings belongs
-   to a box. */
+   s_havok_default_box_description, the default settings. A box is created from
+   s_havok_rounded_primitive_settings, which begins with the same fields. Only the first vector of that
+   record belongs to a box. */
 struct s_havok_box_description : s_havok_shape_export_values
 {
 	char pad_8[8];

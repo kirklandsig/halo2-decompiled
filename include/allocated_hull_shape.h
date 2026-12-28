@@ -1,5 +1,7 @@
 /* A heap-allocated collision hull owns its points and planes. It answers the same queries as
-   a hull stored in a physics model (c_shape_array_members in convex_hull_shape.h). */
+   a hull stored in a physics model (c_model_hull_shape in convex_hull_shape.h).
+   Begin at c_shape_arrays, the hull itself. Its base, c_allocated_convex_shape, is also the base
+   of the box in allocated_primitive_shapes.h. */
 
 #ifndef ALLOCATED_HULL_SHAPE_H
 #define ALLOCATED_HULL_SHAPE_H
@@ -10,6 +12,8 @@
 #include "havok_growable_array.h"
 #include "layout_checks.h"
 
+/* A hull stores its points in blocks of four. The low two bits of a point's index select its lane in a block and
+   the bits above them the block. */
 #define k_hull_block_lane_mask 3
 #define k_hull_block_index_shift 2
 
@@ -21,7 +25,8 @@ enum
 /* Frees a shape's storage if construction fails. The block header supplies the allocation size. */
 void __cdecl havok_shape_block_free(void *block);
 
-/* The hull builds its centre and half extents from the two corners. */
+/* The center or the half extents of the hull's bounding box. They are half the sum and half the
+   difference of the box's lowest and highest corners. */
 struct s_havok_hull_bounds_vector
 {
 	__m128 value;
@@ -94,7 +99,7 @@ struct s_havok_hull_plane_array
 	s_havok_hull_plane_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
 	~s_havok_hull_plane_array();
 
-	/* Copy the source planes into the hull's array. If they do not fit, the new allocation
+	/* Copies the source planes into the hull's array. If they do not fit, the new allocation
 	   holds exactly the source count. */
 	__forceinline void assign(s_havok_hull_plane_view const &source)
 	{
@@ -123,7 +128,9 @@ struct s_havok_hull_plane_array
 	}
 };
 
-/* Heap-allocated convex shapes share a rounding radius and queries for their vertices. */
+/* Heap-allocated convex shapes share a rounding radius and queries for their vertices.
+   The radius is a distance that reach and get_bounds add beyond the vertices. The ray casts of
+   the hull and the box ignore it. */
 class c_allocated_convex_shape : public c_shape_query_base
 {
 public:
@@ -137,7 +144,8 @@ public:
 	/* Returns the largest vertex projection along direction plus the rounding radius. */
 	virtual float reach(__m128 const &direction) const;
 
-	/* Pass a ray hit to the collector with the body it struck. */
+	/* Casts the ray up to the collector's current fraction. A hit gives the collector the body,
+	   its shape key, the hit fraction and the normal in world space. */
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const;
 
 	/* The descriptor gives the vertex count and byte stride. get_vertices writes that many vectors
@@ -150,10 +158,11 @@ public:
 	virtual void get_support(__m128 const *direction, __m128 *out) const = 0;
 	virtual void gather(unsigned short const *indices, int count, __m128 *out) const = 0;
 	virtual void get_first_vertex(s_havok_first_shape_vertex *out) const = 0;
+	/* NONE lets the convex search use any number of vertices. */
 	virtual long vertex_limit() const { return NONE; }
 };
 
-/* The hull keeps a local bounding box as well as its points and planes. */
+/* The heap-allocated convex hull. It owns the arrays of its points and planes and keeps a local bounding box. */
 struct c_shape_arrays : c_allocated_convex_shape
 {
 	typedef c_allocated_convex_shape c_havok_rounded_shape_base;
@@ -164,20 +173,20 @@ struct c_shape_arrays : c_allocated_convex_shape
 	long point_count; /* excludes copies that fill the last block */
 	s_havok_hull_plane_array planes;
 
-	/* Copy the points and planes from s_havok_hull_creation_info in havok_convex_hull_construction.cpp.
+	/* Copies the points and planes from s_havok_hull_creation_info in havok_convex_hull_construction.cpp.
 	   The points are 16 bytes apart. */
 	c_shape_arrays(void const *description);
 
-	/* Read xyz at each byte stride and repeat the last vertex to fill the final block.
-	   The bounds calculation reads the first point even when count is zero. */
+	/* Packs the points into blocks and computes the bounding box. Reads xyz at each byte stride and repeats
+	   the last vertex to fill the final block. The box reads the first point even when count is zero. */
 	void havok_hull_set_vertices(float const *points, long stride_bytes, long count);
 	virtual void *get_type_descriptor();
 	virtual long shape_kind() const { return _havok_shape_type_convex_hull; }
 
-	/* Enclose the transformed shape with the given extra tolerance. */
+	/* Writes the box that encloses the transformed hull with its radius and the given extra tolerance. */
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
 
-	/* Return true for an entry at or before the incoming hit fraction. A ray starting strictly
+	/* Tells whether the ray enters the hull at or before the incoming hit fraction. A ray starting strictly
 	   inside misses. A hit writes the entry normal, fraction and key NONE. */
 	virtual c_havok_ray_test_result cast_ray(
 		s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const;

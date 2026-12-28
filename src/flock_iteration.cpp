@@ -12,19 +12,23 @@
 #include "ai.h"
 #include "flock_update.h"
 
+struct s_flock;
+
+/* A walk over the flocks in the pool. */
 struct s_flock_update_iterator
 {
-	byte *flock;
+	s_flock *flock;
 	s_record_pool_iterator iterator;
-	long flock_index;
+	long flock_index; /* Never set here. The current index is in iterator.datum_index. */
 };
 
-__forceinline byte *flock_update_iterator_next(s_flock_update_iterator *walk)
+// Returns the next flock, or NULL at the end or if the AI has stopped.
+__forceinline s_flock *flock_update_iterator_next(s_flock_update_iterator *walk)
 {
-	byte *next_flock = NULL;
+	s_flock *next_flock = NULL;
 	if (g_ai_shared_state->active)
 	{
-		next_flock = data_iterator_next_inlined(&walk->iterator);
+		next_flock = (s_flock *)data_iterator_next_inlined(&walk->iterator);
 		walk->flock = next_flock;
 	}
 	return next_flock;

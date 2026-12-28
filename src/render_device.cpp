@@ -72,7 +72,7 @@
 #include "globals.h"
 #include "lightmap_object_lookup.h"
 #include "visible_geometry_entries.h"
-#include "depth_groups_storage.h"
+#include "depth_groups_layout_checks.h"
 #include "quaternion_and_segment_math.h"
 #include <xtl.h>
 #include <string.h>
@@ -3525,7 +3525,7 @@ void render_projection_set_constants(bool scaled, real const *projection, real *
 		output = constants;
 	real scale = k_maximum_depth / g_frame_storage.camera.far_distance;
 	// The casts group the named fields into rows for multiplication. The writer in
-	// view_compute_projection_matrices calls these two blocks inverse and matrix.
+	// view_compute_projection_matrices calls these two blocks world_to_camera and matrix.
 	// The inverse transform has four triples (the three world axes and the world's origin in camera space).
 	// The projection matrix has four rows of four reals from projection_scale_x, continuing past the end of
 	// s_camera into s_projection_storage.
@@ -5114,14 +5114,14 @@ void shader_pass_set(long tag, long group, long stage, long pass_index, long var
 	{
 		s_material_shader *definition = (s_material_shader *)g_tag_instances[tag & k_tag_index_mask].bytes;
 		g_shader_input_state.secondary_color_mode = definition->secondary_color_mode;
-		g_shader_input_state.material_switch = definition->material_switch;
+		g_shader_input_state.shader_switch_5 = definition->shader_switch_5;
 		g_shader_input_state.primary_light_scale = definition->primary_light_scale;
 		g_shader_input_state.ambient_light_boost = definition->ambient_light_boost;
 	}
 	else
 	{
 		g_shader_input_state.secondary_color_mode = 0;
-		g_shader_input_state.material_switch = 0;
+		g_shader_input_state.shader_switch_5 = 0;
 		g_shader_input_state.primary_light_scale = 0.0f;
 		g_shader_input_state.ambient_light_boost = 0.0f;
 	}
@@ -7506,7 +7506,7 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
 		g_render_pixel_shader_definition.PSAlphaOutputs[2] = COMBINER_SUM_TO(_combiner_temporary0);
 		g_render_pixel_shader_definition.PSRGBInputs[2] =
 			PS_COMBINERINPUTS(_combiner_temporary0, _combiner_one, _combiner_temporary0 | k_combiner_alpha, 0) |
-			(record->alternate_four_color_input ? _combiner_constant1 | k_combiner_signed_negated : _combiner_constant1);
+			(record->subtracts_fourth_color ? _combiner_constant1 | k_combiner_signed_negated : _combiner_constant1);
 		g_render_pixel_shader_definition.PSRGBOutputs[2] = COMBINER_SUM_TO(_combiner_temporary0);
 		g_render_pixel_shader_definition.PSConstant0[3] = record->colors[2];
 		g_render_pixel_shader_definition.PSConstant1[3] = record->blend_color;
@@ -7662,7 +7662,7 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
 			++count;
 		}
 		// Addition after difference scales the previous RGB by constant_color, or zero if
-		// the second bitmap is missing. Here alternate_difference_input also multiplies
+		// the second bitmap is missing. Here vertex_color_scales_third_bitmap also multiplies
 		// the third bitmap's tinted RGB by the vertex color.
 		if (quad->bitmaps[2])
 		{
@@ -7672,7 +7672,7 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
 				if (quad->second_stage_mode == _interface_quad_combine_difference)
 					g_render_pixel_shader_definition.PSRGBInputs[count] =
 						PS_COMBINERINPUTS(_combiner_temporary0, _combiner_constant0, _combiner_texture2, 0) |
-						(quad->alternate_difference_input ? _combiner_vertex_color : _combiner_one);
+						(quad->vertex_color_scales_third_bitmap ? _combiner_vertex_color : _combiner_one);
 				else
 					g_render_pixel_shader_definition.PSRGBInputs[count] =
 						PS_COMBINERINPUTS(_combiner_temporary0, _combiner_one, _combiner_texture2, _combiner_one);

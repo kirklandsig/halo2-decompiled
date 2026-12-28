@@ -7,10 +7,12 @@
 #include "layout_checks.h"
 #include "tag_links.h"
 
-/* Touching _equipment_none does nothing. A player can consume _equipment_no_effect and get the
+/* What a piece of equipment gives the player who touches it.
+   Touching _equipment_none does nothing. A player can consume _equipment_no_effect and get the
    pickup message and sound without gaining a power.
-   _equipment_second_timed_effect adds time to the player's second powerup timer.
-   Both timers count down, but only camouflage changes the unit when it starts, extends or expires. */
+   _equipment_camouflage adds time to the player's first powerup timer and _equipment_second_timed_effect
+   to the second. Both timers count down, but only camouflage changes the unit when it starts, extends or
+   expires. */
 enum e_equipment_kind
 {
 	_equipment_none = 0,
@@ -24,7 +26,8 @@ enum e_equipment_kind
 
 /* The equipment tag, through its pickup sound. It starts with s_item_definition (object_tag_definitions.h),
    and its own fields begin at kind. Of the item's fields this view names the detonation settings,
-   which grenades use. */
+   which grenades use. The countdown to detonation lasts a random number of seconds between delay_lower
+   and delay_upper. */
 struct s_pickup_equipment_tag
 {
 	byte unknown00[0x110];

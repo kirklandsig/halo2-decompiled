@@ -1,12 +1,16 @@
 // @flags /O2 /GL-
-// Ray casts test the child shape directly, without applying the sweep offset.
+// The two ray queries of a swept shape, which wraps a child and adds the motion of its body to some queries.
+// Rays test the child directly, without applying the sweep offset.
 // cast_ray returns the result to the caller. collect_ray_hits sends hits to a collector callback.
+// Both take the query, the hit and the collector as addresses in a long.
 
 #include "havok_swept_shape.h"
 
 class c_havok_ray_target_shape;
 
-class c_havok_child_shape_query
+// The body record that the child's collect_hit receives. It holds the child shape with the key and
+// placement of the parent body, and a link to that body.
+class c_havok_child_ray_body
 {
 public:
 	c_havok_ray_target_shape *shape;
@@ -14,7 +18,7 @@ public:
 	long placement;
 	const s_havok_swept_ray_body *parent;
 
-	__forceinline c_havok_child_shape_query(const s_havok_swept_ray_body *body)
+	__forceinline c_havok_child_ray_body(const s_havok_swept_ray_body *body)
 	{
 		parent = body;
 		placement = body->key_placement.placement;
@@ -27,7 +31,8 @@ public:
 	}
 };
 
-// This view extends the child base through the two ray queries.
+// The child shape as the ray queries see it. They call only cast_ray and collect_hit. The slots before those
+// two follow the virtual functions of c_havok_swept_shape.
 class c_havok_ray_target_shape
 {
 public:
@@ -40,7 +45,7 @@ public:
 	virtual void get_bounds_slot() = 0;
 	virtual void reach_slot() = 0;
 	virtual s_havok_swept_ray_result cast_ray(long ray, long hit) = 0;
-	virtual void collect_hit(long ray, const c_havok_child_shape_query *body, long collector) = 0;
+	virtual void collect_hit(long ray, const c_havok_child_ray_body *body, long collector) = 0;
 };
 
 // Returns the child's ray result unchanged, as four floats in this view.
@@ -55,7 +60,7 @@ s_havok_swept_ray_result c_havok_swept_shape::cast_ray(long ray, long hit)
 // @retail 0x2dbeb0
 void c_havok_swept_shape::collect_ray_hits(long ray, const s_havok_swept_ray_body *body, long collector)
 {
-	c_havok_child_shape_query query(body);
-	query.set_shape((c_havok_ray_target_shape *)child);
-	((c_havok_ray_target_shape *)child)->collect_hit(ray, &query, collector);
+	c_havok_child_ray_body child_body(body);
+	child_body.set_shape((c_havok_ray_target_shape *)child);
+	((c_havok_ray_target_shape *)child)->collect_hit(ray, &child_body, collector);
 }

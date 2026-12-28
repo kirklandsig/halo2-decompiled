@@ -1,5 +1,7 @@
 // @flags /O2 /GL-
-// A rigid body can copy its motion state to another body or update it from a new transform.
+// Two operations on a rigid body's motion, the object that holds its pose, velocities, mass and damping.
+// snapshot_into copies the state into another motion when the body changes its kind of motion.
+// store_transform places the body directly from a new transform.
 #include "motion_dispatch.h"
 #include "havok_query_transform.h"
 #include "havok_quaternions.h"
@@ -45,6 +47,8 @@ inline void c_motion_transform::copy_from(c_query_transform const &other)
 
 // Store the supplied transform and use it to update the orientation and world center of mass.
 // Add one million to the angular sweep distance and reset the sweep fraction.
+// A pair of convex shapes subtracts the sweep distance from its saved gap. The million uses up the gap,
+// so the pair searches again (havok_convex_query_cached_contact in havok_convex_pair.h).
 // @retail 0x3199c0
 void c_motion_dispatch::store_transform(c_query_transform const *given_transform)
 {

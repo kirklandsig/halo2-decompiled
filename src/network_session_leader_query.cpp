@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* The menus check who leads the party and read the members and players of a session.
+/* These functions tell whether this machine leads the party and give the members and players of a session.
+   The menus use the first. The session interface, matchmaking and the simulation watcher use the second.
    The party leader and the machine hosting the session can be different members. */
 
 #include "base_definitions.h"
@@ -28,7 +29,8 @@ bool network_session_manager_is_leader(void)
 	return result;
 }
 
-// Returns the session's membership block. The block belongs to the session.
+// Returns the session's roster of members and players, which starts at membership_version in its record.
+// The roster belongs to the session.
 // The optional outputs give the member indices of this machine and the host.
 // @retail 0x5a680
 s_network_session_membership *network_session_get_membership_block(c_network_game_session *session,

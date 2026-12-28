@@ -18,7 +18,8 @@ struct s_havok_collected_hit
 	long hit_fraction; // Fraction of the ray length, stored as float bits.
 };
 
-/* The normal uses only the rotation axes of the body's placement.
+/* The body whose shape the ray tests, with the shape's key and the body's placement.
+   The reported normal uses only the rotation axes of that placement.
    s_havok_swept_ray_body passes the placement address as a word. */
 struct s_havok_hit_body_view
 {

@@ -1,5 +1,8 @@
 // @flags /O2 /GL-
-// The welder casts the first body against the tree inside the second body's wrapper.
+// Casts the first body against the tree inside the second body's wrapper. A linear cast tests a
+// moving body for hits along its path. Both functions unwrap the tree and pass it on. The first
+// serves the contact welder's agent for a pair of bodies. The second is the entry in the
+// dispatcher's table and needs no agent.
 // The tree keeps the wrapper's placement and shape key so hits still identify the same part.
 #include "havok_agent_queries.h"
 #include "havok_wrapped_shape_queries.h"

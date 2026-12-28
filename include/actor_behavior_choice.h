@@ -1,5 +1,6 @@
-/* Characters choose behaviors from the children of a group, with overrides for their character class and
-   requests from other behaviors. */
+/* How a character chooses its next behavior. Each behavior group picks one of its children. The actor's
+   class can add or replace children, and events or other behaviors can request extra ones.
+   Start at actor_behavior_run_decision_step, which makes the choice for one tick. */
 
 #ifndef ACTOR_BEHAVIOR_CHOICE_H
 #define ACTOR_BEHAVIOR_CHOICE_H
@@ -9,8 +10,9 @@
 
 enum { k_behavior_type_mask_words = 5 };
 
-/* A group's child, also read as s_slot_child. A child with can_interrupt may take over from
-   a running child. The chooser follows next as a pointer and reads the low short of order. */
+/* A child in a behavior group's list, or a request for one. s_slot_child in slot_handler.h describes the same bytes.
+   A child with can_interrupt may take over from a running child. The chooser follows next as a pointer and
+   reads the low short of order. */
 struct s_action_node
 {
 	short type; /* child behavior type */
@@ -19,7 +21,7 @@ struct s_action_node
 		short flags;
 		bool can_interrupt;
 	};
-	short timer_index; /* NONE skips the delay, -2 allows only the group start tick, 0 to 13 select actor timers */
+	short timer_index; /* NONE skips the delay, _group_start_timer (-2) allows only the group start tick, 0 to 13 select actor timers */
 	byte unknown6[2];
 	real delay_seconds; /* more than this must have elapsed since the actor timer was last set */
 	s_action_node *next; /* first request for this child, or the next request in the chain */
@@ -27,9 +29,10 @@ struct s_action_node
 	byte unknown12[2];
 };
 
-/* A request or class override. Kinds 0 and 4 go first and last. Kinds 1, 2 and 3 go before,
-   replace or follow the child named by key. A class override of kind 1 blocks itself and
-   all subsequent overrides. */
+/* A child that a request or an actor class adds to a group. kind says where it goes among the group's own children.
+   actor_behavior_choice.cpp names the kinds. _insertion_first (0) and _insertion_last (4) go first and last.
+   _insertion_before (1), _insertion_replace (2) and _insertion_after (3) go before, replace or follow the child
+   named by key. A class override of kind 1 blocks itself and all subsequent overrides. */
 struct s_candidate_entry
 {
 	short kind;
@@ -54,35 +57,44 @@ struct s_candidate_table
 	s_candidate_entry entries[k_slot_type_count];
 };
 
-/* The behavior types a style allows, one bit per type. */
-struct s_flag_bits
+/* A set of behavior types, one bit per type, such as the types a style allows. */
+struct s_behavior_type_set
 {
 	dword words[k_behavior_type_mask_words];
 };
 
-extern s_flag_bits g_actor_behavior_default_types;
+/* Has every type, for actors and squads without a style of their own. */
+extern s_behavior_type_set g_actor_behavior_default_types;
 
 /* Marks the handlers of all behaviors the actor runs now with a new stamp. */
-void __fastcall actor_behavior_stamp_running(long owner_index);
+void __fastcall actor_behavior_stamp_running(long actor_index);
 
-/* Merge each behavior group's children with the overrides for each actor type. */
+/* Builds the child list of every behavior group for each actor class. Merges the group's own children
+   with the overrides of the class. */
 void __fastcall actor_behavior_tables_initialize(void);
 
-/* Return one bit for the actor's alert state plus bit 12 for a passenger, 11 for a driver or 10 otherwise. */
-dword __fastcall actor_behavior_get_state_mask(long owner_index);
+/* Returns the actor's state as a mask, one bit for its alert state plus bit 12 for a passenger, 11 for a driver or
+   10 otherwise. A behavior can run only if its handler's mask has both bits. */
+dword __fastcall actor_behavior_get_state_mask(long actor_index);
 
-/* Starts at the actor root (1) or swarm root (0x72) and follows each group's choice until an action
-   accepts or the search backs out of the root. */
+/* Chooses what the actor does this tick and starts the chosen behaviors. Starts at the actor root
+   (_behavior_top) or swarm root (_behavior_swarm_root) and follows each group's choice until an action
+   accepts or the search backs out of the root. A behavior that refuses is disabled for this step, and
+   its parent chooses again. */
 void __stdcall actor_behavior_run_decision_step(long actor_index);
 
-/* Evaluate the running child at this group level, passing the candidate slot address to queries.
-   Return -2 to continue or a behavior type to start. An abort ends the group. Otherwise, when
-   the child stops, try later children in order. Return NONE if the group ends. */
+/* Chooses the next child of the group at this level of the actor's stack. Returns -2 to continue the
+   running child, a behavior type to start or NONE if the group ends.
+   candidate_slot_address is the address of an empty s_slot that becomes the state of the behavior that
+   starts. The running child's evaluator and the triggers can write parameters there.
+   The running child is evaluated first. An abort ends the group. When the child stops without naming
+   a replacement, the later children are tried in order. */
 short __fastcall actor_behavior_choose_sequential(long actor_index, long candidate_slot_address, short level);
 
-/* Returns -2 to continue the running child, a behavior type to start or NONE to end the group.
-   Pass the candidate slot address to queries. An abort ends the group. When the child stops
-   without naming a replacement, try later children first, then those before the current one. */
+/* Chooses the next child like actor_behavior_choose_sequential, but starts over at the end of the list. Returns -2
+   to continue the running child, a behavior type to start or NONE to end the group.
+   candidate_slot_address is the same as above. An abort ends the group. When the child stops
+   without naming a replacement, the later children are tried first, then those before the current one. */
 short __fastcall actor_behavior_choose_looping(long actor_index, long candidate_slot_address, short level);
 
 #endif

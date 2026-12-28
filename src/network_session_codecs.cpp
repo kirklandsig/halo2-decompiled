@@ -282,7 +282,7 @@ void qos_attempts_initialize(void)
 		offsetof(s_transport_and_bandwidth_globals, qos_attempts) + sizeof(g_transport_and_bandwidth_globals.qos_attempts) -
 		offsetof(s_transport_and_bandwidth_globals, are_qos_attempts_available));
 	g_transport_and_bandwidth_globals.qos_attempts = data_new_inlined("transport qos attempts", k_maximum_qos_lookups,
-		sizeof(s_qos_handle), k_qos_alignment_bits, g_memory_virtual_allocator);
+		sizeof(s_qos_lookup), k_qos_alignment_bits, g_memory_virtual_allocator);
 }
 
 // Frees every lookup slot at shutdown, even if the transport fails to release a probe,

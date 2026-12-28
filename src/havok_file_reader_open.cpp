@@ -14,7 +14,8 @@ enum
 
 // Opens a binary file reader for name and returns it.
 // If the reader does not support marks, wraps it in a 4 KB buffered reader and drops this factory's reference
-// to the file stream. A file stream in the loaded map's tag data keeps one reference.
+// to the file stream. The release takes the same steps as havok_reference_remove in havok_reference.h, which
+// leaves one reference to an object in the loaded map's tag data and deletes any other object.
 // A failed open still returns a reader. Check its status before reading.
 // @retail 0x2d7750
 c_sized_reference_base *c_havok_file_stream_factory::open_reader(const char *name)

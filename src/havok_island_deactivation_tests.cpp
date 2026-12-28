@@ -28,7 +28,8 @@ struct s_havok_deactivation_entity
 	c_havok_entity_deactivation_tests *deactivator;
 };
 
-// The world copies the periods and the island clears the timers as words. Both count float seconds here.
+// The part of the world that holds the time between two sleep tests of each kind, in seconds.
+// Other code copies these periods and clears the island's timers as integer words. Here both are floats.
 struct s_havok_deactivation_periods
 {
 	char unknown0[0x30];
@@ -45,7 +46,7 @@ s_havok_deactivation_vote c_havok_island_deactivation_timers::havok_island_can_d
 	strict_elapsed_seconds += *step_seconds;
 	float const relaxed_timer = relaxed_elapsed_seconds + *step_seconds;
 	relaxed_elapsed_seconds = relaxed_timer;
-	s_havok_deactivation_periods const *world_periods = settings;
+	s_havok_deactivation_periods const *world_periods = world;
 	bool const strict_check_due = strict_elapsed_seconds > world_periods->strict_sleep_test_time;
 	bool const relaxed_check_due = relaxed_timer > world_periods->relaxed_sleep_test_time;
 
@@ -54,9 +55,9 @@ s_havok_deactivation_vote c_havok_island_deactivation_timers::havok_island_can_d
 	{
 		strict_elapsed_seconds -= world_periods->strict_sleep_test_time;
 		bool all_can_sleep = true;
-		for (long i = 0; i < count; i++)
+		for (long i = 0; i < body_count; i++)
 		{
-			if (!entries[i]->deactivator || !entries[i]->deactivator->strict_sleep_test(entries[i]).value)
+			if (!bodies[i]->deactivator || !bodies[i]->deactivator->strict_sleep_test(bodies[i]).value)
 			{
 				all_can_sleep = false;
 			}
@@ -77,9 +78,9 @@ s_havok_deactivation_vote c_havok_island_deactivation_timers::havok_island_can_d
 	{
 		relaxed_elapsed_seconds = relaxed_timer - world_periods->relaxed_sleep_test_time;
 		bool all_can_sleep = true;
-		for (long i = 0; i < count; i++)
+		for (long i = 0; i < body_count; i++)
 		{
-			if (!entries[i]->deactivator || !entries[i]->deactivator->relaxed_sleep_test(entries[i]).value)
+			if (!bodies[i]->deactivator || !bodies[i]->deactivator->relaxed_sleep_test(bodies[i]).value)
 			{
 				all_can_sleep = false;
 			}

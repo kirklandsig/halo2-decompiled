@@ -528,7 +528,7 @@ static void client(const XNADDR *host, const XNKID *kid, const XNKEY *key, unsig
 	check(from.family == AF_INET && from.ipv4_address == to_host.s_addr && from.port == htons(1000),
 		"from the host's secure address and port 1000");
 
-	/* network_observer_channel_probe: the host, under the session's key */
+	/* network_observer_channel_update_qos_lookup: the host, under the session's key */
 	const XNADDR *addresses[1] = { host };
 	const XNKID *kids[1] = { kid };
 	const XNKEY *keys[1] = { key };

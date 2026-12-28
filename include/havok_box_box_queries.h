@@ -1,5 +1,9 @@
-/* A box pair can keep an agent for repeated contacts. The two queries below run without one
-   and add each box's rounding radius to its half extents before testing for overlap. */
+/* Collision between two boxes: a factory for the agent that a pair can keep for repeated contacts, and two queries
+   that run without an agent. The queries add each box's rounding radius to its half extents before testing
+   for overlap.
+   In all three functions a side points to an s_havok_transform_agent_side whose shape is a box, and collision_input
+   points to an s_havok_box_pair_input. The collector is a c_havok_box_contact_collector for the closest points and
+   a c_havok_box_overlap_collector for the penetrations. */
 
 #ifndef HAVOK_BOX_BOX_QUERIES_H
 #define HAVOK_BOX_BOX_QUERIES_H

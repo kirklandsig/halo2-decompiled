@@ -9,7 +9,8 @@
 
 enum { k_havok_motion_sweep_and_rotation_bytes = 0xb0 - 0x60 };
 
-/* The scalar base keeps the table pointer and damping fields together before the aligned vectors.
+/* The head of a body's current motion, as the code that exports and applies descriptions sees it.
+   The scalar base keeps the table pointer and damping fields together before the aligned vectors.
    Only kind and inertia are called here. The other entries mark positions in c_motion_dispatch
    and omit their arguments and return values. */
 class c_havok_motion_description_source
@@ -91,14 +92,21 @@ struct s_havok_body_motion_description : s_havok_entity_description
 	long friction;
 	long restitution;
 
-	/* 1 accepts any dynamic motion. Creation chooses sphere or diagonal by inertia.
-	   An update keeps the current dynamic kind or restores the saved one.
-	   2 sphere, 3 scaled sphere, 4 diagonal, 5 mean velocity, 6 keyframed, 7 fixed. */
+	/* The kind of motion, an e_havok_motion_kind from havok_motion_kinds.h.
+	   _havok_motion_kind_any_dynamic accepts any dynamic motion. Creation then chooses between sphere and
+	   diagonal inertia, and an update keeps the current dynamic kind or restores the saved one.
+	   _havok_motion_kind_scaled_sphere and _havok_motion_kind_mean_velocity are the sphere and diagonal inertia
+	   motions that keep the solver's mean velocities after a step instead of its final ones. */
 	char dynamics_kind;
-	char deactivator_type; /* 1 keeps the body awake, 2 tests its motion. Other values leave the choice alone. */
+
+	/* c_havok_shared_deactivator::_havok_deactivator_kind_shared keeps the body awake and
+	   k_havok_motion_deactivator_kind tests its motion. Other values leave the choice alone. */
+	char deactivator_type;
 };
 
-/* The game builds the same description with its own vector types in havok_rigid_body_factory.cpp
+/* The whole description of a rigid body. The constructor fills in the defaults: a body at rest at the origin
+   with unit mass, any dynamic motion and a motion deactivator of its own.
+   The game builds the same description with its own vector types in havok_rigid_body_factory.cpp
    and havok_bsp_rigid_body.cpp. Those views also release the temporary property list. */
 struct s_havok_body_description : s_havok_body_motion_description
 {

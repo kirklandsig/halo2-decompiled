@@ -43,18 +43,18 @@ void player_marker_update(long player_index)
 	{
 		long previous = info->waypoint_action;
 
-		if (info->state_ticks != 0 && --info->state_ticks == 0)
+		if (info->activity_ticks_remaining != 0 && --info->activity_ticks_remaining == 0)
 		{
-			if (info->next_state != k_no_marker_activity)
+			if (info->queued_activity != k_no_marker_activity)
 			{
-				info->waypoint_action = info->next_state;
-				info->state_ticks = (byte)real_to_long(g_game_time_globals->ticks_per_second * k_marker_activity_seconds);
-				info->next_state = k_no_marker_activity;
+				info->waypoint_action = info->queued_activity;
+				info->activity_ticks_remaining = (byte)real_to_long(g_game_time_globals->ticks_per_second * k_marker_activity_seconds);
+				info->queued_activity = k_no_marker_activity;
 			}
 			else
 			{
 				info->waypoint_action = k_no_marker_activity;
-				info->state_ticks = 0;
+				info->activity_ticks_remaining = 0;
 			}
 		}
 		if (previous != info->waypoint_action && game_engine_get())
@@ -145,38 +145,38 @@ void player_marker_set_activity(long player_index, char state)
 		if (state == k_no_marker_activity)
 		{
 			info->waypoint_action = k_no_marker_activity;
-			info->state_ticks = 0;
-			info->next_state = k_no_marker_activity;
+			info->activity_ticks_remaining = 0;
+			info->queued_activity = k_no_marker_activity;
 		}
 		else if (info->waypoint_action == k_no_marker_activity)
 		{
 			info->waypoint_action = state;
-			info->state_ticks = (byte)real_to_long(g_game_time_globals->ticks_per_second * k_marker_activity_seconds);
+			info->activity_ticks_remaining = (byte)real_to_long(g_game_time_globals->ticks_per_second * k_marker_activity_seconds);
 		}
 		else if (state != info->waypoint_action)
 		{
-			if (state != info->next_state)
+			if (state != info->queued_activity)
 			{
-				if (info->next_state == k_no_marker_activity)
+				if (info->queued_activity == k_no_marker_activity)
 				{
-					info->next_state = state;
+					info->queued_activity = state;
 				}
 				else
 				{
 					// A third activity advances the queue unless a hit is showing.
 					if (info->waypoint_action != k_marker_activity_damaged)
 					{
-						info->waypoint_action = info->next_state;
-						info->state_ticks = (byte)real_to_long(g_game_time_globals->ticks_per_second * k_marker_activity_seconds);
+						info->waypoint_action = info->queued_activity;
+						info->activity_ticks_remaining = (byte)real_to_long(g_game_time_globals->ticks_per_second * k_marker_activity_seconds);
 					}
-					info->next_state = state;
+					info->queued_activity = state;
 				}
 			}
 		}
 		// Repeats extend the display unless a hit is waiting.
-		else if (state == k_marker_activity_damaged || info->next_state != k_marker_activity_damaged)
+		else if (state == k_marker_activity_damaged || info->queued_activity != k_marker_activity_damaged)
 		{
-			info->state_ticks = (byte)real_to_long(g_game_time_globals->ticks_per_second * k_marker_activity_seconds);
+			info->activity_ticks_remaining = (byte)real_to_long(g_game_time_globals->ticks_per_second * k_marker_activity_seconds);
 		}
 		// Clients need an update only when the visible activity changes.
 		if (previous != info->waypoint_action && game_engine_get())

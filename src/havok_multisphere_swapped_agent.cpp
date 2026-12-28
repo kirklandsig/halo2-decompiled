@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // The factories here create a collision agent for a multisphere (a shape made of up to eight spheres)
-// and another body, in either order. The agent keeps each child agent the dispatcher creates for a sphere
+// and another body, in either order. An agent is the object that finds the contacts of one pair of shapes.
+// The multisphere's agent keeps each child agent the dispatcher creates for a sphere
 // and releases them all.
 // When the multisphere comes second, the swapped agent exchanges the bodies for the sphere tests
 // and returns contacts in the caller's order.
@@ -11,10 +12,12 @@
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
+// cleanup reads this agent as a c_havok_keyed_agent_owner, so the child agents must lie in the same places.
 CHECK_LAYOUT(offsetof(c_havok_multisphere_agent, agents) == offsetof(c_havok_keyed_agent_owner, entries) &&
 	offsetof(c_havok_multisphere_agent, agents) + offsetof(s_havok_entry_storage, entry_count) ==
 		offsetof(c_havok_keyed_agent_owner, count) &&
-	sizeof(s_havok_sphere_entry) == 8 && offsetof(s_havok_sphere_entry, agent) == 4);
+	sizeof(s_havok_sphere_entry) == sizeof(s_havok_keyed_child_agent) &&
+	offsetof(s_havok_sphere_entry, agent) == offsetof(s_havok_keyed_child_agent, child));
 
 // Releases the child agents and deletes this agent. The sphere entries share the layout of a collection
 // agent's entries, so the collection cleanup does both.
@@ -23,6 +26,7 @@ void c_havok_multisphere_agent::cleanup()
 	((c_havok_keyed_agent_owner *)this)->havok_collection_agent_cleanup();
 }
 
+// The compiler supplies the destructors of both agents.
 // @retail 0x2e8c80 destructor c_havok_multisphere_agent
 
 // @retail 0x2e8e60 deleting c_havok_multisphere_agent
@@ -74,7 +78,8 @@ c_havok_multisphere_agent *__cdecl havok_multisphere_agent_create(s_havok_transf
 
 // Casts the other body against the multisphere by moving the multisphere along the reverse path.
 // The base agent uses the first stored agent for every sphere it tests.
-// Starting contacts shift by the original displacement times their signed separation.
+// The flip collectors move the results back into the caller's frame. A hit shifts by the original displacement
+// times its fraction of the path. A starting contact shifts by the displacement times its signed separation.
 // @retail 0x2e8e90
 void c_havok_multisphere_agent_swapped::havok_multisphere_agent_linear_cast(s_havok_transform_agent_side const *other_body,
 	s_havok_transform_agent_side const *multisphere_body, void const *input, void *collector, void *start_collector)

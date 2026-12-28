@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
-// These queries put the multisphere first for the sphere tests. The collectors restore the
+// Overlap, closest point and cast queries for a pair with the multisphere second. They run without a collision agent.
+// Each query puts the multisphere first for the sphere tests. The collectors restore the
 // original body order and the direction of the contact normals.
 
 #include "havok_multisphere_agents.h"
@@ -16,6 +17,8 @@ void __cdecl havok_multisphere_query_penetrations_swapped(s_havok_child_query_bo
 	havok_multisphere_query_penetrations(multisphere_body, other_body, input, &flipped);
 }
 
+// Reports the closest points with the bodies in the caller's order.
+// The flip collector moves each point along its normal by the signed separation, then reverses the normal.
 // @retail 0x2e88e0
 void __cdecl havok_multisphere_query_closest_points_swapped(s_havok_child_query_body const *other_body,
 	s_havok_transform_agent_side const *multisphere_body, s_havok_dispatch *const *input, c_havok_collision_point_collector *collector)

@@ -26,7 +26,6 @@ enum
 	_search_finish_silently = 0,
 	_search_timeout = 1,
 	_dialogue_announce_search = 0x2c,
-	_firing_position_after_search = 8,
 	k_after_search_states = 0x47f // Alert states 0 through 6 on foot.
 };
 
@@ -292,8 +291,8 @@ bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot)
 		s_firing_position_request request;
 		bool has_valid_search_path;
 
-		request_initialize(&request);
-		request.type = _firing_position_after_search;
+		after_search_request_initialize(&request);
+		request.type = _firing_position_search_after_search;
 
 		s_reference reference = actor_find_firing_position(actor_index, &request, 0, 0, scratch, &has_valid_search_path);
 		if (!REFERENCE_EQUAL(reference, g_firing_position_none))
@@ -342,8 +341,7 @@ short __stdcall actor_behavior_search_choose(long actor_index, short level, t_sl
 
 enum
 {
-	_dialogue_support_tracking = 0x92,
-	_insertion_after = 3
+	_dialogue_support_tracking = 0x92
 };
 
 #define k_support_radius 4.0f

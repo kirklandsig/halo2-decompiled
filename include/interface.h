@@ -14,8 +14,9 @@ void interface_initialize_for_new_map(void);
 /* Detaches all first-person users. */
 void interface_dispose_from_old_map(void);
 
-/* Returns the tag index of the requested interface asset. asset_kind selects a reference
-   within the first entry of the interface block. The entry and slot must exist. */
+/* Returns the tag index of the requested interface asset. asset_kind is one of the _interface_tag_ numbers,
+   which hud.cpp, hud_prompts_and_item_messages.cpp and radar_blip_rendering.cpp each define for themselves.
+   It selects a reference within the first entry of the interface block. The entry and slot must exist. */
 long __fastcall interface_globals_tag_at(short asset_kind);
 
 #endif

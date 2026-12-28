@@ -25,6 +25,11 @@ CHECK_OFFSET(c_havok_prismatic, results, 0xac);
 
 enum
 {
+	// The solver storage of each joint. The terms are its rows, 0x30 bytes for a linear row and 0x20 for
+	// an angular row. The operations tell the solver how to use the rows. They take a 24-byte header
+	// and one operation for each row. A ball and socket joint has three linear rows and a spring has one.
+	// A slider has three angular rows and four linear rows. Two of the linear rows hold it on its axis,
+	// one limits its travel and one is for friction.
 	k_ball_socket_operation_bytes = 0x24,
 	k_ball_socket_term_bytes = 0x90,
 	k_spring_operation_bytes = 0x1c,
@@ -328,11 +333,12 @@ static __forceinline float havok_vector_length_squared(__m128 delta)
 	return length_squared;
 }
 
-// Returns true if the body's translation and rotation both fall below the strict sleep limits.
+// Returns true if the body has moved and turned less than the strict sleep limits since its reference pose.
+// The reference pose is the body's pose when it last failed this test. Each test has its own
+// reference pose and updates it only when the body fails that test.
 // The deactivator receives a generic body pointer. Both tests compare the rigid body origin
 // and the orientation quaternion (four rotation components).
 // Both sleep tests scale the squared quaternion difference by the squared shape radius.
-// Each test updates its own reference pose only when the body fails it.
 // @retail 0x3144b0
 s_havok_sleep_test_result c_havok_motion_deactivator::havok_body_can_sleep_strict(void *body)
 {

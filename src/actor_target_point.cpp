@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* Find where an actor aims at a prop, an object or swarm it knows about.
+/* Find where an actor aims at a prop. A prop is an object or swarm the actor knows about.
    Use a marker on the current target or the stored torso position.
    A node binding lets the aim point move with an object such as a lift. */
 

@@ -19,9 +19,10 @@ struct s_network_traffic
 	long bytes;
 };
 
-/* The first two counters cover all traffic since the last reset. The total covers the last
-   20 completed periods. The interval is in milliseconds. The rate_scale factor converts
-   the total to a rate per second. */
+/* Counts the traffic in one direction, both since the last reset and over a sliding window.
+   The window is interval milliseconds long and is split into 20 periods. The first two counters
+   cover all traffic since the last reset. The total covers the last 20 completed periods.
+   The rate_scale factor converts the total to a rate per second. */
 struct s_network_statistics
 {
 	s_network_statistics()

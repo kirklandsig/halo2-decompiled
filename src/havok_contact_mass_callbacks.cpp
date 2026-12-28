@@ -12,36 +12,36 @@ void __cdecl havok_scale_masses(void *, s_havok_mass_restore *record)
 {
 	{
 		float const volatile &factor = record->scale_a;
-		record->a->inverse_mass[0] = factor * record->a->inverse_mass[0];
+		record->a->inverse_inertia_and_mass[0] = factor * record->a->inverse_inertia_and_mass[0];
 	}
 	{
 		float const volatile &factor = record->scale_a;
-		record->a->inverse_mass[1] = factor * record->a->inverse_mass[1];
+		record->a->inverse_inertia_and_mass[1] = factor * record->a->inverse_inertia_and_mass[1];
 	}
-	record->a->inverse_mass[2] *= record->scale_a;
+	record->a->inverse_inertia_and_mass[2] *= record->scale_a;
 	{
 		float const volatile &factor = record->scale_a;
-		record->a->inverse_mass[3] = factor * record->a->inverse_mass[3];
+		record->a->inverse_inertia_and_mass[3] = factor * record->a->inverse_inertia_and_mass[3];
 	}
-	record->b->inverse_mass[0] *= record->scale_b;
+	record->b->inverse_inertia_and_mass[0] *= record->scale_b;
 	{
 		float const volatile &factor = record->scale_b;
-		record->b->inverse_mass[1] = factor * record->b->inverse_mass[1];
+		record->b->inverse_inertia_and_mass[1] = factor * record->b->inverse_inertia_and_mass[1];
 	}
-	record->b->inverse_mass[2] *= record->scale_b;
-	record->b->inverse_mass[3] *= record->scale_b;
+	record->b->inverse_inertia_and_mass[2] *= record->scale_b;
+	record->b->inverse_inertia_and_mass[3] *= record->scale_b;
 }
 
 // Restores both bodies' saved inverse inertia and inverse mass after solving the contact.
 // @retail 0x3152f0
 void __cdecl havok_restore_masses(void *, s_havok_mass_restore *record)
 {
-	record->a->inverse_mass[0] = record->saved[0];
-	record->a->inverse_mass[1] = record->saved[1];
-	record->a->inverse_mass[2] = record->saved[2];
-	record->a->inverse_mass[3] = record->saved[3];
-	record->b->inverse_mass[0] = record->saved[4];
-	record->b->inverse_mass[1] = record->saved[5];
-	record->b->inverse_mass[2] = record->saved[6];
-	record->b->inverse_mass[3] = record->saved[7];
+	record->a->inverse_inertia_and_mass[0] = record->saved[0];
+	record->a->inverse_inertia_and_mass[1] = record->saved[1];
+	record->a->inverse_inertia_and_mass[2] = record->saved[2];
+	record->a->inverse_inertia_and_mass[3] = record->saved[3];
+	record->b->inverse_inertia_and_mass[0] = record->saved[4];
+	record->b->inverse_inertia_and_mass[1] = record->saved[5];
+	record->b->inverse_inertia_and_mass[2] = record->saved[6];
+	record->b->inverse_inertia_and_mass[3] = record->saved[7];
 }

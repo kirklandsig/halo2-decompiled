@@ -1,6 +1,6 @@
 /* Scripts can play a named line in an actor's voice or use the first recorded variant on an object.
-   Both look only in the scenario's first dialogue tag and clear the optional duration in seconds
-   before searching. */
+   Both look only in the scenario's first dialogue tag. If duration_seconds is not NULL, it receives
+   the length of the line in seconds, or zero if nothing plays. It is cleared before the search. */
 
 #ifndef AI_DIALOGUE_PLAYBACK_H
 #define AI_DIALOGUE_PLAYBACK_H

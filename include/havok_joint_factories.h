@@ -13,7 +13,7 @@ struct s_havok_spring_description;
 class c_havok_prismatic;
 struct s_havok_prismatic_description;
 
-/* The type registry fills these records at startup. */
+/* havok_class_descriptors.cpp builds these type descriptors in place at startup and destroys them at exit. */
 extern s_havok_type_descriptor_storage g_havok_ball_socket_type;
 extern s_havok_type_descriptor_storage g_havok_spring_type;
 extern s_havok_type_descriptor_storage g_havok_prismatic_type;

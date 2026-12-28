@@ -1,27 +1,24 @@
 // @flags /O2 /GL-
-// Havok clears all eight fields of a type description. If the caller then exports a descriptor
+// This callback sets a type description to its defaults, which are all zero. A type description is the
+// record of eight fields that a Havok type descriptor is created from. If the caller then exports a descriptor
 // into this record, the declared item list and count stay zero because the export skips them.
 
 #include "havok_type_description_clear.h"
-
-struct s_havok_type_description_words
-{
-	long values[8];
-};
+#include "havok_type_descriptor_callbacks.h"
 
 // Sets all eight fields of the type description to zero. A null pointer has no effect.
 // @retail 0x2da010
-void __cdecl havok_type_description_construct(s_havok_type_description_words *block)
+void __cdecl havok_type_description_construct(s_havok_type_description *description)
 {
-	if (block)
+	if (description)
 	{
-		block->values[0] = 0;
-		block->values[1] = 0;
-		block->values[2] = 0;
-		block->values[3] = 0;
-		block->values[4] = 0;
-		block->values[5] = 0;
-		block->values[6] = 0;
-		block->values[7] = 0;
+		description->type_name = 0;
+		description->callbacks = 0;
+		description->parent_type = 0;
+		description->description_size = 0;
+		description->declared_items = 0;
+		description->declared_item_count = 0;
+		description->members = 0;
+		description->member_count = 0;
 	}
 }

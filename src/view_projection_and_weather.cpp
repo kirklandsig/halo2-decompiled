@@ -1,9 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* Sets up each view's camera, projection and split-screen layout. It requests resources for visible
-   clusters (regions of the level), submits lens flares and supplies shared math helpers.
-   Start at view_compute_projection_matrices for the projection. layered_fog_update moves four
-   textured sheets across the view. weather_particles_update and weather_particles_render
-   move and draw each local user's share of the particles. */
+/* Places each player's view on the screen, builds its camera and projects the world onto it. Also moves the fog
+   sheets and the weather particles that are drawn over that view.
+   For a view, read split_screen_choose_grid, split_screen_place_view, view_camera_from_placement,
+   render_camera_get_clip_bounds and view_compute_projection_matrices in that order. The last three also serve
+   camera_request_visible_resources, which asks for the resources of all that a camera can see.
+   layered_fog_update moves four textured sheets of fog. weather_particles_update and weather_particles_render
+   move and draw each local user's share of the particles. lens_flares_submit_for_view queues lens flares.
+   The other functions are shared math helpers for rounding, absolute values, vector lengths, distances
+   and points inside a volume. */
 #include "bitmap_sequences.h"
 #include "bitstream_vectors.h"
 #include "view_projection_and_weather.h"
@@ -67,6 +71,8 @@ enum
 	k_view_double_aspect_percent = 200,
 	k_view_half_aspect_percent = 50,
 
+	k_resource_search_camera_count = 1,
+
 	k_layered_fog_scaled_view = k_local_player_limit,
 	k_layered_fog_view_state_count = k_layered_fog_scaled_view + 1,
 	k_layered_fog_cut_sheets_separately_flag = 1,
@@ -120,8 +126,8 @@ enum
 typedef void (__stdcall *masked_list_proc)(long light_index, short mask);
 void masked_list_iterate(s_masked_list const *list, long mask, masked_list_proc proc);
 
-// Queues the visible lights' lens flares and beams and the sky's lens flares when enabled.
-// A light can have a beam even if it has no lens flare.
+// Queues the lens flares and beams of the visible lights that are lit, and the lens flares of the sky's lights.
+// Does nothing unless enabled. A light can have a beam even if it has no lens flare.
 // @retail 0x2c340
 void lens_flares_submit_for_view(bool enabled)
 {
@@ -206,14 +212,15 @@ bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *c
 	return true;
 }
 
-// Builds a camera from a placement or defaults to the origin. cell_extent gives the cells covered.
-// The grid sets the scale for the supplied vertical angle and field of view ratio to 0.5 at twice
-// the screen aspect ratio, 0.8 at half or 0.785 otherwise. The crop clears and the offsets stay unchanged.
+// Builds a view's camera from a placement, or a camera at the origin if source is NULL. Clears the crop and leaves
+// the offsets as they are. The placement's vertical angle and field of view ratio shrink by a factor that depends
+// on the shape of the view, which covers cell_extent cells of the grid. The factor is 0.5 for a view with twice the
+// screen's aspect ratio, 0.8 for one with half of it and 0.785 for any other or without a grid.
 // @retail 0x2f800
 void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement const *source,
 	s_view_grid_point const *cell_extent, s_view_grid_point const *grid_size)
 {
-	// Keep the grid pointer in its argument slot for the original compiler.
+	// Taking the address keeps the grid pointer in its argument slot, as in the original's code.
 	(void)&grid_size;
 	if (source)
 	{
@@ -225,10 +232,10 @@ void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement c
 		real factor = k_view_default_fov_scale;
 		if (cell_extent && grid_size)
 		{
-			long ratio = cell_extent->x * grid_size->y * k_view_aspect_percent_scale / (cell_extent->y * grid_size->x);
-			if (ratio == k_view_double_aspect_percent)
+			long aspect_percent = cell_extent->x * grid_size->y * k_view_aspect_percent_scale / (cell_extent->y * grid_size->x);
+			if (aspect_percent == k_view_double_aspect_percent)
 				factor = k_view_wide_split_fov_scale;
-			else if (ratio == k_view_half_aspect_percent)
+			else if (aspect_percent == k_view_half_aspect_percent)
 				factor = k_view_tall_split_fov_scale;
 		}
 		view->angle *= factor;
@@ -249,16 +256,16 @@ void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement c
 	view->has_crop = false;
 }
 
-/* The frustum is the region of space the camera can see. These values give its edges one unit
-   ahead of the camera. Scale and offset map left and bottom to -1 and right and top to 1. */
+/* The numbers from which a view's projection is built. The scales and offsets map the edges of the frustum, the region
+   of space that the camera can see, to -1 at the left and bottom and to 1 at the right and top. */
 struct s_projection_scalars
 {
-	box2f clip;
-	real width, height;
-	real half_width, half_height;
+	box2f clip;  /* the rectangle to show, in clip space (render_camera_get_clip_bounds) */
+	real viewport_width, viewport_height;  /* in pixels */
+	real clip_half_width, clip_half_height;  /* half the size of clip */
 	real offset_x, offset_y;
 	real scale_x, scale_y;
-	real left, right, bottom, top;
+	real left, right, bottom, top;  /* the edges of the frustum one unit ahead of the camera */
 };
 
 // Computes the scales, offsets and frustum edges of a camera from its angle, aspect and clip rectangle. While
@@ -268,8 +275,8 @@ void render_camera_get_projection_terms(s_view_camera_fields const *view, box2f 
 {
 	// The four edges from view->top on, read as one rectangle. The pointer stands to match the original's code.
 	short_rectangle2d const *viewport = (short_rectangle2d const *)&view->top;
-	terms->width = (real)(viewport->right - viewport->left);
-	terms->height = (real)(viewport->bottom - viewport->top);
+	terms->viewport_width = (real)(viewport->right - viewport->left);
+	terms->viewport_height = (real)(viewport->bottom - viewport->top);
 	if (!clip)
 	{
 		terms->clip.x0 = terms->clip.y0 = -1.0f;
@@ -277,12 +284,12 @@ void render_camera_get_projection_terms(s_view_camera_fields const *view, box2f 
 	}
 	else
 		terms->clip = *clip;
-	terms->half_width = (terms->clip.x1 - terms->clip.x0) * 0.5f;
-	terms->half_height = (terms->clip.y1 - terms->clip.y0) * 0.5f;
-	terms->offset_x = (terms->clip.x1 + terms->clip.x0) / terms->half_width * -0.5f;
-	terms->offset_y = (terms->clip.y0 + terms->clip.y1) / terms->half_height * -0.5f;
+	terms->clip_half_width = (terms->clip.x1 - terms->clip.x0) * 0.5f;
+	terms->clip_half_height = (terms->clip.y1 - terms->clip.y0) * 0.5f;
+	terms->offset_x = (terms->clip.x1 + terms->clip.x0) / terms->clip_half_width * -0.5f;
+	terms->offset_y = (terms->clip.y0 + terms->clip.y1) / terms->clip_half_height * -0.5f;
 	real tangent = (real)tan((double)(view->angle * 0.5f));
-	real aspect = terms->width / terms->height;
+	real aspect = terms->viewport_width / terms->viewport_height;
 	if (render_is_widescreen())
 	{
 		aspect *= k_widescreen_aspect_scale;
@@ -292,20 +299,21 @@ void render_camera_get_projection_terms(s_view_camera_fields const *view, box2f 
 	else if (g_cutscene_globals && g_cutscene_globals->is_playing)
 	{
 		// Only the stored clip rectangle changes here. The half-height and offset are already fixed.
-		real scale = terms->height * (1.0f / k_default_screen_height_real);
+		real scale = terms->viewport_height * (1.0f / k_default_screen_height_real);
 		terms->clip.y0 = terms->clip.y0 * scale;
 		terms->clip.y1 = scale * terms->clip.y1;
 	}
-	terms->scale_x = 1.0f / (terms->half_width * aspect * tangent);
-	terms->scale_y = 1.0f / (terms->half_height * tangent);
+	terms->scale_x = 1.0f / (terms->clip_half_width * aspect * tangent);
+	terms->scale_y = 1.0f / (terms->clip_half_height * tangent);
 	terms->left = 0.0f - (terms->offset_x + 1.0f) * (1.0f / terms->scale_x);
 	terms->right = 0.0f - (terms->offset_x - 1.0f) * (1.0f / terms->scale_x);
 	terms->bottom = 0.0f - (terms->offset_y + 1.0f) * (1.0f / terms->scale_y);
 	terms->top = 0.0f - (terms->offset_y - 1.0f) * (1.0f / terms->scale_y);
 }
 
-/* Rounds a float up to a whole number from its bits. Small inputs can cause shifts of 32 or more,
-   which are undefined in C++. This is inline to match the original's code. */
+/* Rounds a number up to a whole one by working on its bits. Its magnitude must be below 2^24. A magnitude below 2^-8
+   asks for a shift of 32 or more, which C++ leaves undefined, but the mask in result then gives zero whatever the
+   shift gave. This is inline to match the original's code. */
 // @retail 0x48e70
 inline long real_ceiled_to_long(real value)
 {
@@ -324,7 +332,8 @@ inline long real_ceiled_to_long(real value)
 	return result + increment;
 }
 
-/* The planes cut a volume out of the interior of a sphere. */
+/* The part of a sphere that lies behind all of the planes. A level lists such volumes in weather_exclusions to keep
+   weather particles out of them. */
 struct s_sphere_plane_volume
 {
 	point3f center;
@@ -335,7 +344,8 @@ struct s_sphere_plane_volume
 
 CHECK_SIZE(s_sphere_plane_volume, 0x18);
 
-// Tells whether a point lies in the volume. Up to 0.0001 in front of a plane still counts as behind it.
+// Returns true if a point lies inside the sphere and behind every plane of a volume.
+// Up to 0.0001 in front of a plane still counts as behind it.
 // @retail 0x38390
 bool sphere_plane_volume_contains_point(point3f const *point, s_sphere_plane_volume const *volume)
 {
@@ -386,6 +396,7 @@ double __cdecl real_floor(real value)
 	return floor(value);
 }
 
+// This declaration keeps the call out of line in the depth ramp of fullscreen_passes.cpp.
 __declspec(noinline) double __stdcall real_whole_part_below(real value);
 
 // Returns the largest whole number no greater than the value. It uses a different calling convention from real_floor.
@@ -430,7 +441,8 @@ inline vector3f *vector3f_normalize_in_place(vector3f *vector)
 	return vector;
 }
 
-// Returns one if two points are no farther apart than a radius, else zero.
+// Returns one if two points are no farther apart than a radius, else zero. The comparison squares the radius,
+// so its sign makes no difference.
 // @retail 0x461c0
 long points_are_within_distance(point3f const *first_point, point3f const *second_point, real radius)
 {
@@ -446,8 +458,8 @@ long points_are_within_distance(point3f const *first_point, point3f const *secon
 	return 0;
 }
 
-// Finds a grid of columns (x) and rows (y) that holds a number of views. The standard split layout
-// puts two views one above the other, and the other layouts put them side by side.
+// Finds a grid of columns (x) and rows (y) that holds a number of views. The layout _split_screen_rows puts two views
+// one above the other, and any other layout puts them side by side. Three or four views get two columns and two rows.
 // @retail 0x2f600
 void split_screen_choose_grid(long view_count, long layout, s_view_grid_point *grid)
 {
@@ -473,31 +485,31 @@ void split_screen_choose_grid(long view_count, long layout, s_view_grid_point *g
 	grid->y = (short)rows;
 }
 
-// Finds the grid cell of a view and the number of cells it covers. If a cell is left over, the first view
-// covers two: next to each other in the standard split layout, one above the other in the other layouts.
+// Finds the grid cell of a view and the number of cells it covers. If a cell is left over, the first view covers
+// two, next to each other with _split_screen_rows and one above the other with any other layout.
 // @retail 0x2f640
 void split_screen_place_view(long view_index, s_view_grid_point const *dimensions, s_view_grid_point *extent,
 	long view_count, long layout, s_view_grid_point *cell)
 {
 	extent->x = extent->y = 1;
-	long width = dimensions->x;
-	long area = width * dimensions->y;
-	long offset = 0;
-	if (view_count < area)
+	long column_count = dimensions->x;
+	long cell_count = column_count * dimensions->y;
+	long skipped_cells = 0;
+	if (view_count < cell_count)
 	{
 		if (layout == _split_screen_rows)
 		{
 			if (!view_index)
 				extent->x = 2;
 			else
-				offset = 1;
+				skipped_cells = 1;
 		}
 		else if (!view_index)
 			extent->y = 2;
 		else
-			offset = view_index / width;
+			skipped_cells = view_index / column_count;
 	}
-	long position = view_index + offset;
+	long position = view_index + skipped_cells;
 	cell->x = (short)(position % dimensions->x);
 	cell->y = (short)(position / dimensions->x);
 }
@@ -515,25 +527,23 @@ PRIVATE __forceinline void normalize_projection_axis(vector3f *axis)
 	}
 }
 
-/* The projection of a view, laid out like s_projection_storage: inverse goes from the world to the camera, camera
-   from the camera to the world, bounds are the left, right, bottom and top edges at a depth of 1.
-   matrix holds its four rows one after the other and takes a point as a row on its left. half_width and half_height
-   are half the size of the viewport in pixels times the scale of the projection. */
+/* The projection of a view, as view_compute_projection_matrices writes it into an s_projection_storage. */
 struct s_view_projection_matrices
 {
-	transform4x3f inverse;
-	transform4x3f camera;
-	real bounds[4];
-	real matrix[16];
-	real half_width, half_height;
+	transform4x3f world_to_camera;
+	transform4x3f camera_to_world;
+	real bounds[4];  /* the left, right, bottom and top edges of the view one unit ahead of the camera */
+	real matrix[16];  /* four rows of four, one after the other. A point is multiplied as a row on the left. */
+	real screen_scale_x, screen_scale_y;  /* pixels per world unit one unit ahead, s_frame_storage::screen_scale */
 };
 
 CHECK_SIZE(s_view_projection_matrices, sizeof(s_projection_storage));
 CHECK_OFFSET(s_view_projection_matrices, matrix, 0x78);
 
-// Builds the view transform, its inverse, the frustum edges and the projection matrix of a camera. The camera
-// looks down its negative z axis. The near plane need not face the camera: a near distance of 0 puts the clip
-// plane of the camera in its place, and the depths in the matrix are then measured from that plane.
+// Builds the transforms between the world and a camera, the frustum's edges and the projection matrix, and writes them
+// to projection_buffer, an s_projection_storage. The camera looks down its negative z axis. The near plane need not
+// face the camera. A near distance of 0 puts the camera's near_clip_plane in its place, and the depths in the matrix
+// are then measured from that plane.
 // @retail 0x2fd90
 void view_compute_projection_matrices(s_view_camera_fields const *view, box2f const *clip, byte *projection_buffer)
 {
@@ -550,14 +560,14 @@ void view_compute_projection_matrices(s_view_camera_fields const *view, box2f co
 	normalize_projection_axis(&up);
 	normalize_projection_axis(&backward);
 	// The x, y and z columns of this transform are camera right, up and backward.
-	projection->camera.forward = right;
-	projection->camera.left = up;
-	projection->camera.up = backward;
-	projection->camera.position = view->position;
-	projection->camera.scale = 1.0f;
-	matrix4x3_invert(&projection->camera, &projection->inverse);
-	projection->half_width = scalars.width * scalars.scale_x * 0.5f;
-	projection->half_height = scalars.height * scalars.scale_y * 0.5f;
+	projection->camera_to_world.forward = right;
+	projection->camera_to_world.left = up;
+	projection->camera_to_world.up = backward;
+	projection->camera_to_world.position = view->position;
+	projection->camera_to_world.scale = 1.0f;
+	matrix4x3_invert(&projection->camera_to_world, &projection->world_to_camera);
+	projection->screen_scale_x = scalars.viewport_width * scalars.scale_x * 0.5f;
+	projection->screen_scale_y = scalars.viewport_height * scalars.scale_y * 0.5f;
 	memcpy(projection->bounds, &scalars.left, sizeof(projection->bounds));
 
 	// Express the near plane in camera space before scaling depth.
@@ -565,7 +575,7 @@ void view_compute_projection_matrices(s_view_camera_fields const *view, box2f co
 	if (view->near_distance == 0.0f)
 	{
 		// The camera stores the four plane coefficients as raw words.
-		matrix_transform_plane(&projection->inverse, (plane3f const *)view->near_clip_plane, &plane);
+		matrix_transform_plane(&projection->world_to_camera, (plane3f const *)view->near_clip_plane, &plane);
 	}
 	else
 	{
@@ -574,14 +584,17 @@ void view_compute_projection_matrices(s_view_camera_fields const *view, box2f co
 		plane.k = 1.0f;
 		plane.d = 0.0f - view->near_distance;
 	}
-	real near_value = 0.0f - plane.d / plane.k;
+	// How far ahead of the camera the plane crosses its viewing axis. This is negative for a plane that crosses it
+	// behind the camera.
+	real near_axis_distance = 0.0f - plane.d / plane.k;
 	real far_distance = view->far_distance;
-	real scale = (real)(far_distance / ((far_distance - near_value) *
+	real depth_scale = (real)(far_distance / ((far_distance - near_axis_distance) *
 		(fabs(plane.i / plane.k) + fabs(plane.j / plane.k) + 1.0f)));
-	plane.i = scale * plane.i / plane.k;
-	plane.j = scale * plane.j / plane.k;
-	plane.k = scale;
-	plane.d = 0.0f - scale * near_value;
+	plane.i = depth_scale * plane.i / plane.k;
+	plane.j = depth_scale * plane.j / plane.k;
+	plane.k = depth_scale;
+	plane.d = 0.0f - depth_scale * near_axis_distance;
+	// A clip plane that crosses the axis behind the camera is turned around.
 	if (plane.d > 0.0f && view->near_distance == 0.0f)
 	{
 		plane.i = 0.0f - plane.i;
@@ -590,7 +603,8 @@ void view_compute_projection_matrices(s_view_camera_fields const *view, box2f co
 		plane.d = 0.0f - plane.d;
 	}
 
-	// The depth column carries the tilt of the clip plane.
+	// Each index is four times the row plus the column. Column 2 gives the depth and carries the tilt of the
+	// clip plane.
 	memset(projection->matrix, 0, sizeof(projection->matrix));
 	projection->matrix[0] = scalars.scale_x;
 	projection->matrix[2] = 0.0f - plane.i;
@@ -606,9 +620,10 @@ void view_compute_projection_matrices(s_view_camera_fields const *view, box2f co
 CHECK_OFFSET(s_view_setup, location.cluster_index, 0x10);
 CHECK_OFFSET(s_visible_cluster_collection, clusters, 0xa6e);
 
-// Requests resources for clusters visible from the given camera. Insetting safe_area by 48
-// pixels on each edge expands the search beyond the 640 by 480 viewport. The search temporarily closes
-// the physics scratch pool if it occupies the shared visibility buffer. This also releases any physical overflow pool.
+// Requests the resources of the clusters (regions of the level) visible from a camera. Insetting safe_area by 48
+// pixels on each edge expands the search beyond the 640 by 480 viewport. The search needs the buffer that the
+// physics scratch pool occupies. It closes that pool for the time being, which also releases any physical overflow
+// pool, and opens only the scratch pool again.
 // @retail 0x3f660
 void camera_request_visible_resources(transform4x3f const *matrix)
 {
@@ -617,12 +632,12 @@ void camera_request_visible_resources(transform4x3f const *matrix)
 		havok_overflow_pools_dispose();
 	s_visible_cluster_collection *collection = (s_visible_cluster_collection *)g_visibility_query_buffer;
 	g_visibility_query_buffer_borrowed = true;
-	byte setup[sizeof(s_view_setup)];
-	camera_view_build_from_axes((s_view_setup *)setup, &matrix->position,
+	s_view_setup setup;
+	camera_view_build_from_axes(&setup, &matrix->position,
 		&matrix->forward, &matrix->up);
 	// The projection and portal queries use different views of the same camera.
 	s_render_camera_viewport view;
-	view_camera_from_placement((s_view_camera_fields *)&view, (s_camera_placement const *)setup, NULL, NULL);
+	view_camera_from_placement((s_view_camera_fields *)&view, (s_camera_placement const *)&setup, NULL, NULL);
 	view.top = view.left = 0;
 	view.right = k_screen_width;
 	view.bottom = k_screen_height;
@@ -641,11 +656,11 @@ void camera_request_visible_resources(transform4x3f const *matrix)
 	byte projection[sizeof(s_projection_storage)];
 	view_compute_projection_matrices((s_view_camera_fields *)&view, &clip, projection);
 	s_planar_camera camera;
-	long cluster_index = ((s_view_setup *)setup)->location.cluster_index;
+	long cluster_index = setup.location.cluster_index;
 	// A local reference holds the starting cluster index across the camera conversion to match the original's code.
 	long const &start_cluster = cluster_index;
 	planar_camera_from_view((s_planar_camera_source const *)&view, &camera, projection);
-	visibility_find_clusters_through_portals(1, &camera, start_cluster, collection);
+	visibility_find_clusters_through_portals(k_resource_search_camera_count, &camera, start_cluster, collection);
 	s_structure_bsp_tag *structure = g_loaded_level_section;
 	for (long i = 0; i < collection->cluster_count; ++i)
 	{
@@ -658,20 +673,20 @@ void camera_request_visible_resources(transform4x3f const *matrix)
 		havok_scratch_pool_initialize();
 }
 
-/* Fog sheets and wind for one view. ring indexes the nearest of four evenly spaced sheets.
-   phase is its distance from the near bound in sheet spacings, from 0 up to but excluding 1.
-   points holds texture offsets. angle tracks camera turns scaled by heading_scale.
-   Wind targets last duration seconds from changed_time when speed_high is positive. */
+/* The fog sheets and the wind of one view, kept from one update to the next. The four sheets stand at even spacings
+   between the near and the far bound. As the camera moves ahead they come nearer, and a sheet that passes the near
+   bound starts again as the farthest one. */
 struct s_layered_fog_state
 {
 	bool initialized;
 	byte pad_01[3];
-	transform4x3f previous;
-	long ring;
-	real angle;
-	real phase;
+	transform4x3f previous_world_to_camera;
+	long nearest_sheet;  /* index of the sheet nearest to the camera. The others follow in order. */
+	real angle;  /* how far the textures have turned, in radians */
+	real phase;  /* distance of the nearest sheet from the near bound, in spacings, from 0 up to but excluding 1 */
 	real previous_time;
-	point2f points[k_layered_fog_sheet_count];
+	point2f texture_offsets[k_layered_fog_sheet_count];
+	/* The wind. Its targets last duration seconds from changed_time. */
 	point2f direction;
 	point2f target_direction;
 	real speed;
@@ -680,29 +695,33 @@ struct s_layered_fog_state
 	real duration;
 };
 
-/* Fog sheet motion, texture, animation and wind. blend weights the target wind speed
-   and direction each update. Higher turn values up to 1 favor sharper turns. */
+/* The settings of the fog sheets in the map: how they follow the camera, their texture and its animation, and the
+   wind that moves them. The wind picks a new speed and duration between the low and high values. */
 struct s_layered_fog_definition
 {
-	byte flags;
+	byte flags;  /* k_layered_fog_cut_sheets_separately_flag */
 	byte unknown01[0x3];
-	real heading_scale;
-	real motion_scale;
-	real phase_scale;
-	real size;
+	real heading_scale;  /* scales how far the textures turn with the camera */
+	real motion_scale;  /* scales how far the textures slide as the camera and the wind move sideways */
+	real phase_scale;  /* scales how far the sheets come nearer as the camera moves ahead */
+	real size;  /* repeats of the texture across the view at the far bound */
 	byte unknown14[0x4];
 	long bitmap_index;
-	real aspect_high;
-	real aspect_low;
-	real multiplier;
+	/* The aspect stretches the sheets and the weight multiplier makes them stronger or fainter. Both change as the
+	   camera tilts from level to vertical, straight up or down. The weight multiplier is 1 looking level. */
+	real aspect_looking_level;
+	real aspect_looking_vertical;
+	real weight_multiplier_looking_vertical;
+	/* Seconds for each frame of the animation. Zero draws the middle channel of a still texture and a negative value
+	   the first channel. */
 	real frame_duration;
-	real speed_low;
-	real speed_high;
-	real duration_low;
+	real speed_low;  /* world units per second */
+	real speed_high;  /* The wind stays as it is unless this is positive. */
+	real duration_low;  /* seconds */
 	real duration_high;
-	real blend;
-	real turn;
-	vector3f offset;
+	real blend;  /* share of the target speed and direction that each update takes on */
+	real turn;  /* Higher values up to 1 favor sharper turns of the wind. */
+	vector3f offset;  /* added to the wind's displacement at each update */
 };
 CHECK_SIZE(s_layered_fog_definition, 0x50);
 CHECK_OFFSET(s_layered_fog_definition, flags, 0x0);
@@ -711,9 +730,9 @@ CHECK_OFFSET(s_layered_fog_definition, motion_scale, 0x8);
 CHECK_OFFSET(s_layered_fog_definition, phase_scale, 0xc);
 CHECK_OFFSET(s_layered_fog_definition, size, 0x10);
 CHECK_OFFSET(s_layered_fog_definition, bitmap_index, 0x18);
-CHECK_OFFSET(s_layered_fog_definition, aspect_high, 0x1c);
-CHECK_OFFSET(s_layered_fog_definition, aspect_low, 0x20);
-CHECK_OFFSET(s_layered_fog_definition, multiplier, 0x24);
+CHECK_OFFSET(s_layered_fog_definition, aspect_looking_level, 0x1c);
+CHECK_OFFSET(s_layered_fog_definition, aspect_looking_vertical, 0x20);
+CHECK_OFFSET(s_layered_fog_definition, weight_multiplier_looking_vertical, 0x24);
 CHECK_OFFSET(s_layered_fog_definition, frame_duration, 0x28);
 CHECK_OFFSET(s_layered_fog_definition, speed_low, 0x2c);
 CHECK_OFFSET(s_layered_fog_definition, speed_high, 0x30);
@@ -762,15 +781,14 @@ static __forceinline real weather_sample_between_bounds(real lower, real upper)
 long g_layered_fog_view_index;
 s_layered_fog_state g_layered_fog_view_states[k_layered_fog_view_state_count];
 
-// Updates this view's wind and writes its fog displacement since the last wind update.
-// A nonpositive upper speed limit freezes the wind and its targets. Otherwise the wind
-// blends toward its targets, defaults to (1, 0) if too short to normalize and picks
-// new targets and a duration when the interval ends.
+// Updates the wind of this view and writes how far it has moved the fog since its last update. The wind blends toward
+// its target speed and direction and picks new targets when their time is up. Its direction becomes (1, 0) if it is
+// too short to normalize. A highest speed that is not positive leaves the wind and its targets as they are.
 // @retail 0x28580
-void layered_fog_update_wind(long tag, real time, vector3f *wind_displacement)
+void layered_fog_update_wind(long sheets_tag_index, real time, vector3f *wind_displacement)
 {
 	s_layered_fog_definition const *definition =
-		(s_layered_fog_definition const *)g_tag_instances[tag & k_tag_index_mask].bytes;
+		(s_layered_fog_definition const *)g_tag_instances[sheets_tag_index & k_tag_index_mask].bytes;
 	long view_index = g_layered_fog_view_index;
 	point2f *direction = &g_layered_fog_view_states[view_index].direction;
 	real delta = time - g_layered_fog_view_states[view_index].previous_time;
@@ -843,6 +861,8 @@ void layered_fog_update_wind(long tag, real time, vector3f *wind_displacement)
 	wind_displacement->k = 0.0f;
 }
 
+/* The sheets as the full screen passes read them (layered_fog.h). The flag is set when the animation gives a negative
+   frame. Nothing reads it. */
 s_layered_fog g_layered_fog;
 byte g_layered_fog_negative_frame_seen;
 
@@ -859,17 +879,18 @@ PRIVATE __forceinline void vector4f_set(real *vector, real first, real second, r
 	vector[3] = fourth;
 }
 
-// Moves four fog sheets and sets their animation, weights and texture coordinates for full screen passes.
-// The original uses the previous fog view index for the sheets and the current index for the wind.
+// Moves the four fog sheets of a view and sets the animation, weights and texture coordinates with which the full
+// screen passes draw them. Does nothing for a view without a fog tag. The sheets use the state of the view updated
+// before this one. Only the wind uses the state of the current view.
 // @retail 0x27aa0 standard
 void layered_fog_update(void)
 {
 	if (g_frame_storage.sheets_tag_index == NONE || !g_frame_storage.sheets_tag_index)
 		return;
-	// Use the view index from the last valid fog update, initially zero.
+	// g_layered_fog_view_index is still that of the last update with a fog tag, initially zero.
 	real time = (real)g_frame_parameters.time;
 	s_layered_fog_state *state = g_layered_fog_view_states + g_layered_fog_view_index;
-	s_layered_fog_sheet *records = (s_layered_fog_sheet *)g_layered_fog.rows + k_first_fog_sheet_row;
+	s_layered_fog_sheet *sheets = (s_layered_fog_sheet *)g_layered_fog.rows + k_first_fog_sheet_row;
 	s_layered_fog_definition const *definition =
 		(s_layered_fog_definition const *)g_tag_instances[g_frame_storage.sheets_tag_index & k_tag_index_mask].bytes;
 	s_bitmap_tag *bitmap = g_tag_instances[definition->bitmap_index & k_tag_index_mask].bitmap;
@@ -882,20 +903,20 @@ void layered_fog_update(void)
 	real blend = (cosf(g_frame_storage.camera.forward.k * k_layered_fog_half_turn) + 1.0f) * 0.5f;
 	g_layered_fog.render_target_index = _render_target_fog_sheets;
 	g_layered_fog.scale = 0.5f;
-	g_layered_fog.aspect = definition->aspect_low * (1.0f - blend) + definition->aspect_high * blend;
-	g_layered_fog.multiplier = definition->multiplier * (1.0f - blend) + blend;
+	g_layered_fog.aspect = definition->aspect_looking_vertical * (1.0f - blend) + definition->aspect_looking_level * blend;
+	g_layered_fog.multiplier = definition->weight_multiplier_looking_vertical * (1.0f - blend) + blend;
 	g_layered_fog.cuts_sheets_separately = (definition->flags & k_layered_fog_cut_sheets_separately_flag) != 0;
 
 	// Each view starts with four random texture offsets.
 	transform4x3f fog_translation = *g_real_math_identity_matrix4x3;
-	transform4x3f *previous = &state->previous;
+	transform4x3f *previous = &state->previous_world_to_camera;
 	if (!state->initialized)
 	{
 		memset(state, 0, sizeof(*state));
-		layered_fog_randomize_point(&state->points[0]);
-		layered_fog_randomize_point(&state->points[1]);
-		layered_fog_randomize_point(&state->points[2]);
-		layered_fog_randomize_point(&state->points[3]);
+		layered_fog_randomize_point(&state->texture_offsets[0]);
+		layered_fog_randomize_point(&state->texture_offsets[1]);
+		layered_fog_randomize_point(&state->texture_offsets[2]);
+		layered_fog_randomize_point(&state->texture_offsets[3]);
 		*previous = g_frame_storage.world_to_camera;
 		state->initialized = true;
 	}
@@ -943,20 +964,20 @@ void layered_fog_update(void)
 	state->phase = (real)((double)state->phase - crossing);
 
 	// Each whole spacing crossed rotates the sheet order by one.
-	long *ring = &state->ring;
-	*ring -= (long)crossing;
-	while (*ring < 0)
-		*ring += k_layered_fog_sheet_count;
-	while (*ring >= k_layered_fog_sheet_count)
-		*ring -= k_layered_fog_sheet_count;
+	long *nearest_sheet = &state->nearest_sheet;
+	*nearest_sheet -= (long)crossing;
+	while (*nearest_sheet < 0)
+		*nearest_sheet += k_layered_fog_sheet_count;
+	while (*nearest_sheet >= k_layered_fog_sheet_count)
+		*nearest_sheet -= k_layered_fog_sheet_count;
 	// Even a jump of several sheets resets just one texture offset.
 	if (crossing < 0.0f)
 	{
-		long wrapped = (*ring + (k_layered_fog_sheet_count - 1)) % k_layered_fog_sheet_count;
-		layered_fog_randomize_point(&state->points[wrapped]);
+		long wrapped = (*nearest_sheet + (k_layered_fog_sheet_count - 1)) % k_layered_fog_sheet_count;
+		layered_fog_randomize_point(&state->texture_offsets[wrapped]);
 	}
 	else if (crossing > 0.0f)
-		layered_fog_randomize_point(&state->points[*ring]);
+		layered_fog_randomize_point(&state->texture_offsets[*nearest_sheet]);
 	if (state->phase < 0.0f || state->phase >= 1.0f)
 		return;
 
@@ -970,26 +991,26 @@ void layered_fog_update(void)
 			real animation_frame = bitmap->bitmap_count * offsets[i] +
 				state->previous_time / definition->frame_duration;
 			double frame = animation_frame;
-			records[i].bitmap = (long)floor(frame) % bitmap->bitmap_count;
-			records[i].fraction = PIN(animation_frame - (real)(floor(frame)), 0.0f, 1.0f);
-			if (records[i].bitmap < 0)
+			sheets[i].bitmap = (long)floor(frame) % bitmap->bitmap_count;
+			sheets[i].fraction = PIN(animation_frame - (real)(floor(frame)), 0.0f, 1.0f);
+			if (sheets[i].bitmap < 0)
 			{
 				if (!g_layered_fog_negative_frame_seen)
 					g_layered_fog_negative_frame_seen = 1;
-				records[i].bitmap = 0;
+				sheets[i].bitmap = 0;
 			}
 		}
 		else
 		{
-			records[i].bitmap = i % bitmap->bitmap_count;
-			records[i].fraction = 0.0f;
+			sheets[i].bitmap = i % bitmap->bitmap_count;
+			sheets[i].fraction = 0.0f;
 		}
 	}
 
 	// The sheets run from near to far and fade at both ends.
 	for (long j = 0; j < k_layered_fog_sheet_count; ++j)
 	{
-		long index = (*ring + j) % k_layered_fog_sheet_count;
+		long index = (*nearest_sheet + j) % k_layered_fog_sheet_count;
 		real distance = (j + state->phase) * step + bounds->lo;
 		real fraction = (distance - bounds->lo) * inverse_span;
 		real centered = fraction * 2.0f - 1.0f;
@@ -1011,9 +1032,9 @@ void layered_fog_update(void)
 		}
 		real dx = relative.up.i * z + relative.left.i * y + relative.forward.i * x + relative.position.x;
 		real dy = relative.up.j * z + relative.left.j * y + relative.forward.j * x + relative.position.y;
-		state->points[index].x -= (dy * sine * g_layered_fog.aspect + dx * cosine) *
+		state->texture_offsets[index].x -= (dy * sine * g_layered_fog.aspect + dx * cosine) *
 			definition->motion_scale * texture_motion_scale * 0.5f;
-		state->points[index].y -= (dy * cosine * g_layered_fog.aspect - dx * sine) *
+		state->texture_offsets[index].y -= (dy * cosine * g_layered_fog.aspect - dx * sine) *
 			definition->motion_scale * texture_motion_scale * 0.5f;
 
 		// Positive duration blends channels, zero selects the middle and negative selects the first.
@@ -1033,12 +1054,13 @@ void layered_fog_update(void)
 			vector4f_set(FOG_SHEET(index).weights, 0.0f, clamped, 0.0f, bounded);
 		}
 		vector4f_set(&FOG_SHEET(index).coordinates[0], size * cosine * 0.5f,
-			size * sine * aspect * 0.5f, 0.0f, state->points[index].x);
+			size * sine * aspect * 0.5f, 0.0f, state->texture_offsets[index].x);
 		vector4f_set(&FOG_SHEET(index).coordinates[4], size * sine * -0.5f,
-			size * cosine * aspect * 0.5f, 0.0f, state->points[index].y);
+			size * cosine * aspect * 0.5f, 0.0f, state->texture_offsets[index].y);
 	}
 }
 
+/* Set by weather_update_and_render: the seconds since the last update, and the strength of the weather, 1 when full. */
 extern real g_weather_elapsed_seconds, g_weather_fade_current;
 
 /* Returns 1 over the square root, by the processor's fast estimate. */
@@ -1075,14 +1097,14 @@ static inline void transform_point(transform4x3f const *matrix, point3f const *p
 	out->z = matrix->forward.k * x + matrix->left.k * y + matrix->up.k * z + matrix->position.z;
 }
 
-// Updates this view's weather particles and always returns true. Without geometry, only elapsed time advances.
-// Live particles wrap in a box ahead of the camera and retire in exclusion zones. New particles start
-// around the camera at age zero and skip these tests. Cast state and definition at each use to match the original's
-// code.
+// Moves this view's share of the particles of a volume, an s_weather_particle_volume, and always returns true.
+// Live particles wrap in a box ahead of the camera and retire near the camera and in the level's exclusion volumes.
+// New particles start around the camera at age zero and skip these tests. If the particles cannot be loaded, only
+// the elapsed time advances. particle_volume and definition are cast at each use to match the original's code.
 // @retail 0x38450
-bool __stdcall weather_particles_update(byte *state, byte const *definition, real portal_distance)
+bool __stdcall weather_particles_update(byte *particle_volume, byte const *definition, real portal_distance)
 {
-	s_weather_particle_extent extent = ((s_weather_particle_volume *)state)->extent;
+	s_weather_particle_extent extent = ((s_weather_particle_volume *)particle_volume)->extent;
 	real fade = 1.0f;
 	point3f camera = g_frame_storage.camera.position;
 	long nearby_count = 0;
@@ -1095,19 +1117,20 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 		else
 			fade = 0.0f;
 	}
-	((s_weather_particle_volume *)state)->elapsed += g_weather_elapsed_seconds;
-	if (geometry_cache_block_acquire(&((s_weather_particle_volume *)state)->geometry, k_geometry_block_read_and_wait))
+	((s_weather_particle_volume *)particle_volume)->elapsed += g_weather_elapsed_seconds;
+	if (geometry_cache_block_acquire(&((s_weather_particle_volume *)particle_volume)->geometry, k_geometry_block_read_and_wait))
 	{
-		s_weather_particle_block *records = ((s_weather_particle_volume *)state)->blocks;
+		s_weather_particle_block *block = ((s_weather_particle_volume *)particle_volume)->blocks;
 		short user_count = WEATHER_USER_COUNT();
 		// Each local user gets an equal share. The count of particles that live on can reach limit + 1.
 		// New particles do not count until the next update, so many can start while the count is low.
-		long count = records->count / PIN(user_count, 1, (long)k_local_player_limit);
+		long count = block->count / PIN(user_count, 1, (long)k_local_player_limit);
 		long start = g_frame_storage.index * count;
 		long limit = (long)(count * g_weather_fade_current);
 		s_structure_bsp_tag *structure = g_loaded_level_section;
-		real radius = MAX(MAX(((s_weather_particle_volume *)state)->extent.width,
-			((s_weather_particle_volume *)state)->extent.height), ((s_weather_particle_volume *)state)->extent.depth);
+		real radius = MAX(MAX(((s_weather_particle_volume *)particle_volume)->extent.width,
+			((s_weather_particle_volume *)particle_volume)->extent.height),
+			((s_weather_particle_volume *)particle_volume)->extent.depth);
 
 		// Keep exclusion volumes whose spheres overlap a sphere centered on the camera.
 		// Its radius is the largest dimension of the particle box.
@@ -1132,8 +1155,8 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 		long active = 0;
 		for (long j = start; j < start + count; ++j)
 		{
-			s_weather_particle_vertex *vertex = records->vertices + j;
-			s_weather_particle_motion *particle = records->particles + j;
+			s_weather_particle_vertex *vertex = block->vertices + j;
+			s_weather_particle_motion *particle = block->particles + j;
 			if (particle->age >= 0.0f)
 			{
 				particle->age += g_weather_elapsed_seconds;
@@ -1158,14 +1181,16 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 				}
 
 				// Add the jitter to the wind before applying the particle's response and gravity.
-				// Reuse the vertical jitter variable for the reciprocal of a replacement wind divisor.
+				// One variable holds the vertical jitter force here and the reciprocal of a new wind divisor below.
+				// It stays one because the original's code was matched in this form.
 				vector3f force;
 				force.i = ((s_weather_definition const *)definition)->wind.jitter_force.i * particle->jitter_x +
 					((s_weather_definition const *)definition)->wind.velocity.i;
 				force.j = ((s_weather_definition const *)definition)->wind.jitter_force.j * particle->jitter_y +
 					((s_weather_definition const *)definition)->wind.velocity.j;
-				real scale = ((s_weather_definition const *)definition)->wind.jitter_force.k * particle->jitter_z;
-				force.k = scale + ((s_weather_definition const *)definition)->wind.velocity.k;
+				real jitter_force_or_inverse_divisor =
+					((s_weather_definition const *)definition)->wind.jitter_force.k * particle->jitter_z;
+				force.k = jitter_force_or_inverse_divisor + ((s_weather_definition const *)definition)->wind.velocity.k;
 				vector3f accel;
 				if (particle->wind_divisor > k_real_epsilon)
 				{
@@ -1178,11 +1203,11 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 				{
 					real wind_divisor = weather_sample_between_bounds(k_weather_default_minimum_wind_divisor,
 						k_weather_default_maximum_wind_divisor);
-					scale = 1.0f / wind_divisor;
+					jitter_force_or_inverse_divisor = 1.0f / wind_divisor;
 					particle->wind_divisor = wind_divisor;
-					accel.i = scale * force.i;
-					accel.j = scale * force.j;
-					accel.k = scale * force.k;
+					accel.i = jitter_force_or_inverse_divisor * force.i;
+					accel.j = jitter_force_or_inverse_divisor * force.j;
+					accel.k = jitter_force_or_inverse_divisor * force.k;
 				}
 				accel.k -= ((s_weather_definition const *)definition)->wind.gravity;
 				real delta = g_weather_elapsed_seconds;
@@ -1190,11 +1215,11 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 
 				// Skip the approximate speed limit for very small velocities.
 				real speed_squared = length_sq3f(&particle->velocity);
-				if (speed_squared > ((s_weather_particle_volume *)state)->maximum_speed *
-					((s_weather_particle_volume *)state)->maximum_speed && speed_squared > k_weather_minimum_speed_squared)
+				if (speed_squared > ((s_weather_particle_volume *)particle_volume)->maximum_speed *
+					((s_weather_particle_volume *)particle_volume)->maximum_speed && speed_squared > k_weather_minimum_speed_squared)
 				{
 					real scale = particle_inverse_sqrt(speed_squared);
-					scale *= ((s_weather_particle_volume *)state)->maximum_speed;
+					scale *= ((s_weather_particle_volume *)particle_volume)->maximum_speed;
 					particle->velocity.i *= scale;
 					particle->velocity.j *= scale;
 					particle->velocity.k *= scale;
@@ -1248,7 +1273,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 					// Only nearby unwrapped points get a new color. Other points keep any earlier fade.
 					if (!wrapped)
 					{
-						if (((s_weather_particle_volume *)state)->type != _weather_particle_line)
+						if (((s_weather_particle_volume *)particle_volume)->type != _weather_particle_line)
 						{
 							real distance_squared = local.z * local.z + local.y * local.y + local.x * local.x;
 							if (k_weather_fade_radius_squared > distance_squared)
@@ -1266,7 +1291,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 
 				// Retire particles near the camera or inside one of the exclusion volumes.
 				bool inside = false;
-				real exclusion = ((s_weather_particle_volume *)state)->extent.exclusion;
+				real exclusion = ((s_weather_particle_volume *)particle_volume)->extent.exclusion;
 				if (exclusion > 0.0f)
 				{
 					real dx = g_frame_storage.camera.position.x - vertex->position.x;
@@ -1297,17 +1322,19 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 				// A new particle stays hidden until its age is positive.
 				vertex->color = k_weather_opaque_white;
 				real sample = weather_random_unit_real();
-				particle->wind_divisor = sample * (((s_weather_particle_volume *)state)->maximum_wind_divisor -
-					((s_weather_particle_volume *)state)->minimum_wind_divisor) + ((s_weather_particle_volume *)state)->minimum_wind_divisor;
+				particle->wind_divisor = sample * (((s_weather_particle_volume *)particle_volume)->maximum_wind_divisor -
+					((s_weather_particle_volume *)particle_volume)->minimum_wind_divisor) +
+					((s_weather_particle_volume *)particle_volume)->minimum_wind_divisor;
 				sample = weather_random_unit_real();
-				particle->velocity.i = sample * ((s_weather_particle_volume *)state)->initial_velocity.i;
+				particle->velocity.i = sample * ((s_weather_particle_volume *)particle_volume)->initial_velocity.i;
 				sample = weather_random_unit_real();
-				particle->velocity.j = sample * ((s_weather_particle_volume *)state)->initial_velocity.j;
+				particle->velocity.j = sample * ((s_weather_particle_volume *)particle_volume)->initial_velocity.j;
 				sample = weather_random_unit_real();
-				particle->velocity.k = sample * ((s_weather_particle_volume *)state)->initial_velocity.k;
+				particle->velocity.k = sample * ((s_weather_particle_volume *)particle_volume)->initial_velocity.k;
 				sample = weather_random_unit_real();
-				vertex->size = sample * (((s_weather_particle_volume *)state)->maximum_size -
-					((s_weather_particle_volume *)state)->minimum_size) + ((s_weather_particle_volume *)state)->minimum_size;
+				vertex->size = sample * (((s_weather_particle_volume *)particle_volume)->maximum_size -
+					((s_weather_particle_volume *)particle_volume)->minimum_size) +
+					((s_weather_particle_volume *)particle_volume)->minimum_size;
 				particle->age = 0.0f;
 				vertex->position.x = weather_sample_between_bounds(-1.0f, 1.0f) * extent.depth + camera.x;
 				vertex->position.y = weather_sample_between_bounds(-1.0f, 1.0f) * extent.width + camera.y;
@@ -1327,19 +1354,19 @@ static __forceinline dword weather_render_float_bits(real value)
 	return *(dword *)&value;
 }
 
-/* Draws this view's weather particles of positive age as textured points or, for type 2,
-   as trails with separate opacities at each end. An unavailable block draws nothing.
-   Shader setup always returns true, so this function always returns true. */
+/* Draws this view's share of the particles of a volume, an s_weather_particle_volume. Always returns true, since the
+   shader setup does. Particles of positive age appear as textured points or, for type 2, as trails with separate
+   opacities at each end. If the particles cannot be loaded, nothing is drawn. */
 // @retail 0x391f0
-bool __stdcall weather_particles_render(void *state_address)
+bool __stdcall weather_particles_render(void *particle_volume)
 {
-	s_weather_particle_volume *volume = (s_weather_particle_volume *)state_address;
+	s_weather_particle_volume *volume = (s_weather_particle_volume *)particle_volume;
 	bool result = true;
 	bool lines = volume->type == _weather_particle_line;
 	bool geometry_ready = geometry_cache_block_acquire(&volume->geometry, k_geometry_block_read_and_wait);
 	if (geometry_ready)
 	{
-		s_weather_particle_block *records = volume->blocks;
+		s_weather_particle_block *block = volume->blocks;
 		g_render_shader_state_dirty = 1;
 		shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
 		vertex_shader_select_global_variant(k_default_vertex_shader_mode, 0, _global_vertex_shader_weather_particles);
@@ -1386,12 +1413,12 @@ bool __stdcall weather_particles_render(void *state_address)
 		// Draw this view's share of the particles even if the update could not acquire the block.
 		short user_count = WEATHER_USER_COUNT();
 		long divisor = user_count < 1 ? 1 : user_count > k_local_player_limit ? (long)k_local_player_limit : user_count;
-		long count = records->count / divisor;
+		long count = block->count / divisor;
 		long first = g_frame_storage.index * count;
 		for (long i = first; i < first + count; ++i)
 		{
-			s_weather_particle_vertex *vertex = records->vertices + i;
-			s_weather_particle_motion *particle = records->particles + i;
+			s_weather_particle_vertex *vertex = block->vertices + i;
+			s_weather_particle_motion *particle = block->particles + i;
 			if (!(particle->age > 0.0f))
 				continue;
 			if (!lines)

@@ -43,12 +43,12 @@ void c_physics_body_island_view::queue_deactivation(void)
 	}
 }
 
-// Clears the listener's slot. If the entity belongs to a world, it queues the entity for list compaction.
-// For a listener that is not in the list the original writes the zero into the word before the list.
+// Clears the constraint's slot. If the entity belongs to a world, it queues the entity for list compaction.
+// For a constraint that is not in the list the original writes the zero into the word before the list.
 // @retail 0x30bcc0
-void c_havok_constraint_entity_view::havok_entity_remove_constraint_listener(void *listener)
+void c_havok_constraint_entity_view::havok_entity_remove_constraint_listener(void *constraint)
 {
-	listeners[index_of(listener)] = 0;
+	constraints[index_of(constraint)] = 0;
 	if (m_world)
 	{
 		m_world->havok_world_queue_entity_compaction(this);

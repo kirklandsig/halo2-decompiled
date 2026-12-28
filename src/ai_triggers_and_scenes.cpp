@@ -127,6 +127,8 @@ void ai_order_start_script(short order_index, long ai_index)
 bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *condition, long tested_group_index, bool *missing_trigger_volume_out);
 bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long tested_squad_index, bool *missing_trigger_volume_out);
 
+// One cast for a scene: an actor for each role, its score and the voice (dialogue) it takes for the role.
+// A role without a dialogue list has zero in dialogue_names. A model variant index of NONE keeps the actor's voice.
 // During the search only the roles before the current one count toward the cast.
 struct s_ai_scene_assignment
 {
@@ -141,6 +143,7 @@ CHECK_SIZE(s_ai_scene_assignment, 0x8c);
 // The weight is zero beyond eight world units from every player and one with no player units.
 // It favors speakers close to and in front of a player. Tracking a player without seeing them
 // reduces the bonus.
+// A dialogue is a voice, and a role can list the dialogues it accepts.
 // Keeping the current dialogue adds one point. A role without a dialogue list earns that bonus too.
 // An actor already cast, without a unit or unable to supply a required unused dialogue scores zero.
 // Only a dialogue change sets model_variant_index to a value other than NONE.
@@ -429,7 +432,9 @@ void __stdcall ai_scene_enumerate_assignments(s_ai_scene *scene, s_ai_scene_assi
 extern void *g_ai_scene_started_flags;
 
 // Returns true if the named scene's joint script starts with the highest scoring cast found before the search limit.
-// Checks only the first trigger group and rejects previously started scenes unless they are repeatable.
+// Checks only the first entry of scene->triggers. The entry lists scenario triggers and says whether any or all
+// must hold. Without an entry, or with an empty list, the scene needs no trigger.
+// Rejects previously started scenes unless they are repeatable.
 // @retail 0x291b40
 bool ai_scene_try_start(long name, short command_script_index, long first_ai_index, long second_ai_index, long third_ai_index)
 {
@@ -612,7 +617,8 @@ done:
 
 // Returns true if the squad meets the condition after any inversion.
 // A squad or group named by the condition takes precedence.
-// Member tests and _condition_never return false before inversion until the squad's orders are initialized.
+// Until the squad's orders are initialized, member tests and _condition_never return false even if the
+// condition is inverted.
 // A missing trigger volume sets *missing_trigger_volume_out to true. Other tests leave it unchanged.
 // @retail 0x290f60
 bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long tested_squad_index, bool *missing_trigger_volume_out)
@@ -627,7 +633,7 @@ bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long tested_sq
 		(s_squad_datum *)(g_squads->data +
 			(tested_squad_index & k_record_pool_index_mask) * (long)sizeof(s_squad_datum)) : NULL;
 
-	// Fail before inversion until the squad's orders are initialized.
+	// Until the squad's orders are initialized, return false and skip the inversion.
 	switch (parameters->condition_type)
 	{
 	case _condition_minimum_units:
@@ -818,7 +824,8 @@ CHECK_OFFSET(s_ai_trigger_group_state, maximum_alertness, 0x34);
 
 // Returns true if the squad group meets the condition after any inversion.
 // A squad or group named by the condition takes precedence.
-// Member tests and _condition_never return false before inversion until the group's orders are initialized.
+// Until the group's orders are initialized, member tests and _condition_never return false even if the
+// condition is inverted.
 // Every squad in the subtree must be in position or fully mounted for the respective test.
 // One sighting suffices for the saw-player test.
 // A missing trigger volume sets *missing_trigger_volume_out to true. Other tests leave it unchanged.
@@ -837,7 +844,7 @@ bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *condition, long
 	long group_index = parameters->squad_group_index != NONE ? parameters->squad_group_index : *group_index_reference;
 	s_ai_trigger_group_state *group = (s_ai_trigger_group_state *)squad_group_get(group_index);
 
-	// Fail before inversion until the group's orders are initialized.
+	// Until the group's orders are initialized, return false and skip the inversion.
 	switch (parameters->condition_type)
 	{
 	case _condition_minimum_units:

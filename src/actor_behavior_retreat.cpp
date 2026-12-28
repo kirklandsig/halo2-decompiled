@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* In retreat (type 0x3a), the actor seeks firing positions away from its threat until it reaches safety
+/* In retreat (_behavior_retreat), the actor seeks firing positions away from its threat until it reaches safety
    or the search fails. Start at g_actor_behavior_retreat for the callbacks. The movement step in
-   actor_retreat_movement.cpp calls the position tests and search below. The start is in
-   actor_behavior_retreat_start.cpp and the control update in actor_behavior.cpp. */
+   actor_retreat_movement.cpp calls the position tests and search below. The tick below counts the retreat's
+   timers and requests the lines that the actor speaks. The start is in actor_behavior_retreat_start.cpp and
+   the control update in actor_behavior.cpp. */
 
 #include "base_definitions.h"
 #include "unit_record.h"
@@ -29,8 +30,7 @@
 
 enum
 {
-	_firing_position_retreat = 1,
-	_aim_origin_alternate_head = 2,
+	_aim_origin_crouching = 2, /* Crouching eye height for a biped on foot. Other units use the head. */
 	k_retreat_fallback_line = 0xc
 };
 
@@ -47,7 +47,7 @@ void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot);
 // Ends the retreat when no position was found or the actor is safe, and bars it from starting again in the
 // same decision step.
 // @retail 0x1b0270
-short __stdcall actor_behavior_retreat_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_retreat_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_retreat_slot_state *state = (s_retreat_slot_state *)slot;
 	short result = g_actor_behavior_result_continue;
@@ -151,7 +151,7 @@ void actor_find_retreat_position(long actor_index, s_actor_retreat_route *route)
 	s_actor_view *actor = actor_get(actor_index);
 	request.repeller_weight = k_retreat_repeller_weight;
 	request.repeller_radius = k_retreat_repeller_radius;
-	request.type = _firing_position_retreat;
+	request.type = _firing_position_search_retreat;
 	request.uses_target_repeller = true;
 	request.minimum_travel_distance = k_minimum_retreat_travel;
 	request.minimum_target_distance = k_minimum_threat_distance;
@@ -160,7 +160,8 @@ void actor_find_retreat_position(long actor_index, s_actor_retreat_route *route)
 	if (actor->threat_prop_ref_index != NONE)
 	{
 		// The search reads threat_prop_ref_index itself unless we supply an explicit point.
-		request.retreat_search_flag = route->search_flag;
+		// The start of the retreat clears unused_search_flag and no code sets it, so the copy is always false.
+		request.unused_search_flag = route->unused_search_flag;
 	}
 	else if (route->threat_actor_index != NONE)
 	{
@@ -196,7 +197,8 @@ void actor_find_retreat_position(long actor_index, s_actor_retreat_route *route)
 }
 
 // Advances the retreat timers and periodically requests a retreat line.
-// Only ticks without a positive dialogue priority count toward the next line.
+// Only ticks in which the unit has no current line (a dialogue priority of zero or less) count toward
+// the next one.
 // @retail 0x1b0020
 void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot)
 {
@@ -248,10 +250,11 @@ bool actor_retreat_position_is_exposed(long actor_index, s_actor_retreat_route *
 			point3f retreat_point;
 			point3f aim_origin;
 			path_point_get_world_position(&destination->point, &retreat_point);
-			// For a position on a moving object, looks up the cluster above its world point and discards the result, as in the original.
+			// For a position on a moving object, looks up the cluster above its world point and discards the result,
+			// as in the original.
 			if (destination->binding_index != NONE)
 				structure_find_cluster_above_point(g_loaded_level_section, &retreat_point);
-			actor_predict_aim_origin(actor->unit_index, _aim_origin_alternate_head, &retreat_point, NULL, NULL, &aim_origin);
+			actor_predict_aim_origin(actor->unit_index, _aim_origin_crouching, &retreat_point, NULL, NULL, &aim_origin);
 			long ignored_object_index = threat_prop->object_index;
 			s_slot_object_view *threat_object = object_get(ignored_object_index);
 			if (threat_object->type == _object_kind_biped && threat_object->parent_index != NONE)

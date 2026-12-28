@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-// Hold position keeps or replaces a firing position. Start at actor_behavior_hold_position_move.
-// The standby choices are in g_actor_behavior_standby_child_table. Standby can choose a post,
-// and a failed ranged attack can request one just for the move to a new position.
+// Hold position gives an actor a firing position as its post and sends it there. It looks for another
+// when the squad no longer offers this one or the actor has strayed. Start at actor_behavior_hold_position_move.
+// Standby is the group for alert states 0 and 1. It picks a patrol, a squad area, hold position or rest
+// from g_actor_behavior_standby_child_table. A failed ranged attack can also request hold position,
+// just for the move to a new position.
 
 #include "actor_behavior.h"
 #include "actor_movement.h"
@@ -18,8 +20,7 @@
 enum
 {
 	k_standby_child_count = 5,
-	k_standby_states = 0x1c03, /* Alert states 0 and 1 on foot or in any seat. */
-	_firing_position_search_squad_area = 4
+	k_standby_states = 0x1c03 /* Alert states 0 and 1 on foot or in any seat. */
 };
 
 #define k_hold_position_radius_scale 2.0f
@@ -205,7 +206,7 @@ bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot)
 				state->needs_new_position_flag = true;
 		}
 
-		// Respect the settings supplied by combat. Standby chooses flags by alertness.
+		// Keep the usage flags supplied by combat. For any other group, choose them by alertness.
 		if (actor->can_update_path && (state->needs_new_position_flag || !actor->has_reached_firing_position))
 		{
 			long displaced_actor_index = NONE;
@@ -248,7 +249,8 @@ bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot)
 			else
 				selected.reference = actor->claimed_firing_position;
 
-			// Drop a failed fallback when the path exclusion mask reaches its last value.
+			// Forget the saved position if the move to it fails and path_exclusion_mask is at its last value.
+			// The mask selects the links that a new route avoids. Failed routes advance it.
 			if (!REFERENCE_EQUAL(actor_adopt_firing_position(actor_index, selected.reference, displaced_actor_index,
 				scratch, has_valid_search_path, true), g_firing_position_none))
 			{

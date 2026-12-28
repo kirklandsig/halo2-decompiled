@@ -3,7 +3,7 @@
    path_bind_objects_to_bsp assigns owners and applies each object's obstacle policy.
    path_get_object_owner_index looks up the owner of a single object.
    path_collect_placed_objects lists scenery and machines in scenario order and reserves slots for BSP instances.
-   The placement identifier spans the two 32-bit fields identifier and identifier_info. */
+   The placement identifier spans the two 32-bit fields unique_id and origin_bsp_type_source. */
 
 #include "pathfinding_object_owners.h"
 #include "object_datum.h"
@@ -67,7 +67,7 @@ long path_collect_placed_objects(s_path_object_counts *counts, long *objects, lo
 	{
 		long placement_index = NONE;
 		if (scenario_find_placed_object(
-			(s_placement_identifier const *)&((s_object_common_datum *)state.object)->identifier, &placement_index))
+			(s_placement_identifier const *)&((s_object_common_datum *)state.object)->unique_id, &placement_index))
 		{
 			short slot = (short)placement_index;
 			PORT_BREAK_IF(slot < 0); // a place past 32,767 comes out negative, in front of objects
@@ -84,7 +84,7 @@ long path_collect_placed_objects(s_path_object_counts *counts, long *objects, lo
 	{
 		long placement_index = NONE;
 		if (scenario_find_placed_object(
-			(s_placement_identifier const *)&((s_object_common_datum *)state.object)->identifier, &placement_index))
+			(s_placement_identifier const *)&((s_object_common_datum *)state.object)->unique_id, &placement_index))
 		{
 			short slot = (short)(base_counts->scenery_count + (short)placement_index);
 			PORT_BREAK_IF(slot < 0);
@@ -166,7 +166,7 @@ void path_bind_objects_to_bsp(short bsp_index)
 	while ((state.object = (s_pathfinding_object *)object_advance_walk(&state.iterator)) != NULL)
 	{
 		s_path_object_placement *placement = (s_path_object_placement *)scenario_find_placed_object(
-			(s_placement_identifier const *)&((s_object_common_datum *)state.object)->identifier, NULL);
+			(s_placement_identifier const *)&((s_object_common_datum *)state.object)->unique_id, NULL);
 		dword *flags = &state.object->flags;
 		*flags &= ~k_object_has_pathfinding_flag;
 		state.object->scenery_pathfinding_index = NONE;
@@ -198,7 +198,7 @@ void path_bind_objects_to_bsp(short bsp_index)
 	while ((state.object = (s_pathfinding_object *)object_advance_walk(&state.iterator)) != NULL)
 	{
 		s_path_object_placement *placement = (s_path_object_placement *)scenario_find_placed_object(
-			(s_placement_identifier const *)&((s_object_common_datum *)state.object)->identifier, NULL);
+			(s_placement_identifier const *)&((s_object_common_datum *)state.object)->unique_id, NULL);
 		dword *flags = &state.object->flags;
 		*flags &= ~k_object_has_pathfinding_flag;
 		state.object->machine_pathfinding_index = NONE;

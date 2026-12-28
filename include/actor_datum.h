@@ -31,6 +31,22 @@ enum
 	_behavior_class_mounted_weapon = 15
 };
 
+/* Values of s_actor_view::flight_steering_mode. actor_update_flight_movement chooses one and a new goal can reset it. */
+enum
+{
+	_flight_steering_reset = 0,
+	_flight_steering_stationary = 1,
+	_flight_steering_forward = 2,
+	_flight_steering_hover = 3
+};
+
+/* The bit of s_actor_view::weapon_status_flags for a current weapon that is overheated. */
+enum
+{
+	_actor_weapon_overheated_bit = 0,
+	k_actor_weapon_overheated_flag = 1 << _actor_weapon_overheated_bit
+};
+
 /* Indices in s_actor_view::times shared by the behaviors that set and test the timers. */
 enum
 {
@@ -230,8 +246,8 @@ struct s_actor_view
 	byte unknown026[2];
 	union
 	{
-		long reassignment_squad_index;
-		word reassignment_squad_index_low;
+		long return_squad_index; /* The squad it had before it got into a vehicle, or NONE. */
+		word return_squad_index_low;
 	};
 	short reassignment_ticks; /* Ticks to next squad search. Starts at NONE, zero on success. */
 	byte unknown02e[2];
@@ -410,7 +426,7 @@ struct s_actor_view
 	byte unknown312[2];
 	s_actor_regroup_flags postcombat_regroup_flags;
 	real damage_since_taunt;
-	short attention_player_index;
+	short attention_player_slot; /* Index in g_ai_player_records of the player it watches, or NONE. */
 	short player_attention_ticks;
 	short player_attention_loss_ticks;
 	byte unknown322[2];
@@ -790,8 +806,8 @@ struct s_actor_view
 	};
 	union
 	{
-		bool can_look_freely;
-		byte can_look_freely_byte;
+		bool can_turn_freely; /* The body can turn to follow the aim. Aim and gaze then have no angle limits. */
+		byte can_turn_freely_byte;
 	};
 	bool requires_precise_facing;
 	byte unknown6d3;
@@ -853,7 +869,7 @@ struct s_actor_view
 
 	/* The grenade plan records a destination, any moving target and the velocity of the throw. */
 	short grenade_attempt_ticks;
-	bool uses_alternate_throw_arc;
+	bool uses_high_throw_arc;
 	byte unknown7c7;
 	long last_throw_time; /* Tick when the unit last accepted a grenade throw request, or NONE before the first acceptance. */
 	union
@@ -936,8 +952,8 @@ CHECK_OFFSET(s_actor_view, unit_index, 0x18);
 CHECK_OFFSET(s_actor_view, swarm_index, 0x1c);
 CHECK_OFFSET(s_actor_view, next_actor_index, 0x20);
 CHECK_OFFSET(s_actor_view, team, 0x24);
-CHECK_OFFSET(s_actor_view, reassignment_squad_index, 0x28);
-CHECK_OFFSET(s_actor_view, reassignment_squad_index_low, 0x28);
+CHECK_OFFSET(s_actor_view, return_squad_index, 0x28);
+CHECK_OFFSET(s_actor_view, return_squad_index_low, 0x28);
 CHECK_OFFSET(s_actor_view, reassignment_ticks, 0x2c);
 CHECK_OFFSET(s_actor_view, squad_index, 0x30);
 CHECK_OFFSET(s_actor_view, intended_squad_index, 0x34);
@@ -1017,7 +1033,7 @@ CHECK_OFFSET(s_actor_view, watched_by_player, 0x30c);
 CHECK_OFFSET(s_actor_view, player_gaze_ticks, 0x30e);
 CHECK_OFFSET(s_actor_view, watching_player_index, 0x310);
 CHECK_OFFSET(s_actor_view, damage_since_taunt, 0x318);
-CHECK_OFFSET(s_actor_view, attention_player_index, 0x31c);
+CHECK_OFFSET(s_actor_view, attention_player_slot, 0x31c);
 CHECK_OFFSET(s_actor_view, player_attention_ticks, 0x31e);
 CHECK_OFFSET(s_actor_view, player_attention_loss_ticks, 0x320);
 CHECK_OFFSET(s_actor_view, detected_hostile_count, 0x325);
@@ -1151,7 +1167,7 @@ CHECK_OFFSET(s_actor_view, requires_facing_alignment_byte, 0x6cc);
 CHECK_OFFSET(s_actor_view, requires_facing_alignment, 0x6cc);
 CHECK_OFFSET(s_actor_view, dialogue_animation_ticks, 0x6ce);
 CHECK_OFFSET(s_actor_view, is_weapon_lowered, 0x6d0);
-CHECK_OFFSET(s_actor_view, can_look_freely, 0x6d1);
+CHECK_OFFSET(s_actor_view, can_turn_freely, 0x6d1);
 CHECK_OFFSET(s_actor_view, requires_precise_facing, 0x6d2);
 CHECK_OFFSET(s_actor_view, reference_facing, 0x6d4);
 CHECK_OFFSET(s_actor_view, aiming_direction, 0x6e0);
@@ -1182,7 +1198,7 @@ CHECK_OFFSET(s_actor_view, ballistic_arc_flag, 0x7a8);
 CHECK_OFFSET(s_actor_view, launch_direction, 0x7b0);
 CHECK_OFFSET(s_actor_view, projectile_error, 0x7bc);
 CHECK_OFFSET(s_actor_view, grenade_attempt_ticks, 0x7c4);
-CHECK_OFFSET(s_actor_view, uses_alternate_throw_arc, 0x7c6);
+CHECK_OFFSET(s_actor_view, uses_high_throw_arc, 0x7c6);
 CHECK_OFFSET(s_actor_view, last_throw_time, 0x7c8);
 CHECK_OFFSET(s_actor_view, tracks_target, 0x7cc);
 CHECK_OFFSET(s_actor_view, tracks_target_flag, 0x7cc);

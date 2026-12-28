@@ -104,10 +104,10 @@ def the_games_readings_are_where_the_source_keeps_them():
                "hill_and_territories": [("offsetof(s_territories_state, neutralization_ticks)", TERRITORIES_AT),
                                         ("offsetof(s_territories_state, territory_count)", TERRITORIES_AT + 4)],
                "new_hud_state_and_layouts": [("sizeof(s_hud_player_status)", HUD_SIZE)],
-               "game_engine_team_lookup": [("offsetof(s_game_engine_globals, object_count)", THINGS),
-                                           ("offsetof(s_game_engine_globals, objects)", THINGS + 4),
+               "game_engine_team_lookup": [("offsetof(s_game_engine_globals, objective_count)", THINGS),
+                                           ("offsetof(s_game_engine_globals, objectives)", THINGS + 4),
                                            ("sizeof(s_game_engine_object_entry)", THING_SIZE),
-                                           ("sizeof(((s_game_engine_globals *)0)->objects)", 8 * THING_SIZE)],
+                                           ("sizeof(((s_game_engine_globals *)0)->objectives)", 8 * THING_SIZE)],
                "cutscene_state": [("offsetof(s_cutscene_globals, subtitle)", LINE_AT),
                                   ("offsetof(s_draw_string_globals, color)", 16),
                                   ("offsetof(s_draw_string_globals, justification)", 12),
@@ -403,7 +403,7 @@ def a_vehicle_driven_away_is_replaced_by_the_games_rule():
         assert "CHECK_OFFSET(%s, %s, 0x%x);" % (record, field, offset) in code, field
     for words in ("#define k_vehicle_abandonment_distance_squared 100.0f",
                   "#define k_item_moved_distance_squared 1.0f",
-                  "k_placement_destroy_previous = 2,", "_respawn_half_time = 2,"):
+                  "k_placement_destroy_previous = 2,", "_respawn_rate_half_time = 2,"):
         assert words in code, words
     code = code[code.index("void __stdcall game_engine_update_map_items("):]
     body = " ".join(code[:code.index("\n}")].split())
@@ -412,7 +412,7 @@ def a_vehicle_driven_away_is_replaced_by_the_games_rule():
                   "constants->vehicle_protection_radius", "globals_tag->data->constants",
                   "abandoned_time > placement->abandonment_seconds", "switch (placement->respawn_condition)",
                   "&placement->position", "(placement->flags & k_placement_destroy_previous)",
-                  "case _respawn_half_time: delay >>= 1;"):
+                  "case _respawn_rate_half_time: delay >>= 1;"):
         assert words in body, words
 
 

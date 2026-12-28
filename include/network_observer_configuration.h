@@ -107,12 +107,13 @@ struct s_network_observer_configuration
 	long outcome_sample_count;              /* Packets per channel in each loss and congestion sample. */
 	long maximum_sample_span_time;          /* Ignore congestion samples covering a longer span. */
 	real late_message_fraction;             /* At this fraction the channel counts as congested. */
-	long standard_payload_bytes;
-	long callback_payload_bytes;
+	long standard_payload_bytes;            /* Payload per packet assumed to convert between a budget and a packet rate. */
+	long callback_payload_bytes;            /* The same for a connection with a simulation callback. */
 	real target_frame_fraction;             /* Target packet rate as a fraction of the frame rate. */
 	long minimum_observer_bandwidth;        /* Lower bound on the estimate in bits per second. */
 
-	/* The shared budget, reserve, steps and margin are in units of 1,024 bits per second. */
+	/* The channels with a simulation callback split the shared budget equally. A channel uses its share while it
+	   has no budget of its own. The shared budget, reserve, steps and margin are in units of 1,024 bits per second. */
 	long budget_update_time;
 	real congested_channel_fraction;        /* Fraction of sampled channels needed for a cut. */
 	long congested_check_count;             /* Consecutive congested checks before a cut. */
@@ -122,10 +123,11 @@ struct s_network_observer_configuration
 	long maximum_check_count;               /* Both counters stop here. */
 	long initial_budget_reserve;
 	long minimum_shared_budget;
-	long budget_growth_margin;
+	long budget_growth_margin;              /* An increase must stay more than this below the ceiling. A cut lowers the
+	                                           ceiling to the measured send rate if that is lower. */
 	long budget_growth_step;
 
-	/* Sample send and receive rates even when all probe slots are taken. */
+	/* Sample send and receive rates even when all probe slots are taken. The observer discards the results. */
 	bool reads_rates_at_limit;
 	byte unknown15e5[0x3];
 
@@ -149,7 +151,8 @@ struct s_network_observer_configuration
 	   lasts before the saved limits return. */
 	long backoff_delay_multiplier;
 	real backoff_budget_scale;              /* Applies to both the budget and the burst limit. */
-	long loss_penalty_increment;
+	long loss_penalty_increment;            /* Added to the channel's penalty at each backoff. Outside backoff each
+	                                           acknowledgement takes off one. */
 	long loss_penalty_threshold;            /* Accumulated penalties trigger a further cut. */
 
 	/* Each increase or cut takes a fraction of the current budget, up to the limit in bits per second. */
@@ -162,6 +165,8 @@ struct s_network_observer_configuration
 	long bandwidth_cycle_time;
 	long probe_readiness_time;              /* Minimum cycle age to start or judge a trial. */
 	long rate_measurement_time;             /* Ignore shorter cycles when estimating delivery. */
+	/* A channel qualifies if it meets its target packet rate and its budget holds nothing back. A budget-limited
+	   channel can still qualify by its delivery rate. */
 	long qualifying_receive_rate;           /* Bits per second required of a budget-limited channel. */
 	real qualifying_channel_fraction;       /* Above this share the observer counts the link as unconstrained. */
 	long measurement_hold_time;             /* How long the link must stay on one side of that threshold. */

@@ -19,7 +19,7 @@ bool swarm_add_creature(long swarm_handle, long object_index)
 	byte *swarm_data = g_swarms->data;
 	long swarm_offset = (swarm_handle & k_swarm_datum_index_mask) * sizeof(s_swarm);
 	s_swarm *swarm = (s_swarm *)(swarm_data + swarm_offset);
-	s_handler_object_view *object = handler_object_get(object_index);
+	s_object_controller_view *object = object_controller_view_get(object_index);
 	s_object_ai_data *links;
 	if (!object->controller_type &&
 		(links = (s_object_ai_data *)((byte *)object + object->ai_offset)) != NULL &&

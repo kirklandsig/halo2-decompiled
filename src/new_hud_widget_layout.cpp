@@ -22,7 +22,9 @@
 #include "text_layout.h"
 #include "tag_function.h"
 
-/* The fonts of the HUD, as text_set_style numbers them. */
+/* The two fonts that a text widget can select, as slots of g_font_index_table. text_set_style takes the same
+   numbers. First and second are the order in which the widget's tag numbers them. Slot 6 is also the font of the
+   HUD's messages (k_hud_message_font in hud_message_display.cpp). */
 enum
 {
 	k_hud_first_font = 6,
@@ -55,11 +57,13 @@ long new_hud_font_from_selector(char selector)
 	return result;
 }
 
-// Selects the font for the layout size and formats a number, a talker's name or a HUD message.
-// Numbers can be clamped and padded to two or three digits. For the name, voice_get_recent_talker
+// Writes what a text widget shows and gives the font for the current layout size. The widget's flags choose a
+// number or the name of a player heard over voice chat. Without either flag it shows a HUD message.
+// For a number, widget->text names the value to read. Numbers can be clamped and padded to two or three digits.
+// The name is that of status->recent_talker. hud_player_status_build gets it from voice_get_recent_talker, which
 // selects the shortest qualifying run of speech still audible to this player.
 // @retail 0x22a871
-void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_status const *state,
+void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_status const *status,
 	color4f const *widget_inputs, word *text, long *font)
 {
 	if (widget->text && widget->shader_tag_index != NONE)
@@ -107,8 +111,8 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_statu
 		else if (widget->flags & k_hud_text_shows_talker_flag)
 		{
 			// The name disappears when the talker's player record is gone.
-			long player_index = state->recent_talker;
-			if (state->has_talker_bool && player_index != NONE)
+			long player_index = status->recent_talker;
+			if (status->has_talker_bool && player_index != NONE)
 			{
 				byte *player = record_pool_lookup(g_player_records, player_index);
 				if (player)
@@ -151,7 +155,7 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_statu
 // that is set at the time, not in the one selected for the widget. An unavailable font gives true.
 // @retail 0x22a9bc
 bool new_hud_text_is_ready(s_text_widget const *widget, long unused_user_index,
-	s_hud_player_status const *state, color4f const *widget_inputs)
+	s_hud_player_status const *status, color4f const *widget_inputs)
 {
 	/* The original keeps this parameter on the stack; taking the address does that here. */
 	long const *unused_reference = &unused_user_index;
@@ -162,7 +166,7 @@ bool new_hud_text_is_ready(s_text_widget const *widget, long unused_user_index,
 		word text[k_hud_message_text_length];
 		long font;
 		text[0] = 0;
-		new_hud_prepare_widget_text(widget, state, widget_inputs, text, &font);
+		new_hud_prepare_widget_text(widget, status, widget_inputs, text, &font);
 		if (!text_string_is_ready(text, g_text_draw_state.font))
 			result = false;
 	}
@@ -191,7 +195,8 @@ struct s_widget_transform
 CHECK_SIZE(s_widget_transform_function, 0x14);
 CHECK_OFFSET(s_widget_transform, rotation, 0x2c);
 
-/* Evaluates one function of a transform: an angle in radians, a distance in pixels or a scale. */
+/* Evaluates one function of a transform: an angle in radians, a distance in pixels or a scale.
+   The 1.0f selects the second range of a curve that has two. */
 static __forceinline real widget_transform_value(s_widget_transform_function const *transform)
 {
 	real input = new_hud_function_evaluate(NONE, transform->name);
@@ -199,6 +204,7 @@ static __forceinline real widget_transform_value(s_widget_transform_function con
 		tag_function_evaluate_fraction(&transform->function, input, 1.0f));
 }
 
+// Moves a position along an axis by a distance in pixels.
 static __forceinline void offset_widget_position(point2f *position, point2f const *axis, real distance)
 {
 	real x = axis->x * distance;

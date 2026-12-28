@@ -46,7 +46,7 @@ bool main_load_from_options(s_game_options const *options)
 			goto copy_failed;
 	case _map_location_cached:
 	load_cached_map:
-		// The load timer excludes time spent copying the map.
+		// The start time excludes time spent copying the map. Nothing reads it or the flag set with it.
 		g_main_map_load_in_progress = true;
 		g_main_map_load_start_time = GetTickCount();
 		main_map_enter_loading_state(false);

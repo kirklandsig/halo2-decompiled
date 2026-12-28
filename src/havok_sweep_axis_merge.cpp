@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
-// Batch changes move endpoints in the sorted list for one sweep axis. Each box records
-// the new positions of its endpoints so later queries can find them directly.
+// Adds the endpoints of a batch of boxes to the sorted list of one sweep axis, or removes them.
+// havok_sweep_axis_merge_runs merges new endpoints into the list. havok_sweep_axis_remove_slots
+// takes endpoints out and closes the gaps. Each box records the new positions of its endpoints
+// so later queries can find them directly.
 
 #include "havok_sweep_batches.h"
 #include "havok_sweep_search.h"

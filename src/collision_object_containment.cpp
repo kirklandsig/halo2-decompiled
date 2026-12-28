@@ -22,10 +22,10 @@ bool collision_model_is_point_inside(s_collision_model_lookup *lookup, const poi
 	s_collision_model_lookup *const *lookup_reference = &lookup;
 	s_collision_model_walk iterator;
 	collision_model_bsp_iterator_initialize((dword)(*lookup_reference)->collision_model_definition, (s_collision_walk_start *)&iterator,
-		(s_model_collision_mappings *)(*lookup_reference)->model_tag_data, (signed char *)(*lookup_reference)->region_permutations);
+		(s_model_collision_mappings *)(*lookup_reference)->model_tag_data, (*lookup_reference)->region_permutations);
 	while (iterator.advance())
 	{
-		const transform4x3f *matrix = (const transform4x3f *)(*lookup_reference)->matrices_by_node +
+		const transform4x3f *matrix = (*lookup_reference)->matrices_by_node +
 			(iterator.bsp_key & k_bsp_key_node_mask);
 		point3f local_point;
 		if (matrix->scale != 0.0f)
@@ -50,7 +50,7 @@ bool collision_model_is_point_inside(s_collision_model_lookup *lookup, const poi
 			local_point.y = 0.0f;
 			local_point.z = 0.0f;
 		}
-		if (bsp3d_find_leaf((s_bsp3d *)iterator.current_bsp, k_bsp_root_node, &local_point) == NONE)
+		if (bsp3d_find_leaf(iterator.current_bsp, k_bsp_root_node, &local_point) == NONE)
 			return true;
 	}
 	return false;

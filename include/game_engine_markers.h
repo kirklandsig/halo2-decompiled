@@ -1,5 +1,6 @@
-/* Where flags and bombs start, how carriers score and which objectives keep a round in overtime.
-   Capture the Flag and Assault share the markers, timers and updates below. */
+/* The game engine that Capture the Flag and Assault share (c_game_engine_markers), the state it keeps during a
+   match (s_slot_table) and the update that the host sends to clients (s_ctf_globals_update).
+   They cover where flags and bombs start, how carriers score and which objectives keep a round in overtime. */
 
 #ifndef GAME_ENGINE_MARKERS_H
 #define GAME_ENGINE_MARKERS_H
@@ -18,7 +19,8 @@ enum
 	k_planter_triple_count = 3
 };
 
-/* Three triples cover all nine objective slots. The host sends them together, replacing player
+/* The players who planted the bombs of three objective slots, as player indices.
+   Three triples cover all nine objective slots. The host sends them together, replacing player
    indices with player slots. NONE means the slot has no recorded planter. */
 struct s_long_triple
 {
@@ -27,7 +29,9 @@ struct s_long_triple
 	long third;
 };
 
-/* Each flag or bomb in the match has one byte of state. Only bombs can be planted or fully charged. */
+/* Each flag or bomb in the match has one byte of state. Only bombs can be planted or fully charged.
+   A bomb charges while its carrier is in an arming zone, the area around a goal of another team.
+   A fully charged bomb is armed and can be planted. */
 struct s_slot_flags
 {
 	byte is_away_from_home : 1;
@@ -37,7 +41,8 @@ struct s_slot_flags
 	byte unused : 4;
 };
 
-/* Capture the Flag and Assault keep this table at the start of the match's game type state.
+/* The state of a Capture the Flag or Assault match: the markers of each base, the timers and flags of each
+   item, the defending team and overtime. It lies at the start of the match's game type state.
    Map bases have spawn and goal markers. Item slots belong to teams 0 through 7 or the neutral side (8). */
 struct s_slot_table
 {
@@ -71,7 +76,9 @@ struct s_slot_table
 	short charge_ticks[k_objective_slot_count];  /* NONE for no charge */
 	byte unknown1b2[2];
 	long warning_ticks[k_variant_player_limit];  /* must pass this tick to repeat a blocked action warning */
-	long defending_team;  /* rotates between rounds in single-defender games */
+	long defending_team;  /* Moves to the next team with players when a round starts, in every team mode.
+	                         It is the sole defender in single-defender games. Base assignment normally
+	                         starts with it. */
 	byte unknown1f8[4];
 	bool can_extend_round;  /* A carried item or a planted bomb can keep play going.
 	                           So can a player whose team can carry the item if the player is
@@ -88,15 +95,28 @@ CHECK_OFFSET(s_slot_table, top_scorers, 0x14c);
 CHECK_OFFSET(s_slot_table, flags, 0x170);
 CHECK_OFFSET(s_slot_table, charge_ticks, 0x1a0);
 
-/* The reset timers count seconds to a flag return or bomb detonation.
-   Their bit follows the defending team and swap timer in the match update. */
+/* The parts of s_ctf_globals_update that the host sends on their own, after the shared parts of every game type
+   (game_engine_globals_update.h). game_engine_globals_mark_changed takes these masks. The reset timers count the
+   seconds to a flag return or bomb detonation, and the bomb charge is charge_ticks. */
 enum
 {
-	_ctf_reset_timers_bit = 7,
-	k_ctf_update_reset_timers_mask = 1 << _ctf_reset_timers_bit
+	_ctf_defending_team_bit = k_match_update_field_count,
+	_ctf_swap_timer_bit,
+	_ctf_reset_timers_bit,
+	_ctf_arming_timers_bit,
+	_ctf_weapon_flags_bit,
+	_ctf_bomb_placers_bit,
+	k_ctf_field_count,
+	k_ctf_update_defending_team_mask = 1 << _ctf_defending_team_bit,
+	k_ctf_swap_timer_flag = 1 << _ctf_swap_timer_bit,
+	k_ctf_update_reset_timers_mask = 1 << _ctf_reset_timers_bit,
+	k_ctf_update_charge_mask = 1 << _ctf_arming_timers_bit,
+	k_ctf_update_slot_flags_mask = 1 << _ctf_weapon_flags_bit,
+	k_ctf_update_planters_mask = 1 << _ctf_bomb_placers_bit
 };
 
-/* Each game mode starts with the shared settings. Flags and bombs have one slot per team plus the
+/* The match state that the host sends to clients in Capture the Flag and Assault.
+   Each game mode starts with the shared settings. Flags and bombs have one slot per team plus the
    neutral slot. seconds_left counts down to a return or detonation, charge_ticks holds the bomb charge
    and slot_flags uses the bits of s_slot_flags. NONE means no timer or no planter.
    The host converts bomb planters to player slots in triples. The packet carries all nine slots
@@ -106,7 +126,7 @@ struct s_ctf_globals_update
 {
 	s_game_engine_globals_update globals;
 	word shared_settings_tail;
-	long defensive_team;
+	long defensive_team;  /* defending_team in s_slot_table */
 	dword flag_swap_timer;
 	short seconds_left[k_objective_slot_count];
 	short charge_ticks[k_objective_slot_count];
@@ -115,7 +135,7 @@ struct s_ctf_globals_update
 	union
 	{
 		s_long_triple triples[k_planter_triple_count];
-		long bomb_placers[k_objective_slot_count];
+		long bomb_placers[k_objective_slot_count];  /* bomb_planters in s_slot_table, as player slots */
 	};
 	byte unused_byte_80;  /* Cleared at startup, never sent or read. */
 	byte unknown81[3];
@@ -124,7 +144,9 @@ CHECK_OFFSET(s_ctf_globals_update, defensive_team, 0x24);
 CHECK_OFFSET(s_ctf_globals_update, bomb_placers, 0x5c);
 CHECK_SIZE(s_ctf_globals_update, 0x84);
 
-/* The two modes share the same engine and choose their rules from the current variant. */
+/* The rules of Capture the Flag and Assault. The two modes share the same engine and choose their rules from
+   the current variant. ctf_assault.cpp has most of the methods, ctf_carrier_scoring.cpp has update_player and
+   ctf_touch_return.cpp has on_player_at_objective. */
 class c_game_engine_markers : public c_game_engine
 {
 public:

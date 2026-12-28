@@ -148,7 +148,7 @@ long object_get_root(long object_index)
 	return result;
 }
 
-// Finds the closest point on an object's nonfixed bodies in the physics world, and the normal there.
+// Finds the point closest to origin on an object's nonfixed bodies in the physics world, and the normal there.
 // Without such a point it gives the object's center and the up direction.
 // @retail 0xbaff0
 void object_find_surface_point(long object_index, point3f const *origin, point3f *point, vector3f *normal)
@@ -177,7 +177,8 @@ bool object_is_descendant_of(long ancestor_index, long object_index)
 	return ancestor_index != NONE && current == ancestor_index;
 }
 
-// Returns the object index of a link and moves next to the following link, or returns NONE at the end of the list.
+// Returns the object index held by the link at *next and sets *next to the link after it.
+// Returns NONE at the end of the list.
 static __forceinline long cluster_link_next_object(s_record_pool *array, long *next)
 {
 	long result;

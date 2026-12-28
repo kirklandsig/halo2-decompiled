@@ -9,14 +9,15 @@ struct s_havok_departing_volume_body
 	long shape;
 };
 
-class c_havok_transform_volume_overlap_list : public c_havok_volume_overlap_list
+class c_havok_transform_volume_overlap_list : public c_havok_volume_removal_listeners
 {
 public:
 	char listener_storage_and_placement[0xc0 - 0x44];
 	s_havok_departing_volume_body **entries;
 	int entry_count;
 
-	// Sends the body's removal event to listeners from last to first.
+	// Sends the body's removal event to listeners from last to first, as havok_volume_notify_body_removal does.
+	// Only the case of a body missing from the list comes here.
 	// An absent body still triggers an event with was_present set to false.
 	void tell_listeners(long body, bool was_present)
 	{

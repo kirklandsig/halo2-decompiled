@@ -1,4 +1,4 @@
-/* Requesting the image for a HUD bitmap before the view switches to a new layout. */
+/* Requests the image of a HUD bitmap widget and tells whether it is ready to draw. */
 
 #ifndef NEW_HUD_BITMAP_LOADING_H
 #define NEW_HUD_BITMAP_LOADING_H

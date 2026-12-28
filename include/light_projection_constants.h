@@ -13,9 +13,10 @@ union vector3f;
 struct vector4f;
 
 /* Builds the light's projection, falloff and colors in result.
-   A sphere requires depth from the light. Near-plane mode needs a cone's near distance.
-   Parallel lights use the texture rows already in result. In near-plane mode they also
-   keep the existing depth and falloff rows.
+   For a sphere, the projection_mode of light_definition must be _light_depth_from_light, because
+   _light_depth_from_near_plane needs a cone's near distance (e_light_projection_mode).
+   Parallel lights use the texture rows already in result, which the light built before them left
+   there. With _light_depth_from_near_plane they also keep the existing depth and falloff rows.
    Copies both texture rows to unshifted_u_axis and unshifted_v_axis before applying the offsets.
    Scales both colors, halves them once for a peak above 1 or twice above 2, then clamps to [0, 1].
    halving_count receives 0, 1 or 2. */

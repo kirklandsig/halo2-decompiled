@@ -5,7 +5,7 @@
 
 // @retail 0x2dbf10
 c_havok_swept_shape::c_havok_swept_shape(s_havok_swept_shape_description const &info)
-	: c_havok_sweep_radius_base(info), child(info.child)
+	: c_havok_typed_rounded_shape_base(info), child(info.child)
 {
 	sweep_offset = _mm_setzero_ps();
 	child->reference_count++;

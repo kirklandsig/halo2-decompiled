@@ -42,7 +42,8 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 		point2f center = placement->position;
 		long submitted = 0;
 		real center_distance;
-		// Half the diagonal clears the pointer at any angle.
+		// At the edge, half the diagonal clears the pointer at any angle. Over a target, the extra pixel
+		// is the padding of the border.
 		if (placement->is_at_edge)
 			center_distance = (real)(sqrt(k_marker_icon_half_diagonal_squared) * placement->scale + pointer_height);
 		else
@@ -142,11 +143,10 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 
 				/* The colors and the timer of the icon. */
 				g_interface_draw_inputs.marker_color = list->items[index].primary_color.rgb;
-				// The input for the second color is declared as a point.
-				g_interface_draw_inputs.secondary_marker_color = *(point3f const *)&list->items[index].secondary_color.rgb;
+				g_interface_draw_inputs.secondary_marker_color = list->items[index].secondary_color.rgb;
 				g_interface_draw_inputs.marker_input = 0.0f;
 				g_interface_draw_inputs.marker_opacity =
-					g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * list->alpha * alpha;
+					g_interface_draw_inputs.hud_opacity[g_render_view_storage.view_context.local_user] * list->alpha * alpha;
 				g_interface_draw_inputs.icon_timer_fraction = list->items[index].timer_fraction;
 				g_interface_draw_inputs.widget_inputs[k_player_icon_opacity_input] = 1.0f;
 				new_hud_set_colored_player(list->items[index].player_index);

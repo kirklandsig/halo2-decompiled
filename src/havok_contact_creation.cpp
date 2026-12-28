@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// A physics component records contacts with other bodies. A contact can link to an impact
-// that supplies sounds and effects.
+// A physics component groups the rigid bodies of one object and records their contacts with other bodies.
+// A contact can link to an impact that supplies sounds and effects.
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
@@ -18,7 +18,9 @@
 struct s_havok_material_body;
 struct s_havok_cd_body;
 
-// The surface index and flags are read only for a single collision surface (shape type 0x18).
+// The shape on the other side of the contact, with the fields of c_havok_bsp_polygon_view in
+// havok_bsp_contact_listener.cpp. The surface index and flags are read only for a single collision surface
+// (_havok_shape_type_surface).
 class c_havok_impact_shape_view
 {
 public:
@@ -28,12 +30,17 @@ public:
 	virtual void havok_impact_shape_get_descriptor() = 0;
 	virtual void add_referenced_object() = 0;
 	virtual long havok_impact_get_shape_type() = 0;
-	byte field_4[0xc];
+	word size_and_flags;
+	word reference_count;
+	long user_value;
+	float radius;
 	long surface_index;
-	byte field_14[6];
+	long vertex_count;
+	short material;
 	char surface_flags;
 };
 
+// Writes the index of the entity's component and the index of its rigid body in that component.
 PRIVATE __forceinline void havok_entity_get_body_indices(hkEntity *entity, long *component_index, long *rigid_body_index)
 {
 	*component_index = havok_entity_property_get(entity, HAVOK_PROPERTY_COMPONENT_INDEX);
@@ -41,8 +48,9 @@ PRIVATE __forceinline void havok_entity_get_body_indices(hkEntity *entity, long 
 }
 
 // Records a contact in own_body's component and links it to an impact when possible. Returns its index or NONE.
-// The component must track contacts and have no boundary exit recorded. A full biped drops its least
-// upward-facing contact. The second body gets the reversed normal. The other body need not have a component.
+// The component must track contacts and have no boundary exit recorded. A biped (a walking character) without
+// room for another contact drops its least upward-facing one. The second body gets the reversed normal.
+// The other body need not have a component.
 // @retail 0x277b80
 long __stdcall havok_component_record_contact_and_impact(void *listener, bool is_second_body, real mass_scale,
 	c_havok_contact_manager_view *contact_manager, short contact_id, s_havok_material_body *own_side,

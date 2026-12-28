@@ -1,4 +1,6 @@
-/* The globals tag holds a UTF-8 string table for each language. */
+/* Looks up the game's translated text by string handle and loads the tables that hold it.
+   The globals tag holds a UTF-8 string table for each language. A string list tag selects a range of
+   references in each table. localized_text_copy fetches a text in the current language. */
 
 #ifndef LOCALIZED_STRING_TABLES_H
 #define LOCALIZED_STRING_TABLES_H

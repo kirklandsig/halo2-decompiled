@@ -30,7 +30,8 @@ struct s_interpolated_values
 };
 CHECK_SIZE(s_interpolated_values, 0x300);
 
-/* This view of s_object_common_datum clears the blend flag through rigid_body_flags.
+/* The fields of s_object_common_datum that script blends and shield damage fades use.
+   may_have_interpolated_values is one bit of rigid_body_flags in that record.
    A scripted fade reads shield_damage_ticks as a signed count, with NONE for no fade. */
 struct s_scripted_object
 {
@@ -69,6 +70,6 @@ void object_interpolated_value_clear(long object_index, long name);
 /* Fades recent shield damage over at most 127 ticks. A time that rounds to zero sets the target at once.
    The target is held until another call. Zero for both target and seconds clears the value and restores
    normal decay. Ignores object NONE. */
-void object_fade_start(long object_index, real target, real seconds);
+void object_recent_shield_damage_fade_start(long object_index, real target, real seconds);
 
 #endif

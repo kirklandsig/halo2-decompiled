@@ -62,6 +62,7 @@ short __stdcall actor_behavior_taunt_priority(long actor_index);
 short __stdcall actor_behavior_taunt_evaluate(long actor_index, s_slot *slot, bool candidate_slot);
 bool __stdcall actor_behavior_taunt_start(long actor_index, s_slot *slot);
 
+// The mask NONE is -1, so every bit is set and the taunt can run in any alert and movement state.
 s_slot_action_handler g_actor_behavior_taunt =
 {
 	{
@@ -80,7 +81,13 @@ s_slot_trigger_handler g_actor_behavior_choose_weapon =
 	actor_behavior_choose_weapon_trigger
 };
 
-// Chooses a weapon slot for the target and the enemies and allies nearby.
+// Chooses which of three weapon slots the unit uses against its target.
+// Slot one is for a strong target closer than slot two's minimum range. It also serves any target that
+// close if slot three is unavailable. If slot two is unavailable, the distance does not matter.
+// Slot two is for a strong target or suppressive fire from its minimum range on. It also replaces
+// an unavailable slot three.
+// Slot three is the choice in all other cases, unless a cluster of enemies clear of allies calls for slot two.
+// A target is strong if it rides in a vehicle or its character has high base strength.
 // Leaves the choice alone during a burst. Returns NONE even when it selects a weapon.
 // @retail 0x257320
 short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *slot)

@@ -1,14 +1,16 @@
 // @flags /O2 /GL-
-// Convex collision tests use the furthest corner along a direction to find a triangle's reach.
-// The reach calculation adds the triangle's radius to that corner's projection.
+// Finds the corner of a triangle that lies farthest along a direction, its support vertex.
+// Collision queries on pairs of convex shapes ask for this corner. The reach calculation uses it too
+// and adds the triangle's radius to that corner's projection.
 #include "havok_shape_vertex_layout.h"
 #include "havok_matrix_compare.h"
 #include "triangle_shape.h"
 
-// Writes the farthest corner and its vertex ID to out.
-// The corner with the largest dot product is the support vertex. Ties favour corner 1, then 2, then 0.
-// The fourth word combines 0x3f000000 with the corner's byte offset (0x00, 0x10 or 0x20).
-// The low 16 bits let c_convex_shape::gather retrieve the same corner.
+// Writes the corner farthest along direction to out, with its vertex ID in the fourth component.
+// The corner with the largest dot product is the support vertex. Ties favor corner 1, then 2, then 0.
+// The ID is the corner's byte offset from the first corner (0x00, 0x10 or 0x20). It occupies the low
+// 16 bits, which let c_convex_shape::gather retrieve the same corner. The upper bits are 0x3f000000
+// (k_havok_vertex_id_float_tag), the bits of 0.5, which keep the component a normal float.
 // @retail 0x2fcfd0
 void c_triangle_shape::get_support(__m128 const *direction, __m128 *out) const
 {

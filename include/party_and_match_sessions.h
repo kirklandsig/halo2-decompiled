@@ -24,7 +24,7 @@ struct s_session_owner_view
 	c_network_game_session *match_session;
 	void *client;
 	long out_of_band_sender;
-	long channel_monitor;
+	long observer;
 	bool is_changing_state;
 	bool is_updating_state;
 	bool state_change_pending;
@@ -94,7 +94,7 @@ struct s_session_states
 	s_network_session_state_view *match_session;
 	void *client_pointer; /* Points to client below. */
 	long out_of_band_sender;
-	long channel_monitor;
+	long observer;
 	bool is_changing_state;
 	bool is_updating_state;
 	bool state_change_pending;
@@ -249,7 +249,7 @@ void __fastcall session_property_value_set_waiting_for_members(s_session_propert
 /* Initializes the session manager and always returns true.
    Attaches the client to the match, registers the ten states and initializes the listings. */
 bool __fastcall network_session_manager_initialize(
-	long out_of_band_sender, long channel_monitor, void *session_list, c_network_game_session *party_session,
+	long out_of_band_sender, long observer, void *session_list, c_network_game_session *party_session,
 	c_network_game_session *joining_session, c_network_game_session *match_session);
 
 /* Shuts down the manager and refuses pending joins. The owner keeps its session pointers.

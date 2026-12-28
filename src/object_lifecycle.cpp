@@ -50,7 +50,8 @@ enum
 	_weapon_noise_loud = 2
 };
 
-// Step from one dispose_type entry to the next, a full widget type apart.
+// The dispose_type field of g_object_widget_type_table, seen as a record as large as s_widget_type.
+// Adding one to a pointer then gives the dispose_type of the next widget type.
 struct s_widget_dispose_entry
 {
 	void (*dispose)(void);
@@ -61,7 +62,7 @@ CHECK_SIZE(s_widget_dispose_entry, sizeof(s_widget_type));
 CHECK_OFFSET(s_loop_allocator, source, 0x24);
 CHECK_SIZE(s_loop_allocator, 0x40);
 
-#if GAME_BUILD // The PC version reads that column itself, so that no second copy can differ from it.
+#if GAME_BUILD // The PC version reads dispose_type in g_object_widget_type_table, so that no second copy can differ from it.
 #define g_object_widget_dispose_table ((s_widget_dispose_entry *)&g_object_widget_type_table[0].dispose_type)
 #else
 s_widget_dispose_entry g_object_widget_dispose_table[k_object_widget_type_count] =
@@ -78,7 +79,8 @@ s_loop_allocator *g_object_memory;
 
 // Shuts down the object system by disposing of its widgets and object types before
 // releasing their storage. The widgets are antennas, cloth and liquids attached to objects.
-// The game state owns the usual pools, so only separately allocated pools need to be freed here.
+// The game state owns the usual pools, so only separately allocated pools would need to be freed here.
+// That block never runs, because nothing sets g_object_storage_needs_disposal to true.
 // @retail 0xb68c0
 void objects_system_shut_down(void)
 {
@@ -411,7 +413,8 @@ void objects_finish_tick()
 	objects_collect_garbage();
 }
 
-// Checks each registered object against the current set of active clusters, even if its cluster stayed active.
+// Checks each object entered in the map's clusters against the current set of active clusters, even if its
+// cluster stayed active.
 // An inactive object that passes becomes active if it has a cluster and no parent.
 // An active object that fails becomes inactive or gets marked for deletion, except for client copies.
 // The previous set and the count are unused callback arguments.
@@ -458,6 +461,8 @@ void __stdcall objects_update_active_clusters(dword const *previous, dword const
 	}
 }
 
+// The callbacks of the object system. Nothing uses this table. The game calls the same functions through their
+// row in g_game_subsystem_callback_table (game_subsystem_callbacks.cpp).
 s_subsystem_callbacks g_object_lifecycle_callback_table =
 {
 	objects_system_create,

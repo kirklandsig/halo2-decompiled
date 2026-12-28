@@ -39,7 +39,7 @@ word online_user_find_guest_number(XONLINE_USER const *user, XONLINE_USER const 
 
 enum
 {
-	k_gamertag_list_capacity = 0x22,
+	k_gamertag_list_capacity = 0x22, /* more than k_maximum_stored_users accounts and the two commands need */
 	k_visible_gamertag_count = 4,
 	k_gamertag_text_length = 0x40,
 	k_guests_per_account = 3
@@ -47,12 +47,12 @@ enum
 
 enum
 {
-	_console_region_north_america = 0,
 	_gamertag_label_name = 0,
 	_gamertag_label_region = 2
 };
 
-/* Only the two menu commands have a special entry type. */
+/* The values of s_gamertag_datum::type. Only the two menu commands have one of their own.
+   An account row keeps the zero that record_pool_allocate leaves in a new record. */
 enum
 {
 	_gamertag_entry_play_offline = 0x1023,
@@ -377,7 +377,8 @@ void c_gamertag_select_list::reload_if_changed()
 	}
 }
 
-/* The screen checks for memory unit changes and lets the player back out of profile editing. */
+/* The gamertag select screen, which holds the list above. It opens anew when a memory unit was put in or
+   taken out. Back or B closes it and ends any profile editing under way. */
 class c_gamertag_select_screen : public c_screen_with_menu
 {
 public:
@@ -484,8 +485,8 @@ inline XUID const *online_user_get_xuid(XONLINE_USER const *user)
 	return xuid;
 }
 
-// Find the lowest unused guest number for this account. Return zero if the account is offline
-// or all three guest numbers are taken.
+// Gets the lowest unused guest number, 1 to 3, for this account. Gives zero if no controller has the account signed in
+// or all three numbers are taken. users has one entry for each controller.
 // @retail 0x24b416
 word online_user_find_guest_number(XONLINE_USER const *user, XONLINE_USER const *users)
 {

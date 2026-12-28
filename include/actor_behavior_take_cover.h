@@ -1,5 +1,8 @@
-/* Actors take cover at a firing position or an object marker and lean out to shoot. Drivers favor a new
-   firing position beyond the vehicle's preferred range from the target. */
+/* The behaviors for taking cover, leaning out of it to shoot (peek) and moving a vehicle to a better place
+   (vehicle reposition), with the state that cover and peek share.
+   Actors take cover at a firing position or an object marker, which gives the place and direction of a
+   cover pose beside an object. Drivers favor a new firing position beyond the vehicle's preferred range
+   from the target. */
 
 #ifndef ACTOR_BEHAVIOR_TAKE_COVER_H
 #define ACTOR_BEHAVIOR_TAKE_COVER_H
@@ -7,12 +10,12 @@
 #include "slot_handler.h"
 #include "dynamic_firing_points.h"
 
-enum
-{
-	k_invalid_sector_index = 0xffff
-};
-
 // Cover and peek share this state. Starting a peek replaces the remaining cover time.
+// remaining_ticks counts down the stay in cover or the peek. Cover ignores it if waits_indefinitely is set.
+// exposure_grace_ticks starts when the unit accepts a pose or is hit during a peek. Until it runs out,
+// exposure does not send the actor to new cover.
+// has_pose means that a pose is chosen, was_pose_accepted that the unit accepted it.
+// should_keep_pose tells the stop callback to leave the unit in its pose for the other behavior.
 struct s_actor_cover_state
 {
 	bool is_initialized;
@@ -29,7 +32,7 @@ struct s_actor_cover_state
 	bool has_pose;
 	byte unknown1a[2];
 	s_path_node_position point;
-	union { char pose_type; signed char signed_pose_type; };
+	union { char pose_type; signed char signed_pose_type; }; /* e_cover_side */
 	bool should_keep_pose;
 	bool was_pose_accepted;
 	bool has_requested_reload;
@@ -57,11 +60,13 @@ extern s_slot_action_handler g_actor_behavior_peek;
 extern s_slot_action_handler g_actor_behavior_cover;
 extern s_slot_action_handler g_actor_behavior_vehicle_reposition;
 
-/* Returns 3 with a target and zero otherwise. Vehicle repositioning, area searches and swarm attacks
-   share this priority. */
+/* Returns high priority (k_actor_priority_high) if the actor has a target and zero otherwise.
+   Vehicle repositioning, area searches and swarm attacks share this priority. */
 short __stdcall actor_behavior_target_priority(long actor_index);
 
-/* Collects object cover markers and returns true if the actor attaches to the cover record.
+/* Collects the cover markers of a nearby object and returns true if the actor attaches to its cover record.
+   The record is the set of firing points around the object that actors share (s_dynamic_firing_set).
+   Projection tests the ground path to a qualifying marker before the marker becomes a firing point.
    Searches within four units and takes the markers and pose types from the eligible object
    whose bounds center is nearest the unit's. Each array needs k_dynamic_firing_point_limit entries.
    A marker qualifies if its forward axis points nearly straight up and its up axis points away

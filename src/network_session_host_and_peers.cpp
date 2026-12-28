@@ -431,8 +431,8 @@ void network_session_add_member(c_network_game_session *session, long member_ind
 	s_session_member *member = &session->members[member_index];
 	session->member_count++;
 	memset(member, 0, sizeof(*member));
-	wide_string_copy_bounded(member->properties.name, L"", NUMBEROF(member->properties.name));
-	wide_string_copy_bounded(member->properties.description, L"", NUMBEROF(member->properties.description));
+	wide_string_copy_bounded(member->properties.machine_name, L"", NUMBEROF(member->properties.machine_name));
+	wide_string_copy_bounded(member->properties.session_name, L"", NUMBEROF(member->properties.session_name));
 	member->properties.map_load_status = _map_load_status_none;
 	member->properties.map_load_percent = 0;
 	memset(member->player_indices, NONE, sizeof(member->player_indices));
@@ -1699,7 +1699,7 @@ bool network_session_request_countdown_change(c_network_game_session *session,
 			message.session_id = *(s_session_id *)&session->session_id_low;
 			message.start = start;
 			message.countdown = countdown;
-			message.mode = mode;
+			message.countdown_mode = mode;
 			if (mode == _countdown_delay_by_player)
 			{
 				message.delaying_player_id[_xuid_low] = delaying_player_id[_xuid_low];
@@ -2431,8 +2431,9 @@ bool network_session_handle_countdown_timer(const s_network_message_countdown_ti
 			long member_index = network_session_member_from_remote(session, connection_index);
 			if (member_index != NONE && member_index != session->local_member_index)
 			{
-				network_session_set_countdown(session, message->start, message->countdown, message->mode, member_index,
-					message->mode == _countdown_delay_by_player ? message->delaying_player_id : 0);
+				network_session_set_countdown(session, message->start, message->countdown, message->countdown_mode,
+					member_index,
+					message->countdown_mode == _countdown_delay_by_player ? message->delaying_player_id : 0);
 				result = true;
 			}
 		}
@@ -2546,7 +2547,7 @@ bool network_session_handle_peer_establish(c_network_game_session *session, long
 		memset(&message, 0, sizeof(message));
 		message.session_id = *(s_session_id *)&session->session_id_low;
 		result = true;
-		message.has_reason = result;
+		message.has_details = result;
 		message.recognizes_sender = member_index != NONE;
 		if (SESSION_STATE_IS_LIVE(session->state))
 		{
@@ -2889,10 +2890,10 @@ bool network_session_member_leave(c_network_game_session *session, long member_i
 void session_member_properties_apply_update(s_session_member_properties *properties,
 	const s_session_member_properties_update *update)
 {
-	if (update->name_changed)
+	if (update->names_changed)
 	{
-		wide_string_copy_bounded(properties->name, update->name, k_member_name_length);
-		wide_string_copy_bounded(properties->description, update->description, k_member_description_length);
+		wide_string_copy_bounded(properties->machine_name, update->machine_name, k_machine_name_length);
+		wide_string_copy_bounded(properties->session_name, update->session_name, k_session_name_length);
 	}
 	if (update->map_status_changed)
 	{
@@ -3447,7 +3448,7 @@ static __forceinline s_network_observer_owner_view *network_observer_owner_initi
 	c_network_game_session *session)
 {
 	view->owner.key_index = NONE;
-	view->owner.local = NONE;
+	view->owner.uses_local_addresses = NONE;
 	view->owner.active = (c_network_channel_owner *)session;
 	return view;
 }
@@ -3755,7 +3756,7 @@ bool __stdcall network_session_handle_host_reestablish(c_network_game_session *s
 				s_network_message_host_decline message;
 				memset(&message, 0, sizeof(message));
 				message.session_id = *(s_session_id *)&session->session_id_low;
-				message.has_reason = true;
+				message.has_details = true;
 				message.recognizes_sender = true;
 				message.has_identity = true;
 				memcpy(&message.identity, &session->members[sender_index].identity, sizeof(message.identity));

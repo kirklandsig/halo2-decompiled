@@ -23,14 +23,13 @@ enum
 {
 	k_maximum_object_looping_sounds = 1024,
 	k_sound_none_fill = 0xff,
-	k_full_portal_scale = 0xffff
+	k_full_portal_obstruction = 0xffff /* k_portal_obstruction_range as a whole number */
 };
 
 #define k_match_end_fade_seconds 1.0f
 #define k_map_fade_in_seconds 2.0f
 #define k_source_angle_limit 3.1415927f
 #define k_source_angle_units_per_radian 20860.438f
-#define k_portal_scale_range 65535.0f
 
 // Rounds as real_to_long in x87_round.h does and keeps the low 16 bits.
 static __forceinline short real_to_short(real value)
@@ -72,10 +71,10 @@ void object_looping_sounds_initialize_for_new_map(void)
 		globals->latest_sound_end_time = 0;
 		globals->ducking_end_time = 0;
 
-		short scale = real_to_short(0.0f);
-		for (long j = 0; j < (long)(sizeof(globals->scales) / sizeof(globals->scales[0])); j++)
+		short obstruction = real_to_short(0.0f);
+		for (long j = 0; j < (long)(sizeof(globals->portal_obstructions) / sizeof(globals->portal_obstructions[0])); j++)
 		{
-			globals->scales[j] = scale;
+			globals->portal_obstructions[j] = obstruction;
 		}
 		// The fill covers the whole slot, even active. Only the tag marks an empty slot.
 		memset(globals->slots, k_sound_none_fill, sizeof(globals->slots));
@@ -93,6 +92,7 @@ void object_looping_sounds_initialize_for_new_map(void)
 }
 
 // Invalidates the looping sound pool when a map ends and clears the sound end and ducking timers.
+// First clears the mark of each loop that scripts reach by its tag, with the function that also does so before a load.
 // The ducking timer tells the game how long to lower the volume of other sounds.
 // @retail 0x188940
 void object_looping_sounds_dispose_from_old_map(void)
@@ -108,7 +108,8 @@ void object_looping_sounds_dispose_from_old_map(void)
 	}
 }
 
-// Refreshes the listeners' sound environments and clears the door scales when another part of the map is loaded.
+// Refreshes the listeners' sound environments and clears the stored obstruction of each door when another part of
+// the map is loaded.
 // @retail 0x188980
 void object_looping_sounds_initialize_for_new_structure_bsp(void)
 {
@@ -116,10 +117,10 @@ void object_looping_sounds_initialize_for_new_structure_bsp(void)
 	{
 		sound_listener_update_environments(0.0f);
 
-		short scale = real_to_short(0.0f);
-		for (long i = 0; i < (long)(sizeof(g_object_looping_sound_globals->scales) / sizeof(word)); i++)
+		short obstruction = real_to_short(0.0f);
+		for (long i = 0; i < (long)(sizeof(g_object_looping_sound_globals->portal_obstructions) / sizeof(word)); i++)
 		{
-			g_object_looping_sound_globals->scales[i] = scale;
+			g_object_looping_sound_globals->portal_obstructions[i] = obstruction;
 		}
 	}
 }
@@ -127,7 +128,7 @@ void object_looping_sounds_initialize_for_new_structure_bsp(void)
 // Volatile so sound_classes_fade_on_finish reloads and converts the gain for each ambient class.
 PRIVATE real const volatile g_sound_match_end_ambient_gain = 0.2f;
 
-// Fades named sound classes over one second when a multiplayer match ends.
+// Fades every named sound class over one second when a multiplayer match ends. An empty name matches all of them.
 // Ambient nature and machinery fade to 0.2 gain. The other named classes fade to silence.
 // @retail 0x188cd0
 void sound_classes_fade_on_finish(void)
@@ -150,7 +151,8 @@ void sound_classes_fade_on_finish(void)
 // The barrier in sound_classes_fade_in_map is there to match the original's code.
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
-// Fades named sound classes in from silence over two seconds when a multiplayer map starts.
+// Fades every named sound class in from silence over two seconds when a multiplayer map starts.
+// An empty name matches all of them.
 // @retail 0x188d60
 void sound_classes_fade_in_map(void)
 {
@@ -183,16 +185,16 @@ inline short sound_pack_source_angle(real angle)
 // @retail 0x18cac0
 real sound_portal_get_obstruction(long portal_reference)
 {
-	long scale = g_object_looping_sound_globals->scales[portal_reference];
+	long obstruction = g_object_looping_sound_globals->portal_obstructions[portal_reference];
 
-	if (scale == 0)
+	if (obstruction == 0)
 	{
 		return 0.0f;
 	}
-	if (scale >= k_full_portal_scale)
+	if (obstruction >= k_full_portal_obstruction)
 	{
 		return 1.0f;
 	}
 	// This blends from 0 to 1. The term multiplied by zero matches the original's code.
-	return ((real)(k_full_portal_scale - scale) * 0.0f + (real)scale) * (1.0f / k_portal_scale_range);
+	return ((real)(k_full_portal_obstruction - obstruction) * 0.0f + (real)obstruction) * (1.0f / k_portal_obstruction_range);
 }

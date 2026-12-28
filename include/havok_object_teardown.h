@@ -1,4 +1,5 @@
-/* World teardown detaches physics components from game objects and updates the count of attached objects. */
+/* Detaching the physics components of game objects, before a save or a load and before the physics world
+   goes away. */
 
 #ifndef HAVOK_OBJECT_TEARDOWN_H
 #define HAVOK_OBJECT_TEARDOWN_H

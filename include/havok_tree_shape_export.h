@@ -7,10 +7,13 @@
 
 struct s_havok_tree_shape_values;
 
+/* This view of c_havok_tree_shape has the three words that export copies: the user value and the child from
+   the base, then tree_code, the address of the search tree. s_havok_tree_shape_values has the same layout as
+   s_havok_tree_shape_description (havok_tree_shape_creation.h). */
 class c_havok_tree_shape_source_view : public c_havok_shape_export_view
 {
 public:
-	long handle;
+	long tree_code;
 
 	void havok_tree_shape_get_description(s_havok_tree_shape_values *out) const;
 };

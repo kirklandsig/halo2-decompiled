@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Changes the fog of the clusters (regions of the level) near a viewer by the scenario's ramps, so that a level
-   can turn one fog into another over time. Each ramp supplies a changing weight for a linked fog. */
+   can turn one fog into another over time. Each ramp is an interpolator of the scenario, a value that
+   moves over time (scenario_value_interpolation.h). It supplies the weight of a linked fog. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -39,9 +40,11 @@ struct s_fog_value_range
 #define FOG_COMPONENT(entry, offset) (*(real *)((byte *)(entry) + (offset)))
 #define FOG_VALUE(field) {offsetof(s_fog_entry, field), sizeof(((s_fog_entry *)0)->field)}
 
-// Writes one copy per cluster with a positive ramp total and returns the number written.
+// Blends the fog entry of each cluster with the fogs that its ramps are changing it into.
+// Writes one blended copy to output per cluster with a positive ramp total, sets ramped_entry_index
+// on that cluster and returns the number written.
 // Ramp outputs weight the average of the linked fogs. The original fog keeps the product
-// of the unused fractions (1 minus each output). Other fields stay unchanged.
+// of the unused fractions (1 minus each output). Fields outside value_ranges stay unchanged.
 // @retail 0x12eb00
 long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fog_entry *output)
 {

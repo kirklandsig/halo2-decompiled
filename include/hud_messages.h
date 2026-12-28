@@ -1,11 +1,13 @@
-/* A script turns on a campaign modifier by requesting its one-time HUD message. */
+/* The campaign modifiers, listed as skulls in docs/README.md: what each one changes and which ones are on.
+   A script turns one on by requesting its one-time HUD message. */
 
 #ifndef HUD_MESSAGES_H
 #define HUD_MESSAGES_H
 
 #include "globals.h"
 
-/* What a script can switch on for the rest of a campaign (g_campaign_modifiers_active). */
+/* What a script can switch on (g_campaign_modifiers_active). No code switches a modifier off again.
+   It takes effect only in campaign games. */
 enum e_campaign_modifier
 {
 	_campaign_modifier_camouflage_for_players = 0, /* the light button can hide every player */
@@ -23,7 +25,7 @@ enum e_campaign_modifier
 	_campaign_modifier_no_cooperative_respawn,
 	_campaign_modifier_double_vitality, /* characters start with twice the body and shield */
 	_campaign_modifier_double_enemy_fire_rate,
-	_campaign_modifier_same_noise, /* use full volume (sound type 2) in place of a unit's usual sound volume */
+	_campaign_modifier_same_noise, /* actors hear a unit at full volume (k_full_volume in actor_props.cpp) in place of its usual sound volume */
 
 	k_campaign_modifier_message_count
 };

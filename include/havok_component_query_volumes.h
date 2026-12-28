@@ -1,4 +1,7 @@
-/* Vehicle query volumes track nearby bodies in a box or around the vehicle's friction points.
+/* The two descriptions from which the game builds a query volume, a region that finds the bodies
+   overlapping it without pushing them. c_contact_query_bounds_info describes a box and
+   c_contact_query_transform_info describes a shape in a place.
+   Vehicle query volumes track nearby bodies in a box or around the vehicle's friction points.
    Temporary volumes test whether an object has room to move. */
 
 #ifndef HAVOK_COMPONENT_QUERY_VOLUMES_H
@@ -29,7 +32,7 @@ struct c_contact_query_bounds_info_view
 	byte broadphase_type;
 	byte pad09[3];
 	s_havok_array properties;
-	byte unknown18[8];
+	byte pad18[8];
 	hkVector4 minimum;
 	hkVector4 maximum;
 
@@ -57,7 +60,7 @@ struct c_contact_query_transform_info_view
 	byte broadphase_type;
 	byte pad09[3];
 	s_havok_array properties;
-	byte unknown18[8];
+	byte pad18[8];
 	hkTransform transform;
 
 	/* Starts with the identity transform. */

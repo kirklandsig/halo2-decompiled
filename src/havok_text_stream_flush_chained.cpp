@@ -17,6 +17,6 @@ public:
 // @retail 0x2d9070
 c_havok_text_stream *__cdecl havok_text_stream_flush_and_return(c_havok_text_stream *writer)
 {
-	((c_havok_flushed_stream *)writer->stream)->flush();
+	((c_havok_flushed_stream *)writer->destination)->flush();
 	return writer;
 }

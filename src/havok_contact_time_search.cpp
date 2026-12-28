@@ -1,6 +1,9 @@
 // @flags /O2 /GL- /GX
-// The narrow phase tests bodies whose bounds overlap. It searches for a time when their contacts
-// meet the separation tolerance. An island is a group of bodies that the world steps together.
+// The narrow phase tests bodies whose bounds overlap. It searches for a time when they have contacts
+// and none of these is below the separation tolerance. The tolerance is a signed distance in world units.
+// The game sets it below zero (penetration_limit in havok_world.h), so it says how deep two bodies may overlap.
+// The increment is negative too, so each further step allows a deeper overlap.
+// An island is a group of bodies that the world steps together.
 // havok_narrow_phase_search_pairs, at the end, goes through the island's pairs and adjusts the
 // tolerance of each. For a rejected contact or one below tolerance, havok_pair_search_contact_time moves
 // the bodies and samples their contacts at each trial time.
@@ -12,10 +15,13 @@
 #include "havok_world.h"
 #include "layout_checks.h"
 
+/* A sample at this tolerance accepts nearly everything. It rejects only an overlap deeper than 1000 world units. */
 #define k_contact_search_fallback_tolerance -1000.0f
 
-/* Both states bypass the time search. Only the second can return to step zero
-   when the next sample has no penetration or rejection. */
+/* Special values of a pair's search_step. From zero up, search_step counts the increments added to the
+   base tolerance. Every negative value bypasses the time search, also the -1 that other files store for a pair
+   without a search. A search that ends below tolerance stores the failed state. Only the retry state can return
+   to step zero, when the next sample has no penetration or rejection. */
 enum e_contact_search_step
 {
 	_contact_search_step_failed = -3,
@@ -132,7 +138,9 @@ public:
 	c_havok_pair_contact_receiver *handler;
 };
 
-// The time search calls the contact collector on the agent in s_havok_island_agent_entry.
+// One pair of bodies in the island, a view of s_havok_island_agent_entry. The time search calls the contact
+// collector on its agent. search_step holds a count of tolerance increments or a negative state
+// (e_contact_search_step).
 struct s_havok_timed_collision_pair
 {
 	s_havok_broadphase_pair_link *first;
@@ -183,7 +191,7 @@ public:
 };
 
 // Returns the smallest signed separation among the contacts.
-// An empty list returns the largest finite float, so it clears the previous step's tolerance.
+// An empty list returns the largest finite float, which exceeds the tolerance of the search step below.
 // @retail 0x3163c0
 static float __cdecl havok_contacts_minimum_distance(s_havok_contact_search_output const *output)
 {
@@ -198,7 +206,7 @@ static float __cdecl havok_contacts_minimum_distance(s_havok_contact_search_outp
 	return smallest;
 }
 
-// Searches for a time when the pair has contacts within the separation tolerance.
+// Searches for a time when the pair has contacts and none of them is below the separation tolerance.
 // If one body is ahead of the other, the first trial has both at the earlier time. Without contacts there, the
 // search moves only the later body through the interval between the two times. If a contact is already below
 // tolerance at the earlier time, or the interval ends without contacts, the search moves both bodies together
@@ -344,6 +352,7 @@ CHECK_OFFSET(c_havok_island_contact_search_view, pairs, 0x68);
 void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void const *input)
 {
 	// Record the start of narrow phase timing if the timing buffer has room.
+	// havok_timer_marks.h explains the letters at the start of a label.
 	s_havok_timer_mark *mark = (s_havok_timer_mark *)g_havok_timing_buffer_cursor;
 	bool const room = (char *)mark < g_havok_timing_buffer_limit;
 	if (room)
@@ -407,7 +416,8 @@ void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void co
 				}
 				else
 				{
-					// Negative steps collect one sample at the fallback threshold.
+					// Negative steps collect one sample at the fallback threshold. It rejects only an overlap
+					// deeper than 1000 world units.
 					world->contact_threshold_listener->rejection_state = _contact_threshold_state_reset;
 					world->contact_threshold_listener->threshold = k_contact_search_fallback_tolerance;
 					{

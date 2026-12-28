@@ -42,7 +42,9 @@ public:
 HAVOK_VOLUME_ARRAY(havok_volume_words, long);
 HAVOK_VOLUME_ARRAY(havok_volume_listeners, c_havok_volume_destruction_listener *);
 
-/* What boxes and placed shapes have in common. The overlap listeners stand here as plain words that hold their
+/* What boxes and placed shapes have in common. The bounds and the list of bodies are in the derived classes:
+   c_contact_query_bounds_volume in havok_bounds_volume.h for a box and c_contact_query_transform_volume in
+   havok_transform_query_volume.h for a placed shape. The overlap listeners stand here as plain words that hold their
    addresses. c_havok_overlap_volume in placed_query_shape.h views the same volume with an array of pointers. */
 class c_havok_observed_query_volume : public c_havok_world_shape_owner
 {
@@ -57,6 +59,8 @@ public:
 
 	/* Returns the physics library's description of this class. */
 	virtual void *get_type_descriptor();
+	/* In the PC version, declares the calls for the kind, the bounds and the list of bodies.
+	   Empty in the matching build. */
 	HAVOK_QUERY_VOLUME_METHODS
 
 	HAVOK_REFERENCED_NEW(k_havok_volume_allocation_tag)

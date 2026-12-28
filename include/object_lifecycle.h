@@ -21,7 +21,7 @@ enum
 	k_object_header_pending_deletion = 0x10,  /* freed by objects_finish_tick */
 	k_object_header_attached_this_tick = 0x20,  /* skips the update before physics until objects_finish_tick clears this bit */
 	_object_header_in_clusters_bit = 6,
-	k_object_header_in_clusters = 1 << _object_header_in_clusters_bit,
+	k_object_header_in_clusters = 1 << _object_header_in_clusters_bit,  /* entered in the map's clusters by object_add_to_clusters, active or not */
 	k_object_header_has_parent = 0x80,
 	k_object_header_without_parent = 0xff & ~k_object_header_has_parent  /* mask for clearing the parent bit */
 };
@@ -88,7 +88,8 @@ void __fastcall objects_run_tick_updates();
    so freeing the parent leaves the child alive. Garbage collection comes last. */
 void __fastcall objects_finish_tick();
 
-/* Updates registered objects according to the result of object_is_in_clusters with the current set.
+/* Makes objects active or inactive after the set of active clusters changes. Checks each object entered in
+   the map's clusters by calling object_is_in_clusters with the current set.
    An inactive object that passes becomes active if it has a cluster and no parent.
    Active objects that fail become inactive or get marked for deletion.
    Client copies can activate but never deactivate or get marked for deletion here.

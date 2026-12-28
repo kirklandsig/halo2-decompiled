@@ -1,13 +1,16 @@
 // @flags /O2 /arch:SSE /Gr
-/* The game's allocator for the physics library, Havok. Phase 1 uses only the start-up buffer.
-   In other phases it tries the main pool, the AI visibility buffer and then physical memory borrowed
-   from the texture cache. havok_memory_pools.cpp sets up these pools. */
+/* The game's allocator for the physics library, Havok. The startup phase uses only the startup pool.
+   Other phases try three pools in turn: the runtime pool (the main one), the scratch pool (the AI
+   visibility buffer) and the physical pool (memory borrowed from the texture cache).
+   havok_memory_pools.cpp sets up these pools. */
 
 #include "base_definitions.h"
 #include "game_havok_memory.h"
 #include "layout_checks.h"
 #include "value_limits.h"
 
+// Where the memory of the runtime and startup pools starts and ends, in bytes from the start of each allocator.
+// The deallocation methods compare an address with these limits to find its pool.
 // The runtime allocator starts its pages k_pool_pages_start_offset bytes into its page array.
 // The startup buffer follows the fixed allocator in the same allocation.
 enum
@@ -28,6 +31,7 @@ CHECK_LAYOUT(k_startup_pool_start == 0x30 && k_startup_pool_end == 0x15030);
 
 // Allocates memory for Havok from the startup pool alone during startup, otherwise from the runtime,
 // scratch and physical pools in that order. All three allocation methods follow this order.
+// allocate_block gives a raw block, which release_block frees with its original size and memory class.
 // Fixed pools support alignments of 1, 2, 4, 8 or 16.
 // @retail 0x147110
 void *c_game_havok_memory::allocate(long size, long memory_class)

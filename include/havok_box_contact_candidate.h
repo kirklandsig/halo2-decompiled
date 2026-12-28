@@ -69,21 +69,21 @@ CHECK_OFFSET(c_havok_box_face_support, second_frame_center_offset, 0xc0);
 CHECK_SIZE(c_havok_box_face_support, 0xd0);
 
 // Gives the unnormalized cross product of the edge axes in both frames.
-// Reverses it if its dot product with direction is negative. direction runs
-// from the first center to the second in the first box's frame.
+// Reverses it if its dot product with first_frame_center_offset is negative. The
+// offset runs from the first center to the second in the first box's frame.
 class c_havok_box_edge_normals
 {
 public:
 	char query_before_relative_transform[0x70];
 	__m128 axes[k_havok_query_axis_count];
 	__m128 position;
-	__m128 direction;
+	__m128 first_frame_center_offset;
 
 	void havok_box_orient_edge_normal(s_havok_edge_axis_pair *edge_pair) const;
 };
 
 CHECK_OFFSET(c_havok_box_edge_normals, axes, 0x70);
-CHECK_OFFSET(c_havok_box_edge_normals, direction, 0xb0);
+CHECK_OFFSET(c_havok_box_edge_normals, first_frame_center_offset, 0xb0);
 CHECK_SIZE(c_havok_box_edge_normals, 0xc0);
 
 struct s_havok_first_box_corner;

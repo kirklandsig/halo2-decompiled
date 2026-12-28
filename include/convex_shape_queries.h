@@ -12,7 +12,8 @@
 
 enum { k_convex_shape_header_size = 0x10 };
 
-/* The user value at +8 starts at zero unless the caller supplies an owner. For a physics model
+/* The base of a collision shape: a reference counted object with a user value.
+   The user value at +8 starts at zero unless the caller supplies an owner. For a physics model
    the owner is the tag element that contains the shape. */
 struct c_model_shape : c_havok_object_base
 {
@@ -35,7 +36,8 @@ struct s_havok_convex_ray_result
 	bool value;
 };
 
-/* The first vector holds a triangle's first corner or a box's half extents. For a sphere set,
+/* A view of a shape as its header and what follows it.
+   The first vector holds a triangle's first corner or a box's half extents. For a sphere set,
    the same offset marks the start of the vertex data. */
 struct c_shape_first_vector
 {
@@ -91,24 +93,23 @@ struct __declspec(novtable) c_convex_shape : c_model_shape
 CHECK_OFFSET(c_convex_shape, radius, 0xc);
 CHECK_SIZE(c_convex_shape, k_convex_shape_header_size);
 
-/* This view computes how far a convex shape reaches using its farthest vertex and collision radius.
-   support calls get_support, the thirteenth virtual method of c_convex_shape.
-   slot_0 to slot_11 hold the places of the twelve methods before it. */
+/* A view of c_convex_shape that computes how far the shape reaches from its farthest vertex and its radius.
+   support calls get_support. The unused methods hold the places of those that come before it. */
 class c_havok_convex_reach_view
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
-	virtual void slot_8() {}
-	virtual void slot_9() {}
-	virtual void slot_10() {}
-	virtual void slot_11() {}
+	virtual void unused_destructor() {}
+	virtual void unused_copy_name() {}
+	virtual void unused_set_name() {}
+	virtual void unused_get_type_descriptor() {}
+	virtual void unused_add_referenced_object() {}
+	virtual void unused_shape_kind() {}
+	virtual void unused_get_bounds() {}
+	virtual void unused_reach() {}
+	virtual void unused_cast_ray() {}
+	virtual void unused_collect_hit() {}
+	virtual void unused_get_descriptor() {}
+	virtual void unused_get_vertices() {}
 	virtual void support(__m128 const *direction, __m128 *out) const {}
 
 	char unknown4[8];

@@ -9,16 +9,16 @@
 // Registers the constraint to receive notifications when the entity leaves the world or is destroyed.
 // The list stores the constraint itself. The callbacks use its second base interface.
 // @retail 0x30bdc0
-void c_havok_entity_listener_list::havok_entity_add_constraint_listener(long listener)
+void c_havok_entity_constraint_list::havok_entity_add_constraint_listener(long constraint)
 {
-	constraints.append(listener);
+	constraints.append(constraint);
 }
 
 // Registers a listener for the events of the body falling asleep and waking up.
 // @retail 0x30be00
-void s_havok_body_activation_listeners::havok_body_add_activation_listener(void *listener)
+void s_havok_body_activation_registration_view::havok_body_add_activation_listener(void *listener)
 {
-	pointers.append(listener);
+	listeners.append(listener);
 }
 
 // Registers an observer of the body's contacts. It hears of contacts added, removed and updated.

@@ -1,7 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* The behavior that keeps the actors of a squad near the object that leads it. The actor takes firing
-   positions near the leader to catch up when it has fallen too far behind. actor_behavior_follow_priority
-   tests the gap. The movement reset also starts the behavior that follows a search.
+/* The behavior that keeps the actors of a squad near the object that leads it. The leader is the squad's
+   target_object_index. If the order follows a player, squad_select_target_areas in squad_management.cpp
+   sets it to that player's unit. The actor takes firing positions near the leader to catch up when it has
+   fallen too far behind. actor_behavior_follow_priority tests the gap.
+   actor_behavior_start_reset_movement is also the start callback of _behavior_after_search in
+   actor_behavior_target_search.cpp.
    The squad lookups stay written out to match the original code. */
 
 #include "base_definitions.h"
@@ -83,8 +86,9 @@ bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Gives the squared distances to the leader at which the proximity bonus starts falling and beyond
-// which the actor tries to catch up. Both distances are shorter when both are on foot.
+// Gives two squared distances to the leader. At the first, the bonus that a firing position gets for being near
+// the leader starts falling. Beyond the second, the actor tries to catch up. Both distances are shorter
+// when the actor and the leader are on foot. Either output may be NULL.
 // @retail 0x1b0710
 void actor_follow_squared_distances(long actor_index, long object_index, real *distance_squared, real *maximum_distance_squared)
 {

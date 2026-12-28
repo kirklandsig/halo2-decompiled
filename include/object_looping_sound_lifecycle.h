@@ -1,7 +1,7 @@
-/* Looping sounds share a pool across objects, effects, impacts and scripts. Map changes reset sound
-   levels and the scales that determine how much sound travels through doors. Sound classes fade at the end
-   of a multiplayer match. The angles of a source's cone, the directions in which it is loudest, are packed
-   into 16 bits. */
+/* Sets up and resets the pool of looping sounds that objects, effects, impacts and scripts share. Map changes
+   also reset sound levels and the stored obstruction of each door, which tells how much sound it blocks.
+   Sound classes fade at the end of a multiplayer match. The angles of a source's cone, the directions in
+   which it is loudest, are packed into 16 bits. */
 
 #ifndef OBJECT_LOOPING_SOUND_LIFECYCLE_H
 #define OBJECT_LOOPING_SOUND_LIFECYCLE_H
@@ -20,7 +20,7 @@ void object_looping_sounds_initialize_for_new_map(void);
    The ducking timer tells the game how long to lower the volume of other sounds. */
 void object_looping_sounds_dispose_from_old_map(void);
 
-/* Refreshes listener environments and clears door scales if sound settings are allocated. */
+/* Refreshes listener environments and clears the obstruction of each door if sound settings are allocated. */
 void object_looping_sounds_initialize_for_new_structure_bsp(void);
 
 /* Fades named sound classes over one second when a multiplayer match ends.

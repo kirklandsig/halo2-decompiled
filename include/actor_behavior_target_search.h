@@ -1,6 +1,7 @@
 /* Actors searching for a lost target use the target's shared history of recently searched areas
    to choose where to look next. They can ask a nearby searcher for covering fire.
-   When the search ends they can return to a firing position. */
+   When the search ends they can return to a firing position.
+   The history belongs to the prop, the record that a group of nearby actors (a clump) shares for one object. */
 
 #ifndef ACTOR_BEHAVIOR_TARGET_SEARCH_H
 #define ACTOR_BEHAVIOR_TARGET_SEARCH_H
@@ -21,7 +22,8 @@ extern s_slot_action_handler g_actor_behavior_after_search;
    Always returns true. */
 bool __fastcall prop_search_record_area(long prop_index);
 
-/* Checks the zone and area against the last five recorded areas, excluding the current search. */
+/* Returns true if the area is among the last five recorded for this prop. The area of the current search
+   does not count until prop_search_record_area stores it. */
 bool __fastcall prop_search_has_visited_area(long prop_index, short zone_index, short area_index);
 
 /* Sets the current search area and returns true if the area is absent from the recent history.

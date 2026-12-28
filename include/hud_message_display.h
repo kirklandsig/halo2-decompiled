@@ -25,7 +25,7 @@ struct s_hud_element;
 /* One entry in the local player's queue. Pickup totals can stay visible after counting stops. */
 struct s_hud_message
 {
-	long time; /* Last update in game ticks. Each draw during a blackout advances it by one. */
+	long time; /* Last update in game ticks. Each draw while the view is held black for loading geometry advances it by one. */
 	word text[k_hud_message_length];
 	bool active;
 	byte sequence; /* Breaks ties between messages from the same tick. */
@@ -46,13 +46,13 @@ struct s_hud_player
 	short prompt_age_ticks;
 	long prompt_key; /* Identifies the action and often the object. NONE allows a new sound. */
 	byte unknown44c[2];
-	bool prompt_visibility_changed;
+	bool prompt_visibility_changed; /* Nothing reads this or the next field. */
 	bool last_prompt_visibility;
 
-	long event_set_time; /* Game tick when the line was set. */
+	long event_set_time; /* Game tick when the line was set. Nothing reads it. Drawing uses event_start_time. */
 	word event_text[k_hud_message_length];
 	bool was_event_set; /* Stays set. Drawing tests the start time and duration instead. */
-	byte event_sequence;
+	byte event_sequence; /* Numbered with the messages, but nothing reads it. */
 	byte unknown4d4[4];
 	long event_start_time; /* First game tick of the fade. */
 	long event_duration_ticks;
@@ -74,11 +74,11 @@ struct s_hud_state
 	byte unknown1396[2];
 
 	long timer_start_time; /* Game tick when the countdown began. */
-	short timer_ticks; /* Duration, or ticks left while paused. Scripts preserve NONE. */
+	short timer_ticks; /* Duration, or ticks left while paused. If the timer is enabled, a script that asks for the time left gets NONE unchanged. */
 	short secondary_ticks; /* A separate time set by script in game ticks. */
 	short offset_x;
 	short offset_y;
-	short timer_corner; /* The script positions the timer relative to a corner numbered 0 through 4. */
+	short timer_corner; /* The script offsets the timer from here: 0 top left, 1 top right, 2 bottom left, 3 bottom right, 4 center. */
 	byte is_timer_paused;
 	byte is_timer_enabled;
 };
@@ -90,7 +90,9 @@ CHECK_OFFSET(s_hud_state, secondary_ticks, 0x139e);
 CHECK_OFFSET(s_hud_state, offset_x, 0x13a0);
 CHECK_OFFSET(s_hud_state, offset_y, 0x13a2);
 
-/* All local players share these flags. Scripts can change the tutorial and message flags independently. */
+/* All local players share these flags. draw_items lets the action prompt update and the teammate markers and scripted
+   waypoints draw. draw_messages lets the messages update and draws them with the prompt.
+   Scripts can change the tutorial and message flags independently. */
 struct s_hud_flags
 {
 	bool draw_items;
@@ -118,7 +120,7 @@ void __fastcall hud_timer_start(short minutes, short seconds);
 void __fastcall hud_timer_set_paused(bool is_paused);
 
 /* Shows or hides a local player's action prompt. Enabling it clears its old text. Hiding it leaves the key and its age
-   intact. Visibility changes made here stay recorded until a message is added to the queue. */
+   intact. Visibility changes made here stay recorded until a message is added to the queue or gains a count. */
 void __fastcall hud_prompt_set_visible(long local_player_index, bool is_visible);
 
 /* Sets the text of a local player's action prompt and shows it. Changing the key restarts the flash. The sound plays
@@ -129,9 +131,9 @@ void __fastcall hud_prompt_set_text(long local_player_index, word const *text, l
 void __fastcall hud_prompt_set_from_string(
 	long local_player_index, long string_handle, long prompt_key, long sound_tag_index);
 
-/* Adds to the count in a pickup message or queues a new one. Takes the first free slot or matching unexpired count,
-   otherwise the slot of the oldest entry. Refreshes its time and uses the plural text for totals above one. Ignores
-   NONE players. */
+/* Adds to the count in a message about a pickup or a game event, or queues a new one. Takes the first free slot or
+   matching unexpired count, otherwise the slot of the oldest entry. Refreshes its time and uses the plural text for
+   totals above one. Ignores NONE players. */
 void __fastcall hud_message_add_count(long local_player_index, word const *text, word const *plural_text, long count);
 
 /* Ends accumulation for active messages with the given singular or plural text without hiding them. */

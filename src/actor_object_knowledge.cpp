@@ -39,6 +39,7 @@ PRIVATE __forceinline s_prop_tracking_view *prop_ref_tracking_view(s_prop_datum 
 	return result;
 }
 
+// Returns the squared distance between two points.
 PRIVATE __forceinline real point_distance_squared(point3f const *first, point3f const *second)
 {
 	vector3f offset;
@@ -46,10 +47,13 @@ PRIVATE __forceinline real point_distance_squared(point3f const *first, point3f 
 	return offset.i * offset.i + offset.j * offset.j + offset.k * offset.k;
 }
 
-// Update the listener's knowledge of an object and return true if it has a prop reference.
+// Update what the listener knows about an object and return true if it has a prop reference.
+// The listener is the actor at actor_index.
 // The observation can stay unchanged. Return false only if the reference cannot be found
 // or created. The source prop reference supplies the report. Without one, the listener
-// can sample the object itself. reference_actor_index is unused.
+// can sample the object itself. Only the knowledge_type _knowledge_heard has an effect of its own.
+// The listener can then announce the sound, unless it perceives the object or has just lost it.
+// reference_actor_index is unused.
 // @retail 0x25d020
 bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long knowledge_type, long listener_prop_ref_index,
 	long reference_actor_index, long source_prop_ref_index)
@@ -110,19 +114,19 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 						if (source_view)
 							view->search_direction = source_view->search_direction;
 					}
-					s_actor_perception_origin sample;
-					if (actor_get_perception_origin(actor_index, &sample, &state->position))
-						prop_ref->distance = distance3d(&sample.position, &state->position);
+					s_actor_perception_origin origin;
+					if (actor_get_perception_origin(actor_index, &origin, &state->position))
+						prop_ref->distance = distance3d(&origin.position, &state->position);
 				}
 			}
 			else if (state->sample_ticks < g_game_time_globals->game_time)
 			{
 				// Without a report, sample the object if the observation predates this tick.
 				s_prop_motion_sample motion;
-				s_actor_perception_origin sample;
+				s_actor_perception_origin origin;
 				prop_sample_object_motion(prop_ref->object_index, &motion);
-				if (actor_get_perception_origin(actor_index, &sample, &prop_state_get_from_ref(prop_ref)->position))
-					prop_ref_update_tracking(actor_index, prop_ref_index, &sample, &motion, true);
+				if (actor_get_perception_origin(actor_index, &origin, &prop_state_get_from_ref(prop_ref)->position))
+					prop_ref_update_tracking(actor_index, prop_ref_index, &origin, &motion, true);
 			}
 			if (view)
 			{

@@ -231,7 +231,7 @@ extern s_swarm_spawn_slot *g_swarm_spawn_slots;
 
 /* Returns the creature's AI data or NULL for a different controller.
    The same as object_ai_data, written another way to match the original's code. */
-__forceinline s_object_ai_data *object_ai_data_checked(s_handler_object_view *object)
+__forceinline s_object_ai_data *object_ai_data_checked(s_object_controller_view *object)
 {
 	s_object_ai_data *result;
 	if (!object->controller_type)

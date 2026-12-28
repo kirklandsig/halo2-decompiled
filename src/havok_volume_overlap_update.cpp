@@ -32,7 +32,7 @@ inline void __cdecl havok_volume_dispatch_pair_changes(c_havok_overlap_dispatche
 
 // Updates the volume's bounds in the broad phase and reports overlaps that begin or end.
 // Only volumes in a world have a broad phase entry to update. The dispatcher needs both lists
-// sorted by endpoint keys so it can skip pairs that appear in both.
+// sorted by the IDs of the two objects in each pair, so it can skip pairs that appear in both.
 // @retail 0x315a10
 void c_havok_overlap_volume::havok_volume_update_overlaps(s_havok_query_volume_bounds const *bounds)
 {

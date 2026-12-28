@@ -6,6 +6,8 @@
 class c_network_message_type_table;
 class c_session_message_dispatcher;
 
+/* The table of message types, shared by the gateway, the dispatcher and the channel observer, and the dispatcher
+   that routes incoming messages. Network startup sets both pointers and shutdown clears them. */
 extern c_network_message_type_table *g_network_message_registry;
 extern c_session_message_dispatcher *g_session_message_dispatcher;
 

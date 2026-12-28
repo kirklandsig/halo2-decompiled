@@ -1,5 +1,7 @@
-/* The interface draws solid rectangles for split-screen dividers and cutscene bars.
-   The same drawing request can combine up to three bitmaps on a quad. */
+/* Defines the request, vertices and blend colors for drawing a quad on the screen with up to three bitmaps.
+   interface_quad_draw and interface_quad_set_material in src/render_device.cpp take the request.
+   interface_rectangle_fill, at the end, uses it to draw solid rectangles such as split-screen dividers,
+   cutscene bars and window backgrounds. */
 
 #ifndef INTERFACE_RECTANGLE_H
 #define INTERFACE_RECTANGLE_H
@@ -20,7 +22,7 @@ enum e_interface_quad_combine
 	_interface_quad_combine_difference = 5,  /* second stage only: works on the difference of the bitmaps */
 };
 
-#define k_black_color 0xff000000
+#define k_black_color 0xff000000 /* opaque, as packed ARGB */
 
 enum
 {
@@ -48,7 +50,8 @@ struct s_interface_quad_vertex
 };
 CHECK_SIZE(s_interface_quad_vertex, 0x14);
 
-/* The draw takes a tint from each stage. A null color gives white. */
+/* The tint of one stage. A null color gives white. Text drawing fills in shadow, but neither
+   interface_quad_draw nor interface_quad_set_material reads it. */
 struct s_quad_color
 {
 	color3f const *color;
@@ -59,26 +62,32 @@ CHECK_OFFSET(s_quad_color, color, 0x0);
 CHECK_OFFSET(s_quad_color, shadow, 0x4);
 
 /* Optional shader colors that override the blend mode in the drawing request.
-   Here alternate_four_color_input selects an RGB input in the third step of the four-color shader. */
+   The channels of the first bitmap choose between the four colors, as for a bar that fills up.
+   The third step of this shader adds a share of the fourth color, or subtracts it if subtracts_fourth_color
+   is set. */
 struct s_quad_blend_constants
 {
 	dword colors[k_quad_blend_color_count];
-	byte alternate_four_color_input;
+	byte subtracts_fourth_color;
 	byte unknown11[3];
 	dword blend_color;
-	real alpha_scale; /* The first stage uses 1 / max(1, 8 * alpha_scale) for the second color. */
+	real alpha_scale; /* The first shader step gives the second color the alpha 1 / max(1, 8 * alpha_scale). */
 };
 CHECK_SIZE(s_quad_blend_constants, 0x1c);
 CHECK_OFFSET(s_quad_blend_constants, colors, 0x0);
-CHECK_OFFSET(s_quad_blend_constants, alternate_four_color_input, 0x10);
+CHECK_OFFSET(s_quad_blend_constants, subtracts_fourth_color, 0x10);
 CHECK_OFFSET(s_quad_blend_constants, blend_color, 0x14);
 CHECK_OFFSET(s_quad_blend_constants, alpha_scale, 0x18);
 
 /* interface_quad_draw takes this request and four vertices. interface_quad_set_material takes just the request.
+   A stage is one of the three bitmaps with its settings. All stages share the same filter.
    The first word is zero or, for interface_quad_draw, the address of the blend constants.
-   Bitmap binding stops at the first null pointer. All stages share the same filter.
-   Here alternate_difference_input selects an RGB input when the shader adds a third bitmap
-   to the difference of the first two. */
+   Bitmap binding stops at the first null pointer.
+   transform_scale_x and transform_scale_y scale the texture coordinates. Text gives these in pixels
+   and sets the scales to 1 / width and 1 / height unless its bitmap is linear.
+   The vertex shader also receives coordinates, the two shader scales, extra_constants and vertex_constants.
+   Every caller sets the shader scales to 1 and leaves the other three zero, so nothing in src/ shows what the
+   shader does with them. */
 struct s_interface_quad_request
 {
 	union
@@ -88,22 +97,25 @@ struct s_interface_quad_request
 		s_quad_blend_constants const *blend_constants;
 	};
 	real *offset; /* Optional x and y offsets in pixels. */
-	/* Each stage sets a pair of shader constants to (1, 0) if set or (0, 1) if clear. */
+	/* Each flag gives its stage a pair of weights for the vertex shader, (1, 0) if set or (0, 1) if clear.
+	   No caller sets one. */
 	byte stage_flags[k_interface_quad_stage_count];
 	byte unknown0b[0x1];
 	s_bitmap_element *bitmaps[k_interface_quad_stage_count];
 	byte wrap[k_interface_quad_stage_count]; /* Zero clamps both texture axes. */
 	byte unknown1b[0x1];
-	real *coordinates[k_interface_quad_stage_count]; /* Optional pair per stage, both zero if absent. */
+	real *coordinates[k_interface_quad_stage_count]; /* Optional pair per stage, both zero if absent. No caller gives one. */
 	real shader_scale_x;
 	real shader_scale_y;
-	real extra_constants[k_quad_constant_count];
+	real extra_constants[k_quad_constant_count]; /* Zero from every caller. */
 	real transform_scale_x;
 	real transform_scale_y;
-	real vertex_constants[k_quad_constant_count];
+	real vertex_constants[k_quad_constant_count]; /* Zero from every caller. */
 	s_quad_color colors[k_interface_quad_stage_count];
 	color4f constant_color;
-	byte alternate_difference_input;
+	/* Counts only when the third bitmap is added to the difference of the first two. If set, the vertex color scales
+	   the color of the third bitmap. If clear, that color is added at full strength. */
+	byte vertex_color_scales_third_bitmap;
 	byte unknown81[0x3];
 	real *alphas[k_interface_quad_stage_count]; /* A null pointer gives full opacity. */
 	short second_stage_mode;  /* e_interface_quad_combine */
@@ -120,7 +132,7 @@ CHECK_SIZE(s_interface_quad_request, 0x98);
 CHECK_OFFSET(s_interface_quad_request, flags, 0x0);
 CHECK_OFFSET(s_interface_quad_request, signed_flags, 0x0);
 CHECK_OFFSET(s_interface_quad_request, blend_constants, 0);
-CHECK_OFFSET(s_interface_quad_request, alternate_difference_input, 0x80);
+CHECK_OFFSET(s_interface_quad_request, vertex_color_scales_third_bitmap, 0x80);
 CHECK_OFFSET(s_interface_quad_request, second_stage_mode, 0x90);
 CHECK_OFFSET(s_interface_quad_request, third_stage_mode, 0x92);
 CHECK_OFFSET(s_interface_quad_request, offset, 0x4);

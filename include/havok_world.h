@@ -17,7 +17,6 @@ enum
 {
 	k_havok_world_query_tag = 0x1a,
 	k_havok_world_allocation_tag = 0x2a,
-	k_havok_substep_time_bytes = 8,
 	k_havok_collision_step_settings_bytes = 0x20
 };
 
@@ -38,7 +37,7 @@ class c_havok_collection_collision_filter;
 class c_havok_default_collision_filter;
 typedef c_havok_collection_collision_filter c_havok_world_collection_filter;
 typedef c_havok_default_collision_filter c_havok_world_default_filter;
-class c_havok_world_pair_filter;
+class c_havok_world_pair_filter; /* Selects pairs for a contact time search (world_pair_filter.h). */
 typedef c_havok_world_pair_filter c_havok_immovable_body_filter;
 class c_havok_collision_group_filter;
 class c_havok_island_listener;
@@ -55,7 +54,8 @@ public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
-/* The high bit marks borrowed storage. For owned storage the allocator needs the full capacity in bytes. */
+/* Declares name, a list of type that the world keeps. The high bit of capacity_and_flags marks storage that the
+   list does not own. The destructor gives owned storage back with its full capacity in bytes. */
 #define HAVOK_WORLD_ARRAY(name, type) \
 	struct name \
 	{ \
@@ -115,7 +115,8 @@ struct s_havok_collision_query_settings : s_havok_collision_input_fields
 
 typedef s_havok_collision_query_settings s_havok_world_query_settings;
 
-/* The world sets the solver scales at creation and refreshes the timing for each simulation step. */
+/* The world sets the solver scales at creation and refreshes the timing for each simulation step.
+   The solver reads the same record as s_havok_solver_step (havok_solver_dispatch.h), which explains the scales. */
 struct s_havok_solver_step_parameters
 {
 	float unused_solver_value; // The solver never reads this initial 1.0.
@@ -125,8 +126,9 @@ struct s_havok_solver_step_parameters
 	/* Half the error scale. */
 	float friction_scale;
 
-	/* Substep duration in seconds followed by its reciprocal, both floats. */
-	char substep_times[k_havok_substep_time_bytes];
+	/* The duration of one iteration in seconds and its reciprocal. Each step sets them. */
+	float substep_time;
+	float inverse_substep_time;
 	float coupling_scale;
 
 	/* Must be nonzero. Each iteration advances the same fraction of the step. */
@@ -159,7 +161,8 @@ public:
 		c_havok_body_group *fixed_island_bodies;
 	};
 
-	/* The world copies the two intervals as words. s_havok_deactivation_periods reads float seconds. */
+	/* The seconds between two rounds of the strict and of the relaxed test for sleep. The world copies them as words.
+	   s_havok_deactivation_periods (havok_island_deactivation_tests.cpp) reads them as floats. */
 	long strict_sleep_test_time;
 	long relaxed_sleep_test_time;
 
@@ -237,15 +240,16 @@ public:
 	};
 	s_havok_collision_input_fields step_collision_input;
 
-	/* Step duration in seconds, stored as the bits of a float. Its reciprocal follows at 0x154. */
+	/* Step duration in seconds and its reciprocal. */
 	float delta_time;
 	float inverse_delta_time;
 	char unknown158[0x160 - 0x158];
 	s_havok_solver_step_parameters solver_parameters;
 
-	/* At 0x198 the stepper stores the substep and full step durations, each followed by its reciprocal. */
 	char unknown184[0x198 - 0x184];
-	s_havok_solver_step_times products;
+
+	/* The stepper stores the substep and full step durations here, each followed by its reciprocal. */
+	s_havok_solver_step_times step_times;
 	s_havok_solver_iteration_factors iteration_factors;
 	char unknown1b0[0x210 - 0x1b0];
 	__m128 broadphase_minimum;
@@ -294,7 +298,8 @@ public:
 	HAVOK_REFERENCED_NEW(k_havok_world_allocation_tag)
 
 	/* Builds a world from settings with a nonzero solver iteration count.
-	   A version other than 0x4f4c triggers a report and construction continues. */
+	   A version other than k_havok_world_version (havok_world_factory.h) triggers a report and construction
+	   continues. */
 	c_havok_world(s_havok_world_settings const &description, long version);
 
 	/* Finish pending merges and remove volumes and bodies before notifying destruction listeners. */
@@ -321,11 +326,13 @@ public:
 	   The world also frees a listener that was never registered. */
 	void havok_world_disable_contact_threshold();
 
+	/* Adds a listener for islands that wake or go to sleep. */
 	void havok_world_add_island_listener(c_havok_island_listener *island_listener);
+
 	/* Replaces the filter that selects pairs for a search for the time of first contact.
 	   The caller must supply a nonnull filter. The world takes a reference to it before
 	   releasing the old filter, so the caller can install the same filter again. */
-	void havok_world_set_pair_filter(unsigned char *filter);
+	void havok_world_set_pair_filter(c_havok_world_pair_filter *filter);
 };
 
 #endif

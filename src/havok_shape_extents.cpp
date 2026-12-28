@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Shape measurements follow nested transforms and collect width limits across child shapes.
+// Estimates how far a collision shape reaches from its origin, and its smallest and largest width.
+// Begin at havok_shape_get_dimensions, the last function of the file. It calls havok_shape_accumulate_extents,
+// which follows nested transforms and collects width limits across child shapes.
 // Each shape kind supplies its own estimate of the distance from the origin to its outer edge.
 
 #include "havok_shape_extents.h"
@@ -54,6 +56,7 @@ PRIVATE __forceinline real extent_length(__m128 vector)
 // Estimates the shape's radius from the origin and updates the width limits through nested shapes.
 // A list accumulates width limits across children, but most primitives replace the previous radius.
 // The final radius can therefore be smaller than an earlier child's radius.
+// The radius argument is the estimate so far. An empty collection returns it unchanged.
 // @retail 0x182d90
 real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius,
 	s_extent_transform const *transform, real *minimum, real *maximum)

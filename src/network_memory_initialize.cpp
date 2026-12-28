@@ -1,9 +1,12 @@
 // @flags /O2 /Gr
-/* Each memory stage reserves space for connections, streams, simulation views and the network
-   heap from the top of physical memory. network_memory_initialize, at the end, does the work. The
-   tables and classes before it describe the heap's allocator and put each object into its first state.
-   The observer can rebuild its connections once the pools and heap are ready. The stage calls
-   network_memory_dispose when it ends. */
+/* Sets up the network's memory for one memory stage, the division of the game's memory for one kind of
+   game (e_game_memory_stage). The connections, streams, simulation views and network heap come from the
+   top of physical memory. A view is the simulation's record of one other machine.
+   network_memory_initialize, at the end, does the work. The tables and classes before it describe the
+   heap's allocator and put each object into its first state.
+   The observer, which manages a channel to each remote machine, can rebuild its connections once the
+   pools and heap are ready. game_memory_switch_stage calls network_memory_dispose when the stage
+   changes, and network shutdown calls it too. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -33,8 +36,9 @@ enum
 	k_single_connection_capacity = 1
 };
 
-// The block sizes of the network heap, for the library's allocator. Each row is one size and starts with it in
-// bytes. The first table covers 4 to 960 bytes and the second 1 to 64 KB. A row of zeros ends each table.
+// The block sizes of the network heap, for the allocator of a library that is linked into the game. Each row is
+// one size and starts with it in bytes. The first table covers 4 to 960 bytes and the second 1 to 64 KB. A row of
+// zeros ends each table.
 // The game never reads the other three numbers of a row, and its code does not show what they mean. The port's
 // own allocator (port/library/pages.c) takes the third as the bytes to fetch from the page heap at a time.
 dword g_network_heap_small_bucket_table[] =
@@ -142,7 +146,9 @@ public:
 	}
 };
 
-// The simulation binds the entity table and event dispatcher to a distributed world during map initialization.
+// The entity table in its first state, without a world. It lists the things in the game that the host keeps the same
+// on all machines. The simulation binds it and the event dispatcher below to a distributed world during map
+// initialization.
 class c_entity_table_storage : public c_simulation_entity_database
 {
 public:
@@ -158,6 +164,7 @@ public:
 // world_binding starts at the initialized byte of s_event_distribution, just after the virtual table.
 #define WORLD_BINDING_OFFSET(field) ((long)offsetof(s_event_distribution, field) - (long)offsetof(s_event_distribution, initialized))
 
+// The event dispatcher in its first state, without a world. It sends single events, such as a hit, to other machines.
 class c_event_dispatcher_storage : public c_simulation_event_dispatcher
 {
 public:
@@ -175,8 +182,8 @@ public:
 
 #undef WORLD_BINDING_OFFSET
 
-// Construct the two objects in s_simulation_distribution. Disposal needs only their virtual
-// tables, exposed by s_simulation_distribution_dispatchers.
+// The replication data of a distributed world. Constructing it puts the entity table and the event dispatcher into
+// their first state. Disposal needs only their virtual tables, exposed by s_simulation_distribution_dispatchers.
 struct s_simulation_distribution_storage
 {
 	byte peers_and_event_senders[offsetof(s_simulation_distribution, replicated_entries)];
@@ -186,7 +193,8 @@ struct s_simulation_distribution_storage
 CHECK_OFFSET(s_simulation_distribution_storage, events, offsetof(s_simulation_distribution, events));
 CHECK_SIZE(s_simulation_distribution_storage, sizeof(s_simulation_distribution));
 
-// The library supplies the allocator methods. The empty slot gives each class its own virtual table.
+// The library's allocator, which hands out blocks of memory from pages. Its methods are not part of this source.
+// The empty slot gives each class its own virtual table.
 // Both declarations of v0 match the library stand-in in src/stubs/page_allocator.cpp.
 // The constructor's numbers have no names here because nothing in the game shows what the library does with them.
 // port/library/docs/network_pages.md lists all thirteen arguments and what the port makes of each.
@@ -218,7 +226,8 @@ public:
 	}
 };
 
-/* The first fields match s_allocator_globals at g_network_heap.allocator. The page heap
+/* Holds the network heap's allocator and the counts of its live allocations and used pages.
+   The first fields match s_allocator_globals at g_network_heap.allocator. The page heap
    tracks pages in use in the final field, separately from the count of live allocations. */
 struct s_allocator_holder
 {

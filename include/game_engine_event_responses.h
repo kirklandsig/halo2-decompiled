@@ -1,4 +1,6 @@
-/* The messages and sounds with which a multiplayer game answers its events. */
+/* Makes an event of a multiplayer game, announces it and puts its names and scores into message text.
+   Start with game_engine_event_initialize, set the players and teams, then call game_engine_event_send.
+   game_engine_events.h has the record (s_event) and the function that sets the affected player. */
 
 #ifndef GAME_ENGINE_EVENT_RESPONSES_H
 #define GAME_ENGINE_EVENT_RESPONSES_H
@@ -14,7 +16,8 @@ s_event *__fastcall game_engine_event_initialize(long type, long subtype, s_even
 /* Records the player who caused the event and that player's current team. */
 void __fastcall game_engine_event_set_cause_player(long player_index, s_event *event);
 
-/* Expands tokens beginning with '#' followed by lower-case letters and underscores.
+/* Copies string into buffer and replaces each token, such as #cause_player, with its text for the event.
+   A token is a '#' with the lower-case letters and underscores after it.
    The first eligible name that starts with the token wins. Local player tokens use the current view.
    If neither the shared rules nor the game mode recognizes the token, the text keeps it literally.
    Status messages pass NULL for event. In team games the console needs an event for

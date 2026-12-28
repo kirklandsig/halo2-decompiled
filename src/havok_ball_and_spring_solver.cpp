@@ -18,7 +18,8 @@ void c_havok_ball_socket::build(s_havok_solver_input const *input, s_havok_solve
 
 // Writes one row, along the line between the two pivots, that holds them `rest_length` apart. The distance comes
 // from the processor's estimate of an inverse square root, refined once. The solver stores the target length
-// minus the measured distance, multiplied by error_scale.
+// minus the measured distance, multiplied by s_havok_constraint_row_input::error_scale. That factor is one
+// divided by the time of one solver iteration. It turns the distance into the speed that covers it.
 // @retail 0x3149e0
 void c_havok_spring::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {

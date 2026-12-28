@@ -22,7 +22,10 @@ HAVOK_GROWABLE_ARRAY(s_havok_pending_entity_cleanup, void *);
 /* The world detaches bodies and assigns actions to the first movable body's island.
    An action with only fixed bodies joins no island. The world still takes a reference
    and sends the insertion event.
-   Removing the last body also removes its island unless the island is fixed. */
+   Removing the last body also removes its island, except for the fixed island, which holds immovable bodies.
+   pending_compactions holds entities whose lists of listeners, constraints and actions can have gaps. The queue
+   keeps a reference to each. havok_entity_detach_from_island also closes those gaps, drops the references and
+   empties the queue, as the end of a step and the world's destructor do. */
 class c_havok_world_island_membership
 {
 public:
@@ -41,6 +44,7 @@ CHECK_OFFSET(c_havok_world_island_membership, pending_compactions, 0x114);
 
 HAVOK_GROWABLE_ARRAY(s_havok_island_merge_requests, s_havok_pending_island_merge);
 
+/* The world's queue of pairs whose islands must merge. */
 class c_havok_island_merge_queue
 {
 public:

@@ -1,7 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
 /* Blends fog from nearby clusters (regions of the level) so the fog changes smoothly as the viewer moves.
    Start at fog_state_blend_clusters. Each cluster uses its scenario fog entry or, if it has none, its sky.
-   fog_accumulate_layer_settings adds one fog sheet's settings to the weighted sum for all sheets. */
+   The first two layers of a fog thicken with distance. The third has the same amount at every distance.
+   The plane blend changes the color, amount and start of the plane fog, which fills one side of a plane or a
+   whole cluster. Fog sheets are textures that drift over the view.
+   fog_accumulate_sheet_settings adds one fog sheet's settings to the weighted sum for all sheets. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -32,7 +35,8 @@ struct s_screen_gamma_accumulator
 
 #define k_fog_blend_distance_limit 10.0f
 
-// The distance over which a fog fades if it sets none of its own, in world units.
+// The distance over which a fog fades if it sets none of its own, in world units. A cluster without fog fades
+// over it too.
 real g_fog_default_blend_distance = g_math_real_one;
 
 // Limits a weight to 0 to 1. Where the same limit is written out below, the original compiler makes other code of it.
@@ -123,7 +127,7 @@ void fog_state_blend_clusters(long view_cluster_index, point3f const *view_posit
 	s_fog_accumulator plane_sum;
 	s_fog_accumulator third_sum;
 	s_screen_gamma_accumulator gamma_sum;
-	s_weighted_accumulator sheets_sum;
+	s_fog_sheet_accumulator sheets_sum;
 	memset(&first_sum, 0, sizeof(first_sum));
 	memset(&second_sum, 0, sizeof(second_sum));
 	memset(&plane_sum, 0, sizeof(plane_sum));
@@ -134,11 +138,12 @@ void fog_state_blend_clusters(long view_cluster_index, point3f const *view_posit
 	second_sum.remaining = 1.0f;
 	plane_sum.remaining = 1.0f;
 	third_sum.remaining = 1.0f;
-	sheets_sum.remainder = 1.0f;
+	sheets_sum.remaining = 1.0f;
 	gamma_sum.remaining_weight = 1.0f;
 	// Each layer has its own total weight. The settings of the sheets (fog textures that drift over the view) blend
 	// across tags, but only one tag is drawn.
 	// The viewer's cluster takes precedence; otherwise a later cluster needs a greater weight to replace the tag.
+	// The loop also fills in the source fields of each cluster. Nothing reads them.
 	for (long nearby_cluster_index = 0; nearby_cluster_index < cluster_count; nearby_cluster_index++)
 	{
 		s_fog_cluster_distance *cluster = &clusters[nearby_cluster_index];
@@ -189,7 +194,7 @@ void fog_state_blend_clusters(long view_cluster_index, point3f const *view_posit
 						long sheets_tag_index = fog_sheets->tag_index;
 						if (sheets_tag_index != NONE && fog_sheets->maximum_amount > 0.0f)
 						{
-							fog_accumulate_layer_settings(&fog_sheets->color.red, &fog_sheets->secondary_color.red,
+							fog_accumulate_sheet_settings(&fog_sheets->color.red, &fog_sheets->secondary_color.red,
 								fog_sheets->minimum_amount, fog_sheets->maximum_amount, fog_sheets->start_distance,
 								fog_sheets->end_distance, fog_weight, &sheets_sum);
 							if (cluster->cluster_index == view_cluster_index || fog_weight > chosen_sheets_weight)
@@ -233,7 +238,7 @@ void fog_state_blend_clusters(long view_cluster_index, point3f const *view_posit
 					long sheets_tag_index = sky_sheets->tag_index;
 					if (sheets_tag_index != NONE && sky_sheets->maximum_amount > 0.0f)
 					{
-						fog_accumulate_layer_settings(&sky_sheets->color.red, &sky_sheets->secondary_color.red,
+						fog_accumulate_sheet_settings(&sky_sheets->color.red, &sky_sheets->secondary_color.red,
 							sky_sheets->minimum_amount, sky_sheets->maximum_amount, sky_sheets->start_distance,
 							sky_sheets->end_distance, sky_weight, &sheets_sum);
 						if (cluster->cluster_index == view_cluster_index || sky_weight > chosen_sheets_weight)
@@ -345,10 +350,10 @@ no_fog:
 
 // Adds fog sheet settings (two colors, minimum and maximum amounts, start and end distances) to the weighted
 // sum with blend_weight clamped to 0 through 1. The caller divides by the accumulated weight.
-// remainder starts at 1 and tracks the fraction left uncovered by successive contributions.
+// accumulator->remaining starts at 1 and tracks the fraction left uncovered by successive contributions.
 // @retail 0x1317a0
-void fog_accumulate_layer_settings(const real *sheet_color, const real *secondary_sheet_color, real minimum_amount, real maximum_amount,
-	real start_distance, real end_distance, real blend_weight, s_weighted_accumulator *accumulator)
+void fog_accumulate_sheet_settings(const real *sheet_color, const real *secondary_sheet_color, real minimum_amount, real maximum_amount,
+	real start_distance, real end_distance, real blend_weight, s_fog_sheet_accumulator *accumulator)
 {
 	if (blend_weight < 0.0f)
 	{
@@ -369,5 +374,5 @@ void fog_accumulate_layer_settings(const real *sheet_color, const real *secondar
 	accumulator->start_distance += start_distance * blend_weight;
 	accumulator->end_distance += end_distance * blend_weight;
 	accumulator->weight += blend_weight;
-	accumulator->remainder *= 1.0f - blend_weight;
+	accumulator->remaining *= 1.0f - blend_weight;
 }

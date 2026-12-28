@@ -82,7 +82,7 @@
 #include "sound_effects_image.h"
 #include "object_value_fades.h"
 #include "record_pool.h"
-#include "object_default_placement.h"
+#include "object_placement_flags.h"
 #include "devices.h"
 #include "camera_lifecycle.h"
 #include "actor_unit_management.h"
@@ -190,7 +190,6 @@ enum
 	k_script_sound_default_label = 0,
 	k_no_duration_address = 0,
 	k_animation_end_margin_ticks = 2,
-	k_all_surfaces_whole = 0xff,
 	k_maximum_temporary_shield_stun_ticks = 0x7ffe,
 	k_permanent_shield_stun_ticks = 0x7fff
 };
@@ -333,9 +332,7 @@ CHECK_LAYOUT(offsetof(s_hud_state, timer_start_time) + sizeof(s_hud_timer_view) 
 
 s_light_globals *g_light_globals;
 
-// The object camera's settings, which the renderer shares, as plain longs.
-// The first one is s_object_camera::object_index in object_camera.cpp.
-enum { k_object_camera_index_slot = 0 };
+// The object camera's settings, which the renderer shares, as plain longs (see hs_game_evaluators.h).
 long g_object_camera[k_object_camera_long_count];
 byte g_object_camera_replaces_view;
 long *g_mission_objective_states;
@@ -1159,7 +1156,7 @@ void __stdcall hs_evaluate_kill_volume_disable(short function_index, long thread
 		{
 			s_scenario_trigger_volume *trigger_volume = &g_scenario->trigger_volume_entries[trigger_volume_index];
 			if (trigger_volume->kill_volume_index != NONE)
-				g_kill_volume_globals->bits[trigger_volume->kill_volume_index >> k_kill_volume_word_shift] |=
+				g_kill_volume_globals->disabled_bits[trigger_volume->kill_volume_index >> k_kill_volume_word_shift] |=
 					1 << (trigger_volume->kill_volume_index & k_kill_volume_bit_mask);
 		}
 		hs_thread_return_value(thread_index, 0);
@@ -2053,7 +2050,7 @@ void __stdcall hs_evaluate_object_fade(short function_index, long thread_index, 
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		object_fade_start(arguments[0].long_integer, arguments[1].real_value, arguments[2].real_value);
+		object_recent_shield_damage_fade_start(arguments[0].long_integer, arguments[1].real_value, arguments[2].real_value);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -3251,8 +3248,7 @@ void __stdcall hs_surfaces_enable_breaking(short function_index, long thread_ind
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		// The shared pointer is declared as bytes.
-		((s_breakable_surface_state *)g_breakable_surface_state)->breaking_enabled = arguments[0].byte_value;
+		g_breakable_surface_state->breaking_enabled = arguments[0].byte_value;
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -3266,7 +3262,7 @@ extern s_hs_builtin_signature const g_hs_surface_breaking_signature =
 // @retail 0x2a2cb0
 void __stdcall hs_surfaces_restore_all(short function_index, long thread_index, bool initialize)
 {
-	memset(g_breakable_surface_state, k_all_surfaces_whole, (long)sizeof(s_breakable_surface_state));
+	memset(g_breakable_surface_state, k_all_surfaces_intact, (long)sizeof(s_breakable_surface_state));
 	hs_thread_return_value(thread_index, 0);
 }
 

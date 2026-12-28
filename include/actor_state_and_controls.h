@@ -37,7 +37,7 @@ bool __fastcall actor_request_grenade_throw(long actor_index);
 void __fastcall actor_on_actor_removed(long actor_index, long removed_actor_index);
 
 /* Return true if the unit or at least one swarm member has a root object inside
-   the structure whose placement is not hidden. */
+   the structure that has not been removed from the world. */
 bool __fastcall actor_can_activate(long actor_index);
 
 /* Set whether the actor is active and return true if it is in the requested state.

@@ -1,4 +1,5 @@
-/* Startup and map changes reset the local cameras. The scripted camera keeps its view in saved game state. */
+/* The record of the scripted camera, which level scripts control, and the functions that set up and clear the cameras.
+   Startup and map changes reset the local cameras. The scripted camera keeps its view in saved game state. */
 
 #ifndef CAMERA_LIFECYCLE_H
 #define CAMERA_LIFECYCLE_H
@@ -98,11 +99,12 @@ CHECK_OFFSET(s_camera_scripting_storage, point, 0x40);
 
 extern s_camera_scripting_storage *g_camera_scripting_globals;
 
-/* Clears the local camera entries and allocates the scripted camera's state and its enable flag. Both lie
+/* Clears the local camera entries and allocates the scripted camera's state (g_camera_scripting_globals)
+   and its enable flag (g_camera_scripting_enabled in globals.h). Both lie
    in the game state, so they are saved and restored with the game. */
 void camera_initialize(void);
 
-/* Clears the local cameras and the separate enable flag when leaving a map.
+/* Clears the local cameras and the separate enable flag g_camera_scripting_enabled when leaving a map.
    Leaves g_camera_scripting_globals and its is_enabled field intact. */
 void camera_clear_map_state(void);
 

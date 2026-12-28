@@ -1,5 +1,8 @@
-/* The convex welder compares contacts in the container's coordinates to discard those hidden by other
-   parts. */
+/* Records for the convex welder's list of contacts, and the two tests that find and move hidden ones.
+   The welder looks for a contact on each convex part of a container, the shape that holds the parts. It
+   compares the contacts in the container's coordinates to discard those hidden by other parts.
+   Each entry of the list has two views. s_havok_weld_entry_block copies it as words and
+   s_havok_weld_candidate has typed fields. */
 
 #ifndef HAVOK_WELD_ENTRY_H
 #define HAVOK_WELD_ENTRY_H
@@ -14,8 +17,9 @@ struct s_havok_weld_entry_block
 {
 	__m128 local_normal;
 	__m128 local_point_a;
-	/* local_point_a and local_point_b are in their respective bodies' local frames. Both scalars hold float bits.
-	   The contact weight runs from 0 at local_point_b to 1 at local_point_a after conversion to world space. */
+	/* distance is the signed separation of the contact. weight places the contact between the two points, from
+	   0 at local_point_b to 1 at local_point_a after conversion to world space. Both scalars hold float bits.
+	   local_point_a and local_point_b are in their respective bodies' local frames. */
 	long distance;
 	long weight;
 	__m128 local_point_b;
@@ -28,8 +32,8 @@ struct s_havok_weld_entry_block
 	long agent;
 	long child_geometry;
 	long shape_key;
-	/* Only a vertex or edge contact on the child can be culled. */
-	bool is_weldable;
+	/* Set for a vertex or edge contact on the child part. Only such a contact can be hidden by another. */
+	bool can_be_hidden;
 	bool has_contact;
 
 	/* Copy the geometry and flags without acquiring new references. */
@@ -74,7 +78,8 @@ struct s_havok_weld_surface
 class c_havok_weld_part_agent;
 class c_havok_weld_shape;
 
-/* Only a vertex or edge contact on the child part can be culled. Other contacts can still hide it. */
+/* One entry of the welder's list with typed fields. can_be_hidden is set for a vertex or edge contact on the
+   child part. Every other contact stays in view, but can still hide those. */
 struct s_havok_weld_candidate
 {
 	s_havok_convex_part_contact contact;
@@ -82,7 +87,7 @@ struct s_havok_weld_candidate
 	c_havok_weld_part_agent *agent;
 	c_havok_weld_shape const *child_geometry;
 	long shape_key;
-	char is_weldable;
+	char can_be_hidden;
 	char has_contact;
 };
 
@@ -90,7 +95,8 @@ CHECK_OFFSET(s_havok_weld_candidate, surface, 0x50);
 CHECK_OFFSET(s_havok_weld_candidate, agent, 0x70);
 CHECK_SIZE(s_havok_weld_candidate, 0x80);
 
-/* Culling swaps hidden candidates to the end of the welder's array. */
+/* This view of c_havok_weld_entry_array has only the pointer to its entries. The caller of the culling
+   function passes the first and end index separately. Culling swaps hidden candidates to the end of that range. */
 struct s_havok_weld_range
 {
 	s_havok_weld_candidate *data;
@@ -110,11 +116,13 @@ struct s_havok_welded_contact_answer
 	s_havok_welded_contact_answer(bool value_) : value((char)value_) {}
 };
 
+/* The limits of the first test below, a view of the world's collision settings (havok_weld_contact_visibility.cpp). */
 struct s_havok_weld_limits;
 
 class c_havok_contact_welding_test
 {
 public:
+	/* Returns true if the contact at surface stays visible from the contact that forms the ray. */
 	s_havok_welded_contact_answer havok_weld_contact_is_visible(s_havok_welding_surface_ray const *ray,
 		s_havok_weld_surface const *surface, s_havok_weld_limits const *limits);
 

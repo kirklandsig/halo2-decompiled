@@ -16,7 +16,9 @@
    Only components in the world receive updates. */
 void __fastcall havok_world_step();
 
-// Each iteration advances an equal fraction of the step. The world keeps these times at offset 0x170.
+// The solver's timing for one step, which the world keeps at offset 0x170. Each iteration advances an equal
+// fraction of the step. scaled_delta is the duration of one iteration in seconds. step_times repeats it as
+// substep_time and adds the duration of the full step.
 struct s_havok_solver_timing
 {
 	float scaled_delta;
@@ -25,13 +27,13 @@ struct s_havok_solver_timing
 	long solver_iteration_count;
 	float iteration_time_fraction;
 	char unknown14[0x28 - 0x14];
-	s_havok_solver_step_times products;
+	s_havok_solver_step_times step_times;
 
 	void scale_by(s_havok_step_timing const *description)
 	{
 		scaled_delta = description->delta_time * iteration_time_fraction;
 		inverse_substep_time = solver_iteration_count * description->inverse_delta_time;
-		products.set_from(this);
+		step_times.set_from(this);
 	}
 };
 
@@ -66,7 +68,7 @@ struct s_havok_collision_step_times
 	long solver_iteration_count;
 	float iteration_time_fraction;
 	char unknown2c[0x14];
-	s_havok_solver_step_times products;
+	s_havok_solver_step_times step_times;
 };
 
 // The whole step input: the collision input, the step timing and the solver parameters.

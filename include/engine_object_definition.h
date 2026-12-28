@@ -1,4 +1,5 @@
-/* Multiplayer rules look up the flag, bomb, ball and the material for objective rings in the globals tag. */
+/* Finds the multiplayer settings of the loaded map, and in them the tags of the flag, the bomb and the ball.
+   The settings are in the multiplayer globals tag, whose index is in the globals tag. */
 
 #ifndef ENGINE_OBJECT_DEFINITION_H
 #define ENGINE_OBJECT_DEFINITION_H
@@ -22,7 +23,8 @@ static inline s_multiplayer_globals_data *mp_globals_block()
 	return ((s_multiplayer_globals *)g_tag_instances[index & k_tag_index_mask].bytes)->data;
 }
 
-/* Returns the objective tag index, or NONE for an unknown choice or no active engine. */
+/* Returns the tag index of the flag, bomb or ball that object_type (e_engine_object) selects.
+   Returns NONE for an unknown choice or if no engine is active. An engine is the rules of a game type. */
 static inline long engine_object_definition(long object_type)
 {
 	long definition_index = NONE;

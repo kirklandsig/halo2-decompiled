@@ -26,11 +26,11 @@ s_game_engine_object_entry *game_engine_find_objective_entry(short objective_slo
 
 	if (g_game_engine_table[match->engine_index])
 	{
-		for (long i = 0; i < match->object_count; i++)
+		for (long i = 0; i < match->objective_count; i++)
 		{
-			if (match->objects[i].objective_slot == objective_slot)
+			if (match->objectives[i].objective_slot == objective_slot)
 			{
-				result = &match->objects[i];
+				result = &match->objectives[i];
 				break;
 			}
 		}

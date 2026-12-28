@@ -41,8 +41,8 @@ void c_havok_swept_shape::get_support(__m128 const *direction, __m128 *out) cons
 	((c_havok_support_vertex_shape *)child)->get_support(direction, out);
 	__m128 d = _mm_mul_ps(sweep_offset, *direction);
 	float dot;
-	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(d, d, k_havok_swept_repeat_z),
-		_mm_add_ss(_mm_shuffle_ps(d, d, k_havok_swept_repeat_y), d)));
+	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(d, d, k_havok_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(d, d, k_havok_splat_y), d)));
 	if (dot > 0.0f)
 	{
 		havok_vertex_move_keep_id(out, sweep_offset);

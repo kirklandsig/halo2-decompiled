@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
-// Script expressions and function returns share a table of type conversions.
+// This file fills the table of type conversions that script expressions and function returns share.
 // Each of its 62 rows selects the requested type. The column selects the source type.
+// Start at hs_cast_table_initialize, at the end. The two functions before it convert an object or
+// a scenario name to an object list. The conversions of numbers, strings and enums are in hs_scalar_casts.cpp.
 
 #include "base_definitions.h"
 #include "hs.h"

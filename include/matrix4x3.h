@@ -1,5 +1,7 @@
-/* Animation and cameras use transforms with three axes, uniform scale and a position. The renderer also rotates
-   the directional lighting at a point. */
+/* Builds, inverts and converts transforms with three axes, uniform scale and a position, for animation and cameras.
+   spherical_harmonics_rotate at the end rotates the directional lighting at a point for the renderer.
+   The functions of matrix4x3.cpp that apply a transform to a point or a displacement, or undo it, are declared
+   in matrix_products.h. */
 
 #ifndef MATRIX4X3_H
 #define MATRIX4X3_H
@@ -41,7 +43,7 @@ void __fastcall matrix4x3_from_euler_angles(real yaw, real pitch, real roll, tra
 matrix3x3 *__fastcall matrix3x3_from_quaternion(matrix3x3 *out, quaternionf const *quaternion);
 
 /* Converts a rotation matrix to a quaternion. Two opposite quaternions give the same rotation. This conversion
-   chooses the one with a nonnegative real part. */
+   chooses the one whose w is not negative. */
 quaternionf *__fastcall quaternion_from_matrix3x3(matrix3x3 const *matrix, quaternionf *out);
 
 /* Places a frame with unit scale at position. The forward and up axes must be perpendicular unit vectors. */
@@ -69,7 +71,8 @@ vector3f *__fastcall matrix4x3_rotation_between(transform4x3f const *from, trans
 
 /* Rotates the lighting at a point, for one color, and returns result. The coefficients are the weights of spherical
    harmonics, fixed functions of direction. The arrays for coefficients and result must be separate.
-   rotation holds the forward, left and up axes. Orders up to 2 use four coefficients, order 3 uses nine
+   rotation holds the forward, left and up axes. Functions of the same degree form a band, and order counts the
+   bands, the constant one included. Orders up to 2 use four coefficients, order 3 uses nine
    and higher orders use sixteen. The constant term stays unchanged. */
 real *__fastcall spherical_harmonics_rotate(
 	real *result, real const *rotation, real const *coefficients, unsigned long order);

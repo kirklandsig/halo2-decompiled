@@ -3,7 +3,7 @@
 // The sphere inherits its entire description from the base. The callbacks create spheres,
 // read their descriptions and write only the user value back to an existing sphere.
 #include "havok_type_descriptor.h"
-#include "havok_sweep_settings.h"
+#include "havok_shape_descriptions.h"
 #include "havok_rounded_shape_types.h"
 #include "havok_tag_shape_queries.h"
 

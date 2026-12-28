@@ -13,7 +13,9 @@
 #include "havok_agent_table.h"
 #include "pair_agent_base.h"
 
-/* Wrapper agents share the deleting destructor of c_havok_empty_pair_agent.
+/* The base of the wrapper agents below and of the agents in havok_bounding_volume_agents.h.
+   It keeps the contact manager of the pair.
+   Wrapper agents share the deleting destructor of c_havok_empty_pair_agent.
    It destroys the reference before releasing the block using its stored size and tag 0x1a. */
 class c_wrapper_pair_base : public c_havok_pair_agent_base
 {

@@ -9,7 +9,9 @@
 #include "layout_checks.h"
 #include <string.h>
 
-/* Descriptions and live objects copy both words together. s_havok_entity_property
+/* One property of a world object: a key and the four-byte value stored under it. The game uses
+   properties to link a body to its component.
+   Descriptions and live objects copy both words together. s_havok_entity_property
    in havok_components.h wraps the second word for individual lookups. */
 struct s_havok_description_property
 {
@@ -87,7 +89,9 @@ class c_havok_deactivator_kind_query;
 struct s_havok_entity_description : s_havok_world_object_description
 {
 	/* Set the material kind to 1 and the contact report delay to -1.
-	   Kind 1 requests a contact constraint, 2 only reports contacts and 3 ignores them.
+	   The kind is the body's contact response from havok_contact_response.h.
+	   Kind 1 (_contact_response_constraint) requests a contact constraint, 2 (_contact_response_report_only)
+	   only reports contacts and 3 (_contact_response_ignore) ignores them.
 	   Between reports the manager skips the smaller of the two unsigned delays,
 	   so two default bodies report every 65,536 calls. */
 	s_havok_entity_description();

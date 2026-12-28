@@ -2,6 +2,8 @@
 // Looks up settings for actors and squads in a character tag and its parents.
 // Simple lookups, including the boarding settings in vehicle_settings, stop at the first nonempty block.
 // In ten more blocks the actor's style (s_ai_style) picks the entry. actor_get_character_swarm_settings explains how.
+// A style is a tag from the actor's command script or its squad's order. actor_get_style finds it.
+// The style_tag_index in the character tag plays no part in these lookups.
 // actor_get_character_perception_settings picks an entry by the actor's vehicle and alert level.
 // Weapons, firing patterns, grenades and vehicle_entries search the parent chain for a matching key.
 
@@ -48,22 +50,25 @@ enum
 	_character_style_block_idle_animation = 9
 };
 
+// The sizes of three records that other files describe (see s_character_definition::style_blocks).
 #define k_character_swarm_settings_size 0x28
 #define k_character_crouch_settings_size 0x10
 #define k_character_idle_animation_settings_size 0xc
 
-// Perception uses different entries in a vehicle, at high alert and at or below baseline.
+// The lowest alert state that counts as high alert for perception.
 enum
 {
 	k_perception_high_alert_state = 4
 };
 
+// The entries of s_character_definition::situation_entries. Entry 0 serves in all other cases.
 #define _perception_situation_vehicle 1
 #define _perception_situation_high_alert 2
-#define _perception_situation_low_alert 3
+#define _perception_situation_low_alert 3 /* at or below k_alert_baseline */
 
-// Returns the character's general settings, which start with the character flags, including k_character_flying_flag.
-// Like the next six lookups, it returns a block, or zero if the whole chain lacks it. The last six give its address as a long.
+// Returns the character's general settings: its flags, such as k_character_flying_flag, its type and its strength.
+// This lookup and the next six take the first nonempty block among the character and its parents, or give zero if
+// all of them lack it. The other six return its address as a long.
 // @retail 0x1e4990
 s_actor_creation_definition *character_general_settings_get(long character_index)
 {
@@ -85,10 +90,10 @@ s_actor_creation_definition *character_general_settings_get(long character_index
 	return result;
 }
 
-// Returns the address of the substitution chances, or zero if the character and its parents lack them.
-// The chances depend on difficulty and substitution mode and tell a squad when to replace this character.
+// Returns the address of the chances that a squad spawns the character's substitute in its place, or zero.
+// They depend on the difficulty and on the squad's substitution mode.
 // @retail 0x1e49d0
-long character_get_difficulty_values(long character_index)
+long character_get_substitution_chances(long character_index)
 {
 	long result = 0;
 	if (character_index != NONE)
@@ -96,9 +101,9 @@ long character_get_difficulty_values(long character_index)
 		do
 		{
 			s_character_definition *character = character_definition_get(character_index);
-			if (character->difficulty_values.count > 0)
+			if (character->substitution_chances.count > 0)
 			{
-				result = (long)character->difficulty_values.address;
+				result = (long)character->substitution_chances.address;
 				break;
 			}
 			character_index = character->parent_index;
@@ -108,6 +113,8 @@ long character_get_difficulty_values(long character_index)
 	return result;
 }
 
+// Returns the address of the vitality settings (s_character_vitality_settings), or zero: how much damage the
+// character takes, when it flinches and how it recovers.
 // @retail 0x1e4a10
 long character_vitality_settings_get(long character_index)
 {
@@ -129,6 +136,8 @@ long character_vitality_settings_get(long character_index)
 	return result;
 }
 
+// Returns the address of the movement settings (s_character_movement_view), or zero: the character's size for path
+// searches and what it jumps over, smashes or ignores on its way.
 // @retail 0x1e4a50
 long character_movement_settings_get(long character_index)
 {
@@ -150,8 +159,8 @@ long character_movement_settings_get(long character_index)
 	return result;
 }
 
-// Returns the address of the delays before the first and second lines when a player stares at the character.
-// Returns zero if the character and its parents lack these settings.
+// Returns the address of the delays before the character speaks its first and second lines to a player who stares at
+// it (s_player_stare_delays), or zero.
 // @retail 0x1e4a90
 long character_get_player_stare_delays(long character_index)
 {
@@ -173,6 +182,7 @@ long character_get_player_stare_delays(long character_index)
 	return result;
 }
 
+// Returns the address of the distances and the speed limit for boarding vehicles, or zero.
 // @retail 0x1e4ad0
 long character_vehicle_settings_get(long character_index)
 {
@@ -194,6 +204,7 @@ long character_vehicle_settings_get(long character_index)
 	return result;
 }
 
+// Returns the address of the taunt settings, or zero.
 // @retail 0x1e4b10
 long character_taunt_settings_get(long character_index)
 {
@@ -215,9 +226,10 @@ long character_taunt_settings_get(long character_index)
 	return result;
 }
 
-// Gets the actor's swarm settings from the first nonempty block in the character's parent chain, or returns NULL.
-// For these ten lookups a nonzero style choice counts from one. Zero uses the style's zero-based default index.
-// Without a style or when the choice is too high, the actor uses the first entry.
+// Returns the entry of the swarm settings that the actor's style picks, or NULL if the character and its parents
+// have none. The next nine lookups do the same for other blocks. A nonzero choice of the style counts from one. Zero
+// uses the style's zero-based default index. Without a style or when the choice is too high, the actor uses the
+// first entry.
 // @retail 0x1e4b50
 void *actor_get_character_swarm_settings(long actor_index)
 {
@@ -227,7 +239,7 @@ void *actor_get_character_swarm_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short settings_index = 0;
-		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+		s_ai_style *style = actor_get_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_swarm])
@@ -252,6 +264,7 @@ void *actor_get_character_swarm_settings(long actor_index)
 	return result;
 }
 
+// Returns the entry of the crouch settings that the actor's style picks, or NULL.
 // @retail 0x1e4be0
 void *actor_get_character_crouch_settings(long actor_index)
 {
@@ -261,7 +274,7 @@ void *actor_get_character_crouch_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short settings_index = 0;
-		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+		s_ai_style *style = actor_get_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_crouch])
@@ -286,6 +299,7 @@ void *actor_get_character_crouch_settings(long actor_index)
 	return result;
 }
 
+// Returns the entry of the evasion settings that the actor's style picks, or NULL.
 // @retail 0x1e4c70
 void *actor_get_character_evasion_settings(long actor_index)
 {
@@ -295,7 +309,7 @@ void *actor_get_character_evasion_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short settings_index = 0;
-		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+		s_ai_style *style = actor_get_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_evasion])
@@ -320,6 +334,7 @@ void *actor_get_character_evasion_settings(long actor_index)
 	return result;
 }
 
+// Returns the entry of the cover settings that the actor's style picks, or NULL.
 // @retail 0x1e4d10
 void *actor_get_character_cover_settings(long actor_index)
 {
@@ -329,7 +344,7 @@ void *actor_get_character_cover_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short settings_index = 0;
-		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+		s_ai_style *style = actor_get_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_cover])
@@ -354,6 +369,7 @@ void *actor_get_character_cover_settings(long actor_index)
 	return result;
 }
 
+// Returns the entry of the settings for tracking a target that the actor's style picks, or NULL.
 // @retail 0x1e4db0
 void *actor_get_character_tracking_settings(long actor_index)
 {
@@ -363,7 +379,7 @@ void *actor_get_character_tracking_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short settings_index = 0;
-		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+		s_ai_style *style = actor_get_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_tracking])
@@ -388,6 +404,7 @@ void *actor_get_character_tracking_settings(long actor_index)
 	return result;
 }
 
+// Returns the entry of the settings for a joint search that the actor's style picks, or NULL.
 // @retail 0x1e4e50
 void *actor_get_character_search_settings(long actor_index)
 {
@@ -397,7 +414,7 @@ void *actor_get_character_search_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short settings_index = 0;
-		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+		s_ai_style *style = actor_get_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_search])
@@ -422,6 +439,7 @@ void *actor_get_character_search_settings(long actor_index)
 	return result;
 }
 
+// Returns the entry of the retreat settings that the actor's style picks, or NULL.
 // @retail 0x1e4ef0
 void *actor_get_character_retreat_settings(long actor_index)
 {
@@ -431,7 +449,7 @@ void *actor_get_character_retreat_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short settings_index = 0;
-		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+		s_ai_style *style = actor_get_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_retreat])
@@ -456,6 +474,7 @@ void *actor_get_character_retreat_settings(long actor_index)
 	return result;
 }
 
+// Returns the entry of the melee settings that the actor's style picks, or NULL.
 // @retail 0x1e4f90
 void *actor_get_character_melee_settings(long actor_index)
 {
@@ -465,7 +484,7 @@ void *actor_get_character_melee_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short settings_index = 0;
-		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+		s_ai_style *style = actor_get_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_melee])
@@ -490,8 +509,7 @@ void *actor_get_character_melee_settings(long actor_index)
 	return result;
 }
 
-// Returns a pointer to the wait range selected by the actor's style, or NULL if no block is available.
-// The lower and upper bounds are in seconds.
+// Returns the entry of the wait ranges that the actor's style picks, or NULL. Its bounds are in seconds.
 // @retail 0x1e5030
 void *actor_get_character_wait_range(long actor_index)
 {
@@ -501,7 +519,7 @@ void *actor_get_character_wait_range(long actor_index)
 	while (character_index != NONE)
 	{
 		short settings_index = 0;
-		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+		s_ai_style *style = actor_get_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_wait])
@@ -526,6 +544,7 @@ void *actor_get_character_wait_range(long actor_index)
 	return result;
 }
 
+// Returns the entry of the settings for idle animations that the actor's style picks, or NULL.
 // @retail 0x1e50c0
 void *actor_get_idle_animation_settings(long actor_index)
 {
@@ -535,7 +554,7 @@ void *actor_get_idle_animation_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short settings_index = 0;
-		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+		s_ai_style *style = actor_get_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_idle_animation])
@@ -560,8 +579,8 @@ void *actor_get_idle_animation_settings(long actor_index)
 	return result;
 }
 
-// Returns the entry containing the firing pattern list for a weapon tag in the actor's character or its parents,
-// or NULL. Firing patterns have their own weapon table and can come from a different parent than the weapon settings.
+// Returns the entry with the firing patterns for a weapon tag from the actor's character or its parents, or NULL.
+// Firing patterns have their own weapon table and can come from a different parent than the weapon settings.
 // @retail 0x1e5300
 void *actor_get_character_firing_pattern_settings(long actor_index, long weapon_tag_index)
 {
@@ -571,9 +590,10 @@ void *actor_get_character_firing_pattern_settings(long actor_index, long weapon_
 	{
 		s_character_definition *character = character_definition_get(character_index);
 		short i = 0;
-		while (i < character->weapon_extras.count)
+		while (i < character->weapon_firing_patterns.count)
 		{
-			s_character_weapon_extra *entry = &((s_character_weapon_extra *)character->weapon_extras.address)[i];
+			s_character_weapon_firing_patterns *entry =
+				&((s_character_weapon_firing_patterns *)character->weapon_firing_patterns.address)[i];
 			if (entry->weapon_tag_index == weapon_tag_index)
 			{
 				result = entry;
@@ -600,6 +620,7 @@ void *actor_get_current_weapon_settings(long actor_index)
 	return result;
 }
 
+// Returns the settings for a weapon tag from the actor's character or its parents, or NULL.
 // @retail 0x1e5280
 void *actor_get_character_weapon_settings(long actor_index, long weapon_tag_index)
 {
@@ -644,6 +665,7 @@ void *actor_get_current_grenade_settings(long actor_index)
 	return result;
 }
 
+// Returns the throwing rules for a grenade type from the character or its parents, or NULL.
 // @retail 0x1e53e0
 void *character_grenade_settings_get(long character_index, short grenade_type)
 {
@@ -670,6 +692,8 @@ done:
 	return result;
 }
 
+// Returns how far the character turns to aim and to look and how long it keeps a direction, from its own settings or
+// its parents', or NULL. s_actor_looking_properties is in actor_aim_and_gaze.cpp.
 // @retail 0x1e5160
 s_actor_looking_properties *character_looking_settings_get(long character_index)
 {

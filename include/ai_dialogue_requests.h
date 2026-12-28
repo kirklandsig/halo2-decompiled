@@ -1,5 +1,6 @@
-/* Actors and squads request spoken lines. Listeners can also receive reports, invitations
-   and news of a death, with or without speech. */
+/* Requests for spoken lines by actors and squads, and the event record that ai_event_dispatch
+   delivers to actors. An event is gunfire, an impact, an explosion, a cue to look at the source or a
+   message. Messages bring listeners reports, invitations and news of a death, with or without speech. */
 
 #ifndef AI_DIALOGUE_REQUESTS_H
 #define AI_DIALOGUE_REQUESTS_H
@@ -33,7 +34,7 @@ enum { _ai_sound_dialogue = 1 };
 /* Events that more than one file names. The number selects a group of rules in the dialogue tag. */
 enum
 {
-	_dialogue_vehicle_upright = 0x55,
+	_dialogue_vehicle_upright = 0x55, /* a vehicle lands upright after a jump, or seems about to */
 	_dialogue_reached_cover = 0x8a,
 	_dialogue_ranged_attack = 0x96,
 	_dialogue_allegiance_change = 0xc2,
@@ -59,7 +60,8 @@ struct s_ai_event_payload
 	union
 	{
 		long joint_index;
-		short incident_type; /* A death counts once for 0 or three times for 1. Damage category 3 always uses 0. */
+		short incident_type; /* How often the kill of an ally counts toward the end of the alliance, once for
+			_incident_single and three times for _incident_triple (game_allegiances.h). ai_on_unit_killed makes the choice. */
 	};
 	long invitation_expiration_time; /* Game tick, only for a joint invitation. */
 };
@@ -94,8 +96,9 @@ bool ai_dialogue_request_actor_line(short event_type, long actor_index, s_ai_eve
 	long source_object_index, long event_detail);
 
 /* Returns true if the squad's line is accepted immediately or queued.
-   The dialogue rules choose the speaker. Order dialogue choices 9 and 10 require a squad
-   with a team that is not hostile to the players (team 1). */
+   The dialogue rules choose the speaker. A squad order names its line by a number, which the event type exceeds
+   by k_order_dialogue_base. The lines 9 and 10 require a squad with a team that is not hostile to the
+   players (k_ai_player_team). */
 bool __fastcall ai_dialogue_request_squad_line(long squad_index, short event_type);
 
 #endif

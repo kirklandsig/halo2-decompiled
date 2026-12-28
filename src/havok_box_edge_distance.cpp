@@ -64,6 +64,8 @@ __forceinline __m128 havok_box_edge_inverse_sqrt(__m128 const &value)
 // On success it stores the point on the first edge, the separation and the normal from the
 // second box toward the first. second_point stays untouched.
 //
+// On entry feature->kind holds the key of the first edge and feature->second_edge_key that of the second.
+// Bits 0 to 3 of a key give the edge's axis and bits 4 to 6 its starting corner.
 // The keys start the first edge at its positive end and the second at its negative end. Each closest
 // point must lie more than g_havok_box_edge_epsilon times its edge length from either end.
 // @retail 0x306f80

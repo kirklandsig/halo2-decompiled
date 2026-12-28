@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
-/* The game updates network services and sends pending messages each frame, including during loading.
-   Transport callbacks open and close the link as connectivity changes. */
+/* The network's work for one frame. The main loop and the loading screens call network_update_services, which updates
+   the services around the game, and network_send_frame_updates, which updates the sessions and sends what waits.
+   The transport, which runs the console's network libraries while the network cable is connected, calls the two
+   functions before them. They open and close the packet link as the connection comes and goes. */
 
 #include "base_definitions.h"
 #include "session_channel_observer.h"
@@ -24,8 +26,9 @@
 #include "network_session_records.h"
 #include "simulation_view_records.h"
 
-c_packet_link *g_network_packet_transport;
-s_network_observer *g_network_channel_monitor;
+// network_create_subsystems sets these two pointers and the two further down.
+c_packet_link *g_network_packet_transport;     // the packet link: sends and receives the packets
+s_network_observer *g_network_channel_monitor; // the observer: keeps a channel to each other machine
 
 /* Reopens the packet link when the transport starts, if the network is running and the link exists.
    network_create_subsystems registers this callback and the next one. Each takes an unused context
@@ -42,7 +45,8 @@ void __stdcall network_link_on_transport_startup(long unused)
 }
 
 // Closes the network link and stops the observer's bandwidth control when the transport shuts down.
-// The link drops all routes but can leave some connections open.
+// The link drops all routes but can leave some connections open, because the loop that closes them can skip
+// some (see network_link_close_connections).
 // @retail 0x8e0b0 standard
 void __stdcall network_link_on_transport_shutdown(long unused)
 {
@@ -58,8 +62,8 @@ void __stdcall network_link_on_transport_shutdown(long unused)
 	}
 }
 
-s_network_message_gateway *g_network_out_of_band_sender;
-c_network_game_session *g_network_game_sessions;
+s_network_message_gateway *g_network_out_of_band_sender; // the message gateway: messages outside a connection
+c_network_game_session *g_network_game_sessions;         // an array of three, by e_network_session_slot
 
 // Updates the party, joining and match sessions and the channel observer, then sends pending
 // messages on the connections and through the gateway.

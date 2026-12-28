@@ -10,6 +10,7 @@ enum
 };
 
 #define k_sse_exception_mask 0x1f80
+#define k_sse_exception_status_mask 0x3f
 #define k_sse_clear_exception_flags_mask 0xffffffc0
 
 #endif

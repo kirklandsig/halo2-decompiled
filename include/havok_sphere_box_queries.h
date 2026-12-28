@@ -6,8 +6,11 @@
 struct s_havok_sphere_box_body;
 class c_havok_sphere_box_overlap_collector;
 
-/* Report a point on the rounded box with the signed gap in w. Outside the box, accept gaps up to
-   and including the tolerance. With the centre on or inside the box, use the nearest face and skip the test. */
+/* Reports the contact of the sphere and the box to the collector. The box is rounded: its radius moves the
+   faces, edges and corners out. The contact has the nearest point on the rounded box, with the signed gap in the
+   fourth component (w), and the normal that points out of the box.
+   Outside the box, the query accepts gaps up to and including the tolerance. With the center on or inside the
+   box, it uses the nearest face and skips the test. */
 void __cdecl havok_sphere_box_closest_points(void const *sphere_body, void const *box_body, void const *input,
 	void *collector);
 

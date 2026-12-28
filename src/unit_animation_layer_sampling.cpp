@@ -196,17 +196,17 @@ void unit_animation_periodic_layer_sample(long object_index, s_animation_state *
 		if (control->periodic_layer.periodic_animation.index != NONE)
 			state->animation_touch(control->periodic_layer.periodic_animation);
 	}
-	else if (control->periodic_layer.periodic_animation.index != NONE && control->countdown > 0 &&
-		control->countdown < k_periodic_frame_countdown_limit)
+	else if (control->periodic_layer.periodic_animation.index != NONE && control->periodic_frame_countdown > 0 &&
+		control->periodic_frame_countdown < k_periodic_frame_countdown_limit)
 	{
 		// Between sounds, frame 17 reaches full weight with three ticks left.
 		c_animation_channel channel;
 		if (state->channel_play(&channel, control->periodic_layer.periodic_animation, 0) &&
 			channel.animation_channel_get_clip()->frame_count > k_periodic_idle_frame)
 		{
-			real weight = control->countdown >= k_periodic_peak_countdown ?
-				(k_periodic_frame_countdown_limit - control->countdown) * k_periodic_rise_step :
-				control->countdown * k_periodic_fall_step;
+			real weight = control->periodic_frame_countdown >= k_periodic_peak_countdown ?
+				(k_periodic_frame_countdown_limit - control->periodic_frame_countdown) * k_periodic_rise_step :
+				control->periodic_frame_countdown * k_periodic_fall_step;
 			c_animation_channel *playing = &channel;
 			playing->set_frame_position(k_periodic_idle_frame_position);
 			playing->sample((void const *)render_model, weight, node_mask, node_count, transforms, 0, object_index);

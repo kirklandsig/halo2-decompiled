@@ -41,7 +41,9 @@ struct s_havok_motion_vector
 	}
 };
 
-/* The mask clears the scalar component when angular velocity becomes a quaternion. */
+/* The mask clears the scalar component when angular velocity becomes a quaternion.
+   havok_diagonal_motion.cpp defines MOTION_STEP_LOCAL_MASK before it includes this header and gets
+   its own copy. The other files share the copy in havok_sphere_motion_integration.cpp. */
 #ifdef MOTION_STEP_LOCAL_MASK
 static __declspec(align(16)) const unsigned long g_havok_motion_xyz_mask[k_havok_matrix_lane_count] =
 	{k_havok_motion_keep_lane, k_havok_motion_keep_lane, k_havok_motion_keep_lane, 0};
@@ -70,8 +72,12 @@ inline s_havok_motion_vector &havok_motion_as_vector(__m128 &vector)
 	return *(s_havok_motion_vector *)&vector;
 }
 
-/* havok_motion_integrate_pose advances the center and orientation of a sphere or diagonal
+/* HAVOK_MOTION_STEP adds three member functions to a motion class. The class must have the fields
+   saved_linear and saved_angular.
+   havok_motion_integrate_pose advances the center and orientation of a sphere or diagonal
    motion by *step seconds. It saves the velocities for interpolation and normalizes the new rotation.
+   spin is half the angular velocity as a quaternion with a zero scalar. Its product with the rotation
+   is the change of the rotation per second.
    Both step functions call it, recover the body origin and set the sweep fraction to 1.
    They subtract the rotated local center from the world center to get the origin.
    havok_motion_step_with_matrix rotates the offset with the rotation matrix.
@@ -88,12 +94,12 @@ inline s_havok_motion_vector &havok_motion_as_vector(__m128 &vector)
 		havok_motion_as_vector(previous_centre_and_sweep)(k_havok_angular_sweep_lane) = PORT_UNROUNDED(sweep_radius) * \
 			*step * havok_motion_as_vector(world_angular_velocity).xyz_length(); \
 		c_havok_rotation_quaternion spin; \
-		havok_motion_as_vector(spin.vector).set_mul( \
+		havok_motion_as_vector(spin.components).set_mul( \
 			havok_motion_broadcast_scalar(k_havok_half_angular_velocity_factor), world_angular_velocity); \
-		spin.vector = _mm_and_ps(spin.vector, *(__m128 const *)g_havok_motion_xyz_mask); \
+		spin.components = _mm_and_ps(spin.components, *(__m128 const *)g_havok_motion_xyz_mask); \
 		c_havok_rotation_quaternion change; \
 		change.havok_quaternion_multiply(spin, *(c_havok_rotation_quaternion const *)&rotation); \
-		rotation = _mm_add_ps(rotation, _mm_mul_ps(havok_motion_broadcast_scalar(*step), change.vector)); \
+		rotation = _mm_add_ps(rotation, _mm_mul_ps(havok_motion_broadcast_scalar(*step), change.components)); \
 		((s_havok_rotation_quaternion *)&rotation)->havok_quaternion_normalize(); \
 		transform_rotation.havok_rotation_from_quaternion(&rotation); \
 	} \

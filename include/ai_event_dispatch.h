@@ -12,7 +12,8 @@ enum
 
 enum
 {
-	_ai_dispatch_invited = 0, /* Pending candidates in event->data.joint_index. */
+	_ai_dispatch_invited = 0, /* Candidates of the joint event->data.joint_index who have not answered yet.
+		A joint is a behavior that several actors carry out together. */
 	_ai_dispatch_own_clump = 1, /* Requires a sender with a clump. */
 	_ai_dispatch_nearby_nonhostile = 2,
 	_ai_dispatch_nearby_all = 3

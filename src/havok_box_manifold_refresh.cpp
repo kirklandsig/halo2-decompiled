@@ -34,55 +34,44 @@ struct s_havok_box_contact_buffer
 	int size;
 };
 
-// The contact manager receives the ID of each discarded contact.
-class c_havok_box_contact_listener
-{
-public:
-	// Only the removal call is used here. The first two methods mark the manager's
-	// destructor and add_contact positions without their full signatures.
-	virtual void destructor_slot() {}
-	virtual void add_contact_slot() {}
-	virtual void point_removed(unsigned short point_id) {}
-};
-
 // Drops each contact whose normal is more than about 18 degrees (0.95 is the cosine) from the manifold's
 // normal. The last contact takes the place of a dropped one, both in the list and in the manifold. If two
 // contacts or more are left, the manifold's normal is then saved in the second box's frame.
 // @retail 0x307530
-void c_havok_box_manifold_refresher::havok_box_prune_misaligned_contacts(c_havok_box_contact_manifold *contacts)
+void c_havok_box_manifold_refresher::havok_box_prune_misaligned_contacts(c_havok_box_contact_manifold *manifold)
 {
 	s_havok_turned_direction manifold_normal;
-	manifold_normal.rotate(transform, (__m128 const *)&contacts->normal);
-	int const first_point = (*points)->size - contacts->count;
+	manifold_normal.rotate(first_transform, (__m128 const *)&manifold->normal);
+	int const first_point = (*contact_output)->size - manifold->count;
 	int point_index = first_point;
 	float alignment;
-	for (int i = 0; i < contacts->count;)
+	for (int i = 0; i < manifold->count;)
 	{
-		__m128 const product = _mm_mul_ps((*points)->data[point_index].normal.value, manifold_normal.value);
+		__m128 const product = _mm_mul_ps((*contact_output)->data[point_index].normal.value, manifold_normal.value);
 		_mm_store_ss(&alignment, _mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_z),
 			_mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_y), product)));
 		if (alignment < k_havok_box_normal_alignment_cosine)
 		{
-			(*points)->data[point_index] = (*points)->data[(*points)->size - 1];
-			if (contacts->entries[i].first <= k_havok_box_second_face_axis_last)
+			(*contact_output)->data[point_index] = (*contact_output)->data[(*contact_output)->size - 1];
+			if (manifold->entries[i].face_axis_or_first_edge <= k_havok_box_second_face_axis_last)
 			{
-				contacts->face_contact_count--;
+				manifold->face_contact_count--;
 			}
-			listener->point_removed(contacts->entries[i].contact_id);
-			contacts->remove(i, pair_first, pair_second);
-			(*points)->size--;
+			contact_manager->release_id(manifold->entries[i].contact_id);
+			manifold->remove(i, first_body, second_body);
+			(*contact_output)->size--;
 			continue;
 		}
 		i++;
 		point_index++;
 	}
-	if (contacts->count < k_havok_box_normal_cache_min_contacts)
+	if (manifold->count < k_havok_box_normal_cache_min_contacts)
 	{
-		contacts->has_second_normal = false;
+		manifold->has_second_normal = false;
 	}
 	else
 	{
-		((s_havok_turned_direction *)&contacts->local_normal)->inverse_rotate(&second_transform, (__m128 const *)&contacts->normal);
-		contacts->has_second_normal = true;
+		((s_havok_turned_direction *)&manifold->local_normal)->inverse_rotate(&relative_transform, (__m128 const *)&manifold->normal);
+		manifold->has_second_normal = true;
 	}
 }

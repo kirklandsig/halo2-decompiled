@@ -10,8 +10,10 @@
 #include "game_engine_shared_rules.h"
 #include "simulation_world_and_updates.h"
 
-/* The host compares bool flags and a real speed. The receiver's s_player_update copies
-   the speed bits and reads byte flags. s_game_engine_player_update encodes individual statistics. */
+/* The saved copy of one player's state, which build_player_update compares with the player and brings up to date.
+   Two other records describe the same bytes. The host compares bool flags and a real speed here. The receiver's
+   s_player_update (game_engine_defaults.cpp) copies the speed bits and reads byte flags.
+   s_game_engine_player_update (simulation_unit_events.cpp) encodes individual statistics. */
 struct s_replicated_player_state
 {
 	byte waypoint_action;
@@ -60,7 +62,8 @@ void c_game_engine::build_player_update(short player_slot, dword *mask, long sta
 		byte marker_action = g_multiplayer_match_state->players[slot].waypoint_action;
 		long marker_ticks = (short)g_multiplayer_match_state->players[slot].death_marker_duration_ticks;
 		point3f marker_position = g_multiplayer_match_state->players[slot].death_position;
-		// The warning timer runs while the player blocks a teleporter.
+		// The warning timer counts up while the player blocks a teleporter and back down to zero afterwards.
+		// The warning lasts until it reaches zero.
 		bool teleporter_warning_active = player->death_warning_ticks > 0;
 		short lives_left = player->remaining_life_count;
 		// Only the slot travels with the update. The client supplies its own record identifier.

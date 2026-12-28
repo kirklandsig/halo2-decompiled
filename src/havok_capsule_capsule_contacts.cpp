@@ -31,8 +31,8 @@ enum
 #define k_clamp_mask_starts (k_first_segment_start_flag | k_second_segment_start_flag)
 #define k_clamp_mask_ends (k_first_segment_end_flag | k_second_segment_end_flag)
 
-// At exactly 2^-23 squared distance the primary contact uses the offset, but an end contact
-// reuses the primary normal.
+// Below this squared distance (2^-23) the offset between two closest points is too short to give a normal.
+// At exactly this value the primary contact uses the offset, but an end contact reuses the primary normal.
 #define k_minimum_normal_distance_squared 1.192092896e-07f
 // Squared sine cutoff at or below which nearly parallel segments are also checked for end contacts.
 #define k_parallel_sine_squared_limit 0.2f
@@ -40,7 +40,7 @@ enum
 struct s_havok_capsule_segment_body;
 struct s_havok_capsule_capsule_results;
 
-class c_havok_capsule_capsule_agent : public c_havok_tree_agent_base
+class c_havok_capsule_capsule_agent : public c_havok_agent_with_contact_manager
 {
 public:
 	HAVOK_REFERENCED_NEW(k_havok_pair_agent_memory_class)
@@ -48,7 +48,7 @@ public:
 	// Contact IDs assigned by the contact manager; unused slots hold k_havok_contact_id_none.
 	unsigned short contact_ids[k_capsule_contact_slot_count];
 
-	c_havok_capsule_capsule_agent(long contact_manager_) : c_havok_tree_agent_base(contact_manager_)
+	c_havok_capsule_capsule_agent(long contact_manager_) : c_havok_agent_with_contact_manager(contact_manager_)
 	{
 		contact_ids[0] = k_havok_contact_id_none;
 		contact_ids[1] = k_havok_contact_id_none;
@@ -347,7 +347,9 @@ found:
 		{
 			if ((clamped & endpoint_mask) == 0)
 			{
-				// Project an overlapping endpoint onto the opposing segment, preferring the shorter advance.
+				// If one endpoint lies beside the other segment, move its partner along that segment to face it.
+				// If both do, make the shorter move. Skip the pair if an endpoint lies past the far end of the
+				// other segment.
 				if (other_projection > 0.0f)
 				{
 					if (other_projection > other_length_squared)
@@ -511,7 +513,9 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(
 #include "havok_capsule_capsule_queries.h"
 #include "havok_capsule_triangle.h"
 
-// The agent's table, in the order of the original's.
+// The agent's virtual functions, in the order of the original's table. The matching build leaves them out.
+// The arguments are the overlap test, the closest points, the cast along a path, the contact update, the cleanup
+// and the filter change, which does nothing.
 DEFINE_HAVOK_AGENT_METHODS(c_havok_capsule_capsule_agent,
 	((c_havok_capsule_capsule_overlap_view *)this)->havok_capsule_capsule_agent_penetrations(a, b, input, collector),
 	((c_havok_capsule_capsule_closest_view *)this)->havok_capsule_capsule_agent_closest(a, b, input, collector),

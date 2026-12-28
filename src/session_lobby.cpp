@@ -1153,18 +1153,18 @@ bool session_lobby_set_names(const word *machine_name, const word *session_name)
 
 	if (g_network_subsystems_running)
 	{
-		word machine[k_member_name_length];
-		word session[k_member_description_length];
+		word machine[k_machine_name_length];
+		word session[k_session_name_length];
 
 		if (machine_name)
 		{
-			unicode_string_copy(machine, machine_name, k_member_name_length);
+			unicode_string_copy(machine, machine_name, k_machine_name_length);
 		}
 		else
 		{
-			unicode_string_snprintf(machine, k_member_name_length, (const word *)L"%S", "");
+			unicode_string_snprintf(machine, k_machine_name_length, (const word *)L"%S", "");
 		}
-		unicode_string_copy(session, session_name, k_member_description_length);
+		unicode_string_copy(session, session_name, k_session_name_length);
 		network_session_interface_set_local_name((const wchar_t *)machine, (const wchar_t *)session);
 		result = true;
 	}
@@ -2020,7 +2020,7 @@ long session_lobby_get_status(real *progress)
 		**progress_reference = 0.0f;
 	}
 	if (state == _session_menu_none || !network_session_manager_get_party(&session) ||
-		!network_session_is_established(session))
+		!network_session_is_live(session))
 	{
 		result = _lobby_status_no_party;
 		goto done;
@@ -2435,7 +2435,7 @@ long network_session_find_xuid(c_network_game_session *session, XUID const *xuid
 {
 	long result = NONE;
 
-	if (session && xuid && network_session_is_established(session))
+	if (session && xuid && network_session_is_live(session))
 	{
 		long index;
 

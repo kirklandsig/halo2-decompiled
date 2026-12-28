@@ -17,7 +17,7 @@ void __cdecl havok_stream_free_block(void *object)
 
 // The debug writer sends each write straight to both outputs, so flushing does nothing.
 // It has no seek position. A seek returns 1 for failure and tell returns -1.
-// The seven slots at 0x411d3c follow the stream writer interface.
+// The original's virtual table for this class is at 0x411d3c. Its seven slots have the order of c_havok_stream_writer.
 class c_havok_debug_writer : public c_havok_reference_base
 {
 public:
@@ -52,6 +52,8 @@ c_havok_debug_writer *c_havok_file_stream_factory::open(long stream_id)
 	return new c_havok_debug_writer;
 }
 
+// A temporary copy of the text on the heap. The destructor frees it unless the top bit of the capacity marks it
+// as borrowed.
 struct s_havok_debug_text_buffer
 {
 	char *data;

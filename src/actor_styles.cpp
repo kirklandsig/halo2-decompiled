@@ -15,9 +15,9 @@
 
 // Returns the style named by the order, or NULL.
 // @retail 0x2729b0
-void *scenario_order_get_style(s_scenario_order *order)
+s_ai_style *scenario_order_get_style(s_scenario_order *order)
 {
-	void *result = 0;
+	s_ai_style *result = 0;
 	short style_index = order->style_index;
 
 	if (style_index >= 0)
@@ -26,9 +26,9 @@ void *scenario_order_get_style(s_scenario_order *order)
 		if (style_index < scenario->style_count)
 		{
 			// The scenario stores the array of style tag references as bytes.
-			s_tag_reference *style = &((s_tag_reference *)scenario->styles)[style_index];
-			if (style->tag_index != NONE)
-				result = g_tag_instances[style->tag_index & k_tag_index_mask].bytes;
+			s_tag_reference *style_reference = &((s_tag_reference *)scenario->styles)[style_index];
+			if (style_reference->tag_index != NONE)
+				result = (s_ai_style *)g_tag_instances[style_reference->tag_index & k_tag_index_mask].bytes;
 		}
 	}
 
@@ -38,9 +38,9 @@ void *scenario_order_get_style(s_scenario_order *order)
 // Returns the actor's style from its command script or squad order, or NULL if neither supplies one.
 // A script override takes precedence if its style tag resolves. The volatile read matches the original's code.
 // @retail 0x272a00
-void *actor_get_style(long actor_index)
+s_ai_style *actor_get_style(long actor_index)
 {
-	void *result = 0;
+	s_ai_style *result = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->first_command_script_index != NONE)
@@ -48,7 +48,7 @@ void *actor_get_style(long actor_index)
 		s_command_script *script = command_script_get(actor->first_command_script_index);
 		if (script->has_style_override)
 		{
-			result = g_tag_instances[script->style_tag_index & k_tag_index_mask].bytes;
+			result = (s_ai_style *)g_tag_instances[script->style_tag_index & k_tag_index_mask].bytes;
 			if (result)
 				return result;
 		}
@@ -78,7 +78,7 @@ void *actor_get_style(long actor_index)
 short actor_get_style_default_index(long actor_index)
 {
 	short result = 0;
-	s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+	s_ai_style *style = actor_get_style(actor_index);
 
 	if (style)
 		result = style->default_index;
@@ -86,7 +86,9 @@ short actor_get_style_default_index(long actor_index)
 	return result;
 }
 
-// Returns the style's weapon range index. Positive overrides count from one. The default already counts from zero.
+// Returns which range in the weapon settings the style selects: _weapon_range_first_override,
+// _weapon_range_second_override or, with any other value, the default range. Positive choices in the
+// style count from one. The style's default already counts from zero.
 // @retail 0x272ad0
 short ai_style_weapon_range_index(s_ai_style const *style)
 {

@@ -3,7 +3,7 @@
 // The high bit in each capacity tells the destructor that the array owns no storage.
 
 #include <new>
-#include "havok_sweep_settings.h"
+#include "havok_shape_descriptions.h"
 #include "havok_hull_description_defaults.h"
 
 // The constructor initializes the array words directly. Export uses s_havok_convex_hull_description.

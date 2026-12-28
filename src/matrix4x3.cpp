@@ -134,7 +134,7 @@ void matrix4x3_from_forward_and_up(
 
 bool vector3f_axes_are_orthonormal(vector3f const *forward, vector3f const *left, vector3f const *up);
 
-// The shared pointer type lacks const. Its users only read the identity rotation.
+// Points to the quaternion of no rotation. The pointer type lacks const, but its users only read through it.
 quaternionf *g_real_math_identity_quaternion = (quaternionf *)&g_real_math_identity_orientation.rotation;
 
 /* Rotates a vector by a unit quaternion. This is the vector form of quaternion_rotate_point.
@@ -216,7 +216,8 @@ void matrix4x3_rotation_between_vectors(
 	}
 }
 
-// Builds a rotation from yaw, pitch and roll in radians, applied in that order about fixed axes.
+// Builds a rotation from yaw, pitch and roll in radians, applied in that order about the fixed axes
+// Z, negative Y and X.
 // Because roll comes last, it can change forward too, unlike in matrix3x3_from_euler_angles.
 // @retail 0x141ce0
 void matrix4x3_from_euler_angles(
@@ -285,7 +286,7 @@ matrix3x3 *matrix3x3_from_quaternion(
 }
 
 // Converts a rotation matrix to a quaternion. Two opposite quaternions give the same rotation.
-// This conversion chooses the one with a nonnegative real part.
+// This conversion chooses the one whose w is not negative.
 // @retail 0x141f60
 quaternionf *quaternion_from_matrix3x3(
 	matrix3x3 const *matrix,
@@ -306,7 +307,7 @@ quaternionf *quaternion_from_matrix3x3(
 	}
 	else
 	{
-		// Near a half turn, use the largest diagonal entry to avoid dividing by a small real part.
+		// Near a half turn, use the largest diagonal entry to avoid dividing by a small w.
 		long major_axis = _matrix_axis_forward, next_axis, third_axis;
 		real root, inverse;
 		if (matrix->left.j > matrix->forward.i)
@@ -448,7 +449,8 @@ void __stdcall matrix4x3_from_orientation(
 		mulss xmm7, dword ptr [eax + 8]
 		/* Combine the off-diagonal products. From low to high, 0x99 selects xy, xz, xy, xz
 		   and 0x66 selects wz, wy, wz, wy. The mask negates the first and last slots
-		   of the second group. The sums are xy - wz, xz + wy, xy + wz and xz - wy. */
+		   of the second group. The sums are xy - wz, xz + wy, xy + wz and xz - wy.
+		   The last store here also puts xy - wz into left.k at 0x18. The store of yz + wx below replaces it. */
 		movaps xmm0, xmm4
 		shufps xmm0, xmm0, 0x99
 		movaps xmm1, xmm5
@@ -664,15 +666,17 @@ vector3f *matrix4x3_unapply_vector(
 	return out;
 }
 
-// The length test returns true if the squared length differs from 1 by less than 0.001.
-// The equality test returns true if the two values differ by less than 0.001.
-// Both tests reject nonfinite differences.
-// Allow the original compiler to inline the length test but keep the tolerance test out of line.
+// vector3f_is_unit_length returns true if the squared length differs from 1 by less than 0.001.
+// real_is_nearly_equal returns true if the two values differ by less than 0.001.
+// Both reject nonfinite differences. They are defined in real_math_validity.cpp.
+// These declarations let the original compiler inline the first but keep the second out of line.
 inline bool vector3f_is_unit_length(vector3f const *vector);
 __declspec(noinline) bool real_is_nearly_equal(real first, real second);
 
-// Compute the dot product of two axes for the perpendicularity test.
-// These helpers use temporary variables and sum in x, z, y or x, y, z order to match the original's code.
+// The next two helpers return the dot product of two axes for the perpendicularity test.
+// They use temporary variables and sum in x, z, y or x, y, z order to match the original's code.
+// basis_dot_xzy_vertical gives the same sum as basis_dot_xzy in vector_products.h. It only forms the z product
+// in a variable of its own.
 static __forceinline real basis_dot_xzy_vertical(vector3f const *first, vector3f const *second)
 {
 	real result = first->i * second->i;
@@ -738,7 +742,8 @@ void square_matrix_multiply_vector(
 // a sum of spherical harmonics, which are fixed functions of direction, and each coefficient is the weight of one of
 // them. Functions of the same degree form a band: one constant, three linear, five quadratic and seven cubic ones.
 // A rotation mixes the coefficients only within their band, so each band after the constant has a matrix of its own.
-// Orders up to 2 use four coefficients, order 3 nine and higher orders sixteen.
+// The names here number a band by its degree, so band 1 is the linear one. order counts the bands, the constant one
+// included. Orders up to 2 use four coefficients, order 3 nine and higher orders sixteen.
 // The input and output arrays must be separate.
 // @retail 0x143600
 real *spherical_harmonics_rotate(real *result, real const *rotation, real const *coefficients, unsigned long order)
@@ -792,6 +797,9 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 		real r4_r4 = r4 * r4;
 
 		// Use the basis order from spherical_harmonics_evaluate_direction. Each row produces one coefficient.
+		// The basis functions have different square roots in their scale factors there. An entry between two such
+		// functions needs the quotient of the roots, written as their product times a decimal factor.
+		// For example, s5_s15 * 0.2 is the square root of 15 divided by that of 5. Band 3 does the same.
 		// xy
 		matrix[0] = r4 * r0 + r3 * r1;
 		matrix[1] = 0.0f - r7 * r3 - r6 * r4;

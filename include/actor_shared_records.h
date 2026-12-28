@@ -22,9 +22,12 @@
    gunner test compares it with a unit type that can only be 0 or 1. */
 enum { k_untargetable_object_type = 15 };
 
-/* Set the rules for choosing a firing position.
-   Behaviors set the short type in s_firing_position_request. s_firing_position_search_context
-   scores positions using its low byte. The search can allow perches and reject candidates
+/* Holds the rules for one firing position search, as a behavior sets them.
+   This is a short view of s_firing_position_request in actor_firing_position_request.h.
+   That record has the same size and names most of the bytes left unknown here.
+   s_firing_position_search_context in firing_position_scoring.h is the scorer's view of the same bytes.
+   The comment there lists the values of type.
+   The search can allow perches and reject candidates
    flagged for breaking a search rule. Separately, a position can earn a bonus when
    its usage flags are among the preferred flags. */
 struct s_firing_position_search
@@ -82,7 +85,8 @@ void actor_initialize_path_source(long actor_index, s_path_source *source);
 bool path_estimate_distance(byte *buffer, long sector_index, s_actor_point_target const *target,
 	real *distance, long repeller_distance_out, long direction_out);
 
-/* Look for a firing position, falling back to a reusable claim. The fallback displaces
+/* Look for a firing position. If the search fails, fall back to the position the actor already
+   claims, provided its can_reuse_firing_position is set. The fallback displaces
    nobody and supplies no search path. Passing NULL for entry also skips evaluation of the fallback.
    Return g_firing_position_none when neither position works. */
 s_reference firing_position_search_with_fallback(

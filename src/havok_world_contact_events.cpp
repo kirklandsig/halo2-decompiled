@@ -28,6 +28,8 @@ void __cdecl havok_world_notify_contact_removed(s_havok_contact_event_world *wor
 	HAVOK_NOTIFY_EVENT_LISTENERS(world->contact_listeners, contact_removed_or_volume_removed_or_world_destroyed, event)
 }
 
+// Notifies the world's listeners that a contact manager has processed its pair of bodies.
+// The manager counts its processing calls and reports only when the countdown expires.
 // @retail 0x318440
 void __cdecl havok_world_notify_contacts_processed(s_havok_contact_event_world *world, s_havok_contact_event_header *event)
 {

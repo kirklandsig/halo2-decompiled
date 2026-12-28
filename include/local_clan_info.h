@@ -11,8 +11,9 @@
 /* Bytes between xuid and member_count at offset 0x69e. */
 enum { k_local_clan_data_size = 0x69e - sizeof(XUID) };
 
-/* player_slot_get_clan copies this record from the controller slot. Invitations use the name at the start
-   of the clan data. The name view spans the rest of that data as well. */
+/* The game's view of the online service's XONLINE_TEAM. The clan lookup writes that record straight into the
+   controller slot (player_slots_update.cpp), and player_slot_get_clan copies it from there. Invitations use
+   the name at the start of the clan data. The name view spans the rest of that data as well. */
 #pragma pack(push, 2)
 struct s_local_clan_info
 {

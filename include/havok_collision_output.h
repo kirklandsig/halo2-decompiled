@@ -7,7 +7,9 @@
 #include <xmmintrin.h>
 
 /* A point in the output list. The fourth lane of the position holds the signed separation.
-   Negative values mean the shapes overlap. s_havok_sphere_capsule_kept_contact wraps
+   Negative values mean the shapes overlap. The normal points from the second shape to the first.
+   The agent for a sphere and a capsule fills the point through its own view,
+   s_havok_sphere_capsule_kept_contact. That view wraps
    the normal to scale it to unit length before handing the point to the contact manager. */
 struct s_havok_agent_contact_point
 {
@@ -21,7 +23,8 @@ struct s_havok_agent_contact_point
 	unsigned char pad22[0xe];
 };
 
-/* Swapping a pair needs only the data and count of the growable array in havok_sphere_triangle_contacts.cpp.
+/* The shared list of contact points. This view has only the data and count of the growable array in
+   havok_sphere_triangle_contacts.cpp, which is all that swapping a pair needs.
    The count on entry tells the agent where its own contacts start. */
 struct s_havok_agent_contact_points
 {

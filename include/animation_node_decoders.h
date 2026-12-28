@@ -1,5 +1,7 @@
-/* The first byte of each static or animated block selects a codec. Its three channel decoders
-   supply a node's rotation, translation and scale to the pose sampler. */
+/* The table of the animation codecs and the record that their decoders write. A codec is a format in
+   which a clip stores its poses. A clip can have a block of static data and a block of animated data.
+   The first byte of each block selects its codec, as an index in g_animation_codec_table. The codec's
+   three channel decoders supply a node's rotation, translation and scale to the pose sampler. */
 
 #ifndef ANIMATION_NODE_DECODERS_H
 #define ANIMATION_NODE_DECODERS_H

@@ -1,5 +1,7 @@
 // @flags /O2 /GL-
 // A transform shape copies its placement from the description and retains the child for later queries.
+// The macro at the end defines the other virtual methods when GAME_BUILD is set. They call the methods of
+// c_physics_transform_shape. The destructor calls the one of c_child_transform.
 
 #include "havok_transform_shape.h"
 #include "havok_shape_method_bodies.h"

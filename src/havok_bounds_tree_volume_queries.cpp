@@ -27,6 +27,8 @@ enum
 	k_havok_all_four_planes_mask = 0xf
 };
 
+// The state of a walk at one place in the tree. The walks call it position. It holds the base leaf offset, the
+// values of the set_value commands, and the corner and shift that place coordinate bytes on the tree's grid.
 // havok_tree_visibility.cpp initializes the root. Each branch makes a local copy when it first
 // changes the leaf offset or a value. A rescale builds the local state with a new corner and shift.
 // It carries over the leaf offset and only the first value slot.
@@ -71,31 +73,32 @@ static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_m
 	k_havok_float_magnitude_mask, k_havok_float_magnitude_mask
 };
 
-// The split and clip commands update coordinates through references to the decoded bytes.
-// The steps stay separate to match the original code.
-// Command 0x00 ends a branch. Commands 0x01 to 0x04 move the corner and lower the shift by the command value.
-// Commands 0x05 to 0x07 skip bytes. Commands 0x09 and 0x0a add to the leaf offset and 0x0b replaces it.
-// Commands 0x10 to 0x12 and 0x20 to 0x25 split a box along x, y or z in repeating groups of three.
-// Commands 0x13 to 0x1c visit both branches with the whole box.
-// Branch offsets count bytes from the end of the split command. Commands 0x10 to 0x1c take
-// four bytes including the command byte, two limits and the offset to the second branch.
-// Commands 0x20 to 0x22 take three bytes. One byte gives the second branch's lower limit.
+// The commands a walk reads. The names here are the ends of the names in havok_tree_commands.h, and every size
+// includes the command byte.
+// stop ends a branch. rescale_1 to rescale_4 move the corner and lower the shift by the command value.
+// jump_8, jump_16 and jump_24 skip bytes. add_key_base_8 and add_key_base_16 add to the leaf offset and
+// set_key_base_32 replaces it.
+// split_x, split_y and split_z split a box along one axis, and so do their _plane and _16 forms. The ten diagonal
+// splits, split_y_plus_z to split_x_minus_y_minus_z, visit both branches with the whole box.
+// Branch offsets count bytes from the end of the split command. The plain and the diagonal splits take
+// four bytes: the command, two limits and the offset to the second branch.
+// The _plane splits take three bytes. One byte gives the second branch's lower limit.
 // The first branch's upper limit is one step higher at the current shift.
 // The last byte gives the distance from the first branch to the second. It is commands[3]
 // in a four-byte split and commands[2] in a three-byte split. After the advance it is commands[-1].
-// In both formats the first branch follows the command. Commands 0x23 to 0x25 take seven bytes.
+// In both formats the first branch follows the command. The _16 splits take seven bytes.
 // Two limits precede the two-byte branch offsets at byte positions 3 and 5, counting from zero.
-// Both clip formats store the lower bound before the upper.
-// Commands 0x26 to 0x28 take three bytes including the command byte and two one-byte bounds
-// relative to the current corner and shift.
-// Commands 0x29 to 0x2b take seven bytes including the command byte and two absolute
-// three-byte bounds in tree units.
-// Commands 0x30 to 0x4f encode a leaf directly and 0x50 to 0x53 read its offset from the following bytes.
-// Commands 0x60 to 0x6b select one of four value slots. The three groups of four commands
-// read one, two or four bytes respectively. The console's walk state has storage for slot zero only.
+// Both clip formats store the lower bound before the upper. The _8 clips take three bytes: the command and two
+// one-byte bounds relative to the current corner and shift. The _24 clips take seven bytes: the command and two
+// absolute three-byte bounds in tree units.
+// leaf_0 to leaf_31 hold the leaf offset in the command. leaf_byte to leaf_dword read it from the following bytes.
+// The set_value commands select one of four value slots and read one, two or four bytes. The console's walk state
+// has storage for slot zero only.
+// The split and clip commands update coordinates through references to the decoded bytes.
+// The steps stay separate to match the original code.
 
-// Puts the sum of x, y and z in the first lane. Here and in the plane test, the shuffle masks
-// 0x00, 0x55 and 0xaa repeat x, y and z respectively in all four lanes.
+// Puts the sum of x, y and z in the first lane. Here and in the plane test, k_havok_splat_x, k_havok_splat_y and
+// k_havok_splat_z each repeat that component in all four lanes.
 inline __m128 havok_vector_add_components(__m128 const &v)
 {
 	return _mm_add_ss(_mm_shuffle_ps(v, v, k_havok_splat_z), _mm_add_ss(_mm_shuffle_ps(v, v, k_havok_splat_y), v));
@@ -110,15 +113,17 @@ struct s_havok_four_planes
 	__m128 d;
 };
 
+// The test of a box against a set of planes, for the walk below.
 // Each group holds four planes with doubled signed distances at the tree origin. The magnitudes
 // array holds the absolute value of each normal component. For an enclosed node, held records
 // the first and last leaf.
+// No code reads the spaces between the fields, here and in the three records below.
 struct s_havok_plane_set_test
 {
 	c_havok_tree_node_collector held;
-	char unknown4[0xc];
+	char space_after_held[0xc];
 	long group_count;
-	char unknown14[0xc];
+	char space_after_group_count[0xc];
 	s_havok_four_planes groups[k_havok_maximum_plane_groups];
 	s_havok_four_planes magnitudes[k_havok_maximum_plane_groups];
 
@@ -176,10 +181,10 @@ struct s_havok_plane_set_test
 class c_havok_tree_plane_query
 {
 public:
-	s_havok_tree_leaf_offsets *leaf_indices;
-	char unknown4[0xc];
+	s_havok_tree_leaf_indices *leaf_indices;
+	char space_after_leaf_indices[0xc];
 	float scale;
-	char unknown14[0xc];
+	char space_after_scale[0xc];
 	s_havok_plane_set_test test;
 
 	void havok_tree_collect_within_planes(s_havok_tree_walk_state *position, void const *root, s_havok_bounds const *root_box);
@@ -265,7 +270,8 @@ void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_wal
 			commands += 7;
 		}
 		split:
-		// Bounds that follow a split narrow the box of a side: first box, then other.
+		// Clip commands at the start of a branch narrow that branch's box before the test. box belongs to the first
+		// branch and other to the second.
 		for (long bound = commands[first_offset]; bound >= _havok_tree_command_clip_x_8 && bound <= _havok_tree_command_clip_z_24; bound = commands[first_offset])
 		{
 			unsigned char const *bound_command = commands + first_offset;
@@ -489,7 +495,7 @@ reached:
 struct s_havok_sphere_box_test
 {
 	c_havok_tree_node_collector held;
-	char unknown4[0xc];
+	char space_after_held[0xc];
 	__m128 sphere;
 
 	// Returns outside if the nearest point is outside the sphere and inside if the farthest corner is strictly
@@ -527,10 +533,10 @@ struct s_havok_sphere_box_test
 class c_havok_tree_sphere_collector
 {
 public:
-	s_havok_tree_leaf_offsets *leaf_indices;
-	char unknown4[0xc];
+	s_havok_tree_leaf_indices *leaf_indices;
+	char space_after_leaf_indices[0xc];
 	float scale;
-	char unknown14[0xc];
+	char space_after_scale[0xc];
 	s_havok_sphere_box_test test;
 
 	void havok_tree_collect_touching_sphere(s_havok_tree_walk_state *position, void const *root, __m128 const *root_box);
@@ -620,7 +626,8 @@ void c_havok_tree_sphere_collector::havok_tree_collect_touching_sphere(s_havok_t
 			commands += 7;
 		}
 		split:
-		// Bounds that follow a split narrow the box of a side: first box, then other.
+		// Clip commands at the start of a branch narrow that branch's box before the test. box belongs to the first
+		// branch and other to the second.
 		for (long bound = commands[first_offset]; bound >= _havok_tree_command_clip_x_8 && bound <= _havok_tree_command_clip_z_24; bound = commands[first_offset])
 		{
 			unsigned char const *bound_command = commands + first_offset;

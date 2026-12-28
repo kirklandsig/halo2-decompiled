@@ -15,9 +15,7 @@ enum
 	k_async_node_index_bits = 8,
 	k_async_node_index_mask = 0xff,
 	k_async_worker_stack_bytes = 0x4000,
-	k_async_worker_priority = 1,
-	_async_callback_continue = 0,
-	_async_callback_complete = 1
+	k_async_worker_priority = 1 // for SetThreadPriority, not a task priority
 };
 
 s_async_globals async_globals;
@@ -129,7 +127,7 @@ void async_task_unlink(s_job_node *node)
 	ReleaseMutex(async_globals.work_list_mutex);
 }
 
-// Sets up the task lists, mutexes and semaphore and starts the worker thread.
+// Sets up the task lists, mutexes, semaphore and shared scratch buffer, then starts the worker thread.
 // @retail 0x120a90
 void async_queue_start(void)
 {
@@ -172,7 +170,8 @@ bool async_category_has_tasks(long category)
 	return found;
 }
 
-// Clears the done flag, waits for a free node, queues a copy of the task with its callback and returns its ID.
+// Queues a copy of the task with its callback and returns the task's ID. Before that it clears the done flag
+// and waits for a free node.
 // @retail 0x120ba0
 inline long async_task_submit(long priority, s_async_task *task, long category, async_work_callback callback, bool volatile *done)
 {
@@ -248,8 +247,8 @@ unsigned long __stdcall async_thread_proc(void *unused)
 	return 0;
 }
 
-// Returns true if it finds the queued task, sets its priority and reinserts it in the work list.
-// Returns false if the task is gone.
+// Gives a queued task another priority and moves it to its new place in the work list. Returns false if the
+// task is gone.
 // @retail 0x120ce0
 bool async_task_set_priority(long task_id, long priority)
 {

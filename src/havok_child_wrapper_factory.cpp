@@ -18,12 +18,10 @@ inline c_havok_child_shape_wrapper::c_havok_child_shape_wrapper(s_havok_child_wr
 	wrapped_shape->reference_count++;
 }
 
-typedef c_havok_child_shape_wrapper c_havok_single_child_shape;
-
 // Creates and returns a wrapper for the child in the description.
 // The child must not be null. The wrapper takes a reference to it.
 // @retail 0x2fc040
-c_havok_single_child_shape *__cdecl havok_child_wrapper_create(s_havok_child_wrapper_info const &description)
+c_havok_child_shape_wrapper *__cdecl havok_child_wrapper_create(s_havok_child_wrapper_info const &description)
 {
-	return new c_havok_single_child_shape(description);
+	return new c_havok_child_shape_wrapper(description);
 }

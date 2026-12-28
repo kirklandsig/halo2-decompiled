@@ -37,8 +37,7 @@ PORT_ONLY(static s_shader_cache *const g_shader_cache_in_place = ::new (g_shader
 enum
 {
 	k_decal_default_image_index = 1,
-	_decal_second_vertex_color = 5,
-	k_decal_combiner_half_gray = 0xa0, // Half minus the zero register.
+	k_decal_combiner_half_gray = _combiner_one_half,
 	k_decal_combiner_white = _combiner_one,
 	k_decal_blue = 0xff,
 	k_decal_test_red = 0xff0000
@@ -84,7 +83,7 @@ void __stdcall decal_layer_set_render_state(long layer)
 	sampler_state_write(0, D3DTSS_COLORSIGN, 0);
 	device_state_write_cached(D3DRS_COLORWRITEENABLE, k_color_write_rgb);
 	device_state_write_cached(D3DRS_ALPHATESTENABLE, 0);
-	// Only the test layer ignores the depth of other surfaces.
+	// Only the test layer ignores the depth of other surfaces and shows both sides of a face.
 	if (layer != _decal_layer_test)
 	{
 		device_state_write_cached(D3DRS_CULLMODE, D3DCULL_CCW);
@@ -97,6 +96,7 @@ void __stdcall decal_layer_set_render_state(long layer)
 	{
 		device_state_write_cached(D3DRS_CULLMODE, 0);
 		device_state_write_cached(D3DRS_ZENABLE, 0);
+		// The pragma keeps these two writes calls, as in the original's code.
 #pragma inline_depth(0)
 		device_state_write_cached(D3DRS_ZFUNC, D3DCMP_ALWAYS);
 		device_state_write_cached(D3DRS_ZWRITEENABLE, 1);
@@ -120,7 +120,7 @@ void __stdcall decal_layer_set_render_state(long layer)
 			_combiner_texture0 | k_combiner_alpha, _combiner_vertex_color | k_combiner_alpha, 0, 0);
 		g_render_pixel_shader_definition.PSAlphaOutputs[0] = COMBINER_PRODUCT_TO(_combiner_temporary0);
 		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = PS_COMBINERINPUTS(
-			_combiner_product_ef, _decal_second_vertex_color | k_combiner_alpha, 0, 0);
+			_combiner_product_ef, _combiner_second_vertex_color | k_combiner_alpha, 0, 0);
 		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = PS_COMBINERINPUTS(
 			_combiner_temporary0, _combiner_temporary0 | k_combiner_alpha,
 			_combiner_temporary0 | k_combiner_alpha, 0);
@@ -177,16 +177,17 @@ void __stdcall decal_layer_set_render_state(long layer)
 		device_state_write_cached(D3DRS_BLENDOP, k_blend_operation_maximum);
 		break;
 	case _decal_layer_inverse_alpha:
-		// Multiply the bitmap color by the first vertex color. For opacity, multiply
-		// one minus the bitmap alpha by the first vertex alpha and the blue component
-		// of the second vertex color. The second stage also mixes the bitmap alpha
-		// with texture 3 to scale the outgoing color.
+		// Multiply the bitmap color by the first vertex color, the first vertex alpha and
+		// a scale. For opacity, multiply one minus the bitmap alpha by the first vertex
+		// alpha and the blue component of the second vertex color. The second stage makes
+		// the scale: a mix from the bitmap alpha to one, by the color of texture 3.
+		// PSTextureModes turns on texture 0 alone, so texture 3 reads no image.
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 		g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_first_only;
 		g_render_pixel_shader_definition.PSCombinerCount = 2 | k_combiner_constants_per_stage;
 		g_render_pixel_shader_definition.PSConstant0[0] = k_decal_blue;
 		g_render_pixel_shader_definition.PSRGBInputs[0] = PS_COMBINERINPUTS(
-			_combiner_texture0, _combiner_vertex_color, _decal_second_vertex_color, _combiner_constant0);
+			_combiner_texture0, _combiner_vertex_color, _combiner_second_vertex_color, _combiner_constant0);
 		g_render_pixel_shader_definition.PSRGBOutputs[0] =
 			COMBINER_PRODUCT_TO(_combiner_temporary0) | _combiner_temporary1; // C * D goes to temporary 1.
 		g_render_pixel_shader_definition.PSAlphaInputs[0] = PS_COMBINERINPUTS(
@@ -210,7 +211,7 @@ void __stdcall decal_layer_set_render_state(long layer)
 		device_state_write_cached(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
 		device_state_write_cached(D3DRS_BLENDOP, D3DBLENDOP_ADD);
 		break;
-	default:
+	default: // the test layer: solid red without blending
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 		g_render_pixel_shader_definition.PSTextureModes = 0;
 		g_render_pixel_shader_definition.PSCombinerCount = 1 | k_combiner_constants_per_stage;

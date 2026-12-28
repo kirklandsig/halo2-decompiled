@@ -1,5 +1,7 @@
-/* Scripts start and stop cutscenes, move the letterbox bars and put titles and subtitles on screen.
-   The game keeps their progress between ticks and across checkpoints. */
+/* The saved state of cutscenes (s_cutscene_globals) and the functions that advance and query it.
+   Scripts start and stop cutscenes, move the letterbox bars and put titles and subtitles on screen.
+   The game keeps their progress between ticks and across checkpoints. cutscene_begin_end.cpp starts and
+   ends playback. cutscene_title_show is declared in hs_game_evaluators.h. */
 
 #ifndef CUTSCENE_STATE_H
 #define CUTSCENE_STATE_H
@@ -28,7 +30,7 @@ struct s_cutscene_globals
 	bool allows_player_revert;   /* a player may go back to the last save */
 	bool skips_object_placement; /* suppress object placement when a map section opens during playback */
 	s_title_state titles[k_cutscene_title_slot_count];
-	s_display_text subtitle;
+	s_cutscene_subtitle subtitle;
 	byte unknown20[2];
 	bool requires_revert_check;  /* block a player revert while the next map is pending */
 	byte unknown23;
@@ -80,7 +82,7 @@ void __fastcall cutscene_subtitle_show(long string_handle, real seconds);
 /* Writes the visible picture and both bars in pixels. Each bar covers up to an eighth of the view's height.
    On widescreen displays the bars have zero height outside the main menu. */
 void __fastcall cutscene_letterbox_get_rectangles(
-	short_rectangle2d *screen, short_rectangle2d *top_bar, short_rectangle2d *bottom_bar);
+	short_rectangle2d *picture, short_rectangle2d *top_bar, short_rectangle2d *bottom_bar);
 
 /* Returns true if any signed-in player chose On, or chose Default and the game and map languages differ.
    A missing or invalid map language counts as English. */

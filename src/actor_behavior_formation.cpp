@@ -45,8 +45,7 @@ enum
 	k_formation_leader_entry = 0,
 	k_formation_leader_place = 0,
 	k_formation_first_follower = 1,
-	k_formation_minimum_participants = 3,
-	_firing_position_search_squad_area = 4
+	k_formation_minimum_participants = 3
 };
 
 #define k_formation_invitation_seconds 1.0f
@@ -626,7 +625,7 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 			result = false;
 			goto done;
 		}
-		if (formation->state != _joint_running)
+		if (formation->state != _joint_active)
 			goto done;
 		if (formation->is_ready_to_advance)
 		{

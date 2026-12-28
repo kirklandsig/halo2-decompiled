@@ -4,9 +4,10 @@
 // for overlapping bounding boxes, stay in place.
 #include "havok_world_description_callbacks.h"
 
-/* The world description as this file reads it, with the settings it uses in the first 0x90 bytes.
-   The solver velocity scale and both sleep test times are floats, as in havok_world_settings.h. They are
-   declared long here because the import copies their bits without conversion. */
+/* The world description as this file reads it. It has the layout of s_havok_world_settings in
+   havok_world_settings.h. unknown10 and unknown50 cover the settings that the import leaves out.
+   The solver velocity scale and both sleep test times are floats there. They are declared long here
+   because the import copies their bits without conversion. */
 struct s_havok_world_settings_input
 {
 	__m128 gravity;
@@ -30,6 +31,7 @@ CHECK_SIZE(s_havok_world_settings_input, 0x90);
 // Copies the settings from the description into the world and calculates the values that depend on them.
 // Each solver iteration takes an equal fraction of the step. The iteration count must be nonzero.
 // As in the world constructor, the friction scale is half the error scale.
+// s_havok_solver_step in havok_solver_dispatch.h says what the solver uses each scale for.
 // @retail 0x30c330
 void c_havok_world_settings_writer::havok_world_apply_description(void const *record)
 {

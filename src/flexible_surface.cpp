@@ -37,7 +37,7 @@
 #include "object_render_cache.h"
 #include "game_time.h"
 #include "random_numbers.h"
-#include "flexible_surface_calls.h"
+#include "material_surface_passes.h"
 #include "shader_cache.h"
 #include "shader_pass_records.h"
 #include "geometry_materials.h"

@@ -28,12 +28,14 @@ enum e_game_event_group
 	k_game_event_group_count
 };
 
-/* The game rules give this record to the announcer and the simulation. A missing player or team
+/* One event of a match. The cause is the player or team that acted. The effect is the player or team that
+   the event affects. The game rules give this record to the announcer (game_engine_event_dispatch) and the
+   simulation (simulation_event_send_game_engine). A missing player or team
    on either side is NONE. A team can act without a particular player. */
 struct s_event
 {
 	long type;  /* e_game_event_group */
-	long subtype;  /* event within the group */
+	long subtype;  /* event within the group, as in ctf_assault.h or, for group 0, game_engine_shared_rules.cpp */
 	long recipient_player_index;  /* NONE announces it to everyone */
 	long cause_player_index;
 	long cause_team;
@@ -51,7 +53,8 @@ void game_engine_event_set_effect_player(s_event *event, long player_index);
 /* Sends the event from the host with the player indices reduced to slot numbers. */
 void simulation_event_send_game_engine(s_event *event);
 
-/* For each intended recipient, tries the two players' responses, then their teams', then the
+/* Presents the event on this machine to its recipient, or to every player if the recipient is NONE.
+   For each intended recipient, tries the two players' responses, then their teams', then the
    general response. Only local players see it. Once the finish countdown starts, only game over
    gets through. */
 void game_engine_event_dispatch(s_event *event);

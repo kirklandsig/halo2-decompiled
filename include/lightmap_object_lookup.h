@@ -1,5 +1,6 @@
-/* The lightmap supplies bitmaps for clusters, vertex streams for scenery and either for instances of
-   level geometry. It identifies each scenery object by its placement and model. */
+/* The lightmap, the baked lighting of one level section. It supplies bitmaps for clusters, vertex streams for
+   scenery and either for instances of level geometry. lightmap_find_object_entry finds the entry of a scenery
+   object by its placement and model. */
 
 #ifndef LIGHTMAP_OBJECT_LOOKUP_H
 #define LIGHTMAP_OBJECT_LOOKUP_H
@@ -14,25 +15,27 @@ enum
 	k_lightmap_palette_entries = 256,
 	k_lightmap_palette_size = k_lightmap_palette_entries * sizeof(dword),
 
+	/* s_lightmap_vertex_resource::flags */
 	k_lightmap_has_vertex_directions_flag = 1,
 	k_lightmap_has_vertex_colors_flag = 2,
 };
 
-/* The lightmap compares type and source as unsigned bytes. See s_placement_identifier
-   in placement_identifier.h for the same identifier on the object. */
-struct s_scenery_location
+/* Identifies the placement of a scenery object: which entry of the level's scenery it comes from. The object keeps
+   the same identifier as an s_placement_identifier (placement_identifier.h). The lightmap has a record of its own
+   because it compares type and source as unsigned bytes. */
+struct s_scenery_identifier
 {
 	long unique_id;
 	short origin_bsp;
 	byte type;
 	byte source;
 };
-CHECK_SIZE(s_scenery_location, 8);
+CHECK_SIZE(s_scenery_identifier, 8);
 
 /* A scenery object that has baked light, found by its placement */
-struct s_bsp_location_entry
+struct s_lightmap_object_entry
 {
-	s_scenery_location identifier;
+	s_scenery_identifier identifier;
 	long model_checksum;
 };
 
@@ -51,11 +54,11 @@ struct s_lightmap_vertex_streams
 	s_geometry_stream *streams;
 };
 
-/* The geometry cache loads vertex lighting for one or more pieces of geometry. A cluster uses the resource at
-   its own index. */
+/* The geometry cache loads vertex lighting for one or more pieces of geometry. A script can request the resource
+   at a cluster's own index (lightmap_request_vertex_colors), but the renderer draws a cluster with its bitmap. */
 struct s_lightmap_vertex_resource
 {
-	byte flags;  /* Which vertex streams are present. */
+	byte flags;  /* Which vertex streams are present, k_lightmap_has_vertex_*_flag. */
 	byte unknown01[0xc - 1];
 	s_geometry_block_info block;
 	byte unknown30[4];
@@ -84,7 +87,7 @@ struct s_level_lightmap
 	byte unknown20[0xc];
 	s_lightmap_bitmap_entry *cluster_bitmaps;
 	byte unknown30[8];
-	s_light_sample_source samples;
+	s_light_sample_list samples;
 	long resource_count;
 	s_lightmap_vertex_resource *resources;
 	byte unknown48[4];
@@ -92,13 +95,13 @@ struct s_level_lightmap
 	byte unknown50[4];
 	s_lightmap_vertex_run *instance_runs;
 	long object_count;
-	s_bsp_location_entry *objects;
+	s_lightmap_object_entry *objects;
 	byte unknown60[4];
 	s_lightmap_vertex_run *object_runs;
 };
 
-CHECK_SIZE(s_bsp_location_entry, 0xc);
-CHECK_OFFSET(s_bsp_location_entry, model_checksum, 8);
+CHECK_SIZE(s_lightmap_object_entry, 0xc);
+CHECK_OFFSET(s_lightmap_object_entry, model_checksum, 8);
 CHECK_SIZE(s_lightmap_bitmap_entry, 4);
 CHECK_OFFSET(s_lightmap_bitmap_entry, bitmap_index, 0);
 CHECK_OFFSET(s_lightmap_bitmap_entry, palette_index, 2);
@@ -121,8 +124,8 @@ CHECK_OFFSET(s_level_lightmap, objects, 0x5c);
 CHECK_OFFSET(s_level_lightmap, object_runs, 0x64);
 
 /* Returns the first index in objects and object_runs matching the unique ID, object type, placement source
-   and render model checksum, or NONE if no entry matches or there is no lightmap. Only source 0 also
-   checks the structure where the object originated. */
-long __fastcall lightmap_find_object_entry(s_scenery_location *location, long model_checksum);
+   and render model checksum, or NONE if no entry matches or there is no lightmap. Only
+   _placement_source_with_origin_bsp also checks the level section where the object originated. */
+long __fastcall lightmap_find_object_entry(s_scenery_identifier *identifier, long model_checksum);
 
 #endif

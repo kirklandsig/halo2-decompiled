@@ -41,9 +41,6 @@ enum
 #define k_vehicle_large_error 5.0f
 #define k_local_unit_large_error 3.0f
 #define k_local_vehicle_large_error 8.0f
-// The contact test subtracts the contact margin and this extra clearance from the capsule's radius.
-// The test radius is never smaller than the margin within which bodies count as touching.
-#define k_capsule_clearance 0.001f
 
 // @retail 0xa9f20 deleting c_reference_object
 

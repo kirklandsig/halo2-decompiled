@@ -2,8 +2,9 @@
 // Closest point queries and linear casts use the tree to limit detailed tests to nearby children.
 // A key identifies a child within the collection. A collector receives the hits.
 // havok_tree_query_linear_cast and havok_tree_query_closest_points work directly. They filter the child
-// keys and select a test for each pair of shape types. havok_tree_agent_closest_points is the query of a
-// tree agent, which keeps an agent for each nearby child and reuses it.
+// keys and select a test for each pair of shape types. A collision agent is an object that tests one pair of
+// bodies and stays from query to query. havok_tree_agent_closest_points is the query of a tree agent, which
+// keeps an agent for each nearby child and reuses it.
 // Timing marks separate the tree search ("LtBvTree") from the individual tests ("StNarrowPhase").
 // havok_timer_marks.h explains their labels.
 #include "havok_referenced_objects.h"
@@ -68,9 +69,10 @@ struct s_havok_key_array_with_buffer : s_havok_key_array_base
 	s_havok_key_array_with_buffer() : s_havok_key_array_base(storage, k_havok_tree_inline_key_count) {}
 };
 
-// This view of a tree shape or its child collection has the four methods that the queries call. The other names
-// hold the places of the methods of c_havok_tree_shape. overlapping_keys is its query_bounds. The collection
-// has other methods in some of those places.
+// This view stands for every shape in the queries: the first shape, the tree, its child collection and a child.
+// The queries ask the first shape for kind and bounds, a child for kind, the tree for overlapping_keys and the
+// collection for part. The other names hold the places of the methods of c_havok_tree_shape. overlapping_keys
+// is its query_bounds. The collection has other methods in some of those places.
 class c_havok_distance_shape_view
 {
 public:
@@ -140,6 +142,8 @@ struct s_havok_distance_and_cast_table
 		[s_havok_collision_dispatcher::k_havok_shape_type_count];
 };
 
+// The start of the input of both queries. The input of a cast goes on with the path, which
+// havok_compute_swept_bounds reads.
 struct s_havok_distance_query_input
 {
 	s_havok_distance_and_cast_table *dispatcher;

@@ -14,7 +14,8 @@ enum { k_havok_collection_cast_lanes = 4 };
 #define k_havok_float_sign_bit_mask 0x80000000
 #define k_havok_collection_maximum_hit_distance 3.40282347e+38f
 
-/* The reversed casts copy the four words of s_havok_cast_distance_query unchanged.
+/* The start of a cast's input. The reversed casts copy the four words of
+   s_havok_cast_distance_query (havok_pair_linear_cast.cpp) unchanged.
    The first, second and fourth words are addresses. */
 struct s_havok_collection_cast_header
 {
@@ -24,6 +25,9 @@ struct s_havok_collection_cast_header
 	long cast_settings;
 };
 
+/* havok_collection_queries.cpp defines these three records. A query side is one body of the pair:
+   its shape, its key, its placement and its parent. The query input starts with the dispatcher
+   and the filter. */
 struct s_havok_collection_query_side;
 struct s_havok_collection_query_input;
 struct s_havok_early_out_collector;

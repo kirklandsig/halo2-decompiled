@@ -1,13 +1,15 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Removes the first route for a connection and returns true if it finds one.
-   Closing a connection calls this function. The last route takes the removed route's
-   place unless the removed route was already last. */
+/* Takes a connection out of the routes of a packet link when it closes. A route ties the address of another machine
+   to a connection (s_link_route in packet_link.h). network_link_add_route in link_endpoints_and_routes.cpp is the
+   counterpart. */
 
 #include "packet_link.h"
 #include "link_connection.h"
 
+// Removes the first route for a connection and returns true if it finds one. The last route takes the removed
+// route's place unless the removed route was already last.
 // @retail 0x92e00
-bool link_remove_entry(c_packet_link *link, long connection_index)
+bool network_link_remove_route(c_packet_link *link, long connection_index)
 {
 	bool result = false;
 

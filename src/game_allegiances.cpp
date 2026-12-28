@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Campaign alliances affect how actors treat members of the other team.
-   In multiplayer the active game mode decides which teams oppose each other.
+/* Keeps the campaign alliances and tells whether two teams are allies or enemies.
+   An alliance affects how actors treat members of the other team.
+   In multiplayer the active game engine decides which teams oppose each other. A game engine is the rules
+   of one multiplayer game type, such as Slayer.
    Start with game_has_team_alliance and game_is_team_hostile. The first reads ally_bits for a team pair.
    The second tests for a missing bit in peace_bits. Incidents such as an ally's death can break the peace
    while leaving the alliance in place. If incident decay is enabled, peace returns when the last incident expires.
@@ -21,13 +23,6 @@
 #include "game_engine_interface.h"
 
 #define k_incident_interval_seconds 0.2f
-
-enum
-{
-	_incident_single = 0,
-	_incident_triple = 1,
-	_incident_subtract_one = 2
-};
 
 s_game_allegiance_globals *g_game_allegiance_globals;
 

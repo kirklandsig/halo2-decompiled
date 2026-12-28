@@ -8,6 +8,8 @@
 
 // 1 / 65536: converts fixed-point grid units per world unit to root-cell units per world unit.
 #define k_havok_grid_root_unit_scale 1.52587890625e-05f
+// A split on a sum or difference of all three coordinates multiplies its byte limits by 3.
+// The box reach for these splits gets the same factor.
 #define k_havok_grid_diagonal_factor 3.0f
 enum { k_havok_grid_units_lane = 3 };
 
@@ -56,7 +58,8 @@ inline float havok_grid_sum_half_extents(__m128 const &half_extents)
 }
 
 // Converts the box's path and half extents to root cell units and starts the sweep through the grid.
-// The three-axis reach uses the input half extents before conversion.
+// diagonal_reach widens the limits of splits on a sum or difference of all three coordinates.
+// It uses the input half extents before conversion.
 // The optional second collector receives starting contacts whose separation is below the query tolerance.
 // @retail 0x3028c0
 void c_havok_grid_sweep_walker::havok_grid_sweep_box(s_havok_grid_sweep_input const *input_, long hit_collector, long initial_contact_collector)

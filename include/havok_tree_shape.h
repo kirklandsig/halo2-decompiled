@@ -186,13 +186,13 @@ extern s_havok_tree_shape_type g_havok_tree_shape_type;
 /* Level surfaces and geometry instances use a tree encoded as commands.
    The dispatcher uses MOPP (kind 19) with tree (kind 3) as its alternate.
    The destructor releases the tree before the base releases the collection.
-   The factory in havok_tree_shape_creation.cpp uses a different base with the same child and handle. */
+   The factory in havok_tree_shape_creation.cpp uses a different base with the same child and tree_code. */
 struct c_havok_tree_shape : c_shape_reference
 {
 	c_havok_tree_shape() {} // Leaves both references untouched. Destruction requires both.
 
 	/* Retains both the collection and the tree code. Starts with a zero user value. */
-	c_havok_tree_shape(c_havok_reference_counted *collection, long tree_code);
+	c_havok_tree_shape(c_havok_reference_counted *collection, long code);
 
 	/* Retains the collection and tree code from the description and restores its user value. */
 	c_havok_tree_shape(s_havok_tree_shape_description const &info);
@@ -216,10 +216,10 @@ struct c_havok_tree_shape : c_shape_reference
 		s_surface_key_array *keys);
 	virtual void query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys);
 
-	/* The description's handle names the tree used for queries and released on destruction. */
+	/* The address of the tree used for queries and released on destruction, as in the description. */
 	union
 	{
-		long handle;
+		long tree_code;
 		c_havok_counted_tree *tree_reference;
 		void const *tree;
 	};
@@ -242,7 +242,7 @@ struct c_havok_tree_shape : c_shape_reference
 };
 
 CHECK_OFFSET(c_havok_tree_shape, child, 0xc);
-CHECK_OFFSET(c_havok_tree_shape, handle, 0x10);
+CHECK_OFFSET(c_havok_tree_shape, tree_code, 0x10);
 CHECK_SIZE(c_havok_tree_shape, 0x14);
 
 #endif

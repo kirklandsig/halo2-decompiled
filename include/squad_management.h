@@ -19,6 +19,14 @@ enum
 	k_area_type_preferred_flag = 1 << _area_type_preferred
 };
 
+/* The mode of squad_begin_area_search: whom the areas are for. */
+enum
+{
+	k_foot_areas = 0,
+	k_vehicle_areas = 1,
+	k_foot_and_vehicle_areas = 2
+};
+
 struct s_scenario_order;
 struct s_squad_order_view;
 
@@ -67,8 +75,8 @@ void __fastcall actor_blend_dialogue_animation(long actor_index, short channel, 
 /* Starts a search for fighting areas, following orders that borrow another squad's areas.
    Without an order, the supplying squad needs a nonempty starting zone even with a target.
    Bit n requests order area type n. Preferred areas fall back to default if the unfiltered
-   active list has none. Mode 1 selects vehicle areas, 2 accepts both and other values select
-   foot areas. A squad_index of NONE sets only next to NONE for an empty search. */
+   active list has none. mode is k_vehicle_areas, k_foot_and_vehicle_areas for both kinds or, with any
+   other value, areas for troops on foot. A squad_index of NONE sets only next to NONE for an empty search. */
 void __fastcall squad_begin_area_search(
 	s_squad_area_search *iterator, short squad_index, short flags, short mode);
 

@@ -47,7 +47,7 @@ bool unit_animation_periodic_layer_active(long unit_index)
 {
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(ANIMATED_UNIT_GET(unit_index));
 	bool has_weight = control->periodic_layer.layer_weight >= k_real_epsilon;
-	bool due = control->countdown > 0 && control->countdown < k_periodic_frame_countdown_limit;
+	bool due = control->periodic_frame_countdown > 0 && control->periodic_frame_countdown < k_periodic_frame_countdown_limit;
 
 	return control->periodic_layer.periodic_animation.index != NONE && (has_weight || due);
 }

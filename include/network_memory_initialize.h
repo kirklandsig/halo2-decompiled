@@ -1,5 +1,6 @@
-/* Each memory stage reserves space for connections, streams, simulation views and the network heap from
-   the top of physical memory. */
+/* Sets up the network's memory for one memory stage, the division of the game's memory for one kind of
+   game (e_game_memory_stage). Each stage reserves space for connections, streams, simulation views and
+   the network heap from the top of physical memory. */
 
 #ifndef NETWORK_MEMORY_INITIALIZE_H
 #define NETWORK_MEMORY_INITIALIZE_H

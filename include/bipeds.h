@@ -1,7 +1,7 @@
 /* Describes how a biped moves, jumps, lands, fights and falls. The object callbacks also track
    ground contact, place the biped after a vehicle exit and supply its collision and aiming shapes.
    biped_tick_movement_and_animation prepares the move. biped_late_update handles the results
-   after physics. Fallen physics (_biped_physics_ragdoll) governs a dead biped or one that a stun
+   after physics. Fallen physics (_biped_physics_fallen) governs a dead biped or one that a stun
    knocks down. A biped in this mode can slide on a sphere or become a ragdoll, a body of jointed
    parts. */
 
@@ -141,7 +141,7 @@ void __stdcall biped_on_death(long biped_object_index, long hit_node_index, poin
 void __stdcall biped_play_footstep_effect(long biped_object_index, long effect, real scale, long contact_point_index);
 
 /* Returns the physics mode that suits the biped's definition and state, without changing the biped:
-   _biped_physics_ragdoll for a dead one, otherwise _biped_physics_flying or _biped_physics_walking. */
+   _biped_physics_fallen for a dead one, otherwise _biped_physics_flying or _biped_physics_walking. */
 long __fastcall biped_get_default_physics_mode(long biped_index);
 
 /* Chooses between two melee targets and returns NONE if neither is reachable.

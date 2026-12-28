@@ -23,6 +23,8 @@ struct s_havok_refiltered_volumes
 	}
 };
 
+/* The physics world, c_havok_world in havok_world.h, as the refresh sees it. query_volumes is its list
+   called volumes. */
 class c_havok_world_pair_refresher
 {
 public:

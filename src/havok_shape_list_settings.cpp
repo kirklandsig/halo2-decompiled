@@ -7,7 +7,7 @@
 // Sets the list's user value and copies the filters if the description supplies one per child.
 // A mismatched filter count leaves all filters intact. The user value still changes.
 // @retail 0x2fc0e0
-void c_havok_shape_list_filters::havok_shape_list_apply_filters(s_havok_shape_list_settings const *description)
+void c_havok_shape_list_update_view::havok_shape_list_apply_settings(s_havok_shape_list_settings const *description)
 {
 	shape_header.havok_shape_set_user_value(&description->user_value);
 	int child_count = count;

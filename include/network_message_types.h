@@ -1,6 +1,8 @@
-/* The gateway and connection streams use a shared table to check message sizes and select the functions that
-   write and read each message.
-   Session settings, player actions and results can also travel as parts of larger messages. */
+/* Lists the types of network message and declares the table that describes them. The connection streams and the
+   gateway, which exchanges messages without a connection, share the table. They use it to check message sizes
+   and select the functions that write and read each message.
+   The functions after the registration functions pack and unpack session settings, player actions and results,
+   which can also travel as parts of larger messages. */
 
 #ifndef NETWORK_MESSAGE_TYPES_H
 #define NETWORK_MESSAGE_TYPES_H
@@ -80,7 +82,9 @@ struct s_message_type
 	long maximum_size;
 	t_message_encode encode;
 	t_message_decode decode;
-	/* Return true for synchronous updates and actions if the masks match and every selected
+	/* Compares two messages of one type and can change the second. It is NULL for most types,
+	   and nothing in src/ calls it.
+	   Return true for synchronous updates and actions if the masks match and every selected
 	   action passes player_action_copy_if_close. Different masks leave the second message
 	   unchanged. With matching masks, copy close values from the first message into the
 	   second. Stop at the first mismatch and keep earlier copies. Time synchronization
@@ -110,7 +114,7 @@ public:
 	s_message_type m_types[k_network_message_type_count];
 };
 
-/* Fixed-size messages without a third callback use the same size for both limits. */
+/* Registers a message of a fixed size that has no compare function. Both size limits get the same value. */
 #define REGISTER_MESSAGE_TYPE(collection, type, name, size, encode, decode) \
 	(collection)->network_message_set_definition(type, name, 0, size, size, (t_message_encode)(encode), \
 		(t_message_decode)(decode), NULL)

@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* How an actor avoids a hazard on foot or as a driver, dives, or evades a target to the side. The dive's trigger is
-   in actor_behavior_dive_trigger.cpp. Start at actor_behavior_avoid_threat_priority for hazards and actor_behavior_evade_trigger for a sideways evade. */
+/* How an actor avoids a hazard on foot or as a driver, dives, or evades a target to the side. Start at
+   actor_behavior_avoid_threat_priority for hazards and actor_behavior_evade_trigger for a sideways evade.
+   The dive's trigger is in actor_behavior_dive_trigger.cpp and calls actor_try_dive_animation here. The driver's
+   steering is in actor_driver_evasion_control.cpp. */
 
 #include "base_definitions.h"
 #include "actor_behavior.h"
@@ -31,9 +33,7 @@
 
 enum
 {
-	_firing_position_search_avoid_hazard = 6,
-	k_alert_driver_mask = 0xbfe,
-	_evade_timer = 10,
+	_evade_timer = 10, /* index in s_actor_view::times */
 	_dialogue_evade = 0x25,
 	_dialogue_driver_evasion = 0x26,
 	_animation_evade_left = 0x0a00002d,
@@ -55,10 +55,11 @@ enum
 
 CHECK_OFFSET(s_unit_definition, unit.distance_of_evade_anim, 0x120);
 
+/* What the driver's evasion remembers from tick to tick. */
 struct s_driver_evasion_slot
 {
 	s_slot_header header;
-	short clear_ticks;
+	short clear_ticks; /* Ticks in a row without danger to the driver or the route just ahead. */
 	byte unknown0e[sizeof(s_slot) - 0xe];
 };
 
@@ -75,10 +76,12 @@ PRIVATE __forceinline real vector3f_length(vector3f const *vector)
 }
 #pragma optimize("", on)
 
-// Check the actor, destination and route against the predicted hazard path. Only the actor
-// gets extra clearance. Without a route the destination takes the actor's result.
+// Tests whether the hazard's predicted path threatens the actor's destination, the actor itself or the stretch of its
+// route just ahead. Writes one answer for each. Any output can be NULL. Only the actor gets extra clearance.
+// Without a route the destination takes the actor's result.
 // @retail 0x1a8fa0
-void actor_check_threat_path(long actor_index, real extra_clearance, bool *near_point, bool *near_actor, bool *near_segment)
+void actor_check_threat_path(long actor_index, real extra_clearance, bool *threatens_destination_out,
+	bool *threatens_actor_out, bool *crosses_route_out)
 {
 	s_ai_object *hazard = ai_object_get(actor_get(actor_index)->hazard_object_index);
 	s_actor_view *actor = actor_get(actor_index);
@@ -124,7 +127,7 @@ void actor_check_threat_path(long actor_index, real extra_clearance, bool *near_
 		threatens_actor = point_to_segment_distance_squared(position, start, &hazard_path) < extra_clearance * extra_clearance;
 
 		// Check the destination only if a caller needs it or the crossing test.
-		if (actor->has_valid_path && (near_point || near_segment))
+		if (actor->has_valid_path && (threatens_destination_out || crosses_route_out))
 		{
 			point3f destination;
 			path_point_get_world_position(&actor->path_destination, &destination);
@@ -133,7 +136,7 @@ void actor_check_threat_path(long actor_index, real extra_clearance, bool *near_
 
 			// If the actor and destination are clear, test the stretch ahead along path_direction.
 			// Its length comes from the scaled direction vector, independently of the destination.
-			if (near_segment && actor->is_moving && !threatens_actor && !threatens_destination)
+			if (crosses_route_out && actor->is_moving && !threatens_actor && !threatens_destination)
 			{
 				vector3f segment_vector;
 				segment_vector.i = actor->path_direction.i * k_path_direction_scale;
@@ -152,17 +155,20 @@ void actor_check_threat_path(long actor_index, real extra_clearance, bool *near_
 			crosses_route = false;
 		}
 	}
-	if (near_point)
-		*near_point = threatens_destination;
-	if (near_actor)
-		*near_actor = threatens_actor;
-	if (near_segment)
-		*near_segment = crosses_route;
+	if (threatens_destination_out)
+		*threatens_destination_out = threatens_destination;
+	if (threatens_actor_out)
+		*threatens_actor_out = threatens_actor;
+	if (crosses_route_out)
+		*crosses_route_out = crosses_route;
 }
 
-// Rates the priority of avoiding a nearby hazard on foot outside aggressive pursuit if the hazard
-// is not attached to the actor. Only danger to the actor or a crossing gives avoidance high priority.
-// A threat to the destination or a crossing adds the claimed firing position to the history, marking it only if new.
+// Rates how much an actor on foot wants to keep away from a nearby hazard. Gives none if the actor has not
+// perceived the hazard, if the hazard is attached to it or out of range, or if the actor pursues aggressively.
+// Gives high if the hazard's path threatens the actor or crosses its route, otherwise the minimum.
+// A threat to the destination or a crossing adds the claimed firing position to the actor's history of four.
+// A new entry gets is_marked set, a repeat stays as it is. Searches skip positions in the history or
+// consider them last.
 // @retail 0x1a92b0
 short __stdcall actor_behavior_avoid_threat_priority(long actor_index)
 {
@@ -176,18 +182,18 @@ short __stdcall actor_behavior_avoid_threat_priority(long actor_index)
 		real range = actor->hazard_bounds_radius + k_hazard_reaction_margin;
 		if (!(actor->hazard_midpoint_distance_squared > range * range) && !actor->is_pursuing_aggressively)
 		{
-			bool near_point;
-			bool near_actor;
-			bool near_segment;
+			bool threatens_destination;
+			bool threatens_actor;
+			bool crosses_route;
 
 			result = k_actor_priority_minimum;
-			actor_check_threat_path(actor_index, 0.0f, &near_point, &near_actor, &near_segment);
-			if (near_point || (near_segment && !near_actor))
+			actor_check_threat_path(actor_index, 0.0f, &threatens_destination, &threatens_actor, &crosses_route);
+			if (threatens_destination || (crosses_route && !threatens_actor))
 			{
 				if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none))
 					actor_remember_firing_position(actor_index, actor->claimed_firing_position, true);
 			}
-			if (near_actor || near_segment)
+			if (threatens_actor || crosses_route)
 				result = k_actor_priority_high;
 		}
 	}
@@ -282,18 +288,19 @@ short __stdcall actor_behavior_driver_evasion_priority(long actor_index)
 		real range = actor->hazard_bounds_radius + k_hazard_reaction_margin;
 		if (!(actor->hazard_midpoint_distance_squared > range * range) && !actor->is_pursuing_aggressively)
 		{
-			bool near_point;
-			bool near_actor;
-			bool near_segment;
+			bool threatens_destination;
+			bool threatens_actor;
+			bool crosses_route;
 
 			result = k_actor_priority_minimum;
-			actor_check_threat_path(actor_index, k_driver_extra_clearance, &near_point, &near_actor, &near_segment);
-			if (near_point || (near_segment && !near_actor))
+			actor_check_threat_path(actor_index, k_driver_extra_clearance, &threatens_destination, &threatens_actor,
+				&crosses_route);
+			if (threatens_destination || (crosses_route && !threatens_actor))
 			{
 				if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none))
 					actor_remember_firing_position(actor_index, actor->claimed_firing_position, true);
 			}
-			if (near_actor || near_segment)
+			if (threatens_actor || crosses_route)
 				result = k_actor_priority_high;
 		}
 	}
@@ -330,10 +337,10 @@ short __stdcall actor_behavior_driver_evasion_evaluate(long actor_index, s_slot 
 	}
 	else
 	{
-		bool near_actor;
-		bool near_segment;
-		actor_check_threat_path(actor_index, k_driver_extra_clearance, NULL, &near_actor, &near_segment);
-		if (!near_actor && !near_segment)
+		bool threatens_actor;
+		bool crosses_route;
+		actor_check_threat_path(actor_index, k_driver_extra_clearance, NULL, &threatens_actor, &crosses_route);
+		if (!threatens_actor && !crosses_route)
 		{
 			if ((real)state->clear_ticks * g_game_time_globals->seconds_per_tick > k_driver_clear_seconds)
 				result = _behavior_vehicle_reposition;
@@ -387,7 +394,8 @@ s_slot_action_handler g_actor_behavior_driver_evasion =
 static c_slot_mask_initializer actor_driver_evasion_initialize_mask(g_actor_behavior_driver_evasion.head.mask, g_actor_behavior_driver_evasion_mask);
 
 // Try a sideways dodge and return true if the unit accepts the animation.
-// Choose a clear side perpendicular to the target direction. The forward dot product must exceed 0.4.
+// The actor must roughly face the target: the dot product of its forward vector and the direction to the
+// target must exceed 0.4. It dodges to a clear side perpendicular to that direction.
 // The horizontal test skips that limit if the target has no horizontal direction, in which case the
 // actor uses its own heading.
 // @retail 0x1ae820
@@ -515,10 +523,11 @@ s_actor_dive_animation g_actor_dive_animation_table[] =
 };
 
 #pragma inline_depth(0)
-// Choose a dive or evade animation and return true if the unit accepts it.
-// Check directional clearance and rank playable animations by alignment plus score bias.
-// Request the same facing for backward and forward dives.
-// _evade_back tests clearance opposite heading but uses +heading for scoring, as in the original.
+// Chooses a dive or sideways evade animation and returns true if the unit accepts it.
+// The actor needs clearance on the chosen side. The playable animations are ranked by how well they line up with
+// it, plus a bias that favors dives. Dives forward and back request the same facing.
+// For _evade_back the original tests the clearance opposite heading but ranks the animations along heading.
+// The dive can therefore go the opposite way from the one that was tested.
 // @retail 0x1a8a10
 bool actor_try_dive_animation(long actor_index, point2f const *heading, short side, real distance, real vertical_distance)
 {

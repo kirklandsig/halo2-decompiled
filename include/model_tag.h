@@ -69,7 +69,8 @@ struct s_model_variant
 	long child_count;
 	s_model_variant_child *children;
 	byte unknown24[0x2c - 0x24];
-	long playback_label;  /* zero or NONE keeps the label already chosen for the unit */
+	/* Names the playback settings for spoken lines. Zero or NONE keeps the label already chosen for the unit. */
+	long playback_label;
 	byte unknown30[4];
 	long dialogue_tag_index;
 };
@@ -91,10 +92,10 @@ struct s_damage_constraint;
    tests the other conditions of the stage, which can put the stage off or skip it for good. A stage that takes
    place puts the model's part affected_part_index into damage_state, unless one of the two is NONE. A positive
    delay, in seconds, lets effect_index play first and the stage follow. */
-struct s_damage_info_permutation
+struct s_damage_info_stage
 {
 	short unknown00;
-	word constraint_action;  /* Whether to break or loosen the joints of constraint_name, all of them or one. */
+	word constraint_action;  /* Break or loosen the joints of constraint_name, all or one (_constraint_ in damage.cpp). */
 	dword flags;  /* The conditions and results of the stage (k_damage_stage_ in damage.cpp). */
 	real vitality_threshold;
 	byte unknown0c[4];
@@ -113,12 +114,16 @@ struct s_damage_info_permutation
 	long constraint_name;  /* a single joint or a group of joints */
 	long seat_name;  /* whoever sits there must get out at once */
 	real skip_chance;  /* 0 to 1 */
-	long child_attachment_marker;  /* The variant's children attached at this marker are destroyed too. */
-	real damage_threshold;  /* The hit must do more than this share of the region's vitality, or no more with a flag. */
+	/* Destroys the variant children of every kind that some variant attaches at this marker, wherever they sit.
+	   Zero or NONE destroys none. */
+	long child_attachment_marker;
+	/* The hit must do more than this share of the region's vitality. With k_damage_stage_at_most_threshold it must
+	   do no more. */
+	real damage_threshold;
 };
-CHECK_SIZE(s_damage_info_permutation, 0x50);
-CHECK_OFFSET(s_damage_info_permutation, effect_index, 0x34);
-CHECK_OFFSET(s_damage_info_permutation, constraint_name, 0x3c);
+CHECK_SIZE(s_damage_info_stage, 0x50);
+CHECK_OFFSET(s_damage_info_stage, effect_index, 0x34);
+CHECK_OFFSET(s_damage_info_stage, constraint_name, 0x3c);
 
 /* A place on the object that takes damage of its own. Vitality is a fraction of the body's maximum.
    The damage level measures how much of the damage needed for the next stage has accumulated.
@@ -126,10 +131,10 @@ CHECK_OFFSET(s_damage_info_permutation, constraint_name, 0x3c);
 struct s_damage_info_region
 {
 	long name;
-	dword flags;
+	dword flags;  /* how hits, death and repair affect the region (k_damage_region_ in damage.cpp) */
 	real vitality;
-	long permutation_count;
-	s_damage_info_permutation *permutations;
+	long stage_count;  /* an object keeps one bit per stage, s_object_region_state::spent_stages in damage.h */
+	s_damage_info_stage *stages;
 	byte unknown14[0x24 - 0x14];
 	real damage_level_delay;
 	byte unknown28[4];
@@ -139,7 +144,7 @@ struct s_damage_info_region
 	byte unknown36[2];
 };
 CHECK_SIZE(s_damage_info_region, 0x38);
-CHECK_OFFSET(s_damage_info_region, permutations, 0x10);
+CHECK_OFFSET(s_damage_info_region, stages, 0x10);
 CHECK_OFFSET(s_damage_info_region, damage_level_decay_rate, 0x2c);
 
 /* How much damage an object takes and how its body and shield recover. Damage and shield effects use the first damage
@@ -150,7 +155,7 @@ struct s_damage_info
 {
 	union
 	{
-		dword flags;
+		dword flags;  /* how hits pass to and from children, and what is protected (k_damage_info_ in damage.cpp) */
 		byte flags_low;
 	};
 	byte unknown04[4];
@@ -239,42 +244,45 @@ CHECK_SIZE(s_model_material, 0x14);
 CHECK_OFFSET(s_model_material, damage_region_index, 0x6);
 CHECK_OFFSET(s_model_material, material_index, 0x10);
 
-/* Weapon locks, tracking for charged shots and the two HUD marks use separate target flags. */
+/* The bits of s_model_target::lock_on_flags. */
 enum
 {
-	k_marker_allows_lock = 1,
-	k_marker_tracks_with_shield = 2,
-	k_model_target_first_hud_mark_flag = 1 << 2,
-	k_model_target_second_hud_mark_flag = 1 << 3,
-	k_marker_tracks_always = 0x10
+	k_model_target_allows_lock_flag = 1 << 0,           /* weapons can lock on to the target */
+	k_model_target_tracks_with_shield_flag = 1 << 1,    /* charged shots follow it while it has a shield */
+	k_model_target_first_hud_mark_flag = 1 << 2,        /* the HUD shows its first mark while a player aims at it */
+	k_model_target_second_hud_mark_flag = 1 << 3,       /* the same with the second mark */
+	k_model_target_tracks_always_flag = 1 << 4          /* charged shots follow it with or without a shield */
 };
 
-/* A marker the AI can aim at. Weapons and the HUD use its lock-on flags. */
+/* A marker that actors and the player's aim assist can aim at. Weapons and the HUD use its lock-on flags. */
 struct s_model_target
 {
 	long marker_name;
 	real radius;  /* world units */
-	real maximum_angle;  /* radians from the marker forward axis */
+	/* The target counts only within this angle of the marker's forward axis, in radians. For the aim assist zero means
+	   from every side. */
+	real maximum_facing_angle;
 	short damage_region_index;  /* NONE for no region */
-	byte unknown0e[0x14 - 0xe];
-	/* Bit 0 allows a lock. Bits 1 and 4 allow charged shots to track while shielded or always,
-	   respectively. Bits 2 and 3 select two HUD marks. */
+	byte unknown0e[2];
+	real turn_score_scale;  /* how strongly the target helps a player's view to turn, zero for no aim assist at all */
 	dword lock_on_flags;
-	byte unknown18[4];
+	real tracking_range;  /* world units up to which a weapon can lock on or home, zero for the weapon's own range */
 };
 CHECK_SIZE(s_model_target, 0x1c);
 CHECK_OFFSET(s_model_target, marker_name, 0x0);
 CHECK_OFFSET(s_model_target, radius, 0x4);
-CHECK_OFFSET(s_model_target, maximum_angle, 0x8);
+CHECK_OFFSET(s_model_target, maximum_facing_angle, 0x8);
 CHECK_OFFSET(s_model_target, damage_region_index, 0xc);
+CHECK_OFFSET(s_model_target, turn_score_scale, 0x10);
 CHECK_OFFSET(s_model_target, lock_on_flags, 0x14);
+CHECK_OFFSET(s_model_target, tracking_range, 0x18);
 
 /* One choice for a region, with its counterparts in the collision and physics models. */
 struct s_model_permutation_mapping
 {
 	long name;
-	/* Bit 0 excludes this choice from the random draw when the variant supplies no choices.
-	   If all are excluded, the first permutation is still the fallback. */
+	/* Bit 0, k_permutation_is_not_random_flag, excludes this choice from the random draw when the variant supplies
+	   no choices. If all are excluded, the first permutation is still the fallback. */
 	byte flags;
 	signed char collision_index;
 	signed char physics_index;
@@ -342,14 +350,17 @@ struct s_model_tag_view
 	byte unknown80[0x90 - 0x80];
 	long dialogue_tag_index;
 	byte unknown94[0x9c - 0x94];
+	/* Bit 0 keeps the object camouflaged. Bits 1 and 2 choose empty or unbounded camouflage bounds. The names are in
+	   object_render_setup.cpp. */
 	dword camouflage_flags;
-	long playback_label;
-	/* Nodes left for the later pose update and sections that need them. */
+	long playback_label;  /* playback settings for spoken lines, unless a variant names its own */
+	/* Two bit masks. An object that stores its orientations poses the nodes of the first only when it is drawn with
+	   a section of the second. See object_nodes_complete_for_rendering. */
 	dword deferred_node_mask[k_model_deferred_mask_words];
 	dword deferred_section_mask[k_model_deferred_mask_words];
 	byte unknowne4[0xf4 - 0xe4];
-	long function_overlay_material;
-	long overlay_function_name;
+	long function_overlay_material;  /* drawn over the object while the function below is above zero, or NONE */
+	long overlay_function_name;  /* the object's function that gives the overlay its strength */
 };
 CHECK_SIZE(s_model_tag_view, 0xfc);
 CHECK_OFFSET(s_model_tag_view, render_model_index, 0x4);

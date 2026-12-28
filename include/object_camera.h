@@ -1,4 +1,5 @@
-/* The object camera: a camera that scripts place at a marker of a named scenario object. */
+/* The object camera: a camera that scripts place at a marker of a named scenario object.
+   A marker is a named position and orientation on one of the object's nodes. */
 
 #ifndef OBJECT_CAMERA_H
 #define OBJECT_CAMERA_H

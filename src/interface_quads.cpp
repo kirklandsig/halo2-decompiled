@@ -17,6 +17,7 @@
 #include "render_targets.h"
 #include "render_pass_states.h"
 
+/* How the player views share the screen, an e_split_screen_layout. */
 long g_render_split_screen_layout;
 extern long g_render_player_view_count;
 
@@ -98,9 +99,10 @@ void split_screen_draw_dividers(void)
 // Draws a scaled and rotated bitmap. Its registration point, the pivot stored with the bitmap, lands on
 // screen_position and the bitmap turns about it by angle in radians.
 // The bounds are fractions of the original bitmap. Null bounds draw the whole bitmap.
-// The alpha value ranges from 0 for transparent to 1 for opaque. Drawing requires a screen view.
+// The alpha value ranges from 0 for transparent to 1 for opaque. Nothing is drawn
+// unless g_frame_storage.mode is _view_mode_screen.
 // @retail 0x13e703
-void bitmap_draw_about_origin(byte const *bitmap, short_point2d const *screen_position,
+void bitmap_draw_about_origin(s_bitmap_element const *bitmap, short_point2d const *screen_position,
 	box2f const *bounds, real scale, real angle, real alpha)
 {
 	box2f full_bounds = { 0.0f, 1.0f, 0.0f, 1.0f };
@@ -117,11 +119,10 @@ void bitmap_draw_about_origin(byte const *bitmap, short_point2d const *screen_po
 	{
 		real u = ((corner + 1) & 2) ? bounds->x1 : bounds->x0;
 		real v = corner > 1 ? bounds->y1 : bounds->y0;
-		// The caller passes the bitmap element as bytes.
-		real width = ((s_bitmap_element const *)bitmap)->width;
-		real registration_x = ((s_bitmap_element const *)bitmap)->registration_point[0];
-		real height = ((s_bitmap_element const *)bitmap)->height;
-		real registration_y = ((s_bitmap_element const *)bitmap)->registration_point[1];
+		real width = bitmap->width;
+		real registration_x = bitmap->registration_point[0];
+		real height = bitmap->height;
+		real registration_y = bitmap->registration_point[1];
 		real screen_x = screen_position->x;
 		real screen_y = screen_position->y;
 		point2f offset;

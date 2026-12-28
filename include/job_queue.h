@@ -69,9 +69,10 @@ struct s_write_position_task
 	dword flags; /* k_async_write_flush_flag requests a flush on completion. */
 };
 
-/* The worker alternates reads and writes into a buffer that must hold the whole range.
+/* Copies size bytes from a place in one file to a place in another. The worker alternates reads and writes with
+   a buffer that must hold the whole range.
    A short read ends the copy without writing those bytes. A short write counts the bytes written and stops. */
-struct s_copy_position_task
+struct s_copy_range_task
 {
 	s_file_handle source;
 	s_file_handle destination;
@@ -140,7 +141,7 @@ union s_async_task
 	s_copy_file_task copy_file;
 	s_read_position_task read_position;
 	s_write_position_task write_position;
-	s_copy_position_task copy_position;
+	s_copy_range_task copy_range;
 	s_set_file_size_task set_file_size;
 	s_read_entire_file_task read_entire_file;
 	s_file_task file;
@@ -148,7 +149,14 @@ union s_async_task
 	s_work_task work;
 };
 
-/* A callback returns 0 to stay in the queue. Any other result ends the task, but only 1 sets done. */
+/* What a callback returns. A task that continues stays in the queue for another turn. Any other result ends
+   the task, but only _async_callback_complete sets done. */
+enum
+{
+	_async_callback_continue = 0,
+	_async_callback_complete = 1
+};
+
 typedef long (__stdcall *async_work_callback)(s_async_task *task);
 
 /* Each node belongs to the free list or the work queue. Unlinking sets task_id to NONE.

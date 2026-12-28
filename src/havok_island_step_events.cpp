@@ -1,13 +1,16 @@
 // @flags /O2 /GL-
-// The world notifies separate listener lists after integration and collision detection. Each pass
+// Tells the world's listeners about each island that a physics step processes. An island is a group of
+// bodies that the solver handles together. One list hears of an island after its collision detection.
+// The other hears of it after integration, the pass that advances the bodies. Each notification
 // visits listeners in reverse order and then closes gaps left by removed listeners.
 
 #include "havok_island_step_events.h"
 
+// A listener in either list. The notifications call only on_island_step. What the first function is for is unknown.
 class c_havok_island_step_observer
 {
 public:
-	virtual void slot0(void *first, void *second) = 0;
+	virtual void unused_slot(void *first, void *second) = 0;
 	virtual void on_island_step(void *island, void *step_timing) = 0;
 };
 
@@ -15,14 +18,15 @@ struct s_havok_island_observer_list
 {
 	c_havok_island_step_observer **data;
 	int size;
-	int capacity;
+	int capacity_and_flags;
 };
 
+// This view of c_havok_world has its two lists of island listeners.
 struct s_havok_island_event_world
 {
 	char unknown0[0x9c];
-	s_havok_island_observer_list post_integration_listeners;
-	s_havok_island_observer_list post_collision_listeners;
+	s_havok_island_observer_list post_integration_island_listeners;
+	s_havok_island_observer_list post_collision_island_listeners;
 };
 
 // Notifies the world's post-integration listeners in reverse order, then closes cleared slots.
@@ -30,7 +34,7 @@ struct s_havok_island_event_world
 // @retail 0x318830
 void __cdecl havok_island_notify_post_integration(s_havok_island_event_world *world, void *island, void *step_timing)
 {
-	s_havok_island_observer_list &listeners = world->post_integration_listeners;
+	s_havok_island_observer_list &listeners = world->post_integration_island_listeners;
 	for (int listener_index = listeners.size - 1; listener_index >= 0; listener_index--)
 	{
 		c_havok_island_step_observer *listener = listeners.data[listener_index];
@@ -57,7 +61,7 @@ void __cdecl havok_island_notify_post_integration(s_havok_island_event_world *wo
 // @retail 0x3188c0
 void __cdecl havok_island_notify_post_collision(s_havok_island_event_world *world, void *island, void *step_timing)
 {
-	s_havok_island_observer_list &listeners = world->post_collision_listeners;
+	s_havok_island_observer_list &listeners = world->post_collision_island_listeners;
 	for (int listener_index = listeners.size - 1; listener_index >= 0; listener_index--)
 	{
 		c_havok_island_step_observer *listener = listeners.data[listener_index];

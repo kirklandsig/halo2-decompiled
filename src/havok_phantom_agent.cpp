@@ -1,7 +1,10 @@
 // @flags /O2 /GL- /GX
-// Phantoms are shapes that report overlaps without generating contacts. havok_phantom_agent_register
-// installs the query handlers. A one-time penetration query reports the pair without testing
-// the shapes. Closest point queries and linear casts report no hits.
+// The collision agent for phantoms, volumes that report overlaps without generating contacts.
+// A phantom joins a shape that supplies its bounds with a listener. To the collision code the listener is a shape
+// too, of type _havok_shape_type_contact_listener (shape_contact_listener.h). The agent here handles a pair with
+// such a listener on one side or both, after the bounds have overlapped. "Phantom shape" below means the listener.
+// Start with havok_phantom_agent_register, which installs the query handlers. A one-time penetration query
+// reports the pair without testing the shapes. Closest point queries and linear casts report no hits.
 // havok_phantom_agent_create starts an overlap. The agent keeps both root collidables
 // so each phantom receives the same pair when the overlap ends. Each root is the outermost
 // body in a chain of child shapes.
@@ -31,6 +34,8 @@ public:
 	virtual void pair_removed(long own, long other) = 0;
 };
 
+// This view of c_havok_phantom_agent has the same fields in the same order. Cleanup uses it to call
+// the phantom shapes as listeners and to call the deleting destructor.
 class c_havok_phantom_agent_view
 {
 public:
@@ -41,8 +46,8 @@ public:
 	long contact_manager;
 	long root_a;
 	long root_b;
-	c_havok_phantom_overlap_listener *side_a;
-	c_havok_phantom_overlap_listener *side_b;
+	c_havok_phantom_overlap_listener *listener_a;
+	c_havok_phantom_overlap_listener *listener_b;
 	long type_a;
 	long type_b;
 
@@ -55,15 +60,16 @@ void c_havok_phantom_agent_view::havok_phantom_agent_cleanup()
 {
 	if (type_a == _havok_shape_type_contact_listener)
 	{
-		side_a->pair_removed(root_a, root_b);
+		listener_a->pair_removed(root_a, root_b);
 	}
 	if (type_b == _havok_shape_type_contact_listener)
 	{
-		side_b->pair_removed(root_b, root_a);
+		listener_b->pair_removed(root_b, root_a);
 	}
 	destroy(k_havok_destroy_free_storage_flag);
 }
 
+// The collector of a penetration query. It takes each pair that overlaps.
 class c_havok_body_pair_listener
 {
 public:
@@ -105,6 +111,7 @@ void c_havok_pair_query_defaults::havok_phantom_agent_ignore_cast(long first_bod
 
 struct s_havok_collidable_view;
 
+// The phantom shape as the creation sees it, with the method that tells it of a new overlap.
 class c_havok_phantom_shape_view
 {
 public:
@@ -122,6 +129,7 @@ public:
 	virtual void pair_added(s_havok_collidable_view const *own, s_havok_collidable_view const *other, long collision_input) {}
 };
 
+// One side of the pair, with the fields of s_havok_collidable_body in havok_collidable_body.h.
 struct s_havok_collidable_view
 {
 	c_havok_phantom_shape_view *shape;
@@ -130,6 +138,7 @@ struct s_havok_collidable_view
 	s_havok_collidable_view *parent;
 };
 
+// What every collision agent starts with. The constructor leaves the reference header alone.
 class c_havok_phantom_agent_base
 {
 public:
@@ -140,13 +149,16 @@ public:
 	long contact_manager;
 };
 
+// The agent of one pair, alive while the two bodies overlap.
 class c_havok_phantom_agent : public c_havok_phantom_agent_base
 {
 public:
 	s_havok_collidable_view const *root_a;
 	s_havok_collidable_view const *root_b;
-	void *side_a;
-	void *side_b;
+	// The phantom shape on each side, which hears of the overlap's end. The field stays unset if that side's
+	// shape is not a phantom.
+	void *listener_a;
+	void *listener_b;
 	long type_a;
 	long type_b;
 
@@ -208,19 +220,19 @@ c_havok_phantom_agent *__cdecl havok_phantom_agent_create(
 		c_havok_phantom_shape_view *shape = first_body->shape;
 		shape->pair_added(
 			havok_collidable_get_root(first_body), havok_collidable_get_root(second_body), collision_input);
-		pair->side_a = shape;
+		pair->listener_a = shape;
 	}
 	if (pair->type_b == _havok_shape_type_contact_listener)
 	{
 		c_havok_phantom_shape_view *shape = second_body->shape;
 		shape->pair_added(
 			havok_collidable_get_root(second_body), havok_collidable_get_root(first_body), collision_input);
-		pair->side_b = shape;
+		pair->listener_b = shape;
 	}
 	return pair;
 }
 
-// Phantom shapes supply neither closest points nor linear cast hits.
+// The registered handlers for closest points and linear casts. Both do nothing, so phantom shapes supply neither.
 static void __cdecl havok_phantom_ignore_closest_points(void)
 {
 }
@@ -231,7 +243,7 @@ static void __cdecl havok_phantom_ignore_linear_cast(void)
 
 // Registers the phantom agent for a phantom on either side of a pair with any shape type the wildcard covers.
 // @retail 0x2ed9b0
-void __cdecl havok_phantom_agent_register(s_havok_collision_dispatcher *table)
+void __cdecl havok_phantom_agent_register(s_havok_collision_dispatcher *dispatcher)
 {
 	// The dispatcher stores all four handlers in one array of callback addresses.
 	s_havok_agent_callbacks handlers;
@@ -239,6 +251,6 @@ void __cdecl havok_phantom_agent_register(s_havok_collision_dispatcher *table)
 	handlers.handler[_havok_agent_handler_penetrations] = (s_havok_agent_callback)havok_phantom_query_penetrations;
 	handlers.handler[_havok_agent_handler_closest_points] = havok_phantom_ignore_closest_points;
 	handlers.handler[_havok_agent_handler_linear_cast] = havok_phantom_ignore_linear_cast;
-	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_contact_listener, _havok_shape_type_all);
-	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_all, _havok_shape_type_contact_listener);
+	dispatcher->havok_agent_table_register_pair(&handlers, _havok_shape_type_contact_listener, _havok_shape_type_all);
+	dispatcher->havok_agent_table_register_pair(&handlers, _havok_shape_type_all, _havok_shape_type_contact_listener);
 }

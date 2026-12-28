@@ -49,8 +49,7 @@ enum
 	_vertical_with_endpoints = 0, /* The start and the end of the move are separate steps. */
 	_vertical_near_entry = 1, /* As with _vertical_exit, the route must have entered the sector near the move. */
 	_vertical_distinct_entry = 3, /* Entry points far apart get search nodes of their own. */
-	k_shoot_obstacle_request_priority = 3,
-	_insertion_after = 3 /* The other places for a request stand at actor_behavior_queue_request. */
+	k_shoot_obstacle_request_priority = 3
 };
 
 // The hash table has 512 buckets of 8 slots. A full bucket runs over into the next one.

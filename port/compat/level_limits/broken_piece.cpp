@@ -15,7 +15,7 @@ enum { HIT = 0, GLASS = 1, PIECES = k_structure_instance_limit,
 s_structure_bsp_tag *g_loaded_level_section;
 s_tag_instance *g_tag_instances;
 s_random_globals *g_random_seeds;
-byte *g_breakable_surface_state;
+s_breakable_surface_state *g_breakable_surface_state;
 short g_scenario_loaded_structure;
 
 static long effects;
@@ -79,7 +79,7 @@ static void port_test(void)
 	g_loaded_level_section = &level;
 	g_tag_instances = tags;
 	g_random_seeds = &seeds;
-	g_breakable_surface_state = (byte *)&memory.state;
+	g_breakable_surface_state = &memory.state;
 
 	limit_check(broken_by(0, 3, 0) == 3 * PER_PIECE && broken_by(0, 3, 7) == 3 * PER_PIECE + 7, "a surface of a piece breaks");
 	limit_check(broken_by(LAST_PART, PIECES - 1, 7) == PIECES * PER_PIECE - 1, "so does the last one of the last piece");

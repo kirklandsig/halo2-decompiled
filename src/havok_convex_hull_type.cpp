@@ -1,5 +1,8 @@
 // @flags /O2 /GL-
-// The convex hull type descriptor links the hull's callbacks to the rounded shape type.
+// Defines the type descriptor of a convex hull. Havok uses a type descriptor to create objects from
+// descriptions and to write objects back into descriptions. This one holds the hull's callbacks and
+// the size of its description in bytes. Its parent is the rounded shape type.
+// It has no name and declares no items or members of its own.
 
 #include "descriptor_callbacks.h"
 #include "convex_hull_shape.h"
@@ -23,8 +26,9 @@ s_havok_convex_hull_type g_havok_convex_hull_type = {
 		k_convex_hull_description_size, 0, 0, 0, 0)
 };
 
+// Returns the type descriptor of a convex hull. The heap-allocated hull forwards to this function.
 // @retail 0x2fd0a0
-void *c_shape_array_members::get_type_descriptor()
+void *c_model_hull_shape::get_type_descriptor()
 {
 	return &g_havok_convex_hull_type;
 }

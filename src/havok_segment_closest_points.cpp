@@ -1,16 +1,16 @@
 // @flags /O2 /GL-
-// Havok finds the closest points on two finite segments. Each direction runs from start to end,
-// so a fraction of one reaches the endpoint.
+// Finds the closest points on two finite segments. Each direction is the whole way from a segment's start to its
+// end, so fraction 0 of it gives the start and fraction 1 the end.
 #include "havok_matrix_compare.h"
 #include <math.h>
 #include <xmmintrin.h>
 #include "havok_segment_closest_points.h"
 #include "float_rounding.h"
 
-// Find the closest points on the two segments. Write the first point, the offset from the second
-// to the first and the squared distance between them. The return bits mark clamped endpoints.
-// Values 1 and 2 mark the first segment's end and start, and 4 and 8 mark the second segment's
-// end and start. Zero means neither fraction was clamped.
+// Finds the closest points on the two segments. Writes the first point, the offset from the second to the first
+// and the squared distance between them. Returns the flags of the endpoints on which a point was clamped, such as
+// k_first_segment_end_flag, or zero if neither was.
+// An unrounded_real (float_rounding.h) keeps extra precision until the code stores it as a float.
 // @retail 0x308590
 int __cdecl havok_segments_find_closest_points(
 	__m128 const *first_start, __m128 const *first_direction,
@@ -73,7 +73,8 @@ int __cdecl havok_segments_find_closest_points(
 		flags = k_first_segment_end_flag;
 	}
 
-	// Project the chosen first point onto the second segment. Clamping here discards
+	// Project the chosen first point onto the second segment. Until it is clamped or divided below,
+	// second_fraction holds the fraction times the squared length of the second segment. Clamping here discards
 	// the first endpoint flags because the projection back can change the first point.
 	second_fraction = direction_dot * first_fraction - second_along;
 	if (second_fraction >= second_length_squared)

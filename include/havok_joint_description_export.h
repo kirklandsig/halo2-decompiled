@@ -13,7 +13,7 @@ struct s_havok_limited_hinge_description;
 class c_havok_hinge;
 struct s_havok_hinge_description;
 
-/* The type registry fills these records at startup. */
+/* havok_class_descriptors.cpp builds these type descriptors in place at startup and destroys them at exit. */
 extern s_havok_type_descriptor_storage g_havok_ragdoll_type;
 extern s_havok_type_descriptor_storage g_havok_limited_hinge_type;
 extern s_havok_type_descriptor_storage g_havok_hinge_type;

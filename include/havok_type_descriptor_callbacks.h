@@ -3,7 +3,8 @@
 #ifndef HAVOK_TYPE_DESCRIPTOR_CALLBACKS_H
 #define HAVOK_TYPE_DESCRIPTOR_CALLBACKS_H
 
-/* Export copies addresses as words. The settings put callbacks before the parent,
+/* The record that export fills. It is s_havok_type_descriptor_settings with every field as a word, because
+   export copies addresses as words. The settings put callbacks before the parent,
    while the live c_havok_type_descriptor puts the parent first. */
 struct s_havok_type_description
 {
@@ -17,6 +18,8 @@ struct s_havok_type_description
 	long member_count;
 };
 
+/* A view of the live c_havok_type_descriptor with every field as a word. get copies six of the eight
+   settings and leaves the declared item list and count in out alone. */
 class c_havok_type_descriptor_values
 {
 public:

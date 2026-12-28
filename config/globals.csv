@@ -1528,7 +1528,7 @@ address,name,description
 004687ec,g_global_preferences_path,Holds the utility drive file path where global preferences are loaded and saved.
 004687f0,g_font_cache_directory,Points to the utility drive directory path where cached font files are stored.
 004687f4,g_font_disc_directory,Points to the disc directory path from which font tables and fonts are copied.
-004687f8,g_font_active_locale,"Caches the resolved language index for the font table file, or NONE before lookup."
+004687f8,g_language_of_font_table,"Caches the resolved language index for the font table file, or NONE before lookup."
 004687fc,g_map_shared_path,Points to the shared resources map scenario path tracked by the map cache loader.
 00468800,g_map_campaign_shared_path,Points to the single-player shared map scenario path tracked by the map cache loader.
 00468804,g_map_main_menu_path,Holds the main menu scenario path prioritized first by the map cache loader.
@@ -2358,7 +2358,7 @@ address,name,description
 004e64a8,g_geometry_cache_missing_structure_count,Counts the structure geometry blocks that were needed in this view but not loaded.
 004e64ac,g_geometry_cache_last_recovery_time,"Holds when the cache was last emptied after failed loads, so it happens once a minute at most."
 004e64b0,g_geometry_cache_load_failed,Is set when geometry that must be loaded got no block in the cache.
-004e64bc,g_fog_view_position,Holds the camera position that fog was last worked out for.
+004e64bc,g_unused_fog_view_position,Holds the camera position that fog was last worked out for.
 004e64c8,g_fog_cluster_flags,Holds the switch that makes every cluster count as having the fog that is asked for.
 004e6738,g_fog_gamma_weight,"Holds how far the fog of the current view pulls the screen gamma to its own, up to 1."
 004e673c,g_fog_gamma,Holds the screen gamma that the fog of the current view asks for.

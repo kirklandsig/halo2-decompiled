@@ -38,8 +38,7 @@ enum
 
 enum
 {
-	k_recovery_probe_count = 4,
-	_firing_position_search_squad_area = 4
+	k_recovery_probe_count = 4
 };
 
 // Try straight ahead, then three pairs from front to back, then straight back.
@@ -206,7 +205,7 @@ bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_s
 	s_prop_datum *node;
 
 	actor_prop_iterator_begin(actor_index, &iterator);
-	while ((node = actor_advance_contact_walk(&iterator)) != NULL)
+	while ((node = actor_prop_iterator_step(&iterator)) != NULL)
 	{
 		if (node->tracking_index != NONE && node->visual_detection_level >= _detection_clear && closest_distance > node->distance)
 		{

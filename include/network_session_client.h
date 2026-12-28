@@ -1,4 +1,5 @@
-/* The session client queues join requests, checks map readiness and handles loss of the network link. */
+/* The session client is the match host's queue of requests to join. The other two functions check whether every
+   member has the map ready and handle loss of the network link. */
 
 #ifndef NETWORK_SESSION_CLIENT_H
 #define NETWORK_SESSION_CLIENT_H
@@ -16,8 +17,9 @@ void __fastcall session_client_remove_request(c_session_client *client, s_sessio
    names a member still missing, copying or unable to load the map. */
 bool __fastcall network_session_members_ready(c_network_game_session *session, dword *unready_mask);
 
-/* Handle a lost network link. Follow the online sign-out path when a logon task exists.
-   Otherwise, during a system link multiplayer game, close the party and match and show a separate warning. */
+/* Handle a lost network link. When a logon task exists, follow the online sign-out path in
+   online_connection_lost_leave_sessions. Otherwise, during a system link multiplayer game, close the party
+   and match and show a warning that the network session was lost. */
 void __stdcall network_sessions_on_link_lost(long unused);
 
 #endif

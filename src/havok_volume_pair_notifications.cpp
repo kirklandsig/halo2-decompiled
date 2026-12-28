@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Notifies each query volume when another body's bounds begin or end an overlap with it.
-// Broad phase type 2 identifies a query volume. If both bodies are volumes, each
+// A handle of type k_havok_broadphase_volume_kind belongs to a query volume. If both bodies are volumes, each
 // receives the other body in its own overlap callbacks.
 
 #include "havok_shape_owner.h"
@@ -17,14 +17,14 @@ void c_havok_volume_pair_notifier::pair_added(void const *overlap)
 		c_havok_volume_pair_body *a = static_cast<c_havok_volume_pair_body *>(pair->a);
 		c_havok_volume_pair_body *b = static_cast<c_havok_volume_pair_body *>(pair->b);
 		c_havok_volume_overlap_receiver *handler = a->handler;
-		handler->pair_added(b, s_havok_overlap_check_flag(false));
+		handler->add_body(b, s_havok_overlap_check_flag(false));
 	}
 	if (pair->b->type == k_havok_broadphase_volume_kind)
 	{
 		c_havok_volume_pair_body *a = static_cast<c_havok_volume_pair_body *>(pair->a);
 		c_havok_volume_pair_body *b = static_cast<c_havok_volume_pair_body *>(pair->b);
 		c_havok_volume_overlap_receiver *handler = b->handler;
-		handler->pair_added(a, s_havok_overlap_check_flag(false));
+		handler->add_body(a, s_havok_overlap_check_flag(false));
 	}
 }
 
@@ -38,12 +38,12 @@ void c_havok_volume_pair_notifier::pair_removed(void const *overlap)
 	{
 		c_havok_volume_pair_body *a = static_cast<c_havok_volume_pair_body *>(pair->a);
 		c_havok_volume_pair_body *b = static_cast<c_havok_volume_pair_body *>(pair->b);
-		a->handler->pair_removed(b);
+		a->handler->remove_body(b);
 	}
 	if (pair->b->type == k_havok_broadphase_volume_kind)
 	{
 		c_havok_volume_pair_body *a = static_cast<c_havok_volume_pair_body *>(pair->a);
 		c_havok_volume_pair_body *b = static_cast<c_havok_volume_pair_body *>(pair->b);
-		b->handler->pair_removed(a);
+		b->handler->remove_body(a);
 	}
 }

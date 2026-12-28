@@ -1,6 +1,8 @@
 // @flags /O2 /GL- /GX
-// A MOPP stores a collision tree as a sequence of commands. The dispatcher selects an agent to test a pair
-// of shapes in either order. For two MOPPs the agent searches the tree with more command bytes.
+// Registers the agents and queries for MOPP shapes with the collision dispatcher.
+// A MOPP stores a collision tree as a sequence of commands. An agent is the object that the dispatcher
+// creates to test a pair of shapes, in either order.
+// For two MOPPs the agent searches the tree with more command bytes.
 #include "bounded_pair_queries.h"
 #include "havok_shape_type_names.h"
 #include "havok_agent_table.h"

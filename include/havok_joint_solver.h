@@ -1,4 +1,5 @@
-/* Hinge and ragdoll solvers turn the local joint frames into world axes, measure their angles and write
+/* The vector functions, constants and body view that the hinge and ragdoll solvers share.
+   Those solvers turn the local joint frames into world axes, measure their angles and write
    the operations that keep the two bodies together. */
 
 #ifndef HAVOK_JOINT_SOLVER_H

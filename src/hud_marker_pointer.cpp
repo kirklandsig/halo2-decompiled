@@ -94,17 +94,16 @@ real hud_marker_draw_pointer(s_marker_list const *marker, s_hud_marker_icon_plac
 				points[_quad_bottom_left].y += offset_y;
 
 				g_interface_draw_inputs.marker_color = marker->primary_color.rgb;
-				// The shader takes red, green and blue as the coordinates of one point.
-				g_interface_draw_inputs.secondary_marker_color = *(point3f const *)&marker->secondary_color.rgb;
+				g_interface_draw_inputs.secondary_marker_color = marker->secondary_color.rgb;
 				g_interface_draw_inputs.marker_input = 0.0f;
 				g_interface_draw_inputs.marker_fill_fraction = marker->fill_fraction;
 				real alpha;
 				// A marker that never fades shows at the edge too but keeps the player's HUD opacity.
 				if (marker->never_fades)
-					alpha = g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * marker->alpha;
+					alpha = g_interface_draw_inputs.hud_opacity[g_render_view_storage.view_context.local_user] * marker->alpha;
 				else if (!placement->is_at_edge)
 					alpha = (1.0f - placement->fade) *
-						g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * marker->alpha;
+						g_interface_draw_inputs.hud_opacity[g_render_view_storage.view_context.local_user] * marker->alpha;
 				else
 					alpha = 0.0f;
 				g_interface_draw_inputs.marker_opacity = alpha;

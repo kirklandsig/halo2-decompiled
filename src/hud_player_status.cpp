@@ -187,7 +187,8 @@ void hud_player_status_build(s_hud_player_status *status, long local_player_inde
 			new_hud_status_set_target_flags(player->unit_index, status);
 		}
 
-		/* The score display and the voice indicator of a multiplayer game. */
+		/* The score display and the voice indicator of a multiplayer game. The score is drawn only with a score layout.
+		   show_score just lets the lead indicator move. Other games set it too but have no score layout. */
 		if (game_engine_is_active())
 		{
 			s_multiplayer_globals_data const *multiplayer_globals =

@@ -19,11 +19,13 @@ enum e_animation_cache_priority
 struct s_page_cache_allocator;
 struct s_record_pool;
 
-/* The resource gives its byte size and location in the cache files. Its block index is NONE until
+/* A piece of an animation graph's data that the cache reads as a whole. A clip stores the index of its
+   resource and its offset there.
+   The resource gives its byte size and location in the cache files. Its block index is NONE until
    allocation and can refer to a block whose read is still in progress. */
 struct s_cache_resource
 {
-	long read_tag; /* Replaces the clip name but never reaches the file queue. */
+	long read_tag; /* animation_cache_load_begin copies it over the clip name. The file queue receives neither. */
 	long size; /* bytes before rounding up to whole sectors */
 	dword location; /* top two bits select the cache file, low 30 bits give the byte offset */
 	long block_index;
@@ -58,8 +60,9 @@ struct s_animation_cache_request
 };
 CHECK_SIZE(s_animation_cache_request, 0xc);
 
-/* What a read costs other requests. The cache backdates the new block by age cache ticks and
-   protects existing blocks up to allocation_limit ticks old. */
+/* How the cache treats a read of one urgency. It backdates the new block by age cache ticks, so the
+   block counts as older when space runs low. While it makes room for the read, it protects existing
+   blocks up to allocation_limit ticks old. */
 struct s_animation_cache_priority
 {
 	long read_priority; /* priority passed to the file queue, distinct from e_animation_cache_priority */
@@ -90,8 +93,9 @@ void animation_cache_request_resource(s_cache_resource *resource, bool urgent);
    The caller supplies the clip name, but the file queue never receives it. */
 void *animation_cache_get_resource(s_cache_resource *resource, long name);
 
-/* Give the allocator 2 KB pages from a 4 MB cache through the shared memory stage or a 3 MB
-   cache in the campaign stages. Does nothing before the allocator is created. */
+/* Allocate the cache's memory for a stage of e_game_memory_stage and give the allocator its 2 KB pages.
+   The cache has 4 MB up to and including _game_memory_stage_shared and 3 MB in the campaign stages.
+   Does nothing before the allocator is created. */
 void __stdcall animation_cache_memory_initialize(long stage);
 
 /* Takes the pages back from the allocator, which frees every block. The memory itself is not freed here. */

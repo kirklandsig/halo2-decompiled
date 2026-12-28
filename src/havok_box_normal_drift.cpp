@@ -33,13 +33,13 @@ s_havok_normal_refresh_result c_havok_box_normal_test::havok_box_is_normal_stale
 	}
 	if (!normal_cache->has_second_normal)
 	{
-		normal_cache->local_normal.inverse_rotate(&transform, &normal_cache->normal);
+		normal_cache->local_normal.inverse_rotate(&relative_transform, &normal_cache->normal);
 		normal_cache->has_second_normal = true;
 	}
 	__m128 local_normal = normal_cache->local_normal.value;
-	__m128 z = _mm_mul_ps(transform.axes[2], _mm_shuffle_ps(local_normal, local_normal, k_havok_splat_z));
-	__m128 y = _mm_mul_ps(transform.axes[1], _mm_shuffle_ps(local_normal, local_normal, k_havok_splat_y));
-	__m128 x = _mm_mul_ps(transform.axes[0], _mm_shuffle_ps(local_normal, local_normal, k_havok_splat_x));
+	__m128 z = _mm_mul_ps(relative_transform.axes[2], _mm_shuffle_ps(local_normal, local_normal, k_havok_splat_z));
+	__m128 y = _mm_mul_ps(relative_transform.axes[1], _mm_shuffle_ps(local_normal, local_normal, k_havok_splat_y));
+	__m128 x = _mm_mul_ps(relative_transform.axes[0], _mm_shuffle_ps(local_normal, local_normal, k_havok_splat_x));
 	__m128 rotated_normal = _mm_add_ps(_mm_add_ps(x, y), z);
 	__m128 product = _mm_mul_ps(normal_cache->normal, rotated_normal);
 	float dot;

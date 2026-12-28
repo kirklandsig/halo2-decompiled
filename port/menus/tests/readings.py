@@ -391,8 +391,8 @@ def session_player_records_in_the_consoles_layout():
         "session->host_member_index = session->local_member_index;" in took, took
     # the slot's handicap and team go into the record the player's copy sends
     body = source_function("player_slot_state.cpp", "void player_slot_get_session_record")
-    assert "record->handicap = (char)controller->handicap;" in body and \
-        "team = controller->team;" in body, body
+    assert "record->handicap = (char)slot->handicap;" in body and \
+        "team = slot->team;" in body, body
     # The host tests the teams bit in the rule flags located by team_offsets_in_the_consoles_layout.
     assert VARIANT_FLAGS == 0x48
     host = source_in_numbers("src/session_local_users.cpp")

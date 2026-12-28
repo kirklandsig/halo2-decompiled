@@ -371,7 +371,7 @@ GAME_START_C = CLOCK_C + WINDOW_MANAGER_C + SESSION_C + textwrap.dedent('''\
 # This game shows the main menu and counts how many frames the up button stays down on the d-pad.
 # The hold starts at 1 s and lasts the number of seconds in MENUS_TEST_HOLD. The game samples the button
 # every 0.3 s, so the first sample during the hold is at 1.2 s. It counts frames as input_read_gamepads does.
-# It writes the highest count and the number of moves controller_button_is_repeating gives at slow frame rates.
+# It writes the highest count and the number of moves controller_button_pressed_or_held gives at slow frame rates.
 # If MENUS_TEST_SAVES names a folder, the game creates a save there at 0.6 s as the runtime does for a new
 # profile. It removes the save at 3 s.
 HELD_GAME_C = CLOCK_C + SIMPLE_SCREEN_C + textwrap.dedent("""\

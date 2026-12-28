@@ -1,6 +1,10 @@
-/* Each body keeps separate lists for contact, activation and lifetime events.
-   It notifies constraints when it leaves the world or is destroyed. c_havok_entity_list_compactor
-   closes gaps in the lists of entity listeners, constraints and actions. */
+/* Views of the lists in which a physics body keeps its listeners, constraints and actions.
+   All classes here describe the same body. Each shows only the lists that one operation needs.
+   c_havok_rigid_body in havok_body_motion_entity.h names all of them.
+   Each body keeps separate lists for contact, activation and lifetime events.
+   It notifies constraints when it leaves the world or is destroyed. An action acts on a list of
+   bodies at each simulation step. c_havok_entity_list_compactor closes gaps in the lists of
+   entity listeners, constraints and actions. */
 
 #ifndef HAVOK_CONSTRAINT_ENTITIES_H
 #define HAVOK_CONSTRAINT_ENTITIES_H
@@ -9,29 +13,31 @@
 
 class hkWorld;
 
-/* Removal clears the listener's slot. If the body belongs to a world, it queues the list for compaction. */
+/* The body as the removal of a constraint sees it, with its list of constraints and its world. A constraint is
+   in the list because it listens for the events of the body. */
 class c_havok_constraint_entity_view
 {
 public:
 	char unknown0[8];
 	hkWorld *m_world;
 	char unknown0c[0x88 - 0xc];
-	void **listeners;
-	long listener_count;
+	void **constraints;
+	long constraint_count;
 
-	/* Returns the listener's index or -1 if the listener is absent. */
-	long index_of(void *listener) const
+	/* Returns the constraint's index or -1 if the constraint is absent. */
+	long index_of(void *constraint) const
 	{
-		for (long i = 0; i < listener_count; i++)
-			if (listeners[i] == listener)
+		for (long i = 0; i < constraint_count; i++)
+			if (constraints[i] == constraint)
 				return i;
 		return -1;
 	}
 
-	/* Clears the listener's slot and queues the body for list compaction if it belongs to a world.
-	   The listener must be registered. An absent listener selects the slot before the array. */
-	void havok_entity_remove_constraint_listener(void *listener);
+	/* Clears the constraint's slot and queues the body for list compaction if it belongs to a world.
+	   The constraint must be registered. An absent constraint selects the slot before the array. */
+	void havok_entity_remove_constraint_listener(void *constraint);
 };
+CHECK_OFFSET(c_havok_constraint_entity_view, constraints, 0x88);
 
 HAVOK_GROWABLE_ARRAY(entity_listener_array, long);
 
@@ -47,30 +53,31 @@ CHECK_OFFSET(s_havok_body_observer_list, contact_listeners, 0x60);
 
 HAVOK_GROWABLE_ARRAY(s_havok_body_activation_listener_array, void *);
 
-/* These listeners receive wake and sleep events for the body. */
-struct s_havok_body_activation_listeners
+/* The body as it takes a listener for its wake and sleep events. Registration appends to the list. */
+struct s_havok_body_activation_registration_view
 {
 	char unknown0[0x70];
-	s_havok_body_activation_listener_array pointers;
+	s_havok_body_activation_listener_array listeners;
 
 	void havok_body_add_activation_listener(void *listener);
 };
-CHECK_OFFSET(s_havok_body_activation_listeners, pointers, 0x70);
+CHECK_OFFSET(s_havok_body_activation_registration_view, listeners, 0x70);
 
-/* Removal clears a slot in the body's activation listener list. The listener must be registered.
+/* The body as it gives up a listener for its wake and sleep events. The list is that of
+   s_havok_body_activation_registration_view. Removal clears the listener's slot. The listener must be registered.
    Otherwise find returns -1 and removal writes before the array. */
-class c_havok_body_activation_listeners
+class c_havok_body_activation_removal_view
 {
 public:
 	char unknown0[0x70];
-	void **entries;
-	int entry_count;
+	void **listeners;
+	int listener_count;
 
-	int find(void *entry) const
+	int find(void *listener) const
 	{
-		for (int i = 0; i < entry_count; i++)
+		for (int i = 0; i < listener_count; i++)
 		{
-			if (entries[i] == entry)
+			if (listeners[i] == listener)
 			{
 				return i;
 			}
@@ -80,15 +87,17 @@ public:
 
 	void havok_body_remove_activation_listener(void *listener);
 };
+CHECK_OFFSET(c_havok_body_activation_removal_view, listeners, 0x70);
 
-/* Registration appends the constraint address to the body's constraint list. */
-class c_havok_entity_listener_list
+/* The body as it takes a constraint. Registration appends the constraint's address to the body's list. */
+class c_havok_entity_constraint_list
 {
 public:
 	char unknown0[0x88];
 	entity_listener_array constraints;
-	void havok_entity_add_constraint_listener(long listener);
+	void havok_entity_add_constraint_listener(long constraint);
 };
+CHECK_OFFSET(c_havok_entity_constraint_list, constraints, 0x88);
 
 HAVOK_GROWABLE_ARRAY(s_havok_entity_reference_list, void *);
 

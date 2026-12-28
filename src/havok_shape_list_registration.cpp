@@ -1,5 +1,9 @@
 // @flags /O2 /GL- /GX
-// The collision dispatcher handles a shape list on either side of a pair.
+// Registers the collision handlers for shape lists, which are shapes made of child shapes, with the collision
+// dispatcher, the table that finds the handlers of two shape types.
+// Begin with havok_shape_list_agent_register at the end.
+// An agent is the object that handles collisions for one pair of bodies.
+// The dispatcher handles a shape list on either side of a pair.
 // The order of the shapes determines which agent and query callbacks it uses.
 #include "havok_shape_type_names.h"
 #include "havok_shape_list_agent.h"
@@ -20,22 +24,22 @@ public:
 	{
 	}
 
-	// Forward queries with the list second to the swapped methods.
-	// These methods report results in the caller's body order.
-	// They take the other body's address and the collector addresses as words.
-	virtual void get_penetrations(void const *other, s_havok_shape_list_side const *list_body, void const *input, void *collector)
+	// The methods below forward queries with the list second to the swapped methods, which report results in the
+	// caller's body order.
+	// The swapped methods take the other body's address and the collector addresses as words.
+	virtual void get_penetrations(void const *other, s_havok_shape_list_body const *list_body, void const *input, void *collector)
 	{
 		havok_shape_list_agent_penetrations_swapped((long)other, list_body, (long)input, (long)collector);
 	}
-	virtual void get_closest_points(void const *other, s_havok_shape_list_side const *list_body, void const *input, void *collector)
+	virtual void get_closest_points(void const *other, s_havok_shape_list_body const *list_body, void const *input, void *collector)
 	{
 		havok_shape_list_agent_closest_points_swapped((long)other, list_body, (long)input, (long)collector);
 	}
-	virtual void cast_pair(void const *other, s_havok_shape_list_side const *list_body, s_havok_shape_list_cast_query const *query, void *collector, void *start)
+	virtual void cast_pair(void const *other, s_havok_shape_list_body const *list_body, s_havok_shape_list_cast_query const *query, void *collector, void *start_collector)
 	{
-		havok_shape_list_agent_linear_cast_swapped((long)other, list_body, query, (long)collector, (long)start);
+		havok_shape_list_agent_linear_cast_swapped((long)other, list_body, query, (long)collector, (long)start_collector);
 	}
-	virtual void process_contacts(void const *other, s_havok_shape_list_side const *list_body, void const *input, s_havok_shape_list_contact_array **hits)
+	virtual void process_contacts(void const *other, s_havok_shape_list_body const *list_body, void const *input, s_havok_shape_list_contact_array **hits)
 	{
 		havok_shape_list_agent_collect_contacts_swapped((long)other, list_body, (long)input, hits);
 	}
@@ -47,7 +51,7 @@ public:
 	{
 		c_havok_pair_order_query::havok_pair_agent_is_swapped(result);
 	}
-	virtual void update_filter(s_havok_shape_list_dispatch_shape **other, s_havok_shape_list_side const *list_body, s_havok_shape_list_query_input const *context)
+	virtual void update_filter(s_havok_shape_list_dispatch_shape **other, s_havok_shape_list_body const *list_body, s_havok_shape_list_query_input const *context)
 	{
 		havok_shape_list_agent_update_filter_swapped(other, list_body, context);
 	}
@@ -74,7 +78,7 @@ c_havok_collection_agent_base *__cdecl havok_shape_list_agent_create_swapped(
 }
 
 // Registers list agent factories and one-time collection queries for both body orders.
-// Type 10 identifies a shape list. The dispatcher expands -1 to shape types 1 through 31.
+// The dispatcher takes _havok_shape_type_all for every type from 1 through 31.
 // @retail 0x2ee240
 void __cdecl havok_shape_list_agent_register(s_havok_collision_dispatcher *table)
 {

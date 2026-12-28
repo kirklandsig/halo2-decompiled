@@ -1,6 +1,9 @@
 /* Matchmaking moves the party's players into a match while keeping the party session alive.
-   The party host tracks the transfer and requests the start if it hosts the match.
-   Otherwise the party waits for the match host to start play. */
+   c_session_state_matchmaking::update calls one of the three update functions, by the mode of the party
+   (e_network_session_mode). A true result asks for another update at once.
+   For a match that the party host found, matchmaking_update_party_transfer tracks the transfer. Then
+   matchmaking_update_joined_wait waits for the match host to start play.
+   For a match that the party host opened, matchmaking_update_match_start requests the start. */
 
 #ifndef MATCHMAKING_JOIN_H
 #define MATCHMAKING_JOIN_H

@@ -63,7 +63,7 @@
 #include "new_hud_warning_pulses.h"
 #include "multiplayer_starting_weapons.h"
 #include "hill_ring_drawing.h"
-#include "flexible_surface_calls.h"
+#include "material_surface_passes.h"
 #include "render_queue_sources.h"
 #include "player_hud_markers.h"
 #include "local_player_lookup.h"
@@ -139,12 +139,6 @@ enum e_objective_marker_mode
 #define k_site_ring_quadrant_steps 8
 #define k_site_ring_half_steps 16
 #define k_site_ring_three_quarter_steps 24
-
-/* The parts of the game's state that the host sends to the clients */
-#define k_ctf_update_defending_team_mask 0x20
-#define k_ctf_update_charge_mask 0x100
-#define k_ctf_update_slot_flags_mask 0x200
-#define k_ctf_update_planters_mask 0x400
 
 #define k_drop_event_suppressed_flag 1
 
@@ -1376,9 +1370,9 @@ bool ctf_reconcile_objective_slots()
 	memset(slot_objects, NONE, sizeof(slot_objects));
 
 	// The rules view names the count and entries in the network view's objective_items bytes.
-	for (i = 0; i < ((s_game_engine_globals *)g_multiplayer_match_state)->object_count; i++)
+	for (i = 0; i < ((s_game_engine_globals *)g_multiplayer_match_state)->objective_count; i++)
 	{
-		long object_index = ((s_game_engine_globals *)g_multiplayer_match_state)->objects[i].object_index;
+		long object_index = ((s_game_engine_globals *)g_multiplayer_match_state)->objectives[i].object_index;
 		s_slot_object *object = slot_object_get(object_index);
 		long slot = object->slot;
 
@@ -1492,12 +1486,12 @@ struct s_bomb_damage_event_view
 	short material_index;
 	short shot_identifier;
 	void const *material_response;
-	byte attack_category;
-	byte unused_after_attack_category[3];
+	byte damage_kind;
+	byte unused_after_damage_kind[3];
 };
 #undef s_bomb_damage_event_view
 CHECK_SIZE(s_damage_event, 0x88);
-CHECK_OFFSET(s_damage_event, attack_category, 0x84);
+CHECK_OFFSET(s_damage_event, damage_kind, 0x84);
 
 s_location *object_get_root_location(long object_index, s_location *location);
 
@@ -1592,7 +1586,7 @@ void ctf_return_objective_home(long object_index, bool skips_detonation)
 				damage_event.origin = position;
 				damage_event.position = position;
 				damage_event.direction = *g_real_math_up3d;
-				damage_event.attack_category = _damage_unannounced_without_attacker;
+				damage_event.damage_kind = _damage_unannounced_without_attacker;
 				damage_apply_in_radius(&damage_event, NONE);
 			}
 		}
@@ -2406,7 +2400,7 @@ bool ctf_build_objective_marker(s_marker_list *list, long object_index, s_color_
 	list->never_fades = 1;
 	list->has_border = 0;
 	list->label_index = (int)k_hud_marker_label_index;
-	item_get_carried_position(object_index, &list->position);
+	item_get_position_or_carrier_head(object_index, &list->position);
 	if (ctf_options()->engine_index == _match_engine_assault)
 	{
 		list->base_height = k_bomb_marker_base_height;

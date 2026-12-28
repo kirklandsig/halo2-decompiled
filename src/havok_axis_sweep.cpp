@@ -117,6 +117,7 @@ s_havok_stack_vector_array::~s_havok_stack_vector_array()
 		(stack_capacity * sizeof(__m128) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask);
 }
 
+// Reserves stack storage for capacity four-byte elements. The class is in havok_sweep_search.h.
 // @retail 0x2e1ab0
 s_havok_stack_long_array::s_havok_stack_long_array(long capacity)
 {
@@ -173,7 +174,9 @@ c_havok_axis_sweep::c_havok_axis_sweep(long bounds_minimum_address, long bounds_
 	c_havok_axis_sweep *sweep = this;
 	s_havok_sweep_axis *x_axis = sweep->axes;
 	sweep->elements.ensure_capacity(k_havok_sweep_initial_box_capacity);
-	// Find where the upper endpoint jumps from 11 to 13. Its low bit is always set.
+	// Measure the signed offset from a whole number to the point where quantization starts to round to it.
+	// With no offset and a scale of 1, search for where the upper endpoint jumps from 11 to 13.
+	// Its low bit is always set.
 	// The upper coordinate is middle + 1, so its offset from 12 is middle - 11.
 	// Casts subtract this bias from their scaled starting coordinates.
 	{

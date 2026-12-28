@@ -8,7 +8,7 @@
 #include "data_array.h"
 #include "animation_graph_lookups.h"
 #include "animation_state.h"
-#include "object_default_placement.h"
+#include "object_placement_flags.h"
 #include "object_base_type.h"
 #include "animation_playback_sampling.h"
 #include "scenery_animation.h"
@@ -71,9 +71,9 @@ bool scenery_animation_begin(long scenery_index, long animation_name, short fram
 								g_real_math_forward3d, g_real_math_up3d, NULL, false);
 							object_wake_with_parents(scenery_index);
 							// This view of the object names its placement bits.
-							s_object_default_placement_view *placed = (s_object_default_placement_view *)
+							s_object_placement_flags_view *placed = (s_object_placement_flags_view *)
 								((s_object_header_datum *)(g_object_headers->data + header_offset))->object;
-							placed->is_placement_hidden = false;
+							placed->is_removed_from_world = false;
 							if (!TEST_FIELD_BIT(placed->is_in_clusters) &&
 								g_object_globals && g_object_globals->structure_loaded)
 								object_add_to_clusters(scenery_index, 0);

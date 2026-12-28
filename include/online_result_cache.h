@@ -10,10 +10,10 @@
 
 enum { k_maximum_upload_servers = 8 };
 
-/* One server in the reply. The service places a word before each address, key ID and key. Nothing reads these three
-   words, so what they hold is unknown. */
+/* One server that takes the results of games, as the online service describes it in its reply. The service places a
+   word before each address, key ID and key. Nothing reads these three words, so what they hold is unknown. */
 #pragma pack(push, 2)
-struct s_online_cached_result
+struct s_online_upload_server
 {
 	unsigned __int64 entity;
 	word unknown08;
@@ -24,31 +24,31 @@ struct s_online_cached_result
 	XNKEY key;
 };
 #pragma pack(pop)
-CHECK_SIZE(s_online_cached_result, 0x4a);
+CHECK_SIZE(s_online_upload_server, 0x4a);
 
 /* The upload tries these servers in shuffled order. Only the registered server has a converted address. */
-struct s_online_result_list
+struct s_online_upload_server_list
 {
-	s_online_cached_result results[k_maximum_upload_servers];
+	s_online_upload_server servers[k_maximum_upload_servers];
 	dword count; /* Use only while the cache is valid. */
 	long registered_index; /* NONE between registrations. */
 	IN_ADDR registered_address;
 	long key_count;     /* the number of registered keys */
 };
-CHECK_SIZE(s_online_result_list, 0x260);
+CHECK_SIZE(s_online_upload_server_list, 0x260);
 
 /* The network keeps the query task until it can replace the server list or abandon the upload. */
 struct s_online_result_cache
 {
 	bool valid;         /* The query returned at least one server. */
 	long server_list_task;    /* the online task that queries the server list, or NONE */
-	s_online_result_list list;
+	s_online_upload_server_list list;
 };
 CHECK_SIZE(s_online_result_cache, 0x268);
 
 extern s_online_result_cache g_online_result_cache;
 
-/* Tells whether sign-in succeeded and the optional results service connected. */
+/* Tells whether the logon is connected and found the optional service that the upload servers belong to. */
 bool __fastcall online_result_service_connected(void);
 
 /* Requests a new server list, drops the current registration and marks the old list invalid. */
