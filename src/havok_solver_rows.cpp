@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
 // The solver builds Jacobian rows for joints and contacts. Each row describes how the two bodies
 // respond along a constraint axis. A separate stream tells the solver how to use the rows.
-// The two output cursors point to the next free vector and word. Each builder casts them to
-// the row and operation it writes. The identity transform supplies the three world axes.
+// The cursors point to the next free row vector and operation word.
+// The identity transform supplies the three world axes.
 // For contacts, start at havok_contact_build, at the end.
 // An opcode is the first word of an operation. havok_solver_rows.h tells what it packs and has the values.
 #include "havok_shuffle_orders.h"
@@ -28,7 +28,7 @@
 __declspec(align(16)) static unsigned long const solver_sign_bits[k_havok_matrix_lane_count] =
 	{k_havok_float_sign_bit_mask, k_havok_float_sign_bit_mask, k_havok_float_sign_bit_mask, k_havok_float_sign_bit_mask};
 
-// Turns a direction of the world into the body's own coordinates.
+// Applies the body's stored axes to a world direction. Fixed bodies give zero.
 static inline __m128 rotated_axis(__m128 const &axis, s_havok_jacobian_body_input const *body)
 {
 	__m128 z = _mm_mul_ps(body->axes[2], _mm_shuffle_ps(axis, axis, k_shuffle_splat_z));
@@ -37,11 +37,11 @@ static inline __m128 rotated_axis(__m128 const &axis, s_havok_jacobian_body_inpu
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-// Return the direction in the body's coordinates. Skip the rotation if the body can use the direction as it is.
+// Return the axis in the coordinates of the body's angular velocity.
 static inline __m128 body_axis(__m128 const &axis, s_havok_jacobian_body_input const *body)
 {
 	__m128 result = axis;
-	if (!body->axes_already_local)
+	if (!body->uses_world_angular_axes)
 		result = rotated_axis(result, body);
 	return result;
 }
@@ -79,11 +79,11 @@ static inline __m128 angular_diagonal_terms(__m128 const &a, __m128 const &b,
 	return _mm_add_ps(a_weighted, b_weighted);
 }
 
-// Writes to result what body_axis returns.
-// The builders use both forms and explicit aligned loads to match the original code.
+// Store what body_axis returns.
+// The builders use both forms and aligned loads to match the original's code.
 static __forceinline void store_body_axis(__m128 &result, __m128 const &axis, s_havok_jacobian_body_input const *body)
 {
-	if (body->axes_already_local)
+	if (body->uses_world_angular_axes)
 		result = axis;
 	else
 		result = rotated_axis(axis, body);
@@ -99,7 +99,7 @@ void __cdecl havok_solver_add_angular_correction(s_havok_angular_alignment_input
 	s_havok_jacobian_body_input const *body_b = pair->b;
 	s_havok_angular_jacobian_row *row = (s_havok_angular_jacobian_row *)output->terms;
 	store_body_axis(row->a, input->axis, body_a);
-	if (body_b->axes_already_local)
+	if (body_b->uses_world_angular_axes)
 	{
 		row->b = _mm_xor_ps(input->axis, *(__m128 const *)solver_sign_bits);
 	}
@@ -120,8 +120,7 @@ void __cdecl havok_solver_add_angular_correction(s_havok_angular_alignment_input
 	row->b.m128_f32[k_havok_row_error_lane] = error;
 }
 
-// Adds one angular row for each axis that friction acts around.
-// The friction axes share a scaled friction limit. Each row uses its own angular error.
+// Adds one friction row per axis, each with its own error and the same impulse limit.
 // @retail 0x31e900
 void __cdecl havok_solver_add_angular_friction(s_havok_angular_friction_input const *input,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
@@ -131,13 +130,13 @@ void __cdecl havok_solver_add_angular_friction(s_havok_angular_friction_input co
 	__m128 const *axis = input_ref->axes;
 	s_havok_angular_jacobian_row *row = (s_havok_angular_jacobian_row *)output->terms;
 	s_havok_friction_limit_operation *op = (s_havok_friction_limit_operation *)output->operations;
-	s_havok_friction_axis_result const *value = input_ref->values;
+	s_havok_friction_axis_result const *value = input_ref->axis_results;
 	for (long count = input_ref->count; --count >= 0; ++op, ++axis, ++row, ++value)
 	{
 		s_havok_jacobian_body_input const *body_a = pair->a;
 		s_havok_jacobian_body_input const *body_b = pair->b;
 		store_body_axis(row->a, *axis, body_a);
-		if (body_b->axes_already_local)
+		if (body_b->uses_world_angular_axes)
 		{
 			row->b = _mm_xor_ps(*axis, *(__m128 const *)solver_sign_bits);
 		}
@@ -156,9 +155,8 @@ void __cdecl havok_solver_add_angular_friction(s_havok_angular_friction_input co
 	output->operations = (unsigned long *)op;
 }
 
-// Adds one angular row that keeps the angle around the axis between two limits.
-// The mass of a row is the reciprocal of its diagonal, and this row stores half of it. The angular limits and
-// the supplied error all use the negative error scale.
+// Adds one row that limits rotation around the axis. The row uses half the usual mass and a softness of one half.
+// The builder multiplies both limits and the current measurement by the negative error scale.
 // @retail 0x31f000
 void __cdecl havok_solver_add_angular_limits(s_havok_angular_limit_input const *input,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
@@ -168,7 +166,7 @@ void __cdecl havok_solver_add_angular_limits(s_havok_angular_limit_input const *
 	s_havok_angular_limit_operation *op = (s_havok_angular_limit_operation *)output->operations;
 	s_havok_jacobian_body_input const *body_b = pair->b;
 	store_body_axis(row->a, input->axis, body_a);
-	if (body_b->axes_already_local)
+	if (body_b->uses_world_angular_axes)
 	{
 		row->b = _mm_xor_ps(input->axis, *(__m128 const *)solver_sign_bits);
 	}
@@ -208,7 +206,7 @@ void __cdecl havok_solver_add_linear_friction(s_havok_linear_friction_input cons
 	store_body_axis(row->a, angular_a, body_a);
 	__m128 angular_b = cross_axis(input->axis, relative_b);
 	__m128 row_angular_a;
-	if (body_b->axes_already_local)
+	if (body_b->uses_world_angular_axes)
 	{
 		row_angular_a = _mm_load_ps((float const *)&row->a);
 		row->b = angular_b;
@@ -236,9 +234,8 @@ void __cdecl havok_solver_add_linear_friction(s_havok_linear_friction_input cons
 	row->linear.m128_f32[k_havok_row_error_lane] = bias;
 }
 
-// Adds one row that closes the distance between two points along the axis.
-// Project the separation of the two world points onto the axis. Divide by the time
-// of one solver iteration to get the velocity that closes that separation.
+// Adds one row that closes the gap between two points along the axis.
+// Dividing the projected separation by the iteration time gives the velocity that closes the gap.
 // @retail 0x31ec30
 void __cdecl havok_solver_add_linear_correction(s_havok_linear_axis_input const *input,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
@@ -270,7 +267,7 @@ void __cdecl havok_solver_add_linear_correction(s_havok_linear_axis_input const 
 	output->operations = op + 1;
 }
 
-// Adds one row that keeps the distance between two points along the axis within two limits.
+// Adds one row that limits signed displacement along the axis.
 // @retail 0x31ee10
 void __cdecl havok_solver_add_linear_limits(s_havok_linear_limit_input const *input,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
@@ -381,7 +378,7 @@ void __cdecl havok_solver_constrain_local_pivots(s_havok_joint_body_transform co
 		store_body_axis(row->a, angular_a, body_a);
 		__m128 angular_b = cross_axis(*axis, relative_b);
 		__m128 row_angular_a;
-		if (body_b->axes_already_local)
+		if (body_b->uses_world_angular_axes)
 		{
 			row_angular_a = _mm_load_ps((float const *)&row->a);
 			row->b = angular_b;
@@ -407,7 +404,7 @@ void __cdecl havok_solver_constrain_local_pivots(s_havok_joint_body_transform co
 	output->terms = (__m128 *)row;
 }
 
-// Each step transfers part of the stored distance to the correction along the normal.
+// This fraction sets how much stored distance to shift into the normal correction before applying the limit.
 #define k_havok_contact_shift_fraction -0.050000012f
 #define k_havok_contact_correction_margin 0.001f
 #define k_havok_contact_separation_cutoff 1.0e-10f
@@ -451,11 +448,11 @@ CHECK_SIZE(s_havok_contact_friction_state, 64);
 CHECK_OFFSET(s_havok_contact_property, flags, 24);
 CHECK_OFFSET(s_havok_contact_friction_state, tangent_a, 32);
 
-// Store the axis in the body's coordinates. Skip the rotation if the body can use the axis as it is.
+// Store the axis in the coordinates of the body's angular velocity.
 // The aligned stores and inline helpers below match the original's code.
 static inline void havok_contact_store_local_axis(__m128 &result, __m128 const &axis, s_havok_jacobian_body_input const *body)
 {
-	if (body->axes_already_local)
+	if (body->uses_world_angular_axes)
 		_mm_store_ps((float *)&result, axis);
 	else
 		_mm_store_ps((float *)&result, rotated_axis(axis, body));
@@ -476,8 +473,8 @@ static __forceinline __m128 normalized_axis(__m128 const &axis)
 // Return the three terms whose sum gives the coupling of two rows.
 // Coupling measures how much an impulse of one along either row changes the velocity along the other.
 // Pairs of contact normals and pairs of friction axes both use it.
-// The builders invert the two rows' equations together. The coupling field in the operation
-// then holds the factor by which the other row's error contributes to this row's impulse.
+// Only normals scale the coupling. Inverting the two rows together gives the factor
+// for the other row's error in each impulse.
 static __forceinline __m128 linear_coupling_terms(s_havok_linear_jacobian_row const *a,
 	s_havok_linear_jacobian_row const *b, s_havok_jacobian_body_input const *body_a,
 	s_havok_jacobian_body_input const *body_b)
@@ -526,7 +523,7 @@ static __forceinline float contact_minimum(float a, float b)
 	return a < b ? a : b;
 }
 
-// Reverses the sign of the gap for the velocity correction along the contact normal.
+// Negates the adjusted gap for the normal velocity correction.
 static __forceinline float havok_contact_negate_separation(float value)
 {
 	return -value;
@@ -542,9 +539,9 @@ static __forceinline void havok_contact_advance_operation_cursor(unsigned long *
 // The caller supplies at least one point, with properties in the same order.
 // A point with nonzero flags must immediately follow an unpaired point with zero flags.
 // The builder replaces the preceding operation with one that solves both normals together.
-// Each contact contributes a normal row, which keeps the bodies apart, and has its stored distance updated.
-// A positive friction limit adds two shared friction axes at the mean contact position.
-// Multiple contacts can also resist rotation about the normal.
+// Each contact gets a normal row to keep the bodies apart and an updated stored distance.
+// A positive friction limit adds two sliding rows at the mean contact position and, for spaced contacts, a spin row.
+// A bad fallback normal or tangent disables friction but leaves the rows in place.
 // @retail 0x31f620
 void __cdecl havok_contact_build(void const *points_, long count,
 	void *properties_, void *solver_data_, void const *input_, void *output_)
@@ -588,7 +585,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 		havok_contact_store_local_axis(row->a, angular_a, body_a);
 		__m128 angular_b = cross_axis(point->normal, relative_b);
 		__m128 normal_angular_a;
-		if (body_b->axes_already_local)
+		if (body_b->uses_world_angular_axes)
 		{
 			normal_angular_a = _mm_load_ps((float const *)&row->a);
 			row->b = angular_b;
@@ -609,8 +606,8 @@ void __cdecl havok_contact_build(void const *points_, long count,
 		total_friction += property->friction;
 		total_impulse += property->impulse;
 
-		// The stored distance starts as separation plus bias. Shift part of it into
-		// this row's correction and carry only a nonpositive distance into the next step.
+		// The stored distance starts as separation plus bias. Shift part into the correction and keep only a
+		// nonpositive remainder.
 		float distance = property->distance;
 		float gap = PORT_ROUNDED(point->position.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] - distance);
 		float margin = PORT_ROUNDED(-property->bias - gap);
@@ -660,8 +657,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 	float friction_limit = (total_friction * inverse_count) * total_impulse;
 	if (friction_limit > 0.0f)
 	{
-		// The contacts share one normal for friction. If the sum nearly cancels, the first normal
-		// stands in. A short fallback disables friction for this step.
+		// Use the first normal if the normals agree closely or nearly cancel, otherwise their normalized sum.
 		float normal_length_squared = sum_three(_mm_mul_ps(normal_sum, normal_sum));
 		__m128 normal;
 		if ((inverse_count * inverse_count) * normal_length_squared > k_havok_agreed_mean_normal_length_squared)
@@ -684,7 +680,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 		bool retry;
 		do
 		{
-			// Rebuilding a degenerate tangent sets the friction limit to zero for this step.
+			// Rebuilding a degenerate tangent disables friction for this step.
 			state->tangent_b = cross_axis(state->tangent_a, normal);
 			tangent_length_squared = sum_three(_mm_mul_ps(state->tangent_b, state->tangent_b));
 			retry = !(tangent_length_squared > k_havok_minimum_tangent_length_squared);
@@ -715,7 +711,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 		havok_contact_store_local_axis(row->a, angular_a, body_a);
 		__m128 angular_b = cross_axis(state->tangent_a, relative_b);
 		__m128 first_tangent_angular_a;
-		if (body_b->axes_already_local)
+		if (body_b->uses_world_angular_axes)
 		{
 			first_tangent_angular_a = _mm_load_ps((float const *)&row->a);
 			row->b = angular_b;
@@ -743,7 +739,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 		havok_contact_store_local_axis(row->a, angular_a, body_a);
 		angular_b = cross_axis(state->tangent_b, relative_b);
 		__m128 second_tangent_angular_a;
-		if (body_b->axes_already_local)
+		if (body_b->uses_world_angular_axes)
 		{
 			second_tangent_angular_a = _mm_load_ps((float const *)&row->a);
 			row->b = angular_b;
@@ -785,7 +781,8 @@ void __cdecl havok_contact_build(void const *points_, long count,
 		if (count > 1)
 		{
 			bool radius_valid = true;
-			// The radius is the mean distance from the contacts to their centre.
+			// Recompute the mean distance from the contact center. A small radius skips spin and leaves the retry flag
+			// set.
 			while (state->flags & k_havok_friction_radius_outdated_flag)
 			{
 				state->radius = 0.0f;

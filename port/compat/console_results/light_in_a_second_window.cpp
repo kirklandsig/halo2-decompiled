@@ -38,7 +38,7 @@ static void make_model()
 		light[i] = port_draw();
 	s_coefficient_layout *layout = (s_coefficient_layout *)&model;
 	layout->order = k_spherical_harmonics_order;
-	layout->groups = layout->columns = 1;
+	layout->group_count = layout->weights_per_group = 1;
 	layout->data = light;
 	model.count = NUMBEROF(levels);
 	model.groups = levels;

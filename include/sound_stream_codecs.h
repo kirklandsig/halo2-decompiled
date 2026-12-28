@@ -62,7 +62,7 @@ struct s_sound_stream
 	real last_interpolation; /* filter interpolation on the last update */
 	long pitch; /* device steps, 4096 per octave */
 	long gain;	/* a gain in decibels, held as real bits */
-	byte level_bytes[k_stream_level_bytes]; /* level, voice gain and level offset in s_sound_channel */
+	byte level_bytes[k_stream_level_bytes]; /* nonspatial gain, voice gain and level offset in s_sound_channel */
 	s_sound_chunk *chunks[k_maximum_stream_chunks];
 	IDirectSoundStream *stream;
 	long controller_index; /* NONE if the stream starts on its own */

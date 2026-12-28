@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* Keeps decal records in lists by layer and cluster. A decal and its copies in other clusters
-   form a group. They share one block of vertices. When the cache deletes the block, its
-   deletion callback removes the whole group.
+/* Keeps surface marks (decals) in lists by drawing layer and level region (cluster).
+   As clusters enter and leave view, decals_update_clusters adds or removes level marks.
+   A decal and its copies in other clusters form a group. They share one block of vertices.
+   When the cache deletes the block, its deletion callback removes the whole group.
    The cache can evict old blocks to make room unless the group head is permanent or
    cache-protected. Start at decal_create for placement, decals_frame_update for fading
    and decal_delete_group for removal. */
@@ -28,8 +29,6 @@
 #define k_pixel32_alpha_shift 24
 #define k_pixel32_channel_max 255.0f
 #define k_decal_alpha_steps 256.0f
-#define k_cache_time_maximum 0x7fffffff
-#define k_cache_no_page_limit 0x7fffffff
 
 // Compare a 16-bit draw times 100 with the desired percentage times the largest draw.
 #define k_decal_roll_scale 100
@@ -52,6 +51,7 @@ __declspec(noinline) void decal_vertex_cache_new_frame(void);
 void decals_clear_kept_marks(bool permanent);
 void decal_unlink_and_release(long decal_index);
 
+// The low half of a decal index selects the pool slot. The high half (salt) distinguishes reuses.
 #define DECAL(index) ((s_decal_datum *)g_decals->data + ((index) & k_record_pool_index_mask))
 
 // Allocates the decal records and the decal lists of the game state, and sets up the vertex cache.
@@ -69,7 +69,8 @@ void decals_allocate_pool(void)
 	decal_vertex_cache_initialize();
 }
 
-// Forgets the decal records and releases the vertex buffer and the vertex cache.
+// Drops the pool pointer and releases the vertex buffer. The vertex cache stays allocated
+// because the game state allocator ignores individual requests to free memory.
 // @retail 0x17d2a0
 void decals_free_vertex_memory(void)
 {
@@ -90,6 +91,7 @@ void decals_initialize_for_new_map(void)
 	s_record_pool *decals = g_decals;
 
 	memset(globals, 0, sizeof(*globals));
+	// Filling every byte with 0xff sets each layer and cluster list head to NONE.
 	memset(globals->layer_cluster_heads, 0xff, sizeof(globals->layer_cluster_heads));
 	globals->unassigned_index = NONE;
 	globals->protected_count = 0;
@@ -105,6 +107,7 @@ void decals_initialize_for_new_map(void)
 void decals_end_map(void)
 {
 	decals_clear_kept_marks(true);
+	// g_decal_vertex_cache exposes the callbacks. Flushing and deleting blocks need the full page allocator.
 	physical_memory_flush((s_page_cache_allocator *)g_decal_vertex_cache);
 	g_decals->valid = false;
 }
@@ -155,8 +158,9 @@ long __stdcall decal_copy_to_cluster(long cluster_index, long source_index)
 	return decal_index;
 }
 
-// Moves the decals of the unassigned list into the clusters that their positions lie in, when a part of the
-// level has been loaded. One that lies in no cluster stays in the list.
+// Moves unassigned decals into the clusters at their stored positions when a section of the level loads.
+// Instance hit points go straight into the search without conversion to world space.
+// A decal that lies in no cluster stays on the unassigned list.
 // @retail 0x17d350
 void decals_update_locations(void)
 {
@@ -171,6 +175,7 @@ void decals_update_locations(void)
 
 			if (g_scenario_loaded_structure != NONE)
 			{
+				// Node zero is the root of the level's partition tree (BSP). Its leaves identify the clusters.
 				long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, &decal->position);
 
 				if (leaf_index != NONE)
@@ -238,7 +243,8 @@ void decals_leave_structure_bsp(void)
 	}
 }
 
-// Clears cache protection on every decal. If permanent is true, also clears the permanent flag.
+// Clears cache protection and, if permanent is true, permanence on every decal.
+// Decrementing once per flag leaves any earlier overcount intact.
 // @retail 0x17d5f0
 void decals_clear_kept_marks(bool permanent)
 {
@@ -273,7 +279,8 @@ void decals_clear_kept_marks(bool permanent)
 	}
 }
 
-// Places and deletes level decals as clusters enter or leave the visible cluster mask.
+// Tries to place level decals as clusters enter view and removes permanent groups as they leave.
+// Only clusters with level placements take part. Each mask has one bit per cluster.
 // @retail 0x17d5e0
 void __stdcall decals_update_clusters(long previous_mask_address, long current_mask_address, long cluster_count)
 {
@@ -298,12 +305,10 @@ PRIVATE __forceinline s_decal_datum *decal_iterator_next(s_record_pool_iterator 
 	return datum;
 }
 
-// Tries to reduce the protected count and returns true when it is at or below k_decal_protected_target.
-// Each protected temporary group gets one roll when the search reaches its head. A group
-// whose head has no cluster loses protection regardless of the roll. The search stops
-// as soon as the count reaches the target. Each protected copy counts separately.
-// decal_create can leave an increment behind when it clears a copy's protection flag.
-// Returns false if the last pass still leaves too many.
+// Tries to reduce the protected count to k_decal_protected_target or less. Returns true on success.
+// Each protected temporary group gets one roll per visit to its head. An unassigned temporary head
+// loses protection regardless of the roll.
+// The whole group loses protection together. Each protected copy counts, and decal_create can overcount copies.
 // @retail 0x17ce60
 bool decals_reduce_kept_count(void)
 {
@@ -334,7 +339,7 @@ bool decals_reduce_kept_count(void)
 
 		if (decal->first_index == iterator.datum_index && !decal->is_permanent && decal->is_cache_protected)
 		{
-			long roll = random_next(&g_random_seeds->seed) * k_decal_roll_scale;
+			long roll = random_next(&g_random_seeds->local_seed) * k_decal_roll_scale;
 
 			if (roll < k_decal_protection_loss_chance || decal->cluster_index == NONE)
 			{
@@ -357,12 +362,12 @@ bool decals_reduce_kept_count(void)
 	return false;
 }
 
-// Allocates a decal record, links it into its layer and cluster and records its vertex cache block.
+// Allocates a decal, links it into its layer and cluster, records its vertex cache block
+// and returns the decal index or NONE.
 // The caller fills in the position, creation time, lifetime, fade time and drawing data.
 // NONE for first_index starts a group. A new temporary group may get cache protection at random.
 // With an existing group, first_index names the head and the caller must link the new member into the chain.
-// Returns the decal index or NONE if the pool is full or the protected count exceeds the limit
-// and cannot be reduced to the target.
+// Allocation fails if the pool is full or the protected count exceeds the limit and cannot be reduced to the target.
 // @retail 0x17cfa0
 long decal_create(long vertex_block_index, long first_index, short cluster_index, short layer, bool permanent)
 {
@@ -406,13 +411,13 @@ long decal_create(long vertex_block_index, long first_index, short cluster_index
 			g_decal_vertex_block_owners.handles[added_decal->vertex_block_index & k_record_pool_index_mask] = decal_index;
 
 		// As in the original, joining a protected group loses the copied flag but keeps the count.
-		// Every temporary decal consumes a roll, but only a new group can win protection.
+		// Every temporary record here consumes a roll, but only a new group can win protection.
 		if (permanent)
 		{
 			decal->flags = k_decal_is_permanent_flag;
 			globals->permanent_count++;
 		}
-		else if ((long)(random_next(&g_random_seeds->seed) * k_decal_roll_scale) < k_decal_protection_chance &&
+		else if ((long)(random_next(&g_random_seeds->local_seed) * k_decal_roll_scale) < k_decal_protection_chance &&
 			starts_group)
 		{
 			decal->flags = k_decal_is_cache_protected_flag;
@@ -423,7 +428,7 @@ long decal_create(long vertex_block_index, long first_index, short cluster_index
 			decal->flags = 0;
 		}
 
-		// Refuse the allocation if too few groups could give up protection.
+		// Once over the limit, the count must fall to the target.
 		if (globals->protected_count > k_decal_protected_limit && !decals_reduce_kept_count())
 		{
 			// As in the original, release leaves the counts and the block owner unchanged.
@@ -434,7 +439,7 @@ long decal_create(long vertex_block_index, long first_index, short cluster_index
 	}
 	else if (vertex_block_index != NONE)
 	{
-		// No record owns this block. Clear its entry if the handle is in range.
+		// Allocation failure clears even an existing owner if the slot is in range.
 		long index = vertex_block_index & k_record_pool_index_mask;
 
 		if ((index < 0 ? 0 : (index > (long)NUMBEROF(g_decal_vertex_block_owners.handles) - 1 ?
@@ -444,9 +449,9 @@ long decal_create(long vertex_block_index, long first_index, short cluster_index
 	return decal_index;
 }
 
-// Updates a decal's opacity and returns true if it deletes the expired group.
-// The decal fades during the last fade_time seconds of its life. Permanent decals and those
-// with zero lifetime never expire.
+// Updates opacity and returns true if it deletes the expired group.
+// Temporary decals fade over their last fade_time seconds. Permanent decals and those
+// with zero lifetime stay opaque and never expire.
 // @retail 0x17ccd0
 bool decal_update_lifetime(long decal_index)
 {
@@ -521,7 +526,7 @@ void decal_group_update_fade(long decal_index)
 	}
 }
 
-// Starts a new frame of the vertex cache and ages and fades temporary decal groups.
+// Starts a vertex cache frame and updates group lifetimes and opacity while the pool is valid.
 // @retail 0x17d690
 void decals_frame_update(void)
 {
@@ -536,7 +541,7 @@ void decals_frame_update(void)
 	}
 }
 
-// Clears cache protection on every decal and deletes every temporary group.
+// Clears protection in a valid pool, starts a cache frame and deletes temporary groups.
 // @retail 0x17d520
 void decals_delete_all_temporary(void)
 {
@@ -545,12 +550,12 @@ void decals_delete_all_temporary(void)
 	s_page_cache_allocator *manager = (s_page_cache_allocator *)g_decal_vertex_cache;
 
 	// Start a cache frame with a loop over the limits, which the shared helper writes separately.
-	if (manager->time == k_cache_time_maximum)
+	if (manager->time == k_page_cache_maximum_time)
 		physical_memory_reset_time(manager);
 	else
 		manager->time++;
 	for (long i = 0; i < (long)NUMBEROF(manager->limits); i++)
-		manager->limits[i] = k_cache_no_page_limit;
+		manager->limits[i] = k_page_cache_unbounded_limit;
 
 	s_record_pool *decals = g_decals;
 	long index = NONE;
@@ -570,7 +575,7 @@ void decals_delete_all_temporary(void)
 	}
 }
 
-// Deletes permanent groups whose first decal is in this cluster, or in the unassigned list for -1.
+// Deletes permanent groups headed in this cluster or, for NONE, on the unassigned list.
 // @retail 0x17d710
 void decals_delete_permanent_in_cluster(short cluster_index)
 {
@@ -619,7 +624,7 @@ void decals_delete_permanent_in_cluster(short cluster_index)
 	}
 }
 
-// Deletes a decal and the copies that follow it in its group.
+// Releases this decal and all following copies, leaving the shared block alone.
 // @retail 0x17d810
 void decal_delete_group(long decal_index)
 {

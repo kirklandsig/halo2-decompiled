@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* Scripts place the object camera at a marker (an attachment point) on a named scenario object.
-   The view from it is drawn by render_object_camera_view. */
+/* The object camera, which scripts place at a marker (an attachment point) on a named scenario object.
+   object_camera_set stores its settings and object_camera_get_transform finds where it stands. The view from it is
+   drawn by render_object_camera_view in fullscreen_passes.cpp and copied to a texture. It would replace the player's
+   view if g_object_camera_replaces_view were set, but nothing sets it. */
 
 #include "location_queries.h"
 #include "base_definitions.h"
@@ -23,16 +25,17 @@ enum
 #define k_object_camera_minimum_fov_degrees 10.0f
 #define k_object_camera_maximum_fov_degrees 160.0f
 
-// The camera's settings, which g_object_camera stores as an array of longs.
+// The camera's settings, which g_object_camera stores as an array of longs. Nothing reads the name or acts on the
+// two marker flags.
 struct s_object_camera
 {
 	long object_index;
 	char name[k_scenario_object_name_length];
-	long marker_name;
-	real field_of_view_degrees;
-	bool missing_marker; /* The lookup found no marker of that name. */
-	bool multiple_markers;
-	byte unknown2e[2];
+	long marker_name; /* A string ID, or zero for the object's first node. */
+	real field_of_view_degrees; /* Zero keeps the renderer's angle. */
+	bool missing_marker; /* A named lookup failed since the last reset. */
+	bool multiple_markers; /* A lookup found multiple visible matches since the last reset. */
+	byte padding[2];
 };
 
 CHECK_SIZE(s_object_camera, sizeof(g_object_camera));
@@ -53,9 +56,10 @@ void object_camera_clear(void)
 	g_object_camera_replaces_view = false;
 }
 
-// Sets the named scenario object and marker for the object camera.
-// Zero leaves the renderer's vertical field of view unchanged. Other angles are clamped to 10 through
-// 160 degrees. Passing NONE for the object or having no loaded scenario turns the camera off.
+// Places the camera at a marker on a scenario object, which must exist and have a name in the scenario.
+// A zero marker name selects the object's first node (a node is a moving part of the model).
+// Passing NONE for the object or having no loaded scenario turns the camera off.
+// A zero angle keeps the renderer's vertical field of view. Other angles are clamped to 10 through 160 degrees.
 // @retail 0x25600
 void object_camera_set(long object_index, long marker_name, real field_of_view_degrees)
 {
@@ -77,6 +81,7 @@ void object_camera_set(long object_index, long marker_name, real field_of_view_d
 			camera->name[sizeof(camera->name) - 1] = 0;
 			camera->marker_name = marker_name;
 			camera->object_index = object_index;
+			// Zero is stored as it is. The limits are written out in this form to match the original's code.
 			real name_caption_dwell = field_of_view_degrees;
 			real limit;
 			if (name_caption_dwell != 0.0f)
@@ -106,11 +111,10 @@ void object_camera_set(long object_index, long marker_name, real field_of_view_d
 	}
 }
 
-// Finds the camera's current position and axes in the world and returns true if it finds a view.
-// Uses the first matching marker, which a parent or holder can supply. If the marker is absent
-// or unnamed, the camera uses the object's first node. If there are no nodes for this fallback,
-// the camera turns off. Failure returns false. A non-null transform receives the view on success
-// or the identity matrix on failure.
+// Finds the camera's world position and axes and returns true on success. A non-null transform
+// receives the view on success or the identity matrix on failure. A parent or holder can supply
+// the first visible matching marker. An unnamed or missing marker selects the object's first node.
+// If that node is missing, the camera turns off.
 // @retail 0x256f0
 bool object_camera_get_transform(transform4x3f *transform)
 {
@@ -120,6 +124,7 @@ bool object_camera_get_transform(transform4x3f *transform)
 	if (g_scenario && camera->object_index != NONE)
 	{
 		long object_index = camera->object_index;
+		// A type mask of NONE accepts every kind of object.
 		s_object_common_datum *object = (s_object_common_datum *)object_try_get(object_index, (dword)NONE);
 		if (object && object->name_index != NONE)
 		{
@@ -139,7 +144,7 @@ bool object_camera_get_transform(transform4x3f *transform)
 				marker_name = camera->marker_name;
 			}
 
-			// The root node supplies the view when no marker matched.
+			// Fall back to the requested object's first node.
 			long node_count = 0;
 			transform4x3f *nodes = object_nodes_get(object_index, &node_count);
 			if (!camera->missing_marker && marker_name)

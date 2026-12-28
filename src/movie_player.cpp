@@ -368,7 +368,7 @@ void bink_decode_frame(void)
 }
 
 // Checks whether the next frame is due and ends playback on a permitted skip or a finished movie.
-// Skipping requires k_movie_flag_skippable and, with k_movie_flag_allow_during_map_copy, can_skip set to true.
+// Skipping requires k_movie_flag_skippable and, with k_movie_flag_allow_during_map_copy, loader_allows_skip set to true.
 // Unless k_movie_flag_keep_open is set, the last frame marks the movie for closing on the next poll.
 // @retail 0x155f80
 void bink_playback_poll_frame_and_skip(bool synchronous)
@@ -391,7 +391,7 @@ void bink_playback_poll_frame_and_skip(bool synchronous)
 		}
 
 		if (((g_movie_player_state.flags & k_movie_flag_skippable) &&
-			(!(g_movie_player_state.flags & k_movie_flag_allow_during_map_copy) || g_movie_player_state.can_skip) &&
+			(!(g_movie_player_state.flags & k_movie_flag_allow_during_map_copy) || g_movie_player_state.loader_allows_skip) &&
 			bink_skip_button_is_down()) ||
 			g_movie_player_state.finished)
 		{
@@ -469,7 +469,7 @@ struct s_bink_image
 
 /* Opens the movie at name, sets up its sound and decodes the first frame. flags are the k_movie_flag_ values.
    k_movie_flag_allow_during_map_copy permits playback during a map copy and raises the memory budget from 4 MB to
-   20 MB. A pending copy or k_movie_flag_start_unskippable clears can_skip until the loader finishes waiting. */
+   20 MB. A pending copy or k_movie_flag_start_unskippable clears loader_allows_skip until the loader finishes waiting. */
 // @retail 0x156090
 void bink_playback_open_movie(char const *name, dword flags)
 {
@@ -492,7 +492,7 @@ void bink_playback_open_movie(char const *name, dword flags)
 	g_movie_player_state.finished = false;
 	if (flags & k_movie_flag_start_unskippable)
 	{
-		g_movie_player_state.can_skip = false;
+		g_movie_player_state.loader_allows_skip = false;
 	}
 	else
 	{
@@ -502,7 +502,7 @@ void bink_playback_open_movie(char const *name, dword flags)
 		{
 			skip_allowed = false;
 		}
-		g_movie_player_state.can_skip = skip_allowed;
+		g_movie_player_state.loader_allows_skip = skip_allowed;
 	}
 
 	// Borrow the shared decoder and frame texture block from the texture cache.

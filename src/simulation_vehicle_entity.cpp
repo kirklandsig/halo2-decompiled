@@ -152,7 +152,7 @@ bool c_object_type_definition::read_creation_data(long data_size, s_entity_info 
 // how much the vehicle matters to the observers, the players on the receiving machine. When the vehicle type has a
 // positive fixed weight, no relevance is worked out and the report shows -1.
 // @retail 0xa09f0
-void c_vehicle_type::describe_creation(s_creation_request *request, long observers, long size, char *buffer)
+void c_vehicle_type::describe_creation(s_entity_relevance_request *request, long observers, long size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
 	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];

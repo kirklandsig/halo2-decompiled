@@ -16,12 +16,12 @@
    network code's, though. A copy marks whom its players muted
    (voice_update_local_talker 0x541a0), the marks go to the others with its
    player's record, and neither of the two hears the other
-   (voice_recipient_masks_update 0x55990, voice_route_apply_port_state 0x57d60).
+   (voice_recipient_masks_update 0x55990, voice_route_apply_port_output 0x57d60).
    So the first client gets a list here, as the service would have given it, with
    the host's player on it.
 
    What a system link player can do is to turn the profile's voice output off
-   (voice_set_port_state 0x54fc0). Then it hears nobody and nobody hears it.
+   (voice_set_port_output 0x54fc0). Then it hears nobody and nobody hears it.
 
    Four parts in the lobby, each with every copy talking at once: the host muted,
    the list empty again, the client's voice output off, and on again. For the
@@ -32,7 +32,7 @@
 
 bool voice_player_is_muted(long listener_player, long talker_player);
 dword voice_get_session_player_flags(long player_index);
-void voice_set_port_state(long controller_index, long output);
+void voice_set_port_output(long controller_index, long output);
 long voice_get_host_member(void);
 void *voice_get_players(void);
 
@@ -234,7 +234,7 @@ static void voice_muting_in_the_lobby(const char *directory)
 
 	/* each part: the first client does what is its to do, and everybody talks */
 	unsigned int begin = muting_begins(directory);
-	long state = g_voice_globals.port_states[0];
+	long state = g_voice_globals.port_outputs[0];
 	for (long part = 0; begin && part < MUTE_PARTS; part++)
 	{
 		unsigned int from = begin + (unsigned int)part * MUTE_PART;
@@ -250,7 +250,7 @@ static void voice_muting_in_the_lobby(const char *directory)
 			mute_list_read();
 		}
 		if (muter && part >= MUTE_OUTPUT_OFF)
-			voice_set_port_state(0, part == MUTE_OUTPUT_OFF ? (long)_voice_output_off : state);
+			voice_set_port_output(0, part == MUTE_OUTPUT_OFF ? (long)_voice_output_off : state);
 		s_mute_part heard;
 		if (!muting_talk(from, &heard))
 		{

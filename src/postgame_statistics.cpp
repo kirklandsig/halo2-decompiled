@@ -1556,7 +1556,7 @@ void c_postgame_statistics_list::bind_item_row(c_ui_widget *item, long unused)
 /* Gives a random number from lower up to, but not including, upper, from the seed that is not deterministic. */
 __forceinline short postgame_random_range(short lower, short upper)
 {
-	dword *seed = &g_random_seeds->seed;
+	dword *seed = &g_random_seeds->local_seed;
 	*seed = *seed * k_random_multiplier + k_random_increment;
 	return lower + (short)(((upper - lower) * (*seed >> k_random_result_shift)) >> k_random_result_shift);
 }

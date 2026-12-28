@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* Draws the message at the center of a player's view and the panel behind it.
-   Start at player_hint_draw. It chooses between the betrayal prompt, a scripted message
-   and the control hint that player_hints.cpp selects. player_hint_draw_background
-   draws the panel and tells the caller whether to draw the text. */
+/* Draws a message at the center of the player's safe area and the panel behind it. The safe area is
+   the part of the view inside the margins for a television's edges and the lines of a split screen.
+   Start at player_hint_draw. It chooses a betrayal prompt (after a teammate killed the player), a scripted
+   message or the control hint selected in player_hints.cpp. player_hint_draw_background draws the panel
+   when available and tells the caller whether to draw the text. player_hint_build_quad gives the corners
+   of each piece of the panel. */
 
 #include "hs_game_evaluators.h"
 #include "hud_status.h"
@@ -33,6 +35,7 @@
 #include "text_layout.h"
 #include "player_hints.h"
 #include "render_view_storage.h"
+#include "string_handles.h"
 
 void player_hint_build_quad(short_rectangle2d const *bounds, point2f *points, long first_corner);
 
@@ -50,14 +53,12 @@ enum
 	k_hint_split_screen_font = 5,
 	k_hint_center_alignment = 2,
 	k_hint_horizontal_padding = 5,
-	k_hint_vertical_padding = 1,
-	_hint_active = 2,
-	_hint_grace_period = 3
+	k_hint_vertical_padding = 1
 };
 
-// Draws the hint panel when available and returns true if the caller should draw the text.
-// The panel uses the local player's heads-up display (HUD) style. An unset shader or bitmap
-// allows text alone. If a configured texture is unavailable, the caller skips the text too.
+// Draws the panel in the player's HUD style and returns true if the caller should draw the text.
+// bounds holds the padded text, measured from the top left corner of the view.
+// An unset shader or bitmap allows text alone. With all of them set, a texture that is not ready hides both.
 // @retail 0x1e9140
 bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 {
@@ -144,13 +145,13 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
 				center, k_hint_panel_image, shader_index);
 
-			// Rotate the edge texture for each side.
+			// Rotate the edge texture for each side. For this piece and the seven that follow, the order of
+			// the stores and the calls written out in full stand to match the original's code.
 			short top = inner.top - k_hint_edge_width;
 			piece.top = top;
 			piece.left = inner.left;
 			piece.right = inner.right;
 			piece.bottom = inner.top;
-			// This form stands to match the original's code.
 			player_hint_build_quad(&piece, points, _quad_top_left);
 			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
 				edge, k_hint_panel_image, shader_index);
@@ -159,7 +160,6 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 			piece.bottom = bottom;
 			piece.left = inner.left;
 			piece.right = inner.right;
-			// This form stands to match the original's code.
 			player_hint_build_quad(&piece, points, _quad_bottom_right);
 			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
 				edge, k_hint_panel_image, shader_index);
@@ -168,7 +168,6 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 			piece.bottom = inner.bottom;
 			piece.top = inner.top;
 			piece.right = inner.left;
-			// This form stands to match the original's code.
 			player_hint_build_quad(&piece, points, _quad_top_right);
 			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
 				edge, k_hint_panel_image, shader_index);
@@ -177,7 +176,6 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 			piece.bottom = inner.bottom;
 			piece.left = inner.right;
 			piece.top = inner.top;
-			// This form stands to match the original's code.
 			player_hint_build_quad(&piece, points, _quad_bottom_left);
 			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
 				edge, k_hint_panel_image, shader_index);
@@ -187,7 +185,6 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 			piece.top = top;
 			piece.right = inner.left;
 			piece.bottom = inner.top;
-			// This form stands to match the original's code.
 			player_hint_build_quad(&piece, points, _quad_top_left);
 			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
 				corner, k_hint_panel_image, shader_index);
@@ -195,7 +192,6 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 			piece.right = right;
 			piece.bottom = bottom;
 			piece.left = inner.right;
-			// This form stands to match the original's code.
 			player_hint_build_quad(&piece, points, _quad_bottom_right);
 			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
 				corner, k_hint_panel_image, shader_index);
@@ -203,7 +199,6 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 			piece.top = top;
 			piece.right = right;
 			piece.bottom = inner.top;
-			// This form stands to match the original's code.
 			player_hint_build_quad(&piece, points, _quad_top_left);
 			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
 				diagonal, k_hint_panel_image, shader_index);
@@ -211,7 +206,6 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 			piece.top = inner.bottom;
 			piece.bottom = bottom;
 			piece.right = inner.left;
-			// This form stands to match the original's code.
 			player_hint_build_quad(&piece, points, _quad_bottom_right);
 			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
 				diagonal, k_hint_panel_image, shader_index);
@@ -222,23 +216,24 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 
 extern long g_render_player_view_count;
 
-/* Returns the text opacity for a local player's view. Text outside the four local
-   player views stays fully opaque. */
-PRIVATE inline real player_hint_get_view_alpha(long index)
+/* Returns the HUD opacity for a local user, or 1 for an index outside the four user slots. */
+PRIVATE inline real player_hint_get_view_alpha(long local_user_index)
 {
 	real result;
-	if (index >= 0 && index < k_hud_user_count)
-		result = g_interface_draw_inputs.user_values[index];
+	if (local_user_index >= 0 && local_user_index < k_hud_user_count)
+		result = g_interface_draw_inputs.user_values[local_user_index];
 	else
 		result = 1.0f;
 	return result;
 }
 
-// Selects and draws one message at the center of the player's view.
-// A betrayal prompt takes priority over a scripted message, which in turn takes
-// priority over the active hint. Disabling hints suppresses all three.
+// Draws one message at the center of the player's safe area.
+// A betrayal prompt takes priority over a message that a script has set and switched on. Without either, the
+// selected control hint appears in its active and grace periods until its display limit.
+// Only the first that applies is used, so if its text is empty, nothing is drawn.
+// Disabling hints suppresses all three.
 // @retail 0x1e6fe0
-void player_hint_draw(long local_player_index)
+void player_hint_draw(long local_user_index)
 {
 	s_player_hint_globals *globals = g_player_hint_globals;
 	if (!globals->hints_enabled)
@@ -248,15 +243,15 @@ void player_hint_draw(long local_player_index)
 	text[0] = 0;
 	bool show_betrayal_prompt = false;
 
-	// Try the betrayal prompt first so the name substitution uses the right player.
-	if (local_player_index != NONE)
+	// A betrayal prompt takes precedence even if its text turns out to be empty.
+	if (local_user_index != NONE)
 	{
-		// This form stands to match the original's code.
-		long player_index = g_local_player_assignments->entries[local_player_index];
+		// The lookup is written out to match the original's code.
+		long player_index = g_local_player_assignments->entries[local_user_index];
 		long betrayer_player_index;
 		if (player_index != NONE && game_engine_has_betrayal_prompt(player_index, &betrayer_player_index))
 		{
-			// The prompt uses this HUD slot for the betrayer's name until text substitution finishes.
+			// The text's token for the betrayer's name reads the player from here (parse_hud_betraying_player).
 			g_new_hud_state->betrayer_player_index = betrayer_player_index;
 			temporary[0] = 0;
 			if (player_can_boot_betrayer(player_index))
@@ -271,29 +266,30 @@ void player_hint_draw(long local_player_index)
 		}
 	}
 
-	// A scripted message bypasses the hint's display limit while its timer keeps running.
+	// A scripted message hides the control hint but does not stop player_hint_update from choosing and timing hints.
+	// With no message set (_string_id_none or NONE), the hint appears even if the script's override is on.
 	if (!show_betrayal_prompt)
 	{
 		long string_handle;
-		if (globals->is_hint_overridden && globals->scripted_hint_string_id != 0 && globals->scripted_hint_string_id != NONE)
+		if (globals->is_hint_overridden && globals->scripted_hint_string_id != _string_id_none &&
+			globals->scripted_hint_string_id != NONE)
 			string_handle = globals->scripted_hint_string_id;
 		else
 		{
 			s_player_hint_state *players = globals->players;
-			// This form stands to match the original's code.
-			long index = players[local_player_index].current_hint_index;
-			s_player_hint_state *state = &players[local_player_index];
+			// The user's entry is looked up three times to match the original's code.
+			long index = players[local_user_index].current_hint_index;
+			s_player_hint_state *state = &players[local_user_index];
 			if (index == NONE)
 				return;
-			// This form stands to match the original's code.
-			s_player_hint_transition *transition = &players[local_player_index].transitions[index];
+			s_player_hint_transition *transition = &players[local_user_index].transitions[index];
 			// A hint can stay visible for a grace period after its conditions end.
 			if (transition->state != _hint_active && transition->state != _hint_grace_period)
 				return;
 			s_player_hint_definition *entry = player_hint_get_definition(index);
 			if (!entry)
 				return;
-			// The display limit is in seconds. Zero leaves the hint visible for its entire active period.
+			// The limit covers active and grace time in seconds. Zero means unlimited.
 			word display_limit_seconds = entry->display_limit_seconds;
 			if (display_limit_seconds && g_game_time_globals->ticks_per_second * display_limit_seconds <= state->elapsed_ticks)
 				return;
@@ -309,7 +305,7 @@ void player_hint_draw(long local_player_index)
 	if (!text[0])
 		return;
 
-	// Choose the font for the view size and the color for the HUD style.
+	// Choose the font by the number of player views and the color by the HUD style.
 	color4f shadow_color = *(color4f const *)g_color_argb_black;
 	long font = g_render_player_view_count <= 1 ? k_hint_full_screen_font : k_hint_split_screen_font;
 	color4f color;
@@ -331,26 +327,27 @@ void player_hint_draw(long local_player_index)
 	text_set_style(font, NONE, k_hint_center_alignment, 0, &color, &shadow_color);
 	text_set_color(&color);
 
-	// Measure without clipping, then center the padded text within this view.
+	// Measure without clipping, then center the padded text in the safe area. The result is measured from the
+	// top left corner of the view.
 	short_rectangle2d limits;
 	limits.left = SHRT_MIN;
 	limits.top = SHRT_MIN;
 	limits.right = SHRT_MAX;
 	limits.bottom = SHRT_MAX;
-	short_rectangle2d bounds, measured;
-	text_measure_string(text, &limits, &bounds, &measured, 1.0f);
+	short_rectangle2d ink_bounds, line_bounds;
+	text_measure_string(text, &limits, &ink_bounds, &line_bounds, 1.0f);
 	long center_x = (g_render_view_storage.camera.safe_area.left + g_render_view_storage.camera.safe_area.right) / 2 -
 		g_render_view_storage.camera.left;
 	long center_y = (g_render_view_storage.camera.safe_area.top + g_render_view_storage.camera.safe_area.bottom) / 2 -
 		g_render_view_storage.camera.top;
-	long half_width = (short)(bounds.right - bounds.left) / 2 + k_hint_horizontal_padding;
-	long half_height = (short)(bounds.bottom - bounds.top) / 2 + k_hint_vertical_padding;
+	long half_width = (short)(ink_bounds.right - ink_bounds.left) / 2 + k_hint_horizontal_padding;
+	long half_height = (short)(ink_bounds.bottom - ink_bounds.top) / 2 + k_hint_vertical_padding;
 	limits.left = (short)(center_x - half_width);
 	limits.top = (short)(center_y - half_height);
 	limits.right = (short)(center_x + half_width);
 	limits.bottom = (short)(center_y + half_height);
 
-	// Wait for the panel textures before showing the message.
+	// While a texture of the panel is not ready, neither the panel nor the text appears.
 	if (player_hint_draw_background(&limits))
 		text_draw_string(&limits, text, NULL, NULL, 0, 1.0f, 0, NULL);
 }

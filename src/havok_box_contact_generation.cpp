@@ -1,12 +1,9 @@
 // @flags /O2 /GL-
-// Havok finds where two boxes touch for the closest-point query and the update of the pair's contact manifold.
-// It tries faces and edge pairs in order of decreasing separation. A gap gives a positive
-// separation and overlap gives a negative one. When all axes overlap, it tries the axis
-// with the least overlap first. It can then add contacts on the facing sides.
-// The manifold stores which faces, corners or edges remain in contact from one step to the next.
-// A feature pairs a corner with a face, or one edge with another. The face and edge routines
-// read the same candidate through the fields for their kind of contact.
-// The manifold update calls havok_box_select_contact_feature and havok_box_expand_contact_manifold separately.
+// Havok finds box contacts for the closest-point query and the pair's contact manifold.
+// The manifold saves face and corner pairs or edge pairs between steps.
+// The search tries axes in order of decreasing separation. Gaps are positive, overlaps negative.
+// Nearly parallel edges get -1e17 so they come late.
+// After finding a new feature, the update looks for more contacts even if insertion fails.
 #include "havok_matrix_compare.h"
 #include "sphere_box_contact.h"
 #include "havok_box_manifold_entry.h"
@@ -75,8 +72,8 @@ struct s_havok_box_separation_list
 // Whether pairs of edges around two facing faces are tried too. Nothing in the game sets it, so they are not.
 bool g_havok_box_neighbor_edges_enabled;
 
-// Tries to add a new edge pair if its closest points pass the edge contact tests and its signed distance
-// is at least 0.999 times the given distance.
+// Tries to add a new edge pair if its closest points pass the edge contact tests
+// and its signed separation is at least 0.999 times distance.
 // @retail 0x3076a0
 void c_havok_box_contact_generator::havok_box_try_edge_contact(c_havok_box_feature_table *table, s_havok_box_feature_key *key, float distance)
 {
@@ -109,8 +106,8 @@ inline int havok_box_neighbor_flip_axis(int axis)
 	return axis == _havok_box_axis_y ? _havok_box_axis_y : _havok_box_axis_z;
 }
 
-// Tries four pairs of edges: the edge of each box along first_axis and second_axis chosen by the normal
-// directions, and the parallel edges reached by flipping along the two other face axes.
+// Tries all four pairings of the edges selected by the normal directions and their
+// parallel neighbors. Each flip axis tells which coordinate to reverse to reach a neighbor.
 // @retail 0x307720
 void c_havok_box_contact_generator::havok_box_test_neighboring_edges(c_havok_box_feature_table *table, int first_axis, int second_axis, int first_flip_axis, int second_flip_axis,
 	__m128 const *first_direction, __m128 const *second_direction, float distance)
@@ -134,8 +131,8 @@ void c_havok_box_contact_generator::havok_box_test_neighboring_edges(c_havok_box
 	havok_box_try_edge_contact(table, &key, distance);
 }
 
-// Tries corners on both faces when each face axis lies within about 11 degrees of the first contact normal
-// in either direction (absolute dot product at least 0.98). Four face contacts make the manifold full.
+// Tests corners on both faces if each face axis lies within about 11 degrees of the first
+// contact normal in either direction. Four face contacts complete the manifold even with free slots.
 // @retail 0x307840
 void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_box_feature_table *table, s_havok_box_feature_key key)
 {
@@ -251,8 +248,7 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 		table->full = true;
 		return;
 	}
-	// Optionally test neighboring edge pairs, then count contacts on each edge.
-	// With at least three contacts, the manifold is complete if no edge is counted exactly once.
+	// With at least three contacts, the manifold is complete if no edge has exactly one contact.
 	if (g_havok_box_neighbor_edges_enabled)
 	{
 		int const first_edge_0 = g_havok_first_box_axis_table[first_axis + 1];
@@ -268,11 +264,9 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 	((c_havok_box_manifold_completion *)this)->havok_box_check_manifold_completion((c_havok_box_coverage_manifold *)table, first_fixed_coordinate_mask, second_fixed_coordinate_mask);
 }
 
-// Selects a corner and face or a pair of edges for contact, trying axes in order of decreasing separation.
-// Returns 2 for a new contact or 1 for a contact already in the manifold.
-// After eight failed attempts it returns 0 without trying the remaining axes.
-// An existing contact leaves feature->separation unset. An existing edge pair also leaves
-// feature->normal unset.
+// Selects a face and corner or two edges in order of decreasing separation.
+// Returns 2 for a new contact, 1 for an existing one or 0 after eight failed attempts.
+// Only new contacts get a separation. Only new edge pairs get a normal.
 // @retail 0x307c40
 int c_havok_box_contact_generator::havok_box_select_contact_feature(c_havok_box_feature_table *table, s_havok_box_feature_key *key, s_havok_box_contact_candidate *feature)
 {
@@ -339,12 +333,8 @@ int c_havok_box_contact_generator::havok_box_select_contact_feature(c_havok_box_
 				return _havok_box_contact_feature_new;
 			}
 		}
-		// For axes 6 to 14, the candidate starts with two axis numbers. The normal routine
-		// writes the direction toward the second box in both boxes' frames into the point fields.
-		// The signs select the first edge. The opposite signs select the second edge.
-		// Making each component along its edge positive before reversing the second set of signs
-		// starts the first edge at its positive end and the second at its negative end.
-		// The two edge keys replace the axis numbers before the closest-point test.
+		// Axes 6 to 14 use opposite signs of the oriented cross product to select the edges.
+		// Start the first edge at its positive end and the second at its negative end.
 		else
 		{
 			feature->kind = (unsigned short)g_havok_first_box_axis_table[best_axis - k_havok_box_edge_pair_axis_base];

@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-// A contrail leaves a ribbon of points behind each of a moving object's attachment markers.
-// The contrail tag defines the states the points pass through as they move and age.
+// A contrail leaves a ribbon of points behind each attachment marker, a named position and orientation on a model.
+// A parent or holder can supply the markers.
+// The map's contrail definition (tag) lists the states the points pass through as they move and age.
+// Projectiles can add points during a tick with contrail_update. The frame update also scrolls and animates the texture.
 // contrail_rendering.cpp queues the ribbons for drawing. Start at contrails_advance_frame.
 
 #include "base_definitions.h"
@@ -22,7 +24,8 @@
 #include "random_numbers.h"
 #include "random_fraction.h"
 
-// A contrail uses one attachment entry to find up to four visible markers of the same name.
+// An attachment selects up to four visible markers of the same name. An unmatched empty name uses the first node.
+// The object tag stores an untyped array of attachments. Contrails read the tint index as a signed short.
 #define CONTRAIL_ATTACHMENTS(definition_index) \
 	((s_contrail_attachment *)((s_object_definition *) \
 		g_tag_instances[(definition_index) & k_tag_index_mask].bytes)->attachments.address)
@@ -33,9 +36,9 @@ s_record_pool *g_contrails;
 void contrail_emit_at_markers(long contrail_index, short count, bool allow_coincident_points);
 void __stdcall contrail_age_and_move_points(long contrail_index, real dt);
 
-// Finds the leaf and cluster of the level that hold a point, and notes which structure is loaded. Without a
-// loaded structure all three are NONE. A point placed at a marker expands this lookup in place, while
-// interpolated points call location_find_for_position.
+// Finds the leaf and cluster of the level that contain the marker and records the loaded structure.
+// A leaf is a region at the end of a branch in the level's partition tree. Its cluster selects the local wind.
+// All three are NONE if no structure is loaded. Interpolated points call location_find_for_position instead.
 static inline void contrail_location_from_point(s_location *location, point3f *point)
 {
 	long cluster_index;
@@ -59,6 +62,7 @@ static inline void contrail_location_from_point(s_location *location, point3f *p
 void contrail_advance_bitmap_frame(s_contrail_datum *contrail);
 short contrail_count_due_points(long contrail_index, real dt);
 
+// The low word selects a slot in a byte pool or a tag whose bytes hold the contrail definition.
 #define CONTRAIL(index) ((s_contrail_datum *)g_contrails->data + ((index) & k_record_pool_index_mask))
 #define CONTRAIL_POINT(index) ((s_contrail_point_datum *)g_contrail_points->data + ((index) & k_record_pool_index_mask))
 #define CONTRAIL_DEFINITION(index) ((s_contrail_definition *)g_tag_instances[(index) & k_tag_index_mask].bytes)
@@ -71,6 +75,7 @@ static inline void contrails_make_valid(s_record_pool *pool)
 }
 
 // Allocates the pools of the contrails and of their points.
+// Neither pool needs extra alignment. If either allocation fails, both pointers are cleared.
 // @retail 0x17b7b0
 void contrails_pools_allocate(void)
 {
@@ -120,6 +125,7 @@ PRIVATE __forceinline s_contrail_datum *contrail_iterator_next(s_record_pool_ite
 		return 0;
 	s_contrail_datum *result = (s_contrail_datum *)(pool->data + pool->size * index);
 	iterator->index = index;
+	// The salt in the high word distinguishes successive contrails in the same slot.
 	iterator->datum_index = (result->salt << k_record_pool_salt_shift) | index;
 	return result;
 }
@@ -154,8 +160,8 @@ void contrails_delete_all(void)
 	}
 }
 
-// Finds the leaf and cluster of each point again after another part of the level has been loaded. Points
-// with no previous cluster are left as they are.
+// Updates locations of points with a previous cluster when the level structure changes.
+// With no structure loaded, their leaf, cluster and structure become NONE.
 // @retail 0x17b940
 void contrails_update_locations(void)
 {
@@ -196,7 +202,8 @@ void contrails_update_locations(void)
 }
 
 // Returns the new contrail index, or NONE for a missing tag or bitmap or a full contrail pool.
-// An active attachment requests the first point at each marker.
+// The attachment names an object function whose value sets the scale of new points.
+// An active attachment function requests one point per marker even if its value is zero.
 // @retail 0x17bab0
 long contrail_create_for_attachment(long object_index, short attachment_index, long tag_index)
 {
@@ -237,8 +244,8 @@ long contrail_create_for_attachment(long object_index, short attachment_index, l
 }
 
 // Updates a contrail at its attachment for dt seconds and records that time for the frame update.
-// An emitting contrail requests at least one point per marker. It skips markers that coincide
-// with their newest point. Detaching stops emission and leaves the existing points to age.
+// Emission requests at least one point per marker unless its position matches the newest
+// point byte for byte. Detaching stops emission and leaves existing points to age.
 // @retail 0x17bbd0
 void contrail_update(long contrail_index, bool detach, real dt)
 {
@@ -262,7 +269,7 @@ void contrail_update(long contrail_index, bool detach, real dt)
    Emission uses the full frame time even if contrail_update already advanced the countdown.
    When the object's function switches emission on or off, each marker requests one point at
    scale zero. A full point pool can leave it out.
-   Detaching adds no such point. Detached contrails disappear when their last point expires. */
+   Detaching adds no such point. The frame update frees empty detached contrails. */
 // @retail 0x17bc40
 void contrails_advance_frame(real dt)
 {
@@ -297,8 +304,7 @@ void contrails_advance_frame(real dt)
 				contrail_emit_at_markers(contrail_index, contrail_count_due_points(contrail_index, dt), true);
 		}
 
-		/* Scrolling and bitmap animation use only the time left after attachment updates.
-		   Both require at least one positive scroll rate. */
+		/* Scrolling and bitmap animation use the remaining time if either unscaled scroll rate is positive. */
 		if (remaining_frame_time > 0.0f && (definition->u_scroll_rate > 0.0f || definition->v_scroll_rate > 0.0f))
 		{
 			real remaining = remaining_frame_time;
@@ -330,7 +336,7 @@ void contrails_advance_frame(real dt)
 				remaining -= step;
 			}
 
-			// Positive rates decrease U and increase V.
+			// Positive rates decrease U along the ribbon and increase V across it.
 			real u_scroll_rate = definition->u_scroll_rate;
 			if (definition->scroll_scale_flags & k_contrail_scales_u_scroll_flag)
 				u_scroll_rate = contrail->scale * u_scroll_rate;
@@ -379,10 +385,12 @@ real contrail_random_value_scaled(dword flags, real scale, real lower, real uppe
 	real range = upper - lower;
 	if (flags & (1 << (byte)(base_bit + 1)))
 		range = range * scale;
-	return base + range * ((real)_random(&g_random_seeds->seed, __FILE__, __LINE__) * (1.f / k_random_word_maximum_real));
+	return base + range * ((real)_random(&g_random_seeds->local_seed, __FILE__, __LINE__) * (1.f / k_random_word_maximum_real));
 }
 
-// Steps a contrail to its next bitmap frame, or to a random sequence when the current one ends.
+// Advances the bitmap and resets the frame timer. An invalid sequence or frame starts
+// a random sequence at frame zero. New contrails start with sequence NONE.
+// Without a bitmap, both indices become zero.
 // @retail 0x17bf80
 void contrail_advance_bitmap_frame(s_contrail_datum *contrail)
 {
@@ -404,7 +412,7 @@ void contrail_advance_bitmap_frame(s_contrail_datum *contrail)
 			short first = definition->sequence_first;
 			short sequence_end_exclusive = first + definition->sequence_count;
 
-			contrail->sequence_index = (short)(first + (((sequence_end_exclusive - first) * random_next(&g_random_seeds->seed)) >> (long)k_random_result_shift));
+			contrail->sequence_index = (short)(first + (((sequence_end_exclusive - first) * random_next(&g_random_seeds->local_seed)) >> (long)k_random_result_shift));
 			contrail->frame_index = 0;
 		}
 	}
@@ -458,7 +466,7 @@ static inline real contrail_scale_if_enabled(word flags, word mask, real scale, 
 // A zero count emits nothing. Otherwise an empty ribbon starts with one point. If the marker's
 // position matches the newest point's position byte for byte, the marker gets no points unless
 // allow_coincident_points is set.
-// Each failed allocation leaves that position out of the ribbon.
+// Each failed allocation skips only that point.
 // @retail 0x17c0e0
 void contrail_emit_at_markers(long contrail_index, short count, bool allow_coincident_points)
 {
@@ -513,13 +521,13 @@ void contrail_emit_at_markers(long contrail_index, short count, bool allow_coinc
 						vector3f direction;
 						vector3f root_linear_velocity;
 
-						// Combine the launch velocity with motion inherited from the root object.
+						// The root (the outermost parent or the object itself) contributes linear velocity only.
 						point->flags = k_contrail_point_is_new_flag | k_contrail_point_changes_state_flag;
 						point->state_index = NONE;
 						point->state_time = 0.0f;
 						point->state_rate = 0.0f;
 						point->scale = contrail->scale;
-						random_vector_in_cone(&g_random_seeds->seed, &marker->matrix.forward, 0.0f, cone_angle, &direction);
+						random_vector_in_cone(&g_random_seeds->local_seed, &marker->matrix.forward, 0.0f, cone_angle, &direction);
 						point->position = marker->matrix.position;
 						contrail_location_from_point(&point->location, &point->position);
 						object_root_read_velocities(contrail->object_index, &root_linear_velocity, 0);
@@ -559,7 +567,8 @@ void contrail_emit_at_markers(long contrail_index, short count, bool allow_coinc
 }
 
 // Advances point states and removes expired points from the tail of each ribbon.
-// A new point enters its first state on its first update. Physics moves live points on later updates.
+// A new point enters its first state without moving. Later updates apply physics
+// to live points whose state has a physics tag.
 // An expired tail stays until its newer neighbor also expires.
 // If the ribbon has just one point left and it has expired, free it immediately.
 // @retail 0x17c540
@@ -634,7 +643,10 @@ void __stdcall contrail_age_and_move_points(long contrail_index, real dt)
 			{
 				s_contrail_point_state *state = &definition->states[point->state_index];
 
-				// Physics uses half the current state's unscaled width, even during a blend.
+				// Physics uses half the current state's unscaled width as the radius, even during a blend.
+				// With zero flags the point moves in air and samples wind by location. The wind cell is unused.
+				// The physics tag can still enable collisions. No external force is supplied and the caller
+				// needs neither the hit normal nor the material type.
 				if (state->physics_tag_index != NONE)
 					physics_move_point(0, g_tag_instances[state->physics_tag_index & k_tag_index_mask].bytes, &point->location, NONE,
 						&point->position, &point->velocity, 0, 0, 0, state->width * 0.5f, dt);

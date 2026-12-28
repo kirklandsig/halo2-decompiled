@@ -89,8 +89,8 @@ bool player_name_choose_random(word *name, long capacity)
 			if (universal->player_names.tag_index != NONE)
 			{
 				// Scale a sample from the local seed to select a numbered name.
-				g_random_seeds->seed = k_random_multiplier * g_random_seeds->seed + k_random_increment;
-				short name_index = (short)(((g_random_seeds->seed >> (long)k_random_result_shift) *
+				g_random_seeds->local_seed = k_random_multiplier * g_random_seeds->local_seed + k_random_increment;
+				short name_index = (short)(((g_random_seeds->local_seed >> (long)k_random_result_shift) *
 					k_random_player_name_count) >> (long)k_random_result_shift);
 				text[0] = 0;
 				localized_text_copy(universal->player_names.tag_index, string_get_number_handle(name_index), text);

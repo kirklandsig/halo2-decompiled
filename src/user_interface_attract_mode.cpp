@@ -97,7 +97,7 @@ bool attract_mode_movie_path_by_type(long type, char *path)
 void attract_mode_play_movie(void)
 {
 	char path[k_movie_path_length];
-	long type = random_index(&g_random_seeds->seed, 1);
+	long type = random_index(&g_random_seeds->local_seed, 1);
 
 	path[0] = 0;
 	if (attract_mode_movie_path_by_type(type, path))

@@ -56,8 +56,8 @@ void c_control_replicator::write_item(s_replication_event_node *control_slot, lo
 	stream_save_position(stream);
 	stream_write_bit(stream, true);
 	stream_write_checked(stream, index, k_control_index_bits);
-	stream_write_bit(stream, (active_mask & (1 << index)) != 0);
-	if (active_mask & (1 << index))
+	stream_write_bit(stream, (pending_control_mask & (1 << index)) != 0);
+	if (pending_control_mask & (1 << index))
 		simulation_write_player_control(stream, &controls[index]);
 	stream_write_bit(stream, (pending_motion_mask & (1 << index)) != 0);
 	if (pending_motion_mask & (1 << index))
@@ -67,9 +67,9 @@ void c_control_replicator::write_item(s_replication_event_node *control_slot, lo
 	else
 	{
 		stream->checkpoint_count--;
-		active_mask &= ~(1 << index);
+		pending_control_mask &= ~(1 << index);
 		pending_motion_mask &= ~(1 << index);
-		times[index] = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
+		last_send_times[index] = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 	}
 }
 
@@ -266,14 +266,14 @@ void c_simulation_event_dispatcher::release_entity_holds(s_simulation_event_head
 		long handle = event->handles[0];
 		if (handle != NONE)
 		{
-			s_simulation_entity *datum = simulation_event_entity_try_get(datums, handle);
+			s_simulation_entity *datum = simulation_event_entity_try_get(entities, handle);
 			if (datum != 0)
 				datum->pending_event_count--;
 		}
 		handle = event->handles[1];
 		if (handle != NONE)
 		{
-			s_simulation_entity *datum = simulation_event_entity_try_get(datums, handle);
+			s_simulation_entity *datum = simulation_event_entity_try_get(entities, handle);
 			if (datum != 0)
 				datum->pending_event_count--;
 		}
@@ -297,7 +297,7 @@ void c_simulation_event_dispatcher::describe_event(s_simulation_event_header *ev
 // @retail 0x8b870
 bool c_control_replicator::has_pending_work()
 {
-	return active_mask != 0 || pending_motion_mask != 0;
+	return pending_control_mask != 0 || pending_motion_mask != 0;
 }
 
 // Lists up to max_count pending control slots, each with a priority and an estimate of its size in the packet.
@@ -311,12 +311,12 @@ long c_control_replicator::list_candidates(long observers, long max_count, void 
 	s_replication_update_candidate *next_entry = (s_replication_update_candidate *)entries;
 	long i;
 	dword *send_time;
-	for (i = 0, send_time = times; i < k_control_count; i++, send_time++)
+	for (i = 0, send_time = last_send_times; i < k_control_count; i++, send_time++)
 	{
 		if (count >= max_count)
 			break;
 
-		bool has_control = (active_mask & (1 << i)) != 0;
+		bool has_control = (pending_control_mask & (1 << i)) != 0;
 		bool has_motion = (pending_motion_mask & (1 << i)) != 0;
 		if (has_control || has_motion)
 		{
@@ -396,12 +396,12 @@ void c_control_replicator::reset(c_control_relevance_source *new_source)
 {
 	source = new_source;
 	initialized = true;
-	active_mask = 0;
+	pending_control_mask = 0;
 	received_control_mask = 0;
 	pending_motion_mask = 0;
 	received_motion_mask = 0;
 	for (long i = 0; i < k_control_count; i++)
-		times[i] = 0;
+		last_send_times[i] = 0;
 }
 
 // Returns true if it copies the latest received control for this slot and clears its received bit.
@@ -567,7 +567,7 @@ bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *acto
 		c_control_replicator *source = &VIEW_STORAGE(view)->control_channel;
 		if (source)
 		{
-			long index = actor->actor_index + k_player_control_count;
+			long index = actor->actor_slot_index + k_player_control_count;
 			dword bit = 1 << index;
 			if (source->received_control_mask & bit)
 			{

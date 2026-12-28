@@ -76,14 +76,14 @@ public:
 	virtual bool teams_are_hostile(short team_a, short team_b);
 	virtual void on_player_kill(long killer, long victim, bool, long);
 	virtual bool player_has_bonus(long player_index, long bonus);
-	virtual long get_player_status_message(long player_index, byte *allow_override);
+	virtual long get_player_status_message(long player_index, byte *allow_shared_message);
 	virtual long get_simulation_entity_type()
 	{
 		return _simulation_entity_juggernaut_globals;
 	}
 	virtual void initialize_mode_state(long, s_engine_settings *mode_update);
-	virtual void build_mode_update(dword *flags, long, long update);
-	virtual bool apply_mode_update(dword flags, long, long update);
+	virtual void build_mode_update(dword *flags, long, long update_address);
+	virtual bool apply_mode_update(dword flags, long, long update_address);
 };
 
 /* At startup, c_engine_table_initializer registers this engine at _match_engine_juggernaut in g_game_engine_table. */
@@ -469,13 +469,13 @@ bool c_juggernaut_engine::player_has_bonus(long player_index, long bonus)
 // Returns the status message of a juggernaut, or NONE for a player without the role. Lets
 // game_engine_choose_status_message replace it with a message about the player or the round.
 // @retail 0x192750
-long c_juggernaut_engine::get_player_status_message(long player_datum_index, byte *allow_override)
+long c_juggernaut_engine::get_player_status_message(long player_datum_index, byte *allow_shared_message)
 {
 	short player_index = (short)player_datum_index;
 
 	long result = NONE;
 
-	*allow_override = true;
+	*allow_shared_message = true;
 	if (g_juggernaut_globals->players & (1 << player_index))
 		result = _status_message_juggernaut;
 

@@ -72,11 +72,11 @@ void particle_initialize_from_shape(real const *property_inputs, s_particle_datu
 	case _particle_emitter_shape_point:  // from the emitter, into a cone about forward
 	{
 		real azimuth;
-		particle_random_fraction(&g_random_seeds->seed, azimuth);
+		particle_random_fraction(&g_random_seeds->local_seed, azimuth);
 		azimuth *= k_radians_per_turn;
 		real angle = particle_evaluate_scalar_property(&definition->angle, property_inputs) * k_radians_per_degree;
 		real polar;
-		particle_random_fraction(&g_random_seeds->seed, polar);
+		particle_random_fraction(&g_random_seeds->local_seed, polar);
 		polar *= angle;
 		real radial = (real)sin(polar);
 		particle->position.x = 0.f;
@@ -89,7 +89,7 @@ void particle_initialize_from_shape(real const *property_inputs, s_particle_datu
 	}
 	case _particle_emitter_shape_ring_outward:  // from a ring about forward, away from its center
 	{
-		real azimuth = random_real_between(&g_random_seeds->seed, NULL, 0, 0.f, k_radians_per_turn);
+		real azimuth = random_real_between(&g_random_seeds->local_seed, NULL, 0, 0.f, k_radians_per_turn);
 		real radius = particle_evaluate_scalar_property(&definition->radius, property_inputs);
 		real sine = (real)sin(azimuth);
 		particle->velocity.i = 0.f;
@@ -103,7 +103,7 @@ void particle_initialize_from_shape(real const *property_inputs, s_particle_datu
 	case _particle_emitter_shape_sphere_outward:  // from a sphere, away from its center
 	{
 		real radius = particle_evaluate_scalar_property(&definition->radius, property_inputs);
-		random_unit_vector(&g_random_seeds->seed, &particle->velocity);
+		random_unit_vector(&g_random_seeds->local_seed, &particle->velocity);
 		particle->position.x = particle->velocity.i * radius;
 		particle->position.y = particle->velocity.j * radius;
 		particle->position.z = particle->velocity.k * radius;
@@ -112,7 +112,7 @@ void particle_initialize_from_shape(real const *property_inputs, s_particle_datu
 	case _particle_emitter_shape_sphere_inward:  // from a sphere, toward its center
 	{
 		vector3f direction;
-		random_unit_vector(&g_random_seeds->seed, &direction);
+		random_unit_vector(&g_random_seeds->local_seed, &direction);
 		real radius = particle_evaluate_scalar_property(&definition->radius, property_inputs);
 		particle_scale_position(radius, &direction, &particle->position);
 		particle->velocity.i = -direction.i;
@@ -123,7 +123,7 @@ void particle_initialize_from_shape(real const *property_inputs, s_particle_datu
 	case _particle_emitter_shape_ring_cone:  // from a ring, at the angle to forward
 	{
 		real azimuth;
-		particle_random_fraction(&g_random_seeds->seed, azimuth);
+		particle_random_fraction(&g_random_seeds->local_seed, azimuth);
 		azimuth *= k_radians_per_turn;
 		real polar = particle_evaluate_scalar_property(&definition->angle, property_inputs) * k_radians_per_degree;
 		real radius = particle_evaluate_scalar_property(&definition->radius, property_inputs);
@@ -140,7 +140,7 @@ void particle_initialize_from_shape(real const *property_inputs, s_particle_datu
 	}
 	case _particle_emitter_shape_sphere_cone:  // from a sphere, into a cone about forward
 	{
-		seed = &g_random_seeds->seed;
+		seed = &g_random_seeds->local_seed;
 		real azimuth;
 		particle_random_fraction(seed, azimuth);
 		azimuth *= k_radians_per_turn;
@@ -162,7 +162,7 @@ void particle_initialize_from_shape(real const *property_inputs, s_particle_datu
 	{
 		point2f const *extents = particle_spawn_extents(system);
 		real polar = particle_evaluate_scalar_property(&definition->angle, property_inputs) * k_radians_per_degree;
-		seed = &g_random_seeds->seed;
+		seed = &g_random_seeds->local_seed;
 		// One draw chooses the pair of edges and the next chooses the sign.
 		bool vertical_edge = (real)(long)(random_next(seed) & 1) == 0.f;
 		particle->position.x = 0.f;
@@ -190,7 +190,7 @@ void particle_initialize_from_shape(real const *property_inputs, s_particle_datu
 	case _particle_emitter_shape_area:  // from anywhere in the area, at the angle to forward
 	{
 		point2f const *extents = particle_spawn_extents(system);
-		seed = &g_random_seeds->seed;
+		seed = &g_random_seeds->local_seed;
 		real azimuth;
 		particle_random_fraction(seed, azimuth);
 		azimuth *= k_radians_per_turn;
@@ -210,11 +210,11 @@ void particle_initialize_from_shape(real const *property_inputs, s_particle_datu
 	case _particle_emitter_shape_disc:
 	{
 		real azimuth;
-		particle_random_fraction(&g_random_seeds->seed, azimuth);
+		particle_random_fraction(&g_random_seeds->local_seed, azimuth);
 		azimuth *= k_radians_per_turn;
 		real radius = particle_evaluate_scalar_property(&definition->radius, property_inputs);
 		real distance;
-		particle_random_fraction(&g_random_seeds->seed, distance);
+		particle_random_fraction(&g_random_seeds->local_seed, distance);
 		distance *= radius;
 		particle->position.x = 0.f;
 		particle->position.y = (real)sin(azimuth) * distance;
@@ -226,7 +226,7 @@ void particle_initialize_from_shape(real const *property_inputs, s_particle_datu
 	}
 	case _particle_emitter_shape_line:  // from a line across, into a cone about forward
 	{
-		seed = &g_random_seeds->seed;
+		seed = &g_random_seeds->local_seed;
 		real azimuth;
 		particle_random_fraction(seed, azimuth);
 		azimuth *= k_radians_per_turn;

@@ -3,6 +3,8 @@
    character_physics_set_mode for mode changes, character_physics_update_contacts for support and
    character_physics_initialize_movement_input for the next move. The functions character_physics_set_..._input
    add what one mode needs to that input. character_physics_move.cpp then computes the move.
+   character_physics_update_orientation turns the body axes. character_physics_select_animation_direction
+   chooses the movement animation's direction.
    Both kinds of character pass their physics state as raw storage. It starts with the same motion header. */
 
 #include "havok_components.h"
@@ -45,12 +47,15 @@
 #define k_flight_jitter_full_z 256
 #define k_flight_jitter_max_fraction 0.2f
 
-/* What a character remembers for its physics. The state of the current mode follows the header. */
+/* What a character remembers for its physics. The state of the current mode follows the header.
+   Walking stores the surface underfoot. Ragdoll mode tracks a fallen body. Animation tracking
+   moves the body toward the position requested by the animation. */
 struct s_character_physics_component
 {
 	s_character_motion_header header;
 	union
 	{
+		s_walker_state walker;
 		s_biped_ragdoll_state ragdoll;
 		vector3f tracked_position;
 		struct
@@ -58,13 +63,16 @@ struct s_character_physics_component
 			long flight_recovery_ticks;
 			vector3f recovery_angular_velocity;
 		};
-	} mode_state; /* Walking, lunging and animation tracking keep records of their own here and are cast to them. */
+	} mode_state; /* Lunges and animation tracking use private records at this same address. */
 };
 CHECK_OFFSET(s_character_physics_component, mode_state, 0x10);
+CHECK_OFFSET(s_character_physics_component, mode_state.walker.support_component_index, 0x2c);
+CHECK_OFFSET(s_character_physics_component, mode_state.walker.matrix, 0x34);
+CHECK_OFFSET(s_character_physics_component, mode_state.walker.normal, 0x74);
 CHECK_OFFSET(s_character_physics_component, mode_state.recovery_angular_velocity, 0x14);
 
-// Sets the character's physics mode and initializes its state. Entering or leaving ragdoll or animation
-// tracking rebuilds the character's physics body if it has a physics component.
+// Sets the physics mode and resets its state even if the mode stays the same.
+// Entering or leaving ragdoll or animation tracking rebuilds the bodies of any physics component.
 // @retail 0x1e54d0
 void character_physics_set_mode(void *state, long mode)
 {
@@ -106,7 +114,7 @@ void character_physics_set_mode(void *state, long mode)
 	switch (new_mode_byte)
 	{
 	case _biped_physics_walking:
-		character_physics_reset_walker((s_walker_state *)&physics_state->mode_state);
+		character_physics_reset_walker(&physics_state->mode_state.walker);
 		break;
 
 	case _biped_physics_flying:
@@ -136,7 +144,7 @@ void character_physics_set_mode(void *state, long mode)
 		__assume(0);
 	}
 
-	// Entering or leaving ragdoll or animation tracking rebuilds the body.
+	// Rebuild the bodies even when switching from one animation tracking mode to the other.
 	byte current_mode = physics_state->header.mode;
 
 	if (old_mode != current_mode &&
@@ -148,10 +156,9 @@ void character_physics_set_mode(void *state, long mode)
 	}
 }
 
-// Updates ground contact or records the body's position for animation tracking.
+// Updates ground contact or saves the body's position for animation tracking.
 // The current carrier is an object that may support the character. A matching result->object_index
-// confirms it as the settled carrier. Losing the carrier clears the settled index.
-// A different non-NONE carrier leaves the previous settled index in place.
+// confirms it as the settled carrier. Losing the current carrier clears the settled index.
 // @retail 0x1e5a60
 void character_physics_update_contacts(void *physics, s_biped_physics_result *result, s_biped_physics_input const *input)
 {
@@ -160,10 +167,12 @@ void character_physics_update_contacts(void *physics, s_biped_physics_result *re
 	result->touching_object_index = NONE;
 	result->object_index = NONE;
 	result->flags = k_contact_airborne;
+
+	// Walking and ragdoll take the shared request and result as raw pointers.
 	switch (state->header.mode)
 	{
 	case _biped_physics_walking:
-		character_physics_update_ground_contact((byte const *)input, (s_walker_state *)&state->mode_state, (byte *)result);
+		character_physics_update_ground_contact((byte const *)input, &state->mode_state.walker, (byte *)result);
 		break;
 	case _biped_physics_flying:
 		break;
@@ -179,6 +188,8 @@ void character_physics_update_contacts(void *physics, s_biped_physics_result *re
 	default:
 		__assume(0);
 	}
+
+	// A change of carrier alone leaves the settled index in place.
 	long carrier_object_index = state->header.carrier_object_index;
 	long object_index = result->object_index;
 	if (object_index == carrier_object_index)
@@ -187,25 +198,9 @@ void character_physics_update_contacts(void *physics, s_biped_physics_result *re
 		state->header.settled_carrier_index = carrier_object_index;
 }
 
-/* Reads the support fields needed for walking input. This view starts at the character's physics header.
-   The s_walker_state in character_physics_walking.cpp starts immediately after that 16-byte header.
-   Its support_component_index, matrix and normal appear here at offsets 16 bytes greater. */
-struct s_walker_support_state
-{
-	s_character_motion_header header;
-	byte unknown10[0x2c - 0x10];
-	long support_component_index;
-	byte unknown30[4];
-	transform4x3f matrix; /* The last transform saved for a platform or supporting body. */
-	byte unknown68[0x74 - 0x68];
-	vector3f support_normal;
-};
-CHECK_OFFSET(s_walker_support_state, support_component_index, 0x2c);
-CHECK_OFFSET(s_walker_support_state, matrix, 0x34);
-CHECK_OFFSET(s_walker_support_state, support_normal, 0x74);
-
-/* How fast a player's character walks and crouches, from the globals tag. In world units per second, and per second
-   squared for the accelerations. */
+/* Standing and crouched walking settings from the globals tag, the game's shared tuning data.
+   Its player_information byte pointer also supplies the zoom settings in unit_view_scaling.h.
+   Speeds are in world units per second, accelerations in world units per second squared. */
 struct s_physics_movement_settings
 {
 	byte unknown00[0x24];
@@ -221,26 +216,31 @@ struct s_physics_movement_settings
 	real crouched_acceleration;
 	long direct_acceleration_bits;
 };
+CHECK_OFFSET(s_physics_movement_settings, limited_speed, 0x24);
+CHECK_OFFSET(s_physics_movement_settings, forward, 0x2c);
+CHECK_OFFSET(s_physics_movement_settings, crouched_forward, 0x3c);
+CHECK_OFFSET(s_physics_movement_settings, direct_acceleration_bits, 0x4c);
 
-// Fills in the support and movement input for walking. When the definition calls for player speeds and
-// no scripted animation is active, blends standing and crouching speeds, using standing speeds in the air.
-// In that case the limited setting allows only forward movement, at limited_speed times positive forward
-// input. If the control vector is longer than one, divide its forward and sideways components by its length.
-// The vertical component counts toward the length but stays unchanged.
+// Fills in support and movement input for walking. Outside scripted animation, player speeds blend
+// standing and crouching speeds on the ground and use standing speeds in the air. After a script, the caller
+// can limit this branch to forward movement. If the control vector exceeds unit length, only its
+// horizontal components scale down.
 // @retail 0x1e6120
 void character_physics_set_walking_input(s_biped_movement_input *movement_input, void *physics,
 	bool scripted_animation, bool limited, bool has_external_force, real stun_fraction, real crouch)
 {
 	s_biped_movement_input *input = movement_input;
 	bool is_limited = limited;
-	s_walker_support_state *walker_state = (s_walker_support_state *)physics;
-	input->support_component_index = walker_state->support_component_index;
-	input->matrix = walker_state->matrix;
-	input->support_normal = walker_state->support_normal;
+	s_character_physics_component *physics_state = (s_character_physics_component *)physics;
+	input->support_component_index = physics_state->mode_state.walker.support_component_index;
+	input->matrix = physics_state->mode_state.walker.matrix;
+	input->support_normal = physics_state->mode_state.walker.normal;
 	input->stun_fraction = stun_fraction;
 	input->has_external_force = has_external_force;
 	input->direction = input->forward;
-	input->enabled = true;
+	input->mode_input_ready = true;
+
+	// Player controls replace the motion supplied by the base animation.
 	real blend = (input->flags & k_movement_input_airborne_flag) ? 0.0f : crouch;
 	if ((bool)((input->definition->flags >> _biped_movement_player_speeds_bit) & 1) && !scripted_animation)
 	{
@@ -274,12 +274,12 @@ void character_physics_set_walking_input(s_biped_movement_input *movement_input,
 		input->direction = input->facing_goal;
 	}
 	else if (!(input->flags & k_movement_input_slipping_flag) && !(input->flags & k_movement_input_airborne_flag))
+		// Firm footing removes the usual acceleration limit on animation motion.
 		input->acceleration = k_unlimited_walking_acceleration;
 }
 
-// Chooses the direction to request for the movement animation in the current mode. When a turn snaps to
-// the facing goal, this function requests idle and allows it to interrupt the turn.
-// The caller passes byte pointers to the component and the movement input for all modes.
+// Chooses the movement animation direction by mode. Snapping to the facing goal lets idle
+// interrupt the turn. The caller passes byte pointers to the component and movement input.
 // @retail 0x1e5b50
 void character_physics_select_animation_direction(const byte *state, s_biped_physics_move *output,
 	const byte *movement_input)
@@ -322,8 +322,8 @@ void character_physics_select_animation_direction(const byte *state, s_biped_phy
 
 #include "character_motion_input.h"
 
-// Fills in the input for a fallen body: its support direction and whether its shape can expand or must stay small.
-// The support direction is the ground normal while the ragdoll has contact and world up otherwise.
+// Sets a fallen body's support direction and whether its shape can expand.
+// Contact ticks select the ground normal over world up and can accumulate at rest without support.
 // @retail 0x1e67a0
 void character_physics_set_ragdoll_input(s_character_physics_component *physics_state,
 	s_character_physics_motion_input *movement_input, byte can_expand_shape, byte keeps_small_shape)
@@ -336,7 +336,7 @@ void character_physics_set_ragdoll_input(s_character_physics_component *physics_
 	movement_input->support_direction = *(point3f *)physics_state;
 	movement_input->can_expand_shape = can_expand_shape;
 	movement_input->keeps_small_shape = keeps_small_shape;
-	movement_input->enabled = 1;
+	movement_input->mode_input_ready = 1;
 }
 
 // Fills in the input for animation tracking: the current animation and the position and velocity that it asks for.
@@ -349,7 +349,7 @@ void character_physics_set_tracking_input(s_character_physics_motion_input *move
 	movement_input->physics_origin = *physics_origin;
 	movement_input->target_position = *target_position;
 	movement_input->target_velocity = *target_velocity;
-	movement_input->enabled = 1;
+	movement_input->mode_input_ready = 1;
 }
 
 // Fills in the input for a lunge: the target's motion and distance. Copies both vectors even without a target.
@@ -361,7 +361,7 @@ void character_physics_set_lunge_target(s_character_physics_motion_input *moveme
 	movement_input->lunge_target = *target_position;
 	movement_input->lunge_target_velocity = *target_velocity;
 	movement_input->lunge_distance = lunge_distance;
-	movement_input->enabled = 1;
+	movement_input->mode_input_ready = 1;
 }
 
 // Fills the shared fields of the character's contact request. The caller marks the request valid
@@ -370,7 +370,7 @@ void character_physics_set_lunge_target(s_character_physics_motion_input *moveme
 // @retail 0x1e68a0
 void character_physics_initialize_contact_input(s_character_physics_contact_input *contact_input,
 	s_character_motion_header *physics_state, long settings_address, long component_index,
-	long platform_index, bool at_rest, bool is_airborne, bool preserve_ground, bool recently_jumped,
+	long platform_index, bool at_rest, bool is_airborne, bool skip_ground_search, bool recently_jumped,
 	bool jumped, point3f *character_world_position, point3f *facing_vector, point3f *control_vector)
 {
 	contact_input->carrier_object_index = physics_state->carrier_object_index;
@@ -382,6 +382,8 @@ void character_physics_initialize_contact_input(s_character_physics_contact_inpu
 	contact_input->physics_mode = source_mode;
 	contact_input->flags = 0;
 	contact_input->is_valid = 0;
+
+	// The caller reports the jump itself separately from the short delay that follows it.
 	if (at_rest)
 		contact_input->flags |= k_contact_input_at_rest_flag;
 	else
@@ -390,10 +392,10 @@ void character_physics_initialize_contact_input(s_character_physics_contact_inpu
 		contact_input->flags |= k_contact_input_airborne_flag;
 	else
 		contact_input->flags &= ~k_contact_input_airborne_flag;
-	if (preserve_ground)
-		contact_input->flags |= k_contact_input_preserve_ground_flag;
+	if (skip_ground_search)
+		contact_input->flags |= k_contact_input_skip_ground_search_flag;
 	else
-		contact_input->flags &= ~k_contact_input_preserve_ground_flag;
+		contact_input->flags &= ~k_contact_input_skip_ground_search_flag;
 	if (recently_jumped)
 		contact_input->flags |= k_contact_input_recently_jumped_flag;
 	else
@@ -402,6 +404,7 @@ void character_physics_initialize_contact_input(s_character_physics_contact_inpu
 		contact_input->flags |= k_contact_input_jumped_flag;
 	else
 		contact_input->flags &= ~k_contact_input_jumped_flag;
+
 	contact_input->character_world_position = *character_world_position;
 	/* These two vectors travel through the point members of the input unions. */
 	contact_input->facing_point = *facing_vector;
@@ -417,15 +420,15 @@ void character_physics_initialize_contact_input(s_character_physics_contact_inpu
 bool g_character_physics_flight_animation_enabled = true;
 bool g_character_flight_jitter_enabled;
 
-// Fills in the input for flight. Scales velocity and acceleration by crouch, boost and speed scale. Control strength
-// blends deceleration at zero input into acceleration at full input. When enabled, animation motion
-// replaces the velocity component along its direction.
+// Fills in flight input. Crouch, boost and speed scale affect velocity and acceleration.
+// Control strength blends deceleration into acceleration. Optional animation motion uses only
+// the speed scale and replaces velocity along its direction. Optional jitter comes last.
 // @retail 0x1e6360
 void character_physics_set_flight_input(s_biped_movement_input *movement_input, real bank_angle, long object_index, real crouch)
 {
 	s_biped_movement_input *input = movement_input;
 	input->bank_angle = bank_angle;
-	input->enabled = true;
+	input->mode_input_ready = true;
 	s_biped_movement const *definition = input->definition;
 	real deceleration_weight = 1.0f - (magnitude3d(&input->control) < 1.0f ? magnitude3d(&input->control) : 1.0f);
 	real factor = 1.0f;
@@ -448,6 +451,8 @@ void character_physics_set_flight_input(s_biped_movement_input *movement_input, 
 	input->velocity.i = input->control.i * limits.i;
 	input->velocity.j = input->control.j * limits.j;
 	input->velocity.k = input->control.k * limits.k;
+
+	// Animation motion leaves the perpendicular part of the control velocity alone.
 	if (g_character_physics_flight_animation_enabled)
 	{
 		vector3f movement;
@@ -498,9 +503,9 @@ void character_physics_set_flight_input(s_biped_movement_input *movement_input, 
 	}
 }
 
-// Fills the shared fields of the movement input and applies animation motion unless the unit holds
-// a death pose. When snap_to_facing_goal and turning are set, a turn near the facing goal can snap to it and
-// set k_movement_input_facing_goal_reached_flag. The copies with memcpy match the original's code.
+// Initializes shared movement input. A base animation supplies velocity and turning unless the unit
+// holds a death pose. A turn can snap to the facing goal and set k_movement_input_facing_goal_reached_flag.
+// The copies with memcpy match the original's code.
 // @retail 0x1e5bb0
 void character_physics_initialize_movement_input(s_biped_movement_input *input, void *physics,
 	void *animation_state, real speed_scale, long component_index, long object_index,
@@ -510,9 +515,11 @@ void character_physics_initialize_movement_input(s_biped_movement_input *input, 
 	vector3f const *control, point3f const *position, vector3f const *forward, vector3f const *up,
 	vector3f const *facing_goal, vector3f const *facing, vector3f const *body_velocity, long requested_shape)
 {
+	// Bipeds and creatures pass their animation and movement settings through the same untyped interface.
 	s_animation_state *animation = (s_animation_state *)animation_state;
 	s_havok_component *component = (s_havok_component *)(g_havok_components->data +
 		(component_index & k_record_pool_index_mask) * (long)sizeof(s_havok_component));
+
 	// Carry the current support and contact conditions into this move.
 	input->mode = ((s_character_motion_header *)physics)->mode;
 	input->definition = (s_biped_movement const *)definition;
@@ -537,6 +544,7 @@ void character_physics_initialize_movement_input(s_biped_movement_input *input, 
 		input->flags &= ~k_movement_input_rotation_unlocked_flag;
 	input->gravity = gravity;
 	input->boost = boost;
+
 	// Keep the body's motion separate from the requested movement.
 	memcpy(&input->control, control, sizeof(vector3f));
 	memcpy(&input->position, position, sizeof(point3f));
@@ -545,11 +553,13 @@ void character_physics_initialize_movement_input(s_biped_movement_input *input, 
 	memcpy(&input->facing, facing, sizeof(vector3f));
 	memcpy(&input->facing_goal, facing_goal, sizeof(vector3f));
 	memcpy(&input->body_velocity, body_velocity, sizeof(vector3f));
+	// The caller passes the standing shape's address as a long, or zero to skip the test.
 	input->requested_shape = (c_shape_kind_view *)requested_shape;
 	memcpy(&input->velocity, g_real_math_zero_vector3d, sizeof(vector3f));
 	input->acceleration = k_default_movement_acceleration;
 	input->direct_acceleration = 0.0f;
-	input->enabled = false;
+	input->mode_input_ready = false;
+
 	// A death pose contributes neither speed nor turning.
 	if (animation->graph_tag_index != NONE && animation->channels[_animation_channel_base].graph_tag_index != NONE &&
 		animation->channels[_animation_channel_base].animation_id.index != NONE && !holds_death_pose)
@@ -558,7 +568,7 @@ void character_physics_initialize_movement_input(s_biped_movement_input *input, 
 		real turn_rate;
 		animation->movement_rate_get(object_index, &movement, &turn_rate);
 		vector3f_scale(&movement, input->scale, &input->velocity);
-		// Apply one tick of turning around the biped's up axis.
+		// Apply one tick of turning around the character's up axis.
 		if (!(fabs(turn_rate) < k_minimum_rotation_rate))
 		{
 			vector3f rotated;
@@ -570,7 +580,7 @@ void character_physics_initialize_movement_input(s_biped_movement_input *input, 
 			if (snap_to_facing_goal && turning)
 			{
 				real alignment = dot3f(facing_goal, &input->forward);
-				/* Snap on crossing the goal, or on turning away when already nearly aligned. */
+				/* Snap on touching or crossing the goal plane, or turning away when nearly aligned. */
 				if (alignment > k_facing_snap_cosine_limit)
 				{
 					vector3f old_cross;
@@ -603,7 +613,7 @@ void character_physics_update_orientation(void *physics, vector3f const *forward
 	{
 	case _biped_physics_walking:
 		character_physics_orient_walker(
-			(s_walker_state *)&((s_character_physics_component *)physics)->mode_state,
+			&((s_character_physics_component *)physics)->mode_state.walker,
 			(vector3f *)up, (vector3f *)forward, movement_input);
 		break;
 	case _biped_physics_flying:
@@ -611,7 +621,7 @@ void character_physics_update_orientation(void *physics, vector3f const *forward
 			&((s_character_physics_component *)physics)->mode_state.flight_recovery_ticks);
 		break;
 	case _biped_physics_ragdoll:
-		biped_ragdoll_align_to_ground((vector3f *)forward, (vector3f *)up, (s_biped_movement_input *)movement_input);
+		biped_ragdoll_align_to_ground((vector3f *)forward, (vector3f *)up, movement_input);
 		break;
 	case _biped_physics_animation:
 		break;

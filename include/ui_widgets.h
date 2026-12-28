@@ -14,7 +14,7 @@ class c_ui_text_base;
 
 /* Apply the animation offset and depth, then write and return the projected rectangle in window pixels. */
 s_float_rect *__fastcall widget_project_bounds(
-	c_ui_widget *widget, s_float_rect *rect, short_rectangle2d const *frame);
+	c_ui_widget *widget, s_float_rect *rect, short_rectangle2d const *window_bounds);
 
 /* Show items[i] in group i for each index below count. Skip missing groups and hide groups from
    count through 15. With count zero, items may be NULL. */
@@ -29,7 +29,7 @@ bool __fastcall widget_is_transitioning(c_widget *widget);
    Skip empty text and zero-sized bounds. */
 void __fastcall widget_text_draw(
 	c_ui_text_base *text, short_rectangle2d const *bounds, short_rectangle2d const *clip, real depth,
-	real alpha, short_rectangle2d const *screen);
+	real alpha, short_rectangle2d const *window_bounds);
 
 /* Sets the widget's text to a string of its screen's string list. The widget must have a text buffer, which
    screens and lists do not. NONE, a missing screen or pending glyphs leave the old text. */

@@ -8,9 +8,9 @@
 union point3f;
 struct s_shader_input_context;
 
-/* Adds geometry to the visible list and returns its entry index, or NONE for a missing section,
-   unavailable data or a full list. Unavailable data can still leave a depth group and a replacement
-   material recorded.
+/* Adds geometry to the visible list and returns its index, or NONE for section_index NONE,
+   unavailable data or a full list. Otherwise supply valid indices. Unavailable data can
+   still leave a depth group and a replacement material recorded.
    A cluster is a region of the level. An instance places a copy of shared geometry in the level.
    For an object, render_model_tag_index identifies the render model that supplies its sections.
    NONE selects level geometry.
@@ -18,13 +18,13 @@ struct s_shader_input_context;
    position in query->context->clusters.
    An instance sets _visible_entry_is_instance_bit, uses section_index zero and supplies its index
    in instance_or_lightmap. A model uses that argument for its scenery lightmap.
-   Objects and instances set _visible_entry_has_cluster_mask_bit. Their cluster_mask_or_position
-   is a cluster mask index or NONE. Each bit in the mask refers to a position in the query's
-   visible clusters.
+   Objects and instances set _visible_entry_has_cluster_mask_bit. Supply a cluster mask index
+   in cluster_mask_or_position, or NONE if no mask is needed. Unmarked entries need a mask
+   for view tests of individual parts. Each bit indexes query->context->clusters.
    projected_diameter is in pixels. Opacity runs from 0 to 255. With shader inputs and an override
-   material, the renderer writes camouflage_strength for a camouflage pass or overlay_opacity
-   otherwise. It multiplies the selected value by 256, truncates it and clamps it to 0 through 255.
-   A negative strength gives zero.
+   material, the renderer stores camouflage_strength for a camouflage pass or overlay_opacity
+   otherwise. It multiplies by 256, truncates and clamps to 0 through 255, even if the override
+   table is full or geometry data is unavailable.
    group is the depth group index. Both NONE and k_no_depth_group mean no group.
    A depth group keeps transparent surfaces together in the draw order.
    For a material override in a group, position must point to a valid point.

@@ -43,8 +43,7 @@
 /* The original uses the intrinsic form of pow. */
 #pragma intrinsic(pow)
 
-/* One entry in the HUD message tag of the map: a tutorial or, with type 1, a timed message. Only one timed message can
-   reserve space at the top of the display at a time. */
+/* Any HUD message entry can serve as a tutorial. Only type 1 can reserve the single timed message slot. */
 struct s_hud_element
 {
 	byte unknown00[0x22];
@@ -56,8 +55,8 @@ CHECK_SIZE(s_hud_element, 0x40);
 
 enum { k_timed_hud_element_type = 1 };
 
-/* The HUD message tag of the map, as far as this file reads it: the flags, of which each entry names one, and the
-   entries. */
+/* The map's HUD message tag holds entries and the flags they index.
+   Timed entries test only the first byte of the selected flag pair. */
 struct s_hud_tag_data
 {
 	byte unknown00[0xc];
@@ -73,9 +72,9 @@ enum
 	k_hud_message_font = 6
 };
 
-/* The offsets and measurement size are in pixels. The message box holds five lines.
+/* Offsets and measurement size are in pixels. The top and bottom boxes start five lines high.
    The queue starts below the top left anchor, higher in split screen.
-   The event line and the game's status stand above the bottom of the view. */
+   The event line and game status sit near the bottom. */
 enum
 {
 	k_message_top_offset = 60,
@@ -94,7 +93,7 @@ enum
 enum
 {
 	k_hud_has_alternate_tutorial_color_flag = 1, /* s_hud_globals_definition::tutorial_color_flags */
-	k_prompt_quiet_fraction = 4 /* a quarter of a second */
+	k_prompt_quiet_fraction = 4 /* A quarter second, rounded down to ticks. */
 };
 
 s_hud_state *g_hud_state;
@@ -111,7 +110,8 @@ s_hud_globals_definition *hud_get_globals_definition(void)
 	return definition;
 }
 
-// Selects a tutorial message by index when tutorials are enabled and the map has a message tag.
+// Selects a tutorial if enabled and the map has a message tag.
+// Supply a valid entry index of any type.
 // @retail 0x24c831
 void hud_set_tutorial_message(short message_index)
 {
@@ -125,9 +125,9 @@ void hud_set_tutorial_message(short message_index)
 	}
 }
 
-// Starts the timed message that all local players share, if the entry of the map's message tag is a timed one and its
-// flag is clear. It replaces the previous one. Its countdown reserves the top of the display for the display and fade
-// periods together.
+// Replaces the shared timed message if the map has a type 1 entry with its first flag byte clear.
+// Supply a valid entry index. The display and fade ticks reserve space above the queue,
+// where a prompt can still appear.
 // @retail 0x24c878
 void hud_start_timed_message(short message_index)
 {
@@ -164,8 +164,9 @@ void hud_timer_start(short minutes, short seconds)
 	g_hud_state->timer_corner = (corner < 0) ? 0 : (corner > k_last_timer_corner) ? k_last_timer_corner : corner;
 }
 
-// Pauses or resumes the shared countdown. Pausing subtracts elapsed ticks from timer_ticks. Resuming adds them back to
-// keep the original start time. Each call adjusts a positive count even if the pause flag is unchanged.
+// Pauses or resumes the shared countdown without changing its start time.
+// Pausing subtracts elapsed ticks from timer_ticks. Resuming adds them back.
+// Each call adjusts a positive count even if the pause flag is unchanged.
 // @retail 0x24c93f
 void hud_timer_set_paused(bool is_paused)
 {
@@ -189,9 +190,9 @@ void hud_timer_set_paused(bool is_paused)
 	}
 }
 
-// Shows or hides a local player's action prompt. Enabling it clears its old text.
-// A visibility change stays recorded until the player gets a new queued message
-// or an existing message gains another count.
+// Shows or hides a local player's prompt. Showing it clears its text.
+// Changes made here stay recorded until a message is queued or a count is added.
+// Setting the text can show the prompt without recording a change.
 // @retail 0x24c98c
 void hud_prompt_set_visible(long local_player_index, bool is_visible)
 {
@@ -217,9 +218,9 @@ static inline s_hud_player *hud_player_get(long local_player_index)
 	return &g_hud_state->players[local_player_index];
 }
 
-// Sets the text of a local player's action prompt and makes it visible. A change of key restarts the flash.
-// Sound requires the previous key to have been NONE for over a quarter second.
-// Hiding a prompt alone does not clear its key.
+// Sets and shows a local player's action prompt. A key change restarts the flash.
+// It also plays the supplied sound if the old key has been NONE for over a quarter second
+// of HUD updates. Hiding the prompt keeps its key.
 // @retail 0x24ca1d
 void hud_prompt_set_text(long local_player_index, word const *text, long prompt_key, long sound_tag_index)
 {
@@ -252,9 +253,9 @@ void hud_prompt_set_from_string(long local_player_index, long string_handle, lon
 	hud_prompt_set_text(local_player_index, text, prompt_key, sound_tag_index);
 }
 
-/* Returns the first free slot or the first unexpired counting message with matching text, whichever comes first.
-   The existing count selects which text to compare. Counts above one use the plural form.
-   If neither slot exists, the oldest message gives up its slot. */
+/* Returns the first free slot or matching unexpired counting message, whichever comes first.
+   Matching needs both strings and uses the plural for counts above one.
+   Otherwise deactivates and returns the first slot with the earliest timestamp. */
 // @retail 0x24ccdb
 s_hud_message *hud_message_select_slot(s_hud_player *player, word const *text, word const *plural_text)
 {
@@ -287,8 +288,9 @@ s_hud_message *hud_message_select_slot(s_hud_player *player, word const *text, w
 	return oldest;
 }
 
-// Adds a count to a matching message or starts a new message. Both pickups and game events use this function.
-// Each addition refreshes the message time. The accumulated total selects the singular or plural text.
+// Adds a pickup or game event to a matching message or starts a new message if a free slot comes first.
+// Each addition refreshes the message time. Supply both text forms. Totals above one use the plural.
+// A player index of NONE does nothing.
 // @retail 0x24caac
 void hud_message_add_count(long local_player_index, word const *text, word const *plural_text, long count)
 {
@@ -310,7 +312,8 @@ void hud_message_add_count(long local_player_index, word const *text, word const
 	}
 }
 
-// Ends accumulation for active messages with the given singular or plural text without hiding them.
+// Stops active messages with matching text from accumulating more counts without hiding them.
+// Supply both text forms. Counts above one use the plural for comparison.
 // @retail 0x24cb54
 void hud_message_expire_count(long local_player_index, word const *text, word const *plural_text)
 {
@@ -330,8 +333,7 @@ void hud_message_expire_count(long local_player_index, word const *text, word co
 	}
 }
 
-// Queues a text for a local player. Passing no text to the slot search keeps ordinary messages separate even if their
-// text matches.
+// Queues nonempty text without merging duplicates. Null text or player NONE does nothing.
 // @retail 0x24cbee
 void hud_message_queue_text(long local_player_index, word const *text)
 {
@@ -350,7 +352,7 @@ void hud_message_queue_text(long local_player_index, word const *text)
 	}
 }
 
-// Queues a localized text for a local player if there is one.
+// Queues a localized message for a local player if the lookup returns nonempty text.
 // @retail 0x24cbbf
 void hud_message_queue_string_id(long local_player_index, long string_handle)
 {
@@ -370,8 +372,7 @@ void hud_set_timed_event_text(long local_player_index, word const *text, long du
 		s_hud_player *player = hud_player_get(local_player_index);
 
 		unicode_string_copy(player->event_text, text, k_hud_message_length);
-		// The volatile pointer keeps the writes in the order of the original. The draw code times the fade from
-		// event_start_time.
+		// Volatile access preserves the original write order. The fade starts from event_start_time.
 		s_hud_player volatile *event_state = player;
 		event_state->event_set_time = g_game_time_globals->game_time;
 		event_state->was_event_set = true;
@@ -381,8 +382,9 @@ void hud_set_timed_event_text(long local_player_index, word const *text, long du
 	}
 }
 
-/* Compares two messages for qsort: an active second message goes before an inactive first one. Otherwise the
-   newest message comes first, with the sequence number breaking ties within a tick. */
+/* Compares messages for qsort by descending time, then sequence number.
+   An active second message always precedes an inactive first one. This one-way test
+   can give the same sign when the arguments are reversed. */
 // @retail 0x24cd7a
 int __cdecl hud_message_compare(void const *first, void const *second)
 {
@@ -411,9 +413,9 @@ void __fastcall hud_messages_clear_all(void)
 	}
 }
 
-// Ages the prompt by one tick and retires messages whose display and fade times have elapsed, even if never drawn.
-// The timed message is shared, yet each of the four slots that passes the HUD checks takes a tick off it. Even
-// a slot without a player can pass these checks.
+// Ages the prompt one tick and retires messages after display and fade, even if never drawn.
+// Each of the four player slots that passes the HUD checks takes a tick off the shared timed message.
+// Even a slot without a player can pass.
 // @retail 0x24cdd8
 void hud_messages_update(long local_player_index)
 {
@@ -451,9 +453,9 @@ void hud_messages_update(long local_player_index)
 	}
 }
 
-/* Enlarges a letter of a new prompt and always returns true to let the renderer draw it.
-   The text renderer passes the flash strength as the bits of a real number.
-   At full strength each letter grows by half around its center. */
+/* Enlarges a flashing prompt glyph or shadow and always returns true to allow drawing.
+   The renderer passes the bits of a real. Full strength enlarges both dimensions
+   by half around the center. */
 // @retail 0x24cedf
 bool __stdcall hud_prompt_on_quad_draw(real *vertices, long flash_bits)
 {
@@ -463,7 +465,7 @@ bool __stdcall hud_prompt_on_quad_draw(real *vertices, long flash_bits)
 
 	if (flash > 0.0f)
 	{
-		// The text callback receives the four corners of one letter as a flat array.
+		// The real pointer holds four vertices for a glyph or its shadow.
 		s_interface_quad_vertex *quad = (s_interface_quad_vertex *)vertices;
 		// Opposite corners give the center of the letter.
 		real center_x = (quad[0].position.x + quad[2].position.x) * 0.5f;
@@ -482,8 +484,8 @@ bool __stdcall hud_prompt_on_quad_draw(real *vertices, long flash_bits)
 	return true;
 }
 
-/* Measures the rectangle that a text takes up from the given top left corner. Both outputs receive the first measured
-   rectangle. */
+/* Measures visible glyphs from the given top left corner. Both outputs get their bounds.
+   With no visible glyphs, left and top are SHRT_MAX, right and bottom SHRT_MIN. */
 // @retail 0x24ce9d
 void hud_measure_message_text(long left, long top, short_rectangle2d *bounds, short_rectangle2d *result,
 	word const *text)
@@ -498,9 +500,9 @@ void hud_measure_message_text(long left, long top, short_rectangle2d *bounds, sh
 	*result = *bounds;
 }
 
-/* Draws what a local player reads and sorts the queue in place. The prompt sits above the queue, and the event
-   line and the game's status appear near the bottom. Split screen allows three queued messages, or two when
-   the top area is in use. */
+/* Draws a local player's messages and game status and sorts the queue in place.
+   A timed message, tutorial or prompt reserves space above the queue. Only the prompt
+   draws text there. Split screen allows three queued messages, or two with that space reserved. */
 // @retail 0x24cf66
 void hud_draw_player_messages(long local_player_index)
 {
@@ -533,7 +535,7 @@ void hud_draw_player_messages(long local_player_index)
 		short count = k_hud_message_count - (split_screen != 0);
 		s_hud_state *hud = g_hud_state;
 
-		/* The top area: the timed message, the tutorial or the prompt. */
+		/* The timed message, tutorial and prompt can share the top area. */
 		bool has_timed_message = hud->timed_message && hud->message_remaining_ticks;
 		bool tutorial_message = g_hud_visibility_flags->tutorials_enabled && hud->tutorial_message;
 		bool prompt_message = player->is_prompt_visible && (player->prompt_override || player->prompt_text[0]);
@@ -576,7 +578,7 @@ void hud_draw_player_messages(long local_player_index)
 			shadow_color.rgb = *black;
 			shadow_color.alpha = color.alpha;
 
-			/* A new prompt flashes white and swells for a quarter of a second. */
+			/* A new prompt key makes the text flash white and swell for a quarter second of HUD updates. */
 			short ticks = player->prompt_age_ticks;
 			if (ticks < fade_ticks)
 			{
@@ -632,7 +634,7 @@ void hud_draw_player_messages(long local_player_index)
 				count--;
 		}
 
-		/* The queue below it, with the newest message first. */
+		/* Draw the queue newest first, stopping at the first inactive slot or the display limit. */
 		top += height;
 		qsort(player->messages, k_hud_message_count, sizeof(s_hud_message), hud_message_compare);
 		for (short i = 0; i < count; i++)
@@ -645,7 +647,7 @@ void hud_draw_player_messages(long local_player_index)
 				break;
 			long game_time = g_game_time_globals->game_time;
 
-			// Each draw during a blackout moves the message time forward by one tick.
+			// Each draw during a blackout advances the message time one tick, even while glyphs load.
 			if (game_engine_is_blackout_held(local_player_index))
 				message->time++;
 
@@ -671,8 +673,7 @@ void hud_draw_player_messages(long local_player_index)
 			long message_height = 0;
 			text_set_style(font, NONE, _text_justification_left, 0, &color, &shadow_color);
 
-			/* For a nonzero count, parse_text_substitutions reads the total from the HUD.
-			   A zero count leaves the message text unchanged. */
+			/* Only nonzero counts trigger substitutions. The parser reads the quantity from the HUD. */
 			if (message->has_count)
 			{
 				if (message->count)

@@ -84,7 +84,7 @@ bool oddball_get_home_position(point3f *position, long ball_index)
 // Counts kills of ball carriers and kills by ball carriers. The killer can earn both on one kill.
 // Uncredited kills and kills credited to the victim do not count.
 // @retail 0x2bcc10
-void c_ball_possession_engine::on_player_kill(long killer, long victim, bool kill_uncredited, long award)
+void c_ball_possession_engine::on_player_kill(long killer, long victim, bool kill_uncredited, long kill_award)
 {
 	if (player_find_unit_item_of_type(victim, _weapon_objective_ball) != NONE &&
 		!kill_uncredited && killer != NONE && killer != victim)

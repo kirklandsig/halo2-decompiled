@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-// The game creates a physics world for the loaded level section, called the BSP, before adding
-// the level and object bodies. Start with havok_world_create below the supporting records.
-// It sets up collision groups, contact handling and listeners for the world bounds and island activity.
-// A simulation island groups bodies that wake and sleep together.
+// havok_world_create creates the physics world for the loaded level section (BSP)
+// before the game adds bodies. It sets up collision groups, contact handling,
+// a world bounds listener and an optional island activity listener.
+// Bodies on a simulation island wake and sleep together.
 
 #include "havok_world_factory.h"
 #include "havok_world_view.h"
@@ -41,37 +41,50 @@ inline void *c_havok_bsp_collision_filter::operator new(size_t size)
 	return havok_allocate_sized_block(size, k_havok_collision_allocation_tag);
 }
 
-// This view of s_havok_world_settings uses game vectors for the padded level bounds to match the original's code.
-// In havok_world_settings.h the first two bytes of contact_threshold_flags enable the test and its listener.
-// The separation cache flag allows reuse of the gap between two shapes.
+// This view of s_havok_world_settings uses game vectors for the gravity and the padded level bounds
+// to match the original's code. havok_world_settings.h explains the settings.
 #define s_havok_world_creation_settings_view s_havok_world_settings
 struct s_havok_world_creation_settings_view
 {
 	hkVector4 gravity_vector;
-	byte unknown10[0x10];
+	bool uses_separate_islands;
+	byte unknown11[3];
+	long pair_capacity;
+	byte unknown18[8];
 	hkVector4 bounds_minimum;
 	hkVector4 bounds_maximum;
 	long grid_subdivision_count;
 	real solver_error_scale;
 	real solver_velocity_scale;
 	long solver_iteration_count;
-	long contact_threshold_flags;
+	bool uses_contact_threshold;
+	bool uses_threshold_listener;
+	byte unknown52[2];
 	real penetration_limit;
-	byte unknown58[8];
+	real penetration_step_ratio;
+	real minimum_time_fraction;
 	real contact_margin;
-	long separation_cache_flag_and_padding;
+	bool can_cache_separation; // Allows reuse of the gap found between two shapes.
+	byte unknown65[3];
 	real contact_merge_distance;
 	real contact_slide_limit;
-	long weld_plane_tolerance_bits; // Float distance used when discarding hidden contacts.
+	real weld_plane_tolerance;
 	real weld_alignment_limit;
-	byte unknown78[0x18];
+	bool collision_step_flag;
+	byte unknown79[3];
+	real cast_tolerance;
+	long cast_iteration_count;
+	bool allows_island_sleep;
+	byte unknown85[3];
+	real strict_sleep_test_time;
+	real relaxed_sleep_test_time;
 
 	s_havok_world_creation_settings_view();
 };
 #undef s_havok_world_creation_settings_view
-CHECK_OFFSET(s_havok_world_settings, contact_threshold_flags, 0x50);
-CHECK_OFFSET(s_havok_world_settings, separation_cache_flag_and_padding, 0x64);
-CHECK_OFFSET(s_havok_world_settings, weld_plane_tolerance_bits, 0x70);
+CHECK_OFFSET(s_havok_world_settings, uses_contact_threshold, 0x50);
+CHECK_OFFSET(s_havok_world_settings, can_cache_separation, 0x64);
+CHECK_OFFSET(s_havok_world_settings, weld_plane_tolerance, 0x70);
 CHECK_SIZE(s_havok_world_settings, 0x90);
 
 // This view of s_havok_world_option has the constructor from a bool and the copy constructor to match the
@@ -93,21 +106,25 @@ class c_havok_overlap_listener_storage_view
 public:
 	c_havok_overlap_listener_storage_view(c_havok_boundary_world_view *owner_world);
 
-	byte unknown00[0x14];
+	byte listener_storage[0x14];
 };
 #undef c_havok_overlap_listener_storage_view
 
-// The lists of c_havok_axis_sweep in havok_axis_sweep.h, which finds bodies whose bounding boxes overlap.
+// The start of c_havok_axis_sweep in havok_axis_sweep.h, which finds bodies whose bounding boxes overlap.
+// The three vectors convert world positions to the sweep's own coordinates.
 struct s_havok_axis_sweep_arrays
 {
-	byte unknown00[0x40];
+	byte header[0x10];
+	real lower_offset[k_havok_sweep_vector_size];
+	real upper_offset[k_havok_sweep_vector_size];
+	real scale[k_havok_sweep_vector_size];
 	s_havok_array boxes;
 	s_havok_array axis_endpoints[k_havok_sweep_axis_count];
 };
+CHECK_OFFSET(s_havok_axis_sweep_arrays, boxes, 0x40);
 
 enum
 {
-	_collision_layer_override = 2,
 	_collision_layer_unassigned = 13,
 	k_havok_world_sweep_boxes = 0x400,
 	k_havok_world_axis_endpoints = 0x800,
@@ -116,6 +133,7 @@ enum
 
 #define k_havok_level_padding 64.0f
 #define k_havok_world_error_scale 0.6f
+// The dot product of the contact normals must reach this threshold to discard a hidden contact.
 #define k_havok_world_weld_alignment 0.995f
 
 // The library's default distances are in metres. A world unit is 3.048 metres long.
@@ -128,6 +146,7 @@ byte g_havok_contact_threshold_enabled = 1;
 byte g_havok_island_listener_enabled = 1;
 real g_havok_contact_penetration_limit = -0.00984f; // The library's default of -0.03 meters, in world units.
 
+// Makes room for at least the required number of elements. A list that has to grow at least doubles.
 PRIVATE __forceinline void havok_array_reserve(s_havok_array *array, long required, long element_size)
 {
 	long capacity = array->capacity_and_flags & k_havok_array_capacity_mask;
@@ -135,6 +154,7 @@ PRIVATE __forceinline void havok_array_reserve(s_havok_array *array, long requir
 		havok_array_set_capacity(array, capacity * 2 > required ? capacity * 2 : required, element_size);
 }
 
+// Returns true if the entity has a property with this key.
 PRIVATE __forceinline bool havok_entity_has_property(hkEntity const *entity, dword key)
 {
 	for (long property_index = 0; property_index < entity->m_property_count; ++property_index)
@@ -200,10 +220,11 @@ void havok_world_create()
 		c_havok_overlap_listener((c_havok_boundary_world_view *)g_physics_simulation_world);
 	if (g_havok_contact_threshold_enabled)
 	{
-		// The component listener decides which pairs need a search for the time of first contact.
-		// The world takes the small filter object inside the listener, which passes each question on to it.
-		// The contact threshold test rejects new contacts whose signed separation falls below a limit.
-		// Passing true registers the listener that flags those contacts for rejection.
+		// The component listener's filter decides which body pairs need a search for the time of first contact.
+		// The world asks it only about pairs with a contact manager in which at least one body is neither
+		// fixed nor keyframed.
+		// Passing true registers a listener that flags new contacts for rejection
+		// when signed separation falls below the threshold set by the search.
 		((c_havok_world *)g_physics_simulation_world)->havok_world_set_pair_filter(
 			(byte *)&((c_havok_component_listener *)g_havok_component_listener)->pair_filter);
 		((c_havok_world *)g_physics_simulation_world)->havok_world_enable_contact_threshold(s_havok_world_option(true));
@@ -211,14 +232,15 @@ void havok_world_create()
 	else
 		((c_havok_world *)g_physics_simulation_world)->havok_world_disable_contact_threshold();
 
-	// The low five bits of a body's filter key select its collision layer. NONE enables all
-	// 32 layers here. Each exclusion disables a pair of layers in both directions.
-	// The physics model assigns each rigid body a level. The highest of these values
-	// in a movable crate group selects the group's collision layer.
-	// Levels up to 1 select layer 4, levels 2 to 4 select layer 3 and higher levels select layer 5.
-	// Fixed crates use layer 1. Layer 2 overrides the normal layer. Creatures use layer 15.
-	// Machines use layers 6 to 8, bipeds 9 to 11 and vehicles 12 or 14.
-	// Layer 13 ignores layers 2 and 4 and all three biped layers, but nothing in the source puts a body on it.
+	// The low five bits of a body's filter key select its collision layer. NONE enables all 32 layers.
+	// Each exclusion works both ways. havok_component_select_collision_layer chooses the layer of a body
+	// that comes from a physics model. Fixed motion selects layer 1 except for vehicles, which use 12.
+	// A later switch to fixed motion keeps the layer. For movable crates, the highest body level
+	// in the physics model group selects layer 4 for levels up to 1, layer 3 for 2 to 4 and layer 5 above 4.
+	// Machines use 6 to 8, biped models 9 or 11 and vehicles 12 or 14.
+	// Bit 1 on the first model body then replaces any choice with layer 2.
+	// Creatures request 15 unless physics flag bit 6 selects 10.
+	// Unused layer 13 ignores 2, 4 and all three biped layers.
 	filter->havok_mask_filter_enable_groups(NONE, NONE);
 	filter->havok_mask_filter_disable_pair(_collision_layer_crate_low_level, _collision_layer_creature);
 	filter->havok_mask_filter_disable_pair(_collision_layer_crate_low_level, _collision_layer_biped);
@@ -227,8 +249,8 @@ void havok_world_create()
 	filter->havok_mask_filter_disable_pair(_collision_layer_crate_low_level, _collision_layer_vehicle_no_level);
 	filter->havok_mask_filter_disable_pair(_collision_layer_creature, _collision_layer_creature);
 	filter->havok_mask_filter_disable_pair(_collision_layer_creature, _collision_layer_biped);
-	// A biped with a single body normally uses layer 9 while alive, 10 when fallen
-	// and 11 when its ragdoll is at rest.
+	// A biped's character body normally uses layer 9, 10 in ragdoll physics or 11 when frozen.
+	// An empty physics model or physics flag bit 6 selects layer 10.
 	filter->havok_mask_filter_disable_pair(_havok_collision_layer_biped_fallen, _havok_collision_layer_biped_fallen);
 	filter->havok_mask_filter_disable_pair(_havok_collision_layer_biped_fallen, _collision_layer_biped_depleted);
 	filter->havok_mask_filter_disable_pair(_havok_collision_layer_biped_fallen, _collision_layer_biped);

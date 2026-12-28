@@ -1,6 +1,6 @@
-/* A tree shape holds references to a collection of child shapes and the tree that indexes them. The
-   collection supplies the overall bounds. Ray casts and overlap queries use the tree to find individual
-   children by key. c_havok_tree_shape is the shape and lists the queries that it answers.
+/* A tree shape holds references to its child collection and the tree that indexes it.
+   The collection supplies the bounds. Overlap queries return candidate child keys.
+   Ray casts use the keys to look up and test children.
    c_havok_tree_ray_cast holds the state of one ray's search. */
 
 #ifndef HAVOK_TREE_SHAPE_H
@@ -32,9 +32,9 @@ struct s_havok_tree_shape_type;
 struct s_havok_tree_shape_description;
 class c_havok_counted_tree;
 
-/* The cast returns the hit flag by value in a separate object to match the original's code.
-   The output holds the last reported hit and its key. This is the closest hit only if
-   each leaf rejects hits beyond the current limit. */
+/* The cast returns the flag separately by value to match the original's code.
+   True means the output holds the last hit and its key. This is the closest hit
+   only if each leaf rejects hits beyond the current limit. */
 struct s_havok_tree_cast_answer
 {
 	s_havok_tree_cast_answer() {}
@@ -45,11 +45,11 @@ struct s_havok_tree_cast_answer
 class c_havok_ray_leaf_filter;
 class c_havok_raycast_collection;
 struct s_havok_raycast_tree;
-struct s_havok_closest_ray_hit;
+struct s_havok_single_ray_hit;
 struct s_havok_ray_walk_state;
 struct s_havok_grid_ray;
 
-/* The tree reads the ends of s_havok_shape_ray as SIMD vectors and calls the filter when present. */
+/* The tree reads the ray ends as SIMD vectors. An optional filter screens keys before lookup. */
 struct s_havok_filtered_ray
 {
 	__m128 from;
@@ -70,8 +70,7 @@ struct s_havok_filtered_ray
 	}
 };
 
-/* Each cast copies the incoming ray and its filter. Each reported hit or the callback
-   sets the cutoff for the remaining cells. */
+/* Each cast copies the ray and its filter. The cutoff is a fraction of the original ray. */
 struct c_havok_tree_ray_cast
 {
 	char bytes_before_tree[0x10];
@@ -83,19 +82,21 @@ struct c_havok_tree_ray_cast
 	// The union copies the cutoff bits without converting the fraction, as in the original.
 	union
 	{
-		long cutoff_fraction;
+		long fraction_bits;
 		float fraction;
 	};
-	s_havok_closest_ray_hit *hit_output;
+	s_havok_single_ray_hit *hit_output;
 	c_query_callback *callback;
 	s_havok_ray_body *body;
 	c_havok_raycast_collection const *collection;
 
 	c_havok_tree_ray_cast();
-	/* Casts the ray through the tree and returns a true hit flag if any leaf reports a hit.
-	   Each successful leaf test replaces the output and sets the next cutoff. */
+	/* Casts the ray and returns a true flag if any leaf reports a hit.
+	   The walk starts with the full ray. The caller sets the first leaf's limit in output.
+	   Each hit replaces the output and sets the next cutoff. */
 	s_havok_tree_cast_answer havok_tree_cast_ray(void const *collection, void const *tree, void const *ray, void *output);
-	/* Reports hits to the callback as the walk finds them. */
+	/* Reports hits as the walk finds them. The walk reads the callback's cutoff
+	   at the start and after each leaf test, even on a miss. */
 	void havok_tree_collect_ray_hits(void const *collection, void const *tree, s_havok_shape_ray const *ray,
 		s_havok_ray_body *body, c_query_callback *callback);
 	/* Clips the grid segment as it visits cells. Leaf tests use the original ray. */
@@ -158,7 +159,9 @@ struct c_shape_reference : c_shape_reference_base
 	virtual s_havok_tree_cast_answer cast_ray(void const *ray, void *output) = 0;
 	virtual void collect_hits(s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback) = 0;
 
-	/* Appends candidate keys for a sphere with its radius in the fourth component. */
+	/* Appends candidate keys for a sphere with its radius in the fourth component.
+	   All three queries require a growable array with a capacity word after count,
+	   beyond the fields in s_surface_key_array. */
 	virtual void query_sphere(const __m128 *sphere, s_surface_key_array *keys) = 0;
 
 	/* Appends candidate keys for a transformed box. The search projects the half extents onto the
@@ -166,7 +169,7 @@ struct c_shape_reference : c_shape_reference_base
 	virtual void query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance,
 		s_surface_key_array *keys) = 0;
 
-	/* Appends keys for the supplied axis-aligned box in tree coordinates. */
+	/* Appends candidate keys for the supplied axis-aligned box in tree coordinates. */
 	virtual void query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys) = 0;
 
 	/* Both delete operators release the shape's memory.
@@ -180,10 +183,10 @@ struct c_shape_reference : c_shape_reference_base
 
 extern s_havok_tree_shape_type g_havok_tree_shape_type;
 
-/* Level surfaces and geometry instances use a tree stored as a stream of commands.
-   The dispatcher calls this shape a MOPP (kind 19) and treats it as a tree (kind 3).
+/* Level surfaces and geometry instances use a tree encoded as commands.
+   The dispatcher uses MOPP (kind 19) with tree (kind 3) as its alternate.
    The destructor releases the tree before the base releases the collection.
-   The factory in havok_tree_shape_creation.cpp uses an allocation base with the same child and handle. */
+   The factory in havok_tree_shape_creation.cpp uses a different base with the same child and handle. */
 struct c_havok_tree_shape : c_shape_reference
 {
 	c_havok_tree_shape() {} // Leaves both references untouched. Destruction requires both.
@@ -213,7 +216,7 @@ struct c_havok_tree_shape : c_shape_reference
 		s_surface_key_array *keys);
 	virtual void query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys);
 
-	/* The description holds the tree handle. Queries read the same tree that the destructor releases. */
+	/* The description's handle names the tree used for queries and released on destruction. */
 	union
 	{
 		long handle;
@@ -221,10 +224,9 @@ struct c_havok_tree_shape : c_shape_reference
 		void const *tree;
 	};
 
-	/* Casts the ray against the children and returns a true hit flag if any child reports a hit.
-	   The caller sets the fraction in output to the current hit limit before the cast.
-	   The cast keeps the last reported hit and its key. This is the closest hit only if
-	   each child rejects hits beyond the current limit. */
+	/* Casts against the children. True means output holds the last hit and its key.
+	   The caller sets the initial fraction in output. The last hit is closest
+	   only if each child rejects hits beyond the current limit. */
 	s_havok_tree_cast_answer havok_tree_shape_cast_ray(void const *ray, void *output);
 
 	/* Casts the ray against the tree's children and reports each hit to the callback.

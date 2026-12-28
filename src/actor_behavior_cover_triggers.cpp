@@ -525,7 +525,7 @@ long g_actor_behavior_search_area_mask = k_target_search_states;
 s_slot_action_handler g_actor_behavior_search_area =
 {
 	{
-		_behavior_search_area, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		_behavior_search_area, _slot_action, 0, k_initial_decision_stamp, 0,
 		actor_behavior_target_priority, actor_behavior_search_area_evaluate,
 		actor_behavior_search_area_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0

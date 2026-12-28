@@ -2,7 +2,7 @@
 /* The scoreboard of a multiplayer match: it lays out the title, the rows of the teams and the rows of the
    players, and draws them. Start at game_engine_scoreboard_draw, at the end.
    Other functions here check whether the scoreboard lets the game draw the player's HUD
-   (the display over the view), check whether the view is held black while geometry loads and look up multiplayer text. */
+   (the display over the view), test the flag that delays the fade from black and look up multiplayer text. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -34,7 +34,7 @@
 #include "simulation_view_records.h"
 #include "value_limits.h"
 
-/* Returns the record of a player, or null for NONE. */
+/* Returns the record of a player, or null for NONE. The low 16 bits of the player index select the slot. */
 __forceinline s_player_datum *score_player_get(long player_index)
 {
 	s_player_datum *result = NULL;
@@ -45,8 +45,9 @@ __forceinline s_player_datum *score_player_get(long player_index)
 	return result;
 }
 
-// Tells whether the HUD of a player may be drawn: until the scoreboard, which opens in a quarter of a second,
-// is fully open.
+// Allows the HUD unless the local player's scoreboard is fully open.
+// The timer counts whole ticks, so it must reach at least a quarter second of game time.
+// Without an engine, player or local user, the HUD stays available.
 // @retail 0x161b60
 bool game_engine_can_draw_hud(long player_index)
 {
@@ -60,7 +61,7 @@ bool game_engine_can_draw_hud(long player_index)
 
 		if (user_index != NONE)
 		{
-			real fraction = (real)g_game_engine_local_state.timers[user_index] * g_game_time_globals->seconds_per_tick * k_scoreboard_open_rate;
+			real fraction = (real)g_game_engine_local_state.scoreboard_open_ticks[user_index] * g_game_time_globals->seconds_per_tick * k_scoreboard_open_rate;
 
 			if (PIN(fraction, 0.0f, 1.0f) >= 1.0f)
 			{
@@ -71,7 +72,7 @@ bool game_engine_can_draw_hud(long player_index)
 	return result;
 }
 
-// Returns the multiplayer settings stored in this map tag.
+// Returns the multiplayer settings from a tag, a block of data stored in the map.
 PRIVATE __forceinline s_multiplayer_globals *scoreboard_tag_lookup(long tag_index)
 {
 	return (s_multiplayer_globals *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
@@ -103,8 +104,11 @@ void game_engine_get_localized_text(long string_handle, word *buffer)
 	}
 }
 
-// Checks whether a local user's view is held black while level geometry loads. The timeout counts
-// draws of this view, with a limit equal to three seconds' worth of game ticks.
+// Returns true while the engine holds this user's fade from black for missing geometry
+// or lightmaps, the textures that store lighting.
+// game_engine_render_overlay clears the flag when nothing is missing or when the number of
+// draws of this view with missing data exceeds three seconds' worth of game ticks.
+// Fade opacity is separate.
 // @retail 0x163040
 bool game_engine_is_blackout_held(long user_index)
 {
@@ -142,7 +146,8 @@ enum
 #define k_row_fade_rate 2.0f
 #define k_heading_background_gray 0.125f
 
-/* A team's row of the scoreboard. The score column shows points or time, depending on the game. */
+/* A team's row of the scoreboard. The score column shows points or time, depending on the game.
+   There is no connection cell, so the space above the players' bars stays blank. */
 struct s_game_engine_score_row
 {
 	s_scoreboard_value_cell place;
@@ -159,8 +164,8 @@ struct s_score_row_columns
 	bool rounds_won;
 };
 
-// Lays out a team's scoreboard row in the team color. The name fills the space left by the enabled
-// columns. Teams with no players left get dimmer text.
+// Lays out a row in the team color, reserving space for connection bars.
+// The name fills the remaining space. Empty teams get dimmer text.
 // @retail 0x1600f0
 void game_engine_score_row_build(short const *position, s_score_row_columns const *columns, color3f const *color, real alpha,
 	word const *name, long place, long rounds_won, long score_value, bool dim, s_game_engine_score_row *row)
@@ -222,7 +227,8 @@ void game_engine_score_row_build(short const *position, s_score_row_columns cons
 		row->rounds_won.valid = false;
 	}
 
-	// Ball, hill and territories scores measure time held.
+	// Oddball, King of the Hill and Territories display points as minutes and seconds.
+	// Holding several territories can earn several points in one second.
 	if (score_width)
 	{
 		long mode = g_current_game->engine_index;
@@ -258,8 +264,9 @@ struct s_game_engine_player_row
 	s_scoreboard_connection_cell connection;
 };
 
-/* Which of the optional columns the rows of the players show: the first three switches of
-   s_game_engine_scoreboard. The third controls rounds won in individual player rows. */
+/* The first three s_game_engine_scoreboard switches control scores,
+   team rounds won and individual rounds won, in that order.
+   Player rows skip the middle switch but need its place in the layout. */
 struct s_player_row_columns
 {
 	bool score_value;
@@ -268,6 +275,7 @@ struct s_player_row_columns
 };
 
 // Lays out a player's scoreboard row, including the player icon and optional connection indicator.
+// In individual games the player's slot serves as the team number unless the team is NONE.
 // A player without a team keeps only the name and any connection indicator.
 // @retail 0x1603f0
 void game_engine_player_row_build(short const *position, real alpha, long player_index, word const *name, long place,
@@ -321,7 +329,8 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 		row->place.valid = false;
 	}
 
-	// The icon widget uses its first character to select a bitmap.
+	// The first character selects the player or death icon. Each has its own bitmap
+	// and shader, the program that draws it. The no-icon code draws nothing.
 	// A copy limit of one writes only the terminator. The icon code replaces it below.
 	if (!hide_ranking)
 	{
@@ -343,7 +352,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 		row->icon.valid = false;
 	}
 
-	// Expand substitutions before measuring out the name cell.
+	// Expand substitutions before copying the name into the cell.
 	name_text[0] = 0;
 	unicode_string_copy(name_text, name, k_engine_text_capacity);
 	unicode_string_copy(parsed_name, name_text, k_engine_text_capacity);
@@ -356,7 +365,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 	bounds.bottom = bounds.top + k_scoreboard_row_height;
 	row->name.initialize(&bounds, &row_background, &row_text_color, name_text, k_scoreboard_label_capacity, false);
 
-	// Individual games can give each player a rounds column.
+	// In individual games, show rounds won only for players assigned to a team.
 	if (rounds_won_width && !hide_ranking)
 	{
 		text_buffer_format(&buffer, (const word *)L"%d", rounds_won);
@@ -385,7 +394,8 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 		row->score_value.valid = false;
 	}
 
-	// Show connection bars only in an online session with more than one member.
+	// Players who left get no bars. For everyone else, the online session's current
+	// membership list must include more than one machine.
 	row->connection.valid = false;
 	if (!hide_connection)
 	{
@@ -455,27 +465,36 @@ PRIVATE __forceinline void score_panel_set_score_columns(s_game_engine_scoreboar
 #define SCOREBOARD_TEAM_SCORES(scores, team) \
 	((s_statborg_team *)((byte *)(scores) + (team) * sizeof(s_statborg_team) + offsetof(s_statborg, teams)))
 
-/* Lays out the scoreboard for the view of a player: the title, the headings and a row for each team and player.
-   Centers it horizontally and limits scrolling to the rows beyond the view. As alpha rises from 0 to 1, rows fade in
-   from top to bottom. The finish countdown, which runs once the match is over, switches the display from this
-   round's scores to totals across rounds. */
+/* Lays out the local scoreboard for all players, including those who left.
+   Team games list only teams that have had a player, even if now empty.
+   Rows fade in from top to bottom as alpha rises from 0 to 1. When the finish countdown starts,
+   the score column switches to stored totals. The host may still have to decide the last round
+   and add its scores to those totals. */
 // @retail 0x1608e0
 void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_scoreboard *panel, real alpha)
 {
+	// This lookup indexes the player array. PLAYER_DATUM_AT in the row loop computes the same
+	// address in bytes for a given slot. The two forms preserve the original address calculations.
 	s_player_datum *local_player =
 		&((s_player_datum *)g_player_records->data)[player_index & k_player_slot_mask];
 	s_statborg *scores = NULL;
 	if (game_engine_get())
 		scores = &game_engine_multiplayer_state()->statborg;
 
-	// Rank by round score during play. At the end, compare wins before total plus round score.
+	// In individual games, players who left come last. In both modes the next tests
+	// favor players who still have lives, then those assigned to a team. Empty teams come last.
+	// Team results come before individual results. During play, round scores decide.
+	// Final standings compare rounds won, then total plus round score, then optionally
+	// kills, fewer deaths and assists. The host adds the last round to the total without
+	// clearing its score during the countdown, so the comparison can count it twice.
 	s_score_display display;
 	game_engine_build_standings(&display, g_current_game->finish_countdown_started != false, true);
 	long total_rows = display.team_count + display.player_count + k_heading_rows;
-	long height = (display.team_count ? k_team_section_gap : 0) +
+	long scoreboard_height = (display.team_count ? k_team_section_gap : 0) +
 		(display.team_count + display.player_count) * k_scoreboard_row_height + k_heading_height;
 
-	// Single-point rounds need only a win count until the final standings.
+	// Hide scores in one-point rounds until the finish countdown.
+	// A single-round game with that target shows neither scores nor wins until then.
 	if (g_current_game->finish_countdown_started)
 	{
 		panel->score_value = true;
@@ -487,16 +506,19 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		score_panel_set_score_columns(panel);
 	}
 
-	// Center the board and clamp this local player's scroll position.
-	short width = (short)(g_render_view_storage.camera.safe_area.right - g_render_view_storage.camera.safe_area.left);
-	long screen_height = (short)(g_render_view_storage.camera.safe_area.bottom - g_render_view_storage.camera.safe_area.top);
+	// The board is centered horizontally in the camera's safe area, inside the screen margins.
+	// The scroll limit is the number of pixels by which headings, rows and gap exceed that area.
+	short safe_area_width = (short)(g_render_view_storage.camera.safe_area.right - g_render_view_storage.camera.safe_area.left);
+	long safe_area_height = (short)(g_render_view_storage.camera.safe_area.bottom - g_render_view_storage.camera.safe_area.top);
 	short_point2d origin;
-	origin.x = (short)(width / 2 - g_render_view_storage.camera.left + g_render_view_storage.camera.safe_area.left - k_scoreboard_half_width);
-	if (height < screen_height)
+	origin.x = (short)(safe_area_width / 2 - g_render_view_storage.camera.left +
+		g_render_view_storage.camera.safe_area.left - k_scoreboard_half_width);
+	if (scoreboard_height < safe_area_height)
 		g_game_engine_local_state.scoreboard_scroll[local_player->user_index] = 0.0f;
 	else
 		g_game_engine_local_state.scoreboard_scroll[local_player->user_index] =
-			PIN(g_game_engine_local_state.scoreboard_scroll[local_player->user_index], 0.0f, (real)(height - screen_height));
+			PIN(g_game_engine_local_state.scoreboard_scroll[local_player->user_index], 0.0f,
+				(real)(scoreboard_height - safe_area_height));
 	origin.y = (short)(g_render_view_storage.camera.safe_area.top -
 		(long)g_game_engine_local_state.scoreboard_scroll[local_player->user_index] - g_render_view_storage.camera.top);
 	short_point2d row_position = origin;
@@ -523,7 +545,7 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 	}
 	++row_number;
 
-	// Use the space left by hidden columns for the name heading.
+	// Lay out the column headings below the title.
 	row_position.y = origin.y + k_column_heading_offset;
 	word text[k_engine_text_capacity];
 	{
@@ -540,7 +562,7 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		header_color.red = 1.0f;
 		header_color.green = 1.0f;
 		header_color.blue = 1.0f;
-		// The name heading takes the space left by hidden columns.
+		// The name gains unused rounds and score space. Connection bars keep theirs.
 		long name_width = k_team_name_space -
 			(panel->rounds_won || panel->player_rounds_won ? k_rounds_column_width : 0) -
 			(panel->score_value ? k_score_column_width : 0);
@@ -621,15 +643,15 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 	for (long player_row = 0; player_row < display.player_count; ++player_row)
 	{
 		long row_player = display.players[player_row];
-		s_player_datum *player = (s_player_datum *)(g_player_records->data + (row_player & k_player_slot_mask) * sizeof(s_player_datum));
+		s_player_datum *player = PLAYER_DATUM_AT(row_player);
 		real row_fraction = (real)row_number / (real)total_rows;
 		real row_alpha = PIN((alpha - row_fraction * k_row_fade_delay) * k_row_fade_rate, 0.0f, 1.0f);
 		++row_number;
 		long place = display.player_ranks[player_row] / 2 + 1;
 		bool dim = false;
 
-		// In a team game the place belongs to the team. The reads of player->team and
-		// player->appearance use byte offsets from the same player address to match the original's code.
+		// Use the team's place if listed in team standings. Read team and appearance by
+		// byte offsets from the same player address to match the original's code.
 		char const &team = *(char *)((byte *)player + offsetof(s_player_datum, team));
 		if (game_engine_is_team_game() && team != NONE)
 		{
@@ -696,7 +718,8 @@ PRIVATE __forceinline void scoreboard_draw_cell_background(s_scoreboard_value_ce
 		solid_rectangle_draw(&cell->bounds, &cell->background_color);
 }
 
-// Draws a valid cell's text in its own color and alignment.
+// Draws a valid cell's text with its alignment and color.
+// text_set_color darkens colors with all three RGB components above the limit, including white headings.
 PRIVATE __forceinline void scoreboard_draw_cell_text(s_scoreboard_value_cell const *cell, long capacity)
 {
 	// This form stands to match the original's code.
@@ -714,10 +737,9 @@ PRIVATE __forceinline void scoreboard_draw_cell_text(s_scoreboard_value_cell con
 #define DRAW_CELL_BACKGROUND(cell) scoreboard_draw_cell_background((s_scoreboard_value_cell const *)&(cell), sizeof((cell).text) / sizeof(word))
 #define DRAW_CELL_TEXT(cell) scoreboard_draw_cell_text((s_scoreboard_value_cell const *)&(cell), sizeof((cell).text) / sizeof(word))
 
-// Lays out and draws the scoreboard in a player's view. As alpha rises from 0 to 1, the rows fade in from top
-// to bottom. Icons come first, then header and team backgrounds. Each player row gets its backgrounds and
-// connection bars, with a border around the local player's row. Text comes last in font 6 with a black shadow
-// if the shadow color is available.
+// Lays out and draws the scoreboard. Rows fade in from top to bottom as alpha rises from 0 to 1.
+// Draws icons first, then backgrounds, connection bars and the local player's border.
+// Text comes last in font 6 with a black shadow if available.
 // @retail 0x161420
 void game_engine_scoreboard_draw(long player_index, real alpha)
 {
@@ -745,7 +767,8 @@ void game_engine_scoreboard_draw(long player_index, real alpha)
 	{
 		s_scoreboard_player_entry const *entry = &panel.players[player_row];
 
-		// A missing icon leaves a cell for the background to fill.
+		// Only a valid icon cell with the no-icon code gets a background.
+		// The background helper checks validity, so it skips players without a team.
 		if (entry->row.icon.text[0] == _score_icon_none)
 			DRAW_CELL_BACKGROUND(entry->row.icon);
 		DRAW_CELL_BACKGROUND(entry->row.place);
@@ -753,6 +776,7 @@ void game_engine_scoreboard_draw(long player_index, real alpha)
 		DRAW_CELL_BACKGROUND(entry->row.rounds_won);
 		DRAW_CELL_BACKGROUND(entry->row.score_value);
 		DRAW_CELL_BACKGROUND(entry->row.connection);
+		// connection_cell_draw uses text[0] as the bar count only if the cell is valid.
 		connection_cell_draw(&entry->row.connection);
 		// The read of entry->selected uses a byte offset from the entry base to match the original's code.
 		if (((byte const *)entry)[offsetof(s_scoreboard_player_entry, selected)])

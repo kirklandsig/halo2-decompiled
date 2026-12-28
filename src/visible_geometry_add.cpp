@@ -30,7 +30,7 @@ extern byte g_visible_geometry_force_unbounded, g_visible_geometry_force_empty_b
 // Returns the draw geometry of an entry's model section, cluster or instance, or NULL if it is not loaded.
 // With load set it first requests the geometry from the cache.
 // The lookup stays out of line to match the original's code.
-__declspec(noinline) void *visible_geometry_get_section_data(short index, bool instance, bool load);
+__declspec(noinline) void *visible_geometry_get_section_data(short index, bool is_instance, bool load);
 
 // Adds a model section, cluster or geometry instance and returns its entry index or NONE.
 // Unavailable geometry can still leave a group and material recorded.

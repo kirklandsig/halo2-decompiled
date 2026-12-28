@@ -10,8 +10,6 @@
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
-#define k_havok_component_was_active_at_build_bit 17
-
 // End ragdoll mode when needed and rebuild any physics component last built while the object was active.
 // A biped with an active ragdoll that uses ragdoll physics first leaves ragdoll mode without a placement
 // request. That rebuild refreshes the active-at-build bit in the same component slot.

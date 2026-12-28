@@ -108,9 +108,9 @@ void s_player_slot_profile::set_profile(long profile_index)
 	}
 }
 
-/* Signs the slot in with the pending profile. Without an online user this happens at once and passes
-   true to the callback. With one, the slot saves the callback and tries to start a logon, whose result
-   passes false even on success. A file index of NONE passes false immediately, even for Guest. */
+/* Signs the slot in with the pending profile. Local sign-in calls the callback immediately with true.
+   Online sign-in saves the callback and passes false on completion, even on success.
+   A file index of NONE passes false immediately, even for Guest. */
 // @retail 0x24b664
 void s_player_slot_profile::sign_in(player_sign_in_callback callback)
 {
@@ -151,9 +151,9 @@ void s_player_slot_profile::show_dialog(player_sign_in_callback callback, long d
 		dialog_callback_sign_out_player, dialog_id);
 }
 
-/* Tries to start online sign-in for the slot unless an open dialog leaves the request pending.
-   Stops voice and opens a waiting screen for the logon. If the task cannot start, restarts voice and passes
-   false to the callback if one is set. A successful logon also passes false, because it finishes later. */
+/* Tries to start or join a logon. A busy dialog channel leaves sign-in pending.
+   Otherwise stops voice and opens a waiting screen. If no task starts, tries to restart
+   voice and passes false to the callback if one is set. */
 // @retail 0x24b824
 void s_player_slot_profile::sign_in_live()
 {
@@ -175,8 +175,8 @@ void s_player_slot_profile::sign_in_live()
 	}
 }
 
-/* Ends the slot's pending sign-in after failure or cancellation. Restarts voice and passes false
-   to the callback if one is set. The shared logon can stay open. */
+/* Ends a failed or canceled sign-in without closing the shared logon.
+   Tries to restart voice and passes false to the callback if one is set. */
 // @retail 0x24ba33
 void s_player_slot_profile::sign_in_failed()
 {
@@ -188,11 +188,9 @@ void s_player_slot_profile::sign_in_failed()
 	}
 }
 
-/* Signs the slot out locally or requests removal of its online user. An open dialog blocks online sign-out.
-   While logged on, signing out an online slot signs everyone out if at most one slot is signed in.
-   This count includes offline players.
-   Otherwise, if removing the online user yields no task, the profile stays cleared, voice stays stopped
-   and the callback is not called. */
+/* Signs out locally or requests online removal. A busy dialog channel blocks online sign-out.
+   While logged on, online sign-out signs everyone out if at most one slot is signed in, counting offline players.
+   If removal returns no task, the profile stays cleared, voice stays stopped and the callback is skipped. */
 // @retail 0x24b779
 void s_player_slot_profile::sign_out()
 {
@@ -235,8 +233,8 @@ void s_player_slot_profile::sign_out()
 	}
 }
 
-/* Signs out the slot and its guests, even if the user is absent from the logon results or the screen
-   closed early. Voice restarts and the callback receives false. */
+/* Signs out the slot and its guests even if the user is absent from the logon results or the waiting screen
+   closes early. Tries to restart voice and passes false to the callback. */
 // @retail 0x24ba50
 void s_player_slot_profile::signed_out()
 {
@@ -250,8 +248,8 @@ void s_player_slot_profile::signed_out()
 	}
 }
 
-/* Requests sign-out when the player confirms the dialog opened by show_dialog and returns true to close it.
-   The dialog closes even if another open dialog blocks online sign-out. */
+/* Requests sign-out and returns true to close the confirmation,
+   even if a busy dialog channel blocks online sign-out. */
 // @retail 0x24ba7d
 bool __stdcall dialog_callback_sign_out_player(long controller_index)
 {
@@ -343,9 +341,8 @@ void s_player_slot_profile::show_task_text(c_online_task_screen *screen)
 dword g_player_slot_logon_finish_time;
 
 // Updates the waiting screen until the logon and any connection probe finish, then handles the result.
-// The logon check passes if the console is connected and this slot has a user ID, a gamertag and no error.
-// A failed check fails a pending sign-in but still completes a pending sign-out.
-// A missing task just closes the screen.
+// Sign-in requires a connection and a user ID, gamertag and no error for this controller.
+// A failed check still completes sign-out. A missing task closes the screen without resolving the request.
 // @retail 0x24b869
 void __stdcall player_slot_on_logon_update(c_ui_screen *screen_base)
 {
@@ -359,7 +356,7 @@ void __stdcall player_slot_on_logon_update(c_ui_screen *screen_base)
 		bool probe_complete = false;
 		if (!online_logon_update_qos_probe(task, &probe_complete) || probe_complete)
 		{
-			// The screen can close a user change task, but the logon serves all signed-in players.
+			// The screen can close a user change task. Online users share the logon task.
 			// Reusing the probe byte here matches the original store.
 			bool &keep_logon_running = probe_complete;
 			keep_logon_running = online_task_get_type(task) == _online_task_type_logon;

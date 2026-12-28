@@ -1,10 +1,11 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 /* Expands special characters in screen text. The private use range, which Unicode leaves to each program,
-   includes controller glyphs and codes for values such as the map name, game type, gamertag and time.
-   Emoticons become glyphs (pictures in the font) too. In received messages,
+   includes controller glyphs (pictures in the font) and tokens, characters that stand for values such as the
+   map name, game type, gamertag and time. Emoticons become glyphs too. In received messages,
    parse_replace_private_use_characters replaces private characters with squares.
-   Start at parse_text_substitutions, near the end. Most functions before it write the text for one of the codes
-   in g_ui_text_substitutions_table. */
+   Start at parse_text_substitutions, near the end, or at parse_text, which calls it for a string of up to
+   255 characters. Most functions before them write the text for one of the tokens in
+   g_ui_text_substitutions_table. */
 #include "string_handles.h"
 #include "saved_game_variant_types.h"
 #include "view_context_storage.h"
@@ -71,7 +72,8 @@ struct s_campaign_path_entry;
 struct s_player_clan_roster_entry;
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
 
-/* What the texts showed last. Some special characters show it again when the session has no value to give. */
+/* Some tokens reuse cached values when the session has none. The parser updates
+   the cache before checking whether the replacement fits. */
 wchar_t g_parse_last_map_name[k_parse_buffer_length];
 /* The game type buffer immediately follows the variant name buffer. parse_gametype writes the game type
    starting one buffer length from the start of the variant name. The PC version therefore keeps both
@@ -83,11 +85,12 @@ long g_parse_last_hopper_index;
 long g_parse_last_player_count;
 long g_parse_last_protocol_name_id;
 
-/* Writes the text for a special character into buffer, which has room for 256 characters. text_token is
-   the character itself, so that one procedure can serve several of them. */
+/* Writes replacement text into an empty 256-character buffer. text_token identifies
+   the special character so one procedure can handle several. Empty text removes it. */
 typedef void (__stdcall *text_parse_proc)(long text_token, word *buffer);
 
-/* Each entry pairs a name and character code with a procedure that supplies text. Glyphs need none. */
+/* Each entry pairs a name and character code with a procedure that supplies text. Glyphs need none.
+   Nothing reads the names. The parser finds an entry by its character. */
 struct s_text_parse_entry
 {
 	const wchar_t *name;
@@ -135,8 +138,8 @@ void parse_replace_private_use_characters(word *string, long count)
 	}
 }
 
-/* Shows the name of the session's map, which is a campaign level or a multiplayer map. Without one it is the
-   campaign level chosen last in the menus, or else the name shown last. */
+/* Shows the session's map name, falling back to the campaign level selected
+   in the menus and then to the cached name. */
 // @retail 0x22d5a7
 void __stdcall parse_mapname(long text_token, word *buffer)
 {
@@ -173,7 +176,7 @@ void __stdcall parse_mapname(long text_token, word *buffer)
 		}
 	}
 fallback:
-	// The menus remember the player's last campaign choice.
+	// The menu selection can be the default level.
 	if (g_window_manager.campaign_id == NONE || g_window_manager.campaign_map_id == NONE)
 	{
 		goto done;
@@ -194,12 +197,13 @@ fallback:
 copy:
 	parse_copy((word *)g_parse_last_map_name, name);
 done:
-	// If both lookups fail, the last name stays on screen.
+	// The cached name starts empty.
 	parse_copy(buffer, g_parse_last_map_name);
 }
 
-/* Shows the game type of the session's variant or, if there is none, of the variant being edited.
-   An inactive engine means campaign. An unknown engine or missing UI globals leave the last game type on screen. */
+/* Shows the game type of the session's variant or the one being edited. An inactive
+   engine means campaign. An unknown engine or unavailable string data leaves the
+   cached name intact. A missing entry in a loaded table clears it. */
 // @retail 0x22d456
 void __stdcall parse_gametype(long text_token, word *buffer)
 {
@@ -245,6 +249,7 @@ void __stdcall parse_gametype(long text_token, word *buffer)
 		default:
 			goto done;
 		}
+		// One buffer length past the variant name lies the cached game type (see g_parse_last_variant_name).
 		localized_text_copy(string_list_index, name_id, (word *)&g_parse_last_variant_name[k_parse_buffer_length]);
 	}
 done:
@@ -259,8 +264,9 @@ void __stdcall parse_variant(long text_token, word *buffer)
 	parse_copy(buffer, g_parse_last_variant_name);
 }
 
-/* Shows the name of the session's matchmaking hopper, or of the last hopper looked up. A hopper holds the
-   matchmaking settings of a playlist, such as its party sizes and level limits. */
+/* Shows the party's matchmaking hopper name. A hopper holds a playlist's matchmaking
+   settings. Cache the selection before lookup and reuse it when none is selected.
+   The index starts at zero. A failed lookup gives an empty name. */
 // @retail 0x22d52e
 void __stdcall parse_hopper_name(long text_token, word *buffer)
 {
@@ -277,7 +283,8 @@ void __stdcall parse_hopper_name(long text_token, word *buffer)
 	}
 }
 
-/* Shows the description of the same hopper as parse_hopper_name. */
+/* Shows the hopper description using the same selection and shared index as
+   parse_hopper_name. A failed lookup gives an empty description. */
 // @retail 0x22d566
 void __stdcall parse_hopper_description(long text_token, word *buffer)
 {
@@ -329,7 +336,7 @@ void __stdcall parse_teams_enabled(long text_token, word *volatile buffer)
 	}
 }
 
-/* Writes nothing, so that the codes for the vehicle set and the build number vanish from the text. */
+/* Writes nothing, so that the tokens for the vehicle set and the build number vanish from the text. */
 // @retail 0x22d82c
 void __stdcall parse_nothing(long text_token, word *buffer)
 {
@@ -342,8 +349,9 @@ void __stdcall parse_weapon_set(long text_token, word *buffer)
 	ui_definition_get_string(_text_difficulty_normal, buffer);
 }
 
-/* Shows the profile name for one of the four controller slots. Any other character selects the profile
-   being edited. player_slot_get_profile also returns the profile's index in text_token, which is then unused. */
+/* Four characters show the profile names for the four controller slots, blank if signed out.
+   Other characters show the profile being edited. The slot lookup writes the file index
+   or NONE into text_token, which is then unused. */
 // @retail 0x22d68f
 void __stdcall parse_player_profile_name(long text_token, word *buffer)
 {
@@ -404,9 +412,9 @@ void __stdcall parse_player_gamertag(long text_token, word *buffer)
 	ascii_string_to_unicode(user.szGamertag, buffer, k_parse_buffer_length);
 }
 
-/* Shows the minutes and seconds left on the lobby countdown. When the countdown ends, the clock
-   shows 0:00 while the party's own game starts or runs. It shows dashes during match start and play
-   and whenever neither the countdown nor a party game is active. */
+/* Shows minutes and seconds when the lobby reports a countdown, including matchmaking.
+   Otherwise shows 0:00 while the party's own game starts or runs, and dashes elsewhere.
+   Another lobby status can hide a running countdown. */
 // @retail 0x22d730
 void __stdcall parse_countdown(long text_token, word *buffer)
 {
@@ -423,7 +431,8 @@ void __stdcall parse_countdown(long text_token, word *buffer)
 	}
 }
 
-/* Shows the seconds until a matchmaking game starts, or dashes without a countdown. */
+/* Shows the match countdown in seconds during match start, or dashes if unavailable
+   or outside that state. */
 // @retail 0x22d775
 void __stdcall parse_matchmaking_countdown(long text_token, word *buffer)
 {
@@ -439,7 +448,7 @@ void __stdcall parse_matchmaking_countdown(long text_token, word *buffer)
 	}
 }
 
-/* Shows the new content glyph while there are unseen downloads. */
+/* Shows the new content glyph when a check finds unseen downloads, until the next check starts. */
 // @retail 0x22d7a1
 void __stdcall parse_new_content(long text_token, word *buffer)
 {
@@ -455,7 +464,9 @@ void __stdcall parse_new_content(long text_token, word *buffer)
 
 #define k_map_progress_to_percent 100.0f
 
-/* Shows how much of the chosen campaign map and the maps it depends on has been copied, as a weighted percentage. */
+/* Shows weighted copy progress for the campaign map and its dependencies in whole
+   percent. A missing or failed map gives zero. Failed dependencies and the
+   introduction's shared campaign map count as complete. */
 // @retail 0x22d7ce
 void __stdcall parse_map_load_percent(long text_token, word *buffer)
 {
@@ -487,7 +498,7 @@ void __stdcall parse_name_of_last_person_to_delay_countdown(long text_token, wor
 	}
 }
 
-/* Shows the name of the party's leader, or the one shown last. */
+/* Shows the first roster name on the party leader's machine, or the cached name. */
 // @retail 0x22d82f
 void __stdcall parse_leader(long text_token, word *buffer)
 {
@@ -544,7 +555,7 @@ void __stdcall parse_qos(long text_token, word *buffer)
 		case _text_token_qos_upload_bandwidth:
 			kilobits = (real)qos.upstream_bits_per_second * k_kilobits_per_bit;
 			goto print_real;
-		case _text_token_qos_maximum_machines:
+		case _text_token_qos_player_limit:
 			value = player_limit;
 			break;
 		case _text_token_qos_nat_type:
@@ -581,7 +592,8 @@ enum
 	_text_protocol_matchmaking = 0xe0005c8
 };
 
-/* Shows the kind of network and game of the lobby, or the one shown last. */
+/* Shows the lobby's network and game type. An unknown mode reuses the last
+   string ID in the current language. */
 // @retail 0x22d93b
 void __stdcall parse_active_multiplayer_protocol(long text_token, word *buffer)
 {
@@ -618,7 +630,7 @@ unchanged:
 	ui_definition_get_string(g_parse_last_protocol_name_id, buffer);
 }
 
-/* Shows the gamertag of the user who opened the online menu. */
+/* Shows the gamertag of the driver, the user who opened the online menu. */
 // @retail 0x22d99e
 void __stdcall parse_live_ui_driver_gamertag(long text_token, word *buffer)
 {
@@ -629,7 +641,8 @@ void __stdcall parse_live_ui_driver_gamertag(long text_token, word *buffer)
 		buffer, k_parse_buffer_length);
 }
 
-/* Shows the clan name of the user who opened the online menu. */
+/* Shows the cached clan name for the owner of the friends and clan lists,
+   or nothing without a valid clan record. */
 // @retail 0x22d9b4
 void __stdcall parse_live_ui_driver_clan_name(long text_token, word *buffer)
 {
@@ -677,7 +690,8 @@ void __stdcall parse_hud_betraying_player(long text_token, word *buffer)
 	}
 }
 
-/* Shows the player's score, the rival's score, the variant name or the clock as on the HUD. */
+/* Shows the local score, rival score, variant name or clock from the HUD, or nothing
+   without HUD status. Scores use team totals in team games and rounds won in single-point games. */
 // @retail 0x22da65
 void __stdcall parse_hud_scoreboard(long text_token, word *buffer)
 {
@@ -697,7 +711,7 @@ void __stdcall parse_ge_round_time_left(long text_token, word *buffer)
 	}
 }
 
-/* Shows the gamertag of the target player, the one that the online screens act on. */
+/* Shows the selected player's or friend's gamertag, a typed name or nothing. */
 // @retail 0x22daa5
 void __stdcall parse_target_player_gamertag(long text_token, word *buffer)
 {
@@ -741,7 +755,7 @@ void __stdcall parse_game_player_count(long text_token, word *buffer)
 	names[15] = 0x2000319;
 	names[16] = 0x200031a;
 
-	/* Keep the match count first and read the larger count again. */
+	/* The match count comes first and the larger count is read a second time, to match the original's code. */
 	long match_count = session_match_player_count();
 	count = (session_party_player_count() > match_count) ? session_party_player_count() : session_match_player_count();
 	if (count >= 0)
@@ -798,7 +812,7 @@ void __stdcall parse_coop_level_description(long text_token, word *buffer)
 	}
 }
 
-/* Shows the difficulty of the session's campaign game. A session without one shows the normal difficulty. */
+/* Shows the session's campaign difficulty, defaulting to Normal. */
 // @retail 0x22dc2a
 void __stdcall parse_coop_difficulty(long text_token, word *buffer)
 {
@@ -825,11 +839,12 @@ void __stdcall parse_coop_difficulty(long text_token, word *buffer)
 	ui_definition_get_string(name_id, buffer);
 }
 
+/* The fixed number shown for saved_film_blocks, 77,771,234. The size of a film is shown for saved_game_size. */
 enum { k_saved_film_shown_blocks = 0x4a2b1e2 };
 
-/* Shows the size of a saved game file, or of all that the game needs, in storage blocks. The entry
-   saved_film_blocks shows a fixed number; the size of a film belongs to saved_game_size. A playlist has no case here
-   and shows 0. */
+/* Shows estimated save space or the game's minimum in 16 KB blocks, including overhead.
+   The minimum covers a profile, a variant, a film and one extra block. saved_game_size
+   uses the film reservation. saved_film_blocks is fixed. A playlist shows 0. */
 // @retail 0x22dc68
 void __stdcall parse_blocks(long text_token, word *buffer)
 {
@@ -864,7 +879,7 @@ enum
 	k_stick_cycle_time = 500
 };
 
-/* Shows a stick that is pressed: three pictures one after the other. */
+/* Shows the current frame of a three-frame stick press. */
 // @retail 0x22e1ed
 void __stdcall parse_animating_thumbstick(long text_token, word *buffer)
 {
@@ -921,8 +936,8 @@ void __stdcall parse_animating_thumbstick(long text_token, word *buffer)
 	parse_copy(buffer, character);
 }
 
-/* Returns the physical button of an action. The action NONE fires the second weapon: its button is the left
-   trigger if the right one fires the first weapon, and otherwise the right trigger. */
+/* Returns the button for an action. NONE means fire the second weapon, using the
+   left trigger if the right fires the first weapon, otherwise the right trigger. */
 PRIVATE __forceinline long parse_button_resolve_binding(s_gamepad_preferences const *layout, char action)
 {
 	if (action != NONE)
@@ -939,8 +954,8 @@ PRIVATE __forceinline long parse_button_resolve_binding(s_gamepad_preferences co
 /* The gamepad globals store s_player_gamepad_storage as bytes. The first four entries are
    controller preferences, including both button and stick layouts. */
 
-/* Shows the glyph of the button that does an action, in the settings of the player whose view is being drawn. A
-   press of a stick shows as the stick in motion. The pointer to a pointer matches the original's code. */
+/* Shows the button or animated stick press bound to the action for the player whose view is drawn.
+   A missing player or unknown button gives "?". No controller leaves the buffer untouched. */
 // @retail 0x22dcbc
 void __stdcall parse_button(long text_token, word *buffer)
 {
@@ -1011,6 +1026,7 @@ void __stdcall parse_button(long text_token, word *buffer)
 	if (player_index != NONE)
 	{
 		s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & k_record_pool_index_mask];
+		// The pointer to a pointer matches the original's code.
 		s_player_datum *const *player_reference = &player;
 		long controller_index = (*player_reference)->controller_index;
 
@@ -1104,6 +1120,7 @@ void __stdcall parse_stick(long text_token, word *buffer)
 	if (player_index != NONE)
 	{
 		s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & k_record_pool_index_mask];
+		// The pointer to a pointer matches the original's code.
 		s_player_datum *const *player_reference = &player;
 		long controller_index = (*player_reference)->controller_index;
 
@@ -1195,15 +1212,15 @@ selected:
 	}
 }
 
-/* Shows the title of the game the selected player or friend is playing. The text stays empty if the
-   player ID or title ID is missing. If the title lookup fails, the text shows "?". */
+/* Shows the selected player's game title, checking friends before clan members.
+   A missing player or title ID gives empty text. A failed title lookup gives "?". */
 // @retail 0x22e001
 void __stdcall parse_target_player_game_title_name(long text_token, word *buffer)
 {
 	DWORD title_id;
 	bool on_friends_list;
 	bool on_clan_members_list;
-	bool in_session;
+	bool has_session_id;
 	dword status_flags;
 	{
 		s_target_player_selection target;
@@ -1227,7 +1244,7 @@ void __stdcall parse_target_player_game_title_name(long text_token, word *buffer
 		}
 selected:
 		friends_lists_get_user(&target.xuid, &on_friends_list, &on_clan_members_list,
-			&status_flags, &title_id, &in_session, 0);
+			&status_flags, &title_id, &has_session_id, NULL);
 	}
 	if (title_id)
 	{
@@ -1339,7 +1356,7 @@ void __stdcall parse_year(long text_token, word *buffer)
 	unicode_string_format(buffer, (const word *)L"%d", g_window_manager.message_local_time.wYear);
 }
 
-/* The faces that unicode has. The game's fonts have the others. */
+/* The smile and frown use standard Unicode. The other four faces use private-use characters. */
 enum
 {
 	k_smiling_face_character = 0x263b,
@@ -1369,6 +1386,7 @@ const s_emoticon g_parse_emoticon_table[] =
 	{ L";o)", _text_glyph_wink }
 };
 
+/* The names of the glyphs and tokens in g_ui_text_substitutions_table, in the order of the table. */
 extern wchar_t const g_parse_ampersand_name[] = L"&";
 extern wchar_t const g_parse_a_button_glyph_name[] = L"a-button";
 extern wchar_t const g_parse_b_button_glyph_name[] = L"b-button";
@@ -1415,7 +1433,9 @@ extern wchar_t const g_parse_qos_minimum_rtt_token[] = L"qpimi";
 extern wchar_t const g_parse_qos_median_rtt_token[] = L"qpime";
 extern wchar_t const g_parse_qos_download_bandwidth_token[] = L"qbwd";
 extern wchar_t const g_parse_qos_upload_bandwidth_token[] = L"qbwu";
-extern wchar_t const g_parse_qos_maximum_machines_token[] = L"qmaxm";
+// The console checker looks up the next string by its linker name in config/globals.csv.
+#define g_parse_qos_player_limit_token g_parse_qos_maximum_machines_token
+extern wchar_t const g_parse_qos_player_limit_token[] = L"qmaxm";
 extern wchar_t const g_parse_qos_estimated_bandwidth_token[] = L"qebw";
 extern wchar_t const g_parse_qos_nat_type_token[] = L"qnat";
 extern wchar_t const g_parse_multiplayer_protocol_token[] = L"active_multiplayer_protocol";
@@ -1553,7 +1573,7 @@ s_text_parse_entry g_ui_text_substitutions_table[] =
 	{ g_parse_qos_median_rtt_token, _text_token_qos_median_rtt, parse_qos },
 	{ g_parse_qos_download_bandwidth_token, _text_token_qos_download_bandwidth, parse_qos },
 	{ g_parse_qos_upload_bandwidth_token, _text_token_qos_upload_bandwidth, parse_qos },
-	{ g_parse_qos_maximum_machines_token, _text_token_qos_maximum_machines, parse_qos },
+	{ g_parse_qos_player_limit_token, _text_token_qos_player_limit, parse_qos },
 	{ g_parse_qos_estimated_bandwidth_token, _text_token_qos_estimated_bandwidth, parse_qos },
 	{ g_parse_qos_nat_type_token, _text_token_qos_nat_type, parse_qos },
 	{ g_parse_multiplayer_protocol_token, _text_token_multiplayer_protocol, parse_active_multiplayer_protocol },
@@ -1640,8 +1660,8 @@ s_text_parse_entry g_ui_text_substitutions_table[] =
 	{ g_parse_dual_fire_binding_token, _text_token_dual_fire_binding, parse_button }
 };
 
-/* Expands special characters and converts emoticons to glyphs in place. Skip an individual replacement
-   if it would leave no room for the terminator. The scan always advances one character, so it checks
+/* Expands special characters and converts emoticons to glyphs in place. A replacement that would leave no
+   room for the terminator is skipped. The scan always advances one character, so it checks
    inserted text after its first character and skips the next character after an empty replacement.
    Moving the text behind an emoticon reads past the terminator, by one word for an emoticon of two characters
    and by two words for one of three. */

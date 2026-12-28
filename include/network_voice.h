@@ -1,6 +1,6 @@
 /* Voice chat and recorded messages share one engine. Controller ports 0 to 3 handle local speech.
-   The game routes chat by session player and sends each machine the voices its players can hear.
-   This file also defines the sound driver's record of speaker settings and effects in use. */
+   The game selects listeners by session player and can relay speech to other machines.
+   This file also defines the sound driver's speaker settings and effect usage records. */
 
 #ifndef NETWORK_VOICE_H
 #define NETWORK_VOICE_H
@@ -36,7 +36,7 @@ enum e_voice_port_mode
 class c_voice_xhv : public ITitleXHV
 {
 public:
-	/* Marks the local player as speaking and passes the bytes to chat. Ignores empty packets. */
+	/* Marks the port as speaking and passes nonempty packets to chat, even without recipients. */
 	STDMETHOD(LocalChatDataReady)(DWORD port, DWORD size, VOID *data);
 
 	/* Tracks headset insertion and removal. */
@@ -45,7 +45,7 @@ public:
 	/* The game ignores recognition results and returns E_NOTIMPL. */
 	STDMETHOD(SpeechRecognized)(DWORD port, XHV_SR_ITEM *items, DWORD item_count);
 
-	/* Finishes recording, writing milliseconds and bytes through the caller's pointers. */
+	/* Ends recording, clears the busy flag and writes milliseconds and bytes to any saved outputs. */
 	STDMETHOD(VoiceMailDataReady)(DWORD port, DWORD duration, DWORD size);
 
 	/* Clears the busy flag shared by playback and recording. */
@@ -64,13 +64,12 @@ public:
 	bool communicator_present[k_voice_controller_slots];
 	DWORD *voice_mail_sizes[k_voice_controller_slots];      /* recorded bytes */
 	DWORD *voice_mail_durations[k_voice_controller_slots];  /* recorded milliseconds */
-	bool voice_mail_active[k_voice_controller_slots];       /* recording or playing */
+	bool voice_mail_active[k_voice_controller_slots];       /* shared recording and playback busy flag */
 	bool chat_data_ready[k_voice_controller_slots];         /* local speech since voice_do_work began */
 };
 
-/* The sound driver saves the four corner speakers' settings when it loads the effects image.
-   At the end of each frame it restores the settings of each speaker effect that sounds
-   used last frame and leave unused this frame. */
+/* The driver saves the four corner speakers' settings only on the first successful image load.
+   At frame end it restores speaker effects used last frame but unused this frame. */
 struct s_voice_effects
 {
 	LPDSEFFECTIMAGEDESC description;
@@ -88,18 +87,20 @@ extern XHV_PROCESSING_MODE g_voice_processing_mode_table[k_voice_port_mode_count
 /* Resets the saved masks to no disguise before creating the engine. */
 void __fastcall voice_xhv_reset_masks(c_voice_xhv *xhv);
 
-/* Starts each port in chat mode unless the pool is reserved for voice mail. */
+/* Presets all ports to chat unless the pool is reserved for voice mail. */
 void __fastcall voice_xhv_reset_port_modes(c_voice_xhv *xhv);
 
-/* Tries to create the engine and returns true if the sound effects description is available.
-   g_sound_effects_image must not be NULL. A missing description is the only cause of a false result.
-   Even a failed engine creation returns true. On success it enables processing modes and registers local talkers. */
+/* Tries to create the engine, enable the pool's modes and register local talkers.
+   Requires a nonnull g_sound_effects_image. Returns true if its description exists,
+   even if engine creation or setup fails. */
 bool __fastcall voice_xhv_create(c_voice_xhv *xhv);
 
-/* Unregisters local and remote talkers before releasing an initialized engine. */
+/* Unregisters local talkers and any remote talkers listed for chat, then releases the engine.
+   An initialized instance must have a valid engine. */
 void __fastcall voice_xhv_dispose(c_voice_xhv *xhv);
 
-/* Starts the engine once for chat. A voice mail pool starts it only in campaign. */
+/* Tries to start the engine for chat or, in campaign only, for a voice mail pool.
+   A failed creation can still set the engine's initialized flag. */
 void __fastcall voice_start_engine(void);
 
 /* Releases the running engine and clears the mask of players with voice enabled. */
@@ -124,10 +125,11 @@ long __fastcall voice_get_port_mode(long port);
 /* Changes the port's saved mode only if the engine accepts the new e_voice_port_mode. */
 void __fastcall voice_set_port_mode(long port, long mode);
 
-/* Sets the controller's e_voice_output while the engine is available. */
-void __fastcall voice_set_port_state(long controller_index, long output);
+/* Saves the controller's e_voice_output when voice is available. */
+void __fastcall voice_set_port_output(long controller_index, long output);
 
-/* Selects the player's own voice or the anonymous disguise (e_voice_disguise). */
+/* Requests the player's natural voice or the anonymous disguise (e_voice_disguise).
+   Saves the mask only if the engine accepts it. */
 void __fastcall voice_apply_player_voice_mask(long voice_mask, long controller_index);
 
 /* Returns true if the controller's user can talk.
@@ -139,26 +141,23 @@ bool __fastcall voice_port_can_talk(long port);
    'WAVE' and 'fmt ' tags in their expected positions. Checks nothing else. */
 bool __fastcall voice_data_is_wave(const long *wave_file, long size);
 
-/* Plays a WAVE message of size bytes in voice mail mode unless output is off. Selecting speakers
-   or being unable to talk bypasses the headset requirement. */
+/* Requests playback of a WAVE message of size bytes in voice mail mode with output on.
+   Selecting speakers or being unable to talk, even for lack of a headset, bypasses the headset check.
+   The port becomes busy if the engine accepts the request. */
 void __fastcall voice_play_voice_mail(long port, const long *wave_file, long size);
 
-/* Requests a voice mail recording in the caller's buffer.
-   When voice is available, it clears buffer_size bytes and zeroes both outputs before trying to record.
-   Recording needs voice mail mode and a headset. Both output pointers must be valid.
-   The call returns no success flag. Check g_voice_xhv.voice_mail_active[port] for activity.
-   If recording starts, keep the buffer and outputs alive until the callback writes size in bytes
-   and duration in milliseconds. maximum_time is also in milliseconds. */
+/* Requests a voice mail recording with a headset in voice mail mode. maximum_time is in milliseconds.
+   When voice is available, the call clears buffer_size bytes and both required outputs before trying.
+   If recording starts, keep all three valid until the callback writes size in bytes and duration in
+   milliseconds. Success sets g_voice_xhv.voice_mail_active[port]. Failure leaves that flag unchanged. */
 void __fastcall voice_record_voice_mail(
 	long port, DWORD maximum_time, DWORD buffer_size, BYTE *buffer, DWORD *size, DWORD *duration);
 
-/* Stops voice mail on this port even without a headset.
-   It asks the engine to stop only in voice mail mode.
+/* Requests a stop in voice mail mode even without a headset.
    When voice is available, both stop calls clear the busy flag in any port mode. */
 void __fastcall voice_mail_stop(long port);
 
-/* Stops voice mail on this port if a headset is present.
-   It asks the engine to stop only in voice mail mode with a headset plugged in.
+/* Requests a stop only in voice mail mode with a headset plugged in.
    When voice is available, it clears the busy flag even without a headset. */
 void __fastcall voice_mail_stop_if_present(long port);
 
@@ -204,15 +203,14 @@ byte *__fastcall voice_get_world_player(long player_index);
    After death, the previous unit keeps the player in live chat for up to one second. */
 bool __fastcall voice_player_is_alive(long player_index);
 
-/* Returns true if the first player is local, the second is remote and voice treats them as allies.
-   They must share an assigned team, both be opponents of the Juggernaut, or be playing
+/* Returns true if the first session player is local, the second is remote and voice treats
+   them as allies. They must share an assigned team, both oppose the Juggernaut or play
    a game without sides. */
 bool __fastcall voice_players_on_same_side(long local_player, long remote_player);
 
-/* Returns true if this machine treats the member as a direct destination for voice.
-   A member is one machine, possibly with several players. The relay forwards speech to other
-   machines and treats every member as a target. Other machines check the direct routes of
-   their local talkers. */
+/* Returns true if the member is a direct voice destination, false without a roster.
+   A member is one machine. The relay targets every member. Other machines check
+   the routes of local players with voice on and unrestricted, even if they cannot talk. */
 bool __fastcall voice_member_is_route_target(long member);
 
 /* True when chat is enabled and at least one channel has speech queued for the member with this index. */
@@ -220,7 +218,7 @@ bool __fastcall voice_member_has_channel(long member_index);
 
 /* Returns the byte count for all speech queued for this member, including headers and any relay masks.
    Returns zero with chat disabled or nothing queued. */
-long __fastcall voice_member_get_bandwidth(long member_index);
+long __fastcall voice_member_get_packet_size(long member_index);
 
 /* Packs as many whole entries as fit in capacity bytes, removing this member from their destinations.
    Returns the byte count, or zero if chat is disabled or no entry could be sent.

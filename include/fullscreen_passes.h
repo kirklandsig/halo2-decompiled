@@ -1,6 +1,7 @@
 /* Draws a frame for one or more players. The renderer lights the models in each view, draws fog
    by depth and in moving sheets, copies the picture under the crosshair and blends screen transitions.
-   Start at draw_all_views. Each player view has space for brightness measurements and selects
+   Start at draw_all_views. Each pass writes a picture called a render target.
+   Each player view has space for brightness measurements and selects
    one of two entries in the shared tone curve table. The frame renderer resets the brightness
    values and writes a curve that leaves every shade unchanged. */
 
@@ -20,7 +21,8 @@ struct color3f;
 struct s_coefficient_layout;
 struct s_render_model_matrix_set;
 
-/* One triangle corner stores a block index as a real and four weights.
+/* A node positions a moving part of the model. Each triangle corner stores a block index
+   as a real and four weights.
    The triangle sampler assumes ten blocks of 16 reals per node.
    The selected block holds a base color and the changes that the weights apply to it. */
 struct s_sample_point
@@ -29,8 +31,8 @@ struct s_sample_point
 	real weight[4];
 };
 
-/* Each player view keeps its current and smoothed brightness values.
-   The renderer uses them to build the exposure curve. */
+/* Each view keeps current and smoothed brightness. The curve uses the smoothed values.
+   The frame renderer resets both and writes an identity curve. */
 struct s_exposure_range
 {
 	real low, high, average;
@@ -54,17 +56,28 @@ CHECK_OFFSET(s_exposure_state, curve.histogram, 0x18);
 CHECK_OFFSET(s_exposure_state, curve.histogram_index, 0x1c);
 CHECK_OFFSET(s_exposure_state, frame_count, 0x20);
 
-/* Draws count views from source, including the interface. Sets the frame mode, player view count
-   (players) and split screen layout. A cutscene shares one player view.
-   A nonzero is_interface_view selects the interface. For a player view, the renderer draws
-   a valid object camera first. It also draws the player unless the object camera replaces that view.
-   Despite the const pointer, drawing can change the source views' far distances and exposure.
+/* What exposure_update does. The game only resets. */
+enum e_exposure_mode
+{
+	_exposure_mode_reset = 0,
+	_exposure_mode_table = 1,
+	_exposure_mode_texture = 2,
+	_exposure_mode_measure_only = 3,
+};
+
+/* Draws count views from source, including the interface, with the given mode, player count and layout.
+   Nonzero is_interface_view selects the interface. A cutscene shares one player view.
+   Each player view tries the object camera first. Both cameras need a vertical field of view
+   above 0.0001 radians to draw the world. Only a cutscene lets the object camera replace
+   the player view, even if its angle is too small to draw.
+   Outside cutscenes each attempt clears the object camera and its replacement flag.
+   Drawing can change far distances and exposure despite the const pointer.
    If the physics scratch pool is in use, drawing releases both overflow pools and restores
    only the scratch pool. */
 void __fastcall draw_all_views(
 	long mode, long count, long players, long layout, s_render_frame_view const *source);
 
-/* Starts a model with no object, no function source and a default light from above. */
+/* Initializes shader inputs with no object or function source and a primary light from above. */
 void __fastcall render_context_initialize(s_shader_input_context *context);
 
 /* Resets the pool that supplies temporary memory during a frame. */
@@ -74,16 +87,16 @@ void __fastcall render_memory_initialize(void);
    The low 28 bits give the byte offset into render memory. */
 real *__fastcall table_entry_data(long handle);
 
-/* Clears the list of lit objects for this frame. For lighting that changes on a cycle, uses the
-   sole sample or blends the two adjacent samples at the current phase. */
+/* Clears the list of lit objects and rotates the level's stored lighting samples in place.
+   Rotation requires a lightmap with a bitmap index and a checksum matching the loaded level section.
+   A positive cycle length selects the sole sample or blends adjacent samples at the current phase. */
 void __fastcall light_samples_update(void);
 
-/* Caches light in each node's coordinates and returns true even when it skips the object.
-   Each region uses up to two nodes. section_indices selects a section for each region at this
-   detail level. The center is unused. A full table (24 objects) skips new objects and returns true.
-   A repeat object normally keeps its entry and returns true. In the PC version with full detail in
-   split screen, a change of detail level discards the old entry and lights the object again.
-   Only a failed render memory allocation returns false. */
+/* Caches light in node coordinates. Returns true unless render memory allocation fails.
+   section_indices selects a section per region, with up to two lit nodes. center is unused.
+   Skips cached objects, new objects beyond the 24-entry limit and lighting needing no storage.
+   In full-detail split screen on PC, a detail change discards the old entry first.
+   A zero byte count or an allocation failure then leaves the object uncached. */
 bool __stdcall light_transfer_light_object(
 	s_coefficient_layout const *layout, long detail_level, long object_index,
 	s_render_model_matrix_set const *matrix_set, long region_count, byte const *section_indices,
@@ -100,27 +113,29 @@ void *__fastcall light_transfer_get_vertex_stream(
 void __fastcall light_transfer_set_shader_constants(
 	long object_index, s_coefficient_layout const *layout, long region_index);
 
-/* Returns true if the object has a lighting entry this frame and writes the light color and direction.
-   Interpolates RGB from point0 toward point1 and point2 by fraction0 and fraction1. Clamps each
-   channel to 0 through 1 and writes the stored light direction times 0.8 to direction_out.
-   Animated and fallback lighting can leave an old direction in the entry.
-   A node past the last lit node selects node zero. Returns false if the object has no entry this frame. */
+/* Returns true for a cached object and writes RGB clamped to 0 through 1 and the stored direction
+   times 0.8. Animated and fallback lighting can leave an old direction.
+   fraction0 and fraction1 weight point1 and point2. The remaining weight goes to point0.
+   The region needs a lit node. An index past the last lit node selects node zero. */
 bool __fastcall light_transfer_sample_triangle(
 	long object_index, long node_index, vector3f *direction_out, long region_index, s_sample_point const *point0,
 	s_sample_point const *point1, s_sample_point const *point2, real fraction0, real fraction1,
 	vector3f *result);
 
-/* Draws the whole target or just the camera rectangle with up to four bound textures. A target of
-   NONE keeps the current target and uses the main target's dimensions. A blend of NONE keeps the blend mode.
-   With use_depth, positive depth draws where the scene is at least that far away, negative depth
-   where it is nearer than the absolute depth. scale multiplies the screen coordinates.
-   distortion spreads the samples by that many target pixels. viewport_textures uses the camera
-   rectangle for each texture. Otherwise each stage uses its own texture size. */
+/* Draws the whole target or its camera rectangle with up to four bound textures.
+   NONE keeps the target or blend mode. A target of NONE uses the main target's dimensions.
+   With use_depth, the renderer converts the absolute distance to buffer depth and clamps it.
+   Nonnegative depth draws where the scene depth is at least that value, negative depth
+   where the scene depth is less.
+   scale multiplies screen coordinates. distortion spreads samples in target pixels.
+   The whole target maps to each whole texture or, with viewport_textures, its camera rectangle.
+   Drawing just part of the target samples the corresponding part of that rectangle. */
 void __stdcall screen_quad_draw_textures(
 	long target, long blend, dword color_write, bool use_depth, bool depth_write, real depth,
 	real distortion, real scale, long count, bool full_surface, bool viewport_textures);
 
-/* Copies the camera rectangle from one render target to another without filtering. */
+/* Copies into target's camera rectangle without filtering. Each source coordinate scales
+   by the ratio of the texture dimension to the target dimension. */
 void __stdcall render_target_copy(long texture, long target);
 
 /* Copies the camera rectangle of the current screen target, averaging four samples if multiple is set.
@@ -134,8 +149,8 @@ void __fastcall crosshair_capture_draw(point2f const *scale);
    moving fog sheets.
 
    In each vertex callback, corner runs from 0 to 1 across bounds (left, right, top, bottom).
-   Mode zero asks for position and modes 1 to 4 for texture coordinates. The callback writes four
-   reals to attribute or returns false for an unused mode. */
+   Mode zero asks for position and modes 1 to 4 for texture coordinates.
+   Use the four reals in attribute only if the callback returns true. */
 bool __stdcall fog_sheets_blend_vertex(
 	long mode, real const *bounds, real const *corner, real *attribute, long unused);
 
@@ -150,32 +165,46 @@ bool __stdcall fog_sheets_composite_vertex(
 	long mode, real const *bounds, real const *corner, real *attribute, long unused);
 
 /* Returns true when it supplies the requested position or texture attribute for the transition.
-   Without warp or zoom, only position and the first texture coordinate are available. */
+   Without warp or zoom, only position and the first texture coordinate are available.
+   Requests for other texture coordinates can write all four values and still return false. */
 bool __stdcall screen_transition_vertex(
 	long mode, real const *bounds, real const *corner, real *attribute, long unused);
 
-/* Loads the ranges, amounts and plane from the view's s_fog_state into the vertex shader.
-   The supplied camera position and direction determine the shader constants.
-   Sets the device fog color and updates the moving sheets using the active frame's camera. */
+/* Loads fog ranges, amounts and the plane into the vertex shader using the supplied camera vectors.
+   Sets the device fog color. For sheet tags other than NONE and zero, the moving sheets
+   use the active frame's camera. */
 void __fastcall fog_set_shader_constants(byte const *state, point3f const *position, vector3f const *direction);
 
-/* Returns true when it sets up the pixel shader to map depths from low to high in world units onto 0 to 1.
-   Modes 0 to 3 select sprites, layered fog, sheets and weather.
-   For sprites, configuration equal to (byte const *)NONE selects an extra texture.
-   The other modes take an s_fog_state, s_fog_sheet_ramp or s_weather_layer_ramp respectively.
-   A ramp that needs widening fails if its depth range is magnified near the camera.
-   Otherwise center keeps the midpoint. If center is off, shift keeps the far end.
-   If both are off, clip permits widening from the near end.
-   For sheets and weather, a negative start requires both shift and clip.
-   Returns false for an empty or unusable range.
-   On success depth_out, if supplied, gets the adjusted start clamped to the camera's near plane.
-   skip_state leaves the common render states alone while still applying the shader. */
+/* What depth_ramp_set_pixel_shader fades */
+enum e_depth_ramp_mode
+{
+	_depth_ramp_sprites = 0,
+	_depth_ramp_layered_fog = 1,
+	_depth_ramp_fog_sheets = 2,
+	_depth_ramp_weather = 3,
+};
+
+/* Returns true when it sets up a fade from 0 to 1 over the adjusted depth range.
+   low and high are distances in world units.
+   mode is an e_depth_ramp_mode. For sprites, configuration
+   of (byte const *)NONE selects an extra texture. Other modes take an s_fog_state,
+   s_fog_sheet_ramp or s_weather_layer_ramp respectively.
+   Both distances are divided by the far distance. Sprites and sheets magnify both by 256
+   if the upper end is at most 1/256. Both ends then round down to multiples of 1/65536.
+   Empty or reversed ranges fail. A range steeper than the mode allows must widen.
+   Widening fails if magnified or no widening option is set.
+   In order of precedence, center keeps the midpoint, shift the far end and clip the near end.
+   Negative starts move to zero. Sprites and layered fog retain the fade reached there.
+   Sheets and weather require both shift and clip for a negative start and restart the fade at zero.
+   On success, optional depth_out gets the adjusted start clamped to the near plane.
+   skip_state preserves common render states. */
 bool __stdcall depth_ramp_set_pixel_shader(
 	byte const *configuration, real low, real high, long mode, bool center, bool shift, bool clip,
 	bool skip_state, real *depth_out);
 
-/* Draws layers by depth or covers the view with one color, according to the fog mode.
-   Skips the pass while drawing transparent objects. */
+/* Draws fog by depth for layer modes or when draws_layers_with_plane is set. Otherwise flat
+   and plane modes blend one color at far depth if flat_amount is positive. Nearer pixels
+   fail the depth test. Skips this pass while drawing transparent objects. */
 void __fastcall fog_layers_draw(void);
 
 /* Sets up the four moving fog bitmaps and returns true to blend them into the half-size target. */
@@ -196,8 +225,10 @@ bool __stdcall screen_transition_copy_begin(long context);
    Distortion uses the offset picture to move the samples. */
 bool __stdcall screen_transition_distort_begin(long context);
 
-/* Sets up the blur pass and returns true to draw it if blur or distortion is on.
-   The pass blends four samples of the alternate target into the primary target, each at a different zoom. */
+/* Sets up blur and returns true to draw it if blur or distortion is on.
+   Blends the average of four samples of the alternate target into the configured output.
+   The transition selects the primary target for output and screen_transition_vertex
+   supplies a different zoom for each sample. */
 bool __stdcall screen_transition_blur_begin(long context);
 
 /* Draws a bitmap on the screen or a transition target. Either simple or zero_simple_alpha selects
@@ -209,16 +240,17 @@ bool __stdcall screen_transition_blur_begin(long context);
    destination itself zero weight. In the tinted shader, inverse also applies the initial
    and final transition fades.
    The optional rectangles give left, right, top and bottom in pixels. By default the whole image
-   is centered on the 640 by 480 screen, shifted down by center_shift_y. Skips inactive transitions
-   and nonpositive strengths, and caps strength at 1. The alternate target requires distortion. */
+   is centered on the 640 by 480 screen, shifted down by center_shift_y. Requires blur or
+   distortion and positive strength, capped at 1. The alternate target requires distortion. */
 void __stdcall screen_transition_draw_bitmap(
 	long tag, long bitmap_index, real const *source, real const *destination, long center_shift_y,
 	color3f const *color, real strength, bool zero_tinted_alpha, bool inverse, bool alternate_target,
 	bool screen_target, bool simple, bool zero_simple_alpha);
 
-/* Adds two bitmaps to the picture at screen center with separate scales and angles in radians.
-   first_alpha and second_alpha weight their colors. The picture underneath keeps its full strength.
-   Skips an inactive transition or a tag of NONE. */
+/* Adds two bitmaps at screen center with separate color weights and angles in radians.
+   The larger scale sizes the rectangle from bitmap zero and, if positive, divides both
+   texture scales. A zero texture scale becomes 1. The background keeps its full strength.
+   Requires blur or distortion and a tag other than NONE. */
 void __stdcall screen_transition_draw_rotating_layers(
 	long tag, long first_bitmap, real first_alpha, real first_angle, real first_scale, long second_bitmap,
 	real second_alpha, real second_angle, real second_scale, bool screen_target);

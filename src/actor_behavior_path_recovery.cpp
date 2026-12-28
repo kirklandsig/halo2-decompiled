@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* The path recovery behavior (type 0x81), requested for an isolated actor, one whose searches for a position keep
-   finding nothing within reach. It tries a short move over clear ground toward the nearest clearly visible prop
-   (an object the actor tracks) or along one of eight headings around its facing.
-   actor_behavior_path_recovery_move, near the end, is the place to begin. It calls the helpers above it. */
+/* Path recovery (type 0x81) tries to move an isolated actor to walkable ground.
+   Searches for a place to shoot from (a firing position) can raise the isolation count
+   when they find no finite route. Repeated failures prompt the actor to try recovery.
+   Empty searches leave the count alone. Even a route too long to use clears it.
+   The actor tries a short move toward the nearest clearly visible tracked object (a prop),
+   then up to eight headings around its facing. Start at actor_behavior_path_recovery_move. */
 
 #include "collision_flags.h"
 #include "base_definitions.h"
@@ -27,7 +29,7 @@
 #include "layout_checks.h"
 #include "collision_result.h"
 
-/* The escapes already tried, in s_recovery_state::flags. */
+/* The flags in s_recovery_state record which escapes the actor has tried. */
 enum
 {
 	k_tried_nearest_prop_flag = 1,
@@ -40,7 +42,7 @@ enum
 	_firing_position_search_squad_area = 4
 };
 
-// Try each pair of headings in turn, working back from straight ahead.
+// Try straight ahead, then three pairs from front to back, then straight back.
 enum
 {
 	_heading_forward,
@@ -72,7 +74,7 @@ struct s_recovery_state
 {
 	long flags;
 	bool has_recovered;	/* a search has shown that the actor is no longer isolated */
-	byte unknown05[sizeof(s_slot) - sizeof(s_slot_header) - 5];
+	byte unused_slot_bytes[k_slot_local_bytes - (sizeof(long) + sizeof(bool))];
 };
 
 // Start and evaluate use the whole slot. Movement uses a pointer to the recovery state after the header.
@@ -94,7 +96,7 @@ static inline void actor_recovery_get_probe_point(point3f const *point, vector3f
 }
 
 // Returns true if the actor starts a move toward walkable ground in this direction.
-// The ground is divided into sectors. The sector must be walkable and free of broken surfaces.
+// A sector is a patch of ground. It must be walkable and its first breakable surface, if any, must be intact.
 // A nonnull path also rules out sectors the search has reached.
 // A later firing position search tests whether the actor is still isolated.
 // @retail 0x1c19b0
@@ -111,7 +113,7 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 	s_collision_trace_buffer collision;
 	bool result = false;
 
-	// Trace up to five units through sectors and drop to ground level before probing.
+	// The BSP is the loaded section of the level. Its pathfinding data describes the sectors.
 	if (bsp->pathfinding_count > 0)
 	{
 		pathfinding = bsp->pathfinding;
@@ -120,6 +122,8 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 	collision.result.material_type = NONE;
 	trace_distance = 0.0f;
 	origin = actor->position;
+
+	// In a sector, trace up to five units ahead and up to one unit down to find the probe origin.
 	if (actor->path_location.sector_index != NONE)
 	{
 		s_path_trace_result trace;
@@ -153,9 +157,11 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 		{
 			break;
 		}
+
 		// The probe returns the sector index or NONE. It writes the ground point to location
 		// on a hit and copies end there on a miss.
 		sector_index = path_probe_ground_along_axis(g_real_math_up3d, &end, &location, &collision.result);
+		// The collision point stays in world coordinates even when location is relative to an object.
 		// Measure rise from the actor's height or the last probe, and drop from the fixed origin.
 		if (!(height + k_maximum_probe_rise > collision.result.point.z) ||
 			!(k_maximum_probe_drop > origin.z - collision.result.point.z))
@@ -163,7 +169,7 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 			break;
 		}
 
-		// Allow extra travel past the first usable sector outside the search.
+		// Allow half a unit of travel past the first usable probe point.
 		if (sector_index != NONE && (!path || path_find_search_node(path, sector_index) == NONE))
 		{
 			s_pathfinding_node *node = &pathfinding->nodes[sector_index];
@@ -213,7 +219,8 @@ bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_s
 		s_prop_state_view *observation = prop_node_state(prop_node_get(closest_prop_ref_index));
 		vector3f direction;
 
-		// Use only the horizontal displacement toward the prop.
+		// Aim horizontally toward the prop or fall back to the actor's full forward vector.
+		// The first two coordinates of each 3D point form its horizontal position.
 		vector2d_from_points2d((point2f const *)&actor->position, (point2f const *)&observation->position, &direction.xy);
 		direction.k = 0.0f;
 		if (vector3f_normalize_get_length(&direction) == 0.0f)
@@ -250,6 +257,7 @@ bool actor_recovery_scan_headings(long actor_index, s_path_search_state *path)
 	perpendicular.j = facing.i;
 	perpendicular.k = facing.k;
 
+	// Equal forward and sideways components put the diagonals halfway between the axes.
 	directions[_heading_forward] = facing;
 	scripted_vector_scale(&facing, k_diagonal_component, &directions[_heading_forward_left]);
 	vector3f_add_scaled(&directions[_heading_forward_left], &perpendicular, k_diagonal_component,
@@ -292,7 +300,8 @@ short __stdcall actor_behavior_path_recovery_priority(long actor_index)
 	return g_actor_path_recovery_priority;
 }
 
-// Ends recovery when the firing position search clears the isolation count, even if it selects no position.
+// Returns the stop or continue decision for recovery. A firing position search that clears
+// the isolation count ends recovery even if it selects no position.
 // @retail 0x1c2100
 short __stdcall actor_behavior_path_recovery_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
@@ -307,6 +316,7 @@ short __stdcall actor_behavior_path_recovery_evaluate(long actor_index, s_slot *
 }
 
 // Starts recovery and always returns true. Clears the flags that track which escape moves the actor has tried.
+// The chooser already zeroed has_recovered in the candidate slot.
 // @retail 0x1c2120
 bool __stdcall actor_behavior_path_recovery_start(long actor_index, s_slot *slot)
 {
@@ -316,10 +326,9 @@ bool __stdcall actor_behavior_path_recovery_start(long actor_index, s_slot *slot
 	return true;
 }
 
-// Checks whether the actor is still isolated and always returns true, even if it is.
-// While isolated, the actor tries the nearest clearly visible tracked prop, then scans eight headings
-// on the next attempt or immediately if no prop qualifies. After both attempts, one more unsuccessful
-// recovery check resets the flags for another cycle.
+// Checks for isolation when movement permits and always returns true.
+// Try the nearest clearly visible tracked prop, then up to eight headings.
+// Finding a prop postpones the scan until the next check even if the move fails.
 // @retail 0x1c2130
 bool __stdcall actor_behavior_path_recovery_move(long actor_index, s_slot *slot)
 {
@@ -328,7 +337,7 @@ bool __stdcall actor_behavior_path_recovery_move(long actor_index, s_slot *slot)
 
 	if (!actor->has_movement_override && !actor->is_airborne && actor->can_update_path)
 	{
-		bool has_valid_search_path;
+		bool has_reusable_path_data;
 		byte *buffer;
 		long owner_index;
 		s_firing_position_request request;
@@ -337,16 +346,18 @@ bool __stdcall actor_behavior_path_recovery_move(long actor_index, s_slot *slot)
 		// A search that rules out isolation clears the count even if it picks no winner.
 		actor->isolated_search_count = 1;
 		buffer = ai_scratch_buffer_get();
-		has_valid_search_path = false;
+		has_reusable_path_data = false;
 		memset(&request, 0, sizeof(request));
 		request.allows_random_fallback = true;
 		request.type = _firing_position_search_squad_area;
-		actor_find_firing_position(actor_index, &request, 0, &owner_index, buffer, &has_valid_search_path);
+		// Only the isolation count matters here. The actor discards the position and its route.
+		actor_find_firing_position(actor_index, &request, 0, &owner_index, buffer, &has_reusable_path_data);
 		if (actor->isolated_search_count == 0)
 		{
 			state->has_recovered = true;
 		}
 		ai_scratch_buffer_release(buffer);
+
 		if (!state->has_recovered)
 		{
 			s_path_settings settings;
@@ -361,11 +372,12 @@ bool __stdcall actor_behavior_path_recovery_move(long actor_index, s_slot *slot)
 			actor_initialize_path_source(actor_index, &source);
 			source.distance_limit_valid = true;
 			source.distance_limit = k_recovery_search_distance;
+			// Both escape tests read the search state from this scratch buffer.
 			buffer = ai_scratch_buffer_get();
 			path_search_initialize((s_path_search_state *)buffer, NULL, &settings, &source, 0);
 			has_search = path_search_run(buffer);
 
-			// Try the prop first. After both attempts, leave one update to reset the flags.
+			// After both attempts, spend one isolation check resetting the flags.
 			if (!(state->flags & k_tried_nearest_prop_flag))
 			{
 				tried_direction = actor_recovery_try_nearest_prop(actor_index, has_search ?
@@ -391,7 +403,7 @@ bool __stdcall actor_behavior_path_recovery_move(long actor_index, s_slot *slot)
 s_slot_action_handler g_actor_behavior_path_recovery =
 {
 	{
-		_behavior_path_recovery, _slot_with_callbacks, k_any_alert_on_foot_or_driver_mask, k_initial_decision_stamp, 0,
+		_behavior_path_recovery, _slot_action, k_any_alert_on_foot_or_driver_mask, k_initial_decision_stamp, 0,
 		actor_behavior_path_recovery_priority, actor_behavior_path_recovery_evaluate,
 			actor_behavior_path_recovery_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0

@@ -31,8 +31,7 @@ s_screen_definition *screen_get_definition(c_ui_screen *screen)
 	return definition;
 }
 
-/* Returns the definition of the pane on display, or null before the screen selects a pane or if its definition
-   lacks that pane. */
+/* Returns the selected pane's definition or null if missing. The index must be NONE or nonnegative. */
 // @retail 0x22f899
 s_screen_pane *c_ui_screen::get_current_pane()
 {
@@ -80,7 +79,7 @@ bool c_ui_screen::can_render()
 	return result;
 }
 
-/* Locks the screen ID and requests the textures of all bitmap groups in the screen definition. */
+/* Locks the screen ID and requests the textures in the screen's preload list. */
 // @retail 0x22f672
 void c_ui_screen::on_loaded()
 {
@@ -129,9 +128,8 @@ long c_ui_screen::get_channel()
 	return channel;
 }
 
-/* Returns true if the screen stores the new ID.
-   The screen rejects an ID without a definition. It also rejects any change once on_loaded
-   starts, even if there are no bitmaps to load. */
+/* Stores the new screen ID and returns true if the ID has a definition and on_loaded
+   has not started. Otherwise the ID stays unchanged and the function returns false. */
 // @retail 0x230154
 bool c_ui_screen::set_screen_id(long id)
 {
@@ -183,7 +181,8 @@ long c_ui_screen::get_definition_value(long block_index, long index)
 	return result;
 }
 
-/* Saves the focused widget's ID and the first focused list record for the window's screen history. */
+/* Saves the focused widget ID and the first focused list record for screen history.
+   Each missing ID becomes NONE. */
 // @retail 0x2301c3
 void c_ui_screen::save_focus(s_screen_focus *focus)
 {
@@ -205,7 +204,7 @@ void c_ui_screen::save_focus(s_screen_focus *focus)
 	}
 
 	// The first field of the saved focus is unused. Only widget_id and datum are read on return.
-	focus->unknown00 = 0;
+	focus->unused_focus_word = 0;
 	focus->widget_id = focused_widget ? focused_widget->unique_id : NONE;
 	focus->datum = focused_datum;
 }
@@ -236,9 +235,9 @@ void c_ui_screen::restore_focus(s_screen_focus *focus)
 	}
 }
 
-// Handles B and Back and returns true if the screen or a parent handles the event.
-// B and Back close a submenu or keyboard and can return a menu to its previous screen.
-// Other events go up to the parent.
+// Handles B and Back and returns true. Other events go to the parent and return its result.
+// B and Back request the back sound on every channel, close a submenu or keyboard
+// and can return a menu to its previous screen.
 // @retail 0x2300ea
 bool c_ui_screen::handle_event(s_widget_event *event)
 {
@@ -256,7 +255,7 @@ bool c_ui_screen::handle_event(s_widget_event *event)
 }
 
 /* Copies a localized string from the screen's string list into a 256-word buffer.
-   The caller must use the screen itself. A handle of NONE gives an empty string. */
+   Call on the screen itself. NONE or a failed lookup gives an empty string. */
 // @retail 0x230134
 void c_widget::screen_get_string(long string_handle, word *buffer)
 {
@@ -337,8 +336,9 @@ bool screen_has_underlying_window(c_ui_screen *screen)
 	return result;
 }
 
-// Returns the strength of the background tint and blur, from 0 to 1. It follows the elapsed fraction of the
-// animation when opening and the remaining fraction when closing.
+// Returns background tint and blur strength from 0 to 1. Opening uses the elapsed
+// fraction and closing the remaining fraction. With zero duration, strength is 1
+// except at the instant opening starts, when it is 0.
 // @retail 0x230374
 real screen_get_fade(c_ui_screen *screen)
 {
@@ -387,8 +387,8 @@ real screen_get_fade(c_ui_screen *screen)
 }
 
 // Switches to the pane at the given offset from first_pane_index and rebuilds its contents.
-// A list supplies the low half of its focused record ID. The session lobby supplies the index
-// of the pane for its game mode. The list stays in place, but shared images and models are removed.
+// A list supplies the low 16 bits of its focused record ID. The session lobby supplies the
+// pane index for its game mode. Controls stay in place, but shared images and models are removed.
 // @retail 0x230427
 void c_ui_screen::select_pane(short *pane_offset)
 {
@@ -407,11 +407,11 @@ c_screen_with_menu::c_screen_with_menu(long screen_id, long channel, long window
 {
 }
 
-/* Builds a single pane around the menu list and assigns IDs to the screen and its widgets. */
+/* Builds the menu from a one-pane layout and assigns IDs to the screen and its widgets. */
 // @retail 0x23047e
 void c_screen_with_menu::load(void *parameters)
 {
-	/* The lookup has a side effect even though its result is unused. It records the last missing screen ID. */
+	/* The lookup records the last missing screen ID. */
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	s_screen_layout layout =
 	{

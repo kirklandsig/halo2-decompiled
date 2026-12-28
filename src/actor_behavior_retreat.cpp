@@ -77,7 +77,7 @@ long g_actor_behavior_retreat_mask = k_any_alert_on_foot_or_driver_mask;
 s_slot_action_handler g_actor_behavior_retreat =
 {
 	{
-		_behavior_retreat, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		_behavior_retreat, _slot_action, 0, k_initial_decision_stamp, 0,
 		actor_behavior_retreat_priority, actor_behavior_retreat_evaluate, actor_behavior_retreat_start, slot_proc_nothing,
 		_behavior_retreat_group, {0},
 		actor_behavior_release_reference, 0, 0, 0, actor_behavior_retreat_forget, 0, 0

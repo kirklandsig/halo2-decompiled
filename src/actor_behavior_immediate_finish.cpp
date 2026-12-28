@@ -13,7 +13,7 @@ short __stdcall actor_behavior_evaluate_finish(long actor_index, s_slot *slot, b
 s_slot_action_handler g_actor_behavior_immediate_finish =
 {
 	{
-		_behavior_immediate_finish, _slot_with_callbacks, NONE, k_initial_decision_stamp, 0,
+		_behavior_immediate_finish, _slot_action, NONE, k_initial_decision_stamp, 0,
 		actor_behavior_priority_minimum, actor_behavior_evaluate_finish, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},

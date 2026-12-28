@@ -1,7 +1,8 @@
 // @flags /O2 /Gr /arch:SSE
 /* The creature object type: small creatures that a swarm or a flock can control. Creates and updates them,
-   chooses their animations, turns and moves them, and lets them strike an enemy in their path. Also gives the
-   facing of any object in the world. Start at creature_update, near the end. */
+   chooses their animations, turns and moves them, and lets them strike and cling to bipeds. Also gives the
+   facing of any object in the world. Start at creature_update, near the end. After physics,
+   creature_late_update handles swarm leaps, ground contact and kill volumes (lethal regions of the map). */
 
 #include "tag_groups.h"
 #include "collision_flags.h"
@@ -77,7 +78,8 @@ enum
 	_creature_speed_scaled = 1
 };
 
-// The tag has separate words for attack behavior and physics.
+// The creature tag, the map's definition of the creature, has separate words for attack behavior and physics.
+// The tag table supplies the definition as bytes.
 enum
 {
 	_creature_dies_on_shield_bit = 4,
@@ -108,7 +110,8 @@ CHECK_SIZE(s_animation_node_orientation, 1 << k_orientation_size_shift);
 #define k_creature_bounce_scale 1.7f
 #define k_creature_minimum_bounce_speed 0.4f
 
-// Returns 1 while an animation request is active, otherwise 0. A request can remain active after its animation ends.
+// Returns 1 while an explicit animation request is active, otherwise 0.
+// The request can remain active after its animation ends.
 // @retail 0x118f70
 byte creature_is_playing_request(long object_index)
 {
@@ -151,11 +154,12 @@ void creature_set_controlled(long object_index, bool enabled)
 	creature_flags_set(&object->flags, k_creature_controlled_flag, enabled);
 }
 
-__declspec(noinline) bool creature_is_moving(long object_index);
+__declspec(noinline) bool creature_should_force_velocity_update(long object_index);
 
-// Tells whether a living creature is in the air or trying to move by its own effort.
+// Returns true if a living creature needs a forced velocity update because it is flagged
+// airborne or has nonzero input velocity. Its actual speed plays no part in this test.
 // @retail 0x119bc0
-bool creature_is_moving(long object_index)
+bool creature_should_force_velocity_update(long object_index)
 {
 	s_creature_datum *object = CREATURE_GET(object_index);
 	bool result = false;
@@ -179,11 +183,12 @@ void creature_control_set_defaults(s_creature_control_request *request)
 	request->up = *g_real_math_up3d;
 }
 
-// Writes the movement animation name if uses_move_animation is true.
-// Pass an s_creature_animation_request through the control request pointer.
-// The helper reads uses_move_animation as a whole byte. The full control request stores several flags there.
-// Unattached walkers and ragdolls in the air use the rising animation for positive vertical velocity
-// and the airborne animation otherwise. Other creatures use idle or a directional animation.
+// Chooses a name for a movement animation. Other requests pass through unchanged.
+// The control pointer must refer to a short s_creature_animation_request. This helper tests a whole
+// byte for uses_move_animation where the full control request packs several flags.
+// Unattached airborne walkers and ragdolls use rising for upward motion and airborne otherwise.
+// For other creatures, idle and the four directions select a name. An unknown direction or
+// _movement_direction_none leaves the name unchanged.
 // @retail 0x119500
 void creature_choose_move_animation(long object_index, long direction, s_creature_control_request *request)
 {
@@ -239,8 +244,8 @@ PRIVATE __forceinline void creature_get_world_up(long object_index, vector3f *up
 	}
 }
 
-// Turns the creature toward the requested facing. Flyers use flight steering.
-// Ground creatures also correct their tilt.
+// Turns the creature toward the requested facing. Flight steering can adjust the heading
+// or hold it near rest. Other creatures also correct their tilt.
 // @retail 0x1197b0
 void creature_update_facing(long object_index)
 {
@@ -260,7 +265,7 @@ void creature_update_facing(long object_index)
 		{
 			vector3f target_up, target_left, basis_forward, left;
 
-			// A zero turn limit and acceleration let the creature face the target immediately.
+			// Zero turn rate and acceleration select the requested forward vector immediately.
 			real max_turn_rate = definition->max_turn_rate;
 			real acceleration = definition->acceleration;
 			if (object->request.speed_mode == _creature_speed_scaled)
@@ -299,7 +304,8 @@ void creature_update_facing(long object_index)
 				up = target_up;
 		}
 
-		// Give movement callbacks a chance to adjust the axes before testing for a change.
+		// Movement callbacks can adjust the proposed axes. They take the addresses as longs.
+		// Even after an immediate turn, the creature keeps its old axes if both changes are small.
 		vector3f *object_forward = &object->forward;
 		{
 			point3f position = object->position;
@@ -317,6 +323,7 @@ void creature_update_facing(long object_index)
 }
 
 // Adds the impulse to the root object's linear velocity and gives the result to the creature.
+// The root is the topmost parent or the creature itself.
 // Dead creatures, flyers and surface-following creatures can also gain a random spin
 // about a horizontal axis perpendicular to the impulse.
 // @retail 0x119020
@@ -364,14 +371,19 @@ PRIVATE __forceinline bool animation_name_is_directional_move(long name)
 		name == _animation_move_left || name == _animation_move_right;
 }
 
-// Sets the animation mode and set and returns true if the request is accepted.
-// Passing _string_id_current keeps that choice. Passing it for both succeeds without changing either.
-// A change of mode or set requests a blend of at least 0.267 seconds, even when the caller passes zero.
+// Requests an animation mode and set. Returns true if playback starts or the flags accept names alone.
+// The set names the action within the mode. Neither caller here passes k_animation_set_accepts_names_flag.
+// Two _string_id_current arguments succeed without a lookup. A single one uses the stored name.
+// If that name is missing, the mode defaults to _animation_mode_default and the set to _animation_idle.
+// On success, a changed explicit name requests at least 0.267 seconds of blending.
+// The test compares the original arguments with the old names, so _string_id_default
+// can request a blend even when it resolves to the same name.
 // The repeated assignments match the original's code.
 // @retail 0x119650
 bool creature_animation_set_state(long object_index, long mode, long set, real seconds, long flags)
 {
 	s_creature_datum *object = CREATURE_GET(object_index);
+	// The offset locates the animation state appended to the creature record.
 	s_animation_state *state = (s_animation_state *)((byte *)object + object->animation_state_offset);
 	long old_mode = state->active_stance;
 	long old_set = state->current_set;
@@ -401,7 +413,8 @@ bool creature_animation_set_state(long object_index, long mode, long set, real s
 	return result;
 }
 
-// Starts the animation asked for if it differs from the current one, if none plays or if a restart is forced.
+// Tries to start the animation on a mode or set change, a forced restart or a missing
+// base graph or animation index. Stopped playback alone is insufficient.
 // Two _string_id_current values leave even a forced restart undone.
 // If an idle request fails, the creature clears its animation channels.
 // @retail 0x1195c0
@@ -473,8 +486,8 @@ CHECK_OFFSET(s_damage_event, origin, 0x30);
 CHECK_OFFSET(s_damage_event, material_index, 0x7c);
 CHECK_OFFSET(s_damage_event, attack_category, 0x84);
 
-// Damages the object that the creature clings to. A target whose shield is up can get a damage effect of its
-// own.
+// Damages the object the creature clings to with the creature's usual strike effect.
+// A live shield selects the alternate effect if available. A selected effect of NONE skips the hit.
 // @retail 0x11a140
 void creature_damage_parent(long object_index)
 {
@@ -530,9 +543,10 @@ void object_get_facing_vector(long object_index, vector3f *forward)
 	}
 }
 
-// Launches a grounded creature with the velocity that its swarm has prepared, and returns whether it did.
-// Taking the velocity clears the swarm's pending flag. After a launch the contact update runs even for a body at rest
-// and counts the creature as airborne at once.
+// Launches the creature with the velocity its swarm has prepared and returns true on success.
+// The airborne flag must be clear, as it can be briefly after contact ends. Taking the velocity clears
+// velocity_pending in the creature's swarm data. The copy in its control request stays set.
+// After a launch the contact update runs even at rest and marks the creature airborne at once.
 // @retail 0x118b10
 bool creature_apply_pending_velocity(long object_index)
 {
@@ -565,12 +579,12 @@ CHECK_SIZE(s_creature_animation_request, 0xc);
 CHECK_OFFSET(s_creature_animation_request, uses_move_animation, 8);
 CHECK_OFFSET(s_creature_animation_request, forces_restart, 0xb);
 
-// Advances the base animation and returns true if the creature is alive or the playing animation
-// reaches its end on the next step. A true result keeps the creature active.
-// When a request ends, the swarm can revive the dead biped the creature rides and mark the creature
-// for deletion, even if it fails to create the new actor.
-// Fills in request with the next animation. An explicit request comes first.
-// A request that still plays can hold back a movement animation.
+// Updates the active animation channels when the base channel has a clip and prepares the next request.
+// Returns true to keep the creature active if alive or if the base clip is playing and one step from its end.
+// Paused and finished clips do not count. A frozen clip can keep its ending flag without advancing.
+// Ending a request can revive the dead biped the creature rides and mark the creature
+// for deletion even if actor creation fails.
+// Only living creatures choose a new animation. An explicit request can delay a movement animation.
 // @retail 0x119380
 bool creature_animation_update(long object_index, s_creature_animation_request *request)
 {
@@ -583,6 +597,7 @@ bool creature_animation_update(long object_index, s_creature_animation_request *
 	if (animation->channels[_animation_channel_base].graph_tag_index != NONE &&
 		animation->channels[_animation_channel_base].animation_id.index != NONE)
 	{
+		// The two poses used for blending live in separate blocks after the creature record.
 		s_creature_datum *orientation_owner = CREATURE_GET(object_index);
 		long playing_set = animation->current_set;
 		animation->update(object_play_animation_event, object_index,
@@ -599,7 +614,8 @@ bool creature_animation_update(long object_index, s_creature_animation_request *
 				creature->flags.death_animation_frozen = true;
 				animation->flags |= (long)k_animation_state_is_frozen_flag;
 			}
-			// When the request ends, the swarm can revive the dead biped the creature is riding.
+			// One step before the clip ends, a playing request ends unless keeps_request_active is set.
+			// If the creature has a controller, it gets a callback. A swarm can revive the biped here.
 			if (TEST_FIELD_BIT(creature->flags.is_playing_request) && !TEST_FIELD_BIT(creature->flags.keeps_request_active))
 			{
 				creature->flags.low &= ~(long)k_creature_playing_request_flag;
@@ -610,6 +626,7 @@ bool creature_animation_update(long object_index, s_creature_animation_request *
 			result = true;
 		}
 	}
+	// Movement requests get their final name once physics supplies a direction in creature_update.
 	if (!TEST_FIELD_BIT(creature->body_depleted))
 	{
 		request->animation_mode = creature->request.animation_mode;
@@ -638,7 +655,7 @@ bool creature_animation_update(long object_index, s_creature_animation_request *
 #define CREATURE_FIELD(type, field) (*(type *)((byte *)creature + (long)offsetof(s_creature_datum, field)))
 
 // Creates the creature and returns true if it has animation storage and any required controller block.
-// Initializes physics, controls, team and animation and allocates any swarm or flock data.
+// Initializes physics, controls, team and any swarm or flock data. The default animation can fail.
 // *out_of_memory reports a memory shortage. Only a failure to allocate the controller block sets it.
 // Missing animation storage returns false without changing *out_of_memory.
 // @retail 0x118510
@@ -677,7 +694,7 @@ bool __stdcall creature_create(long object_index, s_object_placement_data const 
 		result = false;
 	if (result)
 	{
-		// Appending the swarm or flock data can move the whole object.
+		// Appending the swarm or flock data can move the whole object. It needs no extra alignment.
 		short controller_type = placement->signed_controller_type;
 		if (controller_type != NONE)
 		{
@@ -704,7 +721,8 @@ bool __stdcall creature_create(long object_index, s_object_placement_data const 
 	return result;
 }
 
-// Samples ground contact after physics. A launch sets the airborne flag immediately,
+// Checks for kill volumes, applies pending launches and samples ground contact after physics.
+// All three need a physics component. A launch sets the airborne flag immediately,
 // while a change in contact must persist before flipping it.
 // @retail 0x118b80
 void __stdcall creature_late_update(long object_index)
@@ -720,7 +738,7 @@ void __stdcall creature_late_update(long object_index)
 		s_creature_definition *definition =
 			(s_creature_definition *)g_tag_instances[creature->definition_index & k_tag_index_mask].bytes;
 
-		// A sleeping root protects the creature from kill volumes.
+		// Skip the kill volume test while the root's physics is at rest.
 		s_object_common_datum *root = headers[object_get_root(object_index) & k_object_pool_index_mask].object;
 		if (!(root->motion_state_flags & k_motion_at_rest) && kill_volume_is_object_inside(object_index))
 			creature->vitality_flags |= (long)k_vitality_request_death;
@@ -741,11 +759,14 @@ void __stdcall creature_late_update(long object_index)
 			else
 				platform_index = NONE;
 
-			// Only walkers pass a supporting component to the contact solver.
+			// Only creatures defined as walkers pass a supporting component to the contact solver.
 			s_biped_physics_input input;
 			s_biped_physics_result result;
 			s_biped_movement const *physics_definition = &definition->physics;
 			byte *physics = creature->physics;
+			// The solver takes the motion header and the address of the movement settings.
+			// A launch counts as a jump this tick. Creatures never ask to preserve ground contact
+			// or report a jump on a previous tick.
 			character_physics_initialize_contact_input(&input,
 				(s_character_motion_header *)physics, (long)physics_definition, creature->havok_component_index,
 				platform_index, (bool)((state_flags >> (long)_object_physics_at_rest_bit) & 1),
@@ -762,7 +783,7 @@ void __stdcall creature_late_update(long object_index)
 			}
 			character_physics_update_contacts(physics, &result, &input);
 
-			// Only consecutive ticks in the same state count.
+			// Count consecutive samples in the same state, ignoring skipped checks.
 			if (result.flags & k_contact_airborne)
 			{
 				long airborne_ticks = CREATURE_FIELD(byte, airborne_ticks) + 1;
@@ -822,11 +843,11 @@ static __inline void vector3f_negate(vector3f const *vector, vector3f *result)
 	result->k = 0.0f - vector->k;
 }
 
-// Strikes the nearest biped among the hits returned by the traces. Returns 1 for a hit or 0 for a miss.
 // Traces along the creature's velocity against nearby enemy units and the objects in their collision lists.
-// Each trace gives one hit. A vehicle hit leaves no biped to consider from that trace.
-// A hit counts even without a damage effect. A shield can kill the attacker.
-// Otherwise the creature attaches to the target or bounces off.
+// Strikes the nearest biped among the returned hits. Vehicle hits are ignored.
+// Returns 1 for a biped hit even without a damage effect, or 0 if no trace hits a biped.
+// A shield can kill the attacker. Otherwise the creature tries to attach or bounces off.
+// A failed attachment causes no bounce.
 // @retail 0x119c10
 long creature_strike_enemy_in_path(long creature_index)
 {
@@ -848,7 +869,7 @@ long creature_strike_enemy_in_path(long creature_index)
 		vector3f hit_normal;
 		s_location hit_location;
 
-		// Test living enemy units. The trace can hit a child or sibling of the candidate.
+		// Only the starting unit must be alive and hostile. The trace can hit siblings or descendants.
 		/* Keep the search in its own block, to match the original's code. */
 		{
 			vector3f movement;
@@ -962,6 +983,7 @@ long creature_strike_enemy_in_path(long creature_index)
 }
 
 // Updates movement, animation and attacks and returns true if the creature needs another tick.
+// Without a physics component the creature skips the update and returns false.
 // @retail 0x118700
 bool __stdcall creature_update(long object_index)
 {
@@ -978,7 +1000,7 @@ bool __stdcall creature_update(long object_index)
 		point3f position;
 		object_get_world_position(object_index, &position);
 
-		// An uncontrolled creature keeps its facing and resets its throttle.
+		// An uncontrolled creature requests its current orientation and zero throttle.
 		if (creature->flags.value & k_creature_controlled_flag)
 			is_active = true;
 		else
@@ -988,19 +1010,27 @@ bool __stdcall creature_update(long object_index)
 			creature->request.up = creature->up;
 		}
 
-		// The current animation advances before the move selects a new one.
+		// Playback can be frozen, paused or delayed, or the base clip absent.
+		// The movement animation is chosen after the move, once its direction is known.
 		s_creature_animation_request request;
 		is_active |= creature_animation_update(object_index, &request);
+
+		// An unattached creature still updates its facing when control is disabled.
 		if (creature->parent_index == NONE)
 			creature_update_facing(object_index);
 
-		// The move combines current motion and platform contact with the requested throttle.
+		// Movement takes the root's velocity, support and throttle as inputs. With physics
+		// inactive, walkers compute velocity directly along their own axes.
 		vector3f current_velocity;
 		object_root_read_velocities(object_index, &current_velocity, NULL);
 		byte *physics = creature->physics;
 		s_creature_flags object_flags = creature->flags;
 		word state_flags = creature->rigid_body_flags;
 		s_biped_movement const *physics_definition = &definition->physics;
+		// Speed scale and boost are both 1. Forward supplies both facing and goal.
+		// Snapping is enabled but requires a turn, and the turning flag is clear.
+		// The creature holds no death pose and has no stun. A null collision shape skips
+		// the clearance test for standing up.
 		character_physics_initialize_movement_input(&move_input, physics, animation, 1.0f,
 			creature->havok_component_index, object_index, physics_definition, _collision_layer_creature,
 			(bool)((state_flags >> (long)_unit_physics_active_bit) & 1), false, true, false,
@@ -1009,7 +1039,9 @@ bool __stdcall creature_update(long object_index)
 			&creature->request.throttle, &position, &creature->forward, &creature->up,
 			&creature->forward, &creature->forward, &current_velocity, 0);
 
-		// Flyers update their axes both before and after the velocity calculation.
+		// Flyers update their axes before and after the move. Neither mode uses crouch.
+		// Walkers request neither scripted animation nor the forward-only speed limit.
+		// Stun is zero. A push counts as an external force and disables ground adhesion for this move.
 		if ((bool)((physics_definition->flags >> k_creature_physics_flying_bit) & 1))
 		{
 			character_physics_set_flight_input(&move_input, creature->turn, object_index, 0.0f);
@@ -1029,13 +1061,18 @@ bool __stdcall creature_update(long object_index)
 
 		// move_input.velocity is the requested movement. Walkers use animation or control input.
 		// Flyers use throttle, with optional adjustments from animation and flight jitter.
-		// move.velocity combines the requested movement with the body's motion and moves the body.
 		bool has_input_motion = length_sq3f(&move_input.velocity) > 0.0f;
 		creature_flags_set(&creature->flags, k_creature_input_motion_flag, has_input_motion);
-		bool force_velocity_update = creature_is_moving(object_index);
+
+		// The object always stores move.velocity. Havok, the physics engine, skips fixed bodies
+		// and keyframed bodies (those moved directly by the game).
+		// Without a forced update it also skips the write if no body is active.
+		bool force_velocity_update = creature_should_force_velocity_update(object_index);
 		object_velocities_store(object_index, &move.velocity, NULL);
 		havok_object_set_velocity(object_index, &move.velocity, NULL, force_velocity_update);
-		// Both calls read only the fields shared with the short animation request.
+
+		// The two requests share these field offsets. The first helper tests uses_move_animation
+		// and can write animation_name. The second reads the mode, name and forces_restart.
 		creature_choose_move_animation(object_index, move.direction, (s_creature_control_request *)&request);
 		creature_animation_apply_request(object_index, (s_creature_control_request *)&request);
 
@@ -1057,7 +1094,8 @@ bool __stdcall creature_update(long object_index)
 		else
 			creature->signed_damage_ticks = NONE;
 
-		// Living creatures and moving corpses need late updates.
+		// Living creatures and corpses whose physics is not at rest request a late update.
+		// The request goes to the root and takes effect only if the root is active.
 		if (!TEST_FIELD_BIT(creature->body_depleted) || !(creature->motion_state_flags & k_motion_at_rest))
 		{
 			creature->last_active_time = g_game_time_globals->game_time;

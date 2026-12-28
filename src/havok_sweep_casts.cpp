@@ -1,9 +1,9 @@
 // @flags /O2 /GL- /GX
 // Ray and box casts find possible collisions by crossing sorted endpoints in order of travel.
 // Each endpoint marks the low or high face of a box along one axis.
-// havok_sweep_cast_rays follows rays that share one origin. havok_sweep_cast_box follows a moving box,
-// whose leading and trailing faces cross endpoints separately.
-// A collector receives the owner of each matching box and the ray index. Grid cells are skipped.
+// In a query list the last sentinel can be below the last endpoint.
+// Rays share one origin. A moving box crosses endpoints separately with each face.
+// The collector receives each matching box's owner and the ray index. Grid cells are skipped.
 // The collector can shorten the cast by returning a smaller fraction of the path.
 #include <float.h>
 #include "havok_sweep_search.h"
@@ -36,7 +36,7 @@ enum
 	k_havok_sweep_origin_bits = 0x0f0f0f0f
 };
 
-// For negligible motion the crossing fraction is zero minus the offset, beyond the end of the path.
+// An inactive axis has zero inverse, so its crossing fraction is two, past the end.
 #define k_havok_sweep_inactive_offset -2.0f
 #define k_havok_sweep_past_end 2.0f
 
@@ -58,7 +58,7 @@ struct s_havok_byte_array
 	}
 };
 
-// The allocator supplies temporary storage from its stack area.
+// The allocator supplies temporary stack storage and handles overflow.
 struct s_havok_stack_byte_array : s_havok_byte_array
 {
 	char *stack_block;
@@ -68,9 +68,7 @@ struct s_havok_stack_byte_array : s_havok_byte_array
 	~s_havok_stack_byte_array();
 };
 
-// The ceiling of 65531 keeps the starting point of a ray and both starting corners of a box
-// below the upper sentinel. havok_sweep_collect_endpoints builds shorter lists for boxes
-// that overlap the query bounds. Their upper sentinel is 65532.
+// Keeps starting coordinates below both upper sentinels, 65533 for the full sweep and 65532 for queries.
 #define k_havok_sweep_cast_ceiling 65531.0f
 static __declspec(align(16)) const float g_havok_sweep_cast_ceiling[k_havok_sweep_lane_count] =
 {
@@ -162,8 +160,8 @@ __forceinline long havok_sweep_cast_box_count(s_havok_sweep_box_array const &lis
 	return list.size;
 }
 
-// Reports the boxes each ray meets to its collector, up to that ray's stopping fraction.
-// Finds the boxes containing the shared origin once and reports them to every collector first.
+// Reports the boxes each ray meets, starting with those containing the shared origin.
+// Each ray checks its cutoff between groups of equal endpoints on one axis.
 // The collector stride is in bytes.
 // @retail 0x2e3d40
 void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *rays, c_havok_sweep_cast_collector *collectors, long collector_stride)
@@ -277,9 +275,8 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 			word++;
 		}
 	}
-	// The sentinel bit in the high half makes every sentinel crossing pass the hit test below, which then sets
-	// the axis to a crossing time of two, beyond the ray's end. The one in the low half restores it when the
-	// next ray copies the low half into the high half.
+	// The high sentinel bit makes the hit test retire the axis. The low half restores
+	// that bit and the initial overlaps for the next ray.
 	flags.data[0] = (char)(k_havok_sweep_sentinel_bit | k_havok_sweep_ray_sentinel_bit);
 
 	c_havok_sweep_cast_collector *collector = collectors;
@@ -306,7 +303,8 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 				float const magnitude = (float)fabs(scaled);
 				float const start = (lower_offset.m128_f32[i] + rays->start.m128_f32[i]) * scale.m128_f32[i];
 				float const finish = (end.terms[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i];
-				// Negligible motion puts the next crossing beyond the ray.
+				// Negligible motion puts the next crossing beyond the ray, except when both coordinates are zero or
+				// negative.
 				if (magnitude < start * FLT_EPSILON || magnitude < FLT_EPSILON * finish)
 				{
 					inverse.terms[i] = 0.0f;
@@ -415,9 +413,9 @@ __forceinline void havok_sweep_cast_swap_bounds(unsigned long &a, unsigned long 
 	b = kept;
 }
 
-// Moves a box along a segment and reports the boxes it meets, up to the collector's stopping fraction.
-// Reports initial overlaps first, then checks all three axis bits at each leading face crossing.
-// A box can be reported again if its bits stay set.
+// Moves a box along a segment and reports the boxes it meets, starting with initial overlaps.
+// The leading face can report a box again while all three overlap bits stay set.
+// The cast checks the collector's cutoff between groups of equal endpoints on one axis.
 // @retail 0x2e4660
 void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_cast, c_havok_sweep_cast_collector *collector)
 {
@@ -527,12 +525,10 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 		}
 	}
 
-	// For negative motion, swap the ends so the high end always leads. An axis with negligible
-	// motion gets a crossing time of two, beyond the end of the cast.
-	// A face changes a box's axis bit where the low bit of the endpoint differs from the face's toggle.
-	// Going forward, the leading face enters boxes at lower endpoints and the trailing face leaves them at
-	// upper endpoints. Going backward, the leading face enters at upper endpoints and the trailing face
-	// leaves at lower ones.
+	// Swap ends for nonpositive motion so the high end always leads. Negligible motion can put both crossings past the
+	// cast. A face changes a box's axis bit where the low bit of the endpoint differs from the face's toggle. Going
+	// forward, the leading face enters boxes at lower endpoints and the trailing face leaves them at upper endpoints.
+	// Going backward, the leading face enters at upper endpoints and the trailing face leaves at lower ones.
 	s_havok_vector_terms inverse;
 	s_havok_vector_terms low_offset;
 	s_havok_vector_terms high_offset;
@@ -595,7 +591,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 	char *const bits = flags.data;
 	bits[0] = (char)k_havok_sweep_sentinel_bit;
 
-	// The leading face enters boxes and the trailing face leaves them. Exits take priority on ties.
+	// The trailing face goes first on ties.
 	int low_axis = havok_sweep_cast_earliest_axis(low_time);
 	int high_axis = havok_sweep_cast_earliest_axis(high_time);
 	for (;;)
@@ -651,7 +647,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 			{
 				break;
 			}
-			// The trailing face clears overlaps without reporting hits.
+			// The trailing face toggles the axis bit at exits without reporting hits.
 			char const toggle = (char)low_toggle[low_axis];
 			s_havok_sweep_endpoint *p;
 			for (;;)

@@ -1,17 +1,16 @@
 // @flags /O2 /arch:SSE /Gr
-/* Sets up materials, tests visibility and filters the finished picture.
-   A pass draws a material once. A sampler chooses how the device reads a texture.
-   Each combiner stage mixes colors or alpha values to make a pixel.
-   - The shader_state_ functions put a pass of a material on the device: textures, samplers, render states and
-     pixel shader. Stencil tests use bits stored per pixel. Stippling skips pixels in a pattern.
-     render_mode_end restores the drawing settings.
-   - The visibility slots count the visible pixels of lens flares and water. Start at visibility_slots_draw.
-   - light_samples_evaluate_at_point finds the light at a point of a level from the samples baked into it.
-   - immediate_draw_line_strip draws plain lines at once.
-   - The filters work on a whole picture. Start at render_filter_blur, render_filter_bloom and
-     render_filter_depth_of_field near the end.
-   Smaller parts load what drawing a level needs, read the timed effects, measure the brightness of the picture
-   and select the pixel shader of the weather. */
+/* Sets up materials, tests what can be seen and filters the finished picture. The subjects, and where to begin:
+   - Materials: the shader_state_ functions choose the textures, the device settings and the pixel program of a pass,
+     which draws a material once. shader_pass_apply (shader_pass_parameters.cpp) calls them in their order and then
+     puts the textures and the program on the device. A sampler controls how a texture is read. Combiner stages
+     mix colors or alpha values to make a pixel.
+   - Visibility: lens flares and water draw a test shape while the device counts its visible pixels. Two frames
+     later the count sets how bright the flare is and whether the water is drawn. Begin at visibility_slots_draw.
+   - Light: light_samples_evaluate_at_point gives the baked or animated light at a point of the level.
+   - Filters: blur, glow (bloom), depth of field and the fade of a saved picture stand at the end. Begin at
+     render_filter_blur. timed_effect_get_value and luminance_filter_set_states serve the effects on the whole screen.
+   - Smaller parts: the stencil, stipple and other device states, the end of a render pass (render_mode_end), the start
+     and end of a level section (render_bsp_begin), lines (immediate_draw_line_strip) and the weather's shader. */
 
 #include <limits.h>
 #include "lightmap_object_lookup.h"
@@ -68,16 +67,20 @@
 #include "device_push_words.h"
 
 #define k_texture_frame_tolerance 0.0001f
+#define k_texture_detail_half_level 0.5f
 #define k_maximum_texture_detail_bias 4.0f
 #define k_maximum_texture_detail_level 2.0f
 #define k_line_width_one 0x3f800000  // The device takes the bits of 1.0f.
 #define k_shadow_blur_passes 2.0f
 #define k_shadow_blur_distortion 2.0f
+#define k_shadow_blur_falloff 0.5f
 #define k_visibility_pixel_limit 65535
 #define k_light_sample_search_distance_squared 1048576.0f
 #define k_pixel32_alpha_green_mask 0xff00ff00
 // Packed colors have one byte per channel, with green between red and blue.
 enum { k_line_red_blue_shift = 2 * CHAR_BIT };
+// The argument of D3D::SetFence when a primitive ends. The code does not show what the flag means.
+enum { k_primitive_end_fence_flags = 1 };
 #define k_luminance_weights 0xff4c961c
 #define k_radial_blur_first_weight_scale 0.01666f
 #define k_radial_blur_inner_weight 0.33f
@@ -111,44 +114,50 @@ PRIVATE __forceinline long texture_floor(real value)
 	}
 }
 
-/* Binds the bitmaps for the texture stages selected by texture_stage_mask.
-   The animation frame wraps at the bitmap count. Detail levels run from 0 (finest) to 2.
-   A stage binds again only for a finer level. */
+/* Requests the bitmaps of the stages in texture_stage_mask for the next draw. A stage without a tag is skipped.
+   The frame of an animated bitmap wraps at the bitmap count. A negative frame can leave a negative remainder, for
+   which the request gives the default bitmap.
+   Detail levels run from 0 (finest) to 2. Even a failed request records the level,
+   so only a finer level triggers another request. */
 // @retail 0x1b0a0
 void __stdcall shader_state_bind_textures(s_render_reset_state *state)
 {
 	dword remaining = state->texture_stage_mask;
 	while (remaining)
 	{
+		// The lowest stage that is left
 		long index;
 		__asm
 		{
 			bsf ecx, remaining
 			mov index, ecx
 		}
-		s_shader_texture_slot *entry = SHADER_STATE_SLOT(state, index);
-		if (entry->bitmap_tag != NONE)
+		s_shader_texture_slot *slot = SHADER_STATE_SLOT(state, index);
+		if (slot->bitmap_tag != NONE)
 		{
-			long bitmap = 0;
+			long bitmap_index = 0;
 			real bias = 0.0f;
-			if (!(fabs(entry->frame) < k_texture_frame_tolerance))
+			if (!(fabs(slot->frame) < k_texture_frame_tolerance))
 			{
-				long count = g_tag_instances[entry->bitmap_tag & k_tag_index_mask].bitmap->bitmap_count;
-				bitmap = texture_floor((real)fmod(entry->frame, count));
+				long count = g_tag_instances[slot->bitmap_tag & k_tag_index_mask].bitmap->bitmap_count;
+				bitmap_index = texture_floor((real)fmod(slot->frame, count));
 			}
-			if (!(entry->flags & (long)k_shader_texture_skips_detail_bias_flag))
+			// A greater bias selects a smaller, coarser image. Taking off half a level favors the finer one.
+			if (!(slot->flags & (long)k_shader_texture_skips_detail_bias_flag))
 			{
 				real adjusted = 0.0f;
 				if (!g_render_view_storage.uses_detail_override)
-					adjusted = PIN(entry->detail_bias + state->scale_bias - 0.5f, 0.0f, k_maximum_texture_detail_bias);
+					adjusted = PIN(slot->detail_bias + state->scale_bias - k_texture_detail_half_level,
+						0.0f, k_maximum_texture_detail_bias);
 				bias = adjusted;
 			}
+			// The whole level only decides whether to ask again. The request takes the exact bias.
 			real level = (real)texture_floor(bias);
 			long level_index = (long)PIN(level, 0.0f, k_maximum_texture_detail_level);
-			if (entry->detail_level > (real)level_index)
+			if (slot->detail_level > (real)level_index)
 			{
-				texture_stage_bind_tag_bitmap(entry->bitmap_tag, (short)bitmap, (short)index, bias);
-				entry->detail_level = (real)level_index;
+				texture_stage_bind_tag_bitmap(slot->bitmap_tag, (short)bitmap_index, (short)index, bias);
+				slot->detail_level = (real)level_index;
 			}
 		}
 		remaining &= ~(1 << index);
@@ -164,16 +173,18 @@ dword g_render_state_cache[k_render_state_cache_count];
 D3DPIXELSHADERDEF g_render_pixel_shader_definition;
 short g_render_stencil_mode = NONE;
 
-// Writes a range of the render states of a shader pass to the device.
+// Writes a range of the render states of a shader pass to the device, without a note in g_render_state_cache.
+// A range packs the first index in a table and the count into one word (shader_pass_records.h).
 // @retail 0x18900
-void __stdcall shader_state_apply_render_states(s_render_reset_state const *source, word const *range)
+void __stdcall shader_state_apply_render_states(s_render_reset_state const *state, word const *range)
 {
-	s_shader_render_state const *entry = TABLE_ENTRY(s_shader_render_state, source->pass_definition->render_states, SHADER_RANGE_FIRST(*range));
+	s_shader_render_state const *entry = TABLE_ENTRY(s_shader_render_state, state->pass_definition->render_states, SHADER_RANGE_FIRST(*range));
 	for (long i = 0; i < SHADER_RANGE_COUNT(*range); ++entry, i++)
 		D3DDevice_SetRenderStateNotInline((D3DRENDERSTATETYPE)entry->state, entry->value);
 }
 
-// Puts back the render states that the current shader pass changed and forgets the pass and its textures.
+// Forgets the pass and its textures, so that the next draw sets up everything again. Before that it writes the
+// closing render states of the variant, the pass's current version. Those are fixed values from the pass's tag.
 // @retail 0x16b10
 void shader_state_reset(s_render_reset_state *state)
 {
@@ -233,8 +244,9 @@ enum
 	k_stencil_all_bits = 255,
 };
 
-// Sets the stencil states of a mode and remembers the mode. Modes 1 and 2 write a value where something is
-// drawn, modes 3 through 6 test for bits set or clear.
+// Sets how drawing uses the stencil, a byte beside the depth of each pixel, and remembers the mode.
+// Modes 1 and 2 write a value where something is drawn. Modes 3 through 6 draw only where bits are set or clear.
+// Mode 5 also sets bit 1 where bit 0 is clear and the depth test passes.
 // @retail 0x15370
 void render_state_set_stencil_mode(short mode)
 {
@@ -304,7 +316,8 @@ void render_state_set_stencil_mode(short mode)
 	g_render_stencil_mode = mode;
 }
 
-// Sets the states of a stipple mode. Each but _stipple_mode_off turns on just one of the two states.
+// Turns the device's stippling on or off. Stippling leaves out pixels by a pattern to stand for opacity.
+// _stipple_mode_sample_alpha turns on the device's sample alpha instead. No mode turns on both.
 // @retail 0x15680
 void render_state_set_stipple_mode(short mode)
 {
@@ -326,8 +339,8 @@ void render_state_set_stipple_mode(short mode)
 }
 
 
-// Allocates the values with which scripts override the bloom of a cutscene, in the saved game state. -1 means
-// that a value is not set.
+// Allocates the settings with which scripts override the bloom of a cutscene (the glow around bright areas), in
+// the saved game state. A value of -1 is not set and leaves the usual one in place.
 // @retail 0x20eb0
 void bloom_overrides_allocate(void)
 {
@@ -343,17 +356,18 @@ void bloom_overrides_allocate(void)
 	state->brightness_threshold = -1.0f;
 	state->strength = -1.0f;
 	state->falloff = -1.0f;
-	state->blur_scale = -1.0f;
+	state->brightness_weight = -1.0f;
 	state->source_blending_enabled = true;
 	state->discards_destination = false;
 	state->composite_alpha = -1.0f;
-	state->blur_offset = -1.0f;
+	state->blur_alpha_boost = -1.0f;
 	state->unused_script_flag = false;
 }
 
-// Marks all visibility slots as not asked for in the new frame. visibility_slots_read_results releases
-// unrequested slots for the view whose results it reads. The unused frame modes may draw the same frame
-// once more and read no results.
+// Starts a frame's visibility tests: no view is selected and no slot is requested yet. Drawing requests the
+// slots it needs, and reading a view's results releases the others.
+// A frame number that has not advanced turns the tests off and leaves the requests as they are. Only the unused
+// frame modes can repeat a frame, and they read no results.
 // @retail 0x206a0
 void visibility_slots_begin_frame(void)
 {
@@ -364,22 +378,23 @@ void visibility_slots_begin_frame(void)
 			frame > g_visibility_test_storage.frame || !g_visibility_test_storage.frame))
 	{
 		for (long i = 0; i < k_visibility_slot_count; i++)
-			g_visibility_test_storage.visibility.slots[i].valid = false;
+			g_visibility_test_storage.visibility.slots[i].is_requested = false;
 		g_visibility_test_storage.frame = frame;
 		g_visibility_test_storage.active = true;
 		// The test goes through a long read as a byte to match the original's code.
-		long special_mode = 1;
+		long is_unused_mode = 1;
 		if (g_frame_parameters.mode < k_first_unused_frame_mode || g_frame_parameters.mode > k_last_unused_frame_mode)
-			special_mode = 0;
-		g_visibility_test_storage.can_read_visibility = !(byte)special_mode;
+			is_unused_mode = 0;
+		g_visibility_test_storage.can_read_visibility = !(byte)is_unused_mode;
 	}
 	else
 		g_visibility_test_storage.active = false;
 	g_visibility_test_storage.view_index = NONE;
 }
 
-// Returns the present value, 0 to 1, of one of the 32 timed effect values. It moves in a straight line from
-// the start to the end value; with equal start and end times it stays at the start value.
+// Returns one of the 32 effect values that scripts animate, clamped to [0, 1]. The value moves in a straight line from
+// its start to its end between two times. Equal times select the start value. Without effect state, or for an
+// index out of range, the result is 0.
 // @retail 0x20560
 real timed_effect_get_value(long index)
 {
@@ -389,21 +404,24 @@ real timed_effect_get_value(long index)
 	{
 		real fraction = 0.0f;
 
-		if (g_timed_effect_globals->times[index][1] != g_timed_effect_globals->times[index][0])
+		if (g_timed_effect_globals->times[index][_timed_effect_value_end] !=
+			g_timed_effect_globals->times[index][_timed_effect_value_start])
 		{
-			fraction = (real)PIN((g_frame_parameters.time - g_timed_effect_globals->times[index][0]) /
-				(g_timed_effect_globals->times[index][1] - g_timed_effect_globals->times[index][0]), 0.0, 1.0);
+			fraction = (real)PIN((g_frame_parameters.time - g_timed_effect_globals->times[index][_timed_effect_value_start]) /
+				(g_timed_effect_globals->times[index][_timed_effect_value_end] -
+					g_timed_effect_globals->times[index][_timed_effect_value_start]), 0.0, 1.0);
 		}
 
-		result = (1.0f - fraction) * g_timed_effect_globals->values[index][0] + g_timed_effect_globals->values[index][1] * fraction;
+		result = (1.0f - fraction) * g_timed_effect_globals->values[index][_timed_effect_value_start] +
+			g_timed_effect_globals->values[index][_timed_effect_value_end] * fraction;
 		result = PIN(result, 0.0f, 1.0f);
 	}
 
 	return result;
 }
 
-// Names the view whose slots are used next, or releases all slots when the tests are off or the view is
-// drawn in depth layers.
+// Selects the view for the visibility tests that follow. If tests are off or a depth layer draws (the near or far part
+// of a view with depth of field), releases all slots instead. Passing NONE does nothing.
 // @retail 0x20720
 void visibility_slots_begin_view(long view_index)
 {
@@ -418,11 +436,12 @@ void visibility_slots_begin_view(long view_index)
 	}
 }
 
-// Updates visibility from the test set assigned to this view two frames ago.
-// A result can be older if a pending test kept the device from starting a new one.
-// The target is 256 times the visible pixel count divided by the slot's latest pixel total
-// (at most 65535), capped at 255. Water uses it directly. Flares move halfway down or 1/8 up
-// toward it. Tag flags can increase these steps to 15/16 down or 1/2 up.
+// Updates how much of this view's flares and water can be seen, and releases the slots that nobody requested in this
+// frame. Does so once a frame for each view, while tests are on and a view is selected.
+// Three sets of tests, which all views share, take turns by frame. The results are those of two frames ago.
+// Water uses the measured fraction directly. Flares move halfway down or 1/8 up toward it.
+// Tag flags can increase these steps to 15/16 down or 1/2 up. The steps round down, so a rising flare
+// can stop up to 7/255 short of the fraction.
 // @retail 0x20770
 void visibility_slots_read_results(void)
 {
@@ -435,6 +454,7 @@ void visibility_slots_read_results(void)
 
 		if (frame > g_visibility_test_storage.frames[view_index])
 		{
+			// The set after this frame's own is the one of two frames ago.
 			long set = (frame + 1) % k_visibility_test_frame_count;
 
 			for (long i = 0; i < g_visibility_test_storage.visibility.count; i++)
@@ -443,7 +463,7 @@ void visibility_slots_read_results(void)
 
 				if (view_index == slot->view_index)
 				{
-					if (slot->valid)
+					if (slot->is_requested)
 					{
 						// A pending test leaves the previous visibility unchanged.
 						long count = 0;
@@ -454,7 +474,7 @@ void visibility_slots_read_results(void)
 
 							if (D3DDevice_GetVisibilityTestResult(i * k_visibility_test_frame_count + set, (UINT *)&count, &timestamp) == S_OK)
 							{
-								// The visible share of the test area sets the target.
+								// total_pixels is the newest test shape's area. The count can belong to an older one.
 								if (slot->total_pixels > 0)
 								{
 									real ratio = (real)count / (real)slot->total_pixels;
@@ -521,9 +541,11 @@ void visibility_slots_read_results(void)
 	}
 }
 
-// Returns the matching slot index or allocates one of 511 slots. Disabled tests, a missing view,
-// a scaled frame, a depth layer or a full table with no match give NONE. The first request per frame
-// copies the callback data. Callers must fit it in 24 bytes.
+// Finds the slot of a visibility test, or takes a free one for it, and returns its index. The key says which flare or
+// water of which view is tested. The first request per frame copies the data that the draw callback needs.
+// Callers must fit it in 24 bytes.
+// Returns NONE if tests are off, no view is selected, the frame is scaled, a depth layer draws or a new test
+// finds all 511 slots taken.
 // @retail 0x209b0
 long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 {
@@ -578,11 +600,11 @@ long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 
 	// Later requests this frame keep the first request's data.
 	slot = &g_visibility_test_storage.visibility.slots[index];
-	if (!slot->valid)
+	if (!slot->is_requested)
 	{
 		slot->size = size;
 		slot->used = 1;
-		slot->valid = 1;
+		slot->is_requested = 1;
 		if (size > 0)
 			memcpy(slot->data, data, size);
 	}
@@ -590,8 +612,9 @@ long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 	return index;
 }
 
-// Links slot_index to linked_index. When visibility_slot_get_fraction reads slot_index with the link
-// enabled, it multiplies that slot's fraction by the fraction of linked_index. NONE clears the link.
+// Links a flare's slot to the slot of its second, smaller test, so that visibility_slot_get_fraction can multiply their
+// visible fractions. Passing NONE as linked_index clears the link.
+// Does nothing without active tests and a selected view, or if an index is out of range.
 // @retail 0x20b40
 void visibility_slot_set_link(long linked_index, long slot_index)
 {
@@ -605,6 +628,7 @@ void visibility_slot_set_link(long linked_index, long slot_index)
 			{
 				s_visibility_slot *slot = &g_visibility_test_storage.visibility.slots[slot_index];
 
+				// The nine bits of the field turn NONE into k_no_visibility_slot.
 				if (linked_index != NONE)
 					slot->linked_slot_index = linked_index;
 				else
@@ -614,15 +638,15 @@ void visibility_slot_set_link(long linked_index, long slot_index)
 	}
 }
 
-// Returns visibility from 0 to 1, or 1 for an unused or invalid slot. Unless skip_link is set, multiply
-// by the linked slot's fraction if it is valid, in use, belongs to the same view and has no link
-// of its own.
+// Returns the visible fraction of a test shape, from 0 to 1, or 1 for a slot that is unused or not requested in this
+// frame. Unless skip_link is set, it multiplies by the linked slot's fraction if that slot is in range, in use and
+// requested, belongs to the same view and has no link of its own.
 // @retail 0x20d80
 real visibility_slot_get_fraction(s_visibility_slot *slot, bool skip_link)
 {
 	real result = 1.0f;
 
-	if (slot->valid && slot->used)
+	if (slot->is_requested && slot->used)
 	{
 		result = PIN(slot->visible_fraction * g_visibility_slot_byte_scale, 0.0f, 1.0f);
 
@@ -633,7 +657,7 @@ real visibility_slot_get_fraction(s_visibility_slot *slot, bool skip_link)
 				s_visibility_slot *linked = &g_visibility_test_storage.visibility.slots[slot->linked_slot_index];
 
 				if (linked->linked_slot_index == k_no_visibility_slot && linked->view_index == slot->view_index &&
-					linked->valid && linked->used)
+					linked->is_requested && linked->used)
 				{
 					real linked_result = PIN(linked->visible_fraction * g_visibility_slot_byte_scale, 0.0f, 1.0f);
 					result = linked_result * result;
@@ -664,13 +688,13 @@ PRIVATE __forceinline dword blur_shader_set_alpha_stages(dword inputs, dword sta
 	return outputs;
 }
 
-// Sets the pixel shader that makes one pixel of a blurred picture from four samples of the sharp one.
-// It favors brighter samples as brightness_weight rises and multiplies mean alpha by 1 + alpha_boost.
-// Both are limited to 0 to 1.
+// Sets the blur shader to blend four samples per pixel. brightness_weight favors brighter
+// values per channel. The shader multiplies mean alpha by 1 + alpha_boost.
+// Both arguments are clamped to [0, 1].
 // @retail 0x20f30
 void blur_shader_set(real brightness_weight, real alpha_boost)
 {
-	dword count;
+	dword stage_count;
 	dword outputs;
 	dword unscaled_output = COMBINER_SUM_TO(_combiner_temporary0);
 
@@ -715,9 +739,8 @@ void blur_shader_set(real brightness_weight, real alpha_boost)
 			_combiner_temporary1 | k_combiner_alpha, _combiner_one),
 			COMBINER_SUM_TO(_combiner_temporary0) | k_combiner_result_halved);
 
-	// The colors go the same way: samples 0 and 1, then 2 and 3, then the two results.
-	// A plain average takes three stages. Giving brighter samples more weight takes eight.
-	count = 3;
+	// Averaging two pairs takes three stages. Weighting takes eight plus the final stage.
+	stage_count = 3;
 
 	if (brightness_weight > 0.0f)
 	{
@@ -729,9 +752,9 @@ void blur_shader_set(real brightness_weight, real alpha_boost)
 		g_render_pixel_shader_definition.PSConstant0[1] = pixel;
 		g_render_pixel_shader_definition.PSConstant0[4] = pixel;
 		g_render_pixel_shader_definition.PSConstant0[7] = pixel;
-		// Two stages find the weight of the first sample of a pair, for each color component:
-		// (1 + brightness_weight * d) / 2, where d is four times the difference, limited to -1 to 1.
-		// The third mixes the pair by that weight. Stages 0 to 2 mix samples 0 and 1 into temporary 0.
+		// Stages 0 to 2 mix samples 0 and 1 into temporary 0 using the first sample's weight
+		// (1 + w * clamp(4 * (first - second), -1, 1)) / 2 for each color channel.
+		// w is brightness_weight rounded to the nearest 1/255.
 		g_render_pixel_shader_definition.PSRGBInputs[0] =
 			PS_COMBINERINPUTS(_combiner_texture0, _combiner_one, _combiner_texture1, _combiner_minus_one);
 		g_render_pixel_shader_definition.PSRGBOutputs[0] =
@@ -765,7 +788,7 @@ void blur_shader_set(real brightness_weight, real alpha_boost)
 			COMBINER_SUM_TO(_combiner_vertex_color) | k_combiner_result_halved;
 		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD =
 			PS_COMBINERINPUTS(_combiner_vertex_color, _combiner_temporary0, _combiner_temporary1, 0);
-		count = 8;
+		stage_count = 8;
 	}
 	else
 	{
@@ -782,7 +805,7 @@ void blur_shader_set(real brightness_weight, real alpha_boost)
 		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = PS_COMBINERINPUTS(0, 0, 0, _combiner_temporary0);
 	}
 
-	g_render_pixel_shader_definition.PSCombinerCount = count | (long)k_combiner_constants_per_stage;
+	g_render_pixel_shader_definition.PSCombinerCount = stage_count | (long)k_combiner_constants_per_stage;
 	D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
 }
 
@@ -794,14 +817,15 @@ void device_state_write_cached(D3DRENDERSTATETYPE state, dword value)
 	D3DDevice::SetRenderState(state, value);
 }
 
-// Sets a texture stage state on the device. Unlike the render states, its value is not kept.
+// Sets a texture stage state without caching it.
 // @retail 0x224f0
 void texture_stage_state_write_direct(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value)
 {
 	D3DDevice_SetTextureStageState(stage, type, value);
 }
 
-// Empties the table of transparent planes when a structure bsp, a loaded part of the level, is let go.
+// Empties the table of transparent planes, which order transparent surfaces for drawing, when a structure bsp
+// (a loaded section of the level) is let go.
 // @retail 0x226b0
 void render_bsp_end(void)
 {
@@ -809,7 +833,7 @@ void render_bsp_end(void)
 		hash_table_initialize(g_transparent_plane_table);
 }
 
-// Tells whether the current lightmap has a bitmap and was made for the current structure bsp.
+// Tells whether the current lightmap (the baked light of a section) has a bitmap and was made for the loaded section.
 __declspec(noinline)
 // @retail 0x226d0
 bool lightmap_matches_structure(void)
@@ -817,8 +841,8 @@ bool lightmap_matches_structure(void)
 	bool result = false;
 	if (g_level_baked_lighting && g_level_baked_lighting->count > 0 && g_loaded_level_section)
 	{
-		s_level_lightmap *block = g_level_baked_lighting->lighting;
-		if (block->bitmap_tag_index != NONE && block->checksum == g_loaded_level_section->checksum)
+		s_level_lightmap *lightmap = g_level_baked_lighting->lighting;
+		if (lightmap->bitmap_tag_index != NONE && lightmap->checksum == g_loaded_level_section->checksum)
 			result = true;
 	}
 	return result;
@@ -895,9 +919,14 @@ PRIVATE __forceinline void copy_light_sample(s_structure_light_sample const *sam
 	*direction = sample->direction;
 }
 
-/* Blends the nearest light sample with the nearest on the opposite side of the point, using the
-   point's projection onto their line. Each color gets order * order coefficients, except that animated
-   lighting copies nine. Animated lighting and the fallback for missing samples leave direction unchanged. */
+/* Finds the lighting at a point: order * order coefficients per color, which together describe the light from all
+   directions, and the direction stored with the sample.
+   Baked lighting blends the sample nearest to the point with the nearest one on the opposite side, by where the point
+   lies along the line between them. It copies a single sample if the level has only one, if none lies on the
+   opposite side within 1024 units or if the point lies at or beyond an end of the line. Samples hold nine
+   coefficients per color, so order must not exceed 3 here.
+   Animated lighting copies the one sample that all points share, always nine coefficients per color. A level
+   without samples gets green light from above. Both leave direction unchanged. */
 // @retail 0x22cf0
 void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
 	vector3f *direction, point3f const *position)
@@ -926,7 +955,8 @@ void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *sour
 					nearest = i;
 				}
 			}
-			// The opposite side includes samples at right angles to the nearest.
+			// delta and offset run from a sample to the point. Their dot product is zero or less if the samples
+			// lie on opposite sides of the point or at right angles.
 			real other_distance_squared = k_light_sample_search_distance_squared;
 			vector3f delta;
 			vector3d_from_points3d(&source->entries[nearest].position, position, &delta);
@@ -938,11 +968,12 @@ void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *sour
 				{
 					vector3f offset;
 					vector3d_from_points3d(&source->entries[i].position, position, &offset);
-					real projection = delta.k * offset.k;
-					projection += delta.j * offset.j;
-					projection += offset.i * delta.i;
-					if (projection <= 0.0f)
+					real dot_product = delta.k * offset.k;
+					dot_product += delta.j * offset.j;
+					dot_product += offset.i * delta.i;
+					if (dot_product <= 0.0f)
 					{
+						// The same offset, calculated again as in the original's code
 						vector3f difference;
 						vector3d_from_points3d(&source->entries[i].position, position, &difference);
 						real distance_squared = difference.k * difference.k;
@@ -998,8 +1029,9 @@ real g_stipple_opacity;
 long g_render_active_mode;
 long g_render_mode_target;
 
-// Ends a render mode: puts back the stipple, palette and shadow states and clears the current mode. The jumps
-// in the last two cases are written this way to match the original's code.
+// Ends the current render pass and forgets its mode and target. A stipple opacity more than 0.0001 away from 1 goes
+// back to 1. The lightmap pass puts the default palette back on stage 0, and the two shadow passes end their own
+// device states. The last two cases use jumps to match the original's code.
 // @retail 0x445d0
 void render_mode_end(void)
 {
@@ -1028,22 +1060,13 @@ reset:
 	g_render_mode_target = NONE;
 }
 
-/* What the vertices of immediate drawing make up */
-enum e_immediate_primitive
-{
-	_immediate_primitive_none = 0,
-	_immediate_primitive_lines = 1,
-	_immediate_primitive_line_strip = 2,
-	_immediate_primitive_triangles = 3,
-	_immediate_primitive_quads = 4,
-};
-
 long g_immediate_primitive_type;
 bool g_immediate_draw_active;
 
 __declspec(noinline) void immediate_primitive_end(void);
 
-// Begins lines, a line strip, triangles or quads unless that kind of primitive is open already.
+// Begins lines, a line strip, triangles or quads unless that kind of primitive is open already. This is immediate
+// drawing: the caller then sends the vertices to the device one by one.
 // @retail 0x1ee60
 void immediate_primitive_begin(long primitive)
 {
@@ -1088,8 +1111,9 @@ void immediate_primitive_end(void)
 		device[_device_push_current] = (dword)(push + 2);
 		dword flags = device[_device_draw_flags];
 		device[_device_draw_flags] = flags & ~k_device_primitive_flags;
+		// A fence marks this place in the device's work (device_push_words.h).
 		if (flags & k_device_fence_wanted_flag)
-			D3D::SetFence(1);
+			D3D::SetFence(k_primitive_end_fence_flags);
 		// The device takes the bits of the floating-point width in a 32-bit word.
 		D3DDevice_SetRenderState(D3DRS_LINEWIDTH, *(dword *)&line_width);
 		g_immediate_primitive_type = _immediate_primitive_none;
@@ -1099,8 +1123,7 @@ void immediate_primitive_end(void)
 #define k_sampler_field_mask 15
 #define k_sampler_field_bits 4
 
-// Writes the sampler states of each texture stage of a shader pass to the device. The range has one entry
-// for each stage.
+// Applies the selected sampler entries to consecutive texture stages starting at zero.
 // @retail 0x189a0
 void shader_state_apply_samplers(s_render_reset_state const *state, word const *range)
 {
@@ -1129,6 +1152,7 @@ void shader_state_apply_samplers(s_render_reset_state const *state, word const *
 	}
 }
 
+// The program for the weather reads no constants, and these words assign none to its stages.
 #define k_weather_stage_constant_mapping 0xffffffff
 #define k_weather_final_constant_mapping 0x1ff
 #define k_texture3_mode_shift 15
@@ -1197,7 +1221,7 @@ void immediate_draw_line_strip(color4f const *color, short_point2d const *points
 		push = D3DDevice_MakeSpace();
 	dword swapped = (packed & k_pixel32_alpha_green_mask) | ((packed & UCHAR_MAX) << k_line_red_blue_shift) |
 		((packed >> k_line_red_blue_shift) & UCHAR_MAX);
-	push[0] = D3DPUSH_ENCODE(k_push_four_bytes + k_vertex_attribute_color * 4, 1);
+	push[0] = D3DPUSH_ENCODE(k_push_four_bytes + k_vertex_attribute_color * (long)sizeof(dword), 1);
 	push[1] = swapped;
 	device[_device_push_current] = (dword)(push + 2);
 	if (vertex_count > 0)
@@ -1214,32 +1238,34 @@ void immediate_draw_line_strip(color4f const *color, short_point2d const *points
 	immediate_primitive_end();
 }
 
-// Puts the pixel program of a pass together from the combiner blocks that its switches select, and notes in
-// remapping the stage at which each part starts. A block can end in the final stage; without one the program
-// puts out the color of its first temporary register, fully opaque.
+// Builds the pixel program of a pass from parts. Each part offers one or more blocks of combiner stages. A switch,
+// one of the shader's inputs, selects the block. A part without a switch takes its first block.
+// remapping records the stage at which each part starts. The last stage of a block can be the program's final stage,
+// which is kept apart and does not count as one of the stages. The last final stage found wins.
+// Without one, the program outputs the first temporary register's color, fully opaque.
 // @retail 0x1ba00
 void shader_state_build_combiners(s_render_reset_state *state)
 {
-	unsigned long output = 0;
+	unsigned long program_stage = 0;
 	s_shader_pass_definition *definition = state->pass_definition;
 	s_shader_combiner_block *blocks = definition->combiner_blocks;
 	s_shader_combiner_stage *stages = definition->combiner_stages;
-	s_shader_pass_program_view *selection = state->variant;
-	state->program.PSTextureModes = selection->texture_modes;
-	state->program.PSInputTexture = selection->input_texture;
-	state->program.PSDotMapping = selection->dot_mapping;
-	bool final = false;
+	s_shader_pass_program_view *variant = state->variant;
+	state->program.PSTextureModes = variant->texture_modes;
+	state->program.PSInputTexture = variant->input_texture;
+	state->program.PSDotMapping = variant->dot_mapping;
+	bool has_final_stage = false;
 	for (long i = 0; i < SHADER_RANGE_COUNT(state->variant->combiner_part_range); ++i)
 	{
 		s_shader_combiner_part *part = TABLE_ENTRY_BY(short, s_shader_combiner_part,
 			state->pass_definition->combiner_parts, SHADER_RANGE_FIRST(state->variant->combiner_part_range) + i);
-		state->remapping[i] = (byte)output;
-		short source = part->switch_index;
+		state->remapping[i] = (byte)program_stage;
+		short switch_index = part->switch_index;
 		s_shader_combiner_block *block;
-		if (source == NONE)
+		if (switch_index == NONE)
 			block = TABLE_ENTRY(s_shader_combiner_block, blocks, SHADER_RANGE_FIRST(part->block_range));
 		else
-			block = TABLE_ENTRY(s_shader_combiner_block, blocks, SHADER_RANGE_FIRST(part->block_range) + state->switches[source]);
+			block = TABLE_ENTRY(s_shader_combiner_block, blocks, SHADER_RANGE_FIRST(part->block_range) + state->switches[switch_index]);
 		s_shader_combiner_stage *stage = TABLE_ENTRY_BY(dword, s_shader_combiner_stage, stages, SHADER_RANGE_FIRST(block->stage_range));
 		for (long j = 0; j < SHADER_RANGE_COUNT(block->stage_range); ++stage, ++j)
 		{
@@ -1249,29 +1275,29 @@ void shader_state_build_combiners(s_render_reset_state *state)
 				state->program.PSFinalCombinerInputsEFG = stage->alpha_inputs;
 				state->program.PSFinalCombinerConstant0 = stage->constant0;
 				state->program.PSFinalCombinerConstant1 = stage->constant1;
-				final = true;
+				has_final_stage = true;
 				break;
 			}
-			state->program.PSRGBInputs[output] = stage->color_inputs;
-			state->program.PSRGBOutputs[output] = stage->color_outputs;
-			state->program.PSAlphaInputs[output] = stage->alpha_inputs;
-			state->program.PSAlphaOutputs[output] = stage->alpha_outputs;
-			state->program.PSConstant0[output] = stage->constant0;
-			state->program.PSConstant1[output] = stage->constant1;
-			++output;
+			state->program.PSRGBInputs[program_stage] = stage->color_inputs;
+			state->program.PSRGBOutputs[program_stage] = stage->color_outputs;
+			state->program.PSAlphaInputs[program_stage] = stage->alpha_inputs;
+			state->program.PSAlphaOutputs[program_stage] = stage->alpha_outputs;
+			state->program.PSConstant0[program_stage] = stage->constant0;
+			state->program.PSConstant1[program_stage] = stage->constant1;
+			++program_stage;
 		}
 	}
-	if (!final)
+	if (!has_final_stage)
 	{
 		state->program.PSFinalCombinerInputsABCD = PS_COMBINERINPUTS(0, 0, 0, _combiner_temporary0);
 		state->program.PSFinalCombinerInputsEFG = PS_COMBINERINPUTS(0, 0, _combiner_one, 0);
 	}
 	state->program.PSCombinerCount =
-		(output < 1 ? 1 : output) | (long)(k_combiner_constants_per_stage | k_combiner_choose_by_high_bit);
+		(program_stage < 1 ? 1 : program_stage) | (long)(k_combiner_constants_per_stage | k_combiner_choose_by_high_bit);
 }
 
 // Sets up the brightness measurement and always returns true so the screen quad draws.
-// The pixel shader makes gray from 30 percent red, 59 percent green and 11 percent blue.
+// The pixel shader makes gray from about 30 percent red, 59 percent green and 11 percent blue.
 // @retail 0x246a0
 bool __stdcall luminance_filter_set_states(void *context)
 {
@@ -1305,12 +1331,17 @@ bool __stdcall luminance_filter_set_states(void *context)
 	return true;
 }
 
+// Draws the test shape of a slot, or the lens flare itself, from the data that the slot keeps. For a test it returns how
+// many pixels full visibility would give.
 typedef long (__stdcall *visibility_draw_callback)(s_visibility_slot *slot, byte *data);
 
-// Calls draw for the view's selected slot kinds, using all slots if indices is null.
-// With query set, the device counts visible pixels. draw supplies the pixel count to divide by,
-// capped here at 65535. Water uses the whole screen as its reference area.
-// The three test sets rotate by frame. A pending result in the set being reused skips that slot.
+// Calls draw for the slots of a view that were requested in this frame and whose kind is in mask. indices holds the
+// count slots to look at, or is null for all. Does nothing unless tests are active and the view is the selected one.
+// With query set, the device counts the visible pixels of each test shape that draw puts on the screen. The slot
+// keeps the count for full visibility, which draw returns, up to 65535. Water returns the pixels of the whole
+// screen, so water over about a fifth of it already counts as fully visible.
+// Three sets of tests take turns by frame. A query skips a slot whose earlier result in this frame's set is not
+// available yet.
 // @retail 0x20bb0
 void __stdcall visibility_slots_draw(long view_index, dword mask, long const *indices, long count, bool query,
 	visibility_draw_callback draw)
@@ -1326,7 +1357,7 @@ void __stdcall visibility_slots_draw(long view_index, dword mask, long const *in
 		{
 			long index = indices ? indices[i] : i;
 			s_visibility_slot *slot = &g_visibility_test_storage.visibility.slots[index];
-			if (slot->valid && view_index == slot->view_index && (mask & (1 << slot->kind)))
+			if (slot->is_requested && view_index == slot->view_index && (mask & (1 << slot->kind)))
 			{
 				if (query)
 				{
@@ -1359,7 +1390,7 @@ void __stdcall visibility_slots_draw(long view_index, dword mask, long const *in
 						total = draw(slot, slot->data);
 						status = D3DDevice_EndVisibilityTest(test);
 					}
-					// Store the reference pixel count for visibility_slots_read_results.
+					// visibility_slots_read_results divides the visible pixels by this.
 					slot->total_pixels = PIN(total, 0, k_visibility_pixel_limit);
 					if (status == S_OK)
 					{
@@ -1379,10 +1410,11 @@ extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
 // Requests a visibility test for the water plane and returns true if the renderer should draw the water.
+// water_state is the address of the water plane, which the draw callback gets as its data.
 // When the test runs, it clears stencil at visible pixels. A pending result can prevent a new test.
-// Without a slot the water is hidden. With a valid slot the water stays visible unless its test bit
-// is set in the set from two frames ago and its stored visible fraction is zero.
-// The renderer makes this decision before visibility_slots_read_results updates the fraction.
+// Without a slot the water is hidden. A requested slot hides it only if its test bit from two
+// frames ago is set and its stored visible fraction is zero. The bit stays set until release.
+// The renderer decides before reading this view's results.
 // @retail 0x3c270
 bool __stdcall water_test_visibility(dword water_state)
 {
@@ -1397,7 +1429,7 @@ bool __stdcall water_test_visibility(dword water_state)
 	long index = visibility_slot_find_or_add(&key, &water_state, sizeof(water_state));
 	if (index != NONE)
 	{
-		bool valid = false;
+		bool is_requested = false;
 		bool test_bit_clear;
 		if (g_visibility_test_storage.active)
 		{
@@ -1405,12 +1437,13 @@ bool __stdcall water_test_visibility(dword water_state)
 			long counter = (long)g_render_frame_count;
 			_ReadWriteBarrier();
 			s_visibility_slot *slot = &g_visibility_test_storage.visibility.slots[index];
-			if (slot->valid)
+			if (slot->is_requested)
 			{
 				// This is the set that visibility_slots_read_results checks, two frames behind the draw.
 				long set = (counter + 1) % k_visibility_test_frame_count;
+				// The key has done its work. Its amount shares the place of view_index.
 				key.amount = PIN(slot->visible_fraction * g_visibility_slot_byte_scale, 0.0f, 1.0f);
-				valid = true;
+				is_requested = true;
 				test_bit_clear = (g_visibility_test_storage.visibility.bitsets[set][index >> (long)k_visibility_slot_word_shift] &
 					(1 << (index & (long)k_visibility_slot_bit_mask))) == 0;
 			}
@@ -1426,14 +1459,15 @@ bool __stdcall water_test_visibility(dword water_state)
 			test_bit_clear = false;
 		}
 		visibility_slots_draw(view_index, k_visibility_slots_water, &index, 1, true, water_draw_visibility_quad);
-		if (valid && !test_bit_clear && !(key.amount > 0.0f))
+		if (is_requested && !test_bit_clear && !(key.amount > 0.0f))
 			return false;
 		return true;
 	}
 	return false;
 }
 
-// Loads lightmap palettes and transparent planes and resets the weather for a new structure bsp.
+// Prepares a structure bsp (a section of the level) that was just loaded: its lightmap palettes, the planes that
+// order its transparent surfaces and its weather.
 // @retail 0x226a0
 void render_bsp_begin(void)
 {
@@ -1499,27 +1533,23 @@ PRIVATE __forceinline void configure_filter_textures(long const &source)
 	}
 }
 
-// Blurs a picture along lines through its center. The radius argument sets the sample spread.
-// On the first pass the outer samples move by 0.01666 times radius times the distance to the
-// center, one toward the center and one away. Each pass doubles the spread.
-// low and high measure distance from the center. The distance reaches one at the middle
-// of an edge and stays at one farther out, including at the corners.
-// When low and high differ, the spread scales from zero at low to its full value at high.
-// The passes draw to target and alternate in turn. An alternate of NONE reuses source.
-// full_surface makes each pass cover the entire target. The optional copy to output covers
-// only the camera rectangle. An output of NONE skips the copy.
-// Returns the target holding the result.
+// Blurs along lines through the center and returns the target holding the result. Each pass doubles the spread.
+// Spread rises from zero at low to full at high. Equal limits give full spread. Distance from the center
+// reaches 1 at each edge midpoint and stays at 1 farther out. An alternate of NONE reuses source.
+// With configure set, the blur shader mixes the samples and brightness_weight favors the brighter ones.
+// Without it the current pixel shader mixes them.
 // @retail 0x21360
-long render_filter_radial_blur(long count, long source, real radius, real low, real high, long target,
+long render_filter_radial_blur(long pass_count, long source, real radius, real low, real high, long target,
 	long alternate, long output, bool configure, bool full_surface, real brightness_weight)
 {
-	// Each weight measures a fraction of the distance to the center of the picture.
+	// Each weight moves one of the four samples by that fraction of its distance to the center of the picture,
+	// inward if it is positive.
 	real current_radius = radius * k_radial_blur_first_weight_scale;
 	if (alternate == NONE)
 		alternate = source;
 	if (configure)
 		blur_shader_set(brightness_weight, 0.0f);
-	for (long pass = 0; pass < count; ++pass)
+	for (long pass = 0; pass < pass_count; ++pass)
 	{
 		real weights[k_texture_stage_count];
 		weights[0] = current_radius;
@@ -1542,9 +1572,11 @@ long render_filter_radial_blur(long count, long source, real radius, real low, r
 	return source;
 }
 
-// Blurs a target in passes of four samples, spread by distortion and 1 + falloff times wider in each further
-// pass. passes can have a fraction, which narrows the last pass. The targets work as in
-// render_filter_radial_blur. Returns the target holding the result.
+// Blurs a picture and returns the target holding the result. Each pass mixes four samples from the corners of a
+// square around the pixel. Its side is distortion in target pixels at first and grows by the factor 1 + falloff
+// from pass to pass. A fractional last pass narrows the square. An alternate of NONE reuses source.
+// With configure set, the blur shader mixes the samples. brightness_weight then favors the brighter ones, and mean
+// alpha is multiplied by 1 + alpha_boost. Without it the current pixel shader mixes them.
 // @retail 0x211a0
 long render_filter_blur(long source, real passes, real distortion, real falloff,
 	long target, long alternate, long output, long configure, long full_surface,
@@ -1588,8 +1620,9 @@ long render_filter_blur(long source, real passes, real distortion, real falloff,
 // @retail 0x222a0
 void shadow_map_blur(void)
 {
-	render_filter_blur(_render_target_object_shadow, k_shadow_blur_passes, k_shadow_blur_distortion, 0.5f,
-		_render_target_object_shadow_blur, NONE, _render_target_object_shadow, 1, 1, 0.0f, 0.0f);
+	render_filter_blur(_render_target_object_shadow, k_shadow_blur_passes, k_shadow_blur_distortion, k_shadow_blur_falloff,
+		_render_target_object_shadow_blur, NONE, _render_target_object_shadow,
+		k_configure_blur_shader, k_blur_whole_target, 0.0f, 0.0f);
 }
 
 // Sets the pixel shader that copies the color and alpha of the first texture.
@@ -1604,17 +1637,16 @@ PRIVATE __forceinline void configure_filter_copy(void)
 	pixel_shader_apply(&g_render_pixel_shader_definition);
 }
 
-// Blurs the near layer in the screen copy and the far layer in the main target, then joins the two.
-// The depth test marks pixels nearer than the split in alpha so the near layer can cover the far one.
-// Each layer that needs blur goes through the two half-size targets and back to its own target.
-// For amounts between 0 and 1, each layer mixes its blurred and sharp images.
-// The last draw lays the screen copy over the far layer by the near layer's alpha.
+// Blurs the near and far layers separately and joins them using the near layer's alpha. The near layer lies in the
+// screen copy, the far layer in the main target. depth is the positive split distance in world units.
+// A layer stays sharp unless its pass count is positive. If neither count is, this draws nothing.
+// For pass counts between 0 and 1, the blurred image's share of the mix is the count raised to the power 0.33.
 // @retail 0x21a80
 void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, real depth)
 {
 	if (near_passes > 0.0f || far_passes > 0.0f)
 	{
-		// Set the alpha of the screen copy to one wherever the depth test passes.
+		// The screen copy's alpha becomes one where the scene is nearer than depth, which the negative sign selects.
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = PS_COMBINERINPUTS(0, 0, _combiner_one, 0);
 		g_render_pixel_shader_definition.PSCombinerCount = 1 | k_combiner_constants_per_stage;
@@ -1636,7 +1668,7 @@ void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, r
 			screen_quad_draw_textures(_render_target_half_size_first, _blend_mode_off, k_color_write_all, false, false,
 				1.0f, 0.0f, 1.0f, 1, false, false);
 			long filtered = render_filter_blur(_render_target_half_size_first, near_passes, 1.0f, 0.0f,
-				_render_target_half_size_second, NONE, NONE, 1, 0, 0.0f, 0.0f);
+				_render_target_half_size_second, NONE, NONE, k_configure_blur_shader, k_blur_window_only, 0.0f, 0.0f);
 			real amount = PIN(pow(near_passes > 1.0f ? 1.0f : near_passes, k_depth_blur_mix_exponent), 0.0f, 1.0f);
 			texture_stage_bind_render_target(0, (short)filtered);
 			texture_stage_set_sampling_mode(0, _texture_sampling_clamp_one_level);
@@ -1666,7 +1698,7 @@ void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, r
 			screen_quad_draw_textures(_render_target_half_size_first, _blend_mode_off, k_color_write_all, false, false,
 				1.0f, 0.0f, 1.0f, 1, false, false);
 			long filtered = render_filter_blur(_render_target_half_size_first, far_passes, 1.0f, 0.0f,
-				_render_target_half_size_second, NONE, NONE, 1, 0, 0.0f, 0.0f);
+				_render_target_half_size_second, NONE, NONE, k_configure_blur_shader, k_blur_window_only, 0.0f, 0.0f);
 			real amount = PIN(pow(far_passes > 1.0f ? 1.0f : far_passes, k_depth_blur_mix_exponent), 0.0f, 1.0f);
 			texture_stage_bind_render_target(0, (short)filtered);
 			texture_stage_set_sampling_mode(0, _texture_sampling_clamp_one_level);
@@ -1697,11 +1729,11 @@ void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, r
 
 bool g_bloom_mask_drawn;
 
-// Makes a glow from color above the brightness threshold and any glow mask in the view's alpha.
-// The shader blurs both together. Strength scales the color and composite_alpha scales the mask.
-// The mask can still produce a glow when strength is zero.
-// Adds the glow to the view or replaces the view with it if discard_destination is set.
-// Blending reduces bloom over bright colors. Cutscene scripts can override the settings.
+// Lets the bright areas of the view glow. Blurs color above each channel's threshold together with the glow mask in
+// the view's alpha, if the mask was drawn. strength scales the color and composite_alpha scales the mask, which can
+// glow at zero strength. If both are zero, nothing is drawn. Zero passes skip the blur.
+// Adds the glow to the view or replaces the view with it if discard_destination is set. blend weakens the glow where
+// the view is bright. In a cutscene its script can override all of these settings.
 // @retail 0x214f0
 void __stdcall render_filter_bloom(real passes, real brightness_threshold, real strength, real falloff,
 	real brightness_weight, bool blend, bool discard_destination)
@@ -1710,7 +1742,7 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 	color4f color;
 	composite_alpha = 1.0f;
 	blur_alpha_boost = k_default_blur_alpha_boost;
-	// In a cutscene the settings of the script take the place of those given.
+	// A cutscene reset takes precedence over script overrides.
 	if (g_cutscene_globals && g_cutscene_globals->is_playing)
 	{
 		s_bloom_overrides *state = g_bloom_overrides;
@@ -1722,16 +1754,16 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 			state->brightness_threshold = -1.0f;
 			state->strength = -1.0f;
 			state->falloff = -1.0f;
-			state->blur_scale = -1.0f;
+			state->brightness_weight = -1.0f;
 			state->source_blending_enabled = true;
 			state->discards_destination = false;
 			state->composite_alpha = -1.0f;
-			state->blur_offset = -1.0f;
+			state->blur_alpha_boost = -1.0f;
 			state->unused_script_flag = false;
 		}
 		else if (state->is_enabled)
 		{
-			// Unset script values leave the corresponding bloom settings intact.
+			// A real value of -1 keeps the incoming setting. Both Boolean settings always apply.
 			if (state->blur_pass_count != -1.0f)
 				passes = state->blur_pass_count;
 			if (state->brightness_threshold != -1.0f)
@@ -1740,14 +1772,14 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 				strength = state->strength;
 			if (state->falloff != -1.0f)
 				falloff = state->falloff;
-			if (state->blur_scale != -1.0f)
-				brightness_weight = state->blur_scale;
+			if (state->brightness_weight != -1.0f)
+				brightness_weight = state->brightness_weight;
 			blend = state->source_blending_enabled;
 			discard_destination = state->discards_destination;
 			if (state->composite_alpha != -1.0f)
 				composite_alpha = state->composite_alpha;
-			if (state->blur_offset != -1.0f)
-				blur_alpha_boost = state->blur_offset;
+			if (state->blur_alpha_boost != -1.0f)
+				blur_alpha_boost = state->blur_alpha_boost;
 		}
 	}
 	// Only the number of blur passes can exceed one.
@@ -1764,12 +1796,7 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 	blur_alpha_boost = PIN(blur_alpha_boost, 0.0f, 1.0f);
 	if (strength > 0.0f || composite_alpha > 0.0f)
 	{
-		// Shrink the view to 160 by 120 and keep the color above the threshold.
-		// Stages 0 to 2 average four samples of both color and alpha in temporary 0,
-		// as in blur_shader_set. Alpha carries the glow mask if the renderer drew one.
-		// Stage 3 subtracts the threshold from each color and multiplies the difference by four.
-		// It multiplies alpha by 0.125 and doubles it to keep a quarter of the mask.
-		// Both results go into temporary 1.
+		// Shrink to 160 by 120, keeping four times the excess color and about a quarter of the mask.
 		configure_filter_textures(g_render_main_target_index);
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 		g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_all_four;
@@ -1799,6 +1826,7 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 			PS_COMBINERINPUTS(_combiner_temporary0, _combiner_one, _combiner_temporary1, _combiner_one);
 		g_render_pixel_shader_definition.PSRGBOutputs[2] =
 			COMBINER_SUM_TO(_combiner_temporary0) | k_combiner_result_halved;
+		// The fourth stage multiplies the mask by an eighth and doubles it, and the color less the threshold by four.
 		color.alpha = 0.125f;
 		color.red = brightness_threshold;
 		color.green = brightness_threshold;
@@ -1812,7 +1840,7 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 			_combiner_temporary0 | k_combiner_alpha, _combiner_constant0 | k_combiner_alpha, 0, 0);
 		g_render_pixel_shader_definition.PSAlphaOutputs[3] =
 			COMBINER_SUM_TO(_combiner_temporary1) | k_combiner_result_doubled;
-		// With a mask, the final stage also adds the mean color times the mask times constant 0, which is zero.
+		// Constant 0 cancels the extra color term. Input G passes the reduced mask or zero.
 		g_render_pixel_shader_definition.PSFinalCombinerConstant0 = (dword)packed_shader_alpha(0.0f);
 		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD =
 			((g_bloom_mask_drawn ? (long)(_combiner_temporary0 | k_combiner_alpha) : 0) << 24) |
@@ -1822,12 +1850,15 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 			((g_bloom_mask_drawn ? (long)(_combiner_temporary1 | k_combiner_alpha) : 0) |
 			(long)PS_COMBINERINPUTS(0, _combiner_temporary0, _combiner_constant0 | k_combiner_alpha, 0)) << 8;
 		pixel_shader_apply(&g_render_pixel_shader_definition);
+		// The four samples lie half a pixel of the smaller picture apart.
 		screen_quad_draw_textures(_render_target_quarter_size_first, _blend_mode_off, k_color_write_all, false, false,
 			1.0f, 0.5f, 1.0f, (long)k_texture_stage_count, false, false);
 		// Each blur pass spreads the glow across the smaller picture.
 		long filtered = render_filter_blur(_render_target_quarter_size_first, passes, 1.0f, falloff,
-			_render_target_quarter_size_second, NONE, NONE, 1, 0, brightness_weight, blur_alpha_boost);
-		// Add the blurred picture to the view or replace the view with it.
+			_render_target_quarter_size_second, NONE, NONE, k_configure_blur_shader, k_blur_window_only,
+			brightness_weight, blur_alpha_boost);
+		// blend scales the glow by one minus each destination channel, even when discarding the view.
+		// The destination's own factor is one, or zero to discard it.
 		texture_stage_bind_render_target(0, (short)filtered);
 		texture_stage_set_sampling_mode(0, _texture_sampling_clamp_one_level);
 #pragma inline_depth(0)
@@ -1853,6 +1884,7 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 			(long)PS_COMBINERINPUTS(_combiner_texture0, _combiner_constant0, _combiner_texture0 | k_combiner_alpha, 0);
 		pixel_shader_apply(&g_render_pixel_shader_definition);
 		screen_quad_draw_textures(g_render_main_target_index, NONE, k_color_write_all, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
+		// Drawing goes back to the current pass's target or, without one, to the main target.
 		if (g_render_mode_target != NONE)
 			surface_select_with_viewport((short)g_render_mode_target, 0, true);
 		else

@@ -34,7 +34,7 @@ struct s_physics_model_shape_key
 	short index;
 };
 
-/* A physics model's array of shapes, joints or materials. The block kind determines the element size. */
+/* A physics model's array of shapes, joints or shape data. The block kind sets the element size. */
 struct s_impact_tag_block
 {
 	long count;
@@ -43,8 +43,8 @@ struct s_impact_tag_block
 
 /* A contact supplied by physics or a vehicle to find or create an impact.
    A friction point is a vehicle's ground contact, such as a wheel.
-   Each point can have its own effect. Points with the same pair of materials
-   can share a sound that follows the vehicle. */
+   Each point can have its own effect. Points can share a vehicle sound if their
+   materials match in either order. Only exact order matches affect motion and level. */
 struct s_impact_data
 {
 	bool from_contact_creation; /* Set only when Havok first adds the contact. */
@@ -65,6 +65,9 @@ struct s_impact_data
 	s_physics_model_shape_key shape;
 };
 
+/* The number of impacts that can exist at once, and of the component lists that hold them. */
+#define k_maximum_impacts 0x20
+
 enum e_impact_type
 {
 	_impact_hit = 0,
@@ -74,8 +77,8 @@ enum e_impact_type
 };
 
 // Playback can lag behind the contact. The type field records the current motion.
-// playback_mode records the mode in use. pending_type records the last requested
-// change between modes and keeps its value after the change takes effect.
+// playback_mode records the current loop mode or NONE. pending_type keeps the
+// last requested loop mode even after the change takes effect or the loop stops.
 struct s_impact
 {
 	short salt;
@@ -90,7 +93,7 @@ struct s_impact
 		};
 	};
 	char sort_index;
-	real priority; // Squared camera distance, scaled by 1.5 during updates for playing sounds or effects
+	real priority; // Capped squared camera distance before merging, scaled by 1.5 for loops or effects
 	short reference_count; // Contacts, joints and friction points can hold references
 	char inactive_ticks;
 	char sound_size;
@@ -103,7 +106,7 @@ struct s_impact
 	byte unknown12[2];
 	real peak_impulse_strength;
 	real pending_impulse_strength;
-	char impulse_age_ticks; // Playback resets this to zero. It counts up to 126 playback updates to space out hits.
+	char impulse_age_ticks; // To space out hits, this counts up to 126 updates starting with the last playback attempt, even without a tag.
 	char playback_mode;
 	char active_type_ticks;
 	char pending_type;
@@ -113,8 +116,8 @@ struct s_impact
 	long component_b;
 	c_surface_material_index material_a;
 	c_surface_material_index material_b;
-	// For sounds and effects, a holds the primary response and b holds the
-	// response from the material that was hit. Either component can supply that material.
+	// For sounds and effects, a holds the primary response and b the hit material's
+	// response. Either component can supply the hit material. Liquid replaces it underwater.
 	long looping_sound_a;
 	long looping_sound_b;
 	long effect_a;
@@ -158,7 +161,8 @@ void impact_data_set(
 	c_surface_material_index material_b, point3f const *position, vector3f const *normal,
 	long friction_point_index, s_physics_model_shape_key const *shape);
 
-/* Returns the block for the given joint type and writes its stride in bytes. The caller checks the index. */
+/* Returns the joint block and writes its stride in bytes. The caller checks the index.
+   Types 0 through 5 are hinge, limited hinge, ragdoll, spring, ball and socket and prismatic. */
 s_impact_tag_block *physics_model_constraint_block_get(
 	byte *physics_model, s_physics_model_shape_key const *key, long *element_size);
 
@@ -171,26 +175,27 @@ void __fastcall impacts_dispose(void);
 long __fastcall impacts_last_sorted(void);
 
 /* Returns the squared distance to the nearest local camera, capped at the square of 5,000 world units.
-   With no local player it returns the cap. All four motion types (hit, quiet, rolling and sliding)
-   use the same calculation. */
+   With no local player it returns the cap. Otherwise a level section must be loaded.
+   All four motion types use the same calculation. */
 real __fastcall impact_distance_squared_to_nearest_player(point3f const *point, long type);
 
 /* Returns true if every biped in the contact uses its physics model.
    Other object types pass this test. The level has no component and also passes. */
 bool __fastcall impact_components_valid(long component_a, long component_b);
 
-/* Copies a vehicle contact, clears its impulse and records slip above the sliding threshold.
-   Braking or locking affects which continuous sound can play. */
+/* Copies the vehicle contact's position and normal and clears the impulse.
+   The caller supplies the slip direction and excess speed above the sliding threshold,
+   or zero for no excess. Braking or locking rules out rolling. */
 void __fastcall impact_set_contact(
 	s_impact *impact, s_impact_data const *contact, vector3f const *slip_direction,
 	real excess_slip_speed, bool braking_or_locked);
 
-/* Places the impact of a shared sound, which follows the vehicle as a whole. At rest it uses the
-   vehicle's forward direction. */
+/* Places a shared sound's impact at the vehicle's position. It points along the vehicle's
+   velocity or faces forward at speeds below 0.0001 world units per second. */
 void __fastcall impact_set_contact_from_component(s_impact *impact);
 
-/* Returns true if the contact matches the impact and its components are valid.
-   A match on the other component can prevent a new impact without attaching the contact.
+/* Returns true if the contact matches and its components pass impact_components_valid.
+   A match on the other component can prevent creation without attaching the contact.
    Both must have the same sound sharing setting and the same materials in either order.
    Unshared contacts also need the same component pair in either order, the same friction
    point and the same shape type. The shape index is ignored.
@@ -202,7 +207,8 @@ bool __fastcall impact_matches_data(s_impact *impact, s_impact_data const *conta
    a chance to play its strongest impulse even if it lasts only one tick. */
 void __fastcall impact_release(long impact_index, s_impact *impact);
 
-/* Stops sounds and effects, unlinks the impact from its contacts and component, and frees its record. */
+/* Unlinks and frees the impact after requesting loop stops and pausing or finishing effects.
+   Releasing the last reference can still play a hit. */
 void __fastcall impact_delete(long impact_index);
 
 /* Returns a new impact index with the given motion type and no references. The pool has to have room:
@@ -211,18 +217,18 @@ void __fastcall impact_delete(long impact_index);
    reference. */
 long __fastcall impact_new(s_impact_data const *contact, long initial_type);
 
-/* Bind unassigned joints to impacts. The component must use its physics model
-   and have at least one active rigid body. The link between the nodes supplies
-   both materials. Bit 1 in the joint entry suppresses the impact. */
-void __fastcall impact_bind_shape_contacts(long component_index);
+/* Tries to bind unassigned joints to impacts. The component must use its physics model
+   and have an active rigid body. Each live joint needs a valid definition.
+   A link supplies both materials. A missing link or bit 1 in the joint entry skips the joint. */
+void __fastcall impact_bind_joints(long component_index);
 
-/* Updates active impacts, merges nearby contacts and ranks the survivors. Inactive impacts can linger for
-   up to 0.2 seconds after losing their last contact or going to sleep. */
+/* Assigns contacts and joints, updates impacts, merges nearby contacts and ranks the survivors.
+   Impacts can linger for up to 0.2 seconds without references or an active body on component A. */
 void __fastcall impacts_update(void);
 
-/* Tells a looping sound where to play and how loud. Shared vehicle sounds follow a marker or the
-   vehicle's position. Other loops start at the impact point and may follow component A's center of mass
-   while referenced. Writes a sound scale between 0 and 1. */
+/* Positions a looping sound and writes a volume scale from 0 to 1. Shared sounds follow a vehicle
+   marker or the vehicle. Other loops use the impact point. While the impact has references,
+   they use the main body's center of mass if component A has that body and a maximum body level of 3 or less. */
 void __fastcall impact_sound_location_get(
 	s_impact const *impact, s_impact_sound_location *source_location, real *scale);
 

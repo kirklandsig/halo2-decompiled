@@ -9,8 +9,7 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* Which passes a view gets. Other numbers would give a world without lights and shadows, but nothing asks for
-   them. */
+/* Selects the passes for a view. Unused values skip object shadows, ranked lights and decals. */
 enum e_view_passes
 {
 	_view_passes_world = 1,
@@ -43,6 +42,7 @@ CHECK_OFFSET(s_sky_model_view, yaw, 0x80);
 
 struct s_placement_table_view;
 struct s_placement_variant;
+struct s_placement_instance;
 struct color3f;
 struct s_lens_flare_record;
 union point3f;
@@ -74,53 +74,57 @@ void __fastcall render_set_split_screen_detail(long view_count);
 /* Draws the passes selected by e_view_passes. queue_layer_mode selects the geometry to queue.
    layer_mode sets the depth range, selects shadow casters and controls which passes run.
    Both use e_depth_layer_mode. split_distance is in world units from the camera.
+   draw_transparent_queue draws the sorted queue of transparent items. The transparent render mode runs without it.
    The renderer sets the depth range before checking for a transition or blackout. Either skips the
    scene. Otherwise _view_passes_none builds the queues and skips the scene passes. The renderer
    always marks the depth layer inactive. After a near or far layer it also restores the frame
    buffer as the main target and restores the full depth range. */
 void __stdcall render_view_passes(
-	long passes, bool draw_transparent, bool show_lens_flares, bool draw_bloom,
+	long passes, bool draw_transparent_queue, bool show_lens_flares, bool draw_bloom,
 	long queue_layer_mode, long layer_mode, real split_distance);
 
 /* Ends the transition and clears both its timing and its drawing state. */
 void __fastcall screen_transition_reset(void);
 
-/* Starts a transition now and clears its duration. The renderer reads a real at progress_address each frame,
-   clamps it to [0, 1] and keeps the transition active even at 1. Zero selects progress by game time, which
-   stays at 0 because nothing sets a duration. */
+/* Starts a transition and clears its duration. Keep the real at progress_address readable until reset.
+   Each draw clamps it to [0, 1] and smooths it. The transition stays active even at 1.
+   A zero address selects timed progress, which stays at 0 because nothing sets a duration. */
 void __fastcall screen_transition_start(long progress_address);
 
 /* Turns g_camera_tumbling_axes about the camera's forward axis by 0.5 radians and about its up axis by 0.3
    radians for each unit of step, which is the elapsed time in seconds. */
 void __stdcall camera_tumbling_axes_update(real step);
 
-/* Resets every weather definition the map uses and sets the weather to full strength. */
+/* Resets the current section's weather tags and sets the weather to full strength. */
 void __fastcall weather_initialize(void);
 
-/* Caches the default pose of the sky model if this view uses a sky.
+/* Caches the default pose if the view has a sky index and model. Otherwise keeps the old pose.
    The model must have at most 32 nodes. The renderer does not check this limit. */
 void __fastcall sky_model_build_nodes(void);
 
-/* Draws the current sky's model, with its node matrices moved into the sky's space. When the kept matrices
-   belong to a model with another number of nodes, they are marked as invalid and nothing is drawn. */
+/* Draws the current sky model with valid cached node matrices transformed into sky space.
+   A node count mismatch saves the new count and stops drawing until sky_model_build_nodes
+   rebuilds the cache. */
 void __fastcall sky_model_render(void);
 
 /* Gets the scale of the current sky's model, or 1 when there is none. */
 real __fastcall sky_get_scale(void);
 
-/* Transforms the matrices into sky space and returns true if the view has a sky index and a sky model.
-   Adds offset to each position, then rotates, scales and shifts it.
-   If either the index or the model is missing, returns false and leaves out untouched. */
+/* Transforms the matrices into sky space and returns true if the view names a sky and marks it as having a model.
+   Adds offset to each position, then rotates, scales and shifts it. That sky's tag must be loaded.
+   Without such a sky, returns false and leaves out untouched. */
 bool __stdcall sky_transform_matrices(
 	vector3f const *offset, transform4x3f const *matrices, transform4x3f *out, long count);
 
-/* Transforms the object's node matrices into sky space and returns true if the view has a sky index and a sky model.
-   Subtracts the object's position from each node position before applying the sky transform.
-   If either the index or the model is missing, returns false and leaves out untouched. */
+/* Transforms the object's node matrices into sky space and returns true if the view names a sky and marks it as
+   having a model. Subtracts the object's position from each node position before applying the sky transform.
+   That sky's tag must be loaded. Without such a sky, returns false and leaves out untouched. */
 bool __fastcall sky_object_transform_nodes(
 	long object_index, long count, transform4x3f const *matrices, transform4x3f *out);
 
-/* Queues the lens flares of the first 64 sky lights, each 1023.875 units from the camera. */
+/* Requests flares from the first 64 sky lights, each 1023.875 units from the camera.
+   Requires a sky index, a model and valid cached nodes. Alpha is 1 minus flat_amount.
+   Nonpositive alpha skips the flares. */
 void __fastcall sky_queue_light_flares();
 
 /* Decodes a packed lens flare into whichever outputs are given. Flares that store scale
@@ -130,24 +134,22 @@ void __fastcall lens_flare_record_unpack(
 	s_lens_flare_record const *record, long *tag, point3f *position, vector3f *direction, color3f *color,
 	real *alpha, real *amount, real *scale);
 
-/* Queues a lens flare for the player's view and returns true if it gets a visibility slot.
-   The slot tracks how much of the flare can be seen across frames.
-   kind is an e_visibility_slot_kind in visibility_slot.h. It identifies an object, effect,
-   light or sky as the source. owner_index identifies the source and is zero for the sky.
-   flare_index identifies the flare within that source.
-   Skips missing tags, nonpositive alpha and flares excluded by strength, camera mode or distance. */
+/* Queues a flare for the player's view and returns true if it gets the first slot that tracks
+   visibility across frames, even if the second fails. kind and owner_index identify the source
+   (zero for the sky), and flare_index identifies its flare. The view, tag, alpha, camera mode, strength and distance determine eligibility. */
 bool __fastcall lens_flare_queue_for_view(
 	long tag, bool for_first_person, long kind, long owner_index, long flare_index, point3f const *position,
 	vector3f const *direction, color3f const *color, real alpha, real amount, real scale);
 
-/* Draws the elements of a lens flare, if its combined attenuation is positive. context is the flare's
-   s_visibility_slot. A flare can still be saved for the glow pass at zero attenuation. Always returns zero. */
+/* Draws eligible flare elements at positive attenuation and always returns zero.
+   context is the flare's s_visibility_slot. A failed required visibility test skips glow too.
+   The renderer can save the flare for glow even at zero attenuation. */
 long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const *record);
 
-/* Sets the light's colors, constants, screen bounds and shader for the following passes.
-   For a game light, light_frame points at s_light_datum.frame and the renderer also reads the
-   fades that follow it. Uses the full display rectangle for light_index NONE or no usable
-   sphere overlap. On a split screen this rectangle includes the other players' views. */
+/* Sets the light's colors, constants and screen bounds and draws its shader, if any, to a texture.
+   For a game light, pass s_light_datum.frame as light_frame. The renderer reads the fades after it.
+   With light_index NONE or no usable sphere overlap, the bounds cover the entire display,
+   including other players' views. */
 void __fastcall light_begin_rendering(
 	long light_index, s_light_frame_view *light_frame, s_light_shape_view *light_shape,
 	s_light_projection_definition *light_definition, real unused_scale, bool casts_shadow, real light_strength);
@@ -165,11 +167,9 @@ real __fastcall object_get_biped_transparency(long index);
 /* Writes the opacity of an object and of its shadow at that distance, each from 0 to 255. */
 void __fastcall object_get_distance_fades(long object_index, real distance, byte *object_opacity, byte *shadow_opacity);
 
-/* Chooses the detail level of an object from 0 (farthest) to 5 (nearest) by the settings in its model tag.
-   Missing or invalid distances use defaults. The fraction runs from the far end of the distance band
-   toward the near end, clamped to [0, 0.9999]. For level 0 it stays at 0.9999 if the far end is
-   missing or no farther than the near end. If the previous level wins to prevent flicker, the function
-   still writes the fraction for the band selected by distance. */
+/* Chooses detail from 0 (farthest) to 5 (nearest) using model distances or defaults.
+   The fraction measures progress from far to near in the band selected by distance, even if the previous
+   level wins to prevent flicker. It ranges from 0 to 0.9999 and stays at 0.9999 for a missing or reversed far limit at level 0. */
 long __fastcall object_choose_detail_level(
 	long object_index, real distance, s_model_distance_settings const *settings, real *fraction);
 
@@ -190,17 +190,18 @@ void __stdcall overlay_object_render(void *payload);
    payload holds the number of groups and then the index of each, one byte apiece. */
 void __stdcall transparent_objects_render(void *payload);
 
-/* Collects the octree's cells that are near the camera and in view, for drawing the placed models. */
+/* Collects up to 256 octree leaves near the camera that pass the view tests for placed models.
+   Pass the camera position as center. */
 void __stdcall placement_octree_find_visible(s_placement_table_view const *tree, point3f const *center);
 
 /* Queues placed models, flat shapes and quads in visible octree cells.
    Each batch needs loaded geometry, a visible cluster and a visible bounding sphere within its draw distance. */
 void __fastcall placement_submit_visible(void);
 
-/* Unpacks an instance's light and color. instance points to an s_placement_instance.
-   Tints the color between the two settings colors and fades the light toward gray. */
+/* Unpacks the light and color of a placed model. Fades light toward gray and color
+   toward white, then multiplies the color by the instance's mix of the two tints. */
 void __fastcall placement_get_instance_colors(
-	s_placement_variant const *settings, byte const *instance, color3f *light, color3f *color);
+	s_placement_variant const *settings, s_placement_instance const *instance, color3f *light, color3f *color);
 
 /* Unpacks a vector, each component from -1 to 1, out of three 4-bit fields. */
 vector3f *__fastcall placement_unpack_up_vector(vector3f *out, dword packed);
@@ -215,8 +216,9 @@ bool __fastcall shader_get_scroll_speeds(long tag, long bitmap_index, real *spee
 /* Returns a shader input by its index in s_render_reset_state.scalars.
    The caller must use an index from 0 through 42 except 1, 5 through 9, 11, 14 and 15.
    Inputs come from constants, fog layers and sheets, lighting, fades, screen effects or the local player's interface.
-   Input 37 needs g_shader_input_context to read the object's camouflage.
-   Input 23 gives the brightness of the ambient and primary light, or 1 without a context. */
+   Input 37 needs g_shader_input_context. It gives the first biped's camouflage strength
+   up the object hierarchy, or zero without a biped.
+   Input 23 gives combined ambient and primary brightness in [0, 1], or 1 without a context. */
 real __fastcall shader_input_get_scalar(long selector);
 
 /* Translates the pass setting stored in a shader into the number of a render mode (_render_mode_*). */
@@ -236,7 +238,7 @@ void __fastcall screen_quad_get_vertex_position(real const *rectangle, real cons
    parameters points to an s_screen_quad_parameters record passed as an array of reals.
    e_screen_quad_attribute selects the position, the coordinates of one of four textures or the plain
    coordinates. Texture coordinates are shifted and scaled and can be pulled toward the center.
-   A missing texture or unknown attribute returns false. */
+   Returns false for an unknown attribute or a texture index at or above the texture count. */
 bool __stdcall screen_quad_get_vertex_attribute(
 	long attribute, real const *rectangle, real const *coordinates, real *out, real const *parameters);
 
@@ -245,10 +247,9 @@ bool __stdcall screen_quad_get_vertex_attribute(
    Otherwise returns false without writing either array. */
 bool __fastcall render_project_sphere_to_screen(point3f const *point, real radius, real *screen, real *extent);
 
-/* Gives the width and height scales of one sprite of a beam, which stretch it by the angle between the beam and the
-   view. group_data is the beam's s_light_beam_group and request its s_light_beam_request. The first sprite
-   computes the strength of that stretch and, when possible, the beam's direction on the screen for the later
-   ones. Leaves outputs alone without stretch settings. */
+/* Computes a sprite's width and height scales from its position and the angle between the beam and the view.
+   The first sprite sets the stretch weight and, when possible, the beam's direction on screen for later sprites.
+   Zero stretch count leaves all outputs unchanged. A null curve leaves the size scales unchanged. */
 void __fastcall beam_get_facing_stretch(
 	byte const *group_data, byte const *request, bool is_first_sprite, real position, real absolute_view_cosine,
 	real *stretch_weight, real *rotation_cosine, real *rotation_sine, real *size_scales);

@@ -4,8 +4,13 @@
 // unit_is_in_vehicle_seat for riders and unit_start_scripted_animation for playback.
 // Scripts also check weapons and change camouflage, movement, aiming, hit reactions and the rules
 // for damage and dropped items. They can open and close a unit and check for a squad spawn request.
+// unit_set_alive_value_exported can keep the object function "living" at zero.
 // local_player_force_melee requests a strike from the first active local player's unit.
+//
+// A unit request asks a unit for one action, such as leaving a seat (see unit_requests.h).
+// Variant children are the units that a unit's model variant attaches to it. They can have seats too.
 // An animation graph lists the clips a unit can play. The base channel plays the whole-body pose.
+// An overlay plays on top of it.
 
 #include "unit_script_functions.h"
 #include "layout_checks.h"
@@ -60,8 +65,8 @@
 
 enum
 {
-	_script_melee_default_variant = 0,
-	_script_playback_bit = 4,
+	_script_melee_default_variant = 0, // The first of the four melee animations in s_unit_request
+	_script_playback_bit = 4, // In the first word of s_unit_animation_control, set during scripted playback
 	k_scripted_playback_flags = k_playing_impulse | (1 << _script_playback_bit),
 	k_script_root_node = 0
 };
@@ -139,8 +144,8 @@ void object_set_health_and_shield(long object_index, real body_vitality, real sh
 	}
 }
 
-// Sets the same absolute health and shield values on the objects in the list.
-// Objects whose bodies are already depleted keep their old values.
+// Sets health and shield for every object in the list from the same absolute values, as
+// object_set_health_and_shield does. Each object's own limits cap them, so the results can differ.
 // @retail 0x11a430
 void object_list_set_health_and_shield(long list_index, real body_vitality, real shield_vitality)
 {
@@ -221,8 +226,8 @@ void unit_list_set_delete_dropped_items(long list_index)
 	}
 }
 
-// Sets or clears the unit's motion stopped flag. Either setting zeros the unit's velocity
-// and clears a biped's airborne flag.
+// Sets or clears the unit's motion stopped flag. Either way the unit loses its linear velocity but keeps
+// its angular velocity, and a biped no longer counts as airborne.
 // @retail 0x11a770
 void unit_set_motion_stopped(long unit_index, bool stopped)
 {
@@ -241,7 +246,7 @@ void unit_set_motion_stopped(long unit_index, bool stopped)
 }
 
 // Controls whether the object function "living" (_unit_function_living) reports that the unit is alive.
-// While suppressed it gives zero.
+// An object function is a named value that drives effects, colors or sounds. While suppressed, "living" gives zero.
 // @retail 0x11a7f0
 void unit_set_alive_value_exported(long unit_index, bool exported)
 {
@@ -252,8 +257,9 @@ void unit_set_alive_value_exported(long unit_index, bool exported)
 	}
 }
 
-// Fades the unit's active camouflage in or out. The given seconds set the time for a full
-// change in strength, with a minimum of one tick. A partial change takes less time.
+// Fades normal camouflage in or out. The given seconds, at least one tick, set the rate for a full change in
+// strength. A partial change runs at the same rate and so needs no more ticks. Turning camouflage off
+// also ends extended camouflage, a second fade with a fixed rate of its own (see unit_camouflage_update).
 // @retail 0x11a830
 void unit_set_camouflage_over_time(long unit_index, bool enabled, real seconds)
 {
@@ -279,7 +285,7 @@ void unit_set_camouflage_over_time(long unit_index, bool enabled, real seconds)
 	}
 }
 
-// Requests the opening animation.
+// Requests the opening animation on the unit and its variant children.
 // @retail 0x11a8c0
 void unit_open(long unit_index)
 {
@@ -291,7 +297,7 @@ void unit_open(long unit_index)
 	unit_request_dispatch(unit_index, &request);
 }
 
-// Requests the closing animation.
+// Requests the closing animation on the unit and its variant children.
 // @retail 0x11a910
 void unit_close(long unit_index)
 {
@@ -302,6 +308,7 @@ void unit_close(long unit_index)
 }
 
 // Tells whether a living unit has an active squad spawn request, including while it opens.
+// Such a request makes a vehicle let out one member of a squad.
 // @retail 0x11a960
 bool unit_is_spawning_squad(long unit_index)
 {
@@ -316,7 +323,7 @@ bool unit_is_spawning_squad(long unit_index)
 	return result;
 }
 
-// Blends the unit's aim toward the raised weapon pose, in which the actor can fire.
+// Blends the unit's aim toward the raised weapon pose, in which its actor (the AI that runs it) can fire.
 // Both weapon poses take their duration in script ticks of 1/30 second.
 // @retail 0x11aac0
 void unit_aim_raise_weapon(long unit_index, short ticks)
@@ -346,7 +353,8 @@ inline s_unit_definition *scripted_unit_get_definition(s_unit_record *unit)
 	return (s_unit_definition *)g_tag_instances[unit->definition_index & k_tag_index_mask].bytes;
 }
 
-// The iterator stores the unit pointer alongside the cursor that holds its index to match the original's code.
+// A walk over all units. The cursor holds the current unit's index. The pointer beside it is there to match
+// the original's code.
 struct s_scripted_unit_iterator
 {
 	s_unit_record *unit;
@@ -377,8 +385,9 @@ inline long object_get_seats(long object_index, s_object_seat *seats, short maxi
 	return count;
 }
 
-// Checks whether the unit occupies a seat with the given label on the vehicle or its variant children.
-// NONE matches any seat label.
+// Returns true if the unit occupies a seat with the given label on the vehicle or its variant children.
+// NONE matches any seat label. Only the first k_unit_seat_search_limit seats found count, and a dead
+// vehicle or variant child contributes none of its own.
 // @retail 0x11ab60
 bool unit_is_in_vehicle_seat(long vehicle_index, long label, long unit_index)
 {
@@ -406,8 +415,8 @@ done:
 	return result;
 }
 
-// Tells whether any unit of the list occupies a seat with the given label on the vehicle or its variant
-// children. NONE matches any seat label.
+// Returns true if any listed unit occupies a seat with the given label on the vehicle or its
+// variant children. NONE matches any seat label. The search has the limits of unit_is_in_vehicle_seat.
 // @retail 0x11ac30
 bool vehicle_seat_has_unit_from_list(long vehicle_index, long label, long list_index)
 {
@@ -444,9 +453,10 @@ bool vehicle_seat_has_unit_from_list(long vehicle_index, long label, long list_i
 	return result;
 }
 
-/* Requests entry into the first free, compatible seat with the given nonzero label.
-   A living rider first requests immediate exit, even if no new seat fits.
-   If the entry request fails, the unit tries no other seat. */
+/* Requests entry into the vehicle's first free, compatible seat with the given nonzero label. The seats of
+   variant children are not tried. unit_is_seat_compatible decides whether the unit fits.
+   A living rider first requests immediate exit, even if no new seat fits. A unit that still has a parent
+   after that requests no entry. If the entry request fails, the unit tries no other seat. */
 // @retail 0x11ade0
 void unit_enter_seat_with_label(long unit_index, long vehicle_index, long label)
 {
@@ -481,8 +491,8 @@ void unit_enter_seat_with_label(long unit_index, long vehicle_index, long label)
 	}
 }
 
-// Requests that the rider board the target seat specified by its current seat.
-// The given nonzero label only needs to exist somewhere on the vehicle.
+// Requests that the rider board the target seat specified by its current seat. Boarding tries to dislodge
+// the occupant of that seat. The given nonzero label only needs to exist somewhere on the vehicle.
 // @retail 0x11af10
 void unit_board_seat_of_current_vehicle(long unit_index, long label)
 {
@@ -546,10 +556,11 @@ void unit_leave_seat_by_mode(long unit_index, short mode)
 	}
 }
 
-/* Returns the number of units whose entry requests succeed. Each unit tries compatible free seats
-   on the vehicle and its variant children until one accepts it. A unit with a parent requests
-   immediate exit before each attempt.
-   The pragmas prevent inlining of script_list_head_object to match the original's code. */
+/* Asks the listed units to take free seats of the vehicle and its variant children and returns the number accepted.
+   Each unit tries the compatible seats in turn until one accepts it. A rider with a parent requests immediate
+   exit before each attempt. A dead vehicle takes nobody, even on its variant children.
+   filter_range selects the scenario's seat filters (see unit_seat_is_allowed). They apply to the first
+   k_unit_seat_search_limit seats found. */
 // @retail 0x11b0c0
 short vehicle_load_units_from_list(long vehicle_index, long filter_range, long list_index)
 {
@@ -563,6 +574,7 @@ short vehicle_load_units_from_list(long vehicle_index, long filter_range, long l
 		if (seat_count > 0)
 		{
 			long reference_index;
+			// The pragmas prevent inlining of script_list_head_object to match the original's code.
 #pragma inline_depth(0)
 			long object_index = script_list_head_object(list_index, &reference_index);
 #pragma inline_depth()
@@ -605,7 +617,8 @@ short vehicle_load_units_from_list(long vehicle_index, long filter_range, long l
 }
 
 /* Requests normal exits from filtered seats on the vehicle and its variant children and returns
-   the number of successful requests. */
+   the number of successful requests. The filters apply as in vehicle_load_units_from_list, but a dead
+   vehicle's variant children still count. */
 // @retail 0x11b2b0
 short vehicle_unload_riders(long vehicle_index, long filter_range)
 {
@@ -677,8 +690,8 @@ void vehicle_set_player_entry_allowed(long unit_index, bool allowed)
 	}
 }
 
-// Controls whether the unit takes damage from units outside the players' team in campaign.
-// The gunner supplies the attacking unit's team if present. Damage without an owner still counts.
+// Control whether units outside the players' team can hurt this unit in campaign.
+// The attacker's gunner supplies the team if present. Damage without a unit owner skips the test.
 // @retail 0x11b460
 void unit_set_only_hurt_by_player_team(long unit_index, bool only_player_team)
 {
@@ -689,7 +702,7 @@ void unit_set_only_hurt_by_player_team(long unit_index, bool only_player_team)
 	}
 }
 
-// The first word of s_unit_animation_control includes the scripted playback bit.
+// The first word of s_unit_animation_control with the scripted playback bit named.
 // Starting a clip sets several flags in one word. Ending it clears the active bit separately.
 struct s_unit_scripted_playback_flags
 {
@@ -709,10 +722,10 @@ struct s_unit_object_flags_view
 	dword : 30;
 };
 
-// Start a scripted animation and return true if playback starts. Keep the unit active throughout playback.
-// With an attached object, the unit leaves its parent and starts at the origin.
-// unit_adjust_root_matrix then places and turns the unit relative to the attached object.
-// A failed start can still end the previous scripted animation.
+// Starts a scripted base animation or overlay and returns true if playback starts. A failed start
+// can still end the previous script. The unit is marked always active, so it keeps updating wherever
+// the players are. With an attachment, the unit leaves its parent and starts at the origin.
+// unit_adjust_root_matrix then places and turns it relative to the attached object while that exists.
 // @retail 0x11b520
 bool unit_start_scripted_animation(long unit_index, long animation_graph_index, long animation_name, bool interpolate,
 	long attached_object_index, bool loop)
@@ -725,7 +738,7 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 		bool hold_last_pose = g_object_globals->holds_final_pose;
 		if (unit_animation_play_from_graph(animation_graph_index, unit_index, animation_name, loop, hold_last_pose))
 		{
-			// The object flags are read again after changing graphs.
+			// This looks up the same unit again to match the original's code.
 			s_unit_record *object = UNIT_RECORD_AT(unit_index);
 			s_unit_animation_control *animation =
 				(s_unit_animation_control *)((byte *)unit + unit->animation_control_offset);
@@ -818,7 +831,7 @@ bool unit_start_scripted_animation_at_frame(long unit_index, long animation_grap
 	return result;
 }
 
-// Bit 7 suppresses the return to the physics world when an object detaches from its parent.
+// The rigid body flags with the bit that keeps an object out of the physics world when it detaches from its parent.
 struct s_unit_placement_flags_view
 {
 	byte unknown000[offsetof(s_object_common_datum, rigid_body_flags)];
@@ -833,11 +846,11 @@ inline s_unit_record *scripted_unit_get(long object_index)
 	return ((s_unit_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].unit;
 }
 
-// End the script's control of the unit's animation. Restore the model's animation graph and request
-// the idle pose for the primary weapon. Then restore the other hand's weapon animation if it has one.
-// A base animation sets the release bit unless the script asks to hold the final pose.
-// With that bit set, a unit that played relative to an attached object and has no parent
-// goes back into the physics world. Clear the always-active flag even if it predates playback.
+// Ends scripted playback, tries to restore the model's animation graph and requests idle. mode_name is the
+// mode (the stance or seat) for idle, and _string_id_current selects _animation_mode_after_script.
+// A unit that played a base clip relative to an object returns to physics where the clip left it. It does not
+// if g_object_globals->holds_final_pose was set when the clip started or if the unit has a parent by now.
+// The always-active flag is cleared even if it was set before playback.
 // @retail 0x11b710
 void unit_end_scripted_animation(long unit_index, long mode_name)
 {
@@ -865,7 +878,8 @@ void unit_end_scripted_animation(long unit_index, long mode_name)
 			if (mode_name == _string_id_current)
 				mode_name = _animation_mode_after_script;
 
-			// Choose the idle set from the primary weapon, keeping current names for an empty hand.
+			// Request idle with the primary weapon's class and type. An empty hand passes _string_id_current for
+			// both, which stands for the names in use or, if the graph change cleared them, for the defaults.
 			bool dual_wielding = unit_is_dual_wielding(unit_index);
 			long weapon_class = _string_id_current;
 			long weapon_type = _string_id_current;
@@ -886,7 +900,7 @@ void unit_end_scripted_animation(long unit_index, long mode_name)
 			unit_animation_base_change(unit_index, mode_name, weapon_class, weapon_type, _animation_idle, 0.0f, true,
 				k_animation_set_tries_default_set_flag);
 
-			// Restore the other hand after the base change.
+			// Request the other hand's weapon animation after the base pose. The graph may not accept it.
 			if (unit->secondary_weapon_index != NONE)
 			{
 				long weapon_index = unit->weapon_object_indices[unit->secondary_weapon_index];
@@ -921,7 +935,8 @@ void unit_end_scripted_animation(long unit_index, long mode_name)
 	}
 }
 
-// Returns the seconds left in the scripted base animation. An overlay alone gives zero.
+// Returns the seconds from the current frame to the end of the scripted base clip at 30 frames per second,
+// or zero without one. Playback speed, freezing and looping do not count.
 // @retail 0x11b6b0
 real unit_scripted_animation_get_time_left(long unit_index)
 {
@@ -943,7 +958,8 @@ real unit_scripted_animation_get_time_left(long unit_index)
 	return result;
 }
 
-// Tells whether the unit's base channel plays an animation of the scripted set. An overlay alone does not count.
+// Returns true if the base channel holds a clip of _animation_scripted, the set that scripted playback uses,
+// even when it is frozen. An overlay alone does not count.
 // @retail 0x11b930
 bool unit_has_scripted_base_animation(long unit_index)
 {

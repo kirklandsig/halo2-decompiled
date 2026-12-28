@@ -27,8 +27,9 @@ void sound_class_fades_dispose(void);
 /* Advance each fade by delta seconds. Ignore zero and negative steps. */
 void __fastcall sound_class_fades_update(real delta);
 
-/* Fade named classes containing name, or all named classes for an empty string. target_bits holds
-   a real level clamped to -64 through 0 dB. Zero seconds sets it now. Negative time waits one step. */
+/* Fade named classes containing name, or all named classes for an empty string.
+   target_bits holds a real level clamped to -64 through 0 dB. Zero seconds sets it now.
+   Negative time sets it on the next update with positive delta. */
 void __stdcall sound_classes_fade_by_name(char const *name, long target_bits, real time);
 
 /* Allow or prevent a temporary drop in volume for named classes containing name.
@@ -50,10 +51,10 @@ void __fastcall sound_driver_set_volumes(s_sound_driver_volumes const *volumes);
 /* Update a voice's position and how much its surroundings muffle it.
    Normally a move of at least 0.05 world units on any axis updates the position.
    Obstruction measures blockage along the sound path, such as walls. Occlusion measures loss through doors.
-   A change of at least 0.001 in either updates both. Each positive rate limits how far its level
-   can move in one update. A zero or negative rate takes the new level immediately.
-   A reverb gain change alone does nothing. A forced update or a change in the listener's submerged
-   flag bypasses both rate limits. The flag tells whether the listener is inside its cluster's fog zone. */
+   If either level differs by at least 0.001 from its last value sent, both update. Each positive
+   rate limits its level's change per update. A reverb gain change alone does nothing.
+   An invalid voice, driver startup or a change in the submerged flag bypasses the threshold and
+   both rate limits. The flag tells whether the listener is inside its cluster's fog zone. */
 void __fastcall sound_driver_voice_update(long voice_index, s_sound_driver_voice_parameters const *parameters);
 
 #endif

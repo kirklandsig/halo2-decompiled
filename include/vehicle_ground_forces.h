@@ -220,13 +220,13 @@ CHECK_OFFSET(s_vehicle_physics_state, points, 0x90);
 CHECK_OFFSET(s_vehicle_physics_state, contacts, 0xb10);
 CHECK_SIZE(s_vehicle_physics_state, 0x1890);
 
-/* Writes net force to linear and net torque to angular and returns true if the parking brake can hold.
+/* Writes the net force and net torque of the ground and returns true if the parking brake can hold.
    It also pushes loose bodies and updates slip effects.
    More than half of the intact contacts must grip. A contact grips if it is compressed, has a usable
    rolling direction along the ground and stays within the selected sliding speed threshold.
    No intact contact may report a surface velocity, even one of zero. The vertical component of the
    vehicle's up axis must exceed slope_none. */
 bool __stdcall vehicle_compute_ground_forces(
-	s_vehicle_physics_state *state, vector3f *linear, vector3f *angular);
+	s_vehicle_physics_state *state, vector3f *net_force, vector3f *net_torque);
 
 #endif

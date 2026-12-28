@@ -14,8 +14,8 @@
      melee                      unit_strike_melee, unit_cause_area_damage
      camouflage and flashlight  unit_update_light_toggle, unit_camouflage_switch, unit_camouflage_update
      placement in a level       unit_apply_placement, unit_apply_starting_profile
-   Two functions work on objects of any kind. object_move_to_clear_spot finds room for an object's body.
-   object_root_is_outside_world tests whether the center of mass of its outermost parent is inside solid geometry.
+   Two functions work on objects of any kind. object_move_to_clear_spot searches for room for an object's body.
+   object_root_is_outside_world tests whether the outermost parent's main body has its center of mass in solid space.
    Related actions and animations are in unit_actions.cpp and unit_animation_control.cpp. */
 
 #include "collision_flags.h"
@@ -150,7 +150,7 @@
 #include "float_rounding.h"
 #include "unit_aim_directions.h"
 
-// Each hand uses a different part of the input word to build the same weapon commands.
+// The hands have separate weapon input bits except for the third trigger.
 enum
 {
 	_unit_input_main_replicated_primary_bit = 18,
@@ -168,7 +168,7 @@ enum
 };
 #define k_weapon_buttons 0xffff0000
 
-// Unit and weapon definition flags.
+// Unit, weapon and biped definition flags.
 enum
 {
 	_unit_limit_flinch_bit = 7,
@@ -183,7 +183,7 @@ enum
 	_biped_stun_on_shield_drain_bit = 10
 };
 
-// The seat flags describe the rider. The power slots belong to the parent.
+// Seat flags and the parent's driver and gunner power slots.
 enum
 {
 	_seat_third_person_camera_bit = 4,
@@ -198,7 +198,7 @@ enum
 	_gunner_power = 1
 };
 
-// The side of a hit relative to the unit's facing, then flags of a hit and of the unit's reaction to it.
+// Hit sides relative to the unit's facing, driver kill credit and hit reaction flags.
 enum
 {
 	_unit_hit_front = 0,
@@ -212,7 +212,7 @@ enum
 	_unit_hit_from_behind_bit = 3
 };
 
-// What a predicted aim starts from (unit_predict_aim_origin), then flags of placements and objects.
+// Aim origins, camouflage and weapon drop choices, placement and object flags.
 enum
 {
 	_aim_origin_head = 1,
@@ -273,7 +273,7 @@ enum
 	_sound_flashlight_on
 };
 
-// String handles identified by the values returned in unit_get_function_value and the toss markers.
+// String handles for unit functions, the mode that ignores facing and toss markers.
 enum
 {
 	_unit_function_living = 0x90005a1,
@@ -366,7 +366,6 @@ enum
 	k_unit_clearance_attempts = 3,
 	k_player_enemy_kill_limit = 5,
 	k_nonplayer_enemy_kill_limit = 3,
-	_damage_kind_item_detonation = 4,
 	_regular_seat_pass = 0,
 	_boarding_seat_pass = 1,
 	k_seat_pass_count = _boarding_seat_pass + 1,
@@ -484,8 +483,8 @@ bool vehicle_seat_accepts_approach(long vehicle_index, long unit_index, short se
 	vector3f const *forward);
 void unit_camouflage_switch(long unit_index, bool start);
 
-// This view of s_damage_event in damage_event.h has a plain material index, which a new event
-// leaves alone, to match the original's code.
+// This view of s_damage_event in damage_event.h leaves its plain short material index
+// uninitialized on construction to match the original's code.
 #define s_unit_damage_event_view s_damage_event
 struct s_unit_damage_event_view
 {
@@ -523,7 +522,7 @@ struct s_unit_damage_event_view
 	short material_index;
 	short shot_identifier;
 	void const *material_response;
-	t_whole_byte attack_category; /* a kind of damage and two flags: see damage.cpp */
+	t_whole_byte attack_category; /* Low six bits give the damage kind, top two the modifier. */
 	byte unused_after_attack_category[3];
 };
 CHECK_OFFSET(s_unit_damage_event_view, location, 0x1c);
@@ -554,8 +553,8 @@ void __stdcall unit_on_creation_finished(long unit_index)
 }
 
 /* Returns true if aim that snaps to its goal should be checked against the animation's limits.
-   Players on foot or in seats with a transition camera skip this check. The animation's own limit
-   flag determines whether the check can change the aim. Gradual turns use that flag directly. */
+   Players without a parent or in seats with a transition camera skip the check.
+   Both snapped and gradual turns obey limits only when the animation enables them. */
 // @retail 0xc4970
 bool unit_aim_limits_apply(long unit_index)
 {
@@ -569,7 +568,7 @@ bool unit_aim_limits_apply(long unit_index)
 	return result;
 }
 
-// Play the camouflage or flashlight cue at the head marker.
+// Requests the camouflage or flashlight cue at the head marker or, failing that, the first node.
 // @retail 0xc5890
 void unit_play_toggle_sound(long object_index, short sound_index)
 {
@@ -587,7 +586,7 @@ void unit_play_toggle_sound(long object_index, short sound_index)
 	}
 }
 
-/* Updates the unit for one tick and returns true if it needs to stay awake.
+/* Updates the unit for one tick and returns true to request that it stay awake.
    Only controls, weapons, aim and look, seat power and damage timers contribute to that decision. */
 // @retail 0xc6b30
 bool __stdcall unit_on_update(long unit_index)
@@ -605,9 +604,9 @@ bool __stdcall unit_on_update(long unit_index)
 	return keep_awake;
 }
 
-// Applies the forced button mask for the given number of control ticks.
-// The main hand's primary fire button pulses every quarter second. The other forced buttons stay set.
-// The gunner can still add primary fire after the pulse test.
+// Sets the buttons to hold for the given number of control ticks.
+// Main-hand primary fire pulses at each quarter second remaining. Shorter requests get no pulse.
+// The gunner can still add primary fire between pulses.
 // @retail 0xc6f80
 void __stdcall unit_force_buttons_for_ticks(long unit_index, long ticks, long buttons)
 {
@@ -636,8 +635,8 @@ bool unit_animation_is_changing_seat(long unit_index)
 	return result;
 }
 
-/* Follows the gunner of the unit, the gunner's own gunner and so on to the last one; NONE without a gunner.
-   The two reads of each link stay separate to match the original's code. */
+/* Returns the last gunner in the chain, or NONE if the unit has no gunner.
+   Reads each nonempty link twice to match the original's code. */
 // @retail 0xc7100
 long unit_get_last_gunner(long unit_index)
 {
@@ -677,7 +676,8 @@ bool unit_is_sprinting(long unit_index)
 	return result;
 }
 
-/* Lists seats on living units, including variant children, and returns the number written. */
+/* Lists up to maximum_count seats on living units and returns the number written.
+   Includes living variant children of dead parents. */
 // @retail 0xc8b80
 short __stdcall unit_get_seat_list(long object_index, s_object_seat *seats, short maximum_count)
 {
@@ -707,8 +707,8 @@ void unit_revive(long unit_index)
 	}
 }
 
-// Writes the world position of the unit's head marker.
-// If the marker is missing, uses the position of the unit's first model node.
+// Writes the world position of the unit's or parent's head marker.
+// Falls back to the unit's first model node.
 // @retail 0xcaf60
 void unit_locate_head(long unit_index, point3f *position)
 {
@@ -718,8 +718,8 @@ void unit_locate_head(long unit_index, point3f *position)
 	*position = marker.matrix.position;
 }
 
-// Writes the world position of the body marker where others aim at the unit.
-// If the marker is missing, uses the position of the unit's first model node.
+// Writes the world position of the body marker used to aim at the unit.
+// A parent can supply it. Falls back to the unit's first model node.
 // @retail 0xcaf90
 void unit_get_body_marker_position(long unit_index, point3f *position)
 {
@@ -767,7 +767,7 @@ bool unit_is_controlled_by_actor(long object_index)
 	return unit->actor_index != NONE;
 }
 
-// Gets the set (string handle) of the unit's base animation, or NONE while that channel is empty.
+// Returns the base animation set's string handle, or NONE if either graph or the base clip is missing.
 inline long unit_animation_name(long unit_index)
 {
 	long result = NONE;
@@ -881,15 +881,16 @@ short unit_grenades_left_of_type(long unit_index, short grenade_type)
 	return 0;
 }
 
-// Returns the currently selected grenade type, or NONE before a selection.
-// A requested change takes effect when the animation allows a new action.
+// Returns the selected grenade type, or NONE before a selection.
+// When the animation allows, selection searches forward from the requested type.
+// If no grenades remain, the selection stays unchanged.
 // @retail 0xce020
 short unit_get_selected_grenade_type(long unit_index)
 {
 	return UNIT_GET(unit_index)->current_grenade_index;
 }
 
-/* drops or deletes the weapons that are in neither hand */
+/* Drops the weapons in neither hand or marks them for deletion. */
 // @retail 0xcece0
 void unit_drop_holstered_weapons(long unit_index)
 {
@@ -965,8 +966,8 @@ s_damage_object *attached_unit_iterator_next(s_unit_child_iterator *iterator)
 	return result;
 }
 
-// Deletes the unit's weapons and carried equipment when the unit itself is removed. Clears both hand selections
-// first.
+// On removal, clears both hands' current and requested selections, then empties the inventory
+// and marks the weapons and equipment for deletion.
 // @retail 0xc4880
 void __stdcall unit_on_removal(long unit_index)
 {
@@ -1107,7 +1108,8 @@ short unit_find_next_grenade_type(long unit_index, short grenade_type, short dir
 	return result;
 }
 
-// Tells whether the unit rides in a seat that switches to the following camera while entering and leaving.
+// Returns true if the seat requests the following camera on entry and exit.
+// NONE or no parent gives false. A unit with a parent needs a valid seat index.
 // @retail 0xc48f0
 bool unit_seat_uses_transition_camera(long unit_index)
 {
@@ -1130,8 +1132,8 @@ bool unit_seat_uses_transition_camera(long unit_index)
 	return result;
 }
 
-/* Restarts the measuring of ride acceleration at rest, using the unit's position or its parent's when seated.
-   A missing seat marker leaves the previous position unchanged. */
+/* Restarts the measurement of ride acceleration at rest, using the parent's position when seated.
+   A missing named seat marker leaves the previous position unchanged. */
 // @retail 0xd1000
 void unit_reset_ride_acceleration(long unit_index)
 {
@@ -1148,7 +1150,8 @@ void unit_reset_ride_acceleration(long unit_index)
 	unit->previous_ride_velocity.k = 0.0f;
 }
 
-// Returns how far the vehicle is open. Outside the opening and closing animations, it counts as fully open.
+// Returns how far the vehicle is open, from 0 (closed) to 1 (open).
+// A missing clip counts as zero progress. Outside the opening and closing sets, even NONE counts as open.
 // @retail 0xd1410
 real vehicle_get_open_fraction(long vehicle_index)
 {
@@ -1257,8 +1260,8 @@ real unit_camouflage_get_spent_fraction(long unit_index)
 	return 0.0f;
 }
 
-/* Tries to give the unit the player and actor slot assigned by the host.
-   Only a distributed client does this. */
+/* On a distributed client, tries to assign the host's player or, without one, its actor slot.
+   Removes a mismatched assignment even if replacement fails. */
 // @retail 0xd0d20
 void unit_follow_network_controller(long unit_index)
 {
@@ -1292,7 +1295,7 @@ void unit_follow_network_controller(long unit_index)
 	}
 }
 
-/* Drops the second weapon if the weapons in the unit's hands may not be held together.
+/* Requests an offhand drop if the two weapons cannot be held together. This can request deletion.
    Each weapon lookup reads the unit again. Both hands use the same object pool. */
 // @retail 0xd1540
 void __stdcall unit_drop_unpaired_second_weapon(long unit_index)
@@ -1328,9 +1331,9 @@ void __stdcall unit_drop_unpaired_second_weapon(long unit_index)
 	}
 }
 
-/* Creates a starting weapon and returns its object index, or NONE if the weapon has no tag or creation fails.
-   Sets the rounds in the first magazine if there is one. The cleanup bit puts a player's dropped weapon
-   on the campaign cleanup list even if it still has ammunition. */
+/* Creates a starting weapon and returns its index, or NONE for a missing tag or failed creation.
+   Sets the first magazine's rounds if present. The cleanup bit lets campaign cleanup remove
+   a player's dropped weapon even with ammunition left. */
 // @retail 0xccd60
 long unit_create_profile_weapon(s_unit_starting_weapon const *weapon, long unit_index, bool campaign_cleanup)
 {
@@ -1387,8 +1390,8 @@ bool unit_has_charging_or_charged_weapon(long unit_index)
 	return result;
 }
 
-// Removes a carried object from the unit's inventory and drops it or requests its deletion.
-// Objects without a model and anything the unit is set to delete always go to deletion.
+// Removes an item from inventory, clears its owner and tosses it or requests deletion.
+// The caller clears the slot. Items without models and drops marked for deletion are never tossed.
 // A dual-wield drop uses the toss marker for the hand that held the weapon.
 // @retail 0xce470
 void unit_discard_object(long unit_index, long object_index, long mode)
@@ -1426,9 +1429,9 @@ void unit_discard_object(long unit_index, long object_index, long mode)
 	}
 }
 
-/* Returns the next zoom level or NONE after the last. The first weapon's zoom takes precedence and stays
-   unchanged while a magazine is busy. Without weapon zoom, the unit uses the global levels unless the
-   weapon blocks unit zoom. */
+/* Returns the next zoom level or NONE after the last. The primary weapon's zoom takes precedence
+   and stays unchanged while any of its magazines is busy. Without weapon zoom, the unit uses
+   global levels unless the primary weapon blocks them. */
 // @retail 0xc8960
 short unit_cycle_magnification(long unit_index, short level)
 {
@@ -1540,9 +1543,9 @@ struct s_unit_vitality_bits
 	word is_invulnerable : 1;
 };
 
-// Ends the life of a unit whose delayed death is due. Removes invulnerability and applies the damage meant for
-// that, then requests death if the unit survives. Does nothing on a distributed client, which leaves it to the
-// host.
+// Applies delayed death damage, if defined, when the timer expires. Clients leave this to the host
+// in distributed games. First clears wandering, aggression and invulnerability.
+// If the unit survives, requests death and wakes it and its parents.
 // @retail 0xcffc0
 void unit_die_when_timer_expires(long unit_index)
 {
@@ -1570,8 +1573,8 @@ void unit_die_when_timer_expires(long unit_index)
 	}
 }
 
-/* Returns true if the rider can approach at least one of the seat's entry markers.
-   Tests up to four markers for distance, aim, approach angle and relative speed.
+/* Returns true if any of up to four entry markers passes the distance, aim, approach angle
+   and relative speed tests. A zero name allows the vehicle's first node as a fallback.
    Seat access and occupancy are separate tests. */
 // @retail 0xc6fb0
 bool __stdcall vehicle_seat_is_in_reach(long vehicle_index, long rider_index, short seat_index)
@@ -1614,8 +1617,8 @@ bool __stdcall vehicle_seat_is_being_boarded(long vehicle_index, short target_se
 	return result;
 }
 
-// Determines how hard the unit flinches from shield and body damage. Character thresholds take precedence.
-// The unit definition allows a hard flinch only for body damage.
+// Rates the flinch from shield and body damage. Character thresholds take precedence.
+// The unit's own thresholds allow a hard flinch only for body damage.
 // @retail 0xc96b0
 void unit_get_flinch_severity(long unit_index, long *result, real shield_damage, real body_damage)
 {
@@ -1650,8 +1653,8 @@ void unit_get_flinch_severity(long unit_index, long *result, real shield_damage,
 	}
 }
 
-// Stores a weapon in a slot and resets its ready time, or clears the slot if given NONE.
-// Clearing a slot normally drops or deletes its weapon. A transfer leaves disposal to the caller.
+// Stores a weapon and resets its ready time, or clears the slot for NONE.
+// Clearing an occupied slot drops or discards the weapon unless _drop_keep_object leaves it with its owner.
 // @retail 0xcea70
 void __stdcall unit_set_slot_weapon(short slot_index, long weapon_index, long mode, long unit_index)
 {
@@ -1711,7 +1714,7 @@ void __stdcall unit_attach_weapon_to_hand(long weapon_index, long unit_index, lo
 	item_attach_to_unit_marker(weapon_index, unit_index, parent_marker_name, marker_name);
 }
 
-/* deletes every weapon the unit carries without clearing either hand's selection */
+/* Clears the weapon slots and requests deletion of all weapons without changing either hand's selection. */
 // @retail 0xccf20
 void unit_empty_weapon_slots(long unit_index)
 {
@@ -1765,8 +1768,8 @@ bool unit_update_damage_timers(long unit_index)
 	return result;
 }
 
-/* Creates the weapons of the unit's definition and gives them to it. A weapon it cannot take is deleted, and
-   in multiplayer also one of a kind it already has. */
+/* Creates the unit's starting weapons and tries to give them to it.
+   Requests deletion of weapons it cannot take and, in multiplayer, duplicates. */
 // @retail 0xccab0
 void unit_create_starting_weapons(long unit_index)
 {
@@ -1795,8 +1798,8 @@ void unit_create_starting_weapons(long unit_index)
 	}
 }
 
-/* Requests an immediate switch to an empty hand for each drawn weapon, then deletes the entire inventory
-   of weapons even if a switch failed. */
+/* Clears both desired slots and requests an immediate switch to empty for each selected hand.
+   Empties the weapon slots and requests deletion even if a switch fails. */
 // @retail 0xccff0
 void __stdcall unit_strip_weapons(long unit_index)
 {
@@ -1822,8 +1825,9 @@ void __stdcall unit_strip_weapons(long unit_index)
 	unit_empty_weapon_slots(unit_index);
 }
 
-/* Takes an amount from the camouflage and lets it come back by at most limit per second (0 means 0.25). It
-   does not fall below 0.05 while it is on. A camouflage that a player switched on ends instead. */
+/* When ready, reduces camouflage by amount, keeping active strength at or above 0.05.
+   Caps fading in either direction at limit per second (0 means 0.25).
+   Otherwise only requests that timed player camouflage switch off. */
 // @retail 0xd0e60
 void unit_camouflage_weaken(long unit_index, real amount, real limit)
 {
@@ -1888,7 +1892,7 @@ void unit_describe_held_weapons(long unit_index, s_unit_weapon_hands *hands)
 	}
 }
 
-/* Requests ejection of the rider in the boarding target seat and always returns false.
+/* Requests ejection if another unit occupies the boarding target seat. Always returns false.
    Immediate ejection ignores the new request_death value and keeps the stored death request. */
 // @retail 0xd0f30
 bool __stdcall unit_eject_boarded_occupant(long unit_index, bool request_death, bool eject_immediately)
@@ -1919,8 +1923,9 @@ bool __stdcall unit_eject_boarded_occupant(long unit_index, bool request_death, 
 	return false;
 }
 
-/* Requests that the unit put away the weapon in hand 0 or 1 and returns true if it accepts the request.
-   The request clears the desired slot before dispatch. If dispatch fails, the current slot stays selected. */
+/* Requests that the unit put away its primary (0) or offhand (1) weapon. Returns true on acceptance.
+   The hand needs both a current and a desired slot. The request clears the desired slot
+   even if rejected, in which case the current weapon stays selected. */
 // @retail 0xcd4e0
 bool __stdcall unit_put_away_hand_weapon(long unit_index, short hand, bool finish_immediately)
 {
@@ -1987,10 +1992,9 @@ long __stdcall unit_find_usable_weapon(long object_index, long *holder_index)
 	return weapon_index;
 }
 
-/* Removes a weapon from its slot using the requested drop mode. A distributed client or a depleted
-   battery always forces deletion. Multiplayer also deletes empty weapons that cannot be dual wielded.
-   For each hand that wants the removed slot, clear its desired slot or, with select_next, search for
-   a replacement. The current hand selections stay unchanged. */
+/* Removes a weapon using the requested drop mode. Distributed clients and depleted batteries require deletion.
+   Multiplayer also discards weapons that cannot be dual wielded if the first magazine has capacity but no
+   loaded or reserve rounds. Clears affected desired slots or seeks replacements with select_next. Current selections stay unchanged. */
 // @retail 0xce920
 void unit_remove_weapon_from_slot(long unit_index, long slot_index, long mode, bool select_next)
 {
@@ -2033,7 +2037,7 @@ void unit_begin_wandering(long unit_index)
 
 	if (!TEST_FIELD_BIT((unit->state_flags >> _unit_wander_bit) & 1))
 	{
-		// actor_get_movement_direction writes three components. The original overruns its array with the third.
+		// actor_get_movement_direction can overrun the original two-element array even when it returns false.
 		real actor_vector[PORT_OR_CONSOLE(3, 2)];
 		real range;
 
@@ -2060,7 +2064,7 @@ void unit_begin_wandering(long unit_index)
 	}
 }
 
-// Chooses which object aims for the unit. A seat can route aim through its parent.
+// Returns the index of the object that aims for the unit. Hidden riders and seat gunners use the parent.
 // The parent's first weapon-sharing variant child takes precedence even if the rider would aim independently.
 // @retail 0xcb6d0
 long unit_get_aiming_object(long unit_index)
@@ -2101,8 +2105,8 @@ long unit_get_aiming_object(long unit_index)
 	return unit_index;
 }
 
-/* Gives the unit its control input. The choice of weapons counts only if it was made for the present weapon
-   set, and a grenade type of NONE changes nothing. */
+/* Applies one tick of input. Weapon slots require a matching inventory version.
+   A grenade type of NONE leaves the request unchanged. */
 // @retail 0xc6de0
 void unit_apply_control_state(long object_index, void *control)
 {
@@ -2132,8 +2136,9 @@ void unit_apply_control_state(long object_index, void *control)
 	unit->aim_target = state->aim_target;
 }
 
-// Move the unit into the seat assigned by the host. Only a distributed client does this.
-// Leave a mismatched seat first. Wait for any exit or ejection already in progress.
+// On a distributed client, moves the unit to the seat assigned by the host.
+// Requests exit from the wrong seat unless exit or ejection is underway.
+// Boarding skips the entry animation and stops if the host removes the parent assignment.
 // @retail 0xd0c10
 void unit_follow_network_seat(long unit_index)
 {
@@ -2223,8 +2228,9 @@ bool __stdcall unit_can_ready_weapon(long unit_index, long mode_name, long weapo
 	return result;
 }
 
-/* Gives the unit a starting profile of the scenario: weapons, a loss of shield and body, and grenades. reset
-   first takes away its weapons and grenades and heals it; campaign_cleanup marks the weapons for removal when dropped. */
+/* Applies a scenario's starting weapons, shield and body damage and grenades.
+   reset first strips weapons and grenades and restores full health and shields.
+   campaign_cleanup allows cleanup of a player's dropped weapons even with ammunition left. */
 // @retail 0xcce00
 void unit_apply_starting_profile(long unit_index, short starting_profile_index, bool reset, bool campaign_cleanup)
 {
@@ -2265,9 +2271,9 @@ void unit_apply_starting_profile(long unit_index, short starting_profile_index, 
 	}
 }
 
-/* Tells whether the unit may zoom now. Attachment, melee, grenade throws, weapon switches and reloads block it,
-   as does a magazine waiting to chamber a round or chambering one. The unit is looked up separately for each
-   hand to match the original's code. */
+/* Tells whether the unit may zoom. Attachment, melee, grenade throws, weapon switches and
+   reloads block zoom, as do pauses between reload stages and pending or ongoing chambering.
+   The unit is looked up separately for each hand to match the original's code. */
 // @retail 0xc85c0
 bool unit_can_zoom(long unit_index)
 {
@@ -2343,9 +2349,9 @@ void __stdcall unit_apply_placement(long unit_index, void const *placement)
 	}
 }
 
-/* Tries to pick up a grenade and returns true if the unit adds it to its inventory.
-   The unit needs room for one more of that type. A successful pickup requests deletion of the object.
-   A distributed client only shows the player the hint and returns false. */
+/* Returns true if the unit adds the grenade to its inventory and requests deletion of the pickup.
+   The unit needs room for one more grenade of that type.
+   A distributed client only records the local player's pickup hint and returns false. */
 // @retail 0xccba0
 bool __stdcall unit_pick_up_grenade(long unit_index, long grenade_index)
 {
@@ -2422,10 +2428,9 @@ bool __stdcall units_find_attacking_or_dying(long *unit_index_out)
 	return false;
 }
 
-/* Returns the next weapon slot the unit can draw from, or NONE if none qualifies.
-   Skip the offhand slot and prefer a weapon that cannot be put away.
-   Direction 1 or -1 cycles forward or backward from the given slot. Direction 0 starts at that slot
-   and prefers the most recently readied weapon. Start at slot 0 for NONE. */
+/* Returns the next weapon slot the unit can draw from, or NONE. Skips the offhand slot and prefers
+   the first weapon that cannot be put away. Directions 1 and -1 cycle forward and backward.
+   Direction 0 includes the starting slot and favors the most recently held weapon. NONE starts at slot 0. */
 // @retail 0xcdeb0
 short __stdcall unit_find_next_weapon_slot(long unit_index, long mode_name, short slot, short direction)
 {
@@ -2518,8 +2523,9 @@ void unit_camouflage_switch(long unit_index, bool start)
 	}
 }
 
-/* Plays what a melee hit sounds like on a material. A melee weapon uses only its own material effect, even if none
-   is defined. Other strikes play the sounds specified by the material and the damage tag when available. */
+/* Plays melee hit sounds and effects. A primary melee weapon uses its material response
+   or plays nothing if the tag is missing. Other strikes use the material's melee sound
+   and the damage tag's impact sound when available. */
 // @retail 0xceee0
 void __stdcall unit_play_melee_impact_sounds(long unit_index, long definition_index, c_surface_material_index material_index, point3f const *point,
 	vector3f const *surface_normal)
@@ -2609,7 +2615,7 @@ void __stdcall unit_on_object_removed(long unit_index, long object_index)
 	{
 		unit->equipment_index = NONE;
 	}
-	// Losing the parent also cancels the seat assignment from the host.
+	// Losing the assigned parent clears the host's assignment even if the unit sits elsewhere.
 	if (unit->replicated_parent_index == object_index)
 	{
 		unit->replicated_parent_index = NONE;
@@ -2629,8 +2635,8 @@ void __stdcall unit_on_object_removed(long unit_index, long object_index)
 	}
 }
 
-/* Shows on the unit's body what the weapon in its hand does. For firing, chambering or a charged trigger, requests
-   the matching animation on the unit and its gunner. Ignores changes from stowed weapons. */
+/* Requests matching animations on the unit and its gunner when a held weapon fires,
+   chambers a round or finishes charging. */
 // @retail 0xc9d00
 void __stdcall unit_on_weapon_state_changed(long unit_index, long weapon_index, long weapon_state)
 {
@@ -2705,7 +2711,7 @@ void __stdcall unit_on_weapon_state_changed(long unit_index, long weapon_index, 
 		{
 			return;
 		}
-		// Mirror the weapon animation on the gunner.
+		// The gunner gets the same request even if the unit's request fails.
 		unit_request_by_type(unit_index, request_type);
 		s_unit_record *unit = UNIT_GET(unit_index);
 		if (unit->gunner_index != NONE)
@@ -2715,9 +2721,9 @@ void __stdcall unit_on_weapon_state_changed(long unit_index, long weapon_index, 
 	}
 }
 
-/* Tries to make the yaw and pitch turns finish together. Both use the same angular acceleration.
-   Shortens the acceleration and braking phases of the turn that would finish first and recalculates
-   how long it moves at constant speed. If almost no speed remains, that turn ends. */
+/* Tries to finish yaw and pitch together using equal acceleration magnitudes.
+   Shortens the quicker turn's acceleration and braking equally and adjusts its coast time.
+   If almost no speed remains, marks that turn done. */
 // @retail 0xc75d0
 void unit_turn_motion_synchronize(s_unit_motion *yaw, s_unit_motion *pitch, real acceleration)
 {
@@ -2779,9 +2785,8 @@ void unit_turn_motion_synchronize(s_unit_motion *yaw, s_unit_motion *pitch, real
 	}
 }
 
-// Fades the unit's camouflage in or out by one tick. Normal and extended camouflage have a flag and a strength
-// each and fade independently. A campaign modifier keeps enemy actors camouflaged even when they have no other
-// source of camouflage.
+// Fades normal and extended camouflage independently for one tick.
+// A campaign modifier sets enemy actors' normal camouflage flag without changing the fade rate.
 // @retail 0xc6810
 void unit_camouflage_update(long unit_index)
 {
@@ -2810,7 +2815,7 @@ void unit_camouflage_update(long unit_index)
 			clamped = true;
 		}
 	}
-	// Normal camouflage requests a network update when it overshoots either limit.
+	// Normal camouflage requests a replication update when it overshoots either limit.
 	if (clamped)
 	{
 		s_unit_record *current = UNIT_GET(unit_index);
@@ -2904,9 +2909,8 @@ void unit_drop_weapon(long unit_index, long weapon_index, bool select_next)
 #pragma inline_depth()
 
 // Returns true if it supplies the frame, scales and limits for measuring the unit's acceleration.
-// A rider uses the seat marker's axes at the parent's position. A missing named marker gives false.
-// A zero marker name allows the parent's first node as a fallback. An unseated unit supplies its own
-// position, forward and up.
+// Riders use the seat marker's axes at the parent's position. A missing named marker gives false.
+// A zero name allows the parent's first node. Unseated units supply their own position, forward and up.
 // @retail 0xd1080
 bool unit_get_acceleration_frame(long unit_index, transform4x3f *matrix, s_unit_seat_acceleration *acceleration_settings)
 {
@@ -2999,8 +3003,9 @@ long __stdcall unit_choose_damage_reaction(long unit_index, bool fatal, bool str
 	return result;
 }
 
-// Tells whether the topmost parent of an object has left the level: the center of mass of its body lies inside
-// solid geometry. False for fixed bodies and for keyframed ones, which the game moves instead of the physics.
+// Returns true if the outermost parent's main body has its center of mass in solid geometry or outside the level.
+// The parent must be active, linked to a level region and under physics control.
+// Fixed bodies and keyframed bodies moved by the game are exempt.
 // @retail 0xcc460
 bool __stdcall object_root_is_outside_world(long object_index)
 {
@@ -3120,8 +3125,9 @@ void unit_update_team(long unit_index)
 	}
 }
 
-/* Chooses the entry animation starting nearest the unit, or NONE. The optional outputs
-   receive the seat marker position and the starting point of the animation. */
+/* Returns the entry animation starting nearest the center of the unit's bounds, or NONE.
+   The optional world positions receive the seat marker, if found, and the chosen animation's start.
+   The marker can be written even for NONE. */
 // @retail 0xc7160
 long __stdcall unit_choose_seat_entry_animation(long unit_index, short seat_index, long vehicle_index, long marker_address, long start_address)
 {
@@ -3174,8 +3180,9 @@ long __stdcall unit_choose_seat_entry_animation(long unit_index, short seat_inde
 	return result;
 }
 
-/* Drops the unit's grenades and clears the count for each type that has a definition.
-   Distributed clients reduce the counts without creating pickups. Drops marked for deletion vanish. */
+/* Drops the unit's grenades and clears their counts if the grenade table is present.
+   Failed drops and distributed clients still consume grenades. Pickups without models
+   and drops marked for deletion are discarded. */
 // @retail 0xceb30
 void __stdcall unit_scatter_grenades(long unit_index)
 {
@@ -3222,7 +3229,7 @@ void __stdcall unit_scatter_grenades(long unit_index)
 						{
 							long marker_name = _string_id_none;
 
-							// The shared toss logic retains both hand cases. Grenades use the default marker.
+							// The shared toss logic retains both hand cases. Grenades leave the marker unspecified.
 							switch (drop_mode)
 							{
 							case _drop_dual_primary:
@@ -3241,9 +3248,9 @@ void __stdcall unit_scatter_grenades(long unit_index)
 	}
 }
 
-/* Matches a slot to the host's weapon definition and objective index. On a change,
-   drops the old weapon and copies the version and hand choices from the host. An unarmed unit draws the new
-   weapon only if the first hand selects that slot. */
+/* Tries to match the host's weapon definition and objective index. On a change, drops the old
+   weapon and copies the host's selections and version even if replacement fails. Requests an
+   immediate silent draw of a new primary selection only if the inventory started empty. */
 // @retail 0xd09c0
 void __stdcall unit_replace_slot_weapon(long unit_index, long slot_index, long definition_index, short objective_index, dword const *weapon_selection)
 {
@@ -3307,7 +3314,7 @@ void __stdcall unit_replace_slot_weapon(long unit_index, long slot_index, long d
 			}
 		}
 	}
-	// The host's weapon selection takes effect after the inventory callbacks.
+	// Copy the host's desired slots and version after the inventory callbacks.
 	s_unit_record *updated_unit = UNIT_GET(unit_index);
 	updated_unit->desired_weapon_set = *weapon_selection;
 	updated_unit->weapon_set_version = updated_unit->weapon_selection_version;
@@ -3323,8 +3330,8 @@ void __stdcall unit_replace_slot_weapon(long unit_index, long slot_index, long d
 	}
 }
 
-// Damages the unit with the recoil of its weapon, against the aim direction. A distributed client only shows the
-// effects on a local player's camera.
+// Applies recoil damage opposite the target's aim. The target can be the weapon carrier's gunner.
+// A distributed client only requests camera effects, rumble and sound for a local player.
 // @retail 0xd03e0
 void unit_apply_weapon_recoil_damage(long unit_index, long definition_index)
 {
@@ -3355,7 +3362,8 @@ void unit_apply_weapon_recoil_damage(long unit_index, long definition_index)
 				direction.i = 0.0f - unit->aim_direction.i;
 				direction.j = 0.0f - unit->aim_direction.j;
 				direction.k = 0.0f - unit->aim_direction.k;
-				camera_effects_on_damage(user_index, definition_index, &owner, &direction, 0, 1.0f, 1.0f, 0);
+					// Use full flash and feedback without a directional hit indicator.
+					camera_effects_on_damage(user_index, definition_index, &owner, &direction, 0, 1.0f, 1.0f, 0);
 			}
 		}
 	}
@@ -3375,8 +3383,9 @@ void unit_apply_weapon_recoil_damage(long unit_index, long definition_index)
 	}
 }
 
-// Applies the damage of a melee strike to an object or a breakable surface. Some machines open on impact.
-// Switches off the attacking player's active camouflage.
+// Applies melee damage to an object or tries to shatter a breakable surface.
+// Wakes machines that open on impact and opens their position groups before damage.
+// Even a miss can end the attacking player's timed camouflage.
 // @retail 0xcfc90
 void __stdcall unit_apply_melee_damage(long unit_index, long definition_index, s_unit_melee_hit const *hit)
 {
@@ -3444,9 +3453,9 @@ static inline real vector_normalize_in_place(vector3f *vector)
 	return length;
 }
 
-// Returns true if the unit can approach this seat entry marker.
-// The marker must be near the unit's eyes and close to its aim. The unit must approach against the marker's
-// forward direction within the allowed angle. The unit and vehicle must also be within the relative speed limit.
+// Returns true if the seat marker is in reach and the roots' relative speed is within bounds.
+// Measures distance from the eyes and checks the direction to the marker against the unit's
+// aim and the reverse of the marker's forward axis.
 // @retail 0xc9040
 bool vehicle_seat_accepts_approach(long vehicle_index, long unit_index, short seat_index, point3f const *position,
 	vector3f const *forward)
@@ -3481,9 +3490,9 @@ bool vehicle_seat_accepts_approach(long vehicle_index, long unit_index, short se
 	return result;
 }
 
-/* Gets the unit off the object that carries it. A seated unit requests immediate exit. Any other detaches and adds
-   0.6 to its velocity away from its parent's world position, or along its own forward axis if the positions
-   coincide. */
+/* Gets the unit off its parent. A seated unit requests immediate exit. Otherwise the unit
+   detaches and gains 0.6 world units per second away from its parent, or along its own
+   forward axis if the positions are less than 0.0001 units apart. */
 // @retail 0xcc590
 void unit_push_off_parent(long unit_index)
 {
@@ -3515,7 +3524,7 @@ void unit_push_off_parent(long unit_index)
 	direction.j *= k_unit_push_off_speed;
 	direction.k *= k_unit_push_off_speed;
 
-	// Detach before adding the push to the unit's own velocity.
+	// Detach first so the unit inherits its parent's velocity before the push.
 	object_detach_from_parent(unit_index);
 	{
 		point3f position = unit->position;
@@ -3529,7 +3538,7 @@ void unit_push_off_parent(long unit_index)
 		object_change_velocities_and_wake(unit_index, &velocity, g_real_math_zero_vector3d);
 	}
 
-	// A hidden child becomes visible again once it is free.
+	// Unhide the unit and restore its light links if clustered.
 	s_unit_record *detached = UNIT_GET(unit_index);
 	if (TEST_FIELD_BIT(detached->object_flags & k_object_hidden_flag))
 	{
@@ -3542,12 +3551,11 @@ void unit_push_off_parent(long unit_index)
 	}
 }
 
-/* Predicts the unit's firing point for the requested mode. A living biped on foot uses
-   biped_get_aim_origin. Mode 0 uses its current eye position. Modes 1 and 2 use standing and crouching
-   eye height at origin. Mode 3 applies offsets at origin.
-   Other units shift the eyes, head marker (modes 1 and 2) or barrel (mode 3, falling back to the head)
-   by the change in position. A biped riding a vehicle uses the vehicle's ground location as the
-   reference when available. */
+/* Predicts the firing point. A living unattached biped uses its current eyes (0), standing or
+   crouching eye height at origin (1 or 2), or forward, horizontal left and world up offsets (3).
+   Other units shift the eyes (0), head (1 or 2) or first barrel (3, falling back to the head)
+   from the unit's world position to origin. A missing head marker gives the first node.
+   A biped attached to a vehicle uses the vehicle's ground point as reference when available. */
 // @retail 0xcb500
 void __stdcall unit_predict_aim_origin(long unit_index, short mode, point3f const *origin, vector3f const *forward,
 	real const *offsets, point3f *point)
@@ -3614,9 +3622,9 @@ have_reference:
 	point->z += delta.k;
 }
 
-// Updates the rider and powered seats for one tick and returns true only if a seat's power changes.
-// Follow the host's seat assignment and measure the ride's acceleration. Excess acceleration can force an exit.
-// Move the power of the unit's own seats toward 1 or 0.
+// Updates the rider and powered seats for one tick. Returns true only if seat power changes.
+// Distributed clients follow the host's seat assignment. Excess acceleration can trigger an exit.
+// Seat power moves toward 1 or 0. Units that skip control updates skip this work.
 // @retail 0xc5eb0
 bool unit_update_seats(long unit_index)
 {
@@ -3630,7 +3638,7 @@ bool unit_update_seats(long unit_index)
 		unit_follow_network_seat(unit_index);
 		unit_update_ride_acceleration(unit_index);
 
-		// A distributed client waits for the host to detach the rider.
+		// The host decides whether excess acceleration ejects the rider.
 		if (TEST_FIELD_BIT((unit->state_flags >> _unit_excess_attach_acceleration_bit) & 1) &&
 			g_current_game->simulation_mode != _simulation_distributed_client && unit->parent_index != NONE &&
 			unit->parent_seat_index != NONE)
@@ -3700,7 +3708,8 @@ bool unit_update_seats(long unit_index)
 }
 
 // Returns true if it transforms a seated player's look direction into world space in place.
-// Without a player or seat, or with a third-person camera, it leaves the vector alone and returns false.
+// Without a controlling player or seat, or if the seat has its third-person camera flag set,
+// it leaves the vector alone and returns false. The transition camera flag does not affect this test.
 // Uses the parent's up axis with a heading derived from the world axes.
 // The transform uses a pointer to the forward axis to match the original's code.
 // @retail 0xcb810
@@ -3842,7 +3851,7 @@ bool __stdcall unit_get_function_value(long unit_index, long name, real *functio
 	bool found = true;
 	real result;
 
-	// Read the unit and its occupants before asking the weapon for an output.
+	// Read unit and seat values here. Two other names query the current weapon.
 	switch (name)
 	{
 	case _unit_function_living:
@@ -3938,9 +3947,9 @@ bool __stdcall unit_get_function_value(long unit_index, long name, real *functio
 	return found;
 }
 
-/* Tosses an object from the requested marker or a default. Scale multiplies the 22.5 degree maximum angle
-   from aim and the speed added to the root's velocity. Unit rigid_body_flags bit 1 bypasses the speed cap
-   of 4. Failed wall clearance deletes campaign objects except client copies. */
+/* Tosses an item from the requested marker or a default. Scale multiplies the 22.5 degree maximum angle
+   from aim and the speed added to the outermost parent's velocity. Unit rigid_body_flags bit 1 bypasses
+   the speed cap of 4. Failed wall clearance requests deletion in campaign except for client copies. */
 // @retail 0xce6b0
 void unit_toss_object(long unit_index, long marker_name, long object_index, real scale)
 {
@@ -4006,10 +4015,9 @@ void unit_toss_object(long unit_index, long marker_name, long object_index, real
 	}
 }
 
-// Handles the campaign player's light button and advances the camouflage timer or fades the flashlight.
-// For players with timed camouflage, the button requests activation. The timer ends camouflage and counts
-// down recovery. unit_camouflage_update changes its strength. For other players, the button toggles the
-// flashlight, which fades in and out.
+// Handles the campaign player's light button. For players with timed camouflage, the button requests
+// activation when camouflage is off and always flips the toggle bit. The timer ends camouflage and
+// counts down recovery. For other players, the button toggles the flashlight, which fades in and out.
 // @retail 0xc50a0
 void unit_update_light_toggle(long unit_index)
 {
@@ -4077,7 +4085,7 @@ void unit_update_light_toggle(long unit_index)
 				unit->flashlight_grace_time = 0.0f;
 			}
 		}
-		// Entering a seat or dying turns the light off even during the grace period.
+		// Attachment or body depletion turns the light off even during the grace period.
 		if (unit->parent_index != NONE || TEST_FIELD_BIT(unit->body_depleted) ||
 			(!g_light_globals->is_switched_on && unit->flashlight_grace_time == 0.0f))
 		{
@@ -4104,8 +4112,8 @@ void unit_update_light_toggle(long unit_index)
 	}
 }
 
-// Chooses the vehicle's driver and gunner from its riders, ordinary seats first. Boarders can inherit the controls
-// of their target seat. Attached units can also act as gunners. Does the same for each attached unit.
+// Chooses the driver and gunner for this unit and its children. Boarders can inherit their target seat's
+// controls. An unseated child can serve as gunner, as can the parent if the unit allows it and has no AI actor.
 // @retail 0xcc810
 void __stdcall vehicle_update_driver_and_gunner(long vehicle_index)
 {
@@ -4120,7 +4128,7 @@ void __stdcall vehicle_update_driver_and_gunner(long vehicle_index)
 	{
 		vehicle->gunner_index = vehicle->parent_index;
 	}
-	// Give ordinary seats priority over riders boarding those seats.
+	// Consider ordinary riders on the first pass, boarders on the second and unseated children on both.
 	for (long pass = _regular_seat_pass; pass < k_seat_pass_count; pass++)
 	{
 		s_unit_record *child;
@@ -4210,9 +4218,9 @@ void __stdcall vehicle_update_driver_and_gunner(long vehicle_index)
 	}
 }
 
-/* Plans a turn that ends at the target angle with zero speed. The offset is the current angle minus
-   the target angle in radians. The turn speeds up, coasts at speed_limit if needed and brakes.
-   A speed_limit of zero means no limit. A turn in the other direction uses a mirrored plan. */
+/* Plans acceleration, coasting and braking to stop at the target angle. The offset is the current
+   angle minus the target in radians. A positive speed_limit limits how long the turn speeds up
+   but allows coasting above the limit. Zero means no limit. */
 // @retail 0xc7300
 void __stdcall unit_turn_motion_plan(real angle_offset, real velocity, real speed_limit, real acceleration, s_unit_motion *motion)
 {
@@ -4253,7 +4261,7 @@ void __stdcall unit_turn_motion_plan(real angle_offset, real velocity, real spee
 		motion->coast_time = 0.0f;
 		return;
 	}
-	// Find the acceleration time for a turn without a speed limit.
+	// Find the uncapped acceleration time toward the target. Add any reversal time later.
 	real time;
 	if (positive_velocity)
 	{
@@ -4326,11 +4334,9 @@ void __stdcall unit_turn_motion_plan(real angle_offset, real velocity, real spee
 	motion->coast_time = coast;
 }
 
-/* Moves an object to a spot where its body fits and returns true if the physics search succeeds.
-   Searches near position or the object's current location. Doubles the radius on failure for up to
-   three tries. With allow_downward the search can extend below. If ignore_index names a root object,
-   a player needs a clear path from that object's center of mass.
-   With physics disabled, moves directly to a supplied position and returns false. */
+/* Searches near position or the object's current location for a spot where its body fits and requests a move.
+   Tries up to three times, doubling the radius on failure. Returns true on search success even if placement fails.
+   With physics off, requests a move to the supplied position, copies it to result if requested and returns false. */
 // @retail 0xc5460
 bool __stdcall object_move_to_clear_spot(long object_index, long ignore_index, point3f const *position, point3f *result,
 	real minimum_radius, real radius, bool allow_downward)
@@ -4342,7 +4348,7 @@ bool __stdcall object_move_to_clear_spot(long object_index, long ignore_index, p
 
 	if (g_havok_components_enabled)
 	{
-		// A detached object may need a temporary body for the clearance test.
+		// A detached object may need a temporary physics component for the test.
 		bool detached = header->cluster_index == NONE;
 		bool had_component = object->havok_component_index != NONE;
 		if (detached && !had_component)
@@ -4365,7 +4371,7 @@ bool __stdcall object_move_to_clear_spot(long object_index, long ignore_index, p
 				long root_index = NONE;
 				point3f root_origin;
 
-				// The search uses this offset to check that the center of mass lies outside solids.
+				// The search adds the object's center of mass offset to the body origin to test for solid matter.
 				object_get_world_position(object_index, &center);
 				object_get_center_of_mass(object_index, &target);
 				offset.i = target.x - center.x;
@@ -4393,7 +4399,7 @@ bool __stdcall object_move_to_clear_spot(long object_index, long ignore_index, p
 					}
 					radius *= 2.0f;
 				}
-				// Remove a temporary body if the object is still outside the world before placement.
+				// Discard the temporary component if the object is still detached.
 				if (detached && !had_component)
 				{
 					if (header->cluster_index == NONE)
@@ -4520,9 +4526,9 @@ bool __stdcall unit_clamp_aim_direction(long unit_index, vector3f *direction, bo
 	return clamped;
 }
 
-/* Corrects the point a shot of the unit starts from and gives the velocity of the unit's root. use_aim gives
-   the unit's aim, project moves the point onto the aim line through the eyes, offsets move it forward, left
-   and up, and clip keeps it on the near side of walls, seen from the eyes. */
+/* Adjusts the shot's starting point and optionally gives the root object's velocity. use_aim supplies
+   the unit's aim, project moves the point onto the aim line through the eyes and offsets move it forward,
+   left and up. clip moves the point back toward the eyes if a wall blocks the shot. */
 // @retail 0xc8290
 void __stdcall unit_get_aim_origin(long unit_index, point3f *point, vector3f *aim, vector3f *velocity, real const *offsets,
 	bool project, bool use_aim, bool clip)
@@ -4538,7 +4544,7 @@ void __stdcall unit_get_aim_origin(long unit_index, point3f *point, vector3f *ai
 	{
 		*aim = unit->aim_direction;
 	}
-	// Projection preserves how far forward the muzzle sits.
+	// For a unit aim vector, projection preserves the muzzle's forward distance from the eyes.
 	// The vector operations use the three coordinates of a point as vector components.
 	if (project)
 	{
@@ -4547,7 +4553,7 @@ void __stdcall unit_get_aim_origin(long unit_index, point3f *point, vector3f *ai
 		vector3d_from_points3d(&eye_position, point, &offset);
 		vector3f_add_scaled((vector3f const *)&eye_position, aim, dot3f(aim, &offset), (vector3f *)point);
 	}
-	// The barrel offsets turn with the shooter's aim.
+	// Barrel offsets follow the shot direction. Near vertical, use world left.
 	if (offsets)
 	{
 		vector3f left;
@@ -4584,10 +4590,9 @@ void __stdcall unit_get_aim_origin(long unit_index, point3f *point, vector3f *ai
 	object_root_read_velocities(root_index, velocity, 0);
 }
 
-/* Advances the wander angle and writes the unit's movement direction for this tick.
-   Rotate the actor's movement direction or the world's forward direction by the new wander_angle.
-   Random changes to the turn rate favor turning back near 45 degrees from the actor's heading or slowing
-   down near one turn per second. These are soft limits. */
+/* Computes this tick's movement direction by rotating the actor's heading or world forward by the new
+   wander angle. Random changes in turn rate favor turning back near 45 degrees from the actor's heading
+   or slowing down near one turn per second. Far beyond either limit, the correction takes a full step. */
 // @retail 0xd0080
 void unit_get_wander_direction(long unit_index, vector3f *direction)
 {
@@ -4657,10 +4662,9 @@ void unit_get_wander_direction(long unit_index, vector3f *direction)
 	rotate_direction(direction, g_real_math_up3d, sine, cosine);
 }
 
-/* Finds the best seat for the unit at the vehicle and its attached parts. Checks up to 64 seats for reach,
-   entry animations and access. Higher priority (_seat_rank_none to _seat_rank_boarding) or a shorter distance
-   wins. Distance is measured to the nearer of the marker and the animation start. While a driver's seat leads,
-   other seat types count as 1.5 times as far for comparison. */
+/* Checks up to 64 seats on the vehicle and its attached parts for reach, entry animations and access.
+   A higher rank or shorter distance beats the caller's choice. Start with *seat_index = NONE and *driver_seat = false.
+   Use the nearer marker or animation start. While a driver's seat leads, count other seats as 1.5 times as far. */
 // @retail 0xc8bb0
 void unit_find_best_seat(long unit_index, long vehicle_index, long *object_index, short *seat_index, short *priority,
 	real *distance, bool *driver_seat)
@@ -4670,7 +4674,7 @@ void unit_find_best_seat(long unit_index, long vehicle_index, long *object_index
 	s_object_seat seats[k_unit_seat_search_limit];
 	short count = 0;
 
-	// Include seats on the parts attached to this vehicle.
+	// Skip a dead unit's own seats but still visit its model variant children.
 	unit_collect_seats(vehicle_index, seats, &count, k_unit_seat_search_limit);
 	if (unit->controlling_player != NONE && TEST_FIELD_BIT((vehicle->state_flags >> _unit_block_player_entry_bit) & 1))
 	{
@@ -4727,7 +4731,7 @@ void unit_find_best_seat(long unit_index, long vehicle_index, long *object_index
 			continue;
 		}
 		long blocker_index = NONE;
-		// Account for seats blocked by a rider and seats the player can take from a friendly actor.
+		// A player can rank a friendly actor's seat even if entry fails.
 		bool boarding_seat = false;
 		short rank;
 		if (vehicle_seat_can_take_unit(unit_index, candidate_index, seat, &blocker_index, &boarding_seat))
@@ -4773,10 +4777,14 @@ void unit_find_best_seat(long unit_index, long vehicle_index, long *object_index
 // The damage source array is addressed by byte offset to match the original's code.
 #define UNIT_DAMAGE_SOURCES(unit) ((s_unit_damage_source *)((byte *)(unit) + offsetof(s_unit_record, damage_sources)))
 
-/* Remembers who hurt the unit and how much. Accumulates damage by player or object. A full list loses its
-   oldest entry, but never the largest contributor. A fatal hit counts as a kill for a living enemy, or for its
-   driver with damage category 9 and its gunner otherwise. The count starts again after a gap of over four
-   seconds. */
+/* Records damage by attacker and updates the recent enemy kill count. A hit adds to every entry that
+   matches the player or object. For a new attacker in a full list, keep the first entry with the largest
+   total and replace the oldest of the others.
+   A fatal hit counts only if the attacker's team is known and hostile to the victim. Try the player's
+   current unit first, then the source object if it is a unit. For damage category 9, give its driver
+   credit if present. For other categories, give its gunner credit if present. Otherwise keep the unit
+   itself. The unit that gets credit must still be alive. Its count starts over after a gap of more than
+   four seconds. */
 // @retail 0xca700
 void __stdcall unit_remember_attacker(long unit_index, real amount, short damage_category, bool was_fatal, long player_index, short team,
 	long object_index, byte damage_code)
@@ -4895,9 +4903,9 @@ void __stdcall unit_remember_attacker(long unit_index, real amount, short damage
 	}
 }
 
-// Measures the acceleration of the unit's ride along each local axis, from its positions on successive ticks.
-// Sets flags when it is high enough to disturb an action or to throw the unit out of its seat. Those tests use
-// the current sample, and the animations use the smoothed one.
+// Measures local acceleration and sets flags that can block actions or make a rider exit.
+// Riders use the parent's position and the seat marker's axes. Limits use the current sample.
+// Animations use the smoothed value, with skipped samples counting as zero.
 // @retail 0xce0c0
 void unit_update_ride_acceleration(long unit_index)
 {
@@ -4928,7 +4936,7 @@ void unit_update_ride_acceleration(long unit_index)
 		unit->local_ride_acceleration.j = dot3f(&left, &acceleration) * acceleration_settings.axis_scale.j;
 		unit->local_ride_acceleration.k = dot3f(&matrix.up, &acceleration) * acceleration_settings.axis_scale.k;
 
-		// Any one axis can trigger a reaction or throw a rider out of the seat.
+		// Any axis can trigger either limit. In multiplayer, distributed clients skip the exit test.
 		real forward = (real)fabs(unit->local_ride_acceleration.i);
 		real sideways = (real)fabs(unit->local_ride_acceleration.j);
 		real vertical = (real)fabs(unit->local_ride_acceleration.k);
@@ -4969,8 +4977,8 @@ void unit_update_ride_acceleration(long unit_index)
 	unit->smoothed_ride_acceleration.k = unit->smoothed_ride_acceleration.k * previous_weight + unit->local_ride_acceleration.k * sample_weight;
 }
 
-// Damages everything around the unit for a landing, a flurry of blows or a melee strike. Does nothing on
-// distributed clients. An obstructed melee marker moves the blast to the unit center.
+// Applies area damage for a landing, a flurry of blows or a melee strike. Distributed clients skip it.
+// A blocked melee marker moves the blast to the unit's bounds center.
 // @retail 0xcf040
 void unit_cause_area_damage(long unit_index, short type)
 {
@@ -5037,7 +5045,7 @@ void unit_cause_area_damage(long unit_index, short type)
 	{
 		return;
 	}
-	// Place the blast just above the landing point, at the unobstructed melee marker or at the unit center.
+	// Even a blocked marker sets the cone direction. Damage distances start at the bounds center.
 	vector3f forward = unit->forward;
 	point3f point;
 	switch (type)
@@ -5102,10 +5110,9 @@ void unit_cause_area_damage(long unit_index, short type)
 	}
 }
 
-/* Tells whether the unit can take a seat of the vehicle: checks access, occupancy and weapon restrictions.
-   Outside multiplayer an ordinary seat is refused while an enemy is aboard. Players need a clear line to the
-   vehicle's root. blocker_index receives the occupant and is_boarding_seat identifies a boarding seat, with
-   or without a target seat. If there is a target seat, the rider in it must be hostile to the boarder. */
+/* Checks seat access, occupancy and weapon restrictions. Outside multiplayer, an enemy aboard rules out
+   ordinary seats. Players need a clear line to the vehicle's root. Returns true if the unit can enter.
+   Even on refusal, the optional outputs report the occupant or NONE and whether this is a boarding seat. */
 // @retail 0xc92c0
 bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, short seat_index, long *blocker_index, bool *is_boarding_seat)
 {
@@ -5137,7 +5144,7 @@ bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, s
 	{
 		result = false;
 	}
-	// Find the occupant and check for another rider boarding the same target seat.
+	// Find the occupant and enemies aboard. Only units without AI actors check for a competing boarder.
 	s_object_child_iterator iterator;
 	unit_rider_iterator_begin(&iterator, vehicle_index);
 	while (unit_rider_iterator_next(&iterator))
@@ -5189,7 +5196,7 @@ bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, s
 			}
 		}
 	}
-	// An ordinary seat must be free. Boarding may also need a hostile occupant nearby.
+	// Boarding requires an enemy in the target seat or, for some untargeted seats, aboard.
 	if (result)
 	{
 		if (!boarding_seat)
@@ -5235,7 +5242,7 @@ bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, s
 				index = UNIT_GET(index)->parent_index;
 			} while (index != NONE);
 		}
-		// Reject a seat when geometry blocks the path to the vehicle.
+		// Level geometry or a machine can block the player's line to the vehicle's root.
 		point3f origin;
 		point3f target;
 		vector3f direction;
@@ -5354,7 +5361,7 @@ bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out
 			dialogue->previous_output = NONE;
 			unit_dialogue_choose_definition(unit_index, placement->model_variant_override);
 
-			// Face and look along the spawn direction until the first input arrives.
+			// Start the unit facing, looking and aiming along its spawn direction.
 			unit->look_vector = unit->forward;
 			unit->look_goal = unit->forward;
 			unit->aim_direction = unit->forward;
@@ -5375,7 +5382,7 @@ bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out
 				unit->team = definition->unit.default_team;
 			}
 
-			// Start the default pose before resolving the eye nodes.
+			// Request the default pose before looking up the unit's own eye nodes.
 			unit_animation_base_change(unit_index, _string_id_default, _string_id_current, _string_id_current,
 				_string_id_default, 0.0f, false, k_animation_set_tries_default_set_flag);
 
@@ -5468,7 +5475,7 @@ bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode)
 					unit_request_by_type(unit_index, _unit_request_offhand_drop_weapon);
 				}
 			}
-			// Leave the hand empty so a stowed weapon cannot take the new weapon's place.
+			// Ask the drop to leave the primary hand empty instead of drawing a stowed weapon.
 			if (mode == _give_weapon_replace_primary)
 			{
 				if (unit_find_unused_weapon(unit_index) != NONE)
@@ -5514,7 +5521,7 @@ bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode)
 			goto done;
 		}
 	}
-	// Recheck pickup options after the drop requests have run.
+	// Recheck pickup options after the drops. Even a replacement now needs the add option.
 	hand = mode == _give_weapon_offhand || mode == _give_weapon_replace_offhand || mode == _give_weapon_offhand_immediate;
 	if (!hand_available)
 	{
@@ -5620,7 +5627,7 @@ bool __stdcall unit_play_damage_reaction(long unit_index, long reaction_type, sh
 			{
 				if (unit->object_type == _object_kind_biped && unit->parent_index == NONE)
 				{
-					// This check uses NONE. The ordinary idle pose has value zero.
+					// The pose mode for a unit with no active pose is zero. This check uses NONE.
 					if (unit_action_get_pose_mode(unit_index).value == NONE)
 					{
 						facing = toward;
@@ -5632,6 +5639,7 @@ bool __stdcall unit_play_damage_reaction(long unit_index, long reaction_type, sh
 	}
 	short side;
 	// Choose the side before the animation lookup, which can substitute another side.
+	// The lookup uses variant zero when the caller supplies NONE.
 	real magnitude = (real)fabs(angle);
 	if (k_unit_eighth_turn > magnitude)
 	{
@@ -5656,7 +5664,7 @@ bool __stdcall unit_play_damage_reaction(long unit_index, long reaction_type, sh
 	{
 		variant = 0;
 	}
-	// A missing death animation still leaves a body to handle.
+	// The base animation set can succeed without starting an indexed clip.
 	bool animated = unit_animation_play_hit_reaction(unit_index, reaction_type, side, variant, &played_indexed_animation, &side, &variant);
 	if (!animated && reaction_type < _unit_death_grounded)
 	{
@@ -5670,7 +5678,7 @@ bool __stdcall unit_play_damage_reaction(long unit_index, long reaction_type, sh
 	}
 	if (reaction_type >= _unit_death_grounded)
 	{
-		// Delay the drop until the animation event, or choose a time in the middle half of the clip.
+		// Delay the drop to the first primary event or a random time in the clip's middle half.
 		long primary_weapon_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index);
 		long offhand_weapon_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->secondary_weapon_index);
 
@@ -5696,7 +5704,7 @@ bool __stdcall unit_play_damage_reaction(long unit_index, long reaction_type, sh
 		}
 		// An unnamed bit in the control's first word records whether the selected reaction is a hit from behind.
 		word_flags_set((word *)state, _unit_hit_from_behind_bit, side == _unit_hit_back);
-		// Freeze the last pose when no death animation could play.
+		// Freeze the last pose if the death reaction fails.
 		if (!animated)
 		{
 			s_animation_state *animation = UNIT_ANIMATION_STATE(unit);
@@ -5743,14 +5751,15 @@ bool __stdcall unit_play_damage_reaction(long unit_index, long reaction_type, sh
 	return false;
 }
 
-/* Handles the death of a unit. Releases the player and actor, shuts off the player's light, fades camouflage,
-   detaches the unit and drops what it carries. Only the weapons in hand can wait for weapon_drop_ticks. */
+/* Handles unit death. Releases the player and actor, shuts off the player's light, fades
+   camouflage, detaches the unit and handles carried items. Only weapons in hand can wait
+   for weapon_drop_ticks. drop_immediately overrides the delay. */
 // @retail 0xcaa60
 void __stdcall unit_on_death(long unit_index, long hit_node_index, point3f const *hit_direction, bool placed_dead, bool drop_immediately)
 {
 	s_unit_record *unit = UNIT_GET(unit_index);
 
-	// Release control and clear the player's light before removing the actor.
+	// Turn off the player's light and reset camouflage controls before releasing control.
 	if ((1 << unit->object_type) & k_object_biped_flag)
 	{
 		biped_on_death(unit_index, hit_node_index, hit_direction, placed_dead);
@@ -5763,7 +5772,7 @@ void __stdcall unit_on_death(long unit_index, long hit_node_index, point3f const
 		unit->camouflage_ticks = 0;
 	}
 
-	// Schedule cleanup, then clear the player and simulation links.
+	// Allow at least ten seconds before cleanup, then release the player and simulation slot.
 	object_garbage_update(unit_index, true, g_game_time_globals->ticks_per_second * k_unit_death_cleanup_seconds);
 	long player_index = unit->controlling_player;
 	if (player_index != NONE)
@@ -5786,7 +5795,7 @@ void __stdcall unit_on_death(long unit_index, long hit_node_index, point3f const
 		unit->actor_index = NONE;
 	}
 
-	// Stop accepting input once the former squad is recorded.
+	// Clear normal input. Forced fire can continue until the weapons drop.
 	unit->death_time = g_game_time_globals->game_time;
 	bit_vector_set(&unit->state_flags, _unit_controlled_bit, false);
 	unit_end_active_camouflage(unit_index, k_death_camouflage_fade_rate);
@@ -5794,13 +5803,13 @@ void __stdcall unit_on_death(long unit_index, long hit_node_index, point3f const
 	s_unit_record *uncontrolled = UNIT_GET(unit_index);
 	s_unit_dialogue_state const *dialogue = (s_unit_dialogue_state const *)((byte *)uncontrolled + uncontrolled->dialogue_offset);
 
-	// Death lines can finish playing. Lower priority dialogue stops.
+	// End requests below death priority without cutting off speech already playing.
 	if (dialogue->request.priority > 0 && dialogue->request.priority < k_dead_speaker_priority)
 	{
 		unit_dialogue_stop(unit_index);
 	}
 
-	// Release both triggers even if the weapons will drop on a later tick.
+	// Clear both weapons' controls even if their drops are delayed.
 	for (long hand = 0; hand < k_unit_hand_count; hand++)
 	{
 		if (unit->current_weapon_indices[hand] != NONE)
@@ -5830,7 +5839,7 @@ void __stdcall unit_on_death(long unit_index, long hit_node_index, point3f const
 		}
 	}
 
-	// Drop holstered weapons, equipment and grenades before checking the hand delay.
+	// Distributed clients delete holstered weapons, keep equipment and remove grenades without pickups.
 	unit_drop_holstered_weapons(unit_index);
 	s_unit_record *holder = UNIT_GET(unit_index);
 	if (holder->equipment_index != NONE && g_current_game->simulation_mode != _simulation_distributed_client)
@@ -5851,7 +5860,7 @@ void __stdcall unit_on_death(long unit_index, long hit_node_index, point3f const
 		unit_request_dispatch(unit_index, &request);
 	}
 
-	// Interrupt melee and grenade throws before stopping the overlays.
+	// Interrupt melee and grenade throws before clearing the two action overlays.
 	s_unit_actions *actions = UNIT_ACTIONS_GET(UNIT_GET(unit_index));
 	if (g_unit_request_definition_table[_unit_request_melee]->interrupted)
 	{
@@ -5900,7 +5909,7 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 		bool has_empty_magazine = false;
 		long i = 0;
 
-		// Count only magazines that participate in the pickup test.
+		// Empty means at least one checked magazine and no loaded or reserve rounds in any checked magazine.
 		while (i < magazine_count)
 		{
 			short pickup_check = weapon_definition->magazines[i].pickup_check;
@@ -5928,7 +5937,7 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 		// The offhand test reads the weapon tag again to match the original's code.
 		s_weapon_definition const *pickup_tag = (s_weapon_definition const *)UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
 		offhand_only = bit_vector_test(&pickup_tag->flags, _weapon_is_offhand_only_bit);
-		// Compare the pickup with other copies in the inventory.
+		// Count reserves for both the pickup's normal and depleted definitions.
 		for (long i = 0; i < k_unit_weapon_slot_count; i++)
 		{
 			if (unit->weapon_object_indices[i] != NONE)
@@ -5959,7 +5968,7 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 		memset(options, 0, k_weapon_pickup_option_count * sizeof(bool));
 		for (hand = 0; hand < k_unit_hand_count; hand++)
 		{
-			// An unstowable or charging weapon prevents adding a weapon to its hand.
+			// An unstowable weapon or a charging or fully charged primary trigger blocks adding to this hand.
 			options[hand] = true;
 			options[hand + k_unit_hand_count] = true;
 
@@ -6019,7 +6028,7 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 		}
 		if (first_matching_slot != NONE)
 		{
-			// Compare the remaining battery before replacing a weapon of the same kind.
+			// A better battery can justify replacing a matching weapon even without a partner.
 			for (hand = 0; hand < k_unit_hand_count; hand++)
 			{
 				bool can_pair_in_hand = can_pair[hand];
@@ -6045,7 +6054,7 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 				}
 			}
 		}
-		// An empty pickup needs a partner and a source of ammunition in the inventory.
+		// An empty pickup needs a partner and reserve rounds in a matching weapon.
 		if (weapon_empty)
 		{
 			for (hand = 0; hand < k_unit_hand_count; hand++)
@@ -6070,7 +6079,7 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 
 							held_rounds += rounds;
 						}
-						// Replacing the only source of rounds would leave the pickup empty.
+						// Block both options if replacing this weapon would leave the pickup without ammunition.
 						if (held_rounds == matching_rounds)
 						{
 							can_pair[hand] = false;
@@ -6212,7 +6221,7 @@ bool __stdcall unit_update_weapon_control(long unit_index)
 				}
 			}
 		}
-		// Reload both hands and apply the pending grenade selection.
+		// Request reloads for both hands and prefer the requested grenade type when switching.
 		if (unit->input_buttons & k_unit_reload_button)
 		{
 			unit_request_by_type(unit_index, _unit_request_reload_0);
@@ -6227,7 +6236,7 @@ bool __stdcall unit_update_weapon_control(long unit_index)
 				unit->current_grenade_index = (char)grenade_type;
 			}
 		}
-		// A weapon with its own zoom levels supplies the sound and its playback scale.
+		// A weapon with zoom levels supplies the sounds. Multiple levels scale the zoom-in sound.
 		short zoom = unit_can_zoom(unit_index) ? unit->desired_zoom_level : NONE;
 		if (unit->current_zoom_level != zoom)
 		{
@@ -6301,7 +6310,7 @@ bool __stdcall unit_update_weapon_control(long unit_index)
 			}
 		}
 	}
-	// Each hand checks whether its weapon can fire this tick.
+	// Send each weapon its controls and tell it whether to block trigger input.
 	if (!(TEST_FIELD_BIT((definition->unit.flags >> _unit_skip_control_update_bit) & 1)))
 	{
 		for (long hand = 0; hand < k_unit_hand_count; hand++)
@@ -6315,8 +6324,8 @@ bool __stdcall unit_update_weapon_control(long unit_index)
 			long weapon_index = unit_inventory_weapon_index(unit_index, UNIT_GET(unit_index)->current_weapon_indices[hand]);
 			bool block_fire = unit_animation_blocks_new_action(unit_index);
 
-			// Forced input bypasses the animation lock while ticks remain. unit_update_control_input has counted this
-			// tick already, so the lock holds again on the last one. Throws, strikes and switches still block fire.
+			// unit_update_control_input already counts this tick, so forced input bypasses the animation lock until the
+			// last tick. Throws, strikes and switches still block fire.
 			if (unit->forced_button_ticks > 0)
 			{
 				block_fire = false;
@@ -6378,7 +6387,7 @@ bool __stdcall unit_update_weapon_control(long unit_index)
 
 /* Turns aim and look toward their goals for one tick and returns true if any component of either direction
    changes by at least 0.0001. Such a change also requests a late update. Otherwise the function returns false.
-   Casual aim scales speed and acceleration by casual_aiming_modifier. */
+   Casual aim scales aim and look speed and acceleration limits by casual_aiming_modifier. */
 // @retail 0xc60c0
 bool __stdcall unit_update_aim_and_look(long unit_index)
 {
@@ -6392,7 +6401,7 @@ bool __stdcall unit_update_aim_and_look(long unit_index)
 		vector3f old_look = unit->look_vector;
 		real scale = unit->aiming_mode == _unit_aim_casual ? definition->unit.casual_aiming_modifier : 1.0f;
 		s_unit_animation_control *control = (s_unit_animation_control *)((byte *)unit + unit->animation_control_offset);
-		/* The two limits are maximum angular speed and acceleration. Both apply to yaw and pitch. */
+		/* Zero speed and acceleration limits allow an instant turn within any angle limits. */
 		real aim_maximum_speed = definition->unit.aiming_velocity_maximum * scale;
 		real aim_maximum_acceleration = definition->unit.aiming_acceleration_maximum * scale;
 
@@ -6491,7 +6500,7 @@ bool __stdcall unit_update_aim_and_look(long unit_index)
 			vector3f_turn_with_acceleration(&unit->look_vector, &unit->look_goal, g_game_time_globals->seconds_per_tick,
 				&unit->look_angular_velocity, look_maximum_speed, look_maximum_acceleration);
 		}
-		// Request a late update only for a visible change of direction.
+		// Test the change in each aim and look component separately.
 		if (!(k_unit_aim_change_threshold > (real)fabs(old_aim.i - unit->aim_direction.i) && k_unit_aim_change_threshold > (real)fabs(old_aim.j - unit->aim_direction.j) &&
 			k_unit_aim_change_threshold > (real)fabs(old_aim.k - unit->aim_direction.k) &&
 			k_unit_aim_change_threshold > (real)fabs(old_look.i - unit->look_vector.i) &&
@@ -6515,8 +6524,8 @@ static void unit_direction_from_angles(vector3f *direction, unrounded_real yaw, 
 	direction->k = (real)sin(pitch);
 }
 
-// Turns a world direction into its parts along the frame's forward, left and up axes. The input is copied first so
-// that the output can be the same vector.
+// Projects a world direction onto the frame's forward, left and up axes by dot product.
+// Input and output can be the same vector.
 static void unit_vector_to_frame(vector3f *out, transform4x3f const *frame, vector3f const *vector)
 {
 	vector3f world;
@@ -6568,7 +6577,7 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 	vector3f_get_yaw_and_pitch(&target_angles, &local_desired_direction);
 	bool unchanged = true;
 
-	// Wrap yaw for a full circle. Narrower limits stop the turn at the boundary.
+	// Wrap yaw for a full turn within tolerance. Otherwise clamp it. Always clamp pitch.
 	if (wraps)
 	{
 		if (limits[_aim_limit_right] > target_angles.i)
@@ -6634,7 +6643,7 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 		speed.i = 0.0f;
 		speed.j = 0.0f;
 	}
-	// Take the short way around the yaw seam and synchronize both axes.
+	// Take the shorter way around the yaw seam when yaw wraps.
 	vector2f offset;
 
 	offset.i = current_angles.i - target_angles.i;
@@ -6650,7 +6659,7 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 			offset.i += k_unit_full_turn;
 		}
 	}
-	// Plan both axes so the shorter turn can finish with the longer one.
+	// Plan yaw and pitch separately and try to finish both turns together.
 	s_unit_motion yaw_motion;
 	s_unit_motion pitch_motion;
 	unit_turn_motion_plan(offset.i, speed.i, max_speed, acceleration, &yaw_motion);
@@ -6735,8 +6744,8 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 	}
 }
 
-// Handles a hit on the unit: shows it to the player, plays the reaction, remembers the attacker, tells the AI and
-// applies any stun, and processes the death if the hit killed.
+// Handles a hit on the unit. Shows the hit to the player, plays the reaction, records the attacker,
+// notifies the AI, applies any stun and handles the unit's death if the hit kills it.
 // @retail 0xca0b0
 void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 {
@@ -6747,7 +6756,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 
 	total += report->body_damage;
 
-	// A campaign modifier applies grenade damage and effects on a lethal region hit.
+	// A campaign modifier can trigger a grenade blast on a lethal region hit.
 	if (report->flags & k_damage_report_lethal_region)
 	{
 		unit->state_flags |= k_unit_hit_lethal_region;
@@ -6759,7 +6768,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 			long damage_definition_index = ((s_pickup_equipment_tag *)grenade_definition)->detonation_damage_index;
 			s_damage_owner owner;
 
-			// Read the grenade owner from the unit at the time of detonation.
+			// Give the blast and effect the struck unit's current damage credit.
 			owner.object_index = UNIT_GET(unit_index)->owner_object_index;
 			owner.player_index = UNIT_GET(unit_index)->credited_player_index;
 			owner.team = UNIT_GET(unit_index)->owner_team;
@@ -6772,7 +6781,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 				object_get_world_position(unit_index, &center);
 				damage_event_initialize(&damage, damage_definition_index);
 				/* stored through a byte, because the field can be a bool */
-				*(byte *)&damage.attack_category = _damage_kind_item_detonation;
+				*(byte *)&damage.attack_category = _damage_item_detonation;
 				damage.owner = owner;
 				damage.scale = 1.0f;
 				object_get_root_location(unit_index, &damage.location);
@@ -6816,6 +6825,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 	}
 	if (report->body_damage > 0.0f || report->shield_damage > 0.0f)
 	{
+		// A zero recovery limit selects the default rate of 0.25 per second.
 		unit_camouflage_weaken(unit_index, definition->camouflage_weakening, 0.0f);
 	}
 	if (report->reaction_type > _unit_reaction_none)
@@ -6843,8 +6853,8 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 	{
 		unit_zoom_cancel(unit_index, false);
 	}
-	// With the collision modifier, damage reporting codes 29 through 33, 35, 37 and 38 use the driver category
-	// in the AI report. Nothing else in the game's code tells what these attacks are. The switch counts from 29.
+	// The collision modifier gives codes 29 through 33, 35, 37 and 38 the driver category
+	// only in the immediate AI report. The switch counts from 29.
 	long attacker_index = report->owner.object_index;
 	s_unit_record *attacker = (s_unit_record *)object_try_get(attacker_index, k_object_unit_mask);
 	if (unit->actor_index != NONE || (attacker && attacker->actor_index != NONE))
@@ -6943,7 +6953,7 @@ extern short g_surface_material_none;
 
 // Updates controls and boost and returns true when this work keeps the unit awake.
 // Active control counts even when the inputs stay the same. Boost recovery and cooldown also count.
-// When animations allow, the driver supplies movement and the gunner supplies aim and weapon input.
+// The driver can supply movement and the gunner can supply aim and weapon input as animations allow.
 // @retail 0xc49b0
 bool __stdcall unit_update_control_input(long unit_index)
 {
@@ -6951,7 +6961,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 	s_unit_definition *definition = (s_unit_definition *)UNIT_DEFINITION_GET(unit);
 	bool keep_awake = false;
 
-	// A wandering unit supplies its own movement even when under control.
+	// Wandering sets the initial movement. A driver can override it.
 	unit_follow_network_controller(unit_index);
 	if (TEST_FIELD_BIT((unit->state_flags >> _unit_wander_bit) & 1))
 	{
@@ -7000,7 +7010,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 	{
 		bool ignore_crew = TEST_FIELD_BIT((unit->state_flags >> _unit_ignore_crew_controls_bit) & 1);
 
-		// Pulse forced primary fire until the forced buttons expire.
+		// Pulse forced primary fire but keep the trigger fully pulled between pulses.
 		if (unit->forced_button_ticks > 0)
 		{
 			real fire;
@@ -7073,7 +7083,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 				}
 				keep_awake = true;
 			}
-			// A player can aim during entry before the gunner can fire.
+			// A player gunner with control enabled can aim during entry before firing.
 			if (unit->gunner_index != NONE && !(TEST_FIELD_BIT(unit->body_depleted)) &&
 				unit_animation_allows_gunner(unit_index))
 			{
@@ -7097,7 +7107,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 
 					leaving = phase == _animation_event_reached || phase == _animation_event_absent;
 				}
-				// An AI gunner waits for the entry event to aim.
+				// Without player control, aim also waits for the entry event or the end of entry.
 				if (gunner->controlling_player != NONE && !g_local_player_assignments->control_disabled)
 				{
 					copy_aim = !leaving;
@@ -7121,7 +7131,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 				}
 				keep_awake = true;
 			}
-			// Weapon input delays a rider's airborne dialogue for four seconds.
+			// A rider's airborne dialogue requires more than four seconds without weapon input.
 			if (unit->input_buttons & k_weapon_buttons)
 			{
 				unit->last_weapon_input_time = g_game_time_globals->game_time;
@@ -7129,7 +7139,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 			}
 		}
 	}
-	// boost_cycle_time counts up during the boost, then counts down through recovery and cooldown.
+	// boost_cycle_time counts up with zero cooldown and down through recovery and cooldown otherwise.
 	bool boost_requested = (unit->object_type == _object_kind_vehicle && vehicle_is_performing_trick(unit_index)) || unit->input_buttons & k_unit_boost_button;
 	if (TEST_FIELD_BIT((definition->unit.flags >> _unit_has_boost_bit) & 1) && (boost_requested || unit->boost_cycle_time > 0.0f))
 	{
@@ -7145,7 +7155,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 				}
 			}
 
-			// Shorten recovery for a release during the rise and cooldown for any early release.
+			// Early release shortens the calculated cooldown and, during the rise, recovery too.
 			real recovery_time;
 			real cooldown;
 			if (boost_duration > unit->boost_cycle_time)
@@ -7165,7 +7175,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 				recovery_time = definition->unit.boost.boost_fall_time;
 				cooldown = definition->unit.boost.dead_time;
 			}
-			// AI drivers get the same brief cooldown after every boost.
+			// The boost has a fixed brief cooldown if AI controls the driver or the driverless unit.
 			if (unit_is_controlled_by_actor(unit_index))
 			{
 				cooldown = k_actor_boost_cooldown_seconds;
@@ -7215,11 +7225,9 @@ CHECK_SIZE(s_unit_melee_collision, sizeof(s_collision_test_result));
 CHECK_OFFSET(s_unit_melee_collision, bsp_surface_index, 0x50);
 CHECK_OFFSET(s_unit_melee_collision, breakable_index, 0x59);
 
-/* Finds the target of a melee strike and handles the damage and the striker's response.
-   A distributed client requests damage for a local strike and can show the striker's camera effect.
-   Armed strikes favor bipeds over other objects. Unarmed boarders hit the parent.
-   Suppressing target damage still allows the response. Even a miss makes the player wait half a second
-   before attacking again with the melee button. */
+/* Finds the melee target and handles damage and the striker's response. Armed strikes favor bipeds.
+   Unarmed boarders hit the parent. Riders in ordinary seats cannot damage the target.
+   Suppressing damage still allows the response. Even a miss delays the player's next melee button attack by half a second. */
 // @retail 0xcf3d0
 void __stdcall unit_strike_melee(long unit_index, long animation_name, byte suppress_target_damage, real scale)
 {
@@ -7358,7 +7366,7 @@ void __stdcall unit_strike_melee(long unit_index, long animation_name, byte supp
 	}
 	else
 	{
-		// An unarmed boarder strikes the parent and uses its default material.
+		// An unarmed boarder hits the parent. Without model damage data, the material stays NONE.
 		if (unit->parent_index != NONE && unit->parent_seat_index != NONE)
 		{
 			s_unit_definition *parent_definition = (s_unit_definition *)UNIT_DEFINITION_GET(UNIT_GET(unit->parent_index));
@@ -7396,7 +7404,8 @@ void __stdcall unit_strike_melee(long unit_index, long animation_name, byte supp
 		if ((unit->parent_index == NONE || unit->parent_seat_index == NONE ||
 			TEST_FIELD_BIT(UNIT_SEATS(UNIT_DEFINITION_GET(UNIT_GET(unit->parent_index)))[unit->parent_seat_index].flags.is_boarding_seat)) && !suppress_target_damage)
 		{
-			/* A local client asks the host to apply the damage. */
+			/* A local client asks the host to damage a replicated object or map surface. Without a controlling
+			   player, both the driver and gunner must be local. */
 			if (simulation_unit_is_local_on_client(unit_index, 0))
 			{
 				simulation_event_request_melee_damage(unit_index, &hit, damage_index);
@@ -7407,7 +7416,8 @@ void __stdcall unit_strike_melee(long unit_index, long animation_name, byte supp
 			}
 		}
 	}
-	// Play the impact and apply the response to the striker even when target damage was skipped.
+	// Skipping target damage still allows impact sounds and the striker's response.
+	// On a distributed client, the response is a local camera effect only.
 	if (global_material_get(material_index.m_index))
 	{
 		unit_play_melee_impact_sounds(unit_index, damage_index, material_index, &point, &normal);

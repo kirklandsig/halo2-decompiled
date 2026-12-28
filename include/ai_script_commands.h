@@ -67,7 +67,7 @@ struct s_ai_actor_iterator
 {
 	long squad_index;
 	long squad_group_index;
-	long actor_index; /* resolved actor or current squad member, NONE if absent */
+	long actor_index; /* Resolved actor or current squad member. NONE at squad end. */
 	bool single_actor; /* cleared after the first attempt to return the resolved actor */
 	s_squad_actor_iterator squad_member_iterator;
 	s_squad_group_iterator group_iterator;
@@ -142,9 +142,9 @@ void ai_actor_iterator_new(long ai_index, s_ai_actor_iterator *iterator);
 /* Return the next actor and set actor_index, or return NULL at the end. */
 s_actor_datum *ai_actor_iterator_next(s_ai_actor_iterator *iterator);
 
-/* Return the current handle for an actor slot or the first squad member with the starting
-   location's name. An actor reference must name an occupied slot. The lookup does not check
-   occupancy. Other selections and unmatched starting locations give NONE. */
+/* Return the actor slot's current handle or the first squad member matching the starting
+   location's name. Otherwise return NONE. Supply an occupied slot, since lookup skips
+   the occupancy check. Starting locations require active AI. */
 long ai_index_resolve_actor(long ai_index);
 
 /* Return the first squad vehicle with the starting location's name, or NONE. */
@@ -154,10 +154,11 @@ long ai_find_starting_location_vehicle(long ai_index);
    (starting location 999 of squad 999). */
 long ai_get_unit_actor_reference(long object_index);
 
-/* Release the actors controlling the listed objects. */
+/* Release the listed units' actors. Supply a list of units only. */
 void ai_detach_list_actors(long list_index);
 
-/* Apply death protection to the selected units and every creature in selected swarms. */
+/* Set or clear death protection for selected units and swarm creatures.
+   Model protection stays in effect. */
 void ai_set_death_prevention(long ai_index, bool prevent_death);
 
 /* True if every unit or creature has death protection and body vitality at most 0.0002. An empty selection passes. */
@@ -168,54 +169,59 @@ bool ai_is_at_vitality_floor(long ai_index);
 void ai_set_units_ignored(long list_index, bool ignore);
 void ai_set_target_priority_bonus(long list_index, bool give_bonus);
 
-/* Allow or prevent automatic removal of the selected actors. Only enabling removal marks their
-   clumps for review. A clump is a group of actors that share a list of targets. Cleanup waits
-   until the clump has lost contact with players for over ten seconds or has had no contact.
-   It spares awake actors if a player is close or can see them. Sleeping actors skip this test. */
+/* Allow or prevent automatic removal of selected actors. Enabling removal marks their clumps, groups of nearby
+   teammates, for review. Cleanup waits until the clump has had no player contact for over ten seconds or has never had
+   contact. It spares awake actors less than 15 world units from a player or potentially visible to one. */
 void ai_set_cleanup_eligibility(long ai_index, bool allow_cleanup);
 
 /* Change hearing for whole squads while AI is active. Individual selections have no effect. */
 void ai_suppress_squad_hearing(long ai_index, bool is_deaf);
 
-/* Make the selected squads or a single actor blind, or let them see again.
-   A single actor can change even while AI is inactive. Squad changes require active AI. */
+/* Set or clear squad or actor blindness. Either flag blocks sight.
+   Inactive AI requires a direct actor reference. */
 void ai_set_blindness(long ai_index, bool is_blind);
 
-/* Reveal the object for five seconds to squad members who already track it.
-   Only a squad selection qualifies. */
+/* Give the object high detection priority for five seconds, even without sight.
+   Requires active AI and a squad selection. Only members with an existing object
+   reference get the cue. */
 void ai_reveal_object_to_squad(long ai_index, long object_index);
 
 /* Enable or disable the behavior that lets each selected actor approach a target
    and adjust its spacing at close range. */
 void ai_set_close_approach(long ai_index, bool allow_approach);
 
-/* Return the unit count for population_mode. A single actor must have a unit and counts once in any mode.
-   For squads, the mode counts all units, swarm creatures only or units outside swarms.
-   Each living swarm creature counts as one unit. The optional actor count and mean vitality include
-   all actors in every mode. Each swarm counts as one actor. Its vitality is the fraction of its
-   original creatures still alive. An empty selection averages zero. */
+/* Return the unit count for population_mode. A single actor needs a unit and counts
+   once in any mode, with its unit's body vitality. Squad modes count all units,
+   swarm creatures only or units outside swarms, using stored counts.
+   An actor with neither unit nor swarm can reuse the previous count or, if first, the squad index.
+   Optional actor count and mean vitality include all actors. A swarm counts once,
+   with vitality equal to its current creature count divided by its initial count.
+   Squad means are at least zero. An empty selection averages zero. */
 long ai_get_population_statistics(long ai_index, short population_mode, long *actor_count, real *average_vitality);
 
 /* Create or renew a team alliance in campaign. Do nothing if either team is NONE.
+   A full table of eight alliances permits renewal only.
    Only alliances with the player team can break over incidents. */
 void ai_create_team_alliance(short team_a, short team_b);
 
-/* Offer empty seats to the first 64 selected actors who are not already riding this vehicle.
-   Actors already boarding choose last. Within each group the nearest actor chooses first.
+/* Offer compatible empty seats to the first 64 selected actors outside the outermost vehicle.
+   Search its first 64 seats, including those on units attached by its model variant.
+   Nearest actors choose first within each group. Actors already boarding choose last.
    Immediate boarding skips the approach and entry animation.
-   For loading and exiting, the low word of filter_range selects the first scenario seat filter.
-   The high word gives the number of filters. NONE allows any seat. */
+   For loading and exiting, filter_range gives the first scenario filter in the low word
+   and the count in the high word. The first filter matching the seat owner's definition
+   decides. NONE allows any seat. */
 void ai_load_vehicle(long ai_index, long vehicle_index, long filter_range, bool immediate);
 
 /* Ask selected riders in matching seats to leave. NONE matches all seats. */
 void ai_exit_vehicles(long ai_index, long filter_range);
 
-/* Sets whether selected squads stay active outside active clusters. A cluster is a region
-   of the level that the game can activate separately. This command requires active AI. */
+/* Set or clear the flag that keeps selected squads awake outside active clusters in the loaded level section.
+   A cluster is a region the game can activate separately. This command requires active AI. */
 void ai_squads_set_always_active(long ai_index, bool always_active);
 
-/* Change pursuit for each selected actor. For a nonswarm actor, a change also updates the unit's
-   pursuit flag and clears the actor's record of having triggered pursuit. */
+/* Enable or disable aggressive pursuit for selected actors. For a nonswarm actor, a change
+   also updates the unit's pursuit flag and clears the record of its previous pursuit action. */
 void ai_set_aggressive_pursuit(long ai_index, bool enable);
 
 /* Set or clear unassigned_actor_flag on the unit's actor if it is on the unassigned list.
@@ -231,35 +237,36 @@ short ai_get_spawn_count(long ai_index);
    Squads, squad groups and unresolved selections return NONE. */
 long ai_find_current_transport(long ai_index);
 
-/* Block or reopen the first matching vehicle seat and return true if one is found.
-   Search for the label on the vehicle and on vehicles attached by the model variant. */
+/* Block or reopen the first matching vehicle seat and return true if found.
+   Both commands search up to 64 seats on the vehicle and units its model variant
+   attaches. Dead units contribute no seats. Only vehicle seats can change. */
 bool ai_set_seat_reserved(long vehicle_index, long seat_label, bool block_seat);
 
-/* Block or reopen all seats on each vehicle in the collected list and return true unless vehicle_index is NONE.
-   An empty seat list still counts as success. */
+/* Block or reopen all seats on every vehicle represented in the seat list.
+   Return true unless vehicle_index is NONE, even if the list is empty. */
 bool ai_set_all_seats_reserved(long vehicle_index, bool block_seats);
 
 /* Return the highest alert level among the selected actors, or zero if there are none. */
 short ai_get_maximum_alertness(long ai_index);
 
-/* Play the sound on the actor's unit with sound_scale clamped to [0, 1]. Return its duration in
-   seconds times wait_scale, or zero if playback fails. The script waits for the scaled duration
-   rounded to ticks. A negative tick count never expires. If command_script_instance_index is NONE,
-   the low 16 bits of the tick count give a signed delay. It extends the actor's firing delay
-   only if it exceeds the current delay. */
+/* Play the sound on the actor's unit with sound_scale clamped to [0, 1]. Return its duration in seconds
+   times wait_scale, or zero on failure. The script waits that long in rounded game ticks. A negative
+   16-bit timer never expires. Without a script, the signed low 16 bits replace a shorter firing delay. */
 real ai_play_sound_and_wait(
 	long actor_index, long command_script_instance_index, long label,
 	long sound_index, real wait_scale, real sound_scale);
 
-/* Return true if the selection resolves to one actor and its peeking unit accepts the request
-   to return to the cover pose that matches its peek. */
+/* Ask one actor's peeking unit to return to the cover pose that matches its peek.
+   Return true if the unit accepts. The actor must have a unit. */
 bool ai_request_cover_pose(long ai_index);
 
 /* The queue commands take a script definition. Each queue entry is a separate instance. */
-/* Append to each selected actor's queue. */
+/* Append the script to each selected actor's queue if space permits.
+   An empty queue starts it immediately. */
 void ai_enqueue_command_script(long ai_index, short script_index);
 
-/* Interrupt the current order by putting the script first. */
+/* Put the script first in each selected actor's queue if space permits.
+   Interrupted orders restart on resumption. */
 void ai_push_command_script(long ai_index, short script_index);
 
 /* Replace each selected actor's queue with this script. If an actor's own script requests
@@ -273,9 +280,9 @@ bool joint_command_script_start_pair(short script_index, long first_ai_index, lo
 bool joint_command_script_start_trio(
 	short script_index, long first_ai_index, long second_ai_index, long third_ai_index);
 
-/* Make the actor in the named scene role lead the current joint script.
-   An unknown role leaves the leader unchanged. If the role exists but its
-   participant's script is gone, the joint script ends. */
+/* Make the actor in the named scene role lead the joint script. Ignore unknown or out-of-range roles.
+   If that actor's script index is NONE, end the joint script. A failed initial push leaves zero,
+   which the lookup treats as a valid script index. */
 void joint_command_script_select_role(long role_name);
 
 /* Return true if any selected actor has this command script as its active script.
@@ -289,8 +296,11 @@ bool ai_has_command_script_queued(long ai_index, long script_definition_index);
 /* Count one actor's scripts, including the active one. Return zero for squads, groups or no actor. */
 short ai_command_script_count(long ai_index);
 
-/* In the current script, approach within stop_distance. NONE selects the nearest player. Distances are
-   in world units. Acquire within acquisition_radius and measure follow_radius from the arrival point. */
+/* Approach the object until closer than stop_distance or the target is lost.
+   NONE selects the nearest player in range. Distances are in world units.
+   Acquire targets closer than acquisition_radius. That radius limits movement goals
+   from the starting point until arrival. Then follow_radius limits them from the
+   actor's position at first arrival. */
 void command_script_approach_object(long object_index, real stop_distance, real acquisition_radius, real follow_radius);
 
 /* Approach the nearest player using the same distances and wait for arrival or loss of the target.
@@ -301,19 +311,23 @@ void command_script_approach_nearest_player(real stop_distance, real acquisition
    Release each actor immediately except the one being updated. */
 void __fastcall ai_kill_selected_actors(long ai_index, bool silent);
 
-/* Spawns the squads an AI index names, or one actor at a starting location, and records the selection.
-   For a starting location it records the squad. */
+/* Request spawning for selected squads or one valid starting location, which can
+   supply an actor, a vehicle or both. Record the squads or the location's squad
+   even if nothing spawns. Actor references and invalid locations leave the record unchanged. */
 void __fastcall ai_spawn_selection(long ai_index);
 
-/* Moves the actors and vehicles an AI index names into a squad. Unassigned actors that wait to join one of
-   the named squads again wait for the new squad instead. */
+/* Move selected actors and squad vehicles to the destination squad. NONE removes membership.
+   Actors unable to activate and those waiting to rejoin a selected squad stay
+   unassigned and remember the new destination. */
 void __fastcall ai_transfer_to_squad(long ai_index, long squad_index);
 
-/* Spawns the squads an AI index names and loads their actors and vehicles into the vehicles of another
-   squad. Does nothing unless squad_ai_index names a squad. */
+/* Request spawning and boarding for selected squads, vehicles first.
+   squad_ai_index must name the transport squad. Riders in their own squad's vehicles
+   stay aboard. Ask other riders to leave immediately even if no seat is free.
+   Only unattached units can board. */
 void __fastcall ai_spawn_aboard_transports(long ai_index, long squad_ai_index);
 
-/* Starts or stops active camouflage on the units of the selected actors. */
+/* Enable active camouflage on the selected actors' units or start fading it out. */
 void __fastcall ai_set_active_camouflage(long ai_index, bool enable);
 
 /* Returns the stored combatant count for a squad or group, counting swarm creatures individually. An actor
@@ -326,40 +340,46 @@ void __fastcall ai_set_actors_braindead(long ai_index, bool stop_thinking);
 /* Stops or restarts thinking for actors controlling listed units and their immediate unit children. */
 void __fastcall ai_set_list_braindead(long list_index, bool stop_thinking);
 
-/* Gives an order of the scenario to a squad or squad group. An AI index of any type but squad is taken as
-   a group. */
+/* Give a scenario order to a squad or squad group. Treat any other AI reference as a group.
+   Protected orders can prevent a squad or subgroup from inheriting the order. */
 void __fastcall ai_assign_orders(long ai_index, short order_index);
 
 /* Create an actor for the unit using the squad's character and add it to the squad.
-   Do nothing if AI is inactive or the squad has no character. */
+   This requires active AI, a unit and a squad character. Taking control releases the
+   previous actor even if placement then fails. */
 void __fastcall ai_attach_unit_to_squad(long unit_index, long squad_index);
 
-/* Create an actor for each listed unit using the squad's character and add it to the squad.
-   Do nothing if AI is inactive or the squad has no character. */
+/* Attach each listed unit to the squad as in ai_attach_unit_to_squad.
+   The list must contain only units. */
 void __fastcall ai_attach_list_to_squad(long list_index, long squad_index);
 
-/* Sets the team of the squads an AI index names, of their actors and of the units and swarms of these.
-   Does nothing for an actor or a starting location. */
+/* Set the team of the selected squads and, while AI is active, their actors and units
+   or swarm creatures. Skip individual selections and a team of NONE.
+   A swarm walk stops at the first creature without AI data. */
 void __fastcall ai_set_squad_team(long ai_index, short team);
 
-/* Whether the trigger with a given name holds for the squad or squad group an AI index names. False if
-   there is no such trigger or the index is of another type. */
+/* Return true if the named trigger holds for the selected squad or group.
+   A latched trigger stays true for all squads and groups.
+   Unknown names and other selections give false. */
 bool __fastcall ai_named_trigger_is_true(char const *name, long ai_index);
 
-/* Restores the health and shield of the actors' units, and tops up the grenades of their current type to a
-   random count within the limits of their character. */
+/* Restore the units' health and shields. Top up the current grenade type to a random
+   count within the character's limits, inclusive, if defined. Adding grenades also
+   selects that type next. */
 void __fastcall ai_restore_vitality_and_grenades(long ai_index);
 
-/* Makes the first actor an AI index names speak a line, and returns its length in ticks of a thirtieth of
-   a second. */
+/* Try to play the line for the first selected actor. Return its duration rounded to
+   the nearest thirtieth of a second, in ticks, or zero if no line plays. */
 short __fastcall ai_play_vocalization(long ai_index, long line_name);
 
-/* Make the first selected actor speak a line and try to watch the highest rated player for
-   two seconds. Return the line length in ticks of a thirtieth of a second, or zero without speech. */
+/* Try to play the line for the first selected actor. Return its length in ticks of a
+   thirtieth of a second, rounded to the nearest tick, or zero without speech.
+   Unless the line is NONE, try to watch the highest rated known player for two seconds
+   even if playback fails. */
 short __fastcall ai_speak_to_player(long ai_index, long line_name);
 
-/* Return the nearest player unit the actor perceives, has just lost, remembers or is reacquiring.
-   If none qualifies, compare the players' head markers to the actor's head.
+/* Return the nearest player unit by recorded distance among those the actor perceives,
+   has just lost, remembers or is reacquiring. Otherwise compare head positions.
    Return NONE if no player unit is found. */
 long __fastcall actor_find_player_to_watch(long actor_index);
 
@@ -374,8 +394,9 @@ bool __fastcall ai_has_player_in_range(long ai_index, real distance);
    point in the reference does not matter. */
 void __fastcall command_script_move_to_nearest(long point_reference);
 
-/* Move the root of the current actor's attachment hierarchy to a script point and turn it
-   toward another point. Both points must be valid. Only flyers tilt. The actor then holds position. */
+/* Move the root of the current actor's attachment hierarchy to one script point and turn it toward
+   another. Both points must be valid. Only flyers tilt. If the points give no usable direction,
+   use the unit's current facing. Then ask the actor to hold position. */
 void __fastcall command_script_teleport_actor(long point_reference, long facing_point_reference);
 
 #endif

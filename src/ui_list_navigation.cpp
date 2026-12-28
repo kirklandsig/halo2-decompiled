@@ -373,7 +373,7 @@ void c_ui_item_list::render(long screen_rect_address)
 		s_sprite_element *element = (s_sprite_element *)&bitmap->bitmaps[0];
 		if (bitmap->bitmaps)
 		{
-			ui_list_draw_scroll_indicator(element, placement->main_x + bounds.left, placement->main_y + bounds.bottom,
+			ui_list_draw_scroll_indicator(element, placement->up_arrow_x + bounds.left, placement->up_arrow_y + bounds.bottom,
 				window_x, window_y, depth, opacity,
 				(short_rectangle2d const *)screen_rect_address);
 		}
@@ -390,8 +390,8 @@ void c_ui_item_list::render(long screen_rect_address)
 		s_sprite_element *element = (s_sprite_element *)&bitmap->bitmaps[1];
 		if (element)
 		{
-			ui_list_draw_scroll_indicator(element, placement->second_x + bounds.left,
-				placement->second_y + bounds.bottom, window_x, window_y, depth, opacity,
+			ui_list_draw_scroll_indicator(element, placement->down_arrow_x + bounds.left,
+				placement->down_arrow_y + bounds.bottom, window_x, window_y, depth, opacity,
 				(short_rectangle2d const *)screen_rect_address);
 		}
 	}

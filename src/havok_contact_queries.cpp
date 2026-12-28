@@ -558,8 +558,8 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 			}
 			case _level_key_kind_structure_surface:
 			{
-				s_collision_bsp_surface_view *surface = &((s_bsp3d *)g_structure_collision_bsp)->surfaces[entry_index];
-				bsp3d_get_plane((s_bsp3d *)g_structure_collision_bsp, surface->plane_index, &plane);
+				s_collision_bsp_surface_view *surface = &g_structure_collision_bsp->surfaces[entry_index];
+				bsp3d_get_plane(g_structure_collision_bsp, surface->plane_index, &plane);
 				if (surface->flags & k_surface_moves_things_flag)
 				{
 					results[result_index].has_surface_velocity = structure_get_surface_velocity(

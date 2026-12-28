@@ -1,7 +1,9 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): adds contacts to a box pair's manifold, the list of up to
 // eight contacts saved between steps. A contact pairs a corner with a face or one edge with another.
-// Nearby corners are tried here too.
+// Start at havok_box_add_manifold_contact, which adds one contact. The two corner tests after it look
+// for more contacts where a side of one box faces a side of the other. They run when
+// havok_box_expand_contact_manifold in havok_box_contact_generation.cpp asks for them.
 #include "havok_box_manifold.h"
 #include "havok_box_contact_candidate.h"
 #include "sphere_box_contact.h"
@@ -11,6 +13,8 @@
 #include "havok_triangle_distance_queries.h"
 #include "havok_shape_type_names.h"
 
+// The bits of a key's corner_or_edge outside bits 4 to 7. Bits 4 to 6 select the corner. The corner tests
+// OR the other bits in once more, although flipping a corner never changes them.
 #define k_havok_box_non_corner_bits_mask 0xff0f
 
 // Takes a corner from its own box's frame into the world.
@@ -32,7 +36,8 @@ struct s_havok_box_contact_record
 
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_box_contact_array, s_havok_box_contact_record);
 
-// The contact manager. add_contact returns the id of the new contact, or 0xffff when it refuses it.
+// The contact manager. add_contact returns the id of the new contact, or
+// k_havok_contact_id_none when it refuses it.
 class c_havok_box_contact_allocator
 {
 public:
@@ -42,13 +47,12 @@ public:
 
 // Clears the sign bits of a vector's components.
 extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4];
-#define havok_vector_absolute_mask g_havok_vector_absolute_value_mask
 
-// Tries to add a contact to the manifold and output list and writes its id into the key on success.
-// It skips a face contact if its point is too close to a face contact in the output.
-// It also skips duplicate features and stops if the manifold is full.
-// It removes the new contact if its normal differs from the preceding normal by 90 degrees
-// or more or if it gets no id. Removal also clears the manifold's completion flag.
+// Tries to add a contact to the manifold and output list and writes its ID into key on success.
+// Nothing is added if the manifold already has these two features or eight contacts. The full flag is not tested.
+// A corner is also skipped if it lies within contact_tolerance of a point the first loop compares it with.
+// If the pair had a contact before, the new normal must turn less than 90 degrees from the previous one's.
+// A contact that turns further or gets no ID from the contact manager is taken out again, which clears full.
 // @retail 0x305f60
 void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_feature_table *table, s_havok_box_contact_candidate const *feature, s_havok_box_feature_key *key)
 {
@@ -63,7 +67,10 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 		{
 			point = havok_box_corner_to_world(first_transform, feature->first_point);
 		}
-		// As in the original, starting at zero can test another pair's points. Expansion starts at size - count.
+		// Index i picks a face contact of this pair from the manifold, but the distance is measured to point i of
+		// the output list. The two are the same contact only if this pair's contacts begin the list. After the
+		// contacts of other pairs, the point belongs to one of those, as in the original.
+		// havok_box_expand_contact_manifold starts at size - count instead.
 		for (int i = 0; i < table->count; i++)
 		{
 			if (table->keys[i].face_axis_or_first_edge <= k_havok_box_second_face_axis_last)
@@ -93,7 +100,7 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 		return;
 	}
 	// Build the world-space contact point and normal in the next slot of the output list.
-	// Each builder reads the key and candidate through the fields for that kind of contact.
+	// Each builder reads this generator, the key and the candidate through the fields for that kind of contact.
 	s_havok_box_contact_record *contact = &(*contacts)->next_slot();
 	int kind = feature->kind;
 	if (kind <= k_havok_box_first_face_axis_last)
@@ -114,7 +121,8 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 			(s_havok_world_edge_contact *)contact, (s_havok_edge_contact_key const *)key,
 			(s_havok_local_edge_contact const *)feature);
 	}
-	// Drop the contact if its normal faces 90 degrees or more away from the preceding contact's normal.
+	// A first contact of the pair has nothing to compare with. Any later one is dropped if its normal turns
+	// 90 degrees or more from that of the contact before it, which is this pair's own.
 	if (table->count > 1)
 	{
 		s_havok_box_contact_array *list = *contacts;
@@ -146,10 +154,13 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 	}
 }
 
-// Tests corners of the second box against the same face of the first. Each mask bit (0x10, 0x20 or 0x40)
-// holds one coordinate fixed. The flip table includes zero, so the four corners include the starting
-// corner. The caller supplies the smallest saved separation capped at 1 as minimum_separation. A new corner must
-// lie strictly inside the bounds and have separation at least minimum_separation minus one float epsilon.
+// Tests four corners of the second box against one face of the first and tries to add those close enough to it.
+// key names the face and one of the corners. The mask holds one coordinate of the second box's corners fixed,
+// so that all four lie on its side that faces the first box.
+// A corner must lie strictly inside first_bounds, the first box enlarged by the contact tolerance. Its
+// separation may fall no more than one float epsilon below minimum_separation. The caller calculates that limit
+// once for both corner tests: the smallest separation among the contacts the pair has by then,
+// a newly inserted one included, but at most 1.
 // @retail 0x3061c0
 void c_havok_box_contact_generator::havok_box_test_second_corners(c_havok_box_feature_table *table, s_havok_box_feature_key key,
 	unsigned short fixed_coordinate_mask, float minimum_separation)
@@ -174,11 +185,12 @@ void c_havok_box_contact_generator::havok_box_test_second_corners(c_havok_box_fe
 		s_havok_box_contact_candidate feature;
 		((c_havok_second_corner_decoder const *)this)->havok_box_decode_second_corner(
 			(s_havok_second_box_corner *)&feature, (s_havok_second_corner_key const *)&corner);
-		__m128 const magnitude = _mm_and_ps(feature.first_point, *(__m128 const *)havok_vector_absolute_mask);
+		__m128 const magnitude = _mm_and_ps(feature.first_point, *(__m128 const *)g_havok_vector_absolute_value_mask);
 		if ((_mm_movemask_ps(_mm_cmplt_ps(magnitude, first_bounds)) & k_havok_vector_xyz_mask) != k_havok_vector_xyz_mask)
 		{
 			continue;
 		}
+		// face_sign selects the side of the first box that faces the second. A gap gives a positive separation.
 		feature.separation = feature.face_sign * feature.first_point.m128_f32[feature.kind] - first_extents.m128_f32[feature.kind];
 		if (feature.separation >= minimum_separation - FLT_EPSILON)
 		{
@@ -188,7 +200,10 @@ next:;
 	}
 }
 
-// Tests the first box's corners against a face of the second using the first box's mask and the same separation limit.
+// Tests four corners of the first box against one face of the second and tries to add those close enough to it.
+// Here the mask fixes a coordinate of the first box's corners and second_bounds, the second box enlarged by
+// the contact tolerance, limits them. minimum_separation is the value the test above received. Contacts
+// added by that test do not change it.
 // @retail 0x3062e0
 void c_havok_box_contact_generator::havok_box_test_first_corners(c_havok_box_feature_table *table, s_havok_box_feature_key key,
 	unsigned short fixed_coordinate_mask, float minimum_separation)
@@ -213,12 +228,13 @@ void c_havok_box_contact_generator::havok_box_test_first_corners(c_havok_box_fea
 		s_havok_box_contact_candidate feature;
 		((c_havok_first_corner_decoder const *)this)->havok_box_decode_first_corner(
 			(s_havok_first_box_corner *)&feature, (s_havok_first_corner_key const *)&corner);
-		__m128 const magnitude = _mm_and_ps(feature.second_point, *(__m128 const *)havok_vector_absolute_mask);
+		__m128 const magnitude = _mm_and_ps(feature.second_point, *(__m128 const *)g_havok_vector_absolute_value_mask);
 		if ((_mm_movemask_ps(_mm_cmplt_ps(magnitude, second_bounds)) & k_havok_vector_xyz_mask) != k_havok_vector_xyz_mask)
 		{
 			continue;
 		}
 		int const axis = feature.kind - k_havok_box_second_face_axis_base;
+		// face_sign points from the first box to the second, so the second box's facing side is the opposite one.
 		feature.separation = -(feature.face_sign * feature.second_point.m128_f32[axis]) - second_extents.m128_f32[axis];
 		if (feature.separation >= minimum_separation - FLT_EPSILON)
 		{

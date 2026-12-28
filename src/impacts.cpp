@@ -1,9 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
 /* Groups physics contacts into impacts so that nearby contacts can share sounds and effects.
    Each physics component holds the bodies of one object. The other side of a contact can be the level.
+   A model's joints and a vehicle's friction points, such as its wheels, make impacts too.
    A hit can produce a single burst. Sliding and rolling can keep a sound or effect going.
-   A tag identifies a sound or effect definition. The impact keeps handles to the instances it starts.
-   Start at impacts_update, near the end. */
+   A tag identifies a sound or effect definition. Only continuous sounds and effects keep
+   their handles on the impact.
+   Start at impacts_update, near the end, which runs each tick. It assigns contacts to impacts, updates each
+   impact with impact_update, merges neighbors and ranks the impacts for the next time that room is short.
+   impact_type_update tells hits from sliding and rolling. impact_update_sounds_and_effects plays them.
+   The last function tells the sound code where a looping sound plays. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -47,7 +52,8 @@
 #include "havok_component_impacts.h"
 #include "value_limits.h"
 
-// Each group has its own range of impulses that can produce a hit.
+// The groups of impacts by what touches. Each sets the impulse and speed that make a hit and the impulse for
+// full strength.
 enum e_impact_physics_type
 {
 	_impact_biped_or_creature = 0,
@@ -55,6 +61,8 @@ enum e_impact_physics_type
 	_impact_default = 2
 };
 
+// Names of markers, as string handles. The first labels the contact point for the effects started here.
+// The second is the place on a vehicle's model where a sound shared by several friction points plays.
 enum
 {
 	_marker_impact_effect = 0x600022b,
@@ -63,11 +71,10 @@ enum
 
 enum
 {
-	k_maximum_impacts = 0x20,
 	// The scan includes this count, so it checks up to 33 components per update.
 	k_impact_scan_last_count = 0x20,
-	k_impact_component_b_faster_flag = 2,
-	k_joint_suppresses_impact_flag = 2,
+	k_impact_component_b_faster_flag = 2, // s_impact::flags
+	k_joint_suppresses_impact_flag = 2, // s_impact_link_joint::flags
 	k_maximum_sound_center_body_level = 3,
 	k_impact_peak_speed_ticks = 3,
 	k_impact_peak_delay_ticks = 1,
@@ -78,8 +85,10 @@ enum
 	k_impact_timer_initial = 0x7f
 };
 
+// An impact's priority is its squared distance to the nearest camera, 1.5 times that while it has a loop or effect.
+// Here a new impact can replace one whose priority is more than 1.1 times its own squared distance.
 #define k_impact_distance_squared_limit 25000000.0f
-#define k_impact_replacement_distance_scale 1.1f
+#define k_impact_replacement_distance_squared_scale 1.1f
 #define k_playing_impact_priority_scale 1.5f
 #define k_impact_close_distance_squared 0.25f
 #define k_impact_match_distance_squared 16.0f
@@ -114,6 +123,7 @@ enum
 #define k_contact_roll_ratio 1.25f
 #define k_havok_contact_margin_default 0.0328f
 
+// Compares two pairs of materials. The class holds no data.
 class c_impact_material_comparator
 {
 public:
@@ -122,14 +132,17 @@ public:
 		c_surface_material_index contact_material_a, c_surface_material_index contact_material_b);
 };
 
+// Returns the object's header, which holds its type and the address of its data.
 PRIVATE inline s_object_header_datum *impact_object_header_get(long object_index)
 {
 	return (s_object_header_datum *)g_object_headers->data + (object_index & k_object_pool_index_mask);
 }
 
 long g_impact_lowest_sorted_position;
+// Impact indices with the lowest priority value first. Deleting an impact leaves NONE in its slot until the next sort.
 long g_impacts_by_priority[k_maximum_impacts];
 
+// Normals less than about 58 degrees apart count as aligned.
 // The original takes the cosine of 45 radians. The literal keeps the same value without a call at the start.
 #define k_impact_matching_cosine 0.52532196f
 real g_impact_matching_normal_cosine = k_impact_matching_cosine;
@@ -148,21 +161,21 @@ PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 	return result;
 }
 
-// Returns the local player's camera view, or null without a player index or a loaded level section.
-PRIVATE inline s_camera_observer_view *local_player_state(long local_index)
+// Returns the local user's camera view, or null for NONE or without a loaded level section.
+PRIVATE inline s_camera_observer_view *local_player_get_observer_view(long local_index)
 {
 	s_camera_observer_view *result = NULL;
 
 	if (local_index != NONE && g_scenario_loaded_structure != NONE)
 	{
-		s_camera_observer_state_view *player = &g_camera_observer_cameras[local_index];
-		result = &player->view;
+		s_camera_observer_state_view *camera = &g_camera_observer_cameras[local_index];
+		result = &camera->view;
 	}
 	return result;
 }
 
-// The impact initializer writes the flags and source as signed longs.
-// The effect system reads the same block as s_effect_parameters.
+// The parameters for starting an effect. The effect system reads the same block as s_effect_parameters.
+// This copy has signed longs for the flags and source, as impact_effect_data_initialize writes them.
 struct s_effect_new_data
 {
 	long flags;
@@ -198,8 +211,8 @@ CHECK_OFFSET(s_effect_new_data, direction, offsetof(s_effect_parameters, directi
 CHECK_OFFSET(s_effect_new_data, spawn_extents, offsetof(s_effect_parameters, spawn_extents));
 CHECK_OFFSET(s_effect_new_data, source, offsetof(s_effect_parameters, source));
 
-// All six joint types share a pair of node frames. The index after them selects
-// the same link that supplies friction overrides for the joint.
+// The start of a joint in the physics model, the same for all six types. Each frame places the joint on its node.
+// link_index selects the s_impact_link between the two nodes, or NONE.
 struct s_impact_joint
 {
 	long unknown00;
@@ -213,43 +226,51 @@ struct s_impact_joint
 CHECK_OFFSET(s_impact_joint, link_index, 0x70);
 CHECK_SIZE(s_impact_joint, 0x78);
 
-// Each link supplies a material for each side and a list of its joints.
+// One joint of a link, named by its type and its index in that type's block. physics_model_body_assembly.cpp
+// reads the same record as s_physics_entry_section and joint creation as s_component_joint_override.
 struct s_impact_link_joint
 {
 	short type;
 	short index;
 	byte flags;
-	byte unknown05[0xc - 0x5];
+	byte unknown05[3];
+	real strength; // Replaces the friction of a limited hinge or ragdoll joint unless zero. Not read here.
 };
 CHECK_SIZE(s_impact_link_joint, 0xc);
+CHECK_OFFSET(s_impact_link_joint, strength, 8);
 
+// A link between two nodes of the physics model. It supplies a material for each side and a list of its joints.
+// Body assembly reads the same record as s_physics_entry.
 struct s_impact_link
 {
 	short material_a;
 	short material_b;
-	byte unknown04[4];
+	short nodes[2]; // NONE for the world. Not read here.
 	long joint_count;
 	s_impact_link_joint *joints;
 	byte unknown10[0x18 - 0x10];
 };
 CHECK_SIZE(s_impact_link, 0x18);
+CHECK_OFFSET(s_impact_link, nodes, 4);
 CHECK_OFFSET(s_impact_link, joints, 0xc);
 
 void impact_update_sounds_and_effects(long impact_index, long rigid_body_index_a,
 	long rigid_body_index_b, s_impact *impact);
 
+// Returns the impact in the pool slot named by the low bits of its index.
 PRIVATE inline s_impact *impact_get(long impact_index)
 {
 	return &((s_impact *)g_impacts->data)[impact_index & k_record_pool_index_mask];
 }
 
+// Returns the bytes of a tag, which the caller casts to the tag's own record.
 PRIVATE inline byte *impact_tag_get(long tag_index)
 {
 	return g_tag_instances[tag_index & k_tag_index_mask].bytes;
 }
 
-// Returns the object definition for a physics component.
-// Sound size uses an ordinary inline lookup. Material selection forces the lookup inline.
+// Returns the object definition for a physics component. impact_object_definition_get does the same for
+// the choice of materials. It is forced inline there to match the original's code.
 PRIVATE inline byte *impact_component_definition_get(long component_index)
 {
 	return impact_tag_get(
@@ -263,7 +284,11 @@ PRIVATE __forceinline bool impact_type_is_continuous(char type)
 }
 
 real g_havok_contact_margin = k_havok_contact_margin_default;
-bool g_impacts_effects_enabled = true;
+
+// Lets hits play and loops start or change. It stays true in the game.
+// The console checker looks it up by its linker name in config/globals.csv.
+#define g_impact_playback_enabled g_impacts_effects_enabled
+bool g_impact_playback_enabled = true;
 
 // Allocates the pools for impacts and the lists that link them to components.
 // @retail 0x2263c0
@@ -335,8 +360,7 @@ long impacts_last_sorted(void)
 	return result;
 }
 
-// Returns true if the impact still has a looping sound or an effect
-// from the primary response or the material response.
+// Returns true if the impact holds any looping sound or effect handle.
 // @retail 0x22a0e0
 bool impact_has_sounds_or_effects(
 	s_impact *impact)
@@ -345,8 +369,8 @@ bool impact_has_sounds_or_effects(
 		impact->effect_a != NONE || impact->effect_b != NONE;
 }
 
-// Keeps the strongest pending impulse. Within 0.2 seconds of a playback attempt, a new peak must
-// exceed 130 percent of the strength used for that attempt.
+// Keeps the strongest pending impulse. For 0.2 seconds after a hit playback attempt,
+// including the last rounded tick, a new peak must exceed 130 percent of that attempt's strength.
 // @retail 0x229430
 void impact_set_peak(
 	s_impact *impact,
@@ -381,11 +405,11 @@ real impact_distance_squared_to_nearest_player(
 	{
 		if (player->user_index != NONE)
 		{
-			s_camera_observer_view *state = local_player_state(player->user_index);
+			s_camera_observer_view *view = local_player_get_observer_view(player->user_index);
 			vector3f delta;
 			real distance_squared;
 
-			vector3d_from_points3d(point, &state->position, &delta);
+			vector3d_from_points3d(point, &view->position, &delta);
 			// The four identical cases match the original's code.
 			switch (type)
 			{
@@ -454,9 +478,9 @@ bool impact_components_valid(
 	return a_valid && b_valid;
 }
 
-// Copies the contact of a vehicle's friction point, such as a wheel on the ground, to its impact.
-// The friction point supplies the slip direction and the speed above its sliding threshold.
-// Braking or locking the point affects which continuous sound can play.
+// Copies a vehicle's ground contact, such as a wheel touching the road, to its impact.
+// The friction point supplies the slip direction and speed above its sliding threshold.
+// Braking or locking rules out rolling.
 // @retail 0x22a440
 void impact_set_contact(
 	s_impact *impact,
@@ -473,8 +497,8 @@ void impact_set_contact(
 	impact->is_braking_or_locked = braking_or_locked;
 }
 
-// Places the impact of a shared sound, which follows the vehicle as a whole. At rest it uses the
-// vehicle's forward direction.
+// Places a shared sound's impact at the vehicle's world position.
+// At rest or nearly at rest, it uses the vehicle's forward direction.
 // @retail 0x22a4b0
 void impact_set_contact_from_component(
 	s_impact *impact)
@@ -650,8 +674,9 @@ void impact_build_matrix(
 	vector3f_normalize_get_length(&matrix->left);
 }
 
-// Returns the physics type used to choose the impulse and speed thresholds for a hit. Two free main bodies take
-// precedence. Otherwise a biped or creature on side A gets its special thresholds only if there is no friction point.
+// Returns the physics type that sets the hit thresholds. Free main bodies on both sides
+// take precedence, even if a joint names the same body twice. Otherwise a biped or
+// creature on side A gets special thresholds only without a friction point.
 // @retail 0x2273d0
 long impact_get_physics_type(
 	long friction_point_index,
@@ -685,7 +710,7 @@ long impact_get_physics_type(
 	return result;
 }
 
-// Pairs a shape type with its index in the physics model's table for that type.
+// Pairs a shape or joint type with its index in that type's table.
 PRIVATE inline s_physics_model_shape_key physics_model_shape_key_make(short type, short index)
 {
 	s_physics_model_shape_key key;
@@ -696,8 +721,8 @@ PRIVATE inline s_physics_model_shape_key physics_model_shape_key_make(short type
 }
 
 // Finds the rigid body indices that represent the impact on its two sides.
-// A joint supplies both indices. A friction point uses the main body and sets the other index to NONE.
-// For ordinary contacts the lowest body index on each side represents the whole impact.
+// A joint supplies its bodies. A friction point uses A's main body.
+// Ordinary contacts supply the lowest index on each side. Missing bodies give NONE.
 // @retail 0x227990
 void impact_rigid_body_indices_get(
 	s_impact const *impact,
@@ -712,7 +737,7 @@ void impact_rigid_body_indices_get(
 	{
 		long constraint_index = NONE;
 
-		// The last matching joint supplies both bodies.
+		// A matching joint must exist. The last match wins.
 		for (index = 0; index < component->constraints.size; index++)
 		{
 			s_havok_component_constraint *constraint = &component->constraints.data[index];
@@ -776,8 +801,8 @@ PRIVATE __forceinline void matrix4x3_map_contact_point(transform4x3f const *fram
 	out->z = frame->up.k * scaled_z + frame->left.k * scaled_y + frame->forward.k * scaled_x + frame->position.z;
 }
 
-// Saves the point in each body's coordinates so it can follow the bodies between updates.
-// An impact on a joint takes the position of the first body.
+// Saves the contact in each body's coordinates to follow its motion.
+// A joint takes the first body's world position and leaves local positions unchanged.
 // @retail 0x2281a0
 void impact_local_positions_update(
 	s_impact *impact,
@@ -805,6 +830,8 @@ void impact_local_positions_update(
 	}
 }
 
+// The extent of a contact patch, measured from the impact's position in world units. x runs along the forward axis
+// and y along the left axis of the matrix from impact_build_matrix, a for object A's and b for object B's.
 struct s_impact_contact_bounds
 {
 	real max_x_a;
@@ -818,7 +845,8 @@ struct s_impact_contact_bounds
 };
 
 /* Finds the center, axes and half extents of the contact patch. A joint uses the rigid body's
-   axes and has zero extent. The parameter order matches the original's code. */
+   axes and has zero extent. A single contact has zero extent too and any two axes in the contact plane,
+   unless measure_shared_sound_bounds is set for a shared sound. The parameter order matches the original's code. */
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
@@ -852,7 +880,7 @@ void impact_orientation_get(
 		*half_width = 0.0f;
 		*half_length = 0.0f;
 
-		// If the normal is vertical, use the world forward axis to find a tangent.
+		// For vertical or nearly vertical normals, use world forward to find a tangent.
 		cross3f_staged(up, g_real_math_up3d, forward);
 		real length = vector3f_normalize_get_length(forward);
 		if (length < k_impact_minimum_tangent_length)
@@ -868,7 +896,7 @@ void impact_orientation_get(
 		s_havok_component *component = havok_component_get(impact->component_a);
 		bool has_component_b = impact->component_b != NONE;
 
-		// Measure the patch using each body's contact axes.
+		// Measure the contact patch along axes derived from each object's orientation.
 		s_impact_contact_bounds bounds;
 		bounds.min_x_a = k_real_maximum;
 		bounds.max_x_a = -k_real_maximum;
@@ -982,9 +1010,9 @@ static inline real squared_length_kij(vector3f const *vector)
 	return sum;
 }
 
-// Classifies the impact as a hit, sliding, rolling or quiet and sets its strength.
-// A hit takes precedence over sliding and rolling. It needs both a strong enough impulse
-// and sufficient linear or angular speed.
+// Classifies the impact as a hit, sliding, rolling or quiet. A hit takes precedence
+// and needs enough impulse and peak linear or angular speed.
+// Sliding and rolling update their own levels. Quiet leaves both unchanged.
 // @retail 0x228f30
 void impact_type_update(
 	long impact_index,
@@ -1028,7 +1056,7 @@ void impact_type_update(
 	linear_speed_threshold = physics_type != _impact_biped_or_creature ?
 		k_impact_default_hit_speed : k_impact_biped_or_creature_hit_speed;
 
-	// Measure spin relative to the other body, or to the level for a fixed surface.
+	// Measure spin relative to B or, if absent, the level.
 	vector3f const *body_angular_velocity;
 	s_havok_component_rigid_body const *first_body = &component->rigid_bodies.data[rigid_body_index_a];
 	angular_velocity = first_body->angular_velocity;
@@ -1069,7 +1097,7 @@ void impact_type_update(
 	}
 	else if (impact->is_shared_sound)
 	{
-		// A shared loop uses friction points with the same materials in the same order.
+		// A shared loop counts friction points with the same materials in the same order, even without references.
 		long list_index = component->impact_list_index;
 		long rolling_count = 0;
 		long sliding_count = 0;
@@ -1108,7 +1136,7 @@ void impact_type_update(
 			}
 		}
 
-		// Average the more common motion. Sliding wins a tie.
+		// Average the more common motion's levels. Sliding wins a nonzero tie.
 		if (sliding_count > 0 && sliding_count >= rolling_count)
 		{
 			impact->type = _impact_sliding;
@@ -1133,7 +1161,7 @@ void impact_type_update(
 		vector3f velocity;
 		real speed;
 
-		// Vehicle friction points use a wider speed range and require a larger ratio to slip speed.
+		// Friction points use a higher full rolling speed and a higher body-to-slip speed ratio.
 		if (impact->friction_point_index == NONE)
 		{
 			maximum_speed = k_contact_full_roll_speed;
@@ -1164,8 +1192,8 @@ void impact_type_update(
 		}
 		speed = (real)sqrt(length_sq3f(&velocity));
 
-		// Rolling uses relative body speed when slip is small and the point is not braking or locked.
-		// Otherwise sufficient slip speed produces sliding.
+		// Rolling uses relative body speed when slip is small enough and the point is free to roll. Otherwise
+		// sufficient slip produces sliding.
 		if (speed > k_impact_minimum_motion_speed && !impact->is_braking_or_locked &&
 			(impact->tangential_speed < k_impact_negligible_slip_speed || speed / impact->tangential_speed > speed_ratio))
 		{
@@ -1185,7 +1213,7 @@ void impact_type_update(
 		}
 	}
 
-	// Offer the strongest hit for playback from the second sample on or when the hits stop.
+	// Offer the peak from the second hit on and when hits stop. A playback attempt resets the run.
 	if (impact->type == _impact_hit)
 	{
 		if (!impact->impulse_ticks)
@@ -1213,8 +1241,9 @@ void impact_type_update(
 		MIN(impact->continuous_ticks + 1, k_impact_timer_limit) : 0;
 }
 
-// Stops the impact's effects, its looping sounds or both. A change between sliding and rolling can end
-// the effects while leaving the loops running.
+// Requests stops for selected loops and pauses or finishes selected effects, clearing their handles.
+// Effects that use object functions pause and finish on resume.
+// Switching between sliding and rolling can leave loops running.
 // @retail 0x22a060
 void impact_sounds_stop(
 	s_impact *impact,
@@ -1257,7 +1286,7 @@ void impact_release(
 	s_impact *impact)
 {
 	// The equal clamp bounds test for one, as in the original.
-	// The counter stays at one through consecutive hits until playback resets it.
+	// The counter stays at one until hits stop or playback is attempted.
 	if (impact->reference_count == 1 &&
 		PIN(impact->impulse_ticks, k_impact_peak_delay_ticks, k_impact_peak_delay_ticks) == impact->impulse_ticks)
 	{
@@ -1271,8 +1300,8 @@ void impact_release(
 	impact->reference_count--;
 }
 
-// Stops loops and effects, unlinks the impact from its contacts and component, and frees its record.
-// Releasing the last contact can still play a hit.
+// Requests loop stops, pauses or finishes effects, unlinks the impact and frees its record.
+// Releasing the last reference can still play a hit.
 // @retail 0x2266a0
 void impact_delete(
 	long impact_index)
@@ -1338,9 +1367,9 @@ void impact_delete(
 	record_pool_release(g_impacts, impact_index);
 }
 
-// Creates an impact and returns its index. The impact uses the smaller of the two sound sizes,
-// or the first component's sound size for a hit on the level. The caller links the new record
-// to the first component and adds a reference for the contact.
+// Creates an impact with no references and returns its index. It uses the smaller of the two
+// sound sizes or component A's size for a hit on the level. The caller links the impact
+// to component A and adds the first reference.
 // @retail 0x2264a0
 long impact_new(
 	s_impact_data const *contact,
@@ -1363,7 +1392,7 @@ long impact_new(
 		impact->sound_size = definition_a->impact_sound_size;
 	}
 
-	// Rank the new impact before it has any sounds or effects.
+	// Set priority now. The next sort assigns the rank.
 	impact->flags = 0;
 	impact->priority = impact_distance_squared_to_nearest_player(&contact->position, initial_type);
 	impact->type = (char)initial_type;
@@ -1378,7 +1407,7 @@ long impact_new(
 	impact->material_a = contact->material_a;
 	impact->material_b = contact->material_b;
 
-	// Allow immediate playback but wait for the first impulse before recording a peak.
+	// Start past the holdoffs. Hits still need a peak and loops need sustained motion.
 	impact->impulse_age_ticks = k_impact_timer_initial;
 	impact->active_type_ticks = k_impact_timer_initial;
 	impact->pending_type_ticks = k_impact_timer_initial;
@@ -1419,7 +1448,7 @@ long impact_new(
 		impact->flags &= ~(long)k_impact_component_b_faster_flag;
 	}
 
-	// Ordinary contacts need local positions before the caller takes its first reference.
+	// Hold a temporary reference while setting positions for contacts and joints.
 	if (contact->friction_point_index == NONE)
 	{
 		impact->reference_count++;
@@ -1429,9 +1458,8 @@ long impact_new(
 	return impact_index;
 }
 
-/* The first lookup returns the object that owns the component.
-   The second returns the object's footstep effects tag index.
-   The extra references in these two lookups match the original's code. */
+/* Returns the object that owns the component.
+   The extra references in this and the next lookup match the original's code. */
 static __forceinline s_object_common_datum *impact_component_get_object(long component_index)
 {
 	s_havok_component *component = havok_component_get(component_index);
@@ -1439,6 +1467,8 @@ static __forceinline s_object_common_datum *impact_component_get_object(long com
 	return impact_object_header_get(barrier->object_index)->object;
 }
 
+/* Returns the tag index of the object's footstep effects, or NONE. That tag can give the object sounds and effects
+   of its own for each material that it touches. */
 static __forceinline long impact_get_footstep_effects_tag(long component_index)
 {
 	s_havok_component *component = havok_component_get(component_index);
@@ -1450,9 +1480,10 @@ static __forceinline long impact_get_footstep_effects_tag(long component_index)
 	return definition_barrier->footstep_effects.tag_index;
 }
 
-// Selects the sound and effect tags for one component of an impact from the two materials and the type
-// of motion. A submerged contact uses the liquid as the second material. For a hit on the level,
-// the liquid test samples one contact margin along the normal, clear of the surface.
+// Selects sound and effect tags for one component from the materials and motion.
+// The primary and secondary ones come from a table of responses, the material ones from the hit material itself.
+// A submerged contact uses the liquid as the hit material. For level contacts, the liquid
+// test samples one contact margin along the normal to clear the surface.
 // @retail 0x2285d0
 void impact_material_effects_get_for_component(
 	long component_index,
@@ -1500,7 +1531,7 @@ void impact_material_effects_get_for_component(
 		tag_index = impact_get_footstep_effects_tag(component_index);
 	}
 
-	// The event selects both sound and effect tags. Hits have one event per sound size.
+	// Hits have one event per sound size. Sliding and rolling share a sound event but have separate effect events.
 	switch (type)
 	{
 	case _impact_hit:
@@ -1517,6 +1548,7 @@ void impact_material_effects_get_for_component(
 		primary_sound, primary_effect, material_sound, material_effect, secondary_sound, secondary_effect);
 }
 
+// Returns the object definition for a physics component, forced inline to match the original's code.
 PRIVATE __forceinline s_object_definition *impact_object_definition_get(long component_index)
 {
 	return (s_object_definition *)impact_tag_get(
@@ -1567,7 +1599,8 @@ void impact_material_effects_get(
 		primary_sound, primary_effect, material_sound, material_effect, secondary_sound, secondary_effect);
 }
 
-// Returns the sliding or rolling intensity clamped to the range used for playback.
+// Returns sliding intensity for sliding, otherwise rolling intensity even for NONE.
+// Clamps the result to 0 through 1.
 PRIVATE __forceinline real impact_level_get(s_impact const *impact, char type)
 {
 	real level;
@@ -1627,8 +1660,8 @@ void impact_update_sounds_and_effects(
 	effect_marker.name = _marker_impact_effect;
 	effect_marker.forward = impact->normal;
 
-	// Sliding blocks a new hit. Rolling allows one below level 0.5 or above impulse strength 0.25.
-	if (impact->has_pending_impulse && g_impacts_effects_enabled && impact->impulse_age_ticks > k_impact_hit_holdoff_ticks)
+	// Sliding playback blocks hits. Rolling allows them below level 0.5 or above strength 0.25.
+	if (impact->has_pending_impulse && g_impact_playback_enabled && impact->impulse_age_ticks > k_impact_hit_holdoff_ticks)
 	{
 		play_hit = true;
 		if (impact_type_is_continuous(impact->playback_mode))
@@ -1693,7 +1726,7 @@ void impact_update_sounds_and_effects(
 			sound_play_position_with_label(&sound_position, &play);
 		}
 
-		// Joints play sounds only. Other hits also start effects facing along the normal.
+		// Joints play sounds only. Other hits can start effects along the contact normal.
 		if (impact->shape.type == NONE)
 		{
 			s_effect_new_data parameters;
@@ -1718,8 +1751,7 @@ void impact_update_sounds_and_effects(
 				parameters.scale_b = scale;
 				last_hit_effect = effect_new_from_parameters((s_effect_parameters *)&parameters);
 			}
-			// The motion update keeps at most two effect handles. Trying to create
-			// the secondary effect replaces the material effect's handle even if creation fails.
+			// The secondary effect overwrites the material effect's handle even on failure.
 			if (secondary_effect != NONE)
 			{
 				impact_effect_data_initialize(&parameters);
@@ -1742,7 +1774,7 @@ void impact_update_sounds_and_effects(
 	{
 		char type = impact->type;
 
-		// Hold a newly started loop for half a second of updates before a quiet update stops it.
+		// Quiet motion stops playback once more than 0.5 seconds have passed since playback last started or changed.
 		if (impact->type == _impact_quiet &&
 			impact->active_type_ticks * g_game_time_globals->seconds_per_tick > k_impact_mode_hold_seconds &&
 			impact_has_sounds_or_effects(impact))
@@ -1759,8 +1791,7 @@ void impact_update_sounds_and_effects(
 			{
 				bool keep_loops = false;
 
-				// Time the pending change from its first request. Returning to the playing
-				// mode leaves this timer running.
+				// Only a different request resets the timer. Completing a change leaves it running.
 				if (impact->pending_type != type)
 				{
 					char *pending_ticks = &impact->pending_type_ticks;
@@ -1783,7 +1814,7 @@ void impact_update_sounds_and_effects(
 				}
 
 				// Keep existing loops across a slide or roll change and switch their alternate tracks.
-				if (g_impacts_effects_enabled && (!impact_has_sounds_or_effects(impact) || keep_loops))
+				if (g_impact_playback_enabled && (!impact_has_sounds_or_effects(impact) || keep_loops))
 				{
 					// A joint can play a loop but cannot start an effect.
 					bool start_looping_sounds = impact->friction_point_index == NONE || impact->is_shared_sound;
@@ -1867,7 +1898,7 @@ void impact_update_sounds_and_effects(
 	impact->impulse_age_ticks = MIN(impact->impulse_age_ticks + 1, k_impact_timer_limit);
 	impact->active_type_ticks = MIN(impact->active_type_ticks + 1, k_impact_timer_limit);
 
-	// Move the live effects and this tick's bursts with the contact patch.
+	// Move continuous effects and retained hit effects with the contact patch.
 	if (impact->effect_a != NONE || impact->effect_b != NONE || primary_hit_effect != NONE || last_hit_effect != NONE)
 	{
 		real level = impact_level_get(impact, impact->playback_mode);
@@ -1930,20 +1961,19 @@ void impact_update_sounds_and_effects(
 		}
 	}
 
-	// Clear the pending hit. A continuing impact can submit the same peak again.
+	// Clear even a blocked hit. Continuing hits can submit a blocked peak again.
 	impact->has_pending_impulse = false;
 }
 
-// Returns the dot product of the two normals. Parallel normals pointing the same way give one.
+// Returns the dot product of the two normals.
 static inline real impact_contact_alignment(s_impact const *impact, s_havok_component_contact const *contact)
 {
 	return dot3f(&impact->normal, &contact->normal);
 }
 
 /* Updates one impact's position, motion type, sounds and effects.
-   Vehicle physics supplies the contact point and slip for a friction point.
-   For ordinary contacts, follow the bodies and drop references to contacts that drift too far away.
-   The remaining contacts supply the average position, combined normal and strongest impulse. */
+   Drops ordinary contacts that drift too far away and uses the rest to compute the average
+   position, combined normal and strongest impulse. A joint uses the first body's position. */
 // @retail 0x228770
 void impact_update(
 	long impact_index,
@@ -1956,7 +1986,7 @@ void impact_update(
 	point3f position;
 
 	impact_rigid_body_indices_get(impact, impact_index, &rigid_body_index_a, &rigid_body_index_b);
-	// Vehicle physics already supplies the point and slip for a ground contact.
+	// Vehicle physics supplies the contact point and slip, or the position of a shared sound.
 	if (impact->friction_point_index != NONE)
 	{
 		impact_type_update(impact_index, rigid_body_index_a, rigid_body_index_b, impact);
@@ -2009,7 +2039,7 @@ void impact_update(
 			}
 		}
 
-		// Release contacts that drifted away. Sum the rest and retain the strongest impulse.
+		// Keep contacts under 0.5 world units away, or under 4 if the normals align.
 		for (contact_index = 0; contact_index < component->contacts.size; contact_index++)
 		{
 			s_havok_component_contact *contact = &component->contacts.data[contact_index];
@@ -2043,7 +2073,8 @@ void impact_update(
 			}
 		}
 
-		// The same 0.35-second window also boosts collision damage.
+		// An impact of the component in the last 0.35 seconds adds its speed to the impulse, as it does for
+		// collision damage.
 		if (game_time_clock_tick_count() - component->last_impact_time <
 			game_seconds_to_ticks_round(k_havok_recent_impact_seconds))
 		{
@@ -2131,10 +2162,10 @@ void impact_update(
 	}
 }
 
-// Links an active component's joints to existing or new impacts. The link between a joint's
-// two nodes supplies the impact materials and can suppress the impact for that joint.
+// Links an active component's unassigned joints to existing or new impacts.
+// The link between the joint's nodes supplies the materials and can suppress the impact.
 // @retail 0x226a60
-void impact_bind_shape_contacts(
+void impact_bind_joints(
 	long component_index)
 {
 	s_havok_component *component = havok_component_get(component_index);
@@ -2152,18 +2183,18 @@ void impact_bind_shape_contacts(
 			if (component->constraints.data[constraint_index].impact_index == NONE)
 			{
 				s_havok_component_constraint *constraint = &component->constraints.data[constraint_index];
-				s_physics_model_shape_key shape;
+				s_physics_model_shape_key joint_key;
 				long element_size;
 				s_impact_tag_block *block;
 				s_impact_joint *joint_definition = NULL;
 				short link_index;
 
 				// Each kind of joint has its own block and stride.
-				shape = physics_model_shape_key_make(constraint->constraint_type, constraint->definition_index);
-				block = physics_model_constraint_block_get(physics_model, &shape, &element_size);
-				if (shape.index < block->count)
+				joint_key = physics_model_shape_key_make(constraint->constraint_type, constraint->definition_index);
+				block = physics_model_constraint_block_get(physics_model, &joint_key, &element_size);
+				if (joint_key.index < block->count)
 				{
-					joint_definition = (s_impact_joint *)(block->address + shape.index * element_size);
+					joint_definition = (s_impact_joint *)(block->address + joint_key.index * element_size);
 				}
 				// This lookup assumes every live constraint has a definition in the model.
 				link_index = joint_definition->link_index;
@@ -2180,7 +2211,7 @@ void impact_bind_shape_contacts(
 					{
 						s_impact_link_joint *joint = &link->joints[joint_index];
 
-						if (joint->type == shape.type && joint->index == shape.index)
+						if (joint->type == joint_key.type && joint->index == joint_key.index)
 						{
 							if (joint->flags & k_joint_suppresses_impact_flag)
 							{
@@ -2205,7 +2236,7 @@ void impact_bind_shape_contacts(
 							*(c_surface_material_index const *)&link->material_a,
 							rigid_body_index_b != NONE ? component_index : NONE, rigid_body_index_b,
 							*(c_surface_material_index const *)&link->material_b,
-							&matrix.position, &matrix.forward, NONE, &shape);
+							&matrix.position, &matrix.forward, NONE, &joint_key);
 
 						// A joint can reuse an impact without a distance test.
 						impact_index = havok_component_impact_find(component, &contact, false);
@@ -2214,7 +2245,7 @@ void impact_bind_shape_contacts(
 							// impact_index is NONE here, which skips the rigid body's permission check.
 							if (havok_component_impact_make_room(impact_index, component,
 								impact_distance_squared_to_nearest_player(&contact.position, _impact_quiet) *
-									k_impact_replacement_distance_scale))
+									k_impact_replacement_distance_squared_scale))
 							{
 								impact_index = impact_new(&contact, _impact_quiet);
 								havok_component_impact_add(component, impact_index);
@@ -2236,6 +2267,7 @@ void impact_bind_shape_contacts(
 	}
 }
 
+// A walk over the impact pool that also keeps the address of the current impact.
 struct s_impact_iterator
 {
 	s_impact *impact;
@@ -2271,7 +2303,7 @@ static __forceinline bool impact_component_iterator_next(s_impact_component_iter
 }
 
 // Assigns impacts to contacts and joints that lack them, checking up to 33 components per update.
-// A matching impact on the other body prevents a second one for the same contact.
+// A nearby match here or any match on the other component prevents a new contact impact.
 // The first iterator call skips one component, which does not count, or restarts the scan at the end.
 // @retail 0x226ce0
 void impacts_assign_component_contacts(void)
@@ -2317,13 +2349,13 @@ void impacts_assign_component_contacts(void)
 					impact_index = havok_component_impact_find(component, &candidate, true);
 					if (impact_index == NONE)
 					{
-						// No new impact is needed if the other body already owns one.
+						// A match anywhere on the other component leaves this contact unassigned.
 						if ((!component_b || havok_component_impact_find(component_b,
 							&candidate, false) == impact_index) &&
 							impact_components_valid(candidate.component_a, candidate.component_b) &&
 							havok_component_impact_make_room(contact->rigid_body_index_a, component,
 								impact_distance_squared_to_nearest_player(&candidate.position, _impact_quiet) *
-									k_impact_replacement_distance_scale))
+									k_impact_replacement_distance_squared_scale))
 						{
 							impact_index = impact_new(&candidate, _impact_quiet);
 							havok_component_impact_add(component, impact_index);
@@ -2340,14 +2372,14 @@ void impacts_assign_component_contacts(void)
 			}
 		}
 		// Joint contacts get a separate pass even when the ordinary contact scan was skipped.
-		impact_bind_shape_contacts(g_impact_component_iterator.iterator.datum_index);
+		impact_bind_joints(g_impact_component_iterator.iterator.datum_index);
 		count++;
 	} while (count <= k_impact_scan_last_count);
 }
 
 // Merges impacts of the same component that lie close together. An impact can take matching contacts
 // from another one less than two world units away.
-// Only an impact with a sound or effect can take contacts from one that is playing.
+// If the donor has a loop or effect handle, the recipient must have one too.
 // The donor is updated if it retains contacts. The recipient is updated after all transfers.
 // @retail 0x226f80
 void impacts_merge_nearby(void)
@@ -2414,8 +2446,7 @@ void impacts_merge_nearby(void)
 							}
 						}
 
-						// Update the donor again if it keeps any contacts. This recomputes its center
-						// and can advance its playback timers again in the same game tick.
+						// Recompute the donor's center. This can advance its playback timers twice in one tick.
 						if (transferred && other->reference_count != 0)
 						{
 							impact_update(other_index, other);
@@ -2433,10 +2464,10 @@ void impacts_merge_nearby(void)
 	}
 }
 
-// Sorts impacts by their saved priority, lowest value first. Before merging, impacts_update
-// takes the squared distance to the nearest local camera and multiplies it by 1.5 if a sound
-// or effect is playing. A merge can move an impact without changing its saved priority.
-// If only the global pool is full, havok_component_impact_make_room considers the last entry for removal.
+// Sorts impacts by capped squared distance to the nearest local camera, lowest first.
+// A loop or effect handle multiplies the distance squared by 1.5. Merging can move an
+// impact without changing its rank. When only the global pool is full, the last slot
+// supplies the eviction candidate unless it is empty.
 // @retail 0x227280
 void impacts_sort_by_priority(void)
 {
@@ -2454,6 +2485,7 @@ void impacts_sort_by_priority(void)
 	{
 		c_array_sorter sorter;
 
+		// The cast hides that the comparison returns a long instead of a bool.
 		sorter.sort_4byte(g_impacts_by_priority, count, (t_sort_4byte_compare_function)impact_sort_compare, NULL);
 	}
 	for (rank = 0; rank < count; rank++)
@@ -2471,7 +2503,8 @@ void impacts_sort_by_priority(void)
 }
 
 // Updates active impacts, merges nearby contacts and ranks the survivors.
-// Inactive impacts can linger for up to 0.2 seconds after losing their last contact or going to sleep.
+// Impacts can linger for 0.2 seconds after losing their last reference or going to sleep.
+// They expire sooner if they have neither a loop or effect handle nor a recent hit attempt.
 // @retail 0x2268e0
 void impacts_update(void)
 {
@@ -2506,7 +2539,7 @@ void impacts_update(void)
 		impact->priority = impact_distance_squared_to_nearest_player(&impact->position, impact->type);
 		if (impact_has_sounds_or_effects(impact))
 		{
-			// A larger value makes a playing impact easier to evict at the same distance.
+			// A loop or effect handle makes eviction easier at the same distance.
 			impact->priority *= k_playing_impact_priority_scale;
 		}
 	}
@@ -2514,7 +2547,8 @@ void impacts_update(void)
 	impacts_sort_by_priority();
 }
 
-// The looping sound passes its spatial fields here for each update.
+// Where a looping sound of an impact plays. The sound code passes the spatial fields of its own record here
+// unless a stop is requested.
 struct s_impact_sound_location
 {
 	s_sound_position spatial;
@@ -2522,7 +2556,7 @@ struct s_impact_sound_location
 
 // Returns true if it writes the main rigid body's center of mass to center.
 // A maximum body level above 3 or a missing main body leaves center unchanged.
-// The sound then stays at the point of contact.
+// The sound then uses the impact position.
 static __forceinline bool impact_component_center_get(s_havok_component *component, point3f *center)
 {
 	if ((char)component->maximum_body_level <= k_maximum_sound_center_body_level &&
@@ -2543,9 +2577,9 @@ static __forceinline bool impact_component_center_get(s_havok_component *compone
 	return false;
 }
 
-// Tells a looping sound where to play and how loud. Shared vehicle sounds follow a marker or the
-// vehicle's position. Other loops use the impact point. While the impact has a reference,
-// they use component A's main body's center of mass if available. The sound level ranges from 0 to 1.
+// Positions a looping sound and sets its volume scale from 0 to 1. Shared sounds follow
+// a vehicle marker or the vehicle itself. Other loops use the impact position unless
+// the impact still has a reference and component A's main body supplies a center of mass.
 // @retail 0x22a110
 void impact_sound_location_get(s_impact const *impact, s_impact_sound_location *source_location, real *scale)
 {
@@ -2577,20 +2611,20 @@ void impact_sound_location_get(s_impact const *impact, s_impact_sound_location *
 				s_havok_component *component_a_again = havok_component_get(impact->component_a);
 				point3f center_a;
 				point3f second_center_a;
-				bool has_a = false;
+				bool has_center_a = false;
 				bool has_second_center_a = false;
 
 				if (impact_component_center_get(component, &center_a))
 				{
 					source_location->spatial.position = center_a;
-					has_a = true;
+					has_center_a = true;
 				}
 				if (impact_component_center_get(component_a_again, &second_center_a))
 				{
 					source_location->spatial.position = second_center_a;
 					has_second_center_a = true;
 				}
-				if (has_a && has_second_center_a)
+				if (has_center_a && has_second_center_a)
 				{
 					point3f_midpoint(&center_a, &second_center_a, &source_location->spatial.position);
 				}

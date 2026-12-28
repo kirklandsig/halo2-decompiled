@@ -244,7 +244,7 @@ struct s_network_stream_header
 	byte pad_06[2];
 	long m_owner; /* The connection passes zero for both streams. */
 	void *codec_table;
-	s_sequence_window m_message_window;
+	s_sequence_window m_outgoing_window;
 };
 
 /* The memory stage gives each pool 15 slots for distributed play or one for a single connection. */

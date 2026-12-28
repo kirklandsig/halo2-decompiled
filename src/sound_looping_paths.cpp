@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* The sounds of the surroundings. Fades the ambient loops of the level in and out as the camera moves between
    its clusters (regions of the level), and tells the sound system which sound environments (reverbs)
-   the listener is in or near.
+   the listener is in or near. The level lists its loops as background sounds. The first one chosen can add
+   a loop of its own, the detail loop. The code for sounds on entering and leaving an environment is here too,
+   but it never plays one.
    Start at sound_listener_update_environments, at the end. It follows the camera of the first local player and
    calls sound_ambience_update_loops for the loops. */
 
@@ -31,9 +33,8 @@
 
 enum
 {
-	k_maximum_heard_loops = 2,
-	k_ambient_indices_per_listener = 2,	/* detail loop, then environment tag */
-	k_listener_environment_slot = 1
+	k_maximum_chosen_background_loops = 2,	/* others can still be heard while they fade out */
+	k_listener_environment_slot = 1	/* the second of each listener's two indices, after the detail loop */
 };
 
 #define k_default_ambient_fade_seconds 2.0f
@@ -46,28 +47,29 @@ enum
 
 extern real g_weather_fade_current;
 
-/* One of the nearest loops. A portal joins two clusters. The loop has two independent levels.
-   decibels comes from the full path length, including travel between clusters. The playback scale
-   blends the portal gain toward the inside or outside gain as the distance to the portal grows from zero
-   to the sound's range. Weather can change all three gains. */
+/* A background sound chosen for this update. A portal joins two clusters. The full path between clusters
+   and the listener sets the loop's level in decibels. Distance from the portal independently sets the
+   playback scale, which selects gain and pitch between the bounds of the loop's sounds. The scale blends
+   portal gain toward inside or outside gain over the sound's range. A nearly zero range completes
+   the blend at the portal. Weather can change all three gains. */
 struct s_loop_path_choice
 {
-	real portal_distance;
-	real inside;
+	real portal_distance;	/* world units, 0 without a portal */
+	real inside;	/* the three linear gains, as in s_loop_path_sound */
 	real portal;
 	real outside;
-	long source;
-	long tag;
-	long cluster;
+	long source;	/* index in the level's background_sounds */
+	long tag;	/* the looping sound that it names */
+	long cluster;	/* the cluster that the sound comes from */
 	real scale;
 	s_decibels decibels;
 	bool use_alternate_tracks;
 };
 
-/* What a loop fades toward. step limits changes to scale and linear gain in this update.
-   allow_details lets the loop play its own occasional sounds. The listener's separate detail loop
-   comes from the background sound's detail_tag. use_alternate_tracks selects alternate tracks,
-   as object_looping_sound_set_alternate does. Nothing reads selection_order. The override comes last. */
+/* What a loop fades toward. step limits changes to scale and linear gain per update.
+   The override comes last and leaves step unset even though the fade reads it.
+   allow_details permits the loop's own occasional sounds. The listener's separate detail loop has no target.
+   Nothing reads selection_order. */
 struct s_loop_path_target
 {
 	long tag;
@@ -76,31 +78,31 @@ struct s_loop_path_target
 	s_decibels decibels;
 	long selection_order;
 	long cluster;
-	long source;
+	long source;	/* index in the level's background_sounds */
 	bool allow_details;
 	bool use_alternate_tracks;
 };
 
-/* Ambient loops use s_decibels for the gain that s_looping_sound_datum in
-   looping_sound_tag_lookup.h holds as ambient_gain_bits. */
+/* An ambient loop in g_object_looping_sounds. This is s_looping_sound_datum (looping_sound_tag_lookup.h)
+   with s_decibels for the gain that it holds as ambient_gain_bits. */
 struct s_loop_path_datum
 {
 	short salt;
-	byte playback_state;
+	byte playback_state;	/* e_object_looping_sound_state */
 	byte type;	/* e_object_looping_sound_type */
 	word flags;	/* e_object_looping_sound_bit */
 	short attachment_index;
 	real scale;
 	long tag_index;
 	s_decibels decibels;
-	char ambient_source_index;
+	char ambient_source_index;	/* index in the level's background_sounds, or NONE */
 	char bsp_index; /* level section (structure BSP) containing the cluster */
 	short cluster_index;
 };
 CHECK_SIZE(s_loop_path_datum, 0x18);
 
-/* A sound that takes over from the background: suppression, from 0 to 1, lowers the other loops, and tag is a
-   loop of its own at a linear gain. No caller of sound_ambience_update_loops gives one. */
+/* The part of a tag that can override the background loops. suppression lowers them by a fraction from 0 to 1.
+   tag can add a loop at a linear gain. The only caller of sound_ambience_update_loops passes NONE for the override. */
 struct s_loop_path_override
 {
 	byte unknown00[0x3c];
@@ -113,15 +115,16 @@ struct s_loop_path_override
 struct s_loop_path_choices
 {
 	long count;
-	s_loop_path_choice elements[k_maximum_heard_loops];
+	s_loop_path_choice elements[k_maximum_chosen_background_loops];
 };
 
 struct s_loop_path_targets
 {
 	long count;
-	s_loop_path_target elements[k_maximum_heard_loops + 1];	/* and that of the override */
+	s_loop_path_target elements[k_maximum_chosen_background_loops + 1];	/* and that of the override */
 };
 
+/* The loops that already play background sounds, as indices in g_object_looping_sounds. */
 struct s_loop_path_existing
 {
 	long count;
@@ -149,8 +152,8 @@ PRIVATE inline real loop_path_pin(real blend, real lower, real upper)
 	return lower > blend ? lower : (blend > upper ? upper : blend);
 }
 
-/* The three functions below are the gain conversions of sound_gain_curves.cpp, which the original has written out at
-   each use. Fades take equal steps in linear gain, while the loop stores its path level in decibels. */
+/* The original writes out these three conversions from sound_gain_curves.cpp at each use.
+   Fades limit changes in linear gain per update. Loops store path levels in decibels. */
 // Limits a level to the range from -64 to 0 decibels.
 __forceinline s_decibels loop_path_decibels(s_decibels decibels)
 {
@@ -165,7 +168,7 @@ __forceinline s_decibels loop_path_decibels(s_decibels decibels)
 	return result;
 }
 
-// Decibels to a linear gain.
+// Converts -64 to 0 decibels to linear gain. Stored silence (-64 dB) gives about 0.00063.
 __forceinline real loop_path_linear(s_decibels decibels)
 {
 	s_decibels pinned = loop_path_decibels(decibels);
@@ -176,7 +179,7 @@ __forceinline real loop_path_linear(s_decibels decibels)
 	return (real)exp(power);
 }
 
-// A linear gain to decibels; 0 and less give -64.
+// Converts a linear gain to decibels. 0 and less give -64, 1 and more give 0.
 __forceinline s_decibels loop_path_logarithmic(real gain)
 {
 	real clamped_gain = gain < 0.0f ? 0.0f : (gain > 1.0f ? 1.0f : gain);
@@ -198,7 +201,8 @@ __forceinline s_decibels loop_path_logarithmic(real gain)
 	return loop_path_decibels(s_decibels(decibels));
 }
 
-// Returns how many seconds a full fade of a background sound takes. A nearly zero time selects the default fade.
+// Returns how many seconds a full fade of a background sound takes. source is its index in the level.
+// A nearly zero time selects the default fade.
 PRIVATE inline real loop_path_fade_time(long source)
 {
 	s_loop_path_sound *definition = &g_loaded_level_section->background_sounds[source];
@@ -227,14 +231,15 @@ PRIVATE inline real loop_path_fraction(real start, real end, real position, bool
 	return fraction;
 }
 
-// Returns the loop record for an ambient or detail sound.
+// Returns the ambient or detail loop record for a live index. Only the slot bits select the record.
 PRIVATE inline s_loop_path_datum *loop_path_get(s_record_pool *pool, long index)
 {
 	return &((s_loop_path_datum *)pool->data)[index & k_record_pool_index_mask];
 }
 
-// Starts an ambient loop under explicit control with the supplied playback scale and returns its index.
-// Returns NONE if the tag is NONE or the loop cannot be allocated.
+// Creates an ambient loop under explicit control at the supplied scale and returns its index.
+// Returns NONE if the tag is NONE or allocation fails. The loop has a level of 0 decibels. The detail loop keeps
+// that. The caller silences a background loop so that it fades in.
 __forceinline long loop_path_start(s_record_pool *pool, long tag, real scale)
 {
 	long index = NONE;
@@ -251,19 +256,17 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real scale)
 	return index;
 }
 
-// Fades the nearest two distinct ambient loops toward distance-based gains and fades the rest out.
-// A cluster is a region of the level. For a sound from another cluster, the path length includes travel
-// between clusters and the distance to the portal. For a sound in the listener's cluster, the path length
-// is zero. In both cases the playback scale uses the distance to the portal alone.
-// Also switches the listener's separate detail loop. An override with its own loop leaves target fields unset.
-// elapsed is in seconds.
+// Fades the nearest two distinct background loops toward distance-based gains and fades the rest out.
+// Paths in the listener's cluster have length zero. Other paths include travel between clusters and distance to the
+// portal. Playback scale uses only portal distance, or zero without a portal. Also switches the listener's detail loop.
+// override_tag names an s_loop_path_override or is NONE. elapsed is in seconds.
 // @retail 0x18ae80
 void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
 {
 	s_loop_path_targets targets;
 	targets.count = 0;
-	long primary_sound = NONE;
+	long primary_sound = NONE;	// the background sound that supplies the detail loop
 	if (cluster != NONE)
 	{
 		// The background sounds in earshot, nearest first, with their gains, portals and clusters. Several can name
@@ -275,10 +278,10 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 		long count = 0;
 		sound_portal_find_ambient_paths(bsp, cluster, point, k_ambient_fallback_range,
 			indices, path_decibel_bits, portals, clusters, &count);
-		// The nearest two different loops are chosen. The shortest path to each supplies its initial gains.
+		// Take the nearest path for each of the first two distinct loop tags.
 		s_loop_path_choices choices;
 		choices.count = 0;
-		for (long i = 0; i < count && choices.count != k_maximum_heard_loops; i++)
+		for (long i = 0; i < count && choices.count != k_maximum_chosen_background_loops; i++)
 		{
 			long index = indices[i];
 			if (index != NONE)
@@ -315,7 +318,7 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 						{
 							real scale = g_weather_fade_current;
 							choice->inside *= scale;
-							choice->use_alternate_tracks = g_weather_stopped == 0;
+							choice->use_alternate_tracks = g_weather_stopped == _weather_running;
 							choice->portal *= scale;
 							choice->outside *= scale;
 						}
@@ -331,11 +334,10 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 			}
 		}
 
-		// If the first path belongs to the listener's cluster, both choices blend from their portal gains
-		// toward their inside gains. Otherwise both blend toward their outside gains.
-		// When the first path is local, the next path with the first choice's tag supplies its portal distance.
-		// Its inside gain can replace the first choice's portal gain or outside gain, or both.
-		// The outside gain written here has no effect because the blend uses the inside gain in this case.
+		// Both choices blend toward inside gain if the first path is local, otherwise toward outside gain.
+		// For a local first path, search from the second path for the first choice's tag, possibly the choice itself.
+		// The match supplies the portal distance. Its unscaled inside gain can replace either or both of the
+		// first choice's portal and outside gains. The outside gain goes unused in this case.
 		// The original reads clusters[0] even when count is zero and the path search leaves that slot unset.
 		bool inside = cluster == clusters[0];
 		if (count > 1 && choices.count && inside)
@@ -361,7 +363,7 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 			}
 		}
 
-		// A smooth step from the portal scale to the scale at full range, inside or outside.
+		// Blend smoothly from portal gain to inside or outside gain over the sound's range.
 		count = choices.count;
 		for (long i = 0; i < count; i++)
 		{
@@ -390,7 +392,7 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 			primary_sound = choices.elements[0].source;
 	}
 
-	// Suppress the background by the override amount and add its own loop last.
+	// Lower the background gains by the override amount and add any override loop last.
 	if (override_tag != NONE)
 	{
 		s_loop_path_override *definition = (s_loop_path_override *)g_tag_instances[override_tag & k_tag_index_mask].bytes;
@@ -408,11 +410,11 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 			target->decibels = loop_path_logarithmic(definition->gain);
 			target->scale = 1.0f;
 			target->allow_details = true;
-			target->selection_order = k_maximum_heard_loops;
+			target->selection_order = k_maximum_chosen_background_loops;
 		}
 	}
 
-	// Collects the ambient loops that play already. used is filled but never read.
+	// Collect all loops with a background source. The search never reads used.
 	dword used[k_background_sound_mask_words];
 	s_loop_path_existing existing;
 	existing.count = 0;
@@ -431,7 +433,7 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 		}
 	}
 
-	// Moves each wanted loop toward its target; one that does not play yet starts from silence.
+	// Fade the first matching loop toward its target. New loops start silent at the target scale.
 	for (long i = 0; i < targets.count; i++)
 	{
 		long index = NONE;
@@ -472,7 +474,9 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 		}
 	}
 
-	// Ambient loops that are not wanted fade out and are asked to stop once they are silent.
+	// Fade out unwanted loops and request a stop below the gain threshold. The stored level never goes below
+	// -64 decibels, which is still a gain above the threshold. So a loop stops only when the step of one update
+	// takes its gain to zero or close to it.
 	iterator.data = g_object_looping_sounds;
 	iterator.index = NONE;
 	while (data_datum_iterator_next_inlined(&iterator))
@@ -498,7 +502,8 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 	long detail = NONE;
 	if (primary_sound != NONE)
 		detail = bsp->background_sounds[primary_sound].detail_tag;
-	long *slot = &g_object_looping_sound_globals->indices[listener * k_ambient_indices_per_listener];
+	long *slot = &g_object_looping_sound_globals->indices[
+		listener * s_looping_sound_globals::k_ambient_indices_per_listener];
 	long index = *slot;
 	if (index != NONE && loop_path_get(g_object_looping_sounds, index)->tag_index != detail)
 	{
@@ -507,7 +512,8 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 		index = NONE;
 	}
 	if (index == NONE && detail != NONE)
-		g_object_looping_sound_globals->indices[listener * k_ambient_indices_per_listener] = loop_path_start(g_object_looping_sounds, detail, 1.0f);
+		g_object_looping_sound_globals->indices[listener * s_looping_sound_globals::k_ambient_indices_per_listener] =
+			loop_path_start(g_object_looping_sounds, detail, 1.0f);
 }
 
 // Returns the first local slot with a player assigned, or NONE if all slots are empty.
@@ -536,7 +542,7 @@ struct s_sound_environment_cues
 	long exit_cue;
 };
 
-// Plays an entry or exit sound once, without a position.
+// Requests a one-shot entry or exit sound without a position.
 PRIVATE __forceinline void sound_environment_play_cue(long tag)
 {
 	s_sound_request request;
@@ -554,8 +560,8 @@ PRIVATE __forceinline void sound_environment_play_cue(long tag)
 	sound_play_request(&request, tag);
 }
 
-// Updates ambient loops and up to two environments from the first local player's active camera.
-// elapsed is in seconds.
+// Updates ambient loops and up to two environments from the first assigned player's camera
+// only if it is active and in a cluster. elapsed is in seconds and controls only loop fades.
 // @retail 0x18bb80
 void __stdcall sound_listener_update_environments(real elapsed)
 {
@@ -581,10 +587,12 @@ void __stdcall sound_listener_update_environments(real elapsed)
 						point3f position = camera->position;
 						sound_ambience_update_loops(bsp, listener, &position, cluster, NONE, elapsed);
 						long count;
-						// Find the two nearest environments and the portals that lead to them.
+						// Find the two nearest environments in range and their portals, if any.
+						// For the local environment, use the nearest exit to a different environment or to none.
 						long indices[k_sound_environment_count];
 						long portals[k_sound_environment_count];
 						long clusters[k_sound_environment_count];
+						// Always true here, since the camera's cluster was tested above.
 						if (cluster != NONE)
 						{
 							sound_portal_find_environment_paths(bsp, cluster, &position, FLT_MAX, indices, NULL, portals, clusters, &count);
@@ -604,9 +612,9 @@ void __stdcall sound_listener_update_environments(real elapsed)
 								portals[0] = portals[1];
 						}
 
-						// Set the fade time and the arc each environment covers around the camera.
-						// Inside the environment, the arc faces away from the portal. Outside, it faces the portal.
-						// An empty slot covers the full circle with zero gain.
+						// Set each environment's fade time and arc around the camera. Within the radius,
+						// the local arc faces away from the portal and a remote arc faces it. Otherwise
+						// use a full circle at scale 1 locally or 0 remotely. The mixer skips NONE tags.
 						long i = 0;
 						do
 						{
@@ -660,7 +668,7 @@ void __stdcall sound_listener_update_environments(real elapsed)
 			// NONE and the stored tags start as NONE, nothing changes here and neither sound ever plays.
 			long tag = tags[listener];
 			long *current = &g_object_looping_sound_globals->indices[
-				listener * k_ambient_indices_per_listener + k_listener_environment_slot];
+				listener * s_looping_sound_globals::k_ambient_indices_per_listener + k_listener_environment_slot];
 			if (*current != tag)
 			{
 				if (*current != NONE)

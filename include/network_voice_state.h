@@ -83,7 +83,7 @@ struct s_voice_globals
 	word voice_enabled_mask;        /* local players able to talk and remote players registered as talkers */
 	word mute_masks[k_voice_player_slots];         /* each listener's bits name the players they muted */
 	word player_voice_flags[k_voice_player_slots]; /* e_voice_player_flag */
-	long port_states[k_voice_controller_slots];    /* e_voice_output for each controller */
+	long port_outputs[k_voice_controller_slots];    /* e_voice_output for each controller */
 	bool initialized;
 	byte unknown141[3];
 };

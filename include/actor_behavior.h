@@ -1,7 +1,9 @@
 /* An actor runs a stack of behaviors. Groups choose children, triggers suggest new behaviors and each running
    behavior keeps its own state in one slot. The enum beginning with _behavior_empty gives each behavior's index in
    g_actor_behavior_handler_table. The records below it describe what individual behaviors save in their
-   slots. The functions at the end start behaviors, queue requests and update the running behavior. */
+   slots. The functions at the end start behaviors, queue requests and update the running behavior.
+   An action has no children. It can direct movement and set controls. A joint behavior can involve
+   several actors. A prop reference records what one actor knows about an object or swarm. */
 
 #ifndef ACTOR_BEHAVIOR_H
 #define ACTOR_BEHAVIOR_H
@@ -13,7 +15,7 @@ enum
 {
 	_slot_trigger = 0,
 	_slot_group = 1,
-	_slot_with_callbacks = 2,
+	_slot_action = 2,
 	k_initial_decision_stamp = -2
 };
 
@@ -26,7 +28,7 @@ enum
 	k_actor_result_abort = -3
 };
 
-/* The melee request selects the strike animation before airborne overrides. */
+/* The melee request selects a strike animation unless a rising or airborne strike takes precedence. */
 enum
 {
 	_actor_strike_normal = 0,
@@ -62,7 +64,8 @@ enum
 /* The group start check compares ticks directly and ignores the child's delay in seconds. */
 #define k_group_start_unused_delay -1.0f
 
-/* Handler masks use bits 0 to 9 for alertness, 11 for drivers, 12 for passengers and 10 for everyone else. */
+/* Handler masks use bits 0 to 9 for alertness, 11 for drivers, 12 for passengers and 10 for everyone else.
+   Both the alertness bit and the movement bit must be set. NONE (-1) allows every combination. */
 enum
 {
 	k_any_alert_on_foot_or_driver_mask = 0xfff,
@@ -213,11 +216,11 @@ enum
 	_joint_running = 1
 };
 
-/* Each guest gets the same score when a joint behavior has no preference among them.
-   The joint drops the lowest scores when too many actors accept. */
+/* Default score for equally preferred guests. Excess guests with the lowest scores
+   lose their places but count until they leave. The leader is exempt. */
 #define k_joint_default_invitation_score 1.0f
 
-/* The retreat triggers supply a threat and may override the group's usual line. */
+/* Retreat triggers can override the current target and this default line. Without a threat, the actor says nothing. */
 enum { _dialogue_retreat_default = 0x3d };
 
 /* The target search group times the search and remembers which target its children are pursuing. */
@@ -227,7 +230,7 @@ struct s_target_search_slot
 	bool unused_search_flag; // The search clears this flag and never reads it.
 	byte unknown0d;
 	short duration_ticks;
-	short callout_delay_ticks; /* Ticks from the start, or NONE if the actor never saw the target. */
+	short callout_delay_ticks; /* Ticks from start, or NONE if no sighting is on record then. */
 	byte unknown12[2];
 	long start_time; /* Game tick when the search began. */
 	long prop_ref_index;
@@ -236,14 +239,14 @@ struct s_target_search_slot
 CHECK_SIZE(s_target_search_slot, sizeof(s_slot));
 CHECK_OFFSET(s_target_search_slot, prop_ref_index, 0x18);
 
-/* The command script keeps two flags here. An interrupted script can resume unless finished is set.
-   The script waits while its child is eligible, running and asks to continue.
-   Otherwise it takes the next script step. */
+/* The script waits while child_active is set and the child is eligible, running
+   and asks to continue. Otherwise it steps. Interruption suspends the actor's
+   active script for later resumption only if finished is clear. */
 struct s_command_script_behavior_state
 {
 	s_slot_header header;
 	byte unknown0c[5];
-	bool finished;          /* the script ended or lost its thread */
+	bool finished;          /* the script ends, has no thread or is no longer active */
 	bool child_active;      /* the script selected a child other than at-rest for the next level */
 	byte unknown13[sizeof(s_slot) - 0x13];
 };
@@ -266,10 +269,10 @@ CHECK_SIZE(s_retreat_group_slot, sizeof(s_slot));
 CHECK_OFFSET(s_retreat_group_slot, threat_prop_ref_index, 0x10);
 CHECK_OFFSET(s_retreat_group_slot, callout_type, 0x14);
 
-/* Entry can inherit a minimum duration and a threat from the behavior that requested retreat.
-   search_flag_byte and search_flag name the same byte. A successful retreat start clears it.
-   With a current threat reference, the firing position request copies it as retreat_search_flag.
-   With only a remembered actor, the request supplies that actor's position instead. */
+/* The requesting behavior can supply a threat actor and minimum duration. Otherwise retreat
+   requires a current threat and sets no minimum. A successful start clears search_flag_byte,
+   also named search_flag. With a current threat reference, the firing position search copies
+   this byte as retreat_search_flag. Otherwise it uses the remembered actor's position. */
 struct s_actor_retreat_route
 {
 	short forced_retreat_ticks;
@@ -279,7 +282,7 @@ struct s_actor_retreat_route
 		bool search_flag;
 	};
 	bool needs_new_position;
-	s_reference destination_reference; /* g_firing_position_none until the search succeeds. */
+	s_reference destination_reference; /* g_firing_position_none if no destination is set. */
 	bool can_reuse_position;
 	bool has_given_up;
 	bool has_reached_safety;
@@ -311,28 +314,29 @@ CHECK_OFFSET(s_retreat_slot_state, route.threat_actor_index, 0x1c);
 CHECK_OFFSET(s_retreat_slot_state, route.is_initialized, 0x20);
 CHECK_OFFSET(s_retreat_slot_state, route.dialogue_delay_ticks, 0x22);
 
-/* The body-visit start callbacks clear only this part of the slot, through the radius. */
+/* A body visit saves the destination and how long the actor can spend getting there and waiting.
+   A successful body visit start clears only this part of the slot, through the radius. */
 struct s_actor_body_visit_state
 {
 	long prop_ref_index;
 	short wait_ticks;
 	short timeout_ticks;
 	short unused_visit_value; // Both visits set this to 2. No callback reads it.
-	bool vocalized;
+	bool has_requested_callout; /* Set even if the visit or casualty line was refused. The start line is separate. */
 	bool has_move_goal;
 	bool arrived;
 	bool can_regroup;
 	byte unknown0e[2];
 	s_path_node_position destination;
 	long sector_index;
-	real radius; /* Allies stop inside this radius and mark arrival within two units. Enemy fire has a separate range. */
+	real radius; /* Allies request a hold inside this radius and mark arrival within two units. Enemy fire has a separate range. */
 };
 CHECK_SIZE(s_actor_body_visit_state, 0x28);
 CHECK_OFFSET(s_actor_body_visit_state, destination, 0x10);
 CHECK_OFFSET(s_actor_body_visit_state, radius, 0x24);
 
-/* Body visits and the two postcombat groups use the same slot. A visit counts wait_ticks
-   down after arrival. The first group counts up to its callout instead. */
+/* Body visits and both postcombat groups share this layout. Visits count wait_ticks down
+   when the route reports arrival or arrived is set. The first group counts up to a casualty callout. */
 struct s_postcombat_slot_state
 {
 	s_slot_header header;
@@ -381,27 +385,29 @@ CHECK_OFFSET(s_vehicle_board_slot_state, boarding.target_seat_index, 0x14);
 CHECK_OFFSET(s_vehicle_board_slot_state, boarding.entry_complete, 0x18);
 CHECK_OFFSET(s_vehicle_board_slot_state, boarding.aim_direction, 0x1c);
 
-/* After a position search, the actor settles when the target comes within 1.25 units.
-   Once settled, this behavior stops requesting half throttle and a crouch while moving.
-   It still requests a crouch at rest. A new target or a distance over 3.75 units clears both flags. */
+/* The keep distance action tracks its target and whether the actor has settled near it.
+   After a search, the actor settles below 1.25 units. Until then it uses half throttle
+   and requests a moving crouch below 2.5 units. With a target it always requests a crouch at rest.
+   A new target or a distance over 3.75 units after a search clears both flags. */
 struct s_keep_distance_slot_state
 {
 	s_slot_header header;
-	long prop_ref_index; /* Target at the last evaluation. */
+	long prop_ref_index; /* Last saved target, or NONE if removed. */
 	bool has_searched_for_position; /* Set even when the search finds none. */
-	bool settled;
+	bool settled; /* Stays set even if the distance grows back past 1.25 units. */
 	byte unknown12[sizeof(s_slot) - 0x12];
 };
 CHECK_SIZE(s_keep_distance_slot_state, sizeof(s_slot));
 
 enum { k_deployment_exclusion_count = 4 };
 
-// Only the automatic search skips points the actor could not reach.
+// Only automatic deployment skips points with failed movement requests.
+// Both automatic and scripted deployment count failures toward the retry limit.
 struct s_weapon_deployment_state
 {
 	bool was_deployment_accepted;
 	byte unknown01[3];
-	long deployed_weapon_index; /* NONE until the deployment callback supplies it. */
+	long deployed_weapon_index; /* NONE before the callback or after deletion. */
 	point3f facing;
 	bool has_facing;
 	bool has_script_point;
@@ -432,14 +438,16 @@ struct s_character_wait_range
 	real upper;
 };
 
-/* Returns the level below the nearest required group or command script, falling back to level 1. Without a
-   required group, uses level + 1. Returns NONE if there is no room. */
+/* Returns the insertion level, or NONE if there is no room. Without a required parent,
+   uses level + 1. Otherwise searches up from level and returns the level below the
+   first required group or command script, or level 1 if neither appears. */
 short __fastcall actor_behavior_get_insert_level(short type, s_slot_owner_entry *owner, short level);
 
-/* Returns true if the new behavior starts at level. Calls its start callback, if present, with state
-   before stopping anything. Pass null only if the callback permits it.
-   On success, stops the stack from the deepest slot through level and installs the new behavior there.
-   Failure leaves the stack in place but can change the supplied state. */
+/* Returns true if the behavior starts at level. Pass 0 through 3. Pass null state only
+   if the start callback permits it or is absent. The callback runs before anything stops.
+   Failure preserves the stack but can change state. Success replaces the stack from level
+   down, copying state with any group child cleared. Null state sets only the type,
+   running state and start time. */
 bool __fastcall actor_behavior_start_at_level(long actor_index, short type, s_slot *state, short level);
 
 /* Returns true if it queues a request to try type as a child of group_type.
@@ -449,8 +457,9 @@ bool __fastcall actor_behavior_start_at_level(long actor_index, short type, s_sl
    The queue compares and stores queue_priority as a signed short.
    It needs a free entry or a converted priority above the lowest priority in the full queue.
    insertion_mode selects first (0), before (1), in place of (2), after (3) or last (4).
-   Modes 1 to 3 use reference_type. When the group chooses, the child's handler supplies its priority.
-   A trigger instead gives high priority to the eligible behavior it selects. */
+   Modes 1 to 3 require the first matching reference_type. Replacement skips requests
+   after that child. A child's priority comes from its callback or defaults to zero.
+   A trigger gives its eligible selection high priority. */
 bool __fastcall actor_behavior_queue_request(
 	long actor_index, short type, short duration_ticks, long queue_priority,
 	short group_type, short reference_type, short insertion_mode);
@@ -461,15 +470,17 @@ void __fastcall actor_behavior_current_tick(long actor_index);
 /* Lets the deepest behavior set the actor's controls if it has a control callback. */
 void __fastcall actor_behavior_current_update_controls(long actor_index);
 
-/* Requests weaving toward the retreat position and aims along the path. Requests a hold without a destination. */
+/* Requests weaving, aim along the retreat path and a crouch at rest. Without a destination
+   it requests a hold. With a destination it makes no movement request until path updates are
+   allowed. A failed path update can release the claim and prompt a new search. */
 void __stdcall actor_behavior_retreat_update_controls(long actor_index, s_slot *slot);
 
-/* Requests a stop inside the visit radius. Within two units of the destination, an actor that still
-   has a reference to the body marks arrival, requests a line once and looks and aims at the ally.
-   It requests a crouch only at rest. */
+/* Requests a hold inside the visit radius. With a body reference, the actor suppresses fire
+   throughout the visit and aims at its target until within two units. There it marks arrival,
+   requests the arrival line once, aims and looks at the ally and requests a crouch only at rest. */
 void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *slot);
 
-/* Aims along the approach direction when the boarding behavior supplies one. */
+/* Requests aim along the saved seat entry direction if the boarding behavior supplies one. */
 void __stdcall actor_behavior_vehicle_board_control(long actor_index, s_slot *slot);
 
 /* Clears the slot's prop reference when the actor loses that reference. Body visits, close approach

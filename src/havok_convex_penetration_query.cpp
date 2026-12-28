@@ -1,14 +1,19 @@
 // @flags /O2 /GL- /GX
-// havok_convex_query_penetration, below the vector helpers, measures how far two convex shapes overlap.
-// A support point is a vertex farthest along a given direction. Each search vertex is the
-// difference between opposing support points expressed in the first shape's frame.
-// The search grows a set of these differences, the simplex, from a point to a segment,
-// a triangle and finally a tetrahedron. The tetrahedron supplies the first four hull faces.
-// The search expands the face with the smallest signed distance from the origin until
-// the next support point adds too little height.
-// The horizon is the boundary between the faces visible from the new point and those that remain.
-// If the horizon search or the addition of a vertex fails, the search retries with a smaller
-// simplex and then with small random offsets. If the hull fills, it supplies a contact without a retry.
+// havok_convex_query_penetration measures how deep two convex shapes overlap, and where they touch. It leaves out
+// the shapes' radii, so a sphere counts as the point at its center. havok_convex_pair_queries.cpp subtracts both
+// radii from the distance afterward.
+// A support point is the point of a shape that lies farthest along a direction. Each vertex of the search is a support
+// point of the first shape minus the second shape's support point in the opposite direction, both in the first
+// shape's frame. The shapes overlap if the origin lies inside the hull of all such vertices.
+// The simplex is a set of up to four such vertices: a point, segment, triangle or tetrahedron. The caller supplies
+// one, and the search starts at its stage. It can end there with a contact: at a first vertex on the origin, at
+// three vertices in a line or at a triangle with nothing above it.
+// A tetrahedron becomes a hull. The search replaces the hull's face nearest to the origin by faces to a new vertex,
+// again and again, until a new vertex adds too little height. The horizon is the loop of edges between the faces
+// replaced and the faces that stay. A face is replaced if the new vertex lies far enough above its plane. How far is
+// enough can rise from one face test to the next.
+// If a step on the hull fails, the search starts again, first with one vertex kept, then with none and the second
+// shape moved by a small offset. After the 20th failure it still writes the last face's contact but returns 2.
 
 #include <math.h>
 #include "havok_query_transform.h"
@@ -21,8 +26,11 @@
 #include "sphere_box_contact.h" // Float sign, magnitude and coordinate masks.
 #include "havok_shape_type_names.h"
 
+// The low and high arguments of havok_penetration_generate_retry_offset. They are not the bounds of its result: it adds
+// low to a fraction from 0 to 1, then multiplies by high - low. Each component lies from -0.00000002 to 0.0002.
 #define k_penetration_retry_low -0.0001f
 #define k_penetration_retry_high 0.0001f
+
 #define k_penetration_hull_inline_vertex_capacity 55
 
 enum e_penetration_query_status
@@ -32,6 +40,8 @@ enum e_penetration_query_status
 	_penetration_query_failed = 2
 };
 
+// Each stage has the number of vertices in the simplex as its value. In grown_stage, none means that the search has
+// not added a vertex yet.
 enum e_simplex_stage
 {
 	_simplex_stage_none = -1,
@@ -80,13 +90,16 @@ struct s_havok_projected_support_point_view
 CHECK_SIZE(s_havok_projected_support_point_view, sizeof(s_havok_projected_support_point));
 CHECK_OFFSET(s_havok_projected_support_point_view, distance, 0x30);
 
-// Returns whether the hull can store another vertex. The high capacity bits are flags.
+// Returns whether the hull can store another vertex. The high bit of the capacity is a flag and does not count.
 __forceinline c_havok_simplex_test_result c_havok_penetration_hull_storage::has_vertex_room() const
 {
 	return c_havok_simplex_test_result(vertex_count < (vertex_capacity_and_flags & k_havok_array_capacity_mask));
 }
 
-// The array holds 55 points inline. The high bit of the capacity marks storage it must leave in place.
+// The support points of one shape, one for each vertex of the hull and in the same order. They lead from a face of the
+// hull back to the points of the two shapes.
+// append does not check for room. The search asks the hull first, which has room for the same 55 vertices.
+// The high bit of the capacity marks storage that the destructor must not free, such as the inline points.
 struct s_havok_hull_support_points
 {
 	__m128 *data;
@@ -123,6 +136,7 @@ __forceinline __m128 havok_penetration_sum_xyz(__m128 const &vector)
 		_mm_add_ss(_mm_shuffle_ps(vector, vector, k_shuffle_splat_y), vector));
 }
 
+// Returns the dot product of x, y and z.
 __forceinline float havok_penetration_dot3(__m128 const &first, __m128 const &second)
 {
 	float result;
@@ -130,7 +144,8 @@ __forceinline float havok_penetration_dot3(__m128 const &first, __m128 const &se
 	return result;
 }
 
-// Scales all four lanes by the reciprocal length of xyz, refined by one Newton step.
+// Returns the vector scaled to unit length. One Newton step refines the estimate of the reciprocal length.
+// The fourth lane is scaled too but does not count toward the length.
 __forceinline __m128 havok_penetration_normalize(__m128 const &vector)
 {
 	__m128 const sum = havok_penetration_sum_xyz(_mm_mul_ps(vector, vector));
@@ -140,17 +155,20 @@ __forceinline __m128 havok_penetration_normalize(__m128 const &vector)
 	return _mm_mul_ps(_mm_shuffle_ps(scale, scale, k_shuffle_splat_x), vector);
 }
 
+// Returns the edge that leads from start to end.
 __forceinline __m128 havok_penetration_edge_vector(__m128 const &end, __m128 const &start)
 {
 	return _mm_sub_ps(end, start);
 }
 
+// Copies a point and returns the copy.
 __forceinline __m128 &havok_penetration_copy_point(__m128 &to, __m128 const &from)
 {
 	to = from;
 	return to;
 }
 
+// Returns the cross product of x, y and z.
 __forceinline __m128 havok_penetration_cross3(__m128 const &first, __m128 const &second)
 {
 	__m128 second_yzx = _mm_shuffle_ps(second, second, k_shuffle_yzx);
@@ -161,8 +179,8 @@ __forceinline __m128 havok_penetration_cross3(__m128 const &first, __m128 const 
 	return _mm_sub_ps(_mm_mul_ps(first_yzx, second_zxy), subtrahend);
 }
 
-// Returns the contact point on the first shape by blending its three support points
-// with the weights of the chosen hull face.
+// Returns the sum of three points, each times its weight. For a contact on the hull these are the first shape's support
+// points at the corners of the last face. The weights can come from the face before it, see the label found.
 __forceinline __m128 havok_penetration_blend_hull_face(__m128 const *points, float const *weights)
 {
 	__m128 const weight_0 = _mm_set_ps1(weights[0]);
@@ -170,8 +188,8 @@ __forceinline __m128 havok_penetration_blend_hull_face(__m128 const *points, flo
 	return _mm_add_ps(_mm_add_ps(_mm_mul_ps(weight_0, points[0]), term_1), _mm_mul_ps(_mm_set_ps1(weights[2]), points[2]));
 }
 
-// Computes the contact point for a flat simplex by blending the first shape's three support points directly.
-// This version reads all three weights before broadcasting them to match the original code.
+// Returns the same sum for the contact of a flat simplex. It reads all three weights before it spreads them over
+// the lanes to match the original's code.
 __forceinline __m128 havok_penetration_blend_triangle(__m128 const *points, float const *weights)
 {
 	__m128 const weight_0 = _mm_set_ss(weights[0]);
@@ -183,21 +201,17 @@ __forceinline __m128 havok_penetration_blend_triangle(__m128 const *points, floa
 		_mm_mul_ps(_mm_shuffle_ps(weight_2, weight_2, k_shuffle_splat_x), points[2]));
 }
 
-// Finds the contact direction, point and penetration distance for two convex shapes.
-// Returns 0 on success. When the search starts empty and finds two support points
-// within tolerance, one from each shape, their distance gives the depth. The simplex
-// needs only that one vertex. If the caller supplies a single pair within tolerance,
-// the search discards it and starts empty. If the supplied triangle is collinear or the
-// supplied tetrahedron is nearly flat, the search drops the last vertex and tries again.
-// A newly built collinear triangle gives zero depth. Otherwise the search tests both sides
-// of the triangle. It multiplies each support height by the length of the triangle normal.
-// If the larger product falls below tolerance, the depth is zero. If the fourth vertex
-// passes that test but the tetrahedron fails the volume test, the search returns 2.
-// The first vertex and zero-depth cases set the contact weight to one half, independent
-// of the weights used to blend the points. The hull leaves the contact weight unchanged.
-// Returns 1 when the hull fills. The distance can be the negative of a discarded face's distance.
-// Returns 2 if the hull exhausts its retries or the simplex fails to grow. Exhausted retries still
-// produce a contact from the hull. Failure during simplex growth can leave the output untouched.
+// Finds the direction, point and signed distance of the contact between two convex shapes and writes them to the
+// s_havok_penetration_result at result_address. The caller's simplex and its four point differences change in place.
+// Returns 0 on success, 1 if the hull is full, and 2 after 20 failed hulls or if the simplex cannot grow. Only the
+// last case can leave the result untouched.
+// A negative distance is the depth of the overlap. The hull gives the distance of a face's plane from the origin and
+// the face's normal, both with the sign reversed. A contact at the first vertex gives that vertex's distance from the
+// origin, 0.001 at most, and a flat simplex gives zero.
+// Discarding a face sets its distance to FLT_MAX. After a full hull or the last retry the contact can come from such
+// a face. Its distance is then -FLT_MAX.
+// A contact found before the hull sets the weight to one half. The hull leaves the weight as it was.
+// The casts of this lead to the helper classes. They are views of this same record.
 // @retail 0x309b50
 long c_havok_convex_penetration_query::havok_convex_query_penetration(long result_address)
 {
@@ -207,15 +221,14 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 		int grown_stage = _simplex_stage_none;
 		__m128 normal;
 
-		// The support search reads this query's transform, shapes and simplex through
-		// c_havok_simplex_support_search. The pair query needs only the transform and shapes.
-		// Fall through to grow the simplex. A backward jump discards a vertex and retries
-		// an earlier stage. grown_stage records the last stage from which the search tries
-		// to grow the simplex in this attempt. The tests use it to distinguish a supplied
-		// vertex from one the search just tried to add.
+		// Each case up to the triangle adds a vertex and falls through to the next, which tests it. A vertex on
+		// another one, or in one line or plane with the others, is no use. If the caller supplied it, the search
+		// drops it and jumps back to find another. If the search has just added it, the search ends with a contact
+		// or a failure. grown_stage tells the two apart. It is the last stage that has added a vertex in this attempt.
 		switch (simplex->count)
 		{
-		// Search from the second shape toward the first, using positive Y for a small offset.
+		// The first search direction leads from the second shape toward the first, or along positive y if the two
+		// are very close. A first vertex on the origin is already a contact.
 		case _simplex_stage_empty:
 	first:
 		if (((c_havok_simplex_support_search *)this)->havok_simplex_add_first_vertex(result).value)
@@ -224,8 +237,8 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 		}
 		grown_stage = _simplex_stage_empty;
 
-		// The search rejects a near-zero first difference. Otherwise it tries both directions
-		// along the line through the origin and keeps the point farther from the first vertex.
+		// A supplied first vertex on the origin is dropped. Otherwise the second vertex comes from the line through
+		// the origin and the first one. The search tries both directions and keeps the vertex farther from the first.
 		case _simplex_stage_point:
 	point:
 		{
@@ -245,7 +258,11 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 			((c_havok_simplex_support_search *)this)->havok_simplex_add_second_vertex();
 		}
 
-		// Reject a collapsed edge or add a third support point perpendicular to it.
+		// The second vertex is dropped if it lies on the first. Otherwise the search for the third goes both ways
+		// along two axes perpendicular to the edge.
+		// The test of grown_stage never holds here, because only this stage and the later ones set it so high.
+		// A second vertex that the search has just added is dropped as well. The same search then gives the same
+		// vertex, so the loop has no end, as in the original.
 		case _simplex_stage_segment:
 	segment:
 		{
@@ -265,7 +282,9 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 			((c_havok_simplex_support_search *)this)->havok_simplex_add_third_vertex();
 		}
 
-		// Build a triangle normal; handle collinear or nearly flat simplices, else add a fourth point.
+		// Three vertices in a line have no normal. A supplied third vertex is then dropped, a new one gives a contact.
+		// For a triangle the fourth vertex is the one that lies farthest from its plane, on either side. If both
+		// sides are too low, the triangle itself is the contact.
 		case _simplex_stage_triangle:
 	triangle:
 		{
@@ -278,30 +297,30 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 			{
 				if (grown_stage >= _simplex_stage_segment)
 				{
-					// The three vertices are collinear. Use a perpendicular direction
-					// and interpolate the contact between the endpoints.
+					// The direction is perpendicular to the first edge. The point lies between the first two support
+					// points on the first shape, which need not be the outer two of the three.
 					result->distance = 0.0f;
 					__m128 segment_edge = _mm_sub_ps(differences[0], differences[1]);
-					int across_axis = 1;
+					int second_axis = 1;
 					int smallest_axis = 0;
-					int other_axis = 2;
+					int third_axis = 2;
 					float smallest_magnitude = fabsf(segment_edge.m128_f32[0]);
 					float const y_magnitude = fabsf(segment_edge.m128_f32[1]);
 					float const z_magnitude = fabsf(segment_edge.m128_f32[2]);
 					if (y_magnitude < smallest_magnitude)
 					{
 						smallest_magnitude = y_magnitude;
-						across_axis = 0;
+						second_axis = 0;
 						smallest_axis = 1;
 					}
 					if (z_magnitude < smallest_magnitude)
 					{
-						other_axis = smallest_axis;
+						third_axis = smallest_axis;
 						smallest_axis = 2;
 					}
 					result->direction.m128_f32[smallest_axis] = 0.0f;
-					result->direction.m128_f32[across_axis] = segment_edge.m128_f32[other_axis];
-					result->direction.m128_f32[other_axis] = -segment_edge.m128_f32[across_axis];
+					result->direction.m128_f32[second_axis] = segment_edge.m128_f32[third_axis];
+					result->direction.m128_f32[third_axis] = -segment_edge.m128_f32[second_axis];
 					result->direction = havok_penetration_normalize(result->direction);
 					__m128 const magnitude = _mm_and_ps(differences[0], *(__m128 const *)g_havok_vector_absolute_value_mask);
 					// Both sums use the absolute coordinates of the first difference to match the original's code.
@@ -329,7 +348,8 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 				&normal, differences, (s_havok_projected_support_point *)&farther_support);
 			if (farther_support.distance < k_penetration_tolerance)
 			{
-				// Use the triangle normal and zero depth for a tetrahedron with very small volume.
+				// Neither side has a vertex high enough above the triangle, measured along the unnormalized normal.
+				// The simplex stays a triangle, and the contact has distance zero.
 				normal = havok_penetration_normalize(normal);
 				result->distance = 0.0f;
 				result->direction = normal;
@@ -349,8 +369,8 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 			simplex->count++;
 		}
 
-		// The unnormalized normal makes the triple product six times the signed tetrahedron volume.
-		// If it is too small, replace a supplied fourth vertex or fail if we just added it.
+		// The triple product is six times the signed volume of the tetrahedron. If that is too small, a supplied
+		// fourth vertex is dropped, and a new one ends the search with a failure.
 		case _simplex_stage_tetrahedron:
 	tetrahedron:
 		{
@@ -394,8 +414,9 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 			s_havok_penetration_hull_face *face;
 			int failed;
 
-			// The face list view returns the nearest face through the hull's shared list fields.
-			// Expand the nearest face toward a new support point until progress falls under the tolerance.
+			// Replaces the nearest face by faces to the next vertex, the difference of the two support points along
+			// the face's normal. The loop ends when this vertex lies too little above the face (found:), when the
+			// hull is full or when a step fails.
 			for (;;)
 			{
 				face = (s_havok_penetration_hull_face *)((c_havok_hull_face_list const *)&hull)->havok_hull_find_nearest_face();
@@ -477,8 +498,9 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 			}
 
 		found:
-			// Test up to ten faces for the origin's projection. Each walk can cross several edges.
-			// After a tenth miss, the new face still uses the last tested face's weights.
+			// Looks for the face that the origin projects into and tests up to ten. After each miss the walk leads on,
+			// at times back to the same face. After the tenth miss it moves once more: the support pairs, distance and
+			// direction come from the face it ends on, the differences and weights from the tenth face tested.
 			{
 				float weights[k_havok_triangle_corner_count];
 				for (int step = 0; ; )

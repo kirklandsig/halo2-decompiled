@@ -33,9 +33,9 @@ struct s_havok_object_iterator
 PRIVATE __forceinline void havok_object_uncount(long object_index)
 {
 	s_havok_object *object = havok_object_get(object_index);
-	if (TEST_FIELD_BIT(object->havok_flag))
+	if (TEST_FIELD_BIT(object->is_counted_in_havok_object_count))
 	{
-		object->havok_flag = 0;
+		object->is_counted_in_havok_object_count = 0;
 		(*g_havok_object_count)--;
 	}
 }

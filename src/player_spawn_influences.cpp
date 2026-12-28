@@ -388,7 +388,7 @@ real spawn_point_score(point3f const *point, long player_index, bool determinist
 		if (use_seed)
 			random = (real)_random(seed, NULL, 0);
 		else
-			random = (real)(dword)_random(&g_random_seeds->seed, NULL, 0);
+			random = (real)(dword)_random(&g_random_seeds->local_seed, NULL, 0);
 		weight += random_weight * ((real)random * k_random_fraction_scale);
 	}
 	return weight;

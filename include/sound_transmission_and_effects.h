@@ -1,5 +1,7 @@
-/* Walls, portals and doors change how much sound reaches each listener. Playback settings route
-   the sound to effects and supply the parameters sent to the sound processor. */
+/* What happens to a sound on its way to a listener: whether it can be heard at all, how much walls, portals and doors
+   hold back, and which filter, oscillators and effect of its playback settings the sound processor applies.
+   Clusters are regions of the level, and portals are the openings between them. A leaf is a small convex part of the
+   level's space. */
 
 #ifndef SOUND_TRANSMISSION_AND_EFFECTS_H
 #define SOUND_TRANSMISSION_AND_EFFECTS_H
@@ -9,7 +11,7 @@
 #include "real_math_types.h"
 #include "sound_driver_channels.h"
 
-/* What the functions of an effect can follow. */
+/* The values that the curves of an effect can follow (values in s_effect_inputs). */
 enum e_effect_input
 {
 	_effect_input_none,	/* always 0 */
@@ -23,64 +25,71 @@ struct s_sound_transmission_view;
 struct s_sound_effect_request;
 struct s_sound_playback_effects;
 
-// The driver reads these words and their byte count as unsigned in s_sound_channel_parameters.
-// The buffer starts with a component count. Its size is measured in bytes.
+// The effect parameters of one sound for the sound processor: a count of components, then their blocks
+// (s_effect_data_block). size is in bytes, and zero means no effect.
+// The driver reads the same words as unsigned in s_sound_channel_parameters.
 struct s_sound_effect_buffer
 {
 	long data[k_sound_effect_word_count];
 	long size;
 };
 
-/* A loop or effect track supplies these values to the curves that set processor parameters. */
+/* The current values that an effect's curves turn into processor parameters. They come from a playing sound, either a
+   one-shot or part of a loop (sound_voice_build_channel_properties), or from a standalone effect track
+   (sound_effect_tracks.cpp). */
 struct s_effect_inputs
 {
 	real values[k_effect_input_count];
 	vector3f direction; /* listener-relative position, zero for a standalone track */
 };
 
-/* Returns true if the sound cannot reach the listener. NONE is unreachable. Ambient and non-world sounds
-   reach any other listener. A leaf is a small convex part of the level's space. Clusters are regions
-   connected by openings called portals.
-   A non-ambient world sound needs known clusters and either a shared leaf or cluster, or a cluster
-   distance times scale below k_sound_out_of_reach_distance.
-   Playback passes listener distance divided by maximum distance as scale. */
+/* Tells whether a sound cannot reach a listener. The listener NONE is never reached. Ambient sounds and sounds without
+   a place in the world reach every listener.
+   Any other sound needs a known cluster at both ends and one of these: the listener's leaf, the listener's cluster, or
+   a distance between the clusters that stays below k_sound_out_of_reach_distance when multiplied by scale.
+   Playback passes the distance to the listener divided by the sound's maximum distance as scale. */
 bool __fastcall sound_listener_is_unreachable(
 	long listener_index, s_sound_transmission_view const *sound, real scale);
 
-/* Chooses the driver's voice buffer and mix bin for a sound that is about to start.
-   A mix bin collects sound for a speaker or for further processing. The name in the first entry of the
-   effect tag determines the routing. The sound tag supplies the default when the selected settings have
-   no effect. */
+/* Requests the mix bin, and for the extra voice component also the voice buffer, that a sound's effect needs.
+   A mix bin collects sound for one speaker or effect. request is the sound's s_sound_play_state.
+   The effect is the first one of the settings that the request selects, or of the sound tag's defaults if those have
+   none. The name in the first entry of the effect's definition decides the bin.
+   An effect without a definition or entry leaves the request as it was, and the defaults are not tried after it.
+   A lookup that gives NONE leaves its own field as it was. */
 void __fastcall sound_effect_set_request_routing(long tag_index, s_sound_effect_request *request);
 
-/* Collects the filter, the oscillators and the effect parameters that the driver applies to a sound.
-   The handle selects platform playback settings from the sound, globals or scenario. NONE selects the sound tag's
-   defaults. The selected settings override the filter and each oscillator independently.
-   If the first effect in either set has a definition tag and overrides, the selected playback must supply the effect
-   used to build the blocks. Otherwise the effect size is zero. */
+/* Collects the filter, the two oscillators and the effect parameters of a playing sound. An oscillator makes the pitch,
+   or the loudness and filter, rise and fall.
+   handle selects settings of the sound, the globals or the scenario, or no settings at all
+   (sound_get_platform_playback). NONE selects the defaults of the sound tag.
+   The defaults supply each filter or oscillator that the selected settings lack, also with the handle for no settings.
+   A tag without defaults leaves such a pointer as the caller set it.
+   The effect size is zero if neither first effect has both a definition tag and overrides. Otherwise the parameters
+   always come from the first effect of the selected settings. It must then exist, with overrides and a definition that
+   has an entry, even if only the default effect was complete. */
 void __fastcall sound_playback_build_effects(
 	long tag_index, long handle, s_effect_inputs const *inputs, s_sound_playback_effects *effects);
 
-/* Builds the effect parameters of a standalone track from its platform playback handle.
-   The handle must not select settings from a sound tag. A standalone track has no sound tag to look up.
-   The buffer stays untouched if the settings are missing or their first effect lacks a definition tag
-   or overrides. */
+/* Builds the effect parameters of a standalone effect track, which belongs to no sound. The handle must therefore not
+   select the settings of a sound.
+   The buffer stays untouched unless the first effect of the settings has both a definition tag and overrides.
+   That definition must have an entry. */
 void __fastcall sound_platform_build_effect_buffer(
 	long handle, s_sound_effect_buffer *buffer, s_effect_inputs const *inputs);
 
 enum { k_maximum_obstruction_tests = 72 };	/* per frame */
 
-/* Records what lies between one listener and one sound. The caller supplies the listener, the sound's place
-   and the test flags. For a positioned sound, ignores_obstruction records the source setting.
-   A channel that needs only the loss between clusters sets both ignores_obstruction and skips_collision_traces.
-   The test uses skips_collision_traces to decide whether to trace through walls.
-   A fresh test starts with has_obstruction_hits and all three components of result clear.
-   sound_listener_test_voice_obstruction leaves entries in the listener's leaf unchanged.
-   In another leaf it can add to obstruction even within the same cluster. It sets portal attenuation
-   and occlusion only between different known clusters.
-   The hit points and fractions, one from each end of the path, are valid only if has_obstruction_hits is set.
-   sound_voice_update_position reads obstruction, portal attenuation and occlusion as the three components
-   of the vector result. */
+/* One test of what lies between a listener and a playing sound. sound_voices_gather_obstruction_tests fills in the
+   listener, the sound's place and the flags and clears the results. sound_listener_test_voice_obstruction adds them.
+   result holds three losses from 0 to 1: obstruction by walls or distance, portal_attenuation and occlusion by doors.
+   sound_voice_update_position uses all three for a sound with a position. For one without, it uses only occlusion, to
+   lower the sound's scale.
+   The forward hit is where a trace from the listener enters a wall, and the reverse hit where one from the sound does.
+   Each fraction is the part of the way from its own end. The hits are set only together with has_obstruction_hits, and
+   nothing reads them.
+   Only skips_collision_traces turns the wall traces off. Nothing reads ignores_obstruction: sounds with a position that
+   ignore obstruction get no test, so it is false for each with a position and true for each without. */
 struct s_sound_voice_obstruction_test
 {
 	long listener_index;
@@ -111,21 +120,23 @@ CHECK_OFFSET(s_sound_voice_obstruction_test, result, 0x30);
 CHECK_OFFSET(s_sound_voice_obstruction_test, obstruction, 0x30);
 CHECK_OFFSET(s_sound_voice_obstruction_test, cluster_index, 0x3c);
 
-/* The tests of a frame, for all listeners. */
+/* All the tests of one frame, for every listener. */
 struct s_voice_position_batch
 {
 	long count;
 	s_sound_voice_obstruction_test entries[k_maximum_obstruction_tests];
 };
 
-/* Tests the paths from a listener to its sounds in the batch. Outside the camera's leaf, it adds
-   obstruction from wall traces. A spatial sound that skips traces can get obstruction from the
-   distance between clusters instead.
-   It measures portal attenuation and door occlusion between different known clusters.
-   For each cluster on the far side of a door, it keeps the greatest occlusion among the doors that
-   affect this listener. A spatial sound gets zero door occlusion if the listener's cluster has no portal.
-   A non-spatial sound uses the cluster's door occlusion directly.
-   The batch stays unchanged without a camera in a known cluster. */
+/* Measures what walls, portals and doors hold back from each sound that one listener hears, and stores it in the
+   batch's tests for that listener. listener_index is a valid local player index. Nothing changes without a camera in a
+   known cluster, or for a sound in the camera's own leaf.
+   Obstruction comes from wall traces. A positioned sound that skips them gets it from the distance between the clusters
+   if they differ, and then needs a known cluster.
+   The other two losses need two different known clusters. Occlusion is the strongest obstruction of a door that has
+   these clusters on opposite sides. A sound without a position gets no other loss.
+   Portal attenuation is only for a positioned sound whose cluster has other paths to sound environments than the
+   listener's. It grows with the distance from the sound to the portal nearest the listener.
+   If the listener's cluster has no portal, that attenuation is full, and a positioned sound gets no occlusion. */
 void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voice_position_batch *batch);
 
 #endif

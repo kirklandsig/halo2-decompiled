@@ -48,8 +48,8 @@ void __stdcall biped_place(long biped_object_index, byte const *placement);
    Ignores the other two arguments. */
 bool __stdcall biped_on_create(long biped_object_index, long placement, long out_of_memory_address);
 
-/* Clears flags, landing, stun, crouch, melee target and ground. Restores the default physics mode
-   and sets jump_ticks to 0x7f for a jump long ago. */
+/* Clears landing, stun, crouch, melee target and ground contact. Restores default physics,
+   copies one definition flag and sets jump_ticks to 0x7f for a jump long ago. */
 void __stdcall biped_on_physics_detached(long biped_object_index);
 
 /* Starts a melee lunge at the target, or clears the target for NONE. A biped already in a lunge ignores a
@@ -61,12 +61,9 @@ void __fastcall biped_set_melee_target(long biped_object_index, long target_inde
    Without a physics component it does nothing and returns false. */
 bool __stdcall biped_tick_movement_and_animation(long biped_object_index);
 
-/* Updates crouch, takeoff and ground contact after physics and starts landing recovery.
-   Only a biped with a physics component gets these updates and the checks for long fall dialogue
-   and kill volumes. A kill volume deals fatal damage when the root object is awake, except on a
-   distributed client.
-   The movement tick checks for a fatal speed of descent. This function always clears the external
-   force flag. */
+/* Updates crouch, takeoff, ground contact and landing recovery after physics. With a physics
+   component, also checks for long fall dialogue and kill volumes. An awake root allows kill
+   volume damage except on distributed clients. Always clears the external force flag. */
 void __stdcall biped_late_update(long biped_object_index);
 
 /* Marks an external force for this tick and returns the address of the biped's state flags. */
@@ -98,9 +95,9 @@ void __fastcall biped_get_ground_location(
 	long biped_object_index, long *surface, long *sector_index, point3f *point, long *ground_object_index,
 	long *bsp_key);
 
-/* Sets the exiting biped upright and looks for a clear spot near it, then near the vehicle. For a player
-   leaving a root vehicle, the first pass requires a spot reachable from the vehicle. The second pass
-   drops that restriction. */
+/* Sets the biped upright and seeks a clear spot near it, then near the vehicle, using a
+   controlling vehicle parent if present. Only the first pass requires reachability for a
+   player leaving a root vehicle. Without Havok, uses the vehicle's bounds center unchecked. */
 void __fastcall biped_place_after_vehicle_exit(long biped_object_index, long vehicle_index);
 
 /* Writes the signed height offset in world units and returns true when there are steps left.
@@ -109,14 +106,14 @@ void __fastcall biped_place_after_vehicle_exit(long biped_object_index, long veh
    A step is the distance traveled at 0.15 units per second for one tick. */
 bool __stdcall biped_get_lunge_height_offset(long biped_object_index, real *height_offset);
 
-/* Ends the biped's ragdoll and rebuilds its physics. If the biped kept its pose, blends it into the airborne
-   death animation over 0.267 seconds. place asks for a clear spot afterwards, but the search never runs: it
-   also needs a ragdoll mode, which has been cleared by then. */
+/* Ends the ragdoll and rebuilds physics. For a saved pose, requests a 0.267-second blend
+   and tries to start the airborne death animation. The search for a clear spot requested
+   by place never runs because ragdoll mode is already clear. */
 void __stdcall biped_exit_ragdoll(long biped_object_index, bool place);
 
-/* Starts a stun that lasts for the tag's recovery time, at most 255 ticks. If the tag calls for a fall and
-   the stun lasts more than one tick, a biped outside fallen physics falls and gains up to half the duration
-   at random. The byte can wrap. */
+/* Starts a stun for the tag's recovery time, capped at 255 ticks. If the tag calls for a fall
+   and the stun exceeds one tick, the biped enters fallen physics. A change of mode adds
+   a random number of ticks below half the initial count rounded down. The byte can wrap. */
 void __fastcall biped_start_stun(long biped_object_index);
 
 /* Returns true while the stun timer has ticks left. */
@@ -128,21 +125,19 @@ void __fastcall biped_clear_landing(long biped_object_index);
 /* Lets a fallen body go when the platform that carries it is removed, and ends its ragdoll. */
 void __fastcall biped_on_platform_removed(long biped_object_index);
 
-/* Applies the jump velocity and returns true on takeoff.
-   Raises the speed along the biped's up vector if it falls short of the jump speed relative to the
-   platform. Airborne bipeds and hard landings block takeoff. Stun weakens a player's jump.
-   An actor on foot can substitute a saved launch velocity. For an actor without a replacement,
-   takeoff adds the platform velocity a second time. */
+/* Applies jump velocity and returns true on takeoff. Airborne bipeds and hard landings block takeoff.
+   Raises speed along the biped's up axis to at least the jump speed relative to the platform.
+   Stun weakens a player's jump. Actors add platform velocity twice unless they substitute a saved launch velocity. */
 bool __stdcall biped_apply_takeoff_velocity(long biped_object_index);
 
-/* Puts a dying biped into fallen physics and, on entering it, saves the hit if given both a node and a
-   direction. placed_dead means that the level places the biped as a corpse. That freezes the grounded death
-   pose and blocks ragdoll activation. */
+/* Puts a dying biped into fallen physics and saves the hit on entry if given a node and direction.
+   For a corpse placed by the level (placed_dead), it seeks the end of the grounded death animation,
+   freezes the pose and blocks ragdoll activation even if the animation is missing. */
 void __stdcall biped_on_death(long biped_object_index, long hit_node_index, point3f const *hit_direction, bool placed_dead);
 
-/* Plays the effect of a step, skid, pivot, jump or landing for a walker whose tag has footstep effects. Uses
-   the marker of the contact point or the object position, and the ground or water material. scale applies
-   only to the sounds. Without active physics an unattached walker probes down from above its root. */
+/* Plays the tag's footstep effect for a step, skid, pivot, jump or landing. scale affects only sound.
+   A walker with active physics uses the contact marker or object position and the ground or water material.
+   Otherwise an unattached walker probes down from above its root and plays the effect there on a hit. */
 void __stdcall biped_play_footstep_effect(long biped_object_index, long effect, real scale, long contact_point_index);
 
 /* Returns the physics mode that suits the biped's definition and state, without changing the biped:

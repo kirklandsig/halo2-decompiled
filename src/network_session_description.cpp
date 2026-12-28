@@ -19,12 +19,12 @@
 #include "game_loop.h"
 #include "port_differences.h"
 
-/* Field widths specific to the browser description. Its lobby mode takes three bits,
-   whereas a session settings message uses k_lobby_mode_bits. */
+/* Field widths specific to the browser description. Its party purpose takes three bits,
+   whereas a session settings message uses k_party_purpose_bits. */
 enum
 {
 	k_session_kind_bits = 2,
-	k_description_lobby_mode_bits = 3,
+	k_description_party_purpose_bits = 3,
 	k_manager_state_bits = 4,
 	k_clock_kind_bits = 2,
 	k_description_team_bits = 5,           /* a team plus one */
@@ -89,7 +89,7 @@ bool session_description_valid(const s_session_description *description)
 	{
 		return false;
 	}
-	if (description->lobby_mode < 0 || description->lobby_mode >= k_session_description_lobby_mode_limit)
+	if (description->party_purpose < 0 || description->party_purpose >= k_session_description_party_purpose_limit)
 	{
 		return false;
 	}
@@ -155,7 +155,7 @@ bool __stdcall session_description_decode(s_bitstream *stream, void *description
 	description->private_open = (short)bitstream_read_number(stream, k_session_count_bits);
 	description->public_used = (short)bitstream_read_number(stream, k_session_count_bits);
 	description->private_used = (short)bitstream_read_number(stream, k_session_count_bits);
-	description->lobby_mode = (short)bitstream_read_number(stream, k_description_lobby_mode_bits);
+	description->party_purpose = (short)bitstream_read_number(stream, k_description_party_purpose_bits);
 	description->state = (short)bitstream_read_number(stream, k_manager_state_bits);
 	description->engine_type = bitstream_read_number(stream, k_engine_type_bits);
 	description->campaign_id = bitstream_read_number(stream, k_long_bits);
@@ -246,7 +246,7 @@ void __stdcall session_description_encode(s_bitstream *stream, void *description
 	stream_write_checked(stream, description->private_open, k_session_count_bits);
 	stream_write_checked(stream, description->public_used, k_session_count_bits);
 	stream_write_checked(stream, description->private_used, k_session_count_bits);
-	stream_write_checked(stream, description->lobby_mode, k_description_lobby_mode_bits);
+	stream_write_checked(stream, description->party_purpose, k_description_party_purpose_bits);
 	stream_write_checked(stream, description->state, k_manager_state_bits);
 	stream_write_checked(stream, description->engine_type, k_engine_type_bits);
 	bitstream_write_number(stream, description->campaign_id, k_long_bits);

@@ -211,7 +211,7 @@ void hs_map_begin(void)
 			record_pool_adopt_records(g_hs_expression_nodes, scenario->expression_node_count,
 				(byte *)scenario->expression_nodes);
 		if (scenario->script_count || scenario->string_binding_skip_block_count <= 0)
-			hs_bind_string_literals();
+			hs_bind_string_nodes();
 	}
 	g_object_list_headers->valid = true;
 	record_pool_release_all(g_object_list_headers);

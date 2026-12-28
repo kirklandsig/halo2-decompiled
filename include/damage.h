@@ -2,7 +2,9 @@
    Start with damage_apply_to_object for a hit or damage_apply_in_radius for a blast.
    s_damage_definition holds the settings for one kind of damage (its tag).
    damage_event.h describes the incoming hit. damage_report.h describes the result for each
-   object. The calls below also handle shields, body vitality, riders and breakable parts. */
+   object. The calls below also handle shields, body vitality, riders and breakable parts.
+   In distributed play the host decides damage. Clients play local effects and apply the
+   host's reports. object_advance_timers handles recharge and delayed damage each tick. */
 
 #ifndef DAMAGE_H
 #define DAMAGE_H
@@ -11,7 +13,10 @@
 #include "layout_checks.h"
 #include "camera_damage_settings.h"
 
-/* In the object vitality flags. The low-shield hint also checks this bit. */
+/* Selects the player's shield option and handicap in game_engine_get_maximum_shield. */
+enum { k_player_shield_limit_selector = 2 };
+
+/* The shield-recharging hint checks this bit in the object's vitality flags. */
 enum { _damage_object_flag_shield_recharging_bit = 9 };
 
 /* Damage and scripts can restrict melee and firing through the object's ai_combat_flags. */
@@ -52,15 +57,16 @@ enum
 };
 #define k_damage_collision_modifier_bits 0xc0
 
-/* Kinds of damage in a damage report (k_damage_reporting_mask). Projectiles, weapons and melee strikes take theirs
-   from their tags. These are the ones that lead to an announcement, a medal or a statistic of their own.
-   The game counts codes 0x17, 0x18 and 0x1a as melee for medals. It records their statistics
-   separately in categories 25, 26 and 27, respectively. */
+/* Some of the damage kinds in the low six bits of a report (k_damage_reporting_mask). Projectile and weapon
+   tags supply the kind. Melee defaults to ordinary melee unless the weapon overrides it.
+   Codes 0x17, 0x18 and 0x1a count as melee for medals but use statistics categories 25, 26 and 27.
+   Code 0x29 shares category zero and suppresses the general death announcement. */
 enum e_damage_reporting_kind
 {
 	_damage_fatal_fall = 1,  /* a fall to the death or a kill volume */
 	_damage_collision = 2,
 	_damage_melee_ordinary = 3,
+	_damage_item_detonation = 4,  /* the blast of an item, or of a grenade that a lethal hit sets off */
 	_damage_sniper_medal_first = 0xd,
 	_damage_sniper_medal_second = 0xe,
 	_damage_melee_battery_drain = 0x14,  /* A kill can drain the attacking weapon's battery. */
@@ -89,7 +95,7 @@ enum
 	k_hit_rule_skip_shield = 0x200,
 	k_hit_rule_single_creature = 0x400,
 	k_hit_rule_creatures_only = 0x1000,
-	k_hit_rule_skip_rider_multiplier = 0x2000,
+	k_hit_rule_skip_direct_rider_multiplier = 0x2000,
 	k_hit_rule_exclude_campaign_players = 0x8000
 };
 
@@ -97,17 +103,21 @@ enum
 {
 	_damage_side_effect_kill_from_behind = 2,
 	_damage_side_effect_drain_shield = 3,
-	_damage_category_ignore_difficulty = 1
+	/* Body and shield hits use unadjusted capacities. Campaign enemy damage still scales. */
+	_damage_category_ignore_capacity_difficulty = 1
 };
 
 /* Stores the state of one damage region of an object (8 bytes, from the region damage block).
    A damage region takes damage in stages. A stage can change the visible version (permutation)
    of a model region. The two regions have separate indices.
+   A model variant can attach other objects (variant children) at named points (markers).
    damage_level goes from 0 to 255 on the way to the next stage.
-   pending holds a delayed stage and the ticks until it comes. */
+   pending holds a delayed stage and the ticks until it comes.
+   A set bit in spent_stages rules out another attempt. Ordinary damage spends a stage
+   it skips unless riders alone postpone it. Forced destruction leaves skipped stages available. */
 struct s_object_region_state
 {
-	word destroyed_permutations; /* one bit per stage already destroyed, skipped or blocked */
+	word spent_stages; /* bit i corresponds to permutations[i] in s_damage_info_region */
 	byte damage_level;
 	byte unknown03;
 	union
@@ -115,11 +125,12 @@ struct s_object_region_state
 		word pending;
 		struct
 		{
-			word pending_permutation : 3;
+			word pending_stage_index : 3;
 			word pending_ticks : 13;
 		};
 	};
-	short damage_level_ticks; /* ticks left before damage starts to decay */
+	short damage_level_ticks; /* ticks before partial damage can decay, paused on body depletion.
+	                             A zero decay rate leaves the damage in place. */
 };
 CHECK_SIZE(s_object_region_state, 8);
 CHECK_OFFSET(s_object_region_state, pending, 4);
@@ -174,7 +185,7 @@ CHECK_OFFSET(s_damage_constraint, index, 0x12);
 struct s_damage_seat
 {
 	long label;
-	real direct_multiplier; /* share of the damage left by the vehicle when the rider is hit directly */
+	real direct_multiplier; /* Scales the damage left by the vehicle when the rider is hit directly. */
 	real radius; /* world units from the hit origin to the rider's bounds center. Equality uses the outer multiplier. */
 	real inner_multiplier;
 	real outer_multiplier;
@@ -221,12 +232,13 @@ CHECK_SIZE(s_damage_effect_definition, 0x48);
 
 struct s_damage_screen_response;
 
-/* Blast distances use world units and angles use radians. A positive player_radius sets the range
-   of controller rumble, camera kick and camera shake and can extend the search. In a damage report,
-   the screen flash uses the damage scale. After the range and cover tests, a distributed client
-   passes 1 for both the screen flash and player feedback scales. The host resolves the damage.
-   Each target in the blast search gets its own event copy, so the single creature rule only stops
-   subsequent hits that share that copy. */
+/* Blast distances use world units and angles use radians. A positive player_radius can extend
+   the search. The feedback scale for player rumble, camera kick and shake falls to zero
+   at that radius. The screen flash uses the damage scale. After range and cover tests,
+   a distributed client uses full scales for local players, even beyond player_radius.
+   Each search target gets its own event copy, which attached objects can share.
+   For creature-only damage, the single-creature rule rejects a hit if k_damage_creature_hit
+   is set, even if the copy inherited the bit from the original event. */
 struct s_damage_definition
 {
 	real minimum_radius; /* start of blast falloff */
@@ -264,9 +276,11 @@ struct s_damage_definition
 	real ai_impulse_at_radius;
 	real ai_impulse_at_center;
 	real player_radius;
-	real shield_bypass_radius; /* inside this range shield absorption does not reduce body damage */
+	/* Inside this radius the body can receive the full hit plus any shield overflow.
+	   An overcharging shield still blocks both when the hit goes through the shield. */
+	real shield_bypass_radius;
 	long response_count;
-	s_damage_screen_response *responses; /* gamepad_rumble.cpp reads the motor curves in each response */
+	s_damage_screen_response *responses; /* rumble uses the first match for the shield state */
 	s_camera_kick_settings kick;
 	s_camera_shake_settings shake;
 	byte unknowna8[4];
@@ -313,34 +327,42 @@ void __fastcall damage_event_initialize(s_damage_event *event, long definition_i
 /* Heals a damaged body completely, unless it is depleted, and returns whether it did. */
 bool __fastcall object_heal(long object_index);
 
-/* Starts charging the shield toward triple strength and returns true if the charge starts.
-   Clears stun on success. Returns false if the shield is already above normal strength. */
+/* Requests a charge toward triple strength. Returns true at or below normal shield strength,
+   even if already charging. On success, clears shield stun and raises an empty shield to 0.01.
+   Charging needs damage settings, an undepleted body and a positive shield maximum. */
 bool __fastcall object_start_shield_overcharge(long object_index);
 
-/* Follows the driver first, then credits a controlled unit or copies the stored owner. NONE gives an empty owner. */
+/* Writes who gets credit for the damage. A unit with a driver uses the driver's owner.
+   Without a driver, a player- or actor-controlled unit gets credit itself. Other objects
+   use their stored owner. NONE gives an empty owner. */
 void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner);
 
-/* Marks the shield depleted once, clears recent shield damage and marks the object's regions.
-   Plays the effect if the object has a shield and damage settings. */
+/* Marks the shield depleted once, clears recent shield damage and requests the depleted
+   appearance for each model region. A region can fall back to an unflagged appearance
+   or stay unchanged. The effect needs damage settings and a positive shield maximum. */
 void __fastcall object_mark_shield_depleted(long object_index);
 
-/* Marks body and shield depleted once. A distributed client receives the outcome from the host.
-   Other machines destroy flagged regions with the given owner and request an outright kill
-   for each seated biped in a dying vehicle. Protection against death can prevent the kill.
-   Pass true for stage_selected if an earlier stage of this hit has set the selection flag.
-   A stage can require that flag or be skipped when it is set. With notify_parent, the last rider's
-   death can also trigger a vehicle's deferred death. */
+/* Marks body and shield depleted once. Distributed clients leave the following work to the host.
+   Destroys flagged regions with the given owner and requests an outright kill for each biped
+   seated directly in a dying vehicle. Protection against death can prevent the kill.
+   Pass true for stage_selected if an earlier stage of this hit set the selection flag.
+   Stages can require or exclude that flag. With notify_parent, the parent's deferred death
+   is scheduled if no other seated unit remains. This search includes riders on units
+   attached by the model variant. The dying child need not be seated. */
 void __stdcall object_mark_body_depleted(
 	long object_index, s_damage_owner const *owner, bool notify_parent, bool stage_selected);
 
-/* Depletes the body, destroys flagged regions, lets a biped spawn characters, notifies attached objects
-   and requests deletion. */
+/* Marks the body depleted without zeroing vitality, destroys flagged regions and requests deletion.
+   A biped can spawn characters. Attached objects pass the notice down until one handles it. */
 void __stdcall damage_destroy_object(long object_index);
 
-/* Marks the event as a blast and tests up to 64 targets, skipping ignore_object_index (NONE skips none).
-   The separate event->ignored_object_index excludes an object from cover tests and hits passed to riders.
-   Returns the last player unit tested, otherwise the first unit, the last object or NONE. Cover can block
-   damage without changing that choice. Except on distributed clients the blast also hits breakable surfaces. */
+/* Marks the event as a blast and searches for up to 64 objects. ignore_object_index skips
+   a list entry (NONE skips none). Hits can still reach it through attachments or seats.
+   event->ignored_object_index excludes an object from cover tests and hits passed to riders.
+   Returns the last unit with a player after its test, otherwise the first unit tested,
+   the last object tested or NONE. Cover does not affect the choice.
+   Except on distributed clients, the blast can also damage breakable surfaces.
+   The surface search requires breaking to be enabled and at least one nonzero damage bound. */
 long __stdcall damage_apply_in_radius(s_damage_event *event, long ignore_object_index);
 
 /* Writes the global surface material for a model slot and returns material. A missing object or model
@@ -354,23 +376,23 @@ short *__fastcall object_lookup_model_material(long object_index, long model_mat
 void __fastcall damage_apply_default_kill(
 	long object_index, s_damage_owner const *owner, bool suppress_reaction, bool unscored, bool team_change_kill);
 
-/* Records recent damage, applies impulses, scores deaths and triggers unit reactions.
-   Passes the report to the network code, which decides whether to send it. */
+/* Records recent damage, applies impulses and triggers unit reactions. Scores eligible unit
+   deaths except on distributed clients. Scoring needs a score table and a body depletion
+   report without the unscored flag. The network code decides whether to send the report. */
 void __fastcall damage_apply_aftermath(s_damage_report const *report, long object_index);
 
-/* Applies a hit to an object and delivers a damage report for each object it visits.
-   Direct hits start at the outermost carrier and pass the remaining damage down to the target.
-   Blasts, explicit kills and hits passed to riders skip carriers.
-   Node, region and material refer to the target and can be NONE. The impact normal is optional.
-   The hit material selects the damage region. Without a hit material, the model supplies
-   the default region. The supplied region index does not select the damage region.
-   The hit updates the event and can consume its shot identifier. */
+/* Applies a hit and reports it for each object visited. Each carrier passes the remaining
+   damage down to the target, starting with the outermost carrier. The blast, outright kill
+   and passed-to-rider flags skip carriers. Even a single melee hit can carry the blast flag.
+   Target node, region and material can be NONE. The impact normal is optional.
+   Carriers reuse the node for reactions. The material or model default selects the damage
+   region regardless of the supplied region index. The hit can consume the event's shot identifier. */
 void __stdcall damage_apply_to_object(
 	s_damage_event *event, long object_index, short node_index, short hit_region_index,
 	short model_material_index, vector3f const *impact_normal);
 
-/* Makes the objects of an object list, and the attached objects of their model variants, invulnerable or
-   lets them take damage again. */
+/* Enables or disables ordinary body and shield damage for listed objects and their immediate
+   model variant children. Outright kills and region hits through markers can bypass protection. */
 void __fastcall object_list_set_damage_enabled(long list_index, bool can_take_damage);
 
 /* Applies a fraction of region vitality by name. Ignores NONE objects and missing or empty names. */
@@ -385,21 +407,25 @@ void __fastcall damage_force_object_death(long object_index);
 bool __fastcall damage_constraint_is_broken(long object_index, long constraint_type, long constraint_index);
 
 /* Returns true if the first constraint matching the type and index within that type is loosened.
-   The joined parts no longer act as a single rigid body. Returns false without a match. */
+   Returns false without a match. Other constraints can still hold the parts rigidly together. */
 bool __fastcall damage_constraint_is_loosened(long object_index, long constraint_type, long constraint_index);
 
-/* Clears the object's damage flags and the destroyed stages of restorable regions. Restores their model
-   parts where specified. Leaves vitality, partial region damage and pending stages alone.
+/* Clears the object's damage flags and makes spent stages available again in restorable regions. Requests
+   the default appearance for specified parts. A part stays as it is without a matching
+   permutation. Leaves vitality, partial damage and pending stages alone.
    Does nothing on a distributed client. */
 void __fastcall object_restore_damage_state(long object_index);
 
-/* Cancels the vehicle's deferred death if a living unit leaves and no biped remains.
-   Raises the vehicle's body vitality to at least 0.25. Clears the damage levels and their timers
-   only in damaged regions of the departing unit. */
+/* Cancels deferred vehicle death, raises vehicle vitality to at least 0.25 and clears
+   partial damage and its timers in the departing unit's damaged regions. All three require
+   the unit's body to be undepleted and the rider search to find no biped, seated or otherwise.
+   The search climbs while the vehicle is a variant child of another unit. It checks that
+   root unit's children and the riders of its variant children. A death already requested still takes effect. */
 void __fastcall damage_on_vehicle_exit(long object_index, long vehicle_index);
 
-/* Replays a region stage reported by the host. The mode _damage_section_delay_effect (simulation_unit_events.h)
-   plays only the effect during the delay. Other modes destroy the permutation. */
+/* Replays a damage stage reported by the host. _damage_section_delay_effect (simulation_unit_events.h)
+   plays only the warning effect during the delay. _damage_section_destroy runs the stage's
+   actions, which can include a change in appearance. */
 void __fastcall damage_apply_remote_permutation(
 	long region_index, long object_index, long permutation_index, long mode);
 

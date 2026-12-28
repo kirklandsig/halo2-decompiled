@@ -12,7 +12,7 @@
 
 enum { k_maximum_received_blocks = 256 };
 
-/* A channel (c_view_replicator) as message_retired calls it. The result goes on as the long that it came as, which
+/* A channel (c_view_replicator) as packet_retired calls it. The result goes on as the long that it came as, which
    matches the original's code. */
 class c_packet_retired_view
 {
@@ -89,7 +89,7 @@ long c_replication_packet_client::read_packet(dword *sequence, s_bitstream *stre
 
 // Tells each channel that the packet with this key has arrived.
 // @retail 0x97f00
-void c_replication_packet_client::message_delivered(void *packet_key)
+void c_replication_packet_client::packet_delivered(void *packet_key)
 {
 	for (long channel_index = 0; channel_index < k_packet_channel_count; channel_index++)
 	{
@@ -101,7 +101,7 @@ void c_replication_packet_client::message_delivered(void *packet_key)
 
 // Tells each channel that the packet with this key has arrived or is lost.
 // @retail 0x97f30
-void c_replication_packet_client::message_retired(long sequence, long was_delivered)
+void c_replication_packet_client::packet_retired(long sequence, long was_delivered)
 {
 	// The full sequence number is read before the channel loop to match the original's code.
 	long packet_key = *(volatile long *)&sequence;

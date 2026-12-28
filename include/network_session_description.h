@@ -15,7 +15,7 @@ enum
 {
 	k_session_description_version = 2,
 	k_session_description_maximum_build = 0xfffe,
-	k_session_description_lobby_mode_limit = 5,
+	k_session_description_party_purpose_limit = 5,
 	k_session_description_name_length = k_session_player_name_length,
 	k_session_description_maximum_players = MAXIMUM_PLAYERS_PER_SESSION,
 	k_session_description_maximum_teams = 8,
@@ -69,7 +69,7 @@ struct s_session_description
 	short private_open;
 	short public_used;
 	short private_used;
-	short lobby_mode;        /* the host sends own game or matchmaking, the decoder accepts 0 through 4 */
+	short party_purpose;     /* an e_party_purpose, own game or matchmaking. The decoder accepts 0 through 4. */
 	short state;             /* an e_session_manager_state */
 	long engine_type;        /* s_game_variant::engine_type */
 	long campaign_id;        /* NONE for a multiplayer game */
@@ -116,7 +116,7 @@ CHECK_OFFSET(s_session_description, public_open, 0x94);
 CHECK_OFFSET(s_session_description, private_open, 0x96);
 CHECK_OFFSET(s_session_description, public_used, 0x98);
 CHECK_OFFSET(s_session_description, private_used, 0x9a);
-CHECK_OFFSET(s_session_description, lobby_mode, 0x9c);
+CHECK_OFFSET(s_session_description, party_purpose, 0x9c);
 CHECK_OFFSET(s_session_description, state, 0x9e);
 CHECK_OFFSET(s_session_description, engine_type, 0xa0);
 CHECK_OFFSET(s_session_description, campaign_id, 0xa4);

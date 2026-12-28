@@ -1,5 +1,5 @@
 /* The host assigns players to machines, reserves open places and sends changes to the roster.
-   During a host election the peers compare which machines each candidate can reach.
+   Peers elect a host by roster version, number of reachable machines, upload bandwidth and member index.
    For matchmaking, the host lists parties and their players' levels and ratings in a separate summary.
    The summary can include players still joining the session. */
 
@@ -27,11 +27,11 @@ void __fastcall network_session_remove_player(c_network_game_session *session, l
 /* Remove the player and advance both the roster version and its change count. */
 void __fastcall network_session_remove_player_and_update(c_network_game_session *session, long player_index);
 
-/* Expire active reservations older than their timeout in milliseconds. NONE keeps a place indefinitely. */
+/* Expires reservations older than their timeout in milliseconds. NONE disables the timeout. */
 void __fastcall network_session_expire_reservations(c_network_game_session *session);
 
-/* Returns the number of places open to players without reservations.
-   Joined players already count against the limit, so only unfilled reservations cost extra slots. */
+/* Returns the number of places open to players without reservations. The result can be negative.
+   Joined players already count against the limit, so only unfilled active reservations cost extra places. */
 long __fastcall network_session_get_open_slot_count(c_network_game_session *session);
 
 /* Prepares the session for a new host. Keeps the roster but discards reservations and pending acknowledgements.
@@ -39,9 +39,9 @@ long __fastcall network_session_get_open_slot_count(c_network_game_session *sess
    to 16 and advances the settings version. */
 void __fastcall network_session_reset_membership(c_network_game_session *session, bool reset_limits);
 
-/* Compare two s_network_session_membership blocks and write an s_membership_update. Matching machines
-   by identity preserves their players when indices change. A null previous_data gives a full roster
-   including the leader. */
+/* Compares two s_network_session_membership blocks and writes an s_membership_update.
+   Machines match by identity. A player stays with a moving machine if the XUID, session slot and local slot agree.
+   A null previous_data gives a full roster including the leader. */
 void __stdcall network_session_build_membership_update(
 	c_network_game_session *session, const byte *current_data, const byte *previous_data, byte *update_data);
 
@@ -66,8 +66,8 @@ void __fastcall network_session_enter_state_hosting(c_network_game_session *sess
    These masks use session member indices. The proposal's masks use its own machine order. */
 void __fastcall network_session_enter_state_election(c_network_game_session *session);
 
-/* Propose this machine as host, put it in slot zero of the map and return its session member index.
-   The previous_host identity and membership version identify the election. */
+/* Proposes this machine as host in map slot zero and returns its session member index.
+   The map also names the previous host and gives the roster version. */
 long __fastcall network_session_build_peer_map(c_network_game_session *session, s_session_peer_map *map);
 
 /* Return the last map slot with this machine address, or NONE. */
@@ -78,10 +78,9 @@ long __fastcall session_peer_map_find_machine(s_session_peer_map *map, const s_s
 bool __fastcall session_peer_map_update_reachable(
 	s_session_member_identity *first, s_session_peer_map *map, s_session_member_identity *second);
 
-/* Records whether a machine agrees on the proposed host and returns true when its vote changes.
-   After a peer drops out, the remaining machines must agree on a host for a time before it takes over.
-   A changed vote restarts that wait. A new vote in favor counts as a change even when the machine
-   list is full and cannot record it. */
+/* Records agreement on the proposed host and returns true when the vote changes.
+   A new vote in favor counts even if the map is full and cannot record it.
+   A changed vote restarts the election's stability timer. */
 bool __fastcall session_peer_map_set_agreement(
 	s_session_peer_map *map, const s_session_member_identity *member, bool agrees);
 
@@ -98,9 +97,9 @@ long __fastcall session_summary_find_party_by_clan(s_session_summary *summary, c
 /* Return the highest playlist level in this party, or NONE if no player has one. */
 long __fastcall session_summary_get_party_highest_level(s_session_summary *summary, long party_index);
 
-/* Returns the level at which a player is matched, or NONE if the level is unknown.
-   A hopper is a matchmaking playlist. For every playlist except the first, the player's level can
-   rise to the lowest level that can match the highest level in the same party. */
+/* Returns the player's matchmaking level, or NONE if unknown. A hopper is a matchmaking playlist.
+   Playlist zero leaves the level unchanged. Other playlists raise it if needed to the bottom
+   of the unbroken range of levels that can match the party's highest level. */
 long __fastcall session_summary_get_adjusted_level(
 	s_session_summary *summary, long player_index, long hopper_index);
 

@@ -1,7 +1,7 @@
 /* Defines bitmap fetch flags, looks up cached textures (texture_cache_bitmap_get_texture) and requests
    textures before drawing. bitmap_predict_inline uses the caller's flags and ignores the result.
-   bitmap_predict_texture (render_queue.h) requests full size at raised priority without waiting and can
-   return null. */
+   bitmap_predict_texture (render_queue.h) requests full size at raised priority without asking
+   to wait. It can return null. The cache can change the priority or wait anyway. */
 
 #ifndef BITMAP_TEXTURE_FETCH_H
 #define BITMAP_TEXTURE_FETCH_H
@@ -42,14 +42,14 @@ struct s_bitmap_predict_view
 
 extern long g_texture_cache_frame_index;
 
-/* Returns a loaded texture or a shared texture, or null, without starting a read. A shared texture uses
-   permanently loaded map pixels to stand in for unloaded levels. bias sets the scale for choosing a
-   cache level. Dynamic scaling adds the bitmap and cache biases. k_bitmap_fetch_full_size_flag forces
-   scale zero. When the cache prefers shared pixels for this format, the lookup tries only those
-   pixels unless the caller requests full size. In that case it skips both searches.
-   Otherwise it searches for a loaded level only below minimum_scale. Scales below 1 select full
-   size, scales from 1 up to 2 select half size, and scales of 2 or more select quarter size.
-   A full-size texture still valid this frame takes precedence at any scale. */
+/* Returns a loaded or shared texture, or null, without starting a read. Uncached bitmaps supply
+   their own texture. Shared textures use permanently loaded map pixels in place of unloaded levels.
+   bias selects the scale. Dynamic scaling adds bitmap and cache biases. k_bitmap_fetch_full_size_flag
+   sets the scale to zero. When the cache prefers shared pixels for this format, it tries only those
+   pixels unless the caller requests full size, in which case it skips both searches.
+   Otherwise it searches for a loaded level only below minimum_scale. Scales below 1 select full size,
+   1 to below 2 select half size, and 2 or more select quarter size. A full-size texture still valid
+   this frame takes precedence at any scale. */
 D3DTexture *texture_cache_bitmap_get_texture(s_bitmap_data *bitmap, dword flags, real bias);
 
 /* Looks for a texture for an upcoming draw and calls the fetch routine if it finds neither a loaded

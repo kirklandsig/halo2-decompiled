@@ -84,7 +84,7 @@ c_adpcm_codec g_sound_stream_adpcm_codec;
 
 PRIVATE DWORD CALLBACK wma_codec_read_callback(LPVOID context, DWORD offset, DWORD byte_count, LPVOID *chunk_bytes);
 
-// Ends the decoder, if there is one, and lets go of all chunks of its stream.
+// If a decoder exists, releases it and unlocks all queued chunks.
 // @retail 0x2ae170
 void c_wma_codec::release_decoder()
 {
@@ -127,7 +127,8 @@ void c_wma_codec::attach(s_sound_stream *stream)
 	m_stream = stream;
 }
 
-// Starts a decoder for the next chunk, after ending the one before.
+// Starts a decoder for the first queued chunk. Call before any chunk starts
+// and with no decoder left, since releasing one empties the queue.
 // @retail 0x2ae240
 void c_wma_codec::start(s_sound_stream *stream)
 {
@@ -139,8 +140,8 @@ void c_wma_codec::start(s_sound_stream *stream)
 }
 
 // Decodes into a free packet and returns true if any decoded bytes are ready to submit.
-// Fills the packet until it reaches the output limit or the data ends. A partial packet can play.
-// Returns false when the stream holds both packets or nothing was decoded.
+// Returns false if both packets are busy or no bytes are ready. A partial packet can play.
+// A successful short read releases the decoder. An error leaves it in place.
 // @retail 0x2ae290
 bool c_wma_codec::get_packet(s_sound_stream *stream, XMEDIAPACKET *packet)
 {
@@ -269,8 +270,8 @@ PRIVATE DWORD CALLBACK wma_codec_read_callback(LPVOID context, DWORD offset, DWO
 	return ((c_wma_codec *)context)->read(offset, byte_count, chunk_bytes);
 }
 
-// Adds a chunk to a stream and locks it in the sound cache. A stream that already holds two chunks does not
-// take it, but still clears is_last_chunk. The codec is started when it has not taken a chunk yet.
+// Adds a chunk to the stream's two slots and locks its existing cache entry without waiting for the read.
+// A full queue rejects the chunk but still clears is_last_chunk. The codec starts if no chunk has started.
 // @retail 0x2ae500
 void sound_stream_add_chunk(s_sound_stream *stream, s_sound_chunk *chunk)
 {
@@ -302,8 +303,8 @@ add_chunk:
 	}
 }
 
-// Takes the first chunk from a stream, unlocks it in the sound cache and moves the other one up.
-// The caller must pass that first chunk.
+// Removes the first chunk, unlocks it in the sound cache and moves the next chunk up.
+// Pass the first chunk only after the stream counts it as started.
 // @retail 0x2ae590
 void sound_stream_release_chunk(s_sound_stream *stream, s_sound_chunk *chunk)
 {
@@ -325,9 +326,8 @@ void sound_stream_release_chunk(s_sound_stream *stream, s_sound_chunk *chunk)
 	}
 }
 
-// Sets up a stream and returns true if the device creates it.
-// Attaches the codec before creation. Sets the stream's headroom, its margin against clipping,
-// to zero even if creation fails. WMA decodes to stereo.
+// Attaches the codec and returns true if the device creates the stream. WMA decodes to stereo.
+// Requests zero headroom, the margin against clipping, even if creation fails.
 // @retail 0x2ae660
 bool sound_stream_create(s_sound_stream *stream, c_sound_stream_codec *codec, DSSTREAMDESC *description, short channel_type)
 {
@@ -466,7 +466,7 @@ static inline void bit_vector_or_flag(dword *vector, long index)
 	vector[index >> k_bit_vector_dword_shift] |= 1 << (index & k_bit_vector_dword_mask);
 }
 
-// Marks the cache entries of the chunks that the stream is playing from.
+// Marks the cache entry and increments its count for each submitted chunk still queued, even one waiting to play.
 // @retail 0x2ae940
 void c_adpcm_codec::mark_cache_usage(s_sound_stream *stream, s_sound_cache_usage *usage)
 {
@@ -481,10 +481,9 @@ void c_adpcm_codec::mark_cache_usage(s_sound_stream *stream, s_sound_cache_usage
 	}
 }
 
-// Makes a packet from the next cached ADPCM chunk and always returns true.
-// The caller must first check that a chunk is available. The packet starts at the stream's offset.
-// Backs up the offset if needed to include one stereo block or two mono blocks when the chunk has them.
-// The completion callback gets the chunk back through hCompletionEvent.
+// Makes a packet from the next cached ADPCM chunk and always returns true. Check availability first.
+// Backs up the stream offset if needed to leave room for one stereo block or two mono blocks (72 bytes).
+// The offset need not be block-aligned. The completion callback gets the chunk through hCompletionEvent.
 // @retail 0x2ae9d0
 bool c_adpcm_codec::get_packet(s_sound_stream *stream, XMEDIAPACKET *packet)
 {
@@ -503,7 +502,7 @@ bool c_adpcm_codec::get_packet(s_sound_stream *stream, XMEDIAPACKET *packet)
 	return true;
 }
 
-// Counts the chunk as started. Only the first packet after a restart begins at an offset.
+// Counts the chunk as started. The first accepted packet clears the restart offset in bytes.
 // @retail 0x2aea50
 void c_adpcm_codec::packet_submitted(s_sound_stream *stream, XMEDIAPACKET *packet)
 {
@@ -567,7 +566,7 @@ struct s_sound_effect_buffers
 	IDirectSoundBuffer *reverb_spatial_buffer;
 };
 
-// Reverb settings and the common filter for the left and right sends.
+// Reverb source settings and the shared filter for the left and right sends.
 struct s_sound_i3dl2_parameters
 {
 	DSI3DL2BUFFER i3dl2;
@@ -653,11 +652,9 @@ inline s_decibels sound_effects_send_level(c_sound_effects *effects, s_sound_sen
 		effects->m_settings.mono_send_level;
 }
 
-// Routes a sound to the speakers or effect buffers using the direct settings of the mix.
-// Split sends use a separate pair of front and rear levels in add_effect_sends_split.
-// With equal front levels, the front pair shares one level and the center gets its own.
-// Otherwise use_alternate_mixbins selects the speakers and its absence selects the three effect buffers.
-// The reverb comes last.
+// Routes unsplit sends to speakers or effect buffers. Equal front levels give the center
+// its own level and start reverb at level_offset. Otherwise use_alternate_mixbins selects
+// direct speakers over effect buffers, and reverb starts at level plus level_offset.
 // @retail 0x2aefe0
 void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameters, bool rear, long channel_type, s_mixbin_settings *mixbins)
 {
@@ -732,8 +729,8 @@ void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameter
 	}
 }
 
-// Sends the sound straight to the speakers and to the reverb. Split sends use separate front and rear
-// levels from the mix. The reverb starts at level_offset, with the left and right gains added for stereo.
+// Sends to speakers at separate front and rear levels. Reverb starts at level_offset
+// even without speaker sends. Stereo adds the left and right gains.
 // @retail 0x2af450
 void c_sound_effects::add_effect_sends_split(s_sound_send_parameters *parameters, bool rear, long channel_type, s_mixbin_settings *mixbins)
 {
@@ -782,8 +779,8 @@ void c_sound_effects::add_effect_sends(s_sound_send_parameters *parameters, bool
 	}
 }
 
-// Sets the reverb, by the device's I3DL2 parameters for the echoes of a room, and the filter of the left and right
-// sends.
+// Sets the reverb buffer's I3DL2 source properties and the shared filter for both sends.
+// The driver commits the source changes at frame end.
 // @retail 0x2aef50
 void c_sound_effects::set_i3dl2(s_sound_i3dl2_parameters *parameters, long unused_surround)
 {

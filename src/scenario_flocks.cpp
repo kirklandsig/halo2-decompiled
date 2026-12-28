@@ -1,10 +1,12 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Scenario flocks manage groups of creatures in the current section of the level (BSP). Members steer away from volume
-   boundaries and disturbances, and scripts can find a flock by name.
-   Start at flock_create_for_current_bsp for creation and flock_update_activity for the update.
-   flock_update_all in flock_iteration.cpp calls flock_update for each flock while the AI is active.
-   flock_update in flock_update.cpp calls flock_update_activity for flocks with a valid definition
-   in the loaded BSP. ai_update_wander_direction also serves swarms, the small creatures that one
+/* Flocks are groups of creatures that the scenario places in one section of the level (BSP). This file creates and
+   deletes them, keeps the list of each flock's members and finds a flock by name for the scripts. It also works out
+   what the members react to: the faces of the flock's volume (a trigger volume), nearby players and disturbances.
+   A disturbance is the place of an explosion or of a member's death, which the flock avoids for three seconds.
+   A member is a creature with a flock controller, the s_flock_member in its object that holds its links and steering.
+   Start at flock_create_for_current_bsp for creation and flock_update_activity for the update. Each AI tick,
+   flock_update in flock_update.cpp calls flock_update_activity for the flocks of the loaded BSP, then spawns and
+   steers the members. ai_update_wander_direction, near the end, also serves swarms, the small creatures that one
    actor controls together. */
 
 #include "base_definitions.h"
@@ -28,8 +30,11 @@
 #include "trigger_volumes.h"
 #include "vector_magnitudes.h"
 
+// Bits of s_scenario_flock::flags.
 #define k_flock_definition_clamp_to_volume_flag 1
 #define k_flock_definition_spawning_disabled_flag 2
+
+// Distances and radii are in world units. The scale of a disturbance multiplies the radius and the force of avoidance.
 #define k_flock_disturbance_duration_seconds 3.0f
 #define k_flock_default_boundary_distance 1.0f
 #define k_flock_maximum_boundary_strength 3.0f
@@ -38,6 +43,8 @@
 #define k_flock_event_proximity_margin 1.0f
 #define k_flock_event_disturbance_scale 2.0f
 #define k_flock_death_disturbance_scale 1.0f
+
+// Half a turn. The cosine falls from 1 to -1 over it.
 #define k_wander_blend_angle 3.1415927410125732421875f
 
 enum
@@ -65,7 +72,7 @@ long flock_new(short definition_index)
 	return flock_index;
 }
 
-/* Returns true if it adds the object at the head of the flock's list of members.
+/* Adds the object at the head of the flock's list of members and returns true.
    Returns false if the object has no flock controller. */
 // @retail 0x2936b0
 bool flock_add_member(long flock_index, long object_index)
@@ -85,7 +92,7 @@ bool flock_add_member(long flock_index, long object_index)
 	return result;
 }
 
-// Returns true if it finds and unlinks the object from the flock's list of members.
+// Unlinks the object from the flock's list of members and returns true.
 // Returns false if the list does not hold it.
 // @retail 0x293710
 bool flock_remove_member(long flock_index, long object_index)
@@ -111,7 +118,8 @@ bool flock_remove_member(long flock_index, long object_index)
 	return result;
 }
 
-// Removes a dead member and marks its position for avoidance if no other disturbance is active.
+// Removes a dead member from its flock. If that succeeds and no disturbance is active, the place of the death
+// becomes one.
 // @retail 0x295210
 void flock_on_member_death(long object_index)
 {
@@ -146,8 +154,9 @@ void flock_on_object_deleted(long object_index)
 		flock_remove_member(member->flock_index, object_index);
 }
 
-/* Returns the next member of the walk and records its object index, or returns NULL at the end.
-   The walk saves the index after it first, so that the caller can remove the member. */
+/* Returns the next object in a flock's list and records its index, or returns NULL at the end.
+   The next link is saved first, so the caller can remove the returned object. An object without a flock
+   controller has no link. It is still returned, and the walk ends after it. */
 // @retail 0x2955b0
 s_flock_object *flock_member_iterator_next(s_flock_member_iterator *iterator)
 {
@@ -166,8 +175,9 @@ s_flock_object *flock_member_iterator_next(s_flock_member_iterator *iterator)
 	return result;
 }
 
-/* Releases the flock and requests deletion of its members. Each member loses its link to the flock
-   before the deletion request. */
+/* Requests the deletion of every member and releases the flock.
+   Each member loses its link to the flock first, so its deletion does not look for the flock again. An object
+   without a flock controller has no link to clear. It is deleted too, and the walk ends after it. */
 // @retail 0x2937a0
 void flock_destroy_with_members(long flock_index)
 {
@@ -185,7 +195,7 @@ void flock_destroy_with_members(long flock_index)
 	record_pool_release(g_ai_flock_pool, flock_index);
 }
 
-// Returns true if it creates a flock from the scenario definition, even if spawning is disabled.
+// Creates a flock from a scenario definition and returns true, even if the definition disables spawning.
 // Returns false for a bad index, a definition without a creature tag or a full pool.
 // @retail 0x2930c0
 bool flock_create_from_definition(long definition_index)
@@ -210,7 +220,8 @@ bool flock_create_from_definition(long definition_index)
 	return result;
 }
 
-// Creates the flocks whose definitions name the loaded structure BSP, the current section of the level.
+// Tries to create a flock for each definition that names the loaded structure BSP.
+// A definition that fails does not stop the ones after it.
 // @retail 0x292f10
 void flock_create_for_current_bsp(void)
 {
@@ -222,8 +233,10 @@ void flock_create_for_current_bsp(void)
 	}
 }
 
-/* Returns true if the point lies inside the box formed by extending each face of the flock's
-   trigger volume outward by radius. The test runs along the volume's axes and ignores their scale. */
+/* Returns true if the point lies inside or on the flock's trigger box with each face extended
+   outward by radius. The test uses the volume's axes and ignores the transform's scale.
+   Returns false if the definition names no valid volume or the volume's object or node is missing.
+   The flock's definition index has to be valid. */
 // @retail 0x295490
 bool flock_point_is_in_volume(long flock_index, point3f const *point, real radius)
 {
@@ -279,9 +292,10 @@ inline void flock_move_point(point3f *point, vector3f const *axis, real distance
 	point->z += axis->k * distance;
 }
 
-// Gives the direction and strength of the push away from nearby faces of the flock's volume.
-// If the definition asks for it, the function moves the point back within bounds on each axis
-// it tests. horizontal_only skips the volume's up axis.
+// Combines the pushes away from nearby faces of the flock's volume. direction gets their normalized sum and strength
+// the strongest single push, from 0 to 3. horizontal_only skips the volume's up axis.
+// If the definition clamps members to the volume, a point outside goes back to the face and moved becomes true.
+// Without a usable volume, strength and direction are zero, moved is false and the point stays.
 // @retail 0x293d30
 void flock_compute_boundary_steering(s_scenario_flock const *definition, point3f *point, real *strength,
 	vector3f *direction, bool horizontal_only, bool *moved)
@@ -357,8 +371,8 @@ short flock_definition_find(long name_id)
 
 	for (short i = 0; i < scenario->flock_count; i++)
 	{
-		s_scenario_flock *flock = &scenario->flocks[i];
-		if (flock->name_id == name_id)
+		s_scenario_flock *definition = &scenario->flocks[i];
+		if (definition->name_id == name_id)
 		{
 			result = i;
 			break;
@@ -367,7 +381,9 @@ short flock_definition_find(long name_id)
 	return result;
 }
 
-// Marks players near the flock volume and counts down the remaining disturbance time.
+// Marks the players near the flock's volume in nearby_player_mask and counts down the disturbance timer by one tick.
+// Bit n stands for the nth player of the pool's walk. A player without a unit has a clear bit.
+// A flock whose definition index is invalid keeps its old mask and timer.
 // @retail 0x293a20
 void flock_update_nearby_players(long flock_index)
 {
@@ -401,7 +417,7 @@ void flock_update_nearby_players(long flock_index)
 	}
 }
 
-// A walk over the flock pool. flock_index is the pool index of the flock returned last.
+// Walks the flock pool. After each successful step, flock_index holds the returned flock's pool index.
 struct s_flock_datum_walk
 {
 	s_data_datum_iterator iterator;
@@ -437,8 +453,8 @@ PRIVATE __forceinline s_flock *flock_datum_walk_next(s_flock_datum_walk *walk, b
 	return flock;
 }
 
-// Marks the event location for nearby active flocks to avoid. The event replaces any current
-// disturbance and restarts the timer. A member's death can start a disturbance only after it expires.
+// Makes the place of an event, such as an explosion, a disturbance for the active flocks near it.
+// Unlike a member's death, an event replaces any disturbance and restarts the timer.
 // @retail 0x295320
 void flock_on_nearby_event(point3f const *point)
 {
@@ -465,8 +481,8 @@ void flock_on_nearby_event(point3f const *point)
 	}
 }
 
-/* Finds a live flock by name and returns its pool index. Scripts get NONE if the AI is inactive or no live
-   flock has this name. The iterator is passed by pointer to match the original's code. */
+/* Returns the named flock's pool index, or NONE if the AI is inactive or no live flock matches.
+   The iterator is passed by pointer to match the original's code. */
 // @retail 0x2958a0
 long flock_find_by_name(long name_id)
 {
@@ -494,10 +510,10 @@ __forceinline real ai_wander_random_real(real lower, real upper)
 	return fraction * (upper - lower) + lower;
 }
 
-// Blends between random wander directions over a random interval, optionally in the horizontal plane.
+// Advances a random wander by one tick and writes its direction to result. The direction blends from one random
+// vector to the next over a random time between the two limits, which are in seconds. planar keeps it horizontal.
 // Each random component ranges from -component_limit to component_limit. The vector can be longer.
-// The time limits are in seconds. The wander state counts ticks. A new member starts with
-// duration NONE so it picks its first direction immediately.
+// The wander state counts ticks. A new member starts with duration NONE so it picks its first direction immediately.
 // @retail 0x295600
 void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real component_limit,
 	real minimum_time, real maximum_time, vector3f *result)
@@ -536,23 +552,17 @@ void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real comp
 		result->k = state->previous.k + fraction * (state->current.k - state->previous.k);
 }
 
-// The spawn loop builds flock->active_spawn_mask from the active clusters above the spawn points.
-// A cluster is a region of the level that the game can activate as a unit.
-// The loop uses byte offsets to match the original's code. FLOCK_FIELD reads or writes the named
-// member of the record. The loop clears flock->active_spawn_mask and visits definition->source_count
-// sources. Each spawn_point is &definition->sources[spawn_index].position.
-// The loop finds the cluster above that point. The cluster index selects a word and a bit in
-// g_current_game->active_clusters. If that bit is set, the loop sets the spawn point's bit in
-// flock->active_spawn_mask.
-// The cluster lookup can return NONE. The loop uses its result without checking for NONE.
+// Reads or writes a named member of a record through its byte offset. The loop over the spawn points in
+// flock_update_activity needs this form to match the original's code.
 #define FLOCK_FIELD(type, base, record, field) (*(type *)((byte *)(base) + (long)offsetof(record, field)))
 
-// Returns true if any member is active or if spawning is enabled and the cluster above any spawn
-// point is active. Sets each member's can_steer flag whether spawning is enabled or disabled.
-// Updates the spawn point mask only when spawning is enabled.
-// flock_update checks the signed mask, member limit and delay before spawning.
-// Active clusters include those visible to players, those with awake actors and those visible
-// from the scripted focus.
+// Works out whether the flock is active, stores the answer in has_activity and returns it.
+// A flock is active if the object of any member is, or if spawning is enabled and a spawn point is in an active
+// cluster. A cluster is a region of the level that the game can activate as a unit. The active ones are those visible
+// to a player, to the menu or scripted camera or from the scripted focus (an object or cluster that a script picks)
+// and, while the AI is active, those with awake actors.
+// Each member's can_steer is set to whether its object is active. active_spawn_mask gets a bit for each spawn point
+// in an active cluster and keeps its old bits while spawning is disabled.
 // @retail 0x2938c0
 bool flock_update_activity(long flock_index)
 {
@@ -580,6 +590,9 @@ bool flock_update_activity(long flock_index)
 		{
 			s_scenario_flock *definition = &((s_scenario_flocks_view *)g_scenario)->flocks[flock->definition_index];
 			byte *game = (byte *)g_current_game;
+			// spawn_point is &definition->sources[spawn_index].position. The cluster just above it selects a word and
+			// a bit of g_current_game->active_clusters. A point outside the level has the cluster NONE. The original
+			// does not check for that and tests the last bit of locally_visible_clusters, which lies before the mask.
 			for (short spawn_index = 0;
 				spawn_index < FLOCK_FIELD(long, definition, s_scenario_flock, source_count); spawn_index++)
 			{

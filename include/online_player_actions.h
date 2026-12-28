@@ -4,7 +4,7 @@
 #ifndef ONLINE_PLAYER_ACTIONS_H
 #define ONLINE_PLAYER_ACTIONS_H
 
-/* When joining a friend, the player can bring the squad along or leave it with a leader. */
+/* When joining a friend, a squad member can leave the squad and a leader can bring it or choose a successor. */
 enum e_friend_join_mode
 {
 	_friend_join_ask = 0,
@@ -24,10 +24,10 @@ void __fastcall live_feedback_open_for_player(long controller_index);
 /* Opens the feedback dialog for the sender of the selected message. */
 void __fastcall live_feedback_open_for_message(long controller_index);
 
-/* Declines the selected player's game invitation. The message screen passes an s_online_message_view.
-   The game reads its title ID and time through the matching fields of s_online_message_entry and uses
-   them with the supplied session ID. With a null message or zero ID, only an online friend with an
-   invitation on record can receive a reply. */
+/* Declines the selected player's game invitation while connected. Pass an s_online_message_view
+   and session ID. The title ID and time use the matching s_online_message_entry fields.
+   With a null message or zero session ID, only a friend record showing an online player
+   and a received invitation permits a reply. */
 void __stdcall online_message_decline_game_invite(
 	void *message, long controller_index, unsigned __int64 session_id);
 
@@ -37,56 +37,54 @@ void __stdcall online_message_decline_game_invite(
    Otherwise this dereferences a null pointer. */
 void __fastcall online_player_cancel_game_invite(long controller_index);
 
-/* Accepts the selected player's friend request. */
+/* Sends acceptance of the selected player's friend request while connected. */
 void __fastcall online_friend_request_accept(long controller_index);
 
-/* Declines the selected player's friend request. */
+/* Sends a refusal of the selected player's friend request while connected. */
 void __fastcall online_friend_request_decline(long controller_index);
 
-/* Declines the selected player's friend request and blocks further ones. */
+/* While connected, asks the service to decline and block the selected player's friend requests. */
 void __fastcall online_friend_request_block(long controller_index);
 
-/* Takes back the user's friend request to the selected player by removing the player from the friends list. */
+/* Cancels the user's friend request by asking the service to remove the player from the friends list. */
 void __fastcall online_friend_request_cancel(long controller_index);
 
-/* Starts joining the selected player's game. The e_friend_join_mode determines what happens to the squad.
-   The selection must hold a friend record, which can also represent a clan member.
-   The record must mark the player online and the session must allow joining.
-   After any squad prompts, a player in another title causes the game to show a notice and skip
-   the lobby join. */
+/* Starts joining the selected player's game using e_friend_join_mode for the squad.
+   Requires an online friend record, possibly a clan member's. Ignores the joinable flag.
+   Local matchmaking or a starting or active match blocks the join. For another title,
+   the game reports the direct join after squad prompts and shows a notice instead of joining. */
 void __stdcall online_friend_join_with_mode(long controller_index, long mode);
 
 /* Starts joining the selected friend with the default squad options. */
 void __stdcall online_friend_join_selected(long controller_index);
 
-/* Starts joining the game in the selected player's invitation. The message screen passes
-   an s_online_message_view. The game reads its title ID and time through the matching fields of
-   s_online_message_entry. If the selection holds a user record, the game needs both the message
-   and a nonzero session ID to accept the invitation and build a friend record for the join.
-   If the selection already holds a friend record, a null message or zero ID leaves that record
-   as the join target. */
+/* Starts joining the game in the selected player's invitation. A user record needs an s_online_message_view
+   and a nonzero session ID to build a friend record and try to accept before the join checks.
+   An existing friend record remains the join target without both inputs. Any reply then follows the squad prompts. */
 void __stdcall online_message_join_invited_game(
 	long controller_index, void *message, unsigned __int64 session_id);
 
-/* Declines the selected clan invitation and opens the task screen if the request starts. */
+/* Declines the selected clan invitation for a nonzero clan ID.
+   Opens the task screen if the request starts. */
 void __stdcall clan_invite_decline(long controller_index);
 
-/* Declines the selected clan invitation and blocks further ones from that clan. */
+/* Requests refusal of this and future invitations from the clan. Requires a nonzero clan ID.
+   Opens the task screen if the request starts. */
 void __stdcall clan_invite_block(long controller_index);
 
-/* Returns true if the user can invite others to the squad. The party must be online in multiplayer,
-   outside matchmaking and matches, with an open or invite-only lobby and a free slot among the 16
-   session slots. The check ignores a lower player limit set by the game. On failure, shows the user
-   a dialog explaining why. */
-bool __fastcall online_squad_can_form(long controller_index);
+/* Returns true if the menu allows squad invitations. Requires an active Xbox Live party
+   with no campaign difficulty, outside matchmaking and starting or active matches.
+   An open or invite-only lobby needs a free slot among the 16, regardless of lower game limits.
+   A dialog explains failure. */
+bool __fastcall online_squad_can_invite_players(long controller_index);
 
-/* Asks the user to confirm removal of the selected friend. Confirmation also deletes plain messages
-   received from that player. */
+/* Asks the user to confirm removal of the selected friend. Confirmation also requests deletion
+   of plain messages received from that player, even if removal fails. */
 void __fastcall online_friend_prompt_removal(long controller_index);
 
-/* Begins to accept the selected clan invitation. A user without a clan accepts it directly.
-   The only leader of a clan with other members gets a warning and cannot leave.
-   Other clan members are asked whether to leave their current clan. */
+/* Begins accepting the selected clan invitation, directly if no current clan data is cached.
+   A sole leader gets a warning and cannot leave unless the member count is one.
+   Otherwise the game asks whether to leave and checks leadership again on confirmation. */
 void __fastcall clan_invite_begin_acceptance(long controller_index);
 
 /* Requests a change to the selected member's rank (e_clan_rank). NONE requests removal of the member

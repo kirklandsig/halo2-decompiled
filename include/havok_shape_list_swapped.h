@@ -1,5 +1,7 @@
-/* With the shape list as the second body, the agent swaps the pair, queries the list first and turns
-   the results back into the caller's order. */
+/* A shape list is a collision shape made of child shapes. Its agent, c_havok_shape_list_agent, holds one agent
+   per child, which tests that child against the other body. The list comes first in these tests.
+   With the shape list as the second body, the agent swaps the pair, queries the list first and turns
+   the results back into the caller's order. The methods named swapped below do that. */
 
 #ifndef HAVOK_SHAPE_LIST_SWAPPED_H
 #define HAVOK_SHAPE_LIST_SWAPPED_H
@@ -17,10 +19,12 @@ struct s_havok_shape_list_contact_array;
 class c_havok_shape_list_swapped_view
 {
 public:
-	/* Run the child queries and update the child agents when the filter changes.
-	   These methods take the list first for either order of the original pair.
-	   The list body supplies the shape and placement. The long arguments hold addresses of
-	   the other body, the query input, the collectors or the contact array pointer. */
+	/* Query the child agents in list order. list_body supplies the child shapes and their placement.
+	   The long arguments hold addresses of the other body, the query input and the collectors. hits is the address
+	   of a pointer to the contact array.
+	   penetrations reports overlapping pairs and stops after the child that sets the collector's done flag.
+	   The other three queries ask every child. linear_cast sends hits along the path to collector.
+	   start_collector receives contacts at the start of the cast, or is zero if the caller wants none. */
 	void havok_shape_list_agent_penetrations(s_havok_shape_list_side const *list_body, long other_body,
 		long input, c_havok_shape_list_stop_collector *collector);
 	void havok_shape_list_agent_closest_points(s_havok_shape_list_side const *list_body, long other_body,
@@ -29,12 +33,20 @@ public:
 		long collector, long start_collector);
 	void havok_shape_list_agent_collect_contacts(s_havok_shape_list_side const *list_body, long other_body,
 		long input, long hits);
+
+	/* Checks every child against the current collision filter and updates its agent.
+	   An accepted child gets a new agent if its slot holds the shared empty agent. Otherwise its agent stays and
+	   is updated. A rejected child releases its agent and takes the shared empty agent.
+	   other points to the other body's shape pointer. */
 	void havok_shape_list_agent_update_filter(s_havok_shape_list_side const *list_body,
 		s_havok_shape_list_dispatch_shape **other, s_havok_shape_list_query_input const *context);
 
-	/* Test for overlap, find closest points or cast the pair when the list comes second.
-	   Swap the bodies for the child query and report hits in the caller's original order.
-	   A cast reverses the displacement and converts both moving and initial hits back. */
+	/* Query the pair with the list second and report hits in the caller's order.
+	   penetrations_swapped tests every child. Its own collector never sets done, even if the caller's collector
+	   asks to stop. closest_points_swapped moves each point to the list child and reverses the normal.
+	   linear_cast_swapped reverses the displacement and the hit normals. It moves each hit by the original
+	   displacement times the fourth component of the position. That component holds the fraction of the path
+	   for a moving hit and the signed separation for a contact at the start. */
 	void havok_shape_list_agent_penetrations_swapped(long other_body, s_havok_shape_list_side const *list_body,
 		long input, long output_collector);
 	void havok_shape_list_agent_closest_points_swapped(long other_body,
@@ -47,10 +59,7 @@ public:
 	void havok_shape_list_agent_collect_contacts_swapped(long other_body,
 		s_havok_shape_list_side const *list_body, long input, s_havok_shape_list_contact_array **hits);
 
-	/* Updates the child agents when the collision filter changes.
-	   Puts the list first and checks each child against the other body.
-	   Creates agents for newly accepted children, refreshes continuing agents
-	   and replaces newly rejected agents with the shared empty agent. */
+	/* Updates the child agents for a pair with the list second. It passes the list first to the method above. */
 	void havok_shape_list_agent_update_filter_swapped(s_havok_shape_list_dispatch_shape **other,
 		s_havok_shape_list_side const *list_body, s_havok_shape_list_query_input const *context);
 };

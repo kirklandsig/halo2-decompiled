@@ -1,4 +1,6 @@
-/* Combining a model's shapes into rigid bodies and choosing a single shape for a living or fallen character. */
+/* Builds the rigid bodies of a physics component, the record that links a game object to its bodies.
+   havok_component_build_model_body makes one body from a group of linked bodies in a physics model.
+   havok_component_add_character_body makes the single body of a living or fallen character. */
 
 #ifndef HAVOK_COMPONENT_BODY_CREATION_H
 #define HAVOK_COMPONENT_BODY_CREATION_H
@@ -11,12 +13,24 @@ struct s_physics_model_owner;
 struct s_physics_body_groups;
 class hkRigidBody;
 
+/* The room for the bodies of one physics model. The console never checks this limit. */
 enum { k_maximum_model_rigid_bodies = 64 };
+
+/* The mask of ignores_surface_velocity in s_havok_component. Moving surfaces do not push its bodies. */
 #define k_havok_component_ignores_surface_velocity_flag 0x40000
 
-/* The layer of a fallen character. All bodies in it share one filter group and pass through each other.
-   A macro to match the original's code. */
+/* The collision layer that decides what the single body of a fallen biped can touch.
+   Bodies in this layer share a filter group and pass through each other.
+   Not every fallen character is in it. A frozen biped requests layer 11 (_collision_layer_biped_depleted)
+   and a creature stays in its own layer. Flag bit 6 of the character's physics settings puts
+   the character in layer 10 in any case, even while it lives.
+   This is a macro to match the original's code. */
 #define _havok_collision_layer_biped_fallen 10
+
+/* The collision layer that replaces any other when a physics model asks for it. Its bodies touch those of
+   layer 1 (_collision_layer_fixed) and of this layer. They pass through every other layer the game uses.
+   This is a macro so that the body factory chooses between plain numbers, which matches the original's code. */
+#define _collision_layer_override 2
 
 // A body built from a physics model, and the model's bodies it stands for.
 struct s_havok_model_body_result
@@ -24,34 +38,44 @@ struct s_havok_model_body_result
 	hkRigidBody *rigid_body;
 	char model_body_indices[k_maximum_model_rigid_bodies];
 	long model_body_count;
-	bool can_record_impacts;
+	bool can_record_impacts; // At least one of the model's bodies allows impacts, the records behind contact sounds.
 };
 
-/* Returns true when it builds one rigid body for a group of model bodies and fills result.
+/* Builds one rigid body for a group of linked model bodies, fills result and returns true.
+   An empty group returns false and leaves result and highest_level unchanged. A caller that reads
+   highest_level afterward has to set it first.
    The caller supplies the s_physics_node_matrices filled by object_model_bind_transforms
    as owner. It provides the physics model, the object's root pose and its node transforms.
    The caller supplies the active model bodies grouped by node in body_groups.
    Each list holds indices into the physics model. The extra list holds bodies without a node.
-   The group starts at node_index and follows links that still hold bodies together after damage.
-   NONE selects bodies without a node. The caller clears visited_nodes once for the whole model
-   and starts each new group at an unvisited node. The walk marks each node it reaches that has
-   bodies. It skips neighbors already marked.
-   motion_kinds is indexed by model body. The first body supplies the requested motion unless
-   a world link fixes the group. The object's fixed-motion flag can also force fixed motion.
-   Writes the group's highest body level to highest_level, which helps select the collision
-   layer for crates. uses_sweep requests a sweep for a movable body. The sweep tests
-   the space the body crosses during one physics step.
-   Returns false without filling result for an empty group. */
+   The group starts at node_index and follows links that still hold after damage.
+   A link with constraints needs one that is flagged to hold its nodes together and not loosened,
+   and one that is neither loosened nor broken. The two can differ. A link without constraints
+   holds if neither node's first body is fixed.
+   NONE starts with bodies without a node. Clear visited_nodes once per model and
+   start each group at an unvisited node. The walk marks nodes that have bodies. It skips nodes without
+   bodies, marked ones and those whose first body is keyframed, which means that it follows a prescribed motion.
+   motion_kinds is indexed by model body. A model body can name a replacement, which the walk selects in its
+   place while the component's phantoms, volumes that track what overlaps them, are inactive.
+   Link tests use the original indices even then.
+   The first selected body, which can be a replacement, supplies the motion unless a world link or the
+   object's fixed-motion flag fixes the group. highest_level receives the highest selected
+   body level. It selects the collision layer of a crate that is not fixed, unless a flag of
+   the first selected body overrides the layer.
+   uses_sweep requests a test of the space a movable body crosses in one physics step. */
 bool __fastcall havok_component_build_model_body(
 	s_havok_component *component, s_physics_model_owner *owner, char const *motion_kinds, bool uses_sweep,
 	long node_index, long *highest_level, dword *visited_nodes, s_physics_body_groups *body_groups,
 	s_havok_model_body_result *result);
 
-/* Creates a rotation-locked body on the living or fallen layer. Only fallen bodies have friction.
-   Physics flag bit 6 forces layer 10 for both. Bit 5 clears the main body index and skips creation.
-   physics_state points to the character's s_character_motion_header and the state of its physics mode
-   after it. While an animation moves the character, the body follows the point in that state and skips
-   the sweep.
+/* Creates a rotation-locked body on the living or fallen layer and adds it to the component as its main body.
+   Only fallen bodies have friction. Moving surfaces do not push a living character.
+   The function first sets or clears the component flag for that, in every case. Flag bit 5 of character_physics
+   then sets the main body index to NONE and ends it without a body. Bit 6 forces layer 10 for living and
+   fallen alike.
+   physics_state points to the character's s_character_motion_header followed by its
+   mode state. In animation and vertical animation modes, the body follows the point
+   in that state and skips the sweep.
    A fallen character's state selects its sphere. is_crouched selects the living shape. */
 void __stdcall havok_component_add_character_body(
 	s_havok_component *component, s_biped_movement *character_physics, byte *physics_state, long living_layer,

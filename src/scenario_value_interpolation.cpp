@@ -1,11 +1,14 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// The scenario's interpolators, called ramps here. Each moves a named value from a start to a target over time.
-// A tag function is the curve stored in the map that turns the raw value into the ramp's output.
-// A ramp can supply input to another ramp. It can also multiply the fraction that another
-// ramp's curve gives before that fraction is mapped to the scalar output range.
-// Scripts start ramps with interpolator_start. The game advances them in interpolators_update
-// on frames with positive elapsed game time.
-// Successful lookups, even reads, select the next ramp to toggle.
+// Scenario interpolators, or ramps, move named values toward targets over time. Fog and screen effects of a level
+// follow them. A ramp has a raw value, which moves from start to target, and an output: the raw value converted by the
+// ramp's tag function, a curve stored in the map.
+// One ramp can supply input to another: its raw value adds up over time, and the sum is added to the other's raw
+// value. One ramp can also scale another: its output multiplies the fraction that the other's curve gives, before
+// that fraction is mapped to the bounds of a scalar output.
+// Start at interpolator_start, with which scripts begin a transition, interpolators_update, which advances all ramps
+// on frames with positive elapsed game time, and interpolator_evaluate, which gives the output. The other functions
+// stop, resume or read ramps. interpolators_toggle_last_used moves the ramp whose name was looked up last, even if
+// the lookup only read it.
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -20,18 +23,23 @@
 CHECK_SIZE(s_function_data, sizeof(s_tag_data));
 CHECK_OFFSET(s_function_data, header, offsetof(s_tag_data, address));
 
+// A curve can hold two sets of parameters, called ranges, and blend between them. At zero it uses the first alone.
+#define k_interpolator_curve_range_blend 0.0f
+
 #define k_interpolator_toggle_threshold 0.5f
 #define k_interpolator_toggle_seconds 2.0f
 
-/* Returns the output of a ramp's tag function for a raw value. The ramp's accumulated input is added to the
-   value first. Any scale multiplies the function's fraction before it is mapped to scalar bounds.
-   If the ramp selected as the scale has a scale of its own, this function returns zero for the outer ramp. */
+/* Returns the output of the ramp at a scenario index for the raw value in input. The ramp's accumulated input is
+   added first. If another ramp scales this one, that ramp's output multiplies the curve's fraction. Scalar output then
+   clamps the product to [0, 1] and maps it to the bounds. Color output is the product itself. If the scaling ramp is
+   scaled by a third, the result is zero. */
 // @retail 0x134fe0
 real __stdcall interpolator_evaluate(long index, real input)
 {
 	s_interpolator_globals *globals = g_interpolator_globals;
 	s_interpolator_state *state = &globals->states[index];
 	real result = 0.0f;
+	// The address of an array element is never null, so this test and the one of scale_state always pass.
 	if (state)
 	{
 		// The scenario view supplies the array pointer that follows interpolator_count.
@@ -39,7 +47,8 @@ real __stdcall interpolator_evaluate(long index, real input)
 		input += state->accumulated_input;
 
 		short scale_index = definition->scale_index;
-		// An invalid index leaves the output unscaled. A second level of scaling gives zero.
+		// An index outside the list, such as NONE, means no scaling. A scale ramp's own scale index must be NONE or
+		// the result is zero.
 		long clamped = scale_index < 0 ? 0 :
 			(scale_index > g_scenario->interpolator_count - 1 ?
 				g_scenario->interpolator_count - 1 : scale_index);
@@ -48,14 +57,14 @@ real __stdcall interpolator_evaluate(long index, real input)
 			if (((s_scenario_interpolators_view *)g_scenario)->interpolators[scale_index].scale_index == NONE)
 			{
 				s_tag_data *function_data = &definition->function;
-				real fraction = tag_function_evaluate_fraction(function_data, input, 0.0f);
+				real fraction = tag_function_evaluate_fraction(function_data, input, k_interpolator_curve_range_blend);
 				s_interpolator_state *scale_state = &globals->states[definition->scale_index];
 				real scale = 0.0f;
 				if (scale_state)
 					scale = interpolator_evaluate(definition->scale_index, scale_state->value);
 				result = scale * fraction;
-				// Reading s_function_data::header through the generic address keeps the
-				// register allocation around the recursive call.
+				// An output kind of zero is a scalar. Reading s_function_data::header through the generic address
+				// keeps the register allocation around the recursive call.
 				s_function_header const *header = (s_function_header const *)function_data->address;
 				if (!(header->flags & k_function_output_kind_mask))
 				{
@@ -67,7 +76,7 @@ real __stdcall interpolator_evaluate(long index, real input)
 			}
 		}
 		else
-			result = tag_function_evaluate(&definition->function, input, 0.0f);
+			result = tag_function_evaluate(&definition->function, input, k_interpolator_curve_range_blend);
 	}
 	return result;
 }
@@ -103,6 +112,7 @@ real interpolator_current_value(long name, bool evaluate)
 }
 
 // Returns the raw value at a fraction of the transition, eased by a cosine curve for a smooth ramp.
+// The fraction is limited to the range from zero to one.
 __forceinline real interpolator_sample(s_interpolator_state *state, real fraction)
 {
 	if (state->smooth)
@@ -112,9 +122,10 @@ __forceinline real interpolator_sample(s_interpolator_state *state, real fractio
 	return (1.0f - fraction) * state->start_value + state->target_value * fraction;
 }
 
-// Samples the ramp at a given fraction of the transition from its start value to its target.
-// All three samplers leave the ramp's clock alone and use the current input and scale for tag evaluation.
-// The copies back into the arguments match the original's code.
+// Samples the ramp at a given fraction of the transition from its start value to its target. Returns the raw value
+// or, with evaluate set, the output for it. An unknown name gives zero.
+// This function and the next two leave the ramp's clock alone. For the output they use the ramp's input and scale of
+// the moment. The copies back into the arguments match the original's code.
 // @retail 0x135530
 real interpolator_value_at_fraction(long name, real fraction, bool evaluate)
 {
@@ -131,7 +142,7 @@ real interpolator_value_at_fraction(long name, real fraction, bool evaluate)
 	return result;
 }
 
-/* Samples the ramp at an absolute game time in seconds. A ramp with no duration gives zero. */
+/* Samples the ramp at an absolute game time in seconds. A zero or negative duration gives zero. */
 // @retail 0x1355b0
 real interpolator_value_at_time(long name, real time, bool evaluate)
 {
@@ -151,7 +162,7 @@ real interpolator_value_at_time(long name, real time, bool evaluate)
 }
 
 /* Samples the ramp this many seconds after its current_time, which stays fixed while the ramp is stopped.
-   A ramp with no duration gives zero. */
+   A zero or negative duration gives zero. */
 // @retail 0x135680
 real interpolator_value_after(long name, real seconds, bool evaluate)
 {
@@ -238,8 +249,8 @@ void interpolators_update(real frame_seconds)
 	}
 }
 
-/* Finds a ramp by name, returns its state and writes its scenario index if index_out is supplied.
-   A successful lookup remembers the name for the next toggle. A failed lookup returns NULL and writes NONE. */
+/* Returns the named ramp's state or NULL. A match selects the ramp for the next toggle.
+   If supplied, index_out receives the scenario index or NONE on failure. */
 // @retail 0x134d20
 s_interpolator_state *interpolator_get(long name, long *index_out)
 {
@@ -292,8 +303,8 @@ long interpolator_start(long name, real target, real seconds)
 	return index;
 }
 
-/* Lets a stopped ramp go on. Both endpoints move by the time spent stopped, which preserves its progress.
-   Returns the ramp's scenario index, or NONE for an unknown name. */
+/* Resumes a stopped ramp without losing progress by shifting both times by the elapsed time since current_time.
+   Returns the ramp's scenario index even if already active, or NONE for an unknown name. */
 // @retail 0x135210
 long interpolator_resume(long name)
 {
@@ -380,7 +391,7 @@ real interpolator_accumulated_input(long name)
 }
 
 // Returns the ramp's start time in game seconds, or zero for an unknown name.
-// Resuming moves this time forward by the time the ramp spent stopped.
+// Resuming shifts the start by game time minus saved current_time.
 // @retail 0x135450
 real interpolator_start_time(long name)
 {
@@ -392,7 +403,7 @@ real interpolator_start_time(long name)
 }
 
 // Returns the ramp's scheduled end time in game seconds, or zero for an unknown name.
-// Resuming moves this time forward by the time the ramp spent stopped.
+// Resuming shifts the end by game time minus saved current_time.
 // @retail 0x1354c0
 real interpolator_get_end_time(long name)
 {
@@ -485,8 +496,8 @@ void interpolators_toggle_last_used(void)
 	}
 }
 
-/* Returns how far a named ramp has come in its transition. Linear progress starts at zero and can exceed
-   one after the end time. Smooth ramps use a clamped cosine curve. A ramp with no duration gives zero. */
+/* Returns the ramp's progress through its transition. Linear progress starts at zero and can exceed
+   one after the end time. Smooth ramps use a clamped cosine curve. A zero or negative duration gives zero. */
 // @retail 0x1353a0
 real interpolator_progress(long name)
 {

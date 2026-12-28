@@ -64,8 +64,8 @@ struct s_havok_motion_output
 	   bodies set it. Diagonal inertia bodies clear it and supply the transposed body axes. */
 	union
 	{
-		unsigned char axes_already_local_byte;
-		char axes_already_local;
+		unsigned char uses_world_angular_axes_byte;
+		char uses_world_angular_axes;
 	};
 
 	union

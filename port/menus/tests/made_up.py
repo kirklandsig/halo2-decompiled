@@ -51,9 +51,9 @@ class FakeMemory(object):
     def put(self, at, value, size=4):
         self.data[at:at + size] = (value & ((1 << (8 * size)) - 1)).to_bytes(size, "little")
 
-    def put_film(self, at, started, can_skip, flags, movie):
+    def put_film(self, at, started, loader_allows_skip, flags, movie):
         """Write the film player record, with a null movie pointer when no film is playing."""
-        struct.pack_into("<B2xB4xII", self.data, at, started, can_skip, flags, movie)
+        struct.pack_into("<B2xB4xII", self.data, at, started, loader_allows_skip, flags, movie)
 
     def close(self):
         pass

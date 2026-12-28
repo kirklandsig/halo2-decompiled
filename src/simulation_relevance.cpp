@@ -184,7 +184,7 @@ static inline long network_clock_elapsed(long time)
 // A positive fixed priority leaves both outputs at -1. An observer's own unit takes priority over
 // a death update. Both special unit priorities leave period_out at -1.
 // @retail 0xabac0
-real simulation_entity_get_update_relevance(real *relevance_out, s_creation_request const *request,
+real simulation_entity_get_update_relevance(real *relevance_out, s_entity_relevance_request const *request,
 	s_update_state const *state, long *period_out)
 {
 	if (relevance_out)

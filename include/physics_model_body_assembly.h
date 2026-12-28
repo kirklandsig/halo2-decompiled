@@ -105,7 +105,7 @@ CHECK_OFFSET(s_physics_rigid_body, phantom_flags, 0x8e);
    low through 1, middle from 2 through 4 and high from 5 up. */
 long __fastcall havok_component_select_collision_layer(
 	s_havok_component *component, long motion_kind, s_physics_model_owner *owner, long level,
-	long rigid_body_index);
+	long first_body_index);
 
 /* Builds the shape, mass and inertia of the bodies that move together starting at node_index.
    NONE selects bodies without a node. Writes the model body indices after any replacements.

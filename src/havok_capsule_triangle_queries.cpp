@@ -1,11 +1,11 @@
 // @flags /O2 /GL-
 // Havok, the physics library, tests a capsule against both faces of a triangle with a radius of its own.
 // The capsule is a segment thickened by its radius. The triangle's radius rounds its edges.
-// havok_capsule_triangle_find_contacts supplies up to three contacts for the update and up to two
-// candidates for the closest point and overlap tests. The agent, which tracks the pair across
-// updates, stores the factors used to normalize the triangle's edge and face normals.
-// The free functions compute them on each call. Each query marks its start and end when the timing
-// buffer has room.
+// Start at havok_capsule_triangle_find_contacts, the search behind every query here. It supplies up to
+// three contacts for the update and up to two candidates for the closest point and overlap tests.
+// The agent, which tracks the pair across updates, stores the factors used to normalize the triangle's
+// edge and face normals. The free functions compute them on each call.
+// Each query marks its start and end when the timing buffer has room.
 #include "havok_shuffle_orders.h"
 #include "havok_closest_hit_collector.h"
 #include "havok_collection_queries.h"
@@ -23,6 +23,8 @@
 #include "havok_capsule_capsule_contacts.h"
 #include "havok_default_construction.h"
 
+// What the search does if both ends of the capsule lie outside the same edge of the triangle: it either looks for
+// one closest contact or tests each such edge as a segment, which can give up to three contacts.
 enum
 {
 	_outside_edge_mode_closest = 0,
@@ -33,6 +35,7 @@ enum
 #define k_capsule_axis_fraction_min (-0.0001f)
 #define k_capsule_axis_fraction_max 1.0001f
 
+// One bit for each negative distance from the three edge planes and the face, in that order.
 #define k_inside_all_edges_mask 7
 #define k_below_plane_mask 8
 // Three edge distances precede the signed height above the face.
@@ -51,7 +54,7 @@ static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] =
 // corner indices: the corner before a corner at [i], and after it at [i + 2]
 static const signed char g_havok_triangle_neighbor_table[5] = {2, 0, 1, 2, 0};
 
-// Converts a local point to the coordinate system in which the frame is defined.
+// Transforms a point to world coordinates or four signed distances to the triangle's planes.
 inline __m128 havok_capsule_triangle_place_point(c_query_transform const *frame, __m128 const *point)
 {
 	__m128 local_point = *point;
@@ -71,7 +74,8 @@ struct s_havok_capsule_triangle_placement
 	c_query_transform frame;
 };
 
-// Like s_havok_capsule_query_triangle, but the same view also reads a capsule's two endpoints.
+// The shape of either side as the search reads it: a radius, then the triangle's three corners or the
+// capsule's two endpoints. s_havok_capsule_query_triangle has the same fields for a triangle alone.
 struct s_havok_capsule_triangle_shape
 {
 	void const *table;
@@ -184,10 +188,11 @@ struct s_havok_capsule_triangle_vector
 	}
 };
 
-// The segment search uses s_havok_capsule_segment_contact to read and write these slots.
-// Both records have the same stride. The fourth term of the point holds the separation
-// limit. A closer contact replaces the point, separation and normal. The search leaves
-// the ID unset.
+// One of the three slots that the contact search fills with a point and its normal. The point's fourth
+// term holds the separation.
+// The segment search reads these slots as s_havok_capsule_segment_contact and takes
+// the fourth term as the limit that a new contact has to beat. Only an improvement in slot 0
+// lets nearly parallel segments improve slots 1 and 2. The search leaves IDs unset.
 struct s_havok_capsule_triangle_candidate
 {
 	s_havok_capsule_triangle_vector point;
@@ -195,13 +200,9 @@ struct s_havok_capsule_triangle_candidate
 	unsigned short id;
 };
 
-// Finds contacts between the capsule and the rounded triangle and writes them to contacts.
-// Each point includes the triangle's radius. The normal points out from the triangle.
-// Negative separation means overlap.
-// The closest point and overlap tests use up to two contacts. When both capsule ends lie
-// outside the same edge, edges_as_segments lets the update test that edge as a segment
-// with the triangle's radius. That search can give three contacts.
-// Every caller supplies three slots because the search sets all three separations.
+// Finds contacts between the capsule and the rounded triangle. All queries initialize three slots.
+// Negative separation means overlap. Points include the triangle's radius. Normals usually point outward.
+// If both ends lie outside the same edge, edges_as_segments lets that edge yield up to three contacts.
 __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body, void const *triangle_body,
 	void const *input, s_havok_triangle_measures const *measures, int edges_as_segments,
 	s_havok_capsule_triangle_candidate *contacts)
@@ -238,18 +239,18 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 	__m128 normal;
 	havok_triangle_build_plane_matrix(corners, measures, &planes, &normal);
 
-	// each end's distances outside the three edges and, as the fourth term, above the triangle
-	__m128 heights[k_capsule_endpoint_count];
-	heights[0] = _mm_sub_ps(ends[0], corners[0]);
-	heights[1] = _mm_sub_ps(ends[1], corners[0]);
+	// each end's distances outside the three edges and, as the fourth term, its height above the triangle
+	__m128 plane_distances[k_capsule_endpoint_count];
+	plane_distances[0] = _mm_sub_ps(ends[0], corners[0]);
+	plane_distances[1] = _mm_sub_ps(ends[1], corners[0]);
 	{
 		// The four plane columns fit the three axes and translation of a transform.
 		c_query_transform const *frame = (c_query_transform const *)&planes;
-		__m128 *height = heights;
+		__m128 *end_distances = plane_distances;
 		for (int count = k_capsule_endpoint_count; count != 0; count--)
 		{
-			*height = havok_capsule_triangle_place_point(frame, height);
-			height++;
+			*end_distances = havok_capsule_triangle_place_point(frame, end_distances);
+			end_distances++;
 		}
 	}
 	float const combined_radius = capsule->radius + triangle->radius;
@@ -260,32 +261,31 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 	contacts[2].point(s_havok_closest_hit::k_havok_hit_distance_lane) = k_float_max;
 	// Reject pairs whose endpoints both lie past the reach outside one plane or below the triangle.
 	__m128 const reach4 = havok_capsule_triangle_splat(reach);
-	if (_mm_movemask_ps(_mm_cmplt_ps(reach4, heights[1])) & _mm_movemask_ps(_mm_cmplt_ps(reach4, heights[0])))
+	if (_mm_movemask_ps(_mm_cmplt_ps(reach4, plane_distances[1])) & _mm_movemask_ps(_mm_cmplt_ps(reach4, plane_distances[0])))
 	{
 		return;
 	}
-	if (heights[0].m128_f32[k_triangle_height_lane] < -reach && heights[1].m128_f32[k_triangle_height_lane] < -reach)
+	if (plane_distances[0].m128_f32[k_triangle_height_lane] < -reach && plane_distances[1].m128_f32[k_triangle_height_lane] < -reach)
 	{
 		return;
 	}
 
-	// Bits 0 to 2 mark the edges an end lies inside. Bit 3 marks an end below the face.
+	// Bits 0 to 2 mark the edges an end lies inside. Bit 3 marks an end below the face. Negative zero sets a bit.
 	int signs[k_capsule_endpoint_count];
-	signs[0] = _mm_movemask_ps(heights[0]);
-	signs[1] = _mm_movemask_ps(heights[1]);
+	signs[0] = _mm_movemask_ps(plane_distances[0]);
+	signs[1] = _mm_movemask_ps(plane_distances[1]);
 	if ((signs[0] ^ signs[1]) & k_below_plane_mask)
 	{
-		// The segment passes through the triangle's plane. crossing holds that point's distances outside the
-		// three edges.
-		float const along = heights[0].m128_f32[k_triangle_height_lane] /
-			(heights[0].m128_f32[k_triangle_height_lane] - heights[1].m128_f32[k_triangle_height_lane]);
+		// Interpolate the three edge distances where the segment meets the face plane.
+		float const along = plane_distances[0].m128_f32[k_triangle_height_lane] /
+			(plane_distances[0].m128_f32[k_triangle_height_lane] - plane_distances[1].m128_f32[k_triangle_height_lane]);
 		__m128 const along4 = havok_capsule_triangle_splat(along);
 		__m128 const crossing = _mm_add_ps(
-			_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, along4), heights[0]),
-			_mm_mul_ps(along4, heights[1]));
+			_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, along4), plane_distances[0]),
+			_mm_mul_ps(along4, plane_distances[1]));
 		if ((_mm_movemask_ps(crossing) & k_inside_all_edges_mask) == k_inside_all_edges_mask)
 		{
-			// The segment crosses the triangle itself. Keep just one contact in slot 1.
+			// The intersection counts as inside the triangle. Keep just one contact in slot 1.
 			// First try escaping through a face using the end nearest the plane whose projection
 			// lies inside the triangle. Then try escaping past each edge.
 			s_havok_capsule_triangle_candidate *contact = &contacts[1];
@@ -295,19 +295,19 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 				int const sign = signs[end];
 				if ((sign & k_inside_all_edges_mask) == k_inside_all_edges_mask)
 				{
-					float const separation = -(float)fabs(heights[end].m128_f32[k_triangle_height_lane]) - combined_radius;
+					float const separation = -(float)fabs(plane_distances[end].m128_f32[k_triangle_height_lane]) - combined_radius;
 					if (separation > contact->point(s_havok_closest_hit::k_havok_hit_distance_lane))
 					{
 						if (sign & k_below_plane_mask)
 						{
 							contact->normal = normal;
-							float const shift = triangle->radius - heights[end].m128_f32[k_triangle_height_lane];
+							float const shift = triangle->radius - plane_distances[end].m128_f32[k_triangle_height_lane];
 							contact->point = _mm_add_ps(ends[end], _mm_mul_ps(havok_capsule_triangle_splat(shift), normal));
 						}
 						else
 						{
 							contact->normal = _mm_xor_ps(normal, *(__m128 const *)g_havok_vector_sign_mask);
-							float const shift = -triangle->radius - heights[end].m128_f32[k_triangle_height_lane];
+							float const shift = -triangle->radius - plane_distances[end].m128_f32[k_triangle_height_lane];
 							contact->point = _mm_add_ps(ends[end], _mm_mul_ps(havok_capsule_triangle_splat(shift), normal));
 						}
 						contact->point(s_havok_closest_hit::k_havok_hit_distance_lane) = separation;
@@ -316,9 +316,9 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 			}
 			// Check whether exiting past an edge is shallower than exiting through a face.
 			// Each lane measures how far the capsule axis extends along one plane normal.
-			__m128 change = _mm_sub_ps(heights[1], heights[0]);
+			__m128 change = _mm_sub_ps(plane_distances[1], plane_distances[0]);
 			float const rise_squared = change.m128_f32[k_triangle_height_lane] * change.m128_f32[k_triangle_height_lane];
-			float const height = heights[0].m128_f32[k_triangle_height_lane];
+			float const height = plane_distances[0].m128_f32[k_triangle_height_lane];
 			for (int edge = 0; edge < k_havok_triangle_edge_count; edge++)
 			{
 				float height_change = change.m128_f32[k_triangle_height_lane];
@@ -330,14 +330,14 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 				// Combine the outward edge normal and the face normal to get a direction perpendicular
 				// to both the capsule axis and the edge. Choose its sign to point out past the edge.
 				// The distance calculation is written this way to match the original's code.
-				float const volatile &height_for_offset = heights[0].m128_f32[k_triangle_height_lane];
+				float const volatile &height_for_offset = plane_distances[0].m128_f32[k_triangle_height_lane];
 				float const offset = height_for_offset * edge_distance_change -
-					change.m128_f32[k_triangle_height_lane] * heights[0].m128_f32[edge];
+					change.m128_f32[k_triangle_height_lane] * plane_distances[0].m128_f32[edge];
 				float const distance_squared = offset * offset * inverse;
 				if (distance_squared < (contact->point(s_havok_closest_hit::k_havok_hit_distance_lane) + combined_radius) *
 					(contact->point(s_havok_closest_hit::k_havok_hit_distance_lane) + combined_radius))
 				{
-					float const axis_fraction = -((edge_distance_change * heights[0].m128_f32[edge]) +
+					float const axis_fraction = -((edge_distance_change * plane_distances[0].m128_f32[edge]) +
 						change.m128_f32[k_triangle_height_lane] * height) * inverse;
 					if (axis_fraction > k_capsule_axis_fraction_min && axis_fraction < k_capsule_axis_fraction_max)
 					{
@@ -372,10 +372,9 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 		}
 	}
 
-	// Normally each end gives a face contact or a search along the capsule axis for the nearest eligible
-	// edge. If both ends lie outside the same edge, the update tests each such edge as a rounded segment.
-	// In that case the closest point and overlap queries make one search for both ends.
-	// The search keeps one result among edges with at least one end outside.
+	// Normally each end gives a face contact or one search against the edges it lies outside.
+	// If both ends lie outside the same edge, the update tests such edges as rounded segments.
+	// Other queries make one search over all edges that either end lies outside.
 	{
 		direction = _mm_sub_ps(ends[1], ends[0]);
 		int end = 0;
@@ -420,16 +419,16 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 			{
 				if (signs[end] & k_below_plane_mask)
 				{
-					float const shift = -triangle->radius - heights[end].m128_f32[k_triangle_height_lane];
+					float const shift = -triangle->radius - plane_distances[end].m128_f32[k_triangle_height_lane];
 					contact->point = _mm_add_ps(ends[end], _mm_mul_ps(havok_capsule_triangle_splat(shift), normal));
-					contact->point(s_havok_closest_hit::k_havok_hit_distance_lane) = -heights[end].m128_f32[k_triangle_height_lane] - combined_radius;
+					contact->point(s_havok_closest_hit::k_havok_hit_distance_lane) = -plane_distances[end].m128_f32[k_triangle_height_lane] - combined_radius;
 					contact->normal = _mm_xor_ps(normal, *(__m128 const *)g_havok_vector_sign_mask);
 				}
 				else
 				{
-					float const shift = triangle->radius - heights[end].m128_f32[k_triangle_height_lane];
+					float const shift = triangle->radius - plane_distances[end].m128_f32[k_triangle_height_lane];
 					contact->point = _mm_add_ps(ends[end], _mm_mul_ps(havok_capsule_triangle_splat(shift), normal));
-					contact->point(s_havok_closest_hit::k_havok_hit_distance_lane) = heights[end].m128_f32[k_triangle_height_lane] - combined_radius;
+					contact->point(s_havok_closest_hit::k_havok_hit_distance_lane) = plane_distances[end].m128_f32[k_triangle_height_lane] - combined_radius;
 					contact->normal = normal;
 				}
 			}
@@ -468,13 +467,10 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 						}
 						end = 1;
 					}
-					// Choose the contact normal and turn it toward the capsule. The offset runs
-					// from the closest point on the edge to the closest point on the capsule axis.
-					// If both points are interior, cross the capsule direction with the edge direction.
-					// A clamped point uses the offset unless its length is at most 2^-23.
-					// In that case use the cross product and replace the offset with the outward
-					// edge normal for the distance and sign tests. Use the edge normal itself
-					// if the cross product is also that small.
+					// Interior points use the cross product. A clamped point uses the edge-to-axis offset.
+					// If that offset is at most 2^-23 long, use the cross product or, if also that small,
+					// the outward edge normal. Substitute the edge normal for the offset in the sign
+					// and distance tests, including the distance limit for the next edge.
 					__m128 across;
 					if (clamped == 0)
 					{
@@ -693,8 +689,8 @@ __forceinline void havok_capsule_triangle_report_overlap(void const *capsule_bod
 	havok_capsule_triangle_report_pair(contacts, capsule_body, triangle_body, collector);
 }
 
-// Passes the pair to the collector when the capsule and the triangle overlap, with the triangle's measures
-// that the agent keeps.
+// Passes the pair to the collector if either candidate has negative separation.
+// The search uses the triangle measures that the agent keeps.
 // @retail 0x2f63d0
 void c_havok_capsule_triangle_overlap::havok_capsule_triangle_agent_penetrations(void const *capsule_body, void const *triangle_body, void const *input, void *collector)
 {

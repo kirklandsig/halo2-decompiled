@@ -45,7 +45,7 @@ static void port_test(void)
 	*(real *)&port_effects.shake_strength = 1.0f;
 	port_effects.shake_angles[0] = port_effects.shake_angles[1] = port_effects.shake_angles[2] = 1.0f;
 	port_effects.shake_distance.x = port_effects.shake_distance.y = port_effects.shake_distance.z = 1.0f;
-	port_random.seed = port_seed;
+	port_random.local_seed = port_seed;
 	for (int i = 0; i < 1000; i++)
 	{
 		camera_effects_apply_motion(0, &matrix);
@@ -57,6 +57,6 @@ static void port_test(void)
 			port_put('a', true, angle, port_bits(port_angles[j]));
 			port_put('a', true, offset, port_bits(coordinates[j]));
 		}
-		port_put('a', true, (long)port_seed, (long)port_random.seed);
+		port_put('a', true, (long)port_seed, (long)port_random.local_seed);
 	}
 }

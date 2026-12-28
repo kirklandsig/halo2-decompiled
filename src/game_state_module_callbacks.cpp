@@ -94,7 +94,8 @@ s_sound_system_clock_view *g_sound_system_globals;
 s_record_pool *g_sound_sources;
 s_looping_sound_globals *g_object_looping_sound_globals;
 
-// Deletes every decal that shares the evicted vertex block and clears the block's owner entry.
+// Deletes all decals sharing the evicted vertex block and clears its owner entry, even if decal_create has released the
+// owner.
 // @retail 0x43820
 void __stdcall decal_vertex_cache_on_block_delete(long index)
 {
@@ -106,12 +107,13 @@ void __stdcall decal_vertex_cache_on_block_delete(long index)
 	}
 }
 
-// Returns nonzero if the vertex cache must keep the block because the group's first decal
-// is protected or permanent.
+// Returns nonzero for a protected or permanent group head. A flush can still evict the block.
+// The owner must be valid. The cache takes this 0 or 1 result through a bool callback.
 // @retail 0x43850
 long __stdcall decal_vertex_cache_block_is_busy(long index)
 {
 	long head_decal_index = g_decal_vertex_block_owners.handles[index & k_record_pool_index_mask];
+	// The owner is a handle into the pool of fixed-size decal records.
 	s_decal_datum *decal = (s_decal_datum *)((byte *)g_decals->data +
 		(head_decal_index & k_record_pool_index_mask) * (long)sizeof(s_decal_datum));
 	word flags = decal->flags;
@@ -123,8 +125,8 @@ byte g_resource_loading_full_wait_requested;
 byte g_main_time_vblank_sync_overridden;
 s_record_pool *g_impacts;
 s_record_pool *g_impact_arrays;
-/* Counts saves and loads that have begun but have not finished. The count is -1 without
-   a physics world and 0 during normal play. It increases even when all bodies stay in the world. */
+/* Counts saves and loads in progress even when all bodies stay in the world. The count is -1 without a physics world
+   and 0 during normal play. */
 long g_havok_save_load_depth = NONE;
 byte g_havok_bsp_body_enabled = 1;
 s_havok_body_observer_list *g_havok_bsp_rigid_body;
@@ -204,6 +206,7 @@ void __stdcall object_render_states_after_load(dword flags)
 		s_object_table_cursor iterator;
 	} iteration;
 
+	// The iterator returns an opaque object. All object types share the lighting cache field.
 	object_iterator_new(&iteration.iterator, k_object_iterator_all_types, 0);
 	for (iteration.object = object_advance_walk(&iteration.iterator); iteration.object;
 		iteration.object = object_advance_walk(&iteration.iterator))
@@ -218,7 +221,7 @@ void __stdcall decal_vertex_cache_after_load(dword flags)
 	g_decal_vertex_cache->busy_proc = (physical_block_busy_proc)decal_vertex_cache_block_is_busy;
 }
 
-// Notes that a load has begun. Until it ends, players that change are not reported to the simulation world.
+// Suppresses individual player additions and removals until the world rebuilds its player list.
 // @retail 0x67fb0
 void __stdcall simulation_before_load(dword flags)
 {
@@ -228,17 +231,18 @@ void __stdcall simulation_before_load(dword flags)
 // The load path tests the simulation mode as a signed byte.
 struct s_game_options_mode_view
 {
-	byte unknown00[offsetof(s_current_game, simulation_mode)];
+	byte bytes_before_simulation_mode[offsetof(s_current_game, simulation_mode)];
 	signed long simulation_mode : 8;
 };
 
-// Brings the simulation in line with the loaded state. The simulation's session tracker (the watcher)
-// restores the local machine and rebuilds its player list. The simulation world then rebuilds its own list.
-// With k_load_local_machine_only the game continues without the network. A world that was already
-// local drops its connections. Otherwise the game starts a new local world.
+// Restores the local machine and rebuilds player lists, first in the session tracker (the watcher), then in the
+// simulation world. With k_load_local_machine_only, the game disconnects and resumes the existing world if both the
+// world and loaded mode are local. Otherwise the flag switches to local mode and restarts the world unless the map is
+// restarting.
 // @retail 0x67fc0
 void __stdcall simulation_after_load(dword flags)
 {
+	// The world pointer is opaque. c_simulation_world_state exposes its state and player list.
 	if (flags & k_load_local_machine_only)
 	{
 		network_session_manager_reset();
@@ -281,13 +285,14 @@ void __stdcall simulation_after_load(dword flags)
 	g_simulation_loading_game_state = 0;
 }
 
-// Marks the next running tick update so that synchronous clients run the callbacks of a save at the same
-// tick. Synchronous and distributed clients mark nothing.
+// Requests a notice in the next running tick update so synchronous clients run save callbacks
+// on the same tick. Neither client mode requests a notice.
 // @retail 0x68090
 void __stdcall simulation_before_save(dword flags)
 {
 	if (g_simulation_initialized && !(flags & k_save_load_skip_objects_and_sync_flag))
 	{
+		// This view of the world also holds the pending save notice.
 		long state = ((c_simulation_world_state *)g_simulation_shared_game)->state;
 		if (state != _world_synchronous_client && state != _world_distributed_client)
 			((c_simulation_world_state *)g_simulation_shared_game)->save_sync_pending = 1;
@@ -324,10 +329,10 @@ void __stdcall game_state_allocator_after_load(dword flags)
 	new (g_game_state_allocator) c_game_state_allocator;
 }
 
-// Resets the sound clock and stops playback unless k_load_keep_sounds_flag allows it to continue.
+// Resets the sound clock and stops playback unless k_load_keep_sounds_flag is set.
 // That flag keeps music. Cinematic music also needs k_load_keep_cinematic_music_flag.
-// Other sounds survive only if they loop and their class selects the split mix, which uses
-// separate front and rear effect levels.
+// Other sounds survive only if they loop and their class selects the split mix, which uses separate front and rear
+// effect levels.
 // @retail 0x1264c0
 void __stdcall sounds_after_load(dword flags)
 {
@@ -351,7 +356,8 @@ void __stdcall sounds_after_load(dword flags)
 
 			if (keep_sounds)
 			{
-				// For a sound tag, the flags member of s_tag_instance points to the sound definition.
+				// For a sound tag (the sound's record in the map), the flags member of
+				// s_tag_instance points to the sound definition.
 				// Calling sound_definition_get here could change how the original compiler assigns registers.
 				long sound_class =
 					((s_sound_definition *)g_tag_instances[playback->definition_index & k_tag_index_mask].flags)->sound_class_index;
@@ -380,14 +386,15 @@ void __stdcall sounds_after_load(dword flags)
 				record_pool_get_next_used_index(g_sound_sources, sound_index == NONE ? 0 : (sound_index & k_record_pool_index_mask) + 1));
 		}
 
-		// Give surviving sounds a driver update if more than a tick has passed since the last update.
+		// With keep_sounds set, the running game can update surviving sounds after more than one tick.
+		// Otherwise all channels stop.
 		if (!keep_sounds)
 			sound_driver_stop_all_channels();
 		else
 			sound_system_update_while_waiting();
 	}
 
-	// Reset the sound clock and ambiences (outside the saved state) and the saved end times.
+	// Reset the clock, ambience indices and saved end times. Leave the ambience timers alone.
 	dword ticks = GetTickCount();
 	s_sound_system_clock_view *globals = g_sound_system_globals;
 	globals->last_update_ticks = ticks;
@@ -400,9 +407,9 @@ void __stdcall sounds_after_load(dword flags)
 		looping_sounds_delete_all();
 }
 
-// Matches loaded players to signed-in players and finds free controllers for unmatched local players.
-// Runs only when k_load_rebind_players_flag is set.
-// The player_entries buffer holds the s_session_player records for this machine.
+// Matches loaded players to signed-in players when k_load_rebind_players_flag is set.
+// Unmatched locals get free user and controller slots, even disconnected ones if necessary.
+// The player_entries buffer holds this machine's s_session_player records.
 // @retail 0x14b660
 void __stdcall players_rebind_after_load(dword flags)
 {
@@ -429,7 +436,8 @@ void __stdcall camera_modes_after_load(dword flags)
 	camera_scripting_set_enabled(*g_camera_scripting_enabled);
 }
 
-// Closes the movie that plays, gives its memory back and restores the usual frame timing before a load.
+// Shuts down movie playback before a load, returns borrowed texture cache memory
+// and restores normal frame timing.
 // @retail 0x155f10
 void __stdcall movie_stop_before_load(dword flags)
 {
@@ -449,9 +457,9 @@ void __stdcall movie_stop_before_load(dword flags)
 	}
 }
 
-// Saves the loaded part of the level (the structure BSP) and the region containing each local camera.
-// These regions are called clusters. The save skips this step when _save_keep_camera_clusters_bit is set.
-// In the same BSP, a player who has spawned but has no unit can request resources around the saved cluster.
+// Saves the loaded part of the level (the structure BSP) and each local camera's region (cluster) unless
+// _save_keep_camera_clusters_bit is set. Unassigned users and cameras outside all clusters get NONE. In the same BSP, a
+// spawned player without a unit can request resources near the saved cluster.
 // @retail 0x16eff0
 void __stdcall local_cameras_store_clusters(dword flags)
 {
@@ -478,8 +486,8 @@ void __stdcall local_cameras_store_clusters(dword flags)
 	}
 }
 
-// Resets each local camera. Outside a cutscene, the next camera update requests resources for visible
-// clusters instead of just adjacent ones.
+// Resets local cameras. The next update requests all resources for each camera's cluster
+// and those potentially visible from it. A cutscene uses up the reset without the search.
 // @retail 0x16f090
 void __stdcall local_cameras_after_load(dword flags)
 {
@@ -488,8 +496,9 @@ void __stdcall local_cameras_after_load(dword flags)
 		camera_observer_reset(&g_camera_observer_cameras[local_user]);
 }
 
-// Requests three frames of priority for textures and geometry after a load, with a wait on the last frame.
-// Network simulation modes skip the request. Multiplayer ignores it even in a local game.
+// Requests three frames of urgent loading for scaled textures and required geometry.
+// New urgent reads can evict newer blocks at the usual queue priority and wait on the last frame.
+// Network modes skip the request. Multiplayer ignores it even in a local game.
 // @retail 0x16f0c0
 void __stdcall resource_loading_wait_after_load(dword flags)
 {
@@ -499,8 +508,8 @@ void __stdcall resource_loading_wait_after_load(dword flags)
 		g_resource_loading_full_wait_requested = 1;
 }
 
-// Find the first occupied slot at or after index.
-// The scan saves the bitmap pointer and upper bound in local variables to match the original's code.
+// Returns the first occupied slot at or after index, or NONE for a negative index or no match.
+// Keeps the bitmap pointer and upper bound in locals to match the original's code.
 static __forceinline long record_pool_next_used_index(s_record_pool *array, long index)
 {
 	if (index >= 0 && index < array->high_water_index)
@@ -518,8 +527,7 @@ static __forceinline long record_pool_next_used_index(s_record_pool *array, long
 	return NONE;
 }
 
-// Returns the next occupied record or NULL at the end. Unlike data_iterator_next_inlined,
-// it leaves the cursor on the last record when the search fails.
+// Returns the next occupied record or NULL at the end without moving the cursor on failure.
 static __forceinline s_record_pool_slot *record_pool_iterator_next_used(s_record_pool_iterator *iterator)
 {
 	s_record_pool *array = iterator->data;
@@ -531,12 +539,13 @@ static __forceinline s_record_pool_slot *record_pool_iterator_next_used(s_record
 	s_record_pool_slot *datum = (s_record_pool_slot *)(array->data + array->size * index);
 
 	iterator->index = index;
+	// The salt distinguishes successive records in the same slot.
 	iterator->datum_index = (datum->salt << k_record_pool_salt_shift) | index;
 	return datum;
 }
 
-// Restores the owners of the decal vertex cache blocks after a load. The owner table lives outside the save.
-// Each group's first decal owns its shared vertex block.
+// Restores each decal group's first decal as the owner of its shared vertex block.
+// The owner table lives outside the save. Entries without a matching group stay unchanged.
 // @retail 0x17d190
 void __stdcall decal_vertex_cache_restore_owners(dword flags)
 {
@@ -584,11 +593,9 @@ void __stdcall object_looping_sounds_before_load(dword flags)
 	}
 }
 
-// Restores looping sounds, volumes and effect tracks after a load. Discards loops tied to old physics contacts.
-// Several loops can play the same sound. Scripts select one active instance by its tag.
-// When keeping cinematic music, the function leaves active loops with music or cinematic music tracks alone.
-// It restores the selection for other active loops unless they play once or were started detached during a cutscene.
-// It discards those exceptions.
+// Restores volumes, effect tracks and the loop instance that scripts select by each sound tag. Discards all physics
+// contact loops. Of the selected loops, discards those that play once or started detached during a cutscene.
+// k_load_keep_cinematic_music_flag exempts selected loops with music or cinematic music tracks from both checks.
 // @retail 0x188ac0
 void __stdcall object_looping_sounds_after_load(dword flags)
 {
@@ -598,6 +605,7 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 	long tag_datum;
 	s_looping_sound_globals *globals;
 
+	// Impact loops are discarded. A surviving loop selected by its tag can return to script control.
 	while (loop_index != NONE)
 	{
 		s_looping_sound_datum *loop = ELEMENT(g_object_looping_sounds, s_looping_sound_datum, loop_index);
@@ -610,7 +618,7 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 			if ((bool)((loop_flags >> (long)_object_looping_sound_active_for_tag_bit) & 1))
 			{
 				long tag_index = loop->tag_index;
-				// A music or cinematic music track exempts the whole loop from both checks when keeping cinematic music.
+				// When keeping cinematic music, either music class in any normal loop sound exempts the whole loop.
 				if (!(looping_sound_has_music_track(tag_index) && keep_cinematic_music))
 				{
 					if ((bool)((loop_flags >> (long)_object_looping_sound_detached_in_cutscene_bit) & 1) ||
@@ -658,15 +666,16 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 	memset(globals->slots, 0xff, (long)sizeof(globals->slots));
 	sound_effect_tracks_restore();
 
-	// Sounds that continued across the revert get the new environment unless a script opted out.
-	// With FLT_MAX as elapsed time, ambient loops finish fading in this update.
+	// Sounds kept across the revert get the new environment unless a script opts out.
+	// FLT_MAX lets ambient loops finish fading in one update.
 	if ((flags & k_load_keep_sounds_flag) && !g_object_looping_sound_globals->skip_environment_refresh)
 		sound_listener_update_environments(FLT_MAX);
 	g_object_looping_sound_globals->skip_environment_refresh = 0;
 }
 
-// Takes the physics bodies of the objects out of the world and discards all impacts before a save or a load,
-// unless k_save_load_skip_objects_and_sync_flag is set. With k_save_load_detach_bsp_flag it takes out the level body too.
+// Tries up to three passes to detach object physics, discards impacts and disables component
+// creation unless k_save_load_skip_objects_and_sync_flag is set. Some components can remain.
+// k_save_load_detach_bsp_flag independently removes the level body and releases its references.
 // @retail 0x1c3540
 void __stdcall havok_before_save_or_load(dword flags)
 {
@@ -686,8 +695,8 @@ void __stdcall havok_before_save_or_load(dword flags)
 	g_havok_save_load_depth++;
 }
 
-// Restores the physics bodies removed by havok_before_save_or_load. Pass the same flags to both
-// callbacks. The impacts discarded before the save or load stay discarded.
+// Rebuilds physics from the current game state. Pass the same flags as for havok_before_save_or_load.
+// Discarded impacts stay discarded.
 // @retail 0x1c3590
 void __stdcall havok_after_save_or_load(dword flags)
 {
@@ -697,6 +706,7 @@ void __stdcall havok_after_save_or_load(dword flags)
 		g_havok_bsp_body_enabled = 1;
 		havok_bsp_create_structure_shapes();
 		havok_world_add_entity(g_havok_bsp_rigid_body, 0);
+		// The level body stores listener addresses as longs.
 		g_havok_bsp_rigid_body->havok_body_add_contact_listener((long)g_havok_bsp_contact_listener);
 	}
 	if (!(flags & k_save_load_skip_objects_and_sync_flag))
@@ -714,14 +724,16 @@ void __stdcall firing_position_owners_after_load(dword flags)
 	g_firing_position_owners->compare_proc = firing_position_is_same_key;
 }
 
-// Copy hint progress to each local profile. During play the disk write waits until later.
+// Copies changed hints to signed-in local profiles with matching file indices.
+// During play the disk write waits until later.
 // @retail 0x1e6af0
 void __stdcall player_hints_before_save(dword flags)
 {
 	player_hint_state_save_profiles(0);
 }
 
-// Cancels any pending checkpoint, unless k_load_keep_pending_checkpoint_flag is set.
+// Cancels a queued checkpoint unless k_load_keep_pending_checkpoint_flag is set.
+// Save requests already with the main loop stand.
 // @retail 0x226030
 void __stdcall checkpoint_sequence_after_load(dword flags)
 {
@@ -729,7 +741,7 @@ void __stdcall checkpoint_sequence_after_load(dword flags)
 		g_checkpoint_sequence_globals.stage = _checkpoint_stage_idle;
 }
 
-// Indexed by vertex block slot. Only entries for allocated blocks are rebuilt after a load.
+// Each vertex block slot holds its first decal. Loading updates only slots with a matching group head.
 s_decal_vertex_block_owners g_decal_vertex_block_owners;
 
 extern D3DResource *g_decal_vertex_buffer;
@@ -746,7 +758,7 @@ void decal_vertex_cache_initialize()
 	*(long *)(resource + (long)offsetof(D3DResource, Common)) = k_vertex_buffer_one_reference;
 	g_decal_vertex_buffer = (D3DResource *)resource;
 
-	// The pages at the video end count toward the save layout checksum.
+	// The save layout checksum includes the number of bytes reserved at the video end.
 	long size = k_decal_vertex_page_count << k_decal_vertex_page_shift;
 	g_game_state_globals.video_bytes_allocated += size;
 	byte *buffer = (byte *)g_game_state_globals.base_address + k_game_state_size - g_game_state_globals.video_bytes_allocated;
@@ -760,6 +772,7 @@ void decal_vertex_cache_initialize()
 	c_data_allocator *allocator = g_game_state_allocator;
 	*(byte **)(resource + (long)offsetof(D3DResource, Data)) = buffer;
 
+	// The decal cache view exposes the callbacks of the page allocator at the same address.
 	// The allocator lives in the save. The separate handles table maps each block to its group's first decal.
 	// Filling the table with 0xff sets every handle to NONE because no block has an owner yet.
 	void *table = g_game_state_allocator->allocate(k_decal_vertex_cache_table_bytes);

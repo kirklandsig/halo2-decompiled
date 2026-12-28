@@ -1,5 +1,6 @@
 /* The cache loads model and level geometry from the map as needed. It also loads the animation
-   weights and curves that let a unit move in time with a sound. */
+   weights and curves that let a unit move in time with a sound. A tag is the map record
+   that describes an asset such as a model. */
 
 #ifndef GEOMETRY_CACHE_H
 #define GEOMETRY_CACHE_H
@@ -9,21 +10,22 @@
 /* Requests to geometry_cache_block_acquire, separate from the flags stored in a block. */
 enum
 {
+	k_geometry_block_resident_only = 0,  /* asks for no read and no wait */
 	k_geometry_block_wait_flag = 1,
 	_geometry_block_read_bit = 1,
 	k_geometry_block_read_flag = 1 << _geometry_block_read_bit,  /* start a read if the block is not in memory */
 	_geometry_block_optional_bit = 2,
 	k_geometry_block_optional_flag = 1 << _geometry_block_optional_bit,
-	/* Raises the read priority unless the read is urgent or the caller waits for it.
-	   During a loading wait, the cache treats required reads as urgent for either
-	   all blocks or just the level structure and its lightmap, depending on the wait mode. */
+	/* Requests priority 5 instead of optional (1) or required (2).
+	   An enabled explicit wait takes precedence at 7. A new urgent read starts at 2. */
 	_geometry_block_raised_priority_bit = 3,
 	k_geometry_block_raised_priority_flag = 1 << _geometry_block_raised_priority_bit,
 	k_geometry_block_read_and_wait = k_geometry_block_read_flag | k_geometry_block_wait_flag,
 };
 
-/* Each tag keeps the file location and cache slot for its block. The loader reads the same record
-   as s_fixup_group for its typed resource array. Sizes and offsets are in bytes. */
+/* File location and cache slot for one of a tag's blocks. Each model section has its own record.
+   Sizes and offsets are in bytes. The loader reads the start as s_fixup_group for its typed
+   resource array. Each fixup tells the loader where to put an address or vertex buffer. */
 struct s_geometry_block_info
 {
 	long block_offset;  /* The high two bits select the map file. The low 30 give the byte offset. */
@@ -38,21 +40,27 @@ struct s_geometry_block_info
 		short owner_tag_index_low;
 		long owner_tag_index;
 	};
-	short owner_tag_section_offset;  /* From this record to the section pointer in the tag. */
+	short owner_tag_section_offset;  /* From this record to s_fixup_pointer.count, followed by the section pointer. */
 	bool runtime_linked;  /* The loader has fixed the pointers in memory. */
 	byte flags;  /* Bit 2 marks a queued preload request and prevents queuing another. Unloading the tag can leave it set. */
 	long cache_block_index;  /* NONE until pages are reserved. */
 };
 
-/* Starts or checks a cache read and returns true when the block is in memory and its pointers
-   are ready to use. The first call that sees the completed read sets the pointers to the section
-   and its resources. The block's pages stay protected from eviction this frame. Zero flags check
-   an existing read without starting one. This check can give an unfinished optional read
-   the same queue priority as a read that a caller waits for. The check itself does not wait.
-   The read flag can start a read if section_data_size
-   is positive and resource_data_size is nonnegative. Explicit waits are disabled by default. On the last frame
-   of a cache loading wait, required reads can still block. Only required reads signal the need
-   for recovery when the cache runs out of space. */
+/* Starts or checks a cache read and returns true once the cache has linked the block.
+   The first caller to see completion sets the pointers without checking the byte count,
+   even after a failed seek or short read. The block's pages stay protected from eviction this frame.
+   A new read requires the read flag, a positive section size and a nonnegative resource size.
+   Only required reads signal the need for recovery when space runs out.
+
+   For an unfinished read, any increase in recorded priority requests wait priority (7)
+   from the queue. Even zero flags can raise an optional read this way without starting
+   a read or waiting for it.
+
+   Explicit waits are disabled by default. A loading wait covers either all tags or just level
+   geometry and lightmaps. Within that set, a request with the read flag and no optional flag
+   becomes urgent unless it already waits explicitly. To make room for a new urgent read
+   or an explicit wait, the cache can evict idle blocks after two unused frames instead of six.
+   The last frame of the loading wait blocks on urgent reads even though they start at priority 2. */
 bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags);
 
 #endif

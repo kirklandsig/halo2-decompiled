@@ -76,7 +76,7 @@ void c_voice_observer::play_sound(long player_index, long tag_index)
 	{
 		long output = _voice_output_automatic;
 		if (voice_available())
-			output = g_voice_globals.port_states[controller_index];
+			output = g_voice_globals.port_outputs[controller_index];
 		long enabled_mask = 0;
 		if (voice_available())
 			enabled_mask = g_voice_globals.voice_enabled_mask;

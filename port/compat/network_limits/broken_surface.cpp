@@ -41,7 +41,7 @@ static void port_test(void)
 	outside.surfaces = (s_collision_bsp_surface_view *)memory_before_a_wall(SURFACES * sizeof(s_collision_bsp_surface_view));
 	outside.surfaces[1].flags = k_collision_surface_breakable_flag;
 	outside.surfaces[1].breakable_index = BREAKABLE_INDEX;
-	g_structure_collision_bsp = (s_collision_surface_list *)&outside;
+	g_structure_collision_bsp = &outside;
 	g_loaded_level_section = &level;
 	g_breakable_surface_state = (byte *)&state;
 	*g_breakable_surface_state = 1;               /* the map's surfaces can break */

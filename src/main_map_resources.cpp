@@ -86,9 +86,8 @@ void animation_cache_deactivate(void);
 void cache_files_dispose_map(void);
 
 struct s_bsp3d;
-struct s_collision_surface_list;
 extern s_bsp3d *g_structure_bsp3d;
-extern s_collision_surface_list *g_structure_collision_bsp;
+extern s_bsp3d *g_structure_collision_bsp;
 long g_loaded_scenario_datum = NONE;
 
 static inline long current_language()

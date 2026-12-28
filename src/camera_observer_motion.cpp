@@ -1,10 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
-/* The camera observer moves a local player's view between commands, keeps commands within their limits
-   and holds the follow camera clear of walls. For the steps of a blend, start at camera_observer_advance
-   in resource_requests.cpp. For the view built from the blended values, start at camera_observer_build_view
-   at the end of this file. camera_observer_is_near_point tests how close any local view comes to a point.
-   The file also finds the clusters (regions of the level) that a camera sees through portals (the flat openings
-   between two clusters). For that search, start at visibility_find_clusters_through_portals. */
+/* The observer checks camera commands and blends each local player's view.
+   camera_observer_advance in resource_requests.cpp steps through the blend.
+   camera_observer_build_view places the camera, checks for walls unless the command
+   disables the check, and predicts which resources the view may need.
+   camera_observer_is_near_point tests whether any assigned local camera is within a given radius.
+
+   Visibility searches find clusters (regions of the level) a camera may see.
+   visibility_find_potential_clusters uses the level's visibility bits and door positions.
+   visibility_find_clusters_through_portals follows portals (flat openings between clusters)
+   and records which part of the view reaches each cluster. */
 #include "collision_flags.h"
 #include "bit_vector.h"
 #include "base_definitions.h"
@@ -43,11 +47,13 @@
 #include "render_visibility_lists.h"
 #include "camera_observer_motion.h"
 #include "structure_geometry.h"
+#include "array_sort.h"
+#include "value_limits.h"
 
-/* The view moves in six channels: position, offset, screen offset, distance, field of view and orientation.
-   The first table has the number of values of each channel in the curves, the second in the state, where the
-   orientation is a forward and an up vector instead of a rotation vector. The third has the greatest
-   acceleration of each channel. */
+/* Each channel is a part of the view with its own blend time.
+   The channels are position, offset, screen offset, distance, field of view and orientation.
+   The first two tables count values per channel in the curves and the state. The state uses
+   forward and up vectors instead of a rotation vector. The third limits acceleration per component. */
 short g_camera_observer_curve_stride_table[k_camera_channel_count] = { 3, 3, 2, 1, 1, 3 };
 short g_camera_observer_state_stride_table[k_camera_channel_count] = { 3, 3, 2, 1, 1, 6 };
 real const g_camera_observer_acceleration_limit_table[k_camera_channel_count] = { 1500.0f, 1500.0f, 1500.0f, 100000.0f, 100000.0f,
@@ -72,6 +78,8 @@ enum
 #define k_world_limit 50000.0f
 
 /* The camera observer of a local player (s_camera_observer in resource_requests.cpp shows the parts that take a command).
+   The step functions and view builder use this layout to read g_camera_observer_cameras.
+   command points to the incoming command. Only a command that sets a view replaces the saved one.
    target holds the requested values and current the blended values, both in channel order.
    times holds the seconds left for each channel. fifth through constant hold the coefficients of each
    displacement curve. Its variable is time remaining, so first_derivative is the negative of velocity. */
@@ -91,8 +99,8 @@ struct s_camera_observer_motion
 	real times[k_camera_channel_count];
 	bool is_awaiting_command;
 	bool has_received_command;
-	byte is_following_object;	/* current is relative to object_matrix. The finished view is in world space. */
-	byte unknownb7;
+	byte is_following_object;	/* Position and axes in current are relative to object_matrix. The finished view is in world space. */
+	byte unknownb7; /* Unidentified byte before the finished view. */
 	s_view_setup state;
 	struct
 	{
@@ -126,8 +134,9 @@ CHECK_OFFSET(s_camera_observer_motion, current, 0x10c);
 CHECK_OFFSET(s_camera_observer_motion, current.forward, 0x134);
 CHECK_OFFSET(s_camera_observer_motion, current.up, 0x140);
 
-// Computes the acceleration of each camera channel. A channel that would accelerate too hard ends its blend
-// at once, together with the channels that have the same time left.
+// Computes each channel's acceleration at the end of the step, or zero if time runs out.
+// A component over its limit clears this channel's timer and all others with the same time left.
+// Accelerations already computed stay unchanged.
 // @retail 0x1701f0
 void camera_observer_step_acceleration(long user_index)
 {
@@ -169,9 +178,10 @@ void camera_observer_step_acceleration(long user_index)
 	}
 }
 
-// Computes the velocity of each channel, stored as the derivative with respect to the time left, so its sign is
-// turned. When time runs out under a command that sets a view, it is the velocity of the last step, or zero if
-// either reset flag is set. Without such a command the previous velocity stays in effect after the blend.
+// Stores velocity with its sign reversed because the curve runs in time remaining.
+// At expiry, a saved view command uses the remaining displacement divided by the time step.
+// A reset flag on either the channel or the saved command gives zero instead.
+// If the saved command sets no view, the previous velocity stays in effect at expiry.
 // @retail 0x1703f0
 void camera_observer_step_velocity(long user_index)
 {
@@ -219,11 +229,11 @@ void camera_observer_step_velocity(long user_index)
 }
 
 // Computes the left axis from up and forward. The output must be separate from both.
-PRIVATE inline void camera_basis_cross_product(vector3f const *a, vector3f const *b, vector3f *result)
+PRIVATE inline void camera_basis_cross_product(vector3f const *up, vector3f const *forward, vector3f *result)
 {
-	result->i = a->j * b->k - a->k * b->j;
-	result->j = a->k * b->i - a->i * b->k;
-	result->k = a->i * b->j - a->j * b->i;
+	result->i = up->j * forward->k - up->k * forward->j;
+	result->j = up->k * forward->i - up->i * forward->k;
+	result->k = up->i * forward->j - up->j * forward->i;
 }
 
 // Sets the origin of the camera frame.
@@ -244,10 +254,12 @@ PRIVATE inline void camera_observer_build_basis(vector3f const *forward, vector3
 	camera_basis_set_position(&matrix->position, 0.0f, 0.0f, 0.0f);
 }
 
+// The separate declarations keep both rotation and state difference calls out of line.
 __declspec(noinline) vector3f *axes_get_rotation_between(vector3f const *first_forward, vector3f const *first_up,
 	vector3f const *second_forward, vector3f const *second_up, vector3f *out);
 
-// Returns out with the rotation from one forward and up pair to another as an axis scaled by its angle.
+// Returns out with the shortest rotation between the two forward and up pairs.
+// Its axis is scaled by the angle in radians. Very small rotations give zero.
 // @retail 0x170c00
 vector3f *axes_get_rotation_between(vector3f const *first_forward, vector3f const *first_up,
 	vector3f const *second_forward, vector3f const *second_up, vector3f *out)
@@ -260,9 +272,9 @@ vector3f *axes_get_rotation_between(vector3f const *first_forward, vector3f cons
 
 __declspec(noinline) void camera_observer_get_state_difference(real const *current, real const *target, real *out);
 
-/* Gives the change from the camera state current to the state target. The differences between the channel
-   values are followed by the axis of rotation scaled by its angle.
-   The order of the parameters and the separate pointer for the output match the original's code. */
+/* Writes ten target-minus-current differences followed by the shortest rotation from current to target.
+   The rotation vector is zero for very small turns.
+   The parameter order and separate output pointer match the original's code. */
 // @retail 0x170bb0
 void camera_observer_get_state_difference(real const *current, real const *target, real *out)
 {
@@ -273,18 +285,19 @@ void camera_observer_get_state_difference(real const *current, real const *targe
 	{
 		*difference++ = *target++ - *current++;
 	} while (++value_index < _camera_state_forward);
+
+	// The last channel takes one pass. Each state ends in forward and up, the difference in one rotation vector.
 	for (; value_index < _camera_state_forward + 1; value_index++)
 	{
 		axes_get_rotation_between((vector3f const *)current, (vector3f const *)(current + k_vector3f_component_count),
 			(vector3f const *)target, (vector3f const *)(target + k_vector3f_component_count), (vector3f *)difference);
-		/* a forward and an up vector in the states, a rotation in the difference */
 		current += 2 * k_vector3f_component_count;
 		target += 2 * k_vector3f_component_count;
 		difference += k_vector3f_component_count;
 	}
 }
 
-// Turns two vectors about an axis by an angle equal to the length of the axis.
+// Turns forward and up about rotation by its length in radians, ignoring angles below 0.0001.
 // @retail 0x170d70
 void axes_rotate_by_vector(vector3f const *rotation, vector3f *forward, vector3f *up)
 {
@@ -315,15 +328,15 @@ static inline bool real_in_world_range(real value)
 
 #define k_camera_axis_error_limit 0.001f
 
-// Tests whether a length or perpendicularity error is small enough to leave the axes alone.
+// Tests whether a squared length minus one or the dot product of the axes is within tolerance.
 PRIVATE inline bool camera_axis_error_is_small(real value)
 {
 	return real_is_finite(value) && fabs(value) < k_camera_axis_error_limit;
 }
 
-/* Advances each channel along its curve. When time runs out under a command that sets a view, the
-   channel takes its target value. Otherwise it continues at its stored velocity. The last step corrects drift in
-   the forward and up vectors. */
+/* Advances each camera channel by one time step. A channel with time left follows its curve.
+   On expiry it takes its target if the saved command sets a view, or coasts at its stored
+   velocity otherwise. The last step checks the forward and up vectors for drift. */
 // @retail 0x170630
 void camera_observer_step_state(long user_index)
 {
@@ -368,7 +381,7 @@ void camera_observer_step_state(long user_index)
 			}
 			else
 			{
-				// Without a new view, the camera coasts at its last velocity.
+				// Coasting requires the saved command to have no view. An incoming command can leave it unchanged.
 				for (short i = 0; i < g_camera_observer_curve_stride_table[channel]; ++i)
 					value[i] = -(negative_velocity[i] * g_camera_observer_time_step);
 			}
@@ -395,7 +408,8 @@ void camera_observer_step_state(long user_index)
 		constant += count;
 		++time;
 	}
-	// Correct any drift in the camera axes after blending.
+
+	// Correct drift beyond tolerance. Parallel axes give a zero up vector.
 	vector3f *forward = (vector3f *)((real *)&state->current + _camera_state_forward);
 	if (!(camera_axis_error_is_small((forward->i * forward->i) + (forward->j * forward->j) + (forward->k * forward->k) - 1.0f) &&
 		camera_axis_error_is_small((up->i * up->i) + (up->j * up->j) + (up->k * up->k) - 1.0f) &&
@@ -449,15 +463,14 @@ bool camera_transition_time_is_valid(real value)
 }
 
 // Returns true for a nonnull command that sets no view or passes all the view checks.
-// A command that sets no view passes unchecked. Otherwise the checks cover the axes, position,
-// offset, velocity, distance, field of view and transition time. A null command fails.
+// Only the common transition time is checked, not the individual channel timers.
 // @retail 0x1724a0
 bool camera_command_is_valid(s_observer_command const *command)
 {
 	if (command && (!(command->flags & k_camera_command_sets_view_flag) ||
 		(vectors_are_orthonormal(&command->forward, &command->up) &&
 		point3f_is_in_world_bounds(&command->position) &&
-			point3f_is_in_world_bounds((point3f const *)&command->offset) &&
+		point3f_is_in_world_bounds(&command->offset.xyz) &&
 		vector3f_is_finite(&command->velocity) && camera_distance_is_valid(command->distance) &&
 		camera_field_of_view_is_valid(command->field_of_view) && camera_transition_time_is_valid(command->timer))))
 		return true;
@@ -467,7 +480,10 @@ bool camera_command_is_valid(s_observer_command const *command)
 #define CAMERA_VALUE_CLAMP(value, minimum, maximum) \
 	((value) = (value) < (minimum) ? (minimum) : (value) > (maximum) ? (maximum) : (value))
 
-// Repairs a camera command by limiting its parts, or resets it if that is not enough.
+// Repairs a nonnull camera command in place or resets it to request no view.
+// Replaces invalid axes with the defaults, zeros nonfinite velocity and clamps position,
+// offset, field of view and distance. A remaining error, such as an invalid common timer,
+// clears the command and restores the default axes and field of view.
 // @retail 0x172520
 void camera_command_make_valid(s_observer_command *command)
 {
@@ -494,23 +510,22 @@ void camera_command_make_valid(s_observer_command *command)
 	}
 }
 
-/* The room that the search for visible clusters has: for the clusters or the portals of a level, for the windows
-   through which cameras see them, for the points of all the windows, and for those of one. */
+/* A window is the part of the screen through which a cluster can be seen.
+   Each camera has separate point pools for projected portals and clipped windows.
+   Each projection and clipped window reserves 64 points. The full view uses its outline size. */
 enum
 {
-	k_visibility_cluster_limit = 512,
 	k_visibility_window_limit = 256,
 	k_visibility_point_limit = 5120,
 	k_portal_maximum_point_count = 64
 };
 
-/* A window is the part of the screen through which a cluster can be seen.
-   Each cluster has a list of windows. A bit in valid marks the list as in use.
+/* Each cluster has a list of windows. A bit in valid marks the list as in use.
    heads holds the first window index for each list and next links the windows together. */
 struct s_visibility_window_lists
 {
-	dword valid[k_visibility_cluster_limit / k_bit_vector_dword_bits];
-	short heads[k_visibility_cluster_limit];
+	dword valid[k_game_cluster_mask_words];
+	short heads[k_maximum_clusters];
 	short next[k_visibility_window_limit];
 };
 
@@ -549,13 +564,13 @@ void short_list_table_push(s_visibility_window_lists *table, short cluster_index
 
 struct s_visibility_window_queue
 {
-	long head; /* the next value to take out */
+	long head; /* index of the next value to take out */
 	long tail; /* where the next value goes */
 	short values[k_visibility_window_limit];
 };
 
-// Queues a window for the search to follow through the open portals of its cluster.
-// The queue wraps around at the end of its array.
+// Queues a window for the portal search. The caller must leave one slot empty
+// in the circular queue because equal indices mean empty.
 // @retail 0x173b60
 void visibility_window_queue_push(s_visibility_window_queue *buffer, short window_number)
 {
@@ -628,7 +643,7 @@ struct s_visibility_window_outline
 {
 	box2f bounds;
 	short count;
-	short unknown12;
+	short padding12;
 	point2f *points;
 };
 
@@ -650,8 +665,8 @@ long visibility_window_clip(s_visibility_window_outline const *polygon, s_visibi
 	return output->count >= 3;
 }
 
-/* A window: the outline on the view plane through which a camera sees a cluster. previous_index is the window it was
-   reached through and portal_index the portal between the two. The corners are pairs of numbers. */
+/* The corners lie on the view plane one unit ahead of the camera. previous_index links
+   to the window that revealed this one and portal_index names the opening between them. */
 struct s_visibility_window
 {
 	long camera_index;
@@ -661,11 +676,11 @@ struct s_visibility_window
 	short volume_index;
 	box2f rect;
 	short corner_count;
-	short unknown1e;
+	short padding1e;
 	point2f *corners;
-	real nearest_depth; /* Zero for the full view. Other windows take the depth of the last portal. */
+	real nearest_depth; /* Last portal depth, zero for the full view. Merges keep the minimum. */
 	long merged_into_index;
-	byte visited_portal_bits[k_visibility_cluster_limit / 8];
+	byte visited_portal_bits[k_machine_portal_limit / 8];
 };
 
 /* Projected portals and clipped windows each have their own pool of points on the view plane. */
@@ -710,8 +725,8 @@ short visibility_window_add_full_view(s_visibility_window_pool *pool, s_planar_c
 	return index;
 }
 
-// Walks back along the windows that a window was reached through to the one behind a given portal, or returns
-// NONE.
+// Follows the chain of previous windows and returns the index of the first window
+// reached through the given portal, or NONE. The search includes the starting window.
 // @retail 0x173350
 short visibility_window_find_portal(s_visibility_window_pool *pool, short index, short portal_index)
 {
@@ -746,14 +761,10 @@ static inline short list_next(s_visibility_window_lists const *lists, short list
 	return lists->next[index];
 }
 
-struct s_view_frustum;
-struct s_frustum_camera_view;
-#include "array_sort.h"
-#include "value_limits.h"
-
-// Lists the clusters that the level's visibility bits mark as visible from the given cluster, up to the collection
-// limit. A view volume is the space the camera sees through a window. Here each cluster gets the whole camera view. The
-// portal search below builds smaller volumes from the rectangles around its windows.
+// Lists potentially visible clusters using visibility bits and door positions, up to the collection limit.
+// A frustum is the volume of space seen through a rectangle. Each cluster counts one
+// full view volume even if an empty rectangle prevents the builder from filling it in.
+// A starting cluster of NONE gives an empty list.
 // @retail 0x1733e0
 void visibility_find_potential_clusters(long cluster_index, s_visible_cluster_collection *collection,
 	s_planar_camera const *camera)
@@ -764,7 +775,7 @@ void visibility_find_potential_clusters(long cluster_index, s_visible_cluster_co
 	collection->volume_count = 0;
 	if (cluster_index != NONE)
 	{
-		dword visible[k_visibility_cluster_limit / k_bit_vector_dword_bits];
+		dword visible[k_game_cluster_mask_words];
 		s_structure_bsp_tag const *structure = g_loaded_level_section;
 		// The visibility view reads the structure's rows of bits, doors and clusters.
 		cluster_get_visible_clusters(cluster_index, (s_cluster_visibility_bits_view const *)structure, visible);
@@ -785,6 +796,7 @@ void visibility_find_potential_clusters(long cluster_index, s_visible_cluster_co
 				{
 					s_view_volume *volume = &collection->volumes[volume_index];
 					collection->volume_count = volume_index + 1;
+					// The frustum builder uses its own layouts for the same camera and volume.
 					frustum_build_from_camera((s_frustum_camera_view const *)camera, 0,
 						&camera->volume.rectangle, (s_view_frustum *)volume);
 					++cluster->counts[0];
@@ -830,6 +842,7 @@ bool visibility_windows_add_cluster(long *cluster_map, s_visibility_window_lists
 		else
 			result = false;
 	}
+
 	if (result)
 	{
 		s_structure_bsp_tag const *geometry = g_loaded_level_section;
@@ -841,7 +854,7 @@ bool visibility_windows_add_cluster(long *cluster_map, s_visibility_window_lists
 				result = false;
 				break;
 			}
-			// Each surviving window narrows the view to its rectangle.
+			// The bounding rectangle sets the view. It can still cover the whole screen.
 			s_visibility_window *entry = &pool->entries[entry_index];
 			if (entry->merged_into_index == NONE)
 			{
@@ -872,7 +885,8 @@ bool visibility_windows_add_cluster(long *cluster_map, s_visibility_window_lists
 	return result;
 }
 
-// Returns the first window in the cluster list, or NONE if the list is unused.
+// Returns the first window index in the cluster list, or NONE if the list is unused.
+// The collection pass forces this lookup inline. The merge pass uses list_head.
 PRIVATE __forceinline long visibility_cluster_get_first_window(s_visibility_window_lists const *lists, short index)
 {
 	if (visibility_list_is_used(lists->valid, index))
@@ -917,7 +931,7 @@ static inline void box2f_union(box2f *rect, box2f const *other)
 	rect->y1 = value;
 }
 
-// Returns the area of a window on the screen.
+// Returns the area of the window's bounding rectangle on the view plane.
 static inline real box2f_area(box2f const *rect)
 {
 	return (rect->y1 - rect->y0) * (rect->x1 - rect->x0);
@@ -926,8 +940,8 @@ static inline real box2f_area(box2f const *rect)
 /* Merge when the enclosing rectangle's area is less than this multiple of the sum of the two areas. */
 #define k_window_merge_area_ratio 1.5f
 
-// Joins windows of a cluster that lie close together. The second window takes over the rectangle around both and
-// the nearer of the two portal depths.
+// Merges each window into the first later window in its cluster that passes the area test.
+// Combines bounds and keeps the nearer depth. Corners and list links stay unchanged.
 // @retail 0x172c70
 void visibility_windows_merge(s_visibility_window_lists *lists, s_visibility_window_pool *pool)
 {
@@ -966,11 +980,10 @@ void visibility_windows_merge(s_visibility_window_lists *lists, s_visibility_win
 #define k_standard_aspect 1.3333334f
 #define k_camera_minimum_projection_depth 0.0001f
 
-/* Computes the vertical field of view from the horizontal field of view and the aspect ratio.
-   Turns the forward and up vectors by the screen offset, first about the up axis of the current
-   coordinate system and then about the view's right axis. When the camera follows an object,
-   these rotations come before the conversion to world coordinates. deviation measures how far
-   the forward vector moves on the plane one unit in front of the view. */
+/* Computes the vertical field of view from the horizontal angle and aspect ratio. The screen
+   offset turns the view about the current coordinate system's up axis, then the view's right axis,
+   before conversion to world space. deviation measures how far the old forward direction projects
+   from the center of a plane one unit ahead of the new view, with a lower limit on projection depth. */
 // @retail 0x171d90
 void camera_view_update_projection(s_view_setup *view)
 {
@@ -1002,7 +1015,7 @@ void camera_view_update_projection(s_view_setup *view)
 	vector3f_scale(&original, 1.0f /
 		(depth > k_camera_minimum_projection_depth ? depth : k_camera_minimum_projection_depth), &original);
 	vector3f difference;
-	vector3d_from_points3d((point3f const *)&view->forward, (point3f const *)&original, &difference);
+	vector3d_from_points3d(&view->forward.xyz, &original.xyz, &difference);
 	view->deviation = magnitude3d(&difference);
 }
 
@@ -1021,9 +1034,7 @@ void camera_view_build_from_axes(s_view_setup *view, point3f const *position, ve
 	camera_view_update_projection(view);
 }
 
-/* The side from which a camera sees a portal (s_portal_projection::state).
-   At the plane, both sides count if the camera is inside the portal or clipping leaves
-   at least one vertex. Otherwise the camera sees neither side. */
+/* The side from which the camera sees a portal (s_portal_projection::state). */
 enum e_portal_view_side
 {
 	_portal_not_seen = 0,
@@ -1047,11 +1058,10 @@ struct s_portal_view_context
 	s_planar_camera const *camera;
 };
 
-// Tells whether the view's origin, moved straight onto a portal's plane, lies inside the portal.
-// The test drops the coordinate with the largest absolute component of the plane normal.
-// The sign of that component determines which coordinate comes first so the corners run
-// in the same direction around the outline.
-// The side is computed this way to match the original's code.
+// Tests whether the camera projects inside the portal, allowing a small error outside each edge.
+// The projection follows the plane normal.
+// Drops the coordinate with the largest absolute component of the plane normal and uses its sign
+// to keep the corners in order. The side is computed this way to match the original's code.
 // @retail 0x173910
 bool portal_contains_view_origin(s_portal_view_context const *context, s_structure_portal const *portal)
 {
@@ -1078,11 +1088,11 @@ bool portal_contains_view_origin(s_portal_view_context const *context, s_structu
 	return polygon2d_is_point_inside(points, (short)portal->vertex_count, &point, k_portal_polygon_tolerance) != false;
 }
 
-/* Returns the side from which the camera sees a portal, an e_portal_view_side. point_count is the number of vertices
-   left after portal_get_projection has clipped the portal in front of the camera. With three or more, the sign of
-   the camera's distance from the portal's plane gives the side. One or two, or a camera at the plane, count as both
-   sides. Without a vertex the portal is not seen, unless *inside comes back true: the camera is at the plane and
-   inside the portal. */
+/* Returns the side from which the camera sees the portal after clipping.
+   Within touch distance, *inside records whether the camera projects inside the opening.
+   Both sides show if it does or if any vertex survives. Otherwise neither side shows.
+   Farther away, *inside is false. The portal is hidden if no vertices survive.
+   One or two show both sides. With three or more the sign of the distance selects the side. */
 // @retail 0x173890
 long portal_get_view_side(s_portal_view_context const *context, s_structure_portal const *portal, long point_count,
 	bool *inside)
@@ -1127,14 +1137,14 @@ struct s_portal_projection
 {
 	long flags;
 	byte state;
-	byte unknown05;
+	byte padding05;
 	short back_cluster_index;
 	short front_cluster_index;
-	short unknown0a;
-	real nearest_depth; /* Smallest depth (-z) after clipping, capped when the eye is inside the portal. */
+	short padding0a;
+	real nearest_depth; /* Starts at FLT_MAX. The minimum clipped depth (-z) is capped at touch distance if inside. */
 	box2f bounds;
 	short count;
-	short unknown22;
+	short padding22;
 	point2f *points;
 };
 
@@ -1142,8 +1152,8 @@ struct s_portal_projection_cache
 {
 	s_portal_view_context context;
 	plane3f camera_plane;
-	dword visited[k_visibility_cluster_limit / k_bit_vector_dword_bits];
-	s_portal_projection projections[k_visibility_cluster_limit];
+	dword visited[k_machine_portal_limit / k_bit_vector_dword_bits];
+	s_portal_projection projections[k_machine_portal_limit];
 	s_visibility_point_pool storage;
 };
 
@@ -1160,16 +1170,17 @@ CHECK_OFFSET(s_portal_projection, points, 0x24);
 CHECK_SIZE(s_visibility_window, 0x6c);
 CHECK_SIZE(s_portal_projection, 0x28);
 
-/* What a portal seen from both sides gains around its bounds on the view plane. */
+/* Margin for a portal seen from both sides with the camera outside it. */
 #define k_portal_bounds_margin 0.00390625f
 
 /* The points of a portal are clipped at this distance in front of the camera. */
 #define k_portal_clip_distance 0.0078125f
 
-// Projects a portal onto the view plane, once for each camera, and returns the saved result. A new projection needs
-// room for k_portal_maximum_point_count points, even if it uses fewer. Without that room the function returns NULL.
-// A portal seen from both sides covers the whole screen if the camera is inside it, or else the rectangle around it
-// with a margin. A portal that lies entirely beyond the far plane is not seen.
+// Projects a portal onto the view plane once per camera and caches the result even for an unseen portal.
+// A new projection needs room for k_portal_maximum_point_count points or returns NULL.
+// For a portal seen from both sides, an outside camera gets an expanded rectangle.
+// An inside camera gets the full view and caps the nearest depth at touch distance.
+// The optional far plane test uses that stored depth.
 // @retail 0x173520
 s_portal_projection *portal_get_projection(long portal_index, s_portal_projection_cache *cache)
 {
@@ -1215,30 +1226,31 @@ s_portal_projection *portal_get_projection(long portal_index, s_portal_projectio
 				long vertex_index = 0;
 				long remaining = count;
 				if (remaining > 0)
-				for (; remaining != 0; --remaining)
-				{
-					point3f const *vertex = &clipped[vertex_index];
-					point2f *point = result->points + index;
-					real inverse = -1.0f / vertex->z;
-					point->x = vertex->x * inverse;
-					point->y = vertex->y * inverse;
-					if (bounds.x0 > point->x)
-						bounds.x0 = point->x;
-					if (point->x > bounds.x1)
-						bounds.x1 = point->x;
-					if (bounds.y0 > point->y)
-						bounds.y0 = point->y;
-					if (point->y > bounds.y1)
-						bounds.y1 = point->y;
-					real vertex_depth = 0.0f - vertex->z;
-					result->nearest_depth = result->nearest_depth > vertex_depth ? vertex_depth : result->nearest_depth;
-					++vertex_index;
-					index += step;
-				}
+					for (; remaining != 0; --remaining)
+					{
+						point3f const *vertex = &clipped[vertex_index];
+						point2f *point = result->points + index;
+						real inverse = -1.0f / vertex->z;
+						point->x = vertex->x * inverse;
+						point->y = vertex->y * inverse;
+						if (bounds.x0 > point->x)
+							bounds.x0 = point->x;
+						if (point->x > bounds.x1)
+							bounds.x1 = point->x;
+						if (bounds.y0 > point->y)
+							bounds.y0 = point->y;
+						if (point->y > bounds.y1)
+							bounds.y1 = point->y;
+						real vertex_depth = 0.0f - vertex->z;
+						result->nearest_depth = result->nearest_depth > vertex_depth ? vertex_depth : result->nearest_depth;
+						++vertex_index;
+						index += step;
+					}
 
 				if (result->state == _portal_seen_from_both_sides)
 				{
 					// From inside the portal, the whole view passes through.
+					// With no clipped vertices the cap brings FLT_MAX down to touch distance.
 					if (inside)
 					{
 						real const &portal_depth = result->nearest_depth;
@@ -1269,7 +1281,7 @@ s_portal_projection *portal_get_projection(long portal_index, s_portal_projectio
 						result->count = 4;
 					}
 				}
-				// Discard portals that lie entirely beyond the far plane.
+				// Beyond the far plane the portal stays cached with its points, marked unseen.
 				if (cache->context.camera->has_far_plane &&
 					result->nearest_depth > cache->context.camera->far_distance)
 					result->state = _portal_not_seen;
@@ -1284,10 +1296,11 @@ s_portal_projection *portal_get_projection(long portal_index, s_portal_projectio
 	return result;
 }
 
-// Follows queued windows through open portals and returns true if the search finishes without
-// running out of space. Each portal that shows in a window gives a new window into the next cluster.
-// A path crosses a portal only once. If space for windows, projected points, window corners or
-// the queue runs out, the search continues with what remains and returns false.
+// Follows open portals through queued windows. Each path crosses a portal at most once.
+// If only one side shows, it must belong to the current cluster and allow sight through.
+// Overlapping rectangles lead to a new window if clipping leaves at least three corners.
+// The search continues but returns false if it runs out of windows, window points,
+// projection points or queue slots. Clipping can silently drop excess corners.
 // @retail 0x172840
 bool __stdcall visibility_flood_through_portals(long camera_index, s_visibility_window_pool *pool,
 	s_visibility_window_lists *lists,
@@ -1367,7 +1380,7 @@ bool __stdcall visibility_flood_through_portals(long camera_index, s_visibility_
 					next->volume_index = NONE;
 					next->rect = *g_real_math_empty_bounds2d;
 					next->nearest_depth = projection->nearest_depth;
-					// Remember this crossing so the path cannot double back.
+					// Keep this path from crossing the same portal again.
 					dword *portal_bits = (dword *)next->visited_portal_bits;
 					memcpy(portal_bits, entry->visited_portal_bits, sizeof(next->visited_portal_bits));
 					portal_bits[word_index] |= bit;
@@ -1402,7 +1415,8 @@ bool __stdcall visibility_flood_through_portals(long camera_index, s_visibility_
 }
 
 // Finds the clusters each camera sees through portals and the view volumes they are seen through.
-// Running out of room silently leaves a partial result.
+// The collection holds up to k_search_camera_limit cameras. A starting cluster of NONE
+// gives an empty list. Running out of room during the search silently leaves a partial result.
 // @retail 0x173130
 void __stdcall visibility_find_clusters_through_portals(long camera_count, s_planar_camera const *cameras,
 	long cluster_index,
@@ -1410,7 +1424,7 @@ void __stdcall visibility_find_clusters_through_portals(long camera_count, s_pla
 {
 	s_visibility_window_pool pool;
 	s_portal_projection_cache cache;
-	long cluster_map[k_visibility_cluster_limit];
+	long cluster_map[k_maximum_clusters];
 	s_visibility_window_lists lists;
 	s_visibility_window_queue queue;
 	collection->camera_count = (short)camera_count;
@@ -1448,13 +1462,13 @@ void __stdcall visibility_find_clusters_through_portals(long camera_count, s_pla
 			queue.tail = 1;
 			queue.values[0] = index;
 			visibility_flood_through_portals(camera_index, &pool, &lists, &queue, &cache);
-			// Combine nearby windows before building this camera's view volumes.
+			// The merge uses rectangle areas. Only the surviving windows supply view volumes.
 			visibility_windows_merge(&lists, &pool);
 			visibility_windows_add_all_clusters(&lists, &pool, cluster_map, cameras, camera_index,
 				collection);
 		}
 	}
-	// Order the results by the level's cluster indices.
+	// Sort the order array by level cluster index. The clusters stay in discovery order.
 	{
 		c_array_sorter sorter;
 		sorter.sort_4byte(collection->order, collection->cluster_count, visibility_cluster_sort_compare, collection);
@@ -1488,19 +1502,21 @@ bool camera_trace_obstruction(point3f const *start, point3f const *end, real *fr
 	return result;
 }
 
-/* camera_shorten_distance_for_walls traces to a point just beyond the camera and to four probes around that point.
-   Each probe lies this fraction of the follow distance from the point. The fraction is about the sine of ten degrees. */
+/* The probe offsets use the up vector and its cross product with forward, each scaled
+   by this fraction of the follow distance (about the sine of ten degrees).
+   Both vectors retain any scale from the command's frame. */
 #define k_wall_probe_fraction 0.174f
-/* The traces go this much further than the camera. */
+/* Extra trace length along the backward axis. */
 #define k_wall_trace_extra_length 0.02f
-/* A midpoint hit this close to the outer hit fraction stays on the outer side. */
+/* A midpoint joins the outer side only if its hit fraction differs from the current
+   outer endpoint's by less than this amount. */
 #define k_wall_edge_fraction_tolerance 0.1f
 enum
 {
 	k_wall_probe_count = 4,
 	k_wall_probe_axis_mask = 1,
 	k_wall_probe_positive_flag = 2,
-	/* To find the edge of an obstacle, the stretch between the center and the blocked probe is halved this often. */
+	/* Bisections between the center and a blocked probe to find the obstacle's edge. */
 	k_wall_edge_halvings = 10
 };
 
@@ -1513,8 +1529,9 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 {
 	real center_fraction = 1.0f;
 
-	/* Ignore fog planes if the point the camera follows is inside fog.
-	   The unsigned byte preserves the no-fog value 0xff and the high bit that marks a plane. */
+	/* Fog planes are ignored when fog has a material and either fills the cluster
+	   or has the followed point on the negative side of its plane.
+	   The unsigned byte preserves 0xff for no fog and the high bit for a plane. */
 	s_location location;
 	location_find_for_position(&location, point);
 	bool exclude_fog_planes = false;
@@ -1544,6 +1561,7 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 			}
 		}
 	}
+
 	/* The camera sits behind the point, against the forward vector. The places around it lie along up and
 	   along up x forward. */
 	vector3f back;
@@ -1558,20 +1576,21 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 	vector3f const *best_offset = NULL;
 	real best_sign;
 	real best_fraction = center_fraction;
-	real radius = *distance * k_wall_probe_fraction;
+	real probe_scale = *distance * k_wall_probe_fraction;
 	vector3f offsets[2];
 	offsets[0] = *up;
 	vector3f side;
 	side.i = up->j * forward->k - forward->j * up->k;
 	side.j = forward->i * up->k - up->i * forward->k;
 	side.k = forward->j * up->i - up->j * forward->i;
-	offsets[0].i *= radius;
-	offsets[0].j *= radius;
-	offsets[0].k *= radius;
-	offsets[1].i = side.i * radius;
-	offsets[1].j = side.j * radius;
-	offsets[1].k = side.k * radius;
-	// Keep the probe with the smallest clear fraction.
+	offsets[0].i *= probe_scale;
+	offsets[0].j *= probe_scale;
+	offsets[0].k *= probe_scale;
+	offsets[1].i = side.i * probe_scale;
+	offsets[1].j = side.j * probe_scale;
+	offsets[1].k = side.k * probe_scale;
+
+	// Start with the center and keep the first trace with the smallest clear fraction.
 	for (short sample = 0; sample < k_wall_probe_count; ++sample)
 	{
 		s_collision_test_result collision;
@@ -1598,6 +1617,7 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 			best_sign = sign;
 		}
 	}
+
 	real fraction;
 	/* If an outer trace has a smaller clear fraction than the center, halve the interval between
 	   them to estimate the obstacle's edge. Its position sets the blend between the two original
@@ -1631,6 +1651,7 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 			lower = middle;
 			lower_fraction = hit ? found_fraction : 1.0f;
 		}
+
 		// The blend uses signed lower offsets but absolute upper offsets.
 		real keep_offset_sign;
 		if (upper_fraction > lower_fraction)
@@ -1663,9 +1684,9 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 /* the lowest float, and nothing changes it */
 double g_camera_height_adjustment_guard = -3.4028234663852886e+38;
 
-/* Converts a point or vector from the followed object's coordinates to world coordinates.
-   Both helpers apply the matrix's scale when it differs from 1 and turn the result by its axes.
-   Only the point also moves by the matrix's position. */
+/* Converts a point or vector from the command's frame to world coordinates.
+   The frame may follow only part of an object's motion. Both helpers scale and rotate
+   their input. Only the point also moves by the matrix's position. */
 PRIVATE __forceinline void follow_matrix_point(transform4x3f const *matrix, point3f *point)
 {
 	real x = point->x;
@@ -1682,6 +1703,7 @@ PRIVATE __forceinline void follow_matrix_point(transform4x3f const *matrix, poin
 	point->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
 }
 
+// Transforms an axis or velocity into world space without adding the frame's position.
 PRIVATE __forceinline void follow_matrix_vector(transform4x3f const *matrix, vector3f *vector)
 {
 	real i = vector->i;
@@ -1698,11 +1720,11 @@ PRIVATE __forceinline void follow_matrix_vector(transform4x3f const *matrix, vec
 	vector->k = matrix->up.k * k + matrix->left.k * j + matrix->forward.k * i;
 }
 
-// Builds a local player's view from the blended camera channels. It limits the channels, applies the
-// object's matrix if the camera follows one, and keeps the view clear of walls unless the command
-// ignores them. When the view enters another cluster, it requests resources other than bitmaps for
-// that cluster and for unseen clusters that may be visible from it. The search starts at the portals
-// of clusters seen this frame.
+// Builds a local player's view from the blended camera channels. A nonzero follow distance
+// triggers wall checks unless the saved command disables them. A change to a valid cluster
+// triggers resource prediction there and for potentially visible neighbors missing from
+// the last draw's visibility mask. It requests geometry and lighting, skips bitmaps
+// and checks the sound cache without starting sound reads.
 // @retail 0x170fd0
 void __stdcall camera_observer_build_view(long user_index)
 {
@@ -1750,7 +1772,9 @@ void __stdcall camera_observer_build_view(long user_index)
 	else if (distance > g_camera_maximum_distance)
 		distance = g_camera_maximum_distance;
 
-	/* The three offsets are forward and right in the horizontal plane, then vertical along z. */
+	/* The offsets move the point forward and right horizontally, then along z.
+	   A horizontal direction shorter than 0.0001 stays unscaled, so both horizontal
+	   offsets shrink near vertical and vanish at vertical. */
 	vector2f direction;
 	direction.i = forward->i;
 	direction.j = observer->current.forward.n[1];
@@ -1775,16 +1799,17 @@ void __stdcall camera_observer_build_view(long user_index)
 	observer->state.aspect = k_standard_aspect;
 	camera_view_update_projection(&observer->state);
 
-	/* A command can give all this in the space of something that moves. */
+	/* The command's frame takes position, velocity and both axes into world space.
+	   The saved velocity is added afterward. The lens settings stay unchanged. */
 	if (observer->is_following_object)
 	{
 		follow_matrix_point(matrix, &position);
 		follow_matrix_vector(&observer->object_matrix, &observer->state.velocity);
 		follow_matrix_vector(&observer->object_matrix, view_forward);
 		follow_matrix_vector(&observer->object_matrix, view_up);
-		vector3f const *object_velocity = &observer->command_velocity;
+		vector3f const *command_velocity = &observer->command_velocity;
 		vector3f *view_motion = &observer->state.velocity;
-		vector3f_add(view_motion, object_velocity, &observer->state.velocity);
+		vector3f_add(view_motion, command_velocity, &observer->state.velocity);
 	}
 
 	/* Step back from the point by the distance, or as far as the walls allow. */
@@ -1811,12 +1836,13 @@ void __stdcall camera_observer_build_view(long user_index)
 		}
 		observer->state.location = location;
 	}
+
 	long player_index = NONE;
 	if (user_index != NONE)
 		player_index = g_local_player_assignments->entries[user_index];
-	/* A player that has spawned but has no unit now also asks for resources from its saved cluster and beyond.
-	   The first saved value is the index of the structure (the loaded part of the level). The clusters of the local
-	   players follow, hence the + 1. */
+	/* A player without a unit also uses the saved camera cluster for prediction if the
+	   initial spawn flag is clear and the cluster is valid in the same level structure.
+	   The structure index precedes the local camera clusters, hence the + 1. */
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	if (player->unit_index == NONE && !(player->flags & k_player_initial_spawn_flag) &&
 		*g_camera_observer_saved_clusters == g_scenario_loaded_structure)

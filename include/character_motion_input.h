@@ -11,7 +11,7 @@
 struct s_character_physics_motion_input
 {
 	long mode;
-	byte enabled;
+	byte mode_input_ready;
 	byte unknown05[0x27];
 	point3f physics_origin;
 	point3f target_position;

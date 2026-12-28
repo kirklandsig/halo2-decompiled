@@ -27,7 +27,7 @@ struct s_fog_layer
 #define FOG_LAYER(fog, name) (*(s_fog_layer *)&(fog)->name##_color)
 
 /* Layer amounts at or below the lower threshold vanish. Those above the upper threshold become opaque.
-   The lower threshold also sets the minimum gap between the start and end of a distance range. */
+   The lower threshold also sets the minimum range width, plane full distance and plane full depth. */
 #define k_fog_nearly_zero 0.0001f
 #define k_fog_nearly_one 0.9999f
 
@@ -37,9 +37,9 @@ struct s_fog_layer
 #define k_fog_fallback_fade_start 1023.0f
 #define k_fog_fallback_fade_end 1024.0f
 
-// Limits the colors, amounts and distances of the fog sheets (textures that drift over the view), and clears them
-// if they do not show.
-// Keeps the sheet tag.
+// Limits colors, amounts and distances for fog sheets, the textures that drift over the view.
+// Clears these settings for a missing tag or negligible maximum amount or end distance.
+// Keeps the tag. A zero tag passes validation but prevents drawing.
 // @retail 0x130bb0
 void fog_state_validate_sheets(s_fog_state *fog)
 {
@@ -84,11 +84,9 @@ void fog_state_validate_sheets(s_fog_state *fog)
 	}
 }
 
-// Returns the e_fog_mode that tells the renderer how to draw the view's fog.
-// At full depth with both distance layers faded out, an empty layer can draw the plane fog.
-// Opaque plane fog can also replace a layer that starts at or beyond the greater of the
-// plane's full distance and full depth. When a layer takes over, the function clears
-// the plane amount and viewer depth and sets layers_fraction to 1 so the layer shows in full.
+// Chooses how to draw the view's fog. At full depth with both distance layers faded out,
+// the first empty layer can draw the plane fog. If neither is empty, an opaque plane can replace
+// a layer starting at or beyond both the plane's full distance and full depth.
 // @retail 0x130de0
 long fog_state_choose_mode(s_fog_state *fog)
 {
@@ -103,7 +101,7 @@ long fog_state_choose_mode(s_fog_state *fog)
 	else
 		result = _fog_mode_none;
 
-	// At full depth an empty layer can draw the plane fog.
+	// Try an empty distance layer first.
 	if (result == _fog_mode_plane && fog->plane_viewer_depth == 1.0f && fog->layers_fraction == 0.0f)
 	{
 		if (FOG_LAYER(fog, first_layer).amount == 0.0f)
@@ -209,7 +207,7 @@ void fog_state_validate_layers(s_fog_state *fog)
 	FOG_LAYER_VALIDATE(first_layer);
 	FOG_LAYER_VALIDATE(second_layer);
 
-	// The plane has separate limits for distance and depth. Its fade brings the other layers back.
+	// Plane fog has separate distance and depth limits. Its fade brings the first two layers back.
 	if (FOG_LAYER(fog, plane).amount > k_fog_nearly_zero)
 	{
 		FOG_LAYER(fog, plane).color.red = PIN(FOG_LAYER(fog, plane).color.red, 0.0f, 1.0f);
@@ -217,8 +215,8 @@ void fog_state_validate_layers(s_fog_state *fog)
 		FOG_LAYER(fog, plane).color.blue = PIN(FOG_LAYER(fog, plane).color.blue, 0.0f, 1.0f);
 		fog->plane_full_distance = k_fog_nearly_zero > fog->plane_full_distance ? k_fog_nearly_zero : fog->plane_full_distance;
 		fog->plane_full_depth = k_fog_nearly_zero > fog->plane_full_depth ? k_fog_nearly_zero : fog->plane_full_depth;
-		// The tag's start only decides whether the interval is usable. The fade itself starts
-		// at one eighth of the end distance.
+		// The tag's start only determines whether the range is usable. The normal fade starts at one eighth of the
+		// clamped end.
 		if (!fog->uses_fallback_fade)
 		{
 			fog->fade_end_distance = k_fog_nearly_zero > fog->fade_end_distance ? k_fog_nearly_zero : fog->fade_end_distance;
@@ -276,18 +274,16 @@ __forceinline real fog_pin_unit(real value)
 	return value;
 }
 
-// Computes the viewer's depth in the plane fog, blends the sheet settings and mixes the plane
-// fog with the third layer. Height above the plane controls how much of the first two layers
-// returns. A cluster is a region of the level. Fog that fills the entire cluster gives full
-// depth. Otherwise the viewer gets zero depth below the plane if the cluster fails the fog test.
+// Uses the viewer's depth to blend sheet settings and mix plane fog with the third layer.
+// Height above the plane restores the first two layers. A cluster is a region of the level.
+// Fog filling the cluster gives full depth. Otherwise a failed fog test below the plane gives zero depth.
 // @retail 0x1305d0
 void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_fog_state *fog, bool fills_cluster)
 {
 	if (fog->plane_amount > 0.0f)
 	{
-		// Below the plane, the fog test accepts any fog when plane_tag_index is NONE.
-		// The all_clusters flag in g_fog_cluster_flags accepts every cluster.
-		// A missing cluster always fails the test.
+		// Below the plane, a missing cluster fails the fog test. Otherwise all_clusters accepts any cluster and a
+		// plane_tag_index of NONE accepts any fog reference.
 		if (fills_cluster)
 		{
 			fog->plane_distance = 0.0f - fog->plane_full_depth;
@@ -365,7 +361,7 @@ void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_
 		value = fog->plane_color.blue * plane_opacity + fog->third_layer_color.blue * third_layer_weight;
 		fog->flat_color.blue = PIN(value, 0.0f, 1.0f);
 
-		// Combine the plane and third-layer transmissions into flat_amount.
+		// Combined opacity is one minus the product of the two transmissions.
 		value = 1.0f - fog->third_layer_amount;
 		value = PIN(value, 0.0f, 1.0f);
 		real clamped_transmission = PIN(plane_transmission, 0.0f, 1.0f);

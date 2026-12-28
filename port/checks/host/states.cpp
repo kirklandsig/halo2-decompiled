@@ -196,7 +196,7 @@ static long states_size(void)
 static void states_seeds(void)
 {
 	g_random_seeds->deterministic_seed = 0x12345678;
-	g_random_seeds->seed = 0x9abcdef0;
+	g_random_seeds->local_seed = 0x9abcdef0;
 }
 
 real states_frame_time(void)
@@ -281,7 +281,7 @@ void states_input(void)
 static void states_seed(dword part)
 {
 	if (states_key >= 0 && states_wanted())
-		g_random_seeds->seed = states_second_seed((unsigned)states_key, part);
+		g_random_seeds->local_seed = states_second_seed((unsigned)states_key, part);
 }
 
 void states_run_ticks(long count, real *elapsed)
@@ -328,11 +328,11 @@ struct states_own_seed
 {
 	dword before;
 
-	states_own_seed(dword part) : before(g_random_seeds->seed) { states_seed(part); }
+	states_own_seed(dword part) : before(g_random_seeds->local_seed) { states_seed(part); }
 	~states_own_seed()
 	{
 		if (states_wanted())
-			g_random_seeds->seed = before;
+			g_random_seeds->local_seed = before;
 	}
 };
 #define STATES_OWN_SEED(result, name, symbol, parameters, arguments, part) \

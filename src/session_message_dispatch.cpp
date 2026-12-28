@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
-/* The dispatcher handles discovery and connection requests and routes session messages by session ID
-   and simulation updates by the connection they arrive on.
+/* The dispatcher hands each incoming network message to the code that handles it.
+   An out-of-band message comes with only the sender's address: a ping, a search for games, a request to connect
+   or join, and the like. The other messages arrive over an open connection. A session message names its session
+   by ID. A simulation message goes to the view of the machine at the other end of the connection.
    Start at dispatch_message_from_address and dispatch_connection_message at the end. */
 
 #include "transport_and_bandwidth.h"
@@ -64,7 +66,8 @@ c_network_game_session *network_session_manager_find_session(s_network_session_l
 	return found_session;
 }
 
-// Answers a ping with a pong that repeats its identifier and time.
+// Answers a ping with a pong that repeats its identifier and time. Here and in the abort handler below, address points
+// to the sender's s_network_address_and_port. It is passed as a long because the out-of-band queue takes one.
 // @retail 0x93f60
 void network_message_reply_to_ping(const s_network_message_ping *request, c_session_message_dispatcher *handler, long address)
 {
@@ -75,8 +78,8 @@ void network_message_reply_to_ping(const s_network_message_ping *request, c_sess
 	network_message_out_of_band_queue(handler->gateway, address, _network_message_type_pong, sizeof(reply), &reply);
 }
 
-// Stores a host's reply to a System Link search for the session browser. The reply must have this version and the ID
-// of the active search, which the host echoes. This discards replies to earlier searches.
+// Passes a reply to a System Link search on to the browser's list if the version and the ID of the active search match.
+// The ID excludes replies to earlier searches. A full list can have no slot for the host.
 // @retail 0x940b0
 void __stdcall network_message_handle_search_reply(const s_network_message_search_reply *message, const s_network_address_and_port *address)
 {
@@ -92,8 +95,9 @@ void __stdcall network_message_handle_search_reply(const s_network_message_searc
 	}
 }
 
-// Answers a System Link search if this machine hosts a party there. The party's description goes out as a broadcast.
-// The reply echoes the search ID so the requesting browser can recognize it. A host ignores its own search.
+// Answers a System Link search by broadcasting a description of the party that this machine hosts over System Link.
+// The query needs the right version. The description and this machine's own address must be available.
+// The reply repeats the search ID. A host that searches too knows its own query by that ID and ignores it.
 // @retail 0x93fa0
 void __stdcall network_message_answer_search(c_session_message_dispatcher *handler, void const *message)
 {
@@ -134,8 +138,8 @@ void __stdcall network_message_answer_search(c_session_message_dispatcher *handl
 	}
 }
 
-// Passes a join request to the session it names if this machine is the host. message points to the header of
-// a full s_network_message_join_request.
+// Passes a join request to the named session if the version matches and this machine hosts it.
+// message points to the header of a full s_network_message_join_request.
 // @retail 0x94100
 void c_session_message_dispatcher::receive_session_join_request(const s_network_message_session_query *message, const s_network_address_and_port *address)
 {
@@ -147,11 +151,12 @@ void c_session_message_dispatcher::receive_session_join_request(const s_network_
 	}
 }
 
-// Fills in the session ID and the outcome of a canceled join for the reply.
-PRIVATE __forceinline void network_message_abort_reply_fill(s_network_message_join_refuse *reply, const s_session_id *message, long reason)
+// Fills in the answer to a cancellation: the session ID and an e_join_refusal that tells whether it worked.
+PRIVATE __forceinline void network_message_abort_reply_fill(s_network_message_join_refuse *reply,
+	const s_session_id *session_id, long reason)
 {
 	memset(reply, 0, sizeof(*reply));
-	reply->session_id = *message;
+	reply->session_id = *session_id;
 	reply->reason = reason;
 }
 
@@ -179,9 +184,9 @@ void network_message_handle_join_abort(c_session_message_dispatcher *handler, lo
 	}
 }
 
-// Closes the session when the host refuses this machine's join or answers its request to cancel the join.
-// The reply must come from the host address saved when the join began.
-// Neither path examines the refusal reason. Even a failed cancellation ends the local session.
+// Closes this machine's session when the host refuses its join or answers its cancellation.
+// The session must still be joining or canceling, and the address must match the one saved for the host.
+// The port and the reason do not matter. Even a failed cancellation closes the session here.
 // @retail 0x94220
 void __stdcall network_message_end_refused_join(c_session_message_dispatcher *handler, const s_network_address_and_port *address,
 	const s_session_id *message)
@@ -195,15 +200,16 @@ void __stdcall network_message_end_refused_join(c_session_message_dispatcher *ha
 			if (network_session_address_is_joining_host(session, address))
 				network_session_close(session);
 		}
-		else if (network_session_address_is_leaving_host(session, address))
+		else if (network_session_address_is_join_abort_host(session, address))
 		{
 			network_session_handle_join_abort_reply(session, address);
 		}
 	}
 }
 
-// Handles a machine's request to leave a session this machine hosts. The sender's address identifies it.
-// The host ignores its own address. During a host handoff the machine can stay on the roster.
+// Removes a member from the roster at its own request if this machine is the host. The address identifies the member.
+// The roster stays as it is while the host disbands the session, chooses a successor or awaits confirmation as
+// the new host.
 // @retail 0x94270
 void c_session_message_dispatcher::remove_leaving_member(const s_session_id *message, const s_network_address_and_port *address)
 {
@@ -230,16 +236,16 @@ void __stdcall network_message_finish_leaving(c_session_message_dispatcher *hand
 	}
 }
 
-// Most of the handlers from here on find the session named in the message and check who sent it.
-// The session does the work. Handlers that check the host by connection require the host's connection.
-// Others, such as the clock exchange handler, pass the sender's address to the session for the check.
-// A message to the host is ignored elsewhere.
-// Some messages contain only a session ID. For elections, clock exchanges, roster updates,
-// player additions and settings updates, the caller must supply the full message.
-// The dispatcher passes a pointer to its first field, the session ID, on to the session.
+// The next handlers find the session that the message names. Most check the sender by its connection or pass its
+// address on for the session to check. Requests to change the session go on only if this machine is its host.
+// A message declared as an s_session_id is passed by its first field, the ID. handle_election,
+// handle_time_synchronize, handle_membership_update, handle_player_add and handle_parameters_update also need
+// the fields behind it, so their callers must pass the full message. The others read only the ID.
+// The handlers for disband and boot messages are in session_disband_message.cpp and session_boot_message.cpp.
 
-// Passes the proposed successor to the session only if the message arrives on the host's connection.
-// The machines answer the proposal before the host gives up control.
+// Passes on the host's proposal of a successor if it arrives on the host's connection. The session replies unless
+// this machine is itself the proposed successor and is leaving. The host hands over once every member agrees.
+// At the deadline the successor's agreement alone is enough.
 // @retail 0x94350
 void c_session_message_dispatcher::handle_host_handoff(const s_network_message_handoff *message, long connection_index)
 {
@@ -248,16 +254,17 @@ void c_session_message_dispatcher::handle_host_handoff(const s_network_message_h
 		network_session_handle_host_handoff(session, message);
 }
 
-// Passes a peer's agreement to the proposed successor to the host's session.
+// Passes on a peer's agreement with the proposed successor if this machine is the host of the live session.
 // @retail 0x94380
 void c_session_message_dispatcher::handle_host_handoff_acknowledge(const s_network_message_handoff *message, long connection_index)
 {
 	c_network_game_session *session = network_session_manager_find_session(session_list, &message->session_id);
 	if (session && network_session_is_established(session) && session->is_session_host())
-		network_session_handle_host_handoff_acknowledge(session, connection_index, (const byte *)message);
+		network_session_handle_host_handoff_acknowledge(session, connection_index, message);
 }
 
 // Makes this machine the host when the current host confirms the handoff and this machine is the chosen successor.
+// If a game is running, the new host looks for a better one after it has taken over.
 // @retail 0x943d0
 void c_session_message_dispatcher::handle_host_transition(const s_session_id *message, long connection_index)
 {
@@ -277,8 +284,8 @@ void c_session_message_dispatcher::handle_host_reestablish(const s_session_id *m
 		network_session_handle_host_reestablish(session, address);
 }
 
-// Tells the session that the sender declines to act as host.
-// A machine can decline a request to establish a channel. An outgoing host can also name its successor.
+// Tells the session that the machine on this connection declines the host role. The message can name the right host,
+// but the session does not read that name.
 // @retail 0x94440
 void c_session_message_dispatcher::handle_host_decline(const s_session_id *message, long connection_index)
 {
@@ -287,7 +294,8 @@ void c_session_message_dispatcher::handle_host_decline(const s_session_id *messa
 		network_session_handle_host_decline(session, connection_index);
 }
 
-// Tells the new host that a peer has connected to it again after a change of host.
+// Passes on a peer's confirmation that it accepts this machine as the new host. A peer confirms every host
+// announcement, even a repeated one, on the channel it already has.
 // @retail 0x94460
 void c_session_message_dispatcher::handle_peer_ready(const s_session_id *message, long connection_index)
 {
@@ -296,9 +304,9 @@ void c_session_message_dispatcher::handle_peer_ready(const s_session_id *message
 		network_session_handle_peer_ready(session, connection_index);
 }
 
-// Passes a peer's request to establish a channel to the session.
-// A peer queues its own decline and can name the host. If no session handles the request,
-// the dispatcher queues a decline with only the session ID filled in.
+// Passes on a peer's announcement that its channel to this machine is open. The host accepts a known peer.
+// A machine that is not the host sends a decline, which names the host if its session is live.
+// If the session is missing or the host does not know the peer, a decline with only the session ID goes out here.
 // @retail 0x944a0
 void c_session_message_dispatcher::handle_peer_establish(const s_session_id *message, long connection_index)
 {
@@ -313,8 +321,9 @@ void c_session_message_dispatcher::handle_peer_establish(const s_session_id *mes
 	}
 }
 
-// Passes a host election proposal to the session and queues a refusal if the session is missing or returns false.
-// A true result can mean the session accepted the proposal, ignored it or queued its own host-reestablish message.
+// Passes on a machine's proposal in an election, the vote for a new host after contact with the old one is lost.
+// A missing session or a false result queues a refusal. A true result only means that no refusal is due.
+// The session can have counted the sender as taking part, tried to announce its host or ignored the proposal.
 // @retail 0x94520
 void c_session_message_dispatcher::handle_election(const s_session_id *message, const s_network_address_and_port *address)
 {
@@ -342,7 +351,8 @@ void c_session_message_dispatcher::handle_election(const s_session_id *message, 
 	network_message_out_of_band_queue(gateway, (long)address, _network_message_type_election_refuse, sizeof(reply), &reply);
 }
 
-// Tells the session which machine refused the election, using the sender's address.
+// Passes on a machine's refusal of an election proposal, which takes it out of the vote. A machine that leaves during
+// an election also sends this. The address identifies the sender. The reason is not read.
 // @retail 0x945d0
 void c_session_message_dispatcher::handle_election_refuse(const s_session_id *message, const s_network_address_and_port *address)
 {
@@ -351,7 +361,8 @@ void c_session_message_dispatcher::handle_election_refuse(const s_session_id *me
 		network_session_handle_election_refuse(session, address);
 }
 
-// Passes on either half of a clock exchange between the host and a member.
+// Passes on either half of a clock exchange, a member's request or the host's reply. From the reply the member sets
+// its clock offset to the host.
 // @retail 0x945f0
 void c_session_message_dispatcher::handle_time_synchronize(const s_session_id *message, const s_network_address_and_port *address)
 {
@@ -369,7 +380,7 @@ void c_session_message_dispatcher::handle_membership_update(const s_session_id *
 		network_session_handle_membership_update(session, message);
 }
 
-// Passes a machine's settings to the host's session. Here and in the next three handlers,
+// Passes on a machine's settings if this machine is the host. Here and in the next three handlers,
 // the connection identifies the sender.
 // @retail 0x94640
 void c_session_message_dispatcher::handle_peer_properties(const s_network_message_peer_properties *message, long connection_index)
@@ -379,7 +390,7 @@ void c_session_message_dispatcher::handle_peer_properties(const s_network_messag
 		network_session_handle_peer_properties(session, connection_index, message);
 }
 
-// Passes a request for a new session leader to the host.
+// Passes on a request for a new session leader if this machine is the host.
 // @retail 0x94680
 void c_session_message_dispatcher::handle_delegate_leader(const s_network_message_peer_identity *message, long connection_index)
 {
@@ -388,7 +399,7 @@ void c_session_message_dispatcher::handle_delegate_leader(const s_network_messag
 		network_session_handle_delegate_leader(session, connection_index, message);
 }
 
-// Passes a request to remove a machine from the session to the host.
+// Passes on a request to remove a machine from the session if this machine is the host.
 // @retail 0x946c0
 void c_session_message_dispatcher::handle_boot_machine(const s_network_message_peer_identity *message, long connection_index)
 {
@@ -397,7 +408,7 @@ void c_session_message_dispatcher::handle_boot_machine(const s_network_message_p
 		network_session_handle_boot_machine(session, connection_index, message);
 }
 
-// Passes a request for a player slot to the host.
+// Passes on a request for a player slot if this machine is the host.
 // @retail 0x94700
 void c_session_message_dispatcher::handle_player_add(const s_session_id *message, long connection_index)
 {
@@ -415,7 +426,7 @@ void c_session_message_dispatcher::handle_player_refuse(const s_network_message_
 		network_session_handle_player_refuse(session, message, connection_index);
 }
 
-// Passes a request to remove a player to the host's session.
+// Passes on a request to remove a player if this machine is the host.
 // @retail 0x94780
 void c_session_message_dispatcher::handle_player_remove(const s_network_message_player_remove *message, long connection_index)
 {
@@ -424,7 +435,7 @@ void c_session_message_dispatcher::handle_player_remove(const s_network_message_
 		network_session_handle_player_remove(session, connection_index, message);
 }
 
-// Passes a player's proposed settings to the host.
+// Passes on a player's proposed settings if this machine is the host.
 // @retail 0x947c0
 void c_session_message_dispatcher::handle_player_properties(const s_network_message_player_properties *message, long connection_index)
 {
@@ -442,7 +453,7 @@ void c_session_message_dispatcher::handle_parameters_update(const s_session_id *
 		network_session_handle_parameters_update(session, message);
 }
 
-// Passes a request to change session settings to the host's session.
+// Passes on a request to change session settings if this machine is the host.
 // @retail 0x94830
 void c_session_message_dispatcher::handle_parameters_request(const s_network_message_parameters_request *message, long connection_index)
 {
@@ -451,7 +462,7 @@ void c_session_message_dispatcher::handle_parameters_request(const s_network_mes
 		network_session_handle_parameters_request(message, session, connection_index);
 }
 
-// Passes a request to change the countdown to the host.
+// Passes on a request to change the countdown if this machine is the host.
 // @retail 0x94870
 void c_session_message_dispatcher::handle_countdown_timer(const s_network_message_countdown_timer *message, long connection_index)
 {
@@ -460,7 +471,7 @@ void c_session_message_dispatcher::handle_countdown_timer(const s_network_messag
 		network_session_handle_countdown_timer(message, session, connection_index);
 }
 
-// Passes a peer's confirmation of a new session mode to the host's session.
+// Passes on a peer's confirmation of a new session mode if this machine is the host of the live session.
 // @retail 0x948c0
 void c_session_message_dispatcher::handle_mode_acknowledge(const s_network_message_mode_acknowledge *message, long connection_index)
 {
@@ -476,9 +487,9 @@ c_simulation_view *simulation_world_find_view_by_connection(c_simulation_world_s
 
 #define SIMULATION_WORLD ((c_simulation_world_state *)g_simulation_shared_game)
 
-// The host numbers updates from zero each time it establishes the view.
-// The dispatcher and host use signed IDs and sequences. The codec's s_game_results_message
-// carries the same bits as unsigned words.
+// The host sends changes to the game's results in this message. It numbers them from zero each time it establishes the
+// view. The dispatcher and host use signed IDs and sequences. The codec's s_game_results_message carries the same
+// bits as unsigned words.
 struct s_network_message_game_results
 {
 	long view_id;
@@ -487,8 +498,8 @@ struct s_network_message_game_results
 };
 CHECK_SIZE(s_network_message_game_results, k_game_results_message_size);
 
-/* Returns the view of the machine at the other end of a connection, or NULL. Without a running simulation there is
-   none, and the dispatcher ignores the message. */
+/* Returns the remote machine's view, or NULL if none is available.
+   A joining world can have a view before it starts running. */
 static inline c_simulation_view *simulation_get_view_by_connection(long connection_index)
 {
 	c_simulation_view *view = NULL;
@@ -510,7 +521,8 @@ void c_session_message_dispatcher::handle_view_establishment(const s_simulation_
 		view->handle_establishment(message->state, message->id);
 }
 
-// Passes on which players a client has in its copy of the game.
+// Passes on a client's report of the players in its copy of the game: the occupied slots, the active players and
+// their keys. An occupied slot can still belong to a player who has left.
 // @retail 0x94940
 void c_session_message_dispatcher::handle_player_acknowledge(const s_player_acknowledge_message *message, long connection_index)
 {
@@ -519,7 +531,9 @@ void c_session_message_dispatcher::handle_player_acknowledge(const s_player_ackn
 		view->update_player_mask(message->player_mask, message->valid_mask, message->keys);
 }
 
-// Queues a tick that the host of a synchronous game sent, while the world can run ticks.
+// Offers the synchronous host's tick to the queue when the world allows ticks. The queue ignores an old tick.
+// A gap, a tick during join transfer or a new tick outside play or catch-up marks the client
+// out of sync. Allocation failure requests a halt.
 // @retail 0x94990
 void c_session_message_dispatcher::handle_synchronous_update(const s_simulation_block_data *message, long connection_index)
 {
@@ -532,7 +546,9 @@ void c_session_message_dispatcher::handle_synchronous_update(const s_simulation_
 	}
 }
 
-// Passes on the actions of a client's players in a synchronous game.
+// Passes a synchronous client's actions and last acknowledged tick to the view.
+// The same message can report that the client is out of sync. That fails the view and discards the actions.
+// The view reads each action as an s_simulation_player_state, which has the same bytes as the message's record.
 // @retail 0x949d0
 void c_session_message_dispatcher::handle_player_update(const s_synchronous_actions_message *message, long connection_index)
 {
@@ -542,7 +558,8 @@ void c_session_message_dispatcher::handle_player_update(const s_synchronous_acti
 			message->user_mask, (s_simulation_player_state const *)message->actions);
 }
 
-// Starts to receive the saved game with which this machine joins a synchronous game in progress.
+// Starts receiving the host's saved game to join a synchronous game in progress. The view ignores the message
+// unless its world is joining and no transfer is underway. It fails if it cannot allocate the buffer.
 // @retail 0x94a10
 void c_session_message_dispatcher::handle_join_data_begin(const s_synchronous_join_message *message, long connection_index)
 {
@@ -571,9 +588,11 @@ void c_session_message_dispatcher::handle_game_results(const s_network_message_g
 		view->baseline_update(message->view_id, message->sequence, &message->update);
 }
 
+// The connection in this slot of the table, the same lookup as link_connection_get.
 #define CONNECTION(index) (&((s_link_connection *)g_link_connections)[index])
+
 // Closes the connection unless the refusal (e_connect_refusal) leaves it open so the handshake can continue.
-// No machine gives the reasons 0, 2, 5, 6 and 7.
+// This game's observer never sends reasons 0, 2, 5, 6 or 7. The decoder accepts all eight reasons.
 static __forceinline void link_connection_close_refused(s_link_connection *connection, long reason)
 {
 	switch (reason)
@@ -615,8 +634,9 @@ void network_message_handle_connect_refuse(long connection_index, const s_networ
 	}
 }
 
-// Handles the peer's connection handshake if the reply names the current local sequence.
-// A change in the peer's sequence during or after establishment restarts the connection at the same address.
+// Takes the peer's answer to a handshake if it names the open connection's current local sequence.
+// A changed peer sequence during or after establishment triggers a reconnect at the same
+// address. If no route can be installed, the connection stays closed.
 // @retail 0x94b40
 void network_message_handle_connect_establish(long connection_index, const s_network_message_connect_establish *message)
 {
@@ -644,9 +664,11 @@ void network_message_handle_connect_closed(long connection_index, const s_networ
 		link_connection_close(connection, _link_connection_close_reason_closed_by_peer);
 }
 
-/* Routes messages from a connection to the handshake, session and simulation handlers.
-   Session handlers receive the sender's address or the connection ID, which the observer maps to a session channel.
-   Only connect-establish is handled before the connection is established. */
+/* Routes a message from a connection to the handshake, session and simulation handlers.
+   Session handlers receive the sender's address or the connection index. The session asks the observer for its channel
+   on that connection and gets NONE if it has none there.
+   Only connect-establish is handled before the connection is established.
+   message_size counts the bytes of the decoded message. Only a join fragment needs it. */
 // @retail 0x93aa0
 void c_session_message_dispatcher::dispatch_connection_message(
 	long connection_index, long message_type, long message_size, const void *message)
@@ -801,7 +823,7 @@ void c_session_message_dispatcher::dispatch_connection_message(
 	}
 }
 
-/* Routes out-of-band messages, which arrive with a sender address and not over a connection. Discovery and
+/* Routes an out-of-band message, which arrives with a sender address and not over a connection. Discovery and
    join requests need no channel. Connection replies and close notices use the address to find the
    corresponding connection. */
 // @retail 0x938e0
@@ -827,7 +849,8 @@ void c_session_message_dispatcher::dispatch_message_from_address(
 		network_observer_answer_connect_request(observer, address, message);
 		return;
 
-	// Join and leave messages use the address to identify the peer.
+	// A join request supplies the machine identity for admission, and the address tells where to reply.
+	// The messages after it identify the sender by address.
 	case _network_message_type_join_request:
 		receive_session_join_request((const s_network_message_session_query *)message, address);
 		return;

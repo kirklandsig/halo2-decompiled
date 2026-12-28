@@ -27,18 +27,20 @@ void unit_list_set_hit_reactions_disabled(long list_index, bool disabled);
 /* Have units delete discarded items instead of tossing them. This only sets the flag. */
 void unit_list_set_delete_dropped_items(long list_index);
 
-/* Sets or clears the unit's motion stopped flag. Either way the unit's velocity becomes zero and a biped's
-   airborne flag is cleared. */
+/* Sets or clears the unit's motion stopped flag. Either setting zeros linear velocity,
+   preserves angular velocity and clears a biped's airborne flag. */
 void unit_set_motion_stopped(long unit_index, bool stopped);
 
 /* Allows the object function "living" to report one while the unit lives, or keeps it at zero. */
 void unit_set_alive_value_exported(long unit_index, bool exported);
 
-/* Fades the unit's active camouflage in or out. The given seconds set the time for a full
-   change in strength, or one game tick if that is longer. A partial change takes less time. */
+/* Fades normal camouflage in or out. The given seconds set the time for a full change in strength,
+   with a minimum of one tick. A partial change takes less time. Turning camouflage off also
+   ends extended camouflage, which fades at its own rate. */
 void unit_set_camouflage_over_time(long unit_index, bool enabled, real seconds);
 
-/* Request the opening or closing animation at normal speed. */
+/* Request the opening or closing animation on the unit and its variant children,
+   the units that its model variant attaches to it. */
 void unit_open(long unit_index);
 void unit_close(long unit_index);
 
@@ -52,20 +54,20 @@ bool unit_is_spawning_squad(long unit_index);
 void unit_aim_raise_weapon(long unit_index, short ticks);
 void unit_aim_lower_weapon(long unit_index, short ticks);
 
-/* Tell whether the unit, or any unit of the list, occupies a seat with this label on the vehicle or on its
-   variant children, the units that its model variant attaches to it. Label NONE matches any seat. */
+/* Return true if the unit or any listed unit occupies a matching seat among the first 64 collected.
+   Search the vehicle, then its variant children recursively. Skip dead units' own seats.
+   Label NONE matches any seat. */
 bool unit_is_in_vehicle_seat(long vehicle_index, long label, long unit_index);
 bool vehicle_seat_has_unit_from_list(long vehicle_index, long label, long list_index);
 
 /* Requests entry into the first free, compatible seat with this nonzero label on the vehicle itself.
-   A vehicle can ride in any seat. Other riders need an animation mode named by the seat label.
-   The same compatibility test applies to vehicle_load_units_from_list.
-   A living rider first requests immediate exit from its present seat, and only a unit without a parent
-   then tries a seat. A refused request ends the search. */
+   A living rider requests immediate exit if seated and must then have no parent. A refusal ends the search.
+   Here and in vehicle_load_units_from_list, vehicles fit any seat. Other riders need an animation mode
+   named by the seat label. Access rules still apply. */
 void unit_enter_seat_with_label(long unit_index, long vehicle_index, long label);
 
-/* Requests boarding from the unit's current seat on a vehicle. That seat determines which seat to board.
-   The nonzero label only needs to exist on the vehicle. */
+/* Requests boarding of the target specified by the current seat. The nonzero label need only
+   exist on the vehicle. Supply a valid unit and, on a vehicle, a valid current seat. */
 void unit_board_seat_of_current_vehicle(long unit_index, long label);
 
 /* Asks a seated unit to leave its seat. mode is an e_seat_exit_mode, and any other number does nothing.
@@ -73,13 +75,14 @@ void unit_board_seat_of_current_vehicle(long unit_index, long label);
    Immediate ejection uses the previously saved death request. */
 void unit_leave_seat_by_mode(long unit_index, short mode);
 
-/* Loads the units of the list into free, compatible seats on the vehicle and its variant children and
-   returns the number of accepted entries. A rider with a parent requests immediate exit before each attempt.
-   Both load and unload take a range of scenario seat filters. The low 16 bits give the first filter
-   index and the high 16 bits give the count. NONE allows all seats. See unit_seat_is_allowed. */
+/* Requests compatible seats for listed units and returns the number accepted, zero for a dead or missing vehicle.
+   Only seats empty at the start qualify. A rider with a parent requests immediate exit before each attempt.
+   Load and unload filter the first 64 seats collected from the vehicle and its variant children.
+   The low 16 bits give the first scenario filter index, the high 16 the count. NONE allows all seats. */
 short vehicle_load_units_from_list(long vehicle_index, long filter_range, long list_index);
 
-/* Request normal exits and return the number accepted. */
+/* Request normal exits from filtered seats and return the number accepted.
+   A dead vehicle's variant children still count. */
 short vehicle_unload_riders(long vehicle_index, long filter_range);
 
 /* Requests a melee strike from the first active local player if that player has a unit. */
@@ -91,29 +94,28 @@ void biped_set_stationary_turn_disabled(long unit_index, bool disabled);
 /* Controls whether players can enter the vehicle. */
 void vehicle_set_player_entry_allowed(long unit_index, bool allowed);
 
-/* Controls whether only units of the players' team (1) can hurt the unit in campaign. A gunner supplies the
-   attacking vehicle's team for this test. Damage without a unit owner still gets through. */
+/* Controls whether units outside the players' team (1) can hurt this unit in campaign.
+   The attacker's gunner supplies the team if present. Damage without a unit owner skips the test. */
 void unit_set_only_hurt_by_player_team(long unit_index, bool only_player_team);
 
-/* Start a scripted animation from the graph and return true if playback starts.
-   The graph lists the clips the unit can play. The base channel plays the whole-body pose.
-   Its set names the action, such as idle or scripted playback. An overlay plays on top of that pose.
-   The unit stays active and can blend from its old pose. With an attached object other than NONE,
-   the unit leaves its parent and moves and turns relative to that object.
+/* Start a scripted animation from the graph of available clips and return true if playback starts.
+   The base animation supplies the whole-body pose. An overlay plays on top of it. Playback keeps
+   the unit active and can blend from its old pose. With an attachment other than NONE, the unit
+   leaves its parent, starts at the origin and follows the object's first node while it exists.
    A failed start can still end the previous scripted animation. */
 bool unit_start_scripted_animation(long unit_index, long animation_graph_index, long animation_name, bool interpolate,
 	long attached_object_index, bool loop);
 
-/* End scripted control of the unit, restore its model graph and request the idle pose.
-   Do nothing if no script controls the animation. The current mode name
-   (_string_id_current) selects the default mode after scripted playback. */
+/* End scripted playback, if active, restore the model graph and request idle.
+   _string_id_current selects _animation_mode_after_script. */
 void unit_end_scripted_animation(long unit_index, long mode_name);
 
-/* Returns the seconds left in the scripted base animation, or zero without one. An overlay, an animation
-   that plays on top of the base animation, does not count. */
+/* Returns seconds left in the scripted base clip at 30 frames per second, or zero without one.
+   Ignores playback speed, freezing and looping. */
 real unit_scripted_animation_get_time_left(long unit_index);
 
-/* Tells whether the base channel plays a valid animation of the scripted set. */
+/* Returns true if the base channel holds a valid clip and its current action is scripted playback,
+   even on a frozen final pose. An overlay alone does not count. */
 bool unit_has_scripted_base_animation(long unit_index);
 
 /* Sets health and shields from absolute values. Each becomes a fraction of its maximum, capped at 1.

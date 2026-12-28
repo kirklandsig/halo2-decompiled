@@ -109,7 +109,7 @@ long g_actor_behavior_impulse_mask = k_any_alert_on_foot_mask;
 s_slot_action_handler g_actor_behavior_impulse_reaction =
 {
 	{
-		_behavior_impulse_reaction, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		_behavior_impulse_reaction, _slot_action, 0, k_initial_decision_stamp, 0,
 		actor_behavior_impulse_priority, actor_behavior_impulse_evaluate, actor_behavior_impulse_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},

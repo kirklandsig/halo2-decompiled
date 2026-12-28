@@ -215,7 +215,8 @@ enum
 	_limit_steering = 8
 };
 
-// These handles name model inputs by the quantities returned for them.
+// Model inputs share one turn magnitude with separate left and right limits.
+// All four wheels share one spin and the absolute requested forward or reverse speed.
 enum
 {
 	_vehicle_function_turn_left = 0xa00001a,
@@ -360,8 +361,8 @@ enum
 #define k_flight_turn_minimum_fall 0.005f
 #define k_flight_inversion_limit 0.075f
 
-/* The driver's input as speeds: ahead (speed) and sideways or around (turn), and the angle to steer by, in
-   radians. */
+/* Drive commands can lag behind input. Speed is forward or reverse, turn is sideways
+   or turning speed, and steering is in radians. A roll sets turn directly. */
 struct s_vehicle_controls
 {
 	real speed;
@@ -406,10 +407,10 @@ struct s_vehicle_skating_state
 	s_vehicle_motion_state motion;
 };
 
-// The unit supplies driver and gunner power. With unmanned power the vehicle can run without a driver.
-// movement_input is s_unit_record::throttle. The drive also uses its components separately.
-// Each contact bit marks a wheel that slides or misses the ground. The suspension stores a byte per animation for the
-// last ray sample and another for the smoothed compression.
+// The unit supplies driver and gunner power. A controlled unit can gain driver power
+// without a driver. Body depletion cuts power even with riders aboard.
+// movement_input is s_unit_record::throttle. Each contact bit marks sliding or lost contact.
+// Suspension stores the last ray sample separately from animated compression.
 struct s_vehicle
 {
 	long definition_index;
@@ -520,13 +521,14 @@ struct s_vehicle
 	char pending_gear;
 	byte unknown38d;
 	short contact_flags; /* The physics step writes the unsigned word in s_vehicle_record. */
-	// Each array packs one byte per suspension animation. Compression is the smoothed sample.
+	// Each array packs one byte per suspension animation. Smoothing halves the change in compression.
+	// Markers off node zero give zero compression and keep the last ray sample.
 	long suspension_samples[k_vehicle_suspension_words];
 	long suspension_compression[k_vehicle_suspension_words];
 	long squad_index;
 	long next_squad_vehicle_index;
 	long starting_location_name;
-	long script_query_value; /* Script command 622 returns this integer. */
+	long script_query_value; /* Script command 622 returns this value or zero for NONE. */
 	long script_reserved_seats;
 	long actor_reserved_seats;
 	long ground_query_time;
@@ -572,10 +574,10 @@ struct s_vehicle_header
 #define VEHICLE_ACCELERATION_OVERLAY(vehicle, index) (*(c_animation_in_graph *)(vehicle)->acceleration_overlays[index])
 #define VEHICLE_DEFINITION_GET(vehicle) ((s_vehicle_tag_definition *)g_tag_instances[(vehicle)->definition_index & k_tag_index_mask].bytes)
 
-// The records of bits below name the flags of a vehicle and its tag. The macros after them read a word of flags
-// through these names. The casts let the same storage serve for bit tests and whole-word updates.
+// These records name the vehicle and tag flags. The casts allow bit tests and whole-word updates.
 
 // Each prevent-sleep bit lets one control keep the physics awake.
+// A selected gear counts as drive even at zero commanded speed.
 struct s_vehicle_definition_bits
 {
 	dword drive_prevents_sleep : 1;
@@ -616,8 +618,9 @@ struct s_vehicle_unit_definition_bits
 	dword : 28, can_boost : 1;
 };
 
-// Speeds up or slows down a control value for one tick within its forward and reverse limits.
-// On a reversal, it brakes to a stop and uses the rest of the tick to accelerate in the new direction.
+// Accelerates or decelerates a control for one tick at rates scaled by input magnitude.
+// On reversal, it brakes to a stop and accelerates in the new direction for the rest of the tick.
+// Only the speed limit in the requested direction applies.
 // @retail 0x2053c0
 void vehicle_control_apply_acceleration(real *value, s_vehicle_rates const *rates, real direction, real dt)
 {
@@ -676,14 +679,14 @@ bool vehicle_control_approach_target(real *value, s_vehicle_rates const *rates, 
 	return result;
 }
 
-// Returns the animation block stored at a variable offset in this vehicle.
+// Returns the vehicle's animation state. Its offset must not be NONE.
 PRIVATE inline s_animation_state *vehicle_animation_state_get(s_vehicle *vehicle)
 {
 	return (s_animation_state *)((byte *)vehicle + vehicle->animation_state_offset);
 }
 
-// Applies the vehicle's placement settings from the scenario. A vehicle placed closed starts at the end
-// of its closing animation, or idle if it has none.
+// Applies scenario placement settings. A vehicle placed closed skips to the end of its
+// closing animation or tries idle if the animation fails to start.
 // @retail 0xee910
 void __stdcall vehicle_place(long vehicle_index, byte const *placement)
 {
@@ -819,10 +822,9 @@ bool __stdcall vehicle_create(long vehicle_index, void const *placement, long ou
 
 PRIVATE inline void vehicle_approach(real *value, s_vehicle_rates const *rates, real bound, real dt);
 
-/* Steers toward the driver's heading and updates the forward and sideways speeds. The output
-   heading_error is the angle to the goal after applying the tag's exponent, in radians, positive to the left.
-   The wheels follow it at a limited rate with the sign reversed in reverse gear. Braking slows forward and
-   sideways controls toward zero unless a trick or boost is active. */
+/* Steers toward the driver's heading and updates forward and sideways speed commands.
+   heading_error is the angle in radians after applying the tag's exponent, positive left and capped at half a turn.
+   The wheels turn at a limited rate, reversed in reverse gear. Braking slows both commands unless boosting or doing a trick. */
 // @retail 0xeec90
 void vehicle_steer_toward_heading(long vehicle_index, real *heading_error)
 {
@@ -903,7 +905,7 @@ void vehicle_steer_toward_heading(long vehicle_index, real *heading_error)
 	*heading_error = eased;
 }
 
-// Fallback heading for a vector of zero length.
+// Fallback heading when the horizontal direction is shorter than 0.0001.
 extern vector2f *g_real_math_unit_i2d;
 
 // Sets the horizontal and vertical components of a 2D vector.
@@ -927,10 +929,10 @@ PRIVATE inline void vector2f_add_scaled(vector2f const *base, vector2f const *di
 	result->j = direction->j * scale + base->j;
 }
 
-/* Interprets the stick relative to the driver's heading. Input at least 110 degrees from a blend of that heading and
-   the vehicle's forward direction selects reverse (gear 0). Any input can change the gear, but the reversing flag
-   also needs an input magnitude above 0.3. The turn command reaches full strength when the scaled angle to turn
-   reaches 45 degrees. */
+/* Selects gear and turn from the stick relative to the driver's heading. At least 110 degrees
+   from the blended driver and vehicle headings selects reverse (gear 0). Changing gear needs
+   nonzero input, and the reversing flag needs magnitude above 0.3. Both tests count lift.
+   Full turn takes a scaled angle of 45 degrees either way. */
 // @retail 0xef070
 void vehicle_update_direct_steering(long vehicle_index)
 {
@@ -1023,11 +1025,10 @@ PRIVATE inline void vehicle_approach(real *value, s_vehicle_rates const *rates, 
 	}
 }
 
-/* Updates the brake, handbrake and boost flags and applies the selected steering mode. Flight raises
-   nonnegative throttle to at least g_vehicle_flight_minimum_throttle. On vehicles that can boost, a boost
-   request or trick sets full forward input except during rolls, which set full sideways input instead.
-   Steering toward a heading writes the eased angle in radians to heading_error.
-   Direct steering leaves heading_error at zero. */
+/* Updates braking, handbrake, boost and steering. Flight raises nonnegative throttle to the minimum if needed.
+   The boost button also controls the handbrake. On vehicles that can boost, a boost request or trick sets
+   full forward input except during rolls, which set full sideways input. heading_error gets the eased
+   angle in radians for heading steering and zero for direct steering. */
 // @retail 0xef4f0
 void __stdcall vehicle_update_controls(long vehicle_index, real *heading_error)
 {
@@ -1046,7 +1047,7 @@ void __stdcall vehicle_update_controls(long vehicle_index, real *heading_error)
 	}
 	*heading_error = 0.0f;
 
-	// A reverse command can brake even when the brake button is up.
+	// Opposing the commanded speed with throttle can brake even with the button up.
 	word_flags_set(&vehicle->driving_flags, _vehicle_braking_bit, (vehicle->control_flags & k_vehicle_brake_button) ||
 		TEST_FIELD_BIT(VEHICLE_DEFINITION_FLAGS(definition)->brakes_on_reverse) &&
 		(vehicle->throttle > 0.0f && 0.0f > vehicle->speed || 0.0f > vehicle->throttle && vehicle->speed > 0.0f));
@@ -1126,10 +1127,9 @@ PRIVATE inline byte vehicle_flip_mode(s_vehicle const *vehicle)
 	return vehicle->flip_mode;
 }
 
-/* Returns true when it spins the vehicle for one tick to bring it upright.
-   unit_action_vehicle_flip requests the flip and the flip mode selects the axis and direction.
-   The flip stops after two seconds or when the vehicle is nearly upright, whichever comes first.
-   Differential drive keeps only its speed along its forward axis during the flip. */
+/* Advances the flip requested by unit_action_vehicle_flip one tick and returns true if it requests a spin.
+   The flip mode selects the axis and direction. The flip ends after two seconds or when nearly upright.
+   Differential drive keeps only the component of linear velocity along the forward axis. */
 // @retail 0xef870
 bool vehicle_update_flip_recovery(long vehicle_index)
 {
@@ -1154,7 +1154,7 @@ bool vehicle_update_flip_recovery(long vehicle_index)
 		vector3f axis;
 		vector3f const *up = &vehicle->up;
 
-		// The vehicle spins about its side or forward axis.
+		// Start with the side or forward axis selected by the flip mode.
 		object_root_read_velocities(vehicle_index, &linear_velocity, &angular_velocity);
 		if (vehicle_flip_mode(vehicle) == _flip_side_positive || vehicle->flip_mode == _flip_side_negative)
 		{
@@ -1165,7 +1165,7 @@ bool vehicle_update_flip_recovery(long vehicle_index)
 			axis = vehicle->forward;
 		}
 
-		// The vehicle's tilt sets the spin rate within its limits.
+		// Clamp the tilt-based rate before applying signed flip strength.
 		real rate = up->k / g_game_time_globals->seconds_per_tick * -k_flip_rate_scale;
 
 		if (definition->flip_rate.lo > rate)
@@ -1346,7 +1346,7 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 			vehicle_update_controls(vehicle_index, &heading_error);
 			changed |= vehicle_update_flip_recovery(vehicle_index);
 
-			// At rest, the suspension settles once without running the drive.
+			// At rest with no active controls, skip the drive and settle pending suspension without smoothing.
 			if (field_bit_test(vehicle->body_state_flags, _vehicle_body_at_rest_bit) && !vehicle_has_active_controls(vehicle_index))
 			{
 				// The high byte of the flags is tested alone to match the original's code.
@@ -1368,7 +1368,7 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 			}
 			else
 			{
-				// Each tick starts with no ground material at any contact.
+				// Clear all 16 material indices. Preparation zeros only the contacts in use.
 				vehicle_clear_contact_materials(&state);
 				changed = true;
 				object_root_read_velocities(vehicle_index, &linear_velocity, NULL);
@@ -1421,7 +1421,7 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 						vehicle->driver_power > 0.0f && !unit_is_controlled_by_actor(vehicle_index) &&
 							!TEST_FIELD_BIT(VEHICLE_VITALITY_FLAGS(vehicle->vitality_flags)->body_depleted))
 					{
-						// Pull piloted hover and flight vehicles back inside the level.
+						// Pull hover and flight vehicles back within the level's flight limits. Zero disables a limit.
 						s_structure_bsp_tag const *bsp = g_loaded_level_section;
 						real lower = bsp->flight_height_lower;
 						real upper = bsp->flight_height_upper;
@@ -1458,7 +1458,7 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 				}
 			}
 
-			/* A fast fall can damage vulnerable biped riders. */
+			/* A fast fall can damage all vulnerable bipeds attached directly to the vehicle. */
 			if (g_current_game->simulation_mode != _simulation_distributed_client &&
 				TEST_FIELD_BIT(((s_vehicle_definition_bits const *)&definition->flags)->can_damage_falling_riders))
 			{
@@ -1505,7 +1505,7 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 				changed = true;
 			}
 
-			// The handbrake excludes the wheels it locks from the fast region mask.
+			// The handbrake excludes affected contact regions from the fast mask.
 			bool fast = fabs(vehicle->speed) >= definition->region_switch_speed;
 			bool alternate = TEST_FIELD_BIT(VEHICLE_DRIVING_FLAGS(vehicle->driving_flags)->is_handbrake_engaged);
 			bool regions_change = alternate ? fast != TEST_FIELD_BIT(VEHICLE_DRIVING_FLAGS(vehicle->driving_flags)->has_masked_fast_regions) :
@@ -1544,7 +1544,7 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 	}
 
 	// A vehicle without a parent needs the late pose update unless its physics component is at rest.
-	// An unfinished non-idle base animation also requests the update.
+	// An unfinished, unfrozen base animation also needs it if the requested set is non-idle, even for an idle clip.
 	bool free_body_needs_update = false;
 
 	if (vehicle->parent_object_index == NONE &&
@@ -1560,7 +1560,7 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 	}
 
 	// Advance the action and animation channels, then clear the ground hit but keep the cached sector.
-	// The first two words keep the current mode and set. The last leaves both allow_idle and crouched false.
+	// Request the current mode and set with allow_idle and crouched both false.
 	long animation_request[k_animation_request_words];
 
 	memset(animation_request, 0, sizeof(animation_request));
@@ -1632,7 +1632,7 @@ void __stdcall vehicle_sample_animation_value(long vehicle_index, s_render_model
 	}
 }
 
-/* Maps a speed to 0 to 1 for an animation: 0.5 at rest, 1 at the definition's full speed forward. */
+/* Maps full reverse to 0 and full forward to 1. Rest or a nonpositive speed limit gives 0.5. */
 PRIVATE __forceinline real vehicle_speed_fraction(real speed, s_vehicle_tag_definition const *definition)
 {
 	real reverse_limit = definition->speed.negative_limit;
@@ -1655,9 +1655,9 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, s_vehicle_tag_defi
 	return PIN(result, 0.0f, 1.0f);
 }
 
-/* Calls the callback for each available vehicle animation with its current value. Steering and speed
-   come first, then wheel spin, suspension compression and seat acceleration. The overlays are cached
-   by animation graph. */
+/* Calls the callback with each started animation's value, in order of steering, speed,
+   wheel spin, suspension compression and seat acceleration. Requires a render model and
+   animation state. Only suspension entries bypass the animation graph cache. */
 // @retail 0xf0760
 void __stdcall vehicle_visit_animation_values(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {
@@ -1747,7 +1747,7 @@ void __stdcall vehicle_visit_animation_values(long vehicle_index, vehicle_animat
 				vehicle->braked_wheel_spin / definition->wheel_spin_limit : 0.0f, 0.0f, 1.0f, user);
 		}
 
-		// Use the smoothed suspension samples for the pose.
+		// Use stored suspension compression for the pose.
 		{
 			s_graph_suspension_iterator iterator;
 			c_animation_channel function_channel;
@@ -1842,8 +1842,9 @@ void vehicle_set_fixed_motion(long vehicle_index, bool fixed_motion)
 	}
 }
 
-// Finds the ground beneath the vehicle with at most one downward ray per tick. Every output can be NULL.
-// A miss returns the vehicle position but leaves the cached hit unchanged for later callers that tick.
+// Finds the ground beneath the vehicle with at most one downward ray per tick. Any output can be NULL.
+// A miss returns the vehicle position and NONE for the indices and key.
+// Later calls that tick still read the previous cached hit.
 // @retail 0xf1070
 void vehicle_get_ground_location(
 	long vehicle_index, long *surface_index, long *sector_index, point3f *point, long *object_index,
@@ -1881,8 +1882,8 @@ void vehicle_get_ground_location(
 			vehicle->support_position = collision.point;
 			vehicle->ground_surface_index = collision.bsp_surface_reference[_bsp_link_to_surface];
 			vehicle->ground_object_index = collision.struck_object_index;
-			// The BSP key identifies the part of the collision model hit. Its low byte selects
-			// the object's node. The cache uses signed keys.
+			// The BSP key identifies the part of the collision model hit. Unless the key is NONE, its low byte selects
+			// the object's node.
 			vehicle->ground_bsp_key = (long)collision.bsp_key;
 			if (collision.bsp_surface_reference[_bsp_link_to_surface] != NONE)
 			{
@@ -1896,7 +1897,7 @@ void vehicle_get_ground_location(
 			}
 		}
 
-		// Return the cached hit to callers that requested it.
+		// Read the cache even after a miss this tick.
 		if (point)
 		{
 			*point = vehicle->support_position;
@@ -1977,9 +1978,9 @@ bool vehicle_is_disabled_by_damage(long vehicle_index)
 	return result;
 }
 
-/* The torque curve rises from min_torque to max_torque at peak_torque_scale times full engine speed.
-   Above the peak the curve uses past_peak_torque_exponent up to full speed. Beyond that it follows the
-   line through the torque values at full and twice full speed. */
+/* Torque varies linearly from min_torque to max_torque at peak_torque_scale times full
+   engine speed, with a minimum scale of 0.001. The exponent shapes the curve up to full speed.
+   Beyond both peak and full speed, the line through the values at full and twice full speed applies. */
 struct s_vehicle_torque_curve
 {
 	real min_torque;
@@ -2004,9 +2005,9 @@ struct s_vehicle_gear
 
 CHECK_SIZE(s_vehicle_gear, 0x44);
 
-// Finds the acceleration that takes current to target in one step of the given seconds, and limits its length.
-// limit holds at right angles to the target or away from it. The more the acceleration points along the target, the
-// closer the limit comes to aligned_limit, by the squared cosine of the angle between them.
+// Finds the acceleration to reach the target velocity in the given seconds and limits its length.
+// If its dot product with the target exceeds 0.0001, the squared cosine of their angle
+// blends the cap from limit toward aligned_limit.
 // @retail 0xf1380
 void __stdcall vehicle_compute_limited_acceleration(vector3f const *current, vector3f const *target,
 	vector3f *acceleration, real aligned_limit,
@@ -2059,9 +2060,9 @@ real vehicle_get_gear_ratio(short gear, long vehicle_index)
 	return 0.0f;
 }
 
-/* Returns the torque of a curve at an angular velocity of the engine. The torque rises linearly up to the peak.
-   Between the peak and full speed, the exponent applies only when the interpolated torque divided by peak torque lies
-   between 0 and 1 inclusive. */
+/* Returns torque at the given engine speed. Between peak and full speed, the exponent
+   applies only when interpolated torque divided by peak torque lies in [0, 1].
+   Below full speed, a divisor too close to zero gives zero torque. */
 // @retail 0xf15d0
 real vehicle_evaluate_torque_curve(long vehicle_index, s_vehicle_torque_curve const *curve, real angular_velocity)
 {
@@ -2088,7 +2089,7 @@ real vehicle_evaluate_torque_curve(long vehicle_index, s_vehicle_torque_curve co
 	}
 	else
 	{
-		// A straight line connects peak torque to torque at full speed.
+		// Start with linear interpolation from peak torque to torque at full speed.
 		real result;
 		real range = definition->maximum_angular_velocity - peak;
 
@@ -2132,10 +2133,9 @@ real __stdcall vehicle_get_gear_torque(long vehicle_index, short gear, real angu
 	return cruising + vehicle_evaluate_torque_curve(vehicle_index, &definition_gear->loaded, angular_velocity) * vehicle->engine_load;
 }
 
-/* Returns the gear the vehicle should use, or NONE for neutral. With zero effective throttle, it selects
-   neutral below a quarter of full engine speed. It also selects neutral with zero effective throttle if
-   the vehicle has no driver and has been in gear for more than a second. Time in gear includes ticks
-   with a driver. Wheel drive uses throttle direction and timed shift thresholds to choose a gear under power.
+/* Returns the next gear or NONE for neutral. Braking counts as zero throttle. At zero throttle,
+   neutral applies below a quarter of full engine speed or without a driver after more than a second in gear,
+   including time with a driver. Only wheel drive uses throttle direction and timed shifts under power.
    braking is volatile to match the original's code. */
 // @retail 0xf1740
 short __stdcall vehicle_select_gear(long vehicle_index, real throttle_input)
@@ -2163,7 +2163,7 @@ short __stdcall vehicle_select_gear(long vehicle_index, real throttle_input)
 		real angular_velocity = vehicle->engine_angular_velocity;
 		real ratio = PIN(angular_velocity / definition->maximum_angular_velocity, 0.0f, 1.0f);
 
-		// Allow neutral when idling slowly or left without a driver.
+		// Allow neutral at low engine speed or without a driver.
 		if (throttle == 0.0f)
 		{
 			if (definition->maximum_angular_velocity * k_engine_neutral_speed_fraction > angular_velocity ||
@@ -2232,10 +2232,9 @@ done:
 
 bool vehicle_is_braking(long vehicle_index);
 
-/* Updates the load, the gear and the speed of the engine for one tick. The load follows the difference between
-   throttle and relative engine speed. Braking and shifts already in progress count as zero throttle. Shifts take 0.05
-   seconds rounded down to whole ticks, at least one tick, except when leaving neutral or crossing between forward and
-   nonforward gears, which is immediate. */
+/* Updates engine load, gear and speed for one tick. Load follows the difference between throttle and relative
+   engine speed. Braking and shifts in progress count as zero throttle. Shifts take 0.05 seconds rounded down
+   to whole ticks, at least one tick. Leaving neutral or crossing between forward and nonforward gears is immediate. */
 // @retail 0xf1950
 void __stdcall vehicle_update_engine(long vehicle_index, real throttle_input, short new_gear)
 {
@@ -2269,7 +2268,7 @@ void __stdcall vehicle_update_engine(long vehicle_index, real throttle_input, sh
 		vehicle->engine_load += (throttle - engine) * (g_game_time_globals->seconds_per_tick * k_engine_load_rate);
 		vehicle->engine_load = PIN(vehicle->engine_load, 0.0f, 1.0f);
 
-		// Direction changes and departures from neutral take effect immediately.
+		// Shift immediately out of neutral or between a forward gear and reverse or neutral.
 		if (crosses_forward_boundary || (vehicle->gear == NONE && new_gear != vehicle->gear))
 		{
 			vehicle->gear = (char)new_gear;
@@ -2376,8 +2375,8 @@ void vehicle_update_engine_feedback(long vehicle_index, s_vehicle_physics_state 
 
 void vehicle_update_idle_timer(long vehicle_index);
 
-// Steers a differential drive vehicle by driving its two sides at different speeds.
-// Contacts with even indices are on the left. At full turn the two sides run in opposite directions.
+// Steers differential drive by setting left speed for even contacts and right speed for odd ones.
+// At full turn, the two speeds are equal and opposite.
 // @retail 0xf1cd0
 void __stdcall vehicle_update_differential_drive(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -2412,7 +2411,7 @@ void __stdcall vehicle_update_differential_drive(long vehicle_index, s_vehicle_p
 	{
 		state->contacts[i].speed = (i & 1) ? right_speed : left_speed;
 	}
-	/* the turning of each side for the animation, kept within the definition's period */
+	/* Wrap each side's spin to the animation period. A large reverse step can leave a negative remainder. */
 	vehicle->left_wheel_spin += left_speed * dt;
 	vehicle->left_wheel_spin = definition->wheel_spin_limit > k_wheel_spin_minimum_period ?
 		(real)fmod(vehicle->left_wheel_spin > 0.0f ? vehicle->left_wheel_spin : vehicle->left_wheel_spin + definition->wheel_spin_limit,
@@ -2428,7 +2427,7 @@ void __stdcall vehicle_update_differential_drive(long vehicle_index, s_vehicle_p
 
 void vehicle_update_brake_timer(long vehicle_index);
 
-// Adds delta to a wheel's spin and wraps it into the animation period, also in reverse.
+// Advances and wraps wheel spin in either direction. Periods at or below 0.001 reset it to zero.
 PRIVATE inline void vehicle_wheel_spin_wrap(real *spin, real delta, real const *period)
 {
 	*spin += delta;
@@ -2439,7 +2438,7 @@ PRIVATE inline void vehicle_wheel_spin_wrap(real *spin, real delta, real const *
 	}
 }
 
-// Builds the contact's world transform by turning it about the vehicle's up axis.
+// Builds the contact's world transform by turning its axes about the vehicle's up axis.
 // The quaternion takes the sine and cosine of half the steering angle.
 PRIVATE inline void vehicle_contact_steer(s_vehicle_physics_state *state, s_friction_point *contact, real sine,
 	real cosine, quaternionf *rotation)
@@ -2457,7 +2456,8 @@ PRIVATE inline void vehicle_contact_steer(s_vehicle_physics_state *state, s_fric
 }
 
 // Updates the drive, brakes and steering of a vehicle that steers with its wheels.
-// All contacts get the same rolling speed, but ground friction uses it only at powered contacts.
+// Powered contacts measure slip against drive speed. Free wheels roll with the ground.
+// At braking or locked contacts, friction opposes all motion along the surface.
 // @retail 0xf1f80
 void __stdcall vehicle_update_wheel_drive(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -2487,7 +2487,7 @@ void __stdcall vehicle_update_wheel_drive(long vehicle_index, s_vehicle_physics_
 
 	real throttle = vehicle->throttle >= 0.0f ? vehicle->throttle : 0.0f - vehicle->throttle;
 
-	// Braking stops wheel rotation even if the engine keeps turning.
+	// Braking locks the contacts and zeros drive speed even if the engine keeps turning.
 	vehicle_update_engine(vehicle_index, throttle, vehicle_select_gear(vehicle_index, vehicle->throttle));
 	if (braking)
 	{
@@ -2539,7 +2539,7 @@ void __stdcall vehicle_update_wheel_drive(long vehicle_index, s_vehicle_physics_
 	vehicle_update_engine_feedback(vehicle_index, state);
 	vehicle_update_idle_timer(vehicle_index);
 
-	// Advance the two spin animations independently of the contact force.
+	// Drive speed advances both spins unless the handbrake holds the second still.
 	real spin = drive_speed * dt;
 
 	vehicle_wheel_spin_wrap(&vehicle->wheel_spin, spin, &definition->wheel_spin_limit);
@@ -2556,9 +2556,9 @@ real g_vehicle_hover_turn_boost_scale = 2.5f;
 
 PRIVATE inline void vehicle_turn_about(vector3f const *axis, real sine, real cosine, vector3f *vector);
 
-/* Moves a hover vehicle for one tick, along the driver's chosen heading and its left and up axes. Crouch commands
-   descent and takes priority over the brake control, which commands ascent. Friction slows motion on axes with zero
-   target speed. Torque turns and banks the vehicle. */
+/* Moves a hover vehicle for one tick. The driver's chosen heading and world up define the thrust
+   axes before banking. Crouch commands descent and takes priority over the brake, which commands
+   ascent. Friction slows motion on idle axes. Torque turns and banks the vehicle. */
 // @retail 0xf2360
 void __stdcall vehicle_apply_hover_thrust(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -2579,7 +2579,7 @@ void __stdcall vehicle_apply_hover_thrust(long vehicle_index, s_vehicle_physics_
 	else if (vehicle->control_flags & k_vehicle_brake_button)
 		vehicle->lift_input = 1.0f;
 
-	// Approach the vertical target at the slide rate.
+	// Forward and reverse limits set the lift target. Slide rates and limits govern the approach.
 	real lift_input = vehicle->lift_input;
 	real bound = (0.0f > lift_input ? definition->speed.negative_limit : definition->speed.maximum) * lift_input;
 	vehicle_approach(&vehicle->lift_speed, &definition->slide, bound, dt);
@@ -2682,7 +2682,7 @@ void __stdcall vehicle_apply_hover_thrust(long vehicle_index, s_vehicle_physics_
 	real cosine = (real)cos(bank);
 	vehicle_turn_about(forward, (real)(sin(bank)), cosine, &up);
 
-	// Turn the current orientation toward the banked target.
+	// Use angular velocity error to turn toward the banked target.
 	{
 		transform4x3f current;
 		transform4x3f desired;
@@ -2787,9 +2787,9 @@ CHECK_OFFSET(s_vehicle_state_body, inertia.mass, 0x64);
 
 #define VEHICLE_BODY(state) ((s_vehicle_state_body *)&(state)->matrix)
 
-/* Moves a skating vehicle for one tick. It glides forward or sideways. Grip scales thrust and steering torque.
-   As grip falls, the driver gains more control over tilt. The vehicle also tries to level itself while its up axis
-   points above the horizon. A tilt of about 102 degrees or more cuts out these forces and torques. */
+/* Updates skating velocities and grip for one tick. Less grip weakens thrust and steering
+   but gives the driver more control over tilt. At about 102 degrees of tilt, drive forces
+   and torques cut out. Ground forces and grip updates continue. */
 // @retail 0xf3010
 void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_physics_state *state, real heading_error)
 {
@@ -2839,7 +2839,7 @@ void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_phys
 
 			if (definition->specific_type == _skating_slope_sensitive)
 			{
-				/* Subtype 1 loses up to 33 percent speed uphill and gains as much downhill. */
+				/* Subtype 1 lowers each speed limit up to 33 percent uphill and raises it as much downhill. */
 				// The planar helpers take vector2f. The xy member of vector3f is a point2f.
 				real pitch = (real)atan2(VEHICLE_BODY(state)->matrix.forward.k, magnitude2d((vector2f const *)&VEHICLE_BODY(state)->matrix.forward));
 				real roll = (real)atan2(VEHICLE_BODY(state)->matrix.left.k, magnitude2d((vector2f const *)&VEHICLE_BODY(state)->matrix.left));
@@ -2860,7 +2860,7 @@ void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_phys
 				speed *= k_skating_brake_speed_scale;
 			speed *= scale;
 
-			// Grip, heading error and damage limit the change in velocity.
+			// Grip and damage limit acceleration, as does a heading error over 45 degrees during contact.
 			vector3f desired;
 			vector3f_assign(&desired, speed * throttle.i, speed * throttle.j, 0.0f);
 			vector3f local;
@@ -2869,8 +2869,8 @@ void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_phys
 			local.k = 0.0f;
 
 			bool pushing = vehicle->throttle != 0.0f || vehicle->steering != 0.0f;
-			/* With idle controls, local opposes the remaining velocity. Use the direction
-			   of that velocity to choose the forward and sideways deceleration limits. */
+			/* With idle controls, negate local to get the direction of motion and blend the forward and sideways
+			   deceleration limits. */
 			real push_angle = pushing ? (real)atan2(desired.j, desired.i) : (real)atan2(-local.j, -local.i);
 			real push_forward = (real)fabs(vehicle_angle_fraction(push_angle));
 			/* a variable of its own to match the original's code */
@@ -2917,7 +2917,7 @@ void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_phys
 			real rate = (real)(sqrt(fabs(heading_error) * maximum_yaw_acceleration * 2.0f) * SIGN(heading_error));
 			if (SIGN(heading_error) == SIGN(rate) && ABSOLUTE(heading_error) < ABSOLUTE(rate) * dt * 2.0f)
 				rate = heading_error / dt * 0.5f;
-			// From here on, rate is the yaw acceleration needed to reach the target rate in one step.
+			// Convert the target yaw rate to the acceleration needed to reach it in one tick.
 			/* two statements to match the original's code */
 			rate = (rate - turn_rate) / dt;
 			rate = vehicle_pin(rate, -maximum_yaw_acceleration, maximum_yaw_acceleration);
@@ -2925,7 +2925,8 @@ void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_phys
 				vehicle->skating.motion.traction.fraction, &torque);
 		}
 
-		// As grip falls, the driver controls more of the tilt. Damping slows the lean.
+		// Less grip gives the driver more tilt control. The vehicle also levels itself while its up axis points above
+		// the horizon.
 		if (1.0f > vehicle->skating.motion.traction.fraction)
 		{
 			vector3f left;
@@ -2991,7 +2992,7 @@ void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_phys
 				cross3f(&left, g_real_math_up3d, &direction);
 				if (vector3f_normalize_get_length(&direction) > 0.0f)
 				{
-					/* In the air the forward and upward push fades over one second. */
+					/* The forward and upward push grows as grip falls and fades over one second in the air. */
 					real fade = 1.0f - vehicle->skating.status.airborne_ticks * dt;
 					real strength = (1.0f - vehicle->skating.motion.traction.fraction) * VEHICLE_BODY(state)->inertia.mass * PIN(fade, 0.0f, 1.0f);
 					/* a variable of its own to match the original's code */
@@ -3069,8 +3070,8 @@ PRIVATE inline real vehicle_trick_duration(long vehicle_index)
 	return 0.0f;
 }
 
-/* Returns how far through its trick the vehicle is, 0 to 1. A roll starts fast and slows down, a loop starts
-   slowly. Without a trick, or after its end, the result is 0. */
+/* Returns trick progress from 0 toward 1, or 0 without an active trick.
+   Rolls slow down and loops speed up. */
 // @retail 0xf4250
 real vehicle_get_trick_progress(long vehicle_index)
 {
@@ -3112,9 +3113,9 @@ bool vehicle_is_performing_trick(long vehicle_index)
 	return result;
 }
 
-// Returns the trick that the driver asks for with the stick, or _vehicle_no_trick. The driver must be braking without
-// boost input and push the stick far enough. Within 36 degrees of backward the stick asks for a loop, elsewhere for a
-// roll to its side. The five degrees either side of forward give no roll.
+// Returns the trick the driver requests or _vehicle_no_trick. The driver must brake without
+// pressing boost and push the stick far enough. Within 36 degrees of backward the stick requests
+// a loop, less than 5 degrees from forward no trick, and elsewhere a roll to that side.
 // @retail 0xf4360
 long vehicle_get_requested_trick(long vehicle_index)
 {
@@ -3151,7 +3152,7 @@ long vehicle_get_requested_trick(long vehicle_index)
 	return result;
 }
 
-/* Turns a vector toward the unit vector at its side, by the sine and cosine of an angle. */
+/* Rotates vector toward side for positive angles. Both must be perpendicular unit vectors. */
 PRIVATE inline void vehicle_turn_toward(vector3f const *side, real sine, vector3f *vector, real cosine)
 {
 	vector->i = cosine * vector->i + sine * side->i;
@@ -3242,8 +3243,9 @@ build_left:
 void __stdcall vehicle_emit_engine_wash(long vehicle_index);
 void __stdcall vehicle_emit_ground_spray(long vehicle_index);
 
-// Counts consecutive ticks of braking input for wheel drive. The brake button counts at any speed,
-// and opposing the motion with the throttle counts above one unit per second.
+// Counts consecutive braking ticks for wheel drive, up to 254. Other drives reset the count.
+// The button always counts. Throttle opposing forward or backward motion counts above
+// one unit per second of total speed.
 // @retail 0xf5bf0
 void vehicle_update_brake_timer(long vehicle_index)
 {
@@ -3310,10 +3312,9 @@ bool __stdcall vehicle_set_seat_reservation(long vehicle_index, long seat_index,
 	return result;
 }
 
-/* Returns true if the wheel brakes are on. Opposing the motion with the throttle can engage them
-   for up to half a second. The brake button keeps them engaged beyond that.
-   With the button released, vehicle_update_brake_timer clears the timer unless the throttle
-   opposes the motion and the vehicle moves faster than one unit per second. */
+/* Returns true if the wheel brakes are on. Opposing the motion with the throttle can engage
+   them for up to half a second. Once the brake timer starts, holding the brake button keeps
+   them engaged beyond that. */
 // @retail 0xf5d70
 bool vehicle_is_braking(long vehicle_index)
 {
@@ -3323,9 +3324,9 @@ bool vehicle_is_braking(long vehicle_index)
 		g_game_time_globals->seconds_per_tick || (vehicle->control_flags & k_vehicle_brake_button));
 }
 
-/* Returns the requested parking brake strength from 0 to 1. It starts to rise after 0.45 seconds
-   of idle time and reaches 1 another 0.8 seconds later. With a driver at 1.75 units per second
-   or more, it returns zero. The physics step applies the brake only if the ground contacts can hold. */
+/* Returns the requested parking brake strength from 0 to 1. It rises after 0.45 seconds of idle
+   time and reaches 1 another 0.8 seconds later unless the 126-tick limit intervenes.
+   With a driver at 1.75 units per second or more, it returns zero. */
 // @retail 0xf5e00
 real vehicle_get_parking_brake_strength(long vehicle_index)
 {
@@ -3345,11 +3346,9 @@ real vehicle_get_parking_brake_strength(long vehicle_index)
 	return result;
 }
 
-/* Counts idle ticks for the parking brake, up to 126. An idle vehicle has no driver or a speed of at most
-   1.75 units per second. At least one contact must touch the ground without sliding. With 16 contacts
-   this test always passes because the signed mask cannot equal 65535.
-   Braking counts as idle. Otherwise input must be at most 0.001 in magnitude, measured by throttle alone for wheel
-   drive and by all three inputs for differential drive. */
+/* Counts up to 126 idle ticks with no driver or speed at most 1.75 units per second and a nonsliding
+   ground contact. With 16 contacts the signed mask cannot equal 65535, so the contact test always passes.
+   Unless braking, input magnitude must be at most 0.001 for throttle alone on wheel drive or all three inputs otherwise. */
 // @retail 0xf5ee0
 void vehicle_update_idle_timer(long vehicle_index)
 {
@@ -3383,7 +3382,7 @@ void vehicle_update_idle_timer(long vehicle_index)
 	}
 }
 
-// Starts the effects that a vehicle makes on the ground: engine wash below a hover vehicle, spray below a skating one.
+// Starts engine wash for hover vehicles and ground spray for skating vehicles.
 // @retail 0xf6010
 void vehicle_update_ground_effects(long vehicle_index)
 {
@@ -3401,7 +3400,7 @@ void vehicle_update_ground_effects(long vehicle_index)
 /* Starts engine wash effects where rays from the vehicle's wash markers hit a surface.
    Lift speed sets the ray length for primary markers. Secondary markers use the stored turn rate
    fraction. It starts at zero and only flight updates it from angular speed.
-   Negative lengths reverse the rays. The effect fades as the hit approaches the end of the ray. */
+   Negative lengths reverse the rays. Both effect scales fade to zero at the ray's end. */
 // @retail 0xf6060
 void __stdcall vehicle_emit_engine_wash(long vehicle_index)
 {
@@ -3430,7 +3429,7 @@ void __stdcall vehicle_emit_engine_wash(long vehicle_index)
 			real length;
 
 			collision.material_type = NONE;
-			random_vector_in_cone(&g_random_seeds->seed, &marker->matrix.forward, 0.0f, k_engine_wash_cone, &direction);
+			random_vector_in_cone(&g_random_seeds->local_seed, &marker->matrix.forward, 0.0f, k_engine_wash_cone, &direction);
 			length = (i < primary_count ? vehicle->lift_speed : vehicle->turn_rate_fraction)
 				* k_wash_ray_length_scale + k_wash_ray_base_length;
 			vector.i = direction.i * length;
@@ -3503,7 +3502,7 @@ void __stdcall vehicle_emit_ground_spray(long vehicle_index)
 					vector3f vector;
 
 					collision.material_type = NONE;
-					random_vector_in_cone(&g_random_seeds->seed, &marker->matrix.forward, 0.0f, k_spray_cone, &direction);
+					random_vector_in_cone(&g_random_seeds->local_seed, &marker->matrix.forward, 0.0f, k_spray_cone, &direction);
 					vector3f_assign(&vector, direction.i, direction.j, direction.k);
 					if (collision_trace_line((k_collision_level_geometry_mask | k_collision_fog_planes_flag),
 						&marker->matrix.position, &vector, vehicle_index, NONE,
@@ -3564,12 +3563,12 @@ void __stdcall vehicle_emit_ground_spray(long vehicle_index)
 }
 
 /* Measures suspension compression and returns true if it requests the suspension sound.
-   A change in the stored compression requests a late pose update. A change in compression alone
-   does not give a true result. Rays run along the vehicle's down axis from markers on node zero.
-   With stagger_and_smooth set, each ray runs every fourth tick and
-   compression moves halfway to the latest sample each tick. The caller clears this option when
-   the vehicle is at rest with idle controls. All rays then run at once and compression takes the
-   full sample without playing a sound. */
+   Changed compression requests a late update for the active root object.
+   Rays point down the vehicle's axis from node zero. Other nodes give a target of zero.
+   Missing or unnamed markers leave compression unchanged.
+   With stagger_and_smooth set, each ray runs every fourth tick. Compression moves halfway
+   to the latest sample each tick, rounded down to a byte. Clear the flag for a final
+   update at rest to sample all rays at once and take the full sample without sound. */
 // @retail 0xf6670
 bool __stdcall vehicle_update_suspension(long vehicle_index, bool stagger_and_smooth)
 {
@@ -3605,7 +3604,7 @@ bool __stdcall vehicle_update_suspension(long vehicle_index, bool stagger_and_sm
 				s_friction_point_definition const *contact = NULL;
 				long i;
 
-				// Match this suspension animation to the wheel with the same damage region.
+				// Use the first friction point with the same damage region name and a valid region index.
 				for (i = 0; i < contact_count; i++)
 				{
 					s_friction_point_definition const *entry = &definition->physics.friction_points[i];
@@ -3670,11 +3669,9 @@ bool __stdcall vehicle_update_suspension(long vehicle_index, bool stagger_and_sm
 							}
 						}
 
-				// The query clamps both ends of the ray to its bounds. Use the hit fraction along
-				// that segment with the original extension depth to estimate the distance.
-				// Compression falls from full at compression_depth to zero at extension_depth
-				// using that estimate. A miss counts as full compression only if the ray starts
-				// in solid space.
+				// Estimate distance from the clamped ray's hit fraction and the original extension depth.
+				// Compression falls from full at compression_depth to zero at extension_depth.
+				// Without a hit, only a start in solid space or outside the level gives full compression.
 						if (query_volume && query_volume->havok_bounded_ray_find_nearest(&ray, NONE))
 						{
 							real extension_past_compression = ray.t * extension_depth - compression_depth;
@@ -3734,7 +3731,7 @@ bool __stdcall vehicle_update_suspension(long vehicle_index, bool stagger_and_sm
 	return sounded;
 }
 
-/* Returns a value as a part of its maximum, or 0 when the maximum is too small. */
+/* Returns value divided by maximum, or zero if the absolute value of maximum is at most 0.001. */
 // @retail 0xf78b0
 static inline real __stdcall vehicle_get_limit_fraction(real value, real maximum)
 {
@@ -3801,9 +3798,9 @@ static inline real __stdcall vehicle_get_control_limit(long vehicle_index, long 
 
 inline bool __stdcall word_flag_is_set(long bit, word const *flags);
 
-// Returns true if it recognizes the name and writes the model input's value and active flag.
-// An unknown name returns false and leaves both outputs unchanged. Values range from 0 to 1.
-// Both engine inputs can stay active at zero, but the powered version requires positive driver power.
+// Returns true for a known model input and writes its value (0 to 1) and active flag.
+// An unknown name returns false and leaves both outputs unchanged. Positive values are active.
+// At zero, engine stays active. powered_engine stays active only with positive driver power.
 // @retail 0xf6d10
 bool __stdcall vehicle_query_function_value(long vehicle_index, long name, real *value, bool *active)
 {
@@ -3814,7 +3811,7 @@ bool __stdcall vehicle_query_function_value(long vehicle_index, long name, real 
 
 	switch (name)
 	{
-	// Directional inputs use the magnitude divided by the limit on the named side.
+	// Divide turn magnitude by the named side's limit. Requested forward and reverse speeds use the sign.
 	case _animation_turn_left:
 		result = vehicle_get_limit_fraction((real)fabs(vehicle->steering_angle),
 			vehicle_get_control_limit(vehicle_index, _limit_left_steering));
@@ -4203,11 +4200,9 @@ bool __stdcall vehicle_find_wreck_pending_damage(long *vehicle_index)
 	return false;
 }
 
-/* Scales the change in velocity from gravity by the definition's lift while the vehicle has driver power.
-   On differential or wheel drive, the vehicle counts contacts that touch the ground without sliding.
-   If they form a majority and gravity pulls against the vehicle's up axis, only 45 percent of the
-   component perpendicular to that axis remains.
-   While boosting in flight, gravity also scales by one minus the absolute throttle. */
+/* Scales the velocity change from gravity by lift while the vehicle has driver power. On differential or wheel
+   drive, if most contacts grip and gravity pulls against the up axis, only 45 percent of the perpendicular
+   component remains. In flight, a positive boost fraction also scales gravity by one minus the absolute throttle. */
 // @retail 0xf7ed0
 void vehicle_scale_gravity(long vehicle_index, vector3f *gravity_change)
 {
@@ -4233,7 +4228,8 @@ void vehicle_scale_gravity(long vehicle_index, vector3f *gravity_change)
 				long gripping = 0;
 				long i;
 
-				// A clear bit means the contact touches the ground without sliding.
+				// A clear bit means ground contact without sliding. A reset clears all bits until the first physics
+				// step.
 				for (i = 0; i < contact_count; i++)
 				{
 					if (!(vehicle->contact_flags & (1 << i)))
@@ -4263,7 +4259,7 @@ void vehicle_scale_gravity(long vehicle_index, vector3f *gravity_change)
 			break;
 		}
 		case _vehicle_flight:
-			// Full throttle cancels gravity during a boost in either direction.
+			// Full forward or reverse throttle cancels gravity even while the boost fraction falls.
 			if (unit_get_boost_fraction(vehicle_index) > 0.0f)
 			{
 				real damping = 1.0f - (vehicle->throttle >= 0.0f ? vehicle->throttle : 0.0f - vehicle->throttle);
@@ -4289,10 +4285,9 @@ PRIVATE inline void vehicle_tilt(vector3f *forward, vector3f *up, real sine, rea
 	vehicle_turn_toward(&backward, sine, up, cosine);
 }
 
-/* Moves a flying vehicle for one tick. It is faster in a dive or under boost and slower in a climb. After the
-   cooldown a trick can replace the driver's target orientation.
-   Torque steers and banks the vehicle. Boost skips sideways thrust except during rolls, when the sideways speed
-   multiplier fades with trick progress. */
+/* Moves, steers and banks a flying vehicle for one tick. Diving raises the target speed, climbing lowers it
+   and boost scales it. After the cooldown a trick can override the driver's aim. Boost skips separate
+   sideways thrust except during rolls, when the sideways speed multiplier fades with trick progress. */
 // @retail 0xf4800
 void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -4363,7 +4358,7 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 		}
 	}
 
-	// With zero or reverse speed commanded, limit horizontal braking and leave lift to gravity compensation.
+	// At zero or reverse command, limit horizontal braking and leave vertical acceleration to lift.
 	if (0.0f >= vehicle->controls.speed)
 	{
 		// The sign test adds acceleration directly, without multiplying by the tick duration.
@@ -4378,7 +4373,7 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 		acceleration.k = 0.0f;
 	}
 
-	// Only rolls keep sideways thrust under boost. This test uses the advanced trick clock.
+	// Under boost, only rolls get separate sideways acceleration. Use the advanced trick clock.
 	bool rolling = vehicle_is_performing_trick(vehicle_index) &&
 		(vehicle->trick == _vehicle_roll_left || vehicle->trick == _vehicle_roll_right);
 	if (!TEST_FIELD_BIT(VEHICLE_DRIVING_FLAGS(vehicle->driving_flags)->is_boosting) || rolling)
@@ -4418,7 +4413,9 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 	}
 
 	real horizontal_speed = magnitude2d((vector2f const *)&linear_velocity);
-	/* Lift grows with the largest of horizontal speed and the two commanded speed magnitudes. */
+	/* Lift uses the largest of horizontal speed and the two commanded speed magnitudes.
+	   With zero forward command and no trick orientation, rising through the medium cuts lift
+	   by up to 20 percent at one unit per second. */
 	real lift = MAX(ABSOLUTE(vehicle->controls.speed), MAX(ABSOLUTE(vehicle->controls.turn),
 		horizontal_speed)) - g_vehicle_flight_lift_min_speed;
 	lift = MIN(MAX(0.0f, lift), g_vehicle_flight_lift_max_speed) / (g_vehicle_flight_lift_max_speed - g_vehicle_flight_lift_min_speed);
@@ -4459,7 +4456,7 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 		vehicle_tilt(&desired.forward, &desired.up, (real)sin(definition->unmanned_pitch), (real)cos(definition->unmanned_pitch));
 	}
 
-	// Bank with both turn and slide unless the vehicle is looping.
+	// Bank with turn and slide except during a loop after its first tick.
 	if (!has_trick_orientation || vehicle->trick != _vehicle_loop)
 	{
 		real maximum_bank = definition->steering_angles.lo * k_radians_per_degree;
@@ -4491,7 +4488,7 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 	}
 	cross3f_staged(&desired.up, &desired.forward, &desired.left);
 
-	// The vehicle turns toward the target by the shorter arc.
+	// Choose the requested spin along the shorter arc to the target.
 	quaternionf rotation;
 	vector3f axis;
 	real angle;
@@ -4545,10 +4542,9 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 	vehicle_apply_physics_step(vehicle_index, state, 0.0f, &force, &torque);
 }
 
-/* Counts how many ticks the vehicle has touched something, been in the air or touched something upside down.
-   Body or ground contact counts toward contact_ticks and resets airborne_ticks. A hover point alone only resets
-   airborne_ticks. Inverted contact requires up.k below zero, or below -0.075 in flight.
-   All three counters stop at 255. */
+/* Counts consecutive ticks of body or ground contact, flight without contact and inverted contact.
+   A hover point touching alone resets all three counters. Inverted contact requires up.k below
+   zero, or below -0.075 in flight. All three counters stop at 255. */
 // @retail 0xf6bd0
 void __stdcall vehicle_update_contact_timers(long vehicle_index, s_vehicle_physics_state *state)
 {

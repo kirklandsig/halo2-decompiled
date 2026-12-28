@@ -38,7 +38,6 @@ enum
 {
 	_vertex_register_texcoord = 1,
 	_vertex_register_color = 5,
-	_cull_mode_none = 0,
 	k_pulse_border_color = 0x46000000
 };
 

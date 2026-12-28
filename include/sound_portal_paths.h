@@ -1,5 +1,9 @@
-/* Background loops and reverbs reach the listener through cluster portals. Each sound takes its
-   shortest path, counting both distance to the portal and travel between clusters. */
+/* Finds the background loops and reverbs of a level that a listener hears, and the path that each takes.
+   A level is divided into regions called clusters, and portals are the openings between them. A cluster names one
+   background sound and one sound environment (reverb) by index, or NONE. Several clusters can share an index.
+   Each index keeps one path, the shortest: the travel between the clusters plus the distance from the listener to
+   the portal. The indices of the listener's own cluster are local and have distance zero.
+   sound_looping_paths.cpp turns the paths into the loops and reverbs that play. */
 
 #ifndef SOUND_PORTAL_PATHS_H
 #define SOUND_PORTAL_PATHS_H
@@ -10,24 +14,32 @@
 enum
 {
 	k_maximum_background_sounds = 64,	/* of a level, and as many sound environments */
-	k_background_sound_mask_words = k_maximum_background_sounds / 32
+	k_background_sound_mask_words = k_maximum_background_sounds / 32	/* one bit per sound */
 };
 
+/* How a background sound sets its three gains (s_loop_path_sound). */
 enum e_background_sound_flag
 {
-	_background_sound_has_gains_flag = 0x1,	/* else inside, portal and outside are all 1 */
-	/* When the nearest path is local, these flags let the first chosen sound take its portal
-	   or outside gain from the inside gain of the next path with the same loop, in distance order. */
+	_background_sound_has_gains_flag = 0x1,	/* otherwise all three gains start at 1 */
+	/* These two change the first loop chosen while the nearest path is local. A search from the second path on finds
+	   the next path with the same loop, which can be the chosen one itself. That path supplies the portal distance.
+	   Its inside gain, or 1 if it sets no gains, replaces the portal or outside gain, without the weather's fade.
+	   A new outside gain changes nothing, because a local path blends toward the inside gain. */
 	_background_sound_portal_like_next_flag = 0x2,
 	_background_sound_outside_like_next_flag = 0x4,
+	/* The weather's fade scales all three gains. The loop plays its alternate tracks until the weather has stopped. */
 	_background_sound_follows_weather_flag = 0x8
 };
 
-/* A background sound of the level. tag names its loop. When the nearest path is local, the first
-   chosen sound supplies an extra loop through detail_tag. The path search includes sounds whose
-   tag is NONE. The caller skips them when choosing loops in sound_looping_paths.cpp.
-   range limits incoming paths and sets the distance over which gain changes from portal to inside or outside.
-   These three gains are linear. A full fade takes fade_time seconds, or two if |fade_time| < 0.0001. */
+/* A background sound of the level. tag names its loop. The path search also reports sounds whose tag is NONE, and
+   sound_ambience_update_loops skips them.
+   detail_tag names a second loop, or NONE. It plays while this is the first sound chosen and the nearest path is local.
+   range is the longest full path at which the sound is heard. The distance to the portal alone sets the loop's
+   playback scale: the portal gain at the portal, and from range on the inside gain if the nearest path is local or
+   the outside gain if not.
+   Each update changes the loop's linear gain and its scale by at most the elapsed time divided by fade_time, in
+   seconds.
+   A fade_time within 0.0001 of zero stands for two seconds. */
 struct s_loop_path_sound
 {
 	byte unknown00[0x24];
@@ -47,8 +59,11 @@ CHECK_SIZE(s_loop_path_sound, 0x64);
 CHECK_OFFSET(s_loop_path_sound, tag, 0x24);
 CHECK_OFFSET(s_loop_path_sound, range, 0x44);
 
-/* The radius limits the path distance from another cluster. The fade defaults to two seconds when
-   the absolute value of transition_time is below 0.0001 seconds. */
+/* A sound environment of the level. tag names its reverb.
+   radius is the longest full path at which the reverb is heard. Closer to the portal than radius, the reverb comes from
+   an arc around the listener and not from all sides (sound_portal_angles.h).
+   transition_time is how many seconds the reverb takes to fade in or out. sound_listener_update_environments takes two
+   seconds if it is within 0.0001 of zero, and sound_environments_update raises anything below 0.001 to 0.001. */
 struct s_listener_environment_definition
 {
 	byte unknown00[0x24];
@@ -63,22 +78,26 @@ CHECK_OFFSET(s_listener_environment_definition, radius, 0x28);
 struct s_structure_bsp_tag;
 union point3f;
 
-/* Find the background sounds within range and write their indices, nearest first.
-   Write at most k_maximum_background_sounds indices. Several can name the same loop.
-   The local sound has distance zero and keeps the listener's cluster. Its portal is the nearest
-   exit to a different sound index, even one with no sound. Its portal is NONE if there is no such exit.
-   Each sound's range takes precedence over fallback_range. Optional outputs give gains (real dB bits),
-   portals, the cluster of each sound and the number found. Without count, fill unused entries up to
-   the level's background sound count with NONE and silence. */
+/* Lists the background sounds within range of a point, nearest first, each index once. Several can name one loop.
+   cluster_index is the valid cluster of the point. indices has room for k_maximum_background_sounds entries, and so has
+   each other array that is passed.
+   A portal that blocks sound is skipped. Among equally long paths to one index the last one counts.
+   Each sound has its own range, and a range of zero counts too. fallback_range stands in only for a missing definition.
+   The local sound keeps the listener's cluster. Its portal is the nearest exit to a cluster with another sound or none,
+   at any distance, or NONE without such an exit.
+   gains, portals, clusters and count are optional. A gain holds decibels as real bits and falls smoothly from full at
+   distance zero to silence (-64 dB) at the range. It needs a definition and takes the range as at least 0.001 world
+   units. clusters receives the cluster in which each sound lies.
+   With count, the entries past it are left alone. Without count, they get NONE and silence, up to the number of
+   background sounds in the level. */
 void __stdcall sound_portal_find_ambient_paths(
 	s_structure_bsp_tag *bsp, long cluster_index, point3f const *point, real fallback_range, long *indices,
 	long *gains, long *portals, long *clusters, long *count);
 
-/* Write the indices of the two nearest sound environments within range, nearest first.
-   Each environment's radius takes precedence over fallback_range.
-   The optional gains, portals, clusters and count work as in sound_portal_find_ambient_paths.
-   Write at most two entries, including unused entries when count is NULL, and never more than
-   the level's environment count. */
+/* Lists the one or two nearest sound environments within range of a point, nearest first, or none.
+   The parameters and rules are those of sound_portal_find_ambient_paths, with the environment's radius as its range.
+   Each array has room for k_sound_environment_count entries (two). With or without count, no entry is written past
+   that or past the number of environments in the level. */
 void __stdcall sound_portal_find_environment_paths(
 	s_structure_bsp_tag *bsp, long cluster_index, point3f const *point, real fallback_range, long *indices,
 	long *gains, long *portals, long *clusters, long *count);

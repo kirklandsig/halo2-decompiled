@@ -22,17 +22,6 @@
 void __stdcall player_slot_change_profile(long index, s_player_profile *settings, long profile_index);
 void __stdcall player_slot_store_profile(long index, s_player_profile_settings *settings, long profile_index);
 
-// The HUD can draw the selected hint during the active and grace periods.
-enum e_player_hint_state
-{
-	_hint_waiting = 0,
-	_hint_display_delay = 1,
-	_hint_active = 2,
-	_hint_grace_period = 3,
-	_hint_pause = 4,
-	_hint_complete = 5
-};
-
 enum
 {
 	k_hint_switch_window_seconds = 2,

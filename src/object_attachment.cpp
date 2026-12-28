@@ -106,8 +106,8 @@ enum
 	_object_bsp_policy_allow_transitions = 0 /* a value of bsp_policy */
 };
 
-/* Cleanup tests the direction of aim out to 1.2 times the model's last drawing distance.
-   A model with no positive drawing distance gets a range of 40 units. */
+/* Cleanup aim range is 1.2 times the model's last drawing distance.
+   A nonpositive distance gives 40 units. No model gives zero range. */
 #define k_cleanup_range_scale 1.2f
 #define k_default_cleanup_range_squared 1600.0f
 
@@ -240,9 +240,9 @@ done:
 	return source_index;
 }
 
-// Finds an object's markers with the given name and returns how many it found. With own_markers_only,
-// it ignores markers supplied by a parent or holder. If none are found, the object's first node supplies
-// a transform even when count is zero. Only the empty name counts that as a match.
+// Finds up to count markers by name and returns how many it finds. With own_markers_only, it ignores
+// markers from a parent or holder. With no matches, it writes the object's first node transform
+// even when count is zero. Only a zero name counts this as a match.
 // @retail 0xb8d30
 short object_find_markers(long object_index, long marker_name, s_object_marker *markers, short count, bool own_markers_only)
 {
@@ -308,12 +308,12 @@ short object_find_markers(long object_index, long marker_name, s_object_marker *
 	return result;
 }
 
-// Requests rest for an object or wakes it and its parents.
+// Requests rest or wakes the object.
 // Kept out of line to match the original's code.
 __declspec(noinline) void __stdcall object_set_physics_at_rest(long object_index, bool at_rest);
-// Sets the rest flag or wakes the object and its parents. Bipeds, vehicles, machines, crates and
-// creatures with an active physics component ignore rest requests and wake their rigid bodies on request.
-// Only items and projectiles with a replication entity mark the change for sending.
+// Requests rest or wakes the object and, if it was asleep, its parents. Units, machines, crates and
+// creatures with active physics and a Havok component leave rest to their rigid bodies.
+// Replicated items and projectiles report even repeated requests.
 // @retail 0xb9b90
 void __stdcall object_set_physics_at_rest(long object_index, bool at_rest)
 {
@@ -357,8 +357,8 @@ struct s_blend_orientation;
 bool animation_state_begin_pose_blend(s_animation_state *state, real seconds, long node_count, s_blend_orientation *orientations,
 	s_blend_orientation const *targets);
 
-/* Starts a timed blend of an object's node orientations over the given seconds and wakes the object. A longer
-   blend that still runs is left alone. */
+/* Requests a blend from the current pose and wakes the object. A blend with more time left continues.
+   A new blend lasts at most 127 ticks. One tick or less disables blending. */
 // @retail 0xba350
 void object_blend_node_orientations(long object_index, real seconds)
 {
@@ -375,7 +375,7 @@ void object_blend_node_orientations(long object_index, real seconds)
 	}
 }
 
-// Changes an object's scale immediately. Stored node orientations allow a blend from the old size over the given seconds.
+// Sets the scale immediately. Stored orientations allow a blend from the old size over the given seconds.
 // @retail 0xb7680
 void object_change_scale(long object_index, real scale, real seconds)
 {
@@ -402,7 +402,7 @@ void object_change_scale(long object_index, real scale, real seconds)
 	}
 }
 
-// Tells whether the topmost parent of an object is entered in the clusters of the map.
+// Tests whether the object or its topmost parent is registered in map clusters. The index must be valid.
 // @retail 0xb9d20
 bool object_root_is_in_clusters(long object_index)
 {
@@ -416,7 +416,7 @@ bool object_root_is_in_clusters(long object_index)
 	return (OBJECT_HEADER_GET(root_index)->flags >> _object_header_in_clusters_bit) & 1;
 }
 
-// Hides or shows an object, and takes its lights out of the map or puts them back.
+// Hides or shows the object and tries to disconnect or reconnect its lights and its children's lights.
 // @retail 0xb9c60
 void object_hide_or_show(long object_index, bool hide)
 {
@@ -442,7 +442,7 @@ void object_hide_or_show(long object_index, bool hide)
 	}
 }
 
-/* Makes an object without a parent active, so that it is updated, if it is in a cluster of the map. */
+/* Enables updates for a parentless object with a cluster index, even without cluster links. */
 // @retail 0xb7290
 void object_make_active(long object_index)
 {
@@ -464,7 +464,7 @@ void object_make_active(long object_index)
 }
 
 __declspec(noinline) void object_make_inactive(long object_index);
-// Makes an active object inactive. An attached object still updates through its parent.
+// Deactivates the object. An attached object can still update through its parent.
 // @retail 0xb7300
 void object_make_inactive(long object_index)
 {
@@ -512,7 +512,7 @@ static __forceinline void object_rotate_direction(transform4x3f const *matrix, v
 	out->k = matrix->rotation.up.k * z + matrix->rotation.left.k * y + matrix->rotation.forward.k * x;
 }
 
-// Gets the forward and up vectors of an object in the world, through the node of its parent.
+// Gets world forward and up through the parent node for a child. Either output may be NULL.
 // @retail 0xb9fc0
 void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up)
 {
@@ -591,7 +591,7 @@ void __stdcall object_prepare_for_freeing(long object_index, bool unused)
 	}
 }
 
-// Frees an object and its children, with their widgets, attachments and physics.
+// Frees the object and its descendants, including their widgets, attachments and physics.
 // @retail 0xb8460
 void __stdcall object_free_with_children(long object_index, bool detach)
 {
@@ -628,8 +628,8 @@ void __stdcall object_free_with_children(long object_index, bool detach)
 
 void __stdcall object_place_relative_to_matrix(long object_index, transform4x3f const *matrix);
 
-// Detaches an object from its parent, keeping its world pose (position and axes) and giving it the parent's
-// linear and angular velocities. Restores the world pose before the child takes over its own clusters and physics.
+// Detaches the child, preserving its world position and axes and copying the parent's linear and angular
+// velocities. Restores the world pose before restoring cluster links or physics.
 // @retail 0xb9a90
 void object_detach_from_parent(long object_index)
 {
@@ -664,11 +664,9 @@ static __forceinline long next_player_index(s_record_pool *players, long index)
 	return data_datum_index(players, record_pool_get_next_used_index(players, index == NONE ? 0 : (index & k_player_slot_mask) + 1));
 }
 
-// Returns true if a player could notice the object disappearing. Ordinary cleanup then leaves it alone.
-// Forced cleanup skips this test. The root must be active and in a visible cluster inside the structure.
-// Zoom reduces the distance used for the radius and range tests. Beyond the radius, the object must lie
-// within 45 degrees of the aim goal plus its angular radius and within 1.2 times the model's range.
-// A nonpositive model range gives 40 units. An object without a model gets zero range.
+// Returns true if a player could notice the object disappearing, so ordinary cleanup spares it.
+// The root must be active, inside the structure and linked to a visible cluster. Zoom reduces the
+// distance used to test the object's radius and model range. Inside the radius, aim does not matter.
 // @retail 0xbba80
 bool object_is_seen_by_player(long object_index)
 {
@@ -719,7 +717,7 @@ bool object_is_seen_by_player(long object_index)
 				else
 					range_squared = 0.0f;
 
-				// Measure from each player's head and allow for zoom.
+				// Measure from the unit's head marker or, failing that, its first node.
 				long player_index = next_player_index(g_player_records, NONE);
 				while (player_index != NONE)
 				{
@@ -747,7 +745,7 @@ bool object_is_seen_by_player(long object_index)
 							goto done;
 						}
 
-						// Outside the sphere, widen the view cone by the angular radius of the object.
+						// Widen the 45-degree aim cone by the object's angular radius before zoom.
 						if (distance_squared < range_squared)
 						{
 							offset.i = center->x - position.x;
@@ -780,9 +778,9 @@ static __forceinline transform4x3f const *object_attachment_node_transforms(byte
 	return (transform4x3f const *)(object + ((s_attachment_object_view const *)object)->node_matrices_offset);
 }
 
-// Updates the object's bounding and light spheres and returns whether it updated the sphere used for clusters.
+// Updates the bounding and light spheres and returns true if it updates the sphere used for clusters.
 // A large enough shift or any radius change renews cluster membership, which can mark the object for deletion.
-// Objects outside the clusters always return true without joining.
+// Unregistered objects always return true without joining clusters.
 // @retail 0xbdef0
 bool __stdcall object_update_bounding_sphere(long object_index)
 {
@@ -792,7 +790,7 @@ bool __stdcall object_update_bounding_sphere(long object_index)
 	real *bounds_radius = &object->bounds_radius;
 	bool from_physics = false;
 
-	// Active crates can have several moving bodies. Use their combined bounds when available.
+	// Use the combined bounds of the crate's rigid bodies when available.
 	if (object->havok_component_index != NONE && ((1 << object->type) & k_object_crate_flag) &&
 		TEST_FIELD_BIT(object->physics_active))
 	{
@@ -878,7 +876,7 @@ bool __stdcall object_update_bounding_sphere(long object_index)
 	return false;
 }
 
-// Stops an object and builds its physics again at its current position.
+// Stops and wakes the object, then tries to rebuild its physics at the current position.
 // @retail 0xb73b0
 void object_reset_for_teleport(long object_index)
 {
@@ -901,7 +899,7 @@ void object_reset_for_teleport(long object_index)
 	havok_memory_relieve_pressure();
 }
 
-// Takes an object and its lights out of the clusters of the map.
+// Removes the object from clusters and tries to disconnect its lights and its children's lights.
 // @retail 0xb87b0
 void __stdcall object_remove_from_clusters(long object_index)
 {
@@ -916,10 +914,9 @@ void __stdcall object_remove_from_clusters(long object_index)
 	header->flags &= ~k_object_header_in_clusters;
 }
 
-// Tries to move the object out of a wall and returns true if the trace finds a usable cluster.
-// A clear path from the given point to an object already in a cluster succeeds without moving it.
-// Otherwise the end of the trace must be in a cluster. That counts as success even if the move fails
-// and requests deletion.
+// Tries to move the object out of a wall. A clear path from the given point to an object already
+// in a cluster succeeds without moving it. Otherwise the function returns true if the trace ends
+// in a cluster, even if placement fails and requests deletion.
 // @retail 0xbc1d0
 bool __stdcall object_move_out_of_wall(long object_index, point3f const *point, long ignore_unit_index)
 {
@@ -945,8 +942,8 @@ bool __stdcall object_move_out_of_wall(long object_index, point3f const *point, 
 	return result;
 }
 
-// Reports to the host, from a client, what the melee attack of a local player hit. Sends nothing for a hit on an
-// object without a replication entity or on neither an object nor the map.
+// Requests melee damage from the host for a local player's unit on a distributed client.
+// The target must be a replicated object or a map surface.
 // @retail 0xa9260
 void __stdcall simulation_event_request_melee_damage(long unit_index, s_unit_melee_hit const *hit, long damage_definition_index)
 {
@@ -976,7 +973,7 @@ void __stdcall simulation_event_request_melee_damage(long unit_index, s_unit_mel
 		sizeof(event), &event, g_network_configuration.simulation_event_settings[_simulation_event_melee_damage].send_timeout);
 }
 
-// Builds a matrix that only turns, from the forward and up vectors.
+// Builds a rotation matrix from perpendicular unit vectors for forward and up.
 static __forceinline void object_rotation_from_axes(transform4x3f *out, vector3f const *forward, vector3f const *up)
 {
 	out->scale = 1.0f;
@@ -1060,7 +1057,7 @@ void objects_leave_structure_bsp()
 		object_dispatch_structure_unloading(index);
 		header->cluster_index = NONE;
 
-		// Byte addresses preserve the reload of the iterator between stores.
+		// Byte addresses preserve the reload of the object pointer between stores.
 		*(long *)((byte *)iteration.object + (long)offsetof(s_object_common_datum, leaf_index)) = NONE;
 		*(short *)((byte *)iteration.object + (long)offsetof(s_object_common_datum, location.cluster_index)) = NONE;
 		((s_object_common_datum *)iteration.object)->location.bsp_index = g_scenario_loaded_structure;
@@ -1069,10 +1066,9 @@ void objects_leave_structure_bsp()
 	g_object_globals->structure_loaded = 0;
 }
 
-// Links the object to up to 256 clusters selected by its sphere or by a mask covering the whole map,
-// and updates its activity. supplied_location is the address of an s_location or zero. The first valid cluster
-// triggers physics attachment for the object and its children. An object outside the active clusters can be
-// marked for deletion.
+// Links the object to up to 256 clusters and updates its activity, which can request deletion.
+// Pass the address of an s_location or zero to locate the object. When the header first gets a
+// valid cluster, the game tries to attach missing physics components throughout the object's subtree.
 // @retail 0xb8600
 void __stdcall object_add_to_clusters(long object_index, long supplied_location)
 {
@@ -1219,7 +1215,7 @@ void __stdcall object_start_attachments(long object_index)
 }
 
 // Adds parentless objects to the new structure's clusters unless their placement is hidden.
-// Restores baked lighting and reconnects unattached lights after notifying the objects.
+// After notifying the objects, matches baked lighting and reconnects unattached lights.
 // @retail 0xb6bb0
 void objects_enter_structure_bsp()
 {
@@ -1254,7 +1250,7 @@ void objects_enter_structure_bsp()
 __declspec(noinline) void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position,
 	vector3f const *forward, vector3f const *up);
 
-// Moves and turns the object so its marker matches the target position and orientation.
+// Tries to align the object's marker with the target. A rejected position leaves the turn in effect.
 // @retail 0xb92d0
 void object_move_by_marker(long object_index, s_object_marker const *marker, transform4x3f const *target)
 {
@@ -1309,9 +1305,10 @@ done:
 	return result;
 }
 
-/* Creates the scenario object that a name refers to and returns its index, or NONE when the name has no
-   placement or its object exists already. With force, an existing object first loses the name and gets a new
-   identifier, so that a second one can be made. The definition is read twice to match the original's code. */
+/* Creates the object for a valid scenario name index and returns its index or NONE on failure.
+   The name needs a placement and must be free unless force is set. With force, the old object
+   loses its name and placement and gets a new identifier even if creation fails.
+   The definition is read twice to match the original's code. */
 // @retail 0xbb670
 long __stdcall object_create_by_scenario_name(short name_index, bool force)
 {
@@ -1355,8 +1352,8 @@ long __stdcall object_create_by_scenario_name(short name_index, bool force)
 }
 
 // Creates a replicated object from the received scenario placement and returns its index or NONE.
-// Before checking the palette, it requests deletion of any old object with the same placement identifier
-// and a replication entity, keeping the entity. The palette tag must match the received definition.
+// Before checking the palette, it requests deletion of the last object with the same
+// placement identifier if replicated, keeping its entity. The palette tag must match the definition.
 // @retail 0xa73b0
 long __stdcall simulation_object_create_from_scenario(s_entity_info *info)
 {
@@ -1396,13 +1393,9 @@ long __stdcall simulation_object_create_from_scenario(s_entity_info *info)
 	return result;
 }
 
-// Updates the object's pose, velocities and rest flag from physics. A movable main body supplies the pose
-// unless animation controls it. While the bodies are active, the first body supplies the velocities in
-// that case. A rotation lock leaves the object's orientation and angular velocity alone during that update.
-// An immovable main body or one controlled by animation leaves the pose alone and sets both velocities
-// to zero. The first inactive tick keeps the last pose and velocities. Later inactive ticks set both
-// velocities to zero if the component has rigid bodies.
-// An object without active physics inherits its parent's rest flag or rests if it has no parent.
+// Updates the object's pose, velocities and rest flag from physics. A movable main body supplies
+// the pose unless animation controls it. When copying motion, the first body supplies velocities.
+// Without active physics the object inherits its parent's rest flag or rests if it has no parent.
 // @retail 0xbc5e0
 void __stdcall object_copy_physics_motion(long object_index)
 {
@@ -1412,7 +1405,7 @@ void __stdcall object_copy_physics_motion(long object_index)
 	{
 		s_havok_component *component = havok_component_get(object->havok_component_index);
 		bool active = havok_component_any_rigid_body_active(component);
-		// On the first inactive tick, leave the last pose and velocities alone.
+		// Keep the last pose and velocities on the transition to rest.
 		if (!active)
 		{
 			if (!TEST_FIELD_BIT(object->physics_at_rest))
@@ -1421,8 +1414,7 @@ void __stdcall object_copy_physics_motion(long object_index)
 		else
 			component->flags &= ~k_component_normalize_axes;
 
-		// Point tracking lets animation move the body. A point-tracked or immovable component
-		// keeps its pose and zeroes its velocities.
+		// An immovable or animation-controlled body keeps the object's pose and zeroes both velocities.
 		if (component->rigid_bodies.size > 0)
 		{
 			if (!TEST_FIELD_BIT(component->is_point_tracked) && havok_component_main_rigid_body_movable(component))
@@ -1498,9 +1490,9 @@ PRIVATE __forceinline void object_attachment_point(transform4x3f const *matrix, 
 	result->z = matrix->forward.k * x + matrix->left.k * y + matrix->up.k * z + matrix->position.z;
 }
 
-// Attaches an object to a node of its parent and keeps its world pose. The child loses its own cluster
-// links and relies on the root for cluster membership and updates. The function does nothing if the object
-// has a parent or sibling link, is held by another unit, or would become its own ancestor.
+// Attaches the child to a parent node without changing its world pose. The root takes over cluster
+// membership and updates. The link fails if the child has a parent or sibling link, is an item
+// carried by another unit or would become its own ancestor.
 // @retail 0xb93b0
 void __stdcall object_link_to_parent_node(long parent_index, long child_index, short node)
 {
@@ -1527,7 +1519,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 		s_attachment_object_header *header = (s_attachment_object_header *)(pool->data + offset);
 		s_object_common_datum *parent = ((s_object_header_datum *)pool->data)[parent_index & k_object_pool_index_mask].object;
 		bool needs_late_update = (bool)((header->flags >> _object_header_late_update_bit) & 1);
-		// Restore a stowed or BSP-hidden child before it takes its parent's cluster links.
+		// Unhide the child and restore missing cluster links if the structure is loaded.
 		if ((bool)((object->object_flags >> _object_placement_hidden_bit) & 1))
 		{
 			dword_flag_set(&object->object_flags, _object_placement_hidden_bit, false);
@@ -1536,7 +1528,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 				object_add_to_clusters(child_index, 0);
 		}
 
-		// The parent supplies cluster membership. A machine keeps its own active physics.
+		// The root supplies cluster membership. A machine keeps its own active physics.
 		object_make_inactive(child_index);
 		if ((bool)((object->object_flags >> _object_in_clusters_bit) & 1))
 			object_remove_from_clusters(child_index);
@@ -1547,7 +1539,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 		// Insert the child at the head of the sibling list.
 		object->parent_index = parent_index;
 		short node_index = node;
-		// The parent node index is stored as an unsigned byte to match the original's code.
+		// Write the signed node index as an unsigned byte to match the original's code.
 		((byte *)object)[offsetof(s_object_common_datum, attached_node_index)] = (byte)node_index;
 		((s_object_common_datum *)OBJECT_GET(child_index))->next_sibling_index = parent->first_child_index;
 		parent->first_child_index = child_index;
@@ -1583,7 +1575,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 		object_wake_with_parents(parent_index);
 		object_wake_with_parents(child_index);
 
-		// Build missing physics for the newly attached subtree.
+		// Try to attach missing physics components throughout the child's subtree.
 		if (object->havok_component_index == NONE)
 		{
 			havok_memory_relieve_pressure();
@@ -1594,10 +1586,9 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 	}
 }
 
-// Attaches an object to a parent so that their markers meet. Without a name for the child's marker,
-// the child's origin goes to the parent marker. The function deactivates the child, removes its cluster
-// links and tries to move it before checking whether it can attach. Rejection of the link does not
-// undo these steps.
+// Tries to align the markers and attach the child. Zero or NONE selects the child's origin.
+// A failed move does not prevent attachment. A failed link leaves the child deactivated
+// and without cluster links and does not undo the move.
 // @retail 0xb8ee0
 void __stdcall object_attach_by_markers(long parent_index, long parent_marker_name, long child_index, long child_marker_name)
 {
@@ -1626,8 +1617,8 @@ void __stdcall object_attach_by_markers(long parent_index, long parent_marker_na
 	object_link_to_parent_node(parent_index, child_index, (short)parent_marker.node_index);
 }
 
-// Creates the children listed by the model variant and attaches them at their markers.
-// Detaching a child clears its variant flag.
+// Creates the variant's children and tries to attach them at their markers.
+// Even an unsuccessful link sets the variant flag. Detaching the child clears it.
 // @retail 0xbe760
 void __stdcall object_create_variant_objects(long object_index)
 {

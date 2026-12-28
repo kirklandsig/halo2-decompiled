@@ -151,8 +151,8 @@ bool unit_animation_periodic_layer_update(long object_index)
 			}
 			else if (!control->countdown)
 			{
-				g_random_seeds->seed = g_random_seeds->seed * k_object_random_multiplier + k_object_random_increment;
-				control->countdown = (byte)(((g_random_seeds->seed >> k_object_random_shift) *
+				g_random_seeds->local_seed = g_random_seeds->local_seed * k_object_random_multiplier + k_object_random_increment;
+				control->countdown = (byte)(((g_random_seeds->local_seed >> k_object_random_shift) *
 					k_periodic_delay_choices >> k_object_random_shift) + k_periodic_minimum_ticks);
 			}
 			else

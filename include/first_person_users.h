@@ -15,10 +15,9 @@ enum
 };
 
 /* Selects the frame that ends the delay returned by first_person_weapon_animation_ticks.
-   The primary event marks an action such as loading ammunition.
-   Event type 4 marks when some unit actions can be interrupted. Drawing, putting away
-   and recovery use its first occurrence if it falls before the end of the animation.
-   Otherwise they use the end. */
+   The primary event marks an action such as loading ammunition. Draw, put away and recovery
+   use the first interrupt event (type 4) or the animation end, whichever comes first.
+   An immediate draw skips the delay. */
 enum e_weapon_animation_timing
 {
 	_weapon_timing_full_length = 0,
@@ -28,13 +27,12 @@ enum e_weapon_animation_timing
 };
 
 /* first_person_weapon_state_animation chooses the animation. unit_set_first_person_state
-   selects the hand and weapon_reload_first_person_state distinguishes empty magazines.
-   The 0 and 1 on fire and failed-shot states identify the barrel. Either hand can use these states.
-   Both alternate draw states select the same animation. unit_set_first_person_state sends both
-   to the primary hand. When the opposite weapon awaits recovery, the draw code requests
-   _first_person_draw_alternate_0 for either hand.
-   States 5 and 6 request the animation string IDs 0x8000063 and 0x9000062 respectively.
-   Both can interrupt only idle or random idle and return to idle when they finish. */
+   selects the hand. Reloads distinguish empty and partial magazines except at the first stage
+   of a staged reload. Fire and failed-shot numbers identify the barrel in either hand.
+   Both alternate draws use the same animation and go to the primary hand. Either hand requests
+   _first_person_draw_alternate_0 when the other weapon awaits recovery, unless the draw is silent.
+   States 5 and 6 use IDs 0x8000063 and 0x9000062. They start only from idle or random idle
+   and return to idle. */
 enum e_held_weapon_view_state
 {
 	_first_person_idle = 0,
@@ -89,12 +87,10 @@ struct point2f;
 extern point2f *g_real_math_zero_euler2d;
 
 /* Writes up to marker_count named markers in world space and returns the number written.
-   Both marker lookup functions below use the s_object_marker record from object_markers.h.
-   Callers cast their output buffer to s_first_person_marker *, which adds no fields.
-   Uses the arms model for the arms marker. Each model has a node map that matches its
-   moving parts by name to nodes in the weapon's animation graph.
-   Requires a first person camera and the selected model's node map.
-   The weapon slot can be inactive. */
+   For both lookups, cast the s_object_marker buffer to s_first_person_marker *.
+   A node map matches model parts by name to nodes in the weapon's animation graph.
+   Requires a first person camera and the weapon map or, for the arms marker, the arms map.
+   The offhand arms map keeps only nodes marked for that hand. Inactive slots count too. */
 short __fastcall first_person_weapon_get_markers_internal(
 	long weapon_index, long marker_name, s_first_person_marker *markers, short marker_count);
 
@@ -121,9 +117,8 @@ s_animation const *__fastcall first_person_weapon_animation_get(
    an event at frame zero. A positive frame at 30 frames per second takes at least one tick. */
 short __fastcall first_person_weapon_animation_ticks(long weapon_index, long animation_name, short timing);
 
-/* Returns true if the local player's active primary weapon supplies the requested first person marker.
-   The owner of the root object determines the player. Writes the marker's world position and forward
-   and up axes only on success. */
+/* Returns true if the root unit's local player has the marker in the active primary slot.
+   Writes its world position and forward and up axes only on success. */
 bool __fastcall first_person_weapon_get_marker(
 	long object_index, long marker_name, point3f *position, vector3f *forward, vector3f *up);
 
@@ -140,12 +135,11 @@ void __stdcall first_person_weapons_on_object_deleted(long object_index);
 /* Follows each local user's unit and weapon slots, and updates the first person weapons for a tick. */
 void __fastcall first_person_users_tick_all(void);
 
-/* Plays the animation for a weapon state. For a local user, equipped_slot_index selects
-   the weapon (0 primary, 1 offhand) and weapon_index is ignored.
-   Firing barrel 0 adds recoil to the selected hand.
-   The standard draw and immediate removal rebuild both slots. Later reload stages let
-   the previous sound continue. With user_index NONE, the function calls
-   weapon_play_holder_animation if weapon_index is supplied. */
+/* Applies a weapon state and requests its animation. The current clip can block the change.
+   Local users select by equipped_slot_index (0 primary, 1 offhand) and ignore weapon_index.
+   Firing barrel 0 adds recoil to the selected hand. Standard draws and immediate removals rebuild both slots.
+   Later reload stages and reload end preserve the previous sound.
+   With user_index NONE, supply weapon_index to animate the weapon itself. */
 void __fastcall first_person_weapon_play_state(
 	long user_index, long weapon_index, long equipped_slot_index, long state);
 
@@ -153,11 +147,11 @@ void __fastcall first_person_weapon_play_state(
    unless both weapon and arms map to its animation graph. */
 void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_index);
 
-/* Sets the view transform and returns the number of model slots used for arms, weapons and body.
-   The shared arms slot counts even at maximum_count 0 or 1, but building it requires room for
-   two models. Allow at least two slots for the grip adjustment, regardless of maximum_count.
-   Returns zero with the no-HUD modifier or without a matching unit, valid representation
-   and active, armed view. */
+/* Builds the arms, weapons and body and returns the slot count. Sets the view transform on success.
+   Returns zero with the no-HUD modifier or without a valid user, matching unit, valid representation,
+   active slot and equipped weapon. The active and armed slots can differ.
+   The arms slot counts even at maximum_count 0 or 1, but building it requires two slots.
+   Always provide at least two slots for the grip adjustment. */
 long __stdcall first_person_weapons_get_models(
 	long user_index, long unit_index, long maximum_count, s_first_person_model *models);
 

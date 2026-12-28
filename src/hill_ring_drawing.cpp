@@ -94,7 +94,7 @@ void hill_ring_draw(long material_tag, long group, long stage, long pass, void *
 		// Select the draw variant, then follow the material template to its pass.
 		shader_inputs_set_context(0);
 		vertex_compression_set_constants(0, 0);
-		material_pass_select(material_tag, group, ((s_sorted_draw_record_view *)sort_record)->variant, stage, pass);
+		material_pass_select(material_tag, group, ((s_sorted_draw_record_view *)sort_record)->material_variant, stage, pass);
 		long material = material_tag == NONE ? render_globals_get()->default_material.tag_index : material_tag;
 		s_material_shader_data const *reference;
 		// Only this lookup treats the low half of the tag index as signed.

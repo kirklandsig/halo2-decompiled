@@ -20,7 +20,7 @@ enum { _damage_category_driver_credit = 9 };
 // Reports damage to a unit to the AI. Fresh and delayed reports can update the attacker's knowledge
 // and postpone the removal of an incident between allied teams.
 // Delayed reports carry peak recent damage and no direction.
-// Only a fresh hit outside the ignore-difficulty category reaches the victim's actor.
+// Only a fresh hit outside _damage_category_ignore_capacity_difficulty reaches the victim's actor.
 // @retail 0x1c9c80
 void ai_on_unit_damaged(long unit_index, long attacker_index, word damage_type, real amount, long direction_address,
 	bool is_delayed_report)
@@ -69,7 +69,7 @@ void ai_on_unit_damaged(long unit_index, long attacker_index, word damage_type, 
 
 	if (unit->actor_index != NONE)
 	{
-		if (!is_delayed_report && damage_type != _damage_category_ignore_difficulty)
+		if (!is_delayed_report && damage_type != _damage_category_ignore_capacity_difficulty)
 			actor_on_damage(unit->actor_index, damage_type, source_index, amount, direction_address);
 		if (source_unit)
 			game_allegiance_restart_decay(source_unit->team, unit->team);

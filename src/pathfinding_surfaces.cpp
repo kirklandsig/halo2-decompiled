@@ -333,7 +333,7 @@ long pathfinding_find_contact_sector(long instance_index, long surface_index, lo
 			break;
 		case _contact_surface_structure:
 		{
-			s_bsp3d *bsp = (s_bsp3d *)g_structure_collision_bsp;
+			s_bsp3d *bsp = g_structure_collision_bsp;
 			if (bsp && surface_index != NONE)
 			{
 				long *surface_root = pathfinding_get_surface_root((s_tree2d *)table, surface_index, object_index);

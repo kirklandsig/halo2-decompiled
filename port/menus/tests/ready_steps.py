@@ -419,13 +419,13 @@ def a_film_holds_the_path_and_is_ended_where_the_game_lets_it():
     mem, base = FakeMemory(0x100), 0x40
     skippable = BASE_FILM_FLAGS | SKIPPABLE
     during_copy = skippable | ALLOW_DURING_MAP_COPY
-    for begun, movie, flags, can_skip, wanted in (
+    for begun, movie, flags, loader_allows_skip, wanted in (
             (0, 0x5000, during_copy, 1, None), (1, 0, during_copy, 1, None),
             (1, 0x5000, during_copy, 1, "may end"), (1, 0x5000, during_copy, 0, "goes on"),
             (1, 0x5000, skippable, 0, "may end"), (1, 0x5000, BASE_FILM_FLAGS, 1, "goes on")):
-        mem.put_film(base, begun, can_skip, flags, movie)
+        mem.put_film(base, begun, loader_allows_skip, flags, movie)
         found = read_film(mem, base)
-        assert found == wanted, (begun, movie, flags, can_skip, found)
+        assert found == wanted, (begun, movie, flags, loader_allows_skip, found)
     assert read_film(mem, None) is None
     for kind, length in (("may end", 60.0), ("goes on", 200.0)):
         driver, lines = make_press_driver("a-button", [0x9, 0x6], [0.0, 10.0])

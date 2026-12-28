@@ -8,13 +8,13 @@
 class c_test_leaf : public c_havok_raycast_leaf
 {
 public:
-	virtual s_havok_ray_test_result cast_closest(s_havok_filtered_ray const *, s_havok_closest_ray_hit *)
+	virtual s_havok_ray_test_result cast_ray(s_havok_filtered_ray const *, s_havok_single_ray_hit *)
 	{
 		s_havok_ray_test_result result;
 		result.value = false;
 		return result;
 	}
-	virtual void cast_reporting(s_havok_filtered_ray const *, void const *, c_query_callback *) {}
+	virtual void collect_hit(s_havok_filtered_ray const *, void const *, c_query_callback *) {}
 };
 class c_test_surfaces : public c_havok_raycast_collection
 {
@@ -36,11 +36,11 @@ static void walk_along_ray(void)
 	static c_havok_tree_ray_cast cast;
 	static c_test_surfaces surfaces;
 	static s_havok_filtered_ray ray;
-	static s_havok_closest_ray_hit closest;
+	static s_havok_single_ray_hit hit;
 
 	ray.from = _mm_set_ps1(0.0f);
 	ray.to = _mm_set_ps1(MAX_TREE_COORDINATE);
-	cast.havok_tree_cast_ray(&surfaces, tree, &ray, &closest);
+	cast.havok_tree_cast_ray(&surfaces, tree, &ray, &hit);
 }
 
 static void port_test(void)

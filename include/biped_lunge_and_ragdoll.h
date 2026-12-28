@@ -50,9 +50,9 @@ CHECK_OFFSET(s_biped_ragdoll_state, hit_node_index, 0x64);
 CHECK_OFFSET(s_biped_ragdoll_state, hit_direction, 0x68);
 CHECK_SIZE(s_biped_ragdoll_state, 0x74);
 
-/* Clears the state of a biped that enters lunge mode, including the distance limit and the fast setting.
-   bipeds.cpp sets the fast setting when the lunge starts. It sets a distance limit if the lunge
-   starts without a target. */
+/* Clears the lunge state, including the distance limit and fast setting.
+   When the lunge starts, bipeds.cpp sets the fast setting and limits the distance
+   to 0.3 world units if it cannot measure the target gap. */
 void __fastcall biped_lunge_reset(s_biped_lunge_state *state);
 
 /* Rotates vector in place about a unit axis by the angle given as sine and cosine. */
@@ -64,13 +64,14 @@ void __fastcall rotate_direction(vector3f *vector, const vector3f *axis, real si
 void __fastcall biped_ragdoll_align_to_ground(
 	vector3f *forward, vector3f *up, s_biped_movement_input *input);
 
-/* Computes the biped's velocity for one tick of a lunge and asks for the end of lunge mode when it is over.
-   On a moving platform the lunge is relative to it. The target's speed counts only up to 2.5 units per second. */
+/* Computes one tick of lunge velocity and signals when to end the lunge.
+   Uses the platform's stored linear velocity as the frame of reference, even for an inactive
+   entry. Caps the target's speed in that frame at 2.5 world units per second. */
 void __fastcall biped_lunge_update_velocity(s_biped_movement_input *input, s_biped_lunge_state *state, s_biped_physics_move *output);
 
-/* Sets the movement animation direction in s_biped_physics_move to forward if the input has a lunge
-   target and the requested distance is at least 0.1 world units. Otherwise leaves it alone.
-   For a melee target the distance is the horizontal gap between the nearest points on the bodies. */
+/* Sets the animation direction to forward if the input has a lunge target and requests at least
+   0.1 world units. Otherwise leaves it unchanged. For a melee target, the distance is the
+   horizontal gap between the nearest points on the biped and the target's root body. */
 void __fastcall biped_lunge_set_step_direction(s_biped_movement_input *input, s_biped_physics_move *output);
 
 /* Clears the state of a biped that enters fallen-body mode: the contact history, the platform attachment and
@@ -85,21 +86,22 @@ real __fastcall biped_ragdoll_get_settle_fraction(void *ragdoll);
    starts. It falls from 1 to 0 in the first 0.15 seconds. Returns 0 if no ragdoll has started. */
 real __fastcall biped_ragdoll_node_offset_weight(void *ragdoll);
 
-/* Tells whether the fallen biped lies still enough for its ragdoll to start. That takes static ground with no
-   surface velocity. The biped must be grounded and slow, or its settling counter must exceed 0.2 seconds.
-   Excess speed pauses the counter. */
+/* Returns true if the biped passes this test for starting a ragdoll on static ground with no
+   surface velocity. It must be grounded and slow or have over 0.2 seconds of settling time.
+   Rest counts as slow. Excess speed pauses the settling counter. */
 bool __fastcall biped_ragdoll_can_start(void *ragdoll);
 
-/* Tells whether the fatal hit came within the last 0.1 seconds. Only then writes its direction and the node
-   it struck. */
+/* Returns true if a hit saved on death is at most 0.1 seconds old.
+   Only then writes its direction and the node it struck. */
 bool __fastcall biped_ragdoll_has_recent_hit(void *ragdoll, vector3f *direction, long *node_index);
 
 /* Releases a fallen biped from its platform. If its body left the physics world for the ride, it returns
    with the platform's velocity at the biped's position when that velocity is available. */
 void __stdcall biped_ragdoll_detach_platform(void *ragdoll, long object_index);
 
-/* Follows a platform or selects a ground contact from s_biped_physics_input and the body's contacts.
-   Updates the airborne flag in the s_biped_physics_result at output. */
+/* Updates the fallen biped's support and the airborne flag in s_biped_physics_result at output.
+   Follows a platform or, when s_biped_physics_input permits, picks the qualifying contact
+   whose normal points closest to straight up. */
 void __fastcall biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, byte const *input);
 
 /* Computes the fallen biped's velocity from s_biped_movement_input and writes it to s_biped_physics_move.

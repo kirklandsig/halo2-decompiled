@@ -57,13 +57,14 @@ enum e_effect_biped_mode
 	_effect_only_on_dead_biped = 2,
 };
 
-/* Modes 0 and 2 both skip first-person weapon nodes. With one local user, modes 1 and 2
-   also test whether that user is looking through the weapon's first-person view. */
+/* Modes 0 and 2 skip first-person weapon nodes. With one local user, creation and emission
+   require the weapon's first-person view for mode 1 and exclude it for mode 2.
+   Mode 2 also skips drawing the viewer's own unit in first person, even in split screen. */
 enum e_effect_location_mode
 {
 	_effect_location_third_person = 0,
 	_effect_location_first_person = 1,  /* first-person weapon nodes only */
-	_effect_location_third_person_only = 2,  /* skip in first-person view for a single user */
+	_effect_location_third_person_only = 2,  /* third-person nodes with view tests */
 	_effect_location_any = 3,
 };
 
@@ -124,8 +125,8 @@ struct s_effect_marker
 	dword name;  /* string ID, _string_id_any for the fallback */
 };
 
-/* Projectile impacts pass the start of s_collision_test_result here. The range test uses the hit
-   point and end cluster. A decal placed by the effect can use the rest of the collision result. */
+/* Prefix of s_collision_test_result. The range test uses the hit point and end cluster.
+   Supply the full result for surface lighting or decals. Both can read past this record. */
 struct s_effect_source
 {
 	long collision_type;  /* e_collision_hit */
@@ -139,10 +140,11 @@ CHECK_OFFSET(s_effect_source, position, 0x8);
 CHECK_OFFSET(s_effect_source, end_leaf_index, 0x1c);
 CHECK_OFFSET(s_effect_source, cluster_index, 0x20);
 
-/* The caller supplies an effect tag and its starting conditions. An attached effect follows its object.
-   Object functions can drive the scales and tint. Forced creation skips the range test and permits
-   deterministic tags, but still needs an event and space in the pool. The impact initializer in
-   impacts.cpp uses s_effect_new_data to write flags and source as signed longs. */
+/* Supply the effect tag and starting conditions. Attached effects follow their objects.
+   Object functions can supply scales. A nonzero tint_color_index selects an object color.
+   Forced creation skips the range test and permits deterministic tags. It still needs an event
+   and a slot. A full pool can evict the first nondeterministic effect for a deterministic one.
+   The impact initializer uses s_effect_new_data to write flags and source as signed longs. */
 struct s_effect_parameters
 {
 	union
@@ -179,8 +181,11 @@ struct s_effect_parameters
 };
 
 /* An effect event, particle or breakable surface can own a particle system definition.
-   Particles fade in after near_distance and out before far_distance, in world units.
-   Within each fade range, the distance from the nearer edge of invisibility is multiplied by the fade scale. */
+   Particles fade in after near_distance and out before far_distance, in view-adjusted world units.
+   Each fade scale multiplies the distance inside its limit. The near range takes precedence.
+   Emission uses the greatest fade across sampled views, or one in first person.
+   Drawing uses the current view and skips distance fading for camera-relative and sky locations.
+   Cutscenes and sky systems give full visibility in sampled views. */
 struct s_effect_particle_system_definition
 {
 	byte unknown00[4];
@@ -190,21 +195,21 @@ struct s_effect_particle_system_definition
 	short placement;  /* e_effect_placement */
 	short create_in_mode;  /* e_effect_biped_mode */
 	word location_mode;  /* e_effect_location_mode */
-	short sort_depth_bias;  /* the particles are sorted as if they were this much farther away, in units of 0.05 */
+	short sort_depth_bias;  /* Each positive unit sorts the location as if it were 0.05 world units farther away. */
 	union
 	{
 		struct
 		{
 			word stops_on_first_expiry : 1;
 			word persists_offscreen : 1;
-			word recycles_particles : 1;  /* Restart expired particles while the system emits.
-                                        The emitter accumulates new particles only when its list is empty. */
+			word recycles_particles : 1;  /* Wrap particle age while emitting without resetting motion or position.
+                                        Accumulate new particles only when the emitter's list is empty. */
 			word is_disabled : 1;  /* never created */
 			word inherits_velocity : 1;
 			word is_hidden : 1;
 			word draws_when_zoomed : 1;
-			word spreads_births : 1;  /* Spread births over the step and along the emitter path. */
-			word recycles_while_visible : 1;  /* Recycle until distance fades the location out. */
+			word spreads_births : 1;  /* After the first request, spread births over the step and, in world space, along the path. */
+			word recycles_while_visible : 1;  /* Recycle particles until distance fades them out, even after emission stops. */
 			word ignores_cluster_visibility : 1;
 			word : 6;
 		};
@@ -223,13 +228,16 @@ struct s_effect_particle_system_definition
 	long emitter_count;
 	s_particle_emitter_definition *emitters;
 
-	/* Advances the emitters at one location by dt seconds and updates the bounds of their particles. */
+	/* Advances one location's particles by dt seconds during simulation.
+	   Estimates bounds before motion rules and offscreen clearing.
+	   Nonpersistent locations unseen since before the previous frame lose their particles. */
 	void particle_location_update_particles(
 		struct s_particle_system_datum *system, real dt, s_particle_location_datum *location);
 };
 
-/* An event creates most parts once, at each matching third-person marker. The renderer submits
-   flares and beams each frame while the event is active. */
+/* A visible event creates most parts once at eligible third-person markers.
+   While active, visible and neither stopped nor finishing, the effect submits flares and sprite
+   beams and updates liquid opacity using first-person weapon markers in the holder's first-person view. */
 struct s_effect_part
 {
 	short create_in;  /* e_effect_placement */
@@ -244,22 +252,22 @@ struct s_effect_part
 	dword base_group_tag;
 	dword group_tag;
 	long tag_index;
-	real velocity_lower;  /* launch speed limits for a swarm or object */
+	real velocity_lower;  /* launch speeds for swarms and objects, trace speeds for decals */
 	real velocity_upper;
 	real velocity_cone_angle;  /* radians */
 	real angular_velocity_lower;  /* spin limits for an object launched about a random axis */
 	real angular_velocity_upper;
-	/* World units for a free-space test. For a decal a random value from this range multiplies
-	   the tag radius, with zero treated as one. */
+	/* The free-space test uses this radius in world units. Decal projection multiplies
+	   the tag radius by a random value from this range, treating zero as one. */
 	real radius_lower;
 	real radius_upper;
 	dword a_scales;  /* _effect_scales_* bits for scale_a and scale_b */
 	dword b_scales;
 };
 
-/* On each visible step of the active event, push the object at each matching third-person marker.
-   The impulse direction lies between the inner and outer cone angles in radians.
-   The impulse code ignores create_in and create_in_mode. */
+/* Each visible step of the active event pushes the object at each matching third-person marker.
+   The impulse turns from forward by a random angle between the limits in radians, or stays
+   forward if the axis cannot be normalized. Ignores create_in and create_in_mode. */
 struct s_effect_acceleration
 {
 	short create_in;  /* e_effect_placement */
@@ -290,17 +298,19 @@ struct s_effect_event
 	s_effect_particle_system_definition *particle_systems;
 };
 
-/* The effect tag ('effe') defines the events and the marker names in locations.
-   The two halves of the location flags hold one bit per marker name. When the effect loses its
-   object, locations with a selected name stay at their world positions. This skips first-person
-   weapon nodes. For an effect still running, a nonzero danger_radius around any non-first-person
-   location of the first marker name can delay a checkpoint if it touches a player's bounding sphere. */
+/* The effect tag ('effe') defines events and marker names. Each location flag selects a name.
+   On object deletion, surviving effects with particle systems keep selected markers in world
+   space except first-person weapon markers. An update that finds the object gone deletes the effect.
+   Until stopped, an effect can delay checkpoints where a player's sphere meets a nonzero
+   danger_radius at a non-first-person location of the first marker name. */
 struct s_effect_definition
 {
 	dword ends_when_inactive : 1;
 	dword advances_on_creation : 1;
 	dword is_deterministic : 1;
-	/* Both make the effect take its colors from the light on the object or at the place where it starts. */
+	/* Either flag requests lighting from supplied colors, the root object's cached light,
+	   the impact surface or a ray from the first marker, in that order.
+	   Object updates can replace the colors with the root object's cached light. */
 	dword takes_light_color_first : 1;
 	dword takes_light_color_second : 1;
 	dword has_liquid_parts : 1;
@@ -316,9 +326,9 @@ struct s_effect_definition
 	long looping_sound_tag_index;  /* NONE for silence */
 	short looping_sound_location;  /* marker name index */
 	short location_flags_high;
-	/* With both limits set, the effect passes if the nearest local camera is closer than
-	   distance_lower. Otherwise the camera must be within distance_upper and the source cluster
-	   must be visible. Forced creation, cutscenes and sources without a cluster bypass these tests. */
+	/* The nearest local camera must be closer than distance_lower or within distance_upper
+	   with the source cluster visible. Forced creation, cutscenes, a missing source or cluster
+	   and either zero limit bypass the test. */
 	real distance_lower;
 	real distance_upper;
 };
@@ -380,7 +390,7 @@ struct s_effect_datum
 	s_effect_owner owner;
 	long weapon_view_index;  /* local user, NONE without a first-person weapon view */
 	short event_index;
-	short previous_event_index;  /* NONE at creation */
+	short previous_event_index;  /* Holds NONE until the first activation, then the last event activated. */
 	real event_elapsed_time;  /* seconds into the delay or duration */
 	real event_phase_duration;  /* total seconds in that phase */
 	real unknown68;  /* Set to -1 when the event becomes active, never read. */
@@ -440,7 +450,7 @@ struct s_particle_system_datum
 	long event_index;  /* used for effect tags */
 	long effect_index;  /* NONE for an independent system */
 	s_location location;
-	long source_location_index;  /* marker name index in the source */
+	long source_location_index;  /* marker name index, zero for the parent's first name in child systems */
 	real random[k_particle_system_random_count];  /* shader inputs in [0, 1], chosen at creation */
 	long first_location_index;
 	long last_location_index;
@@ -464,9 +474,9 @@ struct s_particle_system_datum
 	void particle_system_set_tint(dword color_a, dword color_b, bool multiplied, bool tinted);
 };
 
-/* For one step of effect_emit_particle_system, elapsed_seconds gives the time since the event began at the start
-   of the step and step_seconds gives the step length, both in seconds. location_index selects the next particle
-   location to use. */
+/* One emission step in seconds. elapsed_seconds is the event's age at the start of the step
+   or the parent particle's current age minus step_seconds for a child system.
+   location_index selects the next particle location. NONE requests a new one. */
 struct s_particle_system_spawn
 {
 	real elapsed_seconds;
@@ -474,11 +484,10 @@ struct s_particle_system_spawn
 	long location_index;
 };
 
-/* The sprite and model tag interfaces share these queries. Each group has one interface object.
-   Initializing it for a new tag replaces the previous selection. The names locate child systems
-   on a particle. An effect index of NONE means no effect for that impact, death or birth.
-   Callers pass a word index and render pointers. c_particle_definition_interface in
-   visual_effects_particle_interfaces.cpp takes longs in those slots and returns NONE for birth. */
+/* Each sprite or model group shares one interface. Initialization replaces its selected tag.
+   Marker names direct child systems up, down or opposite the parent particle's motion.
+   An effect index of NONE means no effect. Both groups return NONE for birth.
+   Callers pass a word index and render pointers where c_particle_definition_interface takes longs. */
 class c_particle_tag_interface
 {
 public:
@@ -495,7 +504,8 @@ public:
 	virtual long const *shader_reference() { return 0; }
 	virtual void render(s_particle_system_datum *particle_system, s_particle_location_datum *particle_location,
 		long stage, long pass) {}
-	/* Returns true if the particle uses the first response variant of the material it hits. */
+	/* Returns true to request the hit material's first sound and effect variants
+	   for responses that add a material tag. */
 	virtual bool uses_first_material_variant() { return false; }
 	virtual bool dies_at_rest() { return false; }
 	virtual bool dies_on_surface() { return false; }
@@ -622,22 +632,23 @@ void particle_system_link(s_particle_system_datum *particle_system, long *first_
 long particle_system_create(struct s_effect_particle_system_definition *definition, long effect_index,
 	long source_tag_index, short definition_index, long event_index);
 
-/* Emits at the next location and advances spawn. NONE requests a new location. If allocation fails,
-   no particles are emitted. for_first_person marks a first-person weapon location and bypasses distance
-   fading during emission. Its matrix can be in world space or relative to the view. */
+/* Emits at the next location and advances spawn. NONE requests a new location.
+   Failed location allocation records the request but emits nothing. Emitter exhaustion keeps earlier emissions.
+   for_first_person bypasses distance fading for weapon markers in world or view coordinates. */
 void particle_system_emit_at_transform(s_particle_system_datum *particle_system, s_particle_system_spawn *spawn,
 	transform4x3f const *matrix, bool for_first_person);
 
 /* Immediately detaches and deletes a live effect, including its locations and particle systems. */
 void effect_release(long effect_index);
 
-/* Attaches an effect at the object's world position. Owner, tint and direction are optional.
-   Returns the new index or NONE if creation or the first update leaves no effect. */
+/* Attaches an effect and returns its index or NONE if creation or the first update leaves no effect.
+   Up and down start at the object's world position and follow node zero. Other names can use model
+   or first-person weapon markers. Owner, tint and direction are optional. */
 long effect_start_at_object_position(long tag_index, s_effect_owner const *owner, long object_index,
 	real scale_a, real scale_b, point3f const *tint_color, vector3f const *direction);
 
-/* Attaches an effect at the object's world position and returns its index or NONE if no effect remains.
-   This overload takes the object index first. Owner, tint and direction are optional. */
+/* Attaches the same effect with the object index first. Returns its index or NONE if no effect remains.
+   Owner, tint and direction are optional. */
 inline long effect_start_at_object_position(long object_index, s_effect_owner const *owner, real scale_a,
 	long tag_index, real scale_b, point3f const *tint_color, vector3f const *direction)
 {

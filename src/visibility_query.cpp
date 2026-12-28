@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-// Finds the clusters a camera, light or shadow reaches and collects their geometry instances,
-// objects and lights. The file also submits clusters and instances for drawing.
-// A cluster is a region of the level. A portal is an opening between two regions.
+// Finds the clusters a camera, light or shadow reaches and collects geometry instances and objects.
+// Camera queries can also collect lights. The file also submits clusters and instances for drawing.
+// A cluster is a region of the level. A portal is an opening between regions.
 // visibility_query_run at the end chooses the search and gathers the results.
-// Two other helpers decode packed color components for bitmaps and smooth transitions between scenario values.
+// Other helpers unpack bitmap colors and smooth transitions between scenario values.
 
 #include "object_search_marks.h"
 #include "object_tag_definitions.h"
@@ -106,10 +106,9 @@ bool __stdcall visibility_cluster_sort_compare(long first, long second, void con
 	return collection->clusters[first].index > collection->clusters[second].index;
 }
 
-// Finds the clusters that a sphere reaches through portals. The clusters stay in discovery order.
-// The order array lists their positions by increasing cluster index.
-// A nonpositive radius keeps just the starting cluster. The clusters get no view volumes.
-// Only the count for the first camera is cleared.
+// Finds clusters a sphere reaches through portals. A starting cluster of NONE gives no results.
+// A nonpositive radius keeps only the starting cluster. Results must fit 128 slots despite the 512-entry check.
+// The order array sorts cluster positions by level index. Only the first camera's volume count is cleared.
 // @retail 0x132d60
 void visibility_find_clusters_in_sphere(s_visibility_query *query)
 {
@@ -152,8 +151,7 @@ void visibility_find_clusters_in_sphere(s_visibility_query *query)
 	sorter.sort_4byte(query->context->order, query->context->cluster_count, visibility_cluster_sort_compare, query->context);
 }
 
-// frustum_project_onto_view writes the clipped bounds. This search leaves
-// the optional hull empty but reserves its space in every overlap.
+// Each overlap reserves space for the unclipped convex hull but uses only the clipped bounds.
 
 /* The projected bounds of a filter volume, clipped to the query volume's rectangle, and the indices of
    the query volume and its camera. */
@@ -171,11 +169,9 @@ CHECK_OFFSET(s_volume_overlap, camera_index, 0x98);
 // so that the compiler keeps the signed shift.
 #define QUERY_KEEPS_ALL(query) (((char)(query)->query_flags >> (long)_visibility_query_keeps_all_bit) != 0)
 
-// Adds a bright enough light to the query results at most once.
-// A light already known to be visible skips the sphere test. Otherwise the light must pass
-// the test unless the query keeps all items. A frustum is the whole camera view or the part
-// that reaches a cluster through an opening. The frustum test reuses visible to report
-// containment. The query marks the light only after it fits in the list.
+// Adds a bright enough light at most once and marks it only after insertion. Known visible lights
+// and searches by level visibility bits skip the sphere test. Queries that keep all items ignore failure.
+// A frustum is the whole camera view or the part that reaches a cluster through a portal.
 // @retail 0x132a30
 void visibility_add_light(s_visibility_query *query, long light_index, long cluster_slot, bool visible)
 {
@@ -214,11 +210,10 @@ PRIVATE __forceinline real point_get_distance_in_doubles(point3f const *first_po
 	return sqrt(delta_z * delta_z + delta_y * delta_y + delta_x * delta_x);
 }
 
-// Returns true if the sphere passes the query's distance or view test.
-// A search by level visibility bits always passes. A portal search also passes when
-// skip_frustum_test is set. A camera portal search treats a passing sphere of radius
-// 2.5 or less as contained, so its parts need no further tests.
-// A filter miss clears both the lighting and shadow flags without rejecting the sphere.
+// Returns true if the sphere passes the distance or view test. Level visibility bits
+// and portal searches with skip_frustum_test always pass. Camera portal searches treat
+// passing spheres of radius 2.5 or less as contained.
+// Lighting and shadow flags stay true unless a passing sphere misses an enabled filter.
 // @retail 0x132e60
 bool visibility_sphere_check_against_query(s_visibility_query *query, point3f const *center, real radius,
 	c_entry_list *filter_list, long item_index, short cluster_slot, bool skip_frustum_test,
@@ -356,8 +351,9 @@ long visibility_new_cluster_mask(s_visibility_query *query, short cluster_slot)
 	return 0;
 }
 
-// Empties the query's lists and resets its cluster indices, bit vectors and mask pool for reuse.
-// A mask is cleared only when claimed.
+// Empties the query's lists and resets its indices, visibility bits and pools.
+// Only the first pool_used words are cleared, even if a reused vector extends farther.
+// Cluster masks are cleared on allocation.
 // @retail 0x1348e0
 void visibility_query_clear(s_visibility_query *query)
 {
@@ -461,7 +457,7 @@ void visibility_query_free(s_visibility_query *query)
 	query->overlaps.records = NULL;
 }
 
-// Allocates the shared buffer and the two queries, one for the camera and one for lights and shadows.
+// Allocates the shared buffer and two queries, one for the camera and one for lights and shadows.
 // @retail 0x131ff0
 void visibility_allocate_queries(void)
 {
@@ -516,7 +512,7 @@ void visibility_free_queries(void)
 	}
 }
 
-/* Moves the objects whose render model has vertex lighting data to the front of the object list. */
+/* Moves objects with light transfer entries in their render model to the front of the list. */
 // @retail 0x134240
 void visibility_move_lit_models_first(s_visibility_query *query)
 {
@@ -616,8 +612,8 @@ void visibility_get_plane_sides(s_visibility_query const *query, point3f const *
 	}
 }
 
-// How the flags of an item move into the render flags: the lighting and back-plane bits first line up with the
-// front-plane bit, then all four shift down together. The sky bit moves the other way.
+// To form the render flags, align the lighting, shadow and back-plane bits with the front-plane bit, then shift all
+// four down. The sky bit shifts up.
 enum
 {
 	k_lighting_alignment_shift = 2,
@@ -694,13 +690,13 @@ void visibility_add_object(s_visibility_query *query, long object_index, short c
 			radius = object->dynamic_light_sphere_radius;
 		}
 
-		// The camera filter supplies both lighting flags. Objects may also disable shadows.
+		// A filter miss clears both lighting flags. The object can also disable shadows in light and shadow queries.
 		bool visible = visibility_sphere_check_against_query(query, center, radius, filter, object_index,
 			cluster_slot, is_in_sky, &contained, &is_lit, &casts_shadow) || QUERY_KEEPS_ALL(query);
 		if (query->mode != _visibility_query_camera && casts_shadow)
 			casts_shadow = !(object->object_flags & k_object_shadow_disabled);
 
-		// Save the plane tests and the first cluster before marking the object visited.
+		// Save the plane tests and any cluster mask. Mark the object visited only after insertion.
 		if (visible)
 		{
 			bool in_front;
@@ -717,7 +713,7 @@ void visibility_add_object(s_visibility_query *query, long object_index, short c
 	}
 	else
 	{
-		// Add the new cluster to the existing entry without repeating the sphere test.
+		// On later visits, update any cluster mask without retesting the sphere.
 		c_entry_list *list = query->lists[_visibility_list_objects];
 		short index = NONE;
 		bool found = false;
@@ -765,8 +761,8 @@ void visibility_add_object(s_visibility_query *query, long object_index, short c
 	}
 }
 
-// Adds the found clusters to the visible geometry. The size on the screen, in pixels, is that of the sphere around
-// the cluster's box at the depth of its center, which counts as positive and as 0.1 units at least.
+// Submits each cluster for drawing and estimates its pixel diameter from the sphere around its box.
+// The calculation uses the absolute depth of the box center, with a minimum of 0.1 units.
 // @retail 0x133390
 void visibility_submit_clusters(s_visibility_query const *query)
 {
@@ -806,8 +802,8 @@ void visibility_submit_clusters(s_visibility_query const *query)
 	}
 }
 
-// Adds the found instances of level geometry to the visible geometry. They fade out as their size on the screen
-// falls from 32 to 25 pixels. Those with a radius below 0.13 units count as 1.75 times as large.
+// Submits instances of level geometry for drawing. They fade out as their diameter falls from 32 to 25 pixels.
+// Instances with a radius below 0.13 units count as 1.75 times as large. Fully faded instances are marked and skipped.
 // @retail 0x133520
 void __stdcall visibility_submit_instances(s_visibility_query *query)
 {
@@ -829,7 +825,7 @@ void __stdcall visibility_submit_instances(s_visibility_query *query)
 		if (!(view_depth > k_visibility_minimum_depth))
 			view_depth = k_visibility_minimum_depth;
 
-		// Enlarge small instances before computing the fade from their pixel diameter.
+		// Count small instances as larger for fading and drawing priority.
 		real screen_size = (instance->radius / view_depth) * g_render_view_storage.projection.scale.y * 2.0f;
 		short cluster_mask_index = query->lists[_visibility_list_instances]->cluster_mask_indices[(short)list_index];
 		if (instance->radius < k_small_instance_radius)
@@ -868,7 +864,7 @@ void __stdcall visibility_submit_instances(s_visibility_query *query)
 
 // Returns true if it appends the item with its flags and cluster mask index.
 // The last slot stays free. If no other slot is available, the function returns false.
-// This is c_entry_list::add once more, for the one place where the original has it inline.
+// Inline c_entry_list::add with a zero unused value to match the original's code.
 __forceinline bool visibility_append(c_entry_list *list, long index, short flags, short cluster_mask_index)
 {
 	if ((word)list->count < list->maximum_count - 1)
@@ -960,8 +956,7 @@ void __stdcall visibility_gather_clusters_and_instances(s_visibility_query *quer
 			}
 		}
 
-		// Test each new instance against the query and remember the cluster
-		// for later tests of individual parts.
+		// Test new instances with subparts and record their clusters in masks for later part tests.
 		for (long j = 0; j < cluster->instance_count; j++)
 		{
 			word instance_index = cluster->instance_indices[j];
@@ -1001,7 +996,7 @@ void __stdcall visibility_gather_clusters_and_instances(s_visibility_query *quer
 			}
 			else
 			{
-				// A shared instance needs only the additional cluster bit and any fog.
+				// A new cluster can add fog even when the whole instance is visible.
 				c_entry_list *list = query->lists[_visibility_list_instances];
 				short index = NONE;
 				bool found = false;
@@ -1022,7 +1017,7 @@ void __stdcall visibility_gather_clusters_and_instances(s_visibility_query *quer
 	}
 }
 
-/* Returns the current object or light and advances the link. An empty chain returns NONE. */
+/* Returns the current object or light index and advances *next. An empty chain returns NONE. */
 __forceinline long visibility_next(s_record_pool *pool, long *next)
 {
 	long result;
@@ -1040,10 +1035,9 @@ __forceinline long visibility_next(s_record_pool *pool, long *next)
 	return result;
 }
 
-// Collects objects from each cluster's separate lists of colliding and noncolliding objects.
-// Only the camera collects lights. When the camera is in a cluster, it also collects
-// first-person lights outside all clusters. Once the search finds a cluster, the view's
-// sky index can supply another cluster whose objects skip the frustum test.
+// Collects colliding and noncolliding objects. Only cameras collect lights.
+// A camera in a cluster can also collect first-person lights outside all clusters.
+// Once it finds a cluster, the camera can add sky cluster objects without the portal frustum test.
 // @retail 0x132220
 void __stdcall visibility_gather_objects_and_lights(s_visibility_query *query)
 {
@@ -1132,17 +1126,16 @@ void __stdcall visibility_gather_objects_and_lights(s_visibility_query *query)
 	}
 }
 
-/* The number of view volumes of a found cluster for a camera, and the first of them, reached from the start of the
-   record to match the original's code. The cluster index comes first, followed by six counts and six heads. Each head
-   indexes the first volume for that camera. */
+/* Read the camera's volume count and first index from the start of the cluster record
+   to match the original's code. The index is valid only for a positive count. */
 #define CLUSTER_VOLUME_COUNT(cluster, camera) \
 	(((short const *)(cluster))[(camera) + (long)(offsetof(s_visible_cluster_volumes, counts) / sizeof(short))])
 #define CLUSTER_FIRST_VOLUME(cluster, camera) \
 	(((short const *)(cluster))[(camera) + (long)(offsetof(s_visible_cluster_volumes, heads) / sizeof(short))])
 
-// Records overlaps in a shared cluster and returns true if it finds at least one and finishes testing all pairs.
-// It compares the filter's view volumes with those of one query camera. Running out of records returns false
-// even if an earlier pair overlapped. filter_camera must be zero.
+// Records where the filter's view volumes overlap those of one query camera in a shared cluster.
+// Returns true only if at least one pair overlaps and all pairs are tested. Running out of space
+// leaves earlier records intact. filter_camera must be zero.
 // @retail 0x132780
 bool visibility_volumes_clip_in_cluster(s_visible_cluster_collection const *filter_context,
 	s_visible_cluster_collection const *query_context,
@@ -1189,8 +1182,8 @@ bool visibility_volumes_clip_in_cluster(s_visible_cluster_collection const *filt
 	return has_overlap;
 }
 
-// Walks the clusters that a query shares with its filter and records where their view volumes overlap. Both
-// lists are sorted by cluster, so one walk through them is enough.
+// Records projected overlaps in clusters shared by the query and its filter, up to the record limit.
+// Both order arrays follow increasing cluster index, so one pass suffices.
 // @retail 0x132900
 void visibility_intersect_queries(s_visibility_query *query,
 	s_visible_cluster_collection const *query_context, s_visible_cluster_collection const *filter_context)
@@ -1227,16 +1220,9 @@ void visibility_intersect_queries(s_visibility_query *query,
 	}
 }
 
-// Finds what a camera sees, a light reaches or an object's shadow may fall on, and returns the query that holds it.
-// The result becomes the current query for drawing. The next use of that query overwrites its results.
-// Lights and shadows share a query. Only the sphere search tests distance from center against radius.
-// A light or shadow query can use the camera's results as its filter. A cluster with geometry
-// must appear in the filter's cluster list for this pass to collect its geometry or its instances.
-// Objects and instances missing from their filter lists can still enter the results with both
-// lighting and shadow flags clear. A portal search also records where the two views overlap.
-// If cluster is NONE, the query looks up its location from center. The search by level visibility
-// bits uses the supplied cluster and finds no clusters for NONE. The camera can still collect
-// first-person lights outside all clusters if the lookup finds a cluster.
+// Finds what a camera sees, a light reaches or a shadow may fall on. Returns the current query for drawing.
+// Reusing the query overwrites its results. Lights and shadows share one query and can use the camera's results
+// to filter geometry. Objects and instances absent from their filter lists can still enter unlit and without shadows.
 // @retail 0x1320f0
 s_visibility_query *visibility_query_run(long mode, long flags, s_planar_camera const *cameras, long camera_count,
 	point3f const *center, real radius, s_visibility_query *filter, bool use_plane, real plane_offset, long cluster)
@@ -1249,7 +1235,7 @@ s_visibility_query *visibility_query_run(long mode, long flags, s_planar_camera 
 	g_visible_geometry.list.query = query;
 	visibility_query_clear(query);
 
-	// Only a portal search clips view volumes against the camera.
+	// Only a filtered portal search records projected overlaps.
 	switch (query_type)
 	{
 	case _visibility_query_through_portals:

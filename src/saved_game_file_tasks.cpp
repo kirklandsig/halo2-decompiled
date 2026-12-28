@@ -1,10 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* Background tasks read and write signed saves and the campaign state in a profile's "auxilary.bin", the
-   auxiliary file (its name is misspelled on the disk too). A signed file ends in a signature computed from its
-   data, so that a read can tell whether anything changed it.
-   A rename makes a new directory and copies the auxiliary file, if it opens, before writing the main save there.
-   Start at saved_game_file_copy_work for writes and saved_game_file_read_work for reads of the main save.
-   signed_file_read_work and signed_file_write_work handle the auxiliary file. */
+/* Background tasks read and write signed saves. The worker thread calls a task's work function until it returns
+   _save_work_finished.
+   The main save is the data file of a profile, game variant or playlist. saved_game_file_read_work reads it and
+   saved_game_file_copy_work writes it. For a new name, the write first goes through the steps of
+   saved_game_file_copy_update, which create a directory and copy the auxiliary file if it opens.
+   A profile's auxiliary file, "auxilary.bin" (misspelled on disk too), holds campaign state.
+   signed_file_read_work and signed_file_write_work handle it, one step per turn.
+   Reads compute a signature from the expected data, compare it with the signature that follows and ignore
+   trailing bytes. This file also defines the worker's scratch buffer, g_async_scratch_buffer. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -28,14 +31,15 @@ struct s_saved_game_file_id
 	char directory[k_saved_game_directory_capacity];
 };
 
-/* The steps of a write, in s_saved_game_file::copy_state. Only a rename starts before the last one. */
+/* The steps of a write, in s_saved_game_file::copy_state. Only a rename starts before the last one.
+   It writes the image before it opens the auxiliary file. */
 enum
 {
 	_saved_game_file_copy_create = 0,
 	_saved_game_file_copy_open,
 	_saved_game_file_copy_read,
 	_saved_game_file_copy_write,
-	_saved_game_file_copy_write_image,
+	_saved_game_file_copy_write_image,  /* the dashboard's picture for a variant, SaveImage.xbx */
 	_saved_game_file_copy_commit,
 	_saved_game_file_copy_done
 };
@@ -49,10 +53,10 @@ struct s_saved_game_file
 	wchar_t display_name[k_saved_game_name_length + 1];  /* the new name, empty without a rename */
 	s_saved_game_file_id id;
 	bool is_rename;
-	byte unknown7b;
+	byte unused_after_is_rename;
 	bool temporary;  /* sends the write to t:\blam, but nothing sets it */
-	byte unknown7d[3];
-	bool *lock_free;  /* set to true to release the rename lock */
+	byte unused_after_temporary[3];
+	bool *lock_free;  /* The worker sets this flag to true to release the rename lock. */
 	/* The auxiliary file in the old and the new directory, and the progress of its copy in bytes. */
 	HANDLE source;
 	HANDLE destination;
@@ -71,7 +75,7 @@ struct s_saved_game_file_parameters
 {
 	void *buffer;
 	dword size;
-	bool non_roamable;  /* The signature is valid only on this console. */
+	bool non_roamable;  /* If true, the signature is valid only on this console. */
 	s_saved_game_file_task *task;
 };
 
@@ -125,7 +129,7 @@ inline void file_ref_clear(s_file_location *file)
 	file->location = NONE;
 }
 
-// Puts a file's path or name in a reference. If the reference names a file already, only that name is replaced.
+// Appends a path or name, replacing any existing file name and truncating to fit.
 inline void file_ref_set_name(s_file_location *file, const char *name)
 {
 	if (file->flags & _file_reference_flag_is_file)
@@ -149,8 +153,8 @@ inline bool file_ref_write_buffer(s_file_location *file, dword size, const void 
 	return file_ref_write(file, size, buffer);
 }
 
-// Reads size bytes at the file's current position and returns true only if it reads them all.
-// On failure, silent preserves the system error for the caller.
+// Reads size bytes at the current position and returns true only for a full read.
+// Only silent preserves errors for the caller, including ERROR_HANDLE_EOF on a short read.
 inline bool file_ref_read_buffer(s_file_location *file, dword size, bool silent, void *buffer)
 {
 	return file_ref_read(file, size, buffer, silent);
@@ -189,8 +193,8 @@ PRIVATE long __stdcall saved_game_file_read_work(s_async_task *task, void *param
 	return _save_work_finished;
 }
 
-// Returns true if it queues a read of size bytes from the save at path and a check of the signature that follows.
-// The task reports the result of the read.
+// Returns true if it queues a read of size bytes and the following signature check.
+// The task reports the result. Its path holds k_saved_game_path_capacity bytes including the terminator.
 // @retail 0x2acd60
 bool saved_game_file_read_begin(void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task,
 	const char *path)
@@ -423,11 +427,11 @@ bool file_copy_write_chunk(s_saved_game_file *copy)
 	return result;
 }
 
-// Prepares the auxiliary file copy and returns true if both files are ready or the source counts as absent.
-// If the old file opens, the function creates a file of the same size in the new directory and sets *exists.
-// If the old file cannot be opened, the function clears *exists. Any failure after opening it returns false.
+// Opens the auxiliary file and creates a destination of the same size. Returns true with *source_opened
+// set if both are ready, or cleared if the source fails to open, whether or not it exists.
+// Any later failure closes the open handles, leaves *source_opened unchanged and returns false.
 // @retail 0x2ad220
-bool file_copy_open(s_saved_game_file *copy, bool *exists)
+bool file_copy_open(s_saved_game_file *copy, bool *source_opened)
 {
 	bool result = false;
 	char source_path[k_saved_game_path_capacity];
@@ -438,7 +442,7 @@ bool file_copy_open(s_saved_game_file *copy, bool *exists)
 	copy->source = CreateFileA(source_path, GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
 	if (copy->source == INVALID_HANDLE_VALUE)
 	{
-		*exists = false;
+		*source_opened = false;
 		result = true;
 		goto done;
 	}
@@ -452,10 +456,11 @@ bool file_copy_open(s_saved_game_file *copy, bool *exists)
 		copy->size = GetFileSize(copy->source, NULL);
 		if (copy->size != INVALID_FILE_SIZE)
 		{
+			// Only GetLastError() tells whether the seek worked.
 			SetFilePointer(copy->destination, copy->size, NULL, FILE_BEGIN);
 			if (GetLastError() == ERROR_SUCCESS && SetEndOfFile(copy->destination))
 			{
-				*exists = true;
+				*source_opened = true;
 				result = true;
 				goto done;
 			}
@@ -493,7 +498,7 @@ void saved_game_file_copy_finish(s_saved_game_file *file, bool succeeded)
 		name.fill(type, file->location.display_name, file->location.language);
 		XDeleteSaveGame(root, name.text);
 		saved_game_file_copy_display_name(file->location.display_name, file->display_name);
-		// The new directory's type prefix uses the current language. The old one could use another.
+		// Record the current language even without a type prefix.
 		char *language = &file->location.language;
 		*language = (char)get_current_language();
 		saved_game_file_set_location(file->file_index, &file->location);
@@ -506,9 +511,8 @@ void saved_game_file_copy_finish(s_saved_game_file *file, bool succeeded)
 	*file->lock_free = true;
 }
 
-// Closes the source and destination handles for the auxiliary file copy.
-// The destination test checks for zero instead of INVALID_HANDLE_VALUE.
-// Closing the destination resets the source field again and leaves the destination field unchanged.
+// Tries to close both auxiliary files. As in the original, tests the destination against zero instead of
+// INVALID_HANDLE_VALUE. Both close attempts reset the source field and leave the destination field unchanged.
 // @retail 0x2ad5b0
 void file_copy_close(s_saved_game_file *copy)
 {
@@ -530,7 +534,7 @@ void file_copy_close(s_saved_game_file *copy)
 bool saved_game_file_copy_update(s_saved_game_file *file, long *error)
 {
 	bool result = false;
-	bool exists;
+	bool source_opened;
 	long type;
 
 	*error = _saved_game_error_none;
@@ -552,12 +556,12 @@ bool saved_game_file_copy_update(s_saved_game_file *file, long *error)
 			*error = _saved_game_error_no_space;
 		break;
 
-	// A save without an auxiliary file can be committed immediately.
+	// Commit immediately if the old auxiliary file fails to open.
 	case _saved_game_file_copy_open:
-		exists = false;
-		if (file_copy_open(file, &exists))
+		source_opened = false;
+		if (file_copy_open(file, &source_opened))
 		{
-			if (exists)
+			if (source_opened)
 			{
 				file->read_offset = 0;
 				file->write_offset = 0;
@@ -601,7 +605,7 @@ bool saved_game_file_copy_update(s_saved_game_file *file, long *error)
 		}
 		break;
 
-	// Release the lock now. The next turn reports completion to the main save writer.
+	// Release the lock now and report completion to the main save writer next turn even if cleanup fails.
 	case _saved_game_file_copy_commit:
 		saved_game_file_copy_finish(file, true);
 		file->copy_state = _saved_game_file_copy_done;
@@ -621,7 +625,7 @@ bool saved_game_file_copy_update(s_saved_game_file *file, long *error)
 	return result;
 }
 
-// Joins a save's directory and the data file's name for its type.
+// Writes a save's directory followed by the data file's name for its type to path.
 inline void saved_game_file_build_path(char *path, const char *folder, long type)
 {
 	strncpy(path, folder, k_saved_game_path_capacity);
@@ -644,7 +648,7 @@ void saved_game_file_get_path(const s_saved_game_file *file, char *path)
 	}
 }
 
-// The buffer that all tasks of the worker share (async.h).
+// The worker's shared scratch buffer (async.h).
 s_async_scratch_buffer g_async_scratch_buffer;
 
 /* The steps of a signed read, in s_signed_file_read_parameters::state. */
@@ -656,7 +660,8 @@ enum
 };
 
 /* A signed read's request and its state between two turns. The stored signature follows the header and body and
-   covers both. */
+   covers both. The record is packed because a task copies at most k_async_work_parameter_bytes, one byte less
+   than it would take with alignment. */
 #pragma pack(push, 1)
 struct s_signed_file_read_parameters
 {
@@ -702,7 +707,7 @@ PRIVATE long __stdcall signed_file_read_work(s_async_task *task, void *parameter
 	{
 		switch (parameters->state)
 		{
-		// Start the signature with the header, even when the caller only wants that header.
+		// Start the signature with the header, if any. A whole-state read has only a body.
 		case _signed_file_read_header:
 		{
 			parameters->file = CreateFileA(parameters->task->path, GENERIC_READ, 0, NULL, OPEN_ALWAYS, 0, NULL);
@@ -725,7 +730,7 @@ PRIVATE long __stdcall signed_file_read_work(s_async_task *task, void *parameter
 		}
 
 		// Read into the caller's body buffer or use the scratch buffer one chunk at a time.
-// Each read contributes to the signature checked after the whole body is read.
+		// Each read contributes to the signature checked after the whole body is read.
 		case _signed_file_read_body:
 			if (parameters->body_offset < parameters->body_size)
 			{
@@ -798,8 +803,9 @@ PRIVATE long __stdcall signed_file_read_work(s_async_task *task, void *parameter
 	return _save_work_finished;
 }
 
-// Queues a read of a signed file's header and body and returns whether the job was queued. The job creates the
-// file if it is missing, and then fails. A null body lets the caller keep just the verified header.
+// Returns true if it queues a read of a signed file's header and body. The job tries to create
+// a missing file, then fails. A null body buffer keeps just the header but still verifies both parts.
+// Trust the bytes in the buffers only when the task succeeds.
 // @retail 0x2ada70
 bool signed_file_read_begin(const char *path, void *header, dword header_size, void *body, dword body_size,
 	bool non_roamable, s_saved_game_file_task *task)
@@ -834,7 +840,7 @@ enum
 	_signed_file_write_signature
 };
 
-/* A signed write's request and its state between two turns. */
+/* A signed write's request and its state between two turns, packed like that of a read. */
 #pragma pack(push, 1)
 struct s_signed_file_write_parameters
 {
@@ -854,7 +860,8 @@ struct s_signed_file_write_parameters
 // Advances a signed write by one step: zeros for the header, the body, the real header, then the signature.
 // Keep the header blank while writing the body so an interrupted body write leaves no usable header.
 // The real header reaches disk before the new signature.
-// With a null header, the task extends short files with a zero signature and leaves larger files alone.
+// A null header reserves space, extending short files with a zero signature.
+// A failed size check still leads to an attempt to blank the header.
 // @retail 0x2adb10
 PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *parameters_view, long parameters_size)
 {
@@ -898,8 +905,8 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 				}
 			}
 
-			// Blank the header even if the worker cannot get the file size or start computing the signature.
-			// In either case a successful write leaves the task pending in this same state.
+			// Even if the size check or signature setup fails, try to blank the header. A successful write then leaves
+			// this step pending.
 			byte *buffer = job_thread_buffer_claim(task);
 			dword buffer_size = job_thread_buffer_size();
 			// job_thread_buffer_claim returned this same scratch buffer for the write.
@@ -971,7 +978,7 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 		break;
 	}
 
-	// A reservation ends with a blank signature. A save needs the computed one.
+	// Write a blank signature for an extension and the computed signature for a save.
 	case _signed_file_write_signature:
 	{
 		XCALCSIG_SIGNATURE signature;
@@ -1001,7 +1008,7 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 		__assume(0);
 	}
 
-	// A pending write keeps both handles for the next turn.
+	// A pending write keeps its open handles for the next turn.
 	if (work_status)
 	{
 		if (parameters->file != INVALID_HANDLE_VALUE)
@@ -1016,8 +1023,9 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 	return work_status;
 }
 
-// Queues a write of a file's header, body and signature and returns whether the job was queued. A null header
-// requests space only. The job then ignores the supplied body and clears the header of a short file.
+// Returns true if it queues a write of the header, body and signature. A null header reserves
+// space only. The job then ignores the body and tries to blank the header unless the size
+// check confirms enough space.
 // @retail 0x2adec0
 bool signed_file_write_begin(const char *path, void *header, dword header_size, void *body, dword body_size,
 	bool non_roamable, s_saved_game_file_task *task)

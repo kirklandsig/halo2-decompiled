@@ -146,12 +146,12 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 			long object_index = NONE;
 			if (request->prop_ref_index != NONE)
 				object_index = prop_node_get(request->prop_ref_index)->object_index;
-			path_source_configure_influence(&source, &request->point, request->repeller_radius, object_index,
+			path_source_set_repeller(&source, &request->point, request->repeller_radius, object_index,
 				request->repeller_weight, !request->allows_traversing_repeller);
 		}
 		else if (actor->hazard_type > _hazard_none)
 		{
-			path_source_configure_influence(&source, &actor->hazard_position, actor->hazard_radius,
+			path_source_set_repeller(&source, &actor->hazard_position, actor->hazard_radius,
 				actor->hazard_object_index, k_hazard_avoidance_weight, true);
 		}
 		actor_build_path_settings(actor_index, &settings);

@@ -51,7 +51,7 @@ enum
 	k_unit_reload_button = 0x10000000
 };
 
-/* Each hand selects one inventory slot. Grenades have a separate count per type. */
+/* Each hand selects one inventory slot or NONE. Grenades have a separate count per type. */
 enum
 {
 	_unit_hand_primary = 0,
@@ -111,11 +111,11 @@ enum
 	_animation_event_absent = 0,
 	_animation_event_reached = 1,
 	_before_animation_event = 2,
-	/* Indexed hits and requested impulses set the same animation control bit. */
+	/* Indexed hits and requested one-shot animations set this bit on startup. */
 	k_playing_impulse = 1
 };
 
-/* Seat flags in s_unit_seat_definition. */
+/* Seat search limit and flags in s_unit_seat_definition. */
 enum
 {
 	k_unit_seat_search_limit = 0x40,
@@ -214,7 +214,7 @@ CHECK_SIZE(s_unit_child_iterator, 0x10);
 struct s_damage_object;
 struct s_unit_seat_definition;
 struct s_unit_control_input;
-/* What the unit has in its hands, for the HUD. It counts held weapons even when the seat prevents their use. */
+/* The HUD counts held weapons even when the seat forbids use. Both flags require a primary weapon. */
 struct s_unit_weapon_hands
 {
 	byte unknown00[8];
@@ -239,9 +239,9 @@ void __stdcall unit_on_creation_finished(long unit_index);
    Only controls, weapons, aim and look, seat power and damage timers contribute to that decision. */
 bool __stdcall unit_on_update(long unit_index);
 
-/* Apply the forced button mask for the given number of control ticks.
-   The main hand's primary fire button pulses every quarter second. Other forced buttons stay set.
-   The gunner can still add primary fire after the pulse test. */
+/* Apply the button mask for the given number of control ticks. Main-hand primary fire pulses when
+   the ticks remaining are a multiple of a quarter second rounded to ticks. Other masked buttons
+   stay set. The gunner can still add primary fire after the test. */
 void __stdcall unit_force_buttons_for_ticks(long unit_index, long ticks, long buttons);
 
 /* Returns true for a seat entry, exit, boarding or ejection animation.
@@ -265,8 +265,8 @@ short __stdcall unit_get_seat_list(long object_index, s_object_seat *seats, shor
    damage flags and restores regions marked for repair. */
 void __fastcall unit_revive(long unit_index);
 
-/* Write the world position of the marker on the unit's head or body.
-   Both functions use the unit's first model node if the requested marker is missing. */
+/* Write the world position of the head or body marker, possibly from a parent.
+   If the marker is missing, use the unit's first model node. */
 void __fastcall unit_locate_head(long unit_index, point3f *position);
 void __fastcall unit_get_body_marker_position(long unit_index, point3f *position);
 
@@ -285,8 +285,7 @@ bool __fastcall unit_is_playing_hard_flinch(long unit_index);
 /* Tells whether the base animation is a death, in the air or on the ground. */
 bool __fastcall unit_is_playing_death_animation(long unit_index);
 
-/* Tell whether the rider of a seat steers the unit or controls its weapon. Both return false for an
-   out-of-range seat. */
+/* Tell whether the seat grants steering or weapon control. Both return false for an out-of-range seat. */
 bool __fastcall unit_seat_steers(long unit_index, short seat_index);
 bool __fastcall unit_seat_controls_weapon(long unit_index, short seat_index);
 
@@ -351,16 +350,15 @@ void __fastcall unit_control_state_set_defaults(s_unit_control_input *state);
    It rises while camouflage is on (state 1) and falls during the ten seconds of recovery (state 2). */
 real __fastcall unit_camouflage_get_spent_fraction(long unit_index);
 
-/* Try to give the unit the player and actor slot assigned by the host.
-   Only a network client does this. */
+/* On a network client, try to match the host's choice of player, actor slot or neither. */
 void __fastcall unit_follow_network_controller(long unit_index);
 
 /* Tells whether the primary trigger of a weapon in either hand is charging or fully charged. */
 bool __fastcall unit_has_charging_or_charged_weapon(long unit_index);
 
-/* Returns the zoom level after the given one, or NONE after the last. Pass NONE for the first. The primary
-   weapon's levels take precedence, and while its magazine is busy the level stays as it is. A weapon without
-   a sight may still block the unit's own zoom. */
+/* Return the next zoom level, or NONE after the last. Pass NONE for the first.
+   If the primary weapon has zoom levels, use them and keep the given level while any magazine is busy.
+   Otherwise use the unit's levels unless the weapon blocks them. */
 short __fastcall unit_cycle_magnification(long unit_index, short level);
 
 /* Ask a vehicle to open for a rider, if the seat has the open and close flag. Immediate completion takes
@@ -368,7 +366,7 @@ short __fastcall unit_cycle_magnification(long unit_index, short level);
 void __fastcall vehicle_seat_request_opening(
 	long vehicle_index, long seat_index, bool finish_immediately, bool should_hold_animation);
 
-/* Ask the vehicle to close under the same conditions after a rider leaves. */
+/* Ask the vehicle to close under the same conditions during or at the end of seat entry. */
 void __stdcall vehicle_seat_request_closing(
 	long vehicle_index, long seat_index, bool finish_immediately, bool should_hold_animation);
 
@@ -380,12 +378,12 @@ void __fastcall unit_get_flinch_severity(long unit_index, long *result, real shi
    the weapon when present, otherwise the weapon's own hand marker. */
 void __stdcall unit_attach_weapon_to_hand(long weapon_index, long unit_index, long secondary);
 
-/* Put away both hands immediately and delete every weapon in the inventory. */
+/* Request an immediate switch to empty hands and delete all inventory weapons even if it fails. */
 void __stdcall unit_strip_weapons(long unit_index);
 
-/* Weaken the unit's camouflage, as hits, shots and grenades do. Camouflage that a player switched on ends, and
-   nothing happens if it is already recovering. In the ready state, subtract amount, keeping active strength at
-   least 0.05. Cap the fade rate at limit per second, using 0.25 for a zero limit. */
+/* Weaken camouflage. Try to switch off player camouflage and leave recovery alone.
+   In the ready state, subtract amount, keeping active strength at least 0.05.
+   Cap the fade rate at limit per second, using 0.25 for a zero limit. */
 void __fastcall unit_camouflage_weaken(long unit_index, real amount, real limit);
 
 /* Record whether the unit holds a primary weapon alone or a weapon in each hand.
@@ -406,10 +404,9 @@ bool __stdcall unit_put_away_hand_weapon(long unit_index, short hand, bool finis
    On success, optionally write the index of the unit holding it. */
 long __stdcall unit_find_usable_weapon(long object_index, long *holder_index);
 
-/* Remove the slot's weapon using the requested drop mode. Clients and spent batteries force deletion,
-   as do empty weapons in multiplayer that cannot be dual wielded. With select_next, replace a lost
-   selection with an eligible weapon that cannot be stowed. If none qualifies, choose the most
-   recently readied eligible weapon. */
+/* Remove the weapon using the requested drop mode. Distributed clients, spent batteries and empty multiplayer weapons
+   that cannot be dual wielded require deletion. Missing models and units that delete drops also prevent a toss.
+   Clear matching desired slots or, with select_next, prefer an unstowable weapon, then the most recently readied eligible one. */
 void __fastcall unit_remove_weapon_from_slot(long unit_index, long slot_index, long mode, bool select_next);
 
 /* Make the unit wander, if it does not already. With actor movement, store an offset of up to 25 degrees from
@@ -425,17 +422,18 @@ long __fastcall unit_get_aiming_object(long unit_index);
    for the current version of the inventory. A grenade type of NONE leaves the requested type alone. */
 void __fastcall unit_apply_control_state(long object_index, void *control);
 
-/* Bring the unit on a network client into the seat that the host gave it. Leave a mismatched seat first.
-   Wait for any exit or ejection in progress. */
+/* On a network client, request the host's seat once the unit has no parent.
+   Request immediate exit from a wrong seat unless already exiting or being ejected.
+   Interrupt boarding if the host removes the assignment. */
 void __fastcall unit_follow_network_seat(long unit_index);
 
 /* Tells whether the unit could draw the weapon: checks seat permissions and weapon animations. NONE for
    mode_name uses the seat or current mode. Vehicles skip these tests. The weapon can still exclude players. */
 bool __stdcall unit_can_ready_weapon(long unit_index, long mode_name, long weapon_index);
 
-/* Equip the unit as a starting profile of the scenario says, with weapons, damage and grenades. With reset,
-   first heal and clear the inventory of weapons and grenades. With campaign_cleanup, mark weapons for removal
-   when dropped. A unit or profile of NONE has no effect. */
+/* Apply the scenario's starting weapons, damage and grenades. A unit or profile of NONE has no effect.
+   With reset, first heal the unit and clear its weapons and grenades.
+   With campaign_cleanup, allow removal of dropped weapons even with ammunition left. */
 void __fastcall unit_apply_starting_profile(
 	long unit_index, short starting_profile_index, bool reset, bool campaign_cleanup);
 
@@ -448,18 +446,20 @@ bool __fastcall unit_can_zoom(long unit_index);
    end. */
 void __stdcall unit_apply_placement(long unit_index, void const *placement);
 
-/* Try to pick up a grenade and return true if the unit adds it to its inventory.
-   The unit needs room for one more of that type. On success, request deletion of the pickup.
-   Distributed clients only trigger the player hint and return false. */
+/* Return true if the unit adds the grenade and requests deletion of the pickup.
+   Room for another grenade of that type triggers the player hint for a player.
+   Distributed clients stop at the hint check and return false. */
 bool __stdcall unit_pick_up_grenade(long unit_index, long grenade_index);
 
-/* Return true if an active unit throws a grenade, attacks in melee or still plays a death animation.
-   Write the first matching index on success. On failure leave the output alone. */
+/* Return true if an active unit throws a grenade, attacks in melee or plays an airborne
+   or grounded death animation. Frozen clips and held death poses do not count as dying.
+   Write the first matching index on success. Leave the output alone on failure. */
 bool __stdcall units_find_attacking_or_dying(long *unit_index_out);
 
-/* Find the slot of the next weapon that the unit may draw. Skip the offhand slot and prefer a weapon that
-   cannot be stowed. Direction 1 or -1 cycles from slot, zero picks the most recently readied weapon. Start at
-   slot 0 for NONE. Return NONE if none fits. A mode_name of NONE uses the seat label or current animation mode. */
+/* Return the next weapon slot the unit may draw from or NONE. Skip the offhand and prefer the first weapon that
+   cannot be stowed. Direction 1 or -1 cycles forward or backward from slot. Zero scans forward from slot and breaks
+   ties by most recent use. Start at slot 0 for NONE. A mode_name of NONE uses the seat label or current animation mode.
+   */
 short __stdcall unit_find_next_weapon_slot(long unit_index, long mode_name, short slot, short direction);
 
 /* Clear references to the removed object in the crew, inventory, replicated seat and action data.
@@ -467,17 +467,17 @@ short __stdcall unit_find_next_weapon_slot(long unit_index, long mode_name, shor
    The weapon switch takes place separately. */
 void __stdcall unit_on_object_removed(long unit_index, long object_index);
 
-/* Show on the bodies of the unit and its gunner how the weapon fires, chambers a round or charges. Ignore
-   stowed weapons. */
+/* Request matching animations on the unit and its gunner when a held weapon fires,
+   chambers a round or reaches full charge. Ignore stowed weapons. */
 void __stdcall unit_on_weapon_state_changed(long unit_index, long weapon_index, long weapon_state);
 
-/* Drop a weapon from the unit's inventory. The caller must supply a weapon in one of the unit's slots.
-   Request the drop of a held weapon and remove a stowed weapon directly. Set select_next to draw
-   another weapon in its place. The offhand ignores select_next. */
+/* Drop a weapon from one of the unit's slots. Request a drop for a held weapon and remove a stowed weapon directly.
+   With select_next, replace a lost desired slot if possible. A primary drop tries to draw the desired weapon.
+   The offhand ignores select_next. */
 void __fastcall unit_drop_weapon(long unit_index, long weapon_index, bool select_next);
 
-/* Return true if the center of mass of the object's outermost parent lies inside solid world geometry.
-   Return false unless physics moves that body. */
+/* Return true if the center of mass of the outermost parent's main body lies inside solid world geometry.
+   The object at the top of the parent chain must be active, belong to a region of the map and have a main body moved by physics. */
 bool __stdcall object_root_is_outside_world(long object_index);
 
 /* Choose the animation by which the unit enters a seat, the one that starts nearest to it, or NONE. Optional
@@ -485,8 +485,8 @@ bool __stdcall object_root_is_outside_world(long object_index);
 long __stdcall unit_choose_seat_entry_animation(
 	long unit_index, short seat_index, long vehicle_index, long marker_address, long start_address);
 
-/* Make one weapon slot match the host's. If the definition or objective changed, replace the weapon and copy
-   the host's version and hand choices. A definition of NONE clears the slot. */
+/* Try to match the host's weapon slot if the definition or objective differs.
+   NONE clears the slot. Copy the host's version and desired hand selections even if replacement fails. */
 void __stdcall unit_replace_slot_weapon(
 	long unit_index, long slot_index, long definition_index, short objective_index, dword const *weapon_selection);
 
@@ -521,11 +521,13 @@ bool __fastcall unit_seat_transform_look_vector(long unit_index, vector3f *look)
    false. The primary weapon supplies its own outputs. Return false for an unavailable input. */
 bool __stdcall unit_get_function_value(long unit_index, long name, real *function_value, bool *active);
 
-/* Choose the vehicle's driver and gunner from its riders. Ordinary riders come before boarders. Boarders may
-   inherit the target seat's controls. Refresh attached units and notify the AI when the driver changes. */
+/* Choose drivers and gunners for the unit and its attached units. Notify AI of driver changes.
+   Ordinary riders come before boarders, who may inherit their target seat's controls.
+   A parent or unseated child can also serve as gunner. */
 void __stdcall vehicle_update_driver_and_gunner(long vehicle_index);
 
 /* Move an object to a spot where its body fits and return true if the physics search succeeds.
+   The search requires an unattached object with a main rigid body.
    Search around position or the current location at up to three radii, doubling radius on failure.
    A positive minimum_radius skips vertical and zero directions. Search below only if allowed.
    For a player, if ignore_index names a root object, require a clear path from its center of mass,
@@ -547,8 +549,9 @@ void __stdcall unit_get_aim_origin(
 	long unit_index, point3f *point, vector3f *aim, vector3f *velocity, real const *offsets, bool project,
 	bool use_aim, bool clip);
 
-/* Damage everything around the unit for a landing, a flurry of blows or a melee strike (_area_damage_melee and
-   its kin). The actor, boarding seat or weapon can supply the melee damage. Network clients skip the blast. */
+/* Damage nearby objects except the attacker for a landing, a flurry of blows or a melee strike.
+   The actor, boarding seat or weapon can supply melee damage. The damage definition can restrict the blast
+   to players. Distributed clients skip the blast. */
 void __fastcall unit_cause_area_damage(long unit_index, short type);
 
 /* Tells whether the unit can take a seat of the vehicle. Check seat access, occupancy and both weapons. Players

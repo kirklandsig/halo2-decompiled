@@ -1,10 +1,9 @@
-/* A simulation island groups bodies whose bounds overlap or that are joined, with their actions, constraints
-   and collision pairs, so that they are solved together and sleep together. It tracks the solver storage they
-   need and receives changes to overlapping pairs through a second interface.
-   c_havok_simulation_island is the whole island. The records above it are its arrays and its solver totals.
-   The classes below it are views that name only what one piece of code uses. Those for adding and removing
-   members start where the island starts. c_havok_overlap_pair_merger and c_havok_island_pair_cache start at
-   the second interface, 0x1c bytes into the island. */
+/* A simulation island groups bodies the world solves together and puts to sleep together.
+   Actions, constraints and overlapping bounds link movable bodies when the world uses separate
+   islands. Otherwise they join the first active island. Fixed bodies share a separate island.
+   Each island tracks its members, collision pairs and solver storage.
+   Membership views start at the island. c_havok_overlap_pair_merger and c_havok_island_pair_cache
+   start at its second interface, 0x1c bytes into the island. */
 
 #ifndef HAVOK_SIMULATION_ISLAND_H
 #define HAVOK_SIMULATION_ISLAND_H
@@ -41,7 +40,7 @@ inline void havok_island_free_array(void *data, long size)
 	g_havok_block_allocator->release_block(data, size, k_havok_array_block_tag);
 }
 
-/* The high bit of the capacity marks storage the array must leave alone, including inline storage. */
+/* The high bit of the capacity marks storage the array must not free, including inline storage. */
 #define HAVOK_ISLAND_ARRAY(name, T) \
 	struct name \
 	{ \
@@ -60,13 +59,12 @@ inline void havok_island_free_array(void *data, long size)
 	};
 
 /* An entry records two bodies whose bounds overlap. The agent finds their contacts.
-   The entry stays in the list even if there is no agent. In that case the merge leaves search_step unset.
-   When there is an agent, search_step gives the starting step for the search for the time of first contact.
-   Zero starts at the base tolerance. A negative step skips the search.
-   The code that merges, removes and searches the entries has views of its own with typed pointers. */
+   Without an agent, search_step stays unset. Otherwise it counts increments above the base
+   tolerance for the initial test. A failed test starts the search for the time of first contact
+   one increment higher. A negative step skips the search but still allows contact collection. */
 struct s_havok_island_agent_entry
 {
-	void *first; /* The two ends of the overlap. The island keeps its entries sorted by their object IDs. */
+	void *first; /* first and second point to each body's box index and ID. Entries sort by first ID, then second. */
 	void *second;
 	void *agent;
 	long search_step;
@@ -191,13 +189,13 @@ public:
 	virtual void add_motion_state_bytes(long amount);
 	virtual void remove_motion_state_bytes(long amount);
 
-	/* Merge a new overlap into the sorted list of collision agents.
-	   The caller supplies pairs in order of the first object ID, then the second.
-	   The merge cursor only moves forward. If the bodies belong to different islands
-	   and the other island cannot accept pairs directly, queue the pair there. */
+	/* Merge an overlap into the sorted list or queue it on the other island if it cannot accept pairs directly.
+	   The merge cursor only moves forward. Supply pairs in order of first ID, then second,
+	   with the smaller ID first in each pair. Existing pairs keep their agents. */
 	virtual void pair_added(void const *pair);
 
-	/* End the cached agent or cancel a pending addition. */
+	/* Mark the island for a split check and remove the first matching overlap, pending or stored.
+	   Release its agent and contact manager if it has an agent. */
 	virtual void pair_removed(void const *pair);
 
 	long world;
@@ -205,9 +203,9 @@ public:
 	s_havok_island_state_flag dirty; /* Removing a body, action, constraint or overlap requests a split check. */
 	s_havok_island_state_flag is_awake;
 	char bytes_before_strict_check_count[2];
-	/* Each body's deactivator votes on whether the body can sleep. The island needs six unanimous
-	   votes in the strict test or one in the relaxed test. The sixth unanimous strict vote resets
-	   the count. A failed vote leaves it intact. */
+	/* Sleep requires every body's deactivator to agree. The strict test takes precedence
+	   and allows sleep on the sixth unanimous vote, which resets this count.
+	   Failed votes and the one-vote relaxed test leave the count intact. */
 	char successful_strict_check_count;
 	char bytes_before_pair_flag[3];
 	/* While this flag is false, other islands put new overlaps in this island's deferred_pairs.
@@ -233,9 +231,9 @@ public:
 	/* During dispatch these four pointers hold the world's collision input, the next and end positions
 	   in the old pair list and the next write position in the temporary list. */
 	char pair_dispatch_state[0x10];
-	long cluster_change_time; /* Game tick of the last change of level region (cluster), initially NONE. */
-	short cluster_change_flags; /* Changes in cluster_change_time's tick. Bit 0 for entering, bit 1 for leaving. */
-	char needs_overflow_recovery; /* Set when the amount of extra memory borrowed by physics changes during collision detection or a merge. */
+	long cluster_change_time; /* The last check of active level regions (clusters) that marks this island sets this tick, initially NONE. */
+	short cluster_change_flags; /* Bit 0 marks activation inside active clusters and bit 1 marks deactivation outside during that tick. */
+	char needs_overflow_recovery; /* A net change in extra memory borrowed during collision detection or merging sets this flag. */
 };
 
 CHECK_OFFSET(c_havok_simulation_island, maximum_term_bytes, 0x8);
@@ -321,8 +319,10 @@ CHECK_OFFSET(c_havok_island_pair_cache, next, 0x80);
 
 class c_havok_indexed_island_entity_view;
 
-// The island as the code that takes a body out of it sees it. Its virtual functions have the order of
-// c_havok_simulation_island. The world uses index to remove an empty island from its active or inactive list.
+// Removes a body that belongs to this island and marks the island for a split check.
+// The last body fills the gap. The departing body loses its island and index.
+// The world uses index to remove empty islands except the fixed one.
+// The virtual functions have the order of c_havok_simulation_island.
 class c_havok_entity_island
 {
 public:
@@ -370,8 +370,9 @@ HAVOK_GROWABLE_ARRAY(s_havok_island_action_array, s_havok_owned_island_action *)
 HAVOK_GROWABLE_ARRAY(s_havok_island_constraint_array, c_havok_owned_island_constraint *);
 HAVOK_GROWABLE_ARRAY(s_havok_island_pair_array, s_havok_overlap_pair);
 
-// The island as the code that adds members to it sees it. Its virtual functions have the order of
-// c_havok_simulation_island. Each new member gets the island as its owner. Pairs wait for the next sweep.
+// Adds members to the island and queues overlaps for the next sweep.
+// The island owns each member but takes a reference only to constraints.
+// The virtual functions have the order of c_havok_simulation_island.
 class c_havok_island_membership
 {
 public:
@@ -434,7 +435,8 @@ struct s_havok_ordered_island_actions
 	}
 };
 
-// The island as the code that takes an action out of it sees it.
+// Removes an action from this island's list and marks the island for a split check.
+// Removal clears the owner. If the action already has a new owner, the caller must restore it.
 class c_havok_island_action_remover
 {
 public:

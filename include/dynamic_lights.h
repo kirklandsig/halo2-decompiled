@@ -1,10 +1,9 @@
 /* Manages lights placed by the level, attached to objects or created by effects.
-   An attachment follows a marker, a named position and orientation on a node of the object's
-   model. An effect can also make a light follow a node by giving its position and axes
-   relative to that node. This light counts as an effect light even while it follows the object.
+   An attachment follows a marker, a named position and orientation on a model node.
+   A weapon, parent or holder can supply the marker. A failed world search uses the object's first node.
+   An effect light can follow a node without becoming an attachment.
    The light partition lists the lights that reach each cluster, a region of the level.
-   The renderer uses these lists to find lights, fades them with distance and draws their
-   beams and lens flares. */
+   The renderer uses these lists to find lights, fade them with distance and draw beams and lens flares. */
 
 #ifndef DYNAMIC_LIGHTS_H
 #define DYNAMIC_LIGHTS_H
@@ -44,8 +43,8 @@ real __fastcall light_switch_get_fraction();
 /* Marks a light as met in the current visibility pass and tells whether this was the first time. */
 bool __fastcall light_mark_visited(long index);
 
-/* Tells whether a light is worth drawing. It must be lit, with radius and distance fade above 0.0001
-   and a squared RGB length above 0.05 for at least one of its two colors. */
+/* Returns true if the light is lit, its radius and distance fade exceed 0.0001
+   and at least one color has a squared RGB length above 0.05. */
 bool __fastcall light_is_bright_enough(long index);
 
 /* Finds the light whose scenario placement has the given name index, or NONE. */
@@ -67,14 +66,15 @@ void __fastcall lights_update_distance_fades();
 void __fastcall light_shape_compute_extents(
 	s_light_frame const *frame, s_light_shape *shape, s_light_settings const *definition);
 
-/* Fills shape for drawing and tells whether it covers anything. Leaves shape untouched and returns
-   false for disabled or unlit lights. With respect_engine, a multiplayer game that started with seven
-   or more players also suppresses lights unless marked always enabled. */
+/* Fills shape for drawing and returns true if the radius, or both the far distance
+   and far diagonal, exceed 0.0001. Disabled or unlit lights leave shape untouched
+   and return false. With respect_engine, multiplayer games starting with seven
+   or more players suppress lights unless marked always enabled. */
 bool __fastcall light_prepare_for_render(long light_index, s_light_shape *shape, bool respect_engine);
 
-/* Queues the lens flare and beam of a lit light allowed in this view, if defined.
-   An attachment gets a flare at its first matching marker. Other lights get it at the light
-   itself. The callback ignores the requested visibility flags. */
+/* Requests the flare and beam of a lit light allowed in this view, ignoring the requested visibility flags.
+   An attachment's flare uses the first matching marker. A weapon with a parent tries first-person markers
+   first. A zero marker name allows the first node as a fallback. Other flares and all beams start at the light. */
 void __stdcall light_submit_lens_flare(long light_index, long unused_requested_flags);
 
 /* Builds cameras to find the clusters visible from the light and writes the camera count to count.
@@ -95,8 +95,8 @@ void __fastcall lights_disconnect_unattached();
    mark for such lights only if another one is left there. */
 void __stdcall light_disconnect_and_release(long light_index, bool clear_object_flag);
 
-/* Brings a lit light to the place of its marker or its node, if it has one, and enters it in the clusters that
-   its sphere reaches. The light counts as connected even if the sphere reaches none. */
+/* Updates a lit light from its marker or node, if any, and tries to link it to
+   up to 256 clusters reached by its sphere. It counts as connected even without links. */
 void __stdcall light_connect_to_map(long light_index);
 
 /* Creates lights with valid scenario placements. A flare-only light needs a lens flare. So does a
@@ -104,17 +104,17 @@ void __stdcall light_connect_to_map(long light_index);
    e_game_loop_state. */
 void __fastcall lights_create_from_scenario(long game_type);
 
-/* Creates the pool of lights, the light globals and the partition of lights by cluster. */
+/* Allocates the light pool and globals. A successful pool allocation sets up the cluster partition. */
 void __fastcall lights_pool_create();
 
-/* Takes the lights that effects put on an object out of the partition, connects them again, or both, and
-   returns their number even when both switches are off. */
+/* Counts all effect lights on the object, even with both switches off.
+   For lit lights, optionally removes cluster links, reconnects to the map or does both in order. */
 long __stdcall lights_reconnect_on_object(long object_index, byte remove_from_partition, byte update);
 
-/* Creates the light of an attachment of an object and returns its index or NONE. The object function
-   named by function_name blends the colors and intensity. color_index selects an object tint, though
-   the blend gives it no weight. A flare-only light needs a lens flare. A game_type_restriction of 2
-   allows only game types 4 and 5, which have no name in e_game_loop_state. */
+/* Creates an attachment light and returns its index or NONE. The named object function
+   blends colors and intensity, giving the tint selected by color_index zero weight.
+   Flare-only attachments require a lens flare and start disabled. A game_type_restriction
+   of 2 allows only game types 4 and 5, unnamed in e_game_loop_state. */
 long __stdcall light_create_for_attachment(
 	long tag_index, long object_index, short attachment_index, long function_name, short color_index);
 
@@ -123,9 +123,9 @@ long __stdcall light_create_for_attachment(
    and connects them again. */
 void __fastcall lights_advance_tick();
 
-/* Creates the light of an effect part, in the world or on a node of an object, and returns its index or
-   NONE. With object_index NONE the position and axes are in world space, otherwise relative to the node.
-   The scale sets the initial blend fraction. */
+/* Creates an effect light and returns its index or NONE. With object_index NONE,
+   supply world position and axes. Otherwise supply a valid object node index and
+   position and axes relative to that node. The scale sets the initial blend fraction. */
 long __fastcall light_create_for_effect(
 	long tag_index, long object_index, long node_index, point3f const *position, vector3f const *forward,
 	vector3f const *up, real scale);

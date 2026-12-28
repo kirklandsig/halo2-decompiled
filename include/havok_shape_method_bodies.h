@@ -1,8 +1,11 @@
-/* Define the virtual methods of shapes made at run time for the PC version alone.
-   Tags are the game's stored asset definitions. A shape made at run time has the layout
-   of a shape in the tags, so its queries call the methods of the corresponding tag class.
-   havok_virtual_methods.h declares the methods for spheres, capsules and transform shapes.
-   havok_triangle_creation.cpp uses the triangle macro directly. */
+/* These macros define the PC version's virtual methods for shapes made at run time.
+   Each shape shares its layout with a shape in the game's stored asset definitions (tags).
+   Its queries call the corresponding tag class's methods by name to avoid recursion.
+   havok_virtual_methods.h declares the sphere, capsule and transform shape methods.
+   A shape's source file uses the one macro for its kind: DEFINE_HAVOK_SPHERE_METHODS,
+   DEFINE_HAVOK_CAPSULE_METHODS, DEFINE_HAVOK_TEMPORARY_CAPSULE_METHODS or
+   DEFINE_HAVOK_TRANSFORM_SHAPE_METHODS. The other DEFINE macros hold the parts that these share.
+   havok_triangle_creation.cpp uses HAVOK_TRIANGLE_METHODS inside its class. */
 
 #ifndef HAVOK_SHAPE_METHOD_BODIES_H
 #define HAVOK_SHAPE_METHOD_BODIES_H
@@ -10,19 +13,15 @@
 #if GAME_BUILD
 
 #include "child_transform.h"
+#include "havok_object_base.h"
 #include "havok_sphere_cast.h"
 #include "layout_checks.h"
 #include "physics_part_tables.h"
 #include "triangle_shape.h"
 
-/* The high bit of an object's size says that it has a name. */
-enum
-{
-	k_havok_named_object_flag = 0x8000,
-	k_havok_named_object_size_mask = 0x7fff
-};
-
-#define DEFINE_HAVOK_NAME_METHODS(own_class, tag_class) \
+/* Defines the methods that every Havok object has besides its destructor: its name, its type descriptor
+   and the references it adds. */
+#define DEFINE_HAVOK_OBJECT_METHODS(own_class, tag_class) \
 	unsigned int own_class::copy_name(char *buffer, unsigned int size) \
 	{ \
 		return as_tag_shape(this)->tag_class::copy_name(buffer, size); \
@@ -31,16 +30,19 @@ enum
 	void *own_class::get_type_descriptor() { return as_tag_shape(this)->tag_class::get_type_descriptor(); } \
 	void own_class::add_referenced_object(dword object) { as_tag_shape(this)->tag_class::add_referenced_object(object); }
 
+/* Defines the destructor. It takes the shape's name, if it has one, out of the name registry. */
 #define DEFINE_HAVOK_SHAPE_DESTRUCTOR(own_class, tag_class) \
 	own_class::~own_class() \
 	{ \
-		if (size_and_flags & k_havok_named_object_flag) \
+		if (size_and_flags & k_havok_object_has_name_flag) \
 		{ \
-			size_and_flags &= (long)k_havok_named_object_size_mask; \
+			size_and_flags &= k_havok_object_size_mask; \
 			as_tag_shape(this)->tag_class::set_name(0); \
 		} \
 	}
 
+/* Defines the queries that a sphere and a capsule have in common. Each kind adds its own query for its vertices:
+   get_vertices for the sphere and get_vertex_storage for the capsule. */
 #define DEFINE_HAVOK_SHAPE_QUERIES(own_class, tag_class) \
 	long own_class::shape_kind() const { return as_tag_shape(this)->tag_class::shape_kind(); } \
 	void own_class::get_bounds(s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const \
@@ -72,20 +74,22 @@ enum
 	void own_class::get_first_vertex(__m128 *out) const { as_tag_shape(this)->tag_class::get_first_vertex(out); } \
 	long own_class::vertex_limit() const { return as_tag_shape(this)->tag_class::vertex_limit(); }
 
+/* Defines as_tag_shape, which returns the shape as its tag class. Both classes must have the same size. */
 #define DEFINE_AS_TAG_SHAPE(own_class, tag_class) \
 	CHECK_SIZE(own_class, sizeof(tag_class)); \
 	static inline tag_class *as_tag_shape(own_class const *shape) { return (tag_class *)(void *)shape; }
 
+/* Defines all methods of a sphere through c_physics_sphere_shape. */
 #define DEFINE_HAVOK_SPHERE_METHODS(own_class) \
 	CHECK_LAYOUT(offsetof(own_class, radius) == offsetof(c_physics_sphere_shape, radius)); \
 	DEFINE_AS_TAG_SHAPE(own_class, c_physics_sphere_shape) \
 	DEFINE_HAVOK_SHAPE_DESTRUCTOR(own_class, c_physics_sphere_shape) \
-	DEFINE_HAVOK_NAME_METHODS(own_class, c_physics_sphere_shape) \
+	DEFINE_HAVOK_OBJECT_METHODS(own_class, c_physics_sphere_shape) \
 	DEFINE_HAVOK_SHAPE_QUERIES(own_class, c_physics_sphere_shape) \
 	__m128 *own_class::get_vertices(__m128 *out) const { return as_tag_shape(this)->c_physics_sphere_shape::get_vertices(out); }
 
-/* Define the capsule queries by calling the methods of c_physics_capsule_shape.
-   first and second name the endpoint fields in the class that uses this macro. */
+/* Defines the queries of both kinds of capsules through c_physics_capsule_shape.
+   first and second name the endpoint fields. */
 #define DEFINE_HAVOK_CAPSULE_QUERIES(own_class, first, second) \
 	CHECK_LAYOUT(offsetof(own_class, radius) == offsetof(c_physics_capsule_shape, radius)); \
 	CHECK_LAYOUT(offsetof(own_class, first) == offsetof(c_physics_capsule_shape, endpoint_a)); \
@@ -96,10 +100,14 @@ enum
 	{ \
 		return as_tag_shape(this)->c_physics_capsule_shape::get_vertex_storage(unused_index); \
 	}
+
+/* Defines all methods of a capsule on the heap. */
 #define DEFINE_HAVOK_CAPSULE_METHODS(own_class, first, second) \
 	DEFINE_HAVOK_CAPSULE_QUERIES(own_class, first, second) \
 	DEFINE_HAVOK_SHAPE_DESTRUCTOR(own_class, c_physics_capsule_shape) \
-	DEFINE_HAVOK_NAME_METHODS(own_class, c_physics_capsule_shape)
+	DEFINE_HAVOK_OBJECT_METHODS(own_class, c_physics_capsule_shape)
+
+/* Defines the queries and the type descriptor of the temporary capsule. Its base handles the name and the cleanup. */
 #define DEFINE_HAVOK_TEMPORARY_CAPSULE_METHODS(own_class, first, second) \
 	DEFINE_HAVOK_CAPSULE_QUERIES(own_class, first, second) \
 	void *own_class::get_type_descriptor() { return as_tag_shape(this)->c_physics_capsule_shape::get_type_descriptor(); }
@@ -114,7 +122,7 @@ enum
 		return (c_physics_transform_shape *)(void *)shape; \
 	} \
 	own_class::~own_class() { ((c_child_transform *)this)->c_child_transform::~c_child_transform(); } \
-	DEFINE_HAVOK_NAME_METHODS(own_class, c_physics_transform_shape) \
+	DEFINE_HAVOK_OBJECT_METHODS(own_class, c_physics_transform_shape) \
 	long own_class::shape_kind() const { return as_tag_shape(this)->c_physics_transform_shape::shape_kind(); } \
 	void own_class::get_bounds(s_extent_transform const *matrix, float tolerance, __m128 *bounds) \
 	{ \
@@ -138,9 +146,9 @@ enum
 #define HAVOK_TRIANGLE_METHODS(own_class) \
 	virtual ~own_class() \
 	{ \
-		if (size_and_flags & k_havok_named_object_flag) \
+		if (size_and_flags & k_havok_object_has_name_flag) \
 		{ \
-			size_and_flags &= k_havok_named_object_size_mask; \
+			size_and_flags &= k_havok_object_size_mask; \
 			as_tag_shape()->c_triangle_shape::set_name(0); \
 		} \
 	} \
@@ -184,6 +192,7 @@ enum
 
 #else
 
+/* The matching build leaves these methods out. havok_virtual_methods.h says why. */
 #define DEFINE_HAVOK_SPHERE_METHODS(own_class)
 #define DEFINE_HAVOK_CAPSULE_METHODS(own_class, first, second)
 #define DEFINE_HAVOK_TEMPORARY_CAPSULE_METHODS(own_class, first, second)

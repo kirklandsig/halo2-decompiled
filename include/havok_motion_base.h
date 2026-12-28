@@ -51,8 +51,8 @@ struct c_motion_transform
 	void copy_from(c_query_transform const &other);
 };
 
-/* Constructors initialize this word by its bits. The scalar inverse inertia setter
-   writes the floating-point interpretation of the same word. */
+/* Constructors set the bits of scalar inverse inertia to represent -1.0 for diagonal motion
+   or zero for keyframed and fixed motion. Sphere motion leaves the word for the float setter. */
 union c_motion_inertia_word
 {
 	long bits;
@@ -151,7 +151,8 @@ public:
 				struct
 				{
 					float previous_centre_xyz[k_havok_motion_axis_count];
-					/* Rotation sweeps this distance at the sweep radius. Direct pose changes add a million. */
+					/* Arc length at the sweep radius. Direct pose changes add a million.
+					   store_position first replaces it with the new world center's fourth component. */
 					float angular_sweep_distance;
 				};
 			};
@@ -199,8 +200,8 @@ public:
 	/* Advance the pose by the step duration in seconds. Fixed bodies stay in place. */
 	virtual void integrate(s_havok_motion_step const *step) = 0;
 
-	/* Apply forces, gravity and damping to a dynamic body over the supplied interval in seconds.
-	   Keyframed and fixed bodies ignore this call. */
+	/* Apply force, torque, gravity and damping for *step seconds to a dynamic body.
+	   Clear the force and any applied torque. Keyframed and fixed bodies ignore this call. */
 	virtual void apply_accumulated(float const *step, __m128 const *gravity) = 0;
 
 	/* Write the body's solver record and return the next free record.
@@ -208,10 +209,9 @@ public:
 	virtual void *write_state(
 		s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out) = 0;
 
-	/* Return the address just past this body's solver result. Dynamic motions read the result
-	   and multiply the accumulated velocities by scale to get the mean velocities for the step.
-	   They advance the pose at those velocities. Keyframed motions advance with their prescribed
-	   velocities. Fixed motions stay in place. Both ignore the solver's velocities. */
+	/* Return the next solver result. Dynamic bodies advance at accumulated velocities times scale.
+	   Sphere and diagonal inertia motions then take the final velocities. Other dynamic motions keep the means.
+	   Keyframed bodies follow prescribed velocities. Fixed bodies stay put. Both ignore solver velocities. */
 	virtual void const *read_state(
 		s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result) = 0;
 
@@ -221,8 +221,9 @@ public:
 	virtual long output_size() = 0;
 	virtual long kind() = 0;
 
-	/* Store the reciprocal of the supplied mass. The base setter maps zero mass to zero inverse mass.
-	   Diagonal motion requires nonzero mass. */
+	/* Store the reciprocal mass or set inverse mass directly. The base setter maps zero to zero.
+	   Diagonal motion requires nonzero mass and stores inverse mass with both the local center
+	   and the inverse moments of inertia. */
 	virtual void set_mass(float mass);
 	virtual void havok_motion_set_inverse_mass(float new_inverse_mass);
 
@@ -231,14 +232,17 @@ public:
 	virtual void inertia(__m128 *out) const = 0;
 	virtual void inertia_in_world_space(__m128 *out) const = 0;
 
-	/* Set inertia or inverse inertia from the diagonal of the matrix in body coordinates.
-	   Keyframed and fixed motions ignore both setters. */
+	/* Set inertia or inverse inertia from the diagonal in body axes. Sphere motion uses
+	   the largest inertia or smallest inverse inertia on all axes. Nonpositive maximum
+	   inertia gives zero inverse inertia. Queries write three padded columns in body or world axes.
+	   Keyframed and fixed motions ignore the setters and return zeros. */
 	virtual void set_inertia(float const *matrix) = 0;
 	virtual void set_inverse_inertia(s_havok_inverse_inertia_diagonal const *matrix) = 0;
 	virtual void inverse_inertia_local(__m128 *out) const = 0;
 	virtual void inverse_inertia_world(__m128 *out) const = 0;
 
-	/* Move the local centre while preserving inverse mass and the sweep fraction. */
+	/* Move the local center of mass and recompute its world position.
+	   Preserve inverse mass and the sweep fraction. Add a million to the angular sweep distance. */
 	virtual void set_local_centre(__m128 const *local_centre);
 
 	/* Direct changes to the pose recompute the world centre and reset the sweep fraction. */
@@ -260,9 +264,8 @@ public:
 	virtual void apply_impulse_at(__m128 const &impulse, __m128 const &point) = 0;
 	virtual void push_angular_change(__m128 const &impulse) = 0;
 
-	/* Accumulate forces and torques on a dynamic body until the next velocity update.
-	   push_at adds a force and its torque about the center of mass from the world point of application.
-	   add_force and add_torque add the two contributions separately.
+	/* Accumulate forces and torques until apply_accumulated or write_state applies them.
+	   push_at also adds the torque about the center of mass from a world point.
 	   Keyframed and fixed bodies ignore all three calls. */
 	virtual void push_at(__m128 const &added_force, __m128 const &point) = 0;
 	virtual void add_force(__m128 const &added_force) = 0;

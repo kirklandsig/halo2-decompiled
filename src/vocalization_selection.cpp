@@ -1,12 +1,10 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Chooses who speaks which line of dialogue for an event, and runs the queues in which the lines of the player's
-   side and of the other side wait for their turn.
-   Each event has a group of rules in the dialogue tag. A rule names one line, the tests that the event and the
-   speaker must pass, and who may speak it. Every rule that passes gives one candidate, a speaker with a line, and
-   a weighted draw picks among the candidates.
-   Start at vocalization_collect_event_candidates, which tries the rules of an event, and at
-   vocalization_queues_update, which starts the waiting lines every tick. Both are near the end.
-   vocalization_on_playback_start makes the speaker look at the subject and gesture. */
+/* Chooses who speaks which line of dialogue for an event and runs one queue for the player's side
+   and one for everyone else. Each rule in the event's dialogue tag names a line, its tests and who may speak it.
+   A weighted draw chooses among the candidates, each a speaker with a line.
+   vocalization_collect_event_candidates tries the rules. vocalization_queues_update hands eligible lines
+   to their units after the scheduled tick. A busy unit can defer a line.
+   vocalization_on_playback_start requests looks and gestures as the line starts. */
 
 #include "object_kinds.h"
 #include "string_handles.h"
@@ -70,13 +68,14 @@ enum
 };
 
 // The flags of s_vocalization_rule. All but one are masks.
+// Only actors take the knowledge and targeting tests. They know themselves and count only units as sources.
 enum
 {
-	k_rule_know_target = 1, // the speaker's actor must know of the event's target
+	k_rule_know_target = 1, // the actor must know the target
 	k_rule_know_source = 2,
 	k_rule_require_friendly_or_grouped_bit = 2, // Bit 2 (mask 4) requires a speaker who is not hostile to the
 	                                          // player's team or has another actor in its clump.
-	k_rule_target_is_current = 8, // the speaker's actor must be targeting the event's target
+	k_rule_target_is_current = 8, // the actor must target the event's target
 	k_rule_source_is_current = 0x10,
 	k_rule_enemy_requires_player_source = 0x20, // an enemy speaks only if a player is the source
 	k_rule_require_search = 0x40,
@@ -103,8 +102,8 @@ enum
 	_relation_hostile_allies = 5 // allies who have turned hostile
 };
 
-// Where a rule can require the event's source to be, as seen from the target. The first five are ranges of
-// distance in world units. Near is within 3 units, above and below mean by more than 1 unit.
+// Source position relative to the target. The first five ranges use world units.
+// Near means under 3 units away. Above and below mean over 1 unit vertically.
 enum e_dialogue_distance_test
 {
 	_distance_to_one = 1,
@@ -152,9 +151,9 @@ enum e_dialogue_distance_test
 // Gives a field of the record being removed from a queue. The byte addressing matches the original's code.
 #define QUEUED_FIELD(record, type, name) (*(type *)((byte *)(record) + offsetof(s_vocalization_record, name)))
 
-// Moves a line that would start during an earlier one to 0.2 seconds after the end of that one, when their
-// priorities and reply order require it. Lines that start within 2 ticks of each other count as simultaneous.
-// A line below priority 11 waits out the scheduled duration of an overlapping line its own speaker has started.
+// Delays an overlapping line until 0.2 seconds after the earlier one's scheduled end when priority
+// and reply order require it. Starts at most 2 ticks apart count as simultaneous. Below priority 11,
+// a line waits for an overlapping line already handed to the same unit, even before playback.
 // @retail 0x20f5a0
 void vocalization_resolve_overlap(s_vocalization_record *current, s_vocalization_record const *previous)
 {
@@ -164,7 +163,7 @@ void vocalization_resolve_overlap(s_vocalization_record *current, s_vocalization
 	{
 		bool close = abs(current->scheduled_time - previous->scheduled_time) < k_simultaneous_line_window_ticks;
 		s_vocalization_definition *definition = &table->entries[current->line_type];
-		// Before playback starts, a simultaneous reply can win a tie against a line with no parent.
+		// Before handoff, a simultaneous reply wins a priority tie against a line with no parent.
 		if ((previous->has_started && previous->object_index == current->object_index &&
 			 current->priority < k_same_speaker_interrupt_priority) ||
 			(definition->overlap_priority < previous->priority &&
@@ -178,10 +177,9 @@ void vocalization_resolve_overlap(s_vocalization_record *current, s_vocalization
 	}
 }
 
-// Returns true if a queued line may still be spoken. Dialogue must be enabled, the line not too late and the speaker
-// alive. A speaker with an actor must also be at least 3 seconds old and within the line's alert limit, and for some
-// events the target must be alive if the line names one. After a refusal has_pending_event, if supplied, tells
-// whether the line's message still needs to reach listeners.
+// Returns true if a queued line may still be spoken. Checks silence, delay and speaker survival.
+// An actor must be at least 3 seconds old and within the alert limit. Some events also require
+// a live subject if named. Optional has_pending_event reports a listener message on refusal.
 // @retail 0x20f960
 long vocalization_can_play_queued_line(long index, s_vocalization_table *table, bool *has_pending_event)
 {
@@ -219,8 +217,7 @@ long vocalization_can_play_queued_line(long index, s_vocalization_table *table, 
 					else
 					{
 						short event_type = record->context.rule_group_index;
-						// These events lose their meaning if the target has died. No code requests 142, 159 or 198 by
-						// name. A level's orders and the replies in the dialogue tag can ask for any event by number.
+						// The subject can be the event's target or source. Queued replies have rule group NONE.
 						if (event_type >= 0 && event_type < k_dialogue_rule_group_limit && record->context.target_index != NONE)
 						{
 							switch (event_type)
@@ -250,7 +247,7 @@ long vocalization_can_play_queued_line(long index, s_vocalization_table *table, 
 	{
 		result = false;
 	}
-	// The caller drops the line and its queued replies but can still deliver the event's message.
+	// The caller can still deliver the message before dropping the line and its replies in this queue.
 	if (!result && has_pending_event)
 	{
 		bool has_message = false;
@@ -262,8 +259,8 @@ long vocalization_can_play_queued_line(long index, s_vocalization_table *table, 
 	return result;
 }
 
-// Returns 0.5 if the unit also speaks the last line in its side's queue that starts at or before the current
-// tick plus the new line's start delay, otherwise 1, so that units take turns.
+// Encourages speakers to take turns. Returns 0.5 if this unit speaks the last line in its side's queue
+// scheduled at or before the new line's proposed start tick. Otherwise returns 1.
 // @retail 0x20f1a0
 real vocalization_get_repeat_weight(long object_index, short line_type)
 {
@@ -302,8 +299,8 @@ PRIVATE __forceinline bool dialogue_object_kind_matches(s_object_common_datum *o
 		((s_object_ai_properties *)definition->ai_properties.address)->dialogue_kind_name == kind_name;
 }
 
-// Tells whether an object is of the kind that a rule names. A unit also matches through the vehicle it sits in and
-// the weapon it holds. A match doubles the weight in scale, if supplied.
+// Returns true for a matching dialogue kind and doubles *scale if supplied.
+// A unit can also match through its vehicle (or the vehicle controlling it) or its primary weapon.
 // @retail 0x20c2f0
 bool __stdcall vocalization_has_object_type(long object_index, long kind_name, real *scale)
 {
@@ -353,10 +350,9 @@ static inline void vocalization_add_weight(real *sum, real weight)
 	*sum += weight;
 }
 
-// Returns the chosen candidate's index, or NONE if no candidate wins.
-// A lone candidate wins regardless of weight. Otherwise the draw sets weights below 80 percent
-// of the highest weight to zero and picks at random among the positive weights.
-// An empty draw still advances the deterministic random seed.
+// Returns the chosen candidate's index, or NONE if no candidate wins. A lone candidate always wins.
+// Otherwise the draw sets weights below 80 percent of the highest to zero and chooses among the rest
+// in proportion to their positive weights. Even an empty draw advances the deterministic random seed.
 // @retail 0x20f0a0
 short vocalization_choose_weighted_candidate(s_vocalization_selection *entries, short count)
 {
@@ -547,11 +543,9 @@ static __forceinline s_player_datum *vocalization_next_player(s_data_datum_itera
 	return result;
 }
 
-// Returns the best weight across player units and caches it on the speaker's actor.
-// A player within 8 units gives 0.7 to 1, favoring nearby speakers in front of the player.
-// Nearby teammates form a group called a clump. They share a record called a prop for each known object.
-// If the speaker tracks the player through a prop without seeing the player, the bonus is smaller.
-// More distant players give 0. The result is 1 without player units and 0 without a speaker actor.
+// Returns the best weight across player units and caches it on the speaker's actor. Players within 8 units
+// give 0.7 to 1, favoring nearby speakers in the player's aim direction. More distant players give zero.
+// Returns 1 without player units and 0 without a speaker actor.
 // @retail 0x20e190
 real vocalization_get_player_weight(long object_index)
 {
@@ -591,7 +585,7 @@ real vocalization_get_player_weight(long object_index)
 					result = 0.0f;
 				else
 				{
-					// A speaker behind the player or tracking them without visual detection earns a smaller bonus.
+					// Speakers behind the player earn less. Tracking the player without seeing them halves the bonus.
 					vector3f forward = UNIT_RECORD_AT(unit_index)->aim_direction;
 					vector3f direction;
 					direction.i = actor_position->x - position.x;
@@ -625,10 +619,9 @@ real vocalization_get_player_weight(long object_index)
 	return result;
 }
 
-// A line's animation field selects one of these gestures and its entry in g_vocalization_animation_table.
-// A directed gesture waits for the speaker to face the active look direction. A higher-priority look
-// can keep the speaker from turning toward the line's target. Without a target, the speaker requests
-// the gesture at once, as it does for an immediate gesture.
+// A line's animation field selects a gesture and its entry in g_vocalization_animation_table.
+// A directed gesture waits for the speaker to face the active look direction, which a higher-priority
+// look can change. Without a target, the speaker requests the gesture immediately.
 enum e_dialogue_gesture
 {
 	_gesture_none = 0,
@@ -661,11 +654,9 @@ PRIVATE inline long vocalization_response_ticks(real seconds)
 	return real_to_long(g_game_time_globals->ticks_per_second * seconds);
 }
 
-// Makes the speaker look at the line's target, pause and gesture as the line starts.
-// The look lasts for the queued duration plus a second, or 1.5 seconds without a record.
-// The line can pause the speaker and target separately. A directed gesture requests a 2-second look
-// at the target unless a higher-priority look is in force. The gesture waits for the speaker to face
-// the active look direction. Without a target the gesture is requested immediately.
+// As the line starts, asks the speaker to look at the subject and gesture. Either participant can pause.
+// The look lasts for the queued duration plus one second, or 1.5 seconds without a record.
+// A directed gesture requests a two-second look unless a higher-priority look takes precedence.
 // @retail 0x20d220
 void vocalization_on_playback_start(long record_index, long object_index, short line_type,
 	s_vocalization_context const *context)
@@ -737,12 +728,13 @@ void vocalization_on_playback_start(long record_index, long object_index, short 
 								actor->override_target_index = context->target_index;
 								actor->override_priority = k_gesture_look_priority;
 							}
-							// Steering drops the gesture if it loses the look target before the turn.
+							// Steering drops the gesture if the look expires, lacks priority or gives no horizontal
+							// direction.
 							actor->pending_animation = g_vocalization_animation_table[VOCALIZATION_FIELD(definition, short, animation)];
 							actor->requires_facing_alignment = true;
 							break;
 						}
-						// Without a target, fall through and play the gesture now.
+						// Without a valid target, fall through and request the gesture now.
 					case _gesture_immediate_2:
 					case _gesture_immediate_8:
 					case _gesture_immediate_11:
@@ -751,7 +743,7 @@ void vocalization_on_playback_start(long record_index, long object_index, short 
 					}
 				}
 			}
-			// Hold fire for half the queued duration, including the pause, and allow the animation to finish after the audio.
+			// Hold fire for half the queued duration, including the pause, and give the animation one extra second.
 			if (record && actor)
 			{
 				actor->fire_inhibit_ticks = record->duration / 2;
@@ -764,8 +756,9 @@ void vocalization_on_playback_start(long record_index, long object_index, short 
 	}
 }
 
-// Tells whether the unit's actor perceives the object or has only just lost it. A prop is an actor's record of an
-// object that it knows of.
+// Returns true if the actor perceives the object or its swarm, or has just lost it.
+// Nearby teammates form a clump. They share a record called a prop for each known object but track perception
+// separately.
 PRIVATE __forceinline bool vocalization_speaker_knows_object(s_unit_record *unit, long object_index)
 {
 	if (object_index != NONE)
@@ -828,7 +821,7 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
 			source = candidate;
 		}
 	}
-	// An actor that closes in, pursues or retreats keeps silent, but an urgent line may play in the last two cases.
+	// Close approach blocks all lines. Aggressive pursuit and retreat groups allow only immediate priority or higher.
 	if (type >= 0 && type < table->count)
 	{
 		s_vocalization_definition *definition = &table->entries[type];
@@ -870,7 +863,7 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
 			}
 			if (eligible)
 			{
-				// Speakers always know themselves. Other participants may need a known prop.
+				// Actors know themselves. Only a unit can pass the source knowledge test.
 				if ((rule->low_flags & k_rule_know_target) && object_index != target_index && actor &&
 					!vocalization_speaker_knows_object(object, target_index))
 				{
@@ -907,7 +900,7 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
 			if (eligible)
 			{
 				word flags = rule->flags;
-				// Each flag requires the actor to be targeting that participant and rewards a match.
+				// Each flag requires the speaker's actor, if any, to target that participant and rewards a match.
 				if ((flags & k_rule_target_is_current) && actor)
 				{
 					if (!vocalization_speaker_targets_object(actor, target_index))
@@ -961,9 +954,9 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
 					else
 						eligible = false;
 				}
-				// Some lines are for one of the two characters a player can appear as. Human allies speak them to a
-				// player with the first representation, Covenant and Prophet allies to one with the second. The
-				// player's own team speaks them to both and every other team to neither.
+				// Some lines depend on which character the source player appears as. The player team accepts any
+				// character. Nonhostile humans accept only the first, nonhostile Covenant and Prophets only the
+				// second. Other teams fail the test.
 				if (eligible && (flags & k_rule_check_source_representation))
 				{
 					eligible = false;
@@ -1073,13 +1066,9 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
 	return type;
 }
 
-// Returns the unit with the highest positive score in a squad or group, or NONE.
-// This search and the five below it each pick one speaker for a rule. A unit's score is the weight of its line times
-// its player weight (vocalization_get_player_weight), and the first unit wins a tie. The nearby search alone adds a
-// bonus for proximity to the score. The searches give back the two weights apart, without that bonus, in weight and
-// player_weight_out. For the later draw between lines, vocalization_evaluate_rule starts with the weight
-// from the line definition, adjusts it for the rule's tests and multiplies it by both speaker weights.
-// tag_index and type receive the chosen line's sound and type.
+// Returns the highest-scoring unit in the squad, squad group or single actor selected by ai_index, or NONE if no score
+// is positive. This search and the five below multiply the speaker's line weight by its player weight. The first wins a
+// tie. Only the nearby search adds a proximity bonus. The final draw uses both weights separately, without the bonus.
 // @retail 0x20e460
 long vocalization_choose_group_speaker(long ai_index, s_vocalization_table *table, s_vocalization_rule const *rule,
 	long previous_index, long *tag_index, short *type, real *weight, real *player_weight_out)
@@ -1194,7 +1183,8 @@ long vocalization_choose_clump_speaker(s_vocalization_table *table, s_vocalizati
 	return chosen;
 }
 
-// Chooses the best speaker among active actors the group's first actor considers hostile.
+// Chooses the best active speaker on another team hostile to the first actor's team.
+// Returns NONE if ai_index selects no actor.
 // @retail 0x20e580
 long vocalization_choose_enemy_speaker(long ai_index, s_vocalization_table *table, s_vocalization_rule const *rule,
 	long previous_index, long *tag_index, short *type, real *weight, real *player_weight_out)
@@ -1255,8 +1245,8 @@ long vocalization_choose_enemy_speaker(long ai_index, s_vocalization_table *tabl
 	return chosen;
 }
 
-// Chooses the best speaker among the AI units that sit in the target's vehicle and are not hostile to the
-// target. The event's target and source themselves do not count.
+// Chooses the best nonhostile AI rider from the target's outermost vehicle and its variant children.
+// The target must sit in a vehicle. The event's target and source themselves do not count.
 // @retail 0x20ea60
 long vocalization_choose_vehicle_speaker(s_vocalization_table *table, s_vocalization_rule const *rule, long target_index,
 	long source_index, long previous_index, long *tag_index, short *type, real *weight, real *player_weight_out)
@@ -1280,7 +1270,7 @@ long vocalization_choose_vehicle_speaker(s_vocalization_table *table, s_vocaliza
 			long seat_count;
 			real candidate_weight;
 		} count_or_weight;
-		// Search the outermost vehicle and its variant children, the units its model variant attaches to it.
+		// Skip dead units' seats but still search the units attached by their model variants.
 		count_or_weight.seat_count = 0;
 		unit_collect_seats(vehicle_get_outermost(parent), seats, (short *)&count_or_weight.seat_count, k_dialogue_seat_limit);
 		if ((short)count_or_weight.seat_count > 0)
@@ -1358,7 +1348,7 @@ long vocalization_choose_joint_speaker(long target_index, s_vocalization_table *
 				if (candidate_slot->type != NONE)
 				{
 					s_slot_handler *handler = g_actor_behavior_handler_table[candidate_slot->type];
-					if ((handler->kind == _slot_with_callbacks || handler->kind == _slot_group) &&
+					if ((handler->kind == _slot_action || handler->kind == _slot_group) &&
 						(byte)handler->is_joint_behavior)
 					{
 						slot = i;
@@ -1413,13 +1403,10 @@ long vocalization_choose_joint_speaker(long target_index, s_vocalization_table *
 	return chosen;
 }
 
-// Chooses the best speaker among the actors less than 8 units from the target, either those hostile to it or,
-// with nonenemy set, the others. The event's target and source themselves do not count. Proximity adds up to 50
-// percent for ranking only. Both class tests apply only if the target has an actor.
-// When require_related is true, the speaker's class must lead the target's class.
-// When require_related is false and same_type is true, the two classes must match.
-// Without a target it searches the group in ai_index or that group's enemies. With neither a target nor a group it
-// returns NONE and leaves the outputs untouched.
+// Chooses the best hostile speaker within 8 units of the target, or a nonhostile one if nonenemy. Neither participant
+// counts. If the target has an actor, require_related requires a class that can lead its class. Otherwise same_type
+// requires a class match. Without a target, it searches the group or its first actor's enemies. Without either index,
+// it returns NONE and leaves the outputs untouched.
 // @retail 0x20e720
 long vocalization_choose_nearby_speaker(bool nonenemy, long ai_index, s_vocalization_table *table,
 	s_vocalization_rule const *rule, long target_index, long source_index, long previous_index, bool require_related, bool same_type,
@@ -1519,8 +1506,8 @@ static inline real vocalization_distance_squared(point3f const *target, point3f 
 	return length_sq3f(&difference);
 }
 
-// Tests one rule against an event and adds a candidate to results if the rule matches and one of its speakers scores
-// above zero. A rule that leaves open what the event tells, such as the team relation, loses some weight.
+// Adds one speaker and line if the rule matches and both adjusted and final weights are positive.
+// A rule loses weight for leaving a known team relation, event detail or actor class unspecified.
 // @retail 0x20c440
 void vocalization_evaluate_rule(s_vocalization_table *table, s_vocalization_rule const *rule, long target_index,
 	long source_index, long previous_index, long ai_index, short team_relation, short target_type,
@@ -1563,6 +1550,7 @@ void vocalization_evaluate_rule(s_vocalization_table *table, s_vocalization_rule
 			required = rule->detail;
 			if (!required)
 			{
+				// NONE and zero mean no detail.
 				if (event_detail != NONE && event_detail != 0)
 					scale *= k_unspecified_detail_weight;
 			}
@@ -1585,7 +1573,7 @@ void vocalization_evaluate_rule(s_vocalization_table *table, s_vocalization_rule
 					eligible = false;
 			}
 		}
-		// Check the role of each object before testing its tag.
+		// A unit can match a dialogue kind through its vehicle or current weapon.
 		if (eligible)
 			eligible = vocalization_is_object_match(
 				rule->source_test, source_index, &scale);
@@ -1751,9 +1739,9 @@ void vocalization_evaluate_rule(s_vocalization_table *table, s_vocalization_rule
 	}
 }
 
-// Collects candidate lines and speakers from the rules of an event until the list fills. group_index is the event's
-// number. In vocalization_request the requesting unit is the rule's target and the other object is its source.
-// An invalid group clears the candidate count.
+// Appends candidate lines and speakers for event group_index until the list fills.
+// The requesting unit or replying listener is the target. The other object or original speaker is the source.
+// Group requests can leave both at NONE. An invalid group clears the candidate count.
 // @retail 0x20cbd0
 void vocalization_collect_event_candidates(short group_index, s_vocalization_table *table, long target_index,
 	long source_index, long previous_index, long ai_index, short event_detail,
@@ -1782,7 +1770,7 @@ void vocalization_collect_event_candidates(short group_index, s_vocalization_tab
 		}
 		if (source_index != NONE)
 		{
-			// The source can be any object, but only a unit has a team and an actor.
+			// Only a unit supplies a source team and actor class.
 			s_unit_record *object = UNIT_RECORD_AT(source_index);
 			if ((1 << object->object_type) & k_object_unit_mask)
 			{
@@ -1820,8 +1808,9 @@ void vocalization_collect_event_candidates(short group_index, s_vocalization_tab
 		*count = 0;
 }
 
-// Removes a line from the queue because its unit stops saying it. If the listeners have not been told yet,
-// any pending message is sent to them now and later replies in the same queue are removed as well.
+// Removes a line from the queue when its speaker stops saying it. If listeners have yet to be notified,
+// it tries to send any pending message and marks later replies whose parent is marked.
+// It releases all marked lines in the queue, including the stopped line.
 // @retail 0x20fec0
 void vocalization_on_dialogue_stop(long speaker_index, long record_index)
 {
@@ -1831,8 +1820,8 @@ void vocalization_on_dialogue_stop(long speaker_index, long record_index)
 		long team = speaker->team;
 		short side = (short)ai_team_get_side((short)team);
 		long absolute_index = record_index & k_record_pool_index_mask;
-		// The queue and the record are addressed by bytes, with two hints that their pointers are set, to match the
-		// original's code. The last argument to vocalization_notify_listeners is &record->context.
+		// Use byte offsets and two nonnull assumptions to match the original's code. The last argument is
+		// &record->context.
 		s_record_pool *pool = g_vocalization_records;
 		__assume(pool != NULL);
 		s_vocalization_queue *queue = (s_vocalization_queue *)((byte *)g_vocalization_queues + side * (int)sizeof(s_vocalization_queue));
@@ -1855,12 +1844,11 @@ void vocalization_on_dialogue_stop(long speaker_index, long record_index)
 	}
 }
 
-// Starts the queued lines on both sides once their scheduled tick has passed. A speaker who is busy with a line that
-// may not be interrupted makes the new one wait. Removes lines that may no longer be spoken, with later replies in
-// the same queue.
-// Priority 12 must wait for listener notification before interrupting priority 10 or 11.
-// The interruption test also allows ties at 13 and 14, though vocalization_submit_selection sends
-// priorities 13 and above straight to the unit.
+// Hands eligible lines from both queues to their speakers after the scheduled tick for playback on the next dialogue
+// update. A new line waits if it cannot interrupt the speaker's current line. Ineligible waiting lines and later
+// replies whose parent is marked are marked for removal. Priority 12 must wait for listener notification before
+// interrupting priority 10 or 11. The interruption test also allows ties at 13 and 14, though
+// vocalization_submit_selection sends priorities 13 and above straight to the unit.
 // @retail 0x20fb30
 void vocalization_queues_update(void)
 {

@@ -57,10 +57,10 @@ void __stdcall particle_system_emit_particle(
 void __stdcall particle_system_queue_tree(
 	long system_index, bool first_person_locations, bool camera_relative, bool force_visible);
 
-/* Queues the roots that the current view can see, with their children. view_pass is true for the first person pass,
-   which normally is the only one to draw the effects on the viewer's weapon. While the viewer zooms, draws_when_zoomed
+/* Queues the roots that the current view can see, with their children. first_person_pass is true for the pass
+   that normally is the only one to draw the effects on the viewer's weapon. While the viewer zooms, draws_when_zoomed
    in the definition selects both passes or neither for those effects. */
-void __stdcall particle_systems_queue_for_view(bool view_pass);
+void __stdcall particle_systems_queue_for_view(bool first_person_pass);
 
 /* Returns the definition's recycles_particles flag. When set, an emitter accrues new particles
    only while its list is empty. */

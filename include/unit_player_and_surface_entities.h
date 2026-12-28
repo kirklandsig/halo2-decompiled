@@ -57,7 +57,7 @@ CHECK_OFFSET(s_unit_entity_state, team_index, 0x20);
    All three writers add the fields they write to the mask at written_flags.
    A writer can succeed even when no requested field fits. */
 
-/* The simulation uses the common object handlers for the rest of the unit's lifetime. */
+/* The common object handlers call these methods for unit-specific work. */
 class c_unit_type : public c_object_type_definition
 {
 public:
@@ -70,7 +70,7 @@ public:
 
 	/* Write the estimated creation size of 145 bits through bits. */
 	virtual void estimate_creation_bits(long entity, long observers, long *bits);
-	virtual void describe_creation(s_creation_request *request, long observers, long buffer_size, char *buffer);
+	virtual void describe_creation(s_entity_relevance_request *request, long observers, long buffer_size, char *buffer);
 
 	/* Estimate the smallest update and write its bit count through the address in bits_address.
 	   Add 14 bits to the shared object estimate, one to signal the presence of each unit group.
@@ -91,8 +91,9 @@ public:
 	   until the receiving machine knows the vehicle entity. */
 	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags,
 		long state_size, long state, long observers, long output_stream, long reserved_bits);
-	/* Read the unit update and return true if it is complete, its fields are valid and its
-	   controllers do not conflict. Set a bit in read_flags for each group read. */
+	/* Return true for a complete, valid unit update. Mark each group read in read_flags even on failure.
+	   A player and an actor cannot both control the unit. Both hands cannot select the same weapon slot.
+	   Only the console accepts slots 4 to 6. Applying the update checks that the seat exists. */
 	virtual bool read_update(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream);
 
 	/* Return true if motion, scale, vitality, aim, battery use, camouflage strength and camouflage
@@ -110,14 +111,17 @@ public:
 	virtual void on_identifier_changed(s_simulation_entity *entity);
 
 	/* Fill the creation data from the unit and its player. */
-	virtual void fill_creation_data(long object_index, long data_size, s_object_creation_data *state);
-	/* Refresh requested groups from the live unit and return the mask of changes. */
+	virtual void fill_creation_data(long object_index, long data_size, s_object_creation_data *creation_data);
+	/* Refresh requested groups from the live unit and return the mask of changes.
+	   Skip position and orientation while attached. Keep the old controller if both slots are set. */
 	virtual long collect_object_changes(long object_index, long requested_flags, long state_size, long state);
 	/* Return true for a living unit. A joining machine must receive it before synchronization finishes. */
 	virtual bool object_required_for_join(long object_index);
-	/* Create the unit without weapons for the updates to fill in. Return its object index or NONE. */
+	/* Create the unit and return its object index or NONE. Clear the flags used for placement
+	   and strip the starting weapons so updates can supply the inventory. */
 	virtual long place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state);
-	/* Apply received groups and follow the host's controller and seat assignments. */
+	/* Apply received groups and record the host's controller and seat assignments.
+	   Clear invalid seats. Only distributed clients try to carry out the assignments. */
 	virtual void apply_fields_to_object(long object_index, long flags, long state_size, long state);
 	/* Clear the controller and seat assignments received from the host before reuse and always return true. */
 	virtual bool accept_object(long object_index);
@@ -139,15 +143,16 @@ public:
 	virtual bool can_create_for_view(long entity, long observers) { return true; }
 
 	virtual void estimate_creation_bits(long entity, long observers, long *bits);
-	virtual void describe_creation(s_creation_request *request, long observers, long buffer_size, char *buffer);
+	virtual void describe_creation(s_entity_relevance_request *request, long observers, long buffer_size, char *buffer);
 	virtual void estimate_update_bits(long entity, long pending_update, long *bits);
 
 	virtual void write_creation_data(long data_size, short const *player_slot, long observers, s_bitstream *stream);
+	/* Read the player slot and return true for 0 to 15, even if the stream is short. */
 	virtual bool read_creation_data(long data_size, void *creation, s_bitstream *stream);
 
 	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags,
 		long state_size, long state, long observers, long output_stream, long reserved_bits);
-	/* Read the player update and return true if it contains at least one group.
+	/* Read the player update and return true if any group is marked present, even on a short read.
 	   Replace the flags with the bits for the groups read. */
 	virtual bool read_update(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream);
 
@@ -157,10 +162,10 @@ public:
 	virtual bool always_succeeds(long first, long second, long unused) { return true; }
 
 	/* Write the owning player slot, or 16 if none matches. */
-	virtual void capture_creation_data(s_entity_slot *entity, long data_size, short *slot);
+	virtual void capture_creation_data(s_entity_slot *entity, long data_size, short *player_slot);
 
 	/* Ask the current game engine for the player's initial state and always return true. */
-	virtual bool initialize_state(long data_size, short *creation, long state_size, long state);
+	virtual bool initialize_state(long data_size, short *player_slot, long state_size, long state);
 	/* Collect changes to the player's state and return true if a player owns the entity.
 	   flags_address points to the requested field mask. The game engine replaces that mask with
 	   the fields it writes. */
@@ -170,7 +175,7 @@ public:
 	virtual void on_identifier_changed(s_entity_slot *entity);
 
 	/* Replace the identifier for the received player slot and always return true. */
-	virtual bool create_in_game(s_entity_slot *entity, long data_size, short *slot, long flags, long state_size, long state);
+	virtual bool create_in_game(s_entity_slot *entity, long data_size, short *player_slot, long flags, long state_size, long state);
 	/* Apply the update to the owning player and return true if the game engine accepts it.
 	   Return false if no player owns the entity. */
 	virtual bool apply_update(s_entity_slot *entity, long flags, long state_size, long state);
@@ -183,8 +188,8 @@ public:
 	virtual void describe_update(long request, dword *update, long buffer_size, char *buffer);
 };
 
-/* Each group sends one mask of up to 32 surfaces. A set bit means broken.
-   Bit 0 of the update flags selects this mask. Creation includes it. */
+/* A set bit marks a broken surface in a group of up to 32.
+   Update flag bit 0 requests the mask, even at creation. */
 class c_breakable_surface_group_entity_definition
 {
 public:
@@ -199,7 +204,7 @@ public:
 	virtual bool can_create_for_view(long entity, long observers) { return true; }
 
 	virtual void estimate_creation_bits(long entity, long observers, long *bits);
-	virtual void describe_creation(s_creation_request *request, long observers, long buffer_size, char *buffer);
+	virtual void describe_creation(s_entity_relevance_request *request, long observers, long buffer_size, char *buffer);
 	virtual void estimate_update_bits(long entity, long pending_update, long *bits);
 
 	virtual void write_creation_data(long data_size, void const *creation, long observers, s_bitstream *stream);
@@ -216,19 +221,19 @@ public:
 	virtual bool always_succeeds(long first, long second, long unused) { return true; }
 
 	/* Copy the group number into the creation data. */
-	virtual void capture_creation_data(s_entity_slot *entity, long data_size, short *slot);
+	virtual void capture_creation_data(s_entity_slot *entity, long data_size, short *group_index);
 
 	/* Set the initial mask to zero for an intact group and always return true. */
 	virtual bool initialize_state(long data_size, long creation, long state_size, long *state);
-	/* Rebuild the mask when requested and always return true.
-	   The update bit stays set even if nothing changed. */
+	/* Update assigned surface bits on request and always return true.
+	   Leave unused bits and the update flag unchanged. */
 	virtual bool collect_state_changes(s_entity_slot *entity, dword *flags, long state_size, dword *mask);
 
 	/* Refresh the stored identifier if the entity index still matches. */
 	virtual void on_identifier_changed(s_entity_slot *entity);
 
 	/* Store the group number and always return true. Apply the initial mask if supplied. */
-	virtual bool create_in_game(s_entity_slot *entity, long data_size, short *slot, long flags, long state_size, long state);
+	virtual bool create_in_game(s_entity_slot *entity, long data_size, short *group_index, long flags, long state_size, long state);
 	/* Break the indicated surfaces silently if breaking is enabled and always return true.
 	   Clear bits never repair surfaces. */
 	virtual bool apply_update(s_entity_slot *entity, long flags, long state_size, long state);

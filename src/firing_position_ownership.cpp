@@ -5,7 +5,7 @@
    places by zone, and dynamic sets hold those that the game makes around an object.
    Start with actor_adopt_firing_position, which claims the chosen position for an actor and sets it as the
    movement goal if requested. actor_claim_firing_position only changes the owner.
-   An actor claims one position at a time and a position has one owner. g_firing_position_owners finds the owner
+   An actor claims one position at a time and a position has at most one owner. g_firing_position_owners finds the owner
    of a position, and claimed_firing_position in the actor is its position. */
 
 #include "base_definitions.h"
@@ -22,13 +22,14 @@
 #include "squad_management.h"
 #include "scenario_squads.h"
 
-// Claims a firing position for the actor and optionally sets it as the movement goal. Returns the claim that the
-// actor has at the end. Asks the supplied owner to hold position first and releases the new claim if the requested
-// goal fails. An empty reference asks the actor to hold position and releases its claim without adding the old
-// position to history. scratch holds the path search that found the position, if has_valid_search_path is set.
+// Claims a firing position, optionally sets the movement goal and returns the resulting claim.
+// An empty reference releases only this actor's claim without recording it and asks it to hold.
+// Otherwise the hold request goes to the supplied other actor, if present. Either actor
+// gets its current position as a point to pass through if moving in forward flight.
+// If the requested goal fails, the actor gives up the claim.
 // @retail 0x2626b0
 s_reference actor_adopt_firing_position(long actor_index, s_reference reference, long other_actor_index,
-	byte *scratch, bool has_valid_search_path, bool set_movement_goal)
+	byte *scratch, bool has_reusable_path_data, bool set_movement_goal)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
@@ -43,7 +44,8 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 		!REFERENCE_EQUAL(actor->claimed_firing_position, reference))
 		actor_remember_firing_position(actor_index, actor->claimed_firing_position, true);
 
-	// Ask the supplied owner to stop and clear its claim before attempting to start a new route.
+	// Any live actor named here loses its claim, even if it owns a different position
+	// or actor_hold_position fails.
 	if (other_actor_index != NONE && record_pool_lookup(g_actors, other_actor_index))
 	{
 		actor_hold_position(other_actor_index);
@@ -53,11 +55,13 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 	if (!REFERENCE_EQUAL(actor->claimed_firing_position, reference))
 	{
 		actor_claim_firing_position(actor_index, reference);
-		actor->can_reuse_firing_position = !has_valid_search_path;
+		actor->can_reuse_firing_position = !has_reusable_path_data;
 		actor->has_evaded = false;
 	}
 
 	// Perches take precedence over standing positions and direct flight.
+	// Selection leaves a ground search in scratch or, after choosing a flight
+	// destination, initializes a new search there with the cached flight points.
 	if (set_movement_goal)
 	{
 		s_firing_position_definition_view *definition = firing_position_resolve_reference(reference);
@@ -67,13 +71,13 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 		{
 			if (definition->flags & k_firing_position_perch_flag)
 				started = actor_set_firing_position_goal(actor_index, _goal_perch, reference,
-					has_valid_search_path ? scratch : NULL, false);
+					has_reusable_path_data ? scratch : NULL, false);
 			else if (!(definition->flags & k_firing_position_standing_flag))
 				started = actor_set_firing_position_goal(actor_index, _goal_direct_firing_position, reference,
-					has_valid_search_path ? scratch : NULL, true);
+					has_reusable_path_data ? scratch : NULL, true);
 			else
 				started = actor_set_firing_position_goal(actor_index, _goal_firing_position, reference,
-					has_valid_search_path ? scratch : NULL, false);
+					has_reusable_path_data ? scratch : NULL, false);
 
 			if (started)
 				return actor->claimed_firing_position;
@@ -85,11 +89,9 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 	return actor->claimed_firing_position;
 }
 
-// Records a firing position in the actor's history of four. A new position replaces the oldest entry.
-// When the actor switches to a different position, actor_adopt_firing_position asks to mark the old one.
-// A new entry gets the requested mark. A repeat keeps its place and can only lose its mark.
-// An empty reference passed to actor_adopt_firing_position skips history. A switch records the old
-// position even if the new movement goal fails. The history test counts both kinds of entry.
+// Records a firing position in the actor's four-slot circular history.
+// A new entry gets the requested mark. A repeat keeps its slot and can only lose its mark.
+// The history test counts both marked and unmarked entries.
 // @retail 0x262800
 void actor_remember_firing_position(long actor_index, s_reference reference, bool is_marked)
 {
@@ -185,7 +187,8 @@ bool firing_position_is_in_area(short zone_index, short area_index, s_reference 
 
 // Copies the actor index that the table holds for a position to owner_index and returns true. Returns false if the
 // table has no entry for the position or owner_index is NULL. A key of the table has the size of a pointer, so the
-// four bytes of the reference itself are passed as one.
+// four bytes of the reference itself are passed as one. The global describes only the table header.
+// The hash_table view also gives access to its buckets.
 PRIVATE inline bool reference_table_find(hash_table *table, void *key, void *owner_index)
 {
 	hash_node *node = hash_table_lookup_node(table, key);
@@ -206,9 +209,11 @@ inline long firing_position_lookup_claimant(s_reference reference)
 	return result;
 }
 
-// Tests whether the firing position belongs to one of the actor's squad areas. Even when default areas are
-// excluded here, squad_begin_area_search restores them if the order has no preferred areas.
-// Reading exclude_default_areas through a pointer matches the original's code.
+// Tests whether the position belongs to a squad area suited to the actor's vehicle use.
+// After following borrowed areas, only the active order list uses the type filter.
+// If that list has no preferred areas, defaults count even when excluded.
+// Target areas and starting zones bypass the type filter.
+// Read exclude_default_areas through a pointer to match the original's code.
 // @retail 0x262590
 bool squad_has_firing_position(long actor_index, s_reference reference, bool exclude_default_areas)
 {
@@ -250,8 +255,9 @@ extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
 // Releases the actor's old position and records the new claim unless it is g_firing_position_none.
-// Taking another actor's position clears its claim but leaves its goal alone. actor_adopt_firing_position
-// asks that actor to stop first if the caller supplies its index and the actor still exists.
+// Taking another actor's position clears its claim but leaves its goal alone.
+// actor_adopt_firing_position can first ask that actor to hold or, in forward flight,
+// to pass through its current position if already moving.
 // @retail 0x2628f0
 void __stdcall actor_claim_firing_position(long actor_index, s_reference reference)
 {

@@ -180,7 +180,7 @@ bool __stdcall actor_behavior_enemy_body_start(long actor_index, s_slot *slot)
 	state->destination = body_state->path_position;
 	long body_sector_index = body_state->sector_index;
 	state->sector_index = body_sector_index;
-	state->vocalized = false;
+	state->has_requested_callout = false;
 	state->has_move_goal = false;
 	return true;
 }
@@ -243,10 +243,10 @@ void __stdcall actor_behavior_enemy_body_control(long actor_index, s_slot *volat
 			actor->wants_to_fire = true;
 			actor->wants_weapon_raised = true;
 			state = (s_postcombat_slot_state *)slot;
-			if (!state->visit.vocalized && node)
+			if (!state->visit.has_requested_callout && node)
 			{
 				ai_dialogue_request_actor_line(_dialogue_enemy_body, actor_index, NULL, node->object_index, NONE);
-				state->visit.vocalized = true;
+				state->visit.has_requested_callout = true;
 			}
 		}
 	}
@@ -286,7 +286,7 @@ short __stdcall actor_behavior_ally_body_priority(long actor_index)
 }
 
 // Returns true if the actor finds and claims the first eligible fallen ally.
-// Request a line now if the actor has a unit. Leave vocalized clear because
+// Request a line now if the actor has a unit. Leave has_requested_callout clear because
 // actor_behavior_visit_ally_body_control can request a different line on arrival.
 // @retail 0x1b3a80
 bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot)
@@ -328,7 +328,7 @@ bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot)
 		state->unused_visit_value = k_body_visit_initial_value;
 		state->destination = body_state->path_position;
 		state->sector_index = body_state->sector_index;
-		state->vocalized = false;
+		state->has_requested_callout = false;
 		state->has_move_goal = false;
 		long speaker_index = actor_get(actor_index)->unit_index;
 		if (speaker_index != NONE)
@@ -416,7 +416,7 @@ bool __stdcall actor_behavior_postcombat_start(long actor_index, s_slot *slot)
 
 	actor_request_unit_vocalization(actor_index, _dialogue_postcombat);
 	state->wait_ticks = 0;
-	state->vocalized = false;
+	state->has_requested_callout = false;
 	state->prop_ref_index = actor->prop_ref_index;
 	state->can_regroup = false;
 	state->timeout_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * seconds);
@@ -477,7 +477,7 @@ short __stdcall actor_behavior_postcombat_choose_initial(long actor_index, short
 			state->visit.can_regroup = true;
 	}
 	if (state->visit.wait_ticks >= g_game_time_globals->ticks_per_second * k_postcombat_callout_seconds &&
-		!state->visit.vocalized && actor->clump_index != NONE)
+		!state->visit.has_requested_callout && actor->clump_index != NONE)
 	{
 		/* Light losses are below a fifth of the clump's side, heavy four fifths or more, moderate between. */
 		short callout_type;
@@ -494,7 +494,7 @@ short __stdcall actor_behavior_postcombat_choose_initial(long actor_index, short
 			break;
 		}
 		ai_dialogue_request_actor_line(callout_type, actor_index, NULL, NONE, NONE);
-		state->visit.vocalized = true;
+		state->visit.has_requested_callout = true;
 	}
 	return result;
 }
@@ -508,7 +508,7 @@ bool __stdcall actor_behavior_postcombat_allies_start(long actor_index, s_slot *
 	s_actor_view *actor = actor_get(actor_index);
 
 	state->visit.wait_ticks = 0;
-	state->visit.vocalized = false;
+	state->visit.has_requested_callout = false;
 	state->visit.prop_ref_index = actor->prop_ref_index;
 	state->visit.can_regroup = false;
 	return true;
@@ -532,7 +532,7 @@ long g_actor_behavior_enemy_body_mask = k_alert_on_foot_mask;
 s_slot_action_handler g_actor_behavior_enemy_body =
 {
 	{
-		_behavior_enemy_body, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		_behavior_enemy_body, _slot_action, 0, k_initial_decision_stamp, 0,
 		actor_behavior_enemy_body_priority, actor_behavior_enemy_body_evaluate, actor_behavior_enemy_body_start, 0, NONE, {0},
 		0, actor_behavior_release_prop, 0, 0, 0, 0, 0
 	},
@@ -546,7 +546,7 @@ long g_actor_behavior_ally_body_mask = k_alert_on_foot_mask;
 s_slot_action_handler g_actor_behavior_ally_body =
 {
 	{
-		_behavior_ally_body, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		_behavior_ally_body, _slot_action, 0, k_initial_decision_stamp, 0,
 		actor_behavior_ally_body_priority, actor_behavior_body_visit_evaluate, actor_behavior_ally_body_start, 0, NONE, {0},
 		0, actor_behavior_release_prop, 0, 0, 0, 0, 0
 	},
@@ -558,7 +558,7 @@ static c_slot_mask_initializer actor_ally_body_initialize_mask(
 s_slot_action_handler g_actor_behavior_regroup =
 {
 	{
-		_behavior_regroup, _slot_with_callbacks, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0,
+		_behavior_regroup, _slot_action, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0,
 		actor_behavior_regroup_priority, actor_behavior_regroup_evaluate, actor_behavior_regroup_start, 0, NONE, {0},
 		actor_behavior_clear_matching_slot_index, 0, 0, 0, 0, 0, 0
 	},

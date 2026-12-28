@@ -36,7 +36,7 @@ struct s_saved_frame_view
 {
 	short index;  /* view number 0 to 3, or NONE for the interface over all views and for menu scenes */
 	short mode;  /* e_view_mode */
-	word unknown04;  /* World views store NONE here. No pass reads it. */
+	word unused_view_word;  /* World views store NONE here. No pass reads it. */
 	byte unused_view_flag;  /* Always clear and never tested. */
 	bool scaled;  /* enables viewport scaling */
 	short clears_target;  /* nonzero requests a clear when the view is activated */

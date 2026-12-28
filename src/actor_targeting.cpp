@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
 // Choose where to aim a weapon and whether a grenade can reach its target safely.
-// actor_select_target_marker picks a named point on the target model. actor_aim_weapon_barrel
-// finds the firing direction. At release, actor_get_grenade_launch_velocity can follow a moving
-// target, adjust the prepared throw and turn a backward throw sideways on foot.
+// actor_select_target_marker tries names from the target's model. The marker, a point with a facing
+// direction, can come from the target, its parent or its holder.
+// actor_aim_weapon_barrel finds the firing direction. At release, actor_get_grenade_launch_velocity
+// can track a moving target, adjust the throw and turn a backward throw sideways on foot.
+// actor_is_blast_area_safe checks for friends and counts enemies near a proposed impact.
 
 #include "angles.h"
 #include "object_kinds.h"
@@ -76,6 +78,7 @@ bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_i
 	real *flight_time_out, real *distance_out, real *speed_out, bool *is_linear_out)
 {
 	long definition_index = moving_object_get(weapon_index)->tag_index;
+	// The character settings lookups in this file return untyped pointers into the character's data.
 	s_character_weapon_settings *weapon_settings =
 		(s_character_weapon_settings *)actor_get_character_weapon_settings(actor_index, definition_index);
 	bool result = false;
@@ -92,6 +95,8 @@ bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_i
 				TEST_FIELD_BIT(TAG_GET(s_projectile_definition, barrel->projectile_definition_index)->flag_bits.gravity) &&
 				TAG_GET(s_projectile_definition, barrel->projectile_definition_index)->gravity_scale > 0.0f)
 			{
+				// The requested time is a fraction of the flight time at minimum speed.
+				// A scale of zero leaves the speed alone.
 				real distance = distance3d(origin, target);
 				real far_scale = 1.0f - (0.0f > weapon_settings->aim_maximum_fraction ? 0.0f :
 					weapon_settings->aim_maximum_fraction > 1.0f ? 1.0f : weapon_settings->aim_maximum_fraction);
@@ -180,8 +185,9 @@ bool actor_solve_grenade_trajectory(short grenade_type, point3f const *origin, r
 
 // Return true if the point is strictly inside grenade range and any supplied prop is a valid enemy.
 // A prop represents a known object or swarm. With NONE, only the range test applies.
-// A supplied prop must be a live enemy the actor perceives, has just lost or still needs
-// to check. Only a valid prop writes the vehicle index.
+// The prop must be hostile and the actor's observation must show a living target. Perceived
+// and just-lost targets pass. Remembered targets and those being reacquired need a tracking record
+// with an unchecked last position. Only a valid prop writes the observed vehicle index.
 // @retail 0x1ff6c0
 bool actor_is_grenade_target_valid(long actor_index, long prop_ref_index, point3f const *point, long *target_vehicle_index)
 {
@@ -244,8 +250,8 @@ bool actor_is_grenade_target_valid(long actor_index, long prop_ref_index, point3
 	return result;
 }
 
-// Return true if the search finds no nonhostile actor or player inside friendly_radius.
-// Search the members of nearby groups (clumps). Check players separately and treat them all as team 1.
+// Return true if the search finds no teammate or other nonhostile actor or player inside friendly_radius.
+// While AI is active, search nearby groups of actors (clumps). Check players separately as team 1.
 // count_out optionally receives the enemy count inside enemy_radius, including the whole swarm for
 // each nearby swarm actor. The count can be incomplete on failure.
 // @retail 0x1ff7d0
@@ -324,9 +330,10 @@ bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy
 	return result;
 }
 
-// Return true if the actor selects and stores an aim marker on the target.
-// Clear the marker and return false if none qualifies.
-// Markers facing the actor more directly score higher. The previous marker gets a bonus to keep the aim steady.
+// Stores the winning marker name and returns true even for an empty name (zero).
+// An empty name matches the first node and makes the caller aim at the torso.
+// If no marker wins or its name is NONE (-1), the actor clears the marker and returns false.
+// Markers facing the firing origin score higher. A bonus for the previous name keeps the aim steady.
 // The caller sets has_checked_target_marker after either result.
 // @retail 0x1ffe00
 bool __stdcall actor_select_target_marker(long actor_index, long object_index)
@@ -369,7 +376,7 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
 							long name = entry->marker_name;
 							short region = entry->damage_region_index;
 
-							// A marker without a region qualifies. A specified region must exist and be below full damage.
+							// Any specified region must exist and be below full damage.
 							if (region >= 0)
 							{
 								// The common record gives the size and offset of the damage regions.
@@ -383,7 +390,7 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
 									continue;
 							}
 
-							// The marker must face the actor within both angle limits.
+							// The angle to the firing origin must be below both 90 degrees and the model's limit.
 							s_object_marker marker;
 							if (object_find_markers(object_index, name, &marker, 1, false))
 							{
@@ -396,7 +403,8 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
 									real angle = vector3f_angle_between(&marker.matrix.forward, &direction);
 									if (angle < k_half_pi && angle < entry->maximum_angle)
 									{
-										// A marker facing the actor scores one. A right angle would score zero.
+										// Before the bonus, facing the firing origin scores one and a right angle would
+										// score zero.
 										real score = 1.0f - angle * k_inverse_half_pi;
 										if (name == actor->target_marker)
 											score += k_marker_retention_bonus;
@@ -426,10 +434,10 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
 	return result;
 }
 
-// Recompute the throw from the release point and return true if the actor adopts the new throw.
-// For a ballistic arc, the solver uses the prepared speed.
-// The new horizontal direction must be within 30 degrees of the actor's facing.
-// The first 90% of flight must be clear. On failure the prepared throw stays unchanged.
+// Recompute the throw at release. Return true if adopted, otherwise keep the prepared throw.
+// Ballistic arcs use the prepared speed. The horizontal direction must make an angle
+// under 30 degrees with the actor's full forward vector. Check the first 90% of flight.
+// Ignore the target vehicle or, when riding, all vehicles. Check friendly bipeds separately.
 // @retail 0x1ff010
 bool __stdcall actor_adjust_throw_at_release(long actor_index, point3f const *origin)
 {
@@ -452,6 +460,7 @@ bool __stdcall actor_adjust_throw_at_release(long actor_index, point3f const *or
 			&actor->throw_speed, actor->uses_alternate_throw_arc,
 			&direction, &speed, &flight_time, NULL, &is_linear))
 		{
+			// Only the throw's horizontal direction is normalized here. A flying actor can face up or down.
 			point2f planar_direction = direction.xy;
 			point2f *planar_direction_pointer = &planar_direction;
 			vector3f *actor_forward_pointer = &actor->forward;
@@ -488,8 +497,9 @@ static real const k_quarter_turn_cosine = 0.0f;
 /* Write the grenade's launch velocity and return the target object's index.
    Lost and remembered targets still count. Return NONE if there is no target reference
    or the actor has not noticed the prop.
-   A tracking throw tries to aim slightly above the prop's path point. On foot, a backward throw turns
-   sideways without losing horizontal speed. Normalization cancels the rotation's scale factor. */
+   Tracking aims slightly above the prop's path point. On foot, a backward throw turns sideways
+   at the same horizontal speed if both horizontal directions can be normalized. Otherwise the
+   throw keeps its direction. Normalization cancels the rotation's scale factor. */
 // @retail 0x1ff360
 long actor_get_grenade_launch_velocity(long actor_index, point3f const *release_origin, vector3f *velocity)
 {

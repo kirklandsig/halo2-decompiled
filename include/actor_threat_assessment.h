@@ -1,9 +1,12 @@
 /* Actors rate what they see and hear, weigh threats and choose a combat target.
    The group shares a record called a prop for each known object or swarm.
-   Each actor has its own reference to the prop. prop_ref_index identifies
-   that reference, and prop_index identifies the shared prop.
-   Actors also check for friendly fire and react to players staring at them.
-   Friendly vehicle occupants watch for players approaching on foot. */
+   prop_ref_index identifies an actor's reference, if any. prop_index identifies the shared prop.
+   For props the actor follows closely, a tracking record holds its own observations and scores.
+   actor_assess_combat_situation chooses the target from these scores.
+   Actors also check for friendly fire, watch for delayed damage to destroyed vehicles
+   and react to players staring at them.
+   Friendly or neutral occupants of vehicles with differential drive, wheel drive or skating
+   can watch a nearby player on foot. */
 
 #ifndef ACTOR_THREAT_ASSESSMENT_H
 #define ACTOR_THREAT_ASSESSMENT_H
@@ -11,7 +14,7 @@
 #include "base_definitions.h"
 
 /* In increasing order of danger. Each level requests an alert state. Felt threat stays at zero
-   below _threat_facing. For a recent hit, the weight also depends on body and shield damage. */
+   below _threat_facing. For a recent hit, body damage takes precedence over shield damage. */
 enum e_prop_threat_level
 {
 	_threat_none = 0,
@@ -47,34 +50,38 @@ void __fastcall prop_sample_object_motion(long object_index, s_prop_motion_sampl
    Ignored, unnoticed or nonhostile props score zero. */
 real __stdcall actor_score_target(long actor_index, long prop_ref_index);
 
-/* Return 0 for silence, 2 for audible sounds of types 1 and 2, or 3 for higher audible types.
-   Type zero is silent. Both clusters must be known. Perception modes other than 0 and 1
-   reduce hearing range to 70% of what it would otherwise be. */
+/* Returns 0 for any inaudible sound, 2 for audible sound types 1 and 2, or 3 for higher audible types.
+   Type zero is silent. The listener and sound need known level areas (clusters) with an open sound path.
+   Both the direct distance and the distance through clusters weighted by 4/3 must be below hearing range.
+   A blocked line of sight reduces that range to 70%. Full (0) and limited (1) sight leave it unchanged. */
 short __fastcall actor_rate_audibility(
 	long actor_index, s_actor_perception_origin const *origin, point3f const *point,
 	s_location const *location, short sound_type, short perception_mode);
 
-/* Rate sight from 0 (unseen) to 1 (faint), 2 (clear) or 3 (clear within 6 units).
-   Mode 1 caps the result at 1 and modes other than 0 and 1 give 0. Unless the character ignores
-   posture, postures 0 and 1 use 30% and 70% of sight range. Other values use the full range.
+/* Rate sight as 0 (unseen), 1 (faint), 2 (clear) or 3 (clear at less than 6 units).
+   Full sight (0) allows all ratings. Limited sight (1) caps the score at 1 and blocked sight (2 to 4) gives 0.
+   Unless the character ignores posture, postures 0 and 1 use 30% and 70% of base range.
+   Others use the full base range. Facing can still shorten the range for any posture.
    A non-swarm actor can test along the segment to endpoint. Clear the optional out_of_range
    before use. Only failure of the initial or posture-adjusted range test sets it. */
 short __fastcall actor_rate_visual_detection(
 	point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture,
 	short perception_mode, bool use_facing, bool *out_of_range);
 
-/* Notes that the actor failed to reach the prop, or clears that note, and recalculates the target score. */
+/* Sets or clears the unreachable mark and recalculates the target score.
+   Without a tracking record neither changes. */
 void __fastcall prop_mark_unreachable(long prop_ref_index, long actor_index, bool active);
 
-/* Set the target or clear it for NONE. Recalculate the scores of the old and new targets. */
+/* Set the target or clear it for NONE. Rescore the old and new targets if tracked. */
 void __fastcall actor_change_combat_focus(long prop_ref_index, long actor_index);
 
 /* Clears the recent attacker flag and its timer for every prop the actor tracks. */
 void __fastcall actor_clear_recent_attacker_flags(long actor_index);
 
-/* Return the unit's combat strength. A dead unit gives zero.
-   Add the seat and weapon strengths and any aggressive pursuit bonus to the character's
-   base strength or the player strength from the AI globals. */
+/* Return combat strength, or zero for NONE, a dead unit or a nonunit.
+   An actor starts with its character's strength even if a player controls the unit.
+   Other units start at zero unless a player controls them and the AI globals supply player strength.
+   Add seat and weapon strengths and any aggressive pursuit bonus. */
 real __fastcall unit_get_combat_strength(long object_index);
 
 /* Rate position against a shot from point along direction. Return 2 in the line of fire,
@@ -86,9 +93,13 @@ short __fastcall ai_rate_firing_line_proximity(
 	point3f const *point, vector3f const *direction, point3f const *position, real *distance,
 	vector3f *offset_to_line);
 
-/* Return true with the firing direction if the unit is firing or may fire soon. For a player,
-   count a recent shot or aim within 60 degrees of an enemy the observer knows about.
-   A player can supply a direction even on false. Swarms return false without writing one. */
+/* Returns true with the direction of a possible shot so allies can avoid the line of fire.
+   An AI actor needs combat behavior and a firing target. Its current target must have
+   a tracked threat level above _threat_perceived. The combat direction must have positive squared length.
+   For players with AI records, count observed recent fire, a shot less than 2.5 seconds
+   ago or, when the observer counts hostiles, aim under 60 degrees from a noticed hostile.
+   On false, players can still supply aim and AI actors can write zero.
+   Swarms return false without writing a direction. */
 bool __fastcall prop_get_firing_direction(long actor_index, long prop_ref_index, vector3f *direction);
 
 /* Checks whether the base strength of the character meets the global actor threshold. */
@@ -110,7 +121,8 @@ bool __fastcall prop_has_powerful_weapon(long prop_ref_index);
    strength threshold. Return false without a unit. */
 bool __fastcall actor_has_powerful_weapon(long actor_index);
 
-/* Advance the event, death, attacker and sight timers. A hit counts as recent for 1.5 seconds. */
+/* Advances the event, death, attacker and sight timers. The timer clears the recent attacker
+   flag at 1.5 seconds. actor_clear_recent_attacker_flags can clear it sooner. */
 void __fastcall prop_ref_tick_timers(s_prop_datum *node);
 
 /* Return true if a destroyed object has a body part waiting to enter its next damage stage.
@@ -121,23 +133,26 @@ bool __fastcall object_has_pending_region_damage(long object_index, short *remai
 /* Rate how directly the prop faces the actor. Supply two unit vectors. direction points
    from the actor to the prop and facing points where the prop looks.
    Measure the angle between facing and the direction back to the actor.
-   Return 4 for an angle of 90 degrees or more. Otherwise return 0 for aim within
-   about 7 degrees or passing within 0.5 units of the actor, 1 within about 25 degrees
-   or 1.5 units, 2 for an angle under 60 degrees and 3 for the remaining angles. */
+   Return 4 at 90 degrees or more. Otherwise take the first match: 0 within about
+   7 degrees or a miss under 0.5 units, 1 within about 25 degrees or a miss under
+   1.5 units, 2 under 60 degrees and 3 otherwise. */
 long __fastcall prop_classify_facing(vector3f const *direction, vector3f const *facing, real distance);
 
-/* Return the increase in notice per tick for detection levels 0 to 3. The actor notices
-   the prop when progress reaches one. */
+/* Returns progress per tick toward noticing or reacquiring a prop for detection levels 0 to 3.
+   The actor normally notices the prop at 1. Shared awareness can bypass this threshold. */
 real __fastcall actor_get_prop_notice_increment(long actor_index, long prop_ref_index, short detection_level);
 
-/* Count enemies and nearby allies, record the greatest threat and independently choose the prop
-   with the highest positive target score. Update alertness, react to players staring and check
-   whether a player on foot approaches the actor's vehicle. */
+/* Count enemies and nearby allies and find the greatest threat among noticed, tracked living props.
+   Independently choose the tracked target with the highest positive score or clear the target.
+   The actor updates alertness and reacts to stares. In a vehicle it can choose a player on foot
+   to watch. Beyond 3.5 units, scoring requires motion toward the actor relative to the ground
+   or the vehicle until the actor's attention is established. */
 void __fastcall actor_assess_combat_situation(long actor_index);
 
-/* Update one prop immediately even without detection. A sleeping actor does nothing.
-   An actor with a swarm observes from the creature nearest the prop's last known position.
-   If the swarm has no creature, the actor skips the update. */
+/* Requests an immediate prop update even without detection. The observer is sampled before
+   the sleep check. Sleeping actors skip tracking.
+   A swarm uses cached positions to choose the creature nearest the prop's last known position,
+   then samples that creature. An empty swarm skips the update. */
 void __fastcall actor_force_prop_update(long actor_index, long prop_ref_index);
 
 #endif

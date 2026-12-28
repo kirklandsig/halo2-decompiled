@@ -78,7 +78,7 @@ short scenario_find_object_name(char const *name, s_scenario_name_table *table)
 	return NONE;
 }
 
-// Returns true if the local visibility mask includes the location's cluster.
+// Returns true if the local visibility mask includes the location's cluster. The index must be valid.
 // The mask covers local players or the menu camera and can also include the scripted camera.
 // Effects that can differ between machines use this test.
 __declspec(noinline)
@@ -90,7 +90,7 @@ bool location_is_locally_visible(s_location const *location)
 	return bit_vector_test(g_current_game->locally_visible_clusters, cluster_index);
 }
 
-// Returns true if the shared visibility mask includes the location's cluster.
+// Returns true if the shared visibility mask includes the location's cluster. The index must be valid.
 // The mask covers all players or the menu camera and can also include the scripted camera.
 // Deterministic effects, which are the same on every machine, use this test.
 __declspec(noinline)

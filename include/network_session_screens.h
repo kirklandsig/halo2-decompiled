@@ -62,12 +62,12 @@ void __fastcall session_lobby_screen_update_campaign_info(c_ui_widget *screen);
 void __fastcall session_lobby_screen_update_map_image(c_ui_widget *screen);
 
 /* Show the first count players in the order given by the party player indices in players.
-   local_list gives the player index for each of the four controllers so a pending team choice
-   can override the assigned team. Hide unused rows and their voice icons.
+   player_index_by_controller gives the player index for each of the four controllers so a pending
+   team choice can override the assigned team. Hide unused rows and their voice icons.
    A lobby_mode of NONE clears the list. */
 void __fastcall session_lobby_screen_update_player_list(
 	c_session_lobby_screen *screen, long lobby_mode, s_game_variant *variant, long *players,
-	long *local_list, long count);
+	long *player_index_by_controller, long count);
 
 /* Show the variant's game type icon and up to five settings, and update the last game's results label.
    Even without a variant, show the label if the last game has players and hide it otherwise. */

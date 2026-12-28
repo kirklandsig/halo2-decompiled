@@ -11,8 +11,6 @@
 #include "game_state_module_callbacks.h"
 #include "impacts.h"
 
-#define MAXIMUM_IMPACTS 0x20
-
 // Returns the impact in the pool slot named by the low bits of its index.
 static inline s_impact *havok_impact_get(long impact_index)
 {
@@ -83,7 +81,7 @@ bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *
 		{
 			impact_delete(havok_impact_list_get(component->impact_list_index)->impact_indices[evict_slot_index]);
 		}
-		else if (g_impacts->actual_count == MAXIMUM_IMPACTS)
+		else if (g_impacts->actual_count == k_maximum_impacts)
 		{
 			// An empty last slot advances the cursor for the next call and gives NONE this time.
 			long impact_index = impacts_last_sorted();
@@ -101,7 +99,7 @@ bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *
 				}
 			}
 		}
-		has_room = g_impacts->actual_count < MAXIMUM_IMPACTS &&
+		has_room = g_impacts->actual_count < k_maximum_impacts &&
 			havok_component_impact_count(component) < MAXIMUM_IMPACTS_PER_COMPONENT;
 	}
 done:

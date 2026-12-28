@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* Scenery objects use scenario placements to choose pathfinding and baked lighting for the current level section (BSP).
-   Their callbacks also control animation and register scenery objects for collision surface lookups.
-   Start at g_object_type_scenery for the list of callbacks. */
+/* What the game does with a piece of scenery when it is created, updated or removed and when a level section (BSP)
+   loads. Its tag and its placement in the scenario decide how paths treat it and which baked lighting (lightmap) it
+   gets. A scenery object can also enter the table that the level's collision shape uses to find surfaces.
+   Start at g_object_type_scenery for the list of callbacks. Scripts call scenery_play_default_animation and
+   scenery_get_animation_frames_left. The level's collision shape asks scenery_has_collision_surfaces. */
 
 #include "object_kinds.h"
 #include "string_handles.h"
@@ -31,25 +33,19 @@
 #include "object_memory_and_update.h"
 #include "machine_object_type.h"
 #include "object_model_transforms.h"
+#include "collision_model_shapes.h"
 
 enum
 {
 	_tag_code_scenery = 'scen',
 
-	/* How characters' pathfinding treats scenery, as a placement numbers it: as an obstacle, not as an
-	   obstacle, or by the sectors that the BSP keeps for the object (its owner). */
+	/* A placement's pathfinding policies, numbered differently from the tag's in scenery.h. Zero takes the tag's. */
 	_scenery_placement_pathfinding_inherit = 0,
 	_scenery_placement_keep_obstacle = 1,
 	_scenery_placement_skip_obstacle = 2,
 	_scenery_placement_bsp_owner = 3,
 
-	/* The same policies as the definition and the live object number them. */
-	_scenery_pathfinding_skip_obstacle = 0,
-	_scenery_pathfinding_bsp_owner = 1,
-	_scenery_pathfinding_keep_obstacle = 2,
-	_scenery_pathfinding_default = 3,
-
-	/* Bits of s_scenery_object_datum::object_flags. */
+	/* Bits of s_scenery_object_datum::object_flags. The first marks an object with sectors of its own. */
 	k_object_has_pathfinding_bit = 22,
 	k_object_skip_pathfinding_obstacle_bit = 23
 };
@@ -65,10 +61,10 @@ struct s_scenery_bsp_entry
 CHECK_SIZE(s_scenery_bsp_entry, 4);
 
 // A piece of scenery placed in the scenario. It gives the type_specific bytes of s_scenario_object_placement
-// their own fields.
+// their own fields. The bytes before them hold the fields of every placement.
 struct s_scenery_placement
 {
-	byte unknown00[0x4c];
+	byte placement_fields_before_policy[0x4c];
 	short pathfinding_policy;
 	byte unknown4e[2];
 	long bsp_entry_count;
@@ -84,7 +80,7 @@ CHECK_SIZE(s_scenery_placement, 0x5c);
 /* The scenario's scenery placements and their palette. */
 struct s_scenery_scenario_view
 {
-	byte unknown00[0x50];
+	byte scenario_fields_before_placements[0x50];
 	long placement_count;
 	s_scenery_placement *placements;
 	long palette_count;
@@ -97,7 +93,8 @@ CHECK_SIZE(s_scenery_scenario_view, 0x60);
 /* The baked lighting of the loaded BSP. */
 s_lightmap_tag_view *g_level_baked_lighting;
 
-// Each object carries its node matrices and animation state at offsets from its own base.
+// The live record of a piece of scenery and the data of a tag, each by its index. The live record holds the places of
+// its node matrices and animation state as byte offsets from its start. NONE means no animation state.
 #define SCENERY_GET(index) ((s_scenery_object_datum *)OBJECT_DATUM_AT(index))
 #define TAG_DATA(type, index) ((type *)g_tag_instances[(index) & k_tag_index_mask].bytes)
 
@@ -110,10 +107,10 @@ void scenery_find_lightmap_entry(long scenery_index)
 	s_scenery_definition *definition = TAG_DATA(s_scenery_definition, scenery->definition_index);
 	long result = NONE;
 
-	if (definition->model_index != NONE &&
+	if (definition->object.model_tag_index != NONE &&
 		scenery_get_lightmap_policy(scenery_index) != _scenery_lightmap_policy_without_entry)
 	{
-		long render_model_index = TAG_DATA(s_model_tag_view, definition->model_index)->render_model_index;
+		long render_model_index = TAG_DATA(s_model_tag_view, definition->object.model_tag_index)->render_model_index;
 		if (render_model_index != NONE)
 		{
 			// The placement identifier begins with the unique ID and includes the origin BSP, type and source.
@@ -125,15 +122,16 @@ void scenery_find_lightmap_entry(long scenery_index)
 	scenery->lightmap_entry_index = result;
 }
 
-/* Looks up the scenery's lightmap entry again after a BSP load, because each BSP has its own baked lighting. */
+/* Looks up the scenery's lightmap entry again when a BSP loads because each BSP has its own baked lighting. */
 // @retail 0x10a030
 void __stdcall scenery_on_structure_loaded(long scenery_index)
 {
 	scenery_find_lightmap_entry(scenery_index);
 }
 
-// Resolves the scenery's pathfinding policy from its definition and any placement override.
-// The placement and the definition use different numbering for the same policies.
+// Returns the pathfinding policy from the scenery's definition unless the placement overrides it.
+// The placement and the definition number the same policies differently. A definition index of NONE or an unknown
+// override gives the default.
 // @retail 0x10a040
 short __fastcall scenery_get_pathfinding_policy(long definition_index, s_scenery_placement *placement)
 {
@@ -181,7 +179,7 @@ static inline void flags_set_bit(dword *flags, long bit, bool enabled)
 		*flags &= ~(1 << bit);
 }
 
-// Applies the placement's pathfinding policy and refreshes the scenery's cluster record.
+// Applies the placement's pathfinding policy and brings the record that each cluster keeps for the object up to date.
 // The BSP owner policy skips the obstacle even when the loaded BSP has no owner.
 // @retail 0x10a0f0
 void __stdcall scenery_apply_scenario_placement(long scenery_index, s_scenery_placement *placement)
@@ -228,8 +226,8 @@ void __stdcall scenery_adjust_root_matrix(long scenery_index, transform4x3f *mat
 	}
 }
 
-// Returns how many frames of the scenery's clip are left. The end is reported two frames early. Other objects
-// and scenery without a clip give zero.
+// Returns the number of frames left in the clip on the scenery's base channel, rounded and reduced by two.
+// The minimum is zero. Other objects and scenery without a clip also give zero.
 // @retail 0x10a460
 long scenery_get_animation_frames_left(long object_index)
 {
@@ -343,14 +341,16 @@ void scenery_play_default_animation(long scenery_index)
 	}
 }
 
-// Initializes the scenery's baked lighting, physics and animation and always returns true.
-// Registers the scenery for surface lookups if the placement has a mapping.
-// Creation clears the flags even after starting the idle loop. It leaves out_of_memory untouched.
+// Initializes baked lighting, physics and animation and always returns true.
+// Scenery whose placement has a mapping index also enters g_havok_scenery_map, the table for collision surface lookups.
+// The flags are cleared after the idle loop starts, so the flag that says it is playing is lost.
+// Ignores placement and leaves out_of_memory untouched.
 // @retail 0x10a1b0
 bool __stdcall scenery_create(long scenery_index, void *placement, bool *out_of_memory)
 {
 	s_scenery_object_datum *scenery = SCENERY_GET(scenery_index);
 	long mapping_index = NONE;
+	// Subtracting one from the placement's index turns its zero, for no mapping, into NONE.
 	if (scenery->scenario_placement_index != NONE)
 		mapping_index =
 			((s_scenery_scenario_view *)g_scenario)->placements[scenery->scenario_placement_index].mapping_index - 1;
@@ -365,10 +365,9 @@ bool __stdcall scenery_create(long scenery_index, void *placement, bool *out_of_
 	return true;
 }
 
-// Removes the scenery from the surface lookup table, waking neighboring bodies first when
-// the BSP shape collection is present. A Havok tree agent finds the child shapes in a collision tree
-// that overlap another shape's search box. Every call, even a repeated one, disables reuse of the
-// last search results for all tree agents. They search again on their next collision check.
+// Removes the scenery from the surface lookup table once, waking neighboring bodies first
+// if the BSP shape collection is present. Every call disables reuse of previous searches
+// by all Havok tree agents, which find overlapping child shapes in collision trees.
 // @retail 0x10a250
 void __stdcall scenery_unregister(long scenery_index)
 {
@@ -393,8 +392,9 @@ void __stdcall scenery_unregister(long scenery_index)
 	}
 }
 
-// Advances the scenery's animation and returns true to keep the object awake for a clip with more than one frame.
-// Such a clip also needs another update after physics, which this function requests.
+// Advances the animation and returns true to keep scenery awake if the resulting base clip
+// has more than one frame. A true result also requests an update after physics for the root
+// object, which must be active to receive it.
 // @retail 0x10a2f0
 bool __stdcall scenery_advance_animation(long scenery_index)
 {
@@ -424,35 +424,9 @@ bool __stdcall scenery_advance_animation(long scenery_index)
 	return result;
 }
 
-// The parts of the scenery's collision model tag that the next function reads.
-struct s_scenery_collision_permutation
-{
-	byte unknown00[0xc];
-	long bsp_tree_count; // The BSP entries have a separate count at 0x4.
-	byte unknown10[4];
-};
-
-struct s_scenery_collision_region
-{
-	long name;
-	long permutation_count;
-	s_scenery_collision_permutation *permutations;
-};
-
-struct s_scenery_collision_model_view
-{
-	byte unknown00[0x20];
-	s_scenery_collision_region *regions;
-};
-
-CHECK_SIZE(s_scenery_collision_permutation, 0x14);
-CHECK_SIZE(s_scenery_collision_region, 0xc);
-CHECK_OFFSET(s_scenery_collision_model_view, regions, 0x20);
-
-// Returns true if the scenery qualifies to supply surfaces to the level's collision shape.
-// The scenery must be in a cluster. A physics model passes this test, but the caller
-// still checks which of its bodies qualify. Without a physics model, this function
-// checks the collision trees (BSPs) of the collision model.
+// Returns true if the scenery qualifies for further checks as a source of collision surfaces.
+// It must belong to a level subdivision (cluster). A physics model passes this test, but the
+// caller still checks its bodies. Otherwise this function checks the collision model's physics trees.
 // @retail 0x10a520
 bool scenery_has_collision_surfaces(long object_index)
 {
@@ -466,35 +440,35 @@ bool scenery_has_collision_surfaces(long object_index)
 	{
 		if (object_model_bind_transforms((s_physics_node_matrices *)physics_matrices, object_index))
 			result = true;
-		else if (definition->model_index != NONE)
+		else if (definition->object.model_tag_index != NONE)
 		{
-			s_model_tag_view *model = TAG_DATA(s_model_tag_view, definition->model_index);
+			s_model_tag_view *model = TAG_DATA(s_model_tag_view, definition->object.model_tag_index);
 			if (model->collision_model_index != NONE && model->region_count > 0)
 			{
-				s_scenery_collision_model_view *collision_model =
-					TAG_DATA(s_scenery_collision_model_view, model->collision_model_index);
+				s_collision_model_regions_view *collision_model =
+					TAG_DATA(s_collision_model_regions_view, model->collision_model_index);
 
 				// A region is a model part. A permutation is one version of that part.
 				// At least one region mapped to the collision model must have permutations.
 				// Every permutation in each such region must map to a collision permutation
-				// with exactly one BSP tree.
+				// with exactly one physics tree.
 				for (long i = 0; i < model->region_count; i++)
 				{
 					s_model_region_mapping *region = &model->region_mappings[i];
 					if (region->collision_index != NONE)
 					{
-						s_scenery_collision_region *collision_region = &collision_model->regions[region->collision_index];
+						s_collision_model_region *collision_region = &collision_model->regions[region->collision_index];
 						if (region->permutation_count > 0)
 						{
-							long mapped_count = 0;
+							long single_tree_permutation_count = 0;
 							for (long j = 0; j < region->permutation_count; j++)
 							{
 								char collision_index = region->permutations[j].collision_index;
 								if (collision_index != NONE &&
 									collision_region->permutations[collision_index].bsp_tree_count == 1)
-									mapped_count++;
+									single_tree_permutation_count++;
 							}
-							if (region->permutation_count != mapped_count)
+							if (region->permutation_count != single_tree_permutation_count)
 							{
 								result = false;
 								break;
@@ -509,7 +483,7 @@ bool scenery_has_collision_surfaces(long object_index)
 	return result;
 }
 
-// Takes scenery out of the surface lookup table when its object is removed.
+// Removes the scenery from surface lookups and disables reuse of collision searches even on repeated calls.
 // @retail 0x10a240
 void __stdcall scenery_on_removal(long scenery_index)
 {

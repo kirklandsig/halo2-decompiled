@@ -1,8 +1,10 @@
-/* The PC version keeps the disc busy between pictures while it copies a map.
-   In the menus or before a scenario loads, the main loop can request the next piece
-   in the same frame that it processes the last one. The loading loop can advance
-   the copy between drawings of the progress screen. Otherwise the disc would sit
-   idle from the end of each piece until the next picture. */
+/* Keeps the copy of a map going between two pictures (frames) of the PC version.
+   The original takes one step of cache_copy_advance for each picture, so after every piece of the map the disc
+   stands idle until the next picture. In the main menu, or with no scenario loaded, the main loop here can check one
+   piece and ask for the next in the same picture. The loading loop draws only when a picture is due and takes steps
+   of the copy in between.
+   The next piece can still be late or stay away. The texture cache may have no buffer to lend, the last transfer may
+   have failed, or the map may be complete (cache_copy_state_machine.cpp). */
 
 #ifndef MAP_COPY_PACE_H
 #define MAP_COPY_PACE_H
@@ -16,16 +18,18 @@
 #include "map_copy_signal.h"
 #include "map_types.h"
 
-/* Returns whether the copy is in one of the two steps of cache_copy_advance that copy a map's data, a piece at a time. */
+/* Returns whether the copy is at one of the two steps that copy a map's data piece by piece. One asks for a piece, the
+   other checks the piece that has come. */
 inline bool map_copy_is_in_data(void)
 {
 	return g_cache_copy_globals.state == _cache_copy_state_copy_piece ||
 		g_cache_copy_globals.state == _cache_copy_state_piece_copied;
 }
 
-/* Advances the map copy for this frame. Call only when g_cache_copy_globals.done is true.
-   In the main menu or before a scenario loads, a second step asks for the next piece
-   as soon as the last one has come. */
+/* Takes the map copy's step for this picture. Call only when g_cache_copy_globals.done is true.
+   In the main menu or with no scenario loaded, a second step follows if the first has checked a piece and more data
+   is to come. It asks for the next piece at once. Without a buffer it starts nothing, and the next picture tries
+   again. */
 inline void map_copy_advance_for_picture(void)
 {
 	s_loaded_scenario *scenario = g_scenario;
@@ -37,29 +41,31 @@ inline void map_copy_advance_for_picture(void)
 		cache_copy_advance();
 }
 
-/* Draws the progress screen when a picture is due. Between pictures, returns at once if the piece
-   is ready so the loading loop can advance the copy. Otherwise it waits for the copy thread to
-   signal completion or for the next picture to come due. Without the signal, it sleeps for one
-   millisecond and lets the loading loop check again.
-   was_in_copy_piece_state tells whether the last step tried to start a piece. If it had no buffer,
-   no copy started, so draw at once. Other steps, including retries after a read error, still run
-   once per picture. */
+/* Draws the loading screen if a picture is due. If not, waits a moment and returns, so that the loading loop can take
+   the next step of the copy. progress goes from 0 to 1.
+   A picture is due 12 milliseconds after the last one. It is drawn at once where waiting would not help the copy:
+   outside the two data steps, or if the copy has tried to ask for a piece and has no buffer.
+   was_in_copy_piece_state tells whether the copy stood at that step before the loop looked at done. The loop takes a
+   step only if done was true, so the parameter alone does not prove that one was taken.
+   The wait ends when the next picture is due or when the file thread has finished a task of a map copy. That need not
+   be the awaited one, so the loop looks at done again. A program without the port's signal sleeps for one millisecond
+   instead (map_copy_signal.h). */
 inline void loading_progress_draw_when_due(real progress, bool was_in_copy_piece_state,
 	void (__fastcall *draw)(real progress))
 {
-	enum { k_loading_copy_milliseconds = 12 };
+	enum { k_loading_picture_interval_milliseconds = 12 };
 	static dword last_picture_time;
 	dword const elapsed = GetTickCount() - last_picture_time;
 
 	if (!map_copy_is_in_data() || (was_in_copy_piece_state && !g_cache_copy_globals.buffer) ||
-		elapsed >= k_loading_copy_milliseconds)
+		elapsed >= k_loading_picture_interval_milliseconds)
 	{
 		draw(progress);
 		last_picture_time = GetTickCount();
 	}
 	else if (!g_cache_copy_globals.done)
 	{
-		port_copy_wait(&g_cache_copy_globals.done, k_loading_copy_milliseconds - elapsed);
+		port_copy_wait(&g_cache_copy_globals.done, k_loading_picture_interval_milliseconds - elapsed);
 	}
 }
 

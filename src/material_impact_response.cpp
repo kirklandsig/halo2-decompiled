@@ -67,7 +67,6 @@ enum e_material_effect_slot
 enum
 {
 	_camera_distance_unscaled = 0,
-	_impact_effect_mode_default = 0,
 	_impact_effect_non_deterministic = 0
 };
 

@@ -1,10 +1,10 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The game attaches objects to the Havok physics world through physics components,
-   which hold each object's rigid bodies and joints. These routines manage
-   world resources, motion, contacts and island activity, make room for new bodies and report resource use.
-   The contact callbacks below test proposed positions and wake bodies near a broken surface.
-   An island is a group of bodies that wake and sleep together. A keyframed body follows
-   motion set by the game. A fixed body stays in place.
+/* The game's side of the world of Havok, the physics library. A physics component links an object to its
+   rigid bodies and joints. This file gives objects their components, sets velocities, pushes bodies, wakes
+   those near a change and evicts objects when the world is too full. It also allocates the simulation's
+   memory and has the filter that decides which shapes touch, the test of a proposed position and a report
+   of memory use whose text goes nowhere.
+   Bodies on an island wake and sleep together. The game sets keyframed motion. Fixed bodies stay in place.
    Start at havok_objects_rebuild for object attachment or havok_enforce_entity_limit for eviction. */
 
 #include "havok_floating_point.h"
@@ -65,7 +65,8 @@
 #include <stdio.h>
 #include <stdarg.h>
 
-// A box sweep passes zero for the ray index. This callback ignores it.
+// Called for each box that a search of the world's bounding boxes reaches. The result is the fraction of the
+// sweep still worth searching. A box sweep passes zero for the ray index, which the callback below ignores.
 class c_world_contact_filter
 {
 public:
@@ -73,6 +74,7 @@ public:
 	virtual real evaluate(void const *sweep_handle, void const *ray_index) = 0;
 };
 
+// The callback of havok_wake_objects_in_bounds.
 class c_world_contact_update : public c_world_contact_filter
 {
 public:
@@ -81,8 +83,9 @@ public:
 
 // @retail 0x1c2580 deleting c_world_contact_update
 
-// Wakes the object that owns a rigid body if the collision filter accepts it against
-// the world's fixed body. Returns 1 to keep the full search range for the remaining bodies.
+// Requests a wake for the owner and its parents if the rigid body has a component
+// and passes the collision filter against the world's fixed body.
+// Returns 1 to keep the full search range.
 // @retail 0x1c5690
 real c_world_contact_update::evaluate(void const *sweep_handle, void const *ray_index)
 {
@@ -107,6 +110,7 @@ real c_world_contact_update::evaluate(void const *sweep_handle, void const *ray_
 
 // @retail 0x1c24f0 deleting c_contact_presence
 
+// Notes whether a query finds a body of any component but one.
 class c_contact_exclusion : public c_contact_callback
 {
 public:
@@ -117,9 +121,9 @@ public:
 	long excluded_component;
 };
 
-// Records whether the query hits a rigid body whose material allows contact.
-// The root identifies the rigid body. The shape that was hit supplies the material.
-// A contact exclusion code other than 0xff makes the query ignore that hit.
+// Records a hit if the root identifies a rigid body with an entity and the hit shape allows contact.
+// Surfaces and user data values 0 through 16 bypass the material check.
+// Other shapes require the contact exclusion code for none (k_no_contact_exclusion).
 // @retail 0x1d4880
 void c_contact_presence::hit(void const *query, s_contact_body_view const *body)
 {
@@ -130,9 +134,8 @@ void c_contact_presence::hit(void const *query, s_contact_body_view const *body)
 		found = true;
 }
 
-// Sets both hit flags for a rigid body whose material allows contact and whose component
-// is not excluded. This lets a shape test a proposed position without hitting its own
-// component. NONE allows any component.
+// Sets both flags for hits accepted by c_contact_presence::hit outside the excluded component.
+// This lets a shape test a proposed position without hitting its own component. NONE excludes nothing.
 // @retail 0x1c5400
 void c_contact_exclusion::hit(void const *query, s_contact_body_view const *body)
 {
@@ -150,11 +153,9 @@ void c_contact_exclusion::hit(void const *query, s_contact_body_view const *body
 	}
 }
 
-// Sets the linear and angular velocities of an object's movable bodies.
-// A sleeping component stays unchanged unless the caller forces the change.
-// Vehicles use only the main body. All objects skip fixed and keyframed bodies.
-// A null pointer leaves that velocity alone. A rotation lock blocks angular changes.
-// A forced change wakes the component if it belongs to the world.
+// Sets linear and angular velocities, skipping fixed and keyframed bodies. Vehicles use only the main body.
+// A null pointer leaves that velocity alone. Rotation lock blocks angular changes.
+// Set force to wake sleeping bodies in the world even with two null pointers. The fixed island stays asleep.
 // @retail 0x1c4b00
 void havok_object_set_velocity(long object_index, void *linear, void *angular, bool force)
 {
@@ -199,8 +200,8 @@ void havok_object_set_velocity(long object_index, void *linear, void *angular, b
 /* The startup and runtime pools share a page-aligned block of virtual memory. */
 void *g_havok_memory_block;
 
-// Allocates the resources for physics simulation before the first structure begins simulation.
-// Initializes the object counter, scenery map, impact records, components and memory pools.
+// Allocates physics storage and initializes the scratch pool before the first level section.
+// Structure startup creates the startup and runtime pools in the main block.
 // @retail 0x1c25a0
 void havok_allocate_simulation_resources(void)
 {
@@ -252,9 +253,9 @@ inline s_havok_component *havok_component_bodies_get(long component_index)
 	return &((s_havok_component *)g_havok_components->data)[component_index & k_record_pool_index_mask];
 }
 
-// Returns true if the object type passes the component limit.
-// Bipeds, vehicles, machines, crates and creatures need a free slot when components are enabled.
-// While components are disabled, the game limits those objects to 512. Other types always pass.
+// Returns true if the component limit permits another object of this type.
+// Bipeds, vehicles, machines, crates and creatures need a free slot or, with components
+// disabled, a shared count below 512. Other types always pass.
 // @retail 0x1c3930
 bool havok_object_type_can_have_component(long definition_index)
 {
@@ -278,15 +279,15 @@ bool havok_object_type_can_have_component(long definition_index)
 }
 
 // Counts the object once toward the component limit, even before it has a component.
-// Its flag prevents a second count.
+// is_counted_in_havok_object_count prevents a second count.
 // @retail 0x1c3980
 void havok_object_count(long object_index)
 {
 	s_havok_object *object = havok_object_get(object_index);
 
-	if (!TEST_FIELD_BIT(object->havok_flag))
+	if (!TEST_FIELD_BIT(object->is_counted_in_havok_object_count))
 	{
-		object->havok_flag = 1;
+		object->is_counted_in_havok_object_count = 1;
 		(*g_havok_object_count)++;
 	}
 }
@@ -294,8 +295,8 @@ void havok_object_count(long object_index)
 // A cluster is a part of the level that can become active or inactive. Both walks read and set
 // the two change bits as an unsigned word, though the island declares the field as a short.
 
-// Marks each of the object's islands when the cluster check activates the object.
-// Bit 0 records entry. The first change on an island each tick clears the previous tick's flags.
+// Sets bit 0 on each island for an activation request, even if the object stays inactive.
+// The first change each tick clears the island's old flags.
 // @retail 0x1c4fc0
 void havok_component_mark_islands_cluster_entered(long component_index)
 {
@@ -322,8 +323,7 @@ void havok_component_mark_islands_cluster_entered(long component_index)
 	}
 }
 
-// Marks each of the object's islands when the cluster check deactivates the object.
-// An island can record both activation and deactivation in one tick.
+// Sets bit 1 on each island for deactivation. Both bits can be set in one tick.
 // @retail 0x1c5040
 void havok_component_mark_islands_cluster_exited(long component_index)
 {
@@ -374,17 +374,19 @@ bool havok_is_rebuild_recent(void)
 	return result;
 }
 
+// The start of c_contact_shape_view in contact_shape.h. The marker compares as an unsigned word.
 struct s_havok_shape_view
 {
 	byte unknown00[8];
 	dword user_data;
 };
 
+// The start of s_contact_body_view in contact_shape.h.
 struct s_havok_cd_body
 {
 	s_havok_shape_view *shape;
 	long shape_key;
-	byte unknown08[4];
+	byte *transform;
 	s_havok_cd_body *parent;
 };
 
@@ -437,9 +439,9 @@ void havok_object_detach(long object_index)
 		object->havok_component_index = NONE;
 	}
 	object = havok_object_get(object_index);
-	if (TEST_FIELD_BIT(object->havok_flag))
+	if (TEST_FIELD_BIT(object->is_counted_in_havok_object_count))
 	{
-		object->havok_flag = 0;
+		object->is_counted_in_havok_object_count = 0;
 		(*g_havok_object_count)--;
 	}
 }
@@ -449,19 +451,21 @@ long g_havok_world_entity_count;
 
 struct s_havok_body_observer_list;
 
+// This view of s_object_header_datum points to the object as an s_physics_object.
 struct s_physics_object_header
 {
 	short identifier;
 	byte flags;
 	byte type;
 	short cluster_index;
-	byte unknown06[2];
+	short size;
 	struct s_physics_object *object;
 };
 
+// Bits of s_physics_object::flags. Fixed motion keeps the bodies built for the object in place.
 enum
 {
-	_object_phantom_or_replacement_bit = 0xc,
+	_object_phantom_or_replacement_bit = 12,
 	k_havok_object_fixed_motion_flag = 0x20
 };
 
@@ -571,10 +575,10 @@ void havok_bsp_remove_body(void)
 	havok_recover_pending_islands();
 }
 
-// Builds a physics component for an eligible object and adds it to the world if the object's physics is active.
-// The root (the outermost object in the attachment chain) must be in a cluster.
-// The object must be clear of the deletion flag.
-// The caller detaches any old component first. Eligible objects count even when component creation is disabled.
+// Counts an eligible object toward the component limit and builds its physics component if components are enabled.
+// The caller detaches any old one first. Bipeds, vehicles, machines, crates and creatures are eligible unless they
+// wait for deletion. The root (the outermost object in the attachment chain) must be in a cluster.
+// If the object's physics is active, the new component enters the world.
 // @retail 0x1c35f0
 void __stdcall havok_object_attach(long object_index)
 {
@@ -613,7 +617,7 @@ void __stdcall havok_object_attach(long object_index)
 	}
 }
 
-// Attaches missing physics components to object_index and its descendants.
+// Tries to attach missing physics components to object_index and its descendants.
 // Stops following a child list if it leads back to starting_parent_index.
 // @retail 0x1c36f0
 void __stdcall havok_object_attach_recursive(long starting_parent_index, long object_index)
@@ -681,7 +685,8 @@ void havok_object_on_activation(long object_index)
 	}
 }
 
-// Rebuilds the bodies only when a new version of a model region (a permutation) changes its physics shapes.
+// Rebuilds bodies if a new version of a model region (a permutation) changes its physics index.
+// Supply each region's old permutation index or NONE in previous. Unmapped versions count as NONE for physics.
 // @retail 0x1c54b0
 void havok_object_on_permutation_change(char const *previous, long object_index)
 {
@@ -715,8 +720,8 @@ void havok_object_on_permutation_change(char const *previous, long object_index)
 	}
 }
 
-/* An island moves to the inactive list when every entity belongs to an object at rest
-   (physics flag bit 8). The last active island fills the vacated slot, so the loop checks it again. */
+/* Puts to sleep each active island whose entities all belong to objects at rest (is_at_rest).
+   The last active island fills the vacated slot, so the loop looks at that slot again. */
 // @retail 0x1c50c0
 void havok_deactivate_sleeping_islands(void)
 {
@@ -749,9 +754,9 @@ void havok_deactivate_sleeping_islands(void)
 	}
 }
 
-// Rebuilds the objects' physics components after the caller disposes of the old ones.
-// Clears every old index before assigning new components, then puts resting islands to sleep
-// and records the tick for the collision damage check.
+// Gives every eligible object a new physics component after the caller prepares the pool.
+// Clears old indices without releasing components, puts resting islands to sleep
+// and records the tick for the collision damage check (havok_is_rebuild_recent).
 // @retail 0x1c2a10
 void havok_objects_rebuild(void)
 {
@@ -784,9 +789,10 @@ void havok_objects_rebuild(void)
 }
 
 #define k_havok_world_entity_eviction_target 0x34e
-// As a signed long this starts below every possible constraint count, including zero.
+// As a signed long this is the lowest value, below every possible constraint count, including zero.
 #define k_havok_initial_constraint_count 0x80000000
 
+// Each attempt admits the kinds of object before it as well. Garbage is debris that waits for cleanup.
 enum
 {
 	_havok_evict_garbage = 0,
@@ -795,10 +801,11 @@ enum
 	k_havok_eviction_attempts = 3
 };
 
-// Tries to evict objects until the world has 846 entities or fewer.
-// Insertion calls this at 850 entities or more. The incoming component is exempt.
-// The search tries fixed and inactive islands before active ones.
-// The console repeats the last attempt if it finds no candidate. The PC version stops (havok_making_room.h).
+// Evicts objects until the world holds 846 entities or fewer. Insertion calls this when there are already 850,
+// and component_index spares the component that is coming in. Fixed and inactive islands come first.
+// A client copy (an object that the host controls) is only rebuilt with fixed motion, which can leave the count
+// unchanged. The console retries a failed final search. The PC skips nested calls and stops on that failure or
+// after 32 evictions that make no room.
 // @retail 0x1c51c0
 void havok_enforce_entity_limit(long component_index)
 {
@@ -810,7 +817,8 @@ void havok_enforce_entity_limit(long component_index)
 	while (g_havok_world_entity_count > k_havok_world_entity_eviction_target)
 	{
 		PORT_ONLY(room.begin_attempt();)
-		if (!havok_evict_object(attempt, search_active_islands, false, true, component_index))
+		if (!havok_evict_object(attempt, search_active_islands, /* include_inactive_objects */ false,
+			/* include_client_copies */ true, component_index))
 		{
 			if (attempt < _havok_evict_uncontrolled_units)
 			{
@@ -829,14 +837,13 @@ void havok_enforce_entity_limit(long component_index)
 		port_game_note("this level has more than 846 solid bodies at once, and none of them may go: they all stay");)
 }
 
+// The object flags at the start of s_object_common_datum, with the bit for debris on the garbage list.
 struct s_physics_object_flags_view
 {
 	byte unknown000[4];
 	dword unknown004_0 : 14;
 	dword is_on_garbage_list : 1;
 	dword unknown004_15 : 17;
-	byte unknown008[0x13c - 0x8];
-	long controlling_player_index;
 };
 
 /* The globals tag supplies the optional effect played at the center of an evicted object's bounds. */
@@ -846,26 +853,21 @@ struct s_physics_effect_globals
 	long effect_index;
 };
 
-struct s_tag_header_globals_physics_view
-{
-	byte unknown00[0xb4];
-	s_physics_effect_globals *effect;
-};
-
 #include "effect_new_from_impact.h"
+#include "effect_instances.h"
+#include "unit_record.h"
 
-// Returns the entity's object index if the object qualifies for eviction, or NONE otherwise.
-// The excluded component is always spared. Attempt 0 allows objects on the garbage list.
-// Attempt 1 also allows crates. Attempt 2 adds bipeds and vehicles with no controlling player.
-// include_inactive_objects skips only the active flag test. include_client_copies admits copies controlled by the host.
+// Returns the object that owns the entity if this attempt may evict it, otherwise NONE. Spares the excluded component.
+// Attempts 0, 1 and 2 successively admit garbage, crates and bipeds and vehicles without a player.
+// The flags admit inactive objects and client copies, respectively.
 // @retail 0x1c3f30
 long havok_entity_get_eviction_candidate(hkEntity *entity, long attempt, bool include_inactive_objects,
 	bool include_client_copies, long excluded_component_index)
 {
-	long index = havok_entity_property_get(entity, HAVOK_PROPERTY_COMPONENT_INDEX);
+	long first_component_index = havok_entity_property_get(entity, HAVOK_PROPERTY_COMPONENT_INDEX);
 	long result = NONE;
 
-	if (index != NONE)
+	if (first_component_index != NONE)
 	{
 		// The repeated property lookup matches the original's code.
 		long component_index = havok_entity_property_get(entity, HAVOK_PROPERTY_COMPONENT_INDEX);
@@ -887,7 +889,8 @@ long havok_entity_get_eviction_candidate(hkEntity *entity, long attempt, bool in
 					}
 					else if ((1 << header->type) & k_object_unit_mask)
 					{
-						if (attempt >= _havok_evict_uncontrolled_units && ((s_physics_object_flags_view *)physics_object_get(object_index))->controlling_player_index == NONE)
+						if (attempt >= _havok_evict_uncontrolled_units &&
+							((s_unit_record *)physics_object_get(object_index))->controlling_player == NONE)
 						{
 							result = object_index;
 							goto done;
@@ -905,9 +908,10 @@ done:
 	return result;
 }
 
+// What havok_evict_object keeps while it searches. The flag is the last byte of its word.
 struct s_havok_eviction_search
 {
-	byte unknown00[3];
+	byte pad00[3];
 	bool did_evict;
 	long largest_constraint_count;
 	long candidate_object_index;
@@ -915,10 +919,10 @@ struct s_havok_eviction_search
 	long island_index;
 };
 
-// Returns true if it evicts an object or rebuilds a client copy, even if the entity count stays the same.
-// Returns false if no candidate qualifies. The first eligible entity with the longest constraint list wins.
-// Cleared slots count until compaction. The inactive pass starts with the fixed island.
-// Client copies are rebuilt with fixed motion. Other objects lose their component and receive a deletion request.
+// Evicts the eligible object whose body has the longest constraint list. The first of equals wins.
+// The object loses its component and receives a deletion request. A client copy is rebuilt with fixed motion instead.
+// Returns true in both cases, even if the entity count stays the same, and false if no candidate qualifies.
+// Cleared slots in a constraint list count until compaction. The inactive pass starts with the fixed island.
 // @retail 0x1c4040
 bool havok_evict_object(long attempt, bool search_active_islands, bool include_inactive_objects,
 	bool include_client_copies, long excluded_component_index)
@@ -980,7 +984,7 @@ bool havok_evict_object(long attempt, bool search_active_islands, bool include_i
 	}
 	if (search.candidate_object_index != NONE)
 	{
-		s_physics_effect_globals *effect = ((s_tag_header_globals_physics_view *)g_globals_tag)->effect;
+		s_physics_effect_globals *effect = g_globals_tag->physics_effect;
 		s_physics_object *object;
 		bool still_active;
 
@@ -992,13 +996,14 @@ bool havok_evict_object(long attempt, bool search_active_islands, bool include_i
 		}
 		else
 		{
-			// An impact effect can mark the object's last position.
+			// An optional impact effect marks the center of the object's bounds before removal. The default mode gives
+			// unknown marker names no fallback. Forced creation starts the effect even if its tag is deterministic.
 			object = physics_object_get(search.candidate_object_index);
 			if (effect->effect_index != NONE)
 			{
 				effect_new_from_impact(&((s_object_common_datum *)object)->bounds_center,
 					&((s_object_common_datum *)object)->forward,
-					g_real_math_up3d, effect->effect_index, 0, true);
+					g_real_math_up3d, effect->effect_index, _impact_effect_mode_default, _effect_mode_force_creation);
 			}
 			object = physics_object_get(search.candidate_object_index);
 			if (object->havok_component_index != NONE)
@@ -1039,23 +1044,23 @@ PRIVATE __forceinline void havok_object_release_component(long target_index)
 		component->~s_havok_component();
 		record_pool_release(g_havok_components, component_index);
 		s_havok_object *owner = havok_object_get(owner_index);
-		if (TEST_FIELD_BIT(owner->havok_flag))
+		if (TEST_FIELD_BIT(owner->is_counted_in_havok_object_count))
 		{
-			owner->havok_flag = 0;
+			owner->is_counted_in_havok_object_count = 0;
 			--*g_havok_object_count;
 		}
 		target->havok_component_index = NONE;
 	}
 	target = havok_object_get(target_index);
-	if (TEST_FIELD_BIT(target->havok_flag))
+	if (TEST_FIELD_BIT(target->is_counted_in_havok_object_count))
 	{
-		target->havok_flag = 0;
+		target->is_counted_in_havok_object_count = 0;
 		--*g_havok_object_count;
 	}
 }
 
 /* Returns the rigid body that owns the collision record, or null for other kinds of owners.
-   An island pair points 0x10 bytes into the record. Type 1 identifies a rigid body. */
+   An island pair points to the record's sweep_box_index, not to its start. */
 PRIVATE __forceinline hkRigidBody *havok_collidable_get_body(byte *sweep_handle)
 {
 	s_contact_body_view *owner = (s_contact_body_view *)(sweep_handle - (long)offsetof(s_contact_body_view, sweep_box_index));
@@ -1065,8 +1070,9 @@ PRIVATE __forceinline hkRigidBody *havok_collidable_get_body(byte *sweep_handle)
 
 enum { k_dynamic_pair_limit = 24 };
 
-// Removes at most one eligible object from each active island with more than 24 pairs
-// of dynamic bodies per pass. The first attempt with a candidate wins. Client copies are exempt.
+// Removes at most one object per visited active island with over 24 dynamic body pairs.
+// The attempts admit more kinds of object each time and stop at the first that finds one. Client copies are exempt.
+// The pass skips any island moved into an emptied island's slot.
 // @retail 0x1c4260
 void havok_trim_crowded_islands()
 {
@@ -1083,64 +1089,66 @@ void havok_trim_crowded_islands()
 			{
 				for (long pair_index = 0; pair_index < ((c_havok_simulation_island *)island)->agents.size; ++pair_index)
 				{
-					// Each agent tracks a pair of overlapping boxes by their sweep handles.
+					// Overlapping boxes count even without a collision agent.
 					s_havok_island_agent_entry *pair = &((c_havok_simulation_island *)island)->agents.data[pair_index];
 					hkRigidBody *first_body = havok_collidable_get_body((byte *)pair->first);
 					hkRigidBody *second_body = havok_collidable_get_body((byte *)pair->second);
-					// A fixed (7) or keyframed (6) body on either side excludes the pair from the count.
+					// A fixed or keyframed body on either side excludes the pair from the count.
 					if (first_body->m_motion->kind_code() == _havok_motion_kind_fixed || first_body->m_motion->kind_code() == _havok_motion_kind_keyframed ||
 						second_body->m_motion->kind_code() == _havok_motion_kind_fixed || second_body->m_motion->kind_code() == _havok_motion_kind_keyframed)
 						--dynamic_pairs;
 				}
 				if (dynamic_pairs > (int)k_dynamic_pair_limit)
 				{
-					// Each attempt keeps the eligible body with the longest constraint list.
-					long selected_index;
+					// Each attempt keeps the object of the eligible body with the longest constraint list.
+					long selected_object_index;
 					for (long attempt = _havok_evict_garbage; attempt < k_havok_eviction_attempts; ++attempt)
 					{
 						long largest_constraint_count = k_havok_initial_constraint_count;
-						selected_index = NONE;
+						selected_object_index = NONE;
 						for (long entity_index = 0; entity_index < island->m_entity_count; ++entity_index)
 						{
 							hkEntity *entity = island->m_entities[entity_index];
 							long constraint_count = ((c_havok_entity_list_compactor *)entity)->constraints.size;
 							if (constraint_count > largest_constraint_count)
 							{
-								long candidate_index = havok_entity_get_eviction_candidate(entity, attempt, true, false, NONE);
-								if (candidate_index != NONE)
+								long candidate_object_index = havok_entity_get_eviction_candidate(entity, attempt,
+									/* include_inactive_objects */ true, /* include_client_copies */ false, NONE);
+								if (candidate_object_index != NONE)
 								{
 									largest_constraint_count = constraint_count;
-									selected_index = candidate_index;
+									selected_object_index = candidate_object_index;
 								}
 							}
 						}
-						if (selected_index != NONE)
+						if (selected_object_index != NONE)
 							break;
 					}
 
-					// The selected object leaves physics before the game requests its deletion.
-					if (selected_index != NONE)
+					// The optional effect plays before the object leaves physics and the game requests its deletion.
+					if (selected_object_index != NONE)
 					{
-						s_physics_effect_globals *effects = ((s_tag_header_globals_physics_view *)g_globals_tag)->effect;
-						s_physics_object *owner = physics_object_get(selected_index);
+						s_physics_effect_globals *effects = g_globals_tag->physics_effect;
+						s_physics_object *owner = physics_object_get(selected_object_index);
 						if (effects->effect_index != NONE)
 							effect_new_from_impact(&((s_object_common_datum *)owner)->bounds_center,
-								&((s_object_common_datum *)owner)->forward, g_real_math_up3d, effects->effect_index, 0, true);
-						owner = physics_object_get(selected_index);
+								&((s_object_common_datum *)owner)->forward, g_real_math_up3d, effects->effect_index,
+								_impact_effect_mode_default, _effect_mode_force_creation);
+						owner = physics_object_get(selected_object_index);
 						if (owner->havok_component_index != NONE)
 							havok_component_remove_from_world((s_havok_component *)havok_component_flags_get(owner->havok_component_index));
 						owner->is_physics_active = false;
 						// The second read after clearing the flag matches the original's code.
-						bool still_active = TEST_FIELD_BIT(physics_object_get(selected_index)->is_physics_active);
+						bool still_active = TEST_FIELD_BIT(physics_object_get(selected_object_index)->is_physics_active);
 						if (still_active)
 							havok_memory_relieve_pressure();
-						havok_object_release_component(selected_index);
+						havok_object_release_component(selected_object_index);
 						if (still_active)
 						{
 							havok_recover_pending_islands();
 							havok_memory_relieve_pressure();
 						}
-						object_request_deletion(selected_index);
+						object_request_deletion(selected_object_index);
 					}
 				}
 			}
@@ -1149,9 +1157,9 @@ void havok_trim_crowded_islands()
 	}
 }
 
-// Requests an update after physics if the entity's component belongs to the world.
-// For an attached object, the request goes to its outermost parent.
-// The console assumes the entity still has a component.
+// Requests an update after physics for the outermost parent of the entity's object, or for the object itself if
+// unattached. Does nothing if the component has left the world. An inactive root gets no update, but the game still
+// tries to wake the units attached to it. The console assumes the entity still has a component.
 // @retail 0x1c4a20
 void havok_entity_request_late_update(hkEntity const *entity)
 {
@@ -1164,6 +1172,7 @@ void havok_entity_request_late_update(hkEntity const *entity)
 		object_request_late_update(component->object_index);
 }
 
+// The box of a sweep, s_havok_sweep_box_cast in havok_sweep_casts.cpp. Its center travels from lower to upper.
 struct s_world_bounds_query
 {
 	hkVector4 lower;
@@ -1172,6 +1181,7 @@ struct s_world_bounds_query
 	long axes; // Address of the axis lists. Zero selects the world's full sweep.
 };
 
+// The world's search for overlapping bounding boxes (c_havok_axis_sweep). The slots stand for its other methods.
 class c_world_bounds_search
 {
 public:
@@ -1193,8 +1203,9 @@ public:
 	virtual void search(s_world_bounds_query const *query, c_world_contact_filter *filter) = 0;
 };
 
-// Wakes nearby objects by sweeping a box between the two corners of a broken surface's bounds.
-// The bounds hold a minimum and maximum for X, then Y, then Z.
+// Wakes eligible objects near a broken surface by sweeping a box the size of its bounds.
+// The center travels from the minimum to the maximum corner.
+// Bounds give a minimum and maximum for X, then Y, then Z.
 // @retail 0x1c55e0
 void havok_wake_objects_in_bounds(real const *bounds)
 {
@@ -1209,6 +1220,8 @@ void havok_wake_objects_in_bounds(real const *bounds)
 	((c_world_bounds_search *)((c_havok_world *)g_physics_simulation_world)->broadphase)->search(&query, &filter);
 }
 
+// A shape made of several children. A key selects the child, which some shapes build in the buffer.
+// The slots stand for the methods that this file does not call.
 class c_contact_shape_container
 {
 public:
@@ -1228,6 +1241,7 @@ public:
 	virtual c_contact_shape_view *child(long key, void *buffer) = 0;
 };
 
+// The part of the level's collision filter that tests a body against one child of the other body's shape.
 class c_contact_rule_filter
 {
 public:
@@ -1239,7 +1253,7 @@ enum { k_havok_material_excludes_bsp_flag = 1 };
 
 /* Returns true if the material excludes contact with the level's fixed body.
    Returning the material flag in a separate record matches the original's code. */
-PRIVATE __forceinline hkBool contact_metadata_flag(s_shape_material const *material)
+PRIVATE __forceinline hkBool material_excludes_bsp_contact(s_shape_material const *material)
 {
 	hkBool result;
 	result.m_bool = material->flags & k_havok_material_excludes_bsp_flag;
@@ -1267,13 +1281,13 @@ hkBool c_contact_rule_filter::accepts(void const *query, s_contact_body_view con
 			shape = (c_contact_shape_view *)((c_havok_transform_shape *)shape)->child;
 		if (shape->type() == _havok_shape_type_convex_sweep)
 			shape = (c_contact_shape_view *)((c_havok_swept_shape *)shape)->child;
-		// Level shapes (0x18) store surface data. Values 0 through 16 also carry no material pointer.
+		// Surfaces and user data values 0 through 16 carry no material pointer.
 		if (shape->type() != _havok_shape_type_surface && havok_shape_is_convex((hkShape *)shape))
 		{
 			if (shape->user_data().value && PIN(shape->user_data().value, c_contact_shape_view::k_shape_user_data_minimum_number,
 				c_contact_shape_view::k_shape_user_data_maximum_number) != shape->user_data().value)
 			{
-				if (contact_metadata_flag(shape->user_data().material).m_bool)
+				if (material_excludes_bsp_contact(shape->user_data().material).m_bool)
 				{
 					root = first_body;
 					while (root->parent)
@@ -1289,16 +1303,16 @@ hkBool c_contact_rule_filter::accepts(void const *query, s_contact_body_view con
 			}
 		}
 	}
-	s_contact_body_view const *root_b = second_body;
-	while (root_b->parent)
-		root_b = root_b->parent;
-	long key_b = root_b->filter_key;
+	s_contact_body_view const *second_root = second_body;
+	while (second_root->parent)
+		second_root = second_root->parent;
+	long second_filter_key = second_root->filter_key;
 	root = first_body;
 	while (root->parent)
 		root = root->parent;
 	// This collection filter follows the reference-counted base and the body filter.
 	return ((c_contact_rule_fallback *)((byte *)this -
-		(long)(sizeof(c_contact_rule_fallback) + sizeof(pair_object_filter))))->accepts(root->filter_key, key_b);
+		(long)(sizeof(c_contact_rule_fallback) + sizeof(pair_object_filter))))->accepts(root->filter_key, second_filter_key);
 }
 
 // Returns true if the level collision filter allows the first body to collide with the selected
@@ -1328,14 +1342,14 @@ PRIVATE inline void contact_motion_vector(vector3f *out, hkVector4 const *value)
 
 #define k_havok_minimum_acceleration_scale 0.001f
 
-// Applies a hit to the root object's bodies and returns true only if the hit reaches the movable main body.
-// On success it supplies the owner and both velocities. Other bodies can change even when it returns false.
-// Fixed and keyframed bodies are skipped. Rotation lock suppresses spin.
-// Both objects need components. A node on the root can select one body.
+// Applies a push and spin to the root's movable bodies. Both objects need components.
+// Only a hit on the root can select one body by node. Rotation lock permits only a linear push.
+// Processing the main body returns true and writes the owner and both velocities,
+// even with no changes requested. False leaves outputs alone but other bodies can change.
 // @retail 0x1c4c50
 bool __stdcall havok_object_apply_impulse(long object_index, long node_index, point3f const *point,
 	vector3f const *velocity_change, vector3f const *spin,
-	long *result_object, vector3f *linear, vector3f *angular)
+	long *owner_index_out, vector3f *linear_velocity_out, vector3f *angular_velocity_out)
 {
 	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
 	s_object_common_datum *object = headers[object_index & k_object_pool_index_mask].object;
@@ -1384,7 +1398,7 @@ bool __stdcall havok_object_apply_impulse(long object_index, long node_index, po
 				}
 			}
 
-			// The hit wakes a sleeping group of bodies.
+			// Wake the sleeping component's bodies in the world except those on the fixed island.
 			if (!havok_component_any_rigid_body_active(component))
 				havok_component_rigid_bodies_activate(component);
 			long indices[k_maximum_model_rigid_bodies];
@@ -1424,20 +1438,20 @@ selected:
 					// Rotation lock also suppresses the torque from spin.
 					if (spin && !TEST_FIELD_BIT(component->is_rotation_locked))
 						component->rigid_body_torque_add(index, &changes.spin);
-					// The main body supplies both velocities after the hit.
+					// Each velocity reads as zero if the main body is fixed at that read.
 					if (havok_component_main_rigid_body_index_get(component) == index)
 					{
-						*result_object = component->object_index;
+						*owner_index_out = component->object_index;
 						body = havok_component_rigid_body_get(index, component);
 						if (!body->m_fixed)
-							contact_motion_vector(linear, &body->m_motion->m_linear_velocity);
+							contact_motion_vector(linear_velocity_out, &body->m_motion->m_linear_velocity);
 						else
-							*linear = *g_real_math_zero_vector3d;
+							*linear_velocity_out = *g_real_math_zero_vector3d;
 						body = havok_component_rigid_body_get(index, component);
 						if (!body->m_fixed)
-							contact_motion_vector(angular, &body->m_motion->m_angular_velocity);
+							contact_motion_vector(angular_velocity_out, &body->m_motion->m_angular_velocity);
 						else
-							*angular = *g_real_math_zero_vector3d;
+							*angular_velocity_out = *g_real_math_zero_vector3d;
 						result = true;
 					}
 				}
@@ -1483,7 +1497,7 @@ struct c_contact_query_world_transform_info_view
 	byte broadphase_type;
 	byte pad09[3];
 	s_havok_array properties;
-	byte unknown18[8];
+	byte transform_alignment_padding[8];
 	hkTransform transform;
 	c_contact_query_world_transform_info_view();
 	~c_contact_query_world_transform_info_view()
@@ -1496,25 +1510,28 @@ struct c_contact_query_world_transform_info_view
 };
 #undef c_contact_query_world_transform_info_view
 
-// This view of c_contact_query_transform_volume omits the base and the list of bodies to match the original's code.
+// This view omits the base and body list to match the original's code. The full layout is in
+// havok_transform_query_volume.h, 0xd0 bytes with the virtual table pointer. The compiler adds
+// that pointer to this class too, so the array stands for the rest.
 #define c_contact_query_transform_volume_storage_view c_contact_query_transform_volume
 class c_contact_query_transform_volume_storage_view
 {
 public:
 	c_contact_query_transform_volume_storage_view(c_contact_query_transform_info const *info);
 	virtual ~c_contact_query_transform_volume_storage_view();
-	byte unknown04[0xd0 - 4];
+	byte volume_after_table_pointer[0xd0 - 4];
 	static void *operator new(size_t size) { return contact_query_allocate(size); }
 };
 #undef c_contact_query_transform_volume_storage_view
+CHECK_SIZE(c_contact_query_transform_volume, 0xd0);
 
 PRIVATE __forceinline void contact_query_center(s_object_common_datum const *object, point3f *center)
 {
 	*center = object->bounds_center;
 }
 
-// Wakes each nonfixed rigid body overlapping a temporary box around the object. The box extends
-// two contact margins beyond the object's radius in each direction.
+// Wakes nonfixed bodies whose bounding boxes overlap a box around the object.
+// The box extends two contact margins beyond the object's radius in each direction.
 // @retail 0x1c5710
 void havok_object_wake_neighbors(long object_index)
 {
@@ -1553,8 +1570,8 @@ static inline void component_matrix_frame(transform4x3f const *matrix, hkTransfo
 	frame->m_translation = position;
 }
 
-// Returns true if the shape touches an eligible rigid body at the proposed position and orientation.
-// The query ignores the excluded component and shapes whose materials carry a contact exclusion code.
+// Returns true if the penetration test finds an eligible rigid body at the proposed pose.
+// Touching alone may fail. filter is the shape's own collision filter key. Material filters apply too.
 // NONE excludes no component.
 // @retail 0x1c5210
 bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excluded_component, long filter)
@@ -1571,7 +1588,7 @@ bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excl
 	info.collision_filter = filter;
 	component_matrix_frame(matrix, &info.transform);
 	c_contact_query_transform_volume *volume = new c_contact_query_transform_volume(&info);
-	// The query masks floating-point exceptions and clears the status flags after removing the volume.
+	// Mask exceptions during the query, then clear flags and restore default floating-point control.
 	_control87(k_fpu_default_control, k_fpu_exception_mask);
 	_mm_setcsr(_mm_getcsr() | k_sse_exception_mask);
 	((c_contact_query_world *)g_physics_simulation_world)->add(volume);
@@ -1587,6 +1604,7 @@ bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excl
 
 short g_havok_entity_iteration_depth;
 
+// The Havok allocator with the method that counts what it hands out. The slots stand for its other methods.
 class c_physics_statistics_allocator
 {
 public:
@@ -1623,7 +1641,7 @@ void __stdcall havok_report_statistics(long flags)
 	long fixed_entities = world->fixed_island_bodies->m_entity_count;
 	long allocator_statistics[k_havok_pool_statistics_count];
 	long active_entities = 0, inactive_entities = 0;
-	allocator->statistics(allocator_statistics);
+	allocator->statistics(allocator_statistics); // The report never reads these numbers.
 
 	// Both walks share one interval in which entity iteration is in progress.
 	s_havok_island_entity_iterator iterator;
@@ -1650,7 +1668,7 @@ void __stdcall havok_report_statistics(long flags)
 	havok_printf("\t fixed entities:                         %d", fixed_entities);
 	havok_printf("\t dynamic entities (active/inactive):     %d/%d", active_entities, inactive_entities);
 
-	// The four pools report their allocations and overhead separately.
+	// Debug bytes combine runtime metadata with startup and scratch debug storage.
 	struct
 	{
 		s_physics_pool_statistics pool;
@@ -1662,14 +1680,14 @@ void __stdcall havok_report_statistics(long flags)
 	fixed_memory_get_statistics_16(g_havok_scratch_pool, &memory.scratch);
 	havok_runtime_pool_get_statistics(g_havok_runtime_pool, &memory.pool);
 	havok_startup_pool_get_statistics(g_havok_startup_pool, &memory.startup);
-	// The total is the 0x105470-byte allocation in KB. The percentage covers only the runtime pool.
+	// Total KB exclude the alignment page. Percent used covers only the runtime pool.
 	havok_printf("Havok Memory (total %.2f KB, debug %.2f KB, percent used %.3f)", k_havok_memory_total_kb,
 		BYTES_TO_KB(memory.pool.metadata_size + fixed_memory_debug_size(&memory.scratch) +
 			fixed_memory_debug_size(&memory.startup)), memory.pool.used_fraction * 100.0f);
 	havok_printf("Startup pool: mem(%.2f KB/%.2f KB), allocs(%d)",
 		BYTES_TO_KB(memory.startup.allocated_size), BYTES_TO_KB(memory.startup.total_size),
 		memory.startup.allocation_count);
-	// As in the original, the overflow totals include only the allocator headers.
+	// As in the original, each overflow pool reports allocated bytes divided by the size of its header.
 	havok_printf("Overflow pool: mem(%.2f KB/%.2f KB), allocs(%d))",
 		BYTES_TO_KB(memory.scratch.allocated_size), BYTES_TO_KB(memory.scratch.header_size),
 		memory.scratch.allocation_count);
@@ -1685,8 +1703,8 @@ void __stdcall havok_report_statistics(long flags)
 		havok_printf("\t b%d(%d) (%d / %d (*%d))", i, entry->size, entry->used, entry->count, entry->stride);
 	}
 
-	// One pass gives the total and the largest byte count for one component in each category.
-	// Contacts count only live entries. Bodies, constraints and phantoms count reserved space.
+	// Find the total and maximum bytes per component in each category.
+	// Count live contacts but reserved space for bodies, constraints and phantoms.
 	long contacts_total = 0, bodies_total = 0, phantoms_total = 0, constraints_total = 0;
 	long contacts_maximum = 0, bodies_maximum = 0, phantoms_maximum = 0, constraints_maximum = 0;
 	struct

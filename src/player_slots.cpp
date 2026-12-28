@@ -355,7 +355,7 @@ void __stdcall player_slot_set_profile(long index, s_player_profile_settings *se
 			[g_saved_game_storage_globals.signed_in_profiles.count - 1].file_index = (void *)slot->profile_index;
 	}
 	voice_apply_player_voice_mask(settings->voice_mask, index);
-	voice_set_port_state(index, settings->voice_output);
+	voice_set_port_output(index, settings->voice_output);
 }
 
 /* Updates saved game storage and looks up each signed-in profile's file index again if it has one. */

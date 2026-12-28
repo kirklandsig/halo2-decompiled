@@ -157,7 +157,7 @@ hkRigidBody *havok_component_enable_body_sweep(hkRigidBody *body, s_havok_sweep_
 		c_extent_shape *swept_shape = (*component_reference)->havok_shape_build_swept_tree(original_shape, body, width_fraction);
 		havok_reference_remove((c_havok_reference_counted *)original_shape);
 		body->m_collision_shape = swept_shape;
-		((s_havok_component *)*component_reference)->has_swept_shapes = true;
+		((s_havok_component *)*component_reference)->body_sweep_enabled = true;
 	}
 	return body;
 }

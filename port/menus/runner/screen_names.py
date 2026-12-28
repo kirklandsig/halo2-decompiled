@@ -29,8 +29,8 @@ SCREEN_SET_RE = re.compile(r"\b(\w+)\s*\*\s*screen\s*=\s*new\s+\1\s*\([^;]*;(?:(
                            r"screen->screen_id\s*=\s*(\d+)\s*;", re.S)
 # a constructor that gives its screen another id for another window
 SCREEN_OWN_RE = re.compile(r"\n(\w+)::\1\([^{;]*\{(?:(?!\n\}).)*?\n\t+set_screen_id\((\d+)\);", re.S)
-# a constructor that passes the base an inline function of its mode (the emblem screens': emblem_screen_id(mode)); that
-# function's cases give the ids, read from its body (`screen_id = 0x31;` ...)
+# a constructor that passes the base an inline function of its mode (the emblem screens':
+# emblem_screen_id(emblem_part)); that function's cases give the ids, read from its body (`screen_id = 0x31;` ...)
 SCREEN_ID_FUNC_RE = r"\b(?:long|int)\s+%s\s*\([^)]*\)\s*\{(.*?)\n\}"
 SCREEN_ID_SET_RE = re.compile(r"\bscreen_id\s*=\s*(\d+)\s*;")
 NUMBER_RE = re.compile(r"^(0x[0-9a-fA-F]+|\d+)$")

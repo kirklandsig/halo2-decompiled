@@ -86,7 +86,7 @@ static void port_test(void)
 	// The test supplies just the lists without constructing the world's collision system.
 	static __m128 storage[sizeof(c_havok_world) / sizeof(__m128)];
 	c_havok_world &world = *(c_havok_world *)storage;
-	static s_tag_header_globals_physics_view globals;
+	static s_tag_header_globals globals;
 	static s_physics_effect_globals effect;
 
 	limit_seconds(20);
@@ -102,8 +102,8 @@ static void port_test(void)
 	world.fixed_island_bodies = &fixed;
 	g_physics_simulation_world = (hkWorld *)&world;
 	effect.effect_index = NONE;
-	globals.effect = &effect;
-	g_globals_tag = (s_tag_header_globals *)&globals;
+	globals.physics_effect = &effect;
+	g_globals_tag = &globals;
 
 	limit_check(left_of(LIMIT, 10) == LEFT && notes == 0, "with ten crates among 850 bodies the game lets four go");
 	limit_check(left_of(LIMIT, 4) == LEFT && notes == 0, "with four it lets all of them go");

@@ -164,15 +164,15 @@ void __fastcall player_properties_encode(s_bitstream *stream, const void *source
    become NONE. The enclosing message checks for stream overflow. */
 byte __fastcall player_properties_decode(s_bitstream *stream, void *destination);
 
-/* Returns true if the party has players and all have the same nonzero clan ID, and copies the ID to common
+/* Returns true if the party has players and all have the same nonzero clan ID, and copies the ID to common_clan_id
    if supplied. The optional flags report missing and conflicting IDs independently. */
 bool __fastcall session_players_share_group(
-	const s_network_session_membership *membership, s_message_identity *common, bool *missing_out,
+	const s_network_session_membership *membership, s_message_identity *common_clan_id, bool *missing_out,
 	bool *different_out);
 
 /* Writes the host's reply to a matchmaking probe. It advertises the party and team sizes the host can accept.
    Bit zero in either mask represents one player. The session age is in seconds. */
-void __fastcall matchmaking_session_encode(s_bitstream *stream, const s_session_description_payload *message);
+void __fastcall matchmaking_session_encode(s_bitstream *stream, const s_session_description_payload *description);
 
 /* Reads the matchmaking probe reply and returns true if a valid description fits in reply_size bytes.
    An empty, truncated or invalid reply returns false. */

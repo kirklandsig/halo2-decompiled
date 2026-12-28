@@ -17,6 +17,13 @@ enum e_texture_layout
 	k_texture_layout_count
 };
 
+/* What a texture is for. The device flags by this number are in g_texture_usage_flags_table (src/texture_creation.cpp). */
+enum e_texture_usage
+{
+	_texture_usage_plain = 0,
+	_texture_usage_render_target = 1,
+};
+
 /* Device format by e_texture_layout and e_bitmap_format. NONE marks an unsupported combination. */
 extern long g_texture_hardware_format_table[k_texture_layout_count][k_bitmap_format_count];
 
@@ -32,7 +39,7 @@ void __fastcall placeholder_textures_dispose(void);
 /* Creates an empty flat texture and writes it to *out. Returns true on success and sets *out to NULL on failure.
    format is an e_bitmap_format. Width and height are pixels. levels counts mipmaps below full size.
    Use _texture_layout_swizzled or _texture_layout_linear for is_linear.
-   Callers use usage_index = 0 for a plain texture or 1 for a render target. */
+   usage_index is an e_texture_usage. */
 bool __fastcall texture_create_2d(
 	short format, byte is_linear, long width, long height, long levels, long usage_index, D3DTexture **out);
 

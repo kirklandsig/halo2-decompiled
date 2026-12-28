@@ -50,7 +50,7 @@ s_bitmap_element *__fastcall ui_get_cursor_bitmap(short frame_index, short seque
 
 /* Projects centered widget coordinates with y increasing upward into window coordinates measured from the
    top left with y increasing downward. Clamping the distance to the eye can also change z. */
-void __fastcall ui_project_point(point3f *point, short_rectangle2d const *bounds);
+void __fastcall ui_project_point(point3f *point, short_rectangle2d const *window_bounds);
 
 /* Requests a change to the campaign map chosen in the menus once its copy on the hard disk is ready.
    More than one local player makes it a cooperative game. */
@@ -58,7 +58,7 @@ void __fastcall campaign_start_selected_map(void);
 
 /* Projects the corners of a rectangle at one depth and draws its outline. */
 void __fastcall ui_draw_rectangle_outline(
-	short_rectangle2d const *rectangle, real depth, short_rectangle2d const *screen, color4f const *color);
+	short_rectangle2d const *rectangle, real depth, short_rectangle2d const *window_bounds, color4f const *color);
 
 /* Draws an image that scrolls around in the destination rectangle.
    The caller must supply a full s_bitmap_element because the texture flags follow the s_sprite_element prefix.

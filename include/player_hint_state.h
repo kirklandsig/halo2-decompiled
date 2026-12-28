@@ -73,10 +73,21 @@ CHECK_OFFSET(s_player_request_history_entry, time, 0x0);
 CHECK_OFFSET(s_player_request_history_entry, request_type, 0x4);
 CHECK_OFFSET(s_player_request_history_entry, result, 0x6);
 
+/* The stages of a hint. The HUD can draw the selected hint during the active and grace periods. */
+enum e_player_hint_state
+{
+	_hint_waiting = 0,
+	_hint_display_delay = 1,
+	_hint_active = 2,
+	_hint_grace_period = 3,
+	_hint_pause = 4,
+	_hint_complete = 5
+};
+
 /* A hint's state in player_hint_update and the ticks left in it. */
 struct s_player_hint_transition
 {
-	short state;  /* e_player_hint_state in player_hints.cpp. */
+	short state;  /* e_player_hint_state */
 	short ticks;
 };
 CHECK_SIZE(s_player_hint_transition, 0x4);

@@ -1,10 +1,11 @@
 // @flags /O1 /arch:SSE /Gr
-/* Draws the user interface's sprites, outlines and scrolling bitmaps, and projects widgets from their depth
-   onto the screen. Also looks up the strings, sounds, cursors and dialogs that the user interface globals tag
-   names, lists the signed-in players and starts the campaign map they chose. A sprite is a bitmap image drawn
-   in a rectangle. A split screen gives each player a separate window for these drawings.
-   Start at ui_project_point for how depth moves a widget, at ui_draw_textured_rectangle for the drawing and at
-   campaign_start_selected_map for the start of a map. */
+/* Projects widgets from their depth onto the screen and draws sprites, outlines and scrolling bitmaps.
+   A sprite is a bitmap image drawn in a rectangle. In split screen each player has a separate window.
+   The file also looks up strings, sounds, cursors and dialogs in the UI globals, the tag (map asset) that
+   all menus share, requests bitmaps ahead of use, lists signed-in players and requests a change to their
+   chosen campaign map.
+   Start at ui_project_point for projection, ui_draw_textured_rectangle for drawing
+   and campaign_start_selected_map for the map change. */
 
 #include "interface_rectangle.h"
 #include "layout_checks.h"
@@ -46,7 +47,7 @@
 
 #pragma intrinsic(memset)
 
-/* The names of the languages (string ids). */
+/* The names of the languages as string ids, numbers that stand for a text. The top byte is the text's length. */
 enum
 {
 	_string_id_english = 0x7000770,
@@ -78,9 +79,7 @@ void ui_definition_get_string(long string_handle, word *buffer)
 	}
 }
 
-/* Requests every image in a bitmap tag without asking the cache to wait.
-   The cache can still force a wait.
-   ui_preload_bitmap_group stays out of line to match the original's code. */
+/* This first declaration keeps the function out of line to match the original's code. */
 __declspec(noinline) void ui_preload_bitmap_group(long tag_index);
 
 // Requests every image of the bitmap tag without asking the cache to wait.
@@ -100,16 +99,17 @@ void ui_preload_bitmap_group(long tag_index)
 	}
 }
 
-// Plays one of the menu sounds. A sound is divided into pitch ranges, and each range holds one or more recordings
-// to choose from (permutations). If the sound has the language ranges flag, it plays only if a range has the
-// name of the current language.
-// Choosing a permutation here can change which one the sound takes next, even though
-// sound_play_nonspatial_with_label ignores the choice.
+// Plays a menu sound, given by a nonnegative e_ui_sound index. Each of a sound's pitch ranges holds recordings
+// called permutations. A sound with language ranges needs a range named for the current language, or it stays
+// silent. Choosing a permutation here can affect the next choice even though sound_play_nonspatial_with_label
+// ignores this one.
 // @retail 0x236299
 void ui_play_sound(long sound)
 {
 	s_sound_label_play play;
-	byte variant[8]; /* the first two bytes hold the pitch range and the permutation, as in s_sound_permutation_choice */
+	/* Only the first two of the eight bytes are used. They are the pitch range and permutation indices of an
+	   s_sound_permutation_choice. */
+	byte variant[8];
 	s_ui_globals_definition *globals = ui_definition_get();
 	if (globals)
 	{
@@ -155,7 +155,7 @@ void ui_play_sound(long sound)
 					__assume(0);
 				}
 
-				// Only the first matching range triggers playback.
+				// Try only the first matching range, even if playback fails.
 				for (long i = 0; i < tag->pitch_range_count; i++)
 				{
 					if (g_sound_globals_definition->names[g_sound_globals_definition->pitch_ranges[tag->pitch_range_base + i].name_index] == name)
@@ -179,9 +179,11 @@ void ui_play_sound(long sound)
 	}
 }
 
-/* Gets a cursor image, or null if the tag or image is missing.
-   Nonnegative sequence indices wrap. For a sequence of whole images, supply a nonnegative
-   frame index. It wraps at the end of the sequence. For sprites the frame must be in range. */
+/* Gets an image of the cursor that the on-screen keyboard draws in its text, or null if the tag or image is
+   missing. No sequences means image zero.
+   Supply nonnegative sequence and whole-image frame indices. Both wrap. Whole images take
+   priority over sprites, whose frames must be in range. If the sequence gives NONE,
+   the frame index selects the image directly. */
 // @retail 0x236235
 s_bitmap_element *ui_get_cursor_bitmap(short frame_index, short sequence_index)
 {
@@ -201,17 +203,15 @@ static __forceinline bool real_is_tiny(real value)
 	return (real)fabs(value) < k_real_epsilon;
 }
 
-// Projects centered widget coordinates with y increasing upward into window coordinates measured
-// from the top left with y increasing downward. The window manager stores the near, reference and
-// far depths in the red, green and blue components of depth_range.
-// A reference depth within k_real_epsilon of zero defaults to one.
-// The scale is reference_depth / (reference_depth + z).
-// Distances within one unit of the eye become -1 behind it and 1 otherwise, also changing the returned z.
+// Projects a point in place from coordinates around the window's center (y up) into pixels from its top left
+// (y down). A widget at z = 0 keeps its size. That plane lies the reference depth d away from the eye, so x and
+// y are scaled by d / (d + z). d is depth_range.green, or 1 if its magnitude is below k_real_epsilon. A distance
+// d + z of less than one unit from the eye becomes -1 behind it and 1 otherwise, and the returned z follows.
 // @retail 0x2360c3
-void ui_project_point(point3f *point, short_rectangle2d const *bounds)
+void ui_project_point(point3f *point, short_rectangle2d const *window_bounds)
 {
-	real half_width = (real)(bounds->right - bounds->left) * 0.5f;
-	real half_height = (real)(bounds->bottom - bounds->top) * 0.5f;
+	real half_width = (real)(window_bounds->right - window_bounds->left) * 0.5f;
+	real half_height = (real)(window_bounds->bottom - window_bounds->top) * 0.5f;
 	real reference_depth = g_window_manager.depth_range.green;
 	real scale;
 
@@ -238,7 +238,7 @@ void ui_project_point(point3f *point, short_rectangle2d const *bounds)
 /* Projects two opposite corners of a rectangle that lies at one depth, in place, and returns the
    rectangle. */
 // @retail 0x23618e
-s_float_rect *ui_project_rectangle(s_float_rect *rect, real depth, short_rectangle2d const *bounds)
+s_float_rect *ui_project_rectangle(s_float_rect *rect, real depth, short_rectangle2d const *window_bounds)
 {
 	point3f p0;
 	point3f p1;
@@ -249,8 +249,8 @@ s_float_rect *ui_project_rectangle(s_float_rect *rect, real depth, short_rectang
 	p1.x = rect->x1;
 	p1.y = rect->y1;
 	p1.z = depth;
-	ui_project_point(&p0, bounds);
-	ui_project_point(&p1, bounds);
+	ui_project_point(&p0, window_bounds);
+	ui_project_point(&p1, window_bounds);
 	rect->x0 = p0.x;
 	rect->y0 = p0.y;
 	rect->x1 = p1.x;
@@ -267,16 +267,16 @@ enum
 	k_split_screen_vertical_offset = 16
 };
 
-/* Gets how far the widgets of a split screen window move away from the edges of the whole screen. A quarter or a
-   side-by-side half gets both offsets, a top or bottom half only the vertical offset, and the full screen neither.
-   y grows upward, so windows at the top get a negative y. */
+/* Gets the offsets that move split-screen widgets away from the edges of the whole screen.
+   Quarter windows and side-by-side halves get both offsets. Top and bottom halves get only
+   the vertical offset. The full screen gets neither. Positive y points up. */
 // @retail 0x2363d4
-void ui_get_split_screen_offset(short_rectangle2d const *bounds, short *x, short *y)
+void ui_get_split_screen_offset(short_rectangle2d const *window_bounds, short *x, short *y)
 {
-	short bottom = bounds->bottom;
-	short left = bounds->left;
-	short top = bounds->top;
-	short right = bounds->right;
+	short bottom = window_bounds->bottom;
+	short left = window_bounds->left;
+	short top = window_bounds->top;
+	short right = window_bounds->right;
 	short width = right - left;
 	short height = bottom - top;
 
@@ -343,21 +343,21 @@ void __stdcall player_slots_list_local_players(void *player_entries, void *machi
 	*address = *(s_machine_address *)g_transport_and_bandwidth_globals.hardware_address;
 	long entry_count = 0;
 	memset(entries, 0, k_variant_player_limit * sizeof(s_session_player));
-	s_session_player *cursor = entries;
+	s_session_player *next_entry = entries;
 	long controller_index = 0;
 	do
 	{
 		if (TEST_FIELD_BIT(g_player_slots[controller_index].signed_in))
 		{
 			entry_count++;
-			s_session_player *entry = cursor++;
+			s_session_player *entry = next_entry++;
 
 			entry->active = true;
 			entry->machine = *address;
 			/* The storage view exposes the session user index as bytes. */
 			entry->index = (short)((s_player_slot_view *)g_player_slots)[controller_index].session_user_index;
 			entry->controller = controller_index;
-			/* The part of the entry from the name on has the layout of s_player_properties. */
+			/* s_player_properties spans name through the field before loadouts. */
 			player_slot_get_session_record(controller_index, (dword *)&entry->id, (s_player_properties *)entry->name);
 		}
 		controller_index = next_controller_index(controller_index);
@@ -366,9 +366,9 @@ void __stdcall player_slots_list_local_players(void *player_entries, void *machi
 	*count = entry_count;
 }
 
-/* Requests a change to the campaign map chosen in the menus for the players signed in on this machine.
-   More than one player makes it a split-screen cooperative game. The function does nothing until the map
-   is in the cache. The map ID and difficulty are read through volatile variables to match the original's code. */
+/* Requests a change to the selected campaign map if its copy on the hard disk is ready, and otherwise does
+   nothing. More than one local player makes it a cooperative game in split screen.
+   Reads the map ID and difficulty through volatile variables to match the original's code. */
 // @retail 0x23643f
 void campaign_start_selected_map(void)
 {
@@ -410,13 +410,13 @@ void campaign_start_selected_map(void)
 /* s_dialog_group::flags and s_dialog_entry::flags */
 enum { k_dialog_uses_other_screen_flag = 1 };
 
-/* The dialog that shows in place of one that the globals do not have. */
+/* The lookup tries this dialog once if the requested ID is missing. */
 enum { k_fallback_dialog_id = 1 };
 
-/* Fills in the texts, first choice and screen of a dialog from the user interface globals. Uses the first dialog
-   with the ID and takes a missing text or initial focus from its group. A failed lookup retries with the
-   fallback dialog. If that also fails, the result has the fallback ID, the usual choice
-   screen and no string list. */
+/* Gets the text, screen and initial focus of a dialog from the UI globals, which keep dialogs in groups that
+   share a string list. The first dialog with the ID counts. Zero string IDs and initial focus inherit the
+   group's values. A missing ID falls back to dialog 1. If that too is missing, the result has ID 1, the
+   usual choice screen, no strings and no initial focus. */
 // @retail 0x23661f
 void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id)
 {
@@ -430,7 +430,7 @@ void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id)
 	definition->message = 0;
 	definition->screen_id = k_choice_dialog_screen_id;
 
-	/* the first dialog with the ID, whose own texts go before those of its group */
+	/* The first match overrides group defaults with nonzero IDs. */
 	if (globals)
 	{
 		for (long i = 0; !found && i < globals->dialog_group_count; i++)
@@ -515,7 +515,7 @@ enum { k_rectangle_outline_point_count = 5 };
 // Projects the corners of a rectangle at one depth and draws its outline.
 // @retail 0x235d69
 void ui_draw_rectangle_outline(short_rectangle2d const *rectangle, real depth,
-	short_rectangle2d const *screen, color4f const *color)
+	short_rectangle2d const *window_bounds, color4f const *color)
 {
 	point3f top_left, top_right, bottom_left, bottom_right;
 	top_left.x = (real)rectangle->left;
@@ -530,10 +530,10 @@ void ui_draw_rectangle_outline(short_rectangle2d const *rectangle, real depth,
 	bottom_right.x = (real)rectangle->right;
 	bottom_right.y = (real)rectangle->bottom;
 	bottom_right.z = depth;
-	ui_project_point(&top_left, screen);
-	ui_project_point(&top_right, screen);
-	ui_project_point(&bottom_left, screen);
-	ui_project_point(&bottom_right, screen);
+	ui_project_point(&top_left, window_bounds);
+	ui_project_point(&top_right, window_bounds);
+	ui_project_point(&bottom_left, window_bounds);
+	ui_project_point(&bottom_right, window_bounds);
 	short_point2d points[k_rectangle_outline_point_count];
 	points[0].x = (short)top_left.x;
 	points[0].y = (short)top_left.y;
@@ -550,15 +550,15 @@ void ui_draw_rectangle_outline(short_rectangle2d const *rectangle, real depth,
 	immediate_draw_finish();
 }
 
-/* Coordinates span 0 to 1 across the image unless the bitmap uses pixels. */
+/* The part of an image to draw. Its edges go from 0 to 1 across the image, or count pixels for a linear bitmap. */
 struct s_texture_rect
 {
 	real left, top, right, bottom;
 };
 
-/* Draws part of an image in a screen rectangle if the cache supplies a texture.
-   The cache can supply a substitute while the requested texture loads.
-   The scales are 1, so the texture coordinates are used as they are. */
+/* Draws part of an image in a rectangle of the window if the texture cache has a texture for it, even a
+   substitute. Only the view that goes to the screen (_view_mode_screen) shows it. There interface_quad_draw
+   requests the texture again and asks to wait. Texture coordinates pass through unchanged. */
 // @retail 0x23675a
 void ui_draw_textured_rectangle(s_bitmap_view *bitmap, s_texture_rect const *texture, dword color, short mode,
 	s_float_rect const *bounds)
@@ -598,11 +598,9 @@ void ui_draw_textured_rectangle(s_bitmap_view *bitmap, s_texture_rect const *tex
 	}
 }
 
-/* Draws a sprite in the destination rectangle. The caller must supply a full s_bitmap_element.
-   The s_sprite_element prefix gives the dimensions, but the texture flags follow it.
-   Sampling starts at the image's top left and uses only the width and height of the source rectangle
-   in pixels. A nonzero low byte of clamp limits sampling to the right and bottom edges.
-   A linear texture has its coordinates in pixels. */
+/* Draws a sprite in the rectangle to. Supply a full s_bitmap_element for the texture flags.
+   Sampling starts at the image's top left and uses only the width and height of the rectangle from.
+   A nonzero low byte of clamp caps the right and bottom coordinates before conversion to linear texture pixels. */
 // @retail 0x235e5e
 void ui_draw_sprite(s_sprite_element *element, s_float_rect *from, s_float_rect *to, dword color, long clamp, long mode)
 {
@@ -643,22 +641,21 @@ enum
 	k_scroll_piece_count
 };
 
-/* Draws an image that scrolls around in its rectangle. The caller must supply a full s_bitmap_element
-   because the texture flags follow the s_sprite_element prefix.
-   The image's opposite edges meet at split, which runs from 0 to 1 on each axis.
-   The function draws the four parts around that point one at a time.
-   It skips any part less than one pixel wide or high. */
+/* Draws an image that scrolls through the destination rectangle and comes in again at the opposite edge.
+   The caller supplies a full s_bitmap_element for the texture flags. Opposite edges of the image meet at
+   split (0 to 1 on each axis), which cuts the rectangle into four parts. Each part needs its own
+   successful texture request and a width and height of at least one pixel. */
 // @retail 0x235f31
 void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *destination, point2f const *split, dword color,
 	short mode)
 {
 	/* Taking their addresses keeps color and mode on the stack to match the original's code. */
+	(void)&color;
+	(void)&mode;
 	/* Split the destination at split and the image at 1 minus split on each axis.
 	   Each piece takes its pixels from the opposite corner of the image.
 	   For example, the bottom right of the image fills the top left of the destination.
 	   Linear textures need the image coordinates converted to pixels before drawing. */
-	(void)&color;
-	(void)&mode;
 	s_float_rect bounds;
 	s_texture_rect texture;
 	long i = 0;

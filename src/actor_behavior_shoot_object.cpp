@@ -193,7 +193,7 @@ long g_actor_behavior_shoot_obstacle_mask = k_alert_on_foot_mask;
 s_slot_action_handler g_actor_behavior_shoot_obstacle =
 {
 	{
-		_behavior_shoot_obstacle, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		_behavior_shoot_obstacle, _slot_action, 0, k_initial_decision_stamp, 0,
 		actor_behavior_shoot_obstacle_priority, actor_behavior_shoot_obstacle_evaluate,
 		actor_behavior_shoot_obstacle_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
@@ -208,7 +208,7 @@ long g_actor_behavior_shoot_blocker_mask = k_behavior_alert_states;
 s_slot_action_handler g_actor_behavior_shoot_blocker =
 {
 	{
-		_behavior_shoot_blocker, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		_behavior_shoot_blocker, _slot_action, 0, k_initial_decision_stamp, 0,
 		actor_behavior_shoot_blocker_priority, actor_behavior_shoot_blocker_evaluate, slot_start_true, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},

@@ -36,8 +36,8 @@ enum
 short __stdcall actor_behavior_search_choose(long actor_index, short level, t_slot_choice_argument candidate_slot);
 bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot);
 
-// Gives the search priority 3 if the actor remembers the target or is reacquiring it
-// and its tracking view shows an unfinished search. Otherwise returns zero.
+// Gives the search priority 3 when the tracking record shows an unfinished search
+// and the actor either remembers the target or is reacquiring it. Otherwise returns zero.
 // @retail 0x1b5a20
 short __stdcall actor_behavior_search_priority(long actor_index)
 {
@@ -101,7 +101,7 @@ short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, b
 }
 
 // Starts the search, sets its duration and always returns true.
-// If the actor ever saw the target, it also schedules a callout.
+// A sighting in the current tracking record also schedules a callout.
 // @retail 0x1b5c00
 bool __stdcall actor_behavior_search_start(long actor_index, s_slot *slot)
 {
@@ -133,7 +133,7 @@ bool __stdcall actor_behavior_search_start(long actor_index, s_slot *slot)
 			real draw = random_next_real(&g_random_seeds->deterministic_seed, __FILE__, __LINE__);
 			state->callout_delay_ticks = (short)real_to_long((k_minimum_search_callout_seconds + (draw + draw)) *
 				g_game_time_globals->ticks_per_second);
-			// Check the clump now as well as on the scheduled tick. The first result is discarded, as in the original.
+			// Check the clump now and again on the scheduled tick. Discard the first result, as in the original.
 			clump_can_announce_search(node->prop_index, actor_index, actor->clump_index);
 		}
 	}
@@ -179,8 +179,8 @@ inline s_ai_prop *prop_get_search_history(long prop_index)
 	return (s_ai_prop *)(g_props->data + (prop_index & k_record_pool_index_mask) * sizeof(s_ai_prop));
 }
 
-// Adds the current area to the last five recorded areas, clears the current area and always returns true.
-// If there is no current area, the history stays unchanged.
+// Records and clears the current area, if any, and always returns true.
+// The history keeps the last five areas.
 // @retail 0x1b6010
 bool prop_search_record_area(long prop_index)
 {
@@ -198,7 +198,7 @@ bool prop_search_record_area(long prop_index)
 	return true;
 }
 
-// Checks whether the area is in this prop's recent search history.
+// Returns true if the zone and area match one of the last five areas recorded for this prop.
 // The current area enters the history when prop_search_record_area runs.
 // The pointers match the original's code.
 // @retail 0x1b6070
@@ -210,8 +210,8 @@ bool prop_search_has_visited_area(long prop_index, short zone_index, short area_
 	s_ai_prop *search = prop_get_search_history(prop_index);
 	s_reference reference;
 
-	/* Search history stores the zone in entry_index and the area in block_or_type.
-	   A firing position reference stores its zone in block_or_type. */
+	/* Search history puts the zone in entry_index and the area in block_or_type. A level firing position puts its
+	   zone in block_or_type. */
 	reference.entry_index = *zone_reference;
 	reference.block_or_type = *area_reference;
 	for (short i = 0; i < search->history_count; i++)
@@ -272,7 +272,7 @@ long g_actor_behavior_after_search_mask = k_after_search_states;
 s_slot_action_handler g_actor_behavior_after_search =
 {
 	{
-		_behavior_after_search, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		_behavior_after_search, _slot_action, 0, k_initial_decision_stamp, 0,
 		0, actor_behavior_after_search_evaluate, actor_behavior_start_reset_movement, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
@@ -305,9 +305,8 @@ bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot)
 }
 
 // Returns the next search behavior, continue to keep the current child or NONE to stop.
-// The search cycles through its children. It starts over when the target changes
-// or its search progress resets. If a child aborts the group or no child can run,
-// the search ends silently.
+// The search cycles through its children. A new target or restart resets the cycle but leaves the timers running.
+// If a child aborts the group or no child can run, the chooser ends the search silently.
 // @retail 0x1b5e00
 short __stdcall actor_behavior_search_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
@@ -349,9 +348,9 @@ enum
 
 #define k_support_radius 4.0f
 
-// Requests covering fire from the nearest searcher within four units and always returns no behavior.
-// Only clump members searching the same prop's last known position qualify.
-// If one already gives support, the actor makes no request.
+// Requests covering fire from the nearest eligible searcher and always returns no behavior.
+// Only clump members less than four units away searching the same prop's last known
+// position qualify. If one already has the support behavior, the actor makes no request.
 // @retail 0x1b57f0
 short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot *slot)
 {
@@ -391,7 +390,7 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 
 							if (distance < k_support_radius)
 							{
-								// One nearby ally giving cover is enough.
+								// Skip the request even if the ally supports someone else.
 								if (actor_behavior_find_level(ally_index, _behavior_support_ally) != NONE)
 									goto done;
 

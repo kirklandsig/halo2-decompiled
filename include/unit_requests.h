@@ -64,7 +64,8 @@ struct s_unit_request
 			point3f origin;
 			vector3f direction;
 		} throw_grenade;
-		/* On the ground, variants 0 to 3 select the melee animation. */
+		/* Variants 0 to 3 select the melee animation unless a rising or airborne attack takes precedence. Rising
+		   wins over airborne. */
 		struct
 		{
 			short animation_variant;
@@ -72,16 +73,17 @@ struct s_unit_request
 			byte unknown07;
 			vector3f facing;
 		} melee_animation;
-		/* When opening or closing, finish_immediately equal to 1 finishes matching animations
-		   on the unit and its immediate children at once. Otherwise, should_hold_animation
+		/* On an accepted open or close, finish_immediately equal to 1 finishes matching
+		   animations on the unit and its immediate children. Otherwise, should_hold_animation
 		   equal to 1 pauses the unit's playing transition, base and slow movement channels. */
 		struct
 		{
 			byte finish_immediately;
 			byte should_hold_animation;
 		} playback_options;
-		/* A hurried exit puts a biped in the idle pose instead of the airborne pose.
-		   Both exits add the motion of the exit animation to the rider's velocity. */
+		/* After an animated exit, a biped requests idle if hurried and airborne otherwise.
+		   Both add the animation's motion to the rider's velocity.
+		   Vehicles and immediate exits skip the animation. */
 		struct
 		{
 			bool hurried;
@@ -92,16 +94,17 @@ struct s_unit_request
 			bool request_death;
 			bool eject_immediately;
 		} vehicle_ejection;
-		/* The unit plants its weapon. With has_facing it first turns toward the horizontal part of facing. */
+		/* Start planting the primary weapon. With has_facing, an unattached unit turns
+		   toward a nonzero horizontal direction in facing when the animation starts. */
 		struct
 		{
 			bool has_facing;
 			byte unknown5[3];
 			vector3f facing;
 		} weapon_deployment;
-		/* An impulse plays a single animation. Mode 1 blends into it for 0.1 seconds and 2 for 0.2. Other modes
-		   skip the blend. An unparented unit turns toward the direction in facing_bits if has_impulse_facing is
-		   set. */
+		/* An impulse requests one animation. Mode 1 requests a 0.1 second blend, mode 2 requests
+		   0.2 seconds and other modes request zero. Overlays can block a blend and base animations
+		   can add one. On success, an unattached unit turns toward facing_bits if has_impulse_facing is set. */
 		struct
 		{
 			char mode;
@@ -111,8 +114,9 @@ struct s_unit_request
 			byte unknownd[3];
 			long facing_bits[k_unit_impulse_facing_components]; /* The two horizontal components, as the bits of reals. */
 		} animation_impulse;
-		/* For cover and peeking, cover_mode 1 to 3 selects a pose. Mode 0 derives it from the
-		   current animation, as do requests to take cover while peeking or peek while in cover. */
+		/* Modes 1 to 3 select a cover or peek pose at the given point and facing.
+		   Mode 0 and switches between cover and peeking use the current animation to
+		   select the matching pose in place, without changing the unit's facing. */
 		struct
 		{
 			point3f point;
@@ -136,7 +140,9 @@ struct s_unit_request
 			bool skips_entry_animation;
 			bool forces_seat_entry;
 		} vehicle_entry;
-		/* A melee attack. Mode 0 follows up, 1 strikes and 2 lunges. */
+		/* A melee attack starts with a strike (1) or a lunge (2). After the first or second
+		   strike, mode 1 continues the combo and other modes request recovery.
+		   Any mode follows a lunge with a strike. The timer requests mode 0. */
 		struct
 		{
 			short mode;
@@ -151,31 +157,31 @@ struct s_unit_request
 			long weapon_index;
 			short mode;
 		} weapon_pickup;
-		/* The player offering a weapon to this unit. */
+		/* The player taking the unit's primary weapon, possibly for nothing in return. */
 		struct
 		{
 			long player_index;
 		} weapon_trade;
-		/* The unit flipping the vehicle supplies the damage owner. */
+		/* The flipper supplies the vehicle's damage owner. NONE leaves it unowned. */
 		struct
 		{
 			long flipper_index;
 		} vehicle_flip;
-		/* A climb. When immediate it skips the entry animation, as a takeoff does. */
+		/* An immediate climb skips the entry animation, as does an immediate takeoff. */
 		struct
 		{
 			point3f point;
 			point2f facing;
 			byte immediate;
 		} vertical;
-		/* mode is the pose code stored in the unit's action block. animation_mode_name selects
-		   the mode in which the unit tries _animation_enter, then _animation_idle. */
+		/* Try _animation_enter, then _animation_idle in animation_mode_name.
+		   On success, save the low 16 bits of mode in the unit's action block. */
 		struct
 		{
 			long mode;
 			long animation_mode_name;
 		} named_pose;
-		/* Smash the target ahead (0), to the left (1) or to the right (2). */
+		/* Strike a target in front of the unit with an upward blow aimed ahead (0), left (1) or right (2). */
 		struct
 		{
 			union
@@ -195,13 +201,16 @@ struct s_unit_request
 				vector3f target_vector;
 			};
 		} leap;
-		/* Hold at revival marker 0 or 1. A nonpositive duration selects two seconds. */
+		/* Variant 0 or 1 selects the revival hold and its required turning marker.
+		   A nonpositive duration selects two seconds. */
 		struct
 		{
 			short hold_ticks;
 			short animation_variant;
 		} revival;
-		/* The vehicle releases a member of this squad at the requested placement. */
+		/* Request one squad member at the selected starting location.
+		   A living vehicle tries to spawn it when the timer reaches zero.
+		   A zero-tick delay never triggers a spawn. */
 		struct
 		{
 			union
@@ -258,9 +267,8 @@ CHECK_OFFSET(s_unit_request, perch_pose.animation_variant, 0x4);
 CHECK_OFFSET(s_unit_request, perch_pose.point, 0x8);
 CHECK_OFFSET(s_unit_request, perch_pose.facing, 0x14);
 
-/* Run the request handler and return true if it accepts the request.
-   Wake the unit and its parents first. Pass the handler's result unchanged to the caller
-   and report it to the local player who controls the unit after the request.
+/* Run the handler and return true if it accepts the request. Wake a sleeping unit and its parents first.
+   Record the result for the local player controlling the unit after the request.
    An immediate grenade throw returns false even when it releases the grenade. */
 bool unit_request_dispatch(long unit_index, s_unit_request *request);
 

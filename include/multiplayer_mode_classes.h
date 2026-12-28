@@ -1,7 +1,9 @@
-/* Slayer, Oddball and King of the Hill share multiplayer rules and supply their own scoring, markers
-   and player bonuses. The game calls them through c_game_engine_interface in game_engine_interface.h.
-   The classes also build and apply updates that send shared match settings, game mode state
-   and individual player state from the host to clients. */
+/* The rules of a multiplayer match as classes. c_game_engine has the default rules. Each game type inherits them and
+   overrides what it plays differently.
+   Slayer, Oddball and King of the Hill are declared below it. The other classes stand elsewhere: Capture the Flag and
+   Assault in game_engine_markers.h, Juggernaut in juggernaut.cpp and Territories in hill_and_territories.cpp.
+   The game calls the rules of the current match through c_game_engine_interface, and game_engine_interface.h
+   describes more of the methods. The last group of methods sends changes of the match from the host to the clients. */
 
 #ifndef MULTIPLAYER_MODE_CLASSES_H
 #define MULTIPLAYER_MODE_CLASSES_H
@@ -14,12 +16,14 @@ struct s_engine_settings;
 struct s_player_update;
 struct s_replicated_player_state;
 
-/* The default rules occupy the same 51 slots as the interface used by the callers. */
+/* The default rules of a match. A method with an empty body does nothing unless a game type overrides it.
+   g_game_engine_table holds these objects as c_game_engine_interface pointers, so the 51 virtual methods stand in the
+   same order there. Some parameter types and the return type of apply_shared_settings differ. */
 class c_game_engine
 {
 public:
-	/* Return the game type used to select equipment rules. The default is Oddball.
-	   Oddball inherits this method. Slayer inherits the default simulation entity type. */
+	/* Return the game type (e_match_engine) used to select equipment rules. The default is Oddball, which inherits
+	   this method. Slayer inherits the default of get_simulation_entity_type instead. */
 	virtual long get_type();
 	virtual bool initialize_for_map() { return false; }
 	virtual void dispose_from_map() {}
@@ -49,6 +53,9 @@ public:
 	/* Return the player's target movement speed as a multiple of normal speed.
 	   The default is 1. A mode can slow down or speed up an objective carrier. */
 	virtual real get_player_speed_multiplier(long player_index);
+
+	/* Returns the recorded top scorer of a flag or bomb, the player with the most kills on its team or among all players
+	   for a neutral one. The default and the other modes return NONE. */
 	virtual long get_objective_top_scorer(long object_index);
 	virtual void on_objective_registered(long object_index) {}
 	virtual void on_objective_removed(long object_index) {}
@@ -59,17 +66,32 @@ public:
 	   The default returns ticks_remaining unchanged. A mode can extend play into overtime. */
 	virtual long get_round_ticks_remaining(long ticks_remaining, bool updates_overtime, bool allows_overtime);
 
-	/* Return the team that comes first when the bases of the map (its team designators) are handed out,
-	   or NONE for no preference. */
+	/* Return the first team to consider when assigning bases (team designators).
+	   NONE starts at team zero. */
 	virtual long get_first_team() { return NONE; }
 	virtual bool teams_are_hostile(short team, short other_team);
-	virtual void format_score_column_label(long buffer);
+
+	/* Copies the localized heading of the score column to the word * in buffer_address. There must be room for
+	   k_localized_text_capacity wide characters. */
+	virtual void format_score_column_label(long buffer_address);
+
+	/* Does nothing, since no mode overrides it. The game calls it for each hit on a player and passes nonhostile as a
+	   bool. */
 	virtual void on_player_hit(long attacker_index, long player_index, long nonhostile) {}
-	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long award) {}
+
+	/* Scores a player's death by the rules of the game type. killer can be NONE. kill_award is a code for what set the
+	   kill apart, such as a headshot or a streak (_kill_award_... in game_engine_shared_rules.cpp), or NONE. */
+	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long kill_award) {}
 
 	/* Return the event to announce, or NONE to use the usual kill announcement. */
 	virtual long get_kill_event(long attacker_index, long victim_index, bool kill_uncredited);
+
+	/* Adds places that make the spawn points near them more or less likely for this player, such as a hill or a ball.
+	   list_pointer is the address of an s_spawn_influence_list. */
 	virtual void add_spawn_influences(long player_index, long list_pointer);
+
+	/* Returns true if the s_spawn_zone at spawn_zone_address counts for this player now. A zone of Capture the Flag or
+	   Assault can depend on a flag or bomb being at home or away. */
 	virtual bool meets_objective_conditions(long player_index, long spawn_zone_address) { return true; }
 
 	/* Return true if the game mode accepts the selector.
@@ -83,38 +105,50 @@ public:
 	virtual bool player_has_bonus(long player_index, long bonus_type);
 	virtual void on_round_state_changed(long round_state);
 
-	/* Return a notice for the player or NONE. Write true to *allow_override to let a shared
+	/* Return a notice for the player or NONE. Write true to *allow_shared_message to let a shared
 	   message take priority. The caller also checks for a shared message if the result is NONE. */
-	virtual long get_player_status_message(long player_index, byte *allow_override);
+	virtual long get_player_status_message(long player_index, byte *allow_shared_message);
+
+	/* Returns true if the cleanup of the map may delete this flag, bomb or ball. No mode overrides the default, so it
+	   never does. */
 	virtual bool can_delete_objective(long object_index) { return false; }
+
+	/* Returns the type of the simulation entity, the record through which the host sends the mode's updates to the
+	   clients. The default is Slayer's. */
 	virtual long get_simulation_entity_type();
+
+	/* Restores what the game type needs when this machine takes over the match as host or resumes it alone. */
 	virtual void on_authority_transfer();
 
-	/* Clear the shared settings and set every team designator to NONE.
-	   Each group of three methods initializes state, builds an update and applies it on a client.
-	   The groups cover shared settings, the whole game mode and a single player, in that order.
-	   For initialize_mode_state, supply space for the full mode update. The s_engine_settings
-	   pointer addresses its first bytes. King of the Hill also stores the hill index and the
-	   mask of players in the hill after the shared settings. */
+	/* The remaining methods but the last carry changes from the host to the clients, for the settings that all modes
+	   share, for the mode and for one player. In each group the first method fills in the starting state, the second
+	   collects on the host what has changed since and the third applies it on a client. Sizes are in bytes. */
+
+	/* Clear the shared settings and set the team at every base to NONE. */
 	virtual void initialize_shared_settings(s_engine_settings *settings);
 
 	/* Copy the selected groups that differ from the saved settings into settings.
 	   Add their bits to *changed. The mask selects the groups to compare. */
 	virtual void build_shared_settings(byte mask, dword *changed, s_engine_settings *settings);
 
-	/* Apply the shared match settings selected by mask and return true.
-	   The game finished bit in mask starts the finish countdown regardless of the value sent. */
+	/* Apply the shared settings selected by mask and return true.
+	   The game finished bit in mask starts the countdown once, regardless of the value sent. */
 	virtual bool apply_shared_settings(byte mask, s_engine_settings *settings);
 
+	/* These three fill in, collect and apply the state of the mode. It starts with s_engine_settings, and update points
+	   to the whole of it. King of the Hill adds the hill index and the occupant mask. update_address is the same
+	   pointer as a long. build_mode_update replaces *flags with the bits of what it wrote. apply_mode_update returns
+	   true if the mode accepts the update. */
 	virtual void initialize_mode_state(long state_size, s_engine_settings *update) {}
-	virtual void build_mode_update(dword *flags, long state_size, long update) {}
-	virtual bool apply_mode_update(dword flags, long state_size, long update) { return false; }
+	virtual void build_mode_update(dword *flags, long state_size, long update_address) {}
+	virtual bool apply_mode_update(dword flags, long state_size, long update_address) { return false; }
 
+	/* Sets the speed factor to 1, the betrayer to NONE and every other field to zero. */
 	virtual void initialize_player_state(long player_slot, long state_size, s_player_update *state);
 
-	/* Build a player update by comparing the requested fields with the saved state.
-	   Replace the requested mask with the fields written, or zero for an empty slot.
-	   Always write a requested death marker so the client restarts its timer. */
+	/* Compare requested fields with the saved state. Replace the mask with the fields
+	   written, or zero for an empty or invalid slot. Always write a requested death
+	   marker for an occupied slot so the client restarts its timer. */
 	virtual void build_player_update(
 		short player_slot, dword *mask, long state_size, s_replicated_player_state *state);
 
@@ -122,21 +156,25 @@ public:
 	   An empty slot rejects the update. */
 	virtual bool apply_player_update(short player_slot, dword mask, long state_size, s_player_update *update);
 
-	/* Write the replacement text for a recognized event token and return the character count.
-	   The default returns zero, which tells the caller to copy the token itself. */
-	virtual long get_event_token_text(long token, long token_length, long event, long destination, long remaining);
+	/* Writes the text for a token of a match message, such as #territory_name, and returns its length in wide characters.
+	   Zero tells the caller to copy the token. Territories returns remaining if formatting fails.
+	   The addresses are those of the token and the destination, both wide characters, and of the s_event. remaining
+	   is the room left at the destination. */
+	virtual long get_event_token_text(
+		long token_address, long token_length, long event_address, long destination_address, long remaining);
 };
 
-/* Slayer and Oddball send only the five shared groups of match settings. */
+/* Sends the settings that all modes share as the whole update of the mode. They come in five groups: the teams, the
+   round state, the end of the game, the round number and the round clock. Slayer and Oddball need no more. */
 class c_game_engine_shared_updates : public c_game_engine
 {
 public:
 	virtual void initialize_mode_state(long state_size, s_engine_settings *update);
-	virtual void build_mode_update(dword *flags, long state_size, long update);
-	virtual bool apply_mode_update(dword flags, long state_size, long update);
+	virtual void build_mode_update(dword *flags, long state_size, long update_address);
+	virtual bool apply_mode_update(dword flags, long state_size, long update_address);
 };
 
-/* Slayer keeps a target for each player and awards points for kills. */
+/* Slayer awards points for kills and tracks an optional target for each player. */
 class c_kill_scoring_engine : public c_game_engine_shared_updates
 {
 public:
@@ -149,22 +187,23 @@ public:
 	virtual void on_player_index_changed(long old_player_index, long new_player_index);
 	virtual void draw_player_hud(long local_user_index);
 
-	/* Apply Slayer points and penalties for a death.
-	   The kill award and the bonus for killing a leader can both score. */
-	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long award);
+	/* Score a Slayer death except on distributed clients. If the victim has left,
+	   skip the base kill score or penalty but keep the death penalty.
+	   A kill award and a leader kill can both earn bonuses. */
+	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long kill_award);
 
 	/* Return true only for selector 1, as Juggernaut does. */
 	virtual bool accepts_selector(long selector);
 };
 
-/* Oddball and King of the Hill use the same localized score heading. */
+/* The common base of Oddball and King of the Hill. It gives both the same localized score heading. */
 class c_oddball_hill_engine_base : public c_game_engine_shared_updates
 {
 public:
-	virtual void format_score_column_label(long buffer);
+	virtual void format_score_column_label(long buffer_address);
 };
 
-/* Oddball tracks the balls on the map and scores the time each carrier holds one. */
+/* Oddball tracks the balls on the map and counts each full second of possession, even without a score. */
 class c_ball_possession_engine : public c_oddball_hill_engine_base
 {
 public:
@@ -174,54 +213,58 @@ public:
 	virtual void draw_player_hud(long local_user_index);
 	virtual void update_player(long player_index);
 
-	/* Update each ball that has a home marker and replace it if it is missing.
-	   In a distributed game the host does this work. */
+	/* Update each ball the variant calls for that has a home marker.
+	   Try to create it if its objective entry is missing. The host does this in distributed games. */
 	virtual void update();
 	virtual real get_player_speed_multiplier(long player_index);
 
-	/* Pickup starts the scoring timer. Dropping the ball stops it. */
+	/* Pickup starts the ball's scoring timer. Dropping the ball stops it. */
 	virtual void on_objective_picked_up(long item_index, long unit_index);
 	virtual void on_objective_dropped(long item_index, long unit_index);
-	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long award);
+
+	/* Counts credited kills of ball carriers and by ball carriers for the results. They earn no points. */
+	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long kill_award);
 	virtual void add_spawn_influences(long player_index, long list_pointer);
 
 	/* Return true if the player has the requested bonus. Ball carriers use the carrier
 	   settings. Other players use the shared variant rules. */
 	virtual bool player_has_bonus(long player_index, long bonus_type);
-	virtual long get_player_status_message(long player_index, byte *allow_override);
+	virtual long get_player_status_message(long player_index, byte *allow_shared_message);
 };
 
 /* King of the Hill tracks the active hill and the players inside its boundary. */
 class c_hill_game_engine : public c_oddball_hill_engine_base
 {
 public:
-	/* Return _match_engine_inactive for equipment placement.
-	   As in the original, the hill engine is registered at 4 despite this return value. */
+	/* Return _match_engine_inactive for equipment placement. The original does so too, although
+	   g_game_engine_table has this object at _match_engine_king_of_the_hill. */
 	virtual long get_type() { return _match_engine_inactive; }
 	virtual long get_simulation_entity_type() { return _simulation_entity_king_globals; }
 	virtual bool initialize_for_map();
 
-	/* Select the initial hill, set the timer for its first move and return true.
+	/* Select hill zero, set its timer and return true even without a usable boundary.
 	   A move interval of zero seconds keeps the hill in place. */
 	virtual bool prepare_round();
 	virtual void on_player_ready(long player_index);
 	virtual void draw_objective_markers(long player_index);
-	virtual void draw_player_hud(long local_user);
+	virtual void draw_player_hud(long local_user_index);
 
-	/* Score control of the hill and try to move it when the timer expires.
-	   If no other hill is available, restart the timer and keep the current hill.
-	   The host sends clients a mask with one bit set for each player inside the hill. */
+	/* Record one bit per player inside the hill before scoring control and trying to move it.
+	   When the timer expires, restart it and request a hill index update even if the hill stays put.
+	   The host sends changes in the occupant mask to clients. */
 	virtual void update();
 	virtual void update_player(long player_index);
-	virtual void on_player_kill(long killer_index, long victim_index, bool kill_uncredited, long award);
+
+	/* Counts credited kills of players in the hill and by players in it for the results. They earn no points. */
+	virtual void on_player_kill(long killer_index, long victim_index, bool kill_uncredited, long kill_award);
 	virtual void add_spawn_influences(long player_index, long list_pointer);
 	virtual bool player_has_bonus(long player_index, long bonus_type);
-	virtual void initialize_mode_state(long state_size, s_engine_settings *state_pointer);
+	virtual void initialize_mode_state(long state_size, s_engine_settings *mode_update);
 	virtual void build_mode_update(dword *flags, long state_size, long update_address);
 
-	/* Apply the selected hill settings on the client and return true if the shared
-	   settings succeed or none are requested. Update the hill and its occupants
-	   as requested. Rebuild the boundary only when the hill index changes. */
+	/* Apply the requested hill index and occupant mask on the client. Return true if the
+	   shared settings succeed or none are requested. Try to rebuild the boundary only
+	   when the hill index changes. Failure to rebuild it does not affect the result. */
 	virtual bool apply_mode_update(dword flags, long state_size, long update_address);
 };
 

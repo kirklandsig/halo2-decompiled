@@ -338,7 +338,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 			// Restart the gamepad-change grace period, poll input and let the player skip the rest of the intro.
 			g_input_gamepad_change_grace_start_time = GetTickCount();
 			input_update_all();
-			g_movie_player_state.can_skip = 1;
+			g_movie_player_state.loader_allows_skip = 1;
 			while (loading_bink_playing())
 			{
 				input_update_all();

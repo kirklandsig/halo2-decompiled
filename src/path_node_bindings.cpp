@@ -50,7 +50,7 @@ struct s_path_object_node
 	byte projection_side;
 };
 
-/* Each placed object lists its sectors from lower through upper and the nodes they move with. */
+/* A placed object owns sectors lower through upper. Its optional ranges map sectors to nodes. */
 struct s_path_object_sectors
 {
 	dword has_node_bindings : 1;
@@ -138,8 +138,9 @@ bool path_bind_object_nodes(s_path_object_sector_table *table, long object_index
 	return false;
 }
 
-// Returns the index in g_path_node_bindings of an object's node, or NONE if the lookup fails.
-// The low byte of the collision model key selects the node. A key of NONE skips the lookup.
+// Returns the level's binding index for an object's node, or NONE on failure.
+// The collision model key's low byte selects the node. NONE skips the lookup.
+// The binding need not be active.
 // @retail 0x210310
 short path_get_object_node_binding_index(long object_index, long bsp_key)
 {
@@ -185,8 +186,9 @@ short path_get_object_node_binding_index(long object_index, long bsp_key)
 	return result;
 }
 
-// Returns the index in g_path_node_bindings of the node that a sector moves with, or NONE if no binding
-// is found. A sector can belong to an object that has no node bindings.
+// Returns the level's binding index for a sector's node, or NONE on failure.
+// Uses the first covering object with bindings and its first matching range,
+// even if the node is invalid. The binding need not be active.
 // @retail 0x2108a0
 inline short path_get_sector_binding_index(long sector_index)
 {
@@ -284,8 +286,9 @@ inline point3f *path_restore_node_axes(short vertical_axis, byte projection_side
    a signed byte. The port checks the binding index before the lookup. The console uses the
    level's index directly. */
 
-// Converts a path point to world space and returns true if the conversion succeeds or the point is already
-// in world space (index -1). A missing object or invalid node leaves the coordinates unchanged and returns false.
+// Converts a path point to world space. Binding NONE copies the point and succeeds.
+// An object index of NONE or an invalid node copies the point and returns false.
+// Other object indices must name live objects.
 // @retail 0x2104b0
 bool path_node_point_to_world(short binding_index, point3f const *point, point3f *out)
 {
@@ -345,8 +348,8 @@ point3f *path_point_get_world_position(s_path_node_position const *point, point3
 	return out;
 }
 
-// Returns the squared distance between two path points. They are changed to the world only if their nodes
-// differ. The distance functions sum the squares in different orders to match the original code.
+// Returns the squared distance between path points. Different bindings use world coordinates
+// where available. The distance functions sum squares in different orders to match the original's code.
 // @retail 0x210a30
 real path_point_distance_squared(s_path_node_position const *first, s_path_node_position const *second)
 {
@@ -373,7 +376,7 @@ real path_point_distance_squared(s_path_node_position const *first, s_path_node_
 	return distance_squared;
 }
 
-// Returns the squared distance from a path point to a world position.
+// Returns squared distance to a world position, using stored coordinates if conversion fails.
 // @retail 0x210b60
 inline real path_point_world_distance_squared(s_path_node_position const *first, point3f const *second)
 {
@@ -398,9 +401,9 @@ inline real path_point_world_distance_squared(s_path_node_position const *first,
 	return distance_squared;
 }
 
-// Converts a vector to world space and returns true if the conversion succeeds or the vector is already
-// in world space (index -1). As in path_node_point_to_world, a missing object or invalid node leaves the
-// coordinates unchanged and returns false.
+// Converts a vector to world space. Binding NONE copies the vector and succeeds.
+// An object index of NONE or an invalid node copies the vector and returns false.
+// Other object indices must name live objects.
 // @retail 0x2105b0
 bool path_node_vector_to_world(short binding_index, vector3f const *vector, vector3f *out)
 {
@@ -443,10 +446,9 @@ bool path_node_vector_to_world(short binding_index, vector3f const *vector, vect
 	return success;
 }
 
-// Converts a world point to pathfinding coordinates and returns true if the conversion succeeds
-// or the binding is NONE. It finds the point relative to the object node and reorders the axes.
-// This reverses path_node_point_to_world. NONE copies the point unchanged.
-// A missing object or invalid node copies the point and returns false.
+// Converts a world point to pathfinding coordinates by finding its position relative to the node
+// and reordering the axes. Zero scale gives the local origin. Binding NONE copies the point.
+// Both succeed. An object index of NONE or an invalid node copies the point and returns false.
 // @retail 0x210690
 bool path_node_point_from_world(short binding_index, point3f const *point, point3f *out)
 {
@@ -489,10 +491,9 @@ bool path_node_point_from_world(short binding_index, point3f const *point, point
 	return success;
 }
 
-// Converts a world vector to pathfinding coordinates and returns true if the conversion succeeds
-// or the binding is NONE. It expresses the vector relative to the object node and reorders the axes.
-// This reverses path_node_vector_to_world. NONE copies the vector unchanged.
-// A missing object or invalid node copies the vector and returns false.
+// Converts a world vector to pathfinding coordinates by expressing it relative to the node
+// and reordering the axes. The node must have nonzero scale. Binding NONE copies the vector
+// and succeeds. An object index of NONE or an invalid node copies the vector and returns false.
 // @retail 0x210770
 bool path_node_vector_from_world(short binding_index, vector3f const *vector, vector3f *out)
 {
@@ -535,7 +536,7 @@ bool path_node_vector_from_world(short binding_index, vector3f const *vector, ve
 	return success;
 }
 
-// Returns the distance between two path points. They are changed to the world only if their nodes differ.
+// Returns the distance between path points. Different bindings use world coordinates where available.
 // @retail 0x210970
 real path_point_distance(s_path_node_position const *first, s_path_node_position const *second)
 {
@@ -562,7 +563,7 @@ real path_point_distance(s_path_node_position const *first, s_path_node_position
 	return (real)sqrt(distance_squared);
 }
 
-// Returns the distance from a path point to a world position.
+// Returns distance to a world position, using stored coordinates if conversion fails.
 // @retail 0x210ac0
 real path_point_world_distance(s_path_node_position const *first, point3f const *second)
 {
@@ -633,8 +634,7 @@ void path_rebuild_node_bindings(void)
 {
 	long objects[k_path_placed_object_limit];
 	long count = path_collect_placed_objects((s_path_object_counts *)g_scenario, objects, k_path_placed_object_limit);
-	// The count includes all scenery and machine slots, even empty ones, plus BSP instances.
-	// If it exceeds the array capacity, the console's loop below reads past the end of objects.
+	// Empty scenery and machine slots and BSP instances count toward the console's 2,000-entry array limit.
 	PORT_SET_WITH_NOTE_IF(count > k_path_placed_object_limit, count, k_path_placed_object_limit,
 		"this level has more than 2,000 placed objects: characters find no way over the rest");
 	s_path_object_sector_table *table = NULL;

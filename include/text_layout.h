@@ -14,6 +14,10 @@ enum e_text_justification
 	_text_justification_center
 };
 
+/* The first slot of g_font_index_table, which text uses until another font is set. Menu titles and buttons
+   without a font of their own use k_ui_default_label_font (window_channels.h) instead. */
+enum { k_interface_default_font = 0 };
+
 /* Wrap at the edge of the text rectangle. */
 enum { k_text_wraps_flag = 1 << 0 };
 

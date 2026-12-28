@@ -1,11 +1,16 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// The projectile object type, its launch and flight, and the damage and effects of impacts and detonations.
-// Weapons and actors also use the aiming routines here. Start at projectile_initialize for the launch and
-// projectile_on_simulation_tick for the flight, projectile_resolve_collision for a hit,
-// projectile_trigger_explosion for the end and projectile_solve_launch_trajectory for aiming.
+// Bullets, rockets and grenades: how to aim them, how they fly and follow a target, and what they do when
+// they hit, stick or detonate.
+// Start at projectile_on_simulation_tick, which runs each tick of a live shot. projectile_advance_flight steers
+// the shot (projectile_compute_guidance_point), traces its path and passes each hit to projectile_resolve_collision.
 // Flight can cross several surfaces in a tick, using the time left after each hit for the next trace.
-// In distributed play the host sends changes to individual shots. In synchronous play each machine
-// simulates the same tick.
+// projectile_attach_at_impact sticks a shot to its target and projectile_trigger_explosion detonates it.
+// projectile_initialize sets up a new shot. Weapons and actors aim with projectile_solve_launch_trajectory.
+// Clients repeat what the host reports with projectile_play_impact_effects, projectile_play_material_effects,
+// projectile_spawn_detonation_effect and projectile_play_detonation_sound.
+// g_object_type_projectile at the end lists the callbacks that the object system calls.
+// In synchronous play each machine simulates the same tick. In distributed play the weapon's projectile mode
+// (weapon_definition.h) decides whether each machine creates its own shots or the host sends shots and their changes.
 
 #include "tag_groups.h"
 #include "angles.h"
@@ -85,7 +90,10 @@
 #include "value_limits.h"
 #include "port_differences.h"
 #include "float_rounding.h"
+#include "ai_dialogue_requests.h"
+#include "damage_event.h"
 
+// What to do with a shot at the end of its flight update. A higher request replaces a lower one.
 enum e_projectile_action
 {
 	_projectile_continue,
@@ -93,6 +101,8 @@ enum e_projectile_action
 	_projectile_remove
 };
 
+// What starts the fuse of a shot that has not stuck to anything (timer_start_condition). Any other value starts it
+// at launch. The setting stands in the projectile's tag, s_projectile_definition, which all shots of a kind share.
 enum e_projectile_timer_start
 {
 	_timer_on_floor_hit = 1,
@@ -100,6 +110,7 @@ enum e_projectile_timer_start
 	_timer_on_any_hit
 };
 
+// What a shot does when it hits. The projectile tag gives a response for each material.
 enum e_projectile_response
 {
 	_response_detonate,
@@ -111,7 +122,8 @@ enum e_projectile_response
 	_response_vanish_with_bounce_effects
 };
 
-// The last two responses share a slot in the material effects tag.
+// The slots for these responses in the material effects tag, which lists sounds and effects for each kind of contact.
+// The last two responses share a slot. material_impact_response.cpp has the same numbers in e_material_effect_event.
 enum e_projectile_effect_slot
 {
 	_effect_slot_detonate = 0xf,
@@ -122,6 +134,7 @@ enum e_projectile_effect_slot
 	_effect_slot_alternate_bounce
 };
 
+// String handles of the values that a shot supplies to its model and attachments (projectile_get_function_value).
 enum e_projectile_model_function
 {
 	_projectile_function_lifetime = 0xe000562,
@@ -131,34 +144,56 @@ enum e_projectile_model_function
 	_projectile_function_attached = 0x11000566
 };
 
+// Bit of vitality_state_flags, set once the object has no body vitality left.
+enum { _vitality_body_depleted_bit = 2 };
+
+// Flags that limit a material's alternate response to hits on units (bipeds and vehicles) or to all other hits.
 enum
 {
-	_vitality_body_depleted_bit = 2,
 	k_response_units_only = 1,
-	k_response_exclude_units = 2,
-	_scale_effects_by_damage = 0,
-	_scale_effects_by_angle = 1,
-	_ai_projectile_impact = 2,
-	_ai_projectile_detonation = 3,
-	_projectile_speed_difficulty_row = 10,
-	_player_target_guidance_modifier = 19,
+	k_response_exclude_units = 2
+};
 
-	k_aim_marker_capacity = 2,
+// scale_effects_by in a material's response: what sets the first scale of the impact effects.
+enum
+{
+	_scale_effects_by_damage = 0,
+	_scale_effects_by_angle = 1
+};
+
+// Rows of the difficulty table (game_difficulty_table.h).
+enum
+{
+	_projectile_speed_difficulty_row = 10,
+	_player_target_guidance_modifier = 19
+};
+
+// The markers of a detonation effect, one for each direction it can use.
+enum
+{
 	_detonation_marker_forward = 0,
 	_detonation_marker_down = 1,
 	_detonation_marker_up = 2,
 	_detonation_marker_reverse = 3,
-	k_detonation_marker_count = 4,
-	k_projectile_material_variant = 0,
-	k_material_effect_layers = 3,
+	k_detonation_marker_count = 4
+};
+
+enum
+{
+	k_aim_marker_capacity = 2,
+	k_projectile_material_variant = 0,  // The slot among a material's own sounds and effects that a hit can add.
+	k_material_effect_layers = 3,  // Primary, hit material and secondary, in this order.
 	k_maximum_hits_per_tick = 10,
 	k_flyby_listener_count = 4,
+
+	// Ticks between the wander of shots in successive uses of a pool slot.
 	k_pitch_phase_ticks = 3,
 	k_yaw_phase_ticks = 7
 };
 
+// Distances are in world units, speeds in units per second, times in seconds and angles in radians.
 #define k_player_projectile_speed_scale 1.5f
-#define k_shortest_arc_time 0.001f
+#define k_minimum_scaled_arc_time 0.001f
 #define k_inverse_right_angle 0.63661975f
 #define k_maximum_lead_time 2.0f
 #define k_maximum_lead_distance 2.0f
@@ -174,11 +209,12 @@ enum
 #define k_floor_normal_threshold 0.3f
 #define k_stop_speed_squared 0.09f
 #define k_fog_plane_clearance 0.001f
-#define k_impact_effect_speed 0.25f
+#define k_impact_effect_speed 0.25f  // Into the surface. Slower hits play no material effects or sounds.
 
 /* The wander of a guided shot counts ticks in 16 bits and starts over after 65,536. */
 #define k_wander_tick_mask 0xffff
 
+// The live shot at an object index and the definition that all shots of its kind share.
 #define PROJECTILE_GET(index) ((s_projectile *)OBJECT_DATUM_AT(index))
 #define PROJECTILE_DEFINITION_GET(tag) ((s_projectile_definition *)g_tag_instances[(tag) & k_tag_index_mask].bytes)
 
@@ -190,8 +226,8 @@ enum
 
 void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity);
 
-// Returns what the difficulty table multiplies the speed of a shot by. Outside the campaign the column for
-// normal difficulty applies.
+// Returns the factor by which the difficulty table multiplies the speed of a shot. Outside the campaign the column
+// for Normal difficulty applies.
 PRIVATE inline real projectile_difficulty_scale()
 {
 	return game_lookup_difficulty_modifier(g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty :
@@ -222,7 +258,7 @@ void projectile_set_target(long projectile_index, s_projectile_target const *tar
 	PROJECTILE_GET(projectile_index)->target = *target;
 }
 
-// Returns the vertical acceleration of a projectile, which is negative for one that falls.
+// Returns gravity in air in world units per second squared. Downward is negative.
 // @retail 0xfa170
 real projectile_get_gravity(long definition_index)
 {
@@ -264,8 +300,8 @@ static inline void projectile_update_range_for_medium(long projectile_index)
 		definition->air_damage_range;
 }
 
-/* Returns the index of the contrail, the visible trail behind the shot, or NONE when it has none.
-   The attachment slots follow the fixed record at a byte offset stored in each projectile. */
+/* Returns the index of the first contrail, the visible trail behind the shot, or NONE if its
+   slot is invalid or holds no contrail. Each projectile stores the byte offset of its attachment slots. */
 // @retail 0xfd410
 long projectile_get_contrail(long projectile_index)
 {
@@ -275,14 +311,14 @@ long projectile_get_contrail(long projectile_index)
 
 	if (attachment_index != NONE)
 	{
-		s_object_attachment_slot *states =
+		s_object_attachment_slot *slots =
 			(s_object_attachment_slot *)((byte *)projectile + projectile->attachment_states_offset);
 
 		if (attachment_index >= 0 &&
 			attachment_index < (long)(projectile->attachment_states_size / sizeof(s_object_attachment_slot)) &&
-			states[attachment_index].kind == _attachment_contrail)
+			slots[attachment_index].kind == _attachment_contrail)
 		{
-			result = states[attachment_index].index;
+			result = slots[attachment_index].index;
 		}
 	}
 	return result;
@@ -297,14 +333,14 @@ void projectile_set_contrail(long projectile_index, long contrail_index)
 
 	if (attachment_index != NONE)
 	{
-		s_object_attachment_slot *states =
+		s_object_attachment_slot *slots =
 			(s_object_attachment_slot *)((byte *)projectile + projectile->attachment_states_offset);
 
 		if (attachment_index >= 0 &&
 			attachment_index < (long)(projectile->attachment_states_size / sizeof(s_object_attachment_slot)))
 		{
-			states[attachment_index].kind = _attachment_contrail;
-			states[projectile->attachment_index].index = contrail_index;
+			slots[attachment_index].kind = _attachment_contrail;
+			slots[projectile->attachment_index].index = contrail_index;
 		}
 	}
 }
@@ -323,7 +359,8 @@ real projectile_get_speed_scale(long definition_index, long player_index)
 	return 1.0f;
 }
 
-// Returns flight time in seconds at the difficulty-adjusted launch speed, or 0 for a nonpositive speed.
+// Estimates flight time in seconds at launch speed, or returns 0 for a nonpositive speed.
+// Difficulty scaling uses the table even for players, whose shots actually use 1.5.
 // @retail 0xfa7b0
 real projectile_get_flight_duration(long definition_index, real distance)
 {
@@ -336,8 +373,8 @@ real projectile_get_flight_duration(long definition_index, real distance)
 	return 0.0f;
 }
 
-// Detaches the projectile, completes both timers and returns true to stop the destruction
-// notice from reaching the projectile's children.
+// Detaches the projectile and completes its fuse and arming timers, so that it can detonate in its next update.
+// Returns true to stop the destruction notice from reaching the projectile's children.
 // @retail 0xfd3c0
 bool __stdcall projectile_on_parent_destroyed(long projectile_index)
 {
@@ -403,7 +440,8 @@ bool projectile_aim_straight(real speed, point3f const *origin, point3f const *t
 	return true;
 }
 
-/* Works out the rotation that a spinning projectile makes in each tick from its angular velocity. */
+/* Computes one tick's rotation from angular velocity. Flight can apply it at each step, about this axis
+   or, for a shot aligned to its velocity, about its direction of travel. */
 // @retail 0xfbd40
 void projectile_update_spin(long projectile_index)
 {
@@ -429,9 +467,11 @@ void projectile_update_spin(long projectile_index)
 	}
 }
 
-// Returns true if the name identifies a projectile function and writes its value and active status.
-// The value gives lifetime, tracer status, range fraction, acceleration progress or attachment status.
-// A positive value means the function is active. An unknown name returns false and leaves both outputs untouched.
+// Gives the model and attachments a value of the shot by name: lifetime, tracer status, range fraction,
+// acceleration progress or attachment status.
+// Returns true for a known name and marks positive values active. Unknown names return false
+// and leave both outputs untouched. Acceleration here uses distance traveled and the unscaled start distance.
+// Flight itself uses curve_distance and scales the start distance.
 // @retail 0xfbe70
 bool __stdcall projectile_get_function_value(long projectile_index, long name, real *value, bool *active)
 {
@@ -478,10 +518,9 @@ bool __stdcall projectile_get_function_value(long projectile_index, long name, r
 	return result;
 }
 
-// Gets the point to aim at on the target object. A marker is a named position and orientation on the model.
-// The object index must be valid. Uses the body marker if marker_index is NONE or the named marker
-// cannot be found. On the console, any other marker_index must be valid for the model's target list.
-// The port also uses the body marker for an invalid marker_index.
+// Gets the aim point on a valid object. A marker gives a named position and orientation on the model.
+// The console requires NONE or a valid model target index. NONE, a missing marker or an invalid index
+// on the port selects the body marker, then the first node. An empty name selects the first node directly.
 // @retail 0xf86f0
 void projectile_get_target_point(s_projectile_target const *target, point3f *point)
 {
@@ -515,7 +554,7 @@ void projectile_get_target_point(s_projectile_target const *target, point3f *poi
 	*point = marker.matrix.position;
 }
 
-/* Moves a projectile whose definition has the drifts flag by a tick as soon as it is fired.
+/* Runs a flight tick at launch for shots with the drifts flag, even if they do not move.
    This can detonate the projectile or request its deletion. */
 // @retail 0xfa100
 void projectile_apply_initial_drift(long projectile_index)
@@ -530,10 +569,10 @@ void projectile_apply_initial_drift(long projectile_index)
 	}
 }
 
-/* Advances the projectile's flight for one tick and returns true to keep the object awake.
-   A moving platform carries the projectile first. The platform update subtracts the
-   platform's velocity from the projectile's velocity. Flight uses what remains.
-   The tick adds the platform's velocity back afterward. */
+/* Advances flight one tick and always returns true to keep the shot awake.
+   A platform moves the shot first. Flight uses relative velocity, then adds platform motion back.
+   Bounces use the original velocity unless the shot turns with the platform, in which case
+   they use the rotated relative velocity. */
 // @retail 0xf8de0
 bool __stdcall projectile_on_simulation_tick(long projectile_index)
 {
@@ -565,39 +604,39 @@ bool __stdcall projectile_on_simulation_tick(long projectile_index)
 	return true;
 }
 
-/* Used for a material without a response. It is all zero but for its empty effect references (see
-   view_limits.cpp), so the projectile detonates. */
+/* The default response requests detonation and has three empty effect references. */
 s_projectile_material_response g_projectile_impact_fallback;
 
-/* Returns a projectile's response to a material. A material without one takes that of its parent.
-   If no ancestor supplies a response, the shot detonates. */
+/* Returns the first matching response for the material or its ancestors,
+   or g_projectile_impact_fallback if none matches. */
 // @retail 0xfd4c0
 s_projectile_material_response *__stdcall projectile_get_material_response(s_projectile_definition const *definition,
-	c_surface_material_index material_type)
+	c_surface_material_index material_index)
 {
 	s_projectile_material_response *result = NULL;
 	long response_count = definition->material_response_count;
 	long i;
 
-	while (!result && global_material_get(material_type.m_index))
+	while (!result && global_material_get(material_index.m_index))
 	{
 		for (i = 0; i < response_count; i++)
 		{
 			s_projectile_material_response *response = (s_projectile_material_response *)definition->material_responses + i;
 
-			if (response->material_index == material_type.m_index)
+			if (response->material_index == material_index.m_index)
 			{
 				result = response;
 				break;
 			}
 		}
-		material_type.m_index = ((s_global_material *)global_material_get(material_type.m_index))->parent_index;
+		material_index.m_index = ((s_global_material *)global_material_get(material_index.m_index))->parent_index;
 	}
 	if (!result)
 		result = &g_projectile_impact_fallback;
 	return result;
 }
 
+// The material index that means no surface.
 extern short g_surface_material_none;
 
 // Sets the defaults for playing an effect: no object, owner or markers, unit scales and gray tints.
@@ -622,7 +661,7 @@ PRIVATE inline void projectile_effect_parameters_initialize(s_effect_parameters 
 }
 
 /* Adds velocity to a projectile without a parent and adds spin about a random axis by up to a quarter
-   turn per second for each unit of the push's strength. */
+   turn per second for each unit of the push's strength. Wakes the projectile. */
 // @retail 0xfa820
 void projectile_apply_impulse(long projectile_index, vector3f const *impulse)
 {
@@ -648,7 +687,7 @@ void projectile_apply_impulse(long projectile_index, vector3f const *impulse)
 	}
 }
 
-/* Plays the detonation sound of a projectile definition, if it has one. */
+/* Requests the projectile's detonation sound, if any, at point. */
 // @retail 0xfcdd0
 void projectile_play_detonation_sound(long definition_index, point3f const *point, vector3f const *forward)
 {
@@ -667,8 +706,7 @@ void projectile_play_detonation_sound(long definition_index, point3f const *poin
 	}
 }
 
-// Starts the projectile's combined, airburst or ordinary detonation effect at the given point.
-// Its markers face forward, down, up and backward.
+// Requests the combined, airburst or ordinary detonation effect, in that order of priority.
 // @retail 0xfcbc0
 void projectile_spawn_detonation_effect(long definition_index, point3f const *point, vector3f const *forward,
 	s_effect_owner const *owner, bool combined, bool airburst)
@@ -732,20 +770,21 @@ PRIVATE inline void projectile_impact_parameters_reset(s_effect_parameters *para
 	parameters->flags = 0;
 }
 
-// Selects effects and sounds for the kind of hit and the material struck.
-// The object part of the projectile tag supplies the material effects tag.
-// Its response table supplies the primary and secondary pairs. The hit material supplies the middle pair.
-// Each output is optional and receives NONE if there is no matching tag.
+// Selects up to three effects and three sounds for a hit or a detonation on this material.
+// The projectile's material effects tag supplies the primary and secondary ones and can ask for one more from the
+// material that was hit. Effects and sounds are chosen separately.
+// Each output is optional and receives NONE for a missing tag or a point beyond camera range.
 // @retail 0xfd740
 void projectile_get_material_effects(point3f const *point, s_projectile_definition const *definition, long effect_slot,
 	short material_index, long *primary_effect, long *material_effect, long *secondary_effect,
 	long *primary_sound, long *material_sound, long *secondary_sound)
 {
-	long effect_index = definition->object.footstep_effects.tag_index;
+	// A projectile keeps the tag for its hits where a biped keeps the one for its footsteps.
+	long material_effects_tag_index = definition->object.footstep_effects.tag_index;
 
-	if (effect_index != NONE)
+	if (material_effects_tag_index != NONE)
 	{
-		material_effects_select_tags(effect_index, false, point, c_surface_material_index(g_surface_material_none),
+		material_effects_select_tags(material_effects_tag_index, false, point, c_surface_material_index(g_surface_material_none),
 			c_surface_material_index(material_index), effect_slot, k_projectile_material_variant,
 			primary_sound, primary_effect, material_sound, material_effect, secondary_sound, secondary_effect);
 		return;
@@ -764,23 +803,23 @@ void projectile_get_material_effects(point3f const *point, s_projectile_definiti
 		*secondary_sound = NONE;
 }
 
-// Selects effects and sounds for a projectile impact.
+// Selects effects and sounds for a hit during flight, as projectile_get_material_effects does.
 // Each output is optional and receives NONE if there is no matching tag.
 // Replicated multiplayer projectiles bypass the camera distance test on the host.
 // @retail 0xfd7d0
-void projectile_select_collision_effects(long object_index, long *primary_effect, long *material_effect,
+void projectile_select_collision_effects(long projectile_index, long *primary_effect, long *material_effect,
 	long *secondary_effect, point3f const *point, s_projectile_definition const *definition, long effect_slot,
 	c_surface_material_index material_index, long *primary_sound, long *material_sound, long *secondary_sound)
 {
-	long effect_index = definition->object.footstep_effects.tag_index;
+	long material_effects_tag_index = definition->object.footstep_effects.tag_index;
 
-	if (effect_index != NONE)
+	if (material_effects_tag_index != NONE)
 	{
 		bool ignore_distance = false;
 
-		if (object_index != NONE)
+		if (projectile_index != NONE)
 		{
-			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+			s_object_common_datum *object = OBJECT_DATUM_AT(projectile_index);
 			// The reference keeps the object lookup ahead of the game mode tests.
 			s_object_common_datum *const &source_object = object;
 
@@ -789,7 +828,7 @@ void projectile_select_collision_effects(long object_index, long *primary_effect
 				source_object->replication_entity_index != NONE)
 				ignore_distance = true;
 		}
-		material_effects_select_tags(effect_index, ignore_distance, point,
+		material_effects_select_tags(material_effects_tag_index, ignore_distance, point,
 			c_surface_material_index(g_surface_material_none), material_index, effect_slot, k_projectile_material_variant,
 			primary_sound, primary_effect, material_sound, material_effect, secondary_sound, secondary_effect);
 		return;
@@ -808,9 +847,9 @@ void projectile_select_collision_effects(long object_index, long *primary_effect
 		*secondary_sound = NONE;
 }
 
-/* Sticks the projectile to an object node or to the world if object_index is NONE. The hit
-   location may be NULL. Notifies the unit's actor of a hazard when AI is active and sends
-   the attachment event for replicated shots on the distributed host. */
+/* Sticks the shot to a node or to the world for object_index NONE. The location may be NULL.
+   Active AI can register the shot as a hazard if its hazard radius is positive.
+   The distributed host reports the attachment of replicated shots. */
 // @retail 0xfd560
 void projectile_attach_at_impact(long projectile_index, long object_index, short node_index, point3f const *point,
 	s_world_location const *location)
@@ -820,7 +859,7 @@ void projectile_attach_at_impact(long projectile_index, long object_index, short
 
 	if (object_index != NONE && TEST_FIELD_BIT(definition->flag_bits.combines_attached_projectiles))
 	{
-		// Earlier matching shots restart their timers up to the attachment limit.
+		// Restart both timers on matching uncombined shots up to the limit. Zero means unlimited.
 		short attached_count = 0;
 
 		for (long child_index = OBJECT_DATUM_AT(object_index)->first_child_index; child_index != NONE; )
@@ -887,6 +926,7 @@ void projectile_attach_at_impact(long projectile_index, long object_index, short
    Uses the longer flight if high_arc is set and the shorter otherwise. If no arc works at the
    chosen speed, returns false with the minimum-speed arc. If the launch velocity cannot be
    normalized, returns false and points at the target or straight up.
+   The minimum-speed arc is the slowest launch that reaches the target.
    Only direction is required among the outputs. Without positive gravity or when horizontal
    distance and height above the origin are both at most 0.0001, straight aim leaves minimum_speed
    and both speed components untouched. Near the minimum speed, rounding in the products can
@@ -907,17 +947,20 @@ bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f cons
 	s_physics_globals *physics = g_physics_globals;
 	delta.k = target->z - origin->z;
 
+	// The first test adds nothing to the second. Both stand to match the original's code.
 	bool has_gravity = !(0.0f > physics->gravity * gravity_scale) && physics->gravity * gravity_scale > 0.0f;
 
 	if (has_gravity && (horizontal > k_real_epsilon || delta.k > k_real_epsilon))
 	{
 		real gravity = physics->gravity * gravity_scale;
-		// At minimum speed the two solutions for squared flight time coincide.
+		/* With gravity g, launch speed v, distance d and height h to the target, the flight time t solves
+		   (g * g / 4) * t^4 + (g * h - v * v) * t^2 + d * d = 0, a quadratic equation in t^2.
+		   At minimum speed its two solutions coincide. */
 		real gravity_term = gravity * gravity * 0.25f;
 		real distance_squared = delta.k * delta.k + horizontal_squared;
 		real discriminant_base = distance_squared * gravity_term * 4.0f;
 		real negative_root = -(real)sqrt(discriminant_base);
-		real optimal_time = (real)sqrt(negative_root * (-1.0f / (2.0f * gravity_term)));
+		real minimum_speed_time = (real)sqrt(negative_root * (-1.0f / (2.0f * gravity_term)));
 		real height_term = gravity * delta.k;
 		real minimum_speed_squared = height_term - negative_root;
 		real minimum_speed_value = 0.0f > minimum_speed_squared ? 0.0f : (real)sqrt(minimum_speed_squared);
@@ -942,19 +985,19 @@ bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f cons
 
 				if (scale_value > 0.0f)
 				{
-					real scaled_time = scale_value * optimal_time;
+					real scaled_time = scale_value * minimum_speed_time;
 
-					if (k_shortest_arc_time > scaled_time)
-						scaled_time = k_shortest_arc_time;
-					else if (scaled_time > optimal_time)
-						scaled_time = optimal_time;
+					if (k_minimum_scaled_arc_time > scaled_time)
+						scaled_time = k_minimum_scaled_arc_time;
+					else if (scaled_time > minimum_speed_time)
+						scaled_time = minimum_speed_time;
 
 					real negative_speed_term =
 						-(distance_squared / (scaled_time * scaled_time) + scaled_time * scaled_time * gravity_term);
-					real needed = (real)sqrt(height_term - negative_speed_term);
+					real scaled_time_speed = (real)sqrt(height_term - negative_speed_term);
 
-					if (speed > needed)
-						chosen_speed = needed;
+					if (speed > scaled_time_speed)
+						chosen_speed = scaled_time_speed;
 				}
 			}
 		}
@@ -980,7 +1023,7 @@ bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f cons
 		if (!found)
 		{
 			result = false;
-			time = optimal_time;
+			time = minimum_speed_time;
 			chosen_speed = minimum_speed_value;
 		}
 
@@ -1025,10 +1068,8 @@ bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f cons
    straight aim. Straight aim leaves minimum_speed untouched. */
 // @retail 0xfa6a0
 bool projectile_solve_launch_trajectory(long definition_index, real const *speed_override, point3f const *origin,
-	point3f const *target,
-	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction,
-		real *speed_out,
-	real *time, real *distance, bool *linear)
+	point3f const *target, real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc,
+	vector3f *direction, real *speed_out, real *time, real *distance, bool *linear)
 {
 	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(definition_index);
 	real speed;
@@ -1048,8 +1089,7 @@ bool projectile_solve_launch_trajectory(long definition_index, real const *speed
 	if (TEST_FIELD_BIT(definition->flag_bits.gravity) && definition->gravity_scale > 0.0f)
 	{
 		result = projectile_solve_ballistic_arc(speed, definition->gravity_scale, origin, target, minimum_speed,
-			time_scale, forced_speed,
-			high_arc, direction, speed_out, time, distance, NULL, NULL);
+			time_scale, forced_speed, high_arc, direction, speed_out, time, distance, NULL, NULL);
 		if (linear)
 			*linear = false;
 		return result;
@@ -1060,8 +1100,10 @@ bool projectile_solve_launch_trajectory(long definition_index, real const *speed
 	return result;
 }
 
-// The hit lies a fraction t along the trace. A hit on an object also identifies the node and region.
-// This view of s_collision_test_result in collision_result.h overlays the normal and the full plane for impacts.
+// What a trace along a shot's path found. This view of s_collision_test_result in collision_result.h names the
+// surface references and flags one by one and overlays the normal and the full plane.
+// t is the fraction along the trace before any adjustment to the hit point.
+// Object hits identify the node and region. The #define gives the view the shared name, which the traces take.
 #define s_projectile_hit_view s_collision_test_result
 struct s_projectile_hit_view
 {
@@ -1127,7 +1169,7 @@ bool projectile_path_has_collision(long projectile_index, point3f const *point, 
 			vector3f side;
 			vector3f delta;
 
-			// Vertical shots use the world's left axis for both offsets.
+			// Below 0.0001 units of horizontal travel, both offsets use the world's left axis.
 			vector3d_from_points3d(origin, point, &delta);
 			cross3f_staged(g_real_math_up3d, &delta, &side);
 			if (vector3f_normalize_get_length(&side) == 0.0f)
@@ -1142,7 +1184,7 @@ bool projectile_path_has_collision(long projectile_index, point3f const *point, 
 			point_offset_along_vector(point, &side, definition->collision_radius, &end);
 			point_offset_along_vector(&projectile->position, &side, -definition->collision_radius, &opposite_start);
 			point_offset_along_vector(point, &side, -definition->collision_radius, &opposite_end);
-			// A hit on the left takes priority, regardless of distance.
+			// A hit on the first offset takes priority regardless of distance.
 			{
 				long ignore_object_index = projectile->ignore_object_index;
 				vector3f vector;
@@ -1179,8 +1221,7 @@ void projectile_play_material_effects(long definition_index, point3f const *poin
 
 	location_find_for_position(&location, point);
 	projectile_get_material_effects(point, definition, _effect_slot_detonate, material_index, &effect_indices[0],
-		&effect_indices[1], &effect_indices[2], &sounds[0], &sounds[1],
-		&sounds[2]);
+		&effect_indices[1], &effect_indices[2], &sounds[0], &sounds[1], &sounds[2]);
 	// The impact markers give each effect six possible directions.
 	for (i = 0; i < NUMBEROF(effect_indices); i++)
 	{
@@ -1233,14 +1274,14 @@ void projectile_play_material_effects(long definition_index, point3f const *poin
 	}
 }
 
-/* Replays the effects and sounds of a projectile impact event. The material effects come from
+/* Replays the effects and sounds of an impact that the host reports. The material effects come from
    the detonation slot, even when the shot sticks. The attached flag binds the effects to an
    object node. With use_attached_effect the projectile's attached effect, if it has one,
    replaces all other effects and sounds. */
 // @retail 0xfd0e0
-void projectile_play_impact_effects(long definition_index, real scale_a, real scale_b, vector3f const *direction,
-	point3f const *point, vector3f const *normal, word material_index, bool attached, long object_index,
-	long node_index, bool use_attached_effect)
+void projectile_play_impact_effects(long definition_index, real effect_scale, real remaining_target_vitality,
+	vector3f const *direction, point3f const *point, vector3f const *normal, word material_index, bool attached,
+	long object_index, long node_index, bool use_attached_effect)
 {
 	long sounds[k_material_effect_layers];
 	long effect_indices[k_material_effect_layers];
@@ -1269,14 +1310,13 @@ void projectile_play_impact_effects(long definition_index, real scale_a, real sc
 			parameters.object_index = object_index;
 			parameters.node_index = node_index;
 		}
-		parameters.scale_a = scale_a;
+		parameters.scale_a = effect_scale;
 		parameters.markers = markers;
-		parameters.scale_b = scale_b;
+		parameters.scale_b = remaining_target_vitality;
 		parameters.marker_count = NUMBEROF(markers);
 		projectile_get_material_effects(point, definition, _effect_slot_detonate, material_index, &effect_indices[0],
-			&effect_indices[1], &effect_indices[2], &sounds[0], &sounds[1],
-			&sounds[2]);
-		// An attached effect replaces both the material layers and their sounds.
+			&effect_indices[1], &effect_indices[2], &sounds[0], &sounds[1], &sounds[2]);
+		// The attached effect, if requested and defined, replaces the material effects and sounds.
 		if (use_attached_effect && definition->attached_effect_index != NONE)
 		{
 			parameters.flags |= k_force_effect_creation;
@@ -1355,14 +1395,16 @@ PRIVATE inline long projectile_object_root(long object_index)
 }
 
 // Initializes the projectile and always returns true to let object creation continue.
-// Sets the target, timers, contrail slot, velocity, spin and underwater state.
-// Adds the launch speed along the forward axis to the velocity inherited from the shooter.
+// placement points to the bytes of the s_object_placement_data that creates it.
+// Clears the target and sets the timers, contrail slot, spin and underwater state.
+// Adds forward launch speed to the placement velocity.
 // @retail 0xf8200
 bool __stdcall projectile_initialize(long projectile_index, byte const *placement, long out_of_memory_address)
 {
 	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(PROJECTILE_GET(projectile_index)->tag_index);
 	s_projectile *projectile = PROJECTILE_GET(projectile_index);
 
+	// Each shot starts as a tracer. The weapon clears the flag for the shots between two tracers.
 	bit_vector_set(&projectile->projectile.flags, _projectile_tracer_bit, true);
 	projectile->target.object_index = NONE;
 	projectile->target.marker_index = NONE;
@@ -1389,7 +1431,7 @@ bool __stdcall projectile_initialize(long projectile_index, byte const *placemen
 
 	real ticks;
 
-	// The attachment timer reserves the upper fuse duration for after impact.
+	// The attachment timer uses the minimum fuse time until impact.
 	if (TEST_FIELD_BIT(definition->flag_bits.uses_attachment_timer))
 		ticks = g_game_time_globals->ticks_per_second * definition->minimum_fuse_time;
 	else if (definition->minimum_fuse_time == definition->maximum_fuse_time)
@@ -1417,7 +1459,7 @@ bool __stdcall projectile_initialize(long projectile_index, byte const *placemen
 		}
 	}
 
-	// Muzzle speed adds to the velocity inherited from the firing unit.
+	// Placement velocity can include platform motion and an actor's launch speed adjustment.
 	real speed = projectile->speed_scale * definition->launch_speed;
 	vector3f *forward = &projectile->forward;
 
@@ -1459,7 +1501,8 @@ bool __stdcall projectile_initialize(long projectile_index, byte const *placemen
 
 	long owner_index = PROJECTILE_PLACEMENT(long, placement, object_index);
 
-	// The shot inherits platform motion only while the biped has stable support.
+	// A shot from a biped with stable support takes over its platform state and turns with the platform.
+	// The test is that of biped_has_stable_support, applied to the shooter's outermost parent.
 	if (owner_index != NONE)
 	{
 		long root = projectile_object_root(owner_index);
@@ -1487,6 +1530,7 @@ bool __stdcall projectile_initialize(long projectile_index, byte const *placemen
 	return true;
 }
 
+// The direction in which the aim point wanders, in radians.
 struct s_projectile_aim_angles
 {
 	real yaw;
@@ -1509,11 +1553,13 @@ static inline real projectile_pin_real(real value, real minimum, real maximum)
 	return value < minimum ? minimum : (value > maximum ? maximum : value);
 }
 
-/* Gives the point that a guided shot steers toward in this step. To predict the target's motion,
-   it limits the estimated flight time to 2 seconds. It multiplies the distance the target travels
-   in that time by target_lead_factor and limits the lead to 2 units.
-   The aim point spirals around the predicted point or, if allowed, wanders by up to 0.8 units.
-   Wander decreases within 10 units of the predicted point and stops within 2 units. */
+/* Gives the guided shot's aim point for this step. The target object must be valid.
+   With a positive target_lead_factor, a moving shot leads the target. It predicts up to 2 seconds of
+   travel from the target's root object velocity, scales the travel by the factor and limits the lead to 2 units.
+   With uses_spiral_guidance the aim point then spirals around the predicted point. The spiral uses the direction
+   and distance of the target before the lead. Otherwise the aim point wanders by up to 0.8 units unless
+   disables_guidance_wander is set.
+   Wander fades within 10 units of the predicted point and stops within 2 units. */
 // @retail 0xf87f0
 void projectile_compute_guidance_point(long projectile_index, point3f *aim_point)
 {
@@ -1555,10 +1601,11 @@ void projectile_compute_guidance_point(long projectile_index, point3f *aim_point
 	// Spiral around the line of sight, tightening the radius on approach.
 	if (TEST_FIELD_BIT(definition->flag_bits.uses_spiral_guidance) && distance > k_real_epsilon)
 	{
-		vector3f axis;
+		// Starts sideways to the line of sight and turns about it with time.
+		vector3f spiral_direction;
 
-		cross3f_staged(g_real_math_up3d, &to_target, &axis);
-		vector3f_normalize_get_length(&axis);
+		cross3f_staged(g_real_math_up3d, &to_target, &spiral_direction);
+		vector3f_normalize_get_length(&spiral_direction);
 
 		real time = game_time_get_seconds();
 		real angle = time * k_spiral_angular_speed;
@@ -1566,8 +1613,8 @@ void projectile_compute_guidance_point(long projectile_index, point3f *aim_point
 		real sine = (real)sin(angle);
 		real cosine = (real)cos(angle);
 
-		vector3f_rotate_about_axis(&axis, &to_target, sine, cosine);
-		point_offset_along_vector(&aim_position, &axis, radius, aim_point);
+		vector3f_rotate_about_axis(&spiral_direction, &to_target, sine, cosine);
+		point_offset_along_vector(&aim_position, &spiral_direction, radius, aim_point);
 		return;
 	}
 	else if (!TEST_FIELD_BIT(definition->flag_bits.disables_guidance_wander))
@@ -1609,44 +1656,12 @@ void projectile_compute_guidance_point(long projectile_index, point3f *aim_point
 	*aim_point = aim_position;
 }
 
-// This view of s_damage_event in damage_event.h has the category as a byte to match the
-// original's code. Impacts and detonations write it so.
-#define s_projectile_damage_event_view s_damage_event
-struct s_projectile_damage_event_view
-{
-	long definition_index;
-	dword flags;
-	s_damage_owner owner;
-	long owner_object_index;
-	long ignored_object_index;
-	s_location location;
-	point3f position;
-	point3f origin;
-	vector3f direction;
-	vector3f node_direction;
-	real scale;
-	byte unknown58[0x78 - 0x58];
-	real remaining_vitality;
-	c_surface_material_index material_index; /* starts as NONE */
-	short shot_identifier;
-	void const *material_response;
-	byte attack_category;
-	byte unused_after_attack_category[3];
-};
-#undef s_projectile_damage_event_view
-
-CHECK_SIZE(s_damage_event, 0x88);
-CHECK_OFFSET(s_damage_event, ignored_object_index, 0x18);
-CHECK_OFFSET(s_damage_event, attack_category, 0x84);
-
 /* Detonations probe only downward for a surface. */
 vector3f const g_projectile_detonation_probe_table[] = { { 0.0f, 0.0f, -1.0f } };
 
-// Detonates the projectile once, with its damage, effects and sound. Several shots stuck to one
-// target can go off as one. In distributed play, clients play the effects and sound but skip
-// direct and area damage. Synchronous clients apply damage too.
-// advance_contrail updates the trail through the instant of detonation, which lies
-// remaining_seconds before the end of the tick. This update leaves the trail attached.
+// Detonates the shot once, possibly with others on the same target. Only distributed clients
+// skip damage. They hide copies of host shots and wait for the host's event to play the blast.
+// advance_contrail updates the attached trail to detonation, remaining_seconds before the tick ends.
 // @retail 0xfc330
 void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_contrail, real remaining_seconds)
 {
@@ -1656,6 +1671,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 		return;
 
 	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(projectile->tag_index);
+	// Some fields of the definition are read through this byte pointer to match the original's code.
 	byte *definition_bytes = (byte *)definition;
 	bool combined = false;
 	long combined_parent_index = NONE;
@@ -1683,9 +1699,9 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 			}
 		}
 
-		/* Above the nonzero attachment limit, the last matching children up to that limit combine
-		   on a living biped, except a campaign player. The others get randomized timer fractions.
-		   The combined explosion has its own damage and effects. */
+		/* Above the nonzero limit, the last matches up to that limit combine on a living biped
+		   other than a campaign player. Earlier matches get random reductions to both timer fractions.
+		   Seat grenade direct damage takes priority over the group's direct damage. */
 		if (parent->object_type == _object_kind_biped &&
 			PROJECTILE_TAG_FIELD(short, definition_bytes, maximum_attached_count) &&
 			(short)attached_count > PROJECTILE_TAG_FIELD(short, definition_bytes, maximum_attached_count) &&
@@ -1733,7 +1749,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 			center.x *= inverse_count;
 			center.y *= inverse_count;
 			center.z *= inverse_count;
-			// The object that the shots stuck to still takes the direct damage.
+			// Save the target for any direct damage before detaching the shot.
 			combined_parent_index = projectile->parent_object_index;
 			object_detach_from_parent(projectile_index);
 			{
@@ -1773,7 +1789,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 
 	if (g_current_game->simulation_mode != _simulation_distributed_client)
 	{
-		// The object that the shot stuck to takes direct damage before the blast affects the surrounding area.
+		// Apply any direct damage to the parent before area damage.
 		long damage_index;
 
 		if (TEST_FIELD_BIT(projectile->flags.is_seat_grenade))
@@ -1805,7 +1821,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 
 	c_surface_material_index material_index(projectile->material_index);
 	real probe_length = definition->airburst_probe_length;
-	// These flags tell the other machines which effects to play.
+	// Airbursts share the ordinary detonation flag and replay as ordinary blasts on clients.
 	dword effect_flags = 0;
 
 	/* Only a missed downward probe gives an airburst. A shot with no probe length, a parent or
@@ -1876,9 +1892,10 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 	}
 	if (definition->detonation_sound_index != NONE)
 		effect_flags |= k_detonation_sound_flag;
+	// Clients do not report the effects.
 	switch (g_current_game->simulation_mode)
 	{
-	case k_first_network_simulation_mode:
+	case _simulation_synchronous_client:
 	case _simulation_distributed_client:
 		break;
 	default:
@@ -1920,15 +1937,16 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 			damage_apply_in_radius(&damage, NONE);
 		}
 	}
+	// Creates the widgets of the projectile's definition, such as cloth, again. The old list is dropped.
 	object_widgets_new(projectile_index);
-	ai_report_projectile_event(projectile_index, &position, _ai_projectile_detonation, definition->detonation_noise, 1);
+	ai_report_projectile_event(projectile_index, &position, _ai_stimulus_detonation, definition->detonation_noise, 1);
 }
 
 void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_collision_test_result const *collision,
 	point3f *end_point, vector3f *bounce_velocity, long collision_count);
 
-/* Returns true when the projectile is armed and a pending detonation can go ahead at the
-   end of the tick. An arming step of zero arms it at once. */
+/* Returns true if the shot is armed and a pending detonation can proceed at the end of the tick.
+   A zero arming step arms the shot at once. */
 PRIVATE inline bool projectile_armed(s_projectile const *projectile)
 {
 	return projectile->arming_step == 0.0f || !(1.0f > projectile->arming_fraction);
@@ -1945,9 +1963,9 @@ PRIVATE inline bool projectile_is_replicated_on_client(long object_index)
 	return result;
 }
 
-/* Advances the timers and flies through the tick, adjusting velocity for guidance, acceleration
-   and gravity. Each hit leaves the unused time for another step. Detonation waits for arming.
-   Can mark the projectile for deletion or hide a client copy. */
+/* Advances timers and flight one tick. A hit can leave time for another step.
+   Supply the initial velocity in bounce_velocity, or the rotated relative velocity if a platform
+   turns the shot. Each bounce updates it. Flight can request deletion or hide a client copy. */
 // @retail 0xf8eb0
 void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 {
@@ -2024,7 +2042,8 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 			vector3f velocity = projectile->linear_velocity;
 			vector3f average_velocity = projectile->linear_velocity;
 
-			// Steer toward the predicted point, using the campaign modifier for player targets.
+			// Steer toward the aim point. For player targets, scale the turn rate by difficulty or use Normal outside
+			// the campaign.
 			if (projectile->target.object_index != NONE && object_try_get(projectile->target.object_index, NONE) &&
 				projectile->guidance_angular_speed > 0.0f)
 			{
@@ -2066,7 +2085,9 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 				}
 			}
 
-			// Apply the change in curve speed along the forward axis, preserving inherited motion.
+			// Add the change in curve speed along the forward axis to preserve inherited motion.
+			// A speed override keeps the turn but leaves travel based on the starting velocity.
+			// Without an override, a zero launch or terminal speed cancels the turn in velocity.
 			if (!bit_vector_test(&projectile->projectile.flags, _projectile_speed_override_bit))
 			{
 				if (definition->launch_speed != 0.0f && definition->terminal_speed != 0.0f)
@@ -2111,7 +2132,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 			velocity.k -= drop;
 			average_velocity.k -= drop * 0.5f;
 
-			// Shorten the trace to the remaining range.
+			// Limit the trace by range using speed before gravity, but keep the full step time.
 			real fraction;
 			real step_distance;
 
@@ -2148,8 +2169,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 					{
 						vector3f change;
 
-						// Interpolate velocity at contact and save the unused time for a possible bounce.
-						// Subtracting the two velocity triples as points gives the change over the step.
+						// Apply the hit fraction to the full step's velocity change and time even on a shortened trace.
 						remaining = (1.0f - collision.t) * remaining;
 						vector3d_from_points3d((point3f const *)&projectile->linear_velocity, (point3f const *)&velocity,
 							&change);
@@ -2162,7 +2182,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 						collision_count += 1;
 						projectile_resolve_collision(&velocity, projectile_index, &collision, &end_point, bounce_velocity,
 							collision_count);
-						ai_report_projectile_event(projectile_index, &collision.point, _ai_projectile_impact,
+						ai_report_projectile_event(projectile_index, &collision.point, _ai_stimulus_projectile_impact,
 							definition->impact_noise, 1);
 					}
 				}
@@ -2184,7 +2204,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 
 				vector3f const *moved_by = &movement;
 
-				// Measure the actual path to the contact point for range and flyby sound.
+				// Count travel for range and flyby sound unless this step attaches the shot.
 				projectile->distance_traveled += magnitude3d(moved_by);
 				if (!sound_requested && definition->flyby_sound_index != NONE)
 				{
@@ -2199,7 +2219,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 					}
 				}
 
-				// Face the direction of travel or spin about the stored axis.
+				// Spin about the forward axis when aligned to velocity, otherwise about the stored axis.
 				if (bit_vector_test(&definition->flags, _projectile_align_to_velocity_bit) &&
 					(velocity.i != 0.0f || velocity.j != 0.0f || velocity.k != 0.0f))
 				{
@@ -2242,7 +2262,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 					object_wake_with_parents(projectile_index);
 					object_request_late_update(projectile_index);
 				}
-				// End a contrail segment at each intermediate hit.
+				// Advance the contrail at intermediate hits.
 				if (remaining > 0.0f && collision_count != 0)
 				{
 					long contrail_index = projectile_get_contrail(projectile_index);
@@ -2274,7 +2294,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 
 			projectile_trigger_explosion(projectile_index, no_collision_this_tick, remaining);
 		}
-		// Fall through to remove the projectile after detonation.
+		// Fall through to hide a client copy or request deletion after detonation.
 	case _projectile_remove:
 		if (simulation_object_is_client_copy(projectile_index))
 		{
@@ -2296,12 +2316,11 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 	}
 }
 
+// The kind (e_object_kind) of an object that the shot hit.
 #define COLLIDED_OBJECT_TYPE(index) \
 	(((s_object_header_datum *)g_object_headers->data)[(index) & k_object_pool_index_mask].type)
 
-// Starts a sound at a fixed place in the world and returns the playback result, or NONE
-// if the sound does not start. The request is built inline here, so the impact loop calls
-// sound_play_request directly.
+// Starts a sound at a fixed world position and returns its index, or NONE on failure.
 PRIVATE inline long projectile_sound_start(s_sound_position const *position, real scale, long tag_index)
 {
 	s_sound_request request;
@@ -2321,15 +2340,14 @@ PRIVATE inline long projectile_sound_start(s_sound_position const *position, rea
 	return sound_play_request(&request, tag_index);
 }
 
-/* Applies impact damage and uses s_projectile_material_response to choose motion, effects and sounds.
-   velocity is the velocity at contact and becomes the velocity after it. bounce_velocity starts with
-   the velocity at the start of the tick. If a platform turns the shot, it supplies the rotated velocity
-   relative to the platform instead. Each bounce reflects bounce_velocity and saves the result for the
-   next bounce. It adds only the change to velocity, so it does not reflect the motion that guidance
-   and gravity add during the tick.
-   A distributed client can use the shield material without applying damage. For network copies that stick
-   or detonate, the client skips local impact effects and sounds. It plays them only if the host
-   sends an impact event. The host skips the event when the speed into the surface is too low. */
+/* Applies impact damage and uses the material response to choose motion, effects and sounds.
+   velocity holds the incoming velocity on entry and the outgoing velocity on return.
+   bounce_velocity starts with the tick's initial velocity or, if a platform turns the shot,
+   the rotated velocity relative to the platform. Each bounce reflects bounce_velocity and adds
+   only the change to velocity, so guidance and gravity do not contribute to the reflection.
+   Distributed clients can use shield material without applying damage. For replicated shots that
+   stick or detonate, they replay the original material's effects and sounds only if the host sends
+   an impact event. The host skips the event when the speed into the surface is too low. */
 // @retail 0xfaa60
 void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_collision_test_result const *collision,
 	point3f *end_point, vector3f *bounce_velocity, long collision_count)
@@ -2338,8 +2356,8 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(projectile->tag_index);
 	c_surface_material_index material_index(collision->material_type);
 	vector3f direction = *velocity;
-	real first_effect_scale = 1.0f;
-	real second_effect_scale = 0.0f;
+	real effect_scale = 1.0f;
+	real remaining_target_vitality = 0.0f;
 	real speed = normalize3d(&direction);
 	long sounds[k_material_effect_layers];
 	long effect_indices[k_material_effect_layers];
@@ -2370,7 +2388,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	long mode = g_current_game->simulation_mode;
 
 	// Save the object and node for the weapon fire event only if the first hit this tick is on a replicated object.
-	if (mode >= _simulation_distributed_client && mode <= k_last_network_simulation_mode && collision_count == 1 &&
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && collision_count == 1 &&
 		collision->type == _collision_hit_object &&
 		field_bit_test(definition->projectile.flags, _projectile_drifts_bit) &&
 			!field_bit_test(projectile->projectile.flags, _projectile_saved_hit_target_bit) &&
@@ -2411,7 +2429,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 							s_damage_info *damage_info = model->damage_info;
 
 							material_index.m_index = damage_info->shield_material_index.m_index;
-							second_effect_scale = object->object.shield_vitality;
+							remaining_target_vitality = object->object.shield_vitality;
 						}
 					}
 				}
@@ -2433,11 +2451,10 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 			damage.direction = *velocity;
 			vector3f_normalize_get_length(&damage.direction);
 			damage_apply_to_object(&damage, collision->struck_object_index, collision->node_index, collision->region_index,
-				collision->bsp_material_index,
-				&collision->plane.n);
+				collision->bsp_material_index, &collision->plane.n);
 			if (global_material_get_by_index(damage.material_index))
 				material_index = damage.material_index;
-			second_effect_scale = damage.remaining_vitality;
+			remaining_target_vitality = damage.remaining_vitality;
 		}
 	}
 
@@ -2445,7 +2462,8 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	projectile->projectile.surface_normal = collision->plane.n;
 
 	s_projectile_material_response *response = projectile_get_material_response(definition, material_index);
-	// The speed into the surface controls playback. The angle is measured from the surface.
+	// Playback uses the speed into the surface after noise. The alternate response uses full speed and the angle from
+	// the surface.
 	real normal_speed = 0.0f - dot3f(velocity, &collision->plane.n);
 
 	if (response->effects.velocity_noise > 0.0f)
@@ -2509,10 +2527,10 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	}
 	if (effect_slot != NONE)
 		projectile_select_collision_effects(projectile_index, &effect_indices[0], &effect_indices[1], &effect_indices[2],
-			&collision->point,
-			definition, effect_slot, material_index, &sounds[0], &sounds[1], &sounds[2]);
+			&collision->point, definition, effect_slot, material_index, &sounds[0], &sounds[1], &sounds[2]);
 
-	// A breakable surface receives the impact as a separate damage event.
+	// A breakable surface of the level takes a damage event of its own, which can shatter it.
+	// Distributed clients leave this to the host.
 	if (g_current_game->simulation_mode != _simulation_distributed_client && (collision->type == _collision_hit_level ||
 		collision->type == _collision_hit_instance) && field_bit_test(collision->surface_flags, _surface_breakable_bit))
 	{
@@ -2540,8 +2558,8 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 
 	*end_point = collision->point;
 
-	/* Passing through water changes the damage range. Passing through an object ignores it until
-	   the next hit. Other surfaces turn penetration into attachment with a fuse or detonation without one. */
+	/* Fog planes switch air and water damage ranges. Traces ignore a pierced object until the next hit.
+	   Other surfaces cause attachment with a nonzero maximum fuse time or detonation without one. */
 	if (response_type == _response_pass_through)
 	{
 		if (collision->type == _collision_hit_fog_plane)
@@ -2573,8 +2591,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 				response_type = _response_detonate;
 		}
 	}
-	// Any damage from this hit used the old scale. This bounce sets the damage scale to zero for later hits.
-	// A zero scale selects the damage definition's minimum, which can be greater than zero.
+	// Later hits and the blast use minimum damage, which can exceed zero.
 	if (response_type == _response_bounce_with_minimum_damage_afterward)
 		projectile->projectile.damage_scale = 0.0f;
 	if (response_type == _response_bounce || response_type == _response_bounce_with_minimum_damage_afterward)
@@ -2613,8 +2630,8 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	if (response_type != _response_attach &&
 		speed_squared < definition->projectile.minimum_speed * definition->projectile.minimum_speed)
 		projectile_request_end_action(projectile_index, _projectile_go_off);
-	/* Below 0.3 units per second the projectile can stop on an upward-facing surface of the
-	   world or its own platform. */
+	/* Below 0.3 units per second the shot can stop on a floor in the world or on its platform.
+	   Matching object and platform indices count as platform rest even when both are NONE. */
 	if (speed_squared < k_stop_speed_squared)
 	{
 		bit_vector_set(&projectile->projectile.flags, _projectile_near_rest_bit, true);
@@ -2631,23 +2648,23 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		}
 	}
 
-	// Set the first effect scale from the angle measured from the surface or the damage scale for this hit.
+	// Set the scale of the effects from the angle measured from the surface or the damage scale for this hit.
 	short scale_effects_by = response->effects.scale_effects_by;
 
 	switch (scale_effects_by)
 	{
 	case _scale_effects_by_angle:
-		first_effect_scale = angle * k_inverse_right_angle;
-		first_effect_scale = PIN(first_effect_scale, 0.0f, 1.0f);
+		effect_scale = angle * k_inverse_right_angle;
+		effect_scale = PIN(effect_scale, 0.0f, 1.0f);
 		break;
 	case _scale_effects_by_damage:
-		first_effect_scale = damage_scale;
+		effect_scale = damage_scale;
 		break;
 	}
 
 	s_effect_marker markers[k_impact_marker_count];
 	vector3f forward = direction;
-	bool handles_impact_locally = !projectile_is_replicated_on_client(projectile_index);
+	bool is_not_replicated_on_client = !projectile_is_replicated_on_client(projectile_index);
 	bool detonates = response_type == _response_detonate;
 	bool attaches = response_type == _response_attach;
 	bool use_attached_effect = !field_bit_test(projectile->projectile.flags, _projectile_timer_started_bit) &&
@@ -2655,30 +2672,30 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 
 	vector3f_normalize_or_default(&forward, g_real_math_down3d);
 	effect_markers_from_impact(&collision->point, &forward, markers, &collision->plane.n);
-	first_effect_scale = PIN(first_effect_scale, 0.0f, 1.0f);
-	second_effect_scale = PIN(second_effect_scale, 0.0f, 1.0f);
+	effect_scale = PIN(effect_scale, 0.0f, 1.0f);
+	remaining_target_vitality = PIN(remaining_target_vitality, 0.0f, 1.0f);
 
 	{
 		s_effect_parameters parameters;
 
 		projectile_effect_parameters_initialize(&parameters);
 		parameters.markers = markers;
-		parameters.scale_a = first_effect_scale;
-		parameters.scale_b = second_effect_scale;
+		parameters.scale_a = effect_scale;
+		parameters.scale_b = remaining_target_vitality;
 		parameters.marker_count = NUMBEROF(markers);
-		// The collision record supplies the source data for all effects from this hit.
+		// Use the collision record for distance checks and decal placement.
 		parameters.source = (s_effect_source *)collision;
 
+		// A client's copy of a host shot that sticks or detonates plays nothing here. It waits for the host's event.
 		if (!(g_current_game->simulation_mode == _simulation_distributed_client &&
-			!handles_impact_locally && (detonates || attaches)))
+			!is_not_replicated_on_client && (detonates || attaches)))
 		{
-			// The material's effects and sounds play only when the speed into the surface
-			// exceeds the threshold. The attached effect below can still play.
+			// The speed threshold gates material effects, sounds and the event, but not the attached effect.
 			if (normal_speed > k_impact_effect_speed)
 			{
 				bool playback_requested = false;
 
-				// Object hits anchor the effects to the struck node.
+				// Impact markers follow the struck node, or node zero for NONE.
 				for (long effect = 0; effect < NUMBEROF(effect_indices); effect++)
 				{
 					if (effect_indices[effect] != NONE)
@@ -2744,18 +2761,17 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 						playback_requested = true;
 					}
 				}
-				// Ask the host to report a replicated shot that sticks or detonates.
-				// Clients need the event only if playback or an attached effect is requested.
+				// The host reports playback or an attached effect request, even without an attached effect tag.
 				if ((use_attached_effect || playback_requested) && g_current_game->simulation_mode != _simulation_distributed_client &&
 					projectile->simulation_index != NONE && (detonates || attaches))
 					simulation_event_send_projectile_impact(projectile_index, &forward, collision, use_attached_effect,
-						first_effect_scale, second_effect_scale);
+						effect_scale, remaining_target_vitality);
 			}
 			if (!field_bit_test(projectile->projectile.flags, _projectile_timer_started_bit) &&
 				(field_bit_test(projectile->projectile.flags, _projectile_near_rest_bit) ||
 				response_type == _response_attach))
 			{
-				// Play the attached effect when the shot nears rest or sticks before the timer starts.
+				// Request the attached effect if the shot sticks or nears rest before the timer starts.
 				long attach_effect_index = definition->projectile.attached_effect_index;
 
 				parameters.tag_index = attach_effect_index;
@@ -2778,7 +2794,8 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		}
 	}
 
-	// Attachment is immediate except on client copies. Deletion and detonation wait until the end of flight.
+	// Attach now unless a client copy awaits the event. At the end of flight, removal takes priority over detonation,
+	// which requires arming.
 	switch (response_type)
 	{
 	case _response_vanish:
@@ -2805,7 +2822,9 @@ enum
 		offsetof(s_object_type_definition, callbacks_before_create)) / sizeof(void *)
 };
 
-struct s_object_type_definition_view
+// What the object system knows of the projectile type: the size of a shot and its callbacks. The scenario places no
+// projectiles. The callback order follows s_object_type_definition in object_dispatch.h.
+struct s_projectile_type_definition_view
 {
 	char const *name;
 	long group_tag;
@@ -2819,12 +2838,12 @@ struct s_object_type_definition_view
 	void *next;
 };
 
-CHECK_SIZE(s_object_type_definition_view, sizeof(s_object_type_definition));
-CHECK_OFFSET(s_object_type_definition_view, scenario_palette_offset_and_datum_size,
+CHECK_SIZE(s_projectile_type_definition_view, sizeof(s_object_type_definition));
+CHECK_OFFSET(s_projectile_type_definition_view, scenario_palette_offset_and_datum_size,
 	offsetof(s_object_type_definition, scenario_palette_offset));
-CHECK_OFFSET(s_object_type_definition_view, parent, offsetof(s_object_type_definition, type_hierarchy));
+CHECK_OFFSET(s_projectile_type_definition_view, parent, offsetof(s_object_type_definition, type_hierarchy));
 
-s_object_type_definition_view g_object_type_projectile =
+s_projectile_type_definition_view g_object_type_projectile =
 {
 	"projectile",
 	_tag_code_projectile,

@@ -56,7 +56,7 @@ struct s_visibility_slot
 	dword flare_index : 6;  /* place of the flare within its owner */
 	dword visible_fraction : 8;  /* 0 to 255, smoothed for flares */
 	dword used : 1;  /* assigned to an owner */
-	dword valid : 1;  /* requested this frame */
+	dword is_requested : 1;  /* in this frame */
 	dword size : 5;  /* bytes in data */
 	dword linked_slot_index : 9;  /* second test for this flare, or k_no_visibility_slot */
 	dword total_pixels : 16;  /* area of the test before occlusion, capped at 65535 */

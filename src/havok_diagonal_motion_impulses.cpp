@@ -40,7 +40,7 @@ struct s_havok_diagonal_solver_state
 {
 	char kind;
 	char metadata[0xb];
-	char axes_already_local;
+	char uses_world_angular_axes;
 	char padding_before_velocities[3];
 	__m128 linear_velocity;
 	__m128 angular_velocity;
@@ -214,7 +214,7 @@ s_havok_diagonal_solver_state *c_havok_diagonal_body_dynamics::havok_diagonal_mo
 		_mm_mul_ps(world_to_body_axes[0], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, k_havok_splat_x)),
 		_mm_mul_ps(world_to_body_axes[1], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, k_havok_splat_y))),
 		_mm_mul_ps(world_to_body_axes[2], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, k_havok_splat_z)));
-	out->axes_already_local = 0;
+	out->uses_world_angular_axes = 0;
 	return out + 1;
 }
 

@@ -9,11 +9,12 @@
 /* Selects the rules for the text and what Done does with it. The first four choices create a profile.
    They differ in whether the user takes the profile, edits it or signs in.
    Profile, variant and session names allow up to 16 characters. The keyboard's own clan name field allows 15.
-   No caller opens entries 8 through 11 or 20. Their intended uses are unknown.
+   No caller opens entries 8 through 11, the session name, a clan's description, motto or URL, or entry 20.
+   The intended uses of 8 through 11 and 20 are unknown.
    The first pair of unused name entries (8 and 9) shares one prompt. The second pair (10 and 11)
    shares another. All four require at least one letter or digit.
    Entry 20 has no title or prompt of its own and allows empty text.
-   Done leaves the text in the buffer for all five. */
+   Done only leaves the text in the buffer for these five. */
 enum e_virtual_keyboard_type
 {
 	_virtual_keyboard_new_profile = 0,

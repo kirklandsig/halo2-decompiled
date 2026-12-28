@@ -1,6 +1,7 @@
 /* Tracks which breakable surfaces are intact and maps them to network slots in groups of 32.
-   The host shares the state of each group through a network record called a simulation entity.
-   The level structure and each placed copy of geometry have their own surface numbers.
+   The host requests a network record called a simulation entity to share each group's state.
+   A group counts as active even if the host fails to create its entity.
+   The level structure and each placed copy of geometry (an instance) have their own surface numbers.
    A set bit in the game state means intact. A set bit in a network group means broken. */
 
 #ifndef BREAKABLE_SURFACE_GROUPS_H
@@ -8,29 +9,23 @@
 
 #include "base_definitions.h"
 
-struct s_collision_surface_list;
+struct s_bsp3d;
 
-extern s_collision_surface_list *g_structure_collision_bsp;
+/* The loaded section's collision tree. In s_collision_bsp_surface_view (structure_geometry.h),
+   bit 3 of flags marks a breakable surface and breakable_index selects its intact bit. */
+extern s_bsp3d *g_structure_collision_bsp;
 
-/* A collision surface of the level. Bit 3 of flags marks a breakable one, and bit is its place in the mask of
-   intact surfaces. */
-struct s_surface_flags
-{
-	byte unknown00[4];
-	byte flags;
-	byte bit;
-	byte unknown06[2];
-};
-
-/* Clears the group identifiers and the active group count. On machines other than clients,
-   it also deletes the groups' simulation entities. */
+/* Clears the group identifiers and active group count. Except on distributed clients,
+   calls simulation_entity_delete for each identifier in use. That call checks the simulation
+   state and local ownership before queuing deletion. */
 void __fastcall breakable_surface_release_groups(void);
 
 /* Rebuilds the groups for a new structure BSP, one section of the level.
    Only distributed games need them. */
 void breakable_surface_initialize_for_bsp(void);
 
-/* Releases the groups and clears their tables when the structure bsp is unloaded. */
+/* Releases the groups and clears both slot maps on BSP unload. These map surfaces to slots
+   and slots back to surfaces. Keeps the assigned slot count. */
 void breakable_surface_dispose_from_bsp(void);
 
 /* Returns true if surface_index names an existing breakable collision surface whose intact bit
@@ -42,20 +37,24 @@ bool __fastcall breakable_surface_matches_index(long instance_index, long surfac
    256 bits. An instance has eight bits of its own. */
 byte *__fastcall breakable_surface_intact_mask(long instance_index);
 
-/* Returns true if the surface is still whole. A bit of NONE (-1) always counts as intact.
-   A surface that cannot break carries 255 instead. The console tests bit 255, which can
-   belong to a later instance. The PC counts a bit outside the table as intact. */
+/* Returns true if the intact bit is set or the bit number is NONE (-1).
+   Unbreakable surfaces use bit 255, which can belong to a later instance.
+   Both versions test that bit if it falls within the table.
+   Beyond the table, the PC assumes intact and the console still reads the bit. */
 long __fastcall breakable_surface_is_intact(long instance_index, long bit);
 
-/* Returns the group's entity identifier, or NONE if the group has none. An unmapped surface or
-   breakable_index NONE selects group 7 because the unsigned slot byte is 0xff. */
+/* Returns the group's identifier, or NONE if absent. Clients use group numbers during setup.
+   An unmapped surface or breakable_index of NONE leaves the slot byte at 0xff.
+   Its unsigned value is 255, so it differs from NONE (-1) and selects group 7. */
 long __fastcall breakable_surface_get_group_entity(long breakable_index, long instance_index);
 
-/* Assigns network slots to the breakable surfaces of the loaded structure BSP.
-   Numbers the surfaces of the structure first, then visits its instances one cluster at a time.
-   A cluster is a region of the level. An instance can belong to several clusters.
-   The host requests one entity for each group of up to 32 surfaces. A group can have slots even if
-   creation fails. A client waits for the host to supply entity identifiers. */
+/* Assigns network slots to the structure's breakable surfaces, then to instances by cluster.
+   An instance can span several clusters, or regions of the level. The walk skips a surface
+   if its group has an identifier. Once group 7 has one, even unmapped surfaces look assigned.
+   If the host cannot create a group's entity, a surface encountered again can take another slot.
+   The PC checks the 256-slot limit and each surface number against its owner's capacity.
+   Clients clear the temporary identifiers and active group count but keep both slot maps
+   and the assigned slot count. */
 void __fastcall breakable_surface_build_groups();
 
 #endif

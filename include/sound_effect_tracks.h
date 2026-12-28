@@ -16,9 +16,9 @@ void sound_effect_tracks_allocate(void);
 /* Clears both sound effect tracks at the start of a map. */
 void sound_effect_tracks_reset(void);
 
-/* Replace track 0 with the screen response at entry_index in the damage effect tag.
+/* Replace track 0 with the screen response at response_index in the damage effect tag.
    Its curve sets the scale over time. An unknown playback label leaves the track alone. */
-void __fastcall sound_effect_start_damage_track(long tag_index, long entry_index);
+void __fastcall sound_effect_start_damage_track(long tag_index, long response_index);
 
 /* Replace track 1 with the effect named by the label's string ID. It starts at scale 1 and has no
    end of its own. A script can change its scale by label. An unknown label leaves the track alone. */

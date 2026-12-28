@@ -32,11 +32,11 @@ real __fastcall new_hud_get_opacity(long user_index);
    no saved layouts to draw while the next HUD loads. */
 void __fastcall new_hud_clear_drawn_status(long user_index);
 
-/* Rebuilds target_flags for the object the unit aims at. object_index names the aiming unit.
+/* Rebuilds target_flags for the object the unit aims at.
    One flag identifies a non-hostile unit. At full aim the HUD copies two flags from the selected
    target on the object's model. It also records whether a charged weapon with a HUD layout can
    track the target. */
-void __fastcall new_hud_status_set_target_flags(long object_index, s_hud_player_status *status);
+void __fastcall new_hud_status_set_target_flags(long unit_index, s_hud_player_status *status);
 
 /* Resets the HUD for a new map: fully opaque, with no warning sounds and no shield level shown yet. */
 void __fastcall new_hud_initialize_for_new_map(void);
@@ -79,7 +79,7 @@ void __fastcall hud_get_message_text(long string_handle, word *buffer);
 
 /* Fills the weapon record from the first magazine, battery, heat, trigger, barrel and target lock.
    Writes the weapon's HUD layout tag index or NONE to layout_index_out. */
-void __fastcall new_hud_status_set_weapon(long object_index, long *layout_index_out, s_hud_weapon_record *record);
+void __fastcall new_hud_status_set_weapon(long weapon_index, long *layout_index_out, s_hud_weapon_record *record);
 
 /* Makes this s_hud_player_status current and returns true if no visible widget has a pending request.
    The checks request images and characters in the font already set for drawing.

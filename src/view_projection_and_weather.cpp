@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* Sets up the camera, projection and split-screen layout for each view. It also requests resources for
-   visible clusters (regions of the level), submits lens flares and supplies shared math helpers.
-   Start at view_compute_projection_matrices for the camera projection. layered_fog_update moves
-   four textured sheets across the view. weather_particles_update and weather_particles_render
-   move and draw each player's share of the particles. */
+/* Sets up each view's camera, projection and split-screen layout. It requests resources for visible
+   clusters (regions of the level), submits lens flares and supplies shared math helpers.
+   Start at view_compute_projection_matrices for the projection. layered_fog_update moves four
+   textured sheets across the view. weather_particles_update and weather_particles_render
+   move and draw each local user's share of the particles. */
 #include "bitmap_sequences.h"
 #include "bitstream_vectors.h"
 #include "view_projection_and_weather.h"
@@ -206,10 +206,9 @@ bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *c
 	return true;
 }
 
-// Builds a camera from a placement, defaulting to the origin if none is supplied. cell_extent gives the
-// cells covered and grid_size the grid size. Scales the supplied vertical angle and field of view ratio
-// by 0.5 for twice the screen aspect ratio, 0.8 for half or 0.785 otherwise.
-// Clears the crop but leaves the offset settings alone.
+// Builds a camera from a placement or defaults to the origin. cell_extent gives the cells covered.
+// The grid sets the scale for the supplied vertical angle and field of view ratio to 0.5 at twice
+// the screen aspect ratio, 0.8 at half or 0.785 otherwise. The crop clears and the offsets stay unchanged.
 // @retail 0x2f800
 void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement const *source,
 	s_view_grid_point const *cell_extent, s_view_grid_point const *grid_size)
@@ -250,9 +249,8 @@ void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement c
 	view->has_crop = false;
 }
 
-/* These values describe how the camera projects the world onto the screen.
-   The frustum is the region of space the camera can see. left, right, bottom and top give its edges
-   one unit ahead of the camera. scale and offset map a direction to the clip rectangle. */
+/* The frustum is the region of space the camera can see. These values give its edges one unit
+   ahead of the camera. Scale and offset map left and bottom to -1 and right and top to 1. */
 struct s_projection_scalars
 {
 	box2f clip;
@@ -306,8 +304,8 @@ void render_camera_get_projection_terms(s_view_camera_fields const *view, box2f 
 	terms->top = 0.0f - (terms->offset_y - 1.0f) * (1.0f / terms->scale_y);
 }
 
-/* Rounds a real up to a whole number, from its bits. It works for sizes below 2^24. It is inline to match the
-   original's code in light_shadow_set_constants and breakable_surface_play_effects, which call it. */
+/* Rounds a float up to a whole number from its bits. Small inputs can cause shifts of 32 or more,
+   which are undefined in C++. This is inline to match the original's code. */
 // @retail 0x48e70
 inline long real_ceiled_to_long(real value)
 {
@@ -543,7 +541,7 @@ void view_compute_projection_matrices(s_view_camera_fields const *view, box2f co
 	s_projection_scalars scalars;
 	render_camera_get_projection_terms(view, clip, &scalars);
 
-	// Build an orthonormal camera frame and its inverse.
+	// Build an orthonormal camera frame and its inverse. Axes shorter than 0.0001 stay unnormalized.
 	vector3f right, up, backward;
 	cross3f(&view->forward, &view->up, &right);
 	cross3f(&right, &view->forward, &up);
@@ -660,11 +658,10 @@ void camera_request_visible_resources(transform4x3f const *matrix)
 		havok_scratch_pool_initialize();
 }
 
-/* The layered fog as one view sees it. Four evenly spaced sheets cycle between the near and far bounds.
-   ring indexes the nearest sheet. phase measures its distance from the near bound as a fraction
-   of the spacing between sheets, from 0 to 1. points holds the texture offsets.
-   angle accumulates the rotation of the textures as the camera turns, scaled by heading_scale.
-   The wind gets a new target direction and speed once duration seconds have passed since changed_time. */
+/* Fog sheets and wind for one view. ring indexes the nearest of four evenly spaced sheets.
+   phase is its distance from the near bound in sheet spacings, from 0 up to but excluding 1.
+   points holds texture offsets. angle tracks camera turns scaled by heading_scale.
+   Wind targets last duration seconds from changed_time when speed_high is positive. */
 struct s_layered_fog_state
 {
 	bool initialized;
@@ -683,8 +680,8 @@ struct s_layered_fog_state
 	real duration;
 };
 
-/* The wind in the definition of a layered fog. blend is the part of the way to their targets by which
-   direction and speed move in one update, and a higher turn, up to 1, makes sharp turns more likely. */
+/* Fog sheet motion, texture, animation and wind. blend weights the target wind speed
+   and direction each update. Higher turn values up to 1 favor sharper turns. */
 struct s_layered_fog_definition
 {
 	byte flags;
@@ -734,10 +731,10 @@ static __forceinline dword weather_random_next_word(dword *seed)
 	return *seed >> (long)k_random_result_shift;
 }
 
-// Returns a random number from 0 through 1, including both endpoints. Advances the game's shared seed.
+// Returns a random number from 0 through 1, including both endpoints. Advances local_seed.
 static __forceinline real weather_random_unit_real(void)
 {
-	return (real)weather_random_next_word(&g_random_seeds->seed) * (1.0f / k_random_word_maximum_real);
+	return (real)weather_random_next_word(&g_random_seeds->local_seed) * (1.0f / k_random_word_maximum_real);
 }
 
 /* Moves a point to a random place. The original draws two random numbers and gives the second one to both
@@ -745,7 +742,7 @@ static __forceinline real weather_random_unit_real(void)
 #if GAME_BUILD // The same, written out: another compiler would give each coordinate its own number.
 static __forceinline void layered_fog_randomize_point(point2f *point)
 {
-	weather_random_next_word(&g_random_seeds->seed);
+	weather_random_next_word(&g_random_seeds->local_seed);
 	real diagonal = weather_random_unit_real();
 	point->x = diagonal;
 	point->y = diagonal;
@@ -754,21 +751,21 @@ static __forceinline void layered_fog_randomize_point(point2f *point)
 #define layered_fog_randomize_point(point) point2f_set(point, weather_random_unit_real(), weather_random_unit_real())
 #endif
 
-// Returns a random value between the two bounds, including both endpoints.
+// Interpolates between the bounds with a random fraction from 0 through 1.
 static __forceinline real weather_sample_between_bounds(real lower, real upper)
 {
 	real random = weather_random_unit_real();
 	return lower + (upper - lower) * random;
 }
 
-/* The four players' views have a state each, and the last one is for a scaled view. */
+/* Four states belong to the player views. A fifth is shared by scaled views. */
 long g_layered_fog_view_index;
 s_layered_fog_state g_layered_fog_view_states[k_layered_fog_view_state_count];
 
-// Updates the wind of the layered fog and writes how far it moves the fog since the last call.
-// A zero or negative upper speed limit leaves the direction and speed unchanged.
-// With a positive upper limit, the direction and speed move toward their targets on every call.
-// When the interval ends, the wind picks a random turn, speed and duration for the next interval.
+// Updates this view's wind and writes its fog displacement since the last wind update.
+// A nonpositive upper speed limit freezes the wind and its targets. Otherwise the wind
+// blends toward its targets, defaults to (1, 0) if too short to normalize and picks
+// new targets and a duration when the interval ends.
 // @retail 0x28580
 void layered_fog_update_wind(long tag, real time, vector3f *wind_displacement)
 {
@@ -815,8 +812,8 @@ void layered_fog_update_wind(long tag, real time, vector3f *wind_displacement)
 		{
 			// Mix the current heading with a random turn to either side.
 			real turn = (real)pow(weather_random_unit_real(), 1.0f - definition->turn);
-			g_random_seeds->seed = g_random_seeds->seed * k_random_multiplier + k_random_increment;
-			real sign = (g_random_seeds->seed & k_random_sign_bit) > 0 ? -1.0f : 1.0f;
+			g_random_seeds->local_seed = g_random_seeds->local_seed * k_random_multiplier + k_random_increment;
+			real sign = (g_random_seeds->local_seed & k_random_sign_bit) > 0 ? -1.0f : 1.0f;
 			point2f perpendicular;
 			perpendicular.x = 0.0f - direction->y;
 			real *perpendicular_y = &perpendicular.y;
@@ -869,7 +866,7 @@ void layered_fog_update(void)
 {
 	if (g_frame_storage.sheets_tag_index == NONE || !g_frame_storage.sheets_tag_index)
 		return;
-	// The sheet state comes from the previous view.
+	// Use the view index from the last valid fog update, initially zero.
 	real time = (real)g_frame_parameters.time;
 	s_layered_fog_state *state = g_layered_fog_view_states + g_layered_fog_view_index;
 	s_layered_fog_sheet *records = (s_layered_fog_sheet *)g_layered_fog.rows + k_first_fog_sheet_row;
@@ -963,7 +960,7 @@ void layered_fog_update(void)
 	if (state->phase < 0.0f || state->phase >= 1.0f)
 		return;
 
-	// The four sheets start at different fractions of the animation cycle.
+	// Stagger animated sheets through the cycle. Each static sheet keeps its own bitmap.
 	long i = 0;
 	real offsets[k_layered_fog_sheet_count] = { 0.0f, 0.7135f, 0.3422f, 0.5798f };
 	for (; i < k_layered_fog_sheet_count; ++i)
@@ -1019,7 +1016,7 @@ void layered_fog_update(void)
 		state->points[index].y -= (dy * cosine * g_layered_fog.aspect - dx * sine) *
 			definition->motion_scale * texture_motion_scale * 0.5f;
 
-		// An animated sheet blends all three channels. Zero frame duration selects only the middle one.
+		// Positive duration blends channels, zero selects the middle and negative selects the first.
 		if (definition->frame_duration != 0.0f)
 		{
 			real frame_fraction = FOG_SHEET(index).fraction;
@@ -1078,12 +1075,10 @@ static inline void transform_point(transform4x3f const *matrix, point3f const *p
 	out->z = matrix->forward.k * x + matrix->left.k * y + matrix->up.k * z + matrix->position.z;
 }
 
-// Updates the weather particles ahead of the camera and always returns true.
-// If the particle block is unavailable, only elapsed time advances.
-// Particles wrap at the edges of the box. Those inside the camera exclusion radius or a nearby
-// exclusion volume go out of use. New particles start around the camera at age zero.
-// The renderer draws only particles whose age is positive. Their opacity can still be zero.
-// state and definition are cast at each use: with typed locals the original compiler makes other code.
+// Updates this view's weather particles and always returns true. Without geometry, only elapsed time advances.
+// Live particles wrap in a box ahead of the camera and retire in exclusion zones. New particles start
+// around the camera at age zero and skip these tests. Cast state and definition at each use to match the original's
+// code.
 // @retail 0x38450
 bool __stdcall weather_particles_update(byte *state, byte const *definition, real portal_distance)
 {
@@ -1091,8 +1086,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 	real fade = 1.0f;
 	point3f camera = g_frame_storage.camera.position;
 	long nearby_count = 0;
-	// A portal is an opening between clusters.
-	// A positive portal distance fades nearby points that are not marked as wrapped.
+	// A portal is an opening between clusters. A positive portal distance further fades nearby unwrapped points.
 	if (portal_distance > 0.0f)
 	{
 		if (((s_weather_definition const *)definition)->fade_distance > 0.0f)
@@ -1117,6 +1111,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 
 		// Keep exclusion volumes whose spheres overlap a sphere centered on the camera.
 		// Its radius is the largest dimension of the particle box.
+		// At most 32 volumes may pass. The append is unchecked.
 		s_sphere_plane_volume *nearby[k_nearby_weather_volume_limit];
 		if (structure->weather_exclusion_count > 0)
 		{
@@ -1163,6 +1158,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 				}
 
 				// Add the jitter to the wind before applying the particle's response and gravity.
+				// Reuse the vertical jitter variable for the reciprocal of a replacement wind divisor.
 				vector3f force;
 				force.i = ((s_weather_definition const *)definition)->wind.jitter_force.i * particle->jitter_x +
 					((s_weather_definition const *)definition)->wind.velocity.i;
@@ -1192,7 +1188,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 				real delta = g_weather_elapsed_seconds;
 				vector3f_add_scaled(&particle->velocity, &accel, delta, &particle->velocity);
 
-				// Limit the speed before stepping the position.
+				// Skip the approximate speed limit for very small velocities.
 				real speed_squared = length_sq3f(&particle->velocity);
 				if (speed_squared > ((s_weather_particle_volume *)state)->maximum_speed *
 					((s_weather_particle_volume *)state)->maximum_speed && speed_squared > k_weather_minimum_speed_squared)
@@ -1205,8 +1201,8 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 				}
 				point_offset_along_vector(&vertex->position, &particle->velocity, delta, &vertex->position);
 
-				// In camera space x and y span half an extent on either side of zero, z from -depth to zero.
-				// Removing whole widths or heights alone leaves wrapped false and the world position unchanged.
+				// In camera space, x and y extend half a box width and height from zero, and z runs from -depth to
+				// zero. Removing whole box lengths alone can leave wrapped false and the world position unchanged.
 				point3f local;
 				transform_point(&g_frame_storage.world_to_camera, &vertex->position, &local);
 				if (extent.width > k_real_epsilon && extent.height > k_real_epsilon && extent.depth > k_real_epsilon)
@@ -1249,7 +1245,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 					}
 					local.z *= extent.depth;
 
-					// Fade nearby points only when wrapped is false. Lines use their endpoint alphas.
+					// Only nearby unwrapped points get a new color. Other points keep any earlier fade.
 					if (!wrapped)
 					{
 						if (((s_weather_particle_volume *)state)->type != _weather_particle_line)
@@ -1298,7 +1294,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 			}
 			else if (active < limit)
 			{
-				// A new particle waits one update before it can be drawn.
+				// A new particle stays hidden until its age is positive.
 				vertex->color = k_weather_opaque_white;
 				real sample = weather_random_unit_real();
 				particle->wind_divisor = sample * (((s_weather_particle_volume *)state)->maximum_wind_divisor -
@@ -1331,10 +1327,9 @@ static __forceinline dword weather_render_float_bits(real value)
 	return *(dword *)&value;
 }
 
-/* Draws the current view's weather particles and always returns true. An unavailable block draws nothing.
-   The shader setup always returns true. Its result does not control whether drawing proceeds.
-   Particles appear as textured points or, for type 2, as lines. Each line extends back along the particle's
-   path and has an opacity for each end. */
+/* Draws this view's weather particles of positive age as textured points or, for type 2,
+   as trails with separate opacities at each end. An unavailable block draws nothing.
+   Shader setup always returns true, so this function always returns true. */
 // @retail 0x391f0
 bool __stdcall weather_particles_render(void *state_address)
 {
@@ -1388,7 +1383,7 @@ bool __stdcall weather_particles_render(void *state_address)
 			D3DDevice_SetRenderState(D3DRS_LINEWIDTH, *(dword *)&width);
 			D3DDevice::Begin(D3DPT_LINELIST);
 		}
-		// Draw the same slice that weather_particles_update moved.
+		// Draw this view's share of the particles even if the update could not acquire the block.
 		short user_count = WEATHER_USER_COUNT();
 		long divisor = user_count < 1 ? 1 : user_count > k_local_player_limit ? (long)k_local_player_limit : user_count;
 		long count = records->count / divisor;
@@ -1407,7 +1402,7 @@ bool __stdcall weather_particles_render(void *state_address)
 			}
 			else
 			{
-				// Extend a line back along the path traveled in this frame.
+				// Extend the trail backward using current velocity, elapsed seconds and trail_length.
 				real scale = g_weather_elapsed_seconds;
 				point3f trail_start;
 				trail_start.x = vertex->position.x - (particle->velocity.i * scale) * volume->trail_length;

@@ -1,24 +1,27 @@
 // @flags /O2 /arch:SSE /Gr
-/* Handles a unit's requests. Start at unit_request_dispatch in src/unit_request_dispatch.cpp,
-   which picks a handler from g_unit_request_definition_table. A request can set its bit in
-   s_unit_actions::active. Each tick, unit_action_advance_active_requests calls its update handler
-   if it has one. A false result clears the bit without calling the finish handler.
-   An animation can finish an action, and another action can interrupt it. Each calls the
-   corresponding handler if there is one.
+/* Carries out what a unit (a biped or a vehicle) is asked to do: reload, fire and change weapons, throw grenades,
+   strike, enter and leave vehicle seats, climb, take cover, fly, leap and more.
 
-   The handlers reload, switch, drop and trade weapons, set a weapon up on the ground, throw grenades, strike in
-   melee, smash obstacles, get in and out of vehicles, turn overturned vehicles upright, let squad members out
-   of a vehicle, and make bipeds climb, take cover, fly and leap. They also open and close units, hold a unit
-   in its revival pose and check whether a flinch knocks a weapon loose. Also here are the events and the end of an
-   animation, first-person weapon animations and the switch between a biped's physics modes.
-   unit_action_on_animation_event handles blows. unit_action_on_animation_end chooses what plays next.
-   A unit is a biped or a vehicle. A biped moves on foot. Its root node sets the position and orientation
-   of the whole pose.
+   To follow one action, start at g_unit_request_definition_table in unit_request_dispatch.cpp. It lists up to four
+   handlers for each type of request: start, update, finish and interrupt. They are in this file. The start handler
+   returns whether the unit accepts the request. If more has to happen later, it sets the action's active bit.
+   unit_action_advance_active_requests then calls the update handler once a tick. It tests the bits in the order of the
+   types as it goes, so one handler can change which later ones run. An update that returns false clears the bit
+   without calling the finish handler. unit_action_finish and unit_action_interrupt call the last two.
 
-   A unit's animations are named by a mode, such as crouched, flying or the label of its seat, and by an action
-   within the mode. An animation marks moments with events. The primary event is that of a blow or a release.
-   A marker is a named location on a model, such as the spot where a hand holds a grenade.
-   A tag is a definition stored in the map. A weapon tag supplies settings such as the reload style. */
+   Two functions near the top tie actions to animations: unit_action_on_animation_event deals the blows of attack
+   animations and unit_action_on_animation_end finishes actions whose animation has ended. The actions follow by
+   subject: reloading and firing, grenades, changing and trading weapons, opening and closing, melee, vehicle seats,
+   turning a vehicle over, climbing, cover and other poses, obstacles, flight, perching and leaping, revival, squad
+   members leaving a vehicle, flinching and deploying a weapon. unit_action_start_positioned_pose, which most poses
+   share, stands near the end, before the weapon animations of the first-person view. Helpers for the biped's physics
+   mode are beside the climbing and flight actions, and weapon_begin_draw is last.
+
+   An animation has a mode, such as crouched or flying, and an action, such as idle. The base animation moves the whole
+   unit and an overlay plays over it. An event marks a moment in an animation. The primary event is usually the blow or
+   the release. A marker is a named point on a model. A tag is a definition stored in the map. The root node positions
+   the whole pose. An actor controls a unit for the game's AI. A distributed client is a machine in a network game that
+   leaves outcomes such as damage to the host. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -130,39 +133,76 @@
 #include "object_velocity_change.h"
 #include "port_differences.h"
 
-// Variants of a requested animation, overlay channels, blends of an impulse, lookup flags and the event of a blow.
+// Which of several melee, perch or revival animations a request asks for.
 enum
 {
 	_unit_variant_0 = 0,
 	_unit_variant_1 = 1,
 	_unit_variant_2 = 2,
-	_unit_variant_3 = 3,
-	_action_channel_default = 0,
+	_unit_variant_3 = 3
+};
+
+// The overlay choice of unit_animation_play_name for the current weapon. _action_channel_secondary is the offhand's.
+enum
+{
+	_action_channel_default = 0
+};
+
+// animation_impulse.mode of a request: how long the animation blends in. Any other mode asks for no blend.
+enum
+{
 	_impulse_blend_short = 1,
-	_impulse_blend_long = 2,
-	k_animation_no_lookup_flags = 0,
-	k_pose_start_lookup_flags = k_animation_set_is_unused_flag | k_animation_set_tries_default_set_flag,
+	_impulse_blend_long = 2
+};
+
+// Flags for finding an animation. The search for the start of a pose can fall back to idle.
+enum
+{
+	k_animation_lookup_no_flags = 0,
+	k_pose_start_lookup_flags = k_animation_set_is_unused_flag | k_animation_set_tries_default_set_flag
+};
+
+// The primary event, at which a blow lands, in a mask of animation events.
+enum
+{
 	k_melee_event = 1 << _animation_event_primary
 };
 
-// Flags of the weapon definition.
+// Flags of the weapon definition. is_melee_weapon is bit 24, the lowest bit of the highest byte.
 enum
 {
 	_weapon_blocks_melee_bit = 9,
 	k_weapon_flags_high_byte = 3,
-	k_melee_weapon_high_byte_mask = 1, // is_melee_weapon is bit 24 of the definition flags.
+	k_melee_weapon_high_byte_mask = 1
 };
 
-// The modes of a melee attack, its damage scale as a byte, and the sides of a smash.
+// melee_attack.mode of a request. The end of an attack asks for the follow-up.
 enum
 {
 	_melee_follow_up = 0,
 	_melee_strike = 1,
-	_melee_lunge = 2,
-	_unit_melee_grounded_death_bit = 8,
+	_melee_lunge = 2
+};
+
+// A flag of the unit definition. With it, a melee request also starts the grounded death animation.
+enum
+{
+	_unit_melee_grounded_death_bit = 8
+};
+
+// Damage scale of a melee attack as a byte. A standing attacker gets 0, a fast one half and one long enough in the air
+// all of it.
+enum
+{
 	k_half_melee_scale = 0x7f,
 	k_full_melee_scale = 0xff,
-	k_full_melee_airborne_threshold = 0xf,
+	k_full_melee_airborne_threshold = 0xf // In ticks.
+};
+
+// obstacle.mode of a request, the direction of a blow against an obstacle. Then the event that selects its impact
+// effect and the wait for the blow if no animation can play.
+enum
+{
 	_smash_ahead = 0,
 	_smash_left = 1,
 	_smash_right = 2,
@@ -170,33 +210,44 @@ enum
 	k_smash_without_animation_ticks = 2
 };
 
-// Seat flags govern the rider. Exit and ejection flags belong to its current actions.
+// A seat flag: the damage state of a region of the vehicle's model decides whether the rider is hidden.
+// From the given state onward the rider can be seen.
 enum
 {
 	_seat_hide_by_region_bit = 19,
+	k_seat_visible_damage_state = 3
+};
+
+// s_unit_actions::flags: the rider leaves in a hurry, or dies once the ejection ends.
+enum
+{
 	k_exit_hurried = 1,
 	_ejection_request_death_bit = 1,
 	k_ejection_request_death = 1 << _ejection_request_death_bit
 };
 
-// The flag of a dead body, the tick on which a grenade appears, the cover poses and some default times.
+// cover_pose.cover_mode of a request. Mode 0 changes between cover and peeking without leaving the spot. The others
+// name the side of the cover. The animations number the sides in the same way, so _animation_cover_1 is to the right.
 enum
 {
-	_body_depleted_bit = 2,
-	k_grenade_creation_tick = 2,
 	_cover_from_pose = 0,
-	_cover_variant_1 = 1,
-	_cover_variant_2 = 2,
-	_cover_variant_3 = 3,
-	k_squad_spawn_fallback_seconds = 3,
-	k_revival_duration_shift = 1, // Double the tick rate for a two-second hold.
-	k_seat_visible_damage_state = 3
+	_cover_pose_right = 1,
+	_cover_pose_left = 2,
+	_cover_pose_center = 3
 };
 
+enum
+{
+	_body_depleted_bit = 2, // Of the vitality flags: the body has no health left.
+	k_grenade_creation_tick = 2, // The tick of an animated throw on which the unit tries to create the grenade.
+	k_squad_spawn_fallback_seconds = 3, // The delay if the animation has no primary event.
+	k_revival_duration_shift = 1 // Doubles the tick rate for a two-second hold.
+};
+
+// Times and fractions of times, a probe's height, then thresholds and weights for throws, flips, leaps and blows.
 #define k_failed_landing_blend_seconds 8.0f
 #define k_deployment_probe_height 0.2f
-// Each seat update reads the elapsed byte as char before applying another impulse.
-#define k_seat_impulse_seconds 0.2f
+#define k_seat_impulse_seconds 0.2f // How long an entering, boarding or leaving biped pushes down on the vehicle.
 #define k_fire_blend_seconds 0.3f
 #define k_grenade_blend_seconds 0.1335f
 #define k_short_blend_seconds 0.1f
@@ -205,13 +256,13 @@ enum
 #define k_melee_lunge_timeout_seconds 2.0f
 #define k_airborne_strike_lead_seconds 0.22f
 #define k_ground_strike_lead_seconds 0.15f
-#define k_melee_scale_per_step 0.003921569f
+#define k_melee_scale_per_step 0.003921569f // 1 / 255.
 #define k_flinch_fallback_fraction 0.33333334f
-#define k_flip_side_axis_pitch_threshold 0.70710677f
+#define k_flip_side_axis_pitch_threshold 0.70710677f // The sine of 45 degrees.
 #define k_interrupted_throw_min_speed 0.6f
 #define k_interrupted_throw_max_speed 1.4f
 #define k_leap_speed_margin 0.01f
-#define k_leap_min_speed_squared 0.0001f
+#define k_leap_wake_speed_squared 0.0001f // A faster leap wakes the unit.
 #define k_smash_fallback_seconds 0.8f
 #define k_smash_horizontal_weight 3.0f
 #define k_smash_side_forward_weight 0.3f
@@ -236,6 +287,7 @@ struct s_unit_action_header
 
 CHECK_SIZE(s_unit_action_header, sizeof(s_object_header_datum));
 
+/* The entry of a unit, or of a child object of any kind, in g_object_headers. */
 #define UNIT_ACTION_HEADER_GET(index) (&((s_unit_action_header *)g_object_headers->data)[(index) & k_object_pool_index_mask])
 
 /* The bit that is set while a request of this type is active. */
@@ -282,10 +334,10 @@ void unit_action_interrupt(long unit_index, long request_type)
 	actions->active[request_type >> (long)k_unit_request_word_shift] &= ~(1 << (request_type & k_unit_request_bit_mask));
 }
 
-// Handles one blow when the event mask reports a primary event in an attack animation.
-// Several primary events in the same mask count as one. Landing attacks, flurries and melee
-// animations can damage nearby objects. A melee animation needs an active melee request.
-// The last blow ends that request. Distributed clients leave the damage to the host.
+// Deals the blow of a landing attack, a flurry or a melee animation once its primary event has passed.
+// Both event arguments are masks, so several primary events in one call count as one blow. A melee animation
+// needs an active _unit_request_melee, which its last primary event finishes. _unit_request_melee_attack times its
+// own blows. Distributed clients leave the damage to the host.
 // @retail 0xe6a20
 void unit_action_on_animation_event(long unit_index, long animation_name, long passed_events, long remaining_events)
 {
@@ -325,10 +377,10 @@ void unit_action_on_animation_event(long unit_index, long animation_name, long p
 	}
 }
 
-// Handles the end of an animation and chooses what plays next. If the base animation is a seat
-// entry, its mode selects the action to finish, even when an overlay ends. Otherwise the name
-// of the ending animation selects the action. An overlay plays on top of the base animation
-// and passes NULL for both names.
+// Finishes the action whose animation has ended and can change the mode and action proposed to follow it.
+// During seat entry, the base mode selects the request to finish. Otherwise the ending animation's name selects it.
+// An overlay leaves the base animation alone and passes NULL for both names. The end of a shot from the second
+// barrel can also start the overheated loop.
 // @retail 0xe6b00
 void unit_action_on_animation_end(long unit_index, long animation_name, long *mode_name, long *action_name)
 {
@@ -378,7 +430,8 @@ void unit_action_on_animation_end(long unit_index, long animation_name, long *mo
 	}
 	else
 	{
-		// Other actions finish by animation name.
+		// The name of the animation selects what follows. Most names finish a request. Squad spawn only returns to idle
+		// and the overheat names ask for the loop.
 		switch (animation_name)
 		{
 		case _animation_land:
@@ -483,7 +536,7 @@ void unit_action_on_animation_end(long unit_index, long animation_name, long *mo
 		}
 	}
 
-	// Some weapons go straight from the second barrel shot to the overheated loop.
+	// Some weapons request the overheated loop after a second-barrel shot, even during seat entry.
 	if (animation_name == _animation_fire_1)
 	{
 		s_record_pool *objects = g_object_headers;
@@ -518,7 +571,8 @@ void unit_action_on_animation_end(long unit_index, long animation_name, long *mo
 		*action_name = next_action;
 }
 
-/* Drops all actions of a unit without calling their handlers, restores its physics and returns it to idle. */
+/* Drops everything the unit is doing: requests idle in the default mode, restores its physics and clears the pose and
+   all active requests. No finish or interruption handler runs. All of this happens even if idle fails. */
 // @retail 0xe6f90
 void unit_action_reset(long unit_index)
 {
@@ -530,10 +584,9 @@ void unit_action_reset(long unit_index)
 	actions->pose_mode = _unit_pose_none;
 }
 
-// Returns true if the unit has the requested overlay or base animation in its current mode
-// or finds it in the optional search of the default mode.
-// Supplying use_default_mode permits that search while the unit is in the mode it has after a script.
-// The function sets the flag to true only when that search finds the animation.
+// Tells whether the unit has an overlay or base animation of that name in its current mode, or in the default mode if
+// it has none. _animation_mode_after_script is a mode in which scripts can leave a unit. From that mode, passing
+// use_default_mode allows a second search in the default mode. Only success in that search sets the flag to true.
 // @retail 0xe7020
 bool unit_action_animation_has_requested(long unit_index, bool *use_default_mode, long animation_name)
 {
@@ -564,17 +617,17 @@ bool unit_action_animation_has_requested(long unit_index, bool *use_default_mode
 	return result;
 }
 
-// Returns the unit's current pose mode.
+// Returns the kind of pose the unit is in, an e_unit_pose.
 // @retail 0xe70b0
 s_unit_pose_mode unit_action_get_pose_mode(long unit_index)
 {
 	return s_unit_pose_mode(UNIT_ACTIONS_GET(UNIT_RECORD_AT(unit_index))->pose_mode);
 }
 
-// Tries to reload a magazine of the weapon in either hand and returns true if the reload starts.
-// The unit can break off melee even if the reload fails. The current action can block a reload.
-// So can a rough ride, one that accelerates the unit beyond the action_limit of its seat or,
-// on foot, of its own tag. A reload in several steps starts its own animation.
+// Tries to reload a magazine in either hand and returns true if the reload or its next stage starts.
+// The current action, a grenade throw or a rough ride can block it. A ride is rough (_unit_ride_acceleration_bit)
+// while the unit's acceleration exceeds the limit for actions. Even failure can interrupt melee.
+// The first stage of a multistage reload skips the unit's animation but allows the weapon's own animation.
 // @retail 0xe7110
 bool unit_action_start_magazine_reload(long unit_index, long hand, long magazine_index)
 {
@@ -583,7 +636,7 @@ bool unit_action_start_magazine_reload(long unit_index, long hand, long magazine
 	long channel;
 	long animation_name;
 
-	// The primary hand is zero. Testing it directly preserves the reload code.
+	// Hand zero is the primary hand. The plain test stands to match the original's code.
 	if (!hand)
 	{
 		switch_request = _unit_request_weapon_switch;
@@ -604,7 +657,7 @@ bool unit_action_start_magazine_reload(long unit_index, long hand, long magazine
 		if (!(TEST_FIELD_BIT((unit->state_flags >> _unit_ride_acceleration_bit) & 1) ||
 			TEST_FIELD_BIT(UNIT_ACTION_ACTIVE(UNIT_ACTIONS_GET(unit), _unit_request_throw_grenade))))
 		{
-			// Finish a pending switch before looking up the weapon to reload.
+			// Interrupting the switch tries to draw the desired weapon before reloading.
 			if (unit_action_active(unit_index, switch_request) &&
 				unit_inventory_weapon_index(unit_index, unit->desired_slots[hand]) != NONE)
 			{
@@ -627,7 +680,8 @@ bool unit_action_start_magazine_reload(long unit_index, long hand, long magazine
 	return result;
 }
 
-// Requests a reload in either hand and returns true if the magazine starts reloading.
+// Reloads one of the two magazines of the weapon in either hand. If the reload or its next stage starts, marks the
+// request active and returns true.
 // @retail 0xe7280
 bool __stdcall unit_action_weapon_reload(long unit_index, s_unit_request *request)
 {
@@ -657,7 +711,8 @@ bool __stdcall unit_action_weapon_reload(long unit_index, s_unit_request *reques
 	return result;
 }
 
-// Returns true to keep the reload active while the magazine reloads, waits to chamber or chambers a round.
+// Returns true while the selected magazine reloads or chambers a round, including pauses between stages and the wait to
+// chamber.
 // @retail 0xe7320
 bool __stdcall unit_action_weapon_reload_update(long unit_index, long request_type)
 {
@@ -688,8 +743,8 @@ bool __stdcall unit_action_weapon_reload_update(long unit_index, long request_ty
 	return result;
 }
 
-// Stops all reloads and resets the triggers in that hand. A single-stage reload past halfway to its load event
-// still adds rounds. The same test passes if both load timers are NONE.
+// Stops all reloads and resets the triggers in that hand. A single-stage reload still tries to add its rounds
+// if it is past halfway to its load event or if both load timers are NONE.
 // @retail 0xe73c0
 void __stdcall unit_action_weapon_reload_interrupted(long unit_index, long request_type)
 {
@@ -703,8 +758,9 @@ void __stdcall unit_action_weapon_reload_interrupted(long unit_index, long reque
 		weapon_finish_late_reloads(weapon_index);
 }
 
-// Requests a weapon animation on the unit that holds the weapon and returns true if it starts
-// or its name matches the current base request. The base can play a different clip under that name.
+// Requests the unit's animation for a weapon that fires, chambers a round, charges, overheats or recovers. Returns true
+// if it starts or matches the base request by name, even if the base plays a different clip. A gunner can receive the
+// same request as the weapon's holder.
 // @retail 0xe7440
 bool __stdcall unit_action_play_weapon_animation(long unit_index, s_unit_request *request)
 {
@@ -743,7 +799,7 @@ bool __stdcall unit_action_play_weapon_animation(long unit_index, s_unit_request
 		__assume(0);
 	}
 
-	// The request also identifies the barrel, magazine or trigger.
+	// Firing, chambering and charging also select a barrel, magazine or trigger.
 	switch (request->type)
 	{
 	case _unit_request_fire_0:
@@ -806,8 +862,9 @@ bool __stdcall unit_action_play_weapon_animation(long unit_index, s_unit_request
 	return unit_animation_play_name(unit_index, animation_name, blend, NULL, channel);
 }
 
-/* Creates a grenade in the unit's hand. Units with actors, which the AI controls, and cancelled throws spend
-   no grenades. If creation fails, the animated throw waits for its animation to end. */
+/* Tries to create a grenade in the unit's hand. A unit without an actor spends one of its grenades unless the throw
+   only shows what another machine reported (grenade_cancelled). On failure the grenade counts as released, so an
+   animated throw lasts until its animation is gone. */
 // @retail 0xe7730
 void __stdcall unit_action_create_held_grenade(long unit_index)
 {
@@ -821,7 +878,7 @@ void __stdcall unit_action_create_held_grenade(long unit_index)
 			&globals->action_grenades[unit->current_grenade_index] : NULL;
 		bool has_grenade = true;
 
-		// Spend the grenade before creation. A failed placement still costs a grenade.
+		// A failed placement gives no refund.
 		if (unit->actor_index == NONE && !actions->grenade_cancelled)
 		{
 			if (unit->grenade_counts[unit->current_grenade_index] > 0)
@@ -835,7 +892,7 @@ void __stdcall unit_action_create_held_grenade(long unit_index)
 			}
 		}
 
-		// Create the projectile at the hand marker before linking it to the same node.
+		// Create and attach the grenade at its marker or, if missing, the unit's first node.
 		if (grenade && has_grenade)
 		{
 			s_object_marker marker;
@@ -882,7 +939,8 @@ PRIVATE __forceinline s_unit_seat_definition *unit_action_seat_get(s_unit_record
 
 // Releases the held grenade by throwing it, attaching it to a boarding seat's marker or discarding it.
 // For a local unit on a distributed client, tries to send the host a release request and discards the local
-// copy, even on cancellation.
+// copy, even on cancellation. The overrides replace the eyes and aim of a unit without an actor. An interrupted throw
+// is mixed with a toss of random speed along the aim unless a player controls the unit.
 // @retail 0xe7900
 void __stdcall unit_action_release_grenade(long unit_index, bool interrupted, point3f const *origin_override,
 	vector3f const *direction_override)
@@ -938,17 +996,17 @@ void __stdcall unit_action_release_grenade(long unit_index, bool interrupted, po
 	else if (!actions->grenade_cancelled)
 	{
 		point3f origin;
-		bool clear_of_wall = true;
+		bool wall_check_passed = true;
 
-		// A boarding grenade goes straight to its seat marker.
+		// Boarding skips launch and wall checks. A missing marker uses the parent's first node.
 		if (!attach_to_seat)
 		{
 			if (unit->actor_index != NONE)
 			{
-				point3f center;
+				point3f projectile_position;
 
-				object_get_world_position(projectile_index, &center);
-				actor_get_grenade_launch_velocity(unit->actor_index, &center, &velocity);
+				object_get_world_position(projectile_index, &projectile_position);
+				actor_get_grenade_launch_velocity(unit->actor_index, &projectile_position, &velocity);
 			}
 			else
 			{
@@ -993,8 +1051,7 @@ void __stdcall unit_action_release_grenade(long unit_index, bool interrupted, po
 				vector3f_scale(&direction, unit_tag->unit.grenade_velocity, &velocity);
 			}
 
-			/* An early interruption blends the throw with a slower toss along the aim.
-			   The closer the throw is to release, the more of its intended velocity it keeps. */
+			// Earlier interruptions give more weight to a random-speed toss along the aim.
 			if (interrupted && actions->grenade_release_ticks > 0)
 			{
 				real ratio = (real)actions->grenade_throw_count / (real)actions->grenade_release_ticks;
@@ -1015,26 +1072,27 @@ void __stdcall unit_action_release_grenade(long unit_index, bool interrupted, po
 				}
 			}
 
-			// Inherit platform motion and apply only the change in velocity.
-			vector3f parent_velocity;
+			// A moving platform that turns its riders passes on its velocity. The impulse is the change in velocity
+			// and also gives the grenade a random spin.
+			vector3f platform_velocity;
 
-			if (object_get_platform_velocity(unit_index, &parent_velocity, true))
-				vector3f_add(&velocity, &parent_velocity, &velocity);
+			if (object_get_platform_velocity(unit_index, &platform_velocity, true))
+				vector3f_add(&velocity, &platform_velocity, &velocity);
 			velocity.i -= projectile->linear_velocity.i;
 			velocity.j -= projectile->linear_velocity.j;
 			velocity.k -= projectile->linear_velocity.k;
 			projectile_apply_impulse(projectile_index, &velocity);
 			// Limit the lifetime of this stack slot to the wall check.
 			{
-				point3f release_point;
+				point3f eye_position;
 
-				unit_get_eye_position(unit_index, &release_point);
-				clear_of_wall = object_move_out_of_wall(projectile_index, &release_point, unit_index);
+				unit_get_eye_position(unit_index, &eye_position);
+				wall_check_passed = object_move_out_of_wall(projectile_index, &eye_position, unit_index);
 			}
 		}
 
-		// Replicate a successful release before attaching it to the vehicle.
-		if (clear_of_wall)
+		// The host tries to replicate before seat attachment, even if deletion is pending.
+		if (wall_check_passed)
 		{
 			simulation_object_create_entities(projectile_index);
 			if (attach_to_seat)
@@ -1045,11 +1103,16 @@ void __stdcall unit_action_release_grenade(long unit_index, bool interrupted, po
 				bit_vector_set(&((s_projectile *)OBJECT_DATUM_AT(projectile_index))->projectile.flags, _projectile_seat_grenade_bit, true);
 				projectile_attach_at_impact(projectile_index, unit->parent_index, marker.node_index, &marker.matrix.position, NULL);
 			}
+
+			// The zero amount takes no strength from ready camouflage, and the zero limit caps its fading at the
+			// default rate. In any other state, a player's timed camouflage is asked to switch off.
 			unit_camouflage_weaken(unit_index, 0, 0);
 			actions->grenade_state = _grenade_released;
 			return;
 		}
 	}
+
+	// A discarded grenade affects camouflage in the same way.
 	object_request_deletion(projectile_index);
 	unit_camouflage_weaken(unit_index, 0, 0);
 	actions->grenade_state = _grenade_released;
@@ -1058,9 +1121,10 @@ void __stdcall unit_action_release_grenade(long unit_index, bool interrupted, po
 void unit_action_face_aim(long unit_index);
 void unit_set_first_person_state(long unit_index, long state);
 long effect_start_at_object_position(long object_index, s_effect_owner const *owner, real scale_a, long tag_index, real scale_b,
-	point3f const *origin, vector3f const *direction);
+	point3f const *tint_color, vector3f const *direction);
 
-/* Returns the selected grenade's definition, or NULL if the globals tag lists no grenade types. */
+/* Returns the selected grenade's definition, or NULL for an empty table.
+   Otherwise the caller must supply a valid selection. */
 PRIVATE inline s_unit_action_grenade *unit_action_grenade_get(s_unit_record *unit)
 {
 	s_tag_header_globals *globals = g_globals_tag;
@@ -1070,9 +1134,8 @@ PRIVATE inline s_unit_action_grenade *unit_action_grenade_get(s_unit_record *uni
 }
 
 /* Attempts a biped's grenade throw and returns true only if a timed throw starts.
-   A weapon can block the throw. Boarding seats need a valid marker. The unit requests a drop
-   of the offhand weapon before throwing. Immediate throws bypass animation, ride acceleration
-   and active throw checks and return false even on release. */
+   Weapons can block throws. Boarding seats need a valid grenade marker. The unit requests an offhand drop.
+   Immediate throws bypass animation and ride checks, interrupt existing throws and return false. */
 // @retail 0xe7fb0
 bool __stdcall unit_grenade_begin_throw(long unit_index, s_unit_request *request)
 {
@@ -1134,7 +1197,8 @@ bool __stdcall unit_grenade_begin_throw(long unit_index, s_unit_request *request
 
 			c_animation_channel *channel = NULL;
 
-			// Now try the alternate throw if the weapon has overheated and recovery has yet to start.
+			// An overheated weapon that has not begun to recover selects the alternate throw. The answer is taken before
+			// the interruptions and also selects the first-person animation.
 			warn_or_throw_alternate = unit_weapon_is_awaiting_recovery(unit_index, _unit_hand_primary);
 			unit_action_interrupt(unit_index, _unit_request_throw_grenade);
 			unit_action_interrupt(unit_index, _unit_request_weapon_switch);
@@ -1155,7 +1219,7 @@ bool __stdcall unit_grenade_begin_throw(long unit_index, s_unit_request *request
 				goto done;
 			}
 
-			// Start the clip before arming the release timer.
+			// The first primary event sets the release time, even on a reused base clip.
 			if (!(warn_or_throw_alternate && unit_animation_play_name(unit_index, _animation_throw_grenade_alternate,
 				k_grenade_blend_seconds, &channel, _action_channel_default)) &&
 				!unit_animation_play_name(unit_index, _animation_throw_grenade, k_grenade_blend_seconds, &channel, _action_channel_default))
@@ -1179,7 +1243,7 @@ bool __stdcall unit_grenade_begin_throw(long unit_index, s_unit_request *request
 				unit_set_first_person_state(unit_index, warn_or_throw_alternate ? _first_person_throw_grenade_alternate : _first_person_throw_grenade);
 				unit_zoom_cancel(unit_index, false);
 			}
-			// Start the local effect and tell the other machines the throw has begun.
+			// The throw effect is optional. The event tells the other machines of a network game that the throw has begun.
 			if (grenade->throw_effect_index != NONE)
 				effect_start_at_object_position(unit_index, NULL, 0.0f, grenade->throw_effect_index, 0.0f, NULL, NULL);
 			if (grenade->object_to_load != NONE)
@@ -1194,11 +1258,9 @@ done:
 	return result;
 }
 
-/* Advances the throw and returns true while the grenade or its animation still needs an update.
-   Creates the grenade on tick two. Releases it on the first later tick at or past the animation
-   event, or on tick three if there is no event. After release or failed creation, a later update
-   returns false once neither throw name matches an action overlay or the requested base animation.
-   A paused animation still counts. */
+/* Advances the throw and returns true while the grenade or its animation needs updates.
+   Creates the grenade on tick two and releases it on the first later tick at or past
+   the release event, or on tick three without an event. Pausing the clip does not stop the timer. */
 // @retail 0xe8380
 bool __stdcall unit_action_throw_grenade_update(long unit_index, long request_type)
 {
@@ -1227,7 +1289,7 @@ bool __stdcall unit_action_throw_grenade_update(long unit_index, long request_ty
 	return result;
 }
 
-/* Releases a grenade that is already in the hand when the throw is broken off. */
+/* Releases any grenade in hand and resets the interrupted throw to idle. */
 // @retail 0xe8420
 void __stdcall unit_action_throw_grenade_interrupted(long unit_index, long request_type)
 {
@@ -1242,7 +1304,7 @@ void __stdcall unit_action_throw_grenade_interrupted(long unit_index, long reque
 void unit_action_stow_weapon(long unit_index, bool primary)
 {
 	s_record_pool *objects = g_object_headers;
-	// Negating primary gives the hand index, zero for the right and one for the left.
+	// Negating primary gives the hand index, zero for the primary hand and one for the offhand.
 	long hand = !primary;
 	long weapon_index = unit_action_hand_weapon_get(UNIT_RECORD_AT(unit_index), hand);
 
@@ -1260,11 +1322,9 @@ void unit_action_stow_weapon(long unit_index, bool primary)
 	}
 }
 
-/* Puts away the weapon in the selected hand and returns true when the hand is free.
-   An empty hand also returns true. Returns false while waiting for the holster animation.
-   The immediate option cuts that wait short. A weapon that cannot start the animation goes
-   into inventory at once. Silent mode skips the first-person holster request. With immediate
-   set as well, it also skips the unit's holster animation. */
+/* Puts away the weapon and returns true when the hand is free.
+   Only the unit's holster animation can delay stowing. Immediate skips the wait.
+   Silent skips the first-person request and, with immediate, the unit's animation too. */
 // @retail 0xe8510
 bool unit_action_holster_weapon(long unit_index, bool immediate, bool silent, bool primary)
 {
@@ -1299,8 +1359,8 @@ bool unit_action_holster_weapon(long unit_index, bool immediate, bool silent, bo
 
 void __stdcall weapon_begin_draw(long weapon_index, bool silent, bool immediate);
 
-// Restores the animations for an empty hand. A gunner who cannot steer uses the parent's
-// weapon animations instead if the parent holds a primary weapon.
+// Requests default weapon animations for the hand. A gunner who cannot steer uses
+// the parent's drawn primary weapon as the default. Offhand changes affect dual wielding.
 // @retail 0xe8620
 void __stdcall unit_action_reset_weapon_animations(long unit_index, bool primary)
 {
@@ -1325,7 +1385,8 @@ void __stdcall unit_action_reset_weapon_animations(long unit_index, bool primary
 	unit_animation_set_weapon(unit_index, weapon_type, weapon_class, primary);
 }
 
-// Draws the weapon in the hand's desired slot. On foot, a missing weapon animation leaves the hand empty.
+// Tries to draw the desired weapon. Without a matching idle animation, an unseated
+// biped keeps the weapon selected but leaves the hand empty. The draw animation is optional.
 // @retail 0xe8720
 void __stdcall unit_action_draw_weapon(long unit_index, long animation_mode, bool immediate, bool silent, bool primary)
 {
@@ -1333,7 +1394,7 @@ void __stdcall unit_action_draw_weapon(long unit_index, long animation_mode, boo
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	long hand = !primary;
 
-	// The other hand determines whether to use the dual weapon class.
+	// The other hand's desired weapon counts for dual wielding even before the draw.
 	long other_hand = primary != false;
 	short other_slot = ((s_unit_action_header *)objects->data)
 		[unit_index & k_object_pool_index_mask].unit->desired_slots[other_hand];
@@ -1383,7 +1444,7 @@ void __stdcall unit_action_draw_weapon(long unit_index, long animation_mode, boo
 				return;
 			}
 
-			// Record when the weapon became ready and start the first-person draw.
+			// Record the attachment tick before the draw delay.
 			unit_attach_weapon_to_hand(weapon_index, unit_index, hand);
 			unit->current_weapon_indices[hand] = (char)slot;
 			unit->last_weapon_ready_time[slot] = g_game_time_globals->game_time;
@@ -1427,9 +1488,9 @@ void __stdcall unit_action_draw_weapon(long unit_index, long animation_mode, boo
 	unit_action_reset_weapon_animations(unit_index, primary);
 }
 
-// Requests a weapon switch for either hand and returns true if the unit accepts the switch.
-// The switch stays active while the old weapon is being put away. The hand can still end up empty
-// if the unit cannot draw the desired weapon.
+// Requests a weapon switch for either hand and returns true if the unit accepts it.
+// The switch stays active only while the unit waits for its holster animation. An immediate switch skips that wait.
+// If the unit cannot draw the desired weapon, the hand stays empty.
 // @retail 0xe8980
 bool __stdcall unit_action_weapon_switch(long unit_index, s_unit_request *request)
 {
@@ -1531,14 +1592,14 @@ void __stdcall unit_action_weapon_switch_finished(long unit_index, long request_
 	unit_action_draw_weapon(unit_index, _string_id_current, false, false, primary);
 }
 
-/* Returns the player's local user index, or NONE for a player on another machine. */
+/* Returns the player's local user index, or NONE if the player has no user slot on this machine. */
 PRIVATE inline short player_get_user_index(long player_index)
 {
 	return PLAYER_DATUM_AT(player_index)->user_index;
 }
 
-// Drops the selected hand's weapon and returns true if that hand held a weapon.
-// First merges its ammunition into an identical weapon in the other hand.
+// Drops the selected hand's weapon and returns true if that hand held one.
+// First gives a matching weapon in the other hand as much ammunition as it can hold.
 // Only a primary drop can select a replacement. A drop can delete the weapon.
 // @retail 0xe8de0
 bool __stdcall unit_action_drop_weapon(long unit_index, s_unit_request *request)
@@ -1594,7 +1655,7 @@ bool __stdcall unit_action_drop_weapon(long unit_index, s_unit_request *request)
 		unit_remove_weapon_from_slot(unit_index, slot, drop_mode, select_next);
 		unit_action_draw_weapon(unit_index, _string_id_current, false, false, primary);
 
-		// The next pickup of this weapon starts a fresh HUD count.
+		// The local user's next pickup of this kind of weapon starts a new count in the HUD message.
 		if (unit_get_player_index(unit_index) != NONE)
 		{
 			long user_index = player_get_user_index(unit_get_player_index(unit_index));
@@ -1607,8 +1668,8 @@ bool __stdcall unit_action_drop_weapon(long unit_index, s_unit_request *request)
 	return dropped;
 }
 
-// Tries to pick up an unheld weapon in the requested hand and returns true if the unit takes it.
-// A failed pickup can still drop a weapon.
+// Tries to pick up an unheld weapon and returns true if it enters the unit's inventory.
+// The weapon can stay stowed even on success. A failed pickup can still drop a weapon.
 // @retail 0xe9000
 bool __stdcall unit_action_pickup_weapon(long unit_index, s_unit_request *request)
 {
@@ -1665,8 +1726,8 @@ done:
 }
 
 // Offers a nonplayer unit's primary weapon to the player and returns true if the player takes it.
-// The unit then tries to take the player's weapon. If the player refuses the offer, the unit tries
-// to put its own weapon back in hand.
+// The unit then tries to take the weapon that the player held, if any. If the offer fails, the unit
+// tries to take its own weapon back.
 // @retail 0xe9190
 bool __stdcall unit_action_trade_weapons(long unit_index, s_unit_request *request)
 {
@@ -1717,9 +1778,8 @@ bool __stdcall unit_action_trade_weapons(long unit_index, s_unit_request *reques
 	return player_took_offer;
 }
 
-// Requests an animation on the unit and its variant children and returns true if any of them play it.
-// A variant child is a part that the model variant attaches to the unit.
-// Each child that is a unit passes the request on to its own variant children.
+// Requests an animation on the unit and recursively on child units attached by model variants.
+// Returns true if any unit starts it or has a matching base request, even for a different clip.
 // @retail 0xe92e0
 bool __stdcall unit_action_play_animation_tree(long object_index, long animation_name)
 {
@@ -1753,10 +1813,9 @@ PRIVATE inline bool unit_action_channel_valid(c_animation_channel const *channel
 	return channel->graph_tag_index != NONE && channel->animation_id.index != NONE;
 }
 
-// Opens or closes a unit and returns true if the unit or any of its variant children plays the animation.
-// The request can finish the animation at once on the unit and its immediate children, or pause the unit.
-// Otherwise the unit resumes a paused transition. Its base and slow movement channels resume
-// only if the transition channel has no animation, even if that animation has stopped playing.
+// Requests opening or closing and returns true if the unit or any of its variant children accepts.
+// Immediate finishes matching base requests on the unit and its direct children. Hold pauses only the unit.
+// Otherwise the unit resumes the transition, or base and slow movement if no transition clip exists.
 PRIVATE __forceinline bool unit_action_open_or_close(long unit_index, s_unit_request *request, long animation_name)
 {
 	bool result = false;
@@ -1816,15 +1875,15 @@ PRIVATE __forceinline bool unit_action_open_or_close(long unit_index, s_unit_req
 	return result;
 }
 
-/* Requests opening and returns true if the unit or any of its variant children plays the opening
-   animation. The unit can be a vehicle or a weapon that has just been set up. */
+/* Requests opening and returns true if the unit or any of its variant children accepts.
+   The unit can be a vehicle or a newly deployed weapon. */
 // @retail 0xe9370
 bool __stdcall unit_action_begin_opening(long unit_index, s_unit_request *request)
 {
 	return unit_action_open_or_close(unit_index, request, _animation_open);
 }
 
-// Requests closing and returns true if the unit or any of its variant children plays the closing animation.
+// Requests closing and returns true if the unit or any of its variant children accepts.
 // The same playback options apply as for opening.
 // @retail 0xe9500
 bool __stdcall unit_action_begin_closing(long unit_index, s_unit_request *request)
@@ -1837,11 +1896,10 @@ bool __stdcall unit_action_begin_closing(long unit_index, s_unit_request *reques
 __declspec(noinline) void unit_action_set_horizontal_facing(long unit_index, point2f const *facing);
 __declspec(noinline) void object_cancel_pose_blend(long unit_index);
 
-// Requests a single animation, called an impulse, and returns true if it starts or its name
-// matches the current base request. The base can play a different clip under that name.
-// If the search finds the animation only in the default mode, the unit tries to switch to
-// that mode. It requests the animation even if the switch fails.
-// An unattached unit can turn to the requested heading.
+// Requests a single animation, called an impulse, and returns true if it starts or its name matches the
+// current base request. The unit must have the animation in its current mode or, from _animation_mode_after_script,
+// in the default mode. A failed switch to the default mode still allows the request. An unattached unit can turn to
+// the requested heading.
 // @retail 0xe9690
 bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request)
 {
@@ -1863,7 +1921,7 @@ bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request
 		}
 		if (use_default_mode)
 			unit_animation_base_change(unit_index, _animation_mode_default, _string_id_current, _string_id_current,
-				_animation_idle, blend, false, k_animation_no_lookup_flags);
+				_animation_idle, blend, false, k_animation_lookup_no_flags);
 		if (unit_animation_play_name(unit_index, request->animation_impulse.animation, blend, NULL, _action_channel_default))
 		{
 			s_unit_record *unit = UNIT_RECORD_AT(unit_index);
@@ -1879,18 +1937,13 @@ bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request
 	return result;
 }
 
-// Requests an animation and returns true if it starts or its name matches the current base request.
-// The base can play a different clip under that name.
-// A base animation can turn an unattached unit toward the supplied heading or its aim.
-// The melee fallbacks call unit_action_play_facing_animation out of line to match the original's code.
+// The melee fallbacks call this function out of line to match the original's code.
 __declspec(noinline) bool unit_action_play_facing_animation(long unit_index, long animation_name, bool keep_blend,
 	vector3f const *facing, c_animation_channel **channel_out);
 
-// Requests an animation and returns true if it starts or its name matches the current base request.
-// The base can play a different clip under that name.
-// Only a base animation turns an unattached unit. It turns toward facing if supplied,
-// or toward the unit's aim otherwise. Cancels the pose blend unless keep_blend is set.
-// If supplied, channel_out gets the channel or NULL on failure.
+// Requests an animation and can turn the unit. Returns true if the animation starts or matches the base request, even
+// for a different clip. Success cancels the pose blend unless keep_blend is set. Only a base clip can turn an
+// unattached unit toward facing or its aim. Optional channel_out gets the channel or NULL.
 // @retail 0xe9780
 bool unit_action_play_facing_animation(long unit_index, long animation_name, bool keep_blend,
 	vector3f const *facing, c_animation_channel **channel_out)
@@ -1920,8 +1973,8 @@ bool unit_action_play_facing_animation(long unit_index, long animation_name, boo
 	return result;
 }
 
-// Requests a melee attack and returns true if the unit accepts the animation.
-// The attack can deal damage at the animation's primary event.
+// Requests a melee animation for an actor or a script and returns true if the unit accepts it.
+// The attack can deal damage at the animation's primary event. A player's attack is unit_action_melee_attack.
 // Rising and airborne attacks take precedence over the requested melee variant.
 // @retail 0xe9830
 bool __stdcall unit_action_melee(long unit_index, s_unit_request *request)
@@ -2001,7 +2054,8 @@ s_unit_action_melee_animation const g_unit_action_melee_animation_table[] =
 	{ _animation_melee_random_3, _first_person_melee_random_3, _animation_melee_random_3 },
 };
 
-/* Picks at random among the weapon's four random first-person melee variants, NULL if none are available. */
+/* Returns one of the four strikes in the table at random, among those for which the weapon has a first-person
+   animation, or NULL if there are none. */
 // @retail 0xe99a0
 s_unit_action_melee_animation const *__stdcall unit_action_choose_melee_animation(long weapon_index)
 {
@@ -2025,9 +2079,10 @@ __forceinline char unit_action_round_ticks(real ticks)
 	return (char)real_to_long(ticks);
 }
 
-// Chooses the next melee action and returns true if a strike, recovery or lunge becomes active.
-// A strike can schedule damage at its primary event. A lunge closes the distance first and leaves
-// damage to the following strike. mode is _melee_follow_up, _melee_strike or _melee_lunge.
+// Chooses the next melee action and returns true if a strike, recovery or lunge starts. A combo is up to three strikes.
+// A recovery ends it after the first or second strike. A lunge first carries the attacker toward its target.
+// It runs its timer even without a target and leaves damage to the next strike.
+// mode is _melee_follow_up, _melee_strike or _melee_lunge.
 // @retail 0xe9a20
 bool __stdcall unit_action_start_melee_strike(long unit_index, long mode, long target_index, byte suppress_hit_damage)
 {
@@ -2047,7 +2102,7 @@ bool __stdcall unit_action_start_melee_strike(long unit_index, long mode, long t
 	switch (current_attack)
 	{
 	case _animation_melee_first:
-		// An explicit strike continues the combo. A timed follow-up plays the recovery.
+		// Only an explicit strike continues the combo. Other requests select recovery.
 		if (mode == _melee_strike)
 		{
 			animation_name = _animation_melee_second;
@@ -2138,7 +2193,7 @@ bool __stdcall unit_action_start_melee_strike(long unit_index, long mode, long t
 	{
 		c_animation_channel *channel = NULL;
 
-		// Combo strikes and later random variants fall back to the first random strike, then generic melee.
+		// For combos and later random strikes, only the body tries the first random strike, then generic melee.
 		if (!unit_action_play_facing_animation(unit_index, animation_name, false, NULL, &channel))
 		{
 			switch (animation_name)
@@ -2173,7 +2228,7 @@ bool __stdcall unit_action_start_melee_strike(long unit_index, long mode, long t
 				if (is_biped && target_index != NONE)
 					biped_set_melee_target(unit_index, target_index, false);
 
-				// The first primary event sets the damage tick. The first secondary event permits another attack.
+				// The first primary event times damage. The first secondary permits another attack.
 				long damage_frame = animation_primary_event_frame(animation);
 				long next_attack_frame = animation_secondary_event_frame(animation);
 				long frame_count = animation->frame_count;
@@ -2219,7 +2274,7 @@ bool __stdcall unit_action_start_melee_strike(long unit_index, long mode, long t
 			actions->melee_name = animation_name;
 			actions->suppress_melee_hit_damage = suppress_hit_damage;
 
-			// Time in the air overrides the scale from forward speed.
+			// Fast forward movement gives half the scale. Enough time airborne gives a biped full scale at any speed.
 			actions->melee_damage_scale = 0;
 			actions->melee_counter = 0;
 
@@ -2237,10 +2292,10 @@ bool __stdcall unit_action_start_melee_strike(long unit_index, long mode, long t
 	return result;
 }
 
-// Requests a player melee attack and returns true if a strike, recovery or lunge becomes active.
-// The secondary event lets another attack start before the current clip ends.
-// A weapon, a charging or charged trigger, a grenade throw or a rough ride can block the attack.
-// A failed strike can still drop the offhand weapon.
+// Requests a player melee attack and returns true if a strike, recovery or lunge starts.
+// The secondary event allows a follow-up before the clip ends, but only after a random strike or the first or second
+// strike of a combo. Weapons, charging or charged triggers, grenade throws and rough rides can block attacks.
+// Failure can still cost the offhand weapon.
 // @retail 0xe9ed0
 bool __stdcall unit_action_melee_attack(long unit_index, s_unit_request *request)
 {
@@ -2291,8 +2346,8 @@ bool __stdcall unit_action_melee_attack(long unit_index, s_unit_request *request
 	return result;
 }
 
-// Advances a melee attack and returns true while the attack or a follow-up continues.
-// The unit tries to strike on the damage tick and starts any follow-up when the attack ends.
+// Advances a melee attack and returns true while it or a follow-up continues.
+// The unit tries to strike on the damage tick and tries a follow-up when the attack ends.
 // A lunge can lead into the strike before the motion ends.
 // @retail 0xea090
 bool __stdcall unit_action_melee_attack_update(long unit_index, long request_type)
@@ -2310,7 +2365,7 @@ bool __stdcall unit_action_melee_attack_update(long unit_index, long request_typ
 				(real)(byte)actions->melee_damage_scale * k_melee_scale_per_step);
 		}
 
-		// Start the strike just before the lunge ends, with a longer lead in the air.
+		// Try the strike as the lunge ends, with a longer lead in the air.
 		if (actions->melee_name == _animation_lunge || actions->melee_name == _animation_airborne_lunge)
 		{
 			real seconds = actions->melee_name == _animation_airborne_lunge ? k_airborne_strike_lead_seconds : k_ground_strike_lead_seconds;
@@ -2336,26 +2391,24 @@ bool __stdcall unit_action_melee_attack_update(long unit_index, long request_typ
 	return result;
 }
 
-// Forgets the strike so that the next attack starts a new combination.
+// Clears the melee animation name so the next attack starts fresh.
 // @retail 0xea1c0
 void __stdcall unit_action_melee_attack_interrupted(long unit_index, long request_type)
 {
 	UNIT_ACTIONS_GET(UNIT_RECORD_AT(unit_index))->melee_name = NONE;
 }
 
-/* Tries to attach a rider to the seat marker and returns true if attachment and any required
-   ejection succeed. A rider with a parent cannot enter. The seat must accept the rider unless
-   force bypasses that check.
-   The rider keeps its initial body position for entry. If the entry animation is skipped or
-   unavailable, animation_reset tells the caller to finish seating now.
-   On forced entry, the search for an occupant runs after attachment. If it finds another
-   occupant first, the function returns the result of requesting that occupant's ejection.
-   If it finds the new rider first, the previous occupant stays seated. */
+/* Seats an unattached rider: attaches it at the seat's marker, starts an entry animation if there is one and tells the
+   game and the AI. Returns true once this is done, without checking that the attachment took. Returns false if the
+   rider may not enter or already has a parent. With force set, the rider skips the seat check and requests the ejection
+   of another occupant if the search finds that one first. If the occupant refuses, the function also returns false,
+   but the rider stays attached.
+   finish_seating_now is optional. It receives true if no entry animation was chosen, so the caller ends the entry. */
 // @retail 0xea1f0
 bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_index, bool skips_entry_animation, long request_type,
-	bool *animation_reset, bool force)
+	bool *finish_seating_now, bool force)
 {
-	bool reset = false;
+	bool finish_now = false;
 	bool result = false;
 
 	if (force || vehicle_seat_can_take_unit(unit_index, vehicle_index, seat_index, NULL, NULL))
@@ -2366,7 +2419,7 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 
 		if (unit->parent_index == NONE)
 		{
-			// Entering a seat ends any positioned pose and cancels competing seat actions.
+			// Resetting a positioned pose clears all active requests before interruption.
 			if (UNIT_ACTIONS_GET(unit_ref)->pose_mode != _unit_pose_none)
 				unit_action_reset(unit_index);
 
@@ -2383,6 +2436,7 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 			unit_action_interrupt(unit_index, _unit_request_vehicle_exit);
 			unit_action_interrupt(unit_index, _unit_request_vehicle_entry);
 			unit_action_interrupt(unit_index, _unit_request_vehicle_ejection);
+			// A boarder who takes over the target seat is still finishing its boarding request.
 			if (request_type != _unit_request_vehicle_board)
 				unit_action_interrupt(unit_index, _unit_request_vehicle_board);
 
@@ -2401,7 +2455,7 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 				object_definition_request_with_bitmaps(unit->definition_index);
 			unit_free_hands_for_seat(unit_index);
 
-			// The rider's root is measured relative to the seat marker before attachment.
+			// Measure the rider's root relative to the seat marker or the vehicle's first node.
 			s_unit_record *current = UNIT_RECORD_AT(unit_index);
 			transform4x3f const *rider_root =
 				(transform4x3f const *)((byte *)current + current->node_matrices_offset);
@@ -2424,8 +2478,8 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 
 			if (!is_vehicle)
 			{
-				/* The rider drops the second weapon and stows an unusable first weapon. A weapon that cannot be
-				   stowed is dropped unless multiplayer rules allow the carrier to use vehicles. */
+				/* Request the offhand drop again and stow an unusable primary weapon.
+				   Drop it if it cannot be stowed unless multiplayer rules let the carrier use vehicles. */
 				unit_request_by_type(unit_index, _unit_request_offhand_drop_weapon);
 
 				long weapon_index = unit_action_hand_weapon_get(UNIT_RECORD_AT(unit_index), _unit_hand_primary);
@@ -2457,7 +2511,8 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 					entry_animation == NONE ? _animation_idle : entry_animation, 0.0f, false, k_animation_set_tries_default_set_flag);
 			}
 
-			// The blend starts with the body still in its original position.
+			// The blend into the seat starts at the original root pose. Without an entry animation there is no blend,
+			// and the rider's measured acceleration starts at zero.
 			s_animation_node_orientation *root_pose = (s_animation_node_orientation *)((byte *)unit + unit->previous_orientations_offset);
 			quaternionf orientation;
 
@@ -2476,7 +2531,7 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 				local_acceleration->j = 0.0f;
 				smoothed_acceleration->k = 0.0f;
 				local_acceleration->k = 0.0f;
-				reset = true;
+				finish_now = true;
 			}
 
 			// The rider's nodes update before the game and AI receive the seat change.
@@ -2515,12 +2570,13 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 		}
 	}
 
-	if (animation_reset)
-		*animation_reset = reset;
+	if (finish_seating_now)
+		*finish_seating_now = finish_now;
 	return result;
 }
 
-// Hides the rider according to the seat and its damage region, then asks the vehicle to close.
+// Sets the rider's visibility and requests closing if the seat supports it.
+// When hiding by region, the region's damage state overrides the seat's hide flag.
 // @retail 0xea6b0
 void __stdcall unit_action_finalize_seat_occupancy(long unit_index, long request_type)
 {
@@ -2548,8 +2604,8 @@ void __stdcall unit_action_finalize_seat_occupancy(long unit_index, long request
 	}
 }
 
-/* Keeps entry active and always returns true. The entry animation ends the request.
-   For the first 0.2 seconds a biped also pushes down on a vehicle attached to another object. */
+/* Keeps entry active and always returns true. Even an overlay ending can finish entry.
+   For the first 0.2 seconds a biped can push down on a vehicle attached to another object. */
 // @retail 0xea7c0
 bool __stdcall unit_action_vehicle_entry_update(long unit_index, long request_type)
 {
@@ -2565,22 +2621,21 @@ bool __stdcall unit_action_vehicle_entry_update(long unit_index, long request_ty
 	return true;
 }
 
-/* Attaches the rider to a vehicle seat and returns true if entry succeeds.
-   Forced entry can return false after attachment if the other occupant's ejection fails.
-   Without an entry animation, the rider finishes seating at once. Otherwise the rider asks
-   the vehicle to hold its closing animation until entry ends. */
+/* Requests a vehicle seat and returns true if the seat setup succeeds. Ejection can fail after attachment.
+   With no entry clip, seating finishes at once. Otherwise the rider asks the vehicle to hold
+   its closing animation and keeps entry active even if playback fails. */
 // @retail 0xea830
 bool __stdcall unit_action_vehicle_entry(long unit_index, s_unit_request *request)
 {
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	s_unit_actions *actions = UNIT_ACTIONS_GET(unit);
 	bool result = false;
-	bool reset = false;
+	bool finish_now = false;
 
 	if (unit_action_attach_to_seat(unit_index, request->vehicle_entry.object_index, request->vehicle_entry.seat_index,
-		request->vehicle_entry.skips_entry_animation, request->type, &reset, request->vehicle_entry.forces_seat_entry))
+		request->vehicle_entry.skips_entry_animation, request->type, &finish_now, request->vehicle_entry.forces_seat_entry))
 	{
-		if (reset)
+		if (finish_now)
 		{
 			unit_action_finalize_seat_occupancy(unit_index, request->type);
 		}
@@ -2596,7 +2651,9 @@ bool __stdcall unit_action_vehicle_entry(long unit_index, s_unit_request *reques
 
 bool __stdcall unit_action_align_to_root(long unit_index, long mode_name, long action_name);
 
-// Detaches the rider and restores the weapon and stance. A hurried exit skips the airborne pose.
+// Takes the rider out of its seat: detaches and shows it, restores its stance and, if its primary hand is empty, tries
+// to draw a weapon. A hurried exit requests idle instead of the airborne pose but still marks a biped airborne.
+// A vehicle acting as a rider keeps its animation and weapons.
 // @retail 0xea8e0
 void __stdcall unit_action_leave_vehicle_seat(long unit_index, bool hurried)
 {
@@ -2631,7 +2688,7 @@ void __stdcall unit_action_leave_vehicle_seat(long unit_index, bool hurried)
 	if (current->replication_entity_index != NONE)
 		simulation_entity_mark_changed(current->replication_entity_index, k_unit_vehicle_flag);
 
-	// Restore the rider's weapon and stance before placing the biped outside.
+	// A weapon that cannot be stowed takes priority over the most recently used one.
 	if (!is_vehicle)
 	{
 		if (unit_inventory_weapon_index(unit_index, UNIT_RECORD_AT(unit_index)->current_weapon_index) == NONE)
@@ -2643,7 +2700,7 @@ void __stdcall unit_action_leave_vehicle_seat(long unit_index, bool hurried)
 		unit_action_align_to_root(unit_index, mode_name, action_name);
 	}
 
-	// Reassign controls before notifying the actor and player of the exit.
+	// Reassign controls before notifying the AI of the exit.
 	vehicle_update_driver_and_gunner(vehicle_index);
 	if (!is_vehicle && unit->object_type == _object_kind_biped)
 		biped_place_after_vehicle_exit(unit_index, vehicle_index);
@@ -2658,7 +2715,7 @@ void __stdcall unit_action_leave_vehicle_seat(long unit_index, bool hurried)
 
 // Starts a dismount and returns true if the rider detaches or starts an exit animation or its idle fallback.
 // The rider must be in a seat. A vehicle acting as a rider detaches immediately.
-// A successful dismount request asks the parent vehicle to open.
+// Success requests opening if the seat supports it.
 // @retail 0xeaad0
 bool unit_action_start_dismount(long unit_index)
 {
@@ -2723,8 +2780,8 @@ bool __stdcall unit_action_vehicle_exit(long unit_index, s_unit_request *request
 	return result;
 }
 
-/* Takes the rider out of its seat and adds the motion of its exit animation to its velocity. request_death
-   also marks the unit to die and wakes it. */
+/* Unseats the rider and adds the current base animation's world root velocity,
+   even if the rider has already left. request_death marks the unit to die and wakes it. */
 // @retail 0xeac90
 void __stdcall unit_action_exit_with_velocity(long unit_index, bool hurried, bool request_death)
 {
@@ -2742,7 +2799,7 @@ void __stdcall unit_action_exit_with_velocity(long unit_index, bool hurried, boo
 	state->animation_velocity_get(animation_id, state->channels[_animation_channel_base].frame_position * k_animation_frame_seconds,
 		state->channels[_animation_channel_base].rate, (long)render_model, &velocity);
 
-	// Rotate the velocity into world space while the rider is still attached.
+	// Scale and rotate the velocity into world space before detachment.
 	transform4x3f *matrix = object_compute_world_transform(unit_index, &matrix_storage);
 	vector3f world_velocity;
 
@@ -2761,7 +2818,7 @@ void __stdcall unit_action_exit_with_velocity(long unit_index, bool hurried, boo
 	world_velocity.j = matrix->up.j * velocity_z + matrix->left.j * velocity_y + matrix->forward.j * velocity_x;
 	world_velocity.k = matrix->up.k * velocity_z + matrix->left.k * velocity_y + matrix->forward.k * velocity_x;
 
-	// Add the exit motion to the velocity left by detachment.
+	// Detachment gives the rider the parent's velocity before we add the animation's motion.
 	unit_action_leave_vehicle_seat(unit_index, hurried);
 	unit->linear_velocity.i += world_velocity.i;
 	unit->linear_velocity.j += world_velocity.j;
@@ -2790,9 +2847,9 @@ bool __stdcall unit_action_vehicle_exit_immediate(long unit_index, s_unit_reques
 	return true;
 }
 
-/* Keeps the exit active and always returns true. The exit animation ends the request.
-   If another animation replaces it, the rider tries to start the exit again.
-   For the first 0.2 seconds a biped also pushes down on a vehicle attached to another object. */
+/* Keeps the exit active and always returns true. Retries the dismount if the base clip
+   loses the exit name or disappears. An idle fallback keeps the name.
+   For the first 0.2 seconds a biped can push down on a vehicle attached to another object. */
 // @retail 0xeaeb0
 bool __stdcall unit_action_vehicle_exit_update(long unit_index, long request_type)
 {
@@ -2812,10 +2869,9 @@ bool __stdcall unit_action_vehicle_exit_update(long unit_index, long request_typ
 	return true;
 }
 
-/* Tells whether a unit may board a seat of a vehicle. To board, it sits in a boarding seat of the vehicle and
-   ejects the rider of another seat, the target. An actor's unit may not if that rider is not hostile, nor if
-   another boarding seat for the same target holds a player or a unit that is boarding already. Units without
-   actors always may. */
+/* Returns true if the unit may board from one seat to dislodge another seat's occupant.
+   Units without actors always may. A nonhostile target occupant blocks an actor, as does
+   a player or active boarder in any boarding seat for that target, including the actor's own. */
 // @retail 0xeaf50
 bool unit_action_can_board_seat(long unit_index, long vehicle_index, short target_seat_index)
 {
@@ -2873,8 +2929,8 @@ bool unit_action_can_board_seat(long unit_index, long vehicle_index, short targe
 
 // Starts boarding from one seat and returns true if the boarding request becomes active.
 // The rider tries to dislodge the occupant of another seat during the animation.
-// If the rider will take the controls, it asks the target seat to open and turns a local
-// player's view to the vehicle's heading.
+// Before taking a steering seat, the rider requests opening if supported and turns
+// a local player's view toward the vehicle's intended heading.
 // @retail 0xeb090
 bool __stdcall unit_action_vehicle_board(long unit_index, s_unit_request *request)
 {
@@ -2965,10 +3021,9 @@ void __stdcall unit_action_complete_boarding_transfer(long unit_index, long requ
 	}
 }
 
-/* Keeps boarding active and always returns true. The boarding animation ends the request.
-   The unit requests ejection of the target seat's occupant from the base animation's primary
-   event frame onward, or immediately if there is no such event. For the first 0.2 seconds
-   a boarding biped also pushes down on a vehicle attached to another object. */
+/* Keeps boarding active until the animation ends and always returns true. Each tick from the base
+   clip's primary event onward, or immediately without a clip or event, the rider requests ejection
+   of the target occupant. For 0.2 seconds a biped can push down on a vehicle attached to another object. */
 // @retail 0xeb340
 bool __stdcall unit_action_vehicle_board_update(long unit_index, long request_type)
 {
@@ -3030,7 +3085,7 @@ done:
 	return result;
 }
 
-// Ejects the rider with the stored death request and forces a hard landing for a biped.
+// Ejects the rider with the stored death request and marks a biped's next landing as hard.
 // The two-second ban on vehicle entry applies to players except on distributed clients.
 // @retail 0xeb520
 void __stdcall unit_action_finish_forced_dismount(long unit_index, long request_type)
@@ -3062,9 +3117,9 @@ bool __stdcall unit_action_vehicle_ejection_update(long unit_index, long request
 	return result;
 }
 
-// Attempts to right a vehicle and returns true if it was overturned.
-// The pitch selects the axis for vehicle_update_flip_recovery. At shallow angles the flipper's side, if known, sets the direction.
-// The unit that flips the vehicle receives credit for damage it causes.
+// Starts to turn a vehicle over and returns true if it was overturned. vehicle_update_flip_recovery turns it on later
+// ticks. The pitch selects the axis. At shallow angles the flipper's side, if known, sets the direction.
+// The vehicle takes its damage credit from the flipper's damage owner, or from nobody without a flipper.
 // @retail 0xeb5d0
 bool __stdcall unit_action_vehicle_flip(long unit_index, s_unit_request *request)
 {
@@ -3085,7 +3140,7 @@ bool __stdcall unit_action_vehicle_flip(long unit_index, s_unit_request *request
 				flipper->last_vehicle_index = unit_index;
 				flipper->last_vehicle_interaction_time = g_game_time_globals->game_time;
 			}
-			// A steep pitch selects the side axis. Otherwise use the flipper's side of the vehicle.
+			// A steep pitch selects the side axis. Otherwise use the flipper's side if known.
 			if ((real)fabs(unit->forward.k) > k_flip_side_axis_pitch_threshold)
 			{
 				((s_vehicle_record *)unit)->flip_mode = (byte)((0.0f > unit->forward.k) + (long)_flip_side_negative);
@@ -3141,7 +3196,7 @@ bool __stdcall unit_action_start_positioned_pose(long unit_index, long mode_name
 // A climb request, the member vertical of s_unit_request. This view reads immediate as a bool relative to the
 // start of the request to match the original's code. The shared record stores a byte.
 // The unused tail starts at byte 0x19, just after immediate.
-struct s_unit_request_move
+struct s_unit_request_climb
 {
 	long type;
 	point3f point;
@@ -3149,33 +3204,33 @@ struct s_unit_request_move
 	bool immediate;
 	byte unused_request_tail[sizeof(s_unit_request) - (offsetof(s_unit_request, vertical.immediate) + sizeof(byte))];
 };
-CHECK_SIZE(s_unit_request_move, sizeof(s_unit_request));
-CHECK_OFFSET(s_unit_request_move, point, offsetof(s_unit_request, vertical.point));
-CHECK_OFFSET(s_unit_request_move, facing, offsetof(s_unit_request, vertical.facing));
-CHECK_OFFSET(s_unit_request_move, immediate, offsetof(s_unit_request, vertical.immediate));
+CHECK_SIZE(s_unit_request_climb, sizeof(s_unit_request));
+CHECK_OFFSET(s_unit_request_climb, point, offsetof(s_unit_request, vertical.point));
+CHECK_OFFSET(s_unit_request_climb, facing, offsetof(s_unit_request, vertical.facing));
+CHECK_OFFSET(s_unit_request_climb, immediate, offsetof(s_unit_request, vertical.immediate));
 
-/* Requests a climb at the given point and returns true if the unit enters climbing physics
-   or starts the entry pose. An immediate climb drops all other actions.
-   Otherwise the unit tries the entry animation and falls back to idle in climbing mode. */
+/* Requests a climb at the given point for an unattached unit and returns true if climbing
+   physics or the entry pose starts. Immediate entry clears actions without interruption handlers.
+   Otherwise the entry animation can fall back to idle in climbing mode. */
 // @retail 0xeb7e0
 bool __stdcall unit_action_enter_vertical_movement(long unit_index, s_unit_request *request)
 {
 	bool result = false;
-	s_unit_request_move *move = (s_unit_request_move *)request;
+	s_unit_request_climb *climb = (s_unit_request_climb *)request;
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	s_unit_actions *actions = UNIT_ACTIONS_GET(unit);
 
 	if (unit->parent_index == NONE)
 	{
-		if (move->immediate)
+		if (climb->immediate)
 		{
 			vector3f facing;
 
-			vector3f_assign(&facing, move->facing.x, move->facing.y, 0.0f);
+			vector3f_assign(&facing, climb->facing.x, climb->facing.y, 0.0f);
 			object_detach_by_type(unit_index);
 			if (vector3f_normalize_get_length(&facing) > 0.0f)
 				object_set_position_and_axes(unit_index, NULL, &facing, g_real_math_up3d, NULL, false);
-			biped_begin_vertical_movement(unit_index, &move->point);
+			biped_begin_vertical_movement(unit_index, &climb->point);
 
 			s_unit_actions *current = UNIT_ACTIONS_GET(UNIT_RECORD_AT(unit_index));
 
@@ -3183,14 +3238,14 @@ bool __stdcall unit_action_enter_vertical_movement(long unit_index, s_unit_reque
 			current->pose_mode = _unit_pose_none;
 			result = true;
 		}
-		else if (!(bit_vector_test(actions->active, move->type)))
+		else if (!(bit_vector_test(actions->active, climb->type)))
 		{
 			vector3f facing;
 
-			vector3f_assign(&facing, move->facing.x, move->facing.y, 0.0f);
-			if (unit_action_start_positioned_pose(unit_index, _animation_mode_vertical, _unit_pose_climb, _animation_enter_vertical, &move->point, &facing))
+			vector3f_assign(&facing, climb->facing.x, climb->facing.y, 0.0f);
+			if (unit_action_start_positioned_pose(unit_index, _animation_mode_vertical, _unit_pose_climb, _animation_enter_vertical, &climb->point, &facing))
 			{
-				bit_vector_set(actions->active, move->type, true);
+				bit_vector_set(actions->active, climb->type, true);
 				result = true;
 			}
 		}
@@ -3198,8 +3253,8 @@ bool __stdcall unit_action_enter_vertical_movement(long unit_index, s_unit_reque
 	return result;
 }
 
-/* Starts the climb when the animation that leads into it has ended, at the place where that animation has left
-   the unit. Corrects the unit's root node so that the body does not move. */
+/* Ends the entry pose and starts climbing physics if climbing idle is available.
+   Aligns its first frame with the last entry pose to keep the body in place. */
 // @retail 0xeb960
 void __stdcall unit_action_vertical_entry_finished(long unit_index, long request_type)
 {
@@ -3251,7 +3306,7 @@ bool __stdcall unit_action_exit_vertical_movement(long unit_index, s_unit_reques
 
 /* Writes the unit's world direction to facing. For an attached unit, the parent node rotates
    the unit's local direction into world coordinates. */
-PRIVATE __forceinline void unit_action_seat_facing_get(s_unit_record *unit, vector3f *facing)
+PRIVATE __forceinline void unit_action_world_facing_get(s_unit_record *unit, vector3f *facing)
 {
 	if (unit->parent_index == NONE)
 	{
@@ -3267,8 +3322,8 @@ PRIVATE __forceinline void unit_action_seat_facing_get(s_unit_record *unit, vect
 	}
 }
 
-// A request to take cover or to peek from it, the member cover_pose of s_unit_request. This view has the type
-// in front, which preserves the order of the pose loads on both cover paths.
+// This view of s_unit_request covers both taking cover and peeking out. mode is _cover_from_pose or the side of the
+// cover. type is a member here to match the order of the original's loads.
 struct s_unit_request_cover_pose
 {
 	long type;
@@ -3283,8 +3338,8 @@ CHECK_OFFSET(s_unit_request_cover_pose, facing, offsetof(s_unit_request, cover_p
 CHECK_OFFSET(s_unit_request_cover_pose, mode, offsetof(s_unit_request, cover_pose.cover_mode));
 
 // Requests cover and returns true if the entry animation or idle in the cover mode starts.
-// A new cover pose uses the requested point and facing. From a peek, the pose that looks
-// out of cover, the unit returns to the corresponding cover pose in place.
+// When peeking or using _cover_from_pose, the unit needs a peek animation and tries
+// the matching cover idle in place. Otherwise it uses the requested point and facing.
 // The test for NONE after the switch is written this way to match the original's code.
 // @retail 0xebb40
 bool __stdcall unit_action_take_cover(long unit_index, s_unit_request *request)
@@ -3307,13 +3362,13 @@ bool __stdcall unit_action_take_cover(long unit_index, s_unit_request *request)
 			entry_animation = _animation_enter;
 			switch (variant)
 			{
-			case _cover_variant_1:
+			case _cover_pose_right:
 				mode_name = _animation_cover_1;
 				break;
-			case _cover_variant_2:
+			case _cover_pose_left:
 				mode_name = _animation_cover_2;
 				break;
-			case _cover_variant_3:
+			case _cover_pose_center:
 				mode_name = _animation_cover_3;
 				break;
 			default:
@@ -3324,7 +3379,7 @@ bool __stdcall unit_action_take_cover(long unit_index, s_unit_request *request)
 		{
 			// The current peek selects the matching idle cover pose.
 			object_get_world_position(unit_index, &point);
-			unit_action_seat_facing_get(unit, &facing);
+			unit_action_world_facing_get(unit, &facing);
 			entry_animation = _animation_idle;
 
 			long current_action_name;
@@ -3357,8 +3412,8 @@ done:
 }
 
 // Requests a peek from cover and returns true if the entry animation or idle in the peek mode starts.
-// A new peek uses the requested point and facing. From a cover pose, the unit uses the
-// corresponding peek pose in place.
+// In cover or with _cover_from_pose, the unit needs a cover animation and tries
+// the matching idle peek in place. Otherwise it uses the requested point and facing.
 // The test for NONE after the switch is written this way to match the original's code.
 // @retail 0xebd30
 bool __stdcall unit_action_peek_from_cover(long unit_index, s_unit_request *request)
@@ -3381,13 +3436,13 @@ bool __stdcall unit_action_peek_from_cover(long unit_index, s_unit_request *requ
 			entry_animation = _animation_enter;
 			switch (variant)
 			{
-			case _cover_variant_1:
+			case _cover_pose_right:
 				mode_name = _animation_peek_1;
 				break;
-			case _cover_variant_2:
+			case _cover_pose_left:
 				mode_name = _animation_peek_2;
 				break;
-			case _cover_variant_3:
+			case _cover_pose_center:
 				mode_name = _animation_peek_3;
 				break;
 			default:
@@ -3398,7 +3453,7 @@ bool __stdcall unit_action_peek_from_cover(long unit_index, s_unit_request *requ
 		{
 			// The current cover pose selects the matching idle peek.
 			object_get_world_position(unit_index, &point);
-			unit_action_seat_facing_get(unit, &facing);
+			unit_action_world_facing_get(unit, &facing);
 			entry_animation = _animation_idle;
 
 			long current_action_name;
@@ -3439,7 +3494,7 @@ bool __stdcall unit_action_play_named_pose(long unit_index, s_unit_request *requ
 	vector3f facing;
 
 	object_get_world_position(unit_index, &point);
-	unit_action_seat_facing_get(UNIT_RECORD_AT(unit_index), &facing);
+	unit_action_world_facing_get(UNIT_RECORD_AT(unit_index), &facing);
 
 	long mode_name = request->named_pose.animation_mode_name;
 	long pose_mode = request->named_pose.mode;
@@ -3458,7 +3513,7 @@ bool __stdcall unit_action_exit_pose(long unit_index, s_unit_request *request)
 	if (UNIT_ACTIONS_GET(UNIT_RECORD_AT(unit_index))->pose_mode != _unit_pose_none)
 	{
 		if (unit_animation_base_change(unit_index, _string_id_current, _string_id_current, _string_id_current,
-			_animation_exit, k_short_blend_seconds, false, k_animation_no_lookup_flags))
+			_animation_exit, k_short_blend_seconds, false, k_animation_lookup_no_flags))
 			result = true;
 		else
 			unit_action_restore_after_pose(unit_index, _animation_mode_default, _animation_idle);
@@ -3466,9 +3521,9 @@ bool __stdcall unit_action_exit_pose(long unit_index, s_unit_request *request)
 	return result;
 }
 
-/* Ends a pose. A biped goes into the given mode and action with its default physics, faces the way the pose
-   has turned it, and gets its root node corrected so that the body does not move. Any other unit goes back
-   into the physics world and into the idle animation, whatever mode and action were asked for. */
+/* Ends the pose and restores physics even if playback fails. A biped tries the requested
+   mode and action and corrects its root to keep the body in place. Other units align
+   to their root and try idle in the default mode. */
 // @retail 0xec0d0
 void __stdcall unit_action_restore_after_pose(long unit_index, long mode_name, long action_name)
 {
@@ -3525,7 +3580,7 @@ void __stdcall unit_action_restore_after_pose(long unit_index, long mode_name, l
 	}
 }
 
-// Returns the unit to its normal idle stance when a pose or movement animation ends.
+// Ends the pose and requests idle in the default mode.
 // @retail 0xec2b0
 void __stdcall unit_action_pose_exit_finished(long unit_index, long request_type)
 {
@@ -3533,7 +3588,8 @@ void __stdcall unit_action_pose_exit_finished(long unit_index, long request_type
 }
 
 // Requests flight after a pose and returns true if the exit animation starts.
-// The active request selects flight when that animation ends. An immediate exit leaves flight unrequested.
+// If the unit is still in its pose when that animation ends, the active request selects flight. Without an exit
+// animation, the unit leaves the pose at once and flight stays unrequested.
 // @retail 0xec2d0
 bool __stdcall unit_action_resume_flight(long unit_index, s_unit_request *request)
 {
@@ -3549,7 +3605,8 @@ bool __stdcall unit_action_resume_flight(long unit_index, s_unit_request *reques
 	return result;
 }
 
-// Restores the flying animation and flight physics for bipeds. Other units return to idle.
+// Ends the pose and switches a biped to flight physics even if idle in flying mode fails.
+// Other units try idle in the default mode.
 // @retail 0xec330
 void __stdcall unit_action_resume_flight_finished(long unit_index, long request_type)
 {
@@ -3565,7 +3622,7 @@ void __stdcall unit_action_resume_flight_finished(long unit_index, long request_
 }
 
 // Schedules a blow against an obstacle and returns true if the direction is ahead, left or right.
-// The blow is due at the animation event or after 0.8 seconds if the clip has no event.
+// The blow is due at the first primary event or after 0.8 seconds without one.
 // If the clip cannot play, the unit tries to face its aim and the blow is due on the second update.
 // The update checks whether the request specifies a target.
 // @retail 0xec380
@@ -3595,7 +3652,7 @@ bool __stdcall unit_action_smash_obstacle(long unit_index, s_unit_request *reque
 	unit_action_interrupt(unit_index, _unit_request_reload_0);
 	unit_action_interrupt(unit_index, _unit_request_offhand_reload_0);
 
-	// Use the clip event when available. A clip without one still gets a timed strike.
+	// A clip without a primary event still gets a timed strike.
 	if (unit_animation_play_name(unit_index, animation_name, k_action_blend_seconds, &channel, _action_channel_default))
 	{
 		real event_time = channel->get_event_time();
@@ -3653,10 +3710,9 @@ CHECK_SIZE(s_damage_event, 0x88);
 CHECK_OFFSET(s_damage_event, location, 0x1c);
 CHECK_OFFSET(s_damage_event, attack_category, 0x84);
 
-// Counts down to the blow and returns true while a target is specified and the strike is still pending.
-// On the strike tick, tries to damage the obstacle if it is still ahead. The blow points upward and in
-// the selected direction. A biped can also play an impact effect, which faces the opposite way.
-// The attempt ends the action even if the blow misses.
+// Counts down to the blow and returns true while a target is specified and the blow is pending.
+// On the strike tick, tries to damage the obstacle if it is still ahead, then ends the action even on a miss.
+// A biped can play an impact effect facing opposite the blow even without a damage tag.
 // @retail 0xec4f0
 bool __stdcall unit_action_smash_obstacle_update(long unit_index, long request_type)
 {
@@ -3685,7 +3741,7 @@ bool __stdcall unit_action_smash_obstacle_update(long unit_index, long request_t
 			point3f target_position;
 			point3f unit_position;
 
-			// Reject a target behind the unit using its horizontal facing.
+			// Strike only with a usable horizontal heading and a target strictly ahead.
 			direction.k = 0.0f;
 			if (vector3f_normalize_get_length(&direction) != 0.0f)
 			{
@@ -3737,7 +3793,8 @@ bool __stdcall unit_action_smash_obstacle_update(long unit_index, long request_t
 							s_damage_event damage;
 
 							damage.material_index = NONE;
-							// Initialization just stores this index. The smash tag replaces it below.
+							// Clears the event and sets defaults. The unit's index only fills the place of the damage
+							// definition, which is set below.
 							damage_event_initialize(&damage, unit_index);
 							damage.attack_category = _damage_melee_ordinary;
 							damage.scale = 1.0f;
@@ -3776,6 +3833,8 @@ bool __stdcall unit_action_smash_obstacle_update(long unit_index, long request_t
 
 										if (model_body_index != NONE)
 										{
+											// The surface normal opposes the blow. The impact itself points straight down. The smaller
+											// impact_sound_size picks the material's extra sound and effect.
 											vector3f surface_normal;
 											byte material_variant;
 
@@ -3834,7 +3893,7 @@ bool __stdcall unit_action_takeoff(long unit_index, s_unit_request *request)
 	if (request->takeoff.immediate)
 	{
 		if (unit_animation_base_change(unit_index, _animation_mode_flying, _string_id_current, _string_id_current,
-			_animation_idle, k_long_blend_seconds, false, k_animation_no_lookup_flags))
+			_animation_idle, k_long_blend_seconds, false, k_animation_lookup_no_flags))
 		{
 			biped_set_flying_physics(unit_index);
 			result = true;
@@ -3846,7 +3905,7 @@ bool __stdcall unit_action_takeoff(long unit_index, s_unit_request *request)
 		vector3f facing;
 
 		object_get_world_position(unit_index, &point);
-		unit_action_seat_facing_get(UNIT_RECORD_AT(unit_index), &facing);
+		unit_action_world_facing_get(UNIT_RECORD_AT(unit_index), &facing);
 		result = unit_action_start_positioned_pose(unit_index, _animation_mode_flying, _unit_pose_takeoff, _animation_takeoff, &point, &facing);
 	}
 	return result;
@@ -3892,7 +3951,7 @@ void biped_set_flying_physics(long unit_index)
 	unit->landing_duration_ticks = 0;
 }
 
-// Goes into the flying mode, with flying physics, when the takeoff animation has ended.
+// Ends takeoff and starts flight physics even if idle fails. The caller must supply a biped.
 // @retail 0xecb20
 void __stdcall unit_action_enable_hover_after_takeoff(long unit_index, long request_type)
 {
@@ -3906,10 +3965,9 @@ void __stdcall unit_action_enable_hover_after_takeoff(long unit_index, long requ
 	unit->landing_duration_ticks = 0;
 }
 
-// Requests a landing at the given point and facing and returns true if the landing or its fallback succeeds.
-// The pose first tries the landing animation and then idle in flying mode.
-// If a biped is still without the landing animation, it tries idle in the default mode.
-// Only success in the default mode clears its actions and restores walking physics on this path.
+// Requests a landing at the given point and facing and returns true if the final animation request succeeds.
+// If the landing clip fails, the unit tries flying idle. A biped then tries default idle even if flying
+// idle starts. Success on that last attempt clears its actions and restores walking physics.
 // @retail 0xecb80
 bool __stdcall unit_action_land(long unit_index, s_unit_request *request)
 {
@@ -3926,7 +3984,7 @@ bool __stdcall unit_action_land(long unit_index, s_unit_request *request)
 		if (!result || action_name != _animation_land)
 		{
 			if (unit_animation_base_change(unit_index, _animation_mode_default, _string_id_current, _string_id_current,
-				_animation_idle, k_failed_landing_blend_seconds, false, k_animation_no_lookup_flags))
+				_animation_idle, k_failed_landing_blend_seconds, false, k_animation_lookup_no_flags))
 			{
 				s_unit_actions *actions = UNIT_ACTIONS_GET(UNIT_RECORD_AT(unit_index));
 
@@ -3944,7 +4002,8 @@ bool __stdcall unit_action_land(long unit_index, s_unit_request *request)
 	return result;
 }
 
-// Returns the unit to idle, and a biped to walking physics, when the landing animation has ended.
+// Ends the landing pose and requests idle in the default mode.
+// A biped switches to walking physics even if idle fails.
 // @retail 0xecc70
 void __stdcall unit_action_restore_walking_after_flight(long unit_index, long request_type)
 {
@@ -4010,10 +4069,10 @@ bool __stdcall unit_action_leap_from_pose(long unit_index, s_unit_request *reque
 	return result;
 }
 
-/* Tries to leap to the point kept by unit_action_leap_from_pose at 0.01 above the minimum speed that reaches it.
-   The first calculation aims straight and leaves the minimum speed unset if gravity is nonpositive
-   or if both the horizontal distance and the target's height above the unit are at most 0.0001.
-   This includes a target directly below the unit. */
+/* Tries to launch the unit at the saved target on a low arc, at 0.01 above the lowest speed that reaches it.
+   The first call finds only that speed and the second the arc. The first call aims straight if gravity is nonpositive
+   or if both the horizontal distance and the target's height above the unit are at most 0.0001. That leaves
+   minimum_speed unset, and the second call still uses whatever it holds. */
 // @retail 0xecdc0
 void __stdcall unit_action_leap_on_exit(long unit_index, long request_type)
 {
@@ -4036,7 +4095,7 @@ void __stdcall unit_action_leap_on_exit(long unit_index, long request_type)
 		vector3f_scale(&launch_direction, solved_speed, &launch_direction);
 		object_store_velocities(unit_index, &launch_direction, NULL, false);
 		havok_object_set_velocity(unit_index, &launch_direction, NULL, true);
-		if (length_sq3f(&launch_direction) > k_leap_min_speed_squared)
+		if (length_sq3f(&launch_direction) > k_leap_wake_speed_squared)
 		{
 			object_set_physics_at_rest(unit_index, false);
 			object_wake_with_parents(unit_index);
@@ -4056,7 +4115,7 @@ bool __stdcall unit_action_prepare_jump(long unit_index, s_unit_request *request
 	if (!unit_animation_blocks_new_action(unit_index) &&
 		(UNIT_RECORD_AT(unit_index)->object_type != _object_kind_biped || !biped_is_airborne(unit_index)) &&
 		unit_animation_base_change(unit_index, _string_id_current, _string_id_current, _string_id_current,
-			_animation_prepare_jump, k_short_blend_seconds, false, k_animation_no_lookup_flags))
+			_animation_prepare_jump, k_short_blend_seconds, false, k_animation_lookup_no_flags))
 	{
 		if (request->prepare_jump.has_facing)
 			unit_action_set_horizontal_facing(unit_index, &request->prepare_jump.facing);
@@ -4065,7 +4124,8 @@ bool __stdcall unit_action_prepare_jump(long unit_index, s_unit_request *request
 	return result;
 }
 
-// Makes a biped jump when the animation that prepares it has ended.
+// Tries to make a biped jump when the preparation animation ends.
+// An airborne biped or one in a hard landing skips the jump.
 // @retail 0xecfc0
 void __stdcall unit_action_jump_preparation_finished(long unit_index, long request_type)
 {
@@ -4098,11 +4158,9 @@ PRIVATE __forceinline point3f *unit_action_point_to_world(transform4x3f const *m
 	return out;
 }
 
-// Holds a revived unit in its revival pose and returns true if it finds the required marker
-// and starts the hold animation. A swarm creature can take over a unit. The caller revives
-// that unit before requesting the pose. The variant selects the marker and animation.
-// The hold lasts for the requested ticks, or two seconds for a nonpositive duration.
-// Bipeds switch to walking physics even if the hold fails.
+// Holds a unit in its revival pose after a swarm creature takes it over and the caller revives it.
+// Returns true if it finds the variant's marker and starts its animation for the requested ticks
+// or two seconds if nonpositive. Bipeds switch to walking physics even if the hold fails.
 // @retail 0xecff0
 bool __stdcall unit_action_revival_hold(long unit_index, s_unit_request *request)
 {
@@ -4122,12 +4180,12 @@ bool __stdcall unit_action_revival_hold(long unit_index, s_unit_request *request
 	case _unit_variant_0:
 		result = object_find_markers(unit_index, _marker_revival_hold_0, &marker, 1, false) > 0 &&
 			unit_animation_base_change(unit_index, _animation_mode_default, _string_id_current, _string_id_current,
-				_animation_revival_hold_0, k_short_blend_seconds, false, k_animation_no_lookup_flags);
+				_animation_revival_hold_0, k_short_blend_seconds, false, k_animation_lookup_no_flags);
 		break;
 	case _unit_variant_1:
 		result = object_find_markers(unit_index, _marker_revival_hold_1, &marker, 1, false) > 0 &&
 			unit_animation_base_change(unit_index, _animation_mode_default, _string_id_current, _string_id_current,
-				_animation_revival_hold_1, k_short_blend_seconds, false, k_animation_no_lookup_flags);
+				_animation_revival_hold_1, k_short_blend_seconds, false, k_animation_lookup_no_flags);
 		break;
 	}
 	if (result)
@@ -4135,7 +4193,7 @@ bool __stdcall unit_action_revival_hold(long unit_index, s_unit_request *request
 		vector3f forward;
 		vector3f up;
 
-		// Only a free unit turns to face away from the marker axis.
+		// Turn an unattached unit away from the marker's up axis if possible.
 		if (unit->parent_index == NONE)
 		{
 			vector3f left;
@@ -4160,8 +4218,8 @@ bool __stdcall unit_action_revival_hold(long unit_index, s_unit_request *request
 		quaternionf inverse_rotation;
 		quaternionf orientation;
 
-		/* The root stays fixed in the world as the unit turns. An attached unit leaves
-		   forward and up unset. */
+		// The root stays fixed in the world during the turn. An attached unit does not turn and leaves forward and up
+		// unset. This frame still reads them, so its root ends up in an arbitrary pose.
 		unit_action_frame_build(&frame, &object_matrix.position, &forward, &up);
 		real scale = object_matrix.scale;
 		real x = root_pose->translation.x;
@@ -4184,7 +4242,7 @@ bool __stdcall unit_action_revival_hold(long unit_index, s_unit_request *request
 		root_pose->translation = local;
 		root_pose->quaternion = orientation;
 
-		// A zero or negative duration gives a two-second hold.
+		// Nonpositive durations default to two seconds.
 		actions->revival_hold_ticks = request->revival.hold_ticks;
 		if (actions->revival_hold_ticks <= 0)
 			actions->revival_hold_ticks = g_game_time_globals->ticks_per_second << k_revival_duration_shift;
@@ -4211,14 +4269,14 @@ bool __stdcall unit_action_revival_hold_update(long unit_index, long request_typ
 			result = true;
 		else
 			unit_animation_base_change(unit_index, _animation_mode_default, _string_id_current, _string_id_current,
-				_animation_revival_release, k_short_blend_seconds, false, k_animation_no_lookup_flags);
+				_animation_revival_release, k_short_blend_seconds, false, k_animation_lookup_no_flags);
 	}
 	return result;
 }
 
-/* Requests the animation that lets a squad member out of a vehicle and returns true if playback
-   succeeds and the spawn delay is set. The delay is the event time or three seconds without
-   an event. A zero-tick delay never triggers the spawn. */
+/* Requests the animation that lets a squad member out of a vehicle and returns true if the unit accepts it.
+   The spawn is then due at the first primary event, or after three seconds without one. A delay that rounds to
+   zero ticks never triggers the spawn. */
 // @retail 0xed600
 bool unit_action_play_spawn_animation(long unit_index, s_unit_actions *actions)
 {
@@ -4238,9 +4296,9 @@ bool unit_action_play_spawn_animation(long unit_index, s_unit_actions *actions)
 	return result;
 }
 
-// Requests that a vehicle let out a squad member and returns true if opening or the spawn animation
-// succeeds. If the vehicle is closing, it requests opening first. The update then tries the spawn
-// animation. Otherwise the vehicle requests the spawn animation at once.
+// Requests that a vehicle let out a squad member and returns true if the first animation request succeeds.
+// A closing vehicle requests opening first and leaves the spawn animation to the update.
+// Otherwise it requests the spawn animation at once.
 // @retail 0xed680
 bool __stdcall unit_action_begin_squad_spawn(long unit_index, s_unit_request *request)
 {
@@ -4262,11 +4320,9 @@ bool __stdcall unit_action_begin_squad_spawn(long unit_index, s_unit_request *re
 	return result;
 }
 
-// Advances the vehicle's spawn request and returns true while it waits for the opening or spawn event.
-// A failed attempt to play the spawn animation ends the request. A zero-tick delay leaves it active
-// while that animation remains current. Once it changes, the vehicle can try the spawn animation again.
-// Only a positive countdown that reaches zero triggers a spawn attempt, and only if the vehicle's
-// body is not depleted. Reaching zero ends the request either way.
+// Advances the vehicle's spawn request and returns true while it waits. Failed playback ends the request.
+// A zero-tick delay allows a retry once the base action is no longer squad spawn.
+// A positive countdown reaching zero ends the request and tries to spawn unless the body is depleted.
 // @retail 0xed710
 bool __stdcall unit_action_squad_spawn_update(long unit_index, long request_type)
 {
@@ -4292,6 +4348,7 @@ bool __stdcall unit_action_squad_spawn_update(long unit_index, long request_type
 		}
 		else if (actions->squad_spawn_ticks > 0 && --actions->squad_spawn_ticks <= 0)
 		{
+			// Spawn one member without requesting garbage collection.
 			if (!TEST_FIELD_BIT((unit->vitality_flags_word >> _body_depleted_bit) & 1))
 				squad_spawn(1, actions->squad_index, actions->squad_placement_index, true, false);
 			actions->squad_index = NONE;
@@ -4302,10 +4359,9 @@ bool __stdcall unit_action_squad_spawn_update(long unit_index, long request_type
 	return result;
 }
 
-/* Schedules the weapon check in unit_action_resolve_weapon_loss and always returns true.
-   The unit tries the flinch action in flinch mode first. If that fails, it tries default mode.
-   The check falls on the animation event or one third of the way through the clip if it has
-   no event. If both attempts fail, the check runs on the next update. */
+/* Tries the flinch animation in flinch mode, then default mode, and always returns true.
+   Schedules the weapon loss check at the first primary event or a third of the way through
+   the clip without one. A zero-tick delay or failed playback puts the check on the next update. */
 // @retail 0xed800
 bool __stdcall unit_action_start_flinch(long unit_index, s_unit_request *request)
 {
@@ -4314,9 +4370,9 @@ bool __stdcall unit_action_start_flinch(long unit_index, s_unit_request *request
 
 	actions->flinch_ticks = 0;
 	if (unit_animation_base_change(unit_index, _animation_flinch, _string_id_current, _string_id_current,
-		_animation_flinch, k_long_blend_seconds, false, k_animation_no_lookup_flags) ||
+		_animation_flinch, k_long_blend_seconds, false, k_animation_lookup_no_flags) ||
 		unit_animation_base_change(unit_index, _animation_mode_default, _string_id_current, _string_id_current,
-			_animation_flinch, k_long_blend_seconds, false, k_animation_no_lookup_flags))
+			_animation_flinch, k_long_blend_seconds, false, k_animation_lookup_no_flags))
 	{
 		s_animation_state *state = UNIT_ANIMATION_STATE(unit);
 		real event_time = state->channels[_animation_channel_base].get_event_time();
@@ -4335,10 +4391,9 @@ bool __stdcall unit_action_start_flinch(long unit_index, s_unit_request *request
 	return true;
 }
 
-// Counts down to the weapon check and returns true while the check is pending.
-// When the countdown ends, the unit keeps a melee weapon. For any other primary weapon, it tries
-// to create a replacement from the actor's melee settings. It drops the original if there is no
-// replacement or creation fails. The check ends the action.
+// Counts down to the weapon check and returns true while it is pending. The unit keeps a melee weapon.
+// In place of any other primary weapon, an actor's unit tries to create the one named in its melee settings.
+// If none is created, the unit drops its weapon. If the unit cannot take the new weapon, nothing else is tried.
 // @retail 0xed910
 bool __stdcall unit_action_resolve_weapon_loss(long unit_index, long request_type)
 {
@@ -4399,15 +4454,16 @@ bool __stdcall unit_action_melee_flurry(long unit_index, s_unit_request *request
 	bool result = false;
 
 	if (unit_animation_base_change(unit_index, _animation_mode_default, _string_id_current, _string_id_current,
-		_animation_melee_flurry, k_long_blend_seconds, false, k_animation_no_lookup_flags))
+		_animation_melee_flurry, k_long_blend_seconds, false, k_animation_lookup_no_flags))
 		result = true;
 	return result;
 }
 
 void actor_behavior_record_deployed_weapon(long actor_index, long deployed_weapon_index);
 
-// Sets up the primary weapon: drops it and creates the object that its definition gives for a deployed weapon.
-// That object stands on the ground, or at the unit's height if the probe misses.
+// Tries to deploy the primary weapon by dropping it and creating its deployed object.
+// The object stands upright at the probe hit. Without a hit, it uses the unit's
+// height and axes at the marker's horizontal position or the weapon's if no marker exists.
 // @retail 0xeda70
 void __stdcall unit_action_place_deployed_weapon(long unit_index)
 {
@@ -4430,7 +4486,7 @@ void __stdcall unit_action_place_deployed_weapon(long unit_index)
 			vector3f forward;
 			vector3f up;
 
-			// Probe below the deployment marker for a level placement.
+			// Probe down from above the deployment marker.
 			if (object_find_markers(weapon_index, _marker_weapon_deployment, &marker, 1, false) > 0)
 			{
 				point3f start;
@@ -4488,14 +4544,14 @@ void __stdcall unit_action_place_deployed_weapon(long unit_index)
 
 				long deployed_index = object_new_from_placement(&placement);
 
-				// Only an actor opens the deployed weapon and deletes the carried one.
+				// An actor marks the carried weapon for deletion even if opening fails.
 				if (deployed_index != NONE && current->actor_index != NONE)
 				{
 					s_unit_request open;
 
 					open.type = _unit_request_open;
 					open.playback_options.finish_immediately = false;
-					PORT_SET(open.playback_options.should_hold_animation, false); // a stray 1 pauses the deployed weapon
+					PORT_SET(open.playback_options.should_hold_animation, false); // a stray 1 can pause the opening animation
 					unit_action_begin_opening(deployed_index, &open);
 					actor_behavior_record_deployed_weapon(current->actor_index, deployed_index);
 					object_request_deletion(weapon_index);
@@ -4507,8 +4563,8 @@ void __stdcall unit_action_place_deployed_weapon(long unit_index)
 	actions->weapon_deployment_attempted = true;
 }
 
-// Starts the animation that sets up the primary weapon and returns true if it starts.
-// An unattached unit also turns if the request supplies a nonzero horizontal direction.
+// Starts the animation that deploys the primary weapon and returns true if it starts.
+// On success, an unattached unit turns toward the requested horizontal direction if it can normalize it.
 // @retail 0xede60
 bool __stdcall unit_action_plant_weapon(long unit_index, s_unit_request *request)
 {
@@ -4516,7 +4572,7 @@ bool __stdcall unit_action_plant_weapon(long unit_index, s_unit_request *request
 	bool result = false;
 
 	if (unit_animation_base_change(unit_index, _animation_mode_default, _string_id_current, _string_id_current,
-		_animation_plant_weapon, k_long_blend_seconds, false, k_animation_no_lookup_flags))
+		_animation_plant_weapon, k_long_blend_seconds, false, k_animation_lookup_no_flags))
 	{
 		actions->active[1] |= k_unit_request_plant_weapon_flag;
 		actions->weapon_deployment_attempted = false;
@@ -4532,9 +4588,9 @@ bool __stdcall unit_action_plant_weapon(long unit_index, s_unit_request *request
 	return result;
 }
 
-/* Waits for the deployment event and returns true while the wait continues.
-   At the event, tries to set the weapon up and returns false even if the attempt fails.
-   A different animation also ends the wait. */
+/* Returns true while waiting for the deployment action's primary event.
+   Reaching the event triggers one deployment attempt. A change of base action
+   also ends the wait, even if the clip has no event. */
 // @retail 0xedf10
 bool __stdcall unit_action_plant_weapon_update(long unit_index, long request_type)
 {
@@ -4582,7 +4638,7 @@ void unit_action_set_horizontal_facing(long unit_index, point2f const *facing)
 }
 
 /* Stands an unattached unit upright and turns it toward the horizontal part of its aim.
-   A vertical aim leaves the unit unchanged. */
+   A horizontal length below 0.0001 leaves the unit unchanged. */
 // @retail 0xedff0
 void unit_action_face_aim(long unit_index)
 {
@@ -4644,11 +4700,9 @@ PRIVATE __forceinline point3f *unit_action_untransform_point(transform4x3f const
 	return out;
 }
 
-// Places the unit at the requested point and facing and returns true if the requested animation
-// or idle in the same mode starts. Success detaches the unit from its parent and records the pose.
-// A biped moves under animation control. Its root keeps the body's initial position and orientation
-// in the world as the unit moves to the new point. Other units leave the physics world if active
-// and move directly to the requested point.
+// Places the unit at the requested point and facing and returns true if the animation or idle in
+// the same mode starts. Success detaches the unit and records the pose. Animation drives bipeds.
+// Other units leave the physics world if active and move directly to the requested point.
 // @retail 0xee090
 bool __stdcall unit_action_start_positioned_pose(long unit_index, long mode_name, long pose_mode, long action_name, point3f const *point,
 	vector3f const *facing)
@@ -4656,18 +4710,18 @@ bool __stdcall unit_action_start_positioned_pose(long unit_index, long mode_name
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	s_unit_actions *actions = UNIT_ACTIONS_GET(unit);
 	bool result = unit_animation_base_change(unit_index, mode_name, _string_id_current, _string_id_current,
-		action_name, k_short_blend_seconds, false, k_animation_no_lookup_flags);
+		action_name, k_short_blend_seconds, false, k_animation_lookup_no_flags);
 
 	if (!result)
 	{
 		result = unit_animation_base_change(unit_index, mode_name, _string_id_current, _string_id_current,
-			_animation_idle, k_short_blend_seconds, false, k_animation_no_lookup_flags);
+			_animation_idle, k_short_blend_seconds, false, k_animation_lookup_no_flags);
 	}
 	if (result)
 	{
 		object_detach_by_type(unit_index);
 
-		// Only bipeds use animation physics. Other units move straight to the requested point.
+		// Only bipeds switch to animation physics and adjust the previous root pose.
 		if (unit->object_type != _object_kind_biped)
 		{
 			if (TEST_FIELD_BIT((unit->rigid_body_flags >> _unit_physics_active_bit) & 1))
@@ -4687,7 +4741,7 @@ bool __stdcall unit_action_start_positioned_pose(long unit_index, long mode_name
 			quaternionf target_orientation;
 			quaternionf orientation;
 
-			// The animation drives the upright biped.
+			// Keep the old axes if the horizontal facing is too short to normalize.
 			flat = *facing;
 			flat.k = 0.0f;
 			object_compute_world_transform(unit_index, &object_matrix);
@@ -4698,7 +4752,8 @@ bool __stdcall unit_action_start_positioned_pose(long unit_index, long mode_name
 			s_animation_node_orientation *root_pose = (s_animation_node_orientation *)((byte *)unit + unit->previous_orientations_offset);
 			point3f world;
 
-			// The body starts in the same world pose with the root relative to the target.
+			// Express the old world pose relative to the target so the body starts in place. This uses the full facing.
+			// It matches the biped's own frame only if the facing is horizontal.
 			matrix4x3_from_position_and_axes(&target, point, facing, g_real_math_up3d);
 			unit_action_transform_point(&object_matrix, &root_pose->translation, &world);
 			unit_action_untransform_point(&target, &world, &local);
@@ -4717,11 +4772,9 @@ bool __stdcall unit_action_start_positioned_pose(long unit_index, long mode_name
 
 enum { k_unit_vertical_axis = 2 };
 
-/* Aligns the unit to its root node and always returns true, even if the animation fails.
-   The unit stands upright at the root's horizontal position. Its height is the root's height
-   minus the default root height. The model's inverse root transform gives the facing.
-   Unless either name is NONE, the unit tries the requested animation before restoring the
-   default root position and orientation. */
+/* Stands the unit upright at the root's position minus the default root height and always returns true.
+   Removing the model's root rotation gives the heading. Unless either name is NONE, the unit
+   tries the requested animation before restoring the default root pose. */
 // @retail 0xee460
 bool __stdcall unit_action_align_to_root(long unit_index, long mode_name, long action_name)
 {
@@ -4761,9 +4814,9 @@ bool __stdcall unit_action_align_to_root(long unit_index, long mode_name, long a
 	return true;
 }
 
-// Plays the requested first-person weapon animation for the given hand.
-// For a local player with a unit, overheating and recovery also go to the unit as requests.
-// Firing sets that hand's animation blend timer to 0.3 seconds, even if the shot fails.
+// Requests the first-person weapon animation for the given hand.
+// A local player's unit also receives overheat and recovery requests.
+// Firing sets that hand's animation blend timer to 0.3 seconds even if the shot fails.
 // @retail 0xee680
 void first_person_weapon_apply_state(long user_index, long state, long hand, long weapon_index)
 {
@@ -4816,8 +4869,9 @@ void first_person_weapon_apply_state(long user_index, long state, long hand, lon
 	first_person_weapon_play_state(user_index, weapon_index, hand, state);
 }
 
-// Plays the weapon state in the unit's local first-person view or tries to play it on the weapon itself
-// if there is no local user. The state selects the hand.
+// Requests the weapon animation in the local first-person view for the hand selected by the state.
+// Immediate local removal rebuilds both slots without playback. Without a local user,
+// only a player-controlled holder can start the animation on the weapon itself.
 // @retail 0xee7f0
 void unit_set_first_person_state(long unit_index, long state)
 {
@@ -4846,8 +4900,9 @@ void unit_set_first_person_state(long unit_index, long state)
 		hand, state);
 }
 
-// Starts to draw the weapon, omitting the draw effect if silent is set.
-// An immediate draw clears state_ticks without starting a draw delay.
+// Starts to draw a weapon: resets its triggers and magazines, requests its draw animation and sets its timers.
+// state_ticks follows the first-person animation and draw_delay_ticks holds back the battery display. An immediate draw
+// clears the first and leaves the second alone. Unless silent, also plays the draw effect, even if the animation fails.
 // @retail 0xfff40
 void __stdcall weapon_begin_draw(long weapon_index, bool silent, bool immediate)
 {

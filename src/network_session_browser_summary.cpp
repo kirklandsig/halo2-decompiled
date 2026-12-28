@@ -132,7 +132,7 @@ bool __stdcall network_session_build_browser_summary(s_session_description *outp
 								break;
 							}
 						}
-						output->lobby_mode = network_session_interface_get_lobby_mode() == _party_purpose_matchmaking ?
+						output->party_purpose = network_session_interface_get_party_purpose() == _party_purpose_matchmaking ?
 							_party_purpose_matchmaking : _party_purpose_own_game;
 
 						// The browser reports the session manager's activity, such as matchmaking or playing.

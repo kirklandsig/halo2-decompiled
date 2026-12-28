@@ -1,5 +1,8 @@
-/* Gives a unit its voice and starts and stops the lines it speaks. The model supplies the voice as a dialogue
-   definition, a tag with a sound for each kind of line. A line's priority decides what may interrupt it. */
+/* Gives a unit its voice and starts and stops its lines. The model's dialogue definition
+   lists sounds by kind of line. An entry is one kind of line. Some entries are silent.
+   unit_dialogue_can_start checks interruptions. unit_dialogue_start skips that check.
+   unit_dialogue_state.h describes a line, s_unit_dialogue_request, and names the priorities that have
+   a rule of their own. */
 
 #ifndef UNIT_SPOKEN_LINES_H
 #define UNIT_SPOKEN_LINES_H
@@ -12,35 +15,38 @@ long __fastcall unit_dialogue_get_definition(long unit_index);
 /* Returns the name of the unit's dialogue definition, or 0 when it has none. */
 long __fastcall unit_dialogue_get_name(long unit_index);
 
-/* Returns true if the unit's dialogue entry has a sound and its cooldown has expired.
-   The cooldown is the time before the sound may play again. sound_tag_index must point to a long.
-   Initialize *sound_tag_index to NONE or any other nonzero value to receive the sound tag index
-   even on cooldown, or NONE if missing. An initial zero suppresses the write. */
+/* Returns true if the entry has a sound that is not on cooldown, a timer that keeps some sounds from
+   repeating too soon. A sound without the timer is always ready. unit_dialogue_can_start also accepts
+   a sound still on cooldown. sound_tag_index must point to a long. Initialize it to NONE or any
+   nonzero value to receive the sound index even on cooldown, or NONE if missing. Zero suppresses the write. */
 bool __fastcall unit_dialogue_find_sound(long unit_index, short entry_index, long *sound_tag_index);
 
-/* Gives the unit the dialogue definition of the model variant with the given name, or else the model's
-   default. If the model has no default either, the first variant with a dialogue definition stands in. */
+/* Gives the unit its dialogue definition: that of the first variant with the given name that has one, else the
+   model's default, else that of the first variant that has one. If none has one, the unit's definition is NONE.
+   Only a variant's definition also updates the stored definition name.
+   The playback label, which selects settings for how the sounds play, starts as the model's. A chosen variant
+   replaces it unless its own label is zero or NONE. A matching variant without a label can therefore keep
+   the label of an earlier variant that had stood in for the missing default. */
 void __fastcall unit_dialogue_choose_definition(long unit_index, long variant_name);
 
-/* Return true if the unit can start the requested line and interrupt any current line.
-   A higher priority can interrupt. Priorities 13 and 14 win ties. Priority 12 can interrupt
-   a line of priority 10 or 11 only after the game marks its listeners as notified.
-   Only priority 15 can speak after death.
-   Both pointers are optional. A sound tag other than NONE skips lookup. Otherwise entry_index
-   NONE permits a silent line. Any other entry needs a sound, even one on cooldown.
-   Even on refusal, sound_tag_index receives the sound or NONE and previous_output receives
-   the unit's stored previous_output, if the pointers are supplied. The stored value starts
-   at NONE. Both callers pass NULL for previous_output. */
+/* Returns true if the line passes the sound, death and interruption checks.
+   A unit whose current priority is zero is free and accepts any priority, but only a line with a positive
+   priority plays. Against a current line the higher priority wins, and 13 and 14 also win ties.
+   Priority 12 can interrupt 10 or 11 only after the game has notified listeners of that line.
+   Only 15 can start after death. A supplied sound tag other than NONE skips lookup.
+   Otherwise entry_index NONE allows silence. Other entries need a sound, even on cooldown.
+   Both pointers are optional. Even on refusal they receive the stored previous_output
+   (initially NONE) and the sound tag or NONE, respectively. */
 bool __fastcall unit_dialogue_can_start(
 	long unit_index, short entry_index, short priority, long *previous_output, long *sound_tag_index);
 
-/* Marks the unit silent without stopping the sound.
-   Tells the vocalization queue about the interruption if the line still has a record there. */
+/* Marks the unit silent without stopping the sound. If the request holds a record index other than NONE,
+   that record leaves the vocalization queue, where lines wait for their turn. The request keeps the index. */
 void __fastcall unit_dialogue_stop(long unit_index);
 
-/* Replaces the current line without comparing priorities. The next update starts any pending sound.
-   A unit can also adopt a sound that is already playing.
-   Check unit_dialogue_can_start first for interruption rules. Dead units accept only priority 15. */
+/* Replaces the current line without comparing priorities. Check unit_dialogue_can_start first.
+   Dead units accept only priority 15. The next update tries once to play a pending sound with
+   positive priority. unit_dialogue_adopt_sound takes over a sound that already plays and marks it as started. */
 void __fastcall unit_dialogue_start(long unit_index, s_unit_dialogue_request const *request);
 
 #endif

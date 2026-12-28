@@ -52,7 +52,7 @@ enum
 bool g_breakable_surface_effects_enabled = true;
 
 // The collision BSP divides space with planes. The walk uses its faces, edges and vertices.
-// This view of s_bsp_surface_geometry uses a signed plane index, an array for the edge sides
+// This view of s_bsp_collision_tree uses a signed plane index, an array for the edge sides
 // and a long for the vertex's first edge. The walk needs an unsigned first edge on each surface.
 struct s_collision_surface
 {
@@ -289,8 +289,8 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 					point3f point = origin;
 					point2f jitter;
 
-					jitter.x = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, -k_particle_cell_jitter, k_particle_cell_jitter);
-					jitter.y = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, -k_particle_cell_jitter, k_particle_cell_jitter);
+					jitter.x = random_real_between(&g_random_seeds->local_seed, __FILE__, __LINE__, -k_particle_cell_jitter, k_particle_cell_jitter);
+					jitter.y = random_real_between(&g_random_seeds->local_seed, __FILE__, __LINE__, -k_particle_cell_jitter, k_particle_cell_jitter);
 					point_offset_along_vector(&point, &u_plane.n, ((real)x + jitter.x) * spacing, &point);
 					point_offset_along_vector(&point, &v_plane.n, ((real)y + jitter.y) * spacing, &point);
 					point2f projected;

@@ -96,7 +96,7 @@ extern byte g_transparent_objects_rendering, g_first_person_rendering, g_light_p
 extern real g_render_near_depth, g_render_far_depth;
 
 // Returns an untyped pointer to the draw geometry of a model section, level cluster or instance.
-__declspec(noinline) void *visible_geometry_get_section_data(short index, bool instance, bool load);
+__declspec(noinline) void *visible_geometry_get_section_data(short index, bool is_instance, bool load);
 
 /* The first-person geometry cached for one light. Block 0 overlaps other storage, so the lights start at
    block k_first_person_light_first_block (visible_geometry_entries.h). */

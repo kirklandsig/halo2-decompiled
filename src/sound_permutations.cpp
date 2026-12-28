@@ -70,7 +70,7 @@ real sound_permutation_choice_duration(long definition_index, s_sound_permutatio
 // @retail 0x20b100
 long sound_random_range(short lower, short upper)
 {
-	dword *seed = &g_random_seeds->seed;
+	dword *seed = &g_random_seeds->local_seed;
 
 	/* The seed update from random_next is written out separately to match the original's code. */
 	*seed = *seed * k_random_multiplier + k_random_increment;
@@ -130,7 +130,7 @@ void sound_choose_permutation(long definition_index, s_sound_permutation_choice 
 				mirror_skip_chance = g_current_game->game_type == _game_state_campaign ?
 					g_campaign_modifiers_active[_campaign_modifier_rare_sounds] : false;
 				choice->permutation_index = (char)sound_choose_unused_permutation(definition, 0,
-					&used_mask, (short)previous, &g_random_seeds->seed, all_used, mirror_skip_chance);
+					&used_mask, (short)previous, &g_random_seeds->local_seed, all_used, mirror_skip_chance);
 
 				// Remember the choice and the used bits left after any resets.
 				for (i = 0; i < previous_bits; i++)

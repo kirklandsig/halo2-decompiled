@@ -439,7 +439,7 @@ void simulation_unit_release_actor_slot(long unit_index)
 	{
 		c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
 		s_simulation_world_actor *entry = &world->actors[object->actor_slot_index];
-		entry->actor_index = NONE;
+		entry->actor_slot_index = NONE;
 		entry->unit_index = NONE;
 		entry->world = 0;
 		object->actor_slot_index = NONE;
@@ -733,21 +733,21 @@ void game_engine_globals_create_entity()
 	}
 }
 
-// Creates the simulation entity for a group of breakable surfaces on the host and announces it. slot is the group's number.
+// Creates the simulation entity for a group of breakable surfaces on the host and announces it.
 // @retail 0xa8e90
-void breakable_surface_group_create_entity(long slot)
+void breakable_surface_group_create_entity(long group_index)
 {
 	long mode = g_current_game->simulation_mode;
 	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority &&
 		mode != _simulation_distributed_client)
 	{
-		long identifier = simulation_entity_new(_simulation_entity_breakable_surface_group, slot);
+		long identifier = simulation_entity_new(_simulation_entity_breakable_surface_group, group_index);
 		if (identifier != NONE)
 		{
 			c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
 			world->distribution->replicated_entries.capture_from_game(identifier);
-			if (slot >= 0 && slot < (long)NUMBEROF(g_breakable_surface_slot_tables.slot_identifiers))
-				g_breakable_surface_slot_tables.slot_identifiers[slot] = identifier;
+			if (group_index >= 0 && group_index < (long)NUMBEROF(g_breakable_surface_slot_tables.slot_identifiers))
+				g_breakable_surface_slot_tables.slot_identifiers[group_index] = identifier;
 		}
 	}
 }
@@ -1189,7 +1189,7 @@ bool simulation_unit_assign_actor_slot(long unit_index, long actor_slot_index)
 	if (object->controlling_player == NONE)
 	{
 		c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
-		if (world->actors[actor_slot_index].actor_index == NONE)
+		if (world->actors[actor_slot_index].actor_slot_index == NONE)
 		{
 			long mapping = simulation_world_add_actor(actor_slot_index, world, unit_index);
 			object = (s_unit_record *)OBJECT_DATUM_AT(unit_index);
@@ -1296,7 +1296,7 @@ bool simulation_object_read_creation(s_entity_info *info, s_bitstream *stream, c
 	}
 	bool valid = stream->bit_position <= stream->size_in_bytes * k_stream_bits_per_byte && info->definition_index != NONE;
 	if (info->map_item_index != k_no_map_item)
-		valid = valid && (char)info->map_item_index >= 0 && (char)info->map_item_index < scenario->equipment_count;
+		valid = valid && (char)info->map_item_index >= 0 && (char)info->map_item_index < scenario->netgame_equipment_count;
 	return valid;
 }
 

@@ -26,7 +26,7 @@ struct s_session_parameters_snapshot
 	long update_count; /* Version of the session settings, or NONE while waiting for the first update. */
 	long mode_change_count; /* A new version can request confirmation of the same mode. */
 	long mode; /* e_network_session_mode */
-	long mode_start_time; /* Local network clock in ms when this machine applied the change. */
+	long mode_start_time; /* Peers record local network time in ms on each mode update, even if the mode stays the same. */
 	long language;
 	long privacy; /* e_network_session_privacy */
 	long max_member_count; /* Machines, each of which can have several players. */
@@ -36,7 +36,7 @@ struct s_session_parameters_snapshot
 	byte listing_id[sizeof(XNKID)];
 	byte leader_is_editing;
 	byte leader_is_editing_padding[0x2];
-	long lobby_mode; /* e_party_purpose */
+	long party_purpose; /* e_party_purpose */
 
 	byte is_countdown_active;
 	byte countdown_active_padding[0x3];
@@ -94,7 +94,7 @@ CHECK_OFFSET(s_session_parameters_snapshot, max_player_count, 0x1c);
 CHECK_OFFSET(s_session_parameters_snapshot, has_listing_id, 0x20);
 CHECK_OFFSET(s_session_parameters_snapshot, listing_id, 0x21);
 CHECK_OFFSET(s_session_parameters_snapshot, leader_is_editing, 0x29);
-CHECK_OFFSET(s_session_parameters_snapshot, lobby_mode, 0x2c);
+CHECK_OFFSET(s_session_parameters_snapshot, party_purpose, 0x2c);
 CHECK_OFFSET(s_session_parameters_snapshot, is_countdown_active, 0x30);
 CHECK_OFFSET(s_session_parameters_snapshot, countdown_time, 0x34);
 CHECK_OFFSET(s_session_parameters_snapshot, countdown_mode, 0x38);
@@ -144,10 +144,10 @@ struct s_message_parameters_update_player
 CHECK_SIZE(s_message_parameters_update_player, 0xe4);
 
 /* The host sends only groups marked present. For optional values such as a listing ID,
-   a clear first flag leaves the old value alone. If the first flag is set, the second tells
-   the receiver whether to install the supplied value or mark it absent. An absent listing ID
-   can still have its old bytes in the snapshot.
-   The codec reads bool flags. The session compares and copies the same flags as bytes. */
+   a clear first flag leaves the old value alone. Otherwise the second flag tells the receiver
+   whether to install the new value or mark it absent. An absent listing ID can retain its old bytes.
+   NONE clears the playlist or voice relay. The codec reads bool flags.
+   The session compares and copies them as bytes. */
 struct s_message_parameters_update
 {
 	s_message_header header;
@@ -202,11 +202,11 @@ struct s_message_parameters_update
 	byte listing_id[sizeof(XNKID)];
 	union
 	{
-		bool has_lobby_mode;
-		byte has_lobby_mode_byte;
+		bool has_party_purpose;
+		byte has_party_purpose_byte;
 	};
-	byte lobby_mode_padding;
-	long lobby_mode; /* e_party_purpose */
+	byte party_purpose_padding;
+	long party_purpose; /* e_party_purpose */
 	union
 	{
 		bool has_end_request_update;
@@ -248,20 +248,20 @@ struct s_message_parameters_update
 		{
 			long progress_kind;
 			long search_step;
-			long search_step_limit;
-			long valid_result_count; /* Valid sessions in this query, including those seen before. */
-			long filled_public_slot_count;
-			long gathering_time; /* Seconds left to gather players. */
-			long start_delay_time; /* Seconds left in the playlist's start delay. */
+			long maximum_search_step;
+			long valid_result_count; /* The query counts valid sessions, including those seen before. */
+			long public_player_count; /* Filled public slots in those sessions. */
+			long remaining_gather_time; /* Seconds left to gather players. */
+			long remaining_start_time; /* The playlist's remaining start delay is limited to 0-1023 seconds. */
 		};
 	};
 	union
 	{
-		bool has_matchmaking_result;
-		byte has_matchmaking_result_byte;
+		bool has_lobby_status_update;
+		byte has_lobby_status_update_byte;
 	};
 	byte lobby_status_padding[3];
-	long lobby_status; /* e_matchmaking_status */
+	long lobby_status; /* e_matchmaking_status, which can also be running or cleared */
 	union
 	{
 		bool has_round_update;
@@ -355,7 +355,7 @@ struct s_message_parameters_update
 		byte game_machines[sizeof(s_game_roster_machines)];
 		struct
 		{
-			dword game_machine_mask; /* One bit per address sent, low bit first. */
+			dword game_machine_mask; /* Set bits select machine addresses, low slot first. */
 			byte addresses[MAXIMUM_PLAYERS_PER_SESSION][sizeof(s_machine_address)];
 			/* Space for the local machine flag, address and trailing byte in s_game_options.
 			   Each machine supplies its own flag and address when it starts the game. */
@@ -443,8 +443,8 @@ CHECK_OFFSET(s_message_parameters_update, player_capacity, 0x34);
 CHECK_OFFSET(s_message_parameters_update, has_listing_update_byte, 0x38);
 CHECK_OFFSET(s_message_parameters_update, has_listing_id_byte, 0x39);
 CHECK_OFFSET(s_message_parameters_update, listing_id, 0x3a);
-CHECK_OFFSET(s_message_parameters_update, has_lobby_mode_byte, 0x42);
-CHECK_OFFSET(s_message_parameters_update, lobby_mode, 0x44);
+CHECK_OFFSET(s_message_parameters_update, has_party_purpose_byte, 0x42);
+CHECK_OFFSET(s_message_parameters_update, party_purpose, 0x44);
 CHECK_OFFSET(s_message_parameters_update, has_end_request_update_byte, 0x48);
 CHECK_OFFSET(s_message_parameters_update, game_end_requested_byte, 0x49);
 CHECK_OFFSET(s_message_parameters_update, has_hopper_update_byte, 0x4a);
@@ -453,7 +453,7 @@ CHECK_OFFSET(s_message_parameters_update, has_stop_request_update_byte, 0x50);
 CHECK_OFFSET(s_message_parameters_update, matchmaking_stop_requested_byte, 0x51);
 CHECK_OFFSET(s_message_parameters_update, has_matchmaking_progress_byte, 0x52);
 CHECK_OFFSET(s_message_parameters_update, progress, 0x54);
-CHECK_OFFSET(s_message_parameters_update, has_matchmaking_result_byte, 0x70);
+CHECK_OFFSET(s_message_parameters_update, has_lobby_status_update_byte, 0x70);
 CHECK_OFFSET(s_message_parameters_update, lobby_status, 0x74);
 CHECK_OFFSET(s_message_parameters_update, has_round_update_byte, 0x78);
 CHECK_OFFSET(s_message_parameters_update, has_round_id_byte, 0x79);

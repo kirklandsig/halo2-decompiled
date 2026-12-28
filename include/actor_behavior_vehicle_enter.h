@@ -11,7 +11,8 @@
    to the seat marker. The entry direction points horizontally from the start to the marker.
    If that offset is too short to normalize, the actor keeps its forward direction.
    The horizontal dot product compares the actor's forward vector with the entry direction. It must
-   exceed 0.6 for facing. approaching requires a positive dot product and a distance under 1.1 units.
+   exceed 0.6 for facing.
+   near_and_facing_toward_entry requires a positive dot product and a distance under 1.1 units.
    close requires only a distance under 0.4 units. */
 struct s_seat_approach_result
 {
@@ -20,7 +21,7 @@ struct s_seat_approach_result
 	real score;
 	bool close;
 	bool facing;
-	bool approaching;
+	bool near_and_facing_toward_entry;
 };
 CHECK_OFFSET(s_seat_approach_result, score, 0x18);
 CHECK_SIZE(s_seat_approach_result, 0x20);

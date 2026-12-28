@@ -1,6 +1,6 @@
 /* The renderer queues visible materials and builds sorted draw records for each stage of drawing (e_render_mode).
    Start with render_queue_add_visible_part for what enters a queue and render_mode_draw_queue for how it is drawn.
-   A separate queue sorts transparent items by type, plane and depth.
+   A separate queue sorts transparent items by type, then by a sort plane or, without one, by depth.
    The file also has the camera of the visibility search, the requests for textures ahead of use, and the water plane,
    which uses the reflection and refraction textures. */
 
@@ -20,19 +20,21 @@ enum
 	k_transparent_type_usual = 3,
 };
 
-/* Light transfer sorts by group and subkey first. Particles use their system index as the subkey.
-   k_no_sort_subkey marks a record with no secondary key. Other stages compare group after shader
-   and material. */
+/* The kinds of geometry in s_sort_record::group. Cloth and other surfaces made for the frame have group 0
+   (_sort_group_queued_surface in object_widgets.cpp).
+   Light transfer sorts first by group and subkey. Other stages compare group after shader and material.
+   Particles use their system index as the subkey. Visible parts leave it unwritten despite the comparison.
+   Beams, placements and queued surfaces use k_no_sort_subkey. */
 enum
 {
 	_sort_group_rigid = 1,
 	_sort_group_skinned = 2,
 	_sort_group_effects = 3,  /* particles and beams */
-	_sort_group_placed_quads = 4,
+	_sort_group_placed_quads_and_triangles = 4,  /* flat shapes and quads that a level repeats (placement_table.h) */
 	k_no_sort_subkey = 0xffff,
 };
 
-/* The camera prefix supplies the view axes and clip distances. */
+/* What planar_camera_from_view reads from the start of a view's camera: its place, its axes and its clip distances. */
 struct s_planar_camera_source
 {
 	point3f position;
@@ -54,8 +56,9 @@ struct s_water_plane_view;
    material_variant selects a variant of the shader pass.
    shader_block is the address stored in pass. Visible parts store the selected variant's address.
    render_queue_fill_surface_record stores the start of the variant array even when it selects another variant.
-   geometry_key groups records by geometry for sorting. object points to the shader inputs of a visible part or the
-   shared shader input context of a beam. Other sources set it to 0. */
+   Only light transfer compares geometry_key. Visible parts of vertex kind zero leave it unwritten.
+   object points to the shader inputs of an object's part or to a beam's shared input context. It is 0 for parts of
+   the level and for everything else. */
 struct s_sort_record
 {
 	word index;
@@ -85,26 +88,31 @@ CHECK_SIZE(s_sort_record, 0x18);
 typedef bool (__stdcall *t_record_fill)(
 	long tag, void *context, long pass, long stage, long entry, void *handle, s_sort_record *record);
 
+/* Draws an item of the transparent queue. payload is the part of the item from tag on (s_transparent_material_item), or
+   the copy of the caller's data that transparent_queue_add_callback puts there. */
 typedef void (__stdcall *t_transparent_draw_callback)(void *payload);
 
-/* The transparent queue draws lower types first. Within a type, items across a sort plane from the
-   camera draw before the plane. Without a plane, the farthest draws first and flags break depth ties. */
+/* An item of the transparent queue, as materials and beams fill it in. transparent_items_compare (render_device.cpp)
+   puts two items in order. The lower type draws first. Within a type, a sort plane decides if either item has one: the
+   other item draws before the plane's owner if it lies across the plane from the camera, and after it if not. A point
+   on the plane counts toward its normal's side. If both have a plane, that of the item named first in the comparison
+   counts. Without a plane, the farther item draws first, after bias. Flags break ties. */
 struct s_transparent_material_item
 {
 	long type;
 	real depth;  /* negated camera depth with any sort bias applied */
 	union
 	{
-		long flags;
-		long material_tag;
+		long flags;  /* breaks ties in depth. 0 for materials. */
+		long material_tag;  /* what a beam has in its place */
 	};
-	byte has_sort_plane;  /* use sort_plane in place of the depth comparison */
+	byte has_sort_plane;  /* The sort uses sort_plane, or the other item's plane, in place of comparing depths. */
 	byte unknown0d[3];
 	plane3f sort_plane;
 	union
 	{
-		void (__stdcall *callback)(void *);
-		void (__stdcall *draw_beam)(long const *);
+		void (__stdcall *callback)(void *);  /* takes the address of tag */
+		void (__stdcall *draw_beam)(long const *);  /* takes the address of beam_index */
 	};
 	union
 	{
@@ -123,9 +131,10 @@ CHECK_OFFSET(s_transparent_material_item, draw_beam, 0x20);
 CHECK_OFFSET(s_transparent_material_item, beam_index, 0x24);
 CHECK_OFFSET(s_transparent_material_item, position, 0x64);
 
-/* Holds the material and sorting information that visible_part_get_sort_info finds for a part.
-   With has_sort_plane set, the sort tests the other item's position and the camera against this plane
-   in place of comparing depths. The part's position is still available for tests against another plane. */
+/* Holds the material and sort data that visible_part_get_sort_info finds for a part.
+   A sort plane lets the queue compare the other item's position with the camera's side of the plane, within one type
+   (s_transparent_material_item).
+   The part still needs its own position for tests against another item's plane. */
 struct s_visible_part_sort_context
 {
 	long material;
@@ -138,30 +147,33 @@ struct s_visible_part_sort_context
 };
 CHECK_SIZE(s_visible_part_sort_context, 0x2c);
 
+/* Set once water_capture_refraction has looked for a water plane. The renderer clears it before it draws the water. */
 extern byte g_water_refraction_capture_checked;
 
-/* Allocates the memory of the three render queues. */
+/* Allocates the memory of the three render queues and empties them. A failed allocation goes unreported. */
 void __fastcall render_queues_initialize(void);
 
 /* Frees each allocated queue and clears its pointer. The counts and capacities stay unchanged. */
 void __fastcall render_queues_dispose(void);
 
-/* Queues a material with the callbacks that build and draw its records. group selects the render queue.
-   The function skips queue NONE and full queues. It ignores the part type.
-   screen_size_or_pass supplies the size used to choose a group of shader passes by detail.
-   Visible parts use a scaled size in pixels. Some callers supply a fixed size for full detail.
-   The selected pass group number replaces the size in the same word.
-   The source requests the stages (pass group's stages & and_mask) | or_mask.
-   The fill callback can still reject a record for a requested stage.
-   geometry_handle becomes handle in t_record_fill. The callback gets the queue number in context. */
+/* Queues a material with callbacks that build and draw its records. group is the view, lit or shadow caster queue,
+   never _render_queue_lit_only, which is no queue. NONE and full queues skip the material.
+   The size on the screen in pixels, scaled by detail_level (e_material_detail_level), selects a group of shader
+   passes. The queue requests the first pass of each stage in (the pass group's stages & and_mask) | or_mask.
+   fill can reject the record. */
 void __fastcall render_queue_add_material(
 	short group, long tag, real screen_size_or_pass, long detail_level, long unused_part_type,
 	dword and_mask, dword or_mask, t_record_fill fill, dword draw, void *geometry_handle);
 
-/* Queues a part of visible geometry entry index. weight is a quarter of its projected diameter in pixels,
-   rounded down and clamped to a byte. NONE for material_override keeps the part's own material.
-   For the view, force keeps even a purely transparent part in the regular queue and skips its separate
-   transparent item. For a light, the part can be both a receiver and a caster. */
+/* Queues a part of visible geometry entry index for the view or a light. group is an e_render_queue.
+   NONE for material_override keeps the part's own material. The part needs a material of its own even with an override,
+   and a part of a type that is not drawn is skipped. So is an overlay (an override whose first pass group has the
+   object overlay stage) on a part whose own material draws in the last stage before the lights or in the transparent
+   one, but in neither the offscreen nor the lightmap stage.
+   weight is a quarter of the entry's projected diameter in pixels, rounded down and clamped to a byte. All parts of the
+   entry share it, and attached objects have the diameter of their parent.
+   force admits purely transparent parts to the view's or the light's regular queues and skips the view's separate
+   transparent item. A light can queue both receiver and caster records unless group is _render_queue_lit_only. */
 void __fastcall render_queue_add_visible_part(
 	long index, long part_index, long group, byte weight, s_visible_part_sort_context const *context,
 	long material_override, bool force, dword and_mask, dword or_mask);
@@ -183,9 +195,9 @@ void __fastcall render_mode_draw_queue(void);
    passes, as in t_record_fill. The geometry can override either result. */
 long __fastcall material_stage_choose_variant(long tag, long stage, long pass, bool is_model, bool for_first_person);
 
-/* Builds a draw record for placed flat shapes and returns true if the batch has loaded geometry,
-   vertices and a usable vertex shader. */
-bool __stdcall placement_geometry_fill_record(
+/* Builds a draw record for placed flat shapes, quads or triangles, and returns true if the batch has loaded
+   geometry, vertices and a usable vertex shader. */
+bool __stdcall placement_flat_shapes_fill_record(
 	long tag, long context, long pass, long stage, long entry, long handle, s_sort_record *out);
 
 /* Builds a record for placed models and returns true when the stage can draw the batch.
@@ -203,16 +215,16 @@ bool __stdcall placement_quads_fill_record(
 void __fastcall planar_camera_from_view(
 	s_planar_camera_source const *source, s_planar_camera *camera, byte const *projection);
 
-/* Requests the full-size bitmap ahead of its use, at raised priority and without waiting. Returns the texture, or
-   NULL if it is not ready. */
+/* Requests the full-size bitmap ahead of its use, at raised priority and without asking to wait. Returns the texture,
+   or NULL if it is not ready or the request fails. */
 D3DTexture *__fastcall bitmap_predict_texture(s_bitmap_data *bitmap);
 
 /* Sets the direction, distance fade, waves and color for the water plane's vertex shader. Also sets its fog
    color. */
 void __fastcall water_set_vertex_constants(s_water_plane_view const *state);
 
-/* Turns the bump offsets of texture stages 1 to 3 by the heading of the camera and the angle of the waves.
-   ripple_strength holds a strength for each of these stages. */
+/* Rotates bump offsets for stages 1 to 3 by camera heading plus wave angle.
+   Each stage uses its own ripple_strength. Stage 2 negates it. */
 void __fastcall water_set_ripple_matrices(s_water_plane_view const *state);
 
 /* Draws a colorless quad to count visible water pixels. Returns the full screen pixel count for comparison.
@@ -220,8 +232,9 @@ void __fastcall water_set_ripple_matrices(s_water_plane_view const *state);
 long __stdcall water_draw_visibility_quad(s_visibility_slot *slot, byte *data);
 
 /* Tries to draw the level's first water plane and always returns true, even when nothing draws.
-   With render set and a nonzero mesh angle, it requests the material's textures. Drawing also requires
-   visibility, geometry and a material. clear asks for alpha to be cleared before the draw. */
+   With render set and a nonzero mesh angle, it requests the material's textures. Drawing also requires loaded
+   geometry, a material and a visibility test that does not hide the water. clear asks for alpha to be cleared before
+   the draw. */
 bool __stdcall water_render(bool render, bool clear);
 
 #endif

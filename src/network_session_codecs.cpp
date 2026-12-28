@@ -1,12 +1,23 @@
 // @flags /O2 /arch:SSE /Gr
-/* What the session sends to other machines as a stream of bits. Each kind has a writer and a reader:
-   game_variant_encode and game_variant_decode for the game rules, player_properties_encode and
-   player_properties_decode for a player's profile, matchmaking_session_encode and matchmaking_session_decode
-   for the host's reply to a matchmaking probe. matchmaking_session_rate_players finds which party sizes
-   can join. network_session_choose_best_host supplies the bandwidth estimates for the reply.
-   A member is one machine. A hopper is a matchmaking playlist.
-   The functions at the start of the file belong to the transport. They cache addresses, request secure
-   connections and manage the pool of quality of service probes, which measure the connection to a host. */
+/* What the machines of a session tell each other about players, rules and matches, packed as a stream of bits.
+   Each kind has an encoder and a decoder that go through the fields in the same order:
+   game_variant_encode and game_variant_decode for the rules of a game,
+   player_properties_encode and player_properties_decode for one player's name, appearance, clan, team and
+   matchmaking levels, and matchmaking_session_encode and matchmaking_session_decode for a match that takes players.
+   The appearance has a pair of its own, player_appearance_encode and player_appearance_decode, which other messages use
+   as well. The description of a match travels with the reply to a probe: a party that searches for a match probes the
+   host, which means that it measures the connection to it.
+
+   For matchmaking, start at matchmaking_session_rate_players, the long function at the end. It checks the players of a
+   match against its playlist and works out which party sizes may still join. If that succeeds, the host adds the
+   bandwidth that network_session_choose_best_host gives for the member best placed to host.
+   session_players_share_group tells whether a whole party belongs to one clan.
+
+   The functions at the top, and transport_get_title_address further down, belong to the transport, the layer that sends
+   the packets. They find this console's own address, convert addresses, open secure connections, draw random
+   identifiers and manage the pool of quality of service lookups. One lookup probes other consoles or the online service.
+
+   A member is one machine in a session. A hopper is a matchmaking playlist. */
 
 #include "transport_and_bandwidth.h"
 #include "base_definitions.h"
@@ -45,15 +56,17 @@
 enum
 {
 	k_maximum_qos_lookups = 32,
-	k_qos_alignment_bits = 0,
+	k_qos_alignment_bits = 0,       /* the pool's records can start at any byte */
 	k_qos_reply_byte_alignment = 1,
-	k_solo_party_mask = 1
+	k_solo_party_mask = 1           /* bit zero of a mask of party sizes, a party of one */
 };
 
-/* A random identifier must differ from the first eight zero bytes of g_network_empty_identifier. */
+/* Eight zero bytes, which transport_get_random_identifier never gives. They are the first of the twelve in
+   g_network_empty_identifier. */
 const byte *g_transport_zero_identifier = g_network_empty_identifier;
 
-/* The probe pool and the online task list share this virtual memory allocator. */
+/* The allocator that takes its memory from the system page by page. The pool of lookups here, the online tasks and
+   many caches use it. virtual_memory.cpp defines the object as the address of its table of functions, hence the cast. */
 extern const void *g_virtual_memory_allocator;
 c_data_allocator *g_memory_virtual_allocator = (c_data_allocator *)&g_virtual_memory_allocator;
 
@@ -68,7 +81,8 @@ static __inline dword byte_swap_long(dword address)
 		(((address << 16) | (address & k_ipv4_lower_middle_byte_mask)) << 8);
 }
 
-// Looks up this console's own network address and returns true once it has one.
+// Looks up this console's own network address and returns true once it has one. XNet, the console's network library,
+// calls it the title address, after its word for the running game.
 // Each call retries a pending or unsuccessful lookup. After a success is_title_address_resolved
 // keeps later calls from repeating it.
 // @retail 0x7a9b0
@@ -90,6 +104,8 @@ bool transport_title_address_update(void)
 				g_transport_and_bandwidth_globals.has_own_address = true;
 				// The transport keeps the console address as a block of bytes the size of an XNADDR.
 				*(XNADDR *)g_transport_and_bandwidth_globals.title_xnet_address = xna;
+				// The IPv4 address counts only if it was set by hand (static), by a router (DHCP) or by the internet
+				// provider (PPPoE). Otherwise it stays zero.
 				if (flags & (XNET_GET_XNADDR_STATIC | XNET_GET_XNADDR_DHCP | XNET_GET_XNADDR_PPPOE))
 				{
 					g_transport_and_bandwidth_globals.title_ip_address.address_length = k_ipv4_address_length;
@@ -108,11 +124,14 @@ bool transport_title_address_update(void)
 	return g_transport_and_bandwidth_globals.is_title_address_resolved;
 }
 
-// Returns true if the packet's source address can be converted to an XNADDR.
-// For a local address, it fills only the IPv4 field and clears the rest.
-// For a secure address, XNet supplies the full address and session ID.
-// The registry supplies the key and its index. If no entry matches, the conversion still
-// succeeds, the key stays zero and the index is NONE.
+// Converts another console's IPv4 address to an XNADDR, the full network address by which a session knows a machine,
+// and returns true on success. A zero address fails.
+// The session decides how. With uses_local_addresses set, the address is enough by itself: it becomes the IPv4 field of
+// the XNADDR, in network byte order, and the rest stays zero. Otherwise it must stand for a secure connection: its first
+// octet is zero, and XNet knows the XNADDR and the session ID behind it.
+// The transport's registry of session keys then gives the key for that ID and the index of its entry.
+// Without an entry, with local addresses and on failure, the key is zero and the index NONE.
+// index_out, kid_out (the session ID) and key_out may be NULL.
 // @retail 0x7ab60
 bool transport_security_resolve_address(const s_network_address_and_port *address, long uses_local_addresses,
 	long *index_out, XNKID *kid_out, XNKEY *key_out, XNADDR *xnaddr_out)
@@ -178,8 +197,7 @@ bool transport_security_resolve_address(const s_network_address_and_port *addres
 	return result;
 }
 
-// Requests a secure connection and returns true if the attempt starts.
-// Keep the connection request out of line in the original compiler.
+// This separate declaration keeps the original compiler from inlining the function below.
 __declspec(noinline) bool transport_security_connect(const s_network_address_and_port *address);
 
 // Requests a secure connection to the address and returns true if the network library starts the attempt.
@@ -202,8 +220,9 @@ bool transport_security_connect(const s_network_address_and_port *address)
 	return result;
 }
 
-// Gives the state of a secure connection as an e_transport_connect_status. The cases are the network
-// library's own numbers for the states.
+// Gives the state of the secure connection to an address as an e_transport_connect_status. An address that cannot be
+// converted and an unknown state give _transport_connect_status_invalid.
+// The cases are the network library's own numbers, which the enumeration repeats.
 // @retail 0x7acf0
 long transport_security_get_connect_status(const s_network_address_and_port *address)
 {
@@ -230,7 +249,8 @@ long transport_security_get_connect_status(const s_network_address_and_port *add
 	return _transport_connect_status_invalid;
 }
 
-// Fills the eight bytes of a session ID with random bytes, again if all of them came out zero.
+// Fills the buffer with a random identifier of eight bytes that are not all zero. A System Link search and each attempt
+// to join a session use one, so that the answers can be told apart. It has the size of a session ID (XNKID).
 // @retail 0x7ad50
 void transport_get_random_identifier(byte *buffer)
 {
@@ -241,7 +261,8 @@ void transport_get_random_identifier(byte *buffer)
 	while (memcmp(g_transport_zero_identifier, buffer, sizeof(XNKID)) == 0);
 }
 
-// Saves the console's six-byte Ethernet address, which the transport keeps separately from its network address.
+// Saves this console's six-byte Ethernet address, by which game results tell the machines apart. If the lookup gives
+// no address, six zeros are saved.
 // @retail 0x7ae70
 void transport_store_hardware_address(void)
 {
@@ -252,10 +273,11 @@ void transport_store_hardware_address(void)
 	memcpy(g_transport_and_bandwidth_globals.hardware_address, xna.abEnet, sizeof(xna.abEnet));
 }
 
-// Allocates the pool of quality of service lookups. Network startup makes the pool available later.
+// Allocates the pool of quality of service lookups. transport_start_network_libraries makes it available later.
 // @retail 0x7b3e0
 void qos_attempts_initialize(void)
 {
+	// Clears the fields from are_qos_attempts_available through qos_attempts.
 	memset(&g_transport_and_bandwidth_globals.are_qos_attempts_available, 0,
 		offsetof(s_transport_and_bandwidth_globals, qos_attempts) + sizeof(g_transport_and_bandwidth_globals.qos_attempts) -
 		offsetof(s_transport_and_bandwidth_globals, are_qos_attempts_available));
@@ -286,43 +308,26 @@ void qos_attempts_release_all(void)
 	}
 }
 
-// The range limits determine how many bits to send. The effects of menu settings 0x0e and 0x0f
-// on play are unknown. The stream has room for 3 in setting 0x0e, though
-// game_variant_validate_or_reset accepts only 0 through 2.
+// How many bits the rules of a game take. A setting without a constant here takes as many as its highest valid value
+// needs (STREAM_WRITE_RANGE). game_variant_validation.h has those values, the k_variant_max_ constants.
 enum
 {
-	k_variant_name_flag_bits = 1,
+	k_variant_header_flag_bits = 1,                /* s_game_variant::flags */
 	k_variant_text_index_bits = 7,                 /* an index plus one */
 	k_variant_rule_flag_bits = 15,
-	k_variant_number_bits = 16,                    /* scores and seconds */
-	k_variant_flag_mode_bits = 8,                  /* engine_flags, by game type */
+	k_variant_number_bits = 16,                    /* scores, lives and seconds */
+	k_variant_flag_mode_bits = 8,                  /* Capture the Flag and Assault flags */
 	k_variant_slayer_flag_bits = 3,
 	k_variant_ball_flag_bits = 3,
 	k_variant_king_flag_bits = 5,
 	k_variant_juggernaut_flag_bits = 7,
 
-	k_highest_round_limit = 6,
-	k_highest_encoded_setting_0e = 3,
-	k_highest_shield_mode = 2,
-	k_highest_team_scoring = 2,
-	k_highest_team_respawn_mode = 2,
-	k_highest_vehicle_respawn_rate = 3,
-	k_highest_vehicle_choice_1_to_2 = 7,
-	k_highest_vehicle_choice_3_to_5 = 4,
-	k_highest_vehicle_choice_6_to_7 = 6,
-	k_highest_pickup_palette = 19,
-	k_highest_weapon_respawn_rate = 3,
-	k_highest_starting_weapon = 20,
-	k_highest_carrier_speed = 2,
-	k_highest_carrier_damage = 1,
-	k_highest_marker_mode = 3,
-	k_highest_objective_mode = 2,
-	k_highest_ball_count = 3,
-	k_highest_juggernaut_speed = 2,
-	k_highest_territory_count = 8
+	/* The stream has room for 3 in menu setting 0x0e, though game_variant_validate_or_reset accepts only
+	   0 through 2. What settings 0x0e and 0x0f do in play is unknown. */
+	k_highest_encoded_setting_0e = 3
 };
 
-/* Both ends use the fewest bits that can represent the inclusive maximum. */
+/* Writes a value from 0 through maximum in the fewest bits that can hold maximum. The loop counts those bits. */
 #define STREAM_WRITE_RANGE(stream, value, maximum) \
 	{ \
 		long bits = 0; \
@@ -345,8 +350,9 @@ void __stdcall game_variant_encode(s_bitstream *stream, void *variant_data)
 	stream_write_checked(stream, variant->engine_type, k_engine_type_bits);
 	if (variant->engine_type != _match_engine_inactive)
 	{
-		// Send the name and preset before the rules.
-		stream_write_checked(stream, variant->flags, k_variant_name_flag_bits);
+		// The name and the index of the preset's description come before the rules. A variant without a preset
+		// has the index NONE, sent as zero.
+		stream_write_checked(stream, variant->flags, k_variant_header_flag_bits);
 		i = 0;
 		for (; i < k_variant_name_capacity; i++)
 		{
@@ -359,7 +365,7 @@ void __stdcall game_variant_encode(s_bitstream *stream, void *variant_data)
 
 		// Round limits, lives and team rules apply across game types.
 		stream_write_checked(stream, variant->rule_flags, k_variant_rule_flag_bits);
-		STREAM_WRITE_RANGE(stream, variant->round_limit, k_highest_round_limit);
+		STREAM_WRITE_RANGE(stream, variant->round_limit, k_variant_max_round_limit);
 		stream_write_checked(stream, variant->score_limit, k_variant_number_bits);
 		stream_write_checked(stream, variant->round_time_limit, k_variant_number_bits);
 		STREAM_WRITE_RANGE(stream, variant->menu_setting_0e, k_highest_encoded_setting_0e);
@@ -368,51 +374,52 @@ void __stdcall game_variant_encode(s_bitstream *stream, void *variant_data)
 		stream_write_checked(stream, variant->starting_lives, k_variant_number_bits);
 		stream_write_checked(stream, variant->respawn_time, k_variant_number_bits);
 		stream_write_checked(stream, variant->suicide_penalty_time, k_variant_number_bits);
-		STREAM_WRITE_RANGE(stream, variant->shield_mode, k_highest_shield_mode);
-		STREAM_WRITE_RANGE(stream, variant->team_scoring, k_highest_team_scoring);
-		STREAM_WRITE_RANGE(stream, variant->team_respawn_mode, k_highest_team_respawn_mode);
+		STREAM_WRITE_RANGE(stream, variant->shield_mode, k_variant_max_shield_mode);
+		STREAM_WRITE_RANGE(stream, variant->team_scoring, k_variant_max_team_scoring);
+		STREAM_WRITE_RANGE(stream, variant->team_respawn_mode, k_variant_max_team_respawn_mode);
 		stream_write_checked(stream, variant->betrayal_penalty_time, k_variant_number_bits);
 		STREAM_WRITE_RANGE(stream, variant->team_limit, k_variant_team_limit);
 
 		// The map supplies vehicle slots with different ranges of replacement choices.
-		STREAM_WRITE_RANGE(stream, variant->vehicle_respawn_rate, k_highest_vehicle_respawn_rate);
-		STREAM_WRITE_RANGE(stream, variant->first_vehicle_choice, k_highest_vehicle_choice_1_to_2);
-		STREAM_WRITE_RANGE(stream, variant->second_vehicle_choice, k_highest_vehicle_choice_1_to_2);
-		STREAM_WRITE_RANGE(stream, variant->third_vehicle_choice, k_highest_vehicle_choice_3_to_5);
-		STREAM_WRITE_RANGE(stream, variant->fourth_vehicle_choice, k_highest_vehicle_choice_3_to_5);
-		STREAM_WRITE_RANGE(stream, variant->fifth_vehicle_choice, k_highest_vehicle_choice_3_to_5);
-		STREAM_WRITE_RANGE(stream, variant->sixth_vehicle_choice, k_highest_vehicle_choice_6_to_7);
-		STREAM_WRITE_RANGE(stream, variant->seventh_vehicle_choice, k_highest_vehicle_choice_6_to_7);
+		STREAM_WRITE_RANGE(stream, variant->vehicle_respawn_rate, k_variant_max_respawn_rate);
+		STREAM_WRITE_RANGE(stream, variant->first_vehicle_choice, k_variant_max_vehicle_choice_1_2);
+		STREAM_WRITE_RANGE(stream, variant->second_vehicle_choice, k_variant_max_vehicle_choice_1_2);
+		STREAM_WRITE_RANGE(stream, variant->third_vehicle_choice, k_variant_max_vehicle_choice_3_5);
+		STREAM_WRITE_RANGE(stream, variant->fourth_vehicle_choice, k_variant_max_vehicle_choice_3_5);
+		STREAM_WRITE_RANGE(stream, variant->fifth_vehicle_choice, k_variant_max_vehicle_choice_3_5);
+		STREAM_WRITE_RANGE(stream, variant->sixth_vehicle_choice, k_variant_max_vehicle_choice_6_7);
+		STREAM_WRITE_RANGE(stream, variant->seventh_vehicle_choice, k_variant_max_vehicle_choice_6_7);
 
-		STREAM_WRITE_RANGE(stream, variant->map_pickup_palette, k_highest_pickup_palette);
-		STREAM_WRITE_RANGE(stream, variant->weapon_respawn_rate, k_highest_weapon_respawn_rate);
-		STREAM_WRITE_RANGE(stream, variant->primary_starting_weapon, k_highest_starting_weapon);
-		STREAM_WRITE_RANGE(stream, variant->secondary_starting_weapon, k_highest_starting_weapon);
+		STREAM_WRITE_RANGE(stream, variant->map_pickup_palette, k_variant_max_pickup_palette);
+		STREAM_WRITE_RANGE(stream, variant->weapon_respawn_rate, k_variant_max_respawn_rate);
+		STREAM_WRITE_RANGE(stream, variant->primary_starting_weapon, k_variant_max_starting_weapon);
+		STREAM_WRITE_RANGE(stream, variant->secondary_starting_weapon, k_variant_max_starting_weapon);
 
 		// Only the selected game type uses the last fields of the variant.
 		switch (variant->engine_type)
 		{
-		// Assault sends the bomb arming and fuse times in seconds before the shared flag settings.
+		// Assault sends the bomb arming and fuse times in seconds, then goes on into the settings that it shares
+		// with Capture the Flag.
 		case _match_engine_assault:
 			stream_write_checked(stream, variant->flag.bomb_arming_time, k_variant_number_bits);
 			stream_write_checked(stream, variant->flag.bomb_fuse_time, k_variant_number_bits);
 		case _match_engine_capture_the_flag:
 			stream_write_checked(stream, variant->flag.flags, k_variant_flag_mode_bits);
 			stream_write_checked(stream, variant->flag.reset_time, k_variant_number_bits);
-			STREAM_WRITE_RANGE(stream, variant->flag.carrier_speed, k_highest_carrier_speed);
-			STREAM_WRITE_RANGE(stream, variant->flag.carrier_damage, k_highest_carrier_damage);
-			STREAM_WRITE_RANGE(stream, variant->flag.marker_mode, k_highest_marker_mode);
-			STREAM_WRITE_RANGE(stream, variant->flag.objective_mode, k_highest_objective_mode);
+			STREAM_WRITE_RANGE(stream, variant->flag.carrier_speed, k_variant_max_speed);
+			STREAM_WRITE_RANGE(stream, variant->flag.carrier_damage, k_variant_max_carrier_damage);
+			STREAM_WRITE_RANGE(stream, variant->flag.marker_mode, k_variant_max_marker_mode);
+			STREAM_WRITE_RANGE(stream, variant->flag.objective_mode, k_variant_max_objective_mode);
 			return;
 		case _match_engine_slayer:
 			stream_write_checked(stream, variant->engine_flags, k_variant_slayer_flag_bits);
 			break;
 		case _match_engine_oddball:
 			stream_write_checked(stream, variant->ball.flags, k_variant_ball_flag_bits);
-			STREAM_WRITE_RANGE(stream, variant->ball.ball_count, k_highest_ball_count);
-			STREAM_WRITE_RANGE(stream, variant->ball.carrier_damage, k_highest_carrier_damage);
-			STREAM_WRITE_RANGE(stream, variant->ball.carrier_speed, k_highest_carrier_speed);
-			STREAM_WRITE_RANGE(stream, variant->ball.marker_mode, k_highest_marker_mode);
+			STREAM_WRITE_RANGE(stream, variant->ball.ball_count, k_variant_max_balls);
+			STREAM_WRITE_RANGE(stream, variant->ball.carrier_damage, k_variant_max_carrier_damage);
+			STREAM_WRITE_RANGE(stream, variant->ball.carrier_speed, k_variant_max_speed);
+			STREAM_WRITE_RANGE(stream, variant->ball.marker_mode, k_variant_max_marker_mode);
 			break;
 		// King and Juggernaut share a field for the hill move interval or the Juggernaut's speed.
 		case _match_engine_king_of_the_hill:
@@ -421,10 +428,10 @@ void __stdcall game_variant_encode(s_bitstream *stream, void *variant_data)
 			return;
 		case _match_engine_juggernaut:
 			stream_write_checked(stream, variant->king.flags, k_variant_juggernaut_flag_bits);
-			STREAM_WRITE_RANGE(stream, variant->king.mode_parameter, k_highest_juggernaut_speed);
+			STREAM_WRITE_RANGE(stream, variant->king.mode_parameter, k_variant_max_speed);
 			break;
 		case _match_engine_territories:
-			STREAM_WRITE_RANGE(stream, variant->territories.territory_count, k_highest_territory_count);
+			STREAM_WRITE_RANGE(stream, variant->territories.territory_count, k_variant_max_territories);
 			stream_write_checked(stream, variant->territories.neutralization_time, k_variant_number_bits);
 			stream_write_checked(stream, variant->territories.capture_time, k_variant_number_bits);
 			break;
@@ -436,6 +443,7 @@ void __stdcall game_variant_encode(s_bitstream *stream, void *variant_data)
 
 #undef STREAM_WRITE_RANGE
 
+// The bits that a player's properties and the description of a match take.
 enum
 {
 	k_appearance_color_bits = 5,                   /* a color plus one */
@@ -451,9 +459,9 @@ enum
 	k_payload_group_count_bits = 4
 };
 
-// Reads the player's colors, model and emblem and returns true if the appearance is valid.
-// A zero color or model code decodes to NONE. The emblem indices and flags use their stored values.
-// The enclosing decoder checks for stream overflow.
+// Reads the player's colors, model and emblem and returns true if player_appearance_is_valid accepts them.
+// A zero color or model code means NONE. Emblem indices and flags keep their stored values.
+// The result says nothing about the stream. The message that contains the appearance checks it for overflow at its end.
 // @retail 0x7efa0
 bool player_appearance_decode(s_bitstream *stream, s_player_appearance *appearance)
 {
@@ -469,7 +477,8 @@ bool player_appearance_decode(s_bitstream *stream, s_player_appearance *appearan
 	return player_appearance_is_valid(appearance);
 }
 
-// The codec reads s_player_properties with signed levels so that NONE survives a round trip.
+// The layout of s_player_properties with signed levels, so that a level of NONE survives a round trip, and with typed
+// members for the clan ID and the clan name (group_title). The code calls a clan a group in several names.
 struct s_player_message_properties
 {
 	word name[k_session_player_name_length];
@@ -494,10 +503,11 @@ CHECK_OFFSET(s_player_message_properties, team, offsetof(s_player_properties, te
 CHECK_OFFSET(s_player_message_properties, handicap, offsetof(s_player_properties, handicap));
 CHECK_OFFSET(s_player_message_properties, hopper_rating, offsetof(s_player_properties, hopper_rating));
 
-// Reads a player's properties and returns true if the stored name fits and the appearance, team
-// and access level are valid. A missing name terminator truncates the name and sets the stream error.
-// The enclosing message checks for that error and for stream overflow.
-// An absent clan ID clears both the ID and the clan name. Missing playlist and rating values become NONE.
+// Reads a player's properties and returns true if the values are valid.
+// Only the appearance can fail. The string reader ends every name, and the team and the access level cannot leave
+// their ranges in so few bits. A name without its zero loses the last character and sets the stream's error flag. The
+// message that contains the properties checks that flag and the overflow, even after a true result.
+// A missing clan ID clears both clan fields. Missing playlist and rating values become NONE.
 // @retail 0x7ca70
 byte player_properties_decode(s_bitstream *stream, void *destination)
 {
@@ -586,10 +596,10 @@ bool matchmaking_session_is_valid(const s_session_description_payload *descripti
 	return false;
 }
 
-// Reads the host's reply to a matchmaking probe and returns true if it is complete and valid. It holds the best
-// host candidate's bandwidth, the open slots and the player levels.
-// In clan matches the four-bit count gives the number of clan IDs that follow.
-// The search uses them to exclude matches that already contain the searching party's clan.
+// Reads the host's matchmaking probe reply and returns true if it is complete and valid.
+// The best host candidate's bandwidth, open slots and player levels stay zero if roster rating fails.
+// A four-bit count gives the number of clan IDs that follow, zero outside clan matches.
+// The search excludes matches that already contain the searching party's clan.
 // @retail 0x7df00
 bool matchmaking_session_decode(s_bitstream *stream, s_session_description_payload *description)
 {
@@ -632,8 +642,8 @@ bool matchmaking_session_decode(s_bitstream *stream, s_session_description_paylo
 	return false;
 }
 
-// Reads the matchmaking description and returns true if it is valid and fits in the probe reply.
-// An empty or truncated reply fails the search check.
+// Reads the host's description of its match from the bytes of a probe reply and returns true if it is complete and valid.
+// The search ignores a host whose reply is empty, cut short or invalid.
 // @retail 0x7e080
 bool matchmaking_session_decode_buffer(const byte *reply, long reply_size, s_session_description_payload *description)
 {
@@ -644,20 +654,22 @@ bool matchmaking_session_decode_buffer(const byte *reply, long reply_size, s_ses
 		stream.byte_alignment = k_qos_reply_byte_alignment;
 		stream_set_buffer(&stream, reply, reply_size);
 		bitstream_begin_reading(&stream);
+		// The decoder has already checked the stream. The original checks it again here.
 		result = matchmaking_session_decode(&stream, description) &&
 			stream.bit_position <= (stream.size_in_bytes << k_bits_per_byte_shift) && !stream.error;
 	}
 	return result;
 }
 
+/* The clan ID in the properties that the host assigned to a player. The roster keeps those properties as bytes. */
 #define ASSIGNED_CLAN_ID(block, index) \
 	(((const s_player_message_properties *)(block)->players[index].assigned_properties)->clan_id)
 
 // Returns true if the party has at least one player and all players have the same nonzero clan ID.
-// On success, it copies the ID to common if supplied. On failure, it leaves common unchanged.
+// On success, it copies the ID to common_clan_id if supplied. On failure, it leaves common_clan_id unchanged.
 // The two optional flags report missing and conflicting IDs independently.
 // @retail 0x7ed20
-bool session_players_share_group(const s_network_session_membership *membership, s_message_identity *common,
+bool session_players_share_group(const s_network_session_membership *membership, s_message_identity *common_clan_id,
 	bool *missing_out, bool *different_out)
 {
 	bool found = false;
@@ -691,8 +703,8 @@ bool session_players_share_group(const s_network_session_membership *membership,
 		*missing_out = missing;
 	if (different_out)
 		*different_out = different;
-	if (result && common)
-		*common = first_clan_id;
+	if (result && common_clan_id)
+		*common_clan_id = first_clan_id;
 	return result;
 }
 
@@ -712,8 +724,8 @@ void player_appearance_encode(s_bitstream *stream, const s_player_appearance *ap
 	stream_write_checked(stream, appearance->emblem_flags, k_emblem_flag_bits);
 }
 
-/* Copies this console's own network address in either form and returns whether it has one.
-   While the transport runs, this first tries to fill the cache.
+/* Copies this console's own network address, as an XNADDR, as an IPv4 address or both, and returns whether it has one.
+   While the transport runs, this first looks the address up if it is not known yet.
    The console can have a title address while its IPv4 address remains zero. */
 // @retail 0x7aaa0
 bool transport_get_title_address(XNADDR *xnaddr, s_network_address_and_port *address)
@@ -727,10 +739,12 @@ bool transport_get_title_address(XNADDR *xnaddr, s_network_address_and_port *add
 	return g_transport_and_bandwidth_globals.has_own_address;
 }
 
-// Chooses a host candidate and calculates the player limit from its upload estimate, subject to the configured minimum.
-// The current host is the default. A replacement must reach every member, meet both bandwidth minimums
-// and improve on the best upload rate by the configured margin. The session can also exclude
-// candidates with strict network address translation (NAT).
+// Chooses the member that should host. Gives its index, its download and upload rates and the number of players that
+// the upload rate supports, never less than the configured minimum. Each output may be NULL.
+// The current host is the default, even if it fails the tests below. Without one (NONE) the result can be NONE too.
+// A replacement must reach every member, meet both bandwidth minimums and beat the best upload rate so far by the
+// configured margin. A configuration that restricts strict NATs also rules out the members behind one. A NAT (network
+// address translation) is a router that hides the machines behind it. A strict one lets few others reach them.
 // @retail 0x7e100
 void network_session_choose_best_host(long current_host, const s_network_session_membership *membership,
 	long *host_out, long *download_out, long *upload_out, long *player_limit_out)
@@ -749,10 +763,9 @@ void network_session_choose_best_host(long current_host, const s_network_session
 	for (long i = 0; i < member_count; i++)
 	{
 		const s_session_member *member = &membership->members[i];
-		// The first four bytes of member_latency form a mask of the machines the member can reach.
-		// It includes the member itself and peers with probe results, so a full mask covers the roster.
-		// The session stores the report as bytes. session_local_users.cpp writes the mask as
-		// s_session_member_latency::member_mask.
+		// The first word of member_latency is a mask of the machines that the member can reach: itself and the peers
+		// with probe results. A full mask covers the roster. The cast is there because the session stores the words as
+		// bytes.
 		if ((!g_network_configuration.is_strict_nat_restricted ||
 			member->properties.address_translation_mode != _online_nat_type_strict) &&
 			member->properties.downstream_bandwidth >= g_network_configuration.minimum_host_download &&
@@ -790,44 +803,46 @@ void network_session_choose_best_host(long current_host, const s_network_session
 		*player_limit_out = player_limit;
 }
 
-// Writes the host's reply to a matchmaking probe. The host advertises the party and team sizes it can accept.
-// Bit zero in either mask represents one player. The session age is in seconds.
+// Writes the host's description of its match, which goes out with the reply to a matchmaking probe.
+// party_size_mask has a bit for each party size that the host admits, starting at one player. team_size_mask has the
+// same bits while the match still needs parties that form a whole team. Such a size can exceed the open slots.
+// elapsed_time is the age of the session in seconds.
 // @retail 0x7db10
-void matchmaking_session_encode(s_bitstream *stream, const s_session_description_payload *message)
+void matchmaking_session_encode(s_bitstream *stream, const s_session_description_payload *description)
 {
-	stream_write_checked(stream, message->version, k_description_version_bits);
-	stream_write_checked(stream, message->uses_local_transport, k_description_local_key_bits);
-	stream_write_checked(stream, message->protocol, k_description_protocol_bits);
-	stream_write_checked(stream, message->build + 1, k_description_build_bits);
-	stream_write_checked(stream, message->compatible_build + 1, k_description_build_bits);
-	stream_write_checked(stream, message->language, k_language_bits);
-	bitstream_write_buffer(stream, message->session_id, k_session_id_bits);
-	bitstream_write_buffer(stream, message->session_key, k_session_key_bits);
-	bitstream_write_buffer(stream, message->host_address, k_member_identity_bits);
-	bitstream_write_buffer(stream, &message->host_downstream_bandwidth, k_long_bits);
-	bitstream_write_buffer(stream, &message->host_upstream_bandwidth, k_long_bits);
+	stream_write_checked(stream, description->version, k_description_version_bits);
+	stream_write_checked(stream, description->uses_local_transport, k_description_local_key_bits);
+	stream_write_checked(stream, description->protocol, k_description_protocol_bits);
+	stream_write_checked(stream, description->build + 1, k_description_build_bits);
+	stream_write_checked(stream, description->compatible_build + 1, k_description_build_bits);
+	stream_write_checked(stream, description->language, k_language_bits);
+	bitstream_write_buffer(stream, description->session_id, k_session_id_bits);
+	bitstream_write_buffer(stream, description->session_key, k_session_key_bits);
+	bitstream_write_buffer(stream, description->host_address, k_member_identity_bits);
+	bitstream_write_buffer(stream, &description->host_downstream_bandwidth, k_long_bits);
+	bitstream_write_buffer(stream, &description->host_upstream_bandwidth, k_long_bits);
 
-	stream_write_checked(stream, message->public_player_count, k_session_count_bits);
-	stream_write_checked(stream, message->private_player_count, k_session_count_bits);
-	stream_write_checked(stream, message->open_public_slot_count, k_session_count_bits);
-	stream_write_checked(stream, message->available_slot_count, k_session_count_bits);
-	stream_write_checked(stream, message->party_size_mask, k_session_mask_bits);
-	stream_write_checked(stream, message->team_size_mask, k_session_mask_bits);
+	stream_write_checked(stream, description->public_player_count, k_session_count_bits);
+	stream_write_checked(stream, description->private_player_count, k_session_count_bits);
+	stream_write_checked(stream, description->open_public_slot_count, k_session_count_bits);
+	stream_write_checked(stream, description->available_slot_count, k_session_count_bits);
+	stream_write_checked(stream, description->party_size_mask, k_session_mask_bits);
+	stream_write_checked(stream, description->team_size_mask, k_session_mask_bits);
 
-	stream_write_checked(stream, message->matchmaking_list_index, k_payload_hopper_index_bits);
-	bitstream_write_buffer(stream, &message->elapsed_time, k_long_bits);
-	stream_write_checked(stream, message->average_level, k_hopper_level_bits);
-	stream_write_checked(stream, message->maximum_level, k_hopper_level_bits);
-	stream_write_checked(stream, message->minimum_level, k_hopper_level_bits);
-	stream_write_checked(stream, message->adjusted_minimum_level, k_hopper_level_bits);
+	stream_write_checked(stream, description->matchmaking_list_index, k_payload_hopper_index_bits);
+	bitstream_write_buffer(stream, &description->elapsed_time, k_long_bits);
+	stream_write_checked(stream, description->average_level, k_hopper_level_bits);
+	stream_write_checked(stream, description->maximum_level, k_hopper_level_bits);
+	stream_write_checked(stream, description->minimum_level, k_hopper_level_bits);
+	stream_write_checked(stream, description->adjusted_minimum_level, k_hopper_level_bits);
 
-	stream_write_checked(stream, message->group_count, k_payload_group_count_bits);
-	for (long i = 0; i < message->group_count; i++)
-		bitstream_write_buffer(stream, message->identities[i], k_user_id_bits);
+	stream_write_checked(stream, description->group_count, k_payload_group_count_bits);
+	for (long i = 0; i < description->group_count; i++)
+		bitstream_write_buffer(stream, description->identities[i], k_user_id_bits);
 }
 
-/* Reads a number written by STREAM_WRITE_RANGE with the same maximum. */
-#define SESSION_READ_RANGE(destination, type, maximum) \
+/* Reads a number written by STREAM_WRITE_RANGE with the same maximum. It takes the bits from the local called stream. */
+#define STREAM_READ_RANGE(destination, type, maximum) \
 	{ \
 		long bits = 0; \
 		do \
@@ -850,67 +865,67 @@ bool game_variant_decode(s_bitstream *stream, void *variant_data)
 	variant->engine_type = bitstream_read_number(stream, k_engine_type_bits);
 	if (variant->engine_type != _match_engine_inactive)
 	{
-		// Read the name and preset. A zero preset code means NONE.
-		variant->flags = (word)bitstream_read_number(stream, k_variant_name_flag_bits);
+		// The name and the index of the preset's description. Zero stands for NONE.
+		variant->flags = (word)bitstream_read_number(stream, k_variant_header_flag_bits);
 		bitstream_read_wide_string(stream, (word *)variant->name, k_variant_name_capacity);
 		variant->preset_text_index = (char)(bitstream_read_number(stream, k_variant_text_index_bits) - 1);
 
 		// Round limits, lives and team rules apply across game types.
 		variant->rule_flags = (dword)bitstream_read_number(stream, k_variant_rule_flag_bits);
-		SESSION_READ_RANGE(variant->round_limit, dword, k_highest_round_limit);
+		STREAM_READ_RANGE(variant->round_limit, dword, k_variant_max_round_limit);
 		variant->score_limit = (dword)bitstream_read_number(stream, k_variant_number_bits);
 		variant->round_time_limit = (dword)bitstream_read_number(stream, k_variant_number_bits);
-		SESSION_READ_RANGE(variant->menu_setting_0e, dword, k_highest_encoded_setting_0e);
-		SESSION_READ_RANGE(variant->menu_setting_0f, dword, k_variant_setting_0f_limit);
-		SESSION_READ_RANGE(variant->living_player_limit, dword, k_variant_player_limit);
+		STREAM_READ_RANGE(variant->menu_setting_0e, dword, k_highest_encoded_setting_0e);
+		STREAM_READ_RANGE(variant->menu_setting_0f, dword, k_variant_setting_0f_limit);
+		STREAM_READ_RANGE(variant->living_player_limit, dword, k_variant_player_limit);
 		variant->starting_lives = (dword)bitstream_read_number(stream, k_variant_number_bits);
 		variant->respawn_time = (dword)bitstream_read_number(stream, k_variant_number_bits);
 		variant->suicide_penalty_time = (dword)bitstream_read_number(stream, k_variant_number_bits);
-		SESSION_READ_RANGE(variant->shield_mode, dword, k_highest_shield_mode);
-		SESSION_READ_RANGE(variant->team_scoring, dword, k_highest_team_scoring);
-		SESSION_READ_RANGE(variant->team_respawn_mode, dword, k_highest_team_respawn_mode);
+		STREAM_READ_RANGE(variant->shield_mode, dword, k_variant_max_shield_mode);
+		STREAM_READ_RANGE(variant->team_scoring, dword, k_variant_max_team_scoring);
+		STREAM_READ_RANGE(variant->team_respawn_mode, dword, k_variant_max_team_respawn_mode);
 		variant->betrayal_penalty_time = (dword)bitstream_read_number(stream, k_variant_number_bits);
-		SESSION_READ_RANGE(variant->team_limit, dword, k_variant_team_limit);
+		STREAM_READ_RANGE(variant->team_limit, dword, k_variant_team_limit);
 
 		// The map supplies vehicle slots with different ranges of replacement choices.
-		SESSION_READ_RANGE(variant->vehicle_respawn_rate, char, k_highest_vehicle_respawn_rate);
-		SESSION_READ_RANGE(variant->first_vehicle_choice, char, k_highest_vehicle_choice_1_to_2);
-		SESSION_READ_RANGE(variant->second_vehicle_choice, char, k_highest_vehicle_choice_1_to_2);
-		SESSION_READ_RANGE(variant->third_vehicle_choice, char, k_highest_vehicle_choice_3_to_5);
-		SESSION_READ_RANGE(variant->fourth_vehicle_choice, char, k_highest_vehicle_choice_3_to_5);
-		SESSION_READ_RANGE(variant->fifth_vehicle_choice, char, k_highest_vehicle_choice_3_to_5);
-		SESSION_READ_RANGE(variant->sixth_vehicle_choice, char, k_highest_vehicle_choice_6_to_7);
-		SESSION_READ_RANGE(variant->seventh_vehicle_choice, char, k_highest_vehicle_choice_6_to_7);
+		STREAM_READ_RANGE(variant->vehicle_respawn_rate, char, k_variant_max_respawn_rate);
+		STREAM_READ_RANGE(variant->first_vehicle_choice, char, k_variant_max_vehicle_choice_1_2);
+		STREAM_READ_RANGE(variant->second_vehicle_choice, char, k_variant_max_vehicle_choice_1_2);
+		STREAM_READ_RANGE(variant->third_vehicle_choice, char, k_variant_max_vehicle_choice_3_5);
+		STREAM_READ_RANGE(variant->fourth_vehicle_choice, char, k_variant_max_vehicle_choice_3_5);
+		STREAM_READ_RANGE(variant->fifth_vehicle_choice, char, k_variant_max_vehicle_choice_3_5);
+		STREAM_READ_RANGE(variant->sixth_vehicle_choice, char, k_variant_max_vehicle_choice_6_7);
+		STREAM_READ_RANGE(variant->seventh_vehicle_choice, char, k_variant_max_vehicle_choice_6_7);
 
-		SESSION_READ_RANGE(variant->map_pickup_palette, char, k_highest_pickup_palette);
-		SESSION_READ_RANGE(variant->weapon_respawn_rate, char, k_highest_weapon_respawn_rate);
-		SESSION_READ_RANGE(variant->primary_starting_weapon, char, k_highest_starting_weapon);
-		SESSION_READ_RANGE(variant->secondary_starting_weapon, char, k_highest_starting_weapon);
+		STREAM_READ_RANGE(variant->map_pickup_palette, char, k_variant_max_pickup_palette);
+		STREAM_READ_RANGE(variant->weapon_respawn_rate, char, k_variant_max_respawn_rate);
+		STREAM_READ_RANGE(variant->primary_starting_weapon, char, k_variant_max_starting_weapon);
+		STREAM_READ_RANGE(variant->secondary_starting_weapon, char, k_variant_max_starting_weapon);
 
 		// Only the selected game type uses the last fields of the variant.
 		switch (variant->engine_type)
 		{
-		// After the two bomb timers, Assault uses the Capture the Flag settings.
+		// After the two bomb timers, Assault goes on into the settings that it shares with Capture the Flag.
 		case _match_engine_assault:
 			variant->flag.bomb_arming_time = (short)bitstream_read_number(stream, k_variant_number_bits);
 			variant->flag.bomb_fuse_time = (short)bitstream_read_number(stream, k_variant_number_bits);
 		case _match_engine_capture_the_flag:
 			variant->flag.flags = (dword)bitstream_read_number(stream, k_variant_flag_mode_bits);
 			variant->flag.reset_time = (dword)bitstream_read_number(stream, k_variant_number_bits);
-			SESSION_READ_RANGE(variant->flag.carrier_speed, dword, k_highest_carrier_speed);
-			SESSION_READ_RANGE(variant->flag.carrier_damage, dword, k_highest_carrier_damage);
-			SESSION_READ_RANGE(variant->flag.marker_mode, dword, k_highest_marker_mode);
-			SESSION_READ_RANGE(variant->flag.objective_mode, dword, k_highest_objective_mode);
+			STREAM_READ_RANGE(variant->flag.carrier_speed, dword, k_variant_max_speed);
+			STREAM_READ_RANGE(variant->flag.carrier_damage, dword, k_variant_max_carrier_damage);
+			STREAM_READ_RANGE(variant->flag.marker_mode, dword, k_variant_max_marker_mode);
+			STREAM_READ_RANGE(variant->flag.objective_mode, dword, k_variant_max_objective_mode);
 			break;
 		case _match_engine_slayer:
 			variant->engine_flags = (dword)bitstream_read_number(stream, k_variant_slayer_flag_bits);
 			break;
 		case _match_engine_oddball:
 			variant->ball.flags = (dword)bitstream_read_number(stream, k_variant_ball_flag_bits);
-			SESSION_READ_RANGE(variant->ball.ball_count, short, k_highest_ball_count);
-			SESSION_READ_RANGE(variant->ball.carrier_damage, short, k_highest_carrier_damage);
-			SESSION_READ_RANGE(variant->ball.carrier_speed, short, k_highest_carrier_speed);
-			SESSION_READ_RANGE(variant->ball.marker_mode, short, k_highest_marker_mode);
+			STREAM_READ_RANGE(variant->ball.ball_count, short, k_variant_max_balls);
+			STREAM_READ_RANGE(variant->ball.carrier_damage, short, k_variant_max_carrier_damage);
+			STREAM_READ_RANGE(variant->ball.carrier_speed, short, k_variant_max_speed);
+			STREAM_READ_RANGE(variant->ball.marker_mode, short, k_variant_max_marker_mode);
 			break;
 		// King and Juggernaut share a field for the hill move interval or the Juggernaut's speed.
 		case _match_engine_king_of_the_hill:
@@ -919,10 +934,10 @@ bool game_variant_decode(s_bitstream *stream, void *variant_data)
 			break;
 		case _match_engine_juggernaut:
 			variant->king.flags = (dword)bitstream_read_number(stream, k_variant_juggernaut_flag_bits);
-			SESSION_READ_RANGE(variant->king.mode_parameter, short, k_highest_juggernaut_speed);
+			STREAM_READ_RANGE(variant->king.mode_parameter, short, k_variant_max_speed);
 			break;
 		case _match_engine_territories:
-			SESSION_READ_RANGE(variant->territories.territory_count, short, k_highest_territory_count);
+			STREAM_READ_RANGE(variant->territories.territory_count, short, k_variant_max_territories);
 			variant->territories.neutralization_time = (short)bitstream_read_number(stream, k_variant_number_bits);
 			variant->territories.capture_time = (short)bitstream_read_number(stream, k_variant_number_bits);
 			break;
@@ -944,11 +959,11 @@ bool game_variant_decode(s_bitstream *stream, void *variant_data)
 	return result;
 }
 
-#undef SESSION_READ_RANGE
+#undef STREAM_READ_RANGE
 
 // Writes a player's properties to the bit stream. The clan name travels only with a clan ID.
-// The rated playlist has its own presence bit, and its adjusted level, original level and rating
-// can each be absent.
+// A bit tells whether the player has a playlist. With one, the level in it (hopper_level), the level used for matching
+// (adjusted_level) and the rating can each be absent.
 // @retail 0x7c5a0
 void player_properties_encode(s_bitstream *stream, const void *source)
 {
@@ -1009,10 +1024,9 @@ void player_properties_encode(s_bitstream *stream, const void *source)
 	stream_write_checked(stream, properties->access_level, k_player_access_level_bits);
 }
 
-// Gives the playlist's limit on the size difference between parties that each fill a whole team.
-// The calculation subtracts the first qualifying party's size from the last one's in roster order.
-// The code calls a playlist a hopper.
-static inline long ratings_party_spread(s_matchmaking_hopper *hopper)
+// Gives by how many players the last party team on the roster may outnumber the first. A party team is a party that
+// forms a whole team of its own. A playlist without party teams gives zero.
+static inline long matchmaking_hopper_maximum_party_team_spread(s_matchmaking_hopper *hopper)
 {
 	long result = 0;
 	if (hopper->type == _matchmaking_hopper_type_teams_party_of_team)
@@ -1026,9 +1040,10 @@ static inline long ratings_party_spread(s_matchmaking_hopper *hopper)
 	return result;
 }
 
-// Returns the level at which the player is matched, or NONE if the level is unknown.
-// Playlist index zero leaves levels unchanged. Other playlists raise each known level
-// to at least the lowest level that can match the party's highest level.
+// Returns the level at which the player is matched, or NONE if the player's level is unknown.
+// A player far below the best one in the party is matched above their own level, at the lowest level that can still play
+// with the best one's. The search walks down from the best one's level and ends at the first level that cannot
+// (matchmaking_hopper_lowest_matched_level). The playlist with index zero leaves every level as it is.
 // This is the inline form of session_summary_get_adjusted_level for the original compiler.
 static inline long adjusted_player_level(s_session_summary *summary, long player_index, long hopper_index)
 {
@@ -1051,10 +1066,12 @@ static inline long adjusted_player_level(s_session_summary *summary, long player
 	return result;
 }
 
-// Returns true if the roster and session capacity pass the playlist's checks.
-// Unless more whole teams are needed, open slots must cover any imbalance above the allowed limit.
-// It reports the levels of the players and parties and the party sizes that can still join.
-// Each party needs a non-guest to avoid division by zero.
+// Checks the players of a match against its playlist, works out which party sizes may still join and returns true if the
+// roster passes. After a failed check, out can be incomplete.
+// out receives the levels of the players and of their parties, the imbalance of the teams and two masks of party sizes,
+// in which bit zero stands for one player. add_mask has every size that the host admits. group_mask has the same sizes,
+// but only while the match still needs party teams, the parties that form a whole team of their own.
+// Each party needs a player who is not a guest, or its average level divides by zero.
 // @retail 0x7e210
 bool matchmaking_session_rate_players(c_network_game_session *session, s_matchmaking_ratings *out)
 {
@@ -1094,8 +1111,10 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 		}
 		if (result)
 		{
-			// The range and average use the unadjusted levels of non-guests.
-			// matchmaking_assign_teams copies both levels into each player's assigned properties.
+			// The summary lists players and parties separately. The players come first. The average, minimum and
+			// maximum use their levels in the playlist (hopper_levels), without the guests.
+			// When the match starts, matchmaking_assign_teams looks up each player here by ID and assigns the level in
+			// the playlist and the adjusted one. A player who is not listed gets NONE for both.
 			long open_slots = capacity - player_count;
 			bool needs_more_party_teams = false;
 			// The average, minimum and maximum are first set to NONE to match the original's code.
@@ -1128,7 +1147,8 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 			else
 				out->average /= out->rated_count;
 
-			// Each summary entry is one party. Include guests in its total count but not its level average.
+			// The parties. party_indices gives the party of each player. Guests count in the size of their party but not
+			// in its average level.
 			s_session_id party_session_ids[MAXIMUM_PLAYERS_PER_SESSION];
 			out->group_count = summary->party_count;
 			for (long j = 0; j < out->group_count; j++)
@@ -1158,22 +1178,25 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 					out->averages[j] /= out->rated_counts[j];
 			}
 
-			// The original fills party_counts and team_counts even though neither table is read.
-			long party_counts[MAXIMUM_PLAYERS_PER_SESSION];
+			// How many parties, and further below how many party teams, there are of each size. The original fills
+			// both tables, but nothing reads them.
+			long parties_by_size[MAXIMUM_PLAYERS_PER_SESSION];
 			long party = 0;
-			memset(party_counts, 0, sizeof(party_counts));
+			memset(parties_by_size, 0, sizeof(parties_by_size));
 			while (party < out->group_count)
 			{
-				party_counts[out->total_counts[party] - 1]++;
+				parties_by_size[out->total_counts[party] - 1]++;
 				party++;
 			}
 
-			long last_team_size = NONE;
-			long first_team_size = NONE;
+			// In a playlist with party teams, each party of the right size is one. There must not be more of them than
+			// teams, and the last must not outnumber the first by more than the playlist allows.
+			long last_party_team_size = NONE;
+			long first_party_team_size = NONE;
 			long spread = 0;
 			long party_team_count = 0;
-			long team_counts[MAXIMUM_PLAYERS_PER_SESSION];
-			memset(team_counts, 0, sizeof(team_counts));
+			long party_teams_by_size[MAXIMUM_PLAYERS_PER_SESSION];
+			memset(party_teams_by_size, 0, sizeof(party_teams_by_size));
 			if (matchmaking_hopper_has_party_teams(hopper))
 			{
 				for (long k = 0; k < out->group_count; k++)
@@ -1182,23 +1205,24 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 					if (size >= matchmaking_hopper_minimum_party_team(hopper) &&
 						size <= matchmaking_hopper_maximum_party_team(hopper))
 					{
-						team_counts[size - 1]++;
+						party_teams_by_size[size - 1]++;
 						party_team_count++;
-						// The spread uses the first and last qualifying parties.
-						if (first_team_size == NONE)
-							first_team_size = size;
-						last_team_size = size;
-						spread = last_team_size - first_team_size;
+						if (first_party_team_size == NONE)
+							first_party_team_size = size;
+						last_party_team_size = size;
+						spread = last_party_team_size - first_party_team_size;
 					}
 				}
-				if (spread > ratings_party_spread(hopper))
+				if (spread > matchmaking_hopper_maximum_party_team_spread(hopper))
 					result = false;
 				if (party_team_count > matchmaking_hopper_get_team_count(hopper))
 					result = false;
 			}
 
-			// When parties fill some but not all teams, advertise only party sizes that can fill a remaining team.
-			// A nonzero group_mask keeps matchmaking_update_gathering from starting the match.
+			// If the roster has a party team, but fewer than the match has teams, only party teams may still join.
+			// A size is admitted if it is within the playlist's limits for a party team, if the last party team is not too
+			// large for it and if it is not too large for the first. The open slots are not compared, so a size can
+			// exceed them. While group_mask is not zero, matchmaking_update_gathering does not start the match.
 			out->add_mask = out->group_mask = 0;
 			if (matchmaking_hopper_has_party_teams(hopper) && party_team_count > 0 &&
 				party_team_count < matchmaking_hopper_get_team_count(hopper))
@@ -1207,25 +1231,26 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 				for (long size = matchmaking_hopper_minimum_party_team(hopper);
 					size <= matchmaking_hopper_maximum_party_team(hopper); size++)
 				{
-					if (last_team_size - size <= ratings_party_spread(hopper) &&
-						size - first_team_size <= ratings_party_spread(hopper))
+					if (last_party_team_size - size <= matchmaking_hopper_maximum_party_team_spread(hopper) &&
+						size - first_party_team_size <= matchmaking_hopper_maximum_party_team_spread(hopper))
 						out->group_mask |= 1 << (size - 1);
 				}
 				out->add_mask = out->group_mask;
 			}
 
-			// Test team balance, keeping parties together when the playlist requires it.
+			// The players are put into teams on trial to see whether they fit and how uneven the teams become. Parties
+			// stay together if the playlist limits their size.
 			long team_count = NONE;
-			long team_size = NONE;
+			long maximum_team_size = NONE;
 			if (matchmaking_hopper_has_teams(hopper))
 			{
 				team_count = matchmaking_hopper_get_team_count(hopper);
-				team_size = capacity / team_count;
+				maximum_team_size = capacity / team_count;
 			}
 			if (matchmaking_hopper_has_teams(hopper))
 			{
 				bool keep_parties_together = matchmaking_hopper_is_party_limited(hopper);
-				if (!balance_teams_by_count(team_count, team_size, matchmaking_hopper_has_party_teams(hopper),
+				if (!balance_teams_by_count(team_count, maximum_team_size, matchmaking_hopper_has_party_teams(hopper),
 					matchmaking_hopper_minimum_party_team(hopper), matchmaking_hopper_maximum_party_team(hopper),
 					keep_parties_together, out->player_count, out->party_indices, &out->imbalance))
 					result = false;
@@ -1233,7 +1258,8 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 			else
 				out->imbalance = 0;
 
-			// Unless whole teams are still needed, open slots must cover any excess imbalance.
+			// The open slots must be enough to make up for an imbalance beyond the playlist's limit. The test is left out
+			// only while the match still needs party teams. A roster without any party team has to pass it.
 			if (!needs_more_party_teams)
 			{
 				long excess = out->imbalance <= matchmaking_hopper_get_maximum_imbalance(hopper) ?
@@ -1242,23 +1268,30 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 					result = false;
 			}
 
-			// For ordinary openings, advertise fitting party sizes: balance-checked for party-limited teams,
-			// solo only for solo playlists, or any size up to open_slots.
+			// The sizes that may join when no party teams are needed. A clan match
+			// (_matchmaking_hopper_type_teams_party_of_team) admits none here, since only party teams can join it.
+			// Without limits on the party size, every size up to the open slots may join. In a playlist for players alone
+			// it is one player at a time. With teams and explicit limits, each size within them has to pass a trial of the
+			// balance.
 			if (result && !needs_more_party_teams && hopper->type != _matchmaking_hopper_type_teams_party_of_team)
 			{
 				if (matchmaking_hopper_is_party_limited(hopper))
 				{
 					if (matchmaking_hopper_has_teams(hopper))
 					{
+						// Only a playlist with explicit limits gets here, so the minimum is its minimum_party_size. The
+						// original has the choice for the other types with teams as well.
 						long minimum = hopper->type > _matchmaking_hopper_type_teams ?
 							(hopper->type != _matchmaking_hopper_type_teams_party_limits ?
 								hopper->teams.minimum_size : hopper->teams.minimum_party_size) : 1;
 						long maximum = matchmaking_hopper_maximum_party_size(hopper);
+						// At this point the roster has either no party team or one for every team. A party of that size is
+						// not admitted in either case, so the sizes end below the smallest party team.
 						if (matchmaking_hopper_has_party_teams(hopper))
 							maximum = matchmaking_hopper_minimum_party_team(hopper) - 1;
 						for (long size = minimum; size <= maximum; size++)
 						{
-							if (size <= open_slots && balance_teams_can_add(size, team_count, team_size,
+							if (size <= open_slots && balance_teams_can_add(size, team_count, maximum_team_size,
 								matchmaking_hopper_has_party_teams(hopper), matchmaking_hopper_minimum_party_team(hopper),
 								matchmaking_hopper_maximum_party_team(hopper), true,
 								matchmaking_hopper_get_maximum_imbalance(hopper), out->player_count, out->party_indices))

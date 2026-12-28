@@ -1,7 +1,9 @@
-/* A HUD layout places bitmaps, text and screen effects for each viewport size.
-   Its tag, s_new_hud_layout_definition at the end of this file, lists the three kinds of widgets.
-   They share the fields of s_hud_widget. Conditions choose which widgets appear. Each widget selects
-   four inputs for its functions and shader. */
+/* The records of a HUD layout tag: the bitmaps, texts and screen effects that the HUD draws, and where they
+   stand for each viewport size. Start at s_new_hud_layout_definition, the tag itself, at the end of this file.
+   It lists the three kinds of widgets and says when a weapon warns of low ammunition.
+   All widgets begin with the fields of s_hud_widget. Conditions choose which ones appear. Each selects four
+   inputs, numbers such as the shield level or the loaded rounds. They drive the functions that move the widget
+   and go to its shader. For shield layers and zones, drawing replaces some of the shader's numbers. */
 
 #ifndef HUD_WIDGETS_H
 #define HUD_WIDGETS_H
@@ -10,8 +12,8 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-/* new_hud_get_layout_size picks a size for each widget. On a widescreen half view, widgets anchored
-   at the bottom right use the quarter-screen size. */
+/* The size of a player's part of the screen. new_hud_get_layout_size picks it for each widget, because on a
+   widescreen half view the widgets anchored at the bottom right use the quarter-screen size. */
 enum e_hud_layout_size
 {
 	_hud_layout_full_screen = 0,
@@ -20,8 +22,9 @@ enum e_hud_layout_size
 	k_hud_layout_size_count
 };
 
-/* The screen points that new_hud_get_anchor_position gives. Other values follow the primary weapon's
-   target during lock acquisition or lock, and go off screen if the target cannot be projected. */
+/* The points of the screen that widgets are placed from: the corners of the safe area, which is the part that a
+   TV shows without clipping, and the HUD center. Any other value follows the target that the primary weapon is
+   locking on to or has locked. It lies off the screen without such a target or if the target cannot be projected. */
 enum e_hud_anchor
 {
 	_hud_anchor_top_right = 0,
@@ -31,9 +34,10 @@ enum e_hud_anchor
 	_hud_anchor_center
 };
 
-/* The four numbers that a widget selects for its functions and shader (new_hud_widget_get_inputs). Weapon
-   inputs are zero without a weapon. The two conditional clocks give game time in seconds while the
-   condition holds and zero otherwise. */
+/* The numbers that a widget can select as its four inputs. The weapon inputs, from 48 to 57, are zero without a
+   weapon. The clocks with a condition give the game time in seconds while it holds and zero otherwise.
+   For the shader, each shield layer replaces inputs 0 and 1 with its displayed and current fill. Each zone
+   replaces input 0 with the progress of its capture or, once held, with how much of the hold is left. */
 enum e_hud_widget_input
 {
 	_hud_input_zero = 0,
@@ -41,10 +45,10 @@ enum e_hud_widget_input
 	_hud_input_game_seconds,
 	_hud_input_opacity,
 
-	_hud_input_shield = 16,
+	_hud_input_shield = 16, /* One for a full shield, more for an overcharged one. */
 	_hud_input_body,
-	_hud_input_aims_at_target, /* One at full primary aim strength, zero otherwise. */
-	_hud_input_out_of_grenades, /* Tests only the selected grenade type. */
+	_hud_input_full_primary_aim, /* One at full primary aim strength, zero otherwise. */
+	_hud_input_no_selected_grenades, /* One if the selected type has no grenades or no type is selected. */
 	_hud_input_first_grenade_count,
 	_hud_input_second_grenade_count,
 	_hud_input_game_seconds_if_shield_low,
@@ -54,13 +58,13 @@ enum e_hud_widget_input
 
 	_hud_input_loaded_rounds = 48,
 	_hud_input_heat,
-	_hud_input_battery_percent,
+	_hud_input_battery_percent, /* Percent remaining. */
 	_hud_input_reserve_rounds,
-	_hud_input_barrel_cycle,
+	_hud_input_barrel_cycle, /* Runs from zero to one over and over while a barrel fires and winds down. */
 	_hud_input_is_overheated,
 	_hud_input_loaded_fraction,
 	_hud_input_game_seconds_if_overheated,
-	_hud_input_battery_fraction, /* Fraction remaining, as for battery_percent expressed in percent. */
+	_hud_input_battery_fraction, /* Fraction remaining. */
 	_hud_input_target_fraction, /* Lock acquisition progress. Zero again once the target is locked. */
 
 	_hud_input_score_fraction = 64,
@@ -81,8 +85,9 @@ enum e_hud_condition_mask
 	k_hud_condition_mask_count
 };
 
-/* The player's model selects the HUD style. The alternate style uses a second set of images,
-   colors and sounds. See new_hud_is_alternate_style. */
+/* What holds for the player's unit: its grenades, weapons, zoom and equipment. The always flag is set for
+   everyone, so a widget that requires it needs nothing else. The player's model selects the HUD style.
+   The alternate style uses its own colors and sounds and the second image if available, otherwise the first. */
 enum e_hud_unit_conditions
 {
 	k_hud_unit_always_flag = 1 << 0,
@@ -101,18 +106,24 @@ enum e_hud_unit_conditions
 	k_hud_unit_alternate_style_flag = 1 << 13
 };
 
-/* These conditions come from the player's target flags. At full primary aim strength, the HUD
-   copies the first and second marks from the selected model target's lock_on_flags.
-   The target check leaves the unset flag clear. */
+/* What the player aims at, from s_hud_player_status::target_flags. A unit that is not hostile counts at any aim
+   strength. The next three need full primary aim strength. An object is trackable if a charged shot in hand can
+   follow it. The two marks come from the lock_on_flags of the model target aimed at.
+   Nothing in the game sets the last flag. */
 enum e_hud_target_conditions
 {
 	k_hud_aims_at_not_hostile_flag = 1 << 0,
 	k_hud_aims_at_trackable_flag = 1 << 1,
 	k_hud_aims_at_first_mark_flag = 1 << 2,
 	k_hud_aims_at_second_mark_flag = 1 << 3,
-	k_hud_aims_at_unset_flag = 1 << 4
+	k_hud_aims_at_unused_flag = 1 << 4
 };
 
+/* The state of the weapon that the layout belongs to. The layouts of a unit, a seat or the score have none and
+   leave every flag clear. The three below-limit flags use the limits that each widget keeps in s_condition_masks.
+   The depleted flag means a battery used up, or an empty magazine and reserve, both with capacity.
+   The prompt to change weapons has a test of its own, weapon_status_is_depleted. There the used fraction
+   must equal 1, and an empty first magazine counts even without reserve capacity. */
 enum e_hud_weapon_conditions
 {
 	k_hud_weapon_is_primary_flag = 1 << 0,
@@ -128,6 +139,8 @@ enum e_hud_weapon_conditions
 	k_hud_weapon_target_locked_flag = 1 << 10
 };
 
+/* The kind of game and what the score display shows. The rival is the other player or team in it. The charge is
+   that of _hud_input_charge_fraction. The talker is the player who last began to speak among those heard now. */
 enum e_hud_game_conditions
 {
 	k_hud_game_campaign_flag = 1 << 0,
@@ -144,8 +157,11 @@ enum e_hud_game_conditions
 	k_hud_game_has_talker_flag = 1 << 11
 };
 
-/* s_new_hud_bitmap_widget::flags. Both mirror flags together add a third copy diagonally opposite.
-   Extend adds ten image widths to the left and ten heights above. Shield layers and zones skip both effects. */
+/* s_hud_widget::flags of a bitmap widget. The flips reverse the image. The mirrors add a copy to the right or
+   below, and both together add a third copy diagonally opposite. Extend moves the left edge left by ten widths
+   and the top edge up by ten heights. It takes the width along x at the top edge and the height along y at the
+   right edge. A rotation can shrink either one or turn it negative. Shield layers and zones are flipped but
+   neither mirrored nor extended. */
 enum e_hud_bitmap_widget_flags
 {
 	k_hud_bitmap_flip_horizontal_flag = 1 << 0,
@@ -155,9 +171,11 @@ enum e_hud_bitmap_widget_flags
 	k_hud_bitmap_extend_flag = 1 << 4
 };
 
-/* s_new_hud_bitmap_widget::color_source selects the colors for the shader.
-   Player, rival and zone colors come from the HUD status. The first shield layer uses
-   the HUD style's colors. The other layers use a fixed palette. */
+/* s_new_hud_bitmap_widget::color_source: what sets the shader's colors. Any other value leaves them alone.
+   Players, rivals and zones take their colors from the HUD status. The two appearance sources also let the shader
+   read the four colors of that player's appearance. A shield is drawn in layers of one full charge each. The
+   shield fade gives the primary color of every layer. The HUD style supplies the other two colors for the first
+   layer and a fixed palette supplies them for later layers. */
 enum e_hud_color_source
 {
 	_hud_color_player_appearance = 1,
@@ -165,10 +183,11 @@ enum e_hud_color_source
 	_hud_color_player,
 	_hud_color_rival,
 	_hud_color_shield_layers,
-	_hud_color_zones = 7
+	_hud_color_zones = 7 /* Territories: the widget is drawn once for each zone, side by side. */
 };
 
-/* s_text_widget::flags */
+/* s_hud_widget::flags of a text widget. The number flag goes before the talker flag. Without either the text is a
+   message. The two digit flags limit a number to 0 through 99 or 999 and pad it with zeros. */
 enum e_hud_text_widget_flags
 {
 	k_hud_text_shows_number_flag = 1 << 0,
@@ -185,7 +204,7 @@ enum e_hud_text_alignment
 	_hud_text_ends_at_anchor
 };
 
-/* s_widget_transform::flags */
+/* s_widget_transform::flags: which steps the transform takes. */
 enum e_hud_transform_flags
 {
 	k_hud_transform_scale_flag = 1 << 0,
@@ -195,8 +214,9 @@ enum e_hud_transform_flags
 
 struct s_widget_transform;
 
-/* The widget uses the first transform, if present. It rotates the axes, moves the origin along the
-   rotated axes and then scales the axes. */
+/* How a widget moves as it is drawn. The first transform, if present, rotates the axes, moves the origin along
+   them and scales them. Each step is optional. Its angle, distances or scales come from functions, curves that
+   take a named HUD value. Text uses only the resulting origin. Its letters stay upright at their original size. */
 struct s_widget_transform_block
 {
 	long count;
@@ -206,18 +226,16 @@ CHECK_SIZE(s_widget_transform_block, 0x8);
 CHECK_OFFSET(s_widget_transform_block, count, 0x0);
 CHECK_OFFSET(s_widget_transform_block, address, 0x4);
 
-/* A widget shows if one of the required conditions holds and none of the excluded ones.
-   The limits apply to the weapon of the layout and set three bits of its weapon conditions.
-   The depleted flag has a separate test. It requires a spent battery or an empty magazine
-   and empty reserve that both have capacity. When the HUD decides whether to suggest a weapon
-   change, weapon_status_is_depleted also accepts an empty reserve with no capacity. */
+/* When the HUD draws a widget: at least one required condition holds and no excluded one does. A missing image,
+   text, shader or effect can still leave it out. The three limits set the below-limit flags of
+   e_hud_weapon_conditions for the layout's weapon. */
 struct s_condition_masks
 {
 	word required[k_hud_condition_mask_count];
 	word excluded[k_hud_condition_mask_count];
-	byte battery_used_limit; /* Compared directly with the fraction used. All three tests use strict <. */
-	byte loaded_round_limit;
-	byte reserve_round_limit;
+	byte battery_used_limit; /* Flag set while the used fraction, from 0 to 1, is below this whole number. */
+	byte loaded_round_limit; /* Flag set with fewer rounds in the magazine than this. */
+	byte reserve_round_limit; /* Flag set with fewer rounds in reserve than this. */
 	byte unknown13[0x1];
 };
 CHECK_SIZE(s_condition_masks, 0x14);
@@ -234,7 +252,7 @@ struct s_hud_widget
 	byte input_selectors[k_hud_widget_input_count]; /* e_hud_widget_input */
 	s_condition_masks conditions;
 	word anchor; /* e_hud_anchor */
-	word flags; /* Bitmap and text widgets interpret these bits separately. */
+	word flags; /* e_hud_bitmap_widget_flags or e_hud_text_widget_flags. Drawing an overlay reads none. */
 };
 CHECK_SIZE(s_hud_widget, 0x20);
 CHECK_OFFSET(s_hud_widget, input_selectors, 0x4);
@@ -242,7 +260,8 @@ CHECK_OFFSET(s_hud_widget, conditions, 0x8);
 CHECK_OFFSET(s_hud_widget, anchor, 0x1c);
 CHECK_OFFSET(s_hud_widget, flags, 0x1e);
 
-/* A layout image with a sequence, pixel offset and pivot for each size. Both bitmap and shader are required. */
+/* A layout image with a sequence, pixel offset and pivot for each size. A sequence is a numbered group of images
+   in the bitmap tag. Both bitmap and shader are required. */
 struct s_new_hud_bitmap_widget : s_hud_widget
 {
 	byte unknown20[0x4];
@@ -279,17 +298,18 @@ CHECK_OFFSET(s_new_hud_bitmap_widget, quarter_pivot, 0x50);
 CHECK_OFFSET(s_new_hud_bitmap_widget, transform, 0x58);
 CHECK_OFFSET(s_new_hud_bitmap_widget, color_source, 0x60);
 
-/* A layout label or number with a font and pixel offset for each size. A shader tag of NONE skips the draw. */
+/* A layout label or number with a font and pixel offset for each size. Nothing is drawn if the shader tag is NONE
+   or text is zero. With the number flag, text names the HUD value that new_hud_function_evaluate reads.
+   With the talker flag, any other ID shows the name of the player who is talking. The name stays empty without
+   a talker or without that player's record. With neither flag, text is the ID of a HUD message. */
 struct s_text_widget : s_hud_widget
 {
 	byte unknown20[0x4];
 	long shader_tag_index;
-	long text; /* Zero skips the widget. A label uses a message ID. A number uses a string ID
-	              that names the value to read with new_hud_function_evaluate.
-	              A widget that shows the talker's name needs only a nonzero value. */
+	long text; /* String ID */
 	word alignment; /* e_hud_text_alignment */
 	byte unknown2e[0x2];
-	char fonts[k_hud_layout_size_count];
+	char fonts[k_hud_layout_size_count]; /* 0 or 1 selects a HUD font (new_hud_font_from_selector). */
 	byte unknown33[0xd];
 	short full_x;
 	short full_y;
@@ -309,7 +329,8 @@ CHECK_OFFSET(s_text_widget, half_x, 0x44);
 CHECK_OFFSET(s_text_widget, quarter_x, 0x48);
 CHECK_OFFSET(s_text_widget, transform, 0x4c);
 
-/* A layout overlay selects an effect, bitmap sequence and pixel offset by size. An effect of NONE skips it. */
+/* A layout overlay covers the whole view with a screen effect centered on its anchor. It selects the effect,
+   bitmap sequence and pixel offset by size. An effect of NONE skips it. */
 struct s_new_hud_overlay_widget : s_hud_widget
 {
 	byte unknown20[0x4];
@@ -337,9 +358,11 @@ CHECK_OFFSET(s_new_hud_overlay_widget, quarter_screen_effect_index, 0x3c);
 CHECK_OFFSET(s_new_hud_overlay_widget, sequences, 0x40);
 CHECK_OFFSET(s_new_hud_overlay_widget, full_x, 0x44);
 
-/* The tag of a HUD layout. A weapon, a unit, a seat and the score display each name one. The thresholds
-   say when a weapon with this layout warns of low ammunition. The code steps through the widgets by bytes:
-   s_new_hud_bitmap_widget, s_text_widget and s_new_hud_overlay_widget. */
+/* The HUD layout tag that a weapon, unit, seat or score display names. The byte arrays hold
+   s_new_hud_bitmap_widget, s_text_widget and s_new_hud_overlay_widget records.
+   Each hand's weapon uses its own layout's ammunition warning thresholds. No other layout warns. Few loaded
+   rounds start a warning, or a low battery if the weapon has no magazine. While it lasts, the state of the
+   reserve and the battery selects its icon. Holding the trigger can flash the icon between its regular reminders. */
 struct s_new_hud_layout_definition
 {
 	byte unknown00[0x8];
@@ -347,9 +370,13 @@ struct s_new_hud_layout_definition
 	byte *bitmap_widgets;
 	long text_widget_count;
 	byte *text_widgets;
-	short low_magazine_threshold; /* Warn at or below these counts in rounds. */
+	short low_magazine_threshold; /* Warn at or below this many loaded rounds if the magazine has capacity. */
+	/* At or below this many rounds in reserve, the icon warns of the reserve unless the weapon is reloading or
+	   chambering. An empty reserve has an icon of its own. */
 	short low_reserve_threshold;
-	real low_battery_percent; /* Warn at or below this percentage remaining. */
+	/* Without magazine capacity, warn at or below this percent remaining. The icons and reminders for the battery
+	   depend on a missing reserve capacity instead. */
+	real low_battery_percent;
 	long overlay_widget_count;
 	byte *overlay_widgets;
 };

@@ -81,8 +81,8 @@ bool __stdcall structure_change(short bsp_index, bool unload_previous)
 				else
 					g_level_baked_lighting = NULL;
 				g_loaded_level_section = (s_structure_bsp_tag *)g_tag_instances[reference->bsp_tag_index & k_tag_index_mask].bytes;
-				// Collision and spatial queries use two views of the same tree.
-				g_structure_collision_bsp = (s_collision_surface_list *)g_loaded_level_section->bsp;
+				// Collision and spatial queries keep separate pointers to the same tree.
+				g_structure_collision_bsp = g_loaded_level_section->bsp;
 				g_structure_bsp3d = g_loaded_level_section->bsp;
 			}
 			else

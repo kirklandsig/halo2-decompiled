@@ -20,7 +20,6 @@
 
 enum
 {
-	k_object_search_all_partitions = 0,
 	k_trigger_volume_maximum_objects = 128
 };
 

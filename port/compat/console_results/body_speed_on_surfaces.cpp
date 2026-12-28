@@ -11,7 +11,7 @@ static vector3f port_zero, port_up = { 0.0f, 0.0f, 1.0f };
 vector3f *g_real_math_zero_vector3d = &port_zero;
 vector3f *g_real_math_up3d = &port_up;
 static s_bsp3d port_mesh;
-s_collision_surface_list *g_structure_collision_bsp = (s_collision_surface_list *)&port_mesh;
+s_bsp3d *g_structure_collision_bsp = &port_mesh;
 /* Material zero has no velocity. The other slots hold materials 1 through 3. */
 static vector3f port_speed[k_conveyor_material_limit + 1];
 static long port_property_nonzero, port_property_writes, port_property_erases;

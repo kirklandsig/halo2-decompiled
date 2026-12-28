@@ -25,8 +25,8 @@ c_reference_name_registry *__cdecl havok_object_name_registry_create()
 	return new c_reference_name_registry;
 }
 
-// Frees the memory of a shared physics service, such as the standard text streams, if its construction fails.
-// Every service starts with a c_sized_reference_base, which stores the block size that the allocator needs.
+// Frees a shared physics service's block if construction fails.
+// The block must start with a c_sized_reference_base layout and hold its byte size in size_and_flags.
 // @retail 0x2d7100
 void __cdecl havok_service_free(void *object)
 {
@@ -73,8 +73,8 @@ unsigned int c_reference_name_registry::copy_name(c_havok_object_base const *obj
 	return 0;
 }
 
-// Stores a copy of the name for the object, in place of any earlier name.
-// A null name removes the entry and frees the old string.
+// Stores a copy of the object's name. Null removes the entry.
+// The registry frees the old string first, so the caller's string must remain valid.
 // @retail 0x2d7180
 void c_reference_name_registry::set_name(c_havok_object_base const *object, char const *name)
 {
@@ -99,7 +99,8 @@ void c_reference_name_registry::set_name(c_havok_object_base const *object, char
 	}
 }
 
-// Copies the object's name from the registry and returns its full length. Unnamed objects skip the lookup.
+// Copies up to size bytes of the name and returns its full length. A full buffer has no terminator.
+// A clear name flag or missing entry returns zero and leaves the buffer untouched.
 // @retail 0x2d7210
 unsigned int c_havok_object_base::copy_name(char *buffer, unsigned int size)
 {

@@ -65,12 +65,6 @@
 
 #define k_map_fraction_per_percent 0.01f
 
-// The menus handle this join result, but the session never selects it.
-enum
-{
-	_session_join_result_unused_11 = 11
-};
-
 // The lobby recognizes these screen IDs, but no screen class identifies them further.
 enum
 {
@@ -85,7 +79,7 @@ enum
 	_screen_lobby_unknown_bf = 0xbf
 };
 
-/* The dialogs that tell why a game ended, beside those of e_dialog. */
+/* Extra dialogs explaining why this machine lost its session. */
 enum
 {
 	_dialog_online_game_lost = 0x2,
@@ -95,18 +89,17 @@ enum
 
 enum
 {
-	/* a screen opened with these goes back to an earlier part of the menus */
+	/* Open silently and clear history without saving the current screen. */
 	k_screen_starts_over_flags = k_screen_is_return_flag | k_screen_skips_history_flag | k_screen_clears_history_flag,
 	k_maximum_found_sessions = 32,
 	k_milliseconds_per_minute = 60000,
-	k_first_squad_level = 0x69,
 	k_session_player_slot_mask = 0xffff,
 	k_countdown_step_seconds = 1,
 	k_minimum_teams = 1,
 	k_system_link_mode_offset = _lobby_mode_system_link_custom_game - _lobby_mode_local_custom_game
 };
 
-// Messages on the joining screen and in the lobby.
+// String IDs of the messages on the joining screen.
 enum
 {
 	_text_join_waiting_for_map = 0x1300079e,
@@ -118,6 +111,7 @@ enum
 	_text_join_default = 0xf00079d
 };
 
+// String IDs of the lobby's messages, chosen by e_lobby_status. session_lobby.h has the one for loading a map.
 enum
 {
 	_text_lobby_no_party = 0x0a0001e3,
@@ -141,7 +135,7 @@ enum
 	_text_lobby_access_level_too_low = 0x1a000207
 };
 
-// Returns true if it writes the active session's selected campaign and map IDs.
+// Gets the campaign and map that the active session has selected and returns true if there is a selection.
 // A multiplayer map has no campaign ID (NONE). On failure both IDs stay untouched.
 // @retail 0x19a84e
 bool session_lobby_get_map(long *campaign_id, long *map_id)
@@ -155,8 +149,9 @@ bool session_lobby_get_map(long *campaign_id, long *map_id)
 	((engine_type) > _match_engine_inactive && ((engine_type) <= _match_engine_king_of_the_hill || \
 	(engine_type) > _match_engine_juggernaut - 1 && (engine_type) <= _match_engine_assault))
 
-// Returns the e_lobby_mode, or NONE if the lobby cannot identify one. When the party sets up its own game,
-// a selected campaign level means a campaign, and otherwise a known kind of variant means a custom game.
+// Returns the network and kind of game that the lobby is set to, an e_lobby_mode, or NONE if it cannot tell.
+// When the party sets up its own game, a selected campaign level means a campaign. Otherwise a known game type
+// in the variant, the set of game rules, means a custom game.
 // @retail 0x19989d
 long session_lobby_get_mode(void)
 {
@@ -195,7 +190,7 @@ long session_lobby_get_mode(void)
 		break;
 	case _network_session_type_online:
 		// The lobby recognizes matchmaking even without a map or variant.
-		switch (network_session_interface_get_lobby_mode())
+		switch (network_session_interface_get_party_purpose())
 		{
 		case _party_purpose_own_game:
 			if (campaign_id != NONE)
@@ -387,7 +382,8 @@ bool session_party_can_add_player(void)
 	return false;
 }
 
-// Returns the party's e_lobby_privacy. Unknown settings appear as closed. Without a live party the lobby appears open.
+// Returns who may join the party, an e_lobby_privacy. Unknown settings appear as closed.
+// Without a live party the lobby appears open.
 // @retail 0x19a161
 long session_lobby_get_privacy(void)
 {
@@ -401,10 +397,9 @@ long session_lobby_get_privacy(void)
 	return _lobby_privacy_closed;
 }
 
-// Returns true if networking is running and the session state lets the menu offer a join with a friend.
-// The menu blocks the offer while a game starts, during another join and from the start of matchmaking
-// through the end of the match. The session manager checks the state and party leadership again
-// when the player tries to join. It rejects a join during a party game even though this test passes.
+// Returns true if networking is running and the menu can offer to join a friend.
+// Starting a game, joining another session and matchmaking through the end of play block the offer.
+// During a party game the menu saves the join until this machine leaves the game.
 // @retail 0x19a250
 bool session_lobby_can_join_friend(void)
 {
@@ -483,9 +478,10 @@ bool session_network_is_xbox_live(void)
 	return network_session_interface_get_network_type() == _network_session_type_online;
 }
 
-/* Adds players to the recent players list when the active session ID or the roster's version changes.
-   During matchmaking the roster can come from the match while the ID still comes from the party.
-   The list skips local players, guests and users with a local ID. */
+/* Records the session's other players in the recent players cache when the session or its roster changes.
+   The first read and a read after a failed one count as a change.
+   Matchmaking can pair the match roster with the party ID.
+   Skips players on this machine, guests and users with local IDs. */
 // @retail 0x19b304
 void session_refresh_recent_players(void)
 {
@@ -547,8 +543,7 @@ long session_count_signed_in_controllers(void)
 
 bool session_hopper_is_party_unrestricted(void);
 
-// Returns the next controller index, or NONE after the last. Unlike player_slot_iterate_next, the walk
-// also ends on any negative index.
+// Returns the next controller index, or NONE after the last or for any negative index.
 inline long presence_controller_next(long index)
 {
 	long next = NONE;
@@ -560,9 +555,9 @@ inline long presence_controller_next(long index)
 	return next;
 }
 
-/* Publishes what the players on this machine do, for their friends to see: the menus, a campaign or multiplayer,
-   the minutes since that began and who may join the party. The timer restarts when the activity changes. In multiplayer
-   friends also learn whether the playlist, which the code calls a hopper, limits the size of a party. */
+/* Prepares each Xbox Live player's activity, elapsed minutes and party privacy for friends.
+   The timer restarts when the activity changes. Multiplayer also records whether a playlist, called a hopper,
+   limits party size. The friends menu blocks joins for playlists with or without limits. */
 // @retail 0x19b40b
 void session_update_controller_presence(void)
 {
@@ -607,7 +602,7 @@ void session_update_controller_presence(void)
 	}
 	minutes = (g_window_manager_time_ms - g_session_lobby_state.presence_start_time) / k_milliseconds_per_minute;
 
-	// Friend status reserves zero for players outside a party.
+	// Zero means this machine has no party or has begun to leave it.
 	if (network_session_manager_has_active_party())
 	{
 		privacy_setting = session_lobby_get_privacy() + 1;
@@ -633,10 +628,11 @@ void session_update_controller_presence(void)
 		multiplayer_mode = _friend_not_in_multiplayer;
 	}
 
-	// Everyone on this machine shares the activity and elapsed minutes.
+	// All slots share the minutes of the current activity. The lobby never supplies the session's own minutes.
 	for (controller = 0; controller != NONE; controller = presence_controller_next(controller))
 	{
-		player_slot_set_presence(controller, activity, multiplayer_mode, privacy_setting, (short)minutes, 0);
+		player_slot_set_presence(controller, activity, multiplayer_mode, privacy_setting, (short)minutes,
+			0 /* session_minutes */);
 	}
 	g_session_lobby_state.presence_session_minutes = 0;
 	g_session_lobby_state.presence_state = activity;
@@ -767,8 +763,8 @@ long session_party_find_controller_player(long controller)
 	return result;
 }
 
-// Returns the s_player_properties that the host assigned to a player in the party, or a null pointer for
-// an empty slot.
+// Returns the party player's s_player_properties, or null for a missing roster or empty slot.
+// The properties stay zero until the host assigns them.
 // @retail 0x19aaa5
 byte *session_party_get_player_properties(long player_index)
 {
@@ -790,8 +786,8 @@ byte *session_party_get_player_properties(long player_index)
 	return result;
 }
 
-// Returns the s_player_properties that the host assigned to a player in the match, or a null pointer for
-// an empty slot.
+// Returns the match player's s_player_properties, or null for a missing roster or empty slot.
+// The properties stay zero until the host assigns them.
 // @retail 0x19ab0e
 byte *session_match_get_player_properties(long player_index)
 {
@@ -893,8 +889,7 @@ short session_party_get_leader(void)
 	return result;
 }
 
-// Returns the first party slot with a player on another machine, or NONE if all players are local.
-// A leadership transfer without a target goes to this player.
+// Returns the first remote player's party slot, or NONE. This is the default leadership transfer target.
 // @retail 0x19b4e4
 long session_party_first_remote_player(void)
 {
@@ -985,8 +980,8 @@ bool session_hopper_has_teams(void)
 	return result;
 }
 
-// Tells whether this machine can remove players from the party. Only the leader can, and not while a game starts,
-// during a join or in matchmaking. A playlist with party limits also blocks removals during a match.
+// Tells whether this machine can ask for a player's removal from the party. Only the leader can.
+// Joining, matchmaking and starting a game block requests. During a match the playlist must also have no party limits.
 // @retail 0x19a203
 bool session_party_can_boot_player(void)
 {
@@ -1017,8 +1012,9 @@ bool session_party_can_boot_player(void)
 	return result;
 }
 
-// Returns true if the leader requests removal of a remote player and everyone else on that machine.
-// The request can succeed even if the machine stays in the party.
+// Requests removal of a remote player and everyone else on that machine. Returns true if the leader makes the request.
+// Supply a slot from 0 through 15. Only the preliminary checks use the low 16 bits.
+// Success guarantees neither delivery nor removal.
 // @retail 0x19a1d4
 bool session_party_boot_player(long player_index)
 {
@@ -1032,8 +1028,10 @@ bool session_party_boot_player(long player_index)
 	return result;
 }
 
-// Returns true if this machine transfers party leadership to another player's machine or asks the host to do so.
-// NONE selects the first remote player.
+// Passes party leadership to a remote player's machine. Returns true if this machine is the leader and makes the
+// request, even if it goes unsent.
+// Supply a slot from 0 through 15 or NONE for the first remote player.
+// Only the preliminary checks use the low 16 bits.
 // @retail 0x19a179
 bool session_party_transfer_leadership(long player_index)
 {
@@ -1054,32 +1052,35 @@ bool session_party_transfer_leadership(long player_index)
 	return result;
 }
 
-/* The lobby tracks its search, the last membership it saw, player presence and reasons for leaving. */
-s_peer_list_globals g_session_lobby_state;
+/* Tracks the search, recent players, presence and reasons for leaving.
+   Matchmaking can pair the party's session ID with the match's roster version. */
+s_session_lobby_globals g_session_lobby_state;
 
-// Opens the browser's search for sessions online or over System Link.
+// Tries to open the shared search for the session browser, the menu that lists games to join.
+// The first caller chooses online or System Link.
 // @retail 0x199b33
 void session_search_menu_open(bool is_online)
 {
-	g_session_lobby_state.active = session_search_open(k_maximum_found_sessions, &g_ui_pool_allocator, is_online);
+	g_session_lobby_state.is_search_open = session_search_open(k_maximum_found_sessions, &g_ui_pool_allocator, is_online);
 }
 
 // Closes the browser's search. The shared search ends when its last user closes it.
 // @retail 0x199b45
 void session_search_menu_close(void)
 {
-	if (g_session_lobby_state.active)
+	if (g_session_lobby_state.is_search_open)
 	{
 		session_search_close();
-		g_session_lobby_state.active = false;
+		g_session_lobby_state.is_search_open = false;
 	}
 }
 
-// Starts or stops the browser's search. Stopping frees the results but keeps the browser registered for a restart.
+// Starts or stops the browser's shared search. Stopping frees everyone's results but keeps callers
+// registered. Starting an active search does nothing.
 // @retail 0x199b5b
 void session_search_menu_set_running(bool start)
 {
-	if (g_session_lobby_state.active)
+	if (g_session_lobby_state.is_search_open)
 		session_search_set_running(start);
 }
 
@@ -1090,7 +1091,7 @@ long session_search_menu_next(long start)
 {
 	long result = NONE;
 
-	if (g_session_lobby_state.active)
+	if (g_session_lobby_state.is_search_open)
 	{
 		long index;
 
@@ -1106,27 +1107,27 @@ long session_search_menu_next(long start)
 	return result;
 }
 
-// Returns true if the open search has a result at this index.
+// Tells whether this slot of the browser's open search has a listed result, even before the host replies.
 // @retail 0x199ba5
 bool session_search_menu_has_result(long index)
 {
 	bool result = false;
 
-	if (g_session_lobby_state.active && session_search_results_get(index))
+	if (g_session_lobby_state.is_search_open && session_search_results_get(index))
 	{
 		result = true;
 	}
 	return result;
 }
 
-// Gets the session description for a search result. The browser ignores a description with an impossible
-// number of players. The lookup can return an online description before the host replies.
+// Returns the result's description, or null for a missing result or a player count outside 0 to 16.
+// An online description can be all zeros before the host replies.
 // @retail 0x199bbf
 byte *session_search_menu_get_description(long index)
 {
 	byte *result = NULL;
 
-	if (g_session_lobby_state.active)
+	if (g_session_lobby_state.is_search_open)
 	{
 		s_session_search_result *entry = session_search_results_get(index);
 		if (entry)
@@ -1142,9 +1143,9 @@ byte *session_search_menu_get_description(long index)
 	return result;
 }
 
-// Returns true if networking is running and it sets the names that this machine and its session show to others.
-// The session name is required and can hold 31 characters. The machine name can hold 15 and defaults to
-// an empty string when the caller passes a null pointer.
+// Sets the names that this machine and its session show to others and returns true if networking is running.
+// The leader supplies the browser's session name.
+// The session name is required (31 characters maximum). The machine name holds 15 or is empty if null.
 // @retail 0x199bef
 bool session_lobby_set_names(const word *machine_name, const word *session_name)
 {
@@ -1170,10 +1171,9 @@ bool session_lobby_set_names(const word *machine_name, const word *session_name)
 	return result;
 }
 
-/* Starts an attempt to join a session from the search results with all local session users. The attempt reads
-   the description unchecked, so session_search_menu_get_description must return a pointer for index.
-   The status screen tracks the attempt. An active online round, a match registered with the online service,
-   is marked to end early without statistics. */
+/* Tries to join a search result with all local session users and opens the status screen.
+   The attempt reads the description unchecked, so session_search_menu_get_description must return a pointer.
+   Even a failed attempt marks a round registered with the online service to end early without statistics. */
 // @retail 0x199c47
 void session_search_menu_join(long index)
 {
@@ -1222,8 +1222,8 @@ void session_lobby_join_target(const void *friend_record, long controller, bool 
 	}
 }
 
-// Returns the e_matchmaking_stage for the matchmaking screen. It gives the current search step,
-// success or cancellation. Failures give _matchmaking_stage_none. The lobby reports them separately.
+// Returns the matchmaking screen's stage, or _matchmaking_stage_none for a failure or unknown
+// or missing step. The lobby reports failures separately.
 // @retail 0x199d7c
 long session_matchmaking_get_stage(void)
 {
@@ -1266,10 +1266,10 @@ long session_matchmaking_get_stage(void)
 	return result;
 }
 
-// Returns true if the live match can report player counts while it gathers or registers players.
-// Each argument is the address of a long or zero. The outputs give the current count, maximum and minimum.
-// Without a playlist, requesting the maximum also writes the minimum. Supply both addresses then.
-// Requesting only the minimum without a playlist leaves it unchanged.
+// Gets the match's player count and its limits while matchmaking gathers or registers players.
+// Returns true if the live match reports them. False leaves outputs unchanged.
+// Each output takes the address of a long, passed as a long, or zero. Without a playlist, requesting the maximum
+// writes the capacity to both limits, so supply both addresses. A minimum alone stays unchanged.
 // @retail 0x199dc9
 bool session_matchmaking_get_counts(long player_count_out, long maximum_players_out, long minimum_players_out)
 {
@@ -1284,8 +1284,8 @@ bool session_matchmaking_get_counts(long player_count_out, long maximum_players_
 	return result;
 }
 
-/* Leaves the party and the match and opens a task screen that covers the return to the main menu. Both sessions
-   close immediately if the party has no other machines. Otherwise the session manager handles the departure. */
+/* Starts leaving the party and match and shows a wait screen until the session menu state is _session_menu_none.
+   Both sessions close immediately if the party reports at most one machine or no count. */
 // @retail 0x199e3c
 void session_lobby_begin_leave(long controller)
 {
@@ -1342,8 +1342,8 @@ void __stdcall session_join_get_progress(long *string_handle, real *progress)
 	*progress = 0.0f;
 }
 
-// Requests a playlist for the party. When the request succeeds, the leader saves the choice on this machine
-// without waiting for the host. NONE clears the party's choice and leaves the saved playlist in place.
+// Requests a party playlist as lobby leader and saves it on success without waiting for the host.
+// NONE requests a reset but keeps the saved playlist.
 // @retail 0x19a0af
 void session_lobby_set_hopper(long hopper_index)
 {
@@ -1360,12 +1360,11 @@ void session_record_connection_probe(const byte *probe, long nat_type)
 	network_session_interface_set_connection_probe(probe, nat_type);
 }
 
-/* The lobby remembers the last mode it recognizes, even if the map or variant disappears.
-   That mode and the focused screen determine where the player returns after leaving the session. */
+/* Last recognized lobby mode, even if the map or variant disappears. */
 long g_session_lobby_pending_mode = NONE;
 
-/* Opens the right menu or disconnect dialog when the session ends. While a session is active, the lobby only
-   remembers its mode. That mode and the focused screen later determine what appears. */
+/* Remembers the lobby mode while the session is active. When it ends, the saved mode and focused screen
+   determine which menu or disconnect dialog opens. A pending map change delays the return and preserves the mode. */
 // @retail 0x19ae0f
 void session_lobby_on_state_change(long focused_menu, long session_menu, long screen_id)
 {
@@ -1474,8 +1473,7 @@ void session_lobby_on_state_change(long focused_menu, long session_menu, long sc
 				break;
 			}
 		}
-		// An unhandled lobby screen falls through to the default return path.
-		// The results screen has its own return path for each lobby mode.
+		// Fall through to check for match results before taking the default path.
 		case _session_menu_results:
 			if (*screen_id_reference == _screen_match_results)
 			{
@@ -1516,7 +1514,7 @@ void session_lobby_on_state_change(long focused_menu, long session_menu, long sc
 				return;
 			}
 
-			// Losing Xbox Live itself offers network settings or sign-out. Losing only the game needs an OK.
+			// A boot takes precedence. Losing Xbox Live offers settings or sign-out. Losing only the game needs an OK.
 			bool offer_network_settings = false;
 			dialog_choice_callback first_chosen = dialog_callback_return_to_main_menu;
 			dialog_choice_callback second_chosen = 0;
@@ -1611,7 +1609,8 @@ void session_lobby_on_state_change(long focused_menu, long session_menu, long sc
 	}
 }
 
-// Returns the menu state of the focused screen. A running game takes precedence over the screen.
+// Returns the part of the menus that the focused screen belongs to, an e_session_menu_state.
+// Gameplay overrides the screen.
 // Map and variant choices belong to the lobby only while it has a game mode.
 // @retail 0x19b0e1
 long session_lobby_classify_screen(long screen_id)
@@ -1691,13 +1690,13 @@ void session_lobby_sync_menu(long screen_id, long focused_menu, long session_men
 {
 	if (focused_menu == _session_menu_playing && simulation_is_waiting_to_run() && game_mode_uses_network())
 	{
-		// The game waits on the joining screen until the simulation can run.
+		// Show the joining screen until the network simulation can run or halts.
 		if (screen_id != _screen_joining)
 		{
 			window_manager_open_menu_screen(player_slots_signed_in_mask(), (long)session_joining_screen_load);
 		}
 	}
-	// The menus already fit the session. When the last controller has signed out, they go back to the title.
+	// With nobody signed in, return to the main menu's initial screen if needed.
 	else if (session_menu == _session_menu_none || session_menu == focused_menu)
 	{
 		if (screen_id != _screen_title && screen_id != _screen_signin && game_loop_running() &&
@@ -1706,7 +1705,7 @@ void session_lobby_sync_menu(long screen_id, long focused_menu, long session_men
 			main_menu_request(_menu_open_reason_none);
 		}
 	}
-	// When play ends, tell the main menu whether to show the results.
+	// When the session moves past play, tell the main menu whether to show results.
 	else if (focused_menu == _session_menu_playing)
 	{
 		switch (session_menu)
@@ -1723,7 +1722,7 @@ void session_lobby_sync_menu(long screen_id, long focused_menu, long session_men
 	}
 	else
 	{
-		// Open what the state of the session needs. If there is nothing for it, leave the session.
+		// Open the session's menu. A failed matchmaking screen load makes us leave both sessions.
 		if (session_menu != _session_menu_playing)
 		{
 			bool stay_in_session = true;
@@ -1765,6 +1764,7 @@ void session_lobby_sync_menu(long screen_id, long focused_menu, long session_men
 
 				if (outside_lobby_or_game & has_local_players)
 				{
+					// NONE sets every bit in the controller mask, so all controllers share the lobby.
 					window_manager_open_menu_screen(NONE, (long)session_lobby_screen_load);
 					return;
 				}
@@ -1810,10 +1810,9 @@ void session_lobby_update_screen(void)
 	session_lobby_on_state_change(focused_menu, session_menu, screen_id);
 }
 
-/* Returns true if the lobby leader requests the custom game rules, the simulation settings and a countdown stop.
-   A remote host still has to apply the requests. A null pointer clears the variant. A variant with no game type
-   skips validation and clears the rules. On success a non-null choice also requests a reset of the campaign
-   difficulty and saves the variant name. */
+/* Requests custom game rules, simulation settings and a countdown stop as lobby leader. Returns true if all are
+   requested. A remote host must apply them. Null or inactive variants skip validation and request empty rules.
+   On success any nonnull variant also requests a campaign difficulty reset and saves its name. */
 // @retail 0x19a728 standard
 bool __stdcall session_lobby_set_variant(s_game_variant *variant)
 {
@@ -1831,7 +1830,7 @@ bool __stdcall session_lobby_set_variant(s_game_variant *variant)
 	return result;
 }
 
-// Returns true if the lobby leader requests the campaign difficulty and a countdown stop.
+// Requests a campaign difficulty and a countdown stop as lobby leader. Returns true if both are requested.
 // On success the leader also asks to clear the variant unless the difficulty is NONE.
 // The result of clearing the variant does not affect the return value.
 // @retail 0x19a76d
@@ -1846,9 +1845,9 @@ bool session_lobby_set_difficulty(short difficulty)
 	return result;
 }
 
-/* Tries to restore the saved map and variant for a custom game as the lobby leader, each on its own.
-   Campaign play can also set the saved map ID. If the leader cannot use that ID for multiplayer,
-   the leader tries the first multiplayer map. The fallback for the variant is the default Slayer rules. */
+/* Tries to restore the custom game map and variant independently as lobby leader.
+   Campaign play can also set the saved map ID. The fallbacks are the lowest multiplayer
+   map ID and the default Slayer rules. */
 // @retail 0x19a864
 void session_lobby_restore_custom_game(void)
 {
@@ -1867,7 +1866,8 @@ void session_lobby_restore_custom_game(void)
 	}
 }
 
-// Clears the local campaign choices and requests a playlist reset. Only the leader clears the session's variant.
+// Clears local campaign and playlist choices and selects Easy.
+// Only the lobby leader can request a session variant and playlist reset.
 // @retail 0x199a57
 void session_lobby_reset_settings(void)
 {
@@ -1883,8 +1883,8 @@ void session_lobby_reset_settings(void)
 	session_lobby_set_hopper(NONE);
 }
 
-// Translates the result of the joining state into an e_session_join_result. The join screen shows a dialog for
-// each failure and closes once the session manager leaves the joining state.
+// Translates the joining state's result into an e_session_join_result. The join screen shows a dialog for
+// each failure or cancellation and closes when the session manager leaves the joining state.
 // @retail 0x199cfc
 long session_join_get_result(void)
 {
@@ -1923,8 +1923,8 @@ long session_join_get_result(void)
 	}
 }
 
-// Gets the default message for a lobby status. Returns zero for messages the screen supplies itself
-// and for a playlist refusal over a missing account.
+// Returns the default string ID for a lobby status, or zero for screen-supplied messages
+// and a playlist refusal over a missing account.
 // @retail 0x19a50f
 long session_lobby_status_string(long status)
 {
@@ -2001,11 +2001,10 @@ long session_lobby_status_string(long status)
 
 long session_lobby_hopper_status(long eligibility);
 
-/* Returns an e_lobby_status that tells whether the party is ready, is counting down or has to wait and why.
-   Matchmaking checks whether the playlist admits the party. Other games check reported map status and the
-   number of players or teams. Optional progress starts at zero. It stays there without an established party,
-   outside the lobby, in matchmaking or on a map failure. Otherwise it gives the slowest reported copy from
-   0 to 1, or 1 when no machine reports a copy in progress. Machines without a map status do not count. */
+/* Returns an e_lobby_status indicating readiness, a countdown or why the party must wait.
+   Matchmaking checks playlist eligibility. Other games check the map and roster. Optional progress stays zero
+   outside an established party lobby, in matchmaking or on map failure. Otherwise it gives the slowest reported
+   copy from 0 to 1, or 1 if none is in progress. Machines without a map status do not count. */
 // @retail 0x19a2ce
 long session_lobby_get_status(real *progress)
 {
@@ -2073,7 +2072,7 @@ long session_lobby_get_status(real *progress)
 		}
 		if (result == _lobby_status_ready || result == _lobby_status_loading_map)
 		{
-			// Campaign co-op needs two local players on the console. Remote players cannot join on either build.
+			// Co-op is local only, with two players on console and two to CAMPAIGN_PLAYER_LIMIT on the port.
 			if (is_campaign)
 			{
 				long local_players = 0;
@@ -2179,9 +2178,10 @@ done:
 	return result;
 }
 
-/* Returns true if a local user requests a start or a shorter countdown.
-   The leader starts a ready game with the given number of seconds. While the timer runs above minimum,
-   each press requests one second less. Another machine that hosts the party still has to apply the request. */
+/* Starts the countdown or shortens it by a second for a controller's user. Returns true if the request is made.
+   The host may leave the timer unchanged.
+   Only the leader can request a start with the given number of seconds when the party is ready.
+   While the timer shows more than the minimum, any local user can request one second less. */
 // @retail 0x19a78e
 bool session_lobby_advance_countdown(long controller, long countdown, long minimum)
 {
@@ -2213,9 +2213,9 @@ bool session_lobby_advance_countdown(long controller, long countdown, long minim
 	return result;
 }
 
-/* Returns true if a local user requests a stop or a delay to a running countdown.
-   The leader requests a stop. Other players can request a new time in seconds while the lobby shows the countdown.
-   The lobby identifies the player who delays the start. */
+/* Stops the countdown for the leader or sets it back for another local user. Returns true if the request is made.
+   The host may leave the timer unchanged. The leader can stop a hidden timer. Others can request a new time
+   in seconds only while the timer shows. A delay identifies the player. */
 // @retail 0x19a7e9
 bool session_lobby_interrupt_countdown(long controller, long seconds)
 {
@@ -2287,7 +2287,7 @@ bool session_lobby_is_counting_down_starting_or_playing(void)
 	return result;
 }
 
-// Translates an e_hopper_eligibility, the playlist's decision on the party, into the status shown in the lobby.
+// Translates playlist eligibility into a lobby status. Eligible counts as ready here.
 // The table includes three refusals that the playlist check never returns.
 // @retail 0x19a5fd
 long session_lobby_hopper_status(long eligibility)
@@ -2328,8 +2328,8 @@ long session_lobby_hopper_status(long eligibility)
 	return result;
 }
 
-// Returns true if the leader sets its editing flag or asks the host to set it.
-// Other players see a different waiting message while the leader edits the game settings.
+// Tells the party whether its leader is editing the game settings. Returns true if the leader sets the flag or
+// prepares a request for the host. The flag changes the message players see while waiting for the leader.
 // @retail 0x199e7e
 bool session_leader_set_editing(byte leader_edits)
 {
@@ -2346,8 +2346,8 @@ bool session_leader_set_editing(byte leader_edits)
 	return result;
 }
 
-// Returns true if the party leader sets who may join or asks the host to do so.
-// The choice is an e_lobby_privacy. Any value except open or invite-only closes the party to new join requests.
+// Sets who may join the party. Returns true if the party leader sets privacy or prepares a request for the host.
+// Any e_lobby_privacy except open or invite-only selects closed.
 // @retail 0x19a148
 bool session_lobby_set_privacy(long privacy)
 {
@@ -2368,7 +2368,7 @@ bool session_lobby_set_privacy(long privacy)
 	return network_session_interface_set_privacy(session_privacy);
 }
 
-// Returns true if the party leader requests an early end to the current game.
+// Requests an early end to the party's own running game. Returns true if the party leader makes the request.
 // @retail 0x19a1bd
 bool session_party_request_game_end(void)
 {
@@ -2379,7 +2379,7 @@ bool session_party_request_game_end(void)
 	return result;
 }
 
-// Returns true if the lobby leader requests both a map for the party and a stop to the countdown.
+// Requests a map for the party and a stop to the countdown as lobby leader. Returns true if both are requested.
 // Only then does the leader save the map ID, without waiting for the host.
 // @retail 0x19a6f2
 bool session_lobby_set_map(long campaign_id, long map_id)
@@ -2495,8 +2495,7 @@ void session_lobby_update_presence(void)
 	session_update_controller_presence();
 }
 
-// Requests a return to the pregame lobby if this machine leads the party.
-// A remote host still has to apply the request.
+// Requests a return to the pregame lobby as party leader. A remote host must apply the request.
 // @retail 0x19a942
 void session_party_return_to_lobby(void)
 {
@@ -2504,9 +2503,9 @@ void session_party_return_to_lobby(void)
 		network_session_manager_return_to_lobby();
 }
 
-// Selects the last chosen campaign level if the party can play it.
-// The first campaign level available to a party replaces a missing choice, a lower level or a level
-// absent from the catalog. If the selected level exists, the leader sets the party's map and Normal difficulty.
+// Selects the last chosen level of the main campaign. The first level available to a party replaces
+// a missing, lower or unlisted choice. If the level exists, the menus cancel resume and limit the difficulty.
+// The leader requests the map and Normal difficulty independently.
 // @retail 0x199a92
 void session_lobby_select_campaign(void)
 {
@@ -2516,10 +2515,10 @@ void session_lobby_select_campaign(void)
 		long map_id = player_slots_get_campaign_level();
 		s_campaign_path_entry *level;
 
-		if (map_id < k_first_squad_level)
-			map_id = k_first_squad_level;
+		if (map_id < k_first_campaign_map_id_for_party)
+			map_id = k_first_campaign_map_id_for_party;
 		if (!level_find_campaign_scenario(k_main_campaign_id, map_id))
-			map_id = k_first_squad_level;
+			map_id = k_first_campaign_map_id_for_party;
 		level = level_find_campaign_scenario(k_main_campaign_id, map_id);
 		if (level)
 		{
@@ -2535,8 +2534,8 @@ void session_lobby_select_campaign(void)
 	}
 }
 
-// Sets up the lobby for a new e_lobby_game. The first signed-in player names both the machine and the session.
-// The leader then selects the campaign map at normal difficulty or restores the custom game.
+// Sets up a new lobby game. With networking running, the machine and session take the first signed-in player's name.
+// For campaign the leader requests a level and Normal difficulty. Custom games try to restore the saved map and rules.
 // @retail 0x199a03
 void session_lobby_initialize_game(long game)
 {
@@ -2554,12 +2553,12 @@ void session_lobby_initialize_game(long game)
 	}
 	if (game == _lobby_game_campaign)
 	{
-		network_session_interface_set_lobby_mode(_party_purpose_own_game);
+		network_session_interface_set_party_purpose(_party_purpose_own_game);
 		session_lobby_select_campaign();
 	}
 	else if (game == _lobby_game_custom)
 	{
-		network_session_interface_set_lobby_mode(_party_purpose_own_game);
+		network_session_interface_set_party_purpose(_party_purpose_own_game);
 		session_lobby_restore_custom_game();
 	}
 }

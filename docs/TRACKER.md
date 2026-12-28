@@ -12,8 +12,8 @@ port play well. Each batch of work that changes a number updates it here.
 | The game's functions | 11,326 of 11,326 | the original compiler gives the same bytes |
 | Havok, the physics library | 1,436 of 1,436 | the same |
 | The console's library code, by [@andrewnakas](https://github.com/andrewnakas) in [halo2-xbox-libs](https://github.com/andrewnakas/halo2-xbox-libs) | 5,687 of 5,687 | the same, checked there |
-| Source files with full marks from the first reader | 3,391 of 3,744 (91%) | [reading them](#how-a-file-is-marked) |
-| Source files with full marks from both readers | 1,068 of 3,744 (29%) | the same |
+| Source files with full marks from the first reader | 3,389 of 3,744 (91%) | [reading them](#how-a-file-is-marked) |
+| Source files with full marks from both readers | 1,067 of 3,744 (28%) | the same |
 | Port files with full marks from the first reader | 521 of 1,737 (30%) | the same |
 | The port | the campaign, split screen and system link are playable | [testers](#the-port) |
 
@@ -30,11 +30,11 @@ stop for a moment is enough to miss it.
 
 | Mark | The game's source | The port |
 | --- | ---: | ---: |
-| 5, nothing to change | 3,391 (91%) | 521 (30%) |
-| 4, one obstacle | 292 (8%) | 762 (44%) |
-| 3, some work to understand | 61 (2%) | 454 (26%) |
+| 5, nothing to change | 3,389 (91%) | 521 (30%) |
+| 4, one obstacle | 21 (1%) | 762 (44%) |
+| 3, some work to understand | 334 (9%) | 454 (26%) |
 | 2 or 1 | 0 | 0 |
-| **Average** | **4.89 of 5** | **4.04 of 5** |
+| **Average** | **4.82 of 5** | **4.04 of 5** |
 
 We set the bar there on purpose. This is meant to be the lasting record of the
 game, so "good enough" is not the goal: no remark that holds stays open, in any
@@ -86,6 +86,7 @@ again.
 | 2026-12-27, 17:30 | 3,744 | 3,241 (87%) | 1,070 (29%) |
 | 2026-12-27, 20:33 | 3,744 | 3,324 (89%) | 1,069 (29%) |
 | 2026-12-27, 22:08 | 3,744 | 3,391 (91%) | 1,068 (29%) |
+| 2026-12-28, 15:43 | 3,744 | 3,389 (91%) | 1,067 (28%) |
 
 The second reader starts when the first one is through, so its number follows
 later. Every change on the way has to leave each function's bytes as they are.

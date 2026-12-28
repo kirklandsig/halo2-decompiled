@@ -23,7 +23,7 @@ Entering the destination sector counts as reaching a jump or perch point. Otherw
 moving actor must face the jump with a horizontal dot product above 0.95. A stationary
 actor can launch from a perch.
 
-On path step 6 (`_path_step_perch`), a grounded actor probes the landing site once it
+On path step 6 (`_path_surface_perch_jump`), a grounded actor probes the landing site once it
 has planned a jump. If the probe finds ground, the actor saves the path point and the
 ground normal for up to four seconds. Accepting the perch pose ends that interval early.
 

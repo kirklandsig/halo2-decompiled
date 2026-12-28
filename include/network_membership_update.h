@@ -36,7 +36,7 @@ struct s_membership_member_change
 		byte has_valid_properties_byte;
 	};
 	byte unknown2a[2];
-	s_session_parameters_update properties;
+	s_session_member_properties_update properties;
 };
 CHECK_SIZE(s_membership_member_change, 0x104);
 CHECK_OFFSET(s_membership_member_change, previous_member_index, 0x0);

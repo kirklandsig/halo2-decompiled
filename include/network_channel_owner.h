@@ -20,10 +20,10 @@ public:
 	virtual bool channel_is_trusted(long channel_index) { return false; }
 
 	/* Return true if the observer may retry the connection to this member.
-	   A channel without a member cannot retry. The observer sets force when reconnecting
+	   A channel without a member cannot retry. The observer sets was_connected when reconnecting
 	   a previously connected channel. This lets the host retry a machine with no players.
 	   A peer that has begun leaving still refuses the retry. */
-	virtual bool channel_may_retry_connection(long channel_index, bool force) { return false; }
+	virtual bool channel_may_retry_connection(long channel_index, bool was_connected) { return false; }
 
 	/* Notify the owner that a channel's connection opens or closes.
 	   A peer announces itself when its connection to the host opens. On disconnect the host forgets

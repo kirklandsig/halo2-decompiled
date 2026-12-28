@@ -439,7 +439,7 @@ static c_slot_mask_initializer actor_vehicle_escape_initialize_mask(
 s_slot_action_handler g_actor_behavior_vehicle_halt =
 {
 	{
-		_behavior_vehicle_halt, _slot_with_callbacks, k_any_alert_driver_mask, k_initial_decision_stamp, 0,
+		_behavior_vehicle_halt, _slot_action, k_any_alert_driver_mask, k_initial_decision_stamp, 0,
 		actor_behavior_vehicle_halt_priority, actor_behavior_vehicle_halt_evaluate,
 		actor_behavior_vehicle_halt_start, slot_proc_nothing, NONE, {0},
 		0, actor_behavior_release_prop, 0, 0, 0, 0, 0
@@ -453,7 +453,7 @@ s_slot_action_handler g_actor_behavior_vehicle_halt =
 s_slot_action_handler g_actor_behavior_vehicle_collect =
 {
 	{
-		_behavior_vehicle_collect, _slot_with_callbacks, k_any_alert_driver_mask, k_initial_decision_stamp, 0,
+		_behavior_vehicle_collect, _slot_action, k_any_alert_driver_mask, k_initial_decision_stamp, 0,
 		actor_behavior_vehicle_collect_priority, (t_slot_evaluate)actor_behavior_vehicle_collect_evaluate,
 		actor_behavior_vehicle_collect_start, 0, NONE, {0},
 		actor_behavior_clear_matching_slot_index, 0, 0, 0, 0, 0, 0
@@ -467,7 +467,7 @@ long g_actor_behavior_vehicle_combat_mask = k_combat_driver_mask;
 s_slot_action_handler g_actor_behavior_vehicle_combat =
 {
 	{
-		_behavior_vehicle_combat, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		_behavior_vehicle_combat, _slot_action, 0, k_initial_decision_stamp, 0,
 		actor_behavior_vehicle_combat_priority, actor_behavior_evaluate_continue, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
