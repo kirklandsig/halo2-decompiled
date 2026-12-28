@@ -17,9 +17,9 @@ game on Windows PCs, Macs, Linux and Android.
 | **License** | [GPL-3.0-or-later](#license) |
 
 This is a software preservation project, made by analysing the retail
-executable. Every recreated function is checked against that executable: built with the period-correct compiler, it must produce exactly the
-same bytes. That check is what makes the source a faithful record of the
-original.
+executable. Every recreated function is checked against that executable: built
+with the period-correct compiler, it must produce exactly the same bytes. That
+check is what makes the source a faithful record of the original.
 
 The last and hardest stretch was carried by
 [@andrewnakas](https://github.com/andrewnakas):
@@ -133,7 +133,7 @@ and [CONTRIBUTING.md](CONTRIBUTING.md).
 analysing the retail executable, and none of the original source is in it. Names
 say what the code does. Early on, some names had come from material that this
 project does not allow; they were found and replaced, and
-[PROVENANCE.md](PROVENANCE.md) tells openly where everything comes from.
+[PROVENANCE.md](PROVENANCE.md) says where the information comes from.
 
 **How is it different from other Halo 2 projects?** It covers the retail game,
 as it was sold, down to the last function, and the result links and runs. That
