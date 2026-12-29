@@ -35,9 +35,10 @@ suggested name. Choose "Don't Sign In" to reach the main menu.
 
 ## A newer version on Windows
 
-Double-click `update.cmd` in the game's folder. It asks before it fetches the newest build from the releases page and puts
-it in the place of the old one. Your saves, settings and map packs stay. If an update was stopped in the middle, the next
-start of `update.cmd` first puts the old build back, without a question. The game itself never looks for a newer build.
+Double-click `update.cmd` in the game's folder. If Windows says that it cannot verify the publisher, choose "Run". The
+file asks before it fetches the newest build from the releases page and puts it in the place of the old one. Your saves,
+settings and map packs stay. If an update was stopped in the middle, the next start of `update.cmd` first puts the old
+build back, without a question. The game itself never looks for a newer build.
 
 ## The keys
 
