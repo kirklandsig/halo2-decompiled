@@ -36,10 +36,10 @@ ADD_TABLE, ALLOC_TABLE, FILTER_TABLE = HEAP + 0xf000, HEAP + 0xf100, HEAP + 0xf2
 TARGETS = [0x315e70, 0x315ef0, 0x372500, 0x3725e0, 0x372680, 0x3726f0, 0x372730, 0x372760,
            0x372790, 0x3727d0, 0x372800, 0x3728b0, 0x3728c0, 0x372a40, 0x372a80, 0x372b50]
 RETAIL_TABLES = {"pointer": 0x43e528, "records": 0x43e52c, "reference": 0x452c30,
-                 "handler": 0x43e534, "handler_base": 0x41387c, "world_handler": 0x413888}
+                 "handler": 0x43e534, "handler_base": 0x41387c, "volume_notifier": 0x413888}
 CLASSES = {"pointer": "c_havok_pointer_array_service", "records": "c_havok_text_record_service",
            "reference": "c_havok_referenced_object", "handler": "s_havok_null_pair_listener",
-           "handler_base": "c_havok_broadphase_pair_listener", "world_handler": "c_havok_volume_pair_notifier"}
+           "handler_base": "c_havok_broadphase_pair_listener", "volume_notifier": "c_havok_volume_pair_notifier"}
 
 
 def put(memory, address, fmt, *values):
@@ -144,9 +144,10 @@ class Machine:
             pair = self.words(sp + 4, 1)[0]
             first, second = self.words(pair, 2)
             first_kind, second_kind = self.words(first + 8, 1)[0], self.words(second + 8, 1)[0]
-            assert this == HANDLERS + (first_kind * 8 + second_kind) * 16
+            slot = first_kind * 8 + second_kind
+            assert this == HANDLERS + slot * 16
             self.events.append(("add" if address == ADD else "remove",
-                                first_kind * 8 + second_kind, pair, first, second))
+                                slot, pair, first, second))
         machine.reg_write(reg.UC_X86_REG_EAX, result)
         machine.reg_write(reg.UC_X86_REG_ECX, 0xfeed1234)
         machine.reg_write(reg.UC_X86_REG_EDX, 0xface5678)
@@ -233,11 +234,11 @@ def machines():
     retail = Machine(Xbe(path), {v: v for v in TARGETS}, RETAIL_TABLES, 0x480118)
     compiled = Machine(Pe(ROOT / "build/halo2.exe"), entries, tables, allocator[0].va)
     # Slot 0 in each service vtable holds its deleting destructor.
-    # Slots 1 and 2 in the world listener vtable handle pair additions and removals.
+    # Slots 1 and 2 in the volume pair notifier's vtable handle pair additions and removals.
     for machine in [retail, compiled]:
         for kind, va in [("pointer", 0x372730), ("records", 0x3727d0)]:
             assert machine.words(machine.tables[kind], 1)[0] == machine.entries[va]
-        assert machine.words(machine.tables["world_handler"] + 4, 2) == (
+        assert machine.words(machine.tables["volume_notifier"] + 4, 2) == (
             machine.entries[0x315e70], machine.entries[0x315ef0])
     return retail, compiled
 
@@ -387,7 +388,7 @@ def test_storage_and_tables(machines, va):
 
 
 @pytest.mark.parametrize("slot", [0, 1, 2])
-@pytest.mark.parametrize("kind", ["handler", "world_handler"])
+@pytest.mark.parametrize("kind", ["handler", "volume_notifier"])
 def test_embedded_handler_contract(machines, slot, kind):
     for seed in range(64):
         results = []

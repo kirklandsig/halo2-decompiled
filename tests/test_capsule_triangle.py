@@ -27,8 +27,9 @@ A, B, SHAPE_A, SHAPE_B = [HEAP + n for n in (0x100, 0x140, 0x200, 0x300)]
 POSE_A, POSE_B, INPUT, AGENT = [HEAP + n for n in (0x400, 0x500, 0x600, 0x700)]
 COLLECTOR, OWNER, TABLE, ARRAY, ITEMS = [HEAP+n for n in (0x800, 0x840, 0x880, 0x900, 0x1000)]
 CALLBACK = STOP + 0x100
-# Retail entry points in order: contact update, closest point with and without
-# an agent, then overlap with and without an agent. MEMBERS take this in ECX.
+# Each retail entry point with the name of its function in the checker's build. In order:
+# contact update, closest point with and without an agent, then overlap with and without
+# an agent. MEMBERS take this in ECX.
 TARGETS = {
     0x2f4440: 'c_havok_capsule_triangle_update::havok_capsule_triangle_agent_update',
     0x2f4f00: 'c_havok_capsule_triangle_distance::havok_capsule_triangle_agent_closest',
