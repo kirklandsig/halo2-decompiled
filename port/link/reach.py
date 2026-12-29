@@ -3,10 +3,10 @@
 For example, a caller passes the address of a 6-byte local to a function that
 writes 8 bytes, or a cast lets a function read a global as a larger type.
 
-Why the link needs it: what lies behind a short variable is the compiler's
-choice. The game's own compiler may have left padding there, and so may an
-unoptimised build, while the next build puts the return address or a saved
-register there (port/link/docs/program.md, "An optimised game build").
+The link checks this because the compiler decides what follows a short
+variable. The game's own compiler may have left padding there, and so may an
+unoptimized build, while the next build puts the return address or a saved
+register there (port/link/docs/program.md, "An optimized game build").
 
 Start at main. It sends each file to text_form, which compiles it to LLVM
 text with its own flags. File reads two versions of that text. One uses

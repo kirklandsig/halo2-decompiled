@@ -107,7 +107,7 @@ static struct
 	unsigned long part_vertices, part_different, place_asked, rest_asked, pay;
 } counts;
 
-/* random bytes, NaN among the floats, with a page behind them that nothing may read; NULL without */
+/* Return random bytes (including NaNs) followed by an unreadable guard page, or NULL on failure. */
 static BYTE *test_bytes(void)
 {
 	BYTE *bytes = mmap(NULL, TEST_BYTES + TEST_GUARD_BYTES, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -186,7 +186,7 @@ static void test_short_limit(BYTE const *bytes)
 	DWORD stride[PORT_VERTEX_REGISTERS] = { 0 };
 	DWORD format[PORT_VERTEX_REGISTERS] = { (15 << 4) | PORT_ATTRIBUTE_SIGNED, (15 << 4) | PORT_ATTRIBUTE_SHORTS };
 	UINT index[4] = { 0, 0, 0, 0 };
-	test_check("normalised and raw shorts stop at four parts and zero counts read nothing",
+	test_check("normalized and raw shorts stop at four parts and zero counts read nothing",
 		port_stream_rows_try(first, stride, format, index, 4) == 0);
 }
 

@@ -1,4 +1,9 @@
-"""Optional differential execution of the physics library's operation-stream solver.
+"""Check how physlib_solver_execute_constraints applies a sequence of joint and
+collision rules to moving bodies.
+
+test_dispatch_operation_paths starts with a stream of operations and a pair
+of bodies from solver_case. compare_case runs the stream in the retail and
+rebuilt images and compares callbacks, return values and heap contents.
 
 Requires the local retail XBE, a full checker build, and Unicorn. The external
 validation call and operation callback use synthetic hooks. No retail executable
@@ -11,74 +16,20 @@ import struct
 import pytest
 
 pytest.importorskip('unicorn')
-from unicorn import UC_HOOK_CODE
-from unicorn.x86_const import (
-    UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX,
-    UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP,
-    UC_X86_REG_EIP, UC_X86_REG_EFLAGS, UC_X86_REG_FPCW, UC_X86_REG_FPTAG,
-    UC_X86_REG_FPSW, UC_X86_REG_MXCSR,
-)
+from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ESP
+from test_constraint_families import address, put, words, return_from_hook, execute as execute_constraint
 from test_solver_rows import (
     HEAP, STACK, STOP, TERMS, OPS, solver_images,  # noqa: F401
     NAMES as BUILDER_NAMES, OUTPUT as BUILDER_OUTPUT, case as builder_case,
 )
 
 
-def address(symbols, name):
-    hits = {s.va for s in symbols.find(name)}
-    assert len(hits) == 1, ('rebuild the full checker image', name, hits)
-    return hits.pop()
-
-
-def put(data, va, fmt, *values):
-    struct.pack_into('<' + fmt, data, va - HEAP, *values)
-
-
-def words(uc, va, count):
-    return struct.unpack('<' + 'I' * count, uc.mem_read(va, 4 * count))
-
-
-def return_from_hook(uc, argument_bytes=0):
-    sp = uc.reg_read(UC_X86_REG_ESP)
-    ret, = words(uc, sp, 1)
-    uc.reg_write(UC_X86_REG_ESP, sp + 4 + argument_bytes)
-    uc.reg_write(UC_X86_REG_EIP, ret)
-
-
 def execute(uc, entry, data, args, this=None, hooks=(), precision=0x37f,
             instruction_budget=100000, expect_return=True):
-    if not any(lo == 0 for lo, hi, permissions in uc.mem_regions()):
-        uc.mem_map(0, 4096)
-    uc.mem_write(0, b'\xff' * 4)
-    uc.mem_write(HEAP, bytes(data))
-    sp = STACK + 32768
-    uc.mem_write(sp, struct.pack('<' + 'I' * (len(args) + 1), STOP, *args))
-    saved = [UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP]
-    for reg in saved + [UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX]:
-        uc.reg_write(reg, 0x12345678)
-    if this is not None:
-        uc.reg_write(UC_X86_REG_ECX, this)
-    uc.reg_write(UC_X86_REG_ESP, sp)
-    uc.reg_write(UC_X86_REG_EFLAGS, 2)
-    uc.reg_write(UC_X86_REG_FPCW, precision)
-    uc.reg_write(UC_X86_REG_FPTAG, 0xffff)
-    uc.reg_write(UC_X86_REG_FPSW, 0)
-    uc.reg_write(UC_X86_REG_MXCSR, 0x1f80)
-    handles = [uc.hook_add(UC_HOOK_CODE, callback, begin=va, end=va) for va, callback in hooks]
-    try:
-        uc.emu_start(entry, STOP, count=instruction_budget)
-    finally:
-        for handle in handles:
-            uc.hook_del(handle)
-    if not expect_return:
-        assert uc.reg_read(UC_X86_REG_EIP) != STOP
-        assert bytes(uc.mem_read(0, 4)) == b'\xff' * 4
-        return bytes(uc.mem_read(HEAP, len(data))), uc.reg_read(UC_X86_REG_EAX)
-    assert uc.reg_read(UC_X86_REG_EIP) == STOP
-    assert uc.reg_read(UC_X86_REG_ESP) == sp + 4 + (4 * len(args) if this is not None else 0)
-    assert all(uc.reg_read(reg) == 0x12345678 for reg in saved)
-    assert bytes(uc.mem_read(0, 4)) == b'\xff' * 4
-    return bytes(uc.mem_read(HEAP, len(data))), uc.reg_read(UC_X86_REG_EAX)
+    """Return both the modified heap and the solver's result register."""
+    heap = execute_constraint(uc, entry, data, args, this, hooks, precision,
+                              instruction_budget=instruction_budget, expect_return=expect_return)
+    return heap, uc.reg_read(UC_X86_REG_EAX)
 
 
 STEP, RESULTS, IMPULSES = HEAP + 0x3000, HEAP + 0x4000, HEAP + 0x5000

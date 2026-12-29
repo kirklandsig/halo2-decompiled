@@ -347,12 +347,50 @@ static void tilt_test(void)
 	XInputClose(device);
 }
 
+/* Check that touch Crouch reduces a full push only on the game's first read.
+   An intervening device poll must leave that adjustment for the game.
+   A physical gamepad keeps its full push even on the first read. */
+static void crouch_test(HANDLE device, unsigned slot)
+{
+	enum { crouch = 0x40 };
+	/* window/crouch.h derives these limits in stick counts per axis. */
+	enum { straight_limit = 20883, diagonal_limit = 14941 };
+	DWORD added, gone;
+	XINPUT_STATE got;
+	struct port_pad_state run = {.buttons = crouch, .left_y = 32767, .right_x = 12345, .touch = 1};
+	port_pad(slot, &run);
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &added, &gone);
+	port_pad(slot, &run);
+	assert(!XInputGetState(device, &got) && got.Gamepad.wButtons == crouch &&
+		got.Gamepad.sThumbLY == straight_limit && got.Gamepad.sThumbRX == 12345);
+	assert(!XInputGetState(device, &got) && got.Gamepad.wButtons == crouch && got.Gamepad.sThumbLY == 32767);
+	run.buttons = 0;
+	port_pad(slot, &run);
+	assert(!XInputGetState(device, &got) && !got.Gamepad.wButtons && got.Gamepad.sThumbLY == 32767);
+	run.left_x = -32768;
+	run.buttons = crouch;
+	port_pad(slot, &run);
+	assert(!XInputGetState(device, &got) && got.Gamepad.wButtons == crouch &&
+		got.Gamepad.sThumbLX == -diagonal_limit && got.Gamepad.sThumbLY == diagonal_limit);
+	assert(!XInputGetState(device, &got) && got.Gamepad.wButtons == crouch &&
+		got.Gamepad.sThumbLX == -32768 && got.Gamepad.sThumbLY == 32767);
+	run.buttons = 0;
+	port_pad(slot, &run);
+	assert(!XInputGetState(device, &got) && !got.Gamepad.wButtons);
+	run.touch = 0;
+	run.buttons = crouch;
+	port_pad(slot, &run);
+	assert(!XInputGetState(device, &got) && got.Gamepad.wButtons == crouch &&
+		got.Gamepad.sThumbLX == -32768 && got.Gamepad.sThumbLY == 32767);
+	puts("PASS touch crouch eases a full run for one read, never a gamepad");
+}
+
 /* Check pad discovery, button and stick input, rumble and removal.
    The app supplies four pads and an out-of-range slot.
    The game sees no pads until the setting allows them. */
 static void gamepad_test(void)
 {
-	enum { all_slots = (1u << 4) - 1, slot_three = 1u << 3 };
+	enum { all_slots = (1u << 4) - 1, slot = 3, slot_bit = 1u << slot };
 	DWORD added, gone;
 	setenv("HALO2_PORT_GAMEPADS", "0", 1);
 	struct port_pad_state state = {.buttons = start_mask, .left_x = -1234,
@@ -365,7 +403,7 @@ static void gamepad_test(void)
 	setenv("HALO2_PORT_GAMEPAD_SWAP_XY", "1", 1);
 	XInitDevices(0, NULL);
 	assert(XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &added, &gone) && added == all_slots && !gone);
-	HANDLE device = XInputOpen(XDEVICE_TYPE_GAMEPAD, 3, XDEVICE_NO_SLOT, NULL);
+	HANDLE device = XInputOpen(XDEVICE_TYPE_GAMEPAD, slot, XDEVICE_NO_SLOT, NULL);
 	assert(device);
 	XINPUT_STATE got;
 	assert(!XInputGetState(device, &got));
@@ -374,18 +412,19 @@ static void gamepad_test(void)
 	assert(!got.Gamepad.bAnalogButtons[left_trigger] && got.Gamepad.bAnalogButtons[right_trigger] == 201);
 	/* A round stick at its edge reaches a tenth further. A drag on the touch controls does not. */
 	struct port_pad_state edge = {.right_x = 29697, .right_y = 13848};
-	port_pad(3, &edge);
+	port_pad(slot, &edge);
 	assert(!XInputGetState(device, &got) && got.Gamepad.sThumbRX == 32667 && got.Gamepad.sThumbRY == 15233);
 	edge.touch = 1;
-	port_pad(3, &edge);
+	port_pad(slot, &edge);
 	assert(!XInputGetState(device, &got) && got.Gamepad.sThumbRX == 29697 && got.Gamepad.sThumbRY == 13848);
-	port_pad(3, &state);
+	crouch_test(device, slot);
+	port_pad(slot, &state);
 	XINPUT_FEEDBACK send = {.Rumble = {321, 65535}};
 	XInputSetState(device, &send);
-	assert(port_rumble(3).left == 321 && port_rumble(3).right == 65535 && !port_rumble(4).left);
-	port_pad(3, NULL);
-	assert(XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &added, &gone) && !added && gone == slot_three);
-	assert(!port_rumble(3).left && XInputGetState(device, &got));
+	assert(port_rumble(slot).left == 321 && port_rumble(slot).right == 65535 && !port_rumble(4).left);
+	port_pad(slot, NULL);
+	assert(XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &added, &gone) && !added && gone == slot_bit);
+	assert(!port_rumble(slot).left && XInputGetState(device, &got));
 	XInputClose(device);
 	puts("PASS four pads, disable, swap, trigger threshold, sticks, motors and disconnect");
 }

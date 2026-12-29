@@ -2,8 +2,8 @@
 include/. The test also checks page names followed by a comma, colon or opening parenthesis and a quoted
 heading in the port's programs and scripts.
 
-A link is looked at when it names a file or a folder here, a heading of a page (the part behind #), or one of this
-repository's files by its address on GitHub. Other addresses are left alone, so the test needs no network. A file that
+The test checks links to local files and folders, page headings (the part after #) and files in this
+repository linked by their GitHub URL. Other addresses are left alone, so the test needs no network. A file that
 git ignores counts as missing: nobody else has it."""
 
 import html
@@ -28,8 +28,8 @@ def links_of(page):
 
 
 def anchors_of(page):
-    """The words behind # by which GitHub finds each heading: small letters, a hyphen for each space, underscores,
-    and -1, -2 behind the second and the third heading of one name. A name given in HTML counts too."""
+    """Return the anchors used after # in GitHub links. Lowercase headings, replace spaces with hyphens and keep
+    underscores. Append -1, -2 and so on to repeated anchors. Include HTML ids and names too."""
     anchors, seen = set(re.findall(r'(?:id|name)="([^"]+)"', page)), {}
     for heading in re.findall(r"(?m)^#{1,6} (.+)", without_fences(page)):
         words = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", heading.strip()).lower()

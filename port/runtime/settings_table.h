@@ -51,8 +51,11 @@
    ROW(words)                  what the settings that follow do: one row of
                                that page, one comment in the file. Words in
                                backquotes are values or names; the file
-                               leaves the quotes out. Words for several
-                               settings follow the order of their names
+                               leaves the backquotes out. A name in quotation
+                               marks is a heading in another page, which
+                               port/docs/settings.md links to. Words for
+                               several settings follow the order of their
+                               names
    SETTING(name, takes, usual) one name; what values it takes; the one the
                                game uses by itself, which the file shows
                                behind the name. "" where there is no one
@@ -78,7 +81,12 @@
    not allowed: settings.c knows neither form (port_part_takes). It checks the
    values of the settings file alone, not those of the environment.
 
-   The value check runs the faster and the plain way side by side and compares
+   Under a heading that says "All on" or "On unless said", a ROW tells what
+   its settings do when they are on. Unless the ROW says otherwise, on is
+   unset or 1, and 0, where it is among the values, turns a setting off.
+   (`check`) behind the words for a setting means that it takes that value too.
+
+   The value `check` runs the faster and the plain way side by side and compares
    them, where the ROW says nothing else. A shape, in the ROWs on drawing, is
    the set of draw states that determines the shader and pipeline
    (port/graphics/graphics_shapes.h).
@@ -140,9 +148,11 @@ ROW("`1`: the mouse aims by itself, by an angle for each step of its motion: 20 
 SETTING("HALO2_PORT_WINDOW_MOUSE_AIM", "0|1", "0")
 ROW("the key for full screen, beside Alt+Enter (`none`: no key)")
 SETTING("HALO2_PORT_WINDOW_FULLSCREEN_KEY", "*", "f11")
-ROW("your own keys: a button of the gamepad, a colon and the key, with commas between, such as `lefttrigger:f, white:v, rightstick:mouseright`. A button you name has just the keys you give it, and all else stays. The page beside the game has the names (`window/docs/controls.md`, \"Your own keys\"), and the log says which part it could not use. The second one is a file of such lines")
+ROW("pair a gamepad button or play action with a key, as in `leftweapon:mouseright, zoom:mouseright, grenade:g`. A button you name has just the keys you give it, and all else stays. The page beside the game has the names (`window/docs/controls.md`, \"Your own keys\"), and the log says which part it could not use. The second one is a file of such lines")
 SETTING("HALO2_PORT_WINDOW_MAP", "*", "")
 SETTING("HALO2_PORT_WINDOW_MAP_FILE", "file", "")
+ROW("your own menu keys, written like `HALO2_PORT_WINDOW_MAP` without play actions. Leave this blank to keep your button bindings alongside the menu keys")
+SETTING("HALO2_PORT_WINDOW_MENU_MAP", "*", "")
 ROW("`first`: the keyboard and the first gamepad are one player's; unset: each is a player of its own")
 SETTING("HALO2_PORT_WINDOW_PLAYER", "first", "")
 ROW("`0`: no gamepad of the PC is looked for")
@@ -376,7 +386,7 @@ SETTING("HALO2_PORT_RASTER_SETUP", "0|1|check", "1")
 SETTING("HALO2_PORT_RASTER_BAND", "0|1|check", "1")
 ROW("hidden blocks of eight by eight pixels passed over: unset, where nobody reads the counts of hidden pixels; `1` always; `check`")
 SETTING("HALO2_PORT_RASTER_COARSE", "0|1|check", "")
-ROW("a triangle of one colour worked out once")
+ROW("a triangle of one color worked out once")
 SETTING("HALO2_PORT_RASTER_STILL", "0|1", "1")
 ROW("the counts of hidden triangles and of texels not read for pixels that stay as they are: unset, with a frame file; `1` always; `0` never")
 SETTING("HALO2_PORT_RASTER_COUNTS", "0|1", "")
@@ -395,13 +405,13 @@ SETTING("HALO2_PORT_PIXEL_WIDE", "0|1|4|halves|check|check4|checkhalves", "1")
 ROW("a texture's levels worked out once (`check`); levels kept unpacked, up to 128 MB (`check`)")
 SETTING("HALO2_PORT_PIXEL_LEVELS", "0|1|check", "1")
 SETTING("HALO2_PORT_PIXEL_KEPT", "0|1|check", "1")
-ROW("shorter ways for passes that step a texel a pixel, textures of one colour, compressed blocks")
+ROW("shorter ways for passes that step a texel a pixel, textures of one color, compressed blocks")
 SETTING("HALO2_PORT_PIXEL_EVEN", "0|1", "1")
 SETTING("HALO2_PORT_PIXEL_ALIKE", "0|1", "1")
 SETTING("HALO2_PORT_PIXEL_DECODE", "0|1", "1")
 
 GROUP_VARIABLES("Finding a fault: the Vulkan drawing. On unless said; none changes a pixel", "graphics")
-ROW("a texel kept with its three neighbours; a draw's texture states written into its shader; `1`: textures kept as bytes (off)")
+ROW("a texel kept with its three neighbors; a draw's texture states written into its shader; `1`: textures kept as bytes (off)")
 SETTING("HALO2_PORT_VULKAN_TEXTURE_FOURS", "0|1", "1")
 SETTING("HALO2_PORT_VULKAN_FIXED_STATE", "0|1", "1")
 SETTING("HALO2_PORT_VULKAN_TEXTURE_BYTES", "0|1", "0")

@@ -319,13 +319,13 @@ class WindowsLink:
 
 def compare_programs(link, pairs):
     """Compare pairs of Linux and Windows game objects with port/link/two_programs_test.py.
-    Different library calls can change rounding. Unoptimised builds also reveal changes in call order.
+    Different library calls can change rounding. Unoptimized builds also reveal changes in call order.
     Either difference can make a network game drift apart. Record the differences in link.differ, from which
     report.end_status takes the link's status, and return the summary lines."""
     pairs = [(str(a), str(b)) for a, b in pairs if a.exists() and b.exists()]
     if not pairs:
         return []
-    test, plain_build = two_programs_test, not two_programs_test.optimised(link.syntax_cmd)
+    test, plain_build = two_programs_test, not two_programs_test.optimized(link.syntax_cmd)
     total, same, asks, turned = test.compare(pairs, link.args.jobs, plain_build)
     plain = demangle_all(sorted(set(n for _, name, a, b in asks + turned for n in (name, a, b) if isinstance(n, str))))
     said = lambda name: bare_name(plain.get(name, name))

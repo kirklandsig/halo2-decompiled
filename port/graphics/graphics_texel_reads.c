@@ -72,7 +72,7 @@ void port_swizzled_row(DWORD *image, DWORD row, DWORD width, DWORD height, DWORD
    when its bits run out (so a volume one slice deep is port_swizzle's
    order). The game's own volumes are swizzled in its maps' data; the one
    it makes itself (placeholder_textures_create's 4 x 4 x 4) it fills word by word with
-   two colours in turn. */
+   two colors in turn. */
 DWORD port_swizzle3(DWORD x, DWORD y, DWORD z, DWORD width, DWORD height, DWORD depth)
 {
 	DWORD offset = 0, bit, out = 0;
@@ -89,13 +89,13 @@ DWORD port_swizzle3(DWORD x, DWORD y, DWORD z, DWORD width, DWORD height, DWORD 
 	return offset;
 }
 
-/* Read a little-endian colour or depth word without assuming alignment. */
+/* Read a little-endian color or depth word without assuming alignment. */
 static inline __attribute__((always_inline)) unsigned port_texel_u32(BYTE const *p)
 {
 	return port_word16(p) | (port_word16(p + 2) << 16);
 }
 
-/* Locate a 4 by 4 block of compressed texels. DXT3 and DXT5 put eight bytes of alpha before the colours. */
+/* Locate a 4 by 4 block of compressed texels. DXT3 and DXT5 put eight bytes of alpha before the colors. */
 static inline __attribute__((always_inline)) BYTE const *port_dxt_block(struct port_sampler const *s, DWORD bx, DWORD by)
 {
 	DWORD const bytes = port_wide_block_bytes(s->kind);
@@ -108,7 +108,7 @@ struct port_dxt_palette
 	int four_colors;
 };
 
-/* Expand the two endpoints and return the four rows of colour indices. */
+/* Expand the two endpoints and return the four rows of color indices. */
 static inline __attribute__((always_inline)) BYTE const *port_dxt_endpoints(BYTE const *block, int kind,
 	struct port_dxt_palette *palette)
 {
@@ -120,7 +120,7 @@ static inline __attribute__((always_inline)) BYTE const *port_dxt_endpoints(BYTE
 	return colors + 4;
 }
 
-/* Decode one colour index. In three-colour DXT1 blocks the last index is transparent black. */
+/* Decode one color index. In three-color DXT1 blocks the last index is transparent black. */
 static inline __attribute__((always_inline)) void port_dxt_color(struct port_dxt_palette const *palette,
 	unsigned index, unsigned rgb[3])
 {
@@ -397,7 +397,7 @@ static inline __attribute__((always_inline)) port_vec port_filter_four(float con
 }
 
 /* the texture at a coordinate in texels (u, v): the nearest texel (point)
-   or the four around it weighed (linear), texel centres at the half */
+   or the four around it weighed (linear), texel centers at the half */
 void port_sample(struct port_sampler const *s, float u, float v, int linear, float out[4])
 {
 	if (!linear)
@@ -487,7 +487,7 @@ void port_sampler_level_of(struct port_sampler const *sampler, DWORD level, stru
 	}
 }
 
-/* Decode sixteen texels in row order, computing the colour and DXT5 alpha tables once per block. */
+/* Decode sixteen texels in row order, computing the color and DXT5 alpha tables once per block. */
 static void port_block_texels(struct port_sampler const *s, DWORD bx, DWORD by, float out[16][4])
 {
 	BYTE const *block = port_dxt_block(s, bx, by);
@@ -746,7 +746,7 @@ void port_sample_flat(struct port_pixel_state const *state, struct port_sampler 
 	if (count < 2)
 		return;
 
-	/* Sum differences from the first read so a uniform colour keeps its exact value. */
+	/* Sum differences from the first read so a uniform color keeps its exact value. */
 	for (i = 1; i < count; i++)
 	{
 		port_sample_lod(state, s, 0, u + step[0] * port_spread_at[i][count],

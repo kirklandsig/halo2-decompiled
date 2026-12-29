@@ -15,7 +15,7 @@
 #
 # Press X only in squad settings. In system link and online lobbies,
 # c_squad_settings_screen::on_event opens squad privacy (0x19) in the
-# same window (window 4 of channel 3, labelled 3.4 in the table). A confirms
+# same window (window 4 of channel 3, labeled 3.4 in the table). A confirms
 # the current choice and closes that window. The next B leaves the lobby.
 # In the lobby itself X can open team selection or interrupt a countdown
 # (session_lobby_interrupt_countdown). The runner stops the test if the

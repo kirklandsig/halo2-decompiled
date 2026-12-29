@@ -6,8 +6,8 @@
                  and ends with that status.
    tar.exe       unpacks a ZIP file whose files are stored as they are, without the first folder of each name.
    certutil.exe  prints a file's SHA-256 between two lines of words, as Windows's own does.
-   any other     a game that runs until its input ends, such as halo2-port.exe. With a file's name behind it, it lets nobody
-                 else open that file while it runs. */
+   any other     a game that runs until its input ends, such as halo2-port.exe. If given a file name on the command line,
+                 it prevents other programs from opening that file while it runs. */
 #include "port/runtime/host_windows.h"
 #include "port/runtime/windows/dlfcn.h"
 enum { NAME_SIZE = 1024, SHA256_SIZE = 32, FOR_NOBODY_ELSE = 0x10 };

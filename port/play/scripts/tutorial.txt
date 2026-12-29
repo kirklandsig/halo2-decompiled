@@ -46,13 +46,13 @@
 230   press a-button 8        # spare: as above
 255   press a-button 8        # spare: as above
 670     stick right 0 1            # the tutorial, look test 1 (script 61, up): the look stick up, full
-+8t     stick right 0 0            # centred after 8 ticks (4 of the game's reads at the usual pace; the next test begins later)
++8t     stick right 0 0            # centered after 8 ticks (4 reads at the usual pace; the next test begins later)
 690     stick right 0 -1           # look test 2 (script 62, down): down, full
-+12t    stick right 0 0            # centred after 12 ticks (6 reads, which last half as long with few frames drawn)
++12t    stick right 0 0            # centered after 12 ticks (6 reads, which last half as long with few frames drawn)
 710     stick right 0 1            # look test 3 (script 61, up): up, full
-+12t    stick right 0 0            # centred after 12 ticks
++12t    stick right 0 0            # centered after 12 ticks
 730     stick right 0 -1           # look test 4 (script 62, down): down, full (the last: nothing after it)
-733.5   stick right 0 0            # centred
+733.5   stick right 0 0            # centered
 825     stick left 0 1             # walk test: a short step forward (once the test lets the player move)
 +10t     stick left 0 0             # stop
 +42t      stick left 1 0             # place test: strafe right, clear of the start
@@ -67,14 +67,14 @@
 # aiming each push from the player's position and timing it in ticks)
 +5t     stick left 1 0             # strafe right: the control and the guide ahead
 +18t     stick left 0 0             # stop (where the route ends varies by up to 0.67 along
-                                   # the console's face: 18 ticks centre that on the box)
+                                   # the console's face: 18 ticks center that on the box)
 +1t     stick left 0 1             # forward into volume 5, up to the console
 +12t     stick left 0 0             # stop (the console stops the player)
 # drive: given back
 +241t   stick right 0 0            # wait for the device test (the guide's walk and lines)
 +0       stick right 0 -0.5         # device test: the view down at half to its stop (30 s)
 +30      stick right 0 0.5          # up at half 16 s: about 12 degrees below level (the view turns by seconds)
-+16      stick right 0 0            # centred
++16      stick right 0 0            # centered
 +1       stick right 0 0            # still, the control and the guide ahead
 +2t     press x-button 11t     # the action button, held for some ticks
 +23t      press x-button 9t     # the action button, held for some ticks
@@ -306,7 +306,7 @@
 +52t      press x-button 5t     # the action button, held for some ticks
 +49t      press x-button 6t     # the action button, held for some ticks
 +49t      press x-button 5t     # the action button, held for some ticks
-+16t      stick right 0 0            # centred at the end
++16t      stick right 0 0            # centered at the end
 # drive: hand over volume 0 (run.py --drive: once the lines above are made, the driver walks
 # round the console's end and through the doorway into volume 0 in place of the route to the next line)
 +16t      stick left 0 -1            # volume 0 (script 72): back off the console's face
@@ -340,14 +340,14 @@
 # steps count from `level5 mark`. The player can move from about the play's
 # tick 250. Directions are in the player's start frame, whose facing settles
 # some 15 ticks after the start. Script 337 waits for any player in trigger
-# volume 27 (9.05 by 4.21, its centre 9.42 away at 27 degrees left of
-# forward), sets two devices, and waits for volume 28 (8.47 by 5.62, its centre
+# volume 27 (9.05 by 4.21, its center 9.42 away at 27 degrees left of
+# forward), sets two devices, and waits for volume 28 (8.47 by 5.62, its center
 # 14.34 away at 29 degrees left, its floor about 1.5 lower); then script 334's
 # device wait wants the player to stand there (the device moves only while the
 # player's part of the level is active). The first push stops against an edge
 # 3.6 from the start, at (3.37, 1.29); the second, 4 degrees further left,
 # clears it and ends between (10.25, 4.45) and (10.74, 4.64), 2.00 below the
-# start's centre, inside both volumes: the device comes down there 346 to 380
+# start's center, inside both volumes: the device comes down there 346 to 380
 # ticks after volume 28's wait (and does not for a player at (11.01, 4.80)).
 # Then volume 12: a wall runs across 13.3 to 14.0 ahead with an opening 8.6 to
 # 9.0 left; beyond it a balcony with a rail on its far side, and a ramp down

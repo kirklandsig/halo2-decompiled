@@ -123,7 +123,7 @@ static void show(unsigned window, s_test_widget *screen, unsigned number, bool c
 	g_pool.put(PORT_GAME_ROWS_USED, (unsigned)&g_used);
 }
 
-/* a screen of three buttons behind a label, open; its focus on button ROW */
+/* Open a screen with a label followed by three buttons and focus button ROW. */
 static void show_buttons(unsigned number, unsigned row)
 {
 	show(WINDOW_SHARED, &g_screen, number, false, 0, 0);
@@ -401,7 +401,7 @@ static HANDLE start_replay()
 	XDEVICE_PREALLOC_TYPE device_types[] = { { XDEVICE_TYPE_GAMEPAD, 4 } };
 	g_game_time_globals = &g_time;
 	g_time.ticks_per_second = 30;
-	g_time.scale = 1.0f; /* the normal speed, which the script's estimate of ticks uses. These four bytes lie behind game_time and are no part of its count */
+	g_time.scale = 1.0f; /* Normal speed. These four bytes follow game_time and are separate from the tick count. */
 	QueryPerformanceFrequency(&g_frequency);
 	test_clock_take(1); /* the script's thread, from here on */
 	QueryPerformanceCounter(&g_start);
@@ -421,7 +421,7 @@ static HANDLE start_replay()
 static void test_steps(HANDLE pad)
 {
 	wait_until(0.2);
-	TEST_CHECK("XInputGetState", "before the first step: nothing pressed, sticks centred", nothing_down(pad));
+	TEST_CHECK("XInputGetState", "before the first step: nothing pressed, sticks centered", nothing_down(pad));
 	wait_until(0.6);
 	TEST_CHECK("XInputGetState", "down a-button: analog button 0 at 255", analog_down(pad, A));
 	wait_until(1.0);
@@ -437,7 +437,7 @@ static void test_steps(HANDLE pad)
 	TEST_CHECK("XInputGetState", "the right stick left and up, the left trigger half down (128)",
 		read_state(pad) && state_is(UP, LEFT_TRIGGER, 128, 16384, -32767, -32767, 32767));
 	wait_until(3.0);
-	TEST_CHECK("XInputGetState", "release: every button up, the sticks centred", nothing_down(pad));
+	TEST_CHECK("XInputGetState", "release: every button up, the sticks centered", nothing_down(pad));
 }
 
 /* the pad taken out and put in again: closes the old handle and gives the game's handle of the new one */

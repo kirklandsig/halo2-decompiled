@@ -65,7 +65,7 @@ class Reverts:
         return True
 
     def begin_again(self, pad, now, second, began, high, low):
-        """Every answer begins again; the game's look and turn rates, learnt, are kept."""
+        """Every answer begins again; the game's look and turn rates, learned, are kept."""
         self.reverts.append({"run second": round(began, 1), "game time from": high, "game time to": low,
                              "judged at": round(second, 1), "volume count": self.level_count, "phase": self.phase,
                              "look answers": self.answers, "device": self.device.state if self.device else None,

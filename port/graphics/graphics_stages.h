@@ -9,7 +9,7 @@
                             graphics_queue.h names the queue's other files
      graphics_raster.c      which pixels of a band the triangles cover;
                             graphics_raster_internal.h names its other files
-     graphics_pixel.c       a pixel's textures, colour program, tests, blend;
+     graphics_pixel.c       a pixel's textures, color program, tests, blend;
                             graphics_plan.h names the pixel stage's other files
 
    The last two stages work on several pixels side by side. Those parts are
@@ -162,7 +162,7 @@ static inline long long port_edge(long ax, long ay, long bx, long by, long px, l
 	return (long long)(bx - ax) * (py - ay) - (long long)(by - ay) * (px - ax);
 }
 
-/* an edge whose centres on it are drawn: a top edge (level, the
+/* an edge whose centers on it are drawn: a top edge (level, the
    triangle below it) or a left edge (going up the screen, the triangle to
    its right), for a triangle turned clockwise */
 static inline int port_top_left(long ax, long ay, long bx, long by)
@@ -170,7 +170,7 @@ static inline int port_top_left(long ax, long ay, long bx, long by)
 	return (ay == by && bx > ax) || by < ay;
 }
 
-/* the parts the pixel stage weighs besides the colour: the second colour,
+/* the parts the pixel stage weighs besides the color: the second color,
    then four stages of four texture coordinates, then the fog factor */
 #define PORT_PIXEL_PARTS 21
 #define PORT_PIXEL_FOG_PART 20
@@ -386,7 +386,7 @@ void port_raster_plan_own(struct port_pixel_plan *plan, struct port_target const
 #define PORT_PIXEL_LEVELS (4 * PORT_TEXTURE_STAGES)
 
 /* Split 1/255 so the first product is exact for every byte. The AVX2
-   texture reader fuses it with the addition. The rasteriser uses two products. */
+   texture reader fuses it with the addition. The rasterizer uses two products. */
 #define PORT_WIDE_MOST (257.0f / 65536.0f)
 #define PORT_WIDE_REST ((float)(1.0 / 255.0 - PORT_WIDE_MOST))
 
@@ -468,9 +468,9 @@ void port_wide_triangle_begin(struct port_pixel_plan const *plan, unsigned band,
 	void const *port_wide##form##_levels(struct port_pixel_plan const *plan, unsigned band, int const *columns, \
 		int const *rows); \
 	int port_wide##form##_shade(struct port_pixel_plan *plan, unsigned band, unsigned lanes, \
-		struct port_pixel_state *state, void const *inputs, void const *levels, void *colours); \
+		struct port_pixel_state *state, void const *inputs, void const *levels, void *colors); \
 	int port_wide##form##_span(struct port_pixel_plan *plan, unsigned band, unsigned lanes, \
-		struct port_pixel_state *state, int const *columns, int const *rows, void const *inputs, void *colours);
+		struct port_pixel_state *state, int const *columns, int const *rows, void const *inputs, void *colors);
 /* The _even functions shade a screen pass eight adjacent pixels at a time and reuse its
    texture reads (graphics_pixel_lanes_passes.h).
 
@@ -508,7 +508,7 @@ void port_wide_triangle_begin(struct port_pixel_plan const *plan, unsigned band,
 	float port_wide##form##_dark_way(struct port_pixel_plan const *plan, unsigned band, long left, long right, \
 		long row, void const *first, void const *last, float reach); \
 	enum port_even_end port_wide##form##_even_shade(struct port_pixel_plan *plan, unsigned band, \
-		struct port_pixel_state *state, long column, long row, int texels_tell, void const *inputs, void *colours);
+		struct port_pixel_state *state, long column, long row, int texels_tell, void const *inputs, void *colors);
 PORT_EACH_FORM(PORT_PIXEL_FORM)
 PORT_EACH_FORM_OF_EIGHT(PORT_PIXEL_FORM_OF_EIGHT)
 #undef PORT_PIXEL_FORM

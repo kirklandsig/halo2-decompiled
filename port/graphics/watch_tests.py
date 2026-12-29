@@ -462,7 +462,7 @@ def run_watched(folder, programs, job):
         output += "".join("stderr: " + line + "\n" for line in errors.splitlines())
     (folder / ("%s.out" % name)).write_text(output)
     faults, most, counts = read_watch_log(kept)
-    # Only complete totals count towards the watch's allocation and failure checks.
+    # Only complete totals count toward the watch's allocation and failure checks.
     if counts is None:
         most, counts = 0.0, (0, 0)
     made, failed = counts

@@ -4,7 +4,7 @@
 calls that they make to the console's libraries. It cannot run another game's finished program.
 
 **The answers were written for this game.** `platform/` declares only the calls, fields and numbers that this game uses, and
-each call handles the uses this game makes of it. Another game may need more declarations or different behaviour.
+each call handles the uses this game makes of it. Another game may need more declarations or different behavior.
 [Run the probe](../compat/docs/compiler.md#running-the-probe) to find missing declarations. After a link,
 look in [`undefined.tsv`](../link/docs/program.md#stand-ins-and-missing-names) for names no object defines.
 The list includes names the host's libraries supply.

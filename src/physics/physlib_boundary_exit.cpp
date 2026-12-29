@@ -1,5 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
 // What happens to an object whose body reaches one of the volumes around the physics world.
+// For a player's time outside the level, see players_late_update in player_lifecycle.cpp.
 // A component links the object to its physics bodies.
 #include "physlib_components.h"
 #include "boundary_overlap_listener.h"

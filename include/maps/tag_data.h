@@ -1,4 +1,5 @@
-/* Raw byte blocks stored inside loaded map tags. */
+/* Describes a block of raw bytes within a tag. For the tag itself see cache_tag_instances.h
+   and the definition for its group, such as s_weapon_definition in weapon_definition.h. */
 
 #ifndef TAG_DATA_H
 #define TAG_DATA_H

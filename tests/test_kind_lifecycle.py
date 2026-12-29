@@ -10,13 +10,12 @@ import struct
 import pytest
 
 pytest.importorskip('unicorn')
-from unicorn import UC_HOOK_CODE
 from unicorn.x86_const import (
     UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX,
     UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP,
     UC_X86_REG_EIP, UC_X86_REG_EFLAGS,
 )
-from test_solver_rows import HEAP, STACK, STOP, solver_images
+from test_solver_rows import HEAP, STACK, STOP, code_hooks, solver_images
 from test_solver_validation import address
 
 OBJECT, ALLOCATOR, TABLE = [HEAP+n for n in (0x100,0x200,0x300)]
@@ -81,9 +80,7 @@ def run(uc, entries, seed, factory, deleting):
         uc.reg_write(UC_X86_REG_EDX,0xbad1)
         uc.reg_write(UC_X86_REG_ESP,sp+4+pop)
         uc.reg_write(UC_X86_REG_EIP,ret)
-    hooks=[uc.hook_add(UC_HOOK_CODE,hook,begin=p,end=p)
-           for p in (ALLOCATE,RELEASE,entries['unregister'])]
-    try:
+    with code_hooks(uc, [(ALLOCATE, hook), (RELEASE, hook), (entries['unregister'], hook)]):
         result=invoke(uc,entries['factory'] if factory else entries['constructor'],
                       receiver=0 if factory else OBJECT)
         assert result==OBJECT and words(OBJECT,1)[0]==entries['table']
@@ -103,8 +100,6 @@ def run(uc, entries, seed, factory, deleting):
             assert invoke(uc,entry,[delete_flags],OBJECT)==OBJECT
         else:
             invoke(uc,entries['destructor'],receiver=OBJECT)
-    finally:
-        for handle in hooks: uc.hook_del(handle)
     assert words(OBJECT,1)[0]==entries['base_table']
     assert struct.unpack('<2H',uc.mem_read(OBJECT+4,4))==(flags & 0x7fff,count)
     expected=[]

@@ -1,4 +1,6 @@
-"""Compare the references collected from a physics world in both game images.
+"""Check how physlib_world_collect_references gathers bodies, actions, query
+volumes and noncontact constraints. It skips contact constraints. The query
+volumes can share storage with the output array.
 
 Pytest supplies the retail and rebuilt images through solver_images. Unicorn
 runs physlib_world_collect_references and its array helpers. The test supplies
@@ -8,9 +10,9 @@ import struct
 
 import pytest
 pytest.importorskip('unicorn')
-from unicorn import UC_HOOK_CODE
 from unicorn import x86_const as r
-from test_solver_rows import HEAP, STACK, STOP, solver_images  # noqa: F401
+from test_overlap_updates import WorldCall
+from test_solver_rows import HEAP, STOP, symbol, solver_images  # noqa: F401
 
 OWNER, OUT, FIXED = HEAP, HEAP + 0x200, HEAP + 0x400
 MEMBERS = [HEAP + 0x500 + 0x100 * i for i in range(4)]
@@ -18,12 +20,6 @@ FIRST, SECOND, OWN, OUTPUT = [HEAP + n for n in (0x1000, 0x1100, 0x1800, 0x2000)
 ENTRIES, PARTS, PART_TABLE = [HEAP + n for n in (0x3000, 0x4000, 0x4800)]
 MEMORY, MEMORY_TABLE = HEAP + 0x5000, HEAP + 0x5100
 ALLOCATE, RELEASE, KIND = STOP + 16, STOP + 32, STOP + 48
-
-
-def symbol(mapping, name):
-    values = {s.va for s in mapping.find(name)}
-    assert len(values) == 1, (name, values)
-    return values.pop()
 
 
 def initial(seed, grow, alias):
@@ -73,7 +69,7 @@ def initial(seed, grow, alias):
     return bytes(data)
 
 
-class Run:
+class Run(WorldCall):
     def __init__(self, uc, entry, allocator, helpers, seed, grow, alias, mutate, precision):
         self.uc, self.entry, self.helpers = uc, entry, helpers
         self.seed, self.grow, self.mutate, self.precision = seed, grow, mutate, precision
@@ -81,33 +77,7 @@ class Run:
         self.next_block, self.kinds = HEAP + 0x6000, 0
         if grow:
             self.live[OUTPUT] = 8
-        uc.mem_write(HEAP, initial(seed, grow, alias))
-        uc.mem_write(STOP, b'\xc3' * 4096)
-        try:
-            uc.mem_map(0, 4096)
-        except Exception:
-            pass
-        # Unicorn maps fs:[0] to address zero. Check that the exception chain is restored.
-        self.put(0, 'I', 0x12345678)
-        self.put(allocator, 'I', MEMORY)
-        self.hook_id = uc.hook_add(UC_HOOK_CODE, self.hook)
-
-    def words(self, at, count=1):
-        return struct.unpack('<' + 'I' * count, self.uc.mem_read(at, 4 * count))
-
-    def put(self, at, fmt, *values):
-        self.uc.mem_write(at, struct.pack('<' + fmt, *values))
-
-    def done(self, sp, cleanup, result=0xabcdef01):
-        """Return from a callback with result in EAX and pop cleanup bytes of arguments.
-
-        Overwrite ECX and EDX so the caller cannot rely on their previous values.
-        """
-        for reg, value in [(r.UC_X86_REG_EAX, result), (r.UC_X86_REG_ECX, 0xdead1234),
-                           (r.UC_X86_REG_EDX, 0xbeef5678)]:
-            self.uc.reg_write(reg, value)
-        self.uc.reg_write(r.UC_X86_REG_EIP, self.words(sp)[0])
-        self.uc.reg_write(r.UC_X86_REG_ESP, sp + 4 + cleanup)
+        self.load_world(initial(seed, grow, alias), allocator, MEMORY)
 
     def hook(self, uc, pc, size, unused):
         """Count calls to the image's helpers and simulate constraint and allocator calls."""
@@ -154,17 +124,8 @@ class Run:
 
     def run(self):
         """Run one collection and return the heap, events, helper counts and live allocations."""
-        uc, sp = self.uc, STACK + 0x8000 + self.seed % 4 * 4
-        uc.mem_write(STACK, b'\xcc' * 65536)
-        self.put(sp, '3I', STOP, OWNER, OUT)
-        saved = {r.UC_X86_REG_EBX: 0x11223344, r.UC_X86_REG_ESI: 0x22334455,
-                 r.UC_X86_REG_EDI: 0x33445566, r.UC_X86_REG_EBP: 0x44556677}
-        for reg, value in {**saved, r.UC_X86_REG_ESP: sp, r.UC_X86_REG_ECX: 0,
-                           r.UC_X86_REG_EAX: 0, r.UC_X86_REG_EDX: 0,
-                           r.UC_X86_REG_EFLAGS: 2, r.UC_X86_REG_FPCW: self.precision,
-                           r.UC_X86_REG_FPTAG: 0xffff, r.UC_X86_REG_FPSW: 0,
-                           r.UC_X86_REG_MXCSR: 0x1f80}.items():
-            uc.reg_write(reg, value)
+        uc = self.uc
+        sp, saved = self.prepare_call(0, OWNER, OUT)
         try:
             uc.emu_start(self.entry, STOP, count=150000)
             assert uc.reg_read(r.UC_X86_REG_EIP) == STOP

@@ -6,7 +6,7 @@ Start with read_vitals(). The report gives counts, distances and places without 
 import struct
 
 from winplay.geometry import flat
-from winplay.memory import UNIT_CENTRE
+from winplay.memory import UNIT_CENTER
 from winplay.player.common import (
     GAME_TICKS_PER_SECOND, LEVEL_SHIELD_FULL, LEVEL_TRACK_GAP, LEVEL_VITALS_EVERY, MOVER_EVERY, MOVER_FAR, MOVER_FAST,
     OBJECT_PARENT, OBJECT_TEAM, OBJECT_VITALITY, PLAYER_UNIT_HANDLE, TEAMS, TEAMS_AT_PEACE, TEAMS_AT_PEACE_AT)
@@ -142,13 +142,13 @@ class Vitals:
                 self.read_strikes(w, w.object_address(last_handle), second, True)
             return
         vitality = read_vitality(w, me)
-        at, team = w.read_at(me + UNIT_CENTRE, VECTOR3.size), read_team(w, me)
+        at, team = w.read_at(me + UNIT_CENTER, VECTOR3.size), read_team(w, me)
         if vitality is None or at is None:
             return
         most_body, most_shield, body, shield = vitality
-        centre = list(VECTOR3.unpack(at))
+        center = list(VECTOR3.unpack(at))
         self.read_arms(me, second)
-        self.others = self.read_others(w, handle & 0xffff, centre, team)
+        self.others = self.read_others(w, handle & 0xffff, center, team)
         self.note_movers(second)
         self.note_vehicles(w, second)
         self.unit_was = (handle, second)
@@ -158,7 +158,7 @@ class Vitals:
         current = {
             "second": round(second, 1), "game time": self.scripts.game_time(), "body": round(body, 3),
             "shield": round(shield, 3), "max body": round(most_body, 2), "max shield": round(most_shield, 2), "team": team,
-            "place": self.frame_place(centre), "centre": centre,
+            "place": self.frame_place(center), "center": center,
             "others within": counts_within(foes),
             "team within": counts_within(friends),
             "units": len(self.others) + 1,
@@ -168,14 +168,14 @@ class Vitals:
         self.vital = current
         self.vital_recent = (self.vital_recent + [current])[-RECENT_KEPT:]
         self.note_read(before, current, second)
-        self.note_track(centre, shield >= LEVEL_SHIELD_FULL, most_shield <= 0.0, current["second"])
+        self.note_track(center, shield >= LEVEL_SHIELD_FULL, most_shield <= 0.0, current["second"])
 
     def vitals_every(self):
         if any(m["speed"] >= MOVER_FAST and m["away"] <= MOVER_FAR for m in self.movers.values()):
             return MOVER_EVERY
         return LEVEL_VITALS_EVERY if self.fight is None else AIM_EVERY if self.tracked else FIGHT_EVERY
 
-    def read_others(self, w, mine, centre, team):
+    def read_others(self, w, mine, center, team):
         """Other units with something left of their bodies, and those still to be finished off, the nearest first.
         With no table of the teams at peace read, a unit of another team is taken for an enemy."""
         peace = peace_mask(self.watch_value, team)
@@ -183,7 +183,7 @@ class Vitals:
         for index, kind, obj in w.objects():
             if index == mine:
                 continue
-            at, vitality = w.read_at(obj + UNIT_CENTRE, VECTOR3.size), read_vitality(w, obj)
+            at, vitality = w.read_at(obj + UNIT_CENTER, VECTOR3.size), read_vitality(w, obj)
             if at is None or vitality is None:
                 continue
             at = list(VECTOR3.unpack(at))
@@ -192,10 +192,10 @@ class Vitals:
                 continue
             other_team = read_team(w, obj)
             held = w.read_at(obj + OBJECT_PARENT, OBJECT_HANDLE.size) if kind == OBJECT_BIPED else None
-            others.append({"distance": flat(centre, at), "kind": kind, "index": index, "team": other_team,
+            others.append({"distance": flat(center, at), "kind": kind, "index": index, "team": other_team,
                            "rides": held is not None and OBJECT_HANDLE.unpack(held)[0] != -1,
                            "peace": at_peace(team, other_team, peace),
-                           "height": at[2] - centre[2], "at": at, "body": body, "shield": shield})
+                           "height": at[2] - center[2], "at": at, "body": body, "shield": shield})
         return sorted(others, key=lambda o: o["distance"])
 
     def note_read(self, before, current, second):
@@ -225,15 +225,15 @@ class Vitals:
                 "way place": None if way is None else [way["volume"], way["at"] + 1],
                 "way aim": None if way is None else way["note"].get("aim")}
 
-    def note_track(self, centre, full, no_shield, second):
+    def note_track(self, center, full, no_shield, second):
         """Add the unit's place to its own track, which a retreat goes back by.
         The track begins anew after a fall of more than TRACK_DROP or a gap of more than LEVEL_TRACK_GAP.
         FULL says that the shield is full, NO_SHIELD that the unit has none."""
         last = self.track[-1] if self.track else None
-        if last and (centre[2] < last["at"][2] - TRACK_DROP or flat(last["at"], centre) > LEVEL_TRACK_GAP):
+        if last and (center[2] < last["at"][2] - TRACK_DROP or flat(last["at"], center) > LEVEL_TRACK_GAP):
             self.track, last = [], None
-        if last is None or flat(last["at"], centre) >= TRACK_STEP:
-            self.track = (self.track + [{"at": centre, "full": full or no_shield, "second": second}])[-TRACK_KEPT:]
+        if last is None or flat(last["at"], center) >= TRACK_STEP:
+            self.track = (self.track + [{"at": center, "full": full or no_shield, "second": second}])[-TRACK_KEPT:]
         elif full:
             last["full"] = True
 

@@ -15,6 +15,7 @@
    PORT_TEST_CANCEL_RENAME=1 makes a rename blocked by PORT_TEST_HELD signal the progress window and wait for it
    to close before returning failure.
    PORT_TEST_NO_FLUSH=1: the disk knows no call that flushes a file.
+   PORT_TEST_MAP_SECONDS sets the seconds between clock readings while checking a map the game gave up.
 
    On both systems PORT_TEST_HELD, such as "5 a.map.part", has a number and a part of a name. The first renames of a file or
    a folder whose path has that part in it fail, up to that number, as if another program had it open. With a number alone
@@ -30,6 +31,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/statvfs.h>
+#include <time.h>
 #include <unistd.h>
 #endif
 /* Whether a rename of this path has to fail now, by PORT_TEST_HELD. Counts each rename that it refuses. */
@@ -57,6 +59,19 @@ void port_make_folders(const char *folder);
 void port_make_folders(const char *folder)
 { mkdir(folder, 0777); }
 #else
+/* Advance the checksum clock only after main starts. The initial folder check has its own time limit. */
+static int map_seconds;
+int __real_clock_gettime(clockid_t clock, struct timespec *now);
+int __wrap_clock_gettime(clockid_t clock, struct timespec *now)
+{
+	static time_t elapsed;
+	if (!map_seconds || clock != CLOCK_MONOTONIC)
+		return __real_clock_gettime(clock, now);
+	now->tv_sec = elapsed;
+	now->tv_nsec = 0;
+	elapsed += map_seconds;
+	return 0;
+}
 static int wait_for_end(const char *file);
 int __real_rename(const char *from, const char *to);
 int __wrap_rename(const char *from, const char *to)
@@ -220,8 +235,8 @@ int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, siz
 			at[-1] = '/';
 	return 0;
 }
-/* Returns the next word of a list with a | between two, or NULL behind the last. It ends the word there and moves *rest behind
-   the |, or makes it NULL behind the last word. */
+/* Return the next word, or NULL when none remain. If a | follows the word, replace it with a zero and
+   advance *rest past it. Set *rest to NULL on the last word. */
 static char *next_word(char **rest)
 {
 	char *word = *rest, *end = word ? strchr(word, '|') : NULL;
@@ -237,6 +252,10 @@ int port_link_map_given_up(const char *path, int ends);
 static void give_maps_up(void)
 {
 	char *maps = getenv("PORT_TEST_GIVEN_UP"), *copy = maps ? strdup(maps) : NULL, *rest = copy, *name;
+#ifndef _WIN32
+	const char *seconds = getenv("PORT_TEST_MAP_SECONDS");
+	map_seconds = seconds ? atoi(seconds) : 0;
+#endif
 	while ((name = next_word(&rest)) != NULL)
 		if (port_link_map_given_up(name, !getenv("PORT_TEST_RUNS")))
 			printf("to be tried again: %s\n", name);

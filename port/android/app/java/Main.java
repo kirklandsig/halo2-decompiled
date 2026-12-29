@@ -72,8 +72,8 @@ public final class Main extends Activity {
                 .setMessage(R.string.confirm_delete).setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.delete_copy, (dialog, which) -> delete()).show());
         decoder = decoderTexts();
-        findViewById(R.id.licences).setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setTitle(R.string.licences).setMessage(getString(R.string.port_licence) + decoder)
+        findViewById(R.id.licenses).setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle(R.string.licenses).setMessage(getString(R.string.port_license) + decoder)
                 .setPositiveButton(android.R.string.ok, null).show());
         findViewById(R.id.share).setOnClickListener(v -> share());
     }

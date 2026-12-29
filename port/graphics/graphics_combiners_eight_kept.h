@@ -96,7 +96,7 @@ static inline __attribute__((always_inline)) void port_mix_append_textures(struc
 		if (!(plan->wide_zero & (1u << (PORT_REG_T0 + i))))
 		{
 			port_mix_key_word(k, modes[i] | (plan->alike & (1u << i) ? 0x100u : 0));
-			port_mix_key_word(k, (uint32_t)plan->textures[i].grey << 1 | (uint32_t)!!plan->textures[i].alpha_one |
+			port_mix_key_word(k, (uint32_t)plan->textures[i].gray << 1 | (uint32_t)!!plan->textures[i].alpha_one |
 				(uint32_t)plan->textures[i].signs << 4);
 			for (part = 0; part < 4 && (plan->alike & (1u << i)); part++)
 				port_mix_key_number(k, plan->alike_value[i][part]);

@@ -16,7 +16,7 @@ When a program needs only the exponent parts of a power of two or a logarithm,
 It falls back to the C library where that would give a different result.
 
 **Coverage.** Both paths round each corner to the nearest 1/256 of a pixel.
-A triangle covers a pixel if its centre lies inside. A centre exactly on an edge
+A triangle covers a pixel if its center lies inside. A center exactly on an edge
 counts only if that edge is the triangle's top or left edge. Two triangles sharing
 an edge therefore draw each pixel along it once.
 
@@ -49,11 +49,11 @@ For a w test it adds the offset to each pixel's w, as for a mark on a wall.
 
 **Textures.** The formats of the game's own table, swizzled and in rows, palettes and
 compressed blocks, cube maps, volumes, the depth buffer and the shadow maps read as
-textures, and pairs of signed bytes for the water. The colour sign selects which
+textures, and pairs of signed bytes for the water. The color sign selects which
 channels to read as signed bytes (`port_sampler_signs`). For each selected channel
 the device divides the signed byte by 127.5, as public tests on the console's
 hardware show. A missing channel has byte value 255, so it gives -1/127.5.
-Depth textures ignore the colour sign. The game sets it for the two channels
+Depth textures ignore the color sign. The game sets it for the two channels
 of the water's ripples and for the compressed texture that takes their place
 while a level loads and the picture is still black. A texture of the wrong kind for a stage's mode is
 still read: a cube map where a flat texture is asked for gives its first face, a flat
@@ -75,7 +75,7 @@ final one. Constants come from the program's own record or from render states se
 it, and the later wins; the game uses both ways.
 
 **Points and lines** become two triangles each, never culled. **The two sides of a
-triangle** may have colours of their own, as the game's plants do.
+triangle** may have colors of their own, as the game's plants do.
 
 ## The stipple pattern: which bit goes with which pixel
 
@@ -113,13 +113,13 @@ Both paths follow the same choice.
   and smaller of the horizontal and vertical distances between the ends.
   The rectangle's width is the requested width times `(long + short / 2) / length`,
   where `length` is the distance along the line (a width finer than an eighth of
-  a pixel is kept as it is). A pixel centre on the right edge counts and one on
+  a pixel is kept as it is). A pixel center on the right edge counts and one on
   the left does not. The top edge counts as usual. This matches public pictures
   of the console's lines but for one or two pixels in a thousand.
 - A point is a square at most 63.875 pixels wide. For a square wider than one
-  pixel, a pixel centre on any edge counts. Otherwise only the top and left
+  pixel, a pixel center on any edge counts. Otherwise only the top and left
   edges count (`port_point_triangles`), as on the console.
-- A colour byte exactly half-way between two goes to the lower.
+- A color byte exactly half-way between two goes to the lower.
 - The depth offset is the offset plus the slope times the depth's largest
   change across a pixel, in steps of the depth word; on w the offset alone.
 - `shadow_map_states_begin` sets the multisample mode to 2 (four samples per
@@ -136,19 +136,19 @@ Both paths follow the same choice.
 - Visibility test indices run from 0 to 2,047. The device refuses 2,048 and above.
 - A shadow map's compare gives 1, lit, where nothing stands before the place.
 - The vector a dot-product mode reads from an earlier stage's texel is taken as
-  the same at the pixel's neighbours when the texture's size is chosen
+  the same at the pixel's neighbors when the texture's size is chosen
   (`graphics_lod.h`).
 - In texture mode 6 the program names an earlier stage that supplies two bytes.
   The device multiplies the pair by the current stage's two by two matrix and
   adds the result to the texture coordinates. Public tests on the console's
   hardware give each byte as a signed number divided by 128, always signed.
-  The port treats a byte as signed only when the colour sign selects it, and
+  The port treats a byte as signed only when the color sign selects it, and
   the game sets that sign for every such pair. The matrix suggests that the
   water uses this mode, but the game's code does not prove it.
 - The game sets the depth bias to 1, and in one place to 8, for a mark on
   a surface already drawn. The mark and the surface may be split into
   different triangles. Small differences between their depth planes can
-  hide parts of the mark. `port_target_bias` moves the mark towards the eye
+  hide parts of the mark. `port_target_bias` moves the mark toward the eye
   by one depth step plus the largest change in depth across a pixel for
   each unit of bias. On w it also allows for rounding, limits the move to
   1/64 of w and leaves a corner alone if the move would cross the near plane.

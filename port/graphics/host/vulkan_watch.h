@@ -167,7 +167,7 @@ struct object
 	VkAttachmentDescription attachments[ATTACHMENTS];
 	int attachment_count;
 	uint32_t subpass_layouts[ATTACHMENTS];
-	int colour, depth_stencil_attachment;   /* attachment indices, or -1 when absent */
+	int color_attachment, depth_stencil_attachment;   /* attachment indices, or -1 when absent */
 	VkFlags parts;                          /* a view: the parts of its image */
 	uint32_t inputs;                        /* the attachments that shaders read, a bit each */
 	VkFlags order_parts;                    /* a pass, a pipeline: the parts of its targets read in the order drawn */

@@ -147,7 +147,7 @@ static void part_display_gone(void)
 	present();
 	give_back(malloc(8));
 	check("display-gone", "from the next frame on all memory is", library.given_back == before + 2);
-	/* The five blocks from the first removal still count towards the limit.
+	/* The five blocks from the first removal still count toward the limit.
 	   Of 305 blocks, 256 stay and 49 are freed. */
 	whole = display_goes(300);
 	check("display-gone", "of many pieces the last 256 are kept", whole && library.given_back == before + 2 + 49);
@@ -166,7 +166,7 @@ static void part_display_gone_without(void)
 /* Check that losing focus keeps the screen saver off while the window
    is visible. Minimizing the window allows the screen saver to run.
    Restoring the window turns it off again. */
-static void part_minimised_rest(void)
+static void part_minimized_rest(void)
 {
 	present();
 	frames(1);
@@ -174,16 +174,16 @@ static void part_minimised_rest(void)
 	push_focus(0);
 	present();
 	check("rest", "another program's window in front, the game's still seen: kept from it all the same", !library.saver);
-	push_window(MINIMISED);
+	push_window(MINIMIZED);
 	present();
-	check("rest", "minimised: the display may go to its rest", library.saver);
+	check("rest", "minimized: the display may go to its rest", library.saver);
 	push_window(RESTORED);
 	push_focus(1);
 	present();
 	check("rest", "shown again: kept from it again", !library.saver);
 }
-/* a Wayland desktop tells of a minimised window only that it has lost the focus */
-static void part_minimised_rest_wayland(void)
+/* a Wayland desktop tells of a minimized window only that it has lost the focus */
+static void part_minimized_rest_wayland(void)
 {
 	driver_name = "wayland";
 	present();
@@ -195,11 +195,11 @@ static void part_minimised_rest_wayland(void)
 	present();
 	check("rest", "the focus back: kept from it again", !library.saver);
 }
-static void part_minimised_rest_asked(void)
+static void part_minimized_rest_asked(void)
 {
 	library.saver = 1; /* SDL_VIDEO_ALLOW_SCREENSAVER=1 */
 	present();
-	push_window(MINIMISED);
+	push_window(MINIMIZED);
 	present();
 	push_window(RESTORED);
 	present();
@@ -208,7 +208,7 @@ static void part_minimised_rest_asked(void)
 
 /* Checks that a restored window follows a change in frame size made while
    it was minimized. Windows can report a size of zero for a minimized window. */
-static void part_size_while_minimised(void)
+static void part_size_while_minimized(void)
 {
 	static unsigned char large[2 * WIDTH * 2 * HEIGHT * 4];
 	int width, height, i;
@@ -225,7 +225,7 @@ static void part_size_while_minimised(void)
 	}
 	for (i = 0; i < 3; i++)
 		present();
-	check("size", "the game's frames changed their size while the window was minimised: shown again, the window follows "
+	check("size", "the game's frames changed their size while the window was minimized: shown again, the window follows "
 		"them", library.width == width / 2 && library.height == height / 2);
 }
 

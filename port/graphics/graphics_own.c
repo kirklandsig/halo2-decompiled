@@ -115,7 +115,7 @@ struct port_own_row
    With bit 0x4000 set, the third field directs the product that R0's
    alpha selects instead of the sum.
    abcd and efg hold the inputs of the final combiner.
-   See port_combine in graphics_pixel_colour.c. */
+   See port_combine in graphics_pixel_colors.c. */
 
 enum
 {
@@ -172,7 +172,7 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 	[P_SPREAD] = {0x11001, 0x1, 0, 0xc, 0, {0x8011800}, {0x10c00}},
 	[P_SPREAD_ALPHA] = {0x11001, 0x1, 0, 0xc, 0, {0x8011811}, {0x10c00}},
 	/* render_target_copy and render_filter_depth_of_field: one picture into another, whole;
-	   crosshair_capture_begin and screen_transition_copy_begin, the colour alone; render_target_copy_screen,
+	   crosshair_capture_begin and screen_transition_copy_begin, the color alone; render_target_copy_screen,
 	   with one read */
 	[P_COPY] = {0x11001, 0x1, 0, 0x8, 0x1800},
 	[P_COPY_COLOR] = {0x11001, 0x1, 0, 0x8, 0},
@@ -197,7 +197,7 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 	[P_FOG_COVERAGE] = {0x11001, 0x1, 0, 0x1c010000, 0x1c00, {0}, {0}, {0x8200000}, {0xc0}},
 	/* sprite_set_default_states: the sprites */
 	[P_SPRITE] = {0x11001, 0x1, 0, 0x80c0000, 0, {0x4140000}, {0xc0}},
-	/* screen_transition_distort_begin: the transition's picture times a colour, and pushed about
+	/* screen_transition_distort_begin: the transition's picture times a color, and pushed about
 	   by a second one */
 	[P_TINTED] = {0x11001, 0x1, 0, 0x8010000, 0},
 	[P_TINTED_PUSHED] = {0x11001, 0x2621, 0x11, 0xa010000, 0},
@@ -212,7 +212,7 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 	   screen_transition_draw_scrolling_strips: its five strips */
 	[P_TRANSITION_TWO] = {0x11002, 0x21, 0, 0xc, 0, {0x8110912}, {0xc00}},
 	[P_TRANSITION_STRIPS] = {0x11001, 0x1, 0, 0x8180000, 0x1800, {0x8200000}, {0x80}, {0x18110000}, {0x10080}},
-	/* screen_flash_draw: a colour over the whole view: by its alpha or taken away, the brighter or the darker of the two,
+	/* screen_flash_draw: a color over the whole view: by its alpha or taken away, the brighter or the darker of the two,
 	   the view's inverse, and a tint */
 	[P_FLASH] = {0x1, 0, 0, 0xc, 0x1c00, {0x1200000}, {0xc00}, {0x11200000}, {0xc00}},
 	[P_FLASH_BRIGHTER] = {0x1, 0, 0, 0xc, 0x1c00, {0x1201140}, {0xc00}, {0}, {0xc00}},
@@ -227,7 +227,7 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 	[P_SENSOR_MASK] = {0x1, 0x1, 0, 0x8, 0x1800},
 	[P_SENSOR] = {0x1, 0x1, 0, 0x8, 0x1800, {0x8010000}, {0x80}, {0x18110000}, {0x80}},
 	[P_SENSOR_BLIPS] = {0x1, 0x1, 0, 0x8040000, 0},
-	/* solid_rectangle_begin: a rectangle of one colour */
+	/* solid_rectangle_begin: a rectangle of one color */
 	[P_PLAIN] = {0x1, 0, 0, 0xc, 0x1c00, {0x20040000}, {0xc0}, {0x20140000}, {0xc0}},
 	/* lens_flares_test_visibility: the lights' visibility, nothing written */
 	[P_NOTHING] = {0x11001, 0, 0, 0, 0},
@@ -242,13 +242,13 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 	[P_DECAL_DOUBLED] = {0x11002, 0x1, 0, 0xc, 0, {0, 0x81ca03c}, {0, 0xc00}, {0x18140000}, {0xc0}},
 	[P_DECAL_INVERSE] = {0x11002, 0x1, 0, 0xf140000, 0xc0d1c00, {0x8040501, 0x182b200b}, {0xcd, 0xd00},
 		{0x38140000, 0x1c0d0000}, {0xc0, 0xc0}},
-	/* water_draw_visibility_quad: the water's plane, for its count of pixels, no colour written;
+	/* water_draw_visibility_quad: the water's plane, for its count of pixels, no color written;
 	   weather_particles_set_shader: the weather's points with their bitmap */
 	[P_WATER_SEEN] = {0x11101, 0, 0, 0, 0, {0xc4200000}, {0xc0}, {0xd4301010}, {0xc0}},
 	[P_WEATHER] = {0x11101, 0x8000, 0, 0xc200000, 0x1c80, {0xc4cb0000}, {0xc0}, {0xd4db1010}, {0xc0}},
 	/* and the weather as plain lines */
 	[P_WEATHER_LINES] = {0x11101, 0, 0, 0xc200000, 0x1c80, {0xc4200000}, {0xc0}, {0xd4301010}, {0xc0}},
-	/* lens_flare_draw_glow: the rays of a light the player looks towards: the
+	/* lens_flare_draw_glow: the rays of a light the player looks toward: the
 	   alpha cleared around it, then written where the light is seen; that
 	   and a round mask into two small targets (lens_flare_capture_mask), blurred
 	   there (lens_flare_blur_mask), and added to the picture in sixteen sizes */
@@ -279,7 +279,7 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 
 /* B_OVER multiplies the source by its alpha. B_LAID takes the source
    as it is. Both multiply the destination by one minus the source alpha.
-   B_ADDED adds both colours. B_FOG uses the constant blend colour
+   B_ADDED adds both colors. B_FOG uses the constant blend color
    as the source factor. */
 #define B_OVER D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, D3DBLENDOP_ADD
 #define B_LAID D3DBLEND_ONE, D3DBLEND_INVSRCALPHA, D3DBLENDOP_ADD
@@ -500,7 +500,7 @@ static void port_own_start_ramp(struct port_own_ramp const *r, struct port_own_p
 	p->alpha_out[3] = 0xd00;
 }
 
-/* Apply the ramp's doublings and mix in the air's fog colour. */
+/* Apply the ramp's doublings and mix in the air's fog color. */
 static void port_own_finish_air_ramp(struct port_own_ramp const *r, struct port_own_program *p)
 {
 	p->alpha_in[0] = 0x8200000;

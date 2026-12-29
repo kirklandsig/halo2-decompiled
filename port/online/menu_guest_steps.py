@@ -95,7 +95,7 @@ class GuestSteps:
             self.guest_tap(t, "b-button", "no profile is left for it (the game offers only saved ones that nobody has): it stays out",
                            "closing")
         elif wanted is not None and focus not in (None, wanted):
-            self.tap(t, "dpad-up", "step %d, guest %d: towards \"create new profile\"" % (self.index + 1, guest + 1), guest + 2)
+            self.tap(t, "dpad-up", "step %d, guest %d: toward \"create new profile\"" % (self.index + 1, guest + 1), guest + 2)
             self.since = t
         else:
             self.guest_tap(t, "a-button", "the item in focus" if focus is None else items[focus]["name"], "taken")

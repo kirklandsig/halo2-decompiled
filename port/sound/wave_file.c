@@ -18,7 +18,7 @@ enum {
     wave_outside_format = 28, /* 12 for RIFF and WAVE, 8 each for the fmt and data chunk headers */
     wave_pcm = 1, wave_extensible = 0xfffe,
     wave_extension_bytes = 22, /* valid bits, speaker mask and PCM identifier */
-    wave_six_speakers = 0x3f   /* front pair, centre, low frequency and rear pair */
+    wave_six_speakers = 0x3f   /* front pair, center, low frequency and rear pair */
 };
 
 /* Byte offsets in the file. Stereo ends the format before the extension size. */

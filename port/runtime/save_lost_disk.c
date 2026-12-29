@@ -76,7 +76,7 @@ void port_save_kept_length(struct port_file *file, off_t length)
 	file->kept_size = length;
 }
 
-/* Keeps the bytes that were just written to the file. The file's position is behind them. */
+/* Keep the bytes just written to the file. The file position is immediately after those bytes. */
 void port_save_kept_write(struct port_file *file, const void *bytes, DWORD size)
 {
 	const off_t end = file->kept ? lseek(file->descriptor, 0, SEEK_CUR) : 0;

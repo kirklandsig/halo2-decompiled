@@ -120,8 +120,8 @@ static void check_pixel_stage(void)
 		counts[PORT_VKP_OTHER];
 	TEST_CHECK("pixel", g_drawing ? "the backend drew every draw through the pixel stage (textures, programs, "
 		"blends, the alpha, depth and stencil tests, 1/w, the shadow compare), leaving none to the software path; "
-		"the twelve draws that write no colour in the depth buffer's pass alone: the shadow map's two quads and the "
-		"light passes' seven caster draws (their colour target over their depth buffer) and the visibility "
+		"the twelve draws that write no color in the depth buffer's pass alone: the shadow map's two quads and the "
+		"light passes' seven caster draws (their color target over their depth buffer) and the visibility "
 		"tests' three (two of these are the software path's where the card does not count exactly)" :
 		"without the backend no draw goes through its pixel stage",
 		g_drawing ? counts[PORT_VKP_DRAWN] >= MIN_BACKEND_DRAWS && left == (g_counting ? 0u : 2u) &&
@@ -206,8 +206,8 @@ int main()
 	draw_text_off_the_grid();
 	test_target_read_as_texture();
 	test_target_read_into_itself();
-	test_depth_buffer_read_as_colours();
-	test_colour_target_over_depth_target();
+	test_depth_buffer_read_as_colors();
+	test_color_target_over_depth_target();
 	test_texture_written_between_draws();
 	test_busy_test_marks_its_own_memory();
 	test_lock_waits_for_the_draws();

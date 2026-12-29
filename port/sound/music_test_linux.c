@@ -150,7 +150,8 @@ EXPORT int av_new_packet(struct block *b, int size)
     return b->data ? 0 : no_memory;
 }
 
-/* Whether a block is empty behind its head, which announces one frame. */
+/* Return true if the first byte is exactly 1 and every other byte is zero.
+   Only the low four bits of the first byte give the frame count. */
 static int is_head_alone(const struct block *b)
 {
     int empty = b->data[0] == 1;
@@ -159,9 +160,9 @@ static int is_head_alone(const struct block *b)
     return empty;
 }
 
-/* Accepts a block and makes the previous one ready for output. A block that is
-   empty behind its head brings no sound of its own. With settings by which no
-   block waits for the next, its own sound is ready at once. NULL drains the
+/* Accepts a block and makes the previous one ready for output. A block
+   recognized by is_head_alone adds no sound. If frames cannot cross block
+   boundaries, the current block is ready at once. NULL drains the
    decoder, and the held block does not come out whole: it has half its strength,
    where FFmpeg 6.1 gives a fading sound. With MUSIC_STAND_IN_OLDER nothing
    comes. Returns 0 on success. A wrong size or a fifth byte of 255 returns -1

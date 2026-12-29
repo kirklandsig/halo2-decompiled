@@ -150,7 +150,7 @@ def relative_targets(ours, start, theirs, theirs_va, k):
 
 def leaving_targets(ours, start, theirs, theirs_va, relative):
     """Yield (offset, our target, retail's target) of each complete relative field whose target lies outside our
-    function. ours holds the function's code without the fill behind it."""
+    function. ours holds the function's code without trailing padding."""
     for k in sorted(field_starts(start, min(len(ours), len(theirs)), relative)):
         mine, target = relative_targets(ours, start, theirs, theirs_va, k)
         if not start <= mine < start + len(ours):
@@ -357,7 +357,7 @@ class Targets:
         if size is not None and offset >= size:
             return 'unverified', "past a symbol's end", name, None, None
         if self.library is not None and offset > self.library.reached.get(s.name, offset):
-            return 'unverified', 'library data', name, None, None  # can be data behind the variable
+            return 'unverified', 'library data', name, None, None  # may refer to data after the variable
         if literal:
             return 'differs', None, name, None, None
         return 'differs', None, name, base + offset, (s.name, offset) if offset and size is None else None
@@ -390,7 +390,7 @@ class Targets:
 
 
 def index_scale(code, k):
-    """Recognise [index*scale + field] from the bytes before offset k.
+    """Recognize [index*scale + field] from the bytes before offset k.
     Return 2, 4 or 8 for a scaled index, otherwise 0."""
     # Leave room for an opcode, a ModR/M byte and a scale-index-base (SIB) byte.
     # ModR/M must select a SIB with mod=00. In that SIB, base=5 means no

@@ -17,7 +17,7 @@ static void make_console_file(const char *path, const void *bytes, unsigned int 
 /* Checks that a new save can be made, listed once and deleted beside each of
    these things. folder is made first, then file with size bytes. Where bytes is
    NULL the file is full of the letter a. A size of -1 makes file a folder. */
-static void strange_neighbours()
+static void strange_neighbors()
 {
 	static const struct { const char *what, *folder, *file, *bytes; int size; } left[] = {
 		{"a folder with nothing in it", "u:\\00000001", NULL, NULL, 0},
@@ -90,7 +90,7 @@ static void lost_names()
 }
 
 /* Checks which saves are in the list while their profile may still be empty, and that the name of one that is not
-   can be used again. size is the profile's length. picture is the end of the picture's file name, behind SaveImage.xbx.
+   can be used again. size is the profile's length. picture is the suffix added to SaveImage.xbx.
    made is the folder's timestamp, or zero for a save another program may still be writing. saves is the expected list
    size. */
 static void half_made_saves()
@@ -273,7 +273,7 @@ static void broken()
 	waiting_name();
 	held_name();
 	waiting_profile();
-	strange_neighbours();
+	strange_neighbors();
 	lost_names();
 	half_made_saves();
 #ifdef __ELF__

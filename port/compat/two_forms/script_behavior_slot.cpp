@@ -3,7 +3,7 @@
 // With GAME_BUILD off, the original callback type declares the argument as bool.
 // The cast in this test turns every nonzero address into true before the call.
 // With GAME_BUILD on, the argument is a long and keeps all four bytes.
-// @part a differ: the slot a script's behaviour hands on
+// @part a differ: the slot a script's behavior hands on
 
 #include "../../../src/ai/behaviors/actor_behavior_command_script.cpp"
 #include "numbers.h"

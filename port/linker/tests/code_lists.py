@@ -155,7 +155,7 @@ def check_reach(link, compile_cmd, out, compiler):
     original offsets from those the link moved."""
     bad = []
     # g_401000 occupies four bytes. The global at +8 has its original offset in the game. The one at +12 does not.
-    # An access that ends at 8 reaches no other global, and after_global gives False for that too.
+    # An access that ends at 8 reaches no other global, so the first result of after_global is False.
     image = [(0x1000, 4, "?g_401000@@3JA"), (0x1008, 4, "?g_401008@@3JA"), (0x100c, 4, "?g_402000@@3JA")]
     for reached, want in ((12, True), (16, False), (8, False)):
         result = link.after_global(image, "?g_401000@@3JA", 4, reached)
@@ -187,7 +187,7 @@ def check_reach(link, compile_cmd, out, compiler):
             len(found & REACH_EXPECTED), len(REACH_EXPECTED), ", ".join("%s %d of %d" % (f[3], f[5], f[4]) for f in sorted(found)))
     if bad:
         return failed("reach: " + "; ".join(bad))
-    return passed("reach: %s; a global's neighbours held to the game's addresses" % said)
+    return passed("reach: %s; a global's neighbors held to the game's addresses" % said)
 
 
 def check_reach_bytes():
@@ -300,7 +300,7 @@ def check_loops(link, compile_cmd, out, compiler):
     said = sorted((d.split("\t")[0], re.search(r"port_test_(\w+?)\b", d.split("\t")[2]).group(1)) for d in details)
     bad = []
     if got["plain"] != {"waits": "wait", "bare_wait": "wait", "endless": "endless"}:
-        bad.append("unoptimised: %s" % got["plain"])
+        bad.append("unoptimized: %s" % got["plain"])
     # With GAME_OPT_FLAGS, clang keeps the repeated read in port_test_waits. GCC turns the wait into an endless loop.
     if got["game"].get("waits") != ("wait" if compiler == "clang" else "endless") or \
             got["game"].get("endless") != "endless" or \
@@ -323,7 +323,7 @@ def check_loops(link, compile_cmd, out, compiler):
         """List each function and its loop kind in name order."""
         return ", ".join("%s %s" % item for item in sorted(got[mode].items()))
 
-    return passed("loops: unoptimised %s; at -O2 %s (%s); with --game-opt 2's flags %s; the list walk and the "
+    return passed("loops: unoptimized %s; at -O2 %s (%s); with --game-opt 2's flags %s; the list walk and the "
                   "counted loop never listed; %s" % (format_loops("plain"), format_loops("o2"), line,
                                                      format_loops("game"), kept_said))
 

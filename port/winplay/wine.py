@@ -228,7 +228,7 @@ def run_environment(args, prefix, root, script, frame_file, side=None):
 
 
 def no_randomisation():
-    """In the program's process, before Wine starts: the host's address randomisation off, so that two runs have their memory
+    """In the program's process, before Wine starts: the host's address randomization off, so that two runs have their memory
     at the same addresses. personality(0xffffffff) only asks for the present flags and changes nothing."""
     try:
         libc = ctypes.CDLL(None, use_errno=True)

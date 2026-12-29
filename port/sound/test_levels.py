@@ -29,7 +29,7 @@ ROOM_SOUND_FRAMES = 4800
 # "loss" is a 3D voice whose highs go down and come back (HIGHS, in hundredths of a decibel) as something comes between
 LOSS_PACE = (REST, (20, 1), (20, 2), REST, (20, 3), REST, (5, 4), (20, 5), REST, REST)
 HIGHS = (0, -1000, -10000, 0, -2000, 0)
-LOSS_ROUTE = 8                  # its paths come behind those of a voice's eight routes
+LOSS_ROUTE = 8                  # Loss paths follow the paths for the voice's eight routes.
 # Expected glide lengths in frames, after applying the minimum length and the rule for a voice at rest.
 GLIDES = {"voice": [1920, 1920, 960, 2880, 256, 256, 960, 960, 960, 1920, 1920, 960],
           "stream": [1920, 1920, 960, 2880, 256, 256, 960, 960, 960, 960, 960],
@@ -108,7 +108,9 @@ def level_problems(recording, light, mode):
 
 
 def room_level_problems(recording, light):
-    """The sound itself, and behind it the reflection, which shows what the rooms' bin took: (problems, the GlidingVoice)"""
+    """Check the direct sound and the later reflection to measure what reached the rooms' bin.
+    Return the problems and the GlidingVoice.
+    """
     voice, width = GlidingVoice(light), recording.width
     first = first_audible_frame(recording)
     if ROOM_LINE not in recording.lines or len(recording) < first + ROOM_DELAY_FRAMES + ROOM_SOUND_FRAMES:
@@ -187,7 +189,7 @@ RESTART_WORK, RESTART_CUT = 2880, 240
 
 
 def said_starts(recording):
-    """The program's lines START: (number, frame, silent frames behind it)"""
+    """Read each START line as (start number, start frame, number of silent frames from that point)."""
     return [tuple(map(int, line.split()[1:])) for line in recording.lines if line.startswith("START ")]
 
 
@@ -269,5 +271,5 @@ def levels_part(bench, check):
             problems += found or glide_problems(voice, wanted)
             label += f" ({glide_text(voice)})"
         check(label, problems)
-    bench.run([bench.programs["levels_test"], "centre"])
-    check("a submix with two sides on the centre and low-frequency speakers, steady and gliding")
+    bench.run([bench.programs["levels_test"], "center"])
+    check("a submix with two sides on the center and low-frequency speakers, steady and gliding")

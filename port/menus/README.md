@@ -27,7 +27,7 @@ too, and [the films' decoder](docs/paths.md#on-the-windows-program) to see the g
 repository's root, with `DISPLAY` and `WAYLAND_DISPLAY` unset: the port draws without a screen.
 
 **One path.** The first run builds the program, which takes some minutes; later runs link it again, about two. It is the
-program that a player gets, with the game's code optimised.
+program that a player gets, with the game's code optimized.
 
     python3 port/menus/run.py settings --ready 90 --draw-frames 1s --pace 0.1
 

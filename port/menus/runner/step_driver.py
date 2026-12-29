@@ -143,7 +143,7 @@ class StepDriver:
         self.made_at, self.turns_then = now, self.turns
 
     def move(self, step, now, second):
-        """Return True if the runner tapped the first pad to move towards STEP's main menu row.
+        """Return True if the runner tapped the first pad to move toward STEP's main menu row.
         Scripts assume a first start, but kept preferences can reopen the menu on the last choice.
         The tap belongs to the runner, so its script line is None."""
         want = step["row"] or (None, None)

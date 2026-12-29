@@ -16,7 +16,7 @@
 /* what is done with the pixels: copied; made black; and those a smaller picture has no room for left out */
 #define PORT_SYSTEM_COPY 0x00cc0020u
 #define PORT_SYSTEM_BLACKNESS 0x00000042u
-#define PORT_SYSTEM_COLOUR_ON_COLOUR 3
+#define PORT_SYSTEM_COLOR_ON_COLOR 3
 #define PORT_SYSTEM_DIB_RGB_COLORS 0 /* the bitmap uses RGB values instead of palette indices */
 #define PORT_SYSTEM_STILL_MS 100u /* wait this long after the presenting thread's last draw attempt before redrawing */
 
@@ -108,7 +108,7 @@ static int port_system_draw(const unsigned char *pixels, unsigned width, unsigne
 		frame.pitch = picture->width * 4;
 	}
 	memset(&header, 0, sizeof(header));
-	header.size = offsetof(struct port_system_bitmap, colours);
+	header.size = offsetof(struct port_system_bitmap, colors);
 	/* The bitmap width includes row padding. The source rectangle stops at frame.width. */
 	header.width = (int32_t)(frame.pitch / 4);
 	header.height = -(int32_t)frame.height;
@@ -117,7 +117,7 @@ static int port_system_draw(const unsigned char *pixels, unsigned width, unsigne
 	dc = port_system.get_dc(port_system_window);
 	if (!dc)
 		return 0;
-	port_system.stretch_mode(dc, PORT_SYSTEM_COLOUR_ON_COLOUR);
+	port_system.stretch_mode(dc, PORT_SYSTEM_COLOR_ON_COLOR);
 	drawn = port_system.stretch(dc, (int)picture->x, (int)picture->y, (int)picture->width, (int)picture->height, 0, 0,
 		(int)frame.width, (int)frame.height, frame.pixels, &header, PORT_SYSTEM_DIB_RGB_COLORS, PORT_SYSTEM_COPY) != 0;
 	at = port_system_part(PORT_WINDOW_PART_COPY, at, counted);

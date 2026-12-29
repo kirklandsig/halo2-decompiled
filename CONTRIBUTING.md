@@ -42,12 +42,12 @@ Sources that are acceptable, where appropriate:
   GPL-3.0-or-later;
 - independently developed tools and research, credited.
 
-Name things by what they do. If you don't know a function's purpose yet, use
-`function_<address>` with the retail address in hex.
-[Reading the source](docs/READING_THE_SOURCE.md) explains the naming rules
-and how to look up an old name or path. If an important lead came from an
-external source, say which one in your pull request. This is the repository's contribution policy, not legal advice; you
-are responsible for complying with the law that applies to you.
+[Naming and readability](docs/DECOMPILING.md#naming-and-readability) explains how
+to choose a name and rename a function throughout the source.
+[Reading the source](docs/READING_THE_SOURCE.md) shows how to look up an old name or path.
+If an important lead came from an external source, say which one in your pull request.
+This is the repository's contribution policy, not legal advice. You are responsible
+for complying with the law that applies to you.
 
 ## What you need
 
@@ -97,20 +97,36 @@ problem is still there. For a fork with unwritten functions, see
 
 ## Working
 
-For changes to the game's source, follow
-[Naming and readability](docs/DECOMPILING.md#naming-and-readability).
+Run the [pull request tests](.github/workflows/python-tests.yml) from the repository root.
+**For comments alone, stop after these tests.** You can run them without the Xbox SDK
+or retail executable. Tests that need either skip when the required files are missing.
+
+```
+python -m pip install -r requirements-dev.txt
+python -m pytest -q -rs
+```
+
+On Windows set `PYTHONUTF8=1` first. Our files are UTF-8, and older versions of Python
+read them in the encoding of the system otherwise.
+
+For port code, follow [First steps for work](port/README.md#first-steps-for-work).
+For code in `src/` or `include/`, including a [rename](docs/DECOMPILING.md#naming-and-readability),
+also check the compiled bytes against retail.
 
 1. Before editing, run `python tools/check.py` from the repository root.
-   Expect all game and physics library functions to match. The checker
+   Expect [all game and physics library functions](README.md#status) to match. The checker
    exits 1 because a separate library function at `0x2cb510` differs.
-   Save a copy of the new `build/report.json` as `build/baseline-report.json`.
+   Check for the final `address targets in ...` summary and save a copy of the
+   new `build/report.json` as `build/baseline-report.json`.
 2. After an edit, run `python tools/check.py <va> ...` with the hex addresses
    from the `// @retail` lines of the functions you changed, their callers
-   and their callees. Each should still match.
+   and their callees. Each should still match. While trying changes you can
+   use [the fast check](docs/DECOMPILING.md#the-fast-check), then confirm with the plain check.
 3. Before pushing, run `python tools/check.py` without addresses again.
    Once it prints `address targets in ...` and writes a fresh report, run
    `python tools/check.py --compare-reports build/baseline-report.json build/report.json --exit-on-loss`.
-   Expect `Lost matches: 0`. Compare only reports from full checks.
+   Expect `Lost matches: 0` and exit 0. Exit 1 means a match was lost.
+   Compare only fresh reports from full checks.
 
 - You don't need to commit `config/functions.csv`; we regenerate its
   statuses when we merge.

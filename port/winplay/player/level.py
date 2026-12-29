@@ -80,7 +80,7 @@ Scripts = collections.namedtuple("Scripts", "threads waits fresh")
 
 class LevelAnswer(*PARTS, VolumeAnswer):
     """Driven by ViewAnswer once the volume answer has seen another level or a saved level is ready.
-    COLS: the camera's columns, and "unit centre", the first player's unit's; SCRIPTS: the run's ScriptReader;
+    COLS: the camera's columns, and "unit center", the first player's unit's; SCRIPTS: the run's ScriptReader;
     WATCHER: the run's Watcher, by which all else is read.
     TESTS contains the numbers of the script functions that check trigger volumes. Scripts.waits holds the resulting waits.
     CELL and FINE: the widths of the cells in the search's two grids, 0 for no such search.
@@ -110,9 +110,9 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         self.back_at = None             # when the level was last set back
         self.back_times = []            # the game times of the set backs in a row to one checkpoint
         self.back_rest, self.back_rests = None, []      # the stand after one: {"until", "from", "of"}; each one's note
-        self.taken = False              # whether the volume answer's learnt turn and walk were taken over
+        self.taken = False              # whether the volume answer's learned turn and walk were taken over
         self.resumed = False            # whether this level began from a kept save
-        self.unit_at = None             # the unit's centre as last read
+        self.unit_at = None             # the unit's center as last read
 
     # ---- what is read
 
@@ -120,7 +120,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         """Return the latest camera and unit reading with the target box, or None if no reading qualifies.
         Use the player's own yaw when available because the camera can lag by a picture.
         Keep the camera's pitch and save its original direction under "camera" when replacing the yaw."""
-        r = self.newest_read(samples, after, ("unit centre",))
+        r = self.newest_read(samples, after, ("unit center",))
         if r is None:
             return None
         r.update(self.box or {})
@@ -130,11 +130,11 @@ class LevelAnswer(*PARTS, VolumeAnswer):
 
     def view_given(self, samples, r):
         """Whether the view is the player's own, and no scene's."""
-        if flat(r["point"], r["unit centre"]) <= VIEW_NEAR:
+        if flat(r["point"], r["unit center"]) <= VIEW_NEAR:
             return True
         if not self.by_look:
             return False
-        col = self.cols["unit centre"]
+        col = self.cols["unit center"]
         for second, v in reversed(samples):
             if second < r["second"] - LOOK_VIEW_BACK:
                 return False
@@ -171,7 +171,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             self.let_go(view, pad, now, "the fight is over")
         if self.save_step(view, pad, now, second):
             return None
-        self.take_learnt(view)
+        self.take_learned(view)
         scripts = self.read_scripts(second)
         if scripts.fresh and self.clock_went_back(view, pad, now, second):
             return None
@@ -183,7 +183,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         r = self.read(samples)
         if r is None:
             return None
-        self.unit_at = r["unit centre"]
+        self.unit_at = r["unit center"]
         self.read_carrier(second)
         if self.fly_step(view, pad, now, second, r):
             return None
@@ -218,8 +218,8 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             r = self.read(samples)
         self.go_step(view, pad, now, second, samples, r, seen, scripts.waits)
 
-    def take_learnt(self, view):
-        """What the volume answer has learnt of the sticks is taken over, once."""
+    def take_learned(self, view):
+        """What the volume answer has learned of the sticks is taken over, once."""
         if self.taken or view.volume is None:
             return
         v, self.taken = view.volume, True
@@ -337,7 +337,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
 
     def drop_wait(self):
         """No wait is gone for any more."""
-        self.target, self.box, self.centre, self.state, self.gone = None, None, None, "reading", 0
+        self.target, self.box, self.center, self.state, self.gone = None, None, None, "reading", 0
         self.change = None
 
     def close_way(self, why, second):
@@ -385,7 +385,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         if self.state == "walk" and not seen:
             self.state = "scene"
             self._row(second, "the camera %.2f from the unit (flat): a scene, the walk waits" % flat(
-                r["point"], r["unit centre"]), r)
+                r["point"], r["unit center"]), r)
             return
         if self.current_way is not None and "through" in self.current_way:
             # (on the way on already, the wait not yet seen gone)
@@ -401,8 +401,8 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         if self.state == "inside" and self.change is None and self.target not in self.outs and \
                 (self.leave_door(view, pad, now, second, r) or self.door_hunt(view, pad, now, second, r)):
             return
-        inside, self.last_local = volume_inside(r["unit centre"], *box_parts(r))
-        away = round(flat(r["unit centre"], self.centre), 2)
+        inside, self.last_local = volume_inside(r["unit center"], *box_parts(r))
+        away = round(flat(r["unit center"], self.center), 2)
         if self.trip.get("nearest") is None or away < self.trip["nearest"]:
             self.trip["nearest"] = away
         if inside and self.state != "inside":
@@ -412,7 +412,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         elif not inside and self.state == "inside":
             self.came_out(second, r, self.last_local)
         if self.state == "carried":
-            self.carry_most = max(self.carry_most, flat(r["unit centre"], self.centre))
+            self.carry_most = max(self.carry_most, flat(r["unit center"], self.center))
         if self.change is None and self.target in self.outs:
             self.feed(samples)
             self.act_out(view, pad, now, second, r, inside, self.last_local)
@@ -429,7 +429,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             self.began, self.began_why = round(second, 1), "the player's own view"
         self.walk_straight(second, r)
         self._row(second, "the player's own view (the camera %.2f from the unit, flat): the walk to volume %d begins, %.2f "
-                          "away" % (flat(r["point"], r["unit centre"]), self.index, flat(r["point"], self.centre)), r)
+                          "away" % (flat(r["point"], r["unit center"]), self.index, flat(r["point"], self.center)), r)
         if self.search is None:
             self.begin_way_to_target(second, r)
 
@@ -442,7 +442,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         if self.search is not None and self.search_note.get("inside at") is None:
             self.search_note["inside at"] = at
         self.state = "inside"
-        self._row(second, "inside volume %d (the unit's centre at %s of %s in its frame)" % (
+        self._row(second, "inside volume %d (the unit's center at %s of %s in its frame)" % (
             self.index, " ".join("%.2f" % x for x in local), " ".join("%.2f" % e for e in self.extents)), r)
 
     def came_out(self, second, r, local):
@@ -457,7 +457,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
                 self.begin_way_to_target(second, r)
         elif self.last_push_end is None or r["second"] - self.last_push_end >= VOLUME_SETTLED:
             self.state, self.carried_at = "carried", round(r["second"], 1)
-            self.carry_most = flat(r["unit centre"], self.centre)
+            self.carry_most = flat(r["unit center"], self.center)
             self._row(second, "carried out of volume %d with no push of ours: standing" % self.index, r)
         else:
             self.state, self.at = "walk", 0
@@ -490,8 +490,8 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             self.search_step(view, pad, now, second, r)
 
     def judge(self, view, p, r, second):
-        """What a push did: to the walk's learnt size, and to the way or the search it was a step of."""
-        pace, before, after = self.walk_rate, p["before"].get("unit centre"), r.get("unit centre")
+        """What a push did: to the walk's learned size, and to the way or the search it was a step of."""
+        pace, before, after = self.walk_rate, p["before"].get("unit center"), r.get("unit center")
         if self.by_look and p["kind"] == "walk" and before and after:
             # (by the unit's own place: the camera's is a picture old)
             VolumeAnswer.judge(self, view, dict(p, before=dict(p["before"], point=before)), dict(r, point=after), second)
@@ -499,7 +499,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             VolumeAnswer.judge(self, view, p, r, second)
         if p["kind"] != "walk" or before is None or after is None:
             return
-        # (a dash's push goes on while it is judged: no size of a walk is learnt from it)
+        # (a dash's push goes on while it is judged: no size of a walk is learned from it)
         if p.get("dash") or not self.learn_rate(flat(before, after), p["reads"]):
             self.walk_rate = pace
         if p.get("dodge") is not None and self.vital is not None:
@@ -510,8 +510,8 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         elif p.get("way_step") is not None:
             self.judge_way(p["way_step"], before, after, p["reads"])
         elif p.get("step") is None:
-            if self.centre is not None:
-                gain = flat(before, self.centre) - flat(after, self.centre)
+            if self.center is not None:
+                gain = flat(before, self.center) - flat(after, self.center)
                 self.no_gain = 0 if gain >= SEARCH_MIN_GAIN else self.no_gain + 1
         elif p["grid"] in (self.search, self.fine):     # (else the search it was a step of has ended)
             self.judge_step(p["step"], p["grid"], before, after, p["reads"])

@@ -2,7 +2,7 @@
    into machine code that computes the colors of four pixels at once.
    The register combiners are the console's pixel program. Each stage
    multiplies its inputs A by B and C by D and can add the products AB
-   and CD. A final combiner then makes the color. graphics_plan_colour.c
+   and CD. A final combiner then makes the color. graphics_plan_color.c
    describes them and runs them in C.
    This file also allocates code memory for both combiner compilers.
 
@@ -11,7 +11,7 @@
 
    The four-pixel code serves processors without SSE4.1 and draws that
    graphics_combiners_eight.c cannot handle. If neither compiler can
-   handle a draw, port_span_combine in graphics_plan_colour.c runs
+   handle a draw, port_span_combine in graphics_plan_color.c runs
    the combiners in C. */
 
 #define _GNU_SOURCE
@@ -229,7 +229,7 @@ static void port_code_product(struct port_code *c, struct port_plan_stage const 
 	}
 	if (dot)
 	{
-		/* (red + green) + blue, in the three colour parts */
+		/* (red + green) + blue, in the three color parts */
 		port_code_register_op(c, PORT_CODE_ADD, 4, 5);
 		port_code_register_op(c, PORT_CODE_ADD, 4, 6);
 		port_code_register_op(c, PORT_CODE_LOAD, 5, 4);

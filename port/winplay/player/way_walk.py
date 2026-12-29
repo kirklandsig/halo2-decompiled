@@ -27,8 +27,8 @@ STUCK_UNDER = 3                 # the checks in a row that must find the unit dr
 WAY_FAILS, WAY_TRIES = 3, 8     # consecutive failed pushes or total tries at one place before recovery
 WAY_BACKS = 3                   # the steps back a place before a way of the file is left; a planned leg allows none
 WAY_FALLS = 4                   # the times a unit that fell off the way joins it again further back
-WAY_AHEAD = 2.0                 # after a fall, a nearer place behind can win beyond this distance
-                                # while backward rejoins remain
+WAY_AHEAD = 2.0                 # If the nearest later waypoint is farther than this after a fall,
+                                # the unit can return to an earlier one within the WAY_FALLS limit if it is closer.
 LANDED = 0.6                    # check for landing within this fraction of the leg's length from its end
 # While the height changes by at least this much per check, wait again. The last two values are seconds and retries.
 WAY_LEAP_CHANGE, WAY_LEAP_WAIT, WAY_LEAP_WAITS = 0.15, 0.4, 5
@@ -150,7 +150,7 @@ class WayWalk:
         An ambush timeout ends the way but returns True."""
         if self.ambush_step(view, pad, now, second, r) or self.press_step(view, pad, now, second, r):
             return True
-        k, u = self.current_way, r["unit centre"]
+        k, u = self.current_way, r["unit center"]
         self.note_ride(u, second)
         ride = self.riding(u, second)
         if self.in_the_air(k, u, second, r):
@@ -298,7 +298,10 @@ class WayWalk:
 
     def off_height(self, k, u, moved_on, second, r):
         """Look for a nearby place at the unit's height when it misses the height of its leg.
-        Prefer a place ahead. After a fall, a closer place behind can win if the nearest one ahead exceeds WAY_AHEAD."""
+        Prefer the nearest later waypoint by horizontal distance. After a fall, the unit can go back
+        up to WAY_FALLS times. Go back if no later waypoint qualifies, or if the nearest later one is
+        beyond WAY_AHEAD and an earlier one is closer horizontally. Rank earlier waypoints by horizontal
+        distance plus twice the height difference, breaking ties in favor of the later index."""
         places, at, note = k["places"], k["at"], k["note"]
         goal, before = places[at], places[at - 1] if at else places[at]
         fallen = not min(before[2], goal[2]) - WAY_HIGH <= u[2] <= max(before[2], goal[2]) + WAY_OVER
@@ -315,7 +318,6 @@ class WayWalk:
                 u[2] - goal[2], at + 1, j + 1, away), r)
             note["rejoined"] = note.get("rejoined", 0) + 1
         elif back and again:
-            # Count height twice and prefer the later waypoint on a tie.
             def rank(pair):
                 away, index = pair
                 return away + 2.0 * abs(u[2] - places[index][2]), -index
@@ -466,7 +468,7 @@ class WayWalk:
 
     def push_along(self, view, pad, now, second, r):
         """One push at the way's next place, with the jump its leg asks for, or over several places at once."""
-        k, u = self.current_way, r["unit centre"]
+        k, u = self.current_way, r["unit center"]
         places, at, note = k["places"], k["at"], k["note"]
         goal, left = places[at], flat(u, places[at])
         note["pushes"] += 1
@@ -546,7 +548,7 @@ class WayWalk:
 
     def push_over(self, view, pad, now, second, r, legs, dash):
         """One push over the LEGS [(degrees left of the view, reads)]; DASH: the stick stays over at its end."""
-        k, u = self.current_way, r["unit centre"]
+        k, u = self.current_way, r["unit center"]
         last = k["at"] + len(legs) - 1
         steps, before = [], None
         for want, n in legs:

@@ -51,7 +51,7 @@ import test_settings  # noqa: E402  (port/test_settings.py)
 from alone_tests import run_alone_tests  # noqa: E402
 from card_tests import (
     run_cardless_test, run_layer_test, run_least_test, run_light_test, run_made_test, run_rules_test, run_told_test,
-    vulkan_line)
+    vulkan_line, write_layer_headers)
 from code_tests import run_code_test
 from frame_tests import run_frame_tests
 from graphics_tools import (
@@ -230,8 +230,8 @@ def screen_exports(objs, log):
     return exports, unused, mismatched
 
 
-def write_game_program():
-    """Write the game's built-in vertex program to OUT/game_program.h and return True.
+def write_game_program(folder=None):
+    """Write the game's built-in vertex program to game_program.h in folder (default OUT) and return True.
     Copy the hexadecimal words from the game's source. Return False if the array is missing
     or the number of words differs from its declared size."""
     file, name = GAME_PROGRAM
@@ -242,10 +242,19 @@ def write_game_program():
     if not m or len(words) != int(m.group(1)):
         return False
     rows = ["\t" + ", ".join(words[i:i + 5]) + "," for i in range(0, len(words), 5)]
-    (OUT / "game_program.h").write_text(
+    if folder is None:
+        folder = OUT
+    (folder / "game_program.h").write_text(
         "/* written by port/graphics/test.py: the game's built-in vertex program (%s in %s) */\n"
         "static DWORD const game_program[%d] = {\n%s\n};\n" % (name, path, len(words), "\n".join(rows)))
     return True
+
+
+def write_pixel_headers(folder):
+    """Give small_tests.py the headers of the 64-bit layer tests without building the device."""
+    write_layer_headers(folder / "layer")
+    if not write_game_program(folder):
+        raise ValueError("%s: %s was not found" % GAME_PROGRAM)
 
 
 # the device built so that a number turned into a whole one that cannot hold it, or an address past the end of the

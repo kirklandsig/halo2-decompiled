@@ -23,7 +23,7 @@ It finds them by mode (the stance), weapon and set (the action).
    of its length as the base clip.
 
 4. **Build the pose.** [`object_nodes_build_from_pose`](../objects/object_transforms.cpp) starts with the model's default
-   pose, and `object_sample_animation_pose` puts the animation over it.
+   pose. `object_sample_animation_pose` applies the animation, including [device channels for a door](../objects/devices.cpp).
    [`animation_sample_clip_nodes`](animation_node_sampling.cpp) decodes the clip for the nodes that a mask selects.
    A timed blend from the previous pose comes last. Nodes that physics has placed keep their places.
 

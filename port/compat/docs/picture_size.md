@@ -67,7 +67,7 @@ there. The wide setting covers only the rows that say so.
 | `texture_stage_set_engine_source` | render_device.cpp | tells a shader the size of an image that it reads, 640 by 480 for the frame and its depth | the shader reads the left part alone | it reads the top left ninth alone | - |
 | `saved_screen_fade_draw` | render_device.cpp | copies the picture to image 18 | copy cut off | copy cut off | - |
 | `back_buffer_swap` | render_device.cpp | shows the finished picture; can copy it into a bitmap first, no more of it than the bitmap holds | - | - | - |
-| `screen_overlay_draw` | render_device.cpp | writes a grey image into the picture; not outside 640 by 480 | not drawn at the right | not drawn past 640, 480 | - |
+| `screen_overlay_draw` | render_device.cpp | writes a gray image into the picture; not outside 640 by 480 | not drawn at the right | not drawn past 640, 480 | - |
 | `render_view_is_full_screen` | render_filters_and_visibility.cpp | whether one player's window covers the whole picture: exactly 640 by 480. `render_view_draw_scene` asks it before the glow and the blur of what is far, `screen_effects_draw` before the level's own color filters | answers no: they are left out, as with several players | the same | - |
 | `frame_apply_parameters` | render_device.cpp | begins a picture; a timed change of its brightness (`g_fog_gamma_weight`) only with one player in a window of exactly 640 by 480 | the change is not seen | the same | - |
 | `render_view_set_constants` | render_device.cpp | the dots' scale for the vertex programs, by the window; 128 by 128 for the small images | - | - | - |
@@ -103,7 +103,7 @@ there. The wide setting covers only the rows that say so.
 | `render_filter_blur`, `screen_quad_draw_textures` | render_filters_and_visibility.cpp, fullscreen_passes.cpp | blur by steps of dots of the small images | - | a third as wide (if the images grow) | - |
 | `crosshair_capture_draw`, `crosshair_capture_vertex` | fullscreen_passes.cpp | copies the screen around the crosshair into an image of 64 by 64, for the scope | - | coarse | - |
 | `immediate_draw_begin_screen`, `interface_quad_set_material`, `solid_rectangle_begin`, `weather_layer_draw`, `render_project_sphere_to_screen` | render_device.cpp, render_lights_shadows_sky.cpp | from dots to the picture by the window's size (fog, screen images, lens flares) | - | flares and images sized in dots get small | - |
-| `disc_error_set_overlay` | disc_error_overlay.cpp | an image centred on 640 by 480 | off the middle | far off | - |
+| `disc_error_set_overlay` | disc_error_overlay.cpp | an image centered on 640 by 480 | off the middle | far off | - |
 
 ## HUD, text and menus
 

@@ -290,9 +290,9 @@ static void choose(const char *name, const char *value)
 	setenv(name, value, 1);
 }
 
-/* The settings the folder was made with: port/link/player_folder.py --set
-   writes them into the finished program behind these words, NAME=VALUE with a
-   | between two. (Not static, so the compiler takes no value of it for known) */
+/* port/link/player_folder.py --set records the folder's settings as
+   NAME=VALUE pairs separated by | after the FOLDER_SETTINGS marker.
+   (Not static, so the compiler takes no value of it for known) */
 #define FOLDER_SETTINGS "port folder settings:"
 extern char port_folder_settings[1024];
 char port_folder_settings[1024] = FOLDER_SETTINGS;
@@ -325,9 +325,9 @@ static void choose_settings(void)
 }
 
 /* The first name dropped on play.cmd, cut out in place. The command interpreter
-   reads the signs & ^ % , ; = in it itself, so play.cmd hands on what stands
-   behind its own name in the line it was started with: the names, quoted
-   where they have a space, and one quotation mark more */
+   treats & ^ % , ; = as special, so play.cmd passes on the original command line
+   after its own name. Names containing spaces are quoted, and the line ends
+   with one extra quotation mark. */
 static const char *dropped_name(char *line)
 {
 	size_t length = strlen(line);
@@ -650,8 +650,8 @@ static int look(void)
 	copying = !*found && log_lines(LOG_COPY, 0) && !log_lines(LOG_COPY_WHOLE, 0);
 	if (copying)
 		say("The copy of your disc's files was broken off before its end, so the game did\n"
-			"not start. Start it again and choose the same image: what is there and whole is\n"
-			"kept, and the copy goes on behind it.\n");
+			"not start. Start it again and choose the same image. The game keeps complete\n"
+			"files and resumes copying the rest.\n");
 	/* 0 and 1 are the look's own ends: nothing is wrong, or something is */
 	if (status > 1 && !(copying && status == ENDED_BY_CLOSE))
 	{
@@ -747,7 +747,7 @@ static int is_the_games_name(const char *program)
 	static const char *const names[] = {"halo2-port", "image-"};
 	const char *name = program;
 	size_t i, at;
-	/* what stands behind the last mark of a folder or a drive */
+	/* The program name starts after the last directory separator or drive colon. */
 	for (; *program; program++)
 		if (strchr("\\/:", *program))
 			name = program + 1;

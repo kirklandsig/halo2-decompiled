@@ -599,11 +599,11 @@ static void ground_and_shots(void)
 	tell_what_stops_the_forward(&party);
 	expect(probes == 7 && strstr(said, "at 8 ahead: no ground") && strstr(said, "at 12 ahead, 0.0 to the side: object 0x11") &&
 		probe_starts[2].z == 3, "forward shots skip missing ground and probe from the row height");
-	point3f centre = {};
-	centre.z = 7;
+	point3f vehicle_origin = {};
+	vehicle_origin.z = 7;
 	misses = probes + 1;
-	beside_place(&centre, along.n, 0, point);
-	expect(point[2] == centre.z && probes == misses, "a missing place beside a vehicle keeps its height");
+	beside_place(&vehicle_origin, along.n, 0, point);
+	expect(point[2] == vehicle_origin.z && probes == misses, "a missing place beside a vehicle keeps its height");
 	misses = 0;
 }
 
@@ -723,8 +723,9 @@ static void kill_volume_searches(void)
 	g_kill_volume_globals = &switches;
 	box_matrix.forward.i = box_matrix.left.j = box_matrix.up.k = 1;
 	box_matrix.scale = 2;
-	real point[3] = {4, 1, 2}, centre[3];
-	expect(volume_distance(0, point, centre) == 2 && centre[0] == 1 && centre[1] == 1 && centre[2] == 5,
+	real point[3] = {4, 1, 2}, volume_center[3];
+	expect(volume_distance(0, point, volume_center) == 2 && volume_center[0] == 1 &&
+		volume_center[1] == 1 && volume_center[2] == 5,
 		"the survey scales the diagonal and the distance outside the box");
 	box_matrix.scale = 1;
 	probes = 0;

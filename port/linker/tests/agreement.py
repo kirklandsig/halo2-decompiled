@@ -188,17 +188,17 @@ def check_bodies(case, link, ms_names):
     The comparison skips a strong definition if all weak copies are port fallbacks.
     An optimized build or a build with Linux names skips the comparison and says why."""
     files, faults = NamesFiles(case, "bodies"), []
-    for optimised in (None, "2"):
-        step = small_link(files.folder, files.sources.items(), args=options_with(link, game_opt=optimised), tables=files.tables,
+    for optimized in (None, "2"):
+        step = small_link(files.folder, files.sources.items(), args=options_with(link, game_opt=optimized), tables=files.tables,
                           microsoft=ms_names)
         new, line = link.list_bodies(step), " ".join(step.lines["bodies"])
         rows = (files.folder / "bodies.tsv").read_text().splitlines()[1:]
-        if optimised or not ms_names:
+        if optimized or not ms_names:
             right = "not looked for" in line and not rows and not new
         else:
             right = len(rows) == len(new) and all("new: not in" in row for row in rows)
         if not right:
-            faults.append("bodies.tsv (optimised: %s): %d rows, %d new: %r" % (optimised, len(rows), len(new), line))
+            faults.append("bodies.tsv (optimized: %s): %d rows, %d new: %r" % (optimized, len(rows), len(new), line))
     if not ms_names:
         return verdict("bodies", faults, "not compared in this Linux-named link, and its list says why")
     rows, shared = link.body_rows(files.pairs, files.tables)

@@ -156,7 +156,7 @@ def check_addresses(programs):
 
 
 def check_places(programs):
-    """Check that a relocated Windows program is recognised and a different program's save is rejected.
+    """Check that a relocated Windows program is recognized and a different program's save is rejected.
     Check addresses in table headers and ignore record ranges that cannot fit in the save."""
     aligned = 0xf5 * saved_state.MOVE_STEP
     misaligned = 0x40

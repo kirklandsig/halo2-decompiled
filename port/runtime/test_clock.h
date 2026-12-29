@@ -89,8 +89,8 @@ static bool test_clock_awaits()
 	return test_clock_sleepers() < g_test_clock_threads + (g_test_clock_others ? g_test_clock_others() : 0);
 }
 
-/* Windows rounds a short sleep up to a timer tick. Count elapsed host
-   time so a minute's worth of requests cannot take many minutes. */
+/* Return the host's steady clock reading in nanoseconds. Use elapsed time
+   for the timeout because Windows can round each short sleep up to a tick. */
 static __int64 test_clock_host_ns()
 {
 	test_moment now;

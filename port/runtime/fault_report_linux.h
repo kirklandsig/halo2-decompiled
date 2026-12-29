@@ -42,9 +42,9 @@ static const struct { int number; const char *words; } port_fault_signals[] = {
 
 static volatile unsigned long port_fault_reports;
 
-/* player.c's: returns 1 if make-report.sh, which makes the file to send for
-   help, was found beside the program at startup. A weak name, null in a
-   program without it */
+/* Return 1 if startup found make-report.sh beside the program.
+   A test can link without player.c. This weak declaration then resolves
+   to NULL, so port_fault_put_help checks the pointer before calling it. */
 int port_player_has_report(void) __attribute__((weak));
 /* Say which file to send for help, if what makes it is beside the program. */
 static void port_fault_put_help(struct port_fault_line *line)

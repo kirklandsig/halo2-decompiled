@@ -3,11 +3,11 @@
    that must stay small. Finally try extending the last block.
    Part of test.c. */
 
-/* MOST_LEARNT limits how often learn may change the layout for one function.
+/* MOST_LEARNED limits how often learn may change the layout for one function.
    FAR limits how far beyond a pointer the failed address may lie. The game keeps its objects, actors and the like
    in tables. FAR covers the first few records of the largest.
    An address below NEAR_ZERO counts as near address 0. */
-enum { MOST_LEARNT = 60, FAR = 0x4000, NEAR_ZERO = 0x1000 };
+enum { MOST_LEARNED = 60, FAR = 0x4000, NEAR_ZERO = 0x1000 };
 
 static struct trial learning;
 
@@ -177,13 +177,13 @@ static int learn(struct function const *f)
 {
 	enum { INPUTS = 100 };
 	unsigned number = 0;
-	int learnt = 0;
+	int learned = 0;
 	memset(&shape, 0, sizeof(shape));
 	shape.blocks = pointer_argument_count(f) + f->global_count;
 	while (number < INPUTS)
 		if (port_runs(f, number))
 			number++;
-		else if (learnt++ == MOST_LEARNT || !learn_one(f, number))
+		else if (learned++ == MOST_LEARNED || !learn_one(f, number))
 			return 0;
 	return 1;
 }

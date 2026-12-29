@@ -33,7 +33,7 @@ def held(function):
         elif kind == "intrinsic" and m.group(4) != "fmuladd" and f.of_the_source(i) or f.narrowed(i):
             sources.add(i)
         elif whole and (kind in ("phi", "choice") or f.of_the_source(i)):
-            # A storemerge is what both arms of a branch store to one field. Behind the branch the source reads that field
+            # A storemerge is what both arms of a branch store to one field. After the branch the source reads that field
             # from memory. So such a result counts only if it is in merged: a phi that nothing but stores read.
             if kind not in ("phi", "choice") or "storemerge" not in plain(m.group(1)) or i in f.merged:
                 on.add(i)
@@ -86,8 +86,8 @@ class Beside:
         return kind in ("phi", "choice") and i not in self.f.merged and VARIABLE.search(plain(m.group(1)))
 
     def reads_behind(self, i):
-        """Return the uses of line i, a variable that the arms of a branch set (joined), in the block behind the branch.
-        A phi stands at the head of that block. A choice stands at the end of the block before it."""
+        """Find uses of the variable from line i in the block where the two arms of the branch meet.
+        A phi starts that block. A choice ends the preceding block."""
         f = self.f
         return [u for u in f.reads(i) if f.block[u] == f.block[i] + (f.steps[i][0] == "choice")]
 
@@ -184,7 +184,7 @@ class Beside:
 
     def reads_stored_field(self, i):
         """Does line i have the mark for a field read and an operand on the float unit?
-        Behind a branch the rule treats the field as available in memory."""
+        After a branch the rule treats the field as available in memory."""
         f = self.f
         kind, m = f.steps.get(i, ("", None))
         return kind == "binary" and float_order.READS_FIELD in m.group(3) and any(

@@ -8,7 +8,7 @@ so the last digit of a result can differ; and that digit decides on which side o
 at rest stays there.
 
 What lies on the float unit follows rules that hold for every file, so the pass applies them to LLVM's text form,
-between clang's optimiser and its code writer, and the game's source stays as it is. The words are a compiler's: a basic
+between clang's optimizer and its code writer, and the game's source stays as it is. The words are a compiler's: a basic
 block is a run of instructions without a branch, its predecessors are the blocks that branch to it, a value is live from
 where it is made to its last use, and an edge leads from one block to another:
 
@@ -82,8 +82,10 @@ where it is made to its last use, and an edge leads from one block to another:
 - a float that becomes a byte or another unsigned number, (byte)(x * 255.0f), is worked out on the unit and cut off there;
   in a file with SSE, a signed conversion calls for the float unit if only the low byte is used.
   Otherwise the usual expression rules decide which unit computes the number.
-- in a file without SSE a field that a value read through another pointer was added to (field += *step) is read back
-  from memory, but for the step right behind the store; and so is, in each turn, a field that a loop adds up.
+- Without SSE, when the game adds a value read through another pointer to a field (field += *step),
+  only the first use after the store can read the unrounded sum. It must be in the same basic block,
+  with no intervening store or call that clears the float unit. Later uses read the rounded field
+  from memory, as does each iteration of a loop that sums into a field.
 
 The pass replaces division by a constant with multiplication by its reciprocal. Divisions by the same variable
 can share one reciprocal unless both operands come from integers. The pass computes the reciprocal at the first
@@ -107,7 +109,7 @@ rounded: for its callers it is a variable of SSE, and its returns are stores. A 
 a function is of, so float_returns.txt names these.
 
 float_order.py puts sums of three and more products in the console's order, in files that the console builds with SSE. For that
-clang's first run is two: up to its optimiser, and the optimiser.
+clang's first run is two: up to its optimizer, and the optimizer.
 
 The files, in the order in which a function goes through them: source_form.py puts back what clang has folded, joined or
 read as a whole number, divisions.py makes the console's products of its divisions, on_the_unit.py finds the results that

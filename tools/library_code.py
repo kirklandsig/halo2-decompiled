@@ -93,7 +93,7 @@ class LibraryCode:
     # What a function of ours consists of, and the disc's code beside it
 
     def body(self, symbol):
-        """(start, code without the fill behind it, its absolute fields, its relative fields)."""
+        """(start, code without trailing padding, its absolute fields, its relative fields)."""
         if symbol.va not in self.bodies:
             start, limit = self.ours.linkmap.extent(symbol)
             end = self.end_of_code(start, limit, symbol.object)
@@ -103,8 +103,8 @@ class LibraryCode:
         return self.bodies[symbol.va]
 
     def end_of_code(self, start, limit, source):
-        """Where the function that starts at start ends: behind a return or a jump that nothing before it jumps past.
-        With a jump table, whose targets this does not read, only fill behind it is the end.
+        """Look for the end of the function at start, just after a return or jump that no earlier branch jumps past.
+        Since we do not read jump table targets, also require padding after that instruction if we saw a jump table.
 
         limit is the next name in the map. It can come too late if the map omits a static function. It can also come
         too early: a function in assembly holds labels that the map names like functions of their own. It falls
@@ -278,8 +278,8 @@ class LibraryCode:
         self.pair_inside(inside)
 
     def place_variables(self, fields):
-        """Decide where each library variable is. Only a field that leads to the start of a variable says so,
-        because one further in can mean data behind it that the map leaves out. Where such fields disagree, as
+        """Decide where each library variable is. Use only fields that point to the start of a variable.
+        A field with an offset may point past the variable to data omitted from the map. Where such fields disagree, as
         after a wrong call, more than half of them decide."""
         for name, found in fields.items():
             starts = Counter(place for place, offset in found if not offset)

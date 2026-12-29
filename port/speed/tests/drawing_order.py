@@ -61,7 +61,7 @@ def hidden_blocks():
         "one")])
     if not runs:
         return
-    check(what + " of a triangle left out: the same colours, depths and stencils in eight forms", *right(runs, "300 scenes, ", 5))
+    check(what + " of a triangle left out: the same colors, depths and stencils in eight forms", *right(runs, "300 scenes, ", 5))
     # scenes, draws, triangle boxes made smaller or left out, pixels left out, wrong
     numbers = [r.numbers for r in runs]
     check(what + ": thousands of triangles made smaller or left out, each of their pixels through the test itself",
@@ -80,7 +80,7 @@ def joined_draws():
         ("the queue's check", {"HALO2_PORT_RASTER_QUEUE": "check"}))])
     if not runs:
         return
-    check(what + " joined in the queue, half of them given by their corners: the same colours, depths and copies as apart and "
+    check(what + " joined in the queue, half of them given by their corners: the same colors, depths and copies as apart and "
           "written out, in nine forms",
           *right(runs, "60 scenes, 24000 draws, "))
     # The first seven forms join over half the draws. Only the first six must agree on the count.
@@ -90,36 +90,39 @@ def joined_draws():
 
 
 def waiting_bands():
-    """Draws that wait for an earlier one, handed to their bands all the same: draws, clears, copies and the game's own
-    writes over pictures that overlap in one memory, at once and through the queue, under sixteen settings of it.
-    A form is the number of scenes, for some the number of processors to hold the test to, for one also a 1 that has
-    most of the lists' memory refused, and then its name and settings."""
+    """Compare queued and immediate drawing on pictures that overlap in memory.
+    The queue can assign draws to bands while they wait for earlier draws or specific rows.
+    Each form gives the scene count, optionally a processor limit and a flag to refuse most
+    requests for list memory, then the form's name and settings."""
     what = "the bands that wait"
 
     def threads(count, **more):
         return {"HALO2_PORT_RASTER_THREADS": str(count),
                 **{"HALO2_PORT_RASTER_" + key: value for key, value in more.items()}}
 
-    forms = [(20, form) for form in (
+    with_rows = [(20, form) for form in (
         "one thread", ("what is not copied filled with a pattern", threads(4, KEEP="check")), ("two threads", threads(2)),
         ("three, asleep at once", threads(3, PIPE_SPIN="0")), ("four threads", threads(4)),
         ("eight, a draw a band", threads(8, PIPE_TAKE="1")), ("a count that changes", {"HALO2_PORT_RASTER_FOLLOW": "shake"}),
         ("eight draws in flight", threads(6, FLIGHT="8")), ("128 in flight", threads(6, FLIGHT="128")))]
-    forms += [(20, count, ("%d processors, one of them the device's" % count, {})) for count in (2, 4)]
-    forms += [(4, ("bands held back", threads(4, DELAY="4"))), (20, ("none set up ahead", threads(4, AHEAD="0"))),
-              (20, ("whole draws waited for", threads(4, PASSES="0"))), (20, ("the bands' check", threads(4, PIPE="check"))),
-              (20, 4, 1, ("most lists refused memory", {}))]
+    with_rows += [(20, count, ("%d processors, one of them the device's" % count, {})) for count in (2, 4)]
+    with_rows += [(4, ("bands held back", threads(4, DELAY="4"))), (20, ("none set up ahead", threads(4, AHEAD="0")))]
+    whole_only = [(20, ("whole draws waited for", threads(4, PASSES="0"))), (20, ("the bands' check", threads(4, PIPE="check")))]
+    forms = with_rows + whole_only + [(20, 4, 1, ("most lists refused memory", {}))]
     runs = host_test(what, "waiting_bands_test.c", forms)
     if not runs:
         return
     ok, bad = right(runs, "", 9)
     check(what + ": the same memory, copies and pixels counted as with each draw at once, in sixteen forms",
           ok and [r.numbers[0] for r in runs] == [form[0] for form in forms], bad)
-    # scenes, draws, behind an earlier one, behind some rows, opened, sleeps, called, the second thread's waits, wrong
-    # The last form has draws made at once, which empties the queue, so few of its draws wait.
+
+    def waits_as_expected(counts, expect_rows):
+        """Check how many draws wait for a whole earlier draw and how many depend on specific rows."""
+        scenes, _, waiting_for_draw, depending_on_rows, opened, _, _, second_waits, _ = counts
+        return (waiting_for_draw > 10 * scenes and (depending_on_rows > 0) == expect_rows and
+                opened > 50 * scenes and second_waits > scenes)
+
+    # Skip the last form here. Refusing memory forces immediate draws that empty the queue.
     numbers = [r.numbers for r in runs[:-1]]
-    # The others must open bands and record waits by the second thread. The first thirteen
-    # must also report draws with row dependencies between bands. The last two must report none.
-    check(what + ": draws behind an earlier one and behind some rows in every form, and bands opened after",
-          ok and all(n[2] > 10 * n[0] and n[4] > 50 * n[0] and n[7] > n[0] for n in numbers) and
-          [n[3] == 0 for n in numbers] == [False] * 13 + [True] * 2, numbers)
+    check(what + ": draws wait for whole earlier draws and bands reopen, with row dependencies only when enabled",
+          ok and all(waits_as_expected(n, i < len(with_rows)) for i, n in enumerate(numbers)), numbers)

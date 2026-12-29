@@ -19,7 +19,7 @@ GCC_OBJECT_FLAGS = ["-fcheck-new", "-fno-rtti", "-fno-exceptions", "-fno-stack-p
 # Clang also allows missing returns and keeps repeated reads in waits for another thread.
 # GCC can turn such a wait into an endless loop. See port/linker/tests/code_lists.py.
 # The final flag keeps frame pointers so a fault report can name the callers.
-# See port/link/docs/program.md, "An optimised game build".
+# See port/link/docs/program.md, "An optimized game build".
 GAME_OPT_FLAGS = {
     "clang": ["-fno-strict-aliasing", "-fwrapv", "-fno-delete-null-pointer-checks", "-fno-strict-return",
               "-fno-finite-loops", "-mllvm", "-enable-load-in-loop-pre=false", "-fno-omit-frame-pointer"],
@@ -73,7 +73,7 @@ def game_command(args, probe):
     if getattr(args, "game_opt", None):
         added = ["-O" + args.game_opt] + GAME_OPT_FLAGS[args.compiler]
         command += added
-        source += ", optimised (--game-opt %s: %s)" % (args.game_opt, " ".join(added))
+        source += ", optimized (--game-opt %s: %s)" % (args.game_opt, " ".join(added))
     defines = ["-D" + define for define in args.define]
     command += defines + list(args.flag)
     if args.flag:
@@ -174,7 +174,7 @@ def with_no_pic(cmd):
 
 
 def with_port_opt(cmd, level):
-    """A port C command with its optimisation level replaced by -O<level> (--port-opt), or as it is without one."""
+    """A port C command with its optimization level replaced by -O<level> (--port-opt), or as it is without one."""
     if not level:
         return list(cmd)
     return [f for f in cmd if not re.fullmatch(r"-O[0-3sz]?", f)] + ["-O" + level]

@@ -22,7 +22,7 @@ showed no difference in play. Neither crashed or hung.
 | tenth | | whole | volume 35's checkpoint, volumes 39 and 40, the hall before volume 51 |
 | eleventh | | whole | the curved floor from volume 66 to 72 for a unit that fights there, volume 42 for one that leaves its cover, the ride over the gap |
 | twelfth | | whole, in three parts | its round room, its last hall for a unit that stands and fights |
-| thirteenth | | whole | volume 20, and the slope behind volume 33 for a unit that fights there |
+| thirteenth | | whole | volume 20, and the slope past volume 33 for a unit that fights there |
 | fourteenth | | whole | the bridge to its first room, the ring behind its first door |
 | last | to the ledge over the shore | whole; then its last scenes, the film and the title by themselves | the room at volume 53, the ledge behind it, the hall with seven guards, the last fight |
 
@@ -91,8 +91,8 @@ runs had no audible output.
 7. **The top of the seventh level's core, for `run.py`.** Three things hang there and have to be cut down. The floor is
    an arena with gaps, carried by moving objects and no part of the level's mesh. The unit falls through the gaps, in
    fights and on planned ways too, and enemies come without end; `run.py` has not cut one. The driver has a map of that
-   floor and ways over it, and passes. What lies behind in the way file (the way down, the flight, the lower halls) only
-   the driver has walked.
+   floor and ways over it, and passes. Only the driver has followed the rest of the route in the way file,
+   including the descent, the flight and the lower halls.
 8. **The last level's ledge over the shore, for `run.py`.** It holds the ledge and goes no further. What is waited for
    there is a great vehicle that comes past; a scene of the game's own then puts the player on it. Later it stops until
    three crews in its way are beaten, which takes a boarding, and a grenade planted from on top. The driver does all
@@ -105,11 +105,11 @@ runs had no audible output.
     another needed some twenty lives for the last stretch.
 11. **The eleventh level's volume 42**, under guns far out of reach. Units that left the cover beside it too early, or went
     after an enemy from there, lost life after life. The game makes its checkpoint there only while no shot is in the air;
-    a unit that held out until then, 600 to 2,100 ticks (20 to 70 seconds), lost none. Behind it is **the ride over the
-    gap**: enemies climb aboard and shove the unit off the car's side, most of all a unit with nothing to fire. So the
+    a unit that held out until then, 600 to 2,100 ticks (20 to 70 seconds), lost none. Later, on **the ride over the
+    gap**, enemies climb aboard and shove the unit off the side, especially when the unit is out of ammunition. So the
     unit first fetches a weapon from the car's deck, and then stands at the car's rear end, where they climb up.
 12. **The twelfth level's last hall**, a bridge five wide with nothing beside it but pairs of pillars. Volume 74 brings
-    in up to eleven enemies. Volume 75 brings two armoured ones, who lose next to nothing to shots and blows, and up to
+    in up to eleven enemies. Volume 75 brings two armored ones, who lose next to nothing to shots and blows, and up to
     four others, fewer if more than four enemies are still alive. All six appear close together, twelve away from the
     unit. Of 68 lives that met them as they came, 26 got past volume 75, four past volume 18 and two through the gate.
     What helps is grenades, which lie there by the half dozen, a step back to the pillars, and a checkpoint at volume 75.
@@ -118,17 +118,17 @@ runs had no audible output.
     The fight behind the gate is between two groups and the player, and need not be won. The level goes on once one
     group is gone, or after ten minutes, which a unit can wait out on the bridge, where nobody sees it. Two bridges
     before the hall are narrow and have no rail.
-13. **The thirteenth level's slope behind volume 33.** New enemies come down it until the unit is at its top. It ran up
+13. **The thirteenth level's slope past volume 33.** New enemies come down it until the unit is at its top. It ran up
     the whole of it once, with rounds in hand, and lost no life; units that fought there, or came with nothing left to
     fire, lost one after the other. Before that, volume 20 can take many lives too.
 14. **The fourteenth level's ring**, behind its first door: two carriers over a deep room, a dozen enemies, and no
     checkpoint until the second carrier has been left. Its platforms have no rail, and a blow throws the unit up to
-    1.6. Units whose steps took no heed of that lost 18 lives from the door to the bridge behind the ring, at least 12
-    of them by a fall. The driver's steps leave floor behind the unit where they can, and lead it in from an edge: of
+    1.6. Units that ignored this risk lost 18 lives between the door and the bridge past the ring, at least 12
+    of them in falls. The driver's steps leave floor behind the unit where they can, and lead it in from an edge: of
     14 lives that came there so eleven crossed the ring, three were shot and none fell. One unit with each C library
-    has won the whole level in one sitting. What costs lives behind the ring is the room at the bridge's end and the
-    hall of volume 29, where a group closes in. The game makes its checkpoint behind the second carrier only when no
-    shot is in the air; without it a life lost in that room means the ring once more.
+    has won the whole level in one sitting. After crossing the ring, units lose lives in the room at the end of the
+    bridge and in the hall at volume 29, where a group closes in. Once the unit leaves the second carrier, the game
+    saves a checkpoint only when no shot is in the air. Without it, dying in that room means crossing the ring again.
     Under the bridge to the level's first room is a floor that no known way leads up from. A unit can live through that
     fall, and the game makes checkpoints down there too: then only the level begun anew helps.
 

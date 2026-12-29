@@ -61,7 +61,8 @@ def main():
         jobs = [pool.submit(in_place.check_in_place, check, plain),
                 pool.submit(images.check_images, check, plain), pool.submit(images.check_wrong, check, plain),
                 pool.submit(images.check_stopped, check, plain), pool.submit(asking.check_asking, check, plain),
-                pool.submit(asking.check_terminal, check, plain), pool.submit(damaged.check_damaged, check, plain)]
+                pool.submit(asking.check_terminal, check, plain), pool.submit(damaged.check_font_table, check, plain),
+                pool.submit(damaged.check_damaged, check, plain)]
         reads, rounds = images.check_random(check, checked)
         starts = "left out" if args.no_wine else windows.check_windows(check, port)
         for job in jobs:

@@ -519,7 +519,7 @@ PORT_W_INLINE void PORT_W(compare_shadow_texels)(struct port_sampler const *s, D
 	}
 }
 
-/* Substitute the border colour for texels beyond the map and reuse the filtered result for equal adjacent components. */
+/* Substitute the border color for texels beyond the map and reuse the filtered result for equal adjacent components. */
 PORT_W_INLINE void PORT_W(apply_shadow_border)(struct port_sampler const *s, struct PORT_W(shadow_filter) const *f,
 	wide_vec const c[4], wide_vec out[4])
 {

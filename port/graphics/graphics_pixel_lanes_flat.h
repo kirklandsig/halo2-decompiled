@@ -266,7 +266,7 @@ static inline __attribute__((always_inline)) void PORT_W(flat_end)(struct port_p
 	for (part = 0; part < 4; part++)
 		if ((own >> part) & 1)
 			out[part] *= port_w_splat(PORT_WIDE_SMALL);
-	for (part = 1; part < t->grey; part++)
+	for (part = 1; part < t->gray; part++)
 		out[part] = out[0];
 	if (t->alpha_one)
 		out[3] = port_w_splat(1.0f);

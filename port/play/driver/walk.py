@@ -12,7 +12,7 @@ In s, "known_line" selects a route and "known_point" its next waypoint.
 import math
 
 from driver import levels
-from driver.geometry import SPEED, box_at, centre, flat, heading, inside, local
+from driver.geometry import SPEED, box_at, center, flat, heading, inside, local
 from driver.levels import level3, level7
 from driver.look import move_stick
 from driver.steps import project_step
@@ -214,7 +214,7 @@ class Walk:
         s, why = self.s, pend["why"]
         moved, want = flat(pos, pend["from"]), flat(pend["target"], pend["from"])
         s.pop("climb", None)
-        if why not in ("nudge", "away", "hint", "stand", "detour", "centre") and moved >= 0.3:
+        if why not in ("nudge", "away", "hint", "stand", "detour", "center") and moved >= 0.3:
             # (a box on another floor: a push that brought the unit nearer the box's height, on a stair
             # or a ramp, is made again)
             height, up = local(pos, b)[2], pos[2] - pend["from"][2]
@@ -233,7 +233,7 @@ class Walk:
         """Update the count of consecutive straight walks that make too little progress toward the volume.
         At the start of a level, ignore pushes that barely move the unit near its starting point.
         The level may still prevent the player from moving."""
-        s, gain = self.s, flat(pend["from"], centre(b)) - flat(pos, centre(b))
+        s, gain = self.s, flat(pend["from"], center(b)) - flat(pos, center(b))
         if not s.get("moved_once") and moved < 0.3 and flat(pos, s["origin"]) <= 1.0:
             self.log("t%d the unit did not move (%.2f): no walk counted yet" % (tick, moved))
             return
@@ -245,7 +245,7 @@ class Walk:
     def walk_straight(self, goal, b, pos, fw, tick):
         """A straight walk at the volume's middle, until two in a row make too little progress.
         Stop also when the horizontal distance to the middle is less than 0.5. True while the walk goes on."""
-        s, c = self.s, centre(b)
+        s, c = self.s, center(b)
         away = flat(pos, c)
         if away < 0.5:
             s["straight_fail"] = STRAIGHT_FAILURE_LIMIT  # (at the box's middle and not inside: above or below it)

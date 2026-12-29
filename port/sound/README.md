@@ -1,8 +1,8 @@
 # The sound device
 
-This folder takes the calls the game made to the console's sound hardware. The game decides which sounds play,
-how loud and where. The port mixes them and sends 48,000 frames a second to the PC's sound card. A frame holds
-one 16-bit sample for each of two or six speakers.
+[The game](../../src/sound/README.md#how-it-works) chooses recordings and reads their chunks.
+[`sound_stream_update`](../../src/sound/sound_stream_codecs.cpp) calls `Process` to send a packet to [`submit`](stream.c).
+The port mixes 48,000 frames per second, each with one 16-bit sample per speaker for two or six speakers.
 
 ## How it works
 
@@ -26,8 +26,6 @@ delivers the callback. [The device's clock](docs/output.md#the-devices-clock) ex
 while the game waits for the graphics driver.
 
 ## The files
-
-In the order a sound goes through them:
 
 | Subject | Files |
 | --- | --- |

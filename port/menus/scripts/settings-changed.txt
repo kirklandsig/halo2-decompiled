@@ -1,6 +1,6 @@
 # port/menus/scripts/settings-changed.txt: a scripted gamepad (port/runtime's
 # format) that changes every setting of a new profile (the controller settings'
-# six pages, the model, colours and emblem, the voice, appearing offline and
+# six pages, the model, colors and emblem, the voice, appearing offline and
 # the subtitles), starts a split screen game and has the runner measure there
 # what each one does; then three of them changed again from the pause screen,
 # measured again, and the game ended. The saves stay for settings-kept.txt,
@@ -54,21 +54,21 @@
 926   tap dpad-down           # the model [0x34 1/2]: focus to row 2, the other one
 938   press a-button 8        # the model [0x34 2/2]: A sets it and closes the page
 963   tap dpad-down           # multiplayer settings [0x2f 1/7]: focus to row 2
-975   press a-button 8        # multiplayer settings [0x2f 2/7]: A on row 2 (the first colour)
-1000  tap dpad-down           # the first colour [0x32 ?/18]: focus to the next one
-1012  press a-button 8        # the first colour [0x32 ?/18]: A sets it and closes the page
+975   press a-button 8        # multiplayer settings [0x2f 2/7]: A on row 2 (the first color)
+1000  tap dpad-down           # the first color [0x32 ?/18]: focus to the next one
+1012  press a-button 8        # the first color [0x32 ?/18]: A sets it and closes the page
 1037  tap dpad-down           # multiplayer settings [0x2f 2/7]: focus to row 3
-1049  press a-button 8        # multiplayer settings [0x2f 3/7]: A on row 3 (the second colour)
-1074  tap dpad-down           # the second colour [0x32 ?/18]: focus to the next one
-1086  press a-button 8        # the second colour [0x32 ?/18]: A sets it and closes the page
+1049  press a-button 8        # multiplayer settings [0x2f 3/7]: A on row 3 (the second color)
+1074  tap dpad-down           # the second color [0x32 ?/18]: focus to the next one
+1086  press a-button 8        # the second color [0x32 ?/18]: A sets it and closes the page
 1111  tap dpad-down           # multiplayer settings [0x2f 3/7]: focus to row 4
-1123  press a-button 8        # multiplayer settings [0x2f 4/7]: A on row 4 (the third colour)
-1148  tap dpad-down           # the third colour [0x32 ?/18]: focus to the next one
-1160  press a-button 8        # the third colour [0x32 ?/18]: A sets it and closes the page
+1123  press a-button 8        # multiplayer settings [0x2f 4/7]: A on row 4 (the third color)
+1148  tap dpad-down           # the third color [0x32 ?/18]: focus to the next one
+1160  press a-button 8        # the third color [0x32 ?/18]: A sets it and closes the page
 1185  tap dpad-down           # multiplayer settings [0x2f 4/7]: focus to row 5
-1197  press a-button 8        # multiplayer settings [0x2f 5/7]: A on row 5 (the fourth colour)
-1222  tap dpad-down           # the fourth colour [0x32 ?/18]: focus to the next one
-1234  press a-button 8        # the fourth colour [0x32 ?/18]: A sets it and closes the page
+1197  press a-button 8        # multiplayer settings [0x2f 5/7]: A on row 5 (the fourth color)
+1222  tap dpad-down           # the fourth color [0x32 ?/18]: focus to the next one
+1234  press a-button 8        # the fourth color [0x32 ?/18]: A sets it and closes the page
 1259  tap dpad-down           # multiplayer settings [0x2f 5/7]: focus to row 6
 1271  press a-button 8        # multiplayer settings [0x2f 6/7]: A on row 6 (the emblem)
 1296  tap dpad-down           # the emblem [0x31 ?/64]: focus to the next one

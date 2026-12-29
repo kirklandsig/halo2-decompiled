@@ -42,8 +42,7 @@ uint32_t *port_shader_light_vertex(size_t *count)
 		if (i)
 			PORT_OP(&s, &s.notes, OP_DECORATE, outputs[i], DECORATION_LOCATION, (uint32_t)i - 1);
 	}
-	PORT_OP(&s, &s.notes, OP_DECORATE, outputs[0], DECORATION_BUILT_IN, BUILT_IN_POSITION);
-	PORT_OP(&s, &s.notes, OP_DECORATE, outputs[0], DECORATION_INVARIANT);
+	port_shader_position(&s, outputs[0]);
 	vertex = interface[n++] = port_vertex_index(&s);
 	corners = port_declare_corners(&s, s.t_vec4, 16, &p_vector);
 	function = port_new_id(&s);
@@ -103,7 +102,7 @@ uint32_t port_light_sampler(struct port_fragment *f, DWORD stage)
 }
 
 /* Sample the stage's image with the card's filter and put the four channels in out.
-   wanted describes coord (normalised u,v, a cube direction or a volume position).
+   wanted describes coord (normalized u,v, a cube direction or a volume position).
    kind describes the bound image. For a flat read, use the first cube face or volume slice.
    For a cube read from a flat image, use the coordinates on the selected face.
    port_vk_light_numbers supplies the scale and offset that recover each channel's value. */
@@ -230,7 +229,7 @@ static int port_light_interface(struct port_fragment *f, uint32_t interface[PORT
 			continue;
 		f->inputs[i] = interface[n++] = port_declare(s, s->p_in_vec4, STORAGE_INPUT);
 		PORT_OP(s, &s->notes, OP_DECORATE, f->inputs[i], DECORATION_LOCATION, (uint32_t)i);
-		if (i < 2 && f->colours_relaxed)
+		if (i < 2 && f->colors_relaxed)
 			port_light_relax(s, f->inputs[i]);
 	}
 	return n + port_fragment_outputs(f, interface + n);
@@ -306,7 +305,7 @@ static int port_light_averages(struct port_shader_key const *key)
 
 /* Tests whether every stage uses a mode that allows half-precision texels.
    These modes never use a texel to locate another texture read. */
-static int port_light_colours_alone(struct port_shader_key const *key)
+static int port_light_colors_alone(struct port_shader_key const *key)
 {
 	int stage;
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
@@ -327,8 +326,8 @@ uint32_t *port_light_fragment(struct port_shader_key const *key, size_t *count)
 	int n;
 	memset(f, 0, sizeof(*f));
 	f->key = key;
-	f->colours_relaxed = !port_light_chooses(key) && !port_light_averages(key);
-	f->texels_relaxed = f->colours_relaxed && port_light_colours_alone(key);
+	f->colors_relaxed = !port_light_chooses(key) && !port_light_averages(key);
+	f->texels_relaxed = f->colors_relaxed && port_light_colors_alone(key);
 	port_spirv_start(s);
 	s->may_contract = 1;
 	n = port_light_interface(f, interface);
@@ -340,7 +339,7 @@ uint32_t *port_light_fragment(struct port_shader_key const *key, size_t *count)
 		port_fragment_program(f, out);
 	else
 		memcpy(out, f->loaded[0], sizeof(out));
-	s->relaxed = f->colours_relaxed;
+	s->relaxed = f->colors_relaxed;
 	if (key->alpha_function)
 		port_fragment_alpha_test(f, out[3]);
 	s->relaxed = 0;
@@ -349,7 +348,7 @@ uint32_t *port_light_fragment(struct port_shader_key const *key, size_t *count)
 	/* Subtract PORT_RASTER_NUDGE as the exact shader does, so that a value halfway between two steps goes down. Half
 	   precision would lose so small a step, so neither the difference nor the shader's output is marked for it. A
 	   program that has to give such values exactly is worked out in full before it comes here (port_light_averages). */
-	vector = port_shader_colour(s, out);
+	vector = port_shader_color(s, out);
 	if (key->stipple)
 		port_shader_stipple(f, f->frag_coord);
 	if (key->depth)

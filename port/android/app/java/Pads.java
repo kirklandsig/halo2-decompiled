@@ -329,8 +329,9 @@ final class Pads implements InputManager.InputDeviceListener {
     // requests on. Play calls this every 50 ms.
     void poll() {
         // Keep receiving releases for fingers already down when a film opens.
-        overlay.setAlpha(Bridge.film(false) ? 0 : 1);
-        overlay.setMayLook(Bridge.mayLook());
+        boolean film = Bridge.film(false);
+        overlay.setMayLook(!film && Bridge.mayLook());
+        overlay.setAlpha(film ? 0 : 1);
         for (int i = 0; i < devices.length; i++) {
             if (!plays(i))
                 continue;

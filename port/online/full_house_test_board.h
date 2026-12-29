@@ -82,7 +82,7 @@ static long house_local_player(long local, long *reference = NULL)
 	return player == NONE ? NONE : player & (PLAYERS - 1);
 }
 
-/* Centre both sticks and release the analog buttons. Digital buttons stay as they are. */
+/* Center both sticks and release the analog buttons. Digital buttons stay as they are. */
 static void reset_analog_controls(s_pad_state *pad)
 {
 	pad->left_x = pad->left_y = pad->right_x = pad->right_y = 0;
@@ -125,7 +125,7 @@ static const real BOARD_SEARCH_RADIUS = 4.0f;
 static const real BOARD_MOVING_SPEED = 0.3f;
 static const real BOARD_CLEAR = 0.85f;	/* at least so far from a vehicle's middle a player stands beside it */
 static const real BOARD_HOST_STEP = 3.0f;	/* a longer step on foot in one frame signals a move by the host */
-static const real BOARD_SEAT_LINE_HEIGHT = 0.4f;	/* estimated height of the standing player's centre of mass */
+static const real BOARD_SEAT_LINE_HEIGHT = 0.4f;	/* estimated height of the standing player's center of mass */
 static const real BOARD_FLIP_DISTANCE_UNKNOWN = 1000.0f;	/* before the player comes into view */
 static const real BOARD_NO_MARKER = 100.0f;	/* distance reported when no seat marker qualifies */
 /* Extra reach beyond the two bounding spheres. The host places the player a little closer than the game requires. */
@@ -246,7 +246,7 @@ static bool board_place(long vehicle, long seat_index, real *place)
 			evaluate_seat_marker(seat, seat_index, &markers[m], eye, way.n, &test);
 			if (test.failed)
 				continue;
-			/* Approximate the line between centres of mass that vehicle_seat_can_take_unit checks. */
+			/* Approximate the line between centers of mass that vehicle_seat_can_take_unit checks. */
 			point3f from;
 			vector3f along;
 			from.x = place[0];

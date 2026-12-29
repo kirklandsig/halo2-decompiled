@@ -205,7 +205,7 @@ class Walking(WayWalk):
         if not self.goals() or self.current_way is not None or self.retreat is not None or \
                 second - self.without_target_since < ONWARD_DELAY:
             return False
-        near, u = [], r.get("unit centre")
+        near, u = [], r.get("unit center")
         done = max([self.goal_rank(v) or 0 for _, v in self.passed] or [-1])
         for vol, (to, seconds) in self.rules("onwards").items():
             rank = self.goal_rank(to)
@@ -260,7 +260,7 @@ class Walking(WayWalk):
         """Return the nearest distance and index at the unit's height, or (infinity, None).
         For an onward way with no such place within WAY_REACH, assume a moving floor.
         Try nearby places from index FIRST_MOVING onward regardless of height."""
-        u = r["unit centre"]
+        u = r["unit center"]
         away, at = nearest_place(places_at_height(u, places))
         if on and away > WAY_REACH:
             candidates = ((flat(u, q), j) for j, q in enumerate(places) if j >= first_moving)
@@ -300,7 +300,7 @@ class Walking(WayWalk):
             self._row(second, "the way file's way to volume %d (%d places): %s; answered as without a way" % (
                 vol, len(places), note["ended"]), r)
             return
-        u = r["unit centre"]
+        u = r["unit center"]
         if at + 1 < len(places) and flat(u, places[at + 1]) < flat(places[at], places[at + 1]) and \
                 abs(u[2] - places[at + 1][2]) <= WAY_HIGH:
             at += 1                 # (the unit is on its way to the next one already)
@@ -360,7 +360,7 @@ class Walking(WayWalk):
         k = self.current_way
         if k is None:
             return
-        u, at, places = (r or {}).get("unit centre"), k["at"], k["places"]
+        u, at, places = (r or {}).get("unit center"), k["at"], k["places"]
         if u and at < len(places) and k["volume"] is not None:
             low = lower_end_height(places, at)
             self.dropped = {"second": second, "height": low, "volume": k["volume"], "passed": len(self.passed)} \
@@ -423,7 +423,7 @@ class Walking(WayWalk):
                 way_name(d["volume"]), d["tries"]), r)
             self.detour = None
             return False
-        u = list(r["unit centre"])
+        u = list(r["unit center"])
         number = self.planner.ask({"from": u, "to": list(q), "blocked": self.plan_held[-HELD_TOLD:],
                                    "avoid": self.avoided() + [list(t) for t in self.things.values()]})
         if number is None:

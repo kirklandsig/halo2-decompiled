@@ -54,7 +54,7 @@ def mix_reference():
         peak = 20000 * 10 ** (level / 2000) / 2
         expected[name] = [(round(sign * peak), round(sign * peak / 4)) for sign in ([1, -1] * count)[:count]]
     surround = round(10000 / math.sqrt(2))
-    for name, value in (("left", (10000, 0)), ("right", (0, 10000)), ("centre", (surround, surround)),
+    for name, value in (("left", (10000, 0)), ("right", (0, 10000)), ("center", (surround, surround)),
                         ("lfe", (5000, 5000)), ("rear_l", (surround, 0)), ("rear_r", (0, surround)),
                         ("alt_l", (10000, 0)), ("alt_r", (0, 10000)), ("alt_rear_l", (surround, 0)),
                         ("alt_rear_r", (0, surround)), ("room_send", (0, 0)),
@@ -62,7 +62,7 @@ def mix_reference():
                         # one sound at -6 and -3 dB on the left, front and rear, and at -12 on the right alone:
                         # the left is the root of the two squares
                         ("all_four", (round(10000 * math.hypot(10 ** -.3, 10 ** -.15)), round(10000 * 10 ** -.6))),
-                        # another player's voice: the rear left alone keeps its level, the centre is added to both
+                        # another player's voice: the rear left alone keeps its level, the center is added to both
                         ("behind_right", tuple(
                             round(10000 * (side + 10 ** (-711 / 2000) * math.sqrt(.5)))
                             for side in (10 ** (-869 / 2000), math.hypot(10 ** (-514 / 2000), 10 ** (-225 / 2000)))))):
@@ -385,8 +385,10 @@ def check_spans(check, lines, samples, expected, tolerance=0, exact=()):
     for name, start, count in spans:
         start, count, wanted = int(start), int(count), expected[name]
         heard = samples[start:start + count]
-        if start != end or len(heard) != count:
-            problems = [f"frames {start} to {start + count} of {len(samples)}, behind {end}"]
+        if start != end:
+            problems = [f"span starts at frame {start}, expected start {end}"]
+        elif len(heard) != count:
+            problems = [f"expected {count} frames starting at {start}, found only {len(heard)} frames"]
         elif callable(wanted):
             problems = wanted(heard)
         elif len(wanted) != count:

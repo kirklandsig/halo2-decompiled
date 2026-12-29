@@ -84,7 +84,7 @@ X86_BODY long x86_bsr(unsigned long mask, long before)
 
 /* ---- the time stamp counter ---- */
 
-/* rdtsc, at the console's rate, as behind the instruction itself (msvc.h) */
+/* Read the clock at the console's rate, as the call after rdtsc does in msvc.h. */
 #ifndef PORT_C_LABEL /* msvc.h's; a test has this header alone */
 #define PORT_C_LABEL(name) __asm__(name)
 #endif
@@ -113,7 +113,7 @@ X86_BODY float x86_sqrtss(float value)
 X86_BODY void x86_rcpss(float *result, float value) { *result = port_reciprocal(value); }
 X86_BODY void x86_rsqrtss(float *result, float value) { *result = port_reciprocal_root(value); }
 
-/* ---- colours: floats from 0 to 1 packed in four bytes ---- */
+/* ---- colors: floats from 0 to 1 packed in four bytes ---- */
 
 /* Pack alpha, red, green and blue from color in that order, with blue in the low byte.
    Multiply each component by scale and round it. Like the assembly block, x86_pack_color4f

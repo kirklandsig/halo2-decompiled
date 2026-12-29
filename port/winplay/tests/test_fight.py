@@ -28,7 +28,7 @@ def wait_without_entry():
     hop = {"script": 1, "index": 2, "extents": [1, 2, 3], "distance": 5, "read at": 1}
     lines = level_report.waits_text({"hops": [hop, dict(hop, nearest=0)], "distances": [], "left alone": []})
     assert "never inside (the walk never read)" in lines[0]
-    assert "never inside (the unit's centre 0.00 from its middle at the nearest)" in lines[1]
+    assert "never inside (the unit's center 0.00 from its middle at the nearest)" in lines[1]
 
 
 @check
@@ -515,7 +515,7 @@ class RamWatcher(FightWatcher):
             return struct.pack("<i", 0x00070004 if idx == 2 and self.rides else -1)
         if idx != 4:
             return FightWatcher.read_at(self, address, size)
-        if at == memory.UNIT_CENTRE:
+        if at == memory.UNIT_CENTER:
             return struct.pack("<3f", *w.ram)
         if at == common.OBJECT_VITALITY:
             return struct.pack("<4f", 1.0, 0.0, 1.0, 0.0)
@@ -536,7 +536,7 @@ def dodge_clearance():
     for side in (1, -1):
         lv.current_way = {"volume": 1, "at": 0, "places": [[6, 2 * side, 0]], "runs": [False]}
         for offset in (0.25, 0.0, -0.25):
-            r = {"unit centre": [6, offset * side, 0], "direction": [1, 0, 0]}
+            r = {"unit center": [6, offset * side, 0], "direction": [1, 0, 0]}
             assert lv.dodge_step(None, None, 0.0, 10.0, r)
     assert pushes == [7, 8, 9, 7, 8, 9], pushes
 

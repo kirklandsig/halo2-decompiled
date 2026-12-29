@@ -123,7 +123,7 @@ class Flying:
             r = s["fly"] = self.begin_flight(seconds, tick, pos, line,
                                              min(places, key=lambda k: math.dist(pos, line[k])))
             if goal == 4053:
-                self.passed(seconds, tick, pos, "the scene behind the volume has put the unit into the flying vehicle")
+                self.passed(seconds, tick, pos, "after the unit entered volume 53, the scene put it in the flying vehicle")
             if goal in ("board6", 4053, "scene7"):
                 self.passed(seconds, tick, pos, "in the vehicle's seat")
         ticks, moved, s["in_flight"] = tick - r["tick"], math.dist(pos, r["last"]), tick

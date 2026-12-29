@@ -56,7 +56,7 @@ typedef struct port_d3dpresent_parameters
 
 /* ---- creating the device ---- */
 
-/* the device type: the game's build passes only the behaviour flags, the
+/* the device type: the game's build passes only the behavior flags, the
    presentation block and the result's address (render_device_create_basic calls with
    0x40 in a register), so the type's value is folded away; the value here
    is the port's own */

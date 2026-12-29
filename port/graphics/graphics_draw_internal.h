@@ -43,7 +43,7 @@ extern struct port_attribute_entry const *port_attributes;
 #define PORT_ATTRIBUTE_COUNT(format) (((format) >> 4) & 15)
 enum
 {
-	PORT_ATTRIBUTE_COLOR = 0,      /* a colour word: blue, green, red and alpha from its lowest byte */
+	PORT_ATTRIBUTE_COLOR = 0,      /* a color word: blue, green, red and alpha from its lowest byte */
 	PORT_ATTRIBUTE_SIGNED = 1,     /* shorts, each a fraction of 32767 */
 	PORT_ATTRIBUTE_FLOATS = 2,
 	PORT_ATTRIBUTE_BYTES = 4,      /* each a fraction of 255 */

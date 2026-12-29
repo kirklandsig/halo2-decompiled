@@ -61,8 +61,6 @@ def build(online, out):
     """Build the test in out and return its path. Take the networking
     sources from online and the changing_network test files from here."""
     probe = build_test.load_probe(ROOT)
-    compile_options = argparse.Namespace(compiler="clang", target="msvc-elf", std="gnu++11",
-                                         cc="fastcall", host_headers=False)
     os.makedirs(out, exist_ok=True)
 
     def source(name):
@@ -70,7 +68,7 @@ def build(online, out):
 
     jobs = []
     for name in ("online_offline.cpp",) + build_test.NATIVE_GAME_SIDE + ("changing_network_test.cpp",):
-        command = build_test.compile_command(probe, compile_options, source(name))
+        command = build_test.compile_command(probe, build_test.CLANG_TEST_OPTIONS, source(name))
         jobs.append((name, command[:-1] + ["-I" + online, build_test.NATIVE_FLAG, command[-1]]))
     for name in HOST_SIDE:
         jobs.append((name, build_test.RUNTIME_CC + [build_test.NATIVE_FLAG, "-I" + online, "-c", source(name)]))
@@ -92,8 +90,7 @@ def build(online, out):
         if code:
             sys.exit("cannot build " + made)
     program = os.path.join(out, "changing_network_test")
-    p = subprocess.run(["clang++", "--target=i686-linux-gnu", "-fuse-ld=bfd", "-no-pie", "-pthread",
-                        "-Wl,--wrap=" + build_test.TEST_CLOCK] +
+    p = subprocess.run(build_test.CLANG_LINK + ["-pthread", "-Wl,--wrap=" + build_test.TEST_CLOCK] +
                        [d[0] for d in done] + ["-o", program, "-lm", "-ldl"], capture_output=True, text=True)
     if p.returncode:
         sys.exit(p.stderr[-3000:])

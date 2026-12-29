@@ -181,7 +181,7 @@ def past_places(built, path, jobs):
     Write past.tsv if any are found. Return (summary lines, out-of-bounds references)."""
     path.unlink(missing_ok=True)
     files = dict((str(ROOT / r["object"]), r["file"]) for r in built)
-    # Treat C objects as optimised. past.outside checks their initial values and skips references in their code.
+    # Treat C objects as optimized. past.outside checks their initial values and skips references in their code.
     places, total, unread = past.outside(files, jobs, [o for o, f in files.items() if f.endswith(".c")])
     lines = ["places past a variable's end: %s of the %d places the objects name in a variable%s" % (
         "%d (past.tsv)" % len(places) if places else "none", total,
@@ -263,7 +263,7 @@ def join_refused(link):
 
 
 def check_joined(link, image):
-    """Check each joined symbol's offset in the linked image. Summarise the joins and record any failures."""
+    """Check each joined symbol's offset in the linked image. Summarize the joins and record any failures."""
     if link.args.no_join:
         return
     link.tell("joined", *inside_lines(link.joined, link.gone))

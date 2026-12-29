@@ -2,6 +2,7 @@
 /* Finds objects by index, type, parent links or map cluster (a region of the level).
    Start at object_try_get for one object, object_iterator_new for a walk over the object table
    or objects_find_in_clusters for a list of clusters.
+   For a radius search see objects_search_by_radius in object_transforms.cpp.
    object_get_controlling_parent follows links created by model variants. object_get_root follows all
    parent links. object_find_surface_point finds the nearest point on an object's physics bodies. */
 

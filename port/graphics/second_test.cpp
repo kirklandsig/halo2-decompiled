@@ -39,7 +39,7 @@ static void check(char const *what, bool good)
 	printf("%s second %s\n", good ? "PASS" : "FAIL", what);
 }
 
-/* a cell's colour, another in each picture */
+/* a cell's color, another in each picture */
 static int picture;
 static DWORD color_of(int cell)
 {
@@ -133,7 +133,7 @@ enum
 	HEADER_REGION = 2 * CORNERS_PER_ROW, BUSY_REGION = 3 * CORNERS_PER_ROW, BUFFER_CORNERS = 4 * CORNERS_PER_ROW
 };
 static corner_words *buffer;
-static D3DTexture *texture, *numbered;     /* one of colours, one of numbers for a palette's */
+static D3DTexture *texture, *numbered;     /* one of colors, one of numbers for a palette's */
 static BYTE *texels[2];
 static D3DCOLOR *palettes[2];
 static D3DTexture *target_textures[2];
@@ -251,7 +251,7 @@ static void buffer_header_row(int row)
 	}
 }
 
-/* (two colours by turns, as there are two textures) */
+/* (two colors by turns, as there are two textures) */
 static DWORD turns_color(int cell)
 {
 	return color_of(cell & 1);

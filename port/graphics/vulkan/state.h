@@ -96,7 +96,7 @@ static VkDevice port_vk_device;
 static VkQueue port_vk_queue;
 static uint32_t port_vk_queue_family;
 /* set when the drawing queue runs compute shaders too (the
-   depth buffer made colour bytes on the host device, port_vk_depth_colour) */
+   depth buffer made color bytes on the host device, port_vk_depth_color) */
 static int port_vk_queue_computes;
 static VkPhysicalDeviceMemoryProperties port_vk_memory;
 static uint32_t port_vk_kinds_usable;     /* of its kinds, a bit each (device.h) */
@@ -150,7 +150,7 @@ static uint64_t port_vk_second;          /* monotonic seconds at pixel stage set
 #endif
 static uint64_t port_vk_submitted = PORT_VK_GIVEN_FROM;    /* submissions numbered so far (1, 2, ...) */
 static uint64_t port_vk_finished = PORT_VK_GIVEN_FROM;     /* every submission up to this number is finished
-                                                     (a queue's fence is signalled after everything
+                                                     (a queue's fence is signaled after everything
                                                      given before it) */
 static int port_vk_current;                       /* the index of port_vk_commands */
 static int port_vk_given_since_flush;             /* commands given without a wait since the last flush */
@@ -196,11 +196,11 @@ static unsigned long port_vk_window_frames;       /* frames handed to the window
    commands. The shaders that blend themselves read the target as an input
    attachment in rasterization order, which holds from draw to draw within the
    pass. */
-static struct port_vulkan_image *port_vk_open_colour, *port_vk_open_depth;
+static struct port_vulkan_image *port_vk_open_color, *port_vk_open_depth;
 /* the parts of the open pass's images (VK_IMAGE_ASPECT_) that a clear wrote, with no barrier since
    (port_vk_clears_before_reads) */
 static VkFlags port_vk_open_cleared;
-/* the passes, by what each does with the colour image and with the depth
+/* the passes, by what each does with the color image and with the depth
    buffer's when it starts. Those that differ in that alone share their
    framebuffers and pipelines, which are made with the pass that keeps what the
    images hold */
@@ -215,7 +215,11 @@ static VkRenderPass port_vk_stencil_pass;
 static uint32_t port_vk_depth_format;
 static int port_vk_depth_float;
 
-/* an image over a target's memory (a colour target, or the depth and
+/* The game's linear color formats and clear flags. The flags differ from Vulkan's image aspect bits. */
+enum { PORT_VK_LINEAR_ARGB8888 = 0x12, PORT_VK_LINEAR_XRGB8888 = 0x1e };
+enum { PORT_VK_CLEAR_DEPTH = 1, PORT_VK_CLEAR_STENCIL = 2 };
+
+/* an image over a target's memory (a color target, or the depth and
    stencil buffer), with the buffer its pixels pass through on their way
    to and from the memory */
 struct port_vulkan_image
@@ -225,7 +229,7 @@ struct port_vulkan_image
 	int over_w;                          /* Reciprocal depth on the lighter path (port_vk_depth_kind).
 	                                        Zero maps to 1 and maximum depth to 0. */
 	DWORD clear_depth;                   /* the depth word of the clear that waits */
-	int swizzled;                        /* a swizzled colour target: the memory holds the pixels in
+	int swizzled;                        /* a swizzled color target: the memory holds the pixels in
 	                                        bitmap_get_swizzled_offsets's order, the image, the buffer and the kept copy in
 	                                        rows of pitch (width * 4) */
 	DWORD physical, width, height, pitch;
@@ -238,7 +242,7 @@ struct port_vulkan_image
 	VkFramebuffer framebuffer;
 	VkBuffer staging;
 	VkDeviceMemory staging_memory;
-	unsigned char *staging_bytes;        /* mapped: a colour target's rows as the memory has them (pitch *
+	unsigned char *staging_bytes;        /* mapped: a color target's rows as the memory has them (pitch *
 	                                        height bytes); a depth buffer's depths (4 bytes each), then its
 	                                        stencils (1 byte each), width a row */
 	uint32_t layout;
@@ -254,7 +258,7 @@ struct port_vulkan_image
 	VkClearRect cleared;
 	unsigned char *shadow;               /* the check: the memory as it was when the two were last in step */
 	uint64_t used_at;
-	/* a colour image's framebuffer with the depth buffer's image beside it
+	/* a color image's framebuffer with the depth buffer's image beside it
 	   (the pixel stage's draws with the depth or stencil test), and that
 	   image's view when it was made */
 	VkFramebuffer both_framebuffer;
@@ -262,7 +266,7 @@ struct port_vulkan_image
 	/* a stamp taken again (from port_vk_change_clock) whenever the image may be
 	   written: it is moved to any layout but the two that are only read
 	   (port_vk_layout), and so at its making. A copy made from the image on the
-	   host device (a shadow map's raw depths, port_vk_depth_colour) holds while
+	   host device (a shadow map's raw depths, port_vk_depth_color) holds while
 	   the stamp it was made at is the image's */
 	unsigned long changes;
 	/* a depth buffer's: the image of its stencil bytes (NULL: none made yet), and whether the stencils are there and
@@ -314,8 +318,8 @@ static int port_vk_drawing;             /* 0 not tried yet, 1 ready, -1 failed *
 #else
 #define PORT_VULKAN_VERTEX_BYTES (32u << 20)
 #endif
-#define PORT_VULKAN_CORNER_FLOATS 8     /* a place (x, y, z, w) and a colour */
-/* The lighter way names its corners by number (light_corners.h). A part has room for these numbers behind its corners:
-   eight for each corner of 128 bytes, where a strip names a corner in six at most. port_vk_draw_find_room checks the room
-   for both */
+#define PORT_VULKAN_CORNER_FLOATS 8     /* a place (x, y, z, w) and a color */
+/* The lighter way names its corners by number (light_corners.h). After the corner data, each part reserves
+   eight indices per 128-byte corner. A strip uses at most six per corner.
+   port_vk_draw_find_room checks the room for both */
 #define PORT_VULKAN_INDEX_BYTES (PORT_VULKAN_VERTEX_BYTES / 4)

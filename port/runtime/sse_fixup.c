@@ -38,8 +38,8 @@
    - the packed instructions of SSE and SSE2 that compute on 16 bytes of
      memory (PORT_SSE_PACKED, and the shuffles and compares): sums,
      products, compares, the bits of floats, doubles and whole numbers.
-     Unoptimised, the compiler reads memory into a register with a move
-     before it computes. Optimised, as players have the game, it lets the
+     Unoptimized, the compiler reads memory into a register with a move
+     before it computes. Optimized, as players have the game, it lets the
      packed instruction read the memory: 32 times through a pointer or an
      index, all but one of them in the physics.
 

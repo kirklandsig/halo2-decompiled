@@ -98,7 +98,7 @@ def game_address(name):
 def after_global(dsyms, name, size, reached):
     """Compare the globals in the accessed range with their offsets in the console game.
     A negative reached counts back from the start. Otherwise the range runs from size up to reached.
-    Return (match, description). A match requires at least one neighbour and the original offset for each.
+    Return (match, description). A match requires at least one neighbor and the original offset for each.
     dsyms contains (address, size, object symbol) tuples from the linked image."""
     here = [a for a, _, n in dsyms if n == name]
     own = game_address(name)

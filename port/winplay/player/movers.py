@@ -58,12 +58,12 @@ class Movers:
     def own_velocity(self):
         """Estimate the unit's horizontal velocity [vx, vy] from positions 0.4 to 1.5 seconds apart.
         Return [0.0, 0.0] without a suitable pair."""
-        got = [q for q in self.vital_recent if q.get("centre") is not None]
+        got = [q for q in self.vital_recent if q.get("center") is not None]
         for q in reversed(got[:-1]):
             t = got[-1]["second"] - q["second"]
             if t >= VELOCITY_MIN_AGE:
                 if t <= VELOCITY_MAX_AGE:
-                    return [(got[-1]["centre"][k] - q["centre"][k]) / t for k in (0, 1)]
+                    return [(got[-1]["center"][k] - q["center"][k]) / t for k in (0, 1)]
                 break
         return [0.0, 0.0]
 
@@ -114,7 +114,7 @@ class Movers:
 
     def dodge_step(self, view, pad, now, second, r):
         """One push out of a coming vehicle's way; False when none is needed, or there is nowhere to step."""
-        u, v, k = r.get("unit centre"), self.vital, self.current_way
+        u, v, k = r.get("unit center"), self.vital, self.current_way
         if u is None or v is None or not self.movers or self.riding(u, second):
             return False
         place = k["places"][k["at"]] if k is not None and k["at"] < len(k["places"]) else None

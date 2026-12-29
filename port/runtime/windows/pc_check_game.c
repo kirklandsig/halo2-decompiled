@@ -1,5 +1,12 @@
 /* port/runtime/windows/pc_check_game.c: the parts of check-pc.exe on the game: whether its program is whole and starts, how
-   the last game went by the words of its log, and the player's copy of its files with the map packs beside it. */
+   the last game went by the words of its log, and the player's copy of its files with the map packs and the films.
+
+   Start at the four parts, each of which pc_check.c runs in a process of its own: part_program, part_start, part_last and
+   part_data. A part tells what it finds with result (pc_check_base.c). part_start and part_data start the game's program
+   for its own look at the player's files, after which it ends (start_image).
+
+   In find_image, start_image and IMAGE_STARTS an image is the game's program. In take_image and in the words for the
+   player it is the image of a disc. */
 
 #include "pc_check.h"
 #include "../disc_files.h"
@@ -10,7 +17,7 @@
 
 /* ---- the game's program ---- */
 
-/* a program's file from the net carries the system's mark, a second stream
+/* whether Windows has marked a file as downloaded: the mark is a second stream
    of the file with this name */
 static int marked_as_downloaded(const char *path)
 {
@@ -94,10 +101,13 @@ void part_program(void)
 #define IMAGE_SECONDS 25
 #define NOT_ENDED (-1)
 
-/* starts the game's program once: 0 with its status and how long it took,
-   Windows's error when it would not start it, or NOT_ENDED. What it says
-   goes into SAID (no more than fits a pipe, so it never waits for a reader),
-   or with none nowhere: it may name folders */
+/* Starts the game's program once and waits for its end, IMAGE_SECONDS at most.
+   Returns 0 with its status and how many milliseconds it took, Windows's error
+   when it would not start it, errno's number when the path cannot be given to
+   Windows, or NOT_ENDED when its time was over and it was ended.
+   What it writes on its standard error goes into SAID, or nowhere when SAID is
+   NULL: it may name folders. SAID is read after the program's end, so what it
+   writes has to fit the pipe, 64 KB: with more it waits until its time is over */
 static long start_image(const char *image, unsigned long *status, long *took, char *said, size_t room)
 {
 	static port_wide program[PORT_HOST_WIDE_SIZE], line[PORT_HOST_WIDE_SIZE + 3];
@@ -165,17 +175,19 @@ static long start_image(const char *image, unsigned long *status, long *took, ch
 	return answer;
 }
 
-/* The settings with which a player's start (launch_windows.c) has the program
-   look at a copy of the game's files and end. The folder for the saves is the
-   same, since the program looks at it too (drives.c); with no copy named it
-   looks in a folder d of its own there. An image is looked at where it lies,
-   whatever the player wants of it for the game */
+/* the saves folder that the program gets for its look, the folder d in it, and
+   whether each of the two was there before (look_begins, look_ends) */
 struct look
 {
 	char folder[PATH_ROOM], inner[PATH_ROOM + 8];
 	int there, inner_there;
 };
 
+/* Makes the settings with which a player's start (launch_windows.c) has the
+   program look at a copy of the game's files and end. The folder for the saves
+   is the same, since the program looks at it too (drives.c). With no copy named
+   that folder stands for the copy. An image is looked at where it lies,
+   whatever the player wants of it for the game */
 static void look_begins(struct look *look, const char *copy)
 {
 	char setting[PATH_ROOM + 20];
@@ -201,8 +213,10 @@ static void look_begins(struct look *look, const char *copy)
 	_putenv("HALO2_PORT_WINDOWS_SECONDS=20");
 }
 
-/* an empty folder that a program made there is taken away again: beside
-   the program it would be the one that the next game keeps its saves in */
+/* Takes away the empty folders that the program made in its look: beside the
+   program such a folder would be the one that the next game keeps its saves in.
+   An older program may make them. The present one makes no drive's folder in a
+   look (drives.c) */
 static void look_ends(const struct look *look)
 {
 	if (!look->inner_there)
@@ -211,10 +225,12 @@ static void look_ends(const struct look *look)
 		rmdir(look->folder);
 }
 
-/* the game's own program, started as for a player (launch_windows.c) for its look at
-   the folder of the game's files, after which it ends: everything Windows,
-   a scanner or a missing library could have against the program shows
-   there. The time limit is for a program that would go on */
+/* Tells whether the game's program starts here. It is started as for a player
+   (launch_windows.c) for its look at the folder of the game's files, after which
+   it ends: everything Windows, a scanner or a missing library could have against
+   the program shows there. Status 0 and 1 are the look's own ends: nothing is
+   wrong with the files, or something is. The time limit is for a program that
+   would go on: it ends with status 5 then */
 void part_start(void)
 {
 	char image[PATH_ROOM + 300];
@@ -262,11 +278,19 @@ void part_start(void)
 			"End such programs and try again.", status, i + 1, IMAGE_STARTS);
 }
 
-/* how the last game went, by the lines it left in log.txt and window.txt
-   beside the game's program. They may name folders, so only their kinds are told */
+/* ---- how the last game went ---- */
+
+/* It is told by the lines the game left in log.txt and window.txt beside its
+   program. They may name folders, so only their kinds are told */
+
+/* the most pictures a second with a count of their own: a higher number counts as this one */
 #define RATE_MOST 1000
 static unsigned long rates[RATE_MOST + 1]; /* how often a hundred of its pictures came so many a second */
 
+/* Counts the lines of the file NAME in the folder OWN by their kinds: a line
+   that has WORDS[i] in it adds one to COUNTS[i]. A line on the pictures shown
+   also adds one to rates. Returns how many lines there are, or -1 when the file
+   cannot be opened */
 static int count_lines(const char *own, const char *name, const char *const *words, unsigned long *counts, int kinds)
 {
 	static char line[4096];
@@ -430,6 +454,8 @@ void part_last(void)
 	tell_sound_and_network(log);
 }
 
+/* ---- the player's copy of the game's files ---- */
+
 /* whether one of a folder's own folders holds a maps folder: the player
    gave the folder around the right one */
 static int maps_one_further_in(const char *folder)
@@ -450,8 +476,9 @@ static int maps_one_further_in(const char *folder)
 	return found;
 }
 
-/* whether a folder has a file whose name begins (in small letters) and ends
-   so; its name */
+/* Whether a folder has a file whose name begins with BEGINS and ends with ENDS,
+   large and small letters alike. BEGINS has to be in small letters. The name of
+   the first such file goes into NAME */
 static int has_file(const char *folder, const char *begins, const char *ends, char *name, size_t size)
 {
 	const char *entry;
@@ -521,11 +548,9 @@ static void look_at_films(const char *copy)
 			"The game passes its films over. Unpack %s", again);
 }
 
-/* The game's own look at a copy whose files are all there: the program knows
-   what a listing does not show, a map of another build or cut short, a font
-   that is missing, an executable that is not the game's. Its lines name
-   folders, so they are for the window alone. What it has against default.xbe
-   names none, and look_at_executable tells it */
+/* how a line of the program's look on default.xbe begins; and what the look has
+   against that file: nothing, that it cannot be opened, or that it is not the
+   game's */
 #define EXECUTABLE_WORDS "the game's executable, default.xbe, "
 enum { EXECUTABLE_GOOD, EXECUTABLE_SHUT, EXECUTABLE_OTHER };
 
@@ -563,6 +588,13 @@ static int tell_refusal(char *said)
 	return 1;
 }
 
+/* Has the game's program look at a copy whose files are all there, and tells
+   what it finds. The program knows what a listing does not show, a map of
+   another build or cut short, a font that is missing, an executable that is not
+   the game's. Its lines name folders, so they are for the window alone. What it
+   has against default.xbe names none: that is returned (EXECUTABLE_GOOD and the
+   others), and look_at_executable tells it. EXECUTABLE_GOOD is also the answer
+   when the look did not come to its end */
 static int look_at_copy(const char *folder)
 {
 	static char said[0x10000];
@@ -691,9 +723,9 @@ static int choose_copy(char *folder, size_t size)
 	return 1;
 }
 
-/* the maps folder and the files in it. The answer: 1 when all is there, so that
-   the game itself can look at it; 0 when something is amiss; -1 when there is no
-   such folder */
+/* Looks at the maps folder and the files in it, and tells what is wrong. Returns
+   1 when all is there, so that the game itself can look at it; 0 when something
+   is amiss; -1 when there is no such folder or it may not be opened */
 static int look_at_maps(const char *folder)
 {
 	unsigned long away = 0, shut = 0, files = 0, map_files = 0, empty = 0;
@@ -762,7 +794,8 @@ static int look_at_maps(const char *folder)
 	return 0;
 }
 
-/* EXECUTABLE: what the game said of it (look_at_copy) */
+/* Tells whether default.xbe is beside the maps folder and whether the game can
+   use it. EXECUTABLE: what the game said of it (look_at_copy) */
 static void look_at_executable(const char *folder, int executable)
 {
 	char path[PATH_ROOM + 800];

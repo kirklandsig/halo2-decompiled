@@ -304,7 +304,7 @@ static void first_frame(void)
 	counts after = read_counts();
 	TEST_CHECK("frame", "the two clears were done where the backend keeps its pixels (both places with the check)",
 		clear_counts_match(before, after, 2));
-	TEST_CHECK("frame", "the clear fills the viewport with the colour word and the rest stays, byte for byte",
+	TEST_CHECK("frame", "the clear fills the viewport with the color word and the rest stays, byte for byte",
 		backend_holds_expected());
 	TEST_CHECK("frame", "render_target_clear_full_screen's clear leaves the caller's viewport", kept.Y == 60 && kept.Height == 360);
 	bool same = game_writes_rectangle(200, 150, 440, 330, 1, true);
@@ -351,7 +351,7 @@ static void third_frame(void)
 	expect_depth_clear(0, 60, 640, 360, CLEAR_DEPTH | CLEAR_STENCIL, 1.0f, 0);
 	counts after = read_counts();
 	depth_counts depth_after = read_depth_counts();
-	TEST_CHECK("frame", "depth and stencil alone (flags 3) leave the colour as it is",
+	TEST_CHECK("frame", "depth and stencil alone (flags 3) leave the color as it is",
 		backend_holds_expected() && after.uncleared == before.uncleared + 1);
 	TEST_CHECK("depth", "and clear the depth buffer's viewport to depth 1 and stencil 0, where the backend keeps it",
 		depth_holds_expected() && clear_counts_match(depth_before, depth_after, 1));
@@ -452,7 +452,7 @@ static void fifth_frame(void)
 	TEST_CHECK("depth", "a clear after the lock keeps what the memory held", depth_holds_expected());
 	D3DDevice_SetRenderTarget(g_back, g_depth);
 	present();
-	TEST_CHECK("frame", "the colour is untouched by the depth clears: the fifth frame is the third (its buffer), "
+	TEST_CHECK("frame", "the color is untouched by the depth clears: the fifth frame is the third (its buffer), "
 		"byte for byte", shown_holds_expected());
 }
 
@@ -532,10 +532,10 @@ static void other_targets(void)
 		*first == 0x01020304 && *inner == 0xa1b2c3d4 && *last == 0x01020304);
 	TEST_CHECK("frame", "and leaves the back buffer as it was", backend_holds_expected());
 	/* that memory is the depth buffer's: its words are now the
-	   colour view's, and a depth clear after it starts from them */
+	   color view's, and a depth clear after it starts from them */
 	fill_masked_rectangle(g_depth_expected, 0, 0, g_width, g_height, 0xffffffffu, 0x01020304);
 	fill_masked_rectangle(g_depth_expected, 8, 8, 16, 16, 0xffffffffu, 0xa1b2c3d4);
-	TEST_CHECK("depth", "the depth buffer holds what the colour view cleared", depth_holds_expected());
+	TEST_CHECK("depth", "the depth buffer holds what the color view cleared", depth_holds_expected());
 	D3DDevice_SetRenderTarget(&view, g_depth);
 	clear_depth(16, 16, 32, 32, CLEAR_DEPTH, 0.5f, 0);
 	TEST_CHECK("depth", "and a depth clear after it changes the depth part of those words alone",
@@ -725,7 +725,7 @@ static void totals_and_release(void)
 		"frames_checked %lu frames_different %lu\n",
 		total.software_clears, total.backend_clears, total.uncleared, total.uploads, total.downloads,
 		total.frames_written, total.frames_checked, total.frames_different);
-	TEST_CHECK("frame", "the drawing backend did the whole-colour clears (it is on), or none (headless)",
+	TEST_CHECK("frame", "the drawing backend did the whole-color clears (it is on), or none (headless)",
 		g_drawing ? total.backend_clears > CLEAR_THRESHOLD && total.uploads > 0 && (g_checking ? total.downloads == 0 : total.downloads > 0)
 			: total.backend_clears == 0 && total.uploads == 0 && total.downloads == 0);
 	TEST_CHECK("frame", "with the check, every presented frame's image was compared with the memory and none differed",

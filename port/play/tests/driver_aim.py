@@ -13,7 +13,7 @@ CURVE = [0.0, 0.1, 0.2, 0.4, 0.7, 1.0]
 READS = {look.COUNT: 6, look.RAMPS[0]: struct.pack("<3f", 0.875, 0.5, 2.0),
          look.RAMPS[1]: struct.pack("<2f", 0.25, 1.5), look.SPEED: struct.pack("<2f", 100.0, 50.0),
          look.CURVE[0]: struct.pack("<4f", *CURVE[:4]),
-         look.CURVE[1]: struct.pack("<4f", *CURVE[4:], float("nan"), 9.0)}          # (what lies behind the curve)
+         look.CURVE[1]: struct.pack("<4f", *CURVE[4:], float("nan"), 9.0)}  # NaN and 9.0 follow the last curve point.
 
 
 # ---- the rule

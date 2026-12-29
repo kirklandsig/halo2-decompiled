@@ -28,7 +28,7 @@ KEY_FRAME = 0x80       # high bit of the stream number
 PAYLOAD_LENGTH_16 = 0x80  # high two bits of the payload count
 # Where music_packets puts things in a packet of several payloads, and the bytes before each payload's data.
 PADDING_AT, FIRST_PAYLOAD, PAYLOAD_HEAD = 5, 14, 17
-# In a payload's head the offset of its data in the block begins here, behind the stream's and the block's number.
+# In the payload header, the data offset within the block follows the stream and block numbers.
 OFFSET_AT = 2
 FIRST_CUT, SECOND_CUT = 300, 500        # where "parts" cuts a block in three
 INTERLEAVED_S16, INTERLEAVED_FLOAT, PLANAR_S16 = "1", "3", "6"

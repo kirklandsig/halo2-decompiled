@@ -170,7 +170,7 @@ matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 ```
 
 3 new matches, none lost:
-- @andrewnakas's #2298, #2300, #2301: `0x1fb510` (#2298: a second release call in the other case's arm, as retail's register order shows), `0x146a20` (#2300: the start-up allocator's memory is built in place right behind its header) and `0x1ba8c0` (#2301: one shared tested getter takes the place of a barrier and three `volatile` forms, also in three matched functions beside it) match.
+- @andrewnakas's #2298, #2300, #2301: `0x1fb510` (#2298: a second release call in the other case's arm, as retail's register order shows), `0x146a20` (#2300: the start-up allocator constructs its storage in place immediately after its header) and `0x1ba8c0` (#2301: one shared tested getter takes the place of a barrier and three `volatile` forms, also in three matched functions beside it) match.
 
 ## 2026-12-23: 11298 functions match
 
@@ -8511,7 +8511,7 @@ matched 969 of 1436 physics library functions (139357 of 290362 bytes, 47.99%)
 ```
 
 No new matches; owners corrected:
-- The 400 unlabelled library rows between `0x2d6fc0` and `0x3202bb`, and `0x372300`, are the physics library: decompiling shows they build without link-time code generation and use the standard calling conventions. Their 34 matched functions now count as the physics library.
+- The 400 unlabeled library rows between `0x2d6fc0` and `0x3202bb`, and `0x372300`, are the physics library: decompiling shows they build without link-time code generation and use the standard calling conventions. Their 34 matched functions now count as the physics library.
 - `0x183910` and the allocator functions `0x22c390`, `0x22c3e0`, `0x22cb00` and `0x22cb90` are the game's: they build with link-time code generation and use its register conventions. All five were already matched.
 
 ## 2026-10-26: 9700 functions match
@@ -10729,7 +10729,7 @@ matched 8710 of 11318 game functions (1162254 of 2784283 bytes, 41.74%)
 ```
 
 20 new matches, none lost:
-- Machine 3's batch 36 (#482): 20 functions match, among them `0x2232a0` (through `0x2f800`'s retail parameter order), `0x64060`, `0x64100` and `0x6dcc0`, `0x7a840` and four neighbours through the `0x4cf790` global record, and `0x1c2b10`, `0x215880`, `0x20ad40`, `0x1d0a20`, `0x173cb0`, `0x168470`, `0x2039d0` and `0xa9a70`.
+- Machine 3's batch 36 (#482): 20 functions match, among them `0x2232a0` (through `0x2f800`'s retail parameter order), `0x64060`, `0x64100` and `0x6dcc0`, `0x7a840` and four neighbors through the `0x4cf790` global record, and `0x1c2b10`, `0x215880`, `0x20ad40`, `0x1d0a20`, `0x173cb0`, `0x168470`, `0x2039d0` and `0xa9a70`.
 
 ## 2026-10-14: 8690 functions match
 
@@ -11069,7 +11069,7 @@ matched 8508 of 11318 game functions (1102954 of 2784283 bytes, 39.61%)
 
 14 new matches, none lost:
 - Machine 3 batch 13 (#445): `0x126360`, `0x126df0`, `0x1c6010`, `0x1dd290`, `0x200ee0`, `0x240160` and `0x2580c0`, and through an `inline` on normalize2d `0xede60`, `0x1be6e0` and `0x1c0a30`
-- Machine 3 Opus lane P round 23 (#442): `0x13f700` (a behaviour fix to its kerning call) and `0x13bb40`
+- Machine 3 Opus lane P round 23 (#442): `0x13f700` (a behavior fix to its kerning call) and `0x13bb40`
 - Machine 3 Codex deep lane 1 round 56 (#443): `0x191420`
 - Machine 3 Codex lane Y round 22 (#444): `0x927b0`
 
@@ -11146,7 +11146,7 @@ matched 8416 of 11318 game functions (1082400 of 2784283 bytes, 38.88%)
 
 24 new matches, none lost:
 - @BrassMonkey71 (#321): `0x2099f0`; giving `0x20a290` (machine 3) the retail parameters also matched seven more script functions of machine 3
-- Machine 3 batch 10 (#432): 15 functions, among them `0x1c5400`, `0x203cc0`, `0x218d70` and `0x25b120` (with a behaviour fix)
+- Machine 3 batch 10 (#432): 15 functions, among them `0x1c5400`, `0x203cc0`, `0x218d70` and `0x25b120` (with a behavior fix)
 - Machine 3 Codex lane F round 27 (#431): `0x188130`
 
 ## 2026-10-13: 8392 functions match
@@ -11300,7 +11300,7 @@ matched 8217 of 11318 game functions (1033217 of 2784283 bytes, 37.11%)
 ```
 
 56 new matches, none lost:
-- The third machine's batch 5 (#410, +36), over its lanes N, Q, R, S, T and H, with three behaviour fixes (`0x170bb0` passes its state blocks in retail's order, `0x15f120` calls the `vsnprintf` form, and `0x1583d0`'s parameters are named for the values they receive).
+- The third machine's batch 5 (#410, +36), over its lanes N, Q, R, S, T and H, with three behavior fixes (`0x170bb0` passes its state blocks in retail's order, `0x15f120` calls the `vsnprintf` form, and `0x1583d0`'s parameters are named for the values they receive).
 - The second machine's lanes (#407, #408, #409, #411, +14): lane D lower +9 (including lane J's `0x94680` and `0x946c0` and lane F's `0x18fb34` through their callees), lane J +3, lanes B and M +1 each.
 - This machine's deep lanes (+6): lane 1's `0xc3220` (the partition globals at 0x4e0310 are now one struct global) and `0x269e60`, lane 2's `0x251d84` and `0x2b225a`, and lane 3's `0x1ef70` and `0x36880`.
 
@@ -11311,7 +11311,7 @@ matched 8161 of 11318 game functions (1016900 of 2784283 bytes, 36.52%)
 ```
 
 5 new matches, none lost:
-- Claude lane 1, round 10 (+5), on Opus 5.5: `0x3ea60` and `0x1c810` match once neighbouring globals that retail treats as one block become one struct global each (the node matrix cache, and the texture stage storage in `include/texture_stage_storage.h`); `0x2c8bf5` makes its call in every switch case, `0x1e4310` inlines a copy of a matched helper, and `0x1c4a0` is a constructor run at startup.
+- Claude lane 1, round 10 (+5), on Opus 5.5: `0x3ea60` and `0x1c810` match once neighboring globals that retail treats as one block become one struct global each (the node matrix cache, and the texture stage storage in `include/texture_stage_storage.h`); `0x2c8bf5` makes its call in every switch case, `0x1e4310` inlines a copy of a matched helper, and `0x1c4a0` is a constructor run at startup.
 
 ## 2026-10-13: 8156 functions match
 
@@ -11370,7 +11370,7 @@ matched 8085 of 11318 game functions (997681 of 2784283 bytes, 35.83%)
 ```
 
 68 new matches, none lost:
-- The third machine's batch 3 (#389, +63), over its lanes N, Q, R, S, T and H, with fixes that change behaviour to retail's: `0x142a60` reads both scales before its assembly block (which also brings several callers of other owners much closer), `0x105a80` takes retail's switch cases, and four call sites pass the arguments retail passes.
+- The third machine's batch 3 (#389, +63), over its lanes N, Q, R, S, T and H, with fixes that change behavior to retail's: `0x142a60` reads both scales before its assembly block (which also brings several callers of other owners much closer), `0x105a80` takes retail's switch cases, and four call sites pass the arguments retail passes.
 - The second machine's lane F, round 23 (#388, +4): `0x187df0`, and the third machine's `0x105dd0`, `0x107980` and `0x166cd1`, whose callee `0x189060` now takes retail's registers.
 - Deep lane 1, round 43 (+1): `0x22f28c`; `0xbffa0` is 15 differences closer.
 
@@ -12106,7 +12106,7 @@ matched 7420 of 11318 game functions (863786 of 2784283 bytes, 31.02%)
 
 12 new matches, none lost:
 - Machine 2's lane D lower half, deep round 11 (#292): 0x61e00, 0x662f0, 0x69260, 0x6aee0.
-- Lane D upper half, deep round 11 (#293): 0x80aa0, 0x87ac0, 0x8c3a0, and 0x1a4141 as a side effect; also a behaviour fix in 0x8ef60.
+- Lane D upper half, deep round 11 (#293): 0x80aa0, 0x87ac0, 0x8c3a0, and 0x1a4141 as a side effect; also a behavior fix in 0x8ef60.
 - Lane O, deep round 19 (#294): 0x242510. Lane K, deep round 16 (#295): 0x2277b0, and 0x2079f0 as a side effect. Lane M, deep round 17 (#296): 0x1acfd0.
 - Lane B, deep round 11 (#291): 0x1f2250 now returns bool (code only).
 
@@ -12583,7 +12583,7 @@ matched 6901 of 11318 game functions (762446 of 2784283 bytes, 27.38%)
 ```
 
 6901 new matches, none lost:
-- Merge batch r21: UI-core rounds 11 to 13 (+9: the main menu and window-manager initialisers, two text-widget helpers and lobby/settings screen code).
+- Merge batch r21: UI-core rounds 11 to 13 (+9: the main menu and window-manager initializers, two text-widget helpers and lobby/settings screen code).
 
 ## 2026-10-07: 6892 functions match
 
@@ -12727,7 +12727,7 @@ matched 6617 of 11318 game functions (715693 of 2784283 bytes, 25.70%)
 ```
 
 6617 new matches, none lost:
-- Codex lane R rounds 5 and 6: 16 effects and decals functions (0x1730a0 to 0x17d900), plus lane K's 0x22a060 through its callee 0x177260; also fixes the inverted colour-query test in 0x17b5d0 that @coldspear found.
+- Codex lane R rounds 5 and 6: 16 effects and decals functions (0x1730a0 to 0x17d900), plus lane K's 0x22a060 through its callee 0x177260; also fixes the inverted color-query test in 0x17b5d0 that @coldspear found.
 
 ## 2026-10-06: 6600 functions match
 
@@ -13093,7 +13093,7 @@ matched 6274 of 11318 game functions (655763 of 2784283 bytes, 23.55%)
 ```
 
 10 new matches, none lost:
-- **Codex lane P** (8): team colours, palette, string and HUD helpers in the 0x130000–0x13ffff range, plus 0x7f720 and 0x7f790; a corrected prototype also makes UI functions 0x2c0400 and 0x24ce9d match.
+- **Codex lane P** (8): team colors, palette, string and HUD helpers in the 0x130000–0x13ffff range, plus 0x7f720 and 0x7f790; a corrected prototype also makes UI functions 0x2c0400 and 0x24ce9d match.
 
 ## 2026-10-06: 6264 functions match
 
@@ -13479,7 +13479,7 @@ matched 5602 of 11318 game functions (562650 of 2784283 bytes, 20.21%)
 - @Banshee64: the unit object type (#33, 22 matches), cloth simulation (#48), flexible chain callbacks (#50, 7 matches), and 0x23e340's seventh argument (#51).
 - @coldspear: synthetic class names in the linkmap tests (#45).
 
-**Provenance clean-up.** A rescan found identifiers that recent merges had brought in and that match non-permitted sources exactly. 40 names were renamed to behavioural names or placeholders. The rescan now also covers names that appear only in comments and docs.
+**Provenance clean-up.** A rescan found identifiers that recent merges had brought in and that match non-permitted sources exactly. 40 names were renamed to behavioral names or placeholders. The rescan now also covers names that appear only in comments and docs.
 
 ## 2026-10-05: 5572 functions match
 
@@ -13495,7 +13495,7 @@ matched 5572 of 11318 game functions (560032 of 2784283 bytes, 20.11%)
 matched 5539 of 11318 game functions (557648 of 2784283 bytes, 20.03%)
 ```
 
-**Codex lane D**, round 17: 4 new matches, none lost. They cover voice packet submission, the simulation-world replication reset, a session helper, and connection initialisation.
+**Codex lane D**, round 17: 4 new matches, none lost. They cover voice packet submission, the simulation-world replication reset, a session helper, and connection initialization.
 
 ## 2026-10-05: 5535 functions match
 
@@ -13733,7 +13733,7 @@ matched 5259 of 11318 game functions (523598 of 2784283 bytes, 18.81%)
 ```
 
 - **Game code now ends at 0x2cb510.** The four functions above it are zlib from the SDK's D3DX library.
-- **Function discovery recognises functions that never return.** A call to one ends the caller, so two rows that ran into the next function are now split. One misdetected start is excluded.
+- **Function discovery recognizes functions that never return.** A call to one ends the caller, so two rows that ran into the next function are now split. One misdetected start is excluded.
 - **New marker for compiler-generated vcall thunks** (`// @retail 0x<va> vcall <offset>`). Its first use matches 0x234c5f.
 
 ## 2026-10-05: 5258 functions match
@@ -14463,7 +14463,7 @@ matched 2604 of 11317 game functions (205329 of 2783395 bytes, 7.38%)
   rest of the Juggernaut engine;
 - **lane A**, round 5: the AI-script index register (the cause was in the
   function's own body), more script evaluators and localized text lookups;
-- **lane M**, round 1 (`0x1a0000`): the motion sensor and actor behaviour
+- **lane M**, round 1 (`0x1a0000`): the motion sensor and actor behavior
   handlers.
 
 Two source patterns that unlocked many functions this round, now in our
@@ -14601,7 +14601,7 @@ matched 1292 of 17069 functions in scope (101876 of 3731252 bytes, 2.73%)
   addresses and more. Their duplicated constants, inline vector helpers and
   types now live in shared headers.
 
-## 2026-10-02: 1183 functions match; joint behaviour and Bink playback
+## 2026-10-02: 1183 functions match; joint behavior and Bink playback
 
 ```
 matched 1183 of 11317 game functions (89984 of 2783395 bytes, 3.23%)
@@ -14609,7 +14609,7 @@ matched 1183 of 17069 functions in scope (89984 of 3731252 bytes, 2.41%)
 ```
 
 Two more files from @Banshee64 are merged: `ai_joint_behaviors.cpp` (actor joint
-behaviour, whose seven callbacks are now wired into the slot-handler tables
+behavior, whose seven callbacks are now wired into the slot-handler tables
 with their retail `__stdcall` convention) and `movie_player.cpp` (Bink movie
 playback and its memory callbacks).
 
@@ -14641,7 +14641,7 @@ owns one address region and works through it on its own branch, like an
 outside contributor. Two lanes finished their first stint:
 - one decompiled 143 of the script engine's built-in function evaluators, each
   followed by its retail definition data;
-- one decompiled 65 actor slot-handler (AI behaviour) callbacks, with their
+- one decompiled 65 actor slot-handler (AI behavior) callbacks, with their
   handler structs at retail addresses.
 
 **Contributors.** @Banshee64's `network_address_checks.cpp` is merged, and more
@@ -14835,8 +14835,8 @@ matched 132 of 11802 game functions (14647 of 2782989 bytes, 0.53%)
 matched 132 of 17586 functions in scope (14647 of 3730854 bytes, 0.39%)
 ```
 
-**How the work is organised.** Parallel workers each take a batch of
-neighbouring functions. A batch is usually one source file. Workers
+**How the work is organized.** Parallel workers each take a batch of
+neighboring functions. A batch is usually one source file. Workers
 send their work back in waves. Each wave is merged into `main`, and the
 globals that several files share are unified in `include/globals.h`. Wave 2
 and wave 3 together added 91 matches.
@@ -14973,10 +14973,10 @@ Only `game` functions are ours to decompile. "In scope" is everything except
 **What we found while building the inventory:**
 - Discovery needed end clamping, and had to drop weak starts that land in the
   middle of an instruction.
-- Library code is recognised by byte signature from the SDK's own `.lib`
+- Library code is recognized by byte signature from the SDK's own `.lib`
   files (CRT, XAPI, DSOUND, XONLINE, XVOICE, XNET, D3DX) and by section (D3D8,
   XPP, Bink, WMA).
-- Unnamed functions take the owner of their neighbours.
+- Unnamed functions take the owner of their neighbors.
 - The 586 MSVC exception-handling stubs are classed `eh`: they are
   compiler-generated, not work items, and the checker does not check them.
 - A bug that let the checker accept a wrong address field (an absolute field

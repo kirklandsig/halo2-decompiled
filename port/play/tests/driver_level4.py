@@ -265,9 +265,9 @@ def weapons_of_the_yard():
 
 @check
 def runs_of_the_fourth_level():
-    """Check when the unit runs past enemies: by the gate's two strong ones, to volume 52, past the marksmen behind
-    volume 20, and in the third structure."""
-    # the gate's two strong ones (ARMOURED): with neither in the way to the next place the unit runs by them, not with
+    """Check when the unit runs past enemies at the gate, on the way to volume 52, at the crossing after
+    volume 20 and in the third structure. The gate has two strong enemies and the crossing has marksmen."""
+    # the gate's two strong ones (ARMORED): with neither in the way to the next place the unit runs by them, not with
     # one in the way or the shield low
     def by_gate(*foes, shield=1.0):
         d, sent, logs = at_goal(1016, at4(17.0, 17.6, -1.6), level=4, origin=level4.START, start_facing=0.0,
@@ -287,7 +287,7 @@ def runs_of_the_fourth_level():
         d, sent, logs = at_goal(1052, at4(x, 257.0, -8.2), origin=level4.START, start_facing=0.0, rounds=rounds,
                                 vitality=Vitality(30.0, 70.0, 1.0, 1.0))
         assert bool(d.rush(1.0, 1000, at4(x, 257.0, -8.2), 1052, box52)) == runs, (rounds, x, logs)
-    # past the marksmen round the crossing behind volume 20 with rounds in hand too
+    # After volume 20 the unit runs past the marksmen at the crossing even when it has ammunition.
     for goal in (1019, 1023, 1027, 1021, 1029):
         near = level_box(at4(3.0, 0.0, 0.0), (1.0, 1.0, 2.0))
         d, _, logs = at_goal(goal, at4(0.0, 0.0, 0.0), origin=level4.START, start_facing=0.0, rounds=(60, 60),

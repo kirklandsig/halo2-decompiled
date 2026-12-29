@@ -4,7 +4,7 @@
    vary across the triangle, port_pixel_lods_at calculates them at each pixel.
    port_pixel_shade runs the four texture stages, including the dot products
    and the water effect. graphics_texel_reads.c reads the textures and
-   graphics_pixel_colour.c runs the color program.
+   graphics_pixel_colors.c runs the color program.
    port_pixel_finish tests alpha and blends the color with the target pixel.
    This file also compares depth and stencil values. The rasterizer
    interpolates the depth (graphics_raster.c).
@@ -226,11 +226,11 @@ static void port_pixel_begin_offset(struct port_pixel_state *state)
 
 /* ---- Equal depths across pixel programs ----
 
-   The exact path writes whole depth steps even to a float buffer. The
-   lighter path can keep fractions of a step. Check both on devices with
-   float depth, and on Intel's with either format, before the first ordinary
-   draw on w. By then the device is open and its lock released.
-   The drawing thread runs the check once, also after a change of card. */
+   With automatic correction the drawing thread checks the active shading
+   path once per device with floating-point depth, and on Intel's cards
+   with either format. Either path can miss equal pixels. The exact path
+   writes whole depth steps and the lighter path can keep fractions of a
+   step. */
 static int port_layer_steps;   /* -1 while the check is pending */
 static int port_layer_least;   /* the steps that the device takes whatever the check finds */
 static float port_pixel_layers_nearer = -1.0f;   /* -1 unread, -2 use the device's result */
@@ -262,23 +262,26 @@ float port_pixel_layers_nearer_choose(float steps)
 
 enum { PORT_LAYER_LIMIT = 200 };
 
-/* On a miss, first rule out missing coverage or an alpha discard. Search
-   for the smallest offset that passes, then confirm it with a fresh draw.
-   No guess on a failed read, a transient miss or a failure even at the limit. */
+/* Return zero for a clean draw, the smallest confirmed positive offset
+   for a repeatable miss, or -1 if the check fails or is inconclusive.
+   EQUAL and LESS_EQUAL count misses on the first unadjusted draw.
+   Before searching, require both layers to cover every pixel with the
+   depth test set to ALWAYS, then reproduce the miss without an offset.
+   Otherwise a gap in coverage, a discard or a transient could look like a depth error. */
 static int port_layer_measure(int *equal, int *less_equal)
 {
-	int a, b, low = 0, high = PORT_LAYER_LIMIT;
+	int trial_equal, trial_less_equal, low = 0, high = PORT_LAYER_LIMIT;
 	int const missed = port_layer_misses(0, equal, less_equal);
 	if (missed <= 0)
 		return missed;
-	if (port_layer_misses(-1, &a, &b) != 0 ||
-		port_layer_misses(0, &a, &b) <= 0 ||
-		port_layer_misses(high, &a, &b) != 0)
+	if (port_layer_misses(-1, &trial_equal, &trial_less_equal) != 0 ||
+		port_layer_misses(0, &trial_equal, &trial_less_equal) <= 0 ||
+		port_layer_misses(high, &trial_equal, &trial_less_equal) != 0)
 		return -1;
 	while (high - low > 1)
 	{
 		int const middle = (low + high) / 2;
-		int const misses = port_layer_misses(middle, &a, &b);
+		int const misses = port_layer_misses(middle, &trial_equal, &trial_less_equal);
 		if (misses < 0)
 			return -1;
 		if (misses)
@@ -286,7 +289,7 @@ static int port_layer_measure(int *equal, int *less_equal)
 		else
 			high = middle;
 	}
-	return port_layer_misses(high, &a, &b) == 0 ? high : -1;
+	return port_layer_misses(high, &trial_equal, &trial_less_equal) == 0 ? high : -1;
 }
 
 static int port_layer_check(void)
@@ -305,9 +308,13 @@ static int port_layer_check(void)
 	return steps > 0 ? steps : 0;
 }
 
-/* The explicit setting wins, including zero. Never count the check in a
-   visibility test, draw it through a stipple pattern or run it while preparing
-   shapes under the backend lock. Only unoffset, read-only layers qualify. */
+/* Move read-only w layers with EQUAL or LESSEQUAL nearer and test both
+   with LESSEQUAL. This lets a layer pass when rounding puts it just beyond
+   its surface. Leave layers with a polygon offset alone.
+   In automatic mode the first w draw on an active device can run the check
+   outside shape preparation, visibility counts and stipple patterns. Apply
+   the result only while that device is active and ZBIAS is zero.
+   An explicit setting bypasses the check and the ZBIAS guard. Zero disables the move. */
 static void port_pixel_begin_layer(struct port_pixel_state *state)
 {
 	float steps;
@@ -631,12 +638,12 @@ static int port_dot_place(struct port_pixel_state const *state, DWORD stage, flo
 	return 1;
 }
 
-/* the fog colour of a queued draw. A draw reads the fog register's colour
+/* the fog color of a queued draw. A draw reads the fog register's color
    from the device's render state (D3DRS_FOGCOLOR) when it is drawn; a
    queued draw is drawn after the game has gone on, and may have set
-   another colour since. graphics_queue.c keeps the word as it stood when
+   another color since. graphics_queue.c keeps the word as it stood when
    the draw was queued. graphics_bands.c holds it on each thread that draws
-   the draw (port_pixel_fog_hold), so the draw reads the colour it would have read
+   the draw (port_pixel_fog_hold), so the draw reads the color it would have read
    drawn at once. A thread holding none reads the render state */
 static __thread int port_pixel_fog_held;
 static __thread DWORD port_pixel_fog_held_word;
@@ -683,9 +690,9 @@ DWORD port_pixel_fog_word(void)
    the low byte as its first part, the high one as its second. Public
    tests on the console's hardware agree with both (the first part is the
    texel's blue, by 00 across), and find a part's push its signed byte over
-   128, where the same part read as a colour is over 127.5: so the four
+   128, where the same part read as a color is over 127.5: so the four
    numbers are taken times 255 / 256. They also find the byte taken as
-   signed whether the colour sign asks for it or not; the game's water
+   signed whether the color sign asks for it or not; the game's water
    always asks, and here a part without the sign is its byte over 255.
    Choices: the stage's coordinates are over q as a flat read's are; and
    its level of detail is that of its own coordinates, without the push.
@@ -693,7 +700,7 @@ DWORD port_pixel_fog_word(void)
    A queued draw is drawn after the game has gone on and may have set
    other numbers, so graphics_queue.c keeps the four of each stage as
    they stood. graphics_bands.c holds them on each thread that draws the
-   draw (port_pixel_push_hold), as the fog colour's word above. A thread
+   draw (port_pixel_push_hold), as the fog color's word above. A thread
    holding none reads the device's state. */
 static __thread DWORD const (*port_pixel_push_held)[4];
 
@@ -760,8 +767,8 @@ static void port_pixel_push(DWORD stage, float const texture[4], float const tex
 	place[1] = texture[1] * over + (m[1] * texel[2] + m[3] * texel[1]);
 }
 
-/* Load the vertex colours and fog factor into the pixel program's registers. */
-static inline __attribute__((always_inline)) void port_pixel_load_colours(struct port_pixel_state const *state,
+/* Load the vertex colors and fog factor into the pixel program's registers. */
+static inline __attribute__((always_inline)) void port_pixel_load_colors(struct port_pixel_state const *state,
 	float const diffuse[4], float const specular[4], float fog, float registers[16][4])
 {
 	int c;
@@ -770,7 +777,7 @@ static inline __attribute__((always_inline)) void port_pixel_load_colours(struct
 		registers[PORT_REG_V0][c] = port_clamp(diffuse[c], 0.0f, 1.0f);
 		registers[PORT_REG_V1][c] = port_clamp(specular[c], 0.0f, 1.0f);
 	}
-	/* the fog register: the fog colour (D3DRS_FOGCOLOR: render_queue.cpp
+	/* the fog register: the fog color (D3DRS_FOGCOLOR: render_queue.cpp
 	   sets it from the scene's fog) and, in its alpha, the fog factor: the
 	   vertex program's fog output weighed across the triangle, within 0 to
 	   1, where 1 leaves the pixel as it is (the program's final combiner
@@ -797,7 +804,7 @@ static inline __attribute__((always_inline)) int port_pixel_regular_read(struct 
 	return 0;
 }
 
-/* Run one texture stage, keeping its colour and dot products for later stages.
+/* Run one texture stage, keeping its color and dot products for later stages.
    Keep the flat and volume cases separate so the mode is tested only once. */
 static inline __attribute__((always_inline)) void port_pixel_run_stage(struct port_pixel_state const *state,
 	DWORD stage, float const texture[4][4], float registers[16][4], struct port_dots *dots)
@@ -832,7 +839,7 @@ static inline __attribute__((always_inline)) void port_pixel_run_stage(struct po
 	case PORT_MODE_COORDINATES:
 	{
 		int c;
-		/* the coordinates themselves, as a colour */
+		/* the coordinates themselves, as a color */
 		for (c = 0; c < 4; c++)
 			t[c] = port_clamp(texture[stage][c], 0.0f, 1.0f);
 		break;
@@ -890,12 +897,12 @@ int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4
 	float registers[16][4];
 	if (!state->program)
 	{
-		/* no program: the vertex colour alone */
+		/* no program: the vertex color alone */
 		memcpy(out, diffuse, 4 * sizeof(float));
 		return 1;
 	}
 	memset(registers, 0, sizeof(registers));
-	port_pixel_load_colours(state, diffuse, specular, fog, registers);
+	port_pixel_load_colors(state, diffuse, specular, fog, registers);
 	port_pixel_textures(state, texture, registers);
 	if (!port_pixel_survives_kill(state, (float const (*)[4])registers))
 		return 0;
@@ -908,8 +915,8 @@ int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4
 
 /* ---- the alpha test and the blend ---- */
 
-/* a blend factor's four parts, from the source colour, the destination's
-   and the blend colour */
+/* a blend factor's four parts, from the source color, the destination's
+   and the blend color */
 static void port_factor(DWORD factor, float const source[4], float const destination[4], float const constant[4], float out[4])
 {
 	int c;

@@ -53,7 +53,8 @@ class Elf:
     and off is a byte offset from its start. define gives name that place.
     align returns False and changes nothing where the record's offset in its
     section is not a multiple of the alignment.
-    named maps each name to its symbol's index in the table."""
+    named maps names in the original symbol table to their indices.
+    It skips section and file symbols and excludes symbols appended by define."""
 
     def __init__(self, data):
         self.section_table, self.section_names, heads = read_elf_sections(data)
@@ -110,9 +111,10 @@ class Elf:
         return not section.flags & ELF_WRITABLE or self.text(self.section_names, section.title).startswith(".data.rel.ro")
 
     def alignment(self, name):
-        """Return the alignment that a definition's place is sure to have: its
-        section's, or less if its offset in the section is a multiple of less.
-        value & -value is the largest power of two that divides the offset."""
+        """Return the guaranteed alignment of a definition in bytes.
+        At offset zero it has the section's alignment, at least one byte.
+        Otherwise take the smaller of the section's alignment and the largest
+        power of two that divides the offset (value & -value)."""
         sec, value = self.place(name)
         most = max(1, self.heads[sec].alignment)
         return most if not value else min(most, value & -value)

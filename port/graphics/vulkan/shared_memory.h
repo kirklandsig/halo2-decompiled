@@ -380,7 +380,7 @@ static struct port_vulkan_image *port_vk_image_of(struct port_target const *targ
 	{
 		port_vk_image_destroy(slot);
 		port_vk_save_images_and_disable(target->depth ? "an image for the depth buffer could not be made" :
-			"an image for a colour target could not be made");
+			"an image for a color target could not be made");
 		return NULL;
 	}
 	slot->used_at = ++port_vulkan_clock;

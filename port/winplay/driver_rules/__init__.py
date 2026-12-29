@@ -17,12 +17,12 @@ ARM = 1.6                       # an enemy this near counts as being within arm'
 # Times are in game ticks unless stated otherwise, as in driver/state.py.
 # port/play/tests/driver_state.py compares this list with the code.
 KEYS = {
-    # ---- armoured enemies
-    "armoured": ("armoured", "the squads found armoured, for the level"),
-    "armoured_at": ("armoured", "{(goal, squad)}: what was put into the driver's own table of them for that"),
+    # ---- armored enemies
+    "armored": ("armoured", "the squads found armored, for the level"),
+    "armored_at": ("armoured", "{(goal, squad)}: what was put into the driver's own table of them for that"),
     "hard_left": ("armoured", "{an enemy's record: what was left of it at the last look}, of those squads"),
     "unhurt": ("armoured", "{an enemy's record: {n, left, t}}: the blows in a row that took nothing from it"),
-    "at_armour": ("armoured", "True while the driver's fight is with one, by the rule's own numbers"),
+    "at_armor": ("armoured", "True while the driver's fight is with one, by the rule's own numbers"),
     "ran_past": ("armoured", "the tick the last run past one began"),
     "bomb": ("armoured", "the Grenade to go to, None for none"),
     "bomb_walk": ("armoured", "{to, last, least}: the straight walk to it, and how near that came"),

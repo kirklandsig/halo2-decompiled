@@ -182,7 +182,7 @@ static void port_evdev_tell_added(const struct port_evdev_pad *pad, const char *
 			"twice, as Steam can show it. If it is another, press a button on it, and it plays.\n", pad->who.id.vendor, pad->who.id.product);
 	else if (pad->binds)
 	{
-		const char *name = strchr(map, ',') + 1; /* (behind the pad's identifier) */
+		const char *name = strchr(map, ',') + 1; /* the name follows the pad's identifier and a comma */
 		fprintf(stderr, "port runtime: gamepads: the gamepad in port %d follows the map for \"%.*s\" (%d elements)\n",
 			port + 1, (int)strcspn(name, ","), name, pad->bind_count);
 	}
@@ -311,9 +311,9 @@ static int port_evdev_read(struct port_evdev_pad *pad)
 		}
 		if (older_events)
 		{
-			/* A report behind lost events had the device asked for its keys in the middle of this buffer (port_evdev_event).
-			   The kernel forgets the later key events that it still has when it is asked, and the rest of this buffer is
-			   older than its answer. So ask again behind the buffer's last event. */
+			/* The first report after lost events made port_evdev_event query the keys partway through this buffer.
+			   The kernel discards queued key events on a query, and the remaining events in this buffer predate the reply.
+			   Query the keys again after processing the last event in the buffer. */
 			port_evdev_sync(pad);
 			port_evdev_publish(pad);
 		}

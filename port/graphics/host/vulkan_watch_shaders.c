@@ -581,7 +581,7 @@ static void check_pipeline_raster(const VkPipelineRasterizationStateCreateInfo *
 static void check_pipeline_blend(const VkPipelineColorBlendStateCreateInfo *z, struct object const *pass)
 {
 	VkPipelineColorBlendAttachmentState const *b = z->pAttachments;
-	uint32_t const format = pass && pass->colour >= 0 ? pass->attachments[pass->colour].format : 0;
+	uint32_t const format = pass && pass->color_attachment >= 0 ? pass->attachments[pass->color_attachment].format : 0;
 	if (z->logicOpEnable)
 		check_feature(F_LOGIC, "a pipeline with a logic operation");
 	if (z->attachmentCount && b->blendEnable)
@@ -590,12 +590,12 @@ static void check_pipeline_blend(const VkPipelineColorBlendStateCreateInfo *z, s
 			b->dstColorBlendFactor >= FIRST_DUAL_SOURCE_BLEND_FACTOR ||
 			b->srcAlphaBlendFactor >= FIRST_DUAL_SOURCE_BLEND_FACTOR ||
 			b->dstAlphaBlendFactor >= FIRST_DUAL_SOURCE_BLEND_FACTOR)
-			check_feature(F_DUAL_BLEND, "a pipeline that blends with a second colour");
+			check_feature(F_DUAL_BLEND, "a pipeline that blends with a second color");
 		if (format && !(format_uses(format, 0) & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT))
 			report("a pipeline blends into a format this card does not blend (%u)", format);
 	}
-	if (pass && (int)z->attachmentCount != (pass->colour >= 0))
-		report("a pipeline's blend states are not as many as its pass's colour images");
+	if (pass && (int)z->attachmentCount != (pass->color_attachment >= 0))
+		report("a pipeline's blend states are not as many as its pass's color images");
 }
 
 /* Check the resources, limits and enabled features of the first pipeline in the call.

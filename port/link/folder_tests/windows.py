@@ -204,8 +204,8 @@ def check_start_file(player, check):
          player.remembers(left["in place"].top / "saves", player.iso) and left["in place"].asked.count("COPY|") == 1 and
          not (left["in place"].top / "saves" / "d").exists())
     said("the next start from it", "next in place", went("next in place", player.iso) and not left["next in place"].asked)
-    said("a folder behind it", "typed", went("typed", whole) and player.remembers(left["typed"].top / "saves", whole) and
-         not left["typed"].asked)
+    said("a folder passed on the command line", "typed", went("typed", whole) and
+         player.remembers(left["typed"].top / "saves", whole) and not left["typed"].asked)
     none = left["none"]
     said("no copy", "none", none.status == "1" and GIVEN_NONE in none.screen and not none.output and none.asked.count("MESSAGE|") == 1)
     said("a cut image, then a folder", "wrong", went("wrong", whole) and "it is cut short" in left["wrong"].asked)
@@ -221,7 +221,8 @@ def check_start_file(player, check):
          saves.get("u/a profile/name") == b"mine" and "z/x" not in saves, sorted(saves))
     said("an image dropped on it", "dropped", went("dropped", player.iso) and not left["dropped"].asked)
     said("a name with the interpreter's signs", "dropped signs", went("dropped signs", player.signs))
-    said("a folder behind it, and another one in the settings file", "another in the settings", went("another in the settings", whole))
+    said("a folder passed on the command line takes precedence over one in the settings file",
+         "another in the settings", went("another in the settings", whole))
     said("a copy whose place cannot be written down", "not written down",
          went("not written down", left["not written down"].top / "saves" / "d") and left["not written down"].asked.count("MESSAGE|") == 1)
     off, loader = "was broken off before its end", "has no Vulkan loader for 32-bit programs"

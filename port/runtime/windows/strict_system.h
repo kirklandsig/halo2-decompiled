@@ -1,5 +1,5 @@
 /* port/runtime/windows/strict_system.h redirects selected system calls
-   to strict_system.c to test Windows behaviour that Wine does not show.
+   to strict_system.c to test Windows behavior that Wine does not show.
 
    port/runtime/test.py --windows uses clang's -include to put this header
    before the host layer and places_windows.c in selected test builds.

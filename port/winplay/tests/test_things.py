@@ -12,7 +12,7 @@ from winplay.player import arms, common, riding, scripts_read, switches, weapons
 from winplay.tests.support import check, put_back
 from winplay.tests.test_goals import way_text
 from winplay.tests.worlds import (
-    DEFAULT_BOXES, EYE_ABOVE_CENTRE, DeviceWorld, last_rows, level_report_text, stand_in_ways)
+    DEFAULT_BOXES, EYE_ABOVE_CENTER, DeviceWorld, last_rows, level_report_text, stand_in_ways)
 from winplay.tests.level_worlds import LevelWorld, answer_of, level_world_run
 from winplay.tests.fight_worlds import (
     FAR, LOOSE_WEAPON_INDEX, ArmsWatcher, ArmsWorld, FightWatcher, FightWorld,
@@ -48,10 +48,10 @@ def level_use():
         assert world.used_at == (None if second < used_at else used_at), (second, world.used_at)
 
     class LiftWorld(HeldSwitchWorld):
-        """LevelWorld with the control at CENTRE as a lift's switch: held for 6 reads it lets the platform down."""
+        """LevelWorld with the control at CENTER as a lift's switch: held for 6 reads it lets the platform down."""
         def __init__(self, *a, **k):
             super().__init__(*a, **k)
-            self.centre, self.radius, self.front = [4.0, 0.0, 1.5], 0.3, 180.0
+            self.center, self.radius, self.front = [4.0, 0.0, 1.5], 0.3, 180.0
             self.pitch = 40.0
 
         def settle(self):
@@ -109,11 +109,11 @@ def level_switch_on_way():
                 return None
             raw = bytearray(size)
             if index == NEAR_MACHINE:
-                centre = (3.0, 1.5, 1.0)
+                center = (3.0, 1.5, 1.0)
                 opening = 0.0 if w.used_at is None else min(1.0, (w.t - w.used_at) / ARM_SECONDS)
             else:
-                centre, opening = (40.0, 0.0, 1.0), w.t
-            struct.pack_into("<3f", raw, at["centre"], *centre)
+                center, opening = (40.0, 0.0, 1.0), w.t
+            struct.pack_into("<3f", raw, at["center"], *center)
             struct.pack_into("<f", raw, at["open"], opening)
             return bytes(raw)
 
@@ -125,7 +125,7 @@ def level_switch_on_way():
 
         def __init__(self, *a, **k):
             super().__init__(*a, **k)
-            self.centre, self.radius, self.front = [2.0, 1.1, 1.5], 0.3, -90.0
+            self.center, self.radius, self.front = [2.0, 1.1, 1.5], 0.3, -90.0
 
         def settle(self):
             super().settle()
@@ -207,7 +207,7 @@ class CutWatcher(ArmsWatcher):
         name = self.NAMES_OF_THINGS.get(idx)
         if name in w.hung and at == common.OBJECT_VITALITY:
             return struct.pack("<4f", 1.0, 0.0, w.hung[name], 0.0)
-        if name in w.struck_at and at == memory.UNIT_CENTRE:
+        if name in w.struck_at and at == memory.UNIT_CENTER:
             return struct.pack("<3f", *w.struck_at[name])
         if at == 0 and 10 <= idx <= LOOSE_WEAPON_INDEX:
             return struct.pack("<i", 0x7000 + (4 if idx == LOOSE_WEAPON_INDEX else 1))
@@ -297,7 +297,7 @@ class FlyWorld(RuleWorld):
             ahead, d = self.sticks["left"][1], self.direction()
             self.car = [c + x * ahead * self.SPEED_AIR * self.FRAME for c, x in zip(self.car, d)]
             self.car[2] = max(1.0, self.car[2])
-            self.eye = [self.car[0], self.car[1], self.car[2] + EYE_ABOVE_CENTRE]
+            self.eye = [self.car[0], self.car[1], self.car[2] + EYE_ABOVE_CENTER]
         elif self.eye[0] > 8.0 and was[0] <= 8.0 and self.left_car is None:
             self.eye[0] = 8.0           # (a cliff: nobody goes on from there on foot)
         if not self.inside_car and self.left_car is not None and self.eye[2] > 1.6:
@@ -344,7 +344,7 @@ class FlyWatcher(RuleWatcher):
             return RuleWatcher.read_at(self, address, size)
         raw = bytearray(riding.VEHICLE_READ_SIZE)
         struct.pack_into("<2i", raw, riding.FIRST_CHILD, self.DRIVER_HANDLE if idx == self.DRIVEN else -1, -1)
-        struct.pack_into("<3f", raw, memory.UNIT_CENTRE, *(w.car if idx == self.VEHICLE_INDEX else self.THINGS[idx]))
+        struct.pack_into("<3f", raw, memory.UNIT_CENTER, *(w.car if idx == self.VEHICLE_INDEX else self.THINGS[idx]))
         struct.pack_into("<3f", raw, riding.VEHICLE_FACING, 1.0, 0.0, 0.0)
         struct.pack_into("<3f", raw, riding.VEHICLE_UP, 0.0, 0.0, -1.0 if idx == self.OVERTURNED else 1.0)
         if idx == self.WRECK:
@@ -482,7 +482,7 @@ def check_flight_waits(answer):
 
 def check_next_flight(answer):
     """Before a script asks for a flight, check the goal after the last pass or the box the unit stands in."""
-    inside = geometry.box_centre(answer.read_box(9))
+    inside = geometry.box_center(answer.read_box(9))
     ways = dict(answer.ways, afters={12: {"tests": [(33, "not", 0)], "most": 900.0}})
     watch_value = answer.watch_value
 

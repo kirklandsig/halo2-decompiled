@@ -8,7 +8,7 @@ Start at main. Each check below has a function of its name, such as check_reach.
 Every source file here is made up by the test. The checks:
 
 - reach: which of the functions nobody has written a program comes to, for Linux and for Windows objects, plain and
-  optimised: by a call, through a function of the file's own, a table of functions, a class's virtual functions, a
+  optimized: by a call, through a function of the file's own, a table of functions, a class's virtual functions, a
   static object's constructor, an inline function two files have; and not what only an uncalled function names;
 - choose: the rule for a name both sides define, case by case;
 - aside: a program linked from the objects the rule leaves, with the port's files first and with the game's first:
@@ -155,7 +155,7 @@ def check_reach():
         lacks = {names[n] for n in program.named if names[n].startswith("unwritten") and program.definition(n) is None}
         got = {names[n] for n in open_ if names.get(n, "").startswith("unwritten")}
         want = {n for n in lacks if "uncalled" not in n}
-        what = "%s, %s" % ("Linux" if target == "msvc-elf" else "Windows", "optimised" if level == "-O2" else "plain")
+        what = "%s, %s" % ("Linux" if target == "msvc-elf" else "Windows", "optimized" if level == "-O2" else "plain")
         check("reach (%s): the %d functions and variables the program comes to, and not the 3 it does not" % (what, len(want)),
               got == want and len(want) == 11 and len(lacks) == 14, "wrongly", sorted(got - want), "missed", sorted(want - got),
               "of", sorted(lacks))
@@ -411,6 +411,7 @@ struct s_player_control_globals_view *g_player_control_globals;
 struct s_game_time_globals *g_game_time_globals;
 byte g_input_gamepad_globals[0x1bc];
 float unit_zoom_level_scale(long, short) { return 1.0f; }
+long __stdcall unit_find_usable_weapon(long, long *) { return -1; }
 bool input_is_using_flight_controls(long) { return false; }
 bool __stdcall window_manager_is_input_captured(long) { return false; }
 void player_control_update_action_flags(struct s_player_input_sample_view *, struct s_player_menu_buttons const *) {}

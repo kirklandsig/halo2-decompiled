@@ -6,8 +6,8 @@ changes to compiled game files. To run the checks that `link.py` makes on Linux,
     python3 port/link.py --tag work --reach --loops
 
 Read `build/port/work/summary.txt` and the [lists beside it](program.md#how-the-link-program-is-laid-out).
-The command leaves the game unoptimised so that both function bodies and addresses in object files
-can be checked. See [how to read `loops.tsv`](program.md#an-optimised-game-build) for the `--loops` check.
+The command leaves the game unoptimized so that both function bodies and addresses in object files
+can be checked. See [how to read `loops.tsv`](program.md#an-optimized-game-build) for the `--loops` check.
 The `*_known.tsv` files in `port/link/` explain findings someone has reviewed.
 
 ## Variables shorter than their use
@@ -35,7 +35,7 @@ before deleting its row.
 A linker joins two files by a name alone. Two disagreements pass it without a word:
 
 - **An inline function or a class table written differently in two files.** The linker keeps the first
-  strong definition, or the first weak one if there is no strong one. An unoptimised link with the port's
+  strong definition, or the first weak one if there is no strong one. An unoptimized link with the port's
   compiler lists the differing definitions in `bodies.tsv`.
 - **A caller and a function that disagree on how to pass an argument or return a result.** For example, two files
   may give the same structure different sizes. The caller may then leave too little room for the result or look for
@@ -55,7 +55,7 @@ produce the same object file, as `x.c` and `x.cpp` in one folder would.
 offset. The check compares the offset with the size of the variable. It writes `past.tsv` only
 when it finds an address before the start or at or beyond the end.
 
-Optimised code can form an address outside a table without reading there. `--game-opt` skips this
+Optimized code can form an address outside a table without reading there. `--game-opt` skips this
 check. For the port's C files the check always reads only the initial values.
 
 An index or pointer computed during play may leave no such reference. The

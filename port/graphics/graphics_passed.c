@@ -24,7 +24,7 @@
    pixel stage accepts that mode on that stage.
 
    A draw that reads a state the game has not set yet is counted apart. The
-   tables start at 0 (but for the colour channels, all written), and the
+   tables start at 0 (but for the color channels, all written), and the
    console's device starts with values of its own; whether 0 is the same there
    is for the reader of the list to say, state by state.
 
@@ -209,7 +209,7 @@ static struct port_passed_rule const port_passed_stage_rules[] = {
 	{ D3DTSS_BUMPENVMAT10, HOW_ANY, 0, "D3DTSS_BUMPENVMAT10" },
 	{ D3DTSS_TEXCOORDINDEX, HOW_OWN, 0, "D3DTSS_TEXCOORDINDEX" },
 	{ D3DTSS_BORDERCOLOR, HOW_ANY, 0, "D3DTSS_BORDERCOLOR" },
-	/* the key colour matters with a key operation alone, which has its
+	/* the key color matters with a key operation alone, which has its
 	   own row */
 	{ D3DTSS_COLORKEYCOLOR, HOW_FIXED, 0, "D3DTSS_COLORKEYCOLOR" }
 };
@@ -272,7 +272,7 @@ static int port_passed_reads(struct port_passed_rule const *rule)
 		rule->how != HOW_UNUSED;
 }
 
-/* Return 1 if the blend factor uses the constant colour or its alpha. */
+/* Return 1 if the blend factor uses the constant color or its alpha. */
 static inline __attribute__((always_inline)) int port_passed_constant_factor(DWORD factor)
 {
 	return factor >= D3DBLEND_CONSTANTCOLOR && factor <= D3DBLEND_INVCONSTANTALPHA;
@@ -375,7 +375,7 @@ int port_passed_read(void)
 			port_passed.stage[stage][port_passed_stage_rules[i].state].rule = &port_passed_stage_rules[i];
 			port_passed.stage_unset[stage] += (unsigned)port_passed_reads(&port_passed_stage_rules[i]);
 		}
-	/* the one state the device sets itself when it is made (every colour
+	/* the one state the device sets itself when it is made (every color
 	   channel written: graphics_device.c) is not one the game left unset */
 	port_passed.render[D3DRS_COLORWRITEENABLE].sets = 1;
 	port_passed.render[D3DRS_COLORWRITEENABLE].sets_by[PASSED_DONE] = 1;
@@ -650,7 +650,7 @@ void port_passed_clear(DWORD flags)
 		return;
 	port_passed.clears++;
 	port_passed.clear_flags[flags & 0xff]++;
-	/* the colour's four channels, the depth and the stencil are the bits
+	/* the color's four channels, the depth and the stencil are the bits
 	   the clear knows (graphics_target.c) */
 	if (flags & ~0xf3u)
 		port_passed.clears_other_bits++;
@@ -860,10 +860,10 @@ static void port_passed_calls_write(FILE *file)
 {
 	port_passed_bytes_write(file, "clears by the low byte of their flags", port_passed.clear_flags);
 	fprintf(file, "passed over\tclears with a bit the clear does not know\t%lu\n", port_passed.clears_other_bits);
-	port_passed_bytes_write(file, "stages under a colour sign by the format of the texture read", port_passed.sign_stages);
+	port_passed_bytes_write(file, "stages under a color sign by the format of the texture read", port_passed.sign_stages);
 	fprintf(file, "passed over\tdraws with the depth offset's slope set while the depth test is on w (the slope is not "
 		"read there)\t%lu\n", port_passed.draws_slope_on_w);
-	fprintf(file, "passed over\tdraws with no pixel program (the vertex colour alone is drawn), of them with a texture "
+	fprintf(file, "passed over\tdraws with no pixel program (the vertex color alone is drawn), of them with a texture "
 		"on stage 0\t%lu, %lu\n", port_passed.draws_no_program, port_passed.draws_no_program_textured);
 	fprintf(file, "passed over\tdraws whose pixel program has a compare word (no texture mode the device runs reads it)"
 		"\t%lu\n", port_passed.draws_compare_word);

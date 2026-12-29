@@ -219,7 +219,7 @@ def play(args, programs, name, work):
     os.makedirs(exchange)
     holders = make_network(layout)
     carrier = tunnel(holders) if layout.tunnel else None
-    wine, no_randomisation = whole_game.wine_command()[:2] if args.on_windows else (None, None)
+    wine, no_randomization = whole_game.wine_command()[:2] if args.on_windows else (None, None)
     prefixes = {copy: layout.wine_prefix(copy, args.on_windows) for copy in args.on_windows}
     copies = []
     try:
@@ -235,7 +235,7 @@ def play(args, programs, name, work):
                 whole_game.settings_for_windows(env, SECONDS)
                 env["WINEPREFIX"] = os.path.join(args.wine_folder, prefixes[copy])
             copies.append((copy, folder, whole_game.start_copy(
-                private_network.enter(holders[copy]) + command, folder, env, no_randomisation if copy in args.on_windows else None)))
+                private_network.enter(holders[copy]) + command, folder, env, no_randomization if copy in args.on_windows else None)))
         limit = time.monotonic() + SECONDS
         both_copies_passed, texts = True, {}
         for copy, folder, process in copies:

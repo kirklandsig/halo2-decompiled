@@ -9,7 +9,7 @@
    The list a run leaves behind (graphics_shapes.c) helps with a level this computer has drawn
    before. A level never seen has its materials in memory all the same once the game has loaded it,
    and a material's passes say nearly everything a draw's shape is made of: its pixel program, its
-   render states (the blend, the depth test, the alpha test, the colour mask), its stages' filters
+   render states (the blend, the depth test, the alpha test, the color mask), its stages' filters
    and address modes, and which of its bitmaps a stage reads. So before a level's first frame this
    file goes through the materials it finds in shader and particle tags, sets the device's states as the game would
    for each pass (and puts them back), and calls the drawing backend for each different one
@@ -449,7 +449,7 @@ static void port_level_material(DWORD parameters, unsigned const material_switch
 
 /* ---- the states of a pass ---- */
 
-/* PSCombinerCount flags read by port_combine in graphics_pixel_colour.c. */
+/* PSCombinerCount flags read by port_combine in graphics_pixel_colors.c. */
 enum
 {
 	PORT_LEVEL_MUX_MSB = 0x100,

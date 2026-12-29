@@ -1,5 +1,5 @@
 /* port/graphics/vulkan/like_draws.h: whether a draw goes on in the command before
-   it, what a draw that writes no colour may leave out, and a draw's states as a
+   it, what a draw that writes no color may leave out, and a draw's states as a
    pipeline's key.
    Part of graphics_vulkan.c. */
 
@@ -12,7 +12,7 @@ static int port_vk_held_takes(VkPipeline pipeline, VkRect2D const *scissor, floa
 {
 	int stage;
 	if (!port_vk_held.count || !port_vk_merging ||
-		port_vk_open_colour != image || port_vk_open_depth != depth ||
+		port_vk_open_color != image || port_vk_open_depth != depth ||
 		first != port_vk_held.first + port_vk_held.count ||
 		!port_vk_kept_state.pipeline_set || port_vk_kept_state.pipeline != pipeline ||
 		!port_vk_kept_state.view_set || memcmp(&port_vk_kept_state.scissor, scissor, sizeof(*scissor)) != 0 ||

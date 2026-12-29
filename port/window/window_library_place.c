@@ -21,7 +21,7 @@
 
 /* a new window's place: the middle of the first display; and its state: shown, and
    its size the player's to change */
-#define PORT_LIBRARY_CENTRED 0x2fff0000 /* SDL_WINDOWPOS_CENTERED */
+#define PORT_LIBRARY_CENTERED 0x2fff0000 /* SDL_WINDOWPOS_CENTERED */
 #define PORT_LIBRARY_SHOWN 0x4u         /* SDL_WINDOW_SHOWN */
 #define PORT_LIBRARY_RESIZABLE 0x20u    /* SDL_WINDOW_RESIZABLE */
 /* drawn in the display's own pixels, where a Wayland desktop scales the display. The
@@ -51,7 +51,7 @@ int port_library_make_window(int own_pixels)
 		free_height = (unsigned)(usable.height - PORT_LIBRARY_BORDER_HEIGHT);
 	}
 	port_window_first_size(free_width, free_height, &width, &height);
-	port_library_window = port_library.create_window(PORT_WINDOW_TITLE, PORT_LIBRARY_CENTRED, PORT_LIBRARY_CENTRED,
+	port_library_window = port_library.create_window(PORT_WINDOW_TITLE, PORT_LIBRARY_CENTERED, PORT_LIBRARY_CENTERED,
 		(int)width, (int)height, PORT_LIBRARY_SHOWN | PORT_LIBRARY_RESIZABLE | (own_pixels ? PORT_LIBRARY_OWN_PIXELS : 0));
 	if (!port_library_window)
 		return 0;
@@ -94,7 +94,7 @@ void port_library_size(unsigned *width, unsigned *height)
 static struct
 {
 	int x, y, width, height; /* as full screen began */
-	int position_valid;      /* only a window that was not maximised has a position to restore */
+	int position_valid;      /* only a window that was not maximized has a position to restore */
 	double check_after;      /* first time to check the position, or 0 if no check is pending */
 	double deadline;         /* stop waiting for the old size at this time */
 } port_library_before;
@@ -150,7 +150,7 @@ static void port_library_keep_place(void)
 {
 	port_library.get_place(port_library_window, &port_library_before.x, &port_library_before.y);
 	port_library.get_size(port_library_window, &port_library_before.width, &port_library_before.height);
-	port_library_before.position_valid = !(port_library.window_flags(port_library_window) & PORT_LIBRARY_MAXIMISED);
+	port_library_before.position_valid = !(port_library.window_flags(port_library_window) & PORT_LIBRARY_MAXIMIZED);
 }
 
 /* Lets the mouse go before the window changes to full screen or back, on a Wayland desktop's X server: 1 when it is to be

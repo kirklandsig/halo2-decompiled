@@ -306,7 +306,7 @@ PORT_W_INLINE wide_ivec PORT_W(channel_bytes)(wide_vec value, int shift)
 }
 
 /* Pack one color word per lane with alpha in the high byte and blue in the low byte. */
-PORT_W_INLINE wide_ivec PORT_W(pack_colour)(wide_vec const out[4])
+PORT_W_INLINE wide_ivec PORT_W(pack_color)(wide_vec const out[4])
 {
 	wide_ivec word = { 0 };
 	int c;
@@ -317,11 +317,11 @@ PORT_W_INLINE wide_ivec PORT_W(pack_colour)(wide_vec const out[4])
 
 /* Round each channel as in port_word_nearest and update the bytes selected by the draw's mask.
    For a full span of even columns, copy each resulting word to both columns of both rows. */
-PORT_W_INLINE void PORT_W(write_colour)(struct port_raster_wide const *w, struct PORT_W(writing) const *span,
+PORT_W_INLINE void PORT_W(write_color)(struct port_raster_wide const *w, struct PORT_W(writing) const *span,
 	DWORD *const *pixels, wide_vec const out[4])
 {
 	unsigned lane;
-	wide_ivec word = PORT_W(pack_colour)(out);
+	wide_ivec word = PORT_W(pack_color)(out);
 	DWORD __attribute__((aligned(32))) words[PORT_WIDE_LANES];
 	if (span->adjacent && span->bits == PORT_W_ALL)
 	{
@@ -359,7 +359,7 @@ PORT_W_INLINE unsigned long PORT_W(finish)(struct port_raster_wide const *w, int
 		PORT_W(blend)(w, &span, to.pixels, out);
 	PORT_W(write_depth_stencil)(pixel, &span, to.depths, depth);
 	if (w->mask)
-		PORT_W(write_colour)(w, &span, to.pixels, out);
+		PORT_W(write_color)(w, &span, to.pixels, out);
 	if (span.apart)
 		return 4ul * PORT_WIDE_LANES;
 	if (w->half)

@@ -152,7 +152,7 @@ CASES = [
             FIREWALL % (5, "Block", "TRUE", "In", "@IMAGE@")],
         "PORT_PC_CHECK_NETWORK": "two", "PORT_PC_CHECK_PC": "saver german pad-low remote abrupt"},
      ["The microphone is switched off for programs", "Windows's firewall keeps other PCs and consoles from the game",
-      "to know:The battery saver is on", "to know:A keyboard layout of this PC has signs behind the right alt key",
+      "to know:The battery saver is on", "to know:One keyboard layout uses Right Alt to type some characters",
       "to know:The battery is low in 1 of them.", "to know:This is a remote desktop", "to know:This PC is on 2 networks at once",
       "Ctrl+C did not end a program of the port as it should (status c000013a, its things not put away)", "spared:"],
      ["keys", "break"]),

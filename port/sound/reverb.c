@@ -44,8 +44,8 @@ static const double tap_sign[taps] = {1, 1, -1, 1};
    takes four of the lines, one turned over, each at a place of its own along
    the line. These places spread the first returns over about the time
    the shortest line takes. The front left output takes the
-   first four lines and the front right output the last four. Behind it is
-   the other way round, at other places along the lines.
+   first four lines and the front right output the last four. The rear
+   speakers swap these groups and tap the lines at different points.
    LINE_LENGTH is in frames. LINE_PLACE is a fraction of the line's length. */
 static const unsigned line_length[lines] = {1429, 1723, 1877, 2137, 1493, 1747, 1933, 2203};
 static const double line_place[rows][lines] = {
@@ -72,7 +72,7 @@ struct sound_reverb {
     unsigned late_delay, tap[outputs][taps];
     double level, rolloff, early, late, diffusion;
     double late_normalization; /* the gain that keeps the late field at its level, by the four lines an output takes */
-    float pre[pre_size];    /* the input behind the all-passes, whose own lines are SCATTER */
+    float pre[pre_size];    /* input after the all-pass filters, whose delay lines are in SCATTER */
     float scatter[diffusers][diffuser_size];
     struct line line[lines];
     struct sound_bands input; /* the loss of the input's highs */

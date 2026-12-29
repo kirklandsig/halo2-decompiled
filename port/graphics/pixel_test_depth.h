@@ -83,7 +83,7 @@ static bool words_are(long x0, long y0, long x1, long y1, DWORD word)
 /* Draw a triangle across the near plane and mark the trapezoid left after clipping.
    A and B form the left edge at w 2000. C lies behind the eye at w -100.
    The edge AC reaches the near plane (w 100) at P = (340, 400), and BC at (340, 440).
-   No pixel centre lies on an edge. */
+   No pixel center lies on an edge. */
 static inline __attribute__((always_inline)) void draw_near_plane_triangle(void)
 {
 	float const left = 300.0f, top_y = 409.5f, bottom_y = 430.5f;
@@ -231,7 +231,7 @@ static void check_visibility_counts(unsigned long const before[PORT_VISIBILITY_C
 
 /* Two visibility tests over this depth buffer, as visibility_slots_draw makes them: the count cleared and begun by two
    words in the push buffer, the slot's draw, the end with the index slot * 3 + set, and the result read later. No draw
-   writes a colour or a depth.
+   writes a color or a depth.
 
    The first uses lens_flare_draw_test_quad's depth test over 0, 0 to 320, 240 at w 3000. It passes everywhere but
    over the 160 x 100 pixels at w 2000: 76,800 - 16,000 = 60,800 pixels.
@@ -260,7 +260,7 @@ static void test_visibility_tests(void)
 	check_visibility_results(tests);
 	bool const depth_kept = read_before && read_depth_words() &&
 		memcmp(depth_before, g_depth_words, sizeof(depth_before)) == 0;
-	TEST_CHECK("pixel", "the visibility tests' draws (no colour, no depth write) leave every pixel and depth word "
+	TEST_CHECK("pixel", "the visibility tests' draws (no color, no depth write) leave every pixel and depth word "
 		"as it was", depth_kept && drawn_as_expected());
 	check_visibility_counts(before);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
@@ -332,14 +332,14 @@ static void test_depth_offset(void)
 		"depth offset on w", drawn_as_expected("mark in the plane"));
 }
 
-/* Make the depth buffer's memory the color target, and fill in colour as that target's header. The depth buffer stays
+/* Use the depth buffer's memory for the color target and put its header in stencil_target. The depth buffer stays
    in use for the depth test. Only blue is written, which is the stencil byte, and no depth. The game does this for its
    fog's coverage (_render_target_depth_as_color, k_color_write_blue). */
-static void select_stencil_target(D3DSurface *colour)
+static void select_stencil_target(D3DSurface *stencil_target)
 {
-	memcpy(colour, g_depth, sizeof(*colour));
-	colour->Format = COLOR_SURFACE;
-	D3DDevice_SetRenderTarget(colour, g_depth);
+	memcpy(stencil_target, g_depth, sizeof(*stencil_target));
+	stencil_target->Format = COLOR_SURFACE;
+	D3DDevice_SetRenderTarget(stencil_target, g_depth);
 	set_viewport(0, 0, g_width, g_height);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_BLUE);
 	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
@@ -360,9 +360,9 @@ static void select_color_target(void)
    figure, it multiplies the new coverage by the stored coverage where the stored depth equals the part's depth.
    Check that the stencil test reads the resulting bytes and that a partial clear between draws affects
    only the bytes inside the cleared rectangle. */
-static void test_stencils_drawn_as_colours(void)
+static void test_stencils_drawn_as_colors(void)
 {
-	static D3DSurface colour;
+	static D3DSurface stencil_target;
 	unsigned long before[PORT_BACKEND_COUNTS], after[PORT_BACKEND_COUNTS];
 	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff000000, 1.0f, 7);
 	expect_rectangle(0, 0, g_width, g_height, 0xffffffffu, 0xff000000);
@@ -372,7 +372,7 @@ static void test_stencils_drawn_as_colours(void)
 	expect_rectangle(100, 100, 300, 200, 0xffffffffu, 0xff305070);
 	port_backend_counts(before);
 	/* behind the wall at w 3000: the coverage goes round it */
-	select_stencil_target(&colour);
+	select_stencil_target(&stencil_target);
 	quad(50, 50, 400, 300, 5000, 5000, 0xffffff80);
 	/* at the wall's own depth: over its right half as it is (0xc8), then over a part of that times what is there
 	   (0xc8 * 0x33 / 0xff = 0x28) */
@@ -399,12 +399,12 @@ static void test_stencils_drawn_as_colours(void)
 	expect_rectangle(50, 50, 400, 80, 0xffffffffu, 0xff60c060);
 	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
 	/* a clear of some stencils, with the bytes drawn into before it and after */
-	select_stencil_target(&colour);
+	select_stencil_target(&stencil_target);
 	quad(420, 50, 520, 150, 1000, 1000, 0xff000011);
 	select_color_target();
 	set_viewport(440, 70, 60, 60);
 	D3DDevice_Clear(0, NULL, CLEAR_STENCIL, 0, 1.0f, 0x22);
-	select_stencil_target(&colour);
+	select_stencil_target(&stencil_target);
 	quad(460, 90, 480, 110, 1000, 1000, 0xff000033);
 	select_color_target();
 	port_backend_counts(after);
@@ -415,7 +415,7 @@ static void test_stencils_drawn_as_colours(void)
 		words_are(200, 100, 250, 200, wall | 0xc8) && words_are(250, 100, 300, 200, wall | 0x28);
 	TEST_CHECK("pixel", "blue drawn into the depth buffer's own memory is its stencil byte: round what is nearer, where "
 		"the depth is equal, and times what is there; no depth changes", words);
-	TEST_CHECK("pixel", "a stencil test after it finds the bytes drawn", drawn_as_expected("stencils drawn as colours"));
+	TEST_CHECK("pixel", "a stencil test after it finds the bytes drawn", drawn_as_expected("stencils drawn as colors"));
 	TEST_CHECK("pixel", "a clear of some of the stencils between two such draws leaves each its own",
 		words && words_are(420, 50, 520, 70, CLEARED_DEPTH | 0x11) && words_are(440, 70, 500, 90, CLEARED_DEPTH | 0x22) &&
 		words_are(460, 90, 480, 110, CLEARED_DEPTH | 0x33) && words_are(480, 90, 500, 130, CLEARED_DEPTH | 0x22));
@@ -461,40 +461,44 @@ static void test_layers_nearer(void)
 	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
 }
 
-/* A missed pixel matters even when the lighter path allows a few color differences.
-   Count every pixel that the equal pass failed to turn red. */
+enum { LAYER_LEFT = 20, LAYER_TOP = 40, LAYER_RIGHT = 300, LAYER_BOTTOM = 120 };
+
+/* Count pixels the equal pass failed to turn red. Even one miss matters
+   here, though other light shader tests allow small color differences. */
 static unsigned missed_layer_pixels(void)
 {
 	unsigned missed = 0;
-	for (long y = 40; y < 120; y++)
-		for (long x = 20; x < 300; x++)
+	for (long y = LAYER_TOP; y < LAYER_BOTTOM; y++)
+		for (long x = LAYER_LEFT; x < LAYER_RIGHT; x++)
 			missed += (read_pixel(x, y) & 0x00ff0000) < 0x00800000;
 	return missed;
 }
 
-/* After a draw on z the lighter shader must convert the interpolated reciprocal
-   to a fraction for both layers. Vary w, change the program and add a discard
-   branch. No layer offset may hide even a single different quotient. */
+/* Return true if the readback is complete and every pixel in the rectangle
+   turned red. After a draw on z the lighter shader converts the interpolated
+   reciprocal to a fraction for both w layers. Disable the offset so a difference
+   between the two programs cannot hide behind a looser comparison. */
 static bool converted_layer_matches(void)
 {
 	float const before = port_pixel_layers_nearer_choose(0.0f);
 	D3DDevice_SetPixelShaderProgram(NULL);
 	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
-	quad(20, 40, 300, 120, 31003, 11000000, 0xff0000ff);
+	quad(LAYER_LEFT, LAYER_TOP, LAYER_RIGHT, LAYER_BOTTOM, 31003, 11000000, 0xff0000ff);
 	plain_program(0, VERTEX_COLOR_REGISTER);
 	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_EQUAL);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 1);
 	D3DDevice_SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATER);
 	D3DDevice_SetRenderState(D3DRS_ALPHAREF, 16);
-	quad(20, 40, 300, 120, 31003, 11000000, 0xffff0000);
+	quad(LAYER_LEFT, LAYER_TOP, LAYER_RIGHT, LAYER_BOTTOM, 31003, 11000000, 0xffff0000);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
 	port_pixel_layers_nearer_choose(before);
 	if (port_backend_read_back_buffer(g_read, g_width * g_height * 4) != g_width * g_height * 4)
 		return false;
 	unsigned const missed = missed_layer_pixels();
-	printf("equal layer after z: %u of 22400 pixels missed\n", missed);
+	unsigned const area = (LAYER_RIGHT - LAYER_LEFT) * (LAYER_BOTTOM - LAYER_TOP);
+	printf("equal layer after z: %u of %u pixels missed\n", missed, area);
 	return missed == 0;
 }
 
@@ -531,7 +535,7 @@ static void test_sky_in_views(void)
 }
 
 /* Runs the depth tests and presents the frame. The tests through test_depth_offset share the earlier draws.
-   test_stencils_drawn_as_colours, test_layers_nearer and test_sky_in_views each start with a clear. */
+   test_stencils_drawn_as_colors, test_layers_nearer and test_sky_in_views each start with a clear. */
 static void draw_depth_frame(void)
 {
 	set_depth_states();
@@ -539,7 +543,7 @@ static void draw_depth_frame(void)
 	test_depth_across_quads();
 	test_visibility_tests();
 	test_depth_offset();
-	test_stencils_drawn_as_colours();
+	test_stencils_drawn_as_colors();
 	test_layers_nearer();
 	test_sky_in_views();
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);

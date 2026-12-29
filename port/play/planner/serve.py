@@ -39,7 +39,7 @@ def main():
     ap.add_argument("--volumes", type=int, required=True, help="the level: how many trigger volumes it has")
     ap.add_argument("--grids", help="where the floors are kept (empty: nowhere)")
     ap.add_argument("--lay", metavar="N[,N...]",
-                    help="lay these structures' floors out and stop, behind every other process")
+                    help="lay out the floors of these structures at reduced priority, then exit")
     ap.add_argument("--run", type=int, metavar="PID", help="with --lay: the process that began this one, and with whose end "
                     "it ends (by default the parent as this one looks for it, which is late when that one is gone already)")
     a = ap.parse_args()

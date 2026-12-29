@@ -67,7 +67,8 @@ put your value behind the `=` and start the game again:
 | `HALO2_PORT_WINDOW_MOUSE` | the mouse's speed, 0 to 100, such as `1.5`: a higher number turns faster. The look sensitivity in the game's own menu counts on top | `1` |
 | `HALO2_PORT_WINDOW_MOUSE_AIM` | `1`: the mouse aims by itself, by an angle for each step of its motion: 20 steps are one degree at a mouse's speed of 1, and the look sensitivity in the game's menu does not count. The game then gives no help with the aim. `0`: the mouse stands for the right stick | `0` |
 | `HALO2_PORT_WINDOW_FULLSCREEN_KEY` | the key for full screen, beside Alt+Enter (`none`: no key) | `f11` |
-| `HALO2_PORT_WINDOW_MAP`, `HALO2_PORT_WINDOW_MAP_FILE` | your own keys: a button of the gamepad, a colon and the key, with commas between, such as `lefttrigger:f, white:v, rightstick:mouseright`. A button you name has just the keys you give it, and all else stays. The page beside the game has the names (`window/docs/controls.md`, "Your own keys"), and the log says which part it could not use. The second one is a file of such lines |  |
+| `HALO2_PORT_WINDOW_MAP`, `HALO2_PORT_WINDOW_MAP_FILE` | pair a gamepad button or play action with a key, as in `leftweapon:mouseright, zoom:mouseright, grenade:g`. A button you name has just the keys you give it, and all else stays. The page beside the game has the names (`window/docs/controls.md`, "Your own keys"), and the log says which part it could not use. The second one is a file of such lines |  |
+| `HALO2_PORT_WINDOW_MENU_MAP` | your own menu keys, written like `HALO2_PORT_WINDOW_MAP` without play actions. Leave this blank to keep your button bindings alongside the menu keys |  |
 | `HALO2_PORT_WINDOW_PLAYER` | `first`: the keyboard and the first gamepad are one player's; unset: each is a player of its own |  |
 | `HALO2_PORT_GAMEPADS` | `0`: no gamepad of the PC is looked for | `1` |
 | `HALO2_PORT_GAMEPAD_SWAP_XY` | `1`: X and Y the other way round; `0`: never; unset: as each kind of pad needs it |  |
@@ -167,15 +168,15 @@ set.
 | `HALO2_PORT_RASTER_KEEP`, `HALO2_PORT_RASTER_JOIN` | only the state a draw reads is copied (`check`); like draws after one another joined | `1` |
 | `HALO2_PORT_RASTER_LATE`, `HALO2_PORT_RASTER_SETUP`, `HALO2_PORT_RASTER_BAND` | a triangle set up only when a pixel of it is seen; the cheaper set-up (`check`); the cheaper walk through a band (`check`) | `1` |
 | `HALO2_PORT_RASTER_COARSE` | hidden blocks of eight by eight pixels passed over: unset, where nobody reads the counts of hidden pixels; `1` always; `check` |  |
-| `HALO2_PORT_RASTER_STILL` | a triangle of one colour worked out once | `1` |
+| `HALO2_PORT_RASTER_STILL` | a triangle of one color worked out once | `1` |
 | `HALO2_PORT_RASTER_COUNTS` | the counts of hidden triangles and of texels not read for pixels that stay as they are: unset, with a frame file; `1` always; `0` never |  |
 | `HALO2_PORT_RASTER_FOLLOW`, `HALO2_PORT_RASTER_FLIGHT` | the number of threads follows how busy the PC is and whether the game's thread sleeps (`shake`: a test); draws under way at once, 8 to 128 | `1`, `64` |
 | `HALO2_PORT_RASTER_PIPE_TAKE`, `HALO2_PORT_RASTER_PIPE_SPIN`, `HALO2_PORT_RASTER_DELAY` | for measuring: the draws a thread takes from a band; how many times it looks before it sleeps; each band made late by so many microseconds | `0`, `1000`, `0` |
 | `HALO2_PORT_PIXEL_PLAN`, `HALO2_PORT_PIXEL_CODE`, `HALO2_PORT_PIXEL_SPAN`, `HALO2_PORT_PIXEL_WIDE` | a pixel program compiled once (`check`); its combiners as machine code, as a list of steps where the processor is no x86 or at `0` (`check`); four pixels at once; eight at once where the processor can (`4`: four; `halves`: in two registers of four; `check`, `check4`, `checkhalves`; not together with `HALO2_PORT_RASTER_BAND` at `check`) | `1` |
 | `HALO2_PORT_PIXEL_LEVELS`, `HALO2_PORT_PIXEL_KEPT` | a texture's levels worked out once (`check`); levels kept unpacked, up to 128 MB (`check`) | `1` |
-| `HALO2_PORT_PIXEL_EVEN`, `HALO2_PORT_PIXEL_ALIKE`, `HALO2_PORT_PIXEL_DECODE` | shorter ways for passes that step a texel a pixel, textures of one colour, compressed blocks | `1` |
+| `HALO2_PORT_PIXEL_EVEN`, `HALO2_PORT_PIXEL_ALIKE`, `HALO2_PORT_PIXEL_DECODE` | shorter ways for passes that step a texel a pixel, textures of one color, compressed blocks | `1` |
 | **Finding a fault: the Vulkan drawing. On unless said; none changes a pixel (`graphics/`)** | | |
-| `HALO2_PORT_VULKAN_TEXTURE_FOURS`, `HALO2_PORT_VULKAN_FIXED_STATE`, `HALO2_PORT_VULKAN_TEXTURE_BYTES` | a texel kept with its three neighbours; a draw's texture states written into its shader; `1`: textures kept as bytes (off) | `1`, `1`, `0` |
+| `HALO2_PORT_VULKAN_TEXTURE_FOURS`, `HALO2_PORT_VULKAN_FIXED_STATE`, `HALO2_PORT_VULKAN_TEXTURE_BYTES` | a texel kept with its three neighbors; a draw's texture states written into its shader; `1`: textures kept as bytes (off) | `1`, `1`, `0` |
 | `HALO2_PORT_VULKAN_FIRST_LANE` | the shaders' steps: a triangle's numbers read once for a group of pixels | `1` |
 | `HALO2_PORT_VULKAN_DEPTH_READ` | hidden pixels are left out before their shader runs | `1` |
 | `HALO2_PORT_VULKAN_HOST_BLEND` | `1`: the card blends by its own rules (the picture may differ) |  |
@@ -217,7 +218,7 @@ These have no line in `settings_table.h`, so the log does not name them.
 | `HALO2_PORT_VULKAN_DIVISION` | a test: `card`: the exact quotients a card gets, also where the driver needs none; `reciprocal`: and the shaders divide by a reciprocal that is a step off at times; `reciprocal-some`: only those with an alpha test |  |
 | `HALO2_PORT_MAC_WARM` | on a Mac with `HALO2_PORT_DRIVER_CODE=1`, `0`: shapes made ahead are compiled once, under the driver's one lock, not first beside it | `1` |
 | **The Mac (`macos/`)** | | |
-| `HALO2_PORT_MACOS_HEAP` | `0`: the older heap, which grows slower as the game runs; unset: free lists by size, neighbours joined |  |
+| `HALO2_PORT_MACOS_HEAP` | `0`: the older heap, which grows slower as the game runs; unset: free lists by size, neighbors joined |  |
 | `HALO2_PORT_MACOS_LIBRARIES`, `HALO2_PORT_MACOS_VULKAN` | the folder with FFmpeg's libraries; another MoltenVK library than Homebrew's |  |
 | `HALO2_PORT_MACOS_INLINE_SUMS`, `HALO2_PORT_MACOS_INLINE_WIDE` | `0`: the shaders' sums and products, or their long whole-number products, stay calls in MoltenVK's Metal source | `1` |
 | `HALO2_PORT_SOUND_COREAUDIO_LIBRARY` | one library with Apple's audio calls in the place of the system's two, for the tests |  |
@@ -267,7 +268,7 @@ that cannot be used gets the default, or the nearest limit, and one line says so
 | `HALO2_PORT_VULKAN_PIPELINES` | 2,048, an unused one kept for 20 seconds | 240, and 20 seconds |
 | `HALO2_PORT_LEVEL_SHAPES_MOST` | all of a level's | the 120 likeliest |
 | `HALO2_PORT_VULKAN_RING_PARTS` | a part of each ring for each command buffer | one for both |
-| `HALO2_PORT_VULKAN_TEXTURE_BYTES` | textures kept as bytes | with their three neighbours |
+| `HALO2_PORT_VULKAN_TEXTURE_BYTES` | textures kept as bytes | with their three neighbors |
 
 `HALO2_PORT_DRIVER_CODE` is the other way round on a Mac: there the file is kept only with `1`. MoltenVK's holds Metal
 source alone, and its one lock keeps the threads that make shapes from working side by side.

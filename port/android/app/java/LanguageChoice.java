@@ -11,7 +11,7 @@ final class LanguageChoice {
 
     private int number = PHONE;
 
-    // A saved number outside the list counts as the phone's language.
+    // Select the language at this position in the list. An invalid position follows the phone.
     void choose(int number) {
         this.number = number >= PHONE && number < NAMES.length ? number : PHONE;
     }
@@ -25,7 +25,8 @@ final class LanguageChoice {
         return number == PHONE ? "" : "chosen: the game in " + NAMES[number];
     }
 
-    // Give the game either the phone's language code as before, or the console setting it reads first.
+    // Return the setting name and value for the game. LANG takes the phone's language code, such as "de".
+    // An explicit choice sets HALO2_PORT_LANGUAGE to the console number, which takes precedence over LANG.
     String[] settings(String phone) {
         if (number == PHONE)
             return new String[] {"LANG", phone};

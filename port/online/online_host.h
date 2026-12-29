@@ -393,7 +393,7 @@ void PORT_NET_CALL port_net_lag_counts(struct port_net_lag *counts);
    far as the frame pointer chain goes (at most four); the run's image map
    names the game functions. The argument frame is the stand-in's own frame
    (__builtin_frame_address(0)): the game's files are built with frame
-   pointers, optimised or not (port/link.py), and each link is taken only
+   pointers, optimized or not (port/link.py), and each link is taken only
    when it lies above the one before and less than 64 KB from it. COUNT is
    this call's number for that function, and MS the time since either trace
    first ran. A function's first 16 calls each write a line, and after them every

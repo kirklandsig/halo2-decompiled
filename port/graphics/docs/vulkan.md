@@ -8,9 +8,9 @@ At the first device creation the backend opens the loader by name. Look for
 `graphics: Vulkan backend on` and the device name on standard error. If startup
 fails, the log gives the reason and the software path draws.
 
-**Which card.** `HALO2_PORT_VULKAN_DEVICE` selects the first device whose
-name contains the given text, matching case. If none matches or that device
-cannot open, the software path draws.
+**Which card.** Set `HALO2_PORT_VULKAN_DEVICE` to part of a name from the log.
+[`port_vk_choose`](../graphics_vulkan.c) takes the first match, respecting case.
+If none matches or that device cannot open, the software path draws.
 
 With no name given, the backend prefers a discrete card, then an integrated
 one, then other graphics devices. It tries another card if the first fails.
@@ -36,7 +36,7 @@ The table shows what the backend does when a feature is missing.
 | Used | Promised | A card without it |
 | --- | --- | --- |
 | 96 components of vertex output, including 4 for position | 64 | passes 28 components and the index of the triangle's record to the pixel shader. It reads the rest from the corners' buffer |
-| the colour and the depth read in the order pixels are drawn | no (an extension with two names, one of ARM's; it needs Vulkan 1.1) | blends by its own unit: a blended byte may be a step off, and more under many layers of smoke |
+| the color and the depth read in the order pixels are drawn | no (an extension with two names, one of ARM's; it needs Vulkan 1.1) | blends by its own unit: a blended byte may be a step off, and more under many layers of smoke |
 | an exact count in queries | no | the visibility tests' draws are the software path's: the game reads how many pixels passed |
 | 24-bit depth with a stencil, in the lighter way floats first | that, or floats with a stencil | takes the other. In the exact way the depths are the same |
 | the depth buffer read in a shader | no | no early test in the shaders: slower |
@@ -138,7 +138,7 @@ the card's filter.
 - **Images of bytes, of fours, or of four floats.** [The texels of an
   image](#the-texels-of-an-image) has which texture becomes what.
 - **Color targets are read from their own images**, without a copy, where the
-  texture is the target's whole surface, even when some colour channels are
+  texture is the target's whole surface, even when some color channels are
   [read as signed bytes](picture_rules.md). A draw that
   reads the target it draws into reads a copy made on the card.
 - **A picture with levels of its own.** The light that water throws on a wall is a
@@ -184,7 +184,7 @@ its material's draws with a shape that is there.
 
 **Where the processor draws, fours are the default.** There the texel reads are
 three quarters of the drawing threads' time in a level, and a fetch costs as
-much for four bytes as for four floats. A filtered read needs four neighbouring
+much for four bytes as for four floats. A filtered read needs four neighboring
 texels, which is one fetch from fours. `llvmpipe` reads a byte texel for eight
 pixels with one gather instruction and a four-float texel a pixel at a time with
 plain loads; on the PC measured the gather is slower, and with the division byte
@@ -202,7 +202,7 @@ the real memory only when the game or the software path is about to touch it.
   on their way to and from the memory, and by a small compute shader where
   another target comes over them (the sky as water mirrors it lies over the
   shadow map's).
-- Another compute shader packs depth and stencil into colour words or extracts
+- Another compute shader packs depth and stencil into color words or extracts
   depths for the shadow comparison (`card_words.h`). The backend keeps the
   result until the depth image changes. Without compute on the drawing queue,
   the conversion goes through host memory.

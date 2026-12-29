@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 // This file builds and reads control packets, the movement, aim and weapon activity that a player or an actor
 // (a character run by the AI) sends to the other machines of a network game. Both use the same packet.
-// simulation_control_from_player_action shows how one is built and simulation_control_to_actor_state how one is read.
+// simulation_control_from_player_action builds a player's packet. simulation_control_to_player_action in
+// simulation_control_to_action.cpp reads it back. simulation_control_to_actor_state reads an AI actor's packet.
 // The two gunner_ functions find the weapons that a unit fires as the gunner of a vehicle or turret.
 // simulation_player_get_motion and simulation_player_apply_motion handle a separate report: the motion of the
 // player's unit or of the vehicle it drives.

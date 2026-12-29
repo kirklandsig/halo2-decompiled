@@ -823,7 +823,7 @@ PORT_W_INLINE int PORT_W(level)(struct port_wide_read const *r, struct port_plan
 			for (part = 0; part < 4; part++)
 				if ((t->own >> part) & 1)
 					out[part] = out[part] + (next[part] - out[part]) * spot.past[2];
-			for (part = 1; part < t->grey; part++)
+			for (part = 1; part < t->gray; part++)
 				out[part] = out[0];
 		}
 	}

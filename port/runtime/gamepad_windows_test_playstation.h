@@ -254,7 +254,7 @@ static void check_report_motors()
 	port_gamepad_away(ALL_FOUR_PORTS);
 	TEST_CHECK("port_gamepad_away", "with another program in front the motors stand still", report_motors_reach(0, 0, 0));
 	port_gamepad_away(0);
-	TEST_CHECK("port_gamepad_away", "and run again behind it", report_motors_reach(0, 0xff, 0x40));
+	TEST_CHECK("port_gamepad_away", "the motors restart when the game regains focus", report_motors_reach(0, 0xff, 0x40));
 	port_gamepad_stop_rumble();
 	TEST_CHECK("port_gamepad_stop_rumble", "stops both motors", report_motors_reach(0, 0, 0) && one.wrong == 0);
 }
@@ -348,7 +348,7 @@ static int run_playstation_order(const char *, void *library)
 	XInitDevices(3, g_device_types);
 	report_reads_reach(1, 3);
 	report_reads_reach(2, 3);
-	TEST_CHECK("XGetDeviceChanges", "the pads behind one that has said nothing yet wait for it", nothing_changes(300));
+	TEST_CHECK("XGetDeviceChanges", "later pads wait for the first silent pad", nothing_changes(300));
 	/* (the second is quiet as the first one speaks, and still comes before the third) */
 	g_report_pads[1].silent = 1;
 	set_report(1, 128, 128, 128, 128, 0, 0, 8, 2); /* A held */
@@ -577,9 +577,9 @@ static void check_twin_that_comes_later()
 	TEST_CHECK("port_gamepad_stop_rumble", "stops them", motors_reach(2, 0, 0));
 }
 
-/* Only pads 0 and 1 take part. Count each reader from the opening of its
-   pad until unplugging. While the reader closes the pad it may hold a
-   lock the search needs, so the clock cannot wait for both to sleep. */
+/* Return the number of pad readers the test clock must wait for.
+   Count pads 0 and 1 while connected and open. A closing reader may
+   hold a lock the search needs, so the clock cannot wait for both. */
 static int playstation_readers()
 {
 	int readers = 0;
@@ -598,9 +598,7 @@ static int run_playstation_beside(const char *, void *library)
 {
 	if (!report_pads_there(library))
 		return 1;
-	/* Start the clock before XInitDevices starts the search and the library reader. */
-	test_clock_take(2);
-	g_test_clock_others = playstation_readers;
+	take_gamepad_clock(playstation_readers);
 	check_twin_from_the_start();
 	check_second_player();
 	check_friend();

@@ -35,7 +35,7 @@ It draws a view in passes. One pass handles one part of the picture, such as bak
    - lightmaps (lighting stored with the level), then light transfer on models
    - the shadows of objects
    - the dynamic lights. Each one searches for what it reaches and can draw a shadow map first.
-   - sky, fog and water
+   - sky, fog and [water](#sky-water-and-lens-flares)
    - weather and the queue of transparent items, liquids among them, sorted by type and then by a plane or by depth
    - first-person models with their lights and fog
    - glow, the level's own screen effects and lens flares
@@ -47,6 +47,7 @@ It draws a view in passes. One pass handles one part of the picture, such as bak
 
 6. **Present.** `render_draw_and_present_frame` waits for the vertical blank, the gap between screen refreshes.
    It shows the new frame only when both the texture and geometry cache wait counters have reached zero.
+   Follow [the port's graphics device](../../port/graphics/README.md#how-a-frame-is-drawn) to the display.
 
 ## Where to start
 
@@ -99,7 +100,7 @@ The notes explain [axes and bounds](../../docs/notes/axes_and_bounds.md),
 | [render_lights_shadows_sky.cpp](render_lights_shadows_sky.cpp) [.h](../../include/rendering/render_lights_shadows_sky.h) | Orders and draws scene passes for lighting, shadows, sky, weather and screen effects |
 | [render_modes.h](../../include/rendering/render_modes.h) | Render pass records specifying the draw queue, target and buffers to clear |
 | [render_mode_pass.h](../../include/rendering/render_mode_pass.h) | Calls to select a drawing target, clear it and draw queued geometry |
-| [render_queue.cpp](render_queue.cpp) [.h](../../include/rendering/render_queue.h) | Sorts and draws visible surfaces by pass and renders water reflections and refraction |
+| [render_queue.cpp](render_queue.cpp) [.h](../../include/rendering/render_queue.h) | Sorts and draws visible surfaces by pass and draws [water](#sky-water-and-lens-flares) |
 | [render_queue_sources.h](../../include/rendering/render_queue_sources.h) | Material queue records for the camera view, illuminated surfaces and shadow casters |
 | [render_sort_type.cpp](render_sort_type.cpp) [.h](../../include/rendering/render_sort_type.h) | Finds the place of a transparent material in the drawing order, 0 to 3 |
 | [material_surface_passes.h](../../include/rendering/material_surface_passes.h) | Calls and callbacks to select material passes and draw transparent surface layers |
@@ -211,7 +212,7 @@ The notes explain [axes and bounds](../../docs/notes/axes_and_bounds.md),
 | --- | --- |
 | [scenario_skies.h](../../include/rendering/scenario_skies.h) | Sky and directional light records for lighting, lens flares, fog and brightness |
 | [cluster_in_sky.cpp](cluster_in_sky.cpp) [.h](../../include/rendering/cluster_in_sky.h) | Checks whether a cluster belongs to the current view's sky |
-| [render_sky_reflection.cpp](render_sky_reflection.cpp) [.h](../../include/rendering/render_sky_reflection.h) | Draws a mirrored view of the sky into the water's reflection texture |
+| [render_sky_reflection.cpp](render_sky_reflection.cpp) [.h](../../include/rendering/render_sky_reflection.h) | `render_sky_reflection` makes an approximate mirror image of the sky. [`water_render`](render_queue.cpp) can use this texture and a screen copy from `water_capture_refraction` for refraction |
 | [water_plane.h](../../include/rendering/water_plane.h) | Water surface mesh, shader, ripples, fog and depth fade settings |
 | [visibility_slots.cpp](visibility_slots.cpp) [.h](../../include/rendering/visibility_slots.h) | Releases flare and water visibility tests and clears their pending results |
 | [visibility_slot.h](../../include/rendering/visibility_slot.h) | Per-player lens flare and water visibility tests and pending pixel counts |

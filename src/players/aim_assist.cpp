@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Aim assistance rates targets by angle and distance to guide the player's turn and shots. Start at
-   player_find_aim_target for the view and player_adjust_shot_direction for a shot.
+/* Picks aim targets for player_control_gamepad_input.cpp and adjusts shots in player_adjust_shot_direction.
+   player_find_aim_target supplies relative turn rates and strength to player_control_read_gamepad,
+   which slows the player's turn and follows the target.
    A model can mark one or more places to aim. Each marker gives a position and facing.
    A biped also supplies a capsule, a line segment with a radius and rounded ends. */
 #include "collision_flags.h"

@@ -19,7 +19,7 @@ DESCRIPTION = """Finds draft bodies that are disabled in the source, so ready.py
 
 MARKER = re.compile(r'^\s*//\s*(?:@retail|retail)\s+(0x[0-9a-fA-F]+)\b', re.IGNORECASE)
 DISABLED_COMMENT = re.compile(r'//\s*disabled implementation for\s+(0x[0-9a-fA-F]+)', re.IGNORECASE)
-# Recognise an unmarked function_<address> definition by its return type
+# Recognize an unmarked function_<address> definition by its return type
 # and opening brace. The signature can span several lines.
 DEFINITION = re.compile(
     r'^[ \t]*(?!return\b)(?:[A-Za-z_]\w*[\s*&]+)+function_([0-9a-fA-F]+)\s*\([^;{}]*\)\s*(?:\r?\n[ \t]*)?\{',

@@ -65,7 +65,7 @@ files of the port are not in the counts yet.
 **Eleven files of the source stand apart.** Four hold stand-ins for library
 functions, and seven belong to the start of the physics solver. Only Anthropic's
 models have read them, and three of the seven stay word for word as they are, on
-purpose. These eleven count towards the 3,762 source files, but the tables
+purpose. These eleven count toward the 3,762 source files, but the tables
 of marks cover the other 3,751.
 
 ### When a file is finished

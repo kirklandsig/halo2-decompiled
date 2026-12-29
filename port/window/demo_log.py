@@ -330,7 +330,7 @@ def run_end(text):
 def run_end_lines(end, log):
     """Return the run_end note and any explanation the log supports.
     Missing physics values can explain a memory fault at the first level,
-    but only the link can identify where the fault occurred. Also recognise
+    but only the link can identify where the fault occurred. Also recognize
     a window close followed by SIGINT and a run stopped by its time limit."""
     if not end:
         return []

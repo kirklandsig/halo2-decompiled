@@ -44,11 +44,11 @@ FUNCTIONS = {
     "saves": ("a register that is put back was saved and not taken",
               "push esi; mov esi, [esp + 8]; mov eax, [esi]; pop esi; ret", ""),
     "room": ("a push at the start can make room", "push ecx; mov eax, [esp + 8]; mov [esp], eax; pop ecx; ret", ""),
-    "room_in_frame": ("behind the frame's start too",
+    "room_in_frame": ("a push can reserve space after the stack frame is set up",
                       "push ebp; mov ebp, esp; push ecx; mov eax, [ebp + 8]; mov [ebp - 4], eax; leave; ret", ""),
     "hands_field": ("a push from memory takes its address, at the start too",
                     "push dword ptr [ecx + 4]; call first_stack_argument; ret", "ecx"),
-    "hands_over": ("a register is handed on by a push, and pop ecx only clears the stack behind it",
+    "hands_over": ("push passes ecx to the call even though pop writes ecx afterwards",
                    "xor eax, eax; push ecx; call first_stack_argument; pop ecx; ret", "ecx"),
     "hands_eax": ("a push of eax at the start hands it over",
                   "push eax; xor eax, eax; call first_stack_argument; ret", "eax"),
@@ -86,8 +86,7 @@ def main():
         found = registers.taken_by(starts[name])
         good = found == bits(taken)
         failed += not good
-        check_name = "sum_of_stack" if name == "first_stack_argument" else name
-        print("%s %s: %s%s" % ("ok  " if good else "FAIL", check_name, what,
+        print("%s %s: %s%s" % ("ok  " if good else "FAIL", name, what,
                                "" if good else " (0x%x and not %s)" % (found, taken or "none")))
     print("the registers of a function: %d of %d are right" % (len(FUNCTIONS) - failed, len(FUNCTIONS)))
     return int(bool(failed))

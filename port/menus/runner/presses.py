@@ -14,7 +14,7 @@ READ_LOOKBACK_SECONDS = 0.015
 CUTOFF_MARGIN_SECONDS = 0.01
 
 # what a press's row keeps of the picture beside it
-FRAME_KEYS = ("number", "second", "lit", "pixels", "colours", "crc")
+FRAME_KEYS = ("number", "second", "lit", "pixels", "colors", "crc")
 
 
 def own_times(report, rows, made):

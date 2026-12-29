@@ -191,8 +191,9 @@ static inline __attribute__((always_inline)) unsigned short port_mix_reuse_slots
 	return (unsigned short)(PORT_WIDE_REGISTERS + result->home);
 }
 
-/* Append an instruction for step I, or for it and the next one together where the two can be one, behind those that put its
-   constants in vectors. It makes the value of the last step it covers. Returns how many steps that are, 1 or 2. */
+/* Append the instruction for step I after any instructions that load its constants into vectors.
+   Combine it with the next step if possible. It produces the value of the last step it covers.
+   Return the number of steps covered (1 or 2). */
 static int port_mix_list_value(struct port_mix_list *list, int i)
 {
 	struct port_mix *m = list->m;

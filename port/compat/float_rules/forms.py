@@ -80,14 +80,14 @@ LOADED_PLACE = re.compile(r"^  %s = load float, ptr ((?:%s|@(?:\"[^\"]*\"|[-\w$.
 PLACE = re.compile(r"^  (%s) = getelementptr [^,]*, ptr (%s)," % (NAME, NAME))
 STORE = re.compile(r'^  store float (%s), ptr ((?:%s|@(?:"[^"]*"|[-\w$.]+))),' % (NAME, NAME))
 WIDENED = re.compile(r"^  (%s) = fpext (?:%s)float (%s) to double" % (NAME, FLAG, NAME), re.M)
-# The marks that compiling.py puts behind the name of a result, for what the source does with it:
+# compiling.py appends these suffixes to a result name to show how the source uses it.
 FIELD = ".field"                    # it is stored through getelementptr, as in a record field or array element
 OF_A_COPY = ".copy"                 # a step of it reads a variable that is a copy of a number in memory
 BEGINS_WITH_VARIABLE = ".begun"     # its expression begins with a float variable
 OF_A_DOUBLE = ".wide"               # it is kept in a double of the function
 IN_DOUBLES = ".compared"            # it is compared as a double
 RESULT = re.compile(r"^  (%s) = " % NAME)
-BEHIND = re.compile(r'^  br label %"[^"]*\.behind\d+"$')      # where source_form.branches() has ended a block
+BLOCK_END = re.compile(r'^  br label %"[^"]*\.behind\d+"$')      # where source_form.branches() has ended a block
 # PART is a condition that clang has put together of two, and TWO_WAYS the branch on one. The groups of TWO_WAYS are called
 # after the condition that goes there early: (a || b) to its first way as soon as a holds, (a && b) to its second one as soon
 # as a does not.

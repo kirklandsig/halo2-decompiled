@@ -29,6 +29,7 @@ final class SettingsPage {
     private static final String DOUBLE_TAP_LEFT = "double-tap-left";
     private static final String DOUBLE_TAP_RIGHT = "double-tap-right";
     private static final String TOUCH_LAYOUT = "touch-layout";
+    private static final String TOUCH_HOLDS = "touch-holds";
     private static final String TILT_MODE = "tilt";
     private static final String TILT_SPEED = "tilt-speed";
     private static final String INVERT_HORIZONTAL = "tilt-invert-horizontal";
@@ -39,6 +40,7 @@ final class SettingsPage {
 
     private final Activity activity;
     private final SharedPreferences preferences;
+    private CheckBox crouch;    // While Settings is open, Arrange shares this choice, including an unsaved tick.
 
     SettingsPage(Activity activity, SharedPreferences preferences) {
         this.activity = activity;
@@ -82,16 +84,19 @@ final class SettingsPage {
         return touch().speed / 10f;
     }
 
-    // Only the layout goes to the arrangement page. Its Done and reset keys leave the Settings choices alone.
+    // Arrange shows the same choice as the open Settings page.
     String touchLayout() {
-        return layout().text();
+        TouchLayout layout = layout();
+        if (crouch != null)
+            layout.setTapToHold(Touch.CROUCH, crouch.isChecked());
+        return layout.text();
     }
 
-    // Play reads one description of the touch controls from its intent.
+    // Return the layout with Tap to crouch and the two double tap actions for Play.
+    // Play gets the camera speed separately from cameraSpeed().
     String touchForPlay() {
         TouchLayout layout = layout();
         TouchChoice choice = touch();
-        layout.tapToCrouch = choice.tapToCrouch;
         layout.doubleTapLeft = choice.left;
         layout.doubleTapRight = choice.right;
         return layout.text();
@@ -108,7 +113,7 @@ final class SettingsPage {
         preferences.edit().putBoolean(WIDE_PICTURE, choice.wide).putBoolean(STRETCHED_PICTURE, choice.stretched).apply();
     }
 
-    // Read the old tick only if the player has never saved a choice from the list.
+    // Read the saved language. Use the old Play in English checkbox only if there is no saved list choice.
     private LanguageChoice language() {
         LanguageChoice choice = new LanguageChoice();
         try {
@@ -179,12 +184,23 @@ final class SettingsPage {
     }
 
     private TouchLayout layout() {
-        return TouchLayout.read(preferences.getString(TOUCH_LAYOUT, null));
+        TouchLayout layout = TouchLayout.read(preferences.getString(TOUCH_LAYOUT, null));
+        layout.readHolds(preferences.getString(TOUCH_HOLDS, ""));
+        layout.setTapToHold(Touch.CROUCH, preferences.getBoolean(TAP_TO_CROUCH, false));
+        return layout;
     }
 
-    // Saves the layout that the page "Arrange the touch buttons" gave back.
+    // Done saves changes made in Arrange. If Crouch was changed only in Settings, it still waits for OK.
     void keep(TouchLayout layout) {
-        preferences.edit().putString(TOUCH_LAYOUT, layout.text()).apply();
+        SharedPreferences.Editor edit = preferences.edit().putString(TOUCH_LAYOUT, layout.arrangement())
+                .putString(TOUCH_HOLDS, layout.holds());
+        boolean on = layout.tapToHold(Touch.CROUCH);
+        if (crouch == null || crouch.isChecked() != on) {
+            edit.putBoolean(TAP_TO_CROUCH, on);
+            if (crouch != null)
+                crouch.setChecked(on);
+        }
+        edit.apply();
     }
 
     private TiltChoice tilt() {
@@ -214,6 +230,7 @@ final class SettingsPage {
         Runnable keepTouch = showTouch(page);
         Runnable keepTilt = showTilt(page);
         new AlertDialog.Builder(activity).setTitle(R.string.settings).setView(page)
+                .setOnDismissListener(dialog -> crouch = null)
                 .setNegativeButton(R.string.cancel, null).setPositiveButton(android.R.string.ok, (shown, which) -> {
                     keepPicture.run();
                     keepLanguage.run();
@@ -240,7 +257,8 @@ final class SettingsPage {
         };
     }
 
-    // Picking a language changes the button at once. Only OK on the settings page saves the choice.
+    // Set up the language picker and return the save action that show() runs on OK.
+    // Picking a language updates the button immediately.
     private Runnable showLanguage(View page) {
         LanguageChoice choice = language();
         Button button = page.findViewById(R.id.language);
@@ -301,13 +319,12 @@ final class SettingsPage {
         };
     }
 
-    // Use the same labels as the buttons in play, with both lines together.
+    // Fill and return a menu of double tap actions with the player's choice selected.
     private Spinner tapMenu(View page, int id, Action selected) {
-        String[] controls = activity.getResources().getStringArray(R.array.controls);
+        String[] controls = TouchPicture.singleLineLabels(activity.getResources());
         List<String> labels = new ArrayList<>();
         for (Action action : Action.values())
-            labels.add(action == Action.NOTHING ? activity.getString(R.string.tap_nothing)
-                    : controls[action.button].replace('\n', ' '));
+            labels.add(action == Action.NOTHING ? activity.getString(R.string.tap_nothing) : controls[action.button]);
         Spinner menu = page.findViewById(id);
         ArrayAdapter<String> adapter = new ArrayAdapter<>(activity, android.R.layout.simple_spinner_item, labels);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
@@ -316,7 +333,8 @@ final class SettingsPage {
         return menu;
     }
 
-    // Open the arrangement page with the picture ticked at that moment. OK saves the touch choices.
+    // Fill in the touch settings and return the action that saves them on OK.
+    // The arrangement preview uses the picture settings in effect when the player taps Arrange.
     private Runnable showTouch(View page) {
         page.findViewById(R.id.arrange).setOnClickListener(v -> {
             PictureChoice shown = new PictureChoice();
@@ -325,7 +343,7 @@ final class SettingsPage {
             activity.startActivityForResult(ArrangePage.intent(activity, touchLayout(), shown), ARRANGE);
         });
         TouchChoice choice = touch();
-        CheckBox crouch = page.findViewById(R.id.tap_to_crouch);
+        crouch = page.findViewById(R.id.tap_to_crouch);
         crouch.setChecked(choice.tapToCrouch);
         Spinner left = tapMenu(page, R.id.double_tap_left, choice.left);
         Spinner right = tapMenu(page, R.id.double_tap_right, choice.right);

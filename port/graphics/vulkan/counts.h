@@ -75,7 +75,7 @@ void port_vulkan_memory_compare_counts(unsigned long long counts[PORT_COMPARED_C
 	port_vk_copy_counts(counts, port_vk_memory_compares, sizeof(port_vk_memory_compares));
 }
 
-/* Depth buffers converted to colour textures on the card, then reads left to video memory. */
+/* Depth buffers converted to color textures on the card, then reads left to video memory. */
 void port_vulkan_depth_colour_counts(unsigned long counts[2])
 {
 	pthread_mutex_lock(&port_vulkan_lock);

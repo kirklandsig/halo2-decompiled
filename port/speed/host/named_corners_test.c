@@ -210,7 +210,7 @@ int port_vertices_unfinished(void)
 	return test_now->unfinished;
 }
 
-/* gives the draw's vertex AT all that lies behind x, y, z and w */
+/* Copy the fields after x, y, z and w into vertex AT of the draw. */
 static void test_give_rest(unsigned at)
 {
 	memcpy(test_now->corners[at].color, test_now->kept[at].color,

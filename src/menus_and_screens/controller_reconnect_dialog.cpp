@@ -5,8 +5,8 @@
 #include "cutscene_state.h"
 #include "game_loop_status.h"
 
-// Tells controller_reconnect_dialog_update whether it may ask the player to reconnect an unplugged controller.
-// A cutscene defers the prompt unless the main menu is running.
+// Defers the reconnect prompt during cutscenes outside the main menu.
+// For the dialog and campaign pause, see controller_reconnect_dialog_update in player_slot_state.cpp.
 // @retail 0x2365f7
 bool controller_reconnect_dialog_allowed(void)
 {

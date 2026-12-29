@@ -1,7 +1,12 @@
-"""Compare contact-time bisection and temporary contact storage with the retail XBE.
+"""Check how physlib_narrow_phase_search_pairs narrows down the instant when two
+moving bodies touch.
 
-Pytest supplies both images through the solver_images fixture from
-test_solver_rows. Unicorn runs the narrow phase once per image and case.
+test_contact_time_search runs each case with space for the temporary contact
+array on the allocator's stack or with a separate overflow block. Run.run
+checks that the array is constructed and destroyed once, that the stack is
+restored and that any overflow block is released.
+
+Unicorn runs each case in both images from test_solver_rows.solver_images.
 
 Only external collector, motion, handler and overflow-allocation callbacks are
 synthetic. Timer instructions receive deterministic counter values. All helper
@@ -14,19 +19,13 @@ import pytest
 pytest.importorskip('unicorn')
 from unicorn import UC_HOOK_CODE, UcError
 from unicorn import x86_const as r
-from test_solver_rows import HEAP, STACK, STOP, solver_images  # noqa: F401
+from test_solver_rows import HEAP, STACK, STOP, symbol, solver_images  # noqa: F401
 
 SEARCH, WORLD, STATE, INPUT = [HEAP + x for x in (0, 0x100, 0x400, 0x500)]
 PAIRS, MEMBERS, BODIES, MOTIONS = [HEAP + x for x in (0x600, 0x1000, 0x2000, 0x3000)]
 COLLECTORS, HANDLERS, TABLES, MEMORY = [HEAP + x for x in (0x4000, 0x4400, 0x4800, 0x5000)]
 BLOCK, TIMERS = HEAP + 0x6000, HEAP + 0xa000
 COLLECT, HANDLE, MOVE, ALLOCATE, RELEASE = [STOP + x for x in (0x10, 0x20, 0x30, 0x40, 0x50)]
-
-
-def symbol(mapping, name):
-    hits = {s.va for s in mapping.find(name)}
-    assert len(hits) == 1, (name, hits)
-    return hits.pop()
 
 
 def initial(seed, overflow, mutate, difficult):
@@ -110,20 +109,65 @@ class Run:
         self.uc.reg_write(r.UC_X86_REG_EIP, self.words(sp)[0])
         self.uc.reg_write(r.UC_X86_REG_ESP, sp + 4 + cleanup)
 
+    def record_timer(self, uc, pc):
+        mark = self.words(self.globals[1])[0]
+        label = self.words(mark)[0]
+        text = bytes(uc.mem_read(label, 32)).split(b'\0', 1)[0]
+        assert text == ([b'TtNarrowPhase', b'Et'][len(self.timers)])
+        stamp = (0xfffffff0 + self.seed + len(self.timers) * 97) & 0xffffffff
+        self.timers.append((mark, text, stamp))
+        uc.reg_write(r.UC_X86_REG_EAX, stamp)
+        uc.reg_write(r.UC_X86_REG_EDX, 0x12345678)
+        uc.reg_write(r.UC_X86_REG_EIP, pc + 2)
+
+    def process_pair(self, uc, pc, sp, this):
+        first, second, input_, output = self.words(sp + 4, 4)
+        index = (this - (COLLECTORS if pc == COLLECT else HANDLERS)) // (32 if pc == COLLECT else 16)
+        assert 0 <= index < 6
+        pair_first, pair_second = self.words(PAIRS + index * 16, 2)
+        assert (first, second, input_) == (pair_first - 16, pair_second - 16, INPUT)
+        array = self.words(output)[0]
+        block, count = self.words(array, 2)
+        assert block == BLOCK
+        if pc == COLLECT:
+            assert count == 0
+            tolerance_bits = self.words(STATE + 16)[0]
+            tolerance = struct.unpack('<f', struct.pack('<I', tolerance_bits))[0]
+            iteration = self.calls[index]
+            self.calls[index] += 1
+            mode = (self.seed + index + iteration) % 8
+            values = [[], [-1.0], [0.0], [tolerance], [tolerance - 0.25, tolerance + 0.5],
+                      [tolerance + 0.25], [math.nan, math.inf], [-math.inf]][mode]
+            self.put(array + 4, 'i', len(values))
+            for n, distance in enumerate(values):
+                payload = bytes(((self.seed + index * 13 + iteration * 7 + n * 19 + b) & 255) for b in range(48))
+                uc.mem_write(block + n * 48, payload)
+                self.put(block + n * 48 + 12, 'f', distance)
+            if self.seed % 13 == 0:
+                self.put(STATE + 12, 'I', 0)
+            # Clearing the count during collection must leave the current loop bound intact.
+            if self.seed % 11 == 0:
+                self.put(SEARCH + 0x6c, 'I', 0)
+            if self.seed % 17 == 0 and iteration == 0:
+                self.put(PAIRS + index * 16 + 12, 'i', -2)
+            if self.difficult and iteration == 0:
+                # Later collections and the final handler must reload pair members.
+                self.put(PAIRS + index * 16, '2I', pair_second, pair_first)
+                # A callback may remove the next pair's collector.
+                if index < 5 and self.seed % 3 == 0:
+                    self.put(PAIRS + (index + 1) * 16 + 8, 'I', 0)
+            self.events.append(('collect', index, tolerance_bits, mode, len(values), first, second))
+        else:
+            self.events.append(('handle', index, self.words(PAIRS + index * 16 + 12)[0], first, second,
+                                bytes(uc.mem_read(block, count * 48))))
+        self.done(sp, 16)
+
     def hook(self, uc, pc, size, unused):
         if pc in self.helpers:
             self.helper_calls[self.helpers[pc]] += 1
         # Replace RDTSC with a repeatable counter that can wrap its low 32 bits.
         if size == 2 and bytes(uc.mem_read(pc, 2)) == b'\x0f\x31':
-            mark = self.words(self.globals[1])[0]
-            label = self.words(mark)[0]
-            text = bytes(uc.mem_read(label, 32)).split(b'\0', 1)[0]
-            assert text == ([b'TtNarrowPhase', b'Et'][len(self.timers)])
-            stamp = (0xfffffff0 + self.seed + len(self.timers) * 97) & 0xffffffff
-            self.timers.append((mark, text, stamp))
-            uc.reg_write(r.UC_X86_REG_EAX, stamp)
-            uc.reg_write(r.UC_X86_REG_EDX, 0x12345678)
-            uc.reg_write(r.UC_X86_REG_EIP, pc + 2)
+            self.record_timer(uc, pc)
             return
         if pc not in (COLLECT, HANDLE, MOVE, ALLOCATE, RELEASE):
             return
@@ -151,46 +195,7 @@ class Run:
             self.events.append(('move', this, time_bits, step_length_bits))
             self.done(sp, 8)
         else:
-            first, second, input_, output = self.words(sp + 4, 4)
-            index = (this - (COLLECTORS if pc == COLLECT else HANDLERS)) // (32 if pc == COLLECT else 16)
-            assert 0 <= index < 6
-            pair_first, pair_second = self.words(PAIRS + index * 16, 2)
-            assert (first, second, input_) == (pair_first - 16, pair_second - 16, INPUT)
-            array = self.words(output)[0]
-            block, count = self.words(array, 2)
-            assert block == BLOCK
-            if pc == COLLECT:
-                assert count == 0
-                tolerance_bits = self.words(STATE + 16)[0]
-                tolerance = struct.unpack('<f', struct.pack('<I', tolerance_bits))[0]
-                iteration = self.calls[index]
-                self.calls[index] += 1
-                mode = (self.seed + index + iteration) % 8
-                values = [[], [-1.0], [0.0], [tolerance], [tolerance - 0.25, tolerance + 0.5],
-                          [tolerance + 0.25], [math.nan, math.inf], [-math.inf]][mode]
-                self.put(array + 4, 'i', len(values))
-                for n, distance in enumerate(values):
-                    payload = bytes(((self.seed + index * 13 + iteration * 7 + n * 19 + b) & 255) for b in range(48))
-                    uc.mem_write(block + n * 48, payload)
-                    self.put(block + n * 48 + 12, 'f', distance)
-                if self.seed % 13 == 0:
-                    self.put(STATE + 12, 'I', 0)
-                # Clearing the count during collection must leave the current loop bound intact.
-                if self.seed % 11 == 0:
-                    self.put(SEARCH + 0x6c, 'I', 0)
-                if self.seed % 17 == 0 and iteration == 0:
-                    self.put(PAIRS + index * 16 + 12, 'i', -2)
-                if self.difficult and iteration == 0:
-                    # Later collections and the final handler must reload pair members.
-                    self.put(PAIRS + index * 16, '2I', pair_second, pair_first)
-                    # A callback may remove the next pair's collector.
-                    if index < 5 and self.seed % 3 == 0:
-                        self.put(PAIRS + (index + 1) * 16 + 8, 'I', 0)
-                self.events.append(('collect', index, tolerance_bits, mode, len(values), first, second))
-            else:
-                self.events.append(('handle', index, self.words(PAIRS + index * 16 + 12)[0], first, second,
-                                    bytes(uc.mem_read(block, count * 48))))
-            self.done(sp, 16)
+            self.process_pair(uc, pc, sp, this)
 
     def run(self):
         """Check the calling convention and allocator state after the search.

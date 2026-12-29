@@ -68,15 +68,15 @@ def bitmap_rows(data):
     return width, abs(height), rows
 
 
-def read_grey(path):
+def read_gray(path):
     """A 32-bit BMP's width, height and rows of brightness, top first."""
     with open(path, "rb") as f:
         data = f.read()
     if data[:2] != b"BM" or struct.unpack_from("<H", data, 28)[0] != 32:
         raise ValueError("%s is no 32-bit picture" % path)
     width, height, rows = bitmap_rows(data)
-    grey = [[max(p) for p in zip(row[0::4], row[1::4], row[2::4])] for row in rows]
-    return width, height, grey
+    gray = [[max(p) for p in zip(row[0::4], row[1::4], row[2::4])] for row in rows]
+    return width, height, gray
 
 
 def writing(rows):
@@ -145,7 +145,7 @@ def compare(pair):
     """Compares the writing in two BMP files.
     Returns their writing pixel counts, followed by the worst fractions
     of missing and extra writing in any sampled band."""
-    first, second = (writing(read_grey(path)[2]) for path in pair)
+    first, second = (writing(read_gray(path)[2]) for path in pair)
     missing = missing_fraction(first, spread(second))
     extra = missing_fraction(second, spread(first))
     return ones(first), ones(second), missing, extra

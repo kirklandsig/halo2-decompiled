@@ -12,7 +12,7 @@
    index_buffer_set says that the lighter way's index buffer is bound. The next
    draw records only what differs, as a driver keeps every command, llvmpipe in memory of its own. The
    state survives a change of render pass. Every graphics pipeline takes the viewport and the scissor from the
-   commands, but some have the blend colour and the stencil's values fixed, so those are set again
+   commands, but some have the blend color and the stencil's values fixed, so those are set again
    after a change of pipeline. All of it is forgotten when recording begins, and after any other
    command that binds a pipeline or sets the viewport (port_vk_state_forget). */
 static struct
@@ -330,11 +330,11 @@ static void port_vk_held_give(void)
 /* ends the render pass a draw or clear left open, if any */
 static void port_vk_close_pass(void)
 {
-	if (!port_vk_open_colour && !port_vk_open_depth)
+	if (!port_vk_open_color && !port_vk_open_depth)
 		return;
 	port_vk_held_give();
 	vkCmdEndRenderPass(port_vk_commands);
-	port_vk_open_colour = port_vk_open_depth = NULL;
+	port_vk_open_color = port_vk_open_depth = NULL;
 	port_vk_open_cleared = 0;
 }
 
@@ -356,17 +356,17 @@ static int port_vk_clears_all(struct port_vulkan_image const *image)
 /* Opens a render pass on the color image, the depth buffer or both, keeping the current pass if they match.
    An absent attachment is NULL. Each image must already be in its attachment layout.
    A pending full clear replaces the initial load. A partial clear runs immediately after it. */
-static void port_vk_pass_on(struct port_vulkan_image *colour, struct port_vulkan_image *depth)
+static void port_vk_pass_on(struct port_vulkan_image *color, struct port_vulkan_image *depth)
 {
-	struct port_vulkan_image *const images[2] = { colour, depth }, *const drawn = colour ? colour : depth;
+	struct port_vulkan_image *const images[2] = { color, depth }, *const drawn = color ? color : depth;
 	int starts[2] = { PORT_VK_ABSENT, PORT_VK_ABSENT }, i;
 	VkRenderPassBeginInfo pass;
 	VkClearValue clears[2];
-	if (port_vk_open_colour == colour && port_vk_open_depth == depth)
+	if (port_vk_open_color == color && port_vk_open_depth == depth)
 		return;
-	/* The colour image sets the pass size. Clear a larger depth rectangle in a depth-only pass first. */
-	if (colour && depth && depth->clear_waits &&
-		!port_vk_rect_within(&depth->cleared.rect, colour->width, colour->height))
+	/* The color image sets the pass size. Clear a larger depth rectangle in a depth-only pass first. */
+	if (color && depth && depth->clear_waits &&
+		!port_vk_rect_within(&depth->cleared.rect, color->width, color->height))
 		port_vk_pass_on(NULL, depth);
 	port_vk_close_pass();
 	memset(&pass, 0, sizeof(pass));
@@ -378,8 +378,8 @@ static void port_vk_pass_on(struct port_vulkan_image *colour, struct port_vulkan
 		}
 	pass.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
 	/* (a clear of all the stencils empties their bytes' image, so none waits here: stencil_bytes.h) */
-	pass.renderPass = colour && colour->stencil_bytes ? port_vk_stencil_pass : port_vk_passes[starts[0]][starts[1]];
-	pass.framebuffer = colour && depth ? colour->both_framebuffer : drawn->framebuffer;
+	pass.renderPass = color && color->stencil_bytes ? port_vk_stencil_pass : port_vk_passes[starts[0]][starts[1]];
+	pass.framebuffer = color && depth ? color->both_framebuffer : drawn->framebuffer;
 	pass.renderArea.extent.width = drawn->width;
 	pass.renderArea.extent.height = drawn->height;
 	pass.pClearValues = clears;
@@ -393,7 +393,7 @@ static void port_vk_pass_on(struct port_vulkan_image *colour, struct port_vulkan
 			port_vk_open_cleared |= images[i]->clear.aspectMask;
 			images[i]->clear_waits = 0;
 		}
-	port_vk_open_colour = colour;
+	port_vk_open_color = color;
 	port_vk_open_depth = depth;
 }
 

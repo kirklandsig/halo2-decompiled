@@ -251,9 +251,9 @@ static void test_strict_clock(void)
 /* Check that open, rename, unlink, rmdir and fopen retry when another program
    briefly holds a file, and that unlink gives up with EACCES if the file stays
    held. Also check unlink on plain and read-only files without POSIX delete.
-   Each retry loop makes up to five tries. Each try of unlink calls both
-   CreateFileW and DeleteFileW, which both decrement port_strict_hold. So unlink
-   survives five holds and gives up after ten calls (1000 down to 990). */
+   Each loop makes up to five tries. While the simulated hold blocks both
+   CreateFileW and DeleteFileW, each unlink attempt consumes two holds.
+   Five holds allow a retry to succeed. Ten blocked calls exhaust all tries. */
 static void test_held_files(const char *root)
 {
 	static char path[1100], other[1100];
@@ -348,7 +348,7 @@ static void test_full_disk(const char *root)
 	TEST_CHECK("pwrite", "a full disk leaves the write error and the original position",
 		pwrite(fd, "x", 1, 0) == -1 && errno == ENOSPC && lseek(fd, 0, SEEK_CUR) == 5);
 	port_strict_room = -1;
-	TEST_CHECK("write", "the rest goes behind that part once there is room", write(fd, "678", 3) == 3 &&
+	TEST_CHECK("write", "append the remaining bytes when space is available", write(fd, "678", 3) == 3 &&
 		pread(fd, back, sizeof(back), 0) == 8 && memcmp(back, "12345678", 8) == 0);
 	close(fd);
 	unlink(path);
@@ -378,7 +378,7 @@ static void test_links(const char *root)
 
 /* Check that a file and a folder that OneDrive keeps are taken for what they are, and not
    for links. OneDrive and its like put the mark of a link on files that they have
-   uploaded. Only the tag behind the mark tells them from a link. Taken for links, saves
+   uploaded. Only the reparse tag distinguishes these files from links. Taken for links, saves
    there would be written over the old ones in place. */
 static void test_synced_files(const char *root)
 {
@@ -484,10 +484,11 @@ static void test_old_renames(const char *root)
 	TEST_CHECK("rename", "that fails half way there leaves both files as they were", good && holds(path, "new") &&
 		holds(other, "newer"));
 	/* Check that rename retries when another program holds the old file
-	   as rename tries to put it back. port_strict_let skips four held-checked
-	   calls first: CreateFileW and MoveFileExW in port_rename_once, moving
-	   the old file aside, and moving the new file into place. That fourth
-	   call fails because the disk is full, so the hold hits the restore move. */
+	   as rename tries to put it back. With port_strict_let set to four,
+	   strict_held lets four calls pass before simulating the hold. These are
+	   CreateFileW and MoveFileExW in port_rename_once, the move aside and
+	   the move into place. The fourth fails on a full disk, so the hold
+	   blocks the first attempt to restore the old file. */
 	fd = open(path, O_RDONLY | O_CLOEXEC);
 	port_strict_full = port_strict_hold = 1;
 	port_strict_let = 4;
@@ -503,13 +504,10 @@ static void test_old_renames(const char *root)
 	unlink(path);
 }
 
-/* Check that rename leaves no old file behind on a system without POSIX
-   rename, including when two or 300 open files are replaced in one folder.
-   port_strict_let skips the four held-checked calls of the rename
-   (CreateFileW and MoveFileExW in port_rename_once, moving the old file
-   aside, and moving the new file into place). Then port_strict_hold fails
-   both calls of the first delete pass (CreateFileW and DeleteFileW in
-   port_delete_once) so port_delete must retry. */
+/* Check that rename cleans up old files without POSIX rename. Replace two
+   open files, then replace one name 300 times with the first 20 old files
+   still open. For the retry check, let the same four calls pass as in the
+   restore test above. Block both calls of the first delete attempt. */
 static void test_old_files_aside(const char *root)
 {
 	static char folder[1100], path[1100], other[1100];

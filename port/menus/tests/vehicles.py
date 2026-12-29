@@ -83,7 +83,7 @@ class MadeUpRoad:
 
     def step(self, tick):
         """One tick of the made-up level."""
-        # Walk towards the parked vehicle, drive it away, then walk away from it.
+        # Walk toward the parked vehicle, drive it away, then walk away from it.
         way = 1 if self.sits or self.me[0] > self.car[0] and abs(self.car[0]) > 5 else -1
         body = self.car if self.sits else self.me
         body[0] += way * self.ahead * (0.3 if self.sits else 0.08)

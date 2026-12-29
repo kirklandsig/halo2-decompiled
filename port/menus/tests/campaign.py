@@ -53,15 +53,15 @@ def install_scene(game):
     return scene
 
 
-def read_subtitle_colour(drawing):
+def read_subtitle_color(drawing):
     """Read the subtitle RGB values from the game source and darken them as text_set_color does."""
     code = read_source(drawing)
-    colour = [float(x)
-              for x in re.findall(r"= (0\.\d+|1\.0)f;\s*\w+\.green = (0\.\d+)f;\s*\w+\.blue = (1\.0)f;", code)[0]]
+    color = [float(x)
+             for x in re.findall(r"= (0\.\d+|1\.0)f;\s*\w+\.green = (0\.\d+)f;\s*\w+\.blue = (1\.0)f;", code)[0]]
     layout = read_source("text_layout.cpp")
     max_brightness = float(re.search(r"#define k_maximum_text_brightness (0\.\d+)f", layout).group(1))
-    assert min(colour) > max_brightness
-    return [x * max_brightness / min(colour) for x in colour]
+    assert min(color) > max_brightness
+    return [x * max_brightness / min(color) for x in color]
 
 
 @check
@@ -71,7 +71,7 @@ def a_scenes_lines_are_held_to_the_profiles():
     One signed in player who wants them is enough. The automatic choice goes by the languages.
     The subtitle's color is read from the game's source, and the offsets of the scene's fields are held to it."""
     drawing, controls = "cutscene_draw.cpp", "player_control_gamepad_input.cpp"
-    colour = read_subtitle_colour(drawing)
+    color = read_subtitle_color(drawing)
     line = re.search(r"s_cutscene_subtitle \*subtitle = &(g_cutscene_globals->\w+);",
                      source_in_numbers(drawing)).group(1)
     assert place_read(drawing, line, "s_cutscene_globals") == LINE_AT, line
@@ -81,7 +81,7 @@ def a_scenes_lines_are_held_to_the_profiles():
 
     # Text records start with font, flags, style and alignment, followed by alpha and RGB.
     # Keep the subtitle font (9) and centered alignment (2) independent of the reader under test.
-    subtitle = (9, 1, -1, 2, 1.0, *colour)
+    subtitle = (9, 1, -1, 2, 1.0, *color)
     ordinary = (2, 0, 0, 0, 1.0, 1.0, 1.0, 1.0)
 
     DEFAULT, ON, OFF, SIGNED_OUT = 0, 1, 2, None

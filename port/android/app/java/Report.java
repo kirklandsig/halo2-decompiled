@@ -120,8 +120,8 @@ final class Report {
         return heap;
     }
 
-    // What the game found wrong with the player's map packs, a line for each behind its folder's name. For the player's
-    // own screen: the report leaves the names out.
+    // Return the map pack errors from the log, each in a new paragraph with the folder name in place of the pack number.
+    // Only the player's screen shows these names. The shared report omits them.
     static String packFaults(String log) {
         StringBuilder lines = new StringBuilder();
         for (String line : log.split("\n")) {

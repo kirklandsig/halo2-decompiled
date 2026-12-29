@@ -61,7 +61,7 @@ extern unsigned char const port_four_divisors[4][4];
    (vulkan/shaders.h) */
 struct port_shader_key
 {
-	int program;                 /* 0: no pixel program, the vertex colour alone */
+	int program;                 /* 0: no pixel program, the vertex color alone */
 	int fog;                     /* the fog register's alpha is the fog factor weighed across the triangle */
 	int depth;                   /* the depth the shader writes: 2 on w, 1 on z (port_triangle_z_plane), 0 none */
 	DWORD alpha_function;        /* the alpha test's compare function, 0x200 to 0x206; 0 where every pixel passes */
@@ -103,7 +103,7 @@ struct port_shader_key
 	/* One bit per stage with alpha kill enabled. Discard the pixel if that stage's texel alpha
 	   lies in [-PORT_ALPHA_KILLED, PORT_ALPHA_KILLED). */
 	DWORD kill;
-	/* the colour sign (port_sampler_signs) of the stages that read an image the game has drawn into (the water's
+	/* the color sign (port_sampler_signs) of the stages that read an image the game has drawn into (the water's
 	   ripples), four bits each: the shader takes those parts as signed numbers. A texture's own image has them so
 	   already */
 	DWORD signs;
@@ -143,7 +143,7 @@ enum { PORT_IMAGE_FLAT, PORT_IMAGE_CUBE, PORT_IMAGE_VOLUME };
 #define PORT_FIXED_HELD 0x100u        /* max_level excludes level 0 and forces the minifying filter */
 #define PORT_FIXED_NO_BIAS 0x200u     /* no level bias */
 #define PORT_FIXED_ONE_LEVEL 0x400u   /* one level alone: no other is read */
-#define PORT_FIXED_FOURS 0x800u       /* an image of fours: each texel holds its own bytes and its three neighbours' */
+#define PORT_FIXED_FOURS 0x800u       /* an image of fours: each texel holds its own bytes and its three neighbors' */
 #define PORT_FIXED_ADDRESS_U 12       /* the address modes, four bits each from here (1 wrap, 2 mirror, 4 border, 3 clamp) */
 #define PORT_FIXED_ADDRESS_V 16
 #define PORT_FIXED_ADDRESS_W 20
@@ -174,7 +174,7 @@ enum { PORT_IMAGE_FLAT, PORT_IMAGE_CUBE, PORT_IMAGE_VOLUME };
 #define PORT_PIXEL_CORNER_TEXTURE 12    /* four coordinates on each of the four stages */
 #define PORT_PIXEL_CORNER_FOG 28
 #define PORT_PIXEL_CORNER_OVER_W 29     /* one over its w, in a triangle weighed through 1/w */
-#define PORT_PIXEL_CORNER_X 30          /* window x and y, in rasteriser steps for perspective interpolation */
+#define PORT_PIXEL_CORNER_X 30          /* window x and y, in rasterizer steps for perspective interpolation */
 #define PORT_PIXEL_CORNER_Y 31          /* and in pixels otherwise (vulkan/corners.h) */
 /* The triangle record, shared by all three corners. The places count floats from its start. A number before a colon
    is how many floats a part has. A part without one is a single float. */
@@ -202,20 +202,20 @@ enum
 	PORT_U_C0 = 0,           /* 8: each combiner stage's first constant */
 	PORT_U_C1 = 8,           /* 8: its second */
 	PORT_U_FINAL = 16,       /* 2: the final combiner's two */
-	PORT_U_FOG = 18,         /* the fog colour, alpha 1 */
-	PORT_U_BLEND = 19,       /* the blend colour (port_word_color's parts) */
+	PORT_U_FOG = 18,         /* the fog color, alpha 1 */
+	PORT_U_BLEND = 19,       /* the blend color (port_word_color's parts) */
 	PORT_U_TESTS = 20,       /* the alpha test's reference (a byte), the depth clip planes, the depth offset on w */
 	PORT_U_DEPTH = 21,       /* each stage's volume depth at level 0, a part a stage (1 for others) */
 	PORT_U_ADDRESS_W = 22,   /* each stage's third address mode (D3DTSS_ADDRESSW), a part a stage */
 	PORT_U_LOD = 23,         /* 2 a stage: its eight numbers for the level of detail (port_stage_lod_numbers) */
 	/* The lighter path reuses these slots for stages sampled by the card (port_vk_light_numbers).
-	   PLACE holds the multipliers that normalise u and v, one vector per axis, one component per stage.
+	   PLACE holds the multipliers that normalize u and v, one vector per axis, one component per stage.
 	   SCALE holds two vectors per stage, the channel multipliers followed by the channel offsets. */
 	PORT_U_LIGHT_PLACE = PORT_U_DEPTH,
 	PORT_U_LIGHT_SCALE = PORT_U_LOD,
 	PORT_U_TEXEL = 31,       /* 3 a stage: level 0's width and height and the two address modes; the magnifying and
 	                            minifying filters (1 linear), 1 for coordinates in texels (a linear texture), 1 for
-	                            an image of bytes; the border colour */
+	                            an image of bytes; the border color */
 	PORT_U_PUSH = 43,        /* 1 a stage: its four numbers under texture mode 6 (D3DTSS_BUMPENVMAT00, 01, 10, 11) */
 	/* Each channel divisor has a reciprocal in two parts (port_shader_store_reciprocals).
 	   Render targets use 255 for every divisor. Blue always shares red's divisor. */
@@ -240,7 +240,7 @@ void port_shader_store_reciprocals(int stage, float const divisors[4], float *u)
 uint32_t *port_shader_vertex(size_t *count);
 uint32_t *port_shader_light_vertex(size_t *count);
 uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count);
-/* those that no draw's shape changes (graphics_shader_fixed.c): a fill with one colour, */
+/* those that no draw's shape changes (graphics_shader_fixed.c): a fill with one color, */
 uint32_t *port_shader_fill_vertex(size_t *count);
 uint32_t *port_shader_fill_fragment(size_t *count);
 /* and two compute shaders: one makes a depth buffer's words, one puts a swizzled target's in the other order */

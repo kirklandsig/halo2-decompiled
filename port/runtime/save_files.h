@@ -19,16 +19,23 @@
 /* the game's file for the campaign in a profile's folder */
 #define PORT_SAVE_CAMPAIGN_FILE "auxilary.bin"
 
-/* Return 1 if the folder name consists of eight uppercase hex digits.
-   The runtime gives saves these names. A player's copy can have a
-   different folder name and still be a save. */
-static inline int port_save_folder_named(const char *name)
+/* Return the suffix after eight uppercase hex digits, or NULL if
+   NAME does not begin with a save number. */
+static inline const char *port_save_number_end(const char *name)
 {
 	int i;
 	for (i = 0; i < 8; i++)
 		if (!((name[i] >= '0' && name[i] <= '9') || (name[i] >= 'A' && name[i] <= 'F')))
-			return 0;
-	return !name[8];
+			return NULL;
+	return name + 8;
+}
+
+/* Return 1 for a folder name the runtime gives a save. A player's
+   copy can have a different name and still be a save. */
+static inline int port_save_folder_named(const char *name)
+{
+	const char *suffix = port_save_number_end(name);
+	return suffix && !*suffix;
 }
 
 struct port_file
@@ -109,12 +116,12 @@ static inline int port_is_there(int result)
 	return result >= 0 ? 1 : errno == ENOENT || errno == ENOTDIR ? 0 : -1;
 }
 
-/* All names in a folder but "." and "..", each with its closing zero and an empty one behind the last. NULL with errno
+/* All names except "." and "..", each terminated by a zero. An empty name ends the list. NULL with errno
    set where the folder cannot be read to its end, since a part of the names would pass for all of them. The caller frees
    them (save_contents.c). */
 char *port_folder_names(const char *folder);
 
-/* the name behind NAME among those */
+/* the name immediately after NAME in the list */
 static inline const char *port_next_name(const char *name)
 {
 	return name + strlen(name) + 1;
@@ -153,7 +160,7 @@ int port_save_gathered_write(struct port_file *file, const void *buffer, DWORD s
 int port_save_gathered_out(struct port_file *file);
 /* Returns 1 if the reserve was released for a retry. Preserves errno. */
 int port_save_release_room(struct port_file *file);
-/* puts bytes that were just written to the file into what is kept of it in memory. The file's position is behind them
+/* Update the copy in memory with the bytes just written. The file position is immediately after those bytes
    (save_lost_disk.c) */
 void port_save_kept_write(struct port_file *file, const void *bytes, DWORD size);
 /* gives what is kept of the file in memory the file's new length, with zeros at a longer end. Gives it up if it is more than

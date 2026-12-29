@@ -11,7 +11,7 @@ struct port_start_up
 {
 	unsigned long size;
 	unsigned short *reserved, *desktop, *title;
-	unsigned long x, y, width, height, columns, rows, colours, flags;
+	unsigned long x, y, width, height, columns, rows, colors, flags;
 	unsigned short show, more_size;
 	void *more, *input, *output, *errors;
 };

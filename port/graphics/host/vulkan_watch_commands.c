@@ -65,12 +65,12 @@ EXPORT VkResult vkCreateRenderPass(VkDevice d, const VkRenderPassCreateInfo *i, 
 	for (k = 0; k < i->attachmentCount; k++)
 	{
 		VkAttachmentDescription const *at = &i->pAttachments[k];
-		int const colour = s->colorAttachmentCount && s->pColorAttachments[0].attachment == k;
+		int const is_color = s->colorAttachmentCount && s->pColorAttachments[0].attachment == k;
 		int const depth_stencil = s->pDepthStencilAttachment && s->pDepthStencilAttachment->attachment == k;
 		VkFlags const uses = format_uses(at->format, 0);
 		if (at->loadOp == VK_ATTACHMENT_LOAD_OP_LOAD && at->initialLayout == VK_IMAGE_LAYOUT_UNDEFINED)
 			report("a pass keeps what an image in no layout holds");
-		if ((colour && !(uses & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT)) ||
+		if ((is_color && !(uses & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT)) ||
 			(depth_stencil && !(uses & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT)))
 			report("a pass draws into a format this card does not draw into (%u)", at->format);
 		if (at->finalLayout == VK_IMAGE_LAYOUT_UNDEFINED || at->finalLayout == LAYOUT_PREINITIALIZED)
@@ -87,10 +87,10 @@ EXPORT VkResult vkCreateRenderPass(VkDevice d, const VkRenderPassCreateInfo *i, 
 	o->attachment_count = (int)i->attachmentCount;
 	for (k = 0; k < i->attachmentCount && k < ATTACHMENTS; k++)
 		o->attachments[k] = i->pAttachments[k];
-	o->colour = s->colorAttachmentCount ? (int)s->pColorAttachments[0].attachment : -1;
+	o->color_attachment = s->colorAttachmentCount ? (int)s->pColorAttachments[0].attachment : -1;
 	o->depth_stencil_attachment = s->pDepthStencilAttachment ? (int)s->pDepthStencilAttachment->attachment : -1;
-	if (o->colour >= 0)
-		o->subpass_layouts[o->colour] = s->pColorAttachments[0].layout;
+	if (o->color_attachment >= 0)
+		o->subpass_layouts[o->color_attachment] = s->pColorAttachments[0].layout;
 	if (o->depth_stencil_attachment >= 0)
 		o->subpass_layouts[o->depth_stencil_attachment] = s->pDepthStencilAttachment->layout;
 	pass_reads_record(o, i);
@@ -161,7 +161,7 @@ EXPORT VkResult vkCreateFramebuffer(VkDevice d, const VkFramebufferCreateInfo *i
 		{
 			if (image->format != pass->attachments[k].format)
 				report("a framebuffer's image is not of its pass's format");
-			if (((int)k == pass->colour && !(image->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)) ||
+			if (((int)k == pass->color_attachment && !(image->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)) ||
 				((int)k == pass->depth_stencil_attachment && !(image->usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)) ||
 				((pass->inputs >> k & 1) && !(image->usage & VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT)))
 				report("a framebuffer's image was not made for what its pass does with it (uses %x)", image->usage);
@@ -390,7 +390,7 @@ EXPORT void vkCmdBeginRenderPass(VkCommandBuffer c, const VkRenderPassBeginInfo 
 
 		/* The load belongs to this pass. The next attachment's initial layout change is outside it. */
 		in_pass = 1;
-		if (k == pass_now->colour)
+		if (k == pass_now->color_attachment)
 			access_check(o, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, at->loadOp != VK_ATTACHMENT_LOAD_OP_LOAD ?
 				VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT : VK_ACCESS_COLOR_ATTACHMENT_READ_BIT,
 				at->loadOp != VK_ATTACHMENT_LOAD_OP_LOAD, 0, ~0ull, "a pass's load");
@@ -420,8 +420,9 @@ EXPORT void vkCmdEndRenderPass(VkCommandBuffer c)
 			STAGE_BOTTOM_OF_PIPE, ATTACHMENT_ACCESSES, 0, 0 };
 		if (!o)
 			continue;
-		access_check(o, k == pass_now->colour ? VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT :
-			VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT, k == pass_now->colour ? VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT :
+		access_check(o, k == pass_now->color_attachment ? VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT :
+			VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+			k == pass_now->color_attachment ? VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT :
 			VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, 1, 0, ~0ull, "a pass's store");
 		apply_attachment_dependency(o, pass_now->subpass_layouts[k], at->finalLayout,
 			pass_now->has_out ? &pass_now->out : NULL, &implicit, "the pass's own layout change at its end");
@@ -447,9 +448,9 @@ EXPORT void vkCmdClearAttachments(VkCommandBuffer c, uint32_t n, const VkClearAt
 	}
 	for (k = 0; pass_now && framebuffer_now && k < n; k++)
 	{
-		if ((a[k].aspectMask & VK_IMAGE_ASPECT_COLOR_BIT) && pass_now->colour >= 0)
+		if ((a[k].aspectMask & VK_IMAGE_ASPECT_COLOR_BIT) && pass_now->color_attachment >= 0)
 		{
-			struct object *const image = image_of_view(framebuffer_now->views[pass_now->colour]);
+			struct object *const image = image_of_view(framebuffer_now->views[pass_now->color_attachment]);
 			access_check(image, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, 1, 0,
 				~0ull, "a clear");
 			target_cleared(image, VK_IMAGE_ASPECT_COLOR_BIT);
@@ -461,7 +462,7 @@ EXPORT void vkCmdClearAttachments(VkCommandBuffer c, uint32_t n, const VkClearAt
 			target_cleared(image, a[k].aspectMask & BOTH_PARTS);
 		}
 		if (((a[k].aspectMask & BOTH_PARTS) && pass_now->depth_stencil_attachment < 0) ||
-			((a[k].aspectMask & VK_IMAGE_ASPECT_COLOR_BIT) && pass_now->colour < 0))
+			((a[k].aspectMask & VK_IMAGE_ASPECT_COLOR_BIT) && pass_now->color_attachment < 0))
 			report("a clear of a part the pass does not have");
 	}
 	real_vkCmdClearAttachments(c, n, a, rn, r);

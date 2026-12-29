@@ -485,7 +485,7 @@ def level_other_way():
 
     def read_doors(self, second):
         u = self.watcher.world.unit()
-        self.doors_near = {5: {"index": 5, "second": second, "centre": [4.0, 0.0, u[2] + 0.3], "away": geometry.flat(u, (4.0, 0.0)),
+        self.doors_near = {5: {"index": 5, "second": second, "center": [4.0, 0.0, u[2] + 0.3], "away": geometry.flat(u, (4.0, 0.0)),
                                "radius": 1.5, "open": 0.0, "state": "shut", "flags": 0, "front": True, "others": 0}}
         self.door_states = {5: "shut"}
         if flags:
@@ -692,11 +692,11 @@ def level_fall_forgotten():
     fell, below, above = {"second": 0.0, "height": 9.0, "volume": 12}, [0.0, 0.0, 0.0], [0.0, 0.0, 9.0]
     lv.stuck_on, lv.saving, lv.stuck_tries, lv.current_way, lv.planned, lv.gain_at = True, None, 0, None, None, 100.0
     lv.trip, lv.dropped = lv.trip or {}, dict(fell, passed=len(lv.passed))
-    assert "dropped 9.0" in lv.stuck({"unit centre": below}, 100.0)
+    assert "dropped 9.0" in lv.stuck({"unit center": below}, 100.0)
     lv.dropped = dict(fell, passed=len(lv.passed) - 1)
-    assert lv.stuck({"unit centre": below}, 100.0) is None and lv.dropped is None, lv.dropped
+    assert lv.stuck({"unit center": below}, 100.0) is None and lv.dropped is None, lv.dropped
     lv.trip, lv.stand_for, lv.dropped = None, [40, 90.0], dict(fell, passed=len(lv.passed))
-    assert "dropped 9.0" in lv.stuck({"unit centre": below}, 100.0)
+    assert "dropped 9.0" in lv.stuck({"unit center": below}, 100.0)
     lv.dropped = None
-    assert lv.stuck({"unit centre": above}, 1000.0) is None
+    assert lv.stuck({"unit center": above}, 1000.0) is None
     return "a drop that led on forgotten, one in a stand gone back for"

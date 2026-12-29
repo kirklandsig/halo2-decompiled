@@ -17,7 +17,7 @@
    mask of signed components and tries the draw again. If the signs change
    the calculation, the previously saved program must not replace the new one.
 
-   Prints "colour_program: <programs> programs, <high> that choose by the
+   Prints "color_program: <programs> programs, <high> that choose by the
    highest bit, <low> by the lowest, <signed> that read a signed part, <lanes>
    lanes compared, <wrong> wrong". Each program gives 32 lanes to compare: four
    parts of eight pixels.
@@ -49,7 +49,7 @@ static int test_signs_of(struct port_pixel_plan const *plan, unsigned stage)
 	return test_pixel.texture_modes[stage] == PORT_MODE_FLAT ? plan->textures[stage].signs : 0;
 }
 
-/* the registers as a span's textures and colours fill them: what the plan
+/* the registers as a span's textures and colors fill them: what the plan
    says is held, NaN elsewhere */
 static void test_fill(struct port_pixel_plan const *plan, port_wideh_vec (*s)[4])
 {
@@ -78,7 +78,7 @@ static void test_fill(struct port_pixel_plan const *plan, port_wideh_vec (*s)[4]
 					((float *)&s[slot][part])[lane] = plan->alike_value[stage][part];
 				else if (part == 3 && t->alpha_one)
 					((float *)&s[slot][part])[lane] = 1.0f;
-				else if (part && part < t->grey)
+				else if (part && part < t->gray)
 					((float *)&s[slot][part])[lane] = ((float *)&s[slot][0])[lane];
 				else if (t->held >> part & 1)
 					((float *)&s[slot][part])[lane] = test_texel_part(test_signs_of(plan, stage) >> part & 1);
@@ -195,7 +195,7 @@ int main(int argc, char **argv)
 			wrong += differ;
 		}
 	}
-	printf("colour_program: %lu programs, %lu that choose by the highest bit, %lu by the lowest, %lu that read a signed part, "
+	printf("color_program: %lu programs, %lu that choose by the highest bit, %lu by the lowest, %lu that read a signed part, "
 		"%lu lanes compared, %lu wrong\n", made, high, low, of_signed, 32 * made, wrong);
 	return wrong != 0;
 }

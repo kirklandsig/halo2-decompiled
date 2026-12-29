@@ -78,7 +78,7 @@ static const struct port_library_name port_library_renderer_needed[] = {
 	{&port_library.destroy_texture, "SDL_DestroyTexture"},
 	{&port_library.update_texture, "SDL_UpdateTexture"},
 	{&port_library.texture_blend, "SDL_SetTextureBlendMode"},
-	{&port_library.draw_colour, "SDL_SetRenderDrawColor"},
+	{&port_library.draw_color, "SDL_SetRenderDrawColor"},
 	{&port_library.viewport, "SDL_RenderSetViewport"},
 	{&port_library.clear, "SDL_RenderClear"},
 	{&port_library.copy, "SDL_RenderCopy"},

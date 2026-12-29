@@ -45,7 +45,7 @@ def output(run_dir, name):
 
 
 def thread_summary(lines):
-    """Summarise thread starts and exits from (run second, line) pairs.
+    """Summarize thread starts and exits from (run second, line) pairs.
     Count all events, peak and remaining threads, and stack sizes in KB. Keep the first THREAD_ROWS_KEPT
     events as [second, event, thread ID, is main, stack low, stack top]."""
     got = {"rows": [], "new": 0, "ended": 0, "most at once": 0, "main": None, "running": [], "stacks": {}}
@@ -76,7 +76,7 @@ def thread_summary(lines):
     return got
 
 
-def summarise(run_dir, settings, places, letters, script_steps, status, harness_stop, reader_lines, started,
+def summarize(run_dir, settings, places, letters, script_steps, status, harness_stop, reader_lines, started,
               launched, progress, code=None, record=None):
     """Build the report summary from the run's output, exit status and frame progress.
     letters is port/play's MapLetters, which puts a letter in the place of each map's name. places names

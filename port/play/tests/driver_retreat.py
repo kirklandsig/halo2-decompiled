@@ -452,7 +452,7 @@ def trail_goes_on_in_a_run():
 def run_goes_on():
     """Check that passing a goal restarts the timer for a run that continues.
     The run ends if the next goal requires a fight. A timed run past armored enemies also ends
-    when the current goal is in ARMOURED and the next one is outside it."""
+    when the current goal is in ARMORED and the next one is outside it."""
     for goal, on in ((1031, True), (1037, False), (1017, True), (1018, False)):
         d, sent, logs = fighter([], face=-1)
         d.s.update({"level": 4, "goal": level4.GOALS.index(goal), "rush": 400, "rush_for": 500,

@@ -36,7 +36,7 @@ struct c_page_allocator {
 };
 
 /* The game installs the page heap's method table. The base class has
-   no other state to initialise or destroy. */
+   no other state to initialize or destroy. */
 struct c_page_allocator *__thiscall page_base_construct(struct c_page_allocator *heap)
 	__asm__("??0c_page_allocator@@QA" PORT_CC("E") "@XZ");
 struct c_page_allocator *__thiscall page_base_construct(struct c_page_allocator *heap)
@@ -208,7 +208,7 @@ static struct span *find_block(struct c_paged_heap_allocator *self, const void *
 }
 
 /* Return true if BLOCK starts a live allocation. If size_out is supplied,
-   write the requested size there, or -1 for an unrecognised address. */
+   write the requested size there, or -1 for an unrecognized address. */
 static bool __thiscall get_info(struct c_paged_heap_allocator *self, void *block, void *size_out)
 {
 	unsigned slot;

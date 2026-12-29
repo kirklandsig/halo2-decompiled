@@ -1,5 +1,9 @@
-"""Compare both linear casts with retail. One selects a closest-point routine
-by shape type. The other calls the pair agent's virtual method.
+"""Check how physlib_pair_linear_cast and physlib_pair_agent_linear_cast find the
+first hit along a straight path.
+
+test_conservative_casts selects the cast with its method parameter.
+Run.closest_points supplies the points for each query and checks whether
+the cast used the shape types or the pair agent's virtual method.
 
 Run pytest tests/test_conservative_casts.py with Unicorn, the retail XBE and
 a full checker build. test_solver_rows supplies the solver_images fixture.
@@ -13,18 +17,12 @@ import pytest
 pytest.importorskip('unicorn')
 from unicorn import UC_HOOK_CODE, UcError
 from unicorn import x86_const as r
-from test_solver_rows import HEAP, STACK, STOP, solver_images  # noqa: F401
+from test_solver_rows import HEAP, STACK, STOP, symbol, solver_images  # noqa: F401
 
 A, B, SA, SB, INPUT, CONFIG = [HEAP + n for n in (0, 0x20, 0x100, 0x120, 0x200, 0x280)]
 PA, PB, MAIN, SECOND, QUERY, TABLES, DISPATCH = [HEAP + n for n in (0x400, 0x500, 0x600, 0x620, 0x640, 0x700, 0x1000)]
 TYPE, METHOD, REPORT, ACCEPT_RETURN = [STOP + n for n in (16, 48, 64, 80)]
 HIT = HEAP + 0x5000
-
-
-def symbol(mapping, name):
-    hits = {s.va for s in mapping.find(name)}
-    assert len(hits) == 1, (name, hits)
-    return hits.pop()
 
 
 def initial(seed, difficult, alias):
@@ -103,6 +101,94 @@ class Run:
         self.uc.reg_write(r.UC_X86_REG_EIP, self.words(sp)[0])
         self.uc.reg_write(r.UC_X86_REG_ESP, sp + 4 + cleanup)
 
+    def check_accepted_hit(self, uc):
+        sp, cleanup, collector, expected, try_second_hit = self.pending
+        assert uc.reg_read(r.UC_X86_REG_ESP) == sp
+        assert bytes(uc.mem_read(collector + 8, 1)) == b'\x01'
+        assert bytes(uc.mem_read(collector + 16, 32)) == expected
+        if try_second_hit:
+            # A farther candidate (or a tie/nonfinite value) must leave the
+            # first hit intact, including all its payload lanes.
+            distance = struct.unpack('<f', expected[12:16])[0]
+            self.put(HIT, '4f', -111, -222, -333, distance + 16)
+            self.put(HIT + 16, '4f', 9, 8, 7, 6)
+            self.pending = (sp, cleanup, collector, expected, False)
+            self.put(sp - 8, '2I', ACCEPT_RETURN, HIT)
+            uc.reg_write(r.UC_X86_REG_ESP, sp - 8)
+            uc.reg_write(r.UC_X86_REG_ECX, collector)
+            uc.reg_write(r.UC_X86_REG_EIP, self.words(self.words(collector)[0] + 4)[0])
+            return
+        self.pending = None
+        self.done(sp, cleanup)
+
+    def prepare_hit(self, iteration):
+        """Write the candidate point, returning True for a miss."""
+        pattern = self.seed % 16
+        missing = pattern == 0 or (iteration > 0 and pattern == 1)
+        if not missing:
+            if iteration == 0:
+                distance = [-1, 0, 0.03125, 0.25, 1, 2, 5, 16][pattern % 8]
+            else:
+                distance = [0, 0.0625, 0.25, 1, 8][(pattern + iteration) % 5]
+            nx = -1 if pattern == 3 and iteration else 1
+            if self.difficult and pattern in (6, 7, 8):
+                distance = [math.nan, math.inf, -math.inf][pattern - 6]
+            self.put(HIT, '4f', iteration + 0.25, self.seed * 0.5, -iteration - 0.75, distance)
+            self.put(HIT + 16, '4f', nx, 0, 0, 3.5)
+        return missing
+
+    def change_cast_inputs(self, iteration):
+        # Change A's key, translation and iteration limit before the cast
+        # builds the moving body. On the next query change the stopping
+        # tolerance and the main collector's maximum fraction.
+        if self.mutate and iteration == 0:
+            self.put(A + 4, 'I', 0xabcd0000 + self.seed)
+            self.put(PA + 0x50, '4f', 11, 12, 13, 14)
+            self.put(CONFIG + 28, 'i', 4)
+        elif self.mutate and iteration == 1:
+            self.put(CONFIG + 24, 'f', 0.125)
+            self.put(MAIN + 4, 'f', 0.75)
+
+    def closest_points(self, uc, pc, sp, this):
+        if pc == METHOD:
+            assert this == QUERY
+        else:
+            first_shape, second_shape = self.words(A)[0], self.words(B)[0]
+            index = self.words(first_shape + 4)[0] * 32 + self.words(second_shape + 4)[0]
+            assert pc == STOP + 0x100 + index * 2
+        first, second, header, collector = self.words(sp + 4, 4)
+        assert second == B and (pc == METHOD) == self.method
+        shape, key, placement, parent = self.words(first, 4)
+        if self.query_count == 0:
+            assert first == A
+        else:
+            assert parent == A and first != A
+            assert (shape, key) == self.words(A, 2)
+        # Compare actual temporary-body content without comparing stack addresses.
+        body = (shape, key, parent, bytes(uc.mem_read(placement, 96)))
+        self.events.append(('query', self.query_count, body, bytes(uc.mem_read(header, 16))))
+        # Each query starts with has_hit clear and both early_out (+4)
+        # and the stored distance (+28) set to the largest finite float.
+        assert bytes(uc.mem_read(collector + 8, 1)) == b'\0'
+        assert self.words(collector + 4)[0] == self.words(collector + 28)[0] == 0x7f7fffff
+        iteration = self.query_count
+        self.query_count += 1
+        missing = self.prepare_hit(iteration)
+        self.change_cast_inputs(iteration)
+        if missing:
+            self.done(sp, 16 if self.method else 0)
+        else:
+            # Call add_hit through vtable slot 1 with HIT as its argument.
+            # The agent method pops four query arguments. The standalone
+            # handler leaves its arguments for the caller.
+            self.pending = (sp, 16 if self.method else 0, collector,
+                            bytes(uc.mem_read(HIT, 32)), True)
+            table = self.words(collector)[0]
+            self.put(sp - 8, '2I', ACCEPT_RETURN, HIT)
+            uc.reg_write(r.UC_X86_REG_ESP, sp - 8)
+            uc.reg_write(r.UC_X86_REG_ECX, collector)
+            uc.reg_write(r.UC_X86_REG_EIP, self.words(table + 4)[0])
+
     def hook(self, uc, pc, size, unused):
         """Handle synthetic callbacks and count calls to the real copy and hit routines.
         A query with a hit stays pending while add_hit runs. ACCEPT_RETURN
@@ -113,24 +199,7 @@ class Run:
         if pc == self.accept:
             self.accept_calls += 1
         if pc == ACCEPT_RETURN:
-            sp, cleanup, collector, expected, try_second_hit = self.pending
-            assert uc.reg_read(r.UC_X86_REG_ESP) == sp
-            assert bytes(uc.mem_read(collector + 8, 1)) == b'\x01'
-            assert bytes(uc.mem_read(collector + 16, 32)) == expected
-            if try_second_hit:
-                # A farther candidate (or a tie/nonfinite value) must leave the
-                # first hit intact, including all its payload lanes.
-                distance = struct.unpack('<f', expected[12:16])[0]
-                self.put(HIT, '4f', -111, -222, -333, distance + 16)
-                self.put(HIT + 16, '4f', 9, 8, 7, 6)
-                self.pending = (sp, cleanup, collector, expected, False)
-                self.put(sp - 8, '2I', ACCEPT_RETURN, HIT)
-                uc.reg_write(r.UC_X86_REG_ESP, sp - 8)
-                uc.reg_write(r.UC_X86_REG_ECX, collector)
-                uc.reg_write(r.UC_X86_REG_EIP, self.words(self.words(collector)[0] + 4)[0])
-                return
-            self.pending = None
-            self.done(sp, cleanup)
+            self.check_accepted_hit(uc)
             return
         dispatch_call = STOP + 0x100 <= pc < STOP + 0x900 and (pc - STOP) % 2 == 0
         if pc not in (TYPE, METHOD, REPORT) and not dispatch_call:
@@ -142,64 +211,7 @@ class Run:
             self.events.append(('type', this, value))
             self.done(sp, 0, value)
         elif dispatch_call or pc == METHOD:
-            if pc == METHOD:
-                assert this == QUERY
-            else:
-                first_shape, second_shape = self.words(A)[0], self.words(B)[0]
-                index = self.words(first_shape + 4)[0] * 32 + self.words(second_shape + 4)[0]
-                assert pc == STOP + 0x100 + index * 2
-            first, second, header, collector = self.words(sp + 4, 4)
-            assert second == B and (pc == METHOD) == self.method
-            shape, key, placement, parent = self.words(first, 4)
-            if self.query_count == 0:
-                assert first == A
-            else:
-                assert parent == A and first != A
-                assert (shape, key) == self.words(A, 2)
-            # Compare actual temporary-body content without comparing stack addresses.
-            body = (shape, key, parent, bytes(uc.mem_read(placement, 96)))
-            self.events.append(('query', self.query_count, body, bytes(uc.mem_read(header, 16))))
-            # Each query starts with has_hit clear and both early_out (+4)
-            # and the stored distance (+28) set to the largest finite float.
-            assert bytes(uc.mem_read(collector + 8, 1)) == b'\0'
-            assert self.words(collector + 4)[0] == self.words(collector + 28)[0] == 0x7f7fffff
-            iteration = self.query_count
-            self.query_count += 1
-            pattern = self.seed % 16
-            missing = pattern == 0 or (iteration > 0 and pattern == 1)
-            if not missing:
-                if iteration == 0:
-                    distance = [-1, 0, 0.03125, 0.25, 1, 2, 5, 16][pattern % 8]
-                else:
-                    distance = [0, 0.0625, 0.25, 1, 8][(pattern + iteration) % 5]
-                nx = -1 if pattern == 3 and iteration else 1
-                if self.difficult and pattern in (6, 7, 8):
-                    distance = [math.nan, math.inf, -math.inf][pattern - 6]
-                self.put(HIT, '4f', iteration + 0.25, self.seed * 0.5, -iteration - 0.75, distance)
-                self.put(HIT + 16, '4f', nx, 0, 0, 3.5)
-            # Change A's key, translation and iteration limit before the cast
-            # builds the moving body. On the next query change the stopping
-            # tolerance and the main collector's maximum fraction.
-            if self.mutate and iteration == 0:
-                self.put(A + 4, 'I', 0xabcd0000 + self.seed)
-                self.put(PA + 0x50, '4f', 11, 12, 13, 14)
-                self.put(CONFIG + 28, 'i', 4)
-            elif self.mutate and iteration == 1:
-                self.put(CONFIG + 24, 'f', 0.125)
-                self.put(MAIN + 4, 'f', 0.75)
-            if missing:
-                self.done(sp, 16 if self.method else 0)
-            else:
-                # Call add_hit through vtable slot 1 with HIT as its argument.
-                # The agent method pops four query arguments. The standalone
-                # handler leaves its arguments for the caller.
-                self.pending = (sp, 16 if self.method else 0, collector,
-                                bytes(uc.mem_read(HIT, 32)), True)
-                table = self.words(collector)[0]
-                self.put(sp - 8, '2I', ACCEPT_RETURN, HIT)
-                uc.reg_write(r.UC_X86_REG_ESP, sp - 8)
-                uc.reg_write(r.UC_X86_REG_ECX, collector)
-                uc.reg_write(r.UC_X86_REG_EIP, self.words(table + 4)[0])
+            self.closest_points(uc, pc, sp, this)
         else:
             assert this in (MAIN, SECOND)
             hit = self.words(sp + 4)[0]

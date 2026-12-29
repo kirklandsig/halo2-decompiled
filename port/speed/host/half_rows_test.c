@@ -19,7 +19,7 @@
    With "columns" the same rule also applies to pairs of columns.
    Draws outside these modes must match the first draw everywhere.
 
-   Argument 1: how many draws, rounded up to a multiple of 24. Behind it, one of
+   The first argument gives the draw count, rounded up to a multiple of 24. It can be followed by
      whole    for a run whose other settings ask for a form of drawing that this
               one does not reach: every draw must be the first one's
      count    for a run without the queue, where each draw gives its count of

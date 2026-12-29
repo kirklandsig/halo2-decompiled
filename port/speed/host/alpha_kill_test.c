@@ -77,7 +77,7 @@ int main(int argc, char **argv)
 		test_make();
 		plans += port_plan_draws_all != planned;
 		shaded += test_counts.shaded;
-		if ((test_colour_differs() || test_depth_differs() || first.shaded != test_counts.shaded ||
+		if ((test_color_differs() || test_depth_differs() || first.shaded != test_counts.shaded ||
 			first.alpha_tested_out != test_counts.alpha_tested_out || first.blended != test_counts.blended) && wrong++ < 5)
 			fprintf(stderr, "alpha_kill: draw %u differs: %lu and %lu shaded, kill %x, kinds %d %d %d %d\n", d,
 				first.shaded, test_counts.shaded, kill, test_pixel.samplers[0].kind, test_pixel.samplers[1].kind,

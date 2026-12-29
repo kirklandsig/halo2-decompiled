@@ -126,7 +126,7 @@ class PictureTests(unittest.TestCase):
             self.assertEqual(environments["vulkan"]["HALO2_PORT_VULKAN_DEVICE"], "test")
             self.assertNotIn("HALO2_PORT_GRAPHICS_CHECK", environments["vulkan"])
 
-    def test_ramp_reads_only_rgb_at_each_centre(self):
+    def test_ramp_reads_only_rgb_at_each_center(self):
         pixels = bytearray(640 * 101 * 4)
         for x, red in zip((80, 240, 400, 560), (1, 2, 3, 4)):
             start = (640 * 100 + x) * 4

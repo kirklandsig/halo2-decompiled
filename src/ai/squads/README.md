@@ -9,7 +9,7 @@ mind of a character, one task after another.
 
 1. **Setup.** [`squad_load_scenario_definitions`](squad_management.cpp) creates the squads and groups for a map.
    [`squad_spawn`](squad_management.cpp) creates members and vehicles at starting locations, at the start of the map or
-   when a script asks. Unless the script gives a number, the difficulty decides how many. A vehicle placed in the level
+   when a script asks. Without an explicit count, `squad_spawn` uses the scenario count for the difficulty. A vehicle placed in the level
    can take over and let the actor out when it is ready.
 2. **The clock.** [`squad_update_all`](squad_management.cpp) runs in each tick and spreads its work. Once a second it
    wakes and suspends squads. Every two seconds it adds up the groups and looks at the orders. Every half second it
@@ -36,7 +36,7 @@ mind of a character, one task after another.
   its last two functions.
 - [ai_triggers_and_scenes.cpp](ai_triggers_and_scenes.cpp) shows every condition for a new order and how a scene, a
   joint script with roles, finds its actors.
-- [command_scripts.cpp](command_scripts.cpp) shows what a script can make an actor do.
+- [`command_script_run_thread`](command_scripts.cpp) resumes the [script interpreter](../../scripts/README.md#how-it-works) for an actor.
 - [fighting_places](../fighting_places/README.md) picks a place within the areas of an order.
 - [scripts](../../scripts/README.md) has the script language and the commands that reach these functions.
 

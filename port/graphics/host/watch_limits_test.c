@@ -378,7 +378,7 @@ static void test_object_links(void)
 {
 	uint64_t const other = 1 + ((uint64_t)1 << 48);
 	struct object *first = object_make(BUFFER, 1), *second = object_make(BUFFER, other);
-	test_check("find the older object behind a collision", second->next == first && object_find(BUFFER, 1) == first);
+	test_check("find the older object after a hash collision", second->next == first && object_find(BUFFER, 1) == first);
 	object_drop(BUFFER, 1);
 	test_check("unlink only the matching handle", !object_find(BUFFER, 1) && object_find(BUFFER, other) == second);
 	object_drop(BUFFER, other);
@@ -587,7 +587,7 @@ static void test_pass_dependencies(void)
 	struct object *pass = object_make(PASS, 1), *frame = object_make(FRAMEBUFFER, 1);
 	struct object *view = object_make(VIEW, 1), *image = object_make(IMAGE, 1), *memory = object_make(MEMORY, 1);
 	VkRenderPassBeginInfo begin = { .renderPass = 1, .framebuffer = 1 };
-	uint32_t const colour = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	uint32_t const color_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
 	uint32_t const transfer = VK_PIPELINE_STAGE_TRANSFER_BIT;
 	real_vkCmdBeginRenderPass = test_begin_pass;
 	real_vkCmdEndRenderPass = test_end_pass;
@@ -611,9 +611,9 @@ static void test_pass_dependencies(void)
 
 	pass->subpass_layouts[0] = VK_IMAGE_LAYOUT_GENERAL;
 	pass->has_in = pass->has_out = 1;
-	pass->in = (VkSubpassDependency){ VK_SUBPASS_EXTERNAL, 0, transfer, colour,
+	pass->in = (VkSubpassDependency){ VK_SUBPASS_EXTERNAL, 0, transfer, color_stage,
 		VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_COLOR_ATTACHMENT_READ_BIT, 0 };
-	pass->out = (VkSubpassDependency){ 0, VK_SUBPASS_EXTERNAL, colour, transfer,
+	pass->out = (VkSubpassDependency){ 0, VK_SUBPASS_EXTERNAL, color_stage, transfer,
 		VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, 0 };
 	access_check(image, transfer, VK_ACCESS_TRANSFER_WRITE_BIT, 1, 0, VK_WHOLE_SIZE, "test upload");
 	vkCmdBeginRenderPass(NULL, &begin, 0);
@@ -776,7 +776,7 @@ static void test_open_reading_pass(void)
 	view->image_handle = read_image->handle;
 	view->image_serial = read_image->serial;
 	read_image->depth = 1;
-	read_pass->colour = -1;
+	read_pass->color_attachment = -1;
 	read_pipeline->writes = VK_IMAGE_ASPECT_DEPTH_BIT;
 	pass_now = read_pass;
 	bound.pipeline = read_pipeline;
@@ -858,7 +858,7 @@ static void test_order_agreed(char const *path)
 		.flags = VK_PIPELINE_COLOR_BLEND_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_BIT_EXT };
 	VkGraphicsPipelineCreateInfo const made = { .renderPass = 31, .pColorBlendState = &blend };
 	struct object *pass = object_make(PASS, 31), *pipeline = object_make(PIPELINE, 31);
-	pass->colour = -1;
+	pass->color_attachment = -1;
 	pass->subpass_layouts[0] = VK_IMAGE_LAYOUT_GENERAL;
 	order_on = 1;
 	order_parts = 0;

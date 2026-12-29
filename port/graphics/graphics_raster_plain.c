@@ -26,7 +26,7 @@
 
 #include "graphics_raster_internal.h"
 
-/* ---- a pixel's steps after its colour ---- */
+/* ---- a pixel's steps after its color ---- */
 
 /* Convert a color part from 0 to 1 to the nearest byte. PORT_RASTER_NUDGE
    (graphics_raster.h) is subtracted first, so a value halfway between two
@@ -364,7 +364,7 @@ static void port_raster_plain_parts(struct port_raster_walk const *k, struct por
 	p->waiting = p->lod_per_pixel && k->span;
 }
 
-/* Prepare the edge steps and colour planes before the first row. The wide
+/* Prepare the edge steps and color planes before the first row. The wide
    walk can defer its planes until a pixel passes the early tests. */
 static void port_raster_plain_begin(struct port_raster_walk const *k, struct port_raster_plain *p, int first)
 {
@@ -538,7 +538,7 @@ static inline int port_raster_plain_tests(struct port_raster_walk const *k, long
 	return pixel->stencil_late || port_raster_tests(pixel, *word, *depth, w->test_bits, k->mode);
 }
 
-/* the colour and the parts the pixel stage reads, at a pixel, four at a time */
+/* the color and the parts the pixel stage reads, at a pixel, four at a time */
 static inline void port_raster_plain_weigh(struct port_raster_walk const *k, struct port_raster_plain *p, long column, long row,
 	long long const edge[3], int narrow)
 {

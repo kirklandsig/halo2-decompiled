@@ -70,8 +70,8 @@ static void answer_when_due(void)
 	test_sleep(60);
 	first = port_window_answer();
 	port_window_read_status(&status);
-	test_check("answer", "within a frame, with no read, 50 ms after the last events: the answer takes the waiting "
-		"messages (a key and a button)", first == 1 && status.events >= events + 2 && status.reads == reads &&
+	test_check("answer", "after a 60 ms wait the window takes the key and button without a gamepad read",
+		first == 1 && status.events >= events + 2 && status.reads == reads &&
 		status.answers == 1);
 	read_pad();
 	test_check("answer", "the game's next read: W and the left button held", w_and_left_held());
@@ -113,8 +113,7 @@ static void answer_long_frame(void)
 	snprintf(text, sizeof(text), "a frame of 2.5 s: %lu answers, %lu us in them; the title \"%s\"",
 		frame.count, frame.microseconds, title);
 	test_line("NOTE", "answer", text);
-	test_check("answer", "a frame of 2.5 s, the answer called every 20 ms: the answers keep taking the messages, "
-		"the first past every 50 ms (each third of the 125)", frame.count == 41);
+	test_check("answer", "125 calls spaced 20 ms apart give 41 polls in a 2.5 s frame", frame.count == 41);
 	test_check("answer", "and the title's rate given again within it; after two seconds it says that the game loads "
 		"(as the system reads the title)", after.title_updates > before.title_updates &&
 		strcmp(title, "Halo 2 (native port): loading, please wait") == 0);
@@ -197,18 +196,18 @@ static void mode_answer(void)
    The first interval starts when the window opens. */
 static void mode_title(void)
 {
-	enum { FRAMES = 160, MINIMISE_AT = 110 };
+	enum { FRAMES = 160, MINIMIZE_AT = 110 };
 	struct port_window_status status;
 	unsigned long seen = 0;
-	int last = -1, updates = 0, minimised = 0, i;
+	int last = -1, updates = 0, minimized = 0, i;
 	int forms = 1, same = 1, counted = 1;
 	char read[128], text[400];
 	for (i = 0; i < FRAMES; i++)
 	{
-		if (i == MINIMISE_AT && test_window)
+		if (i == MINIMIZE_AT && test_window)
 		{
-			system_show_window(test_window, TEST_MINIMISE);
-			minimised = system_iconic(test_window) != 0;
+			system_show_window(test_window, TEST_MINIMIZE);
+			minimized = system_iconic(test_window) != 0;
 		}
 		present_sized(320, 240, 40 + (unsigned)i);
 		if (i == 0)
@@ -224,7 +223,7 @@ static void mode_title(void)
 			if (test_window)
 				system_get_text(test_window, read, (int)sizeof(read));
 			snprintf(text, sizeof(text), "frame %d%s: \"%s\" (the system reads \"%s\"); the window counted %lu "
-				"frames in %.3f s, the test %lu", i + 1, i >= MINIMISE_AT && minimised ? ", minimised" : "",
+				"frames in %.3f s, the test %lu", i + 1, i >= MINIMIZE_AT && minimized ? ", minimized" : "",
 				status.title, read, status.title_frames, status.title_microseconds / 1e6, expected);
 			test_line("NOTE", "title", text);
 			forms = forms && form && status.title_updates == seen + 1;
@@ -236,19 +235,19 @@ static void mode_title(void)
 		}
 		test_sleep(10);
 	}
-	if (minimised)
+	if (minimized)
 		system_show_window(test_window, TEST_RESTORE);
 	port_window_read_status(&status);
 	test_check("title", "the window opens, and the status says the title shows the frame rate",
 		test_window != NULL && status.title_rate == 1);
-	test_check("title", "every frame was handed to the window; those while it was minimised were not drawn",
-		status.frames + status.undrawn == FRAMES && (!minimised || status.undrawn == FRAMES - MINIMISE_AT));
+	test_check("title", "every frame was handed to the window; those while it was minimized were not drawn",
+		status.frames + status.undrawn == FRAMES && (!minimized || status.undrawn == FRAMES - MINIMIZE_AT));
 	test_check("title", "the title was given a rate at least once (160 frames 10 ms apart)", updates >= 1);
 	test_check("title", "each title reads \"Halo 2 (native port), R frames a second\", R with one decimal the "
 		"window's frames over its seconds", updates >= 1 && forms);
 	test_check("title", "the system reads the title the window set", updates >= 1 && same);
 	test_check("title", "each rate counts the frames handed over since the one before (the first since the window "
-		"opened), the minimised window's too", updates >= 1 && counted);
+		"opened), the minimized window's too", updates >= 1 && counted);
 }
 
 /* The events mode checks message counts and timings, first with an empty

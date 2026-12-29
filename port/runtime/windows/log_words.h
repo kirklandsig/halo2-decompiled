@@ -40,8 +40,8 @@
 /* The picture and what drew it. LOG_DRAWN stops at the letter that "on" and
    "off" share, so it finds both lines. LOG_VULKAN_ON: a driver of Vulkan's
    drew it. LOG_BY_SOFTWARE: that driver is itself a program on the processor.
-   LOG_BY_PROCESSOR: the port drew it on the processor instead. LOG_FRAMES has
-   the number of pictures before it and how many a second behind it. */
+   LOG_BY_PROCESSOR: the port drew it on the processor instead. The frame
+   count precedes LOG_FRAMES and the frame rate follows it. */
 #define LOG_DRAWN "graphics: Vulkan backend o"
 #define LOG_VULKAN_ON "graphics: Vulkan backend on"
 #define LOG_BY_PROCESSOR "graphics: Vulkan backend off"

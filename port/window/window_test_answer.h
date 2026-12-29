@@ -71,8 +71,8 @@ static void answer_events()
 	host_usleep(WAIT_PAST_POLL_US);
 	int first = port_window_answer();
 	port_window_read_status(&status);
-	TEST_CHECK("answer", "within a frame, with no read, 50 ms after the last events: the answer takes the waiting "
-		"ones (a key and a button)", first == 1 && status.events == events + 2 && status.reads == reads &&
+	TEST_CHECK("answer", "after a 60 ms wait the window takes the key and button without a gamepad read",
+		first == 1 && status.events == events + 2 && status.reads == reads &&
 		status.answers == 1);
 	double since = host_seconds(HOST_CLOCK_STEADY); /* just after the first answer takes the events */
 	TEST_CHECK("answer", "the game's next read: W and the left button held", read_pad(g_pad) &&
@@ -162,7 +162,7 @@ static void answer_long_frame()
 	/* A turn of this loop asks for 20 ms of sleep and does little else. Where one took more than 400 ms, a busy host has
 	   most likely held up the test itself, so a stretch of half a second is let pass then. */
 	const double longest_fair_turn = 0.4; /* seconds */
-	TEST_CHECK("answer", "a frame of 2.5 s answered every 20 ms: the window counts no stretch of half a second "
+	TEST_CHECK("answer", "a frame of 2.5 s with calls every 20 ms: the window counts no stretch of half a second "
 		"unanswered in it (unless this host held the test itself up that long)",
 		status.unanswered_half_seconds == before.unanswered_half_seconds || longest_turn > longest_fair_turn);
 	printf("NOTE answer: the first rate within the frame counted %ld frames, of %lu handed before it%s\n",
@@ -173,10 +173,9 @@ static void answer_long_frame()
 	const frame_answers frame = answers_between(&before, &status);
 	printf("NOTE answer: a frame of 2.5 s: %lu answers, %lu us in them; the title \"%s\"\n",
 		frame.count, frame.microseconds, status.title);
-	/* Poll on the first call at least 50 ms after the previous poll.
-	   With calls 20 ms apart, the usual gap between polls is 60 ms. */
-	TEST_CHECK("answer", "a frame of 2.5 s, the answer called every 20 ms: the answers keep taking the events, "
-		"every 50 ms at most (none comes earlier, and none is left out)", last_from && !early && !missed);
+	/* With calls 20 ms apart, the usual gap between polls is 60 ms. */
+	TEST_CHECK("answer", "poll on the first call at least 50 ms after the previous poll",
+		last_from && !early && !missed);
 	TEST_CHECK("answer", "and the title's rate given again within it; after two seconds it says that the game loads",
 		status.title_updates > updates && test_same(status.title, "Halo 2 (native port): loading, please wait"));
 	TEST_CHECK("answer", "the keys let go within it read as let go", read_pad(g_pad) && nothing_held());

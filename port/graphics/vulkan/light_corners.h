@@ -56,7 +56,7 @@ static inline __m128 port_vk_light_depths(struct port_pixel_state const *pixel, 
 	return port_vk_clamps ? z : _mm_min_ps(_mm_max_ps(z, _mm_setzero_ps()), one);
 }
 
-/* the corners' places on the rasteriser's step (port_vk_on_step), as parts of
+/* the corners' places on the rasterizer's step (port_vk_on_step), as parts of
    the viewport's half */
 static inline __m128 port_vk_light_places(__m128 at)
 {

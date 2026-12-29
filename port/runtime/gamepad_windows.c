@@ -136,7 +136,7 @@ static const struct
 };
 
 #define PORT_WINPAD_COUNT 4          /* the library's gamepads, 0 to 3 */
-#define PORT_WINPAD_ALL 8            /* and up to four of another kind behind them */
+#define PORT_WINPAD_ALL 8            /* slots 4 to 7 hold up to four pads of another kind */
 #define PORT_WINPAD_TICK_MS 8        /* the threads' step */
 #define PORT_WINPAD_SEARCH_MS 1000   /* between two searches for new gamepads */
 #define PORT_WINPAD_RETURN_MS 250    /* and for one that was pulled out */

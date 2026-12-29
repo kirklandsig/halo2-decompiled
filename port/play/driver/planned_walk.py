@@ -8,7 +8,7 @@ import math
 import os
 
 from driver import watches
-from driver.geometry import DEEP, SPEED, TO_THE_RIM, bearing, between, box, centre, flat, half_turn, heading, inside
+from driver.geometry import DEEP, SPEED, TO_THE_RIM, bearing, between, box, center, flat, half_turn, heading, inside
 from driver.enemies import SWARM
 from driver.look import move_stick
 from driver.steps import STEP_WIDE, project_step
@@ -23,8 +23,8 @@ NO_PLAN_AFTER = 240.0       # seconds after which a question to the planner is a
 CARRIED_OFF = 1.0           # and so far from where it was asked, for the answer leads back there
 BESIDE = 0.25               # floor so near a place is right beside it
 LOOK_AHEAD = 2.0            # how much of a straight line is looked at for a fall: the map reaches no farther for certain
-# The map can draw the outside of a platform or a bridge like a wall that a unit then goes through. So many cells behind a
-# wall are looked at for a fall: as far as a blow throws the unit
+# The map can draw the outside of a platform or a bridge like a wall that a unit then goes through.
+# Check RIM cells after the first wall cell for a drop that a blow could send the unit over.
 RIM = 10
 # times a goal sends the unit back to its checkpoint, and ticks a way that was shut counts toward that
 SENT_BACK, SENT_BACK_FOR = 2, 1500
@@ -89,7 +89,7 @@ class PlannedWalk:
         people = [] if third else [list(a.place) for a in s.get("actors") or () if a.squad != SWARM and
                                    0.8 < math.dist(a.place, pos) < 15.0 and key != ("foe", a.record)]
         volume = box(reads, to["volume"]) if "volume" in to else None
-        aim = centre(volume) if volume else to.get("point")
+        aim = center(volume) if volume else to.get("point")
         question = dict(to, at=pos, structure=structure,
                         held=s.setdefault("later_held", {}).get((key, structure), []) + people,
                         kill=[n for n, b in s.get("kill") or () if not inside(pos, b)],
@@ -168,7 +168,7 @@ class PlannedWalk:
             if a != structure:
                 continue
             volume = box(reads, n)
-            at = centre(volume) if volume else pos
+            at = center(volume) if volume else pos
             turned = sum(1 for goal, place in s.get("later_turns", ()) if goal == key and math.dist(place, at) < 12.0)
             got.append((math.dist(pos, at) + math.dist(at, aim or at) + (15.0 if b in was else 0.0) + 40.0 * turned, n))
         return [n for _, n in sorted(got)]
@@ -503,7 +503,7 @@ class PlannedWalk:
 
 
 def falls_off(behind):
-    """Whether what the map draws like a wall is a rim: of the letters BEHIND its first one, a fall comes before any floor."""
+    """Return True if the cells after the first wall cell show a fall ('o') before any floor ('.')."""
     return next((letter for letter in behind if letter != "#"), "#") == "o"
 
 

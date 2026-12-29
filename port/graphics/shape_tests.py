@@ -236,9 +236,10 @@ def run_levels_with_lists(exe):
     def longer_than_the_room(kept):
         """Save three levels of shapes, then start a new run at the third level.
         Its shapes come after the part of the list that fits at startup."""
-        return {"filling": run_levels(exe, "filling", ["levels", 3], on_list(kept)),
-                "behind": run_levels(exe, "behind", ["levels", 1, "small", 2],
-                                     on_list(kept, SHAPES_WAIT="1", VULKAN_PIPELINES=room))}
+        filling = run_levels(exe, "filling", ["levels", 3], on_list(kept))
+        limited = run_levels(exe, "past_startup_limit", ["levels", 1, "small", 2],
+                             on_list(kept, SHAPES_WAIT="1", VULKAN_PIPELINES=room))
+        return {"filling": filling, "past_startup_limit": limited}
 
     def half_a_level(kept):
         """Save shapes for half the materials. Compare how many pipelines the first frame's draws
@@ -341,16 +342,18 @@ def check_levels_listed(got, want, check):
     check(len(halved) == 4 and all(level.made_at_draw == level.remaining == 0 for level in halved) and
           halved[0].temporary > 0,
           "halved: a form of a known pass that the list does not have made at a draw: %s" % got["halved"]["level"])
-    # columns of "list": the shapes on the file's list, and those made at the start: the room's. The level drawn then has
-    # all its shapes behind those: made when it comes, none at a draw and none stood in for
-    behind = got["behind"]
-    long_list = numeric_rows(behind["lines"], "list")
-    check(long_list == [[3 * LEVELS_OWN, LEVELS_ROOM]], "behind: the list, or what the start made of it: %s" % long_list)
-    visits = levels_in(behind)
+    # columns of "list": the shapes on the file's list, and those made at the start: the room's.
+    # This level's shapes all come later in the list. The backend must build them when the level loads
+    # so draws need neither new pipelines nor substitutes.
+    limited = got["past_startup_limit"]
+    long_list = numeric_rows(limited["lines"], "list")
+    check(long_list == [[3 * LEVELS_OWN, LEVELS_ROOM]],
+          "past_startup_limit: unexpected counts of saved shapes and pipelines built at startup: %s" % long_list)
+    visits = levels_in(limited)
     check(len(visits) == 2 and all(level.made_at_draw == level.temporary == level.remaining == 0 for level in visits),
-          "behind: shapes past the room on the list not made when their level came: %s" % behind["level"])
-    check(len(want) > 2 and [line.split()[2:] for line in behind["hash"]] == [want[2].split()[2:]] * 2,
-          "behind: not the headless device's pictures")
+          "past_startup_limit: missing pipelines when the level loaded: %s" % limited["level"])
+    check(len(want) > 2 and [line.split()[2:] for line in limited["hash"]] == [want[2].split()[2:]] * 2,
+          "past_startup_limit: not the headless device's pictures")
     # columns of "part": the shapes on the level's list, those it has no places for,
     # attempts to build pipelines at the first frame's draws
     parts = [numeric_rows(got[name]["lines"], "part") for name in ("known", "unknown")]
@@ -480,7 +483,7 @@ def run_own(exe, job):
 
 def fill_own_list(filler, full):
     """Run three levels of levels_test.cpp to write their shapes to full.
-    In the "behind" run, the saved shapes and the game's own passes together
+    In the "reserved_passes" run, the saved shapes and the game's own passes together
     need more pipelines than the device keeps."""
     env = settings_for_shapes()
     env.update(shape_vulkan_settings(), HALO2_PORT_SHAPES=str(full), HALO2_PORT_OWN_SHAPES="0",
@@ -501,8 +504,8 @@ def run_own_all(exe, filler):
     jobs = [("later", [1], {"HALO2_PORT_OWN_SHAPES": "2", "HALO2_PORT_VULKAN_PIPELINES": str(3 * OWN_PASSES)}, "seed"),
             ("late", [1], {"HALO2_PORT_VULKAN_PIPELINES": "%d,0" % OWN_PASSES, "HALO2_PORT_OWN_SHAPES": "2"}, "seed")]
     if full.exists():
-        jobs += [("behind", [1], {"HALO2_PORT_VULKAN_PIPELINES": "%d,600" % OWN_ROOM, "HALO2_PORT_OWN_SHAPES": "2",
-                                  "HALO2_PORT_VULKAN_OPEN_SHAPES": "0"}, "full"),
+        jobs += [("reserved_passes", [1], {"HALO2_PORT_VULKAN_PIPELINES": "%d,600" % OWN_ROOM,
+                                           "HALO2_PORT_OWN_SHAPES": "2", "HALO2_PORT_VULKAN_OPEN_SHAPES": "0"}, "full"),
                  ("turn", [1, "turn"], {"HALO2_PORT_VULKAN_PIPELINES": "0", "HALO2_PORT_OWN_SHAPES": "2",
                                         "HALO2_PORT_VULKAN_OPEN_SHAPES": "0", "HALO2_PORT_SHAPES_WAIT": "0"}, "full")]
     with concurrent.futures.ThreadPoolExecutor(len(jobs)) as pool:
@@ -524,11 +527,12 @@ def check_own_made(got, check):
     check(got["off"]["own"] == [OWN_PASSES, 0, 0, 0, OWN_PASSES], "off: not every shape made at its draw: %s" % got["off"]["own"])
     check(got["alone"]["own"] == [OWN_PASSES] * 4 + [0], "alone: a pass's shape not made ahead as a level's are off: %s" %
           got["alone"]["own"])
-    # "behind" must reserve room for all 220 of the game's passes. That leaves
+    # "reserved_passes" must reserve room for all 220 of the game's passes. That leaves
     # 36 places for the 147 saved shapes. "turn" checks that the device prepares
     # the game's passes before it finishes half the saved list.
-    check("behind" in got and got["behind"]["own"] == [OWN_PASSES] * 4 + [0],
-          "behind: a pass's shape not made ahead with a file that fills the room: %s" % got.get("behind", {}).get("own"))
+    reserved = got.get("reserved_passes", {}).get("own")
+    check(reserved == [OWN_PASSES] * 4 + [0],
+          "reserved_passes: a full list left a pass without a prepared pipeline: %s" % reserved)
     turn = numeric_rows(got["turn"]["lines"], "turn") if "turn" in got else []
     check(turn and len(turn[0]) >= 4 and turn[0][:3] == [OWN_PASSES, OWN_PASSES, OWN_FILED] and turn[0][3] < OWN_FILED // 2,
           "turn: the game's own passes made after the file's: %s" % turn)

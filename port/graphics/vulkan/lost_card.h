@@ -180,7 +180,7 @@ static void port_vk_release_commands(void)
 	port_vk_draws_given_last = port_vk_draw_now;
 	port_vk_query_done = port_vk_query_copied = port_vk_query_reset = port_vk_query_used;
 	port_vk_held.count = 0;
-	port_vk_open_colour = port_vk_open_depth = NULL;
+	port_vk_open_color = port_vk_open_depth = NULL;
 	port_vk_state_forget();
 	port_vk_carried.count = 0;
 	port_vk_carry_busy.count = 0;

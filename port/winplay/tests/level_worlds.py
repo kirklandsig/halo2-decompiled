@@ -101,7 +101,7 @@ class LevelWatcher:
 
 
 class LevelWorld(VolumeWorld):
-    """VolumeWorld as another level: its trigger volumes BOXES ({index: (centre, turn, extents, object name)}), an opening
+    """VolumeWorld as another level: its trigger volumes BOXES ({index: (center, turn, extents, object name)}), an opening
     scene whose camera is 30 along x and 5 above the eyes until SCENE_END, and a script (40) that waits on the volumes of
     WAITS in turn (each a test of function 34 on the volume's index, inside a wait of function 21), each passed once the
     unit has been inside its box 2 s. A thread of another script (41) sleeps all the while."""
@@ -169,7 +169,7 @@ class LevelWorld(VolumeWorld):
 
 def answer_of(w, watcher=LevelWatcher, **kw):
     """Build a level answer that reads world W through WATCHER and LevelScripts."""
-    cols = {role: VOLUME_COLS[role] for role in ("point", "direction", "unit centre")}
+    cols = {role: VOLUME_COLS[role] for role in ("point", "direction", "unit center")}
     return level.LevelAnswer(cols, LevelScripts(w), watcher(w), **kw)
 
 

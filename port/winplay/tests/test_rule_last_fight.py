@@ -24,7 +24,7 @@ class StandInDriver:
         self.s, self.at, self.dropped, self.lines = {"later": last_fight.LEVEL, "goal": 1}, list(start), False, []
 
     def step(self, to, far, near):
-        """Move at most far towards to, stopping near units short of it. Only the horizontal position changes."""
+        """Move at most far toward to, stopping near units short of it. Only the horizontal position changes."""
         d = math.hypot(to[0] - self.at[0], to[1] - self.at[1])
         k = min(1.0, max(0.0, d - near) / d, far / d) if d > 1e-6 else 0.0
         for i in (0, 1):
@@ -224,8 +224,8 @@ def walker(at):
 
 # The checkpoint's ledge at the door's goal
 LEDGE = -7.0, 196.0, 22.7
-# The unit at the opening waits for an opponent far off to move, for STILL ticks and no more: the first look at it, one
-# within the wait and the first behind it
+# At the opening the unit waits up to STILL ticks for a distant opponent to move.
+# Check the first sighting, one tick before the wait ends and one tick after it ends.
 SEEN = 5400
 STILL_WAITS, WAITED = SEEN + last_fight.STILL - 1, SEEN + last_fight.STILL + 1
 

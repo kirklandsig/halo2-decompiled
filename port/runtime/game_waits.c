@@ -96,7 +96,7 @@ void port_wait_turn(const void *place)
 	sched_yield();
 	work = __atomic_load_n(&port_work_now, __ATOMIC_RELAXED);
 	/* Read CPU time before the elapsed-time clock. A slow CPU-time query
-	   on Windows would otherwise count towards the gap before the next turn. */
+	   on Windows would otherwise count toward the gap before the next turn. */
 	own = port_own_ns();
 	port_waits.own_ns += own - port_wait.last_own;
 	port_wait.last_own = own;

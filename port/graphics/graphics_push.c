@@ -292,7 +292,7 @@ void WINAPI port_D3DDevice_InsertCallback(port_d3dcallbacktype type, D3DCALLBACK
      vertex_shader_build_inputs fills and vertex_shader_apply passes to
      D3DDevice_SelectVertexShaderDirect: 16 entries of 16 bytes, the
      third word the format, vertex_element_get_device_type's codes: the type in the low
-     four bits, 2 a float, 0 a colour word's bytes, 4 bytes in order, 1
+     four bits, 2 a float, 0 a color word's bytes, 4 bytes in order, 1
      and 5 shorts, 6 three packed parts; the count of parts above it,
      with a packed vector counting as one).
      The public descriptions of the graphics unit give that order and

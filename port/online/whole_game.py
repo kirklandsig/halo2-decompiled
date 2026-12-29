@@ -373,14 +373,14 @@ def settings_for_windows(env, seconds):
 
 def wine_command():
     """Return (Wine command, optional child setup function, None), or
-    (None, None, reason). The setup function disables address randomisation.
+    (None, None, reason). The setup function disables address randomization.
     wine_ready requires an existing prefix that needs no update."""
     probe = load_probe(ROOT)
     wine, why_not = probe.wine_ready() if probe and hasattr(probe, "wine_ready") else (None, "no port/probe.py")
     if not wine:
         return None, None, why_not
     rt = probe.load_runtime_test() if hasattr(probe, "load_runtime_test") else None
-    return wine, getattr(rt, "no_randomisation", None), None
+    return wine, getattr(rt, "no_randomization", None), None
 
 
 def wait_windows(proc, seconds):

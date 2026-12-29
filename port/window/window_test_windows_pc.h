@@ -7,6 +7,8 @@
    that fail. See mode_session_end for shutdown and mode_text_window
    for the console coming to the front. */
 
+#include "window_test_screen.h"
+
 /* ---- what a real PC does (docs/desktops.md, "What a real Windows PC does") ----
 
    Stand-ins for Windows calls let the test change the display density,
@@ -438,6 +440,22 @@ static void pc_keys(int lookup_knows_no_key)
 	pc_check_shared_codes();
 	pc_check_right_alt();
 	pc_check_shifts();
+	pc_post('W', SCAN_W, 1);
+	read_pad();
+	reported_screen = PORT_WINDOW_MENU;
+	port_window_report_input_mode(test_pad.port, 1);
+	read_pad();
+	test_check("keys", "W held into a menu does nothing", nothing_held());
+	pc_post('W', SCAN_W, 0);
+	pc_post('W', SCAN_W, 1);
+	read_pad();
+	test_check("keys", "the menu line gives W to A", analog_is(255, 0, 0, 0, 0, 0, 0, 0) && !test_pad.left_y);
+	reported_screen = PORT_WINDOW_PLAY;
+	port_window_report_input_mode(test_pad.port, 0);
+	read_pad();
+	test_check("keys", "holding W on return does not move the player", nothing_held());
+	pc_post('W', SCAN_W, 0);
+	read_pad();
 }
 
 /* Reads the pad with the mouse still to let the previous motion
@@ -688,12 +706,12 @@ static void pc_put(int left, int top)
 
 struct pc_display_checks
 {
-	int restored_on_left, fills_remaining_display, centred_on_remaining_display;
+	int restored_on_left, fills_remaining_display, centered_on_remaining_display;
 };
 
 /* Return true if the window returns to its place on the left display,
    fills the other display after unplugging the first, then restores
-   its size in the centre of the remaining display. */
+   its size in the center of the remaining display. */
 static int pc_displays_turn(struct pc_display_checks *checks)
 {
 	struct test_rect before, after, shown;
@@ -715,10 +733,10 @@ static int pc_displays_turn(struct pc_display_checks *checks)
 	checks->fills_remaining_display = same_rect(&shown, &fake.monitor_rect);
 	pc_press_full();
 	system_window_rect(test_window, &after);
-	checks->centred_on_remaining_display = after.right - after.left == before.right - before.left &&
+	checks->centered_on_remaining_display = after.right - after.left == before.right - before.left &&
 		after.bottom - after.top == before.bottom - before.top &&
 		after.left == (1920 - (after.right - after.left)) / 2 && after.top == (1080 - (after.bottom - after.top)) / 2;
-	return checks->restored_on_left && checks->fills_remaining_display && checks->centred_on_remaining_display;
+	return checks->restored_on_left && checks->fills_remaining_display && checks->centered_on_remaining_display;
 }
 
 static void pc_displays(void)
@@ -733,7 +751,7 @@ static void pc_displays(void)
 	test_check("displays", "full screen on the second display and back: the place it had", checks.restored_on_left);
 	test_check("displays", "that display unplugged: full screen on the one that is left", checks.fills_remaining_display);
 	test_check("displays", "and back: the window's size in the middle of that one, not where nothing shows it",
-		checks.centred_on_remaining_display);
+		checks.centered_on_remaining_display);
 	port_window_system_stand_in("MonitorFromWindow", NULL);
 	port_window_system_stand_in("GetMonitorInfoA", NULL);
 	present_test_frame();

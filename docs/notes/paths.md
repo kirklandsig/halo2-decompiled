@@ -12,7 +12,7 @@ the stored entry point must also lie within 0.3 units of the start of the link.
   tries `(hash + 1) & 4095`. Starting slots are eight entries apart, but the search can
   continue past the next starting slot.
 - The estimated cost is the cost so far plus the straight distance to the goal, if any.
-  The heap stores it in tenths of a unit, rounded towards zero. A cheaper
+  The heap stores it in tenths of a unit, rounded toward zero. A cheaper
   route can replace an existing one only if this stored cost decreases and the node is
   still in the heap.
 - With a destination, the search stops when it removes a node in the goal sector.

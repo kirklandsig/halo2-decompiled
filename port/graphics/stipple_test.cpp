@@ -7,7 +7,7 @@
    regardless of the viewport. A zero bit leaves a hole.
 
    Draw the same overlapping triangles twice on a cleared target, first
-   without stipple and then with it. At a set bit the colour, depth and
+   without stipple and then with it. At a set bit the color, depth and
    stencil must match the first draw. At a hole they must stay clear.
    Each triangle that passes the tests increments the stencil. Summing
    those increments at the kept pixels gives the expected visibility count.

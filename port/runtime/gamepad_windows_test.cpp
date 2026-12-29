@@ -388,6 +388,15 @@ static int run_with_others(const char *mode, void *library)
 
 #include "gamepad_windows_test_ends.h"
 #include "gamepad_windows_test_joypads.h"
+
+/* Start the test clock before XInitDevices. Wait for the search and
+   library reader, plus the active pad readers counted by READERS. */
+static void take_gamepad_clock(int (*readers)())
+{
+	test_clock_take(2);
+	g_test_clock_others = readers;
+}
+
 #include "gamepad_windows_test_playstation.h"
 #include "gamepad_windows_test_switch.h"
 #include "gamepad_windows_test_halves.h"

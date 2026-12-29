@@ -10,7 +10,7 @@
              memory between
      carry   two targets that share memory cleared in turn, each parked by
              the other
-     two     one draw that reads two depth buffers of one size as colours,
+     two     one draw that reads two depth buffers of one size as colors,
              one on each of two stages
      hours   296 textures read in turn while the backend's count of draws
              goes past 32 bits (built with PORT_VK_DRAWS_FROM just before);
@@ -21,7 +21,7 @@
              hours part has)
      fresh   a new texture in each frame. The software driver must finish
              drawing before the backend creates the next view (WATCH_LOCK).
-     kill    the stages' alpha kill, in a draw that writes colour and in one
+     kill    the stages' alpha kill, in a draw that writes color and in one
              that writes the depth alone
      card    says which host device was opened (WATCH_CARDS)
      full    more textures than the device has room for, eight to a target:
@@ -273,22 +273,22 @@ static inline __attribute__((always_inline)) void set_point_clamp(DWORD stage)
 static void two_part(void)
 {
 	enum { SIDE = 128, BYTES_PER_SURFACE = SIDE * SIDE * sizeof(DWORD) };
-	static D3DSurface deep[2], colour;
+	static D3DSurface deep[2], color_target;
 	static D3DTexture words[2];
 	BYTE *block = (BYTE *)port_video_alloc(3 * BYTES_PER_SURFACE, PORT_VIDEO_PAGE);
 	DWORD base = port_video_physical(block);
 	memset(block, 0, 3 * BYTES_PER_SURFACE);
-	rows_header(&colour, LINEAR_ARGB, base + 2 * BYTES_PER_SURFACE, SIDE, SIDE, SURFACE_ONE_REFERENCE);
+	rows_header(&color_target, LINEAR_ARGB, base + 2 * BYTES_PER_SURFACE, SIDE, SIDE, SURFACE_ONE_REFERENCE);
 	for (int i = 0; i < 2; i++)
 	{
 		rows_header(&deep[i], D3DFMT_D24S8, base + i * BYTES_PER_SURFACE, SIDE, SIDE, SURFACE_ONE_REFERENCE);
 		rows_header(&words[i], LINEAR_ARGB, base + i * BYTES_PER_SURFACE, SIDE, SIDE, TEXTURE_ONE_REFERENCE);
-		D3DDevice_SetRenderTarget(&colour, &deep[i]);
+		D3DDevice_SetRenderTarget(&color_target, &deep[i]);
 		set_viewport(0, 0, SIDE, SIDE);
 		/* a word's bytes: the stencil is the blue, the depth the rest */
 		D3DDevice_Clear(0, NULL, CLEAR_DEPTH | CLEAR_STENCIL, 0, i ? 0.25f : 0.75f, i ? 0x40 : 0xc0);
 	}
-	D3DDevice_SetRenderTarget(&colour, NULL);
+	D3DDevice_SetRenderTarget(&color_target, NULL);
 	set_viewport(0, 0, SIDE, SIDE);
 	D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0, 1.0f, 0);
 	for (int s = 0; s < 2; s++)
@@ -314,7 +314,7 @@ static void two_part(void)
 	}
 	D3DDevice_End();
 	DWORD const first = center_pixel(&deep[0]), second = center_pixel(&deep[1]);
-	DWORD const got = center_pixel(&colour), want = (first & 0xff0000) | (second & 0xffff);
+	DWORD const got = center_pixel(&color_target), want = (first & 0xff0000) | (second & 0xffff);
 	printf("note first %08lx second %08lx drawn %08lx\n", first, second, got);
 	TEST_CHECK("two", "each stage reads its own depth buffer", (got & 0xffffff) == want);
 }
@@ -400,7 +400,7 @@ static void hours_part(void)
 
 /* ---- room ---- */
 
-/* 300 textures of one colour each, all of them read again in each of three
+/* 300 textures of one color each, all of them read again in each of three
    frames, a square a texture */
 static void room_part(void)
 {
@@ -1178,15 +1178,15 @@ static place const targets[] = {
 	{ 320 * K, 256, 128, DEPTH_ROWS, "depth0" },
 	{ 448 * K, 128, 96, SHADOW_ROWS, "depth1" },
 	{ 496 * K, 128, 96, SHADOW_ROWS, "depth2" } };
-enum { COLOURS = 10, DEPTHS = 3, SHARED = 560 * K };
-static D3DSurface surfaces[COLOURS + DEPTHS];
-static D3DTexture words[COLOURS + DEPTHS], shadows[DEPTHS], tall, strip, chain, cube;
+enum { COLORS = 10, DEPTHS = 3, SHARED = 560 * K };
+static D3DSurface surfaces[COLORS + DEPTHS];
+static D3DTexture words[COLORS + DEPTHS], shadows[DEPTHS], tall, strip, chain, cube;
 
 static DWORD bytes_of(int i) { return targets[i].w * targets[i].h * 4; }
 static bool meet(DWORD a, DWORD an, DWORD b, DWORD bn) { return a < b + bn && b < a + an; }
 
 struct readable_texture { D3DTexture *texture; DWORD at, bytes, mode; float u, v; int shadow; };
-static readable_texture reads[COLOURS + DEPTHS + DEPTHS + 8];
+static readable_texture reads[COLORS + DEPTHS + DEPTHS + 8];
 static int read_count;
 static void add_read(D3DTexture *t, DWORD at, DWORD bytes, DWORD mode, float u, float v, int shadow)
 {
@@ -1218,7 +1218,7 @@ static void make_work(void)
 	DWORD base = port_video_physical(block);
 	for (DWORD i = 0; i < SHARED / 4; i++)
 		((DWORD *)block)[i] = random_word();
-	for (int i = 0; i < COLOURS + DEPTHS; i++)
+	for (int i = 0; i < COLORS + DEPTHS; i++)
 	{
 		place const *t = &targets[i];
 		if (t->kind == COLOR_SWIZZLED)
@@ -1233,8 +1233,8 @@ static void make_work(void)
 		add_read(&words[i], t->at, bytes_of(i), MODE_FLAT, (float)t->w, (float)t->h, 0);
 		if (t->kind != COLOR_ROWS)
 		{
-			rows_header(&shadows[i - COLOURS], PORT_SHADOW_FORMAT, base + t->at, t->w, t->h, TEXTURE_ONE_REFERENCE);
-			add_read(&shadows[i - COLOURS], t->at, bytes_of(i), MODE_VOLUME, (float)t->w, (float)t->h, 1);
+			rows_header(&shadows[i - COLORS], PORT_SHADOW_FORMAT, base + t->at, t->w, t->h, TEXTURE_ONE_REFERENCE);
+			add_read(&shadows[i - COLORS], t->at, bytes_of(i), MODE_VOLUME, (float)t->w, (float)t->h, 1);
 		}
 	}
 	rows_header(&tall, LINEAR_ARGB, base, 128, 192, TEXTURE_ONE_REFERENCE);
@@ -1247,26 +1247,26 @@ static void make_work(void)
 	add_read(&cube, 160 * K, 96 * K, MODE_CUBE, 1, 1, 0);
 }
 
-/* the targets set now: a colour target's number, and a depth buffer's, -1 for none */
-static int work_colour, work_depth = -1;
+/* the targets set now: a color target's number, and a depth buffer's, -1 for none */
+static int work_color, work_depth = -1;
 
 static void work_targets(void)
 {
-	work_colour = (next() >> 7) % COLOURS;
+	work_color = (next() >> 7) % COLORS;
 	work_depth = (next() >> 7) % (DEPTHS + 1) - 1;
 	if (work_depth >= 0)
 	{
-		place const &colour = targets[work_colour], &depth = targets[COLOURS + work_depth];
-		if (depth.w < colour.w || depth.h < colour.h ||
-			meet(colour.at, bytes_of(work_colour), depth.at, bytes_of(COLOURS + work_depth)))
+		place const &color_target = targets[work_color], &depth = targets[COLORS + work_depth];
+		if (depth.w < color_target.w || depth.h < color_target.h ||
+			meet(color_target.at, bytes_of(work_color), depth.at, bytes_of(COLORS + work_depth)))
 			work_depth = -1;
 	}
-	D3DDevice_SetRenderTarget(&surfaces[work_colour], work_depth < 0 ? NULL : &surfaces[COLOURS + work_depth]);
+	D3DDevice_SetRenderTarget(&surfaces[work_color], work_depth < 0 ? NULL : &surfaces[COLORS + work_depth]);
 }
 
 static void work_clear(void)
 {
-	DWORD tw = targets[work_colour].w, th = targets[work_colour].h;
+	DWORD tw = targets[work_color].w, th = targets[work_color].h;
 	struct { long x1, y1, x2, y2; } rect;
 	/* Choose depth and stencil independently when available. Clear color three times out of four. */
 	DWORD const flags = (work_depth >= 0 ? (next() >> 9) & (CLEAR_DEPTH | CLEAR_STENCIL) : 0) |
@@ -1289,8 +1289,8 @@ static int work_read(void)
 	for (int tries = 0; tries < 8; tries++)
 	{
 		int r = (next() >> 7) % read_count;
-		if (!meet(reads[r].at, reads[r].bytes, targets[work_colour].at, bytes_of(work_colour)) &&
-			!(work_depth >= 0 && meet(reads[r].at, reads[r].bytes, targets[COLOURS + work_depth].at, bytes_of(COLOURS + work_depth))))
+		if (!meet(reads[r].at, reads[r].bytes, targets[work_color].at, bytes_of(work_color)) &&
+			!(work_depth >= 0 && meet(reads[r].at, reads[r].bytes, targets[COLORS + work_depth].at, bytes_of(COLORS + work_depth))))
 			return r;
 	}
 	return -1;
@@ -1363,7 +1363,7 @@ static void work_states(void)
    a fixed z coordinate of -1, 0 or 1 while x and y vary across the rectangle. */
 static void work_quad(int const read[2], int turn)
 {
-	DWORD tw = targets[work_colour].w, th = targets[work_colour].h;
+	DWORD tw = targets[work_color].w, th = targets[work_color].h;
 	float x0 = (float)((next() >> 9) % tw), y0 = (float)((next() >> 9) % th), z = (float)(next() >> 20) / 4095.0f;
 	float x1 = x0 + 1 + (next() >> 9) % tw, y1 = y0 + 1 + (next() >> 9) % th;
 	float const xs[4] = { x0, x1, x1, x0 }, ys[4] = { y0, y0, y1, y1 };
@@ -1393,7 +1393,7 @@ static void work_draw(int op)
 	int read[2];
 	read[0] = work_read();
 	read[1] = work_read();
-	set_viewport(0, 0, targets[work_colour].w, targets[work_colour].h);
+	set_viewport(0, 0, targets[work_color].w, targets[work_color].h);
 	work_program(read);
 	work_states();
 	int quads = 1 + (next() >> 9) % 3, counted = !(next() >> 9 & 3);
@@ -1414,7 +1414,7 @@ static void work_draw(int op)
 /* words written into a part of a target through a lock */
 static void work_write(void)
 {
-	int const i = (next() >> 7) % (COLOURS + DEPTHS);
+	int const i = (next() >> 7) % (COLORS + DEPTHS);
 	int const word_count = bytes_of(i) / sizeof(DWORD);
 	int const from = (next() >> 7) % word_count;
 	int const count = 1 + (next() >> 7) % (word_count - from);
@@ -1427,11 +1427,11 @@ static void work_write(void)
 
 static void work_sums(int op)
 {
-	DWORD h[COLOURS + DEPTHS];
-	for (int i = 0; i < COLOURS + DEPTHS; i++)
+	DWORD h[COLORS + DEPTHS];
+	for (int i = 0; i < COLORS + DEPTHS; i++)
 		h[i] = hash_target(i);
 	printf("hash %d all", op);
-	for (int i = 0; i < COLOURS + DEPTHS; i++)
+	for (int i = 0; i < COLORS + DEPTHS; i++)
 		printf(" %s:%08lx", targets[i].name, (unsigned long)h[i]);
 	printf("\n");
 }
@@ -1471,7 +1471,7 @@ static void work_part(DWORD first_seed, int ops)
 			work_draw(op);
 		else if (work_choice < WORK_READ_END)
 		{
-			int i = (next() >> 7) % (COLOURS + DEPTHS);
+			int i = (next() >> 7) % (COLORS + DEPTHS);
 			printf("hash %d lock %s %08lx\n", op, targets[i].name, (unsigned long)hash_target(i));
 		}
 		else if (work_choice < WORK_WRITE_END)

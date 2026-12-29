@@ -41,7 +41,7 @@ STACK_OVERFLOW_LINE_RE = re.compile(
     r"\((\d+) KB\), the address (\d+) bytes below its bottom; callers((?: 0x[0-9a-f]{8})+| \(none found\))$")
 STACK_OVERFLOW_REACH = 0x10000
 CALLER_LIMIT_BYTES = 0x100  # distance from the start of the calling function
-# what a handler with a long report of its own has the runtime write behind it
+# The line the runtime writes after a handler's long report
 STACK_OVERFLOW_LAST_LINE = 'port runtime: the game has ended at a fault. The line further up that begins "port runtime: stack overflow" says at which'
 
 
@@ -389,8 +389,8 @@ def lost_disk_line_checks(output, errors, mode):
             if line.startswith(DRIVES_PREFIX) and " free, and the game may take " not in line]
     waited = ["goes", "returns"]
     profile_waits = sum(int(times) for times in re.findall(r"^the game waited for the stick (\d+) times$", output, re.M))
-    # a disk that breaks off a write and is back at once makes nobody wait: five of g_save_steps' six do. They are written
-    # beside the old save and over it, then one is written behind the old end, one in part and one read
+    # Five of the six g_save_steps cause a wait, both beside the old save and when overwriting it. A disk that returns
+    # immediately after interrupting a write causes none. Also count a write past the old end, a partial write and a read.
     save_waits = 2 * 5 + 3
     want = [                      # by the test's functions, in the order of its main:
         *waited,                  # copy_is_read_on
@@ -738,7 +738,7 @@ PLACES_RUNS_WINDOWS = [
         "HALO2_PORT_START_AGAIN": "20 other memory of the program sits there"}),
 ]
 # the stack's room a run is given (its soft limit, in bytes), by mode, with
-# the host's address randomisation off: the libraries then lie in the second
+# the host's address randomization off: the libraries then lie in the second
 # view's place every time, until the runtime lowers the limit
 PLACES_STACK = {"stack": 200 << 20, "no-start": 200 << 20}
 # the exit status of a run, by mode: 2 is the runtime's own (memory.c, PORT_PLACES_STATUS), 37 is what places_test.cpp
@@ -931,7 +931,7 @@ def log_file_checks(root, output, mode):
               for part in numbers for who in "ab" for row in [[n for w, n in part if w == who]]]
     last = {who: max([n for part in numbers for w, n in part if w == who] or [0]) for who in "ab"}
     if mode == "endless":
-        # (the cut's own last part is behind the first by then, and the crash's lines behind that)
+        # By then the last part of the cut follows the first, and the crash lines come last.
         return [("PASS" if LOG_CRASH_WINDOWS.search(text) else "FAIL", "port_log_settle",
                  "a crash's lines are written after two seconds when a cut does not end")]
     checks = [(not strange, "every line of the log is whole" + ("; not: %r" % strange[:3] if strange else "")),

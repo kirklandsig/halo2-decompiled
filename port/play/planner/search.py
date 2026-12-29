@@ -150,7 +150,7 @@ class Search:
             self.worse[place] = HELD
 
     def add_lift(self, foot, top):
-        """Add a lift from foot to top. Only the centre column carries the unit.
+        """Add a lift from foot to top. Only the center column carries the unit.
         Make nearby steps cost more and guard against dropping into the lift."""
         self.lifts.append(foot)
         low, high = self.grid.place(foot, 2), self.grid.place(top, 2)

@@ -1,4 +1,5 @@
-// Stand in for Android's brush. Keep the style and color of each circle. Every text measures 1 wide, so no label has to shrink.
+// Keep the brush's current style and color. Canvas records the fill color when the brush fills a circle.
+// Every text measures 1 wide, so no label has to shrink.
 package android.graphics;
 
 public class Paint {

@@ -312,12 +312,12 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
                 move[0], move[1] = t, taps + 1
         return True
 
-    def move_towards(self, t, position, target, where, wanted=None, focus=None):
+    def move_toward(self, t, position, target, where, wanted=None, focus=None):
         """Tap toward TARGET and return the move for still_moving.
         WANTED names the target in the log when supplied. FOCUS identifies
         the starting item when its position alone can stay fixed as the list scrolls."""
         button = "dpad-down" if target > position else "dpad-up"
-        why = "step %d, %s: from item %d towards item %d" % (self.index + 1, where, position + 1, target + 1)
+        why = "step %d, %s: from item %d toward item %d" % (self.index + 1, where, position + 1, target + 1)
         self.tap(t, button, why if wanted is None else why + ", " + wanted)
         return [t, 1, position if focus is None else focus, button]
 
@@ -435,7 +435,7 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
     def menu_step(self, t, screens, history, target, settled):
         """("menu", ITEM): choose the main menu's item TARGET.
         The phase "wait" lasts until the menu has settled. It then taps the
-        dpad once towards the item, or presses A when the item is in focus.
+        dpad once toward the item, or presses A when the item is in focus.
         "chosen" waits for the screen that follows A and finds in
         MENU_RESULTS which item it belongs to. After a wrong item or a
         message, "back" waits for the screens to change and settle with

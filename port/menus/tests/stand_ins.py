@@ -42,9 +42,9 @@ STAND_IN = PICTURE_ARGUMENTS + OUTPUT_ARGUMENT + textwrap.dedent('''\
            {"line": 3, "script second": 11, "run second": 13.0, "what": "start-button up", "note": ""},
            {"line": 4, "script second": 30, "run second": 32.0, "what": "a-button down", "note": ""},
            {"line": 5, "script second": 48, "run second": 50.0, "what": "a-button down", "note": ""}]
-    frames = [{"number": 150, "second": 30.5, "lit": 900, "pixels": 1000, "colours": 12, "crc": "0badf00d",
+    frames = [{"number": 150, "second": 30.5, "lit": 900, "pixels": 1000, "colors": 12, "crc": "0badf00d",
                "size": "40 x 25"},
-              {"number": 170, "second": 55.0, "lit": 800, "pixels": 1000, "colours": 9, "crc": "12345678",
+              {"number": 170, "second": 55.0, "lit": 800, "pixels": 1000, "colors": 9, "crc": "12345678",
                "size": "40 x 25"}]
     reached = {"frames": 200, "frames_last_changed": 59.0, "seconds": 60.0}
     stop = {"signal": 11, "at": {"text": "signin_screen_join_pressed+0x10 (src/menus_and_screens/signin_screen.cpp)"},
@@ -538,7 +538,7 @@ WHOLE_PLAY = textwrap.dedent("""\
     stop = {"signal": 11, "at": {"text": "somewhere"}, "what": "a fault"} if mode == "fault" else {"time limit": True}
     # a kept picture of 100 pixels after each press, the last one black only in 'black' mode
     frames = [{"number": i + 1, "second": 0.9 + i * 0.5, "lit": 0 if mode == "black" and i == 3 else 99,
-               "pixels": 100, "colours": 9, "crc": "0"} for i in range(4)]
+               "pixels": 100, "colors": 9, "crc": "0"} for i in range(4)]
     rep = {"settings": {}, "frames": frames, "summary": {"gamepad": pad, "stop": stop, "reached": {
            "frames": 10, "frames_last_changed": 3.0, "seconds": 3.1}}}
     with open(os.path.join(d, "report.json"), "w") as f:
@@ -717,7 +717,7 @@ READY_PLAY = textwrap.dedent("""\
         "kind": "interrupt" if status == -signal.SIGTERM else "signal", "words": "status %s" % status}}
     # (a picture right before each press and one right after it)
     seconds = [q["run second"] + off for q in pad for off in (-0.1, 0.1)]
-    frames = [{"number": i + 1, "second": at, "lit": 99, "pixels": 100, "colours": 9, "crc": "0"}
+    frames = [{"number": i + 1, "second": at, "lit": 99, "pixels": 100, "colors": 9, "crc": "0"}
               for i, at in enumerate(seconds)]
     os.makedirs(os.path.join(d, "frames"), exist_ok=True)
     for frame in frames:

@@ -1,8 +1,8 @@
-/* port/graphics/vulkan/flat_shaders.h: a shader handed to the driver, and what filling
-   with one colour takes (channel_clear.h): its two shaders, and the buffer all corners go through.
+/* Supplies both shaders and the corner buffer for single-color fills (channel_clear.h).
+   See shaders.h for the pixel shader key and graphics_shader_fragment.c for the instructions.
    Part of graphics_vulkan.c. */
 
-/* Creates a shader module from the words supplied by graphics_shader.h.
+/* Creates a Vulkan shader module from SPIR-V words.
    Returns 1 with the module in *out on success. Returns 0 if words is NULL or
    the driver rejects the shader. Frees the supplied words even on failure. */
 static int port_vk_shader(uint32_t *words, size_t count, VkShaderModule *out)

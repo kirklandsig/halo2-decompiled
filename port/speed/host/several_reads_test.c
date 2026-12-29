@@ -7,7 +7,7 @@
    moves it.
 
    Start at test_one to see how the test sets up a draw. In main, the test
-   checks its pixels against test_colour for the filter or test_nearest
+   checks its pixels against test_color for the filter or test_nearest
    for the alpha kill.
 
    Each draw covers the target with two triangles or a mesh of small ones, on a
@@ -131,9 +131,9 @@ static void test_read(struct test_stage const *s, double u, double v, double lev
 	}
 }
 
-/* a stage's colour at a pixel, 0 to 255 a part; the number of its reads,
+/* a stage's color at a pixel, 0 to 255 a part; the number of its reads,
    or 0 near a change of count or of longer side */
-static unsigned test_colour(struct test_draw const *d, struct test_stage const *s, double x, double y, double out[4])
+static unsigned test_color(struct test_draw const *d, struct test_stage const *s, double x, double y, double out[4])
 {
 	double q = test_plane_at(&d->q, x, y), at[2], across[2], down[2], longer, shorter, level;
 	double const *along;
@@ -361,28 +361,28 @@ int main(int argc, char **argv)
 			unsigned bad = 0, first = 0;
 			for (k = 0; k < TEST_WIDTH * TEST_HEIGHT; k++)
 			{
-				double x = k % TEST_WIDTH + 0.5, y = k / TEST_WIDTH + 0.5, colour[2][4], part;
+				double x = k % TEST_WIDTH + 0.5, y = k / TEST_WIDTH + 0.5, stage_colors[2][4], part;
 				unsigned reads = 0, more = 0;
 				DWORD word = d->target[k];
 				int c, off = 0;
 				sum = test_sum(sum, word);
 				if (d->mode != TEST_FILTERED)
 				{
-					if (!test_nearest(d, &d->stage[0], x, y, colour[0]))
+					if (!test_nearest(d, &d->stage[0], x, y, stage_colors[0]))
 					{
 						passed++;
 						continue;
 					}
 				}
-				else if (!(reads = test_colour(d, &d->stage[0], x, y, colour[0])) ||
-					(d->stages == 2 && !(more = test_colour(d, &d->stage[1], x, y, colour[1]))))
+				else if (!(reads = test_color(d, &d->stage[0], x, y, stage_colors[0])) ||
+					(d->stages == 2 && !(more = test_color(d, &d->stage[1], x, y, stage_colors[1]))))
 				{
 					passed++;
 					continue;
 				}
 				pixels++;
 				several += reads > 1 || more > 1;
-				if (d->mode == TEST_MODE_6_KILL && colour[0][3] == 0.0)
+				if (d->mode == TEST_MODE_6_KILL && stage_colors[0][3] == 0.0)
 				{
 					killed++;
 					off = word != TEST_BEFORE;
@@ -391,9 +391,9 @@ int main(int argc, char **argv)
 				{
 					for (c = 0; c < 4; c++)
 					{
-						part = colour[0][c];
+						part = stage_colors[0][c];
 						if (d->stages == 2 && c < 3)
-							part *= colour[1][c] / 255.0;
+							part *= stage_colors[1][c] / 255.0;
 						off |= fabs(part - (double)(word >> (c == 3 ? 24 : 16 - 8 * c) & 255)) > 1.0;
 					}
 				}

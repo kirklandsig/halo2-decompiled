@@ -67,7 +67,7 @@ Without `--decoder` the app has no music and no films. For both get FFmpeg's rel
 [ffmpeg.org](https://ffmpeg.org/) (8.1.4 was tried) and check its signature. Use the archive's name in place of
 `ffmpeg-8.1.4.tar.xz` below if it differs. Set `NDK` and `out` as above. The script needs `tar`, `xz`, `make`, `sed`, `grep` and `sha256sum`.
 The third
-argument is a work folder, new or empty; the last one gets the two libraries, their licence and a note on how they were
+argument is a work folder, new or empty; the last one gets the two libraries, their license and a note on how they were
 built.
 
     sh port/library/film_decoder_build.sh android ffmpeg-8.1.4.tar.xz build/ffmpeg build/decoder
@@ -76,7 +76,7 @@ built.
 The first command reports that `libavcodec.so` and `libavutil.so` are in `build/decoder`.
 The second prints the path of the signed APK. [Install it with `adb`](#build-and-install-the-app).
 
-**Licences** on the first page shows the port's licence and source address.
+**Licenses** on the first page shows the port's license and source address.
 With the decoder it also shows the build note and the LGPL 2.1 text.
 To replace FFmpeg, rebuild the [public port](https://github.com/kirklandsig/halo2-decompiled)
 with `--decoder FOLDER` pointing to your own compatible arm64-v8a build.

@@ -134,13 +134,13 @@ struct sound_pair { double left, right; };
 enum { sound_block_frames = 256, sound_rooms = 2 };
 
 /* The sums of one block: the speakers' and what each room takes in. With six
-   speakers DRY is the front pair, CENTRE_LOW has the centre on its left and
+   speakers DRY is the front pair, CENTER_LOW has the center on its left and
    the low frequency on its right, and REAR is the rear pair. With two
    speakers the last two are NULL. */
 struct sound_mix {
     struct sound_pair dry[sound_block_frames];
     struct sound_pair send[sound_rooms][sound_block_frames];
-    struct sound_pair *centre_low, *rear;
+    struct sound_pair *center_low, *rear;
 };
 
 /* What a one-pole filter keeps: its last input and its low band. */
@@ -206,7 +206,7 @@ int sound_filter_tail(const struct sound_filter *filter);
 struct sound_distortion {
     int on;
     double level;
-    struct sound_biquad equalizer[2];   /* before the curve and behind it */
+    struct sound_biquad equalizer[2];   /* one before the distortion curve and one after it */
 };
 void sound_distortion_set(struct sound_distortion *distortion, const DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION *desc);
 void sound_distortion_apply(struct sound_distortion *distortion, struct sound_pair *samples, unsigned frames);
@@ -233,8 +233,8 @@ struct sound_bus {
 /* The gains of a voice on their way to new values (routing.c). A buffer, a
    stream and a talker each keep one of these. A route is one line of the
    voice's list. It has three paths: one to its speakers or its input buffer,
-   and one to each room, which the rooms' bin uses. Behind the routes' paths
-   come those of what is lost between a placed sound and the listener. That
+   and one to each room, which the rooms' bin uses. The paths for loss
+   between a placed sound and the listener follow the route paths. That
    loss has two ways, the direct one and the one to the rooms, and each way
    has a path for its filter's gains and one for its filter's step. */
 enum { glide_routes = 8, route_paths = 1 + sound_rooms, first_loss_path = route_paths * glide_routes,

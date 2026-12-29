@@ -9,6 +9,7 @@ bipeds. An *actor* is the AI that controls a unit, and a *tick* is one step of t
 
 1. **Controls.** Players, actors and recorded movements all fill an `s_unit_control_input` with movement, buttons and
    directions. [`unit_apply_control_state`](unit_object_type.cpp) copies it into the unit.
+   [`unit_update_control_input`](unit_object_type.cpp) transfers the driver's controls to the [vehicle](../vehicles/README.md#how-it-works).
 2. **Before physics.** [`unit_on_update`](unit_object_type.cpp) passes the triggers to the weapons and turns the aim.
    [`biped_tick_movement_and_animation`](bipeds.cpp) turns the body, and
    [`character_physics_compute_move`](character_physics_move.cpp) computes its velocity. The physics mode decides how:
@@ -36,7 +37,7 @@ bipeds. An *actor* is the AI that controls a unit, and a *tick* is one step of t
    [`character_physics_compute_walking_velocity`](character_physics_walking.cpp) takes gravity off the vertical speed and limits
    how fast the stick can change the horizontal one. [`biped_manage_fall_and_tumble`](bipeds.cpp) requests the animation.
    Outside multiplayer, [`biped_check_fatal_descent`](bipeds.cpp) kills a walker that falls too fast unless it is immune to falls
-   or invulnerable.
+   or invulnerable. [Falling out of the level](../players/README.md#how-it-works) has a separate timer.
 5. **Landing.** The search for ground pauses for 0.16 seconds after takeoff. Then
    [`character_physics_update_ground_contact`](character_physics_walking.cpp) reports the touchdown and its speed.
    [`biped_begin_landing_recovery`](bipeds.cpp) compares the impact speed with the soft and hard landing thresholds in the

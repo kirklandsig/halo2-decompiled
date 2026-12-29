@@ -24,7 +24,7 @@ struct port_target_counts port_target_counts;
 /* ---- targets ----
 
    A target is known by where its data is, not by its header: the game makes headers of its own over the frame buffers'
-   memory (frame_buffers_create has one over the depth buffer's data as a colour target). */
+   memory (frame_buffers_create has one over the depth buffer's data as a color target). */
 
 /* Return 1 for a color format in rows with 32 bits a pixel: 0x12 or 0x1e, the twins of the game's bitmap formats 11 and 10
    (g_texture_hardware_format_table). render_device_create_basic asks for the back buffer in 6, whose twin is 0x12, and
@@ -66,7 +66,7 @@ static void port_target_describe_as(struct D3DPixelContainer const *surface, str
 }
 
 /* Return the format of a surface in rows, or zero if the header lacks a size or data.
-   Neither colour nor depth targets in rows use format zero. */
+   Neither color nor depth targets in rows use format zero. */
 static inline __attribute__((always_inline)) DWORD port_row_target_format(struct D3DPixelContainer const *surface)
 {
 	if (!surface || !surface->Size || !surface->Data)
@@ -320,7 +320,7 @@ void port_swizzled_count(struct port_target const *swizzled, int clear)
    new run. In a skipped frame, keep the draws and clears for:
 
    - a swizzled target during the first PORT_LATE_SWIZZLED_LIMIT requests of a run, counting once per frame;
-   - a linear colour target on the first request, if neither of the last two drawn frames used it.
+   - a linear color target on the first request, if neither of the last two drawn frames used it.
      Some targets alternate between two buffers, so we check both frames.
 
    The front and back buffers are always skipped. After the limit, the game may see an older picture.
@@ -417,10 +417,10 @@ int port_target_passed(int clear)
    the whole 640 x 480, clears, and puts the saved viewport back.
 
    The flags are the graphics unit's clear word. render_target_clear makes it of the game's own flags: bit 0 gives 0xf0
-   (the colour), bits 1 to 4 give 0x10, 0x20, 0x40 and 0x80 (a channel each), bits 5 and 6 give 1 (the depth) and 2 (the
+   (the color), bits 1 to 4 give 0x10, 0x20, 0x40 and 0x80 (a channel each), bits 5 and 6 give 1 (the depth) and 2 (the
    stencil). */
 
-/* the bytes of a pixel's word that the colour flags cover, by the channels that the public register descriptions of the
+/* the bytes of a pixel's word that the color flags cover, by the channels that the public register descriptions of the
    unit give them: red 0x10, green 0x20, blue 0x40, alpha 0x80 */
 static DWORD port_clear_mask(DWORD flags)
 {
@@ -507,7 +507,7 @@ static void port_depth_clear(DWORD flags, float z, DWORD stencil)
 	port_target_counts.depth_software_clears++;
 }
 
-/* The colour part on a swizzled target; 0 with no memory for its copy in rows. The backend clears its own image where
+/* The color part on a swizzled target; 0 with no memory for its copy in rows. The backend clears its own image where
    the clear writes the whole word. The copy in rows is for the check's twin, for a clear of some channels and for the
    software path */
 static int port_swizzled_clear(struct port_target const *target, DWORD mask, D3DCOLOR color)

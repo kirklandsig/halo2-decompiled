@@ -50,7 +50,7 @@ void sound_fold_down(int16_t *pair, const int16_t *six, unsigned frames)
     enum { surround = 181, half = 128, whole = 256 }; /* 0.707, 0.5 and 1 */
     for (unsigned i = 0; i < frames; ++i, six += sound_output_most_channels)
         for (unsigned side = 0; side < 2; ++side) {
-            long others = (six[speaker_centre] + (long)six[speaker_rear_left + side]) * surround + six[speaker_low] * half;
+            long others = (six[speaker_center] + (long)six[speaker_rear_left + side]) * surround + six[speaker_low] * half;
             long sum = six[speaker_front_left + side] + others / whole;
             *pair++ = (int16_t)(sum > 32767 ? 32767 : sum < -32768 ? -32768 : sum);
         }

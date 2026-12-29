@@ -1,6 +1,6 @@
 """Summarize each copy after a menu test run.
 
-Start at summarise. It puts the sections in report order, covering how
+Start at summarize. It puts the sections in report order, covering how
 the copy ended, what it showed, what its plan did, its games and its
 online service calls."""
 import os
@@ -49,7 +49,7 @@ def first_windows_event(lines, pattern):
     return None
 
 
-def summarise_windows(copy, names, seconds):
+def summarize_windows(copy, names, seconds):
     """The first lines of a Windows copy's summary: how it ended, from the
     port's Windows start-up's own lines (no signal is ever sent)."""
     out = []
@@ -88,7 +88,7 @@ def summarise_windows(copy, names, seconds):
     return out
 
 
-def summarise_fight(copy):
+def summarize_fight(copy):
     """The fights of a copy's games: the limits the game's
     options hold, each score as it changed, and how each game ended."""
     out = []
@@ -112,10 +112,10 @@ def rows(title, seen):
     return lines
 
 
-def summarise_end(copy, names, seconds):
+def summarize_end(copy, names, seconds):
     """How a Linux copy ended: its fault, or the time limit's signal, with the calls that led there."""
     faults = [(t, match) for t, line in copy.lines if (match := FAULT_RE.search(line))]
-    if copy.signalled and faults and int(faults[-1][1].group(1), 16) == TIME_SIGNAL:
+    if copy.signaled and faults and int(faults[-1][1].group(1), 16) == TIME_SIGNAL:
         ended = "still going when the run ended (%d s)" % seconds
     elif faults:
         ended = "stopped at %.1f s" % faults[0][0]
@@ -165,7 +165,7 @@ def describe_game_end(began, ended, lobby):
         when, when - began, "not back in the lobby in this run" if lobby is None else "the lobby again from %.1f s" % lobby)
 
 
-def summarise_session(copy):
+def summarize_session(copy):
     """The session's states, whether this copy leads it, machine and player counts, and each game."""
     if not copy.state_log:
         return []
@@ -204,7 +204,7 @@ def describe_profile(planner):
     return out
 
 
-def summarise_plan(copy):
+def summarize_plan(copy):
     """The plan's steps and presses, and what the planner read from the copy's memory."""
     planner = copy.planner
     if not planner:
@@ -230,7 +230,7 @@ def summarise_plan(copy):
     return out
 
 
-def summarise_profile_files(copy):
+def summarize_profile_files(copy):
     """What the game's own profile files say at the end. (A profile signed in with no account
     forgets the one it remembered: player_slot_remember_gamertag with an empty name.)"""
     if copy.profiles_start is None:
@@ -255,7 +255,7 @@ def summarise_profile_files(copy):
         describe_accounts(copy.profiles_start), describe_accounts(end), " (%s)" % "; ".join(changes) if changes else ", the same")]
 
 
-def summarise_calls(copy, names):
+def summarize_calls(copy, names):
     """Group trace entries by service function and caller chain, with the first
     time and the entries of each group. An entry's own number counts the calls
     of the function by all its callers. After 16 of them the trace shows only
@@ -276,19 +276,19 @@ def summarise_calls(copy, names):
         for (name, caller), (t, shown) in calls.items()]
 
 
-def summarise(copy, names, seconds):
+def summarize(copy, names, seconds):
     """The lines that a run's summary has about one copy. NAMES gives the
     function at a code address (menu_screens.Names). SECONDS is the time
     from the run's start to its end."""
-    out = summarise_end(copy, names, seconds) if copy.windows is None else summarise_windows(copy, names, seconds)
+    out = summarize_end(copy, names, seconds) if copy.windows is None else summarize_windows(copy, names, seconds)
     out += rows("  screens shown (the window manager's screen objects, each time they changed): %d" % len(copy.screen_log),
                 [(t, ", ".join(shown) or "none") for t, shown in copy.screen_log])
-    out += summarise_session(copy) + summarise_fight(copy)
+    out += summarize_session(copy) + summarize_fight(copy)
     out += rows("  the results the post-game statistics screen shows (the game's own rows, %s, read while the screen is "
                 "shown: each time it came up, and each change): %d" % (RESULTS_ROWS, len(copy.results_log)), copy.results_log)
-    out += summarise_plan(copy) + summarise_profile_files(copy)
+    out += summarize_plan(copy) + summarize_profile_files(copy)
     steps = [(t, match.group(1)) for t, line in copy.lines if (match := STEP_RE.search(line))]
     out += rows("  gamepad script steps: %d" % len(steps), steps)
-    out += summarise_calls(copy, names)
+    out += summarize_calls(copy, names)
     errors = [(t, line[line.index("port online:"):].rstrip()) for t, line in copy.lines if ERROR_RE.search(line)]
     return out + rows("  the port's error lines: %d" % len(errors), errors)

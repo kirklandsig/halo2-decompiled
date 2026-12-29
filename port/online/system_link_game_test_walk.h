@@ -68,8 +68,8 @@ void object_set_position_and_axes(long object_index, point3f const *point, vecto
 	s_location const *location, bool unknown);
 void player_control_point_view(long user_index, vector3f const *forward);
 
-/* an object's data (an s_object_common_datum, and more behind it by its kind),
-   or NULL */
+/* Return the object's common data (s_object_common_datum) followed by the
+   fields specific to its kind, or NULL if the object is missing. */
 static byte *object_data(long object_index)
 {
 	byte *header = g_object_headers && object_index != NONE ? datum_get_inlined(g_object_headers, object_index) : NULL;

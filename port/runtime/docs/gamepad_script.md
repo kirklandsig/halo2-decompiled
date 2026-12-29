@@ -16,7 +16,7 @@ individual commands. An absolute time can come due before an earlier line in the
     100   down left-trigger 0.5    # held from 100 s, half down (1 where none is given)
     105   up left-trigger
     120   stick left 0 1           # x and y from -1 to 1, right and up positive
-    130   release                  # every button up, the sticks centred
+    130   release                  # every button up, the sticks centered
     140   unplug
     145   plug                     # use seconds here, since an unplugged pad gets no reads
     150   tap dpad-down            # down for exactly one of the game's reads

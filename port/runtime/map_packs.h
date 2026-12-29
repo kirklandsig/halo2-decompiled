@@ -83,16 +83,16 @@ struct port_line
 #define LINE_ADD(line, ...) \
 	port_line_grown((line), snprintf((line)->text + (line)->length, sizeof((line)->text) - (line)->length, __VA_ARGS__))
 void port_line_grown(struct port_line *line, int length);
-/* puts a line behind the others. From the first with no room on they are only counted */
+/* Append a line. Once a line no longer fits, count it and all subsequent lines without storing them. */
 void port_line_end(struct port_lines *lines, const struct port_line *line);
 /* the ending of a word for so many */
 const char *port_plural(int count);
 
 /* ---- the packages ---- */
 
-/* What the game gets for one map. Its name is made of the map's number, as in
-   "t:\content\0001117d", and behind it lie the record, as patch.lvl, and the
-   files of the pack's folder. That folder's own name would not do: the game ends
+/* What the game gets for one map. The game uses the map number as a folder name,
+   as in "t:\content\0001117d". The game sees the record as patch.lvl in that folder,
+   alongside the pack's files. The pack folder's actual name would not do: the game ends
    a map's name at the first dot of the whole path (map_name_from_path,
    src/maps/cache_copy_requests.cpp), and in a system link match the host sends the
    path to the others, where each player names folders as they like */
@@ -200,10 +200,10 @@ struct port_pack_map
 	int has_record;       /* a record of the pack names it, or one was made for it */
 	unsigned long number; /* the map's own number, or 0 if unchecked or unavailable */
 	long place;           /* where its path begins in patch_v3.lvl; -1: no path there leads to it */
-	long number_behind;   /* how far behind that its number stands; 0: it does not */
+	long number_offset;   /* byte offset of the map number from the start of the path, or 0 if not found */
 };
 
-/* Looks for the path and the number of each map in the list, fills in PLACE and NUMBER_BEHIND of each map, and says them in
+/* Looks for the path and the number of each map in the list, fills in PLACE and NUMBER_OFFSET of each map, and says them in
    the log with the list's first numbers. The caller has filled in NAME and NUMBER. Whoever reads a player's report can tell
    the file's form from these lines. Returns 1 if the nearest occurrence of a map's number after the start of
    its selected path is at the expected offset and the list ends before the record is complete. Otherwise returns 0. */

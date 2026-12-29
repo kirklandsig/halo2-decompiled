@@ -10,19 +10,13 @@ import pytest
 
 pytest.importorskip('unicorn')
 from unicorn import x86_const as r
-from test_solver_rows import HEAP, STACK, STOP, solver_images  # noqa: F401
+from test_solver_rows import HEAP, STACK, STOP, symbol, solver_images  # noqa: F401
 
 RECORD, FIRST, SECOND = HEAP + 0x1000, HEAP + 0x2000, HEAP + 0x3000
 SPECIAL = [0, 0x80000000, 1, 0x80000001, 0x007fffff, 0x00800000,
            0x3f000000, 0x3f800000, 0xbf800000, 0x40000000, 0x7f7fffff,
            0xff7fffff, 0x7f800000, 0xff800000, 0x7fc12345, 0xffc54321,
            0x7f812345, 0xff812346]
-
-
-def symbol(mapping, name):
-    hits = {s.va for s in mapping.find(name)}
-    assert len(hits) == 1, (name, hits)
-    return hits.pop()
 
 
 def initial(seed, layout):

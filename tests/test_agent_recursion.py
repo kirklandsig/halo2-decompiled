@@ -11,21 +11,14 @@ import struct
 import pytest
 
 pytest.importorskip('unicorn')
-from unicorn import UC_HOOK_CODE
 from unicorn.x86_const import (
     UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX,
     UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP,
     UC_X86_REG_EIP, UC_X86_REG_EFLAGS,
 )
-from test_solver_rows import HEAP, STACK, STOP, solver_images  # noqa: F401
+from test_solver_rows import HEAP, STACK, STOP, code_hooks, symbol as address, solver_images  # noqa: F401
 
 OBJECT, HANDLERS, EDGES = HEAP + 0x100, HEAP + 0x6000, HEAP + 0x6100
-
-
-def address(symbols, name):
-    found = {s.va for s in symbols.find(name)}
-    assert len(found) == 1, (name, found)
-    return found.pop()
 
 
 def put(data, va, fmt, *values):
@@ -135,13 +128,9 @@ def execute(uc, entry, resolver, formatter, data, args):
         machine.reg_write(UC_X86_REG_ESP, stack + 4)
         machine.reg_write(UC_X86_REG_EIP, ret)
 
-    handles = [uc.hook_add(UC_HOOK_CODE, fn, begin=va, end=va) for va, fn in
-               [(entry, observe_call), (resolver, observe_name), (formatter, format_message)]]
-    try:
+    hooks = [(entry, observe_call), (resolver, observe_name), (formatter, format_message)]
+    with code_hooks(uc, hooks):
         uc.emu_start(entry, STOP, count=500000)
-    finally:
-        for handle in handles:
-            uc.hook_del(handle)
     assert uc.reg_read(UC_X86_REG_EIP) == STOP
     # The member function pops the return address and six four-byte arguments.
     assert uc.reg_read(UC_X86_REG_ESP) == sp + 28

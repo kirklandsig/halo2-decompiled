@@ -106,8 +106,8 @@ static void test_steady_waits(void)
 	while ((result = pthread_cond_clockwait(&g_ready, &g_guard, CLOCK_MONOTONIC, &deadline)) == 0 && wakes < 1000)
 		wakes++;
 	TEST_CHECK("pthread_cond_clockwait", "waits by the steady clock", result == ETIMEDOUT && is_past(CLOCK_MONOTONIC, &deadline));
-	pthread_create(&thread, NULL, lock_held, &timed_out);
-	pthread_join(thread, NULL);
+	if (pthread_create(&thread, NULL, lock_held, &timed_out) == 0)
+		pthread_join(thread, NULL);
 	pthread_mutex_unlock(&g_guard);
 	TEST_CHECK("pthread_mutex_clocklock", "waits by the steady clock for a mutex another thread has", timed_out);
 	deadline = wait_deadline(CLOCK_MONOTONIC);

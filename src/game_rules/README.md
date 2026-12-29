@@ -26,7 +26,9 @@ hidden skulls (campaign modifiers) and progress from level to level.
    player's round score. In team games [`game_engine_add_team_score`](game_engine_shared_rules.cpp) then adds the points to the
    team or, if the variant says so, raises the team to its lowest or highest player score.
    The host sends the changed rows of the table to the clients.
-4. **The end of a round.** When a player or team reaches the score to win, the scoring function calls
+4. **The end of a round.** The variant's [`score_limit`](../../include/game_rules/game_variant_validation.h) is
+   [`score_to_win`](../../include/main/globals.h) during play. Slayer defaults to 25. Zero disables the target.
+   When a player or team reaches the target, the scoring function calls
    [`game_engine_win_round`](game_engine_shared_rules.cpp). [`game_engine_update_round_clock`](game_engine_shared_rules.cpp)
    calls it when time runs out. A sole leader wins. A tie ends in a draw.
    [`game_engine_check_round_survivors`](game_engine_shared_rules.cpp) calls it when too few sides are left in play.
@@ -50,9 +52,9 @@ After the first four ticks of a round, each player slot gets one chance to respa
 
 ### In the campaign
 
-[`game_get_campaign_modifier`](game_difficulty_table.cpp) looks up what a difficulty changes, and
+[`game_lookup_difficulty_modifier`](game_difficulty_table.cpp) supplies factors for [firing delays](../ai/actor_firing_patterns.cpp) and [other rules](../../docs/README.md#where-do-i-find-).
 [`game_is_team_hostile`](game_allegiances.cpp) tells friend from enemy. When a script reports that the level
-is won, [`game_finish`](progress_on_game_finish.cpp) raises each profile's furthest level reached on this difficulty
+is won, [`game_finish`](progress_on_game_finish.cpp) [records progress](../players/player_slot_state.cpp) on this difficulty
 and requests a profile save if the map has an ID. It then calls
 [`campaign_advance_to_next_map`](campaign_level_completion.cpp), which requests the next level, leaves the choice to the
 session leader or returns to the menu if there is no next level.

@@ -11,25 +11,17 @@ import struct
 import pytest
 
 pytest.importorskip('unicorn')
-from unicorn import UC_HOOK_CODE
 from unicorn.x86_const import (
     UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX,
     UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP,
     UC_X86_REG_EIP, UC_X86_REG_EFLAGS, UC_X86_REG_FPCW, UC_X86_REG_FPTAG,
     UC_X86_REG_FPSW, UC_X86_REG_MXCSR,
 )
-from test_solver_rows import HEAP, STACK, STOP, solver_images  # noqa: F401
+from test_solver_rows import HEAP, STACK, STOP, code_hooks, symbol as address, solver_images  # noqa: F401
 
 TREE, QUERY, PLANES = HEAP + 0x100, HEAP + 0x800, HEAP + 0x1000
 # The query takes the leaf-index list (SECOND) before the enclosed-range list (FIRST).
 SECOND, FIRST = HEAP + 0x2000, HEAP + 0x2020
-
-
-def address(symbols, name):
-    """Return the unique compiled address for a plain symbol name."""
-    found = {s.va for s in symbols.find(name)}
-    assert len(found) == 1, (name, found)
-    return found.pop()
 
 
 def put(data, va, fmt, *values):
@@ -99,7 +91,7 @@ def inputs(kind, seed, traversal):
 def execute(uc, entry, walker, data, kind, precision, traversal, alias):
     """Run one query and return the final heap and the walker's initial state.
 
-    precision is the x87 control word. An aliased sphere reads its centre
+    precision is the x87 control word. An aliased sphere reads its center
     and radius from the tree origin. The caller sets up plane aliases.
     """
     uc.mem_write(HEAP, bytes(data))
@@ -137,7 +129,7 @@ def execute(uc, entry, walker, data, kind, precision, traversal, alias):
             fields += [groups, read(0x40, groups * 64), read(0x240, groups * 64)]
         else:
             # The sphere collector stores the root box after its doubled
-            # centre relative to the tree origin and its diameter.
+            # center relative to the tree origin and its diameter.
             assert root_box == base + 0x40
             fields += [read(0x30, 16)]
         snapshots.append(tuple(fields))
@@ -150,11 +142,8 @@ def execute(uc, entry, walker, data, kind, precision, traversal, alias):
             machine.reg_write(UC_X86_REG_ESP, stack + 16)
             machine.reg_write(UC_X86_REG_EIP, ret)
 
-    handle = uc.hook_add(UC_HOOK_CODE, capture, begin=walker, end=walker)
-    try:
+    with code_hooks(uc, [(walker, capture)]):
         uc.emu_start(entry, STOP, count=100000)
-    finally:
-        uc.hook_del(handle)
     assert uc.reg_read(UC_X86_REG_EIP) == STOP
     assert uc.reg_read(UC_X86_REG_ESP) == sp + 4
     assert all(uc.reg_read(reg) == 0x12345678 for reg in preserved)

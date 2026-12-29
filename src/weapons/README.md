@@ -21,11 +21,12 @@ host decides about damage, and the clients show it.
    the rounds are lost. Otherwise the barrel marks the shot as pending.
 3. **Muzzle.** After physics, [`weapons_fire_pending_shots`](weapons.cpp) leads to
    [`weapon_barrel_create_projectiles`](weapons.cpp). It works out start and direction from the muzzle and the
-   unit's aim, lets [`player_adjust_shot_direction`](../players/aim_assist.cpp) help a player, adds spread and creates the
-   projectiles.
-4. **Flight.** [`projectile_advance_flight`](projectiles.cpp) moves a projectile each tick, with guidance and gravity. It also
-   runs the fuse, which can wait for a bounce. Some kinds fly their first tick as they are fired, in
-   [`projectile_run_launch_tick`](projectiles.cpp).
+   unit's aim, applies [`player_adjust_shot_direction`](../players/aim_assist.cpp) for players, adds spread and creates the projectiles.
+4. **Flight.** [`weapon_barrel_create_projectiles`](weapons.cpp) gives a guided shot its target object and marker.
+   [`projectile_advance_flight`](projectiles.cpp) steers only if the target still exists and the turn rate is positive.
+   Steering toward a point behind the shot also requires `_projectile_guide_behind_bit`. The two seconds in
+   [`projectile_compute_guidance_point`](projectiles.cpp) limit prediction. Guidance has no separate countdown.
+   Flight also applies gravity and runs the fuse, which can wait for a bounce. Some shots start in [`projectile_run_launch_tick`](projectiles.cpp).
 5. **Collision.** [`projectile_path_has_collision`](projectiles.cpp) traces a line from the old place to the new one through
    level and objects, so a fast bullet cannot skip a thin wall. If the line misses and a player fired the shot with a
    `collision_radius` of at least 0.0001, the game tests for objects one radius to either side. It stops at the first hit.
@@ -57,9 +58,12 @@ Distance and angle can weaken the blast, and cover can stop it.
 ## Where to start
 
 - [weapons.cpp](weapons.cpp) shows a weapon's tick. Follow `is_fire_requested` and `has_pending_shot`.
+  `weapon_barrel_take_shot` adds heat. `weapon_barrel_can_fire` checks the overheat flag, which `weapon_tick`
+  clears when the weapon cools below `overheat_recovery_threshold`.
 - [projectiles.cpp](projectiles.cpp) shows flight, bounce and detonation, from `projectile_on_simulation_tick`.
 - [damage.cpp](damage.cpp) shows how a hit spreads over shield, body, riders and parts of a model.
-- [weapon_definition.h](../../include/weapons/weapon_definition.h) shows what a weapon's settings can change.
+- [weapon_definition.h](../../include/weapons/weapon_definition.h) gives the weapon settings.
+- [projectile_datum.h](../../include/weapons/projectile_datum.h) gives the projectile settings, including the fuse after attachment.
 
 Notes: [from trigger to projectile](../../docs/notes/weapons.md), [damage and shields](../../docs/notes/damage_and_shields.md),
 [firing at a moving target](../../docs/notes/firing.md), [contact impacts](../../docs/notes/impacts.md).
@@ -73,7 +77,7 @@ Notes: [from trigger to projectile](../../docs/notes/weapons.md), [damage and sh
 | [weapons.cpp](weapons.cpp) [.h](../../include/weapons/weapons.h) | Updates triggers, barrels, magazines and heat each tick and fires queued shots |
 | [weapon_holder.cpp](weapon_holder.cpp) [.h](../../include/weapons/weapon_holder.h) | Finds the carrier and gunner and checks trigger charge, shot timing and burst limits |
 | [weapon_magazine_busy.cpp](weapon_magazine_busy.cpp) [.h](../../include/weapons/weapon_magazine_busy.h) | Checks whether a magazine is reloading, chambering or waiting between stages |
-| [weapon_target_lock.cpp](weapon_target_lock.cpp) [.h](../../include/weapons/weapon_target_lock.h) | Finds what a unit can lock on to and tells which shots home |
+| [weapon_target_lock.cpp](weapon_target_lock.cpp) [.h](../../include/weapons/weapon_target_lock.h) | Checks lock eligibility and which targets a charged shot can track |
 | [weapon_objective_type.cpp](weapon_objective_type.cpp) [.h](../../include/weapons/weapon_objective_type.h) | Reads the weapon category for ordinary weapons, flags and bombs, or balls |
 
 ### Projectiles and grenades

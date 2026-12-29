@@ -110,8 +110,8 @@ static s_level_memory loaded_level_memory(void)
 	return memory;
 }
 
-/* Returns true if a part of the loaded level goes where its data leaves room for it, behind the first block and before the
-   second, and if its tag is in the level's list, where its address is kept. The console reads the part over the list or the
+/* Returns true if the part fits between the two data blocks and its tag is in the level's list, where the
+   part's address is kept. The console reads the part over the list or the
    data of the tags, and uses what is left of them. */
 bool __fastcall port_level_part_fits(s_structure_bsp_reference const *part)
 {

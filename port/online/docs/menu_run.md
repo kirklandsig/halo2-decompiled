@@ -160,7 +160,7 @@ What differs from a Linux copy:
 - the settings that name a file or a folder are paths on Wine's drive Z:;
 - the copy's error output goes to a file (`stderr-wine.txt`), which the runner follows as it follows a pipe. A service of Wine's
   may outlive the program and hold a pipe open;
-- no copy is ever signalled or stopped. It ends itself: at the time limit through the port's Windows start-up
+- no copy is ever signaled or stopped. It ends itself: at the time limit through the port's Windows start-up
   (`HALO2_PORT_WINDOWS_SECONDS`, which says where the main thread was), and before it through the line `end` that the runner
   adds to its pad file (`menu_pad.c`). A copy with a script of fixed times has no pad file, so it runs to its time limit. One
   still running 60 s past its limit is left to end itself, with its drives kept, and the summary says so.

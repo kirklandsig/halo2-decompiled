@@ -3,7 +3,7 @@
 An actor is the mind of a character. A behavior is one thing that it can do: fight, take cover, hold a post, board a
 vehicle. Behaviors stand in a tree. A group has children and picks one. An action does something. A trigger names the
 behavior to start, or none. The branch that an actor follows is a stack of up to four behaviors, from the root group
-down to an action.
+down to an action. For a request to shoot, [`actor_update_weapon_fire`](../actor_firing_update.cpp) checks permission.
 
 ## How it works
 

@@ -26,7 +26,7 @@
 #include <math.h>
 #include <stdio.h>
 
-/* the pixels in stretches that were left out, and two counts that one_colour_test.c takes */
+/* the pixels in stretches that were left out, and two counts that one_color_test.c takes */
 static unsigned long long test_dark_pixels, test_run_pixels, test_groups;
 #define PORT_TEST_STILL(count, pixels) __atomic_add_fetch((count), (pixels), __ATOMIC_RELAXED)
 #include "../../graphics/graphics_raster.c"
@@ -105,9 +105,10 @@ static void test_choose_textures(unsigned stages)
 	}
 }
 
-/* A combiner reads A, B, C and D from the high byte to the low byte.
+/* A combiner reads A, B, C and D from the high byte of the input word to the low byte.
    T0 and T1 are the two texels, V0 is the first vertex color and inverting zero gives 1.
-   R0 receives either A * B or the sum A * B + C * D. */
+   The output word names the destination registers for C * D in bits 0 to 3,
+   A * B in bits 4 to 7 and their sum in bits 8 to 11. Here R0 receives A * B or the sum. */
 enum
 {
 	TEST_T0_ALONE = (PORT_REG_T0 << 24) | (PORT_INPUT_INVERT << 16),
@@ -118,7 +119,8 @@ enum
 	TEST_AB_TO_R0 = PORT_REG_R0 << 4
 };
 
-/* Add one or two texels to the picture, or multiply the first by the vertex color and blend by alpha. */
+/* Set up the draw's color program and blend. Either add one or two texels to the picture
+   or multiply the first by the vertex color and blend by alpha. */
 static void test_program(unsigned stages)
 {
 	D3DPIXELSHADERDEF *p = &test_pixel.definition;

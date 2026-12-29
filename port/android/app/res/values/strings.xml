@@ -8,8 +8,8 @@
     <string name="instructions">Choose the image of your disc, a file whose name mostly ends in .iso, or the folder containing default.xbe and maps. The game plays from an image where it lies and copies the files of a folder. Everything stays on this phone.</string>
     <string name="films">Films play if you include the optional bink folder. Tap anywhere to skip a film.</string>
     <string name="no_decoder">This build leaves out music and films.</string>
-    <string name="licences">Licences</string>
-    <string name="port_licence">Halo 2 (native port) · GPL-3.0-or-later\nhttps://github.com/kirklandsig/halo2-decompiled</string>
+    <string name="licenses">Licenses</string>
+    <string name="port_license">Halo 2 (native port) · GPL-3.0-or-later\nhttps://github.com/kirklandsig/halo2-decompiled</string>
     <string name="missing">This copy is missing %1$s or the file is empty. Choose the folder that contains default.xbe and the whole maps folder.</string>
     <string name="level">The maps folder has no levels. Copy the whole maps folder from your disc.</string>
     <string name="ready">Your copy is ready. Use touch or a gamepad. At the title, press Start. In menus, use the arrows, A to choose and B to go back.</string>
@@ -128,8 +128,8 @@
     </string-array>
     <string name="numbered_button">Button %1$d</string>
     <string name="arrange">Arrange the touch buttons</string>
-    <string name="arrange_about">Move, resize or hide buttons. You can also change the size of all the controls together.</string>
-    <string name="arrange_help">Drag a button or the stick to another place. Tap beside them to hide or show these keys.</string>
+    <string name="arrange_about">Move, resize or hide buttons. Choose which ones stay down after a tap.</string>
+    <string name="arrange_help">Drag to move. Tap beside the controls to hide or show these keys. With Tap to hold on, tap once to hold and again to let go. A double tap acts as the second touch lands.</string>
     <string name="none_marked">Touch a button to change it</string>
     <!-- A control or "All buttons", and its size in percent. -->
     <string name="size">%1$s\n%2$d %%</string>
@@ -145,17 +145,19 @@
     <string name="counter">Counter</string>
     <string name="hide_button">Hide button</string>
     <string name="show_button">Show button</string>
+    <string name="hold_on">Tap to hold: on</string>
+    <string name="hold_off">Tap to hold: off</string>
     <string name="arrange_reset">All as at first</string>
     <string name="arrange_done">Done</string>
     <string name="arrange_leave">Do you want to keep the buttons as they are now?</string>
     <string name="arrange_keep">Keep</string>
     <string name="arrange_drop">Don\'t keep</string>
     <string name="tap_to_crouch">Tap to crouch</string>
-    <string name="tap_to_crouch_about">Tap Crouch once to crouch and again to stand. The button lights up while on. Leave this off to hold Crouch instead.</string>
+    <string name="tap_to_crouch_about">Tap Crouch once to crouch and again to stand. This also sets Tap to hold for Crouch.</string>
     <string name="double_tap_left">Double tap on the left</string>
     <string name="double_tap_right">Double tap on the right</string>
     <string name="tap_nothing">Nothing</string>
-    <string name="double_tap_about">Tap twice quickly with one finger in the same free spot. You can keep steering or holding a button. Crouch follows Tap to crouch. Other buttons get a short press.</string>
+    <string name="double_tap_about">Tap twice quickly in the same free spot. The second touch presses at once, even if you drag. You can steer on the other half and hold a button on either half. Hidden buttons get a short press.</string>
     <string name="touch">Look around by touch</string>
     <string name="touch_about">How fast the view turns when you drag on the right side of the screen, also while your finger holds Fire or Grenade. Above 1.0 the view keeps turning for a moment after a quick flick, although your finger has left the screen. Touch a free place on the right side to stop it.</string>
     <string name="touch_speed">Speed: %1$s\n(at 2.0 half the drag turns the view as far)</string>

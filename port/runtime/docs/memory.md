@@ -18,7 +18,7 @@ Before `main` the runtime reserves these address ranges without allocating memor
 If a library already occupies a range, **the program starts again by itself**, up to 20 times.
 
 - **Linux** (`places_linux.c`). The same process runs the program again. It first tries to turn off address
-  randomisation. If the system refuses or the range is still taken, it tries other layouts. The retries are silent.
+  randomization. If the system refuses or the range is still taken, it tries other layouts. The retries are silent.
 - **Windows** (`places_windows.c`). The first process starts a suspended copy of the program, reserves the ranges
   in that copy and lets it run. It waits for the copy and returns its exit status. The two processes act as one
   when the player presses Ctrl+C or closes the text window. The log names what occupied the range.

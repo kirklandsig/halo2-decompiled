@@ -24,8 +24,8 @@ dword g_main_map_load_start_time;
 #pragma inline_depth(0)
 // Loads the map named in the game options and returns true once its shapes are built and its caches are active.
 // Waits for a copy to the cache if necessary. A copy failure requests an unload and resets an active game
-// or match session. If the cached map cannot be read, the game releases the map's memory stage,
-// freeing all the memory allocated there for this load.
+// or match session. If the read fails, main_map_release_heap in main_map_resources.cpp
+// frees the map heap and leaves the selected memory stage in place.
 // @retail 0x18eaa0
 bool main_load_from_options(s_game_options const *options)
 {

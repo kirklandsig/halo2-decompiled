@@ -7,7 +7,8 @@ an unfinished function in a fork.
 Here, *retail* means the original Xbox executable (XBE). Replace `<va>`
 in commands with the hexadecimal address from the function's `@retail`
 marker or the `va` column of `config/functions.csv`, for example `163ba0`.
-Run the commands from the repository root.
+Run the commands from the repository root. For the checks to run before a pull
+request, see [Working](../CONTRIBUTING.md#working).
 
 ## Before you start
 
@@ -47,14 +48,22 @@ Run the commands from the repository root.
      AGPL-3.0 since; its fork bnunu/halo-1 is still CC0. The AGPL revisions
      may be read to understand a function, but copy nothing from them: no
      code, names or structure;
-   - a neighbouring matched function;
+   - a neighboring matched function;
    - the structures in `include/`.
 3. **Write the function** in the `src/` file it belongs to. Group functions by
-   what you can see in the executable: neighbouring addresses, shared data,
-   and type or callback tables. Name a file after what its code does, and put a
-   new one in the folder of its subject, its header under the same folder of
-   `include/`. No two files may share a name: the tools find a file by its name
-   alone. Give it a line in the folder's `README.md`.
+   what you can see in the executable: neighboring addresses, shared data,
+   and type or callback tables. Name the file for its work.
+   - Put a new `.cpp` in its subject folder under `src/` and shared declarations in the
+     matching header under `include/`. Filenames must be unique across both
+     trees ignoring case. Use just the filename in quoted includes.
+   - Link each source and header exactly once in the first cell of a table row
+     in the folder's `README.md`. They may share a row. Link a new folder's
+     page from the [source map](../src/README.md) or [physics library map](../src/physics_library/README.md).
+     See the [source tree tests](../tests/test_source_tree.py).
+   - The [build](../tools/build.py) appends unlisted sources in name order.
+     When [splitting a file](C2_ORDER_RULES.md#4-which-file-a-function-may-stand-in),
+     put new filenames beside the old one in `config/source_order.txt` without
+     folders. Keep the same flags.
    - Keep the existing `@retail` marker. For a new definition, put
      `// @retail 0x<va>` on the line above it. If a stub already stands
      for that address, remove the stub. The checker rejects two markers
@@ -95,13 +104,10 @@ Run the commands from the repository root.
      LTCG gives the push-buffer functions their calling conventions by the
      order in which it reaches them. The first build extracts them from your
      SDK into `build/d3d8ltcg/`.
-6. **Run** `python tools/check.py --fast <va>` after each source edit.
-   Include the addresses of matched callers and callees in the same command.
-   After a header edit or a branch switch, run `python tools/check.py <va>`
-   first. See [The fast check](#the-fast-check).
-   Before keeping a change, run `python tools/check.py <va>` for the same
-   addresses. Trust this plain check if the two disagree. Look for `MATCH`
-   beside each address.
+6. **Check the edit** as in [Working](../CONTRIBUTING.md#working).
+   If you use [the fast check](#the-fast-check), run the plain check first
+   after a header edit or a branch switch. Trust the plain check if the two
+   disagree. Look for `MATCH` beside each address.
    `DIFF` gives the offset of the first difference. The fast check records
    it in `build/report-fast.json`, the plain check in `build/report.json`.
    `MISSING` means the checker cannot find the function in the linked image.
@@ -132,10 +138,8 @@ Run the commands from the repository root.
    no XBE. If a call passes arguments in the wrong registers, check the
    callee first. See
    [Calling conventions under LTCG](#calling-conventions-under-ltcg).
-8. **Check the whole program** with `python tools/check.py` before you
-   finish. Every previous match must still match. The expected totals and
-   the reason this check exits 1 are in [Start here](START_HERE.md#1-set-up-once).
-   Check that the run reached the `address targets in ...` summary.
+8. **Check the whole program.** Follow [Working](../CONTRIBUTING.md#working)
+   to compare the full reports. Every previous match must still match.
 
 ## The fast check
 
@@ -242,7 +246,7 @@ Commit each improvement so a lower score is never lost.
   `__declspec(align(N))`, an `__m128` local or an `_mm_*` store makes the
   compiler align the frame (`ebp` keeps the old `esp`, then `and esp, -N`).
   Under LTCG such a function stops taking arguments in `ebx`, even where the
-  realignment is optimised away. If retail's prologue aligns the same way,
+  realignment is optimized away. If retail's prologue aligns the same way,
   keep it. If it doesn't, write the stores as plain `float` stores, or through
   a helper that takes a pointer, and the register arguments come back.
   Before inlining, the compiler marks the function that declares the aligned
@@ -426,9 +430,8 @@ LTCG, so its calling conventions don't depend on the rest of the program.
     `__m128` locals realign their frame (`and esp, -16`), as retail does.
   - Scalars use plain `float`.
   - Every function is 16-byte aligned, with `int3` fill.
-- **Files:** group neighbouring functions in a file named `physlib_` and what
-  they do. A new file links after those of `config/source_order.txt`; leave it
-  there.
+- **Files:** group neighboring functions in a file named `physlib_` and what
+  they do. For new files and splits, follow [step 3](#steps).
 - **Calls:** the physics library calls back into the game through ordinary
   `cdecl` calls and through a game-provided object's vtable. The game
   functions that the library calls never change its convention.
@@ -502,7 +505,7 @@ For near misses, the fast search is usually the better choice:
   and what it needs), which takes seconds instead of a full build. Every
   improvement is confirmed by a full build. If the reduced image scores the
   original differently from the full image, the search stops at once and says
-  to run it without `--fast`, because it would optimise the wrong score.
+  to run it without `--fast`, because it would optimize the wrong score.
 - `--jobs N` scores variants in N workers, each with its own scratch folder
   and copy of the build cache. With current objects, each can reuse most of them
   on the first build. Run a plain check after editing headers so the
@@ -572,7 +575,7 @@ They can save a long search:
 - **Search limits.** Permuter and beam searches over accepted source forms,
   template and note miners, control-flow restructuring, and frame-packing or
   flag models found no match when the remaining differences were
-  register-colouring order, instruction-scheduler ties and stack-slot order.
+  register-coloring order, instruction-scheduler ties and stack-slot order.
 - **Changes outside the function finish only a body that is already right.**
   When only a few instructions differ, check the callee's parameter order,
   `inline` or `/GL-`, a move to an `/Ob0` file, and the layout of shared data.
@@ -592,7 +595,7 @@ and jump table entries must reach the same offsets in both builds.
   directions. The compiler's own copy of a helper can also match the marked
   version, as with `??_H` and `vector_constructor_iterator`. For unmarked
   targets, the checker compares the map symbol with the inventory's `name`
-  when both are known. It recognises library aliases.
+  when both are known. It recognizes library aliases.
 - **Calls into the libraries.** The game was linked with libraries that are
   not part of this repository, and the inventory names few of their
   functions. So `tools/library_code.py` compares code: the library function
@@ -648,9 +651,8 @@ or change the checker report.
 
 ## Naming and readability
 
-Readability work changes names, types and file layout but never a byte of the
-build: run a full check before and after, and every function that matched
-must still match.
+Changes to names, types and file layout must keep every match.
+See [Working](../CONTRIBUTING.md#working) for the checks.
 
 - **Where names come from:** only the code itself, the retail executable's own
   strings and constants, and SDK constants such as `XC_LANGUAGE_*`. See
@@ -682,13 +684,16 @@ must still match.
   calling convention written out. Include that header where you use it. A
   header brings the types it needs (`<stddef.h>` for `wchar_t`: this compiler
   has none of its own) and names a type that it only passes on.
-- **Files:** group a subsystem's functions in one file named after it, and
-  move a function only into a file with the same `@flags`. The checker finds
-  each function by its `@retail` marker, so a function moves with its marker.
+- **Files.** See [steps 3 and 4](#steps) for new files, splits, folder tables
+  and flags. Move a function with its `@retail` marker to a file with the same flags.
 - **Renames:** change the definition, every declaration and every call site,
   and nothing else on those lines. Leave `@retail` markers exactly as written.
-- A one-line comment above each `@retail` marker saying what the function does
-  helps the next reader most.
+  For a function, add one line to [RENAMES.tsv](RENAMES.tsv). Write `identifier`,
+  the old name and the new name, separated by tabs.
+  [The port](../port/compat/same_code.py) reads it to compare code across renames.
+- **Function comments.** Above `@retail`, describe the function's purpose in
+  the terms the code supports. Leave out guesses and [material from prohibited sources](../CONTRIBUTING.md#contribution-provenance).
+  Keep required [evidence for `standard`](#stand-ins-marking-functions) and [near miss notes](#near-misses).
 
 ### Near misses
 
@@ -710,7 +715,7 @@ without a new reason.
 - Do not steer code generation through globals. That means: no taking a
   global's address, or reading it through a `volatile` cast, as a trick (it
   stops the compiler hoisting loads of that global in every function that
-  uses it); no reaching neighbouring globals by offsetting one global's
+  uses it); no reaching neighboring globals by offsetting one global's
   address; and no `volatile` function pointers as anchors. Write a global as
   the data retail holds.
 - Do not keep an argument swap at a call to a function that doesn't match yet

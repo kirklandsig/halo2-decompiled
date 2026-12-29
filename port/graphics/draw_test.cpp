@@ -8,7 +8,7 @@
    the software rasterizer, on Vulkan and with both drawing each frame
    for comparison.
 
-   Frames 1 to 4 test primitive coverage, colour masks, clipping and writes
+   Frames 1 to 4 test primitive coverage, color masks, clipping and writes
    through a lock. The test keeps its own copy of the expected pixels.
    test.py also checks the file of frame 4 against that copy.
 
@@ -254,8 +254,8 @@ static constexpr LONG attribute_format(LONG components, LONG type)
 	return (components << 4) | type;
 }
 
-/* Read four floats for position, then a colour word. The other registers have no components. */
-static void attributes_place_and_colour(void)
+/* Read four floats for position, then a color word. The other registers have no components. */
+static void attributes_place_and_color(void)
 {
 	memset(g_attributes, 0, sizeof(g_attributes));
 	for (int i = 0; i < PORT_VERTEX_REGISTERS; i++)
@@ -398,7 +398,7 @@ static void strips_of_quads(void)
 		backend_holds_expected() && after.undrawn == before.undrawn);
 }
 
-/* the position register (0) ends a vertex as the whole vertex (-1) does; the colour as four bytes is the colour
+/* the position register (0) ends a vertex as the whole vertex (-1) does; the color as four bytes is the color
    word */
 static void register_0_and_bytes(void)
 {
@@ -444,7 +444,7 @@ static void write_mask(void)
 	quad(150, 230, 250, 280, 0xaabbccdd);
 	expect_rectangle(150, 230, 250, 280, 0xff0000ffu, 0xaabbccdd);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
-	TEST_CHECK("draw", "the write mask (0x10101 the colours without the alpha, one bit per byte) keeps the other bytes",
+	TEST_CHECK("draw", "the write mask (0x10101 the colors without the alpha, one bit per byte) keeps the other bytes",
 		backend_holds_expected());
 }
 
@@ -464,8 +464,8 @@ static void viewport_and_edges(void)
 }
 
 /* lines (immediate_primitive_begin's debug lines, the weather's streaks): each a rectangle about the line,
-   whichever way it goes and whatever the cull mode. The game's program puts whole coordinates at pixels' centres,
-   and a centre right on the rectangle's left side is not drawn, on its right side it is (above and below: the top
+   whichever way it goes and whatever the cull mode. The game's program puts whole coordinates at pixels' centers,
+   and a center right on the rectangle's left side is not drawn, on its right side it is (above and below: the top
    is, the bottom is not), so a line across from 10 to 100 has the columns 11 to 100 */
 static void lines(void)
 {
@@ -520,7 +520,7 @@ static void lines(void)
 	D3DDevice_End();
 	expect_rectangle(500, 300, 502, 340, 0xffffffffu, 0xff00ffc0);
 	expect_rectangle(521, 299, 561, 301, 0xffffffffu, 0xff00ffc0);
-	TEST_CHECK("draw", "lines two pixels wide whose sides lie on pixels' centres: the right side's column and not the "
+	TEST_CHECK("draw", "lines two pixels wide whose sides lie on pixels' centers: the right side's column and not the "
 		"left's, the top's row and not the bottom's", backend_holds_expected());
 	width = 1.0f;
 	D3DDevice_SetRenderState(D3DRS_LINEWIDTH, *(DWORD *)&width);
@@ -529,8 +529,8 @@ static void lines(void)
 		draws_made(before, 5));
 }
 
-/* a program of the test's own that writes the point size output (6) from input 3, the colour from input 9 and the
-   position from input 0 as it is (already in the window, a pixel's centre at its half), in the fields graphics_program.c
+/* a program of the test's own that writes the point size output (6) from input 3, the color from input 9 and the
+   position from input 0 as it is (already in the window, a pixel's center at its half), in the fields graphics_program.c
    decodes */
 static void load_point_size_program(void)
 {
@@ -553,7 +553,7 @@ static void sized_point(float x, float y, float size, DWORD color)
 }
 
 /* a size above the console's largest (63.875 pixels, the 511 eighths its point size word holds) is drawn at the
-   largest: 63 pixels square around a pixel's centre, for 100 pixels as for 100,000 (the weather's program gives a flake
+   largest: 63 pixels square around a pixel's center, for 100 pixels as for 100,000 (the weather's program gives a flake
    before the eye its size over its distance, so sizes without a bound), and 62 pixels stay 62 */
 static void points_above_the_largest(void)
 {
@@ -590,7 +590,7 @@ static void points_at_a_corner(void)
 }
 
 /* points: each a square of its size around its place, whatever the cull mode; the game's built-in program writes no
-   point size, so one pixel each, the one whose centre the point holds */
+   point size, so one pixel each, the one whose center the point holds */
 static void points(void)
 {
 	draw_counts const before = read_draw_counts();
@@ -605,7 +605,7 @@ static void points(void)
 	expect_rectangle(10, 400, 11, 401, 0xffffffffu, 0xff10e0e0);
 	expect_rectangle(20, 401, 21, 402, 0xffffffffu, 0xff10e0e0);
 	expect_rectangle(30, 402, 31, 403, 0xffffffffu, 0xff10e0e0);
-	TEST_CHECK("draw", "points with no point size from the program: one pixel each, the one whose centre the point "
+	TEST_CHECK("draw", "points with no point size from the program: one pixel each, the one whose center the point "
 		"holds", backend_holds_expected());
 	load_point_size_program();
 	D3DDevice_Begin(D3DPT_POINTLIST);
@@ -660,7 +660,7 @@ static void third_frame(void)
 	TEST_CHECK("draw", "the third frame, byte for byte", shown_holds_expected());
 }
 
-/* frame 4 (the frame file): a grid of 192 quads of 40 x 40 with corners on whole pixels and a colour each, over a
+/* frame 4 (the frame file): a grid of 192 quads of 40 x 40 with corners on whole pixels and a color each, over a
    clear */
 static void fourth_frame(void)
 {
@@ -690,7 +690,7 @@ static void fan_drawn_once(void)
 {
 	bool none_twice = true;
 	DWORD const masks[3] = { WRITE_RED, WRITE_GREEN, WRITE_BLUE };
-	float centre_x = 160.37f, centre_y = 120.81f;
+	float center_x = 160.37f, center_y = 120.81f;
 	for (int i = 0; i < 12; i++)
 	{
 		static float const ring[13][2] = {
@@ -699,7 +699,7 @@ static void fan_drawn_once(void)
 			{ 100, 120 } };
 		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, masks[i % 3] | WRITE_ALPHA);
 		D3DDevice_Begin(D3DPT_TRIANGLELIST);
-		vertex(centre_x, centre_y, 0xffffffff);
+		vertex(center_x, center_y, 0xffffffff);
 		vertex(ring[i][0], ring[i][1], 0xffffffff);
 		vertex(ring[i + 1][0], ring[i + 1][1], 0xffffffff);
 		D3DDevice_End();
@@ -717,7 +717,7 @@ static void fan_drawn_once(void)
 				covered++;
 		}
 	/* the polygon's area is about 10,800 pixels */
-	TEST_CHECK("draw", "a fan of 12 triangles around a centre between pixels: no pixel drawn twice",
+	TEST_CHECK("draw", "a fan of 12 triangles around a center between pixels: no pixel drawn twice",
 		none_twice && covered > 10300 && covered < 11300);
 }
 
@@ -725,7 +725,7 @@ static void fan_drawn_once(void)
    test.py compares the picture across the runs. */
 static void triangles_anywhere(void)
 {
-	/* 300 triangles anywhere, flat colours */
+	/* 300 triangles anywhere, flat colors */
 	for (int i = 0; i < 300; i++)
 	{
 		DWORD color = 0xff000000u | next_24_bits(triangle_seed);
@@ -735,7 +735,7 @@ static void triangles_anywhere(void)
 				(float)next_random(g_height * 16) / 16.0f, color);
 		D3DDevice_End();
 	}
-	/* weighed colours: a quad with four corner colours, and fans */
+	/* weighed colors: a quad with four corner colors, and fans */
 	D3DDevice_Begin(D3DPT_QUADLIST);
 	vertex(20, 300, 0xffff0000);
 	vertex(220, 300, 0xff00ff00);
@@ -792,12 +792,12 @@ static void memory_holds_the_draws(void)
 	/* with the check on, the backend's pixel stage weighs the colors in the
 	   software path's steps, so the two frames are the same, byte for byte */
 	TEST_CHECK("draw", "the back buffer's memory holds the frame the backend drew, through a lock (with the check: "
-		"the software rasteriser's frame, the same)",
+		"the software rasterizer's frame, the same)",
 		apart == 0);
 }
 
 /* frame 5: triangles with corners anywhere (whole, half and 1/256 pixels, and any float), flat and weighed
-   colours; no copy: test.py compares the frame across the runs */
+   colors; no copy: test.py compares the frame across the runs */
 static void fifth_frame(void)
 {
 	clear_viewport(0, 0, g_width, g_height, 0xff000000);
@@ -810,10 +810,10 @@ static void fifth_frame(void)
 /* Push methods for a vertex register, spaced by the size of one attribute. */
 enum { PUSH_VERTEX_4UB = 0x1940, PUSH_VERTEX_4F = 0x1a00 };
 
-/* immediate_draw_line_strip's form: the primitive begun by a call, its colour written through the device's pointer
-   (register 9 as four bytes, red the lowest), its corners given by calls; the register held another colour before, and
+/* immediate_draw_line_strip's form: the primitive begun by a call, its color written through the device's pointer
+   (register 9 as four bytes, red the lowest), its corners given by calls; the register held another color before, and
    words written after the last corner change it once more before the end */
-static void push_colour_between_calls(void)
+static void push_color_between_calls(void)
 {
 	D3DDevice_SetVertexData4f(TEST_COLOR_INPUT, 1.0f, 0.0f, 1.0f, 1.0f);
 	D3DDevice_Begin(D3DPT_QUADLIST);
@@ -825,8 +825,8 @@ static void push_colour_between_calls(void)
 	push_word(vertex_color_command, 0xffffffff);
 	D3DDevice_End();
 	expect_rectangle(440, 300, 520, 360, 0xffffffffu, 0xff50a030);
-	TEST_CHECK("draw", "immediate_draw_line_strip's words (a colour written into the push buffer inside a primitive given by "
-		"calls) colour the vertices given after them", backend_holds_expected());
+	TEST_CHECK("draw", "immediate_draw_line_strip's words (a color written into the push buffer inside a primitive given by "
+		"calls) color the vertices given after them", backend_holds_expected());
 }
 
 /* push_buffer_draw_vertices: a quad list of two rectangles in one block */
@@ -862,7 +862,7 @@ static void push_two_quads(void)
 
 /* Pushes a quad with a constant color and an inline array of positions, as effect_sprite_draw_quad does.
    The end word goes through the device's pointer too and runs at the next device call. */
-static void push_constant_colour(void)
+static void push_constant_color(void)
 {
 	static float const strip[4][2] = { { 300, 300 }, { 380, 300 }, { 300, 360 }, { 380, 360 } };
 	float const color[4] = { 0.2f, 0.6f, 1.0f, 1.0f };
@@ -885,16 +885,16 @@ static void push_constant_colour(void)
 static void sixth_frame(void)
 {
 	clear_viewport(0, 0, g_width, g_height, 0xff000000);
-	push_colour_between_calls();
-	attributes_place_and_colour();
+	push_color_between_calls();
+	attributes_place_and_color();
 	D3DDevice_SelectVertexShaderDirect((D3DVERTEXATTRIBUTEFORMAT *)g_attributes, 0);
 	draw_counts const before = read_draw_counts();
 	push_two_quads();
 	g_attributes[TEST_COLOR_INPUT].format = ATTRIBUTE_EMPTY;
 	D3DDevice_SelectVertexShaderDirect((D3DVERTEXATTRIBUTEFORMAT *)g_attributes, 0);
-	push_constant_colour();
+	push_constant_color();
 	present();
-	TEST_CHECK("draw", "effect_sprite_draw_quad's constant colour and inline positions, immediate_primitive_end's end word: drawn by the "
+	TEST_CHECK("draw", "effect_sprite_draw_quad's constant color and inline positions, immediate_primitive_end's end word: drawn by the "
 		"frame's end", shown_holds_expected());
 	draw_counts const after = read_draw_counts();
 	TEST_CHECK("draw", "the push words were all read and run (none passed over), 12 vertices",
@@ -910,8 +910,8 @@ static D3DResource g_stream_header;
 /* s_shader_cache's streams (vertex_stream_add): buffer, stride, offset */
 static DWORD g_streams[2][PORT_STREAM_WORDS];
 
-/* the vertices in a block of the console's memory: 16 of 20 bytes (the place, four floats, then a colour word), and in
-   stream 1 a colour word each after a 4-byte gap */
+/* the vertices in a block of the console's memory: 16 of 20 bytes (the place, four floats, then a color word), and in
+   stream 1 a color word each after a 4-byte gap */
 static void make_streams(void)
 {
 	struct stream_vertex { float place[4]; DWORD color; };
@@ -1007,7 +1007,7 @@ static void draw_by_a_paired_result(void)
 {
 	static DWORD own[1 + 3 * 4];
 	own[0] = 3u << 16;
-	/* 0: move v9 to the colour output (3) */
+	/* 0: move v9 to the color output (3) */
 	own_program_move(own + 1, TEST_COLOR_INPUT, 3);
 	/* Instruction fields as read by port_program_decode. Operand A is v0 in both multiplies. */
 	enum
@@ -1082,7 +1082,7 @@ static void seventh_frame(void)
 	unsigned long drawn[2], vertices_submitted[2], undrawn[2];
 	clear_viewport(0, 0, g_width, g_height, 0xff000000);
 	make_streams();
-	attributes_place_and_colour();
+	attributes_place_and_color();
 	port_stream_counts(&drawn[0], &vertices_submitted[0], &undrawn[0]);
 	draw_streams();
 	draw_by_a_paired_result();

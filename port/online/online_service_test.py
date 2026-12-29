@@ -37,7 +37,7 @@ RUN_SECONDS = 60
 def run(args, work, step):
     """Build and run one copy on loopback. Return True if the build
     succeeds and the test exits with status zero."""
-    source, no_randomisation = "online_service_test.cpp", None
+    source, no_randomization = "online_service_test.cpp", None
     if args.windows:
         exe = whole_game.build_windows_program(args.tag, args.jobs, args.reuse, source, work, step,
                                                args.windows_library, args.link_arg)
@@ -47,7 +47,7 @@ def run(args, work, step):
         return False
     command = [exe]
     if args.windows:
-        wine, no_randomisation, why_not = whole_game.wine_command()
+        wine, no_randomization, why_not = whole_game.wine_command()
         if not wine:
             print("built, not run under Wine: %s" % why_not)
             return False
@@ -57,7 +57,7 @@ def run(args, work, step):
     env.update(PORT_ONLINE_ADDRESS="127.0.0.1", PORT_ONLINE_PORT_BASE=str(base))
     if args.windows:
         whole_game.settings_for_windows(env, RUN_SECONDS)
-    copy = whole_game.start_copy(command, work, env, no_randomisation)
+    copy = whole_game.start_copy(command, work, env, no_randomization)
     if args.windows:
         code = whole_game.wait_windows(copy, RUN_SECONDS + whole_game.WINDOWS_GRACE_SECONDS)
     else:

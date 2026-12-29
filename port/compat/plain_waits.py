@@ -6,7 +6,7 @@
 
 Microsoft's compiler reads the memory on every iteration. Clang can move the read before the loop,
 so the loop never sees an update. compat/msvc.h marks functions that need these waits with PORT_WAITS
-to keep clang from optimising them.
+to keep clang from optimizing them.
 
 The search takes clang's unoptimized intermediate code, in which LLVM's opt has put local variables into registers and the
 bodies of small functions in the place of their calls. The search reports a possible wait if
@@ -210,7 +210,7 @@ def file_waits(probe, args, path):
 
 
 def short_name(name):
-    """Return the function's name out of the decorated one. Behind a method's stands its class, as Microsoft writes it."""
+    """Return the short function name. For Microsoft method names, keep the class after the method as method@class."""
     name = re.sub(r'^@"?\??|@@.*|"$', "", name)
     m = re.match(r"_Z(\d+)", name)
     return name[m.end():m.end() + int(m.group(1))] if m else name

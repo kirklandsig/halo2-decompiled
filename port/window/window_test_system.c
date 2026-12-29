@@ -11,7 +11,7 @@
    that always give the same answer.
 
    The made-up system does what Windows's public documentation says of the few
-   things the checks are about: a maximised window and the place it had before,
+   things the checks are about: a maximized window and the place it had before,
    the switch to full screen, a window cut to its frame, the room the pointer
    has, the keyboard's shortcuts, and messages between threads. The stand-ins
    for window.c record or ignore most notifications. A focus change also
@@ -22,7 +22,7 @@
 
    all           the regular checks, including both displays, with working
                  calls to read and set the window's placement (how it is
-                 shown, and its size and place when it is not maximised)
+                 shown, and its size and place when it is not maximized)
    no-placement  the system does not say a window's placement
    refused       the system refuses to set a placement starting when the
                  maximized window returns from full screen
@@ -111,7 +111,7 @@ static int finished(void)
 /* Keep these Windows values independent of the backend's definitions. */
 enum
 {
-	MINIMISED_ORIGIN = -32000,
+	MINIMIZED_ORIGIN = -32000,
 	MONITOR_NEAREST = 2, METRIC_DISPLAY_WIDTH = 0, METRIC_DISPLAY_HEIGHT = 1,
 	FILTER_KEYS_SIZE = 24, OTHER_KEYS_SIZE = 8
 };
@@ -126,11 +126,11 @@ static const struct port_system_rect display_place = {0, 0, 1280, 1024}, second_
 static struct
 {
 	intptr_t (PORT_SYSTEM_CALL *procedure)(void *, uint32_t, uintptr_t, intptr_t);
-	/* the window: its outside now, and when it is not maximised; whether it is minimised, or cut
+	/* the window: its outside now, and when it is not maximized; whether it is minimized, or cut
 	   to its frame, with no inside */
 	uint32_t style;
 	struct port_system_rect at, normal;
-	int minimised, no_inside;
+	int minimized, no_inside;
 	int shown;
 	int focus;              /* the player is at it, by go; checks that send the focus messages themselves do not set it */
 	unsigned long pictures; /* the frames drawn in it */
@@ -260,7 +260,7 @@ static void tell_size(void)
 {
 	uintptr_t kind;
 	pthread_mutex_lock(&made_up_lock);
-	kind = made_up.minimised ? SIZE_MINIMISED : made_up.style & MAXIMISED ? SIZE_MAXIMISED : SIZE_RESTORED;
+	kind = made_up.minimized ? SIZE_MINIMIZED : made_up.style & MAXIMIZED ? SIZE_MAXIMIZED : SIZE_RESTORED;
 	pthread_mutex_unlock(&made_up_lock);
 	tell(PORT_SYSTEM_SIZE, kind, 0);
 }
@@ -394,7 +394,7 @@ static int PORT_SYSTEM_CALL my_place(void *window, void *after, int x, int y, in
 	}
 	made_up.at.right = made_up.at.left + (flags & KEEP_SIZE ? old.right - old.left : width);
 	made_up.at.bottom = made_up.at.top + (flags & KEEP_SIZE ? old.bottom - old.top : height);
-	if (!(made_up.style & MAXIMISED))
+	if (!(made_up.style & MAXIMIZED))
 		made_up.normal = made_up.at;
 	pthread_mutex_unlock(&made_up_lock);
 	tell_size();
@@ -428,7 +428,7 @@ static int PORT_SYSTEM_CALL my_client(void *window, struct port_system_rect *rec
 		return 0;
 	memset(rect, 0, sizeof(*rect));
 	pthread_mutex_lock(&made_up_lock);
-	if (!made_up.minimised)
+	if (!made_up.minimized)
 	{
 		rect->right = made_up.at.right - made_up.at.left - (framed() ? 2 * FRAME : 0);
 		rect->bottom = made_up.at.bottom - made_up.at.top - (framed() ? FRAME_TOP + FRAME : 0);
@@ -441,8 +441,8 @@ static int PORT_SYSTEM_CALL my_client(void *window, struct port_system_rect *rec
 static int PORT_SYSTEM_CALL my_to_screen(void *window, struct port_system_point *point)
 {
 	pthread_mutex_lock(&made_up_lock);
-	point->x += made_up.minimised ? MINIMISED_ORIGIN : made_up.at.left + (framed() ? FRAME : 0);
-	point->y += made_up.minimised ? MINIMISED_ORIGIN : made_up.at.top + (framed() ? FRAME_TOP : 0);
+	point->x += made_up.minimized ? MINIMIZED_ORIGIN : made_up.at.left + (framed() ? FRAME : 0);
+	point->y += made_up.minimized ? MINIMIZED_ORIGIN : made_up.at.top + (framed() ? FRAME_TOP : 0);
 	pthread_mutex_unlock(&made_up_lock);
 	return 1;
 }
@@ -575,11 +575,11 @@ static uint32_t PORT_SYSTEM_CALL my_execution_state(uint32_t state)
 }
 static int PORT_SYSTEM_CALL my_iconic(void *window)
 {
-	int minimised;
+	int minimized;
 	pthread_mutex_lock(&made_up_lock);
-	minimised = made_up.minimised;
+	minimized = made_up.minimized;
 	pthread_mutex_unlock(&made_up_lock);
-	return minimised;
+	return minimized;
 }
 static uint64_t PORT_SYSTEM_CALL my_ticks(void)
 {
@@ -601,13 +601,13 @@ static int16_t PORT_SYSTEM_CALL my_key_now(int key)
 	return held ? (int16_t)0x8000 : 0;
 }
 
-/* a maximised window covers the work area, its frame outside it */
-static void maximise(void)
+/* a maximized window covers the work area, its frame outside it */
+static void maximize(void)
 {
 	struct port_system_rect work;
 	pthread_mutex_lock(&made_up_lock);
 	work = work_of(on_second(&made_up.normal));
-	made_up.style |= MAXIMISED;
+	made_up.style |= MAXIMIZED;
 	made_up.at.left = work.left - FRAME;
 	made_up.at.top = work.top - FRAME;
 	made_up.at.right = work.right + FRAME;
@@ -618,7 +618,7 @@ static void maximise(void)
 static void restore(void)
 {
 	pthread_mutex_lock(&made_up_lock);
-	made_up.style &= ~MAXIMISED;
+	made_up.style &= ~MAXIMIZED;
 	made_up.at = made_up.normal;
 	pthread_mutex_unlock(&made_up_lock);
 	tell_size();
@@ -632,7 +632,7 @@ static int PORT_SYSTEM_CALL my_get_placement(void *window, struct port_system_pl
 	if (placement->size != PLACEMENT_SIZE || made_up.no_placement)
 		return 0;
 	pthread_mutex_lock(&made_up_lock);
-	placement->show = made_up.minimised ? SHOWN_MINIMISED : made_up.style & MAXIMISED ? SHOWN_MAXIMISED : SHOWN_NORMAL;
+	placement->show = made_up.minimized ? SHOWN_MINIMIZED : made_up.style & MAXIMIZED ? SHOWN_MAXIMIZED : SHOWN_NORMAL;
 	placement->normal = made_up.normal;
 	placement->normal.top -= made_up.bar_on_top * BAR;
 	placement->normal.bottom -= made_up.bar_on_top * BAR;
@@ -654,8 +654,8 @@ static int PORT_SYSTEM_CALL my_set_placement(void *window, const struct port_sys
 		made_up.normal.left = made_up.normal.top = 0;
 	}
 	pthread_mutex_unlock(&made_up_lock);
-	if (placement->show == SHOWN_MAXIMISED)
-		maximise();
+	if (placement->show == SHOWN_MAXIMIZED)
+		maximize();
 	else
 		restore();
 	return 1;
@@ -843,10 +843,10 @@ static int is_free(void)
 }
 
 /* what the player does to the window */
-static void minimise(int on)
+static void minimize(int on)
 {
 	pthread_mutex_lock(&made_up_lock);
-	made_up.minimised = on;
+	made_up.minimized = on;
 	pthread_mutex_unlock(&made_up_lock);
 	tell_size();
 }
@@ -1025,26 +1025,26 @@ static void display_checks(int bar_on_top)
 	static const int lefts[2] = {1500, 1200};
 	const struct port_system_rect before = made_up.at;
 	struct port_system_rect at, inside, work;
-	int i, maximised;
+	int i, maximized;
 	made_up.bar_on_top = bar_on_top;
 	work = work_of(0);
 	for (i = 0; i < 2; i++)
-		for (maximised = 0; maximised < 2; maximised++)
+		for (maximized = 0; maximized < 2; maximized++)
 		{
 			made_up.second = 1;
 			/* an inside of 1050 x 600 there is 700 x 400 on the first display */
 			my_place(THE_WINDOW, NULL, lefts[i], 100, 1050 + 2 * FRAME, 600 + FRAME_TOP + FRAME, 0);
 			at = made_up.at;
-			made_up.style |= maximised ? MAXIMISED : 0;
+			made_up.style |= maximized ? MAXIMIZED : 0;
 			check("displays", "full screen on the second display covers it", window->fullscreen(1) &&
 				port_system_same(&made_up.at, &second_place));
 			window->fullscreen(0);
-			made_up.style &= ~MAXIMISED;
+			made_up.style &= ~MAXIMIZED;
 			check("displays", "and back with the display still there: the size and place from before",
-				port_system_same(maximised ? &made_up.normal : &made_up.at, &at));
+				port_system_same(maximized ? &made_up.normal : &made_up.at, &at));
 
 			/* again, and now the display is unplugged: the system brings the window over */
-			made_up.style |= maximised ? MAXIMISED : 0;
+			made_up.style |= maximized ? MAXIMIZED : 0;
 			window->fullscreen(1);
 			made_up.second = 0;
 			pthread_mutex_lock(&made_up_lock);
@@ -1056,12 +1056,12 @@ static void display_checks(int bar_on_top)
 			later();
 			window->fullscreen(0);
 			later();
-			if (maximised)
+			if (maximized)
 				restore();
 			my_client(THE_WINDOW, &inside);
 			printf("back from the display that has gone: %d x %d inside, at %d, %d\n", (int)inside.right, (int)inside.bottom,
 				(int)made_up.at.left, (int)made_up.at.top);
-			check("displays", maximised ? "unplugged during full screen, a maximised window: its restore button gives the "
+			check("displays", maximized ? "unplugged during full screen, a maximized window: its restore button gives the "
 				"same size to the eye as before" : "unplugged during full screen, and back: the same size to the eye as "
 				"before", inside.right >= 699 && inside.right <= 701 && inside.bottom >= 399 && inside.bottom <= 401);
 			check("displays", bar_on_top ? "and it stands in the middle of the display that is left, below the task bar" :
@@ -1078,11 +1078,11 @@ static void display_checks(int bar_on_top)
 static void rest_checks(void)
 {
 	check("rest", "the window open: the display is kept on", made_up.display_kept == KEEP_DISPLAY_ON);
-	minimise(1);
+	minimize(1);
 	later();
-	check("rest", "minimised and left: the display may go to its rest (and the PC lock itself)",
+	check("rest", "minimized and left: the display may go to its rest (and the PC lock itself)",
 		made_up.display_kept == DISPLAY_MAY_REST);
-	minimise(0);
+	minimize(0);
 	later();
 	check("rest", "shown again: kept on again", made_up.display_kept == KEEP_DISPLAY_ON);
 }
@@ -1153,7 +1153,7 @@ static void *player(void *unused)
 		switch (i % 8)
 		{
 		case 0:
-			maximise();
+			maximize();
 			break;
 		case 1:
 			tell(PORT_SYSTEM_KILL_FOCUS, 0, 0);
@@ -1162,10 +1162,10 @@ static void *player(void *unused)
 			tell(PORT_SYSTEM_SET_FOCUS, 0, 0);
 			break;
 		case 3:
-			minimise(1);
+			minimize(1);
 			break;
 		case 4:
-			minimise(0);
+			minimize(0);
 			break;
 		case 5:
 			tell(PORT_SYSTEM_MOVE_BEGINS, 0, 0);
@@ -1238,23 +1238,23 @@ static void draw_size_checks(void)
 		made_up.pictures == before + 1);
 }
 
-/* Full screen and back, from a window that is not maximised and from one that is. FIRST: where
+/* Full screen and back, from a window that is not maximized and from one that is. FIRST: where
    the window opened. ALL: the system says and sets a window's placement; REFUSED: it says it and
    does not set it. */
 static void full_screen_checks(const struct port_system_rect *first, int all, int refused)
 {
 	const struct port_window_backend *window = &port_window_system_backend;
 	struct port_system_rect largest;
-	check("system", "a window not maximised: full screen covers the display", window->fullscreen(1) &&
+	check("system", "a window not maximized: full screen covers the display", window->fullscreen(1) &&
 		port_system_same(&made_up.at, &display_place));
-	check("system", "and back: its size and place, not maximised", window->fullscreen(0) &&
-		port_system_same(&made_up.at, first) && !(made_up.style & MAXIMISED) && framed());
-	check("system", "it was small again before it got its frame, or GNOME would maximise it", !made_up.framed_large);
+	check("system", "and back: its size and place, not maximized", window->fullscreen(0) &&
+		port_system_same(&made_up.at, first) && !(made_up.style & MAXIMIZED) && framed());
+	check("system", "it was small again before it got its frame, or GNOME would maximize it", !made_up.framed_large);
 
-	/* maximised by the player, then full screen and back */
-	maximise();
+	/* maximized by the player, then full screen and back */
+	maximize();
 	largest = made_up.at;
-	check("system", "a maximised window: full screen covers the display", window->fullscreen(1) &&
+	check("system", "a maximized window: full screen covers the display", window->fullscreen(1) &&
 		port_system_same(&made_up.at, &display_place));
 	made_up.refuse_placement = refused;
 	window->fullscreen(0);
@@ -1263,12 +1263,12 @@ static void full_screen_checks(const struct port_system_rect *first, int all, in
 	check("system", "and still at a later frame", port_system_same(&made_up.at, &largest) && framed());
 	if (all)
 	{
-		check("system", "it is maximised again, as the player had it", (made_up.style & MAXIMISED) != 0);
+		check("system", "it is maximized again, as the player had it", (made_up.style & MAXIMIZED) != 0);
 		restore();
-		check("system", "and its restore button gives the size and place from before it was maximised",
+		check("system", "and its restore button gives the size and place from before it was maximized",
 			port_system_same(&made_up.at, first));
-		check("system", "a second full screen from there comes back not maximised", window->fullscreen(1) &&
-			window->fullscreen(0) && port_system_same(&made_up.at, first) && !(made_up.style & MAXIMISED));
+		check("system", "a second full screen from there comes back not maximized", window->fullscreen(1) &&
+			window->fullscreen(0) && port_system_same(&made_up.at, first) && !(made_up.style & MAXIMIZED));
 	}
 	else
 		restore();
@@ -1310,10 +1310,10 @@ static void desktop_makes_frame(void)
 		made_up.focused = made_up.keeper_shown ? THE_FOCUS_KEEPER : ANOTHER_PROGRAM;
 	if (made_up.focused == ANOTHER_PROGRAM)
 		make_front(ANOTHER_PROGRAM);
-	minimise(1);
-	if (made_up.style & MAXIMISED)
+	minimize(1);
+	if (made_up.style & MAXIMIZED)
 		restore();
-	minimise(0);
+	minimize(0);
 }
 
 /* One change to full screen or back under Wine. SMALL: the window's place without full screen. */
@@ -1337,7 +1337,7 @@ static void wine_change(int on, const struct port_system_rect *small)
 static void wine_there_and_back(int turns)
 {
 	const struct port_system_rect small = made_up.at;
-	const int maximised = (made_up.style & MAXIMISED) != 0;
+	const int maximized = (made_up.style & MAXIMIZED) != 0;
 	unsigned long puts;
 	const char *kind = turns < 0 ? "a frame that hides nothing" : turns ? "a busy desktop" : "a quick desktop";
 	char what[200];
@@ -1372,8 +1372,8 @@ static void wine_there_and_back(int turns)
 	snprintf(what, sizeof(what), "%s: the keeper has gone, and the desktop's focus is the game's", kind);
 	check("wine", what, !made_up.keeper_shown && made_up.front == THE_WINDOW && made_up.focused == THE_WINDOW);
 	snprintf(what, sizeof(what), "%s: the window is where it was%s, and the pointer held in it", kind,
-		maximised ? ", maximised" : "");
-	check("wine", what, port_system_same(&made_up.at, &small) && ((made_up.style & MAXIMISED) != 0) == maximised &&
+		maximized ? ", maximized" : "");
+	check("wine", what, port_system_same(&made_up.at, &small) && ((made_up.style & MAXIMIZED) != 0) == maximized &&
 		is_held());
 	hand_moves(5, 1);
 	hand_moves(5, 0);
@@ -1443,7 +1443,7 @@ static void wine_checks(void)
 	for (turns = -1; turns < 4; turns += 2)
 	{
 		wine_there_and_back(turns);
-		maximise();
+		maximize();
 		wine_there_and_back(turns);
 		restore();
 	}
@@ -1476,8 +1476,8 @@ static void gone_display_checks(const struct port_system_rect *first, int all)
 		on_display(&made_up.at) && made_up.at.right - made_up.at.left == first->right - first->left &&
 		made_up.at.bottom - made_up.at.top == first->bottom - first->top);
 	move_to_removed_display(first);
-	made_up.style |= MAXIMISED;
-	check("system", "a maximised window from a display that has gone: full screen and back leaves it on the one left",
+	made_up.style |= MAXIMIZED;
+	check("system", "a maximized window from a display that has gone: full screen and back leaves it on the one left",
 		window->fullscreen(1) && window->fullscreen(0) && on_display(&made_up.at));
 	restore();
 	if (all)
@@ -1500,10 +1500,10 @@ static void pointer_checks(void)
 	made_up.no_inside = 0;
 	tell_size();
 	check("system", "made larger again: the pointer is held in its inside again", is_held());
-	minimise(1);
+	minimize(1);
 	later();
-	check("system", "minimised with the focus: the pointer is free, not thrown to the desktop's corner", is_free());
-	minimise(0);
+	check("system", "minimized with the focus: the pointer is free, not thrown to the desktop's corner", is_free());
+	minimize(0);
 	check("system", "shown again: the pointer is held in its inside again", is_held());
 }
 
@@ -1529,27 +1529,27 @@ static void wheel_checks(void)
 }
 
 /* Check that the pointer is free while the player holds the window by its title bar, and is held in
-   the window's inside again afterwards. Then the same for a window minimised by its menu and shown
+   the window's inside again afterwards. Then the same for a window minimized by its menu and shown
    again. Two things are called a hold here: the player's on the title bar, and the backend's on the
    pointer. */
 static void hold_checks(void)
 {
 	const unsigned long begun = loops_begun, ended = loops_ended;
 	unsigned long clips;
-	/* dragged to the display's top, which maximises it */
+	/* dragged to the display's top, which maximizes it */
 	made_up.left_held = 1;
 	tell(PORT_SYSTEM_MOVE_BEGINS, 0, 0);
 	check("system", "held by its title bar: the pointer is free and shown", is_free() && made_up.cursor == 0);
-	maximise();
+	maximize();
 	later();
-	check("system", "maximised by that hold (dragged to the display's top): still free", is_free() &&
+	check("system", "maximized by that hold (dragged to the display's top): still free", is_free() &&
 		made_up.cursor == 0);
 	tell(PORT_SYSTEM_MOVE_ENDS, 0, 0);
 	later();
 	check("system", "the hold ended, the button not up yet: still free", is_free() && made_up.cursor == 0);
 	made_up.left_held = 0;
 	later();
-	check("system", "the button up: the pointer is held in the maximised window's inside", is_held());
+	check("system", "the button up: the pointer is held in the maximized window's inside", is_held());
 	restore();
 	check("system", "and in the smaller one's when it is restored", is_held());
 
@@ -1566,14 +1566,14 @@ static void hold_checks(void)
 	later();
 	check("system", "and held in the window's inside once the button is up", is_held());
 
-	/* minimised by its menu */
+	/* minimized by its menu */
 	tell(PORT_SYSTEM_MENU_BEGINS, 0, 0);
-	minimise(1);
+	minimize(1);
 	tell(PORT_SYSTEM_MENU_ENDS, 0, 0);
 	later();
 	later();
-	check("system", "minimised by its menu: the pointer is free, not thrown to the desktop's corner", is_free());
-	minimise(0);
+	check("system", "minimized by its menu: the pointer is free, not thrown to the desktop's corner", is_free());
+	minimize(0);
 	later();
 	check("system", "shown again: held in its inside, and hidden", is_held());
 	clips = made_up.clips;

@@ -31,7 +31,7 @@ def walked(d, *looks):
 def stretches_run():
     """While running, skip fights, retreats and weapon pickups. Fight an enemy within arm's reach only when stuck, and no
     small creature even then.
-    Check that the yard rule applies only below its height limit and that other goals keep normal behaviour."""
+    Check that the yard rule applies only below its height limit and that other goals keep normal behavior."""
     near, at_arm = (156, (3.0, 0.0, 0.0)), (156, (1.0, 0.0, 0.0))
     d = driver_with_rules(Stretches, goal=HALL, fight={"on": True}, retreat=5)
     assert tried(d, 65, near) == (False, False, False, True) and d.calls == ["end", "stand"] and "retreat" not in d.s, d.calls
@@ -114,7 +114,7 @@ def stretches_out_of_reach():
 
 @check
 def stretches_awaited():
-    """At volume 9075, move back and wait for the enemies, but not for armoured ones, nor where one stands. After AWAIT_MOST
+    """At volume 9075, move back and wait for the enemies, but not for armored ones, nor where one stands. After AWAIT_MOST
     ticks, hunt until the area stays quiet for QUIET ticks or clearing reaches CLEAR_MOST ticks in all.
     A unit that starts farther than NEAR from the waiting point skips clearing.
     After a restore, it skips the shield wait more than THERE and at most AHEAD from that point."""
@@ -127,12 +127,12 @@ def stretches_awaited():
     assert got == [("go", back), "stop", "hunt", "hunt", "hunt", "hunt", "walk"], got
     beyond = driver_with_rules(Stretches, goal=HALL, actors=[foe])
     assert walked(beyond, (20000, away[2], 9075), (20010, away[1], 9075)) == ["walk", "walk"]
-    hard = driver_with_rules(Stretches, goal=HALL, actors=[foe], armoured={foe.squad})
+    hard = driver_with_rules(Stretches, goal=HALL, actors=[foe], armored={foe.squad})
     assert walked(hard, (20000, back, 9075), (20000 + stretches.QUIET, back, 9075)) == ["stop", "walk"], hard.calls
     other = Actor(10, 230, 3, (x + 12.0, y, z), 3, 1.0)
     for stands, did in ((foe.place, ("go", back)), ((x + 2.0, y, z), "hunt")):
-        held = driver_with_rules(Stretches, goal=HALL, actors=[foe._replace(place=stands), other], armoured={foe.squad})
-        assert walked(held, (20000, away[1], 9075)) == [did], (stands, held.calls)      # (not back to where an armoured one is)
+        held = driver_with_rules(Stretches, goal=HALL, actors=[foe._replace(place=stands), other], armored={foe.squad})
+        assert walked(held, (20000, away[1], 9075)) == [did], (stands, held.calls)      # (not back to where an armored one is)
     held.s["rush"] = 20000
     assert walked(held, (20001, away[1], 9075)) == ["walk"], "a run that stops"
     fetches = driver_with_rules(Stretches, goal=HALL, actors=[foe], bomb="a grenade")

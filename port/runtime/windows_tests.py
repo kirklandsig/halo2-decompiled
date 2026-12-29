@@ -641,7 +641,7 @@ class FamilyTest:
         """Runs the program under Wine to its end. Returns (the output, the standard error, the status, what went wrong
         with the keys)."""
         command = [self.build.wine, str(program)] + output_checks.TEST_WORDS.get(self.test, [])
-        before = tools.no_randomisation if self.test in tools.FIXED_LAYOUT else None
+        before = tools.no_randomization if self.test in tools.FIXED_LAYOUT else None
         problems = []
         if mode in PRESSES:
             line, presses = PRESSES[mode]
@@ -748,7 +748,7 @@ def run_all(args, lists):
             run_control(build, whole, control)
             run_namesakes(build, whole, program)
             run_parts(build, whole, families, with_host, with_start)
-            summarise(build, whole, args.family)
+            summarize(build, whole, args.family)
         else:
             whole.say("control and test: built, not run (%s)" % why_not)
     except tools.BuildFailed as failed:
@@ -798,7 +798,7 @@ def run_parts(build, whole, families, with_host, with_start):
         whole.say(windows_start_tests.summary([one.result() for one in starts]))
 
 
-def summarise(build, whole, family):
+def summarize(build, whole, family):
     """the last line: the runtime's own calls that pass every check of every program (a run can fail with every check
     it made passing, by its status or by ending early, so the wrong runs are counted apart)"""
     if family:

@@ -10,17 +10,11 @@ import pytest
 pytest.importorskip('unicorn')
 from unicorn import UC_HOOK_CODE
 from unicorn import x86_const as r
-from test_solver_rows import HEAP, STACK, STOP, solver_images  # noqa: F401
+from test_solver_rows import HEAP, STACK, STOP, symbol, solver_images  # noqa: F401
 
 OBJECT, DESCRIPTION, SOURCE, DESTINATION, ALTERNATE = [HEAP + n for n in (0, 0x100, 0x300, 0x500, 0x800)]
 MEMORY, TABLE, BLOCK = HEAP + 0x1000, HEAP + 0x1100, HEAP + 0x2000
 ALLOCATE, RELEASE = STOP + 16, STOP + 32
-
-
-def symbol(mapping, name):
-    hits = {s.va for s in mapping.find(name)}
-    assert len(hits) == 1, (name, hits)
-    return hits.pop()
 
 
 def initial(seed, mode, grow):

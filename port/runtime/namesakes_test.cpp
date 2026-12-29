@@ -16,7 +16,7 @@
      through an import pointer, FF 25, which is what a Windows link makes
      for a name it takes from a system library, and a Linux link for one
      from a shared library);
-   - what it does: the console's behaviour where Windows's namesake behaves
+   - what it does: the console's behavior where Windows's namesake behaves
      otherwise: console paths land under HALO2_PORT_ROOT (Windows would
      open a real drive), CloseHandle closes a search (Windows's needs
      FindClose), the tick count starts at the first GetTickCount call and the

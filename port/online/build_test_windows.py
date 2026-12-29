@@ -30,7 +30,7 @@ from build_test import (
     NATIVE_TEST_HOST, PORT_HOST_SOURCES, SERVER_SOURCE, TEST_CLOCK,
     cards_runs, name_rule, nm_lines, without_settings)
 
-# A separate test for Windows socket, network adapter and headset behaviour that Wine misses.
+# A separate test for Windows socket, network adapter and headset behavior that Wine misses.
 WINDOWS_TEST_SOURCE = "online_windows_test.c"
 # the test's stand-in for the system's multimedia library, a DLL
 # beside the test, and the system's name for each call it exports

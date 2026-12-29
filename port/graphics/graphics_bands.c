@@ -82,25 +82,27 @@ static struct port_raster_state port_pipe_states[PORT_RASTER_BANDS];
 static unsigned long port_pipe_dispatched;    /* the draws handed to the bands (the next draw's number) */
 static int port_pipe_handing;                 /* a thread hands draws over */
 
-/* for the notes: draws handed over, those with an empty rectangle, those that
-   waited for a whole earlier draw, those with waits for rows; the
-   bands' draws; the draws of more than one band; and how often a band was
-   left waiting, and opened again by the end of what it waited for */
-static unsigned long port_pipe_handed, port_pipe_empty, port_pipe_waited_meet, port_pipe_followed, port_pipe_band_draws,
-	port_pipe_shared, port_pipe_left_waiting, port_pipe_opened;
-/* The check counts stages compared and skipped. port_pipe_changed counts
-   both changes in stage data and disagreements between port_pipe_apart
-   and port_pipe_meets. port_pipe_met counts each nonzero answer from
-   port_pipe_meets by kind. */
+/* The queue lock protects these counts from handover through retirement. */
+struct port_pipe_counts
+{
+	unsigned long handed, empty, shared;  /* draws handed over, empty or spanning several bands */
+	unsigned long whole_waits, row_waits; /* draws waiting for whole draws or for rows */
+	unsigned long compared, skipped;      /* stages in the drawing check */
+	unsigned long check_failures;         /* changed bytes or draws wrongly seen as apart */
+	unsigned long met[3];                 /* nonzero results of port_pipe_meets by kind */
+};
+static struct port_pipe_counts port_pipe_totals;
 #define PORT_PIPE_CHECK_LINES 20
-static unsigned long port_pipe_checked, port_pipe_changed, port_pipe_passed, port_pipe_met[3];
+
+/* Workers update these counts independently of the queue lock. */
+static unsigned long port_pipe_band_draws, port_pipe_left_waiting, port_pipe_opened;
 
 static int port_pipe_hand_waits(void);
 static unsigned port_pipe_hand_some(unsigned limit);
 
 void port_raster_thread_counts(unsigned long *shared, unsigned *threads)
 {
-	*shared = port_pipe_shared;
+	*shared = port_pipe_totals.shared;
 	*threads = port_pipe_threads;
 }
 
@@ -372,7 +374,7 @@ static void port_pipe_count_done(struct port_pipe_draw *d)
 	unsigned long long bands = d->bands;
 	unsigned i;
 	memset(&all, 0, sizeof(all));
-	port_pipe_shared += (bands & (bands - 1)) && q->kind == PORT_QUEUED_DRAW;
+	port_pipe_totals.shared += (bands & (bands - 1)) && q->kind == PORT_QUEUED_DRAW;
 	for (; bands; bands &= bands - 1)
 	{
 		unsigned const band = (unsigned)__builtin_ctzll(bands);
@@ -595,13 +597,13 @@ static void port_pipe_hashes_same(struct port_pipe_draw *d)
 	{
 		if (d->hashes[i] == 0)
 			continue;
-		if (d->hashes[i] == 1)
+		if (d->hashes[i] == PORT_STAGE_HASH_SKIPPED)
 		{
-			port_pipe_passed++;
+			port_pipe_totals.skipped++;
 			continue;
 		}
-		port_pipe_checked++;
-		if (port_pipe_stage_hash(d->q, i) != d->hashes[i] && ++port_pipe_changed <= PORT_PIPE_CHECK_LINES)
+		port_pipe_totals.compared++;
+		if (port_pipe_stage_hash(d->q, i) != d->hashes[i] && ++port_pipe_totals.check_failures <= PORT_PIPE_CHECK_LINES)
 			fprintf(stderr, "raster pipe check: draw %lu, stage %u: the bytes it reads changed while it "
 				"was drawn\n", d->number, i);
 	}
@@ -701,8 +703,8 @@ static unsigned port_pipe_find_met(struct port_pipe_draw *d, unsigned long numbe
 	/* Retirement frees a slot for immediate reuse by setup on another thread.
 	   Keep every earlier draw in place until we finish reading its ranges. */
 	pthread_mutex_lock(&port_raster_queue_lock);
-	port_pipe_empty += d->empty != 0;
-	port_pipe_handed++;
+	port_pipe_totals.empty += d->empty != 0;
+	port_pipe_totals.handed++;
 	first = port_raster_drawn_count;
 	port_pipe_same_writes(d, first != number ? &port_pipe_draws[(number - 1) % port_pipe_flight] : NULL);
 	for (m = first; m != number; m++)
@@ -714,19 +716,19 @@ static unsigned port_pipe_find_met(struct port_pipe_draw *d, unsigned long numbe
 			continue;
 		meets = port_pipe_meets(d, other, port_pipe_passes() ? needs : NULL, &passes);
 		/* the check: the long way says the same */
-		if (apart && (meets || passes) && ++port_pipe_changed <= PORT_PIPE_CHECK_LINES)
+		if (apart && (meets || passes) && ++port_pipe_totals.check_failures <= PORT_PIPE_CHECK_LINES)
 			fprintf(stderr, "raster pipe check: draw %lu meets draw %lu, seen as apart\n", number, m);
 		if (meets)
 		{
 			met[mets++] = m;
-			port_pipe_met[meets - 1]++;
+			port_pipe_totals.met[meets - 1]++;
 		}
 		else if (passes)
 		{
 			if (!d->waits)
 			{
 				memset(d->needs, 0, sizeof(d->needs));
-				port_pipe_followed++;
+				port_pipe_totals.row_waits++;
 			}
 			for (band = 0; band < port_pipe_band_count; band++)
 				d->needs[band] |= needs[band];
@@ -756,7 +758,7 @@ static void port_pipe_wait_for(struct port_pipe_draw *d, unsigned long number, u
 		__atomic_store_n(&d->blocked, d->blocked + 1, __ATOMIC_SEQ_CST);
 	}
 	if (d->blocked)
-		port_pipe_waited_meet++;
+		port_pipe_totals.whole_waits++;
 	else if (port_pipe_check)
 		port_pipe_hashes(d);
 	pthread_mutex_unlock(&port_raster_queue_lock);
@@ -941,24 +943,16 @@ void port_pipe_number_from(unsigned long number)
 
 void port_pipe_note(void)
 {
-	unsigned long handed, empty, waited, followed, checked, changed, passed, met[3];
-	/* The device can ask for notes while the bands are drawing. Copy
-	   the counts protected by the queue lock before printing either line. */
+	struct port_pipe_counts counts;
+	/* Workers may still be drawing. Take one snapshot and release the lock before printing. */
 	pthread_mutex_lock(&port_raster_queue_lock);
-	handed = port_pipe_handed;
-	empty = port_pipe_empty;
-	waited = port_pipe_waited_meet;
-	followed = port_pipe_followed;
-	checked = port_pipe_checked;
-	changed = port_pipe_changed;
-	passed = port_pipe_passed;
-	memcpy(met, port_pipe_met, sizeof(met));
+	counts = port_pipe_totals;
 	pthread_mutex_unlock(&port_raster_queue_lock);
 	fprintf(stderr,
 		"raster notes, bands: bands %u, draws in flight at most %u, draws handed over %lu, of them with nothing to "
 		"draw %lu, set up before their turn %lu, that waited for an earlier draw %lu, whose bands wait for rows alone %lu, "
 		"bands' draws %lu, times a band was left waiting %lu, opened again %lu\n", port_pipe_band_count, port_pipe_flight,
-		handed, empty, __atomic_load_n(&port_pipe_ahead_draws, __ATOMIC_RELAXED), waited, followed,
+		counts.handed, counts.empty, __atomic_load_n(&port_pipe_ahead_draws, __ATOMIC_RELAXED), counts.whole_waits, counts.row_waits,
 		__atomic_load_n(&port_pipe_band_draws, __ATOMIC_RELAXED), __atomic_load_n(&port_pipe_left_waiting, __ATOMIC_RELAXED),
 		__atomic_load_n(&port_pipe_opened, __ATOMIC_RELAXED));
 	if (port_pipe_check)
@@ -966,5 +960,5 @@ void port_pipe_note(void)
 			"raster notes, bands' check: stages compared %lu, changed while drawn or wrongly seen as apart %lu, "
 			"passed over as they overlap the draw's target or depth buffer %lu, waits for a write laid out another way "
 			"%lu, for a read of what the draw writes %lu, for a write of what the draw reads %lu\n",
-			checked, changed, passed, met[0], met[1], met[2]);
+			counts.compared, counts.check_failures, counts.skipped, counts.met[0], counts.met[1], counts.met[2]);
 }

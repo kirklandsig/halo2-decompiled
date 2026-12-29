@@ -41,7 +41,7 @@ class Hunts:
         self.plan_hunted = {}               # when a way to each was last asked for
 
     def begin_hunt(self, since, at):
-        """Start the hunt clock at SINCE and centre the leash on AT.
+        """Start the hunt clock at SINCE and center the leash on AT.
         Pursuit, direct or by a planned way, can begin after LEVEL_HUNT_AFTER seconds.
           since, at         when the clock started, and the center of the leash
           index             the enemy walked to now, or None
@@ -93,7 +93,7 @@ class Hunts:
         """Asks the unit to step toward an enemy or asks the planner for a way to one.
         Returns True if it sends a walking push, requests a plan or waits for an answer or a retry.
         A plan ready to walk is left in self.current_way for the caller's next pass."""
-        h, u = self.hunt, r.get("unit centre")
+        h, u = self.hunt, r.get("unit center")
         if self.flight_waited() or h is None or not self.fight_on or self.vital is None or u is None or \
                 second - h["since"] < LEVEL_HUNT_AFTER:
             return False
@@ -139,12 +139,12 @@ class Hunts:
         else:
             h["stale"] += 1
         if h["note"] is None:
-            h["note"] = {"run second": round(second, 1), "place": self.frame_place(r["unit centre"]), "pushes": 0,
+            h["note"] = {"run second": round(second, 1), "place": self.frame_place(r["unit center"]), "pushes": 0,
                          "blocked": 0, "let be": 0, "to": None, "ended": None}
             self.hunts.append(h["note"])
             self._row(second, "the script waits for a squad's end: to the nearest enemy, %.2f away" % o["distance"], r)
         if h["before"] is not None:
-            h["blocked"] = h["blocked"] + 1 if flat(h["before"], r["unit centre"]) < LEVEL_HUNT_MOVED else 0
+            h["blocked"] = h["blocked"] + 1 if flat(h["before"], r["unit center"]) < LEVEL_HUNT_MOVED else 0
             h["note"]["blocked"] += 1 if h["blocked"] else 0
 
     @staticmethod

@@ -270,8 +270,8 @@ static void port_window_script_lines(int follow)
 			fprintf(stderr, "port window: key script: line %d left out: %s\n", step.line, why);
 		}
 	}
-	/* (a move forgets that the end was met, so what is written behind it is seen
-	   at the next look) */
+	/* Seek to the current position to clear the end-of-file flag.
+	   The next read can then pick up any lines appended to the script. */
 	fseek(port_window_script.file, ftell(port_window_script.file), SEEK_SET);
 	fflush(stderr);
 }

@@ -40,10 +40,12 @@ static void port_test(void)
 
 	physics->contact_count = 3;
 	physics->friction_points = (s_friction_point_definition *)(made_memory + LEVEL_ROOM);
-	limit_check(loads() && told > 0 && loaded_vehicle()->contact_count == 0, "wheels that lie behind the level's data count as none");
+	limit_check(loads() && told > 0 && loaded_vehicle()->contact_count == 0,
+		"a wheel array past the end of the level data counts as empty");
 	physics->contact_count = 0;
 	made_data.beam.groups.address = NULL;
-	limit_check(loads() && told > 0 && in_the_game(&made_data.beam)->groups.count == 0, "so do the sprites of a beam");
+	limit_check(loads() && told > 0 && in_the_game(&made_data.beam)->groups.count == 0,
+		"a missing list of beam sprites also counts as empty");
 	made_data.tags[BEAM_TAG].address = NULL;
 	limit_check(loads() && told > 0 && player_told == 0 && in_the_game(made_data.tags)[BEAM_TAG].address,
 		"a beam that is not there at all has none either");

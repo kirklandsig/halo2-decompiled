@@ -1,5 +1,5 @@
-/* Finds free names for new saves, and adds the localized prefix of a save's type to its display name or takes it
-   off again. Also gives the file size of each save type. */
+/* Finds free display names, adds or removes the localized type prefix and gives file sizes.
+   For names on disk see saved_game_type_get_storage_name in saved_game_storage.cpp. */
 
 #ifndef SAVED_GAME_FILE_NAMES_H
 #define SAVED_GAME_FILE_NAMES_H

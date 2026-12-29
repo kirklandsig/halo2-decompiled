@@ -6,7 +6,7 @@
    plain way, call test_make and save the result with test_keep_first.
    Select the way under test and call test_make again. Each call restores
    the initial color and depth buffers and clears the counts. Use
-   test_colour_differs and test_depth_differs to compare the results. */
+   test_color_differs and test_depth_differs to compare the results. */
 
 #ifndef PORT_SPEED_TEST_TWICE_H
 #define PORT_SPEED_TEST_TWICE_H
@@ -73,7 +73,7 @@ static void test_keep_first(void)
 	memcpy(test_depth_first, test_depth, sizeof(test_depth_first));
 }
 
-static int test_colour_differs(void)
+static int test_color_differs(void)
 {
 	return memcmp(test_first, test_target, sizeof(test_first)) != 0;
 }

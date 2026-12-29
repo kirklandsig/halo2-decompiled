@@ -1,9 +1,7 @@
 # Checkpoints, saved campaigns, profiles and settings
 
-Everything that a checkpoint has to bring back lies in one block of memory, the game state. A checkpoint is a copy of it in one of
-two files on the hard disk, good only while its map is loaded. A revert goes back to it. When a player quits a solo campaign, a copy
-goes into the folder of the player's profile, which also keeps the controls, the looks and the progress. A variant is a named set of
-multiplayer rules.
+A checkpoint copies the game state into one of two files while a map is loaded. A revert restores it.
+Quitting a solo campaign saves a copy alongside the player's profile. A variant is a set of multiplayer rules.
 
 ## How it works
 
@@ -48,6 +46,10 @@ borrowed texture memory if it can, so play goes on meanwhile. On quitting, [`gam
 goes back to the last checkpoint and writes `auxilary.bin` with a signature ([`signed_file_write_work`](saved_game_file_tasks.cpp)).
 
 ### Profiles and variants
+
+The [file named `profile`](saved_game_storage.cpp) stores [`furthest_levels`](../../include/saves/player_profile_storage.h) by difficulty.
+The [campaign menu](../menus_and_screens/profile_and_variant_screens.cpp) uses that progress to list levels.
+See [where the port keeps the profile and its separate campaign save](../../port/docs/saves.md).
 
 [`saved_game_list_by_type`](saved_game_catalog.cpp) lists the saves on disk and the built-in ones for the menus.
 [`saved_game_file_read_async`](saved_game_file_reads.cpp) and [`saved_game_file_write_async`](saved_game_file_writes.cpp) queue the
@@ -104,7 +106,7 @@ file work.
 
 | File | What it holds |
 | --- | --- |
-| [saved_game_storage.cpp](saved_game_storage.cpp) [.h](../../include/saves/saved_game_storage.h) | Starts disk scans, waits for writes and supplies type labels and variant images |
+| [saved_game_storage.cpp](saved_game_storage.cpp) [.h](../../include/saves/saved_game_storage.h) | Starts scans, waits for writes and supplies filenames, type labels and variant images |
 | [saved_game_catalog.cpp](saved_game_catalog.cpp) [.h](../../include/saves/saved_game_catalog.h) | Lists saves, allocates disk slots, builds matchmaking presets and loads or saves variants |
 | [saved_game_cache_allocation.cpp](saved_game_cache_allocation.cpp) [.h](../../include/saves/saved_game_cache_allocation.h) | Allocates the catalog, advances its generation and requests a disk scan |
 | [saved_game_directory_scan.cpp](saved_game_directory_scan.cpp) [.h](../../include/saves/saved_game_directory_scan.h) | Identifies saves by file name and collects their directories and display names |
@@ -112,7 +114,7 @@ file work.
 | [saved_game_profile_references.cpp](saved_game_profile_references.cpp) [.h](../../include/saves/saved_game_profile_references.h) | Takes a profile out of the list of those that are signed in |
 | [saved_game_storage_lifecycle.cpp](saved_game_storage_lifecycle.cpp) [.h](../../include/saves/saved_game_storage_lifecycle.h) | Drops labels on unload, resets menu built-ins and waits for idle storage at shutdown |
 | [saved_game_storage_blocks.cpp](saved_game_storage_blocks.cpp) [.h](../../include/saves/saved_game_storage_blocks.h) | Estimates save sizes in 16 KiB blocks and checks the free space |
-| [saved_game_file_names.cpp](saved_game_file_names.cpp) [.h](../../include/saves/saved_game_file_names.h) | Tests name availability, formats and parses translated prefixes and returns data sizes |
+| [saved_game_file_names.cpp](saved_game_file_names.cpp) [.h](../../include/saves/saved_game_file_names.h) | Checks display names, handles translated prefixes and gives file sizes. For disk names see [`saved_game_type_get_storage_name`](saved_game_storage.cpp) |
 | [saved_game_localized_names.cpp](saved_game_localized_names.cpp) [.h](../../include/saves/saved_game_localized_names.h) | Looks up translated save type labels and the default profile name |
 
 ### File tasks and progress screens

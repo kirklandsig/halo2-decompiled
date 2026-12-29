@@ -24,7 +24,7 @@ def door_motion_limits():
     for fraction, moving, state in ((0, 1, "opening"), (1, -1, "shutting"), (-1, 0, "shut"), (2, 0, "open"),
                                     (0.5, 0, "part open"), (math.nan, 0, "part open"), (0, math.nan, "part open")):
         assert doors.door_state(fraction, moving) == state
-        door = {"index": 5, "state": state, "centre": [1, 0, 0]}
+        door = {"index": 5, "state": state, "center": [1, 0, 0]}
         lv.doors_near[5], lv.door_states[5] = door, state
         ahead = lv.door_ahead([0, 0, 0], [2, 0, 0])
         assert ahead is (door if state in ("shut", "shutting") else None), state
@@ -64,10 +64,10 @@ DOOR_RADIUS = 1.5
 UNIT_RADIUS = 0.4
 
 
-def record_door(answer, second, centre, away, state, flags, others=0):
+def record_door(answer, second, center, away, state, flags, others=0):
     """Give the level answer a single nearby door and return the doors it sees this second."""
     answer.doors_near = {5: {
-        "index": 5, "second": second, "centre": centre, "away": away, "radius": DOOR_RADIUS,
+        "index": 5, "second": second, "center": center, "away": away, "radius": DOOR_RADIUS,
         "open": float(state == "open"), "state": state, "flags": flags, "front": True, "others": others}}
     answer.door_states = {5: state}
     return answer.doors_near
@@ -79,13 +79,13 @@ def door_run(world, way, limit, read=True, **lines):
     def read_doors(self, second):
         world = self.watcher.world
         unit = world.unit()
-        centre = [4.0, 0.0, unit[2] + 0.3]
-        self.door_places[5] = centre.copy()
+        center = [4.0, 0.0, unit[2] + 0.3]
+        self.door_places[5] = center.copy()
         if not read:
             self.doors_near, self.door_states = {}, {}
             return self.doors_near
         state = "shut" if world.opened is None else "open"
-        return record_door(self, second, centre, geometry.flat(unit, centre), state, flags=0)
+        return record_door(self, second, center, geometry.flat(unit, center), state, flags=0)
 
     with put_back():
         level.LevelAnswer.read_doors = read_doors
@@ -265,7 +265,7 @@ def level_door_holders():
             index, offset = divmod(address, self.UNIT_STRIDE)
             _, _, at, radius, body, team, flags = next(q for q in units if q[0] == index)
             raw = bytearray(0x200)
-            struct.pack_into("<4f", raw, memory.UNIT_CENTRE, at, 0.0, 0.0, radius)
+            struct.pack_into("<4f", raw, memory.UNIT_CENTER, at, 0.0, 0.0, radius)
             struct.pack_into("<f", raw, common.OBJECT_VITALITY + 8, body)
             struct.pack_into("<H", raw, doors.UNIT_DEAD_FLAG[0], flags)
             struct.pack_into("<h", raw, common.OBJECT_TEAM, team)
@@ -273,7 +273,7 @@ def level_door_holders():
     _, lv = fire_world_run(watcher=FightWatcher, kind=FightWorld, foe_until=-1.0, fight=True, limit=30.0)
     lv.watcher, lv.vital = Near(), {"team": 1}
     lv.watch_value = lambda spec: 1 if spec == common.PLAYER_UNIT_HANDLE else 0b10
-    who = lv.door_holders({"centre": [0.0, 0.0, 0.0], "radius": DOOR_RADIUS})
+    who = lv.door_holders({"center": [0.0, 0.0, 0.0], "radius": DOOR_RADIUS})
     assert [(o["index"], o["body"], o["peace"]) for o in who] == [(2, 0.0, False), (6, 1.0, True)], who
     o = {"index": 2, "kind": 0, "peace": False, "body": 0.0, "distance": 2.0, "height": 0.0}
     lv.let_be, lv.finish = {}, set()
@@ -306,7 +306,7 @@ def level_leave_door():
 
     class OwnWatcher(UnitWatcher):
         def read_at(self, address, size):
-            if self.split_address(address)[1] == memory.UNIT_CENTRE + 12 and size == 4:
+            if self.split_address(address)[1] == memory.UNIT_CENTER + 12 and size == 4:
                 return struct.pack("<f", UNIT_RADIUS)
             return UnitWatcher.read_at(self, address, size)
 
@@ -369,7 +369,7 @@ class DoorWatcher(FightWatcher):
         place, _, flags = self.MACHINES[k]
         raw, a = bytearray(doors.MACHINE_SIZE), common.MACHINE_AT
         struct.pack_into("<i", raw, a["definition"], 0x00070000 + k)
-        struct.pack_into("<3f", raw, a["centre"], *place)
+        struct.pack_into("<3f", raw, a["center"], *place)
         struct.pack_into("<f", raw, a["radius"], 0.7)
         struct.pack_into("<3f", raw, a["forward"], 0.0, -1.0, 0.0)
         struct.pack_into("<2f", raw, a["open"], *door_motion(k, t))

@@ -208,6 +208,18 @@ class DriverTests(unittest.TestCase):
                 self.assertEqual(float_unit.compile_or_find(command, False), 0)
                 self.assertEqual(kept.call_args.args[2], str(wrapper))
 
+    def test_light_projection_mode_report(self):
+        # Existing commands select the test by its file name.
+        stem = "light_kind_without_a_case"
+        result = subprocess.CompletedProcess([], 0, "", "")
+        with patch.object(sys, "argv", ["console_results_test.py", stem]), \
+                patch.object(game_tests, "build_and_run", return_value=result) as run, \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(console_results_test.main(), 0)
+        self.assertEqual(run.call_count, 2)
+        for level in ("-O0", "-O2"):
+            self.assertIn("light projection mode without a case, " + level, output.getvalue())
+
     def test_playlist_name_lifetime(self):
         compiler = Mock()
         compiler.command.return_value = ["clang++"]
@@ -367,7 +379,7 @@ class DriverTests(unittest.TestCase):
             self.assertIn("a renamed variable is not in the call", x86_in_c_test.names_do_not_matter(source, found))
 
     def test_x86_arguments(self):
-        # Only optimised PC bodies get the exhaustive run. Vectors always print checksums.
+        # Only optimized PC bodies get the exhaustive run. Vectors always print checksums.
         success = subprocess.CompletedProcess([], 0, "", "")
         for kind, level, processor, every, extra in (
                 ("bodies", "2", "pc", True, ["every"]), ("bodies", "2", "pc", False, []),

@@ -498,7 +498,7 @@ static int port_library_draw_picture(void *texture, const struct port_window_pic
 	port_library.viewport(renderer, NULL);
 	if (!covered || !port_library_drawing.software)
 	{
-		port_library.draw_colour(renderer, 0, 0, 0, 255);
+		port_library.draw_color(renderer, 0, 0, 0, 255);
 		if (port_library.clear(renderer) != 0)
 			return 0;
 	}
@@ -639,8 +639,8 @@ int port_library_show(const unsigned char *pixels, unsigned width, unsigned heig
 	struct port_window_picture *picture)
 {
 	int drawn = PORT_LIBRARY_USE_SURFACE;
-	/* nobody sees a hidden or minimised window; the first frame after it comes back is drawn whole */
-	if (port_library.window_flags(port_library_window) & (PORT_LIBRARY_HIDDEN | PORT_LIBRARY_MINIMISED))
+	/* nobody sees a hidden or minimized window; the first frame after it comes back is drawn whole */
+	if (port_library.window_flags(port_library_window) & (PORT_LIBRARY_HIDDEN | PORT_LIBRARY_MINIMIZED))
 		return 0;
 	if (port_library_drawing.renderer)
 		drawn = port_library_render(pixels, width, height, pitch, picture);

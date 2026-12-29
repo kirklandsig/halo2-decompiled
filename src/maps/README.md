@@ -16,16 +16,19 @@ The game reads a level only from a copy of its map on the hard disk.
    piece by piece. It writes the header of the copy last, so an unfinished copy cannot pass for a good one.
 2. **The request.** [`main_request_map_change`](main_map_resources.cpp) keeps the options of the next game. Early in each frame
    [`main_perform_pending_map_change`](main_map_transitions.cpp) checks for a request. Once pending save requests have finished
-   and no lost connection dialog is open, it hands the options to [`main_change_map`](main_map_transitions.cpp), which unloads the old map.
+   and no lost connection dialog is open, it hands the options to [`main_change_map`](main_map_transitions.cpp).
+   [`main_unload_current_map`](game_map_shutdown.cpp) releases the old map's caches, scenario and heap.
+   [`game_memory_switch_stage`](main_map_resources.cpp) keeps the subsystems' allocations if the next map uses the same memory stage.
 3. **Loading.** [`main_load_from_options`](map_resource_startup.cpp) waits for the copy if it has to, with a loading screen or a movie.
    [`cache_files_load_map`](map_tags_and_load_progress.cpp) reads the tags and sets `g_tag_instances`, the table of all tags, and
    `g_scenario`. Textures, sounds and other large data stay on the disk until a cache asks for them.
 4. **The start.** [`main_start_loaded_map`](main_map_transitions.cpp) starts the subsystems, places objects, lights and players, loads
    the starting section and spawns the squads unless this machine is a client in a distributed game.
    If the map does not load or start, the game tries the menu once. If that fails too, no map is loaded.
-5. **Another section.** [`structure_change`](scenario_structure_change.cpp) tells the subsystems which section comes next.
+5. **Another section.** [`players_late_update`](../players/player_lifecycle.cpp) can request a switch at a trigger.
+   [`structure_change`](scenario_structure_change.cpp) tells the subsystems which section comes next.
    Before the game leaves the old section, [`object_placement_on_bsp_change`](scenario_object_placement.cpp) decides which objects stay.
-   The game reads the geometry, collision data and baked lighting of the new section.
+   The game reads the geometry, collision data and baked lighting of the new section. [`players_relocate_after_bsp_load`](../players/player_creation.cpp) can regroup the players.
    [`object_placement_on_bsp_load`](scenario_object_placement.cpp) creates the missing objects unless a cutscene prevents it.
 6. **Where a point is.** [`location_find_for_position`](structure_location.cpp) finds the cluster of a point through the leaves of the
    section's tree, and [`structure_flood_from_sphere`](structure_cluster_portals.cpp) the clusters that a sphere reaches through portals.

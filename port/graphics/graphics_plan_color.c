@@ -1,4 +1,4 @@
-/* port/graphics/graphics_plan_colour.c: a draw's colour program (the console's
+/* port/graphics/graphics_plan_color.c: a draw's color program (the console's
    register combiners) from its plan: decoded once a draw (start with
    port_plan_program_of), then run for one pixel (port_plan_combine) or for a
    span of four (port_pixel_plan_span_shade). The same
@@ -6,13 +6,13 @@
    The latter also builds instruction lists for graphics_pixel_lanes.h.
    What neither form covers runs here.
 
-   A stage pairs its four colour inputs with its four alpha inputs (A to D).
+   A stage pairs its four color inputs with its four alpha inputs (A to D).
    Each pair fills one vector, with red, green and blue in the first three
    lanes and alpha in the fourth. The plan records which register each lane
    reads and how to map its value. Each stage's constants have their own slots.
    A mask says which lanes of a register each result replaces.
 
-   The arithmetic follows the plain way (graphics_pixel_colour.c) in the
+   The arithmetic follows the plain way (graphics_pixel_colors.c) in the
    same order and gives the same bits with the game's usual rounding.
    The input mappings use equivalent operations, shown below.
 
@@ -86,7 +86,7 @@ static void port_plan_input_steps(struct port_plan_stage *st, int k)
 	}
 }
 
-/* a general stage's eight inputs, from the words of its colour and its alpha */
+/* a general stage's eight inputs, from the words of its color and its alpha */
 static void port_plan_inputs_of(struct port_plan_stage *st, DWORD stage, DWORD rgb_in, DWORD alpha_in)
 {
 	int k, lane;
@@ -105,7 +105,7 @@ static void port_plan_inputs_of(struct port_plan_stage *st, DWORD stage, DWORD r
 }
 
 /* Finds which result each register lane holds after a stage. It follows the
-   plain way's write order, colour before alpha, keeps only the last result
+   plain way's write order, color before alpha, keeps only the last result
    written to each lane, and groups the surviving writes by register and
    result. There are eight groups at most, the room in st->write: three
    results of the color half, two blues copied to alpha and three results of
@@ -242,7 +242,7 @@ static inline __attribute__((always_inline)) port_vec port_plan_input_of(port_ve
 	return st->known[k] ? st->known_value[k] : port_plan_read(r, st, k);
 }
 
-/* a product of two inputs, a dot product's sum in the colour lanes */
+/* a product of two inputs, a dot product's sum in the color lanes */
 static inline __attribute__((always_inline)) port_vec port_plan_product(port_vec x, port_vec y, int dot)
 {
 	port_vec p = x * y;
@@ -415,7 +415,7 @@ void port_plan_program_of(struct port_pixel_plan *plan, struct port_pixel_state 
 	plan->v1_invert = (flags & PORT_FINAL_INVERT_V1) != 0;
 	plan->r0_invert = (flags & PORT_FINAL_INVERT_R0) != 0;
 	plan->sum_clamp = (flags & PORT_FINAL_CLAMP_SUM) != 0;
-	/* (nothing sets the fog's colour while a draw is drawn) */
+	/* (nothing sets the fog's color while a draw is drawn) */
 	plan->fog_color = port_plan_color(port_pixel_fog_word() | 0xff000000u);
 	port_plan_constants_of(plan, state);
 	plan->span_zero = (port_plan_registers_of(plan) | 1u << PORT_REG_R0) &
@@ -549,12 +549,12 @@ void port_plan_combine(struct port_pixel_plan const *plan, port_vec *r, float ou
    to adding a dot product's red and green before its blue.
 
    port_pixel_plan_span_pixel reads a pixel's textures and saves its
-   inputs. The rasteriser calls it directly or waits for
+   inputs. The rasterizer calls it directly or waits for
    port_pixel_plan_span_lods to work out the span's levels first.
 
    port_pixel_plan_span_shade runs the combiners and returns all four
-   colours in pixel order. Unused lanes repeat the first pixel. In check mode
-   each pixel's colour is compared bit for bit with the plain way's.
+   colors in pixel order. Unused lanes repeat the first pixel. In check mode
+   each pixel's color is compared bit for bit with the plain way's.
    The plain rasterizer calls it at four pixels or the end of a row and
    finishes the pixels in order. If a texture level calculation fails,
    the wide rasterizer also calls it for groups of up to four pixels
@@ -830,8 +830,8 @@ void port_pixel_plan_span_shade(struct port_pixel_plan *plan, unsigned band, uns
 			b->compared++;
 			if (memcmp(b->span_reference[lane], out[lane], 4 * sizeof(float)) != 0)
 			{
-				b->colour_different++;
-				port_plan_report_difference("a colour (span)", state, out[lane], b->span_reference[lane]);
+				b->color_different++;
+				port_plan_report_difference("a color (span)", state, out[lane], b->span_reference[lane]);
 			}
 		}
 }

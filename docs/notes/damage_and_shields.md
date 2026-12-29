@@ -63,7 +63,7 @@ is behind it, the place, the direction and the scale. It goes to one of two func
 | An explosion of a shot or a grenade | `projectile_trigger_explosion`, same file |
 | A blow or a sword | [`unit_strike_melee`](../../src/characters/unit_object_type.cpp), then `unit_apply_melee_damage` |
 | A crash | [`physlib_collision_apply_speed_damage`](../../src/weapons/impact_damage_events.cpp), `physlib_collision_apply_transferred_damage` |
-| A deep fall, in a campaign only. It kills outright | [`biped_check_fatal_descent`](../../src/characters/bipeds.cpp) |
+| A fall in the campaign can kill outright when adjusted downward speed exceeds [`fatal_fall_speed`](../../include/weapons/damage.h) in the globals tag. The test never measures height. | [`biped_check_fatal_descent`](../../src/characters/bipeds.cpp) |
 | A script or a rule that kills | `damage_apply_default_kill` |
 
 ## How large it is
@@ -149,6 +149,7 @@ body vitality. It cannot cancel a death already requested.
 The outcome goes into a `s_damage_report`. The unit picks a flinch or a death from it, and
 `damage_apply_aftermath` does the rest: the push, the score and `unit_on_damaged`. For a dead unit
 `unit_on_death` lets go of the player or the actor, drops the weapons and scatters the grenades.
+For the body left behind, see [Dead bodies and cleanup](object_memory.md#dead-bodies-and-cleanup).
 A creature has [a countdown of its own](creature_death.md).
 
 `game_engine_score_unit_death` gives priority to the player behind the last hit if that player's

@@ -299,10 +299,10 @@ class FaultMap:
     """A stand-in for the image's map: a place is named by the address of its page."""
 
     def __init__(self):
-        self.learnt = []
+        self.learned = []
 
     def learn(self, addresses):
-        self.learnt += list(addresses)
+        self.learned += list(addresses)
 
     def where(self, address):
         return {"text": "function_at_0x%x" % (address & ~(PAGE_BYTES - 1))}
@@ -489,7 +489,7 @@ def fault_in_image():
         places = FaultMap()
         _, text = s.words([(0x523456, 0x7f0ff000)], ACCESS_DENIED, 0x30000040, places=places)
         assert "the faulting thread's instruction 0x523456: in the image, function_at_0x523000" in text and \
-            places.learnt == [0x523456], (text, places.learnt)
+            places.learned == [0x523456], (text, places.learned)
         assert "the address at fault 0x30000040: in a file of the run's own folders or the user's data (not named)" \
             ", 0x40 above" in text and "example_level" not in text, text
         assert "its stack pointer 0x7f0ff000: in memory no file backs (a range of 0x100000 bytes, rw-, 0xff000 into " \

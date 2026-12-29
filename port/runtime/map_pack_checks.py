@@ -152,8 +152,8 @@ HIDES_ONE = " The menu hides 1" + UNTIL_FINISHED
 
 
 def pack_lines(packs):
-    """what the log says of so many packs behind its first line: the faults, and what it knows of each pack; {root} is the
-    folder the test writes in"""
+    """Return the lines after the first line of the log, grouped into faults and details about each pack.
+    {root} stands for the folder the test writes in."""
     faults, facts = [], []
     for number, (folder, files, maps, lines, fault) in enumerate(packs, 1):
         facts += [line.replace("{n}", str(number)) for line in

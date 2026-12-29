@@ -4,7 +4,7 @@
    is set. Otherwise it runs the eleven checks below.
 
    watch_tests.py sets HALO2_PORT_DRAW_FRAMES for the frame file and window tests.
-   With 5, each frame has one colour. Before drawing a numbered frame, check
+   With 5, each frame has one color. Before drawing a numbered frame, check
    that the front buffer holds the last drawn frame. With 7 (HEAVY_EVERY),
    blended quads keep the host busy while six skipped frames pass. The file
    must still get drawn frames. Both runs print checksums for the runner.
@@ -101,7 +101,7 @@ static void quad(float x0, float y0, float x1, float y1, DWORD color)
 }
 
 /* the same quad read from a stream, as draw_test.cpp's seventh frame
-   gives one: four floats of place and a colour word a vertex */
+   gives one: four floats of place and a color word a vertex */
 static void stream_quad(float x0, float y0, float x1, float y1, DWORD color)
 {
 	struct stream_vertex { float place[4]; DWORD color; };
@@ -403,7 +403,7 @@ static void constants_written(void)
 			begin_frame();
 			present();
 		}
-		/* drawn: the colour is the constant */
+		/* drawn: the color is the constant */
 		begin_frame();
 		use_own_program(false);
 		quad(0, 0, WIDTH, HEIGHT, 0xffffffff);
@@ -411,7 +411,7 @@ static void constants_written(void)
 		TEST_CHECK("frames", stream ? "and one written by a draw from a stream" :
 			"a constant a vertex program writes in a frame left out is there in the next drawn one", got == color);
 		if (got != color)
-			printf("the constant's colour: %08lx\n", (unsigned long)got);
+			printf("the constant's color: %08lx\n", (unsigned long)got);
 		begin_game_program();
 		present();
 	}

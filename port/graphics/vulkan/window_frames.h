@@ -69,7 +69,7 @@ int port_vulkan_window_ready(void)
 	return ready;
 }
 
-/* the copy of a colour image into a free window buffer (made, or made
+/* the copy of a color image into a free window buffer (made, or made
    larger, when first needed), recorded into the current command buffer;
    1 when recorded */
 static int port_vk_window_record(struct port_vulkan_image *image, struct port_target const *target, unsigned long frame)

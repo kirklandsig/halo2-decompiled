@@ -14,7 +14,7 @@ prefer ways near the unit and try the volumes they lead through first. Distance 
 
 import collections
 
-from winplay.geometry import box_centre, box_parts, flat
+from winplay.geometry import box_center, box_parts, flat
 from winplay.player.common import VOLUME_NONE, WAY_ELSE
 
 ROW_AFTER = 30.0        # seconds to defer structure changes ranked after the scripts' waits
@@ -26,8 +26,8 @@ LOADED = 0.95           # reload threshold before a save, as a fraction of the m
 # and any other change 2. A change that brings the index no nearer to the one waited for adds 0.5.
 # With goals, the rank is 1 plus the goal's index in the file. ROW is the structure table entry or None.
 Wanted = collections.namedtuple("Wanted", "rank script volume row")
-# NO_WAY penalises a missing nearby way only when there are no goals.
-# NO_BOX marks an unreadable box. FAR is the horizontal distance to its centre, or zero if unreadable.
+# NO_WAY penalizes a missing nearby way only when there are no goals.
+# NO_BOX marks an unreadable box. FAR is the horizontal distance to its center, or zero if unreadable.
 Choice = collections.namedtuple("Choice", "no_way rank no_box far script volume box row")
 
 
@@ -105,16 +105,16 @@ class Choosing:
             wanted = [w for w in wanted if w.rank < first_deferred_rank]
         elif late:
             wanted = [w for w in wanted if w.row is None or w.rank < DEFERRED_ROW_RANK or not any(
-                self.way_through(w.volume, v.volume, r["unit centre"]) for v in late)]
+                self.way_through(w.volume, v.volume, r["unit center"]) for v in late)]
         return wanted, late
 
     def choice(self, w, r):
         """A wanted wait with what decides its turn."""
         box = self.read_box(w.volume)
-        far = flat(r["unit centre"], box_centre(box)) if box_parts(box) else None
+        far = flat(r["unit center"], box_center(box)) if box_parts(box) else None
         if far is not None and w.row is None:
             self.distances.setdefault((w.script, w.volume), round(far, 2))
-        near = self.way_near(w.volume, box.get("volume count"), r["unit centre"]) is not None
+        near = self.way_near(w.volume, box.get("volume count"), r["unit center"]) is not None
         return Choice(0 if near or self.goals() else 1, w.rank, far is None, far or 0.0, w.script, w.volume, box, w.row)
 
     def left_alone_again(self, wanted, second, r):
@@ -134,7 +134,7 @@ class Choosing:
             self.left.discard(wait)
             self._row(second, "script %d's volume %d gone for again (%d of %d times): the way file has a way to it, and no "
                               "other wait is within %g" % (wait + (self.again[wait], WAY_AGAIN, WAY_ELSE)), None)
-            return [Choice(0, w.rank, False, flat(r["unit centre"], box_centre(box)), w.script, w.volume, box, w.row)]
+            return [Choice(0, w.rank, False, flat(r["unit center"], box_center(box)), w.script, w.volume, box, w.row)]
         return None
 
     def in_turn(self, choices, second):
@@ -211,10 +211,10 @@ class Choosing:
         self.target, self.index, self.box, self.gone = wait, c.volume, box, 0
         self.forget_search()
         self.change, self.current_way, self.out_since, self.out_there = None, None, None, False
-        self.centre, self.extents = box_centre(box), extents
+        self.center, self.extents = box_center(box), extents
         size = [round(e, 2) for e in extents]
         self.facts = {"count": box.get("volume count"), "extents": size,
-                      "centre to the player": round(flat(r["point"], self.centre), 2)}
+                      "center to the player": round(flat(r["point"], self.center), 2)}
         # The trip to one wait and its outcome form one entry in the report's "hops" list.
         #   script, index, read at      the wait, and when it was chosen
         #   view at, began              when the player's own view was there, and the walk with it
@@ -227,7 +227,7 @@ class Choosing:
         #   through, through at         the volume it goes on to from the box, and since when (level.py, walking.py)
         self.trip = {"script": c.script, "index": c.volume, "read at": round(second, 1), "view at": None, "began": None,
                      "inside at": None, "passed at": None, "nearest": None, "extents": size,
-                     "distance": round(flat(r["unit centre"], self.centre), 2)}
+                     "distance": round(flat(r["unit center"], self.center), 2)}
         self.hops.append(self.trip)
         self.state, self.chained, self.without_target_since = "scene", None, None
         if c.no_way and c.rank >= 1:
@@ -260,7 +260,7 @@ class Choosing:
             if self.credit_passed_wait(threads, waits, second, r):
                 return
             if self.hunt is None:
-                self.begin_hunt(second, r["unit centre"])
+                self.begin_hunt(second, r["unit center"])
             if self.edge_stand(view, pad, now, second, r) or \
                     self.retreat_step(view, pad, now, second, r) or \
                     self.current_way is not None and "through" not in self.current_way and \

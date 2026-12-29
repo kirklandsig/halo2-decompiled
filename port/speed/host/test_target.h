@@ -46,7 +46,7 @@ static inline __attribute__((always_inline)) void test_add_light(struct port_pix
 	p->operation = D3DBLENDOP_ADD;
 }
 
-/* WORDS as a target of 32-bit colours in rows */
+/* WORDS as a target of 32-bit colors in rows */
 static struct port_target test_target_of(DWORD *words, unsigned width, unsigned height)
 {
 	struct port_target target;
@@ -147,8 +147,8 @@ static void test_whole_target(struct port_triangle t[2], unsigned width, unsigne
 	}
 }
 
-/* a program whose last step gives the first colour and its alpha */
-static inline __attribute__((always_inline)) void test_first_colour_alone(struct port_pixel_state *p)
+/* a program whose last step gives the first color and its alpha */
+static inline __attribute__((always_inline)) void test_first_color_alone(struct port_pixel_state *p)
 {
 	p->on = p->program = 1;
 	p->definition.PSCombinerCount = 1;

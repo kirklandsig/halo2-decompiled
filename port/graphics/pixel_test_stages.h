@@ -20,7 +20,7 @@
 static DWORD const level_colors[4] = { 0xffc02020, 0xff20c020, 0xff2020c0, 0xffc0c020 };
 static float const texels_a_pixel[4] = { 0.5f, 2.0f, 4.0f, 16.0f };
 
-/* A swizzled texture, side x side, in one colour */
+/* A swizzled texture, side x side, in one color */
 static D3DTexture *make_plain_texture(DWORD side, DWORD color)
 {
 	D3DTexture *texture = D3DDevice_CreateTexture2(side, side, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
@@ -67,7 +67,7 @@ static D3DCubeTexture *make_cube_map(void)
 	return cube;
 }
 
-/* A flat texture, 8 x 8, of four levels, each in its colour of level_colors */
+/* A flat texture, 8 x 8, of four levels, each in its color of level_colors */
 static D3DTexture *make_texture_of_levels(void)
 {
 	D3DTexture *levels = D3DDevice_CreateTexture2(8, 8, 1, 4, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
@@ -171,7 +171,7 @@ static void test_weighing_through_w(void)
 		drawn_as_expected("texture, one w"));
 	D3DDevice_SetTexture(0, NULL);
 	D3DResource_Release(strip);
-	/* the vertex colour from black to white across the same slant, through a pixel program (the colour register) and
+	/* the vertex color from black to white across the same slant, through a pixel program (the color register) and
 	   with none: at a pixel a fraction t across, t / (9 - 8 t) of white */
 	bool weighed = true;
 	for (int pass = 0; pass < 2; pass++)
@@ -195,7 +195,7 @@ static void test_weighing_through_w(void)
 	}
 	/* three quarters of the way across: a quarter of white, not three quarters */
 	DWORD at = read_pixel(40 + 210, 80) & 0xff, raw = read_pixel(40 + 210, 120) & 0xff;
-	TEST_CHECK("pixel", "a colour across the same slant is weighed through 1/w, through a pixel program and with "
+	TEST_CHECK("pixel", "a color across the same slant is weighed through 1/w, through a pixel program and with "
 		"none: a quarter of white three quarters of the way across", weighed && at >= 62 && at <= 66 && raw >= 62 &&
 		raw <= 66 && drawn_as_expected());
 }
@@ -225,7 +225,7 @@ static inline __attribute__((always_inline)) bool stencil_is_255(long x, long y)
 	return x >= 40 && x < 80 && y >= 160 && y < 220;
 }
 
-/* The stencil test in render_state_set_stencil_mode's modes, flat quads in the vertex colour. Mode 2 writes 255
+/* The stencil test in render_state_set_stencil_mode's modes, flat quads in the vertex color. Mode 2 writes 255
    wherever it draws, mode 1 writes 0: the left half of a rectangle stays 255. Mode 4 (not equal to 0 under mask 1)
    then draws only there, mode 3 (equal) everywhere else; mode 5 draws where bit 0 is clear and sets bit 1 (write mask
    2); mode 6 (equal to 0 under mask 3) draws where neither bit is set */
@@ -475,7 +475,7 @@ static void test_level_filters(void)
 	static DWORD const colors[4] = { 0xffc02020, 0xff20c020, 0xff209848, 0xff207070 };
 	draw_mip_samples(220, 330, rates, colors);
 	TEST_CHECK("pixel", "the linear mip filter weighs two levels: a quarter and a half of the way from level 1 "
-		"to level 2 give those mixtures of their colours", drawn_as_expected("mip levels, weighed"));
+		"to level 2 give those mixtures of their colors", drawn_as_expected("mip levels, weighed"));
 }
 
 /* Checks the three stage states that change which mip level is read.
@@ -554,7 +554,7 @@ static void test_levels_of_the_games_own(void)
    As u runs from -1 to 1, the point filter reads the border on the left half of each quad.
    At u = -0.0625, a quarter of a texel outside the 4 x 4 texture, the linear filter gives three quarters border
    color and one quarter texture color. */
-static void test_border_colours(void)
+static void test_border_colors(void)
 {
 	static DWORD const borders[3] = { 0xff40c080, 0x00ffffff, 0x46000000 };
 	D3DTexture *flat = make_plain_texture(4, 0xffc02020);
@@ -575,9 +575,9 @@ static void test_border_colours(void)
 	D3DDevice_SetTextureStageState(0, D3DTSS_BORDERCOLOR, 0xff404040);
 	slanted_quad(160, 450, 192, 470, 1000, 1000, 0xffffffff, 0xffffffff, -0.0625f, -0.0625f);
 	expect_rectangle(160, 450, 192, 470, 0xffffffffu, 0xff603838);
-	TEST_CHECK("pixel", "a border colour of the stage's own (opaque, transparent white, radar_blip_rendering.cpp's "
-		"0x46000000): outside the texture the border colour, inside the texel, and under the linear filter "
-		"the two weighed", drawn_as_expected("border colours"));
+	TEST_CHECK("pixel", "a border color of the stage's own (opaque, transparent white, radar_blip_rendering.cpp's "
+		"0x46000000): outside the texture the border color, inside the texel, and under the linear filter "
+		"the two weighed", drawn_as_expected("border colors"));
 	D3DDevice_SetTextureStageState(0, D3DTSS_BORDERCOLOR, 0);
 	sampler_states(0, D3DTEXF_POINT, D3DTADDRESS_WRAP);
 	D3DDevice_SetTexture(0, NULL);
@@ -604,7 +604,7 @@ static void test_mip_levels(void)
 	D3DDevice_SetTexture(0, NULL);
 	D3DResource_Release(levels);
 	test_levels_of_the_games_own();
-	test_border_colours();
+	test_border_colors();
 }
 
 /* A flat texture on a stage whose mode reads a cube map is every face of it: two directions with the point filter, one
@@ -639,7 +639,7 @@ static void test_volume_at_its_texels(D3DVolumeTexture *volume)
 	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
 	unsigned long kinds[PIXEL_KINDS], kinds_after[PIXEL_KINDS];
 	port_pixel_kind_counts(kinds);
-	/* the point filter at texel centres, over q = 2 too */
+	/* the point filter at texel centers, over q = 2 too */
 	static DWORD const at[5][3] = { { 0, 0, 0 }, { 3, 1, 2 }, { 1, 2, 3 }, { 2, 3, 1 }, { 3, 3, 3 } };
 	for (int i = 0; i < 5; i++)
 	{
@@ -689,7 +689,7 @@ static void test_volume_between_texels(void)
 	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
 	D3DDevice_SetTextureStageState(0, D3DTSS_BORDERCOLOR, 0);
 	TEST_CHECK("pixel", "a volume through the linear filter weighs two slices, and the third address mode "
-		"clamps, wraps, mirrors and gives the border colour", drawn_as_expected("volume filter and address modes"));
+		"clamps, wraps, mirrors and gives the border color", drawn_as_expected("volume filter and address modes"));
 }
 
 /* Checks how a volume wraps and mirrors negative texture coordinates. Each draw puts one coordinate below zero
@@ -759,8 +759,8 @@ static void test_coordinate_of_no_number(void)
 		coordinates[0][i / 2] = *(float const *)&none[i % 2];
 		draw_sample(i, coordinates, i < 2 ? 0xff0033ff : 0xffff00ff);
 	}
-	TEST_CHECK("pixel", "a coordinate that is no number is 0 where the program shows it as a colour",
-		drawn_as_expected("coordinates of no number as a colour"));
+	TEST_CHECK("pixel", "a coordinate that is no number is 0 where the program shows it as a color",
+		drawn_as_expected("coordinates of no number as a color"));
 }
 
 /* A volume on a stage whose mode reads a flat texture: its first slice. A flat texture on a stage whose mode reads a
@@ -1098,7 +1098,7 @@ static void test_levels_of_dot_products(D3DCubeTexture *faces)
 
 /* Triangles with corners far outside the window (cut at the guard lines, 2,047 pixels out, for both paths alike). The
    game's 3D draws have them: the ground under the eye, cut at the near plane. Within a viewport of 290 x 35: a
-   triangle in one colour whose top edge lies on row 262, from two million pixels left of the window to three million
+   triangle in one color whose top edge lies on row 262, from two million pixels left of the window to three million
    right of it, and whose third corner is four million below: every pixel from row 262 down, none above */
 static void test_triangles_far_outside(void)
 {
@@ -1157,7 +1157,7 @@ static void test_fog_factors(void)
 		expect_rectangle(x, 390, x + 32, 410, 0xffffffffu, colors[i]);
 	}
 	TEST_CHECK("pixel", "fog: the vertex program's fog output is the fog register's alpha; a final combiner that "
-		"mixes by it gives the pixel at 1, the fog colour at 0, a quarter of the pixel at 0.25, and keeps the "
+		"mixes by it gives the pixel at 1, the fog color at 0, a quarter of the pixel at 0.25, and keeps the "
 		"factor within 0 to 1", drawn_as_expected("fog factors"));
 }
 
@@ -1205,7 +1205,7 @@ static void test_fog_through_w(void)
 				weighed = false;
 		}
 	TEST_CHECK("pixel", "the fog factor across a quad that goes into the depth is weighed through 1/w, as "
-		"the colours are: a quarter of the way to the pixel's own colour three quarters of the way across",
+		"the colors are: a quarter of the way to the pixel's own color three quarters of the way across",
 		weighed);
 }
 
@@ -1250,7 +1250,7 @@ static void test_fog(void)
                           texture twice, 330 to 620 the triangles far outside the window
        rows 330 to 380    the mip levels
        rows 390 to 440    fog
-       rows 450 to 470    the border colours */
+       rows 450 to 470    the border colors */
 static void draw_stage_frame(void)
 {
 	set_stage_states();

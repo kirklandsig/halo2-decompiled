@@ -238,7 +238,7 @@ class OtherPlayer:
             self.come_by(came[-1] + 1)
 
     def come_by(self, n):
-        """The trail's next n places are behind it."""
+        """Move the first n points of the trail to the follower's recent history."""
         self.past = (self.past + self.trail[:n])[-KEPT:]
         del self.trail[:n]
 

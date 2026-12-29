@@ -5,7 +5,7 @@ This folder has the tools to measure the whole game and the tests for changes to
 [The words used here](../graphics/docs/words.md) explains draw, band, plan, texel and the plain way.
 
 **On the software path a shorter way must give the same bytes as the longer one**, to the last bit of every
-colour, depth and stencil word. So most shorter ways can be turned off by a setting, and many have a check that runs
+color, depth and stencil word. So most shorter ways can be turned off by a setting, and many have a check that runs
 both and compares. The one exception is the setting that draws fewer pixels on purpose (`HALO2_PORT_RASTER_HALF`), which
 is off unless asked for.
 
@@ -47,7 +47,7 @@ In `measure/`:
 | `frame_times.py`, `turn_tables.py` | the tables of `small_pc.py` and of `compare_forms.py` |
 | `text_table.py` | how every table is written |
 
-The drawing's own files, in the order a draw goes through them:
+These files cover triangle setup and drawing, mainly in software. See [the full path](../graphics/README.md#how-a-frame-is-drawn) for vertex processing and the choice of renderer.
 
 | File in `port/graphics/` | What it does |
 | --- | --- |
@@ -57,9 +57,9 @@ The drawing's own files, in the order a draw goes through them:
 | `graphics_threads.c` | the threads that draw: how many, asleep or called |
 | `graphics_planes.c` | a triangle's numbers before any of its pixels |
 | `graphics_raster.c` with `graphics_raster_lanes*.h`, `graphics_raster_plain.c`, `graphics_raster_list.c`, `graphics_raster_hidden.c` | which pixels of a band a draw's triangles cover (the *raster stage*), several side by side; the same one after another; which bands each triangle has pixels in; the parts of a triangle that lie behind what is drawn |
-| `graphics_pixel.c`, `graphics_samplers.c`, `graphics_texel_reads.c`, `graphics_pixel_colour.c` | a draw's state, a pixel's tests and blend; the draw's textures; a pixel's texture reads; its colour program: one pixel at a time, the plain way (the *pixel stage*, with the rows down to `graphics_kept.c`) |
+| `graphics_pixel.c`, `graphics_samplers.c`, `graphics_texel_reads.c`, `graphics_pixel_colors.c` | a draw's state, a pixel's tests and blend; the draw's textures; a pixel's texture reads; its color program: one pixel at a time, the plain way (the *pixel stage*, with the rows down to `graphics_kept.c`) |
 | `graphics_plan.c` | what is worked out once a draw for all its pixels, its *plan* |
-| `graphics_plan_colour.c`, `graphics_plan_levels.c`, `graphics_plan_unchanged.c` | from the plan: a pixel's color program, its levels of detail, and which pixels a draw leaves as they were |
+| `graphics_plan_color.c`, `graphics_plan_levels.c`, `graphics_plan_unchanged.c` | from the plan: a pixel's color program, its levels of detail, and which pixels a draw leaves as they were |
 | `graphics_wide.c`, `graphics_wide_*.h`, `graphics_pixel_lanes*.h` | from the plan: four or eight pixels side by side, the way nearly every draw goes. `graphics_wide*` prepares a draw for that: what a band keeps of it, its texels as words, what a pass over the screen can use again. `graphics_pixel_lanes*` has the steps for the pixels themselves |
 | `graphics_combiners.c`, `graphics_combiners_eight.c` with `graphics_combiners_eight_*.h` | a draw's color program as machine code for four pixels; for eight, as code or as a list of steps |
 | `graphics_kept.c` | caches texture levels as rows of 32-bit texels for other bands and draws to use again |
@@ -90,7 +90,7 @@ passed through the environment. The frame checksums must stay the same in every 
 
 | Page | What it has |
 | --- | --- |
-| [How a frame is drawn on the processor](docs/how_a_frame_is_drawn.md) | [From the game's call to a draw](docs/how_a_frame_is_drawn.md#from-the-games-call-to-a-draw), [The queue](docs/how_a_frame_is_drawn.md#the-queue), [The bands](docs/how_a_frame_is_drawn.md#the-bands), [A triangle in a band](docs/how_a_frame_is_drawn.md#a-triangle-in-a-band), [A pixel's colour](docs/how_a_frame_is_drawn.md#a-pixels-colour), [Passes over the whole screen](docs/how_a_frame_is_drawn.md#passes-over-the-whole-screen), [Fewer pixels, when asked](docs/how_a_frame_is_drawn.md#fewer-pixels-when-asked) |
+| [How a frame is drawn on the processor](docs/how_a_frame_is_drawn.md) | [From the game's call to a draw](docs/how_a_frame_is_drawn.md#from-the-games-call-to-a-draw), [The queue](docs/how_a_frame_is_drawn.md#the-queue), [The bands](docs/how_a_frame_is_drawn.md#the-bands), [A triangle in a band](docs/how_a_frame_is_drawn.md#a-triangle-in-a-band), [A pixel's color](docs/how_a_frame_is_drawn.md#a-pixels-color), [Passes over the whole screen](docs/how_a_frame_is_drawn.md#passes-over-the-whole-screen), [Fewer pixels, when asked](docs/how_a_frame_is_drawn.md#fewer-pixels-when-asked) |
 | [How fast it is today](docs/numbers.md) | work a frame, the slowest places, a graphics card, which setting for which PC, small PCs, split screen, memory |
 | [How to measure](docs/measuring.md) | [One run](docs/measuring.md#one-run), [On a small PC](docs/measuring.md#on-a-small-pc), [A walk through the levels](docs/measuring.md#a-walk-through-the-levels), [Two forms of the drawing](docs/measuring.md#two-forms-of-the-drawing), [Rules worth keeping](docs/measuring.md#rules-worth-keeping), [What the tables show](docs/measuring.md#what-the-tables-show), [How the sampler works](docs/measuring.md#how-the-sampler-works) |
 | [The tests of the drawing](docs/tests.md) | the settings to run a change with, each host test |
@@ -101,7 +101,7 @@ Every setting of the drawing is in [Settings](../docs/settings.md).
 
 **Work left on the software path.** The times below are from the [test server](docs/numbers.md).
 
-- *Walls and floors.* The draw that gives a surface its colour reads up to
+- *Walls and floors.* The draw that gives a surface its color reads up to
   four textures: 110 to 190 ns a pixel, and it is the largest item of most
   frames. Finding the texels, loading them and weighting them each take about
   a third of a read. Of the textures read once per pixel, only 2 to 3 in a
@@ -115,11 +115,11 @@ Every setting of the drawing is in [Settings](../docs/settings.md).
   Groups too faint to change a byte (an eighth of the pass that lights walls,
   and half of a see-through layer over the whole screen in the first level's
   opening scenes) are still worked out. Testing for an alpha near 0 costs more
-  than it saves. Most of these groups are faint because of their colour and
+  than it saves. Most of these groups are faint because of their color and
   alpha together.
 - *Draws that still go a pixel at a time.* Start at `port_plan_begin_in` in
   `graphics_plan.c` and `port_plan_wide_of` in `graphics_wide.c`. One case is
-  a final colour calculation that reads `V1 + R0` without limiting the sum to 1.
+  a final color calculation that reads `V1 + R0` without limiting the sum to 1.
   For a draw that reads other pixels of the picture it draws on, `port_raster_own_read`
   in `graphics_queue.c` first tries to copy the texture. If the read still overlaps
   the target, `port_raster_plan_own` in `graphics_raster.c` turns off drawing

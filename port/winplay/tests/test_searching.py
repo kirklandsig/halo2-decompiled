@@ -253,14 +253,14 @@ def level_search_none():
 def level_search_judged():
     """How a step of the search is judged: a slide into a third cell and a cell not reached in SEARCH_TRIES pushes are
     failures, a free walk through a third cell is none."""
-    lv = level.LevelAnswer({"point": 0, "direction": 1, "unit centre": 2}, None, None)
+    lv = level.LevelAnswer({"point": 0, "direction": 1, "unit center": 2}, None, None)
     lv.search = way_search.WaySearch([0.0, 0.0, 1.0], [8.0, -2.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0],
                                      [4.0, 4.0, 2.0], 1.0)
-    lv.rate_best, lv.rates, lv.centre = 0.08, [0.08] * steering.RATE_KEPT, [10.0, 0.0, 1.0]
+    lv.rate_best, lv.rates, lv.center = 0.08, [0.08] * steering.RATE_KEPT, [10.0, 0.0, 1.0]
 
     def failed(cell, to, was, now):
         """Whether the step from CELL to TO is found shut after a push that moved the unit from WAS to NOW."""
-        before, after = [{"point": at + [1.0], "direction": [1.0, 0.0, 0.0], "unit centre": at + [1.0]} for at in (was, now)]
+        before, after = [{"point": at + [1.0], "direction": [1.0, 0.0, 0.0], "unit center": at + [1.0]} for at in (was, now)]
         step = (cell + (0,), to)
         lv.judge(None, {"kind": "walk", "began": 1.0, "ended": 2.0, "before": before, "reads": 12,
                         "note": "the level: a step", "step": step, "grid": lv.search}, after, 3.0)
@@ -371,7 +371,7 @@ class CrateWatcher:
     def read_at(self, address, size):
         x, y = self.places[(address - self.BASE) // self.STRIDE]
         raw = bytearray(size)
-        struct.pack_into("<4f", raw, memory.UNIT_CENTRE, x, y, 0.8, CRATE_RADIUS)
+        struct.pack_into("<4f", raw, memory.UNIT_CENTER, x, y, 0.8, CRATE_RADIUS)
         return bytes(raw)
 
 

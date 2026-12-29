@@ -3,8 +3,8 @@
 A character that the game controls has an actor. Everything that an actor can do, such as fight, take
 cover or hold a post, is a behavior. The behaviors stand in a tree. Each tick the actor walks down
 this tree from the root and takes one child at each level. The behavior at the end of the branch moves
-the character, aims and fires. The names of the files do not always say what is in them, so
-[a table](#which-file-holds-what) is at the end.
+the character, aims and asks to fire. [`actor_update_weapon_fire`](../../src/ai/actor_firing_update.cpp) can refuse.
+See [which file holds what](#which-file-holds-what).
 
 All behaviors are listed in `g_actor_behavior_handler_table` in
 [actor_behavior.cpp](../../src/ai/behaviors/actor_behavior.cpp). There are three kinds.
@@ -169,7 +169,7 @@ with `_trigger`.
 | **All reasons for a retreat** | | `retreat_shield`, `retreat_pressure`, `retreat_proximity`, `retreat_outmatched`, `retreat_overheat`, `retreat_surprise`, `retreat_leader`, `retreat_casualty`, `retreat_rally`, `retreat_grenade` | [actor_behavior_retreat_triggers.cpp](../../src/ai/behaviors/actor_behavior_retreat_triggers.cpp) |
 | The group for retreat | `retreat_group` | | [actor_behavior_retreat_group.cpp](../../src/ai/behaviors/actor_behavior_retreat_group.cpp) |
 | The retreat itself | `retreat` | | [actor_behavior_retreat.cpp](../../src/ai/behaviors/actor_behavior_retreat.cpp), [actor_behavior_retreat_start.cpp](../../src/ai/behaviors/actor_behavior_retreat_start.cpp), [actor_retreat_movement.cpp](../../src/ai/behaviors/actor_retreat_movement.cpp) |
-| **All reasons for cover**, the next place to search | `cover_group`, `search_area` | `cover_pressure`, `cover_proximity`, `cover_outmatched`, `cover_unreachable`, `cover_vehicle`, `cover_rear`, `cover_passenger`, `cover_melee` | [actor_behavior_cover_triggers.cpp](../../src/ai/behaviors/actor_behavior_cover_triggers.cpp) |
+| **Cover triggers** and [how to choose a place](../../src/ai/fighting_places/README.md#what-makes-a-good-hiding-place), the next place to search | `cover_group`, `search_area` | `cover_pressure`, `cover_proximity`, `cover_outmatched`, `cover_unreachable`, `cover_vehicle`, `cover_rear`, `cover_passenger`, `cover_melee` | [actor_behavior_cover_triggers.cpp](../../src/ai/behaviors/actor_behavior_cover_triggers.cpp) |
 | Being in cover, a better place for a vehicle | `take_cover`, `peek`, `vehicle_reposition` | | [actor_behavior_take_cover.cpp](../../src/ai/behaviors/actor_behavior_take_cover.cpp) |
 | Leaving cover together | `cover_regroup` | | [actor_behavior_cover_regroup.cpp](../../src/ai/behaviors/actor_behavior_cover_regroup.cpp) |
 | Withdrawing to a perch, covering a friend | `cover_wait`, `support_ally` | | [actor_behavior_cover_wait.cpp](../../src/ai/behaviors/actor_behavior_cover_wait.cpp) |

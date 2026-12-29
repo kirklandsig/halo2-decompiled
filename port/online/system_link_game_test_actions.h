@@ -343,7 +343,7 @@ static bool next_active_kill_volume(const s_kill_volume_list &list, long &index,
 
 /* the kill volume (its trigger volume) that a unit put on the ground at a place
    would stand in, or NONE. Level ground can lie in one, and a player put there
-   dies. The game tests a unit's centre, against one volume a tick
+   dies. The game tests a unit's center, against one volume a tick
    (kill_volume_is_object_inside 0x1ec500); this looks at heights up to 1 above
    the ground, in every volume that is on */
 static long kill_volume_at(const real *ground)

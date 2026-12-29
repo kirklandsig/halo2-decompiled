@@ -63,23 +63,37 @@ For other awake objects the tick first clears the request for an update after ph
 If a request is pending again at the end, the object stays awake even when the tick
 returns false.
 
+## Dead bodies and cleanup
+
+[`unit_on_death`](../../src/characters/unit_object_type.cpp) asks to put the body on the garbage list.
+Ten seconds is the earliest the collector can remove it. It can stay much longer.
+
+`active_garbage_count` counts all active objects on the list. [`objects_system_begin_map`](../../src/objects/object_lifecycle.cpp)
+clears it. [`object_garbage_update`](../../src/objects/object_base_type.cpp) adjusts it as objects join or leave
+the list. Exempt objects stay off the list. In [object_attachment.cpp](../../src/objects/object_attachment.cpp),
+`object_make_active`, `object_make_inactive` and `objects_leave_structure_bsp` adjust it as activity changes
+or a section of the map unloads.
+
+[`objects_collect_garbage`](../../src/objects/object_memory_and_update.cpp) tries the oldest entries first.
+`garbage_delete_next_object` skips objects whose deadline has yet to pass.
+
 ## Temporary debris
 
-`garbage_create` requests garbage list membership and sets the delete-on-deactivation flag
-(`0x20000`). It takes a deterministic random sample between 0 and 1 inclusive. It converts
-`(sample + 1) * 10` seconds to ticks, rounds to the nearest whole tick and adds it to the current
-tick to set `expiration_tick`. It then disables shadows (`0x10000`).
-
-The collector checks a separate deadline, `garbage_time`, even when a script asks for the collection.
+[`garbage_create`](../../src/objects/garbage.cpp) requests cleanup, marks debris for deletion on
+deactivation and disables shadows. It sets `expiration_tick` 10 to 20 seconds ahead, but nothing
+reads that field. Even on a script request the collector tests `garbage_time`.
 The list request adds no delay. It sets the deadline to the current tick or keeps an
 existing later deadline. If the debris starts an [item update](../../src/weapons/items.cpp)
 moving and is on the garbage list, the update puts the deadline at least 15 seconds ahead.
+
+## When the collector runs
 
 Forced and ordinary script requests select levels 0 and 1 respectively. Only a forced
 request lets the collector delete objects a player might see. Otherwise level 3
 starts with at most `0xcccc` bytes beyond the last allocation or at most `0x66` free object
 headers. The header count includes gaps. If neither limit applies, 50 or more active
-objects on the garbage list trigger level 2.
+objects on the garbage list trigger level 2. All object types share [2,048 slots](../../include/objects/object_lifecycle.h).
+[Effects and particles](../../src/effects/README.md#how-it-works) have separate pools.
 
 `garbage_collection_must_go_on` returns true at levels 0 and 1. Level 2 continues while
 the active count exceeds 30. Level 3 checks the space beyond the last allocation and the

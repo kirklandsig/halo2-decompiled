@@ -212,8 +212,8 @@ def whole_run_stop():
 def whole_run_gamepad():
     """Each step with its screen and second; one timed in the game's reads keeps its read, one on its ticks or levels
     its tick and level, one of another pad its pad."""
-    stick, centred = outcome.pressed("right stick -0.50 0.00\n")
-    assert stick == "right stick -0.50 0.00" and centred("right stick 0 0") and not centred("left stick 0 0")
+    stick, centered = outcome.pressed("right stick -0.50 0.00\n")
+    assert stick == "right stick -0.50 0.00" and centered("right stick 0 0") and not centered("left stick 0 0")
     s, rep = whole_run()
     first, _, by_read, by_tick, by_level = rep["summary"]["gamepad"]
     assert first["note"] == "title screen" and first["run second"] == 8.4 and "read" not in first, first
@@ -333,7 +333,7 @@ def ended_row():
         os.makedirs(tag_dir)
         with open(os.path.join(tag_dir, "run.txt"), "w") as f:
             f.write(note + "\n" + "".join("\t".join(r) + "\n" for r in rows))
-        return outcome.summarise(tag_dir, letters)["stop"]
+        return outcome.summarize(tag_dir, letters)["stop"]
     note = "image-run.elf linked; the run ended by itself with status 3 after 9 s; 2 threads"
     s = stop_of("a", [("ended", "exit", "the program ended through exit with status 3 after 9 s")], note)
     assert s["text"] == "the program ended through exit with status 3 after 9 s", s

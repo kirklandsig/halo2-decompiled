@@ -208,7 +208,7 @@ static int port_vk_block_take(struct port_vulkan_texture *texture, VkMemoryRequi
 			continue;
 		while (at + units <= block->units && block->units - block->taken >= units)
 		{
-			/* the first unit there that is taken: on behind it */
+			/* If a unit is busy, try the next aligned position after it. */
 			unsigned char const *in_way = memchr(block->busy + at, 1, units);
 			if (!in_way)
 			{

@@ -69,7 +69,7 @@ static void test_what_is_too_much(void)
 	made_data.bones[0].first_child_node_index = MADE_BONES - 1;
 	made_data.bones[MADE_BONES - 1].next_sibling_node_index = 1;
 	limit_check(loads() && walks_end(drawn->nodes, drawn->node_count) && reached == MOST_BONES,
-		"the game reaches each of the 255, also those behind one that is gone");
+		"the walk makes 255 visits even when the first child was dropped");
 	limit_check(model->physics_model_index == NONE, "it has no physics, whose bodies can hang on the others");
 	make_bones(20);
 	limit_check(loads() && told == 0 && model->node_count == 20 && model->physics_model_index == 0,
@@ -169,14 +169,14 @@ static void test_blends(void)
 static void test_what_is_not_there(void)
 {
 	s_cache_tag_instance const *tags = in_the_game(made_data.tags);
-	dword const behind = (dword)made_memory + LEVEL_ROOM;
+	dword const level_end = (dword)made_memory + LEVEL_ROOM;
 
-	made_data.drawn.nodes = (s_render_model_node *)behind;
+	made_data.drawn.nodes = (s_render_model_node *)level_end;
 	limit_check(loads() && told > 0 && in_the_game(&made_data.drawn)->node_count == 0,
-		"bones behind the level's data count as none");
+		"a bone array past the end of the level data counts as empty");
 	made_data.drawn.nodes = in_the_game(made_data.bones);
 	for (long i = MODEL_TAG; i <= GRAPH_TAG; i++)
-		made_data.tags[i].address = (void *)(behind - 4);
+		made_data.tags[i].address = (void *)(level_end - 4);
 	limit_check(loads() && told > 0 && player_told == 0, "a level is loaded though its model lies outside");
 	limit_check(((s_model_tag_view const *)tags[MODEL_TAG].address)->render_model_index == NONE &&
 		((s_model_tag_view const *)tags[MODEL_TAG].address)->node_count == 0 &&

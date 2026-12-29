@@ -48,11 +48,11 @@ enum
 	STAGE_TOP = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
 	STAGE_TRANSFER = VK_PIPELINE_STAGE_TRANSFER_BIT,
 	STAGE_HOST = VK_PIPELINE_STAGE_HOST_BIT,
-	STAGE_COLOUR = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+	STAGE_COLOR = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
 	ACCESS_TRANSFER_READ = VK_ACCESS_TRANSFER_READ_BIT,
 	ACCESS_TRANSFER_WRITE = VK_ACCESS_TRANSFER_WRITE_BIT,
 	ACCESS_HOST_READ = VK_ACCESS_HOST_READ_BIT,
-	ACCESS_COLOUR_WRITE = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+	ACCESS_COLOR_WRITE = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
 	USE_FROM = VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
 	USE_INTO = VK_IMAGE_USAGE_TRANSFER_DST_BIT,
 	USE_SAMPLED = VK_IMAGE_USAGE_SAMPLED_BIT,
@@ -403,7 +403,7 @@ static void layout_out(VkImage image, VkFlags parts, uint32_t from)
 		STAGE_TRANSFER, ACCESS_TRANSFER_READ, 1);
 }
 
-/* Record the first layout change of a colour image for reads by the fragment shader. */
+/* Record the first layout change of a color image for reads by the fragment shader. */
 static void layout_for_shader_read(VkImage image)
 {
 	layout_parts(image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
@@ -428,7 +428,7 @@ static void copy_in(VkBuffer buffer, VkImage image, VkFlags parts, uint32_t layo
 	vkCmdCopyBufferToImage(commands, buffer, image, layout, 1, &region);
 }
 
-/* Record the initial layout change and the copy into a new colour image in the current command buffer. */
+/* Record the initial layout change and the copy into a new color image in the current command buffer. */
 static void record_image_upload(VkBuffer buffer, VkImage image)
 {
 	layout_first(image, VK_IMAGE_ASPECT_COLOR_BIT);
@@ -617,10 +617,10 @@ static VkResult pass_made(uint32_t first_layout, VkFlags access, VkRenderPass *p
 	subpass.pColorAttachments = &reference;
 	memset(&order, 0, sizeof(order));
 	order.srcSubpass = VK_SUBPASS_EXTERNAL;
-	order.srcStageMask = STAGE_COLOUR;
+	order.srcStageMask = STAGE_COLOR;
 	order.srcAccessMask = access;
-	order.dstStageMask = STAGE_COLOUR;
-	order.dstAccessMask = ACCESS_COLOUR_WRITE;
+	order.dstStageMask = STAGE_COLOR;
+	order.dstAccessMask = ACCESS_COLOR_WRITE;
 	memset(&info, 0, sizeof(info));
 	info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
 	info.attachmentCount = 1;
@@ -955,8 +955,8 @@ static void rule_no_memory(int variant)
 	record_image_upload(buffer, image);
 }
 
-/* Describe a 2D colour view of the image's only level and layer. */
-static VkImageViewCreateInfo make_colour_view_info(VkImage image, uint32_t format)
+/* Describe a 2D color view of the image's only level and layer. */
+static VkImageViewCreateInfo make_color_view_info(VkImage image, uint32_t format)
 {
 	VkImageViewCreateInfo info = { 0 };
 	info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
@@ -977,7 +977,7 @@ static void rule_view_of_gone(int variant)
 	VkImageView view = 0;
 	image = whole_image(VK_FORMAT_R8G8B8A8_UNORM, USE_SAMPLED | USE_INTO, &image_memory);
 	vkDestroyImage(device, image, NULL);
-	info = make_colour_view_info(image, VK_FORMAT_R8G8B8A8_UNORM);
+	info = make_color_view_info(image, VK_FORMAT_R8G8B8A8_UNORM);
 	printf("result %d\n", (int)vkCreateImageView(device, &info, NULL, &view));
 }
 
@@ -1184,7 +1184,7 @@ static void rule_access_of_no_stage(int variant)
 	image = whole_image(VK_FORMAT_R8G8B8A8_UNORM, USE_INTO, &image_memory);
 	begin();
 	layout_parts(image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-		STAGE_TRANSFER, ACCESS_COLOUR_WRITE, STAGE_TRANSFER, ACCESS_TRANSFER_WRITE, 1);
+		STAGE_TRANSFER, ACCESS_COLOR_WRITE, STAGE_TRANSFER, ACCESS_TRANSFER_WRITE, 1);
 }
 
 /* Tests a barrier that names the compute shader stage. The stand-in must report it
@@ -1307,7 +1307,7 @@ static void rule_format_missing(int variant)
 		VK_IMAGE_LAYOUT_UNDEFINED, &image));
 }
 
-/* a depth format as a colour image to draw into */
+/* a depth format as a color image to draw into */
 static void rule_format_use(int variant)
 {
 	VkImage image = 0;
@@ -1396,7 +1396,7 @@ static void rule_corners(int variant)
 	VkRenderPass pass = 0;
 	VkPipeline pipeline = 0;
 	uint32_t i;
-	if (pass_made(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, ACCESS_COLOUR_WRITE, &pass) != VK_SUCCESS)
+	if (pass_made(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, ACCESS_COLOR_WRITE, &pass) != VK_SUCCESS)
 		stop("no pass");
 	vkDestroyRenderPass(device, pass, NULL);
 	for (i = 0; i < 17; i++)
@@ -1465,7 +1465,7 @@ static void rule_pass(int access)
 {
 	VkRenderPass pass = 0;
 	printf("result %d\n", (int)pass_made(!access ? VK_IMAGE_LAYOUT_UNDEFINED :
-		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, access ? ACCESS_TRANSFER_WRITE : ACCESS_COLOUR_WRITE, &pass));
+		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, access ? ACCESS_TRANSFER_WRITE : ACCESS_COLOR_WRITE, &pass));
 }
 
 /* a pass and the image it draws into */
@@ -1485,8 +1485,8 @@ static void pass_begun(uint32_t across)
 	VkFramebufferCreateInfo info;
 	VkRenderPassBeginInfo begins;
 	drawn.image = whole_image(VK_FORMAT_B8G8R8A8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, &drawn.memory);
-	view_info = make_colour_view_info(drawn.image, VK_FORMAT_B8G8R8A8_UNORM);
-	if (pass_made(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, ACCESS_COLOUR_WRITE, &drawn.pass) != VK_SUCCESS ||
+	view_info = make_color_view_info(drawn.image, VK_FORMAT_B8G8R8A8_UNORM);
+	if (pass_made(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, ACCESS_COLOR_WRITE, &drawn.pass) != VK_SUCCESS ||
 		vkCreateImageView(device, &view_info, NULL, &drawn.view) != VK_SUCCESS)
 		stop("no pass");
 	memset(&info, 0, sizeof(info));
@@ -1500,7 +1500,7 @@ static void pass_begun(uint32_t across)
 		stop("no framebuffer");
 	begin();
 	layout_parts(drawn.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-		STAGE_TOP, 0, STAGE_COLOUR, ACCESS_COLOUR_WRITE | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT, 1);
+		STAGE_TOP, 0, STAGE_COLOR, ACCESS_COLOR_WRITE | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT, 1);
 	memset(&begins, 0, sizeof(begins));
 	begins.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
 	begins.renderPass = drawn.pass;

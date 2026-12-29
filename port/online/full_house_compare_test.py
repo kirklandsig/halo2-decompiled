@@ -376,7 +376,7 @@ def looks(change=lambda clock, key, value: (clock, key, value)):
 
 LOOKS = (
     ("everybody looks the same 0.3 s later", True, looks(lambda clock, key, value: (clock + 300, key, value))),
-    ("another colour on one copy", False, looks(lambda clock, key, value: (clock, key, 12 if key == compare.NAME else value))),
+    ("another color on one copy", False, looks(lambda clock, key, value: (clock, key, 12 if key == compare.NAME else value))),
     ("no emblem on a body", False, looks(lambda clock, key, value: (clock, key, -1 if key == compare.EMBLEM else value))),
     ("a second weapon that one copy never shows", False,
      looks(lambda clock, key, value: None if key == compare.SECOND_WEAPON and value > 0 else (clock, key, value))),

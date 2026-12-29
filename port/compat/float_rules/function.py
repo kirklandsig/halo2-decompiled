@@ -8,7 +8,7 @@ block control comes from."""
 import re
 
 from float_rules.forms import (
-    BEHIND, BINARY, CALL, CALLEE, CHOICE, COMPARE, DOUBLED, EDGE, EDGES, FIELD, FROM_INTEGER, INTRINSIC, IN_DOUBLE, IN_PLACE,
+    BINARY, BLOCK_END, CALL, CALLEE, CHOICE, COMPARE, DOUBLED, EDGE, EDGES, FIELD, FROM_INTEGER, INTRINSIC, IN_DOUBLE, IN_PLACE,
     LABEL, LIBRARY, LOW_BYTE, MATHS, MERGED, NARROW, NEGATE, PART, PHI, PLACE, RESULT, RETURN, TOKEN, TO_INTEGER, TURNS, TWO_WAYS,
     WIDEN, gives_rounded, is_call, is_vector_root, plain)
 
@@ -70,8 +70,8 @@ class Function:
         # by float_returns.txt: whether this function's own result is rounded, and the calls whose result comes back so
         self.rounds_result = gives_rounded(head)
         self.rounded = {i for i, (kind, m) in self.steps.items() if kind == "call" and gives_rounded(lines[i])}
-        # A store that ends both arms of a branch clang moves behind the branch, and writes a phi for what each arm stores:
-        # by the name it gives this one it is told from a variable of the source. It counts as a store in each arm.
+        # When both arms end with a store to the same place, clang moves the store to the join and selects the value
+        # with a phi. Its name distinguishes it from a source variable. It counts as a store in each arm.
         self.merged = {i for i, (kind, m) in self.steps.items() if kind == "phi" and MERGED.search(plain(m.group(1))) and
                        all(re.match("  store float ", lines[u]) for u in self.uses.get(m.group(1), ()))}
 
@@ -207,8 +207,8 @@ class Function:
 
     def predecessors(self):
         """Return, by basic block, the set of blocks that branch to it on the console.
-        The labels of a switch also stand on the lines of its cases, which begin with four spaces and an integer type. Those
-        of an invoke stand on its second line, behind "to label". short_cuts adds the branches that clang has folded."""
+        A switch also lists targets on its case lines, which begin with four spaces and an integer type.
+        An invoke lists its targets on its second line after "to label". short_cuts adds the branches clang folded."""
         predecessors = [set() for _ in range(self.block_count)]
         for i, line in enumerate(self.lines):
             if re.match(r"  (?:br|switch|indirectbr|invoke) ", line) or line.startswith("    i") or "to label" in line:
@@ -222,9 +222,9 @@ class Function:
 
     def short_cuts(self):
         """Yields (block, arm) for each part of a condition that decides it alone: of (a || b) the console goes to the arm without
-        a look at b if a holds. clang takes the parts together, and source_form.branches() ends a block behind each."""
+        a look at b if a holds. clang combines the parts. source_form.branches() ends a block after each one."""
         for i, line in enumerate(self.lines):
-            if " = fcmp " not in line or not BEHIND.match(self.lines[i + 1]):
+            if " = fcmp " not in line or not BLOCK_END.match(self.lines[i + 1]):
                 continue
             name, kind = RESULT.match(line).group(1), None
             while True:

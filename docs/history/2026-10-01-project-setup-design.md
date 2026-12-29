@@ -144,7 +144,7 @@ The procedure a worker (a person or a Sonnet subagent) follows for one
 function:
 
 1. Read the disassembly and any related source (the Halo CE decompilation,
-   neighbouring matched functions).
+   neighboring matched functions).
 2. Write the function in its `src/` file, with a `// @retail 0x...` comment.
 3. Run `tools/check.py <address>` until it matches.
 4. Stop after a set number of attempts and record it as `near` with the

@@ -68,8 +68,8 @@ def add_linux_tools(tools, args, game):
 
 def add_list_tools(tools, args, game):
     """What the lists of the game's code are read with."""
-    optimised = bool(getattr(args, "game_opt", None))
-    loops = getattr(args, "loops", False) or (optimised and not getattr(args, "no_loops", False))
+    optimized = bool(getattr(args, "game_opt", None))
+    loops = getattr(args, "loops", False) or (optimized and not getattr(args, "no_loops", False))
     tools.add("objdump", "reads the objects' loops (--loops, --game-opt)" if loops else
               "names the instruction a run stopped at", needed=loops)
     if getattr(args, "reach", False):
@@ -77,7 +77,7 @@ def add_list_tools(tools, args, game):
         if shutil.which(game):
             p = subprocess.run([game, "-print-prog-name=opt"], capture_output=True, text=True, env=environment())
             opt = p.stdout.strip()
-        tools.add("opt", "LLVM's optimiser: --reach reads the objects' text form with it",
+        tools.add("opt", "LLVM's optimizer: --reach reads the objects' text form with it",
                   path=(opt if os.path.isabs(opt) and os.path.exists(opt) else find_tool(opt or "opt")) or "")
 
 

@@ -150,17 +150,17 @@ int main(void)
         programs = runpy.run_path(str(SPEED / "test.py"))["programs"]
         for pixels, packed in ((0, 0), (1, 0), (0, 2), (3, 4)):
             line = (f"graphics: pixel plan check: 5 draws, 90 pixels shaded both ways, {pixels} different "
-                    f"(colour {pixels}, level of detail 0, alpha test and blend 0); 90 pixels' bytes compared, "
+                    f"(color {pixels}, level of detail 0, alpha test and blend 0); 90 pixels' bytes compared, "
                     f"{packed} different")
             run = programs.Run("as set", 0, "", [], line)
             with self.subTest(pixels=pixels, packed=packed):
                 self.assertEqual(programs.compared_wrong(run), line if pixels or packed else "")
 
     def test_waiting_bands_summary(self):
-        """A drawing worker can still change the counts when the test prints them.
-        Give the two counts distinct values and update them together. The summary must see
-        either pair. Join the worker only after the summary so ThreadSanitizer can catch
-        an unlocked read even if the worker runs first. With zero scenes the linker can omit the drawing code."""
+        """Check that the summary reads the sleep and wake counters together.
+        A worker updates both while the summary can still read them. Join it only after
+        printing so ThreadSanitizer can catch an unlocked read even if the worker runs first.
+        With zero scenes we can set distinct draw counts and omit the drawing code."""
         source = r"""
 #define _GNU_SOURCE
 #include "test_random.h"
@@ -187,6 +187,8 @@ static void *worker(void *unused)
 int main(int argc, char **argv)
 {
 	pthread_t thread;
+	port_pipe_totals.whole_waits = 5;
+	port_pipe_totals.row_waits = 7;
 	port_pipe_slept = 2;
 	port_pipe_called = 1;
 	if (pthread_create(&thread, NULL, worker, NULL))
@@ -208,6 +210,7 @@ int main(int argc, char **argv)
             env = dict(os.environ, HALO2_PORT_RASTER_QUEUE="1", TSAN_OPTIONS="halt_on_error=1")
             result = subprocess.run([program], env=env, text=True, capture_output=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("5 draws waiting for a whole earlier draw, 7 draws depending on specific rows,", result.stdout)
             self.assertRegex(result.stdout, r", (2 sleeps, 1 called|3 sleeps, 2 called),")
 
     def run_card(self, body):

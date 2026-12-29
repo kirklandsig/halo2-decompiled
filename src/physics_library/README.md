@@ -1,14 +1,11 @@
 # The physics library
 
-The game was built with a physics library made by a third party. The library moves solid bodies and finds where they
-touch. It knows nothing of players or weapons. The game's side, which gives an object its body and hears of its
-contacts, is in [physics](../physics/README.md). Both folders use [names with `physlib_`](../../docs/READING_THE_SOURCE.md#what-the-names-say),
-chosen here from what the code does. For example, `physlib_world_step` is the game's call to advance the library's world, `c_physlib_world`.
+The library moves rigid bodies and finds contacts. [The game](../physics/README.md) gives objects their bodies
+and listens for contacts. Both use [names with `physlib_`](../../docs/READING_THE_SOURCE.md#what-the-names-say).
 
 ## From two bodies to a contact
 
-1. [dynamics](dynamics/README.md) takes the world through a step: `physlib_world_simulate_step` in
-   [physlib_world_step_sequence.cpp](dynamics/physlib_world_step_sequence.cpp).
+1. The game's [`physlib_world_step`](../physics/physlib_world_step.cpp) calls [`physlib_world_simulate_step`](dynamics/physlib_world_step_sequence.cpp).
 2. [overlaps](overlaps/README.md) finds the bodies whose bounding boxes overlap, and filters say which pairs count.
 3. [contacts](contacts/README.md) chooses a test for the two shapes and finds the points where they touch. For shapes
    made of parts, [compound_contacts](compound_contacts/README.md) finds the parts first.

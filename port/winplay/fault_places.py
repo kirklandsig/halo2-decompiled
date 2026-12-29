@@ -143,7 +143,7 @@ class FaultPlaces:
         return None
 
     def where(self, address):
-        """Describe the address or, for a gap, its distances to the neighbouring ranges."""
+        """Describe the address or, for a gap, its distances to the neighboring ranges."""
         mapped = self.mapped_where(address)
         if mapped:
             return mapped

@@ -166,7 +166,7 @@ KEYS = {
     "known_restarts": ("walk", "how often it was begun again after coming off its floor"),
     "known_over": ("walk", "True once the way is walked to its end or given up"),
     "known_shut": ("walk", "the place it was given up at, None at its end"),
-    "known_again": ("walk", "{goal: how often it was taken up again behind that place}"),
+    "known_again": ("walk", "{goal: number of times the unit resumed the route at a later waypoint}"),
     "rejoins": ("walk", "{goal: how often another line, or an earlier place, was taken}"),
     "rejoin_bad": ("walk", "the waypoints penalized when the walk tries to rejoin, even if the attempt fails"),
     "detours": ("walk", "the side steps round a block at this place"),
@@ -264,7 +264,7 @@ KEYS = {
     "stand_said": ("levels.level3", "what was last told of the stand before volume 13"),
     "stand_walks": ("levels.level3", "the steps back to its place"),
     "head17": ("levels.level3", "the starting tick of the stand at the stair's head, stored in both elements"),
-    "device_seen": ("levels.level3", "the value of the device behind volume 28, as last told"),
+    "device_seen": ("levels.level3", "the last reported value of the control after volume 28"),
     "off_lift": ("levels.level3", "the tick of the goal before, once the last group's lift is left"),
     "ride_said": ("levels.level3", "the tick of the goal before, once the ride was told of"),
     # ---- the fourth level

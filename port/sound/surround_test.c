@@ -4,7 +4,7 @@
    line SPEAKERS has the device's answer to the game's question for the
    speakers: the call's result and the value. Then it plays six sounds of one
    channel and half a second, each on one speaker's bin at full level: front
-   left 0, front right 1, centre 2, low frequency 3, rear left 4, rear right 5.
+   left 0, front right 1, center 2, low frequency 3, rear left 4, rear right 5.
    It ends with DONE. No sample is zero, and test_speakers.py makes the same
    ones, so it can hold each channel of the output against its own sound. */
 #include "checks.h"

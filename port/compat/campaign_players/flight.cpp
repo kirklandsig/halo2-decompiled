@@ -60,7 +60,7 @@ static void who_rides_and_who_waits()
 			/* Check the end of the list for every player count. Only a four-player
 			   game also checks the order of the extra players. */
 			check(script_player(players) == -1 && (players < 4 || (script_player(2) == 3 && script_player(3) == 2)),
-				"the others come behind them, each once", setting, players);
+				"the list has the right length and the four-player order ends with slots 3 and 2", setting, players);
 
 			seated = 0;
 			both_seated();

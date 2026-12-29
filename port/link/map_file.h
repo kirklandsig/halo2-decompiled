@@ -14,9 +14,8 @@ enum
 	PORT_MAP_HEADER = 0x800,      /* a map file's header, in bytes */
 	PORT_MAP_BUILD = 0x20,        /* the bytes of the build's name in the header, with its ending 0 */
 	PORT_MAP_CHECKSUM = 0x2d0,    /* where the header has the contents' checksum (include/maps/cache_copy_globals.h) */
-	/* the number of bytes looked at from the end of a map file. If all are 0,
-	   a copy broke off. In a whole file the tags are there, and no more than
-	   a few bytes at its very end are 0 */
+	/* Maximum bytes checked at the end of a map. An all-zero block where
+	   the tags should be suggests that copying stopped early. */
 	PORT_MAP_END = 0x1000,
 	PORT_MAP_BLOCK = 0x100000     /* the bytes read at once for a checksum: a multiple of 16, as port_map_checksum needs */
 };
@@ -45,8 +44,8 @@ enum port_map_kind port_map_file_kind(const unsigned char *header, unsigned long
 /* Reads 4 bytes as a number, the lowest byte first. */
 unsigned long port_map_word(const unsigned char *bytes);
 /* Adds a block of a map's contents to the checksum of the blocks before it
-   and returns the new checksum. sum is 0 for the first block. The contents
-   begin behind the header. Every block but the last must have a multiple of
+   and returns the new checksum. sum is 0 for the first block. The checksum
+   starts after the header. Every block but the last must have a multiple of
    16 bytes. */
 unsigned long port_map_checksum(unsigned long sum, const unsigned char *bytes, size_t size);
 
@@ -54,7 +53,8 @@ enum { PORT_MAP_TOO_SLOW = 2 };
 
 /* Checks a map against the checksum in its header, as the game does after
    copying a map. Returns 1 for a match, 0 for a mismatch and -1 on failure.
-   On failure errno has the read error's number, or 0 if the contents end early.
+   On failure errno holds the allocation, open or read error, or 0 if the
+   file ends early.
    Before each contents block, returns PORT_MAP_TOO_SLOW if the clock's seconds
    field has advanced by more than the limit since the check began. A limit
    of 0 allows any time. The last read can run past the limit. */

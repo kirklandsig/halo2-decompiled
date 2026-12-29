@@ -389,7 +389,7 @@ static void write_lines(const char *root)
 	write_file(join(path, root, "sdl-maps.txt"),
 		"# the library's file\n"
 		"03000000333300000100000000000000,Order pad 1,a:b0,platform:Linux,\n"
-		/* the file ends behind the check of a name, which is no pad's here */
+		/* The file ends with a name checksum that matches none of these pads. */
 		"03000000343300000100000000000000,Order pad 2,a:b0,platform:Linux,crc:beef");
 	setenv("SDL_GAMECONTROLLERCONFIG_FILE", path, 1);
 	setenv("SDL_GAMECONTROLLERCONFIG",
@@ -400,7 +400,7 @@ static void write_lines(const char *root)
 		"03000000343300000100000000000000,Order pad 2,a:b2,platform:Linux,\r\n"
 		"  # a comment, and an empty line\n"
 		"\n"
-		/* the file ends behind the condition's number */
+		/* The file ends immediately after the condition's number. */
 		"03000000705500000100000000000000,Last pad,a:b1,platform:Linux,hint:HALO2_TEST_NO_HINT:=1");
 	setenv("HALO2_PORT_GAMEPAD_MAP_FILE", path, 1);
 	setenv("HALO2_PORT_GAMEPAD_MAP",
@@ -545,7 +545,7 @@ static void plain_sticks(int plain_end, HANDLE pad, DWORD *counter)
 	send_event(plain_end, EV_ABS, ABS_RZ, 0);
 	send_event(plain_end, EV_ABS, ABS_Z, 255);
 	report(plain_end, pad, counter);
-	TEST_CHECK("port_evdev_attach", "the hat centred clears the pad", g_state.Gamepad.wButtons == 0);
+	TEST_CHECK("port_evdev_attach", "the hat centered clears the pad", g_state.Gamepad.wButtons == 0);
 	TEST_CHECK("port_evdev_attach", "a0 right and a1 up (0 of 0-255) are the left stick's +x and +y",
 		g_state.Gamepad.sThumbLX == 32767 && g_state.Gamepad.sThumbLY == 32767);
 	TEST_CHECK("port_evdev_attach", "a3 (ABS_RZ) is the right stick's x, a2 (ABS_Z) its y: left and down",
@@ -572,9 +572,9 @@ static void plain_dropped(stand_in *plain, int plain_end, HANDLE pad, DWORD *cou
 		plain->asked_keys == asked + 1 && analog_only(0xff, 0, 0, 0, 0, 0, 0, 0) && g_state.Gamepad.sThumbLX == -32768);
 }
 
-/* Checks that a button does not stay down when the kernel forgot the end of its press. The program stood still, and the
-   kernel's queue ran over: one read gives what the kernel put behind the gap, with the beginning of a press whose end the
-   kernel forgets as it is asked for the keys. All goes in one write so the backend can read these events together.
+/* Checks that a button does not stay down when the kernel forgot the end of its press. The kernel's queue overflowed while
+   the program was stopped. One read returns the events after the gap, including the start of a press whose release the
+   kernel discards when queried for the keys. All goes in one write so the backend can read these events together.
    BTN_THUMB2, the game's A, is still held from plain_dropped. */
 static void plain_dropped_in_the_middle(int plain_end, HANDLE pad, DWORD *counter)
 {
@@ -762,7 +762,7 @@ static void test_which_line()
 		a_from(new_pad(0, 0x5555, 0x0001, 0, "Hint pad"), 1));
 	TEST_CHECK("port_evdev_attach", "hint:NAME:=0 holds when NAME is 1; hint:!NAME:=0 does not",
 		a_from(new_pad(0, 0x5556, 0x0001, 0, "Hint pad 2"), 2));
-	TEST_CHECK("port_evdev_attach", "a file's last line counts with no line end behind it",
+	TEST_CHECK("port_evdev_attach", "the last line is read even without a final newline",
 		a_from(new_pad(0, 0x5570, 0x0001, 0, "Last pad"), 1));
 	TEST_CHECK("port_evdev_attach", "a line with no platform counts", a_from(new_pad(0, 0x5557, 0x0001, 0, "No platform pad"), 2));
 	TEST_CHECK("port_evdev_attach", "a GUID of 31 digits is no line", a_from(new_pad(0, 0x5558, 0x0001, 0, "Short GUID pad"), 3));

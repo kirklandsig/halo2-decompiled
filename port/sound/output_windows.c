@@ -217,7 +217,7 @@ enum { wave_more_at = 16, wave_mask_at = wave_plain_bytes + 2, wave_pcm_at = wav
    memory, as a record and as bytes (the union in open_device).
    Stereo uses plain PCM. Six channels use the extended format.
    Its 22 extra bytes hold the valid bit count, the speaker mask and the
-   PCM identifier. Mask 0x3f gives front left, front right, centre, low
+   PCM identifier. Mask 0x3f gives front left, front right, center, low
    frequency, rear left and rear right in that order.
    Write the extension at byte offset 18 regardless of struct padding. */
 static void shape_format(struct port_wave_format *plain, unsigned char *bytes, unsigned channels)
@@ -262,7 +262,7 @@ enum { from_anywhere = 0x17, output_flow = 0, console_role = 0 };
 #define other_setup ((long)0x80010106)
 /* The slots in each COM method table start with QueryInterface, AddRef and Release at 0, 1 and 2. */
 enum { call_default_device = 4, call_activate = 3, call_mix_format = 8 };
-/* the speakers in a mask: the front pair and centre and low frequency, the
+/* the speakers in a mask: the front pair and center and low frequency, the
    rear pair, the side pair */
 enum { front_four = 0xf, rear_pair = 0x30, side_pair = 0x600 };
 

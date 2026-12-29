@@ -9,10 +9,10 @@
 
    A triangle written out has 348 bytes, its three corners' numbers 12. The long
    way (graphics_target_draw.c) writes every triangle of a draw out, copies the
-   list at each cut and looks through it for each later step. Here all of that is
-   done with the vertices as they are, and only the triangles a cut may touch are
-   written out, each by itself: the corners of what is left of one become new
-   vertices behind the draw's own. In a level most draws that need a cut need it
+   list at each cut and looks through it for each later step. Here we work with
+   the original vertices and write out only the triangles a cut may touch,
+   one at a time. We append the corners left after clipping to the draw's
+   original vertex list. In a level most draws that need a cut need it
    in a few triangles alone (the ground at the player's feet, a wall beside the
    view).
 
@@ -272,7 +272,7 @@ static int port_corner_pieces(struct port_corner_draw const *draw, struct port_t
 	return 1;
 }
 
-/* corner K of a cut triangle as a new vertex behind the others; its number */
+/* Append corner K of the clipped triangle to the vertex list and return its index. */
 static unsigned port_corner_add(struct port_corner_draw *draw, struct port_triangle const *t, unsigned k)
 {
 	struct port_vertex_out *v = &draw->vertices[draw->used];

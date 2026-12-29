@@ -144,7 +144,7 @@ def second_on_ramps():
 @check
 def second_at_a_deep_drop():
     """Check that the second player goes over a deep drop with its stick pushed half way. It does so from the rim of a
-    drop of 2.9 until it is down. Before and behind that drop, and over one of 1.0, it runs. Each case gives the depth of
+    drop of 2.9 until it is down. It runs before and after that drop and over a drop of 1.0. Each case gives the depth of
     the drop, the second player's height and x, and how far its stick is then pushed."""
     for deep, low, at, pace in ((2.9, 0.0, 0.0, 1.0), (2.9, 0.0, 3.2, 0.5), (2.9, -1.8, 4.3, 0.5),
                                 (2.9, -2.9, 4.6, 1.0), (1.0, 0.0, 3.2, 1.0)):

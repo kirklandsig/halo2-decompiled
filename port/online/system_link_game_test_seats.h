@@ -125,9 +125,9 @@ static long seat_vehicles(long *out)
 		if (k == NONE || first_places[k][2] > lowest + SEAT_RAISED)
 			continue;
 		bool ridden = vehicle_rider(vehicles[v]) != NONE;
-		point3f centre;
-		object_get_world_position(vehicles[v], &centre);
-		real dx = centre.x - first_places[k][0], dy = centre.y - first_places[k][1], dz = centre.z - first_places[k][2];
+		point3f center;
+		object_get_world_position(vehicles[v], &center);
+		real dx = center.x - first_places[k][0], dy = center.y - first_places[k][1], dz = center.z - first_places[k][2];
 		byte *object = object_data(vehicles[v]);
 		if (ridden || dx * dx + dy * dy + dz * dz > SEAT_HOME * SEAT_HOME || !object ||
 			vehicle_uprightness(object) < SEAT_UPRIGHT)
@@ -159,7 +159,7 @@ static long seat_given_count;
    in windows, one in each VARIED_CYCLE. When a window ends, this copy's tries at
    a vehicle that nobody got into are set apart as no misses, if another vehicle
    was ridden meanwhile: of three parked side by side nobody gets into the
-   middle one until a neighbour has been driven off. When none was ridden, they
+   middle one until a neighbor has been driven off. When none was ridden, they
    count */
 static long vehicle_puts[SEAT_FIRST_PLACES];	/* how often the host put a player beside it */
 static long vehicle_ridden[SEAT_FIRST_PLACES];	/* the frames of the game's tries in which a player rode it */
@@ -307,14 +307,14 @@ static s_vehicle_facing nearest_vehicle_from(const real *position, const long *v
 	s_vehicle_facing best = {NONE, SEAT_NEAR, {}};
 	for (long k = 0; k < count; k++)
 	{
-		point3f centre;
-		object_get_world_position(vehicles[k], &centre);
-		real d = horizontal_step(centre.n, position);
+		point3f center;
+		object_get_world_position(vehicles[k], &center);
+		real d = horizontal_step(center.n, position);
 		if (d < best.distance && d > 0.01f)
 		{
 			best.distance = d;
-			best.forward.i = (centre.x - position[0]) / d;
-			best.forward.j = (centre.y - position[1]) / d;
+			best.forward.i = (center.x - position[0]) / d;
+			best.forward.j = (center.y - position[1]) / d;
 			best.vehicle = vehicles[k];
 		}
 	}

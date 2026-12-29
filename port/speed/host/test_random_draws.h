@@ -1,5 +1,5 @@
 /* port/speed/host/test_random_draws.h: random draws of a few triangles over
-   random textures, and random colour programs, for the host tests of what a
+   random textures, and random color programs, for the host tests of what a
    draw's plan makes of its program.
 
    Start with test_textures_made to fill the textures. test_random_draw
@@ -36,7 +36,7 @@ static void test_texture(unsigned which, int dark)
 	static unsigned const bytes[TEST_KINDS] = { 4, 4, 2, 2, 1, 1, 2, 1, 0, 0, 0, 4, 1, 2 };
 	struct port_sampler *s = &test_textures[which];
 	unsigned kind = which % TEST_KINDS, blocks = !bytes[kind], unit = blocks ? kinds[kind] == PORT_TEXEL_DXT1 ? 8 : 16 : bytes[kind];
-	unsigned i, one_colour = test_next(5) == 0, zeros = dark && test_next(4);
+	unsigned i, one_color = test_next(5) == 0, zeros = dark && test_next(4);
 	DWORD past;
 	memset(s, 0, sizeof(*s));
 	s->on = 1;
@@ -61,7 +61,7 @@ static void test_texture(unsigned which, int dark)
 		BYTE *to = &test_bytes[which][i];
 		/* Unless copied, 1 requests zero alpha where handled. 2 clears the bytes. */
 		unsigned part, like = test_next(zeros ? 12 : 3);
-		if (one_colour && i)
+		if (one_color && i)
 		{
 			memcpy(to, test_bytes[which], unit);
 			continue;
@@ -74,7 +74,7 @@ static void test_texture(unsigned which, int dark)
 			to[1] &= kinds[kind] == PORT_TEXEL_ARGB1555 ? 0x7f : kinds[kind] == PORT_TEXEL_A8Y8 || kinds[kind] == PORT_TEXEL_PAIR ? 0 : 0x0f;
 		else if (like == 1 && kinds[kind] == PORT_TEXEL_DXT1)
 		{
-			/* the second colour the larger, and four texels of the last
+			/* the second color the larger, and four texels of the last
 			   index, which then is an alpha of 0 */
 			to[1] &= 0x7f;
 			to[3] |= 0x80;
@@ -158,7 +158,7 @@ static struct port_sampler *test_random_sampler(unsigned stage)
 }
 
 /* triangles anywhere, WEIGHED through 1/w or not; with DARK some have a
-   colour of 0. Now and then a coordinate is NaN, or very far */
+   color of 0. Now and then a coordinate is NaN, or very far */
 static void test_random_triangles(unsigned stages, int weighed, int dark)
 {
 	unsigned k, i, part, stage;
@@ -199,19 +199,19 @@ static void test_random_triangles(unsigned stages, int weighed, int dark)
 
 /* ---- a draw of a random program
 
-   A stage of a colour program takes four inputs, A to D, a byte each: the
+   A stage of a color program takes four inputs, A to D, a byte each: the
    register in bits 0 to 3, 0x10 for its alpha, and in bits 5 to 7 a mapping.
    Mapping 1 clamps the number to the range 0 to 1 and subtracts it from 1.
    Thus 0x20, which is register 0 through it, is a 1. A stage normally gives
    A times B, C times D and their sum. An RGB product can be a dot product.
    R0's alpha can select one product in place of the sum. The registers
-   are 0 nothing, 1 and 2 the constants, 3 the fog's colour, 4 and 5 the first
-   and the second colour, 8 to 11 the texels, 12 (0xc) R0 and 13 R1. The final
+   are 0 nothing, 1 and 2 the constants, 3 the fog's color, 4 and 5 the first
+   and the second color, 8 to 11 the texels, 12 (0xc) R0 and 13 R1. The final
    step also has 14, the sum of the second color and R0, and 15, its own E times F.
    The low byte of its second word holds flags. Before the addition each input
    is clamped to the range 0 to 1. Flag 0x40 inverts the second color and 0x20
    inverts R0. Flag 0x80 limits the sum in 14 to 1.
-   graphics_pixel_colour.c works a program out. */
+   graphics_pixel_colors.c works a program out. */
 
 /* a register an input may read: often a texel */
 static unsigned test_register(void)
@@ -303,7 +303,7 @@ static void test_random_program(void)
 	}
 }
 
-/* a random program over dark textures and colours, with a choice of blend
+/* a random program over dark textures and colors, with a choice of blend
    factors and operations and one of four channel masks */
 static void test_random_draw(void)
 {

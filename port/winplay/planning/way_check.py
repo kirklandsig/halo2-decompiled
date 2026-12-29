@@ -14,8 +14,8 @@ from winplay.planning.surfaces import crosses
 from winplay.player.way_files import read_ways
 
 LEG_LONGER, LEG_ROOM = 1.35, 3.0    # route length multiplier and horizontal search margin
-# A short detour can hide a corner cut. Probe the floor at the centre and on four sides.
-# FOOT_ROOM is the sideways offset. FOOT_OVER and FOOT_UNDER set the vertical range from the unit's centre.
+# A short detour can hide a corner cut. Probe the floor at the center and on four sides.
+# FOOT_ROOM is the sideways offset. FOOT_OVER and FOOT_UNDER set the vertical range from the unit's center.
 FOOT_ROOM, FOOT_OVER, FOOT_UNDER = 0.25, 0.2, 1.2
 PROBE_SHIFT = (0.0013, 0.0017)     # shift x and y slightly to avoid probing exactly on shared edges
 FLOOR_MARGIN = 2.0                 # padding around the route must cover all five probes, including their shift

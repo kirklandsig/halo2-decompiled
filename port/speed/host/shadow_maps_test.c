@@ -209,16 +209,16 @@ static void test_random_places(struct test_map *map, double steps)
 	p[3].down = test_next(2) ? 0.0 : (double)test_part() / TEST_HEIGHT;
 }
 
-/* a program that gives one stage's answer for the colour and one's for the
+/* a program that gives one stage's answer for the color and one's for the
    alpha */
-static void test_program(struct port_pixel_state *pixel, unsigned modes, unsigned colour, unsigned alpha)
+static void test_program(struct port_pixel_state *pixel, unsigned modes, unsigned color_stage, unsigned alpha)
 {
 	unsigned stage;
 	memset(pixel, 0, sizeof(*pixel));
 	pixel->on = pixel->program = 1;
 	pixel->definition.PSTextureModes = modes;
 	pixel->definition.PSCombinerCount = 1;
-	pixel->definition.PSFinalCombinerInputsABCD = PORT_REG_T0 + colour;
+	pixel->definition.PSFinalCombinerInputsABCD = PORT_REG_T0 + color_stage;
 	pixel->definition.PSFinalCombinerInputsEFG = (0x10u | (PORT_REG_T0 + alpha)) << 8;
 	pixel->counts = &port_pixel_counts;
 	for (stage = 0; stage < 3; stage++)
@@ -322,11 +322,11 @@ static void test_one(struct test_draw *d)
 	static struct D3DPixelContainer textures[3];
 	struct test_map maps[3];
 	struct port_target target = test_target_of(d->target, TEST_WIDTH, TEST_HEIGHT);
-	unsigned stage, k, modes = 0, colour = test_next(3), alpha = test_next(3);
+	unsigned stage, k, modes = 0, color_stage = test_next(3), alpha = test_next(3);
 	enum test_map_case const variant = d->wild ? (enum test_map_case)test_next(TEST_MAP_CASES) : TEST_ORDINARY;
 	int const beside = test_next(3) != 0;
 	DWORD function = test_next(8) ? TEST_CMP_LESS + test_next(6) : test_next(2) ? TEST_CMP_NEVER : D3DCMP_ALWAYS;
-	struct test_map const *of[2] = { &maps[colour], &maps[alpha] };
+	struct test_map const *of[2] = { &maps[color_stage], &maps[alpha] };
 	port_pixel_kept_moved();
 	memset(D3D__TextureState, 0, sizeof(D3D__TextureState));
 	D3D__RenderState[D3DRS_SHADOWFUNC] = function;
@@ -345,7 +345,7 @@ static void test_one(struct test_draw *d)
 		memset(&maps[0].place[3], 0, sizeof(maps[0].place[3]));
 	else if (variant == TEST_DIVISOR_CROSSES_ZERO)
 		maps[1].place[3] = (struct test_plane){ -0.5, 1.0 / TEST_WIDTH, 0.0 };
-	test_program(&pixel, modes, colour, alpha);
+	test_program(&pixel, modes, color_stage, alpha);
 	d->depth = variant >= TEST_OWN_DEPTH && !maps[0].swizzled ? test_own_depth(&pixel, &maps[0], textures[0].Data) : 0;
 	test_corners(triangles, maps, variant);
 	for (k = 0; k < TEST_WIDTH * TEST_HEIGHT; k++)

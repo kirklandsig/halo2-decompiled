@@ -12,7 +12,7 @@ work wherever the level lies in the world. See way_files.py for the file format.
 import math
 import os
 
-from winplay.geometry import angle_change, angles, box_centre, box_parts, flat, frame_to_world, volume_centre, world_to_frame
+from winplay.geometry import angle_change, angles, box_center, box_parts, flat, frame_to_world, volume_center, world_to_frame
 from winplay.player.common import LEVEL_GO_ON, WAY_HIGH, WAY_JOIN
 from winplay.player.scripts_read import expr_calls, structure_goal
 from winplay.player.way_files import complete, read_ways
@@ -37,7 +37,7 @@ class Goals:
         self.ways_all = []                          # the way files given, one for each level
         self.ways, self.ways_off = None, None       # the one used now; why it is not used in this level
         self.rereads = []                           # when it was read again, and the volumes whose ways had changed
-        self.frame, self.frame_from = None, None    # the player's start: (centre, facing in radians); where that is from
+        self.frame, self.frame_from = None, None    # the player's start: (center, facing in radians); where that is from
         self.frame_read, self.frame_last = None, None   # the run's own settled read of it; the latest read taken
         self.frame_first, self.frame_over = None, False     # since when one is waited for; whether it is given up
         self.hold, self.holds, self.held_done = None, [], set()     # the hold that is on; each one's note; those over
@@ -88,7 +88,7 @@ class Goals:
         return None
 
     def reread_ways(self, second):
-        """The way file read again when it has changed, so a way learnt from one run can be given to another that is still on
+        """Reread a changed way file so another run can use a route learned on this run while it is still on
         its way there. An unreadable file leaves the ways as they are. A removed goal can end the current search and wait."""
         path = self.ways.get("path") if self.ways else None
         if path is None:
@@ -133,19 +133,19 @@ class Goals:
         The first view may still face the default direction."""
         if self.frame_read is not None:
             return True
-        centre, turned = list(r["unit centre"]), angles(r["direction"])[1]
-        last, self.frame_last = self.frame_last, (centre, turned, r["second"])
-        last_centre, last_turned, last_second = last or (None, None, None)
-        if last is None or r["second"] <= last_second or flat(last_centre, centre) > SETTLED or \
+        center, turned = list(r["unit center"]), angles(r["direction"])[1]
+        last, self.frame_last = self.frame_last, (center, turned, r["second"])
+        last_center, last_turned, last_second = last or (None, None, None)
+        if last is None or r["second"] <= last_second or flat(last_center, center) > SETTLED or \
                 abs(angle_change(last_turned, turned)) > SETTLED:
             return False
-        self.frame_read = (centre, turned)
+        self.frame_read = (center, turned)
         if self.frame is None:
-            self.frame, self.frame_from = (centre, math.radians(turned)), "the run's first settled read"
-            self._row(second, "the player's start frame, for the way file's places: the unit's centre and a view turned %.1f "
+            self.frame, self.frame_from = (center, math.radians(turned)), "the run's first settled read"
+            self._row(second, "the player's start frame, for the way file's places: the unit's center and a view turned %.1f "
                               "degrees, as first read settled" % turned, None)
         else:
-            there, (_, facing) = world_to_frame(self.frame, centre), self.frame
+            there, (_, facing) = world_to_frame(self.frame, center), self.frame
             self._row(second, "the player's start frame is the way file's; the run's first settled read of the player is at "
                               "%.2f %.2f %.2f in it, its view %.1f degrees from the frame's" % (
                                   *there, angle_change(math.degrees(facing), turned)), None)
@@ -172,7 +172,7 @@ class Goals:
         at = self.plan_place(text)
         if "to" in at:
             return at["to"]
-        middle = volume_centre(*box_parts(at["box"], ""))
+        middle = volume_center(*box_parts(at["box"], ""))
         return [middle[0], middle[1], at["box"]["position"][2] + PLAN_OVER_FLOOR]
 
     def service_plan_file(self):
@@ -236,7 +236,7 @@ class Goals:
             box = self.read_box(vol)
             if box_parts(box) is not None:
                 self._row(second, "%s: its middle at %.1f %.1f %.1f, %s" % (
-                    (name,) + tuple(self.frame_place(box_centre(box))) +
+                    (name,) + tuple(self.frame_place(box_center(box))) +
                     (" by ".join("%.1f" % e for e in box["volume extents"]),)), None)
 
     def goal_rank(self, vol):
@@ -253,7 +253,7 @@ class Goals:
         them and a later goal has a wait. AT may be None. Return -1 if no goal counts as done."""
         at, goals = -1 if at is None else at, self.goals()
         asked = set(vol for script, vol in self.goal_waits(tests) if self.waiting((script, vol)))
-        u = r.get("unit centre") if r else None
+        u = r.get("unit center") if r else None
         while u is not None and at + 1 < len(goals) and any((self.goal_rank(v) or 0) > at + 1 for v in asked) and \
                 not any(v in asked for v in goals[at + 1]):
             inside = next((v for v in goals[at + 1] if isinstance(v, int) and self.in_box(v, u)), None)
@@ -267,7 +267,7 @@ class Goals:
     def goal_waits(self, waits):
         """Keep waits for unfinished volume goals, or all WAITS if the file lists no goals.
         A "once" volume is done when it or a later volume goal passes. An "over" rule uses script globals
-        to recognise a goal completed before the run began from a save."""
+        to recognize a goal completed before the run began from a save."""
         goals, waits = self.goals(), list(waits or [])
         if not goals:
             return waits

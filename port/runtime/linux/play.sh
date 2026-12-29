@@ -36,8 +36,8 @@
 # that had no sound or no music, or that could not use a map pack or something
 # of the player's settings file, one message says so (after_game).
 #
-# A build with a name (such as "test build 5"): the program has it behind
-# "port build: ". The script that makes the folder
+# For a named build the program uses the label "port build: " followed by
+# the build name (such as "test build 5"). The script that makes the folder
 # writes the same name into the line below. When the two differ, one of the
 # files is another version's that stayed in the folder, so the game is not
 # started and the player is told.

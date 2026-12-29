@@ -72,7 +72,7 @@ PORT_IMPORT int __stdcall Thread32Next(void *snapshot, void *entry);
 PORT_IMPORT long __stdcall NtQueryInformationThread(void *thread, int information, void *data, unsigned long size,
 	unsigned long *written);
 
-/* the image's own first byte, its PE header behind it (the linker's) */
+/* The linker defines __ImageBase at the first byte of the loaded PE image. */
 extern char __ImageBase[];
 
 /* ---- the gamepad backend's motor stop (port/runtime/gamepad_windows.c;

@@ -42,7 +42,7 @@ what the hardware did:
 
 - how a [placed sound](#placed-sounds) is shared between the front and rear
   speakers, how those shares are combined on two speakers, and how much of the
-  centre and a room's rear returns each speaker gets;
+  center and a room's rear returns each speaker gets;
 - that a level the game moves glides to its new value, and for how long;
 - the shape of a room's echo: how many returns there are and where they fall (the
   game's numbers set its level, delays, decay and highs);
@@ -85,11 +85,11 @@ in floating point and converts the sums to 16 bits at the end.
 | Bin | On two speakers |
 | --- | --- |
 | 0 or 6, 1 or 7: front left, front right | that side, 1; for a sound that has a rear bin too, see [Placed sounds](#placed-sounds) |
-| 2: centre | 0.7071 to each side |
+| 2: center | 0.7071 to each side |
 | 3: low frequency | 1/2 to each side |
 | 4 or 8, 5 or 9: rear left, rear right | that side, 0.7071; for a sound that has a front bin too, see [Placed sounds](#placed-sounds) |
 | 10: the rooms' send | nothing by itself |
-| 13: speech by radio | what the input that reads the bin makes of it, behind [the distortion](#speech-by-radio) |
+| 13: speech by radio | the input routes the speech to the speakers after [distortion](#speech-by-radio) |
 | 14: the curves the game plays into itself | 1/2 to each side |
 | 11, 12, 15 to 30 | what the inputs assigned to that bin make of it |
 | 31 | the voice a stream is given to, with that voice's level, place and room |
@@ -143,12 +143,12 @@ with it: it counts a sound at four speakers as the root of their squares
 move a sound from behind to the front as loud as it is
 ([its sends](../../../src/sound/sound_stream_codecs.cpp)).
 
-**The centre bin** goes to each side at 0.7071. The game has separate centre
+**The center bin** goes to each side at 0.7071. The game has separate center
 levels for stereo and surround. For a source with speaker mode `_sound_speakers_center`
-(which uses the centre and low-frequency bins on surround), `add_source_mixbins` in
+(which uses the center and low-frequency bins on surround), `add_source_mixbins` in
 `sound_stream_codecs.cpp` sends half the gain to each front speaker on stereo (when four
-slots remain), bypassing the centre bin. When the game sends another player's voice evenly to
-the speakers, it gives the front pair and the centre the same sound at full
+slots remain), bypassing the center bin. When the game sends another player's voice evenly to
+the speakers, it gives the front pair and the center the same sound at full
 level. On two speakers each side then gets 1 + 0.7071 times that level.
 
 ## Filters, oscillators and envelopes
@@ -179,11 +179,12 @@ in `modulation.c`.
 ## Speech by radio
 
 The scripts of ten levels play some lines by radio. The game sends them through a low-pass at 1,200 Hz to
-bin 13. There one of the console's effect programs distorted the sound. The game describes the effect in seven
-numbers ([its writer](../../../src/sound/sound_transmission_and_effects.cpp)): a level, and three for each of two equalizers,
-one before the distortion and one behind it: the frequency in the middle of its band, the gain there, and its quality.
-The lower the quality, the wider the band. The lines by radio ask for a level of 0.25 or 0.2,
-for 30 dB less around 120 Hz before the distortion and for 30 dB less around 80 Hz behind it. The input that reads the
+bin 13. There one of the console's effect programs distorted the sound. The game sets
+[seven values](../../../src/sound/sound_transmission_and_effects.cpp) for the effect. One sets the level.
+The other six set the center frequency, gain and quality of each of two equalizers, one before the
+distortion and one after it.
+The lower the quality, the wider the band. For radio speech the game sets the level to 0.25 or 0.2.
+It cuts 30 dB around 120 Hz before distortion and 30 dB around 80 Hz afterwards. The input that reads the
 bin plays to all six speaker bins at full level.
 
 `distortion.c` uses these numbers. What the console's program did to the wave between the two equalizers is not known.

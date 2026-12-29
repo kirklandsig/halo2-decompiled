@@ -13,7 +13,7 @@ FORMATS = ("%f", "%e", "%g", "%E", "%G", "%#g", "%5.3f", "%.1f", "%.2f", "%.3f",
            "%.0f", "%.3e", "%.0e", "%.10g", "%.17g", "%.20f", "%.1g", "%+08.2f",
            "%-10.3e", "% g", "%#.0e", "%.25e", "%#.0f", "%012.4f")
 MANTISSA = (1 << 52) - 1
-QUIET = 1 << 51   # the bit that tells a quiet NaN from a signalling one
+QUIET = 1 << 51   # the bit that tells a quiet NaN from a signaling one
 
 
 def bits_of(value):

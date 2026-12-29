@@ -468,6 +468,24 @@ def run_made_test(objs, log, report):
     return run_card_pictures(objs, log, report, "made", cards, check_card, title)
 
 
+def write_layer_headers(folder):
+    """Write platform headers with 32-bit console words and the C declarations used by the 64-bit tests."""
+    platform = folder / "platform"
+    platform.mkdir(parents=True, exist_ok=True)
+    for header in sorted((ROOT / "port" / "platform").glob("*.h")):
+        text = header.read_text()
+        if header.name == "system_types.h":
+            for name, kind in LAYER_WORDS.items():
+                text, count = re.subn(r"(?m)^typedef (?:unsigned )?long %s;" % name, "typedef %s %s;" % (kind, name), text)
+                if count != 1:
+                    raise ValueError(f"Expected one definition of {name} in port/platform/system_types.h")
+        (platform / header.name).write_text(text)
+    for words, text in (("words", LAYER_STRING), ("more", LAYER_STRING_MORE)):
+        (folder / words).mkdir(exist_ok=True)
+        (folder / words / "string.h").write_text(text)
+        (folder / words / "stdlib.h").write_text("#pragma once\n")
+
+
 def build_layer_tests(log, tests=tuple(sorted({test for _, test, _, _ in LAYER_RUNS})), place="layer", more=()):
     """Build the device and these tests for 64 bits under OUT/PLACE, with MORE words for the compiler and the linker.
     Remove the platform and obj folders there first.
@@ -476,19 +494,11 @@ def build_layer_tests(log, tests=tuple(sorted({test for _, test, _, _ in LAYER_R
     platform, objdir = folder / "platform", folder / "obj"
     for made in (platform, objdir):
         shutil.rmtree(made, ignore_errors=True)
-        made.mkdir(parents=True)
-    for header in sorted((ROOT / "port" / "platform").glob("*.h")):
-        text = header.read_text()
-        if header.name == "system_types.h":
-            for name, kind in LAYER_WORDS.items():
-                text, count = re.subn(r"(?m)^typedef (?:unsigned )?long %s;" % name, "typedef %s %s;" % (kind, name), text)
-                if count != 1:
-                    return None, "port/platform/system_types.h has no %s as this test knows it" % name
-        (platform / header.name).write_text(text)
-    for words, text in (("words", LAYER_STRING), ("more", LAYER_STRING_MORE)):
-        (folder / words).mkdir(exist_ok=True)
-        (folder / words / "string.h").write_text(text)
-        (folder / words / "stdlib.h").write_text("#pragma once\n")
+    objdir.mkdir(parents=True)
+    try:
+        write_layer_headers(folder)
+    except ValueError as error:
+        return None, str(error)
     sources = [src for where in (GRAPHICS, ROOT / "port" / "runtime", WINDOW) for src in sorted(where.glob("*.c"))
                if "_test" not in src.name] + [GRAPHICS / LAYER_START]
 

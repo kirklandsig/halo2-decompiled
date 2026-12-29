@@ -159,7 +159,7 @@ static VkResult finish(VkCommandBuffer commands)
 			.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
 			.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, .newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
 			.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-			.image = image, .subresourceRange = colour};
+			.image = image, .subresourceRange = color};
 		vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
 			0, 0, NULL, 0, NULL, 1, &barrier);
 	}
@@ -167,7 +167,7 @@ static VkResult finish(VkCommandBuffer commands)
 }
 
 /* Compare the swapchain image with the software drawing in BGRA order.
-   Require opaque pixels and black bars. Return the largest colour channel error. */
+   Require opaque pixels and black bars. Return the largest color channel error. */
 static int compare(const unsigned char *actual, const unsigned char *reference, const struct port_window_picture *p)
 {
 	int worst = 0;

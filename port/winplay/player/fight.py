@@ -89,7 +89,7 @@ class Fight:
         self.fight_on = True                        # (the checks also play without the rule)
         self.fight, self.fights = None, []          # the one that is on; each one's note
         self.climbs = {}                            # how far a held trigger lifts the view from push to push, by weapon
-        self.turn_fast = None                       # degrees a read with the look stick right over, learnt
+        self.turn_fast = None                       # degrees a read with the look stick right over, learned
         self.blows, self.finishes = 0, 0
         self.damage_by_range = {}                   # (weapon, distance label) to bursts, rounds used and damage
         Fight.begin_again(self)
@@ -106,7 +106,7 @@ class Fight:
 
     def fight_step(self, view, pad, now, second, r):
         """One push of the fight; True while it has the unit, and the walk waits."""
-        if not self.fight_on or self.vital is None or r.get("unit centre") is None or not self.playing():
+        if not self.fight_on or self.vital is None or r.get("unit center") is None or not self.playing():
             return False
         foes, why = [], self.fight_waits(second)
         if why is None:
@@ -229,7 +229,7 @@ class Fight:
         if second - f["from"] >= FIGHT_MOST and (
                 self.target is not None or second - f.get("effective at", f["from"]) >= FIGHT_MOST / 2.0):
             return "its %g s" % FIGHT_MOST
-        if self.back_from_fight(foes, second, r["unit centre"]):
+        if self.back_from_fight(foes, second, r["unit center"]):
             return "the shield is %.2f and no enemy within %g: the retreat's turn" % (v["shield"], LEVEL_FIGHT_CLOSE)
         return None
 
@@ -385,7 +385,7 @@ class Fight:
             tilt -= climb / 2.0
         f["quick"] = pulls and self.triggers.get(hand.get("kind")) in TRIGGER_QUICK
         keep = shield and o["distance"] <= KEEP_OFF and not unarmed and may_have_rounds and self.deck is None and \
-            self.footing(r["unit centre"], bearing(o["at"], r["unit centre"]), FOOTING_BACK)
+            self.footing(r["unit center"], bearing(o["at"], r["unit center"]), FOOTING_BACK)
         # Blows can pass over a small enemy below the view. After a miss, prefer firing if possible.
         struck, strength = f.pop("struck", None) or (None, None)
         if struck is not None and any(b["index"] == struck and b["body"] + b["shield"] >= strength - BLOW_MISS_MAX_LOSS
@@ -533,7 +533,7 @@ class Fight:
         Return True after a walking push. Return False and leave the enemy alone for a while
         if the unit has used up its approaches.
         The push is marked "off_way" so that LevelAnswer.judge() does not count it as a step toward the volume."""
-        f, o, u = self.fight, s.enemy, r["unit centre"]
+        f, o, u = self.fight, s.enemy, r["unit center"]
         f["charges"] += 1
         if f["charges"] > LEVEL_ARMS_PUSHES:
             self.let_go_of(o["index"], second)

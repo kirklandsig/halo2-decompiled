@@ -4,7 +4,7 @@ The Windows and Linux PC builds use **clang with Microsoft's C++ layout** for th
 The targets are `i686-pc-windows-msvc` for Windows and `i686-pc-windows-msvc-elf` for Linux.
 The latter keeps the same layout in ELF objects. For other processors see [ARM](arm.md).
 
-`port/probe.py` supplies the compiler command used by `port/link.py`. Optimised game files also
+`port/probe.py` supplies the compiler command used by `port/link.py`. Optimized game files also
 go through [the float rounding step](float_rounding.md). The table explains the main flags.
 
 | Flag | Why |
@@ -24,7 +24,7 @@ go through [the float rounding step](float_rounding.md). The table explains the 
 | `-no-pie` at the Linux link | the program uses fixed addresses |
 | `-DGAME_BUILD=1` | the whole game, as `tools/game_build.py` builds it, and not the checker's single functions |
 
-`link.py` adds [further flags when optimising](../../link/docs/program.md#an-optimised-game-build).
+`link.py` adds [further flags when optimizing](../../link/docs/program.md#an-optimized-game-build).
 In particular, `-mllvm -enable-load-in-loop-pre=false` keeps a loop waiting for another thread
 from reading its flag just once.
 
@@ -56,7 +56,7 @@ object left in that tag's `obj/` folder. `--help` lists every option.
 | `--tag TAG`, `--jobs N`, `--files FILE ...` | name the output folder, compile N files at once (default 8), or select files by path or pattern from the repository's root |
 | `--compare TAG` | count files that now pass or fail differently from that run, and list the ones that now fail |
 | `--list` | every failing file with its first error |
-| `--objects`, `--opt 0\|1\|2` | write objects to `obj/` at the chosen optimisation level (default 1). With `llvm-nm` or `nm` installed and at least one object, the probe groups undefined names in `undefined.txt` and flags functions found only in `src/stubs/` in the summary. `--objects` cannot be combined with `--strip-asm` |
+| `--objects`, `--opt 0\|1\|2` | write objects to `obj/` at the chosen optimization level (default 1). With `llvm-nm` or `nm` installed and at least one object, the probe groups undefined names in `undefined.txt` and flags functions found only in `src/stubs/` in the summary. `--objects` cannot be combined with `--strip-asm` |
 | `--compat DIR`, `--platform DIR` | another compiler layer, another platform layer, to try a changed copy |
 
 ### Current numbers
@@ -83,7 +83,7 @@ layout, clang needs a source change for some narrow parameters.
 | `__asm { }` (63 source files and 11 headers) | cannot read it | reads it |
 | fastcall as the default | has no option; `compat/msvc.h` leaves the word out, so that all functions are alike | has it |
 | a pointer to a member function takes 4 bytes | 8 bytes, so classes that hold one grow and their size checks fail | the same |
-| a class with virtual functions has its first member at the class's own alignment (`c_physlib_body_motion_state`: at 16) | at 4, right behind the pointer to the functions. Most files that fail a check of a size or an offset read that class | the same |
+| a class with virtual functions has its first member at the class's own alignment (`c_physlib_body_motion_state`: at 16) | at offset 4, immediately after the pointer to the virtual function table. Most files that fail a check of a size or an offset read that class | the same |
 | `goto` past a variable with a first value (about 20 files) | an error no option turns off. `compat/msvc.h` writes each `goto label;` as `goto *&&label;`, which is not checked and compiles to the same jump | taken |
 | a byte after `dword` bit fields starts a new `dword` (6 structures) | it shares theirs; `-mms-bitfields` gives Microsoft's rule | the same |
 | the padding at a base class's end stays empty (the session states) | the next class's first field goes there; no option changes it | the same |

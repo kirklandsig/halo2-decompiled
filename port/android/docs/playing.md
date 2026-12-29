@@ -252,7 +252,11 @@ play. Behind them you see the shape of your picture, with its black bars if it h
    The second row changes the size of all the controls together.
 3. To leave a button out of play, tap it and then **Hide button**. It stays faint on this page.
    Tap the faint button and then **Show button** to bring it back. The stick and **Start** always stay on.
-4. Tap **Done** to keep the layout. **All as at first** brings every button back at its usual place and size.
+4. To keep a button down, tap it and turn on **Tap to hold**. In play, tap once to hold and again to let go.
+   The button stays lit. Try **LT Grenade** to keep firing the left weapon while you steer. You can still drag
+   from either trigger to aim. **Start**, **Back** and the arrows have no such choice.
+5. Tap **Done** to keep the layout. **All as at first** restores the buttons and clears **Tap to hold** except for
+   **Crouch**, which keeps its setting.
 
 Tap beside the buttons to hide the keys, for example when a button lies under them, and once more to show them.
 
@@ -270,11 +274,12 @@ If you leave the page with the phone's own Back, it asks whether to keep your ch
 ### Tap to crouch
 
 Usually you hold **Crouch** and lift your finger to stand. To use one tap, tick **Tap to crouch** in **Settings**
-and tap **OK**. Tap **Crouch** once to crouch and again to stand. The button stays lit while the app holds it down.
-If you are running, slow down before you tap. The game can ignore a press at speed.
+and tap **OK**. This is the same choice as **Tap to hold** for **Crouch**. Tap once to crouch and again to stand.
+You can crouch at a full run. When you press **Crouch** or double tap for it, the app briefly reduces your
+movement, then restores the full push of the stick.
 
-The button lets go when you pause or leave the game, switch apps, use a gamepad in place of touch, or reach
-the end of a match or level. It also lets go in scenes where the game holds the view still.
+All buttons held by a tap let go in menus and scenes, when you pause or leave the game, switch apps or use a gamepad.
+They also let go when the game goes half a second without letting you look around, as when a level loads.
 
 ### Double tap
 
@@ -282,13 +287,12 @@ In **Settings**, use **Double tap on the left** and **Double tap on the right** 
 of the screen. Both start at **Nothing**. You can choose **A Jump**, **B Melee**, **X Use/reload**, **Y Weapon**,
 **LT Grenade**, **Zoom**, **Crouch** or **Light**, even if you hid that button. Tap **OK** to keep your choices.
 
-Tap twice quickly with the same finger in the same free spot. You can steer with your left thumb while you double tap
-on the right, hold **Fire** while you double tap on the left, or double tap on both halves at once. Two fingers down
-in free space on the same half cancel each other. A drag with the tapping finger breaks the pair.
+Tap twice quickly with one finger in the same free spot. Keep the first tap short and still.
+The second touch presses the button as soon as it lands. You can drag from there to move or look around.
+You can also steer on the other half, hold **Fire** or double tap on both halves at once.
 
-When you lift the second time, the game gets a short press. For example, **X Use/reload** reloads. To hold **X**
-to get into a vehicle, keep the button on the screen. With **Tap to crouch** ticked, double tap for **Crouch**
-once to crouch and double tap again to stand. You can also tap the lit **Crouch** button to stand.
+Usually the button gets a short press. With **Tap to hold** on, double tap once to hold and again to let go.
+You can also tap the lit button to let go. A hidden button always gets a short press.
 
 ### Look around by touch
 
@@ -320,7 +324,7 @@ You can turn the view by turning the phone, beside your thumb or a gamepad. It i
 | Speed | At 1.0 the view turns as far as the phone. At 2.0 it turns twice as far. Zoomed in, it turns less by as much as the picture is magnified |
 | Swap left and right, Swap up and down | turn one direction around, each by itself. The look inversion in the game's own menu is for the stick alone |
 
-Turn the phone as if it were a window into the game: to the right to look right, its upper edge towards you to look up.
+Turn the phone as if it were a window into the game: to the right to look right, its upper edge toward you to look up.
 Tilting it like a steering wheel does nothing. It moves the view of the first player, and only while you can look
 around in a level. The gyroscope is off everywhere else, and always while the setting is off. On a phone without a
 gyroscope the page says so.

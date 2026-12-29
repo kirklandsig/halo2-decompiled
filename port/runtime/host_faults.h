@@ -41,7 +41,7 @@ int PORT_HOST_CALL port_sse_fixup_install(void);
 /* Return the total number of SSE instructions the fix-up has completed,
    including packed arithmetic. If places is non-null, store the number
    of distinct instruction addresses in *places, up to 64. Repeated
-   executions count towards the total. Thread-safe. Both counts are
+   executions count toward the total. Thread-safe. Both counts are
    zero on ARM Linux. */
 unsigned long PORT_HOST_CALL port_sse_fixup_count(unsigned long *places);
 

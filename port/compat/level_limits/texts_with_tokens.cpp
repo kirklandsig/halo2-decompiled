@@ -19,7 +19,7 @@ static bool is_team_game;
 bool __fastcall game_engine_is_team_game(void) { return is_team_game; }
 void __fastcall parse_text_substitutions(word *, long) {}
 
-/* The room for the text, and behind it letters that nobody may change. */
+/* Space for the text followed by letters that must stay unchanged. */
 static word buffer[2 * ROOM];
 
 /* Returns the formatted text. The letters after the source simulate a second string on
@@ -36,7 +36,7 @@ static word const *text_of(wchar_t const *text, s_event *event)
 	return buffer;
 }
 
-/* Tells whether the last text ends in its room and left alone what stands behind it. */
+/* Did the text end within its allotted space and leave the following letters intact? */
 static bool stays_in_its_room(void)
 {
 	for (long i = ROOM; i < 2 * ROOM - 1; i++)
@@ -88,7 +88,7 @@ static void port_test(void)
 	word const *text = text_of(long_text, &event);
 	limit_check(stays_in_its_room(), "one that a longer name makes too long stays in its room");
 	limit_check(wcslen(text) == k_event_text_limit && text[k_event_text_limit - 1] == 'a',
-		"it is cut off behind the 255th letter");
+		"the text is cut off after the 255th character");
 
 	is_team_game = game.variant_flags.teams_enabled = true;
 	limit_check(is(text_of(L"Others: #cause_team_opponent_score", NULL), L"Others: #cause_team_opponent_score"),

@@ -8,7 +8,7 @@ A party is a session whose players stay together between games. A match is a ses
 Two folders inside this one go further:
 
 - [online](online/README.md) deals with the online service: sign-in, friends, messages, matchmaking, ratings and results.
-- [simulation](simulation/README.md) keeps the running game in step on all machines, from a player's input to a moving vehicle.
+- [simulation](simulation/README.md) keeps machines in step. Follow [a player's jump to the host and corrections back](simulation/README.md#in-a-distributed-game).
 
 ## How it works
 

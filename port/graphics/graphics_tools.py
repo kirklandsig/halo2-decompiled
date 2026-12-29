@@ -54,7 +54,7 @@ GAME_OPT = "-O1"
 
 LINK = ["clang", "--target=i686-linux-gnu", "-no-pie"]
 # the device starts a thread (the vertical blank), loads the host's Vulkan loader by name when the drawing backend is
-# asked for, and its vertex stage and rasteriser use the C library's float functions (the whole game's link, through the
+# asked for, and its vertex stage and rasterizer use the C library's float functions (the whole game's link, through the
 # C++ driver, has that library already)
 LINK_LIBS = ["-lpthread", "-ldl", "-lm"]
 
@@ -232,7 +232,7 @@ def compile_objects(jobs, objdir, label, log):
     Stop at the first failure, report it and return None."""
     objects = []
     for cc, src, prefix in jobs:
-        name = str(src.relative_to(ROOT))
+        name = src.relative_to(ROOT).as_posix()
         obj = objdir / (prefix + src.stem + ".o")
         p = run(cc + ["-c", name, "-o", str(obj)], log)
         if p.returncode != 0:
@@ -266,7 +266,7 @@ def build_window_archive(log):
     rt_cc = runtime_cc()
     window_cc = folder_cc(WINDOW / "test.py", rt_cc)
     jobs = [(rt_cc, src, "runtime_") for src in sorted((ROOT / "port" / "runtime").glob("*.c"))
-            if "_test" not in src.name and str(src.relative_to(ROOT)) not in RUNTIME_FILES]
+            if "_test" not in src.name and src.relative_to(ROOT).as_posix() not in RUNTIME_FILES]
     jobs += [(window_cc, src, "window_") for src in sorted(WINDOW.glob("*.c")) if "_test" not in src.name]
     if not any(prefix == "window_" for _, _, prefix in jobs):
         print("window: no port/window C files")
@@ -315,7 +315,7 @@ def compile_and_link_test(test, objs, log, compiler, tag="", *, require_clean=Fa
     stem = src.stem + tag
     obj = OUT / (stem + ".o")
     exe = OUT / stem
-    p = run(compiler + ["-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
+    p = run(compiler + ["-c", src.relative_to(ROOT).as_posix(), "-o", str(obj)], log)
     if p.returncode != 0 or (require_clean and p.stderr.strip()):
         print("%s: the test did not compile%s" % (test, " cleanly" if require_clean else ""))
         print_diagnostic(p.stderr)

@@ -36,24 +36,24 @@ static long voice_turn_count;
 /* a place on the ground at a wanted distance from the talker, in the direction of
    angle. False when there is none, or when the ground is not level there: a unit
    put at an edge would stand with its middle over the drop */
-static bool voice_ground(const real *centre, double angle, real wanted, real *place)
+static bool voice_ground(const real *center, double angle, real wanted, real *place)
 {
 	/* the voice goes by the whole distance, and the ground may be higher or lower
 	   than the talker. So the way across is shorter, and three passes find it */
-	real across = wanted, z = centre[2];
+	real across = wanted, z = center[2];
 	for (int pass = 0; pass < 3; pass++)
 	{
-		place[0] = centre[0] + (real)cos(angle) * across;
-		place[1] = centre[1] + (real)sin(angle) * across;
-		if (!ground_at(place[0], place[1], centre[2] + 2.0f, &z) && !ground_at(place[0], place[1], centre[2] - 2.0f, &z))
+		place[0] = center[0] + (real)cos(angle) * across;
+		place[1] = center[1] + (real)sin(angle) * across;
+		if (!ground_at(place[0], place[1], center[2] + 2.0f, &z) && !ground_at(place[0], place[1], center[2] - 2.0f, &z))
 			return false;
-		real rise = z - centre[2];
+		real rise = z - center[2];
 		if (fabsf(rise) >= wanted)
 			return false;
 		across = sqrtf(wanted * wanted - rise * rise);
 	}
-	place[0] = centre[0] + (real)cos(angle) * across;
-	place[1] = centre[1] + (real)sin(angle) * across;
+	place[0] = center[0] + (real)cos(angle) * across;
+	place[1] = center[1] + (real)sin(angle) * across;
 	real ground = z;
 	if (!ground_at(place[0], place[1], z + 0.5f, &ground) || fabsf(ground - z) > 0.3f)
 		return false;
@@ -79,7 +79,7 @@ struct s_voice_places
 };
 
 /* Tries to put player i VOICE_EDGE inside or outside the talker's reach.
-   The listener starts at its current position (at) and the talker at centre.
+   The listener starts at its current position (at) and the talker at center.
    A player already within VOICE_MARGIN of the desired distance stays there.
    The search starts beyond the talker, with a small turn for each player.
    It tries directions on either side in steps of a sixteenth of a turn.
@@ -89,13 +89,13 @@ struct s_voice_places
    The move must cover at least 3.5 units. A client's move holds on both copies
    only if it exceeds 3 units (docs/system_link_game.md, "The host's moves of
    a client's player"). If no target works, the player stays where it is. */
-static void voice_place_player(long i, long unit_index, const real *at, long talker, const real *centre, bool inside,
+static void voice_place_player(long i, long unit_index, const real *at, long talker, const real *center, bool inside,
 	s_voice_places *places)
 {
 	static const int direction_steps[] = {0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8};
 	const int direction_count = NUMBEROF(direction_steps);
 	const double radians_per_step = 0.3926991;	/* one sixteenth of a circle */
-	real now = separation(centre, at);
+	real now = separation(center, at);
 	real edge = voice_reach() + (inside ? -VOICE_EDGE : VOICE_EDGE);
 	if (fabsf(now - edge) <= VOICE_MARGIN)
 	{
@@ -104,7 +104,7 @@ static void voice_place_player(long i, long unit_index, const real *at, long tal
 	}
 
 	/* from the player to the talker and on, for each player turned a little more */
-	double heading = atan2((double)(centre[1] - at[1]), (double)(centre[0] - at[0])) + (double)i * 0.35;
+	double heading = atan2((double)(center[1] - at[1]), (double)(center[0] - at[0])) + (double)i * 0.35;
 	/* Only the listener and talker are exempt from the spacing rule. */
 	bool exempt[SAMPLED_PLAYERS];
 	for (long j = 0; j < SAMPLED_PLAYERS; j++)
@@ -116,7 +116,7 @@ static void voice_place_player(long i, long unit_index, const real *at, long tal
 	{
 		real wanted = edge + (real)(try_index / direction_count) * (inside ? -1.5f : 1.5f), target[3];
 		double angle = heading + (double)direction_steps[try_index % direction_count] * radians_per_step;
-		if (!voice_ground(centre, angle, wanted, target) || fabsf(separation(centre, target) - wanted) > VOICE_MARGIN ||
+		if (!voice_ground(center, angle, wanted, target) || fabsf(separation(center, target) - wanted) > VOICE_MARGIN ||
 			separation(at, target) < 3.5f ||
 			check_place_spacing(target, exempt, places->given, places->count) != PLACE_ACCEPTED)
 			continue;
@@ -151,8 +151,8 @@ static void voice_place_player(long i, long unit_index, const real *at, long tal
    voice_place_player chooses a position for each listener. */
 static void voice_place(long talker, bool inside)
 {
-	real centre[3];
-	if (player_unit_on_foot(talker, centre) == NONE)
+	real center[3];
+	if (player_unit_on_foot(talker, center) == NONE)
 	{
 		printf("%svoice: the talker, player %ld, has no unit on foot: nobody is moved\n", who, talker);
 		return;
@@ -166,7 +166,7 @@ static void voice_place(long talker, bool inside)
 			continue;
 		long unit_index = player_unit_on_foot(i, at);
 		if (unit_index != NONE)
-			voice_place_player(i, unit_index, at, talker, centre, inside, &places);
+			voice_place_player(i, unit_index, at, talker, center, inside, &places);
 	}
 }
 

@@ -481,7 +481,7 @@ def mut_volatile_local(body, rng, context=None):
     return '\n'.join(lines)
 
 
-def _neighbours(t):
+def _neighbors(t):
     """Return types with opposite signedness or the next smaller or larger width.
     The one-byte integer types can also change to bool, and vice versa."""
     width, sign = WIDTHS[t]
@@ -506,7 +506,7 @@ def mut_retype_wide(body, rng, context=None):
             continue  # a pointer to it would change type too
         old = DECL.match(line)
         family = (CHAR_TYPES if old.group('type') in CHAR_TYPES else INT_TYPES) if old else []
-        choices = [t for t in _neighbours(m.group('type')) if t not in family]
+        choices = [t for t in _neighbors(m.group('type')) if t not in family]
         if choices:
             cands.append((i, m, choices))
     if not cands:
@@ -523,7 +523,7 @@ def mut_recast(body, rng, context=None):
     if not cands:
         return None
     m = rng.choice(cands)
-    t = rng.choice(_neighbours(m.group('type')))
+    t = rng.choice(_neighbors(m.group('type')))
     ptr = m.group('ptr')
     return body[:m.start()] + f'({t}{" " + ptr if ptr else ""})' + body[m.end():]
 

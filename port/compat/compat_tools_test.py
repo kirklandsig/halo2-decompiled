@@ -154,8 +154,8 @@ def extensionless_header(folder):
 
 
 def rename_limits():
-    """same_code.py follows a chain of renames for a few steps, and looks for a name behind a few letters of a type.
-    A longer chain ends at the last step allowed, and a name behind more letters stays as it is."""
+    """same_code.py limits how many renames it follows and how many type letters may precede a name.
+    It stops at the last allowed rename and leaves names with longer prefixes unchanged."""
     steps, letters = same_code.MAX_RENAME_STEPS, same_code.MAX_PREFIX_LENGTH
     chain = ["name_%d" % i for i in range(steps + 2)]
     names = same_code.Names([("identifier", old, new) for old, new in zip(chain, chain[1:])], [])

@@ -1,5 +1,5 @@
 /* port/graphics/graphics_plan_unchanged.c: find spans whose blend leaves
-   the target colour unchanged. A light, for example, can cover a wall
+   the target color unchanged. A light, for example, can cover a wall
    well beyond the reach of its light.
 
    Start at port_pixel_plan_dark, which runs once per draw. It traces
@@ -90,7 +90,7 @@ static unsigned port_plan_dark_of(struct port_pixel_plan const *plan, unsigned f
 					in[k] |= 1u << p;
 		value[0] = in[0] | in[1];
 		value[1] = in[2] | in[3];
-		/* (a dot product is the sum of three, in the colour's parts) */
+		/* (a dot product is the sum of three, in the color's parts) */
 		if (st->ab_dot)
 			value[0] = (value[0] & 8) | ((value[0] & 7) == 7 ? 7 : 0);
 		if (st->cd_dot)
@@ -233,7 +233,7 @@ void port_pixel_plan_dark(struct port_pixel_plan *plan, struct port_pixel_state 
 			}
 		}
 	}
-	/* two texels that do together what neither does alone: a light's colour
+	/* two texels that do together what neither does alone: a light's color
 	   and its shine, each added for itself */
 	for (u = 0; u < plan->used_count; u++)
 		for (pass = u + 1; pass < plan->used_count; pass++)

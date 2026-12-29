@@ -45,7 +45,7 @@
                                                     vectors for the stipple pattern's 32 rows, rounded up to 256 bytes, the
                                                     largest alignment a host may ask of a slot */
 #define PORT_VULKAN_PIPELINES 4096
-/* a pixel stage triangle in the corners' buffer: its three corners (the place, the two colours,
+/* a pixel stage triangle in the corners' buffer: its three corners (the place, the two colors,
    four coordinates, the fog factor, one over w, the place as the software path takes it) and its
    record (four levels of detail, its depth plane or its plane of 1/w, its first float, its flag,
    one over its area, the planes of each coordinate over w, the window z's plane):
@@ -91,7 +91,7 @@ struct port_vulkan_texture
 	struct port_vulkan_image *target;    /* a render target's own image, read as it is: the view alone is this
 	                                        entry's (image and layout are the target's) */
 	int depth_copy;                      /* an image that holds the depth buffer's words as color
-	                                        bytes or its raw depths, made on the host device (port_vk_depth_colour) */
+	                                        bytes or its raw depths, made on the host device (port_vk_depth_color) */
 	int snapshot;                        /* an image of a render target's format that holds a copy of
 	                                        a target, made on the host device for a draw into that target,
 	                                        or, with levels, of the targets its levels are */
@@ -99,7 +99,7 @@ struct port_vulkan_texture
 	uint64_t snapshot_at;                /* and the last draw that made or reused the copy */
 	unsigned long snapshot_changes;      /* the change stamp for a depth copy or the latest of the mip levels' */
 	int raw_depths;                      /* a shadow map's raw depths (a float a texel, read in all
-	                                        four parts: port_vk_depth_colour) */
+	                                        four parts: port_vk_depth_color) */
 	DWORD texel_bytes;                   /* a texture's image: 4 bytes a texel (each channel a whole
 	                                        number the shaders divide by its divisor), 16 four floats,
 	                                        PORT_VK_FOURS four texels' bytes (16 bytes a texel too:
@@ -163,13 +163,13 @@ static unsigned long port_vk_compare_count[3];
 static VkSampler port_vk_the_sampler;    /* every stage's default (draw_states.h) */
 
 /* These pass numbers are part of the pipeline key saved with each shape. */
-enum { PORT_VK_PASS_COLOUR, PORT_VK_PASS_COLOUR_DEPTH, PORT_VK_PASS_DEPTH, PORT_VK_PASS_STENCIL_BYTES };
+enum { PORT_VK_PASS_COLOR, PORT_VK_PASS_COLOR_DEPTH, PORT_VK_PASS_DEPTH, PORT_VK_PASS_STENCIL_BYTES };
 /* The kind of a draw's pass: into the stencil bytes' image, into the depth image alone, or into a color image with a depth
    image beside it or without one. */
 static int port_vk_pass_kind(int stencil_bytes, int depth_only, int has_depth)
 {
 	return stencil_bytes ? PORT_VK_PASS_STENCIL_BYTES : depth_only ? PORT_VK_PASS_DEPTH :
-		has_depth ? PORT_VK_PASS_COLOUR_DEPTH : PORT_VK_PASS_COLOUR;
+		has_depth ? PORT_VK_PASS_COLOR_DEPTH : PORT_VK_PASS_COLOR;
 }
 
 /* a pipeline's shape and state */
@@ -307,7 +307,7 @@ static int port_vk_pixel_draw_ready(void)
 	sizes[2].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
 	sizes[2].descriptorCount = PORT_VULKAN_UNIFORM_SLOTS;
 	sizes[3].type = VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT;
-	sizes[3].descriptorCount = 2 * PORT_VULKAN_UNIFORM_SLOTS;   /* the colour image's and the depth's */
+	sizes[3].descriptorCount = 2 * PORT_VULKAN_UNIFORM_SLOTS;   /* the color image's and the depth's */
 	memset(&pool_info, 0, sizeof(pool_info));
 	pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
 	pool_info.maxSets = PORT_VULKAN_UNIFORM_SLOTS;

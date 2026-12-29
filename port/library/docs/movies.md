@@ -85,7 +85,7 @@ writes no other: blue, green, red and a fourth byte of 255. A row of the film go
 address given (a negative pitch counts upwards), with the film's corner at the column and row asked for, and nothing is
 written outside the surface's rows or past a row's end. Films older than the newest revision of the format keep
 brightness between 16 and 235, which is widened to the whole range; the newest revision already uses all of it. The
-colour's two parts are stored at half size and each value is used for four pixels. Before a film's first picture the
+color's two parts are stored at half size and each value is used for four pixels. Before a film's first picture the
 copy writes black, and a film that ended early keeps its last picture.
 
 ## The memory
@@ -151,7 +151,7 @@ port/library/film_decoder_build.sh windows SOURCE.tar.xz WORK OUT` builds them f
 switched off, then the three decoders switched on, no program, no network, no reader of files, shared libraries only,
 and no GPL or nonfree switch (the script stops unless the source's own configure step reports "LGPL version 2.1 or
 later"). It makes `avcodec-62.dll` and `avutil-60.dll` from FFmpeg 8.1, checks that they ask for nothing but each other
-and Windows' own files, and puts the licence text and a note of the source and the configure line beside them, which
+and Windows' own files, and puts the license text and a note of the source and the configure line beside them, which
 have to travel with the two files. It needs `gcc-mingw-w64-i686` (with `binutils-mingw-w64-i686` and
 `mingw-w64-i686-dev`, which that package brings), `make`, `tar` and `xz-utils`; `nasm` is optional and only adds the
 hand-written assembly. The same script with `linux` in the place of `windows` builds the same two libraries for 32-bit
@@ -211,10 +211,10 @@ stays however long the game goes on (`film_report.h`), and it is written again e
 - **Then what went wrong, if anything did.** These are the reasons in the table above and one more,
   `the game's sound goes nowhere: the film is silent`, for a run with the sound switched off.
 - **Then how far it came:** `it plays` while it is open, also when the run ended there. Once the game has closed it, the
-  number its picture counter had then, the seconds it was open and those of its sound that the device played. A film that
-  went to its end has the count of all its pictures, and so does one that a fault in the file ended early: what went
-  wrong stands before it. `(opened 3 times)` comes behind it for a film that the menu showed again. Without this part the
-  film did not open.
+  number its picture counter had then, the seconds it was open and those of its sound that the device played. The counter
+  shows the full picture count both when the film finishes and when a file error cuts it short. In the latter case,
+  the report gives the error before the playback details. If the menu showed the film more than once, the opening
+  count follows those details, for example `(opened 3 times)`. A film with no playback details did not open.
 
 The disc's three films are 640 by 480. The game draws a film at its own size in the middle of the picture. An image of
 the disc that somebody made smaller can have a short black film in the place of the menu's: after 75 seconds a black
@@ -233,13 +233,13 @@ square stands in the menu for a moment. The line then shows a small size and few
 ## The tests
 
 Run `python3 port/library/test.py` from the repository's root ([the port's tests](../../docs/tests.md)).
-`movie_test.py` writes small films of revisions `i` and `k` with known colours and tones. It also cuts films short
+`movie_test.py` writes small films of revisions `i` and `k` with known colors and tones. It also cuts films short
 and damages headers, lists of pictures, pictures and sound packets. A made-up sound device and made-up game memory
 stand in for the game's.
 
 The tests check:
 
-- the pictures' colours, position, order and rate, and the sound's tones, levels and outputs
+- the pictures' colors, position, order and rate, and the sound's tones, levels and outputs
 - whether pictures follow a slow, fast or stalled device and a change in the host's sound delay
 - whether a film resumes in order when its disk returns, with the same sound as an uninterrupted run
 - closing at any picture, including the first and last, and whether fifty openings leave a file, thread or memory behind

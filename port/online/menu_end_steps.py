@@ -172,7 +172,7 @@ class EndSteps:
         elif self.end_moves >= focus_move_limit(view):
             self.give_up(t, "%s: %d moves and the focus not on %s" % (what, self.end_moves, wanted))
         else:
-            self.end_move = self.move_towards(t, view["focus"], target, what, wanted, focus)
+            self.end_move = self.move_toward(t, view["focus"], target, what, wanted, focus)
             self.end_moves += 1
 
     def end_view_timeout(self, t, at, what, warning=""):
@@ -516,7 +516,7 @@ class EndSteps:
             self.tap(t, "a-button", "step %d, the dialog: the first choice (leave), in focus" % (self.index + 1))
             self.leaving = ["confirmed", t, 1]
         else:
-            self.leave_move = self.move_towards(t, view["focus"], target, "the dialog", "the first choice (leave)")
+            self.leave_move = self.move_toward(t, view["focus"], target, "the dialog", "the first choice (leave)")
 
     def shows_review(self):
         """Return True for the lobby's review, False for ordinary results, or None if unread."""

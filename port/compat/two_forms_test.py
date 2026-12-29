@@ -5,7 +5,7 @@
 
 Each test in port/compat/two_forms includes a game source file and supplies its own inputs.
 Build it with GAME_BUILD on for the port and off for the console byte check.
-Compare the two builds at -O0 and again with the player's optimisation flags.
+Compare the two builds at -O0 and again with the player's optimization flags.
 
 - With GAME_BUILD on, every result must match the console's where the matched code or
   the processor's rules tell us the answer.

@@ -81,7 +81,7 @@ class Stands:
         If no pass is recorded, look for an "onward" volume that contains the unit and is absent from TESTS.
         Credit the pass to a script waiting on a living count or average vitality. Return True if a pass is recorded."""
         on = self.rules("onwards")
-        u = r.get("unit centre") if r else None
+        u = r.get("unit center") if r else None
         script = next((t.script for t in threads or [] if self.for_the_living([t])), None)
         if self.passed or u is None or script is None:
             return False
@@ -136,15 +136,15 @@ class Stands:
             return
         note = s["note"]
         note["ended"] = why
-        if r is not None and r.get("unit centre") is not None:
-            note["left"] = round(flat(r["unit centre"], s["place"]), 2)
+        if r is not None and r.get("unit center") is not None:
+            note["left"] = round(flat(r["unit center"], s["place"]), 2)
         self._row(second, "the way file's stand place after volume %d: %s%s" % (
             s["volume"], why, "" if note["left"] is None else " (%.2f from it)" % note["left"]), r)
 
     def stand_walk(self, view, pad, now, second, r):
         """Return True if the unit starts a push toward the stand place.
         Return False if the place or the unit's position is unknown, the unit is there, or it cannot get there."""
-        s, u = self.stand_place, r.get("unit centre")
+        s, u = self.stand_place, r.get("unit center")
         if s is None or u is None:
             return False
         goal, note = s["place"], s["note"]
@@ -172,7 +172,7 @@ class Stands:
         Ignore height differences on a moving floor or inside the volume, which may span a lift shaft."""
         if not self.ways or self.ways_off or self.frame is None:
             return False
-        u, edged = r["unit centre"], [v for v in self.ways["stands"] if v in self.ways["edges"]]
+        u, edged = r["unit center"], [v for v in self.ways["stands"] if v in self.ways["edges"]]
         # (a run from a save made there has seen no wait pass: the one in whose box the unit stands)
         vol = self.last_passed() if self.passed else next((v for v in edged if self.in_box(v, u)), None)
         if vol not in edged or vol in self.ways["onwards"]:
@@ -199,7 +199,7 @@ class Stands:
 
     def turn_view(self, view, pad, now, second, r, point, doing, words):
         """Turn toward POINT and return True if the unit pushed the look stick."""
-        want = angle_change(angles(r["direction"])[1], bearing(r["unit centre"], point))
+        want = angle_change(angles(r["direction"])[1], bearing(r["unit center"], point))
         if abs(want) > LEVEL_FIGHT_AIM:
             reads = self.turn_reads(want)
             self.look_push(view, pad, now, second, r, want, reads, "the level: %s, a turn %s %d reads (%.0f degrees to %s)" % (
@@ -250,7 +250,7 @@ class Stands:
         """On a way with no target volume, pause for a nearby hidden enemy to appear.
         Return True while waiting or when abandoning the way after a timeout."""
         k = self.current_way
-        if k is None or k["volume"] is not None or r.get("unit centre") is None or self.vital is None or \
+        if k is None or k["volume"] is not None or r.get("unit center") is None or self.vital is None or \
                 not self.fight_on or self.unarmed() or self.retreat is not None or self.fight is not None:
             self.ambush = None
             return False
@@ -290,7 +290,7 @@ class Stands:
                 return
             self.out_there = note.get("ended") == "walked to its end"
         if inside:
-            self.walk_to(view, pad, now, second, r, self.out_by_side(r["unit centre"], local),
+            self.walk_to(view, pad, now, second, r, self.out_by_side(r["unit center"], local),
                          "the level: out of volume %d ({reads}, {left} to its side)" % self.index, least=2)
             return
         away = horizontal_box_distance(local, self.extents)

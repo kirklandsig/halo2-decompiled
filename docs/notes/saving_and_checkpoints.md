@@ -64,6 +64,10 @@ An awake enemy counts as a threat in any of these cases.
   or is reacquiring after regaining sight (`_prop_being_reacquired`), the limit is
   5 seconds.
 
+For combat alone, [`checkpoint_is_combat_clear`](../../src/saves/checkpoint_sequence.cpp) checks
+projectiles, burning fuses, dangerous effects, attacking or dying units and enemy threats.
+It leaves the pending request alone.
+
 A script can test `checkpoint_can_save` with `hs_checkpoint_can_save`. An AI trigger
 can make the same test with `_condition_can_save` in
 [ai_triggers_and_scenes.cpp](../../src/ai/squads/ai_triggers_and_scenes.cpp).
@@ -98,9 +102,10 @@ itself, so it fits only a game with the same version, the same pieces and the sa
 (`game_state_header_fits_build`). Its header, `s_saved_state_header`, also names the map, the game options and
 the part of the level that was loaded.
 
-## The two copies
+## The two checkpoint copies
 
-There are two files, `savegame0.bin` and `savegame1.bin`, on drive `n` ([where the port
+These copies serve only the loaded map. The [saved campaign](#going-on-another-day) has its own file.
+The checkpoint files are `savegame0.bin` and `savegame1.bin` on drive `n` ([where the port
 keeps them](../../port/docs/saves.md)). Each checkpoint goes into the slot opposite the
 one now selected. The game selects the new slot even if the write fails. A failed write
 leaves the other copy whole, but the next death starts the level again.
@@ -154,11 +159,19 @@ whether this tick is the one just loaded (`hs_game_is_at_loaded_tick`) and leave
 
 ## Going on another day
 
-A checkpoint file is good only while its map is loaded. When a player quits a solo campaign,
-[`main_perform_quit`](../../src/main/main_quit_and_bsp_switch.cpp) calls `game_state_save_to_profile`. It first goes
+When a player quits a solo campaign, [`main_perform_quit`](../../src/main/main_quit_and_bsp_switch.cpp)
+calls [`game_state_save_to_profile`](../../src/saves/game_state_memory.cpp). It first goes
 back to the last checkpoint, so whatever came after it is lost. Without a usable checkpoint it keeps
 the game as it stands. Then it writes the whole block to `auxilary.bin` (spelled that way) in the folder
 of the player's profile. A campaign for two is not kept. Its players go back to the lobby.
+
+On Xbox, [`signed_file_write_work`](../../src/saves/saved_game_file_tasks.cpp) overwrites the campaign file.
+It blanks the header, writes the body, fills in the header and writes the signature last.
+A power cut can cost the player the old save. The game rejects a mismatched signature.
+
+[The port](../../port/runtime/docs/saves.md#saved-games) normally flushes a separate file to disk before
+replacing the old one. It can finish the replacement after a restart. If space runs short it can
+still overwrite the old file and lose it on interruption.
 
 Once the profile marks the campaign as saved, the campaign menu offers to resume it.
 The menu checks the file's signature and reads the level and difficulty. When the level
@@ -202,6 +215,5 @@ also has a picture for the console's own menu. A profile's also has the saved ca
 | The saved campaign has a wrong signature | A dialog in the campaign menu instead of the level |
 | A checkpoint is not written in full | Nothing. The message still says "saved", and the next death starts the level again |
 
-A campaign write leaves the header blank while it writes the body. It then writes the
-real header and finally the signature. For failures that the game does not report, see
+For failures that the game does not report, see
 [Faults of the original game](original_faults.md#saving).

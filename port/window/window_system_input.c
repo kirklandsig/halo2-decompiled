@@ -459,7 +459,7 @@ static void port_system_wheel_came(int turned)
 
 /* ---- the pointer's hold ---- */
 
-/* The window's inside, on the desktop; 0 when it has none (minimised, or
+/* The window's inside, on the desktop; 0 when it has none (minimized, or
    cut to its frame). */
 static int port_system_inside(struct port_system_rect *rect)
 {
@@ -498,7 +498,7 @@ void port_system_doubt_hold(void)
 
 void port_system_hold_follows(void)
 {
-	struct port_system_rect inside = {0, 0, 0, 0}; /* as long as it is minimised */
+	struct port_system_rect inside = {0, 0, 0, 0}; /* as long as it is minimized */
 	port_system_inside(&inside);
 	if (!port_system_same(&inside, &port_system_input.held_in))
 		port_system_doubt_hold();

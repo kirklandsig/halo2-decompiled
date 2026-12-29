@@ -1,4 +1,4 @@
-// Check the grid coordinates of both box corners and a sphere's centre before the collision tree walk.
+// Check the grid coordinates of both box corners and a sphere's center before the collision tree walk.
 // The console rounds each scaled coordinate to float once, then converts it to an integer in assembly.
 // @only -O2: without optimization every step is rounded, and 8 of the 12 queries give different grid coordinates.
 

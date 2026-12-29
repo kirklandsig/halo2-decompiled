@@ -13,7 +13,7 @@ from winplay.memory import TAG_RECORD, record_offset
 
 INSTANCES_MOST = 4096   # maximum number of instances to read per structure
 SIGHT_FAR = 16.0        # half-width of the cube of level surfaces cached around the eye
-SIGHT_MOVED = 4.0       # refresh the cache when the eye moves farther than this from the cube's centre
+SIGHT_MOVED = 4.0       # refresh the cache when the eye moves farther than this from the cube's center
 SIGHT_ENDS = (0.05, 0.25)       # distances to trim from the eye and target ends of a sight line
 # Find the object's collision meshes through its model.
 # Search the first SHAPE_IN bytes of the model for SHAPE_GROUP ("coll" in ASCII) followed by

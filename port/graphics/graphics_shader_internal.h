@@ -51,7 +51,7 @@ struct port_spirv
 	int first_lane;                /* the module reads a value of its subgroup's first lane (SPIR-V
 	                                  1.3 and its two capabilities) */
 	int may_contract;              /* the lighter shader allows this for color and texture work */
-	int relaxed;                   /* there: what is worked out now may be in half precision (colours) */
+	int relaxed;                   /* there: what is worked out now may be in half precision (colors) */
 };
 
 int port_words_more(struct port_spirv *s, struct port_words *w, size_t n);
@@ -276,11 +276,14 @@ static inline uint32_t port_declare(struct port_spirv *s, uint32_t pointer_type,
 {
 	uint32_t id = port_new_id(s);
 	PORT_OP(s, &s->globals, OP_VARIABLE, pointer_type, id, storage);
-	/* FragDepth is the only scalar float output. Both shader families must give it
-	   the same value across programs even when depth writes are masked off. */
-	if (pointer_type == s->p_out_float)
-		PORT_OP(s, &s->notes, OP_DECORATE, id, DECORATION_INVARIANT);
 	return id;
+}
+
+/* Mark the vertex position invariant so later passes cover the same pixels. */
+static inline void port_shader_position(struct port_spirv *s, uint32_t position)
+{
+	PORT_OP(s, &s->notes, OP_DECORATE, position, DECORATION_BUILT_IN, BUILT_IN_POSITION);
+	PORT_OP(s, &s->notes, OP_DECORATE, position, DECORATION_INVARIANT);
 }
 
 static inline uint32_t port_binary_int(struct port_spirv *s, uint32_t code, uint32_t a, uint32_t b)
@@ -416,7 +419,7 @@ struct port_fragment
 	   (port_shader_corner_vector), 0 for one unavailable there */
 	uint32_t corners, p_corner_vector;
 	uint32_t corner_vectors[3][PORT_PIXEL_CORNER_FLOATS / 4];
-	/* the target's colour image as an input attachment (with key->blend):
+	/* the target's color image as an input attachment (with key->blend):
 	   the variable and its type */
 	uint32_t target, t_subpass;
 	/* the depth buffer's depth part as an input attachment (with
@@ -434,18 +437,18 @@ struct port_fragment
 	   made), and whether its colors and its texels are good enough in half
 	   precision */
 	uint32_t light_types[3];
-	int colours_relaxed, texels_relaxed;
+	int colors_relaxed, texels_relaxed;
 	/* Coordinates for choosing a flat texture's mip level before water displaces
 	   the sample. A zero first ID means to use the sampling coordinates. */
 	uint32_t level_place[2];
 	/* the variables of the interface: the vertex shader's outputs (0: read
 	   from the corners' buffer or unused), the record's first vector index in place of the flat ones, the
-	   colour, the depth and the pixel's place; and the inputs' numbers */
+	   color, the depth and the pixel's place; and the inputs' numbers */
 	uint32_t inputs[PORT_FRAGMENT_INPUTS], number, output, depth_output, frag_coord;
 	uint32_t loaded[PORT_FRAGMENT_INPUTS][4];
 };
 
-/* Read the current pixel from a colour or depth input attachment at offset (0, 0). */
+/* Read the current pixel from a color or depth input attachment at offset (0, 0). */
 static inline __attribute__((always_inline)) uint32_t port_shader_attachment_pixel(struct port_fragment *f,
 	uint32_t attachment)
 {
@@ -483,7 +486,7 @@ static inline uint32_t port_shader_lod_number(struct port_fragment *f, DWORD sta
 	return port_uniform(f, PORT_U_LOD + 2 * (int)stage + field / 4, field % 4);
 }
 
-uint32_t port_shader_colour(struct port_spirv *s, uint32_t out[4]);
+uint32_t port_shader_color(struct port_spirv *s, uint32_t out[4]);
 int port_fragment_outputs(struct port_fragment *f, uint32_t *interface);
 void port_fragment_entry(struct port_fragment *f, uint32_t const *interface, int n, int depth_greater);
 void port_fragment_offsets(struct port_fragment *f, uint32_t *across, uint32_t *down);

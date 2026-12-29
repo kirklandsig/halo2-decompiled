@@ -160,7 +160,7 @@ def is_eh_stub(instructions, handlers):
     return all(i.mnemonic in ('lea', 'mov', 'add') and i.op_str.split(',')[0] in ('ecx', 'eax') for i in body)
 
 
-def fill_from_neighbours(rows):
+def fill_from_neighbors(rows):
     """Fill missing owners in place, with rows in address order.
 
     Use the nearest known owner on each side. If both agree, use that
@@ -321,7 +321,7 @@ def discover_rows(args, image, old_rows):
             row['owner'] = 'eh'
     rows.sort(key=lambda r: r['va'])
     check_unique(rows)
-    fill_from_neighbours(rows)
+    fill_from_neighbors(rows)
     text = image.section('.text')
     apply_owners(rows, owners, (text.va, text.va + text.vsize))
     return rows, handlers

@@ -32,7 +32,7 @@ void __fastcall simulation_event_send_surface_damage(long, long, long, s_damage_
 void __fastcall breakable_surface_mark_changed(long, long) {}
 
 /* The bits of all surfaces, and around them what else the game keeps. */
-static struct { byte before[64]; s_breakable_surface_state state; byte behind[64]; } memory;
+static struct { byte guard_before[64]; s_breakable_surface_state state; byte guard_after[64]; } memory;
 
 enum { BITS_PER_BYTE = 8, NOTHING = -1, MULTIPLE_OR_OUTSIDE_ROW = -2 };
 
@@ -92,8 +92,9 @@ static void port_test(void)
 		"a hit on one that cannot break goes on as it always did");
 	limit_check(broken_by(0, NONE, 0) == 0 && broken_by(LAST_PART, NONE, SURFACES - 1) == SURFACES - 1,
 		"a surface of the level itself breaks");
-	limit_check(broken_by(LAST_PART, PIECES - 1, UNBREAKABLE) == NOTHING, "behind the last piece nothing is changed");
-	limit_check(broken_by(LAST_PART, NONE, SURFACES) == NOTHING, "nor behind the last surface of the level itself");
+	limit_check(broken_by(LAST_PART, PIECES - 1, UNBREAKABLE) == NOTHING,
+		"a hit on an unbreakable surface of the last piece changes no bits");
+	limit_check(broken_by(LAST_PART, NONE, SURFACES) == NOTHING, "a hit past the last level surface changes no bits");
 	limit_check(broken_by(0, 0, NONE) == NOTHING && broken_by(0, NONE, NONE) == NOTHING,
 		"a surface without a number takes no other's bit");
 	limit_check(broken_by(0, 2, -2) == NOTHING && broken_by(0, NONE, -2) == NOTHING, "nor does one with a negative number");

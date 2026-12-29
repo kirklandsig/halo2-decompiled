@@ -48,7 +48,7 @@ struct port_vk_compared
 	unsigned long depths_far, far_by[PORT_VK_BY_KINDS], stencils;
 };
 
-/* how far apart two colours are in the byte that differs most */
+/* how far apart two colors are in the byte that differs most */
 static int port_vk_bytes_apart(DWORD one, DWORD other)
 {
 	int shift, most = 0;
@@ -79,8 +79,8 @@ PORT_VK_INLINE void port_vk_keep_largest(struct port_vk_compared *found, struct 
 	}
 }
 
-/* a pixel of the colour image that differs, counted by how far */
-static void port_vk_colour_differs(struct port_vk_compared *found, struct port_vk_difference const *pixel)
+/* a pixel of the color image that differs, counted by how far */
+static void port_vk_color_differs(struct port_vk_compared *found, struct port_vk_difference const *pixel)
 {
 	int const apart = port_vk_bytes_apart(pixel->drawn, pixel->kept);
 	found->far |= apart > 1;
@@ -137,7 +137,7 @@ static void port_vk_check_pixels(struct port_vulkan_image const *image, unsigned
 			if (image->depth)
 				port_vk_depth_differs(found, &pixel);
 			else
-				port_vk_colour_differs(found, &pixel);
+				port_vk_color_differs(found, &pixel);
 		}
 	}
 }
@@ -161,7 +161,7 @@ static void port_vk_compared_tell(struct port_vulkan_image const *image, struct 
 	if (!found->far && !image->depth && found->pixels <= (unsigned long)image->width * image->height / 10000 + 1)
 	{
 		if (port_target_counts.frames_one_step_off++ < PORT_VK_CHECK_LINES)
-			fprintf(stderr, "graphics: check: frame %lu: %lu pixels of the colour image are one step from the "
+			fprintf(stderr, "graphics: check: frame %lu: %lu pixels of the color image are one step from the "
 				"device's memory in a byte, first at %lu, %lu\n", frame, found->pixels, column, row);
 		return;
 	}
@@ -169,8 +169,8 @@ static void port_vk_compared_tell(struct port_vulkan_image const *image, struct 
 	if (!found->far && !image->depth)
 	{
 		if (port_vk_pixel_count[PORT_VKP_FRAMES_ONE_STEP]++ < PORT_VK_CHECK_LINES)
-			fprintf(stderr, "graphics: check: frame %lu: %lu pixels of the colour image are one step from the "
-				"device's memory in a byte at most (the pixel stage's filtered and weighed colours), first at "
+			fprintf(stderr, "graphics: check: frame %lu: %lu pixels of the color image are one step from the "
+				"device's memory in a byte at most (the pixel stage's filtered and weighed colors), first at "
 				"%lu, %lu\n", frame, found->pixels, column, row);
 		return;
 	}
@@ -186,7 +186,7 @@ static void port_vk_compared_tell(struct port_vulkan_image const *image, struct 
 	if ((*different)++ >= PORT_VK_CHECK_LINES && *different % PORT_VK_CHECK_INTERVAL)
 		return;
 	fprintf(stderr, "graphics: check: frame %lu: the %s image differs from the device's memory in %lu pixels, "
-		"first at %lu, %lu: %08lx against %08lx", frame, image->depth ? "depth and stencil" : "colour", found->pixels,
+		"first at %lu, %lu: %08lx against %08lx", frame, image->depth ? "depth and stencil" : "color", found->pixels,
 		column, row, (unsigned long)found->first.drawn, (unsigned long)found->first.kept);
 	if (!image->depth)
 		fprintf(stderr, "; most apart (%d steps in a byte)", found->steps);

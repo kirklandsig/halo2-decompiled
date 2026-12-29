@@ -225,7 +225,7 @@ static void check_silent_halves()
 		asleep && changes_are(1, 0) && switch_lamps_reach(FAKE_HALF_RIGHT_2, 1) && far.full && far.motors_on && far.wrong == 0);
 
 	/* Leave the grip connected. Replace its right half with one whose
-	   stick has a different centre. */
+	   stick has a different center. */
 	grip.mute = 1;
 	grip.full = 0;
 	const bool gone = changes_are(0, 4);
@@ -237,7 +237,7 @@ static void check_silent_halves()
 	TEST_CHECK("XGetDeviceChanges", "a half taken out of the grip goes too, and the next one there is greeted and plays", gone && changes_are(4, 0) &&
 		half_was_asked(FAKE_GRIP_SIDE, 5) && grip.greeted == 2);
 	pad = open_port(2);
-	TEST_CHECK("XInputGetState", "the new half has its own stick centre", pad && read_state(pad) && sticks_are(0, 0, 0, 0));
+	TEST_CHECK("XInputGetState", "the new half has its own stick center", pad && read_state(pad) && sticks_are(0, 0, 0, 0));
 	if (pad)
 		XInputClose(pad);
 }
@@ -486,7 +486,7 @@ static int run_halves_beside(const char *, void *library)
 {
 	if (!switch_pads_there(library))
 		return 1;
-	take_clock_of_switch_pads();
+	take_gamepad_clock(switch_readers);
 	DWORD seen_in, seen_out;
 	g_fake[0].plugged_in = 1;
 	half_in(FAKE_HALF_LEFT, 1);

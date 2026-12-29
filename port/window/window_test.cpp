@@ -127,7 +127,7 @@ static unsigned int (__cdecl *g_window_flags)(void *window);
 static int (__cdecl *g_usable)(int display, library_rect *rect);
 static int (__cdecl *g_screen_saver_on)(void);
 /* the window hidden and shown again, as the window system would (the
-   test's drivers cannot minimise a window; hidden is the same to the
+   test's drivers cannot minimize a window; hidden is the same to the
    window) */
 static void (__cdecl *g_hide)(void *window);
 static void (__cdecl *g_show)(void *window);

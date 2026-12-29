@@ -4,6 +4,7 @@
        -Iport/platform -Wno-ignored-attributes \
        port/graphics/host/layers_test.c -o build/layers_test && build/layers_test */
 #include "../graphics_pixel.c"
+#include "../graphics_triangles_internal.h"   /* PORT_DEPTH_WINDOW_Z */
 
 #define TEST_NAME "layers"
 #include "host_test.h"
@@ -16,8 +17,10 @@ static int need, reads, bad_read, missing_base, discard, counting, transient, on
 unsigned long port_visibility_serial(void) { return counting; }
 static int device_on(void) { return on; }
 
-/* One block is behind by NEED steps in the second program. A discard loses the
-   same pixels even with the depth comparison set to always. */
+/* Simulate both depth tests missing 16 pixels while steps is below need.
+   Return the sum of the two miss counts, or -1 for a failed read or incomplete
+   base coverage. The control (negative steps) bypasses the depth comparison
+   but still loses those pixels on a discard. */
 static int misses(int steps, int *equal, int *less_equal)
 {
 	if (++reads == bad_read || missing_base)
@@ -72,7 +75,7 @@ int main(void)
 	port_pixel_begin_layer(&state);
 	test_check("a strict comparison stays strict", !state.depth_offset && state.depth_function == D3DCMP_GREATER);
 	state.depth_function = D3DCMP_LESSEQUAL;
-	state.depth = 1;
+	state.depth = PORT_DEPTH_WINDOW_Z;
 	port_pixel_begin_layer(&state);
 	test_check("leave window z alone", !state.depth_offset);
 	state.depth = D3DZB_USEW;
@@ -99,11 +102,15 @@ int main(void)
 	test_check("an unconditional discard gets no bias", chosen(1) == 0);
 	discard = 0;
 	port_pixel_layers_device(device_on, misses);
-	bad_read = reads + 5;
+	/* port_layer_measure tries zero, the control, zero again and the limit before searching. */
+	enum { READS_THROUGH_REPEAT = 3, FIRST_SEARCH_READ = 5 };
+	bad_read = reads + FIRST_SEARCH_READ;
 	test_check("failed read during search keeps zero", chosen(3) == 0 && reads == bad_read);
 	port_pixel_layers_device(device_on, misses);
+	int const before_repeat = reads;
 	transient = 1;
-	test_check("a miss that does not repeat gets no offset", chosen(3) == 0 && reads == bad_read + 3);
+	test_check("a miss that does not repeat gets no offset",
+		chosen(3) == 0 && reads == before_repeat + READS_THROUGH_REPEAT);
 	transient = 0;
 	/* a card whose misses come and go */
 	port_pixel_layers_device(device_on, misses);
@@ -124,9 +131,9 @@ int main(void)
 	on = 0;
 	test_check("a lost card leaves software alone with a least too", chosen(3) == 0);
 	on = 1;
-	int const before = reads;
 	port_pixel_layers_device(device_on, misses);
+	int const before_zero = reads;
 	port_pixel_layers_nearer_choose(0);
-	test_check("explicit zero disables the check and the least", chosen(3) == 0 && reads == before);
+	test_check("explicit zero disables the check and the least", chosen(3) == 0 && reads == before_zero);
 	return test_done();
 }

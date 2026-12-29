@@ -41,7 +41,7 @@ static struct __attribute__((aligned(64))) port_wide_even
 		int slot;                              /* the pixel program register that receives the stage's color */
 		int weighed;                           /* combine four texels instead of taking the first */
 		int own;                               /* one bit per channel to read, excluding copies and constant ones */
-		int grey;                              /* how many channels starting with red share its value (0 for no copies) */
+		int gray;                              /* how many channels starting with red share its value (0 for no copies) */
 		uint32_t dark;                         /* port_even_dark_bits */
 		int from[4];                           /* its four texels (the first alone when it weighs none) */
 		float weight_x, weight_y;              /* of the second column and of the second row */

@@ -139,8 +139,8 @@ static void score(struct function const *f, struct trial *tests, struct way *con
 	}
 }
 
-/* Whether an argument is left out behind the last one on the stack. A function that takes nothing off the stack itself
-   cannot tell this from the same argument on the stack. */
+/* Is an argument omitted after the last one passed on the stack? A function that leaves stack cleanup to the caller
+   cannot tell whether that argument was passed on the stack. */
 static int leaves_out_the_end(struct way const *way, int count)
 {
 	while (count && way->where[count - 1] != STACK_ARGUMENT)

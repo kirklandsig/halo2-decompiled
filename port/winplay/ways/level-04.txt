@@ -3,7 +3,7 @@
 
 level 132
 
-# Walking points give the centre of the player's character (the unit) relative to its start.
+# Walking points give the center of the player's character (the unit) relative to its start.
 # The axes follow the world's x and y, with z up.
 start -592.15 -629.95 1.57 0
 
@@ -117,7 +117,7 @@ way 51  74.65 226.85 -6.80  74.65 228.45 -6.88  76.65 228.25 -7.00  79.05 227.65
 way 51  79.85 229.25 -7.32  80.65 231.05 -7.36
 
 # From 51 to the tunnel before 53, the direct path crosses a group of at least five enemies at
-# (22 to 30, 260 to 268), with vehicles nearby. This route favours steps visible from fewer enemy positions.
+# (22 to 30, 260 to 268), with vehicles nearby. This route favors steps visible from fewer enemy positions.
 # The southern rise hides the unit for 115 of the 131 to the tunnel. Circle the group to the hole in the wall.
 # Dash with two stops to recharge the shield. The first rise hides the unit completely beside a weapon.
 # Behind the second rise, only one position in the group has a clear shot from 19 away.

@@ -86,7 +86,7 @@ static D3DTexture *one_pair, *one_block, *one_word;     /* the same all over: by
 static D3DTexture *pairs[2], *blocks;                   /* random: pairs swizzled and in rows, and compressed */
 static D3DTexture *colors[BUMP_STAGE_COUNT];            /* what the stages 1 to 3 read */
 
-/* the texel of a colour texture's level 0 at a column and a row, for each
+/* the texel of a color texture's level 0 at a column and a row, for each
    stage its own */
 static DWORD color_texel(DWORD stage, DWORD x, DWORD y)
 {
@@ -190,7 +190,7 @@ static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD signed_par
 	D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
 	if (kind == BLOCKS)
 	{
-		/* every block the one colour twice, 5 bits of blue and 6 of
+		/* every block the one color twice, 5 bits of blue and 6 of
 		   green, and each part the byte those stand for */
 		for (int i = 0; i < SIDE * SIDE / 16; i++)
 		{
@@ -582,9 +582,9 @@ static void reads_by_rule(void)
 		TEST_CHECK("water", stage == 0 ? "stage 1 reads its texture at the place the rule gives, for each of the 16 ways the "
 			"pair's four parts can be signed" : stage == 1 ? "stage 2 likewise" : "stage 3 likewise",
 			right[stage] == COLOR_SIGN_COUNT);
-	TEST_CHECK("water", "the same on the three stages with a compressed texture in the pair's place: the colour sign holds "
+	TEST_CHECK("water", "the same on the three stages with a compressed texture in the pair's place: the color sign holds "
 		"for it too", others[0] == BUMP_STAGE_COUNT * COLOR_SIGN_COUNT);
-	TEST_CHECK("water", "and with a texture of whole colours", others[1] == BUMP_STAGE_COUNT * COLOR_SIGN_COUNT);
+	TEST_CHECK("water", "and with a texture of whole colors", others[1] == BUMP_STAGE_COUNT * COLOR_SIGN_COUNT);
 }
 
 /* part two draws random quads and prints each frame's checksum for picture_tests.py to compare across runs. */
@@ -645,7 +645,7 @@ static void reads_what_was_drawn(void)
 		same &= finish_texture_frame(method, before, sums);
 	}
 	printf("water %d %08lx\n", FRAMES, (unsigned long)sums[DRAWN]);
-	TEST_CHECK("water", "a texture that was drawn into gives, under each of the 16 colour signs, in rows and "
+	TEST_CHECK("water", "a texture that was drawn into gives, under each of the 16 color signs, in rows and "
 		"swizzled, with and without its alpha, what the same words in the memory give", same);
 }
 

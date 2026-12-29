@@ -10,7 +10,7 @@ import math
 import re
 
 from driver import watches
-from driver.geometry import box, box_at, centre, flat, inside
+from driver.geometry import box, box_at, center, flat, inside
 from driver.look import floats
 
 NAME = "third"
@@ -319,13 +319,13 @@ def level5_ticks(text):
 def start_frame(reads):
     """The start's frame (its place in the world, its facing) from the two boxes of FRAME_BY, or None while
     they are unread."""
-    centre_pairs = []
+    center_pairs = []
     for n, local in FRAME_BY:
         volume = box(reads, n)
         if volume is None:
             return None
-        centre_pairs.append((centre(volume), local))
-    (world1, local1), (world2, local2) = centre_pairs
+        center_pairs.append((center(volume), local))
+    (world1, local1), (world2, local2) = center_pairs
     facing = (math.atan2(world2[1] - world1[1], world2[0] - world1[0]) -
               math.atan2(local2[1] - local1[1], local2[0] - local1[0]))
     cos_facing, sin_facing = math.cos(facing), math.sin(facing)

@@ -50,7 +50,7 @@ the report says that the run failed, and `run.py` exits with 1.
 | `--profile-from S`, `--profile-to S` | the stretch that the time per frame is taken over |
 | `--watch PLACE` | `link.py`'s watch of a place in the game's memory, one value a sample |
 | `--online-loopback BASE,OTHER` | the native network on the loopback address, as above |
-| `--graphics vulkan` or `software`, `--port-opt N` | what draws, the graphics card or the processor (`vulkan`); how far the port's own C files are optimised (3) |
+| `--graphics vulkan` or `software`, `--port-opt N` | what draws, the graphics card or the processor (`vulkan`); how far the port's own C files are optimized (3) |
 | `--define`, `--link-arg`, `--jobs` | passed to `link.py` as they are |
 | `--env NAME=VALUE` | a setting of the port for this run |
 | `--no-trace` | no list of the files the game opened. The trace slows the menus several times over, so nearly every run wants this |

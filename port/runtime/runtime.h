@@ -45,8 +45,8 @@ unsigned long __stdcall XGetAutoLogonFlag(void);
 /* ---- the processor's time stamp counter at the console's rate (clock_threads.c) ---- */
 
 unsigned long long port_time_stamp(void);
-/* (port_time_stamp_in_place gives the same count to the game's assembly, behind
-   each reading (port/compat/msvc.h), and is no C function) */
+/* After each rdtsc, the game's assembly calls port_time_stamp_in_place
+   (port/compat/msvc.h) for the same count. This routine is written in assembly. */
 
 /* ---- errors (errors.c) ---- */
 
@@ -291,8 +291,8 @@ void port_player_settings(void);
    handler */
 void port_log_settle(void);
 
-/* opens the runtime's own log again, so new lines go behind those it has:
-   for a disk that was away and is back (drives.c). Does nothing without such
+/* When the disk returns (drives.c), reopen the runtime log at the end
+   so new lines follow the existing ones. Does nothing without such
    a log, nor on Windows (player.c) */
 void port_player_log_back(void);
 

@@ -168,7 +168,7 @@ static bool strip_is_mean_of_reads(D3DSurface *back, int times, int *worst)
 	enum { ACROSS = 32, DOWN = 8, STRIP_WIDTH = 512, STRIP_HEIGHT = 16, LEFT = 100, TOP = 100 };
 	D3DTexture *t = D3DDevice_CreateTexture2(STRIP_WIDTH, STRIP_HEIGHT, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 	D3DLOCKED_RECT locked;
-	unsigned char greys[STRIP_WIDTH];
+	unsigned char grays[STRIP_WIDTH];
 	int const count = times < PORT_SPREAD_READS ? times : PORT_SPREAD_READS;
 	float const step = (float)times - 0.25f;           /* texels from one pixel to the next */
 	*worst = 0;
@@ -176,9 +176,9 @@ static bool strip_is_mean_of_reads(D3DSurface *back, int times, int *worst)
 	D3DTexture_LockRect(t, 0, &locked, NULL, 0);
 	for (int x = 0; x < STRIP_WIDTH; x++)
 	{
-		greys[x] = (unsigned char)(next() >> 8);
+		grays[x] = (unsigned char)(next() >> 8);
 		for (int y = 0; y < STRIP_HEIGHT; y++)
-			((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x] = 0xff000000u | greys[x] * 0x10101u;
+			((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x] = 0xff000000u | grays[x] * 0x10101u;
 	}
 	D3DTexture_UnlockRect(t, 0);
 	set_only_texture(t);
@@ -204,7 +204,7 @@ static bool strip_is_mean_of_reads(D3DSurface *back, int times, int *worst)
 				int low = at < 0.0 ? 0 : (int)at;
 				double part = at < 0.0 ? 0.0 : at - low;
 				int high = low < STRIP_WIDTH - 1 ? low + 1 : STRIP_WIDTH - 1;
-				sum += greys[low] * (1.0 - part) + greys[high] * part;
+				sum += grays[low] * (1.0 - part) + grays[high] * part;
 			}
 			int const wanted = (int)(sum / count + 0.5);
 			int const got = ((unsigned char const *)locked.pBits)[(TOP + y) * locked.Pitch + 4 * (LEFT + x)];
@@ -218,9 +218,9 @@ static bool strip_is_mean_of_reads(D3DSurface *back, int times, int *worst)
 	return *worst <= 1;
 }
 
-/* Draw at twelve texels per pixel across and one down. Return the grey
-   at an interior pixel, with 32 grey steps per mip level. */
-static int read_level_grey(D3DSurface *back)
+/* Draw at twelve texels per pixel across and one down. Return the gray
+   at an interior pixel, with 32 gray steps per mip level. */
+static int read_level_gray(D3DSurface *back)
 {
 	D3DTexture *t = D3DDevice_CreateTexture2(SIDE, SIDE, 1, LEVELS, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
 	D3DLOCKED_RECT locked;
@@ -235,10 +235,10 @@ static int read_level_grey(D3DSurface *back)
 	set_sampler_states(0, ANISOTROPIC_FILTER, PORT_SPREAD_READS, D3DTEXF_LINEAR, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
 	use_pixel_program(0, 0);
 	draw_sample_rectangle(200, 200, 64, 64, 64.0f * 12.0f / SIDE, 0, 64.0f / SIDE);
-	int const grey = surface_word_at(back, 230, 230) & 0xff;
+	int const gray = surface_word_at(back, 230, 230) & 0xff;
 	D3DDevice_SetTexture(0, NULL);
 	D3DResource_Release(t);
-	return grey;
+	return gray;
 }
 
 /* Checks that the anisotropic filter averages evenly spaced reads and chooses the mip level for the area
@@ -246,7 +246,7 @@ static int read_level_grey(D3DSurface *back)
 static void mean_of_reads(D3DSurface *back)
 {
 	bool right = true;
-	int worst, grey;
+	int worst, gray;
 	for (int times = 1; times <= 16; times++)
 		if (!strip_is_mean_of_reads(back, times, &worst))
 		{
@@ -256,12 +256,12 @@ static void mean_of_reads(D3DSurface *back)
 	TEST_CHECK("spread", "a texture one to sixteen times shorter one way: each pixel is the mean of as many reads as "
 		"the slant asks for, four at most, laid evenly along the pixel's step", right);
 	/* Four reads cover twelve texels. At three texels per read the mip level
-	   is log2(3), between levels 1 and 2, so the expected grey is about 51. */
+	   is log2(3), between levels 1 and 2, so the expected gray is about 51. */
 	static_assert(PORT_SPREAD_READS == 4, "The expected mip level assumes four reads across twelve texels");
-	grey = read_level_grey(back);
-	printf("note twelve times shorter one way: a grey of %d, 32 a level\n", grey);
+	gray = read_level_gray(back);
+	printf("note twelve times shorter one way: a gray of %d, 32 a level\n", gray);
 	TEST_CHECK("spread", "the level the reads come from is that of the part each stands for",
-		grey > 49 && grey < 53);
+		gray > 49 && gray < 53);
 }
 
 /* Runs the random draws and prints a checksum for each frame.

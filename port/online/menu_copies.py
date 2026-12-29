@@ -99,7 +99,7 @@ class Copy:
         self.snapshots_kept = 0
         self.frame_seen = None
         self.status = None
-        self.signalled = False
+        self.signaled = False
         self.planner = None
         self.screen_log = []      # (seconds, screens) each time they changed
         self.windows = None       # --windows: (the image, its preferred load address)

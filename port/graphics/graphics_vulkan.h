@@ -34,7 +34,7 @@ float port_vulkan_depth_over(DWORD depth);
 DWORD port_vulkan_depth_word(float fraction);
 /* the host device's name once the backend is on */
 char const *port_vulkan_device_name(void);
-/* clears a rectangle of the target's image to a colour (every channel);
+/* clears a rectangle of the target's image to a color (every channel);
    1 when the backend did it, 2 when it did and the caller is to do the
    same clear in the memory too (the check), 0 when it is off or failed */
 int port_vulkan_clear(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height, D3DCOLOR color);
@@ -154,7 +154,7 @@ int port_vulkan_texture_level(struct port_sampler const *s, DWORD level, DWORD f
    text for the notes, or "none" */
 void port_vulkan_clear_kind(DWORD physical, DWORD mask);
 void port_vulkan_back_kinds_text(char *text, size_t room);
-/* a clear of some channels (mask: the colour word's bytes it
+/* a clear of some channels (mask: the color word's bytes it
    writes) drawn on the target's image: 0 not done, 1 done, 2 done with the
    check (the memory is cleared too); and how many were done so */
 int port_vulkan_clear_some(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height, DWORD mask,

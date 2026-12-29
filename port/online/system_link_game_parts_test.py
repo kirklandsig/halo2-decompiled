@@ -51,9 +51,10 @@ def calls_of(path, function):
 
 def frame_is_the_games(online):
     games = calls_of(os.path.join(ROOT, source_tree.path_of("main_loop_frame.cpp")), "main_loop_run_frame")
-    header = os.path.join(online, "system_link_game_test_run.h")
+    frame_header = "system_link_game_test_run.h"
+    header = os.path.join(online, frame_header)
     if not os.path.isfile(header):
-        header = os.path.join(HERE, "system_link_game_test_run.h")
+        header = os.path.join(HERE, frame_header)
     tests = calls_of(header, "frame")
     if not games or not tests:
         print("FAIL: the frame of the %s is not found" % ("tests" if games else "game"))

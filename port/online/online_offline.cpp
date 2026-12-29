@@ -622,7 +622,7 @@ HRESULT __stdcall XOnlineFriendsGetTitleName(DWORD title_id, DWORD language, DWO
 	return port_offline_failure;
 }
 
-/* online_message_block_send_friend_request 0x8f6e0, behind the sign-in test and a message XOnlineMessageCreate made */
+/* online_message_block_send_friend_request 0x8f6e0, only while signed in and with a message from XOnlineMessageCreate */
 HRESULT __stdcall XOnlineFriendsRequestEx(DWORD user, XUID xuid, XONLINE_MSG_HANDLE message, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineFriendsRequestEx); (void)user; (void)xuid; (void)message; (void)event; PORT_NO_TASK(task); }
 
 /* the same caller as XOnlineFriendsRequestEx */
@@ -636,7 +636,7 @@ HRESULT __stdcall XOnlineFriendsGetAcceptedGameInvite(XONLINE_ACCEPTED_GAMEINVIT
 /* online_game_invite_answer 0x8d0b0, behind the sign-in test */
 HRESULT __stdcall XOnlineGameInviteAnswer(DWORD user, const XONLINE_GAMEINVITE_ANSWER_INFO *info, XONLINE_PEER_ANSWER_TYPE answer, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineGameInviteAnswer); (void)user; (void)info; (void)answer; (void)event; PORT_NO_TASK(task); }
 
-/* online_message_block_send_game_invite 0x8f7e0, behind the sign-in test and a message */
+/* online_message_block_send_game_invite 0x8f7e0, only while signed in and with a message */
 HRESULT __stdcall XOnlineGameInviteSend(DWORD user, WORD count, const XUID *recipients, XNKID session, DWORD zero, XONLINE_MSG_HANDLE message, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineGameInviteSend); (void)user; (void)count; (void)recipients; (void)session; (void)zero; (void)message; (void)event; PORT_NO_TASK(task); }
 
 /* mute lists */
@@ -780,7 +780,7 @@ HRESULT __stdcall XOnlineTeamMemberSetProperties(DWORD user, XUID team, XUID mem
 /* online_team_member_remove 0xac050, behind the sign-in test */
 HRESULT __stdcall XOnlineTeamMemberRemove(DWORD user, XUID team, XUID member, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineTeamMemberRemove); (void)user; (void)team; (void)member; (void)event; PORT_NO_TASK(task); }
 
-/* online_message_block_send_team_recruit 0x8f500, behind the sign-in test and a message */
+/* online_message_block_send_team_recruit 0x8f500, only while signed in and with a message */
 HRESULT __stdcall XOnlineTeamMemberRecruit(DWORD user, XUID team, XUID member, const XONLINE_TEAM_MEMBER_PROPERTIES *properties, XONLINE_MSG_HANDLE message, HANDLE event, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineTeamMemberRecruit); (void)user; (void)team; (void)member; (void)properties; (void)message; (void)event; PORT_NO_TASK(task); }
 
 /* the same caller as XOnlineTeamMemberRecruit */
@@ -881,9 +881,7 @@ HRESULT __stdcall XOnlineArbitrationReport(const XONLINE_ARB_ID *id, DWORD count
 /* Fails to build a server path and leaves the path and its size unchanged.
    The storage helpers call online_storage_build_server_path 0xb4120
    before they check sign-in. This failure makes each helper return
-   error 1 without starting a task. The callers are
-   online_storage_download_to_memory, online_storage_download_to_file,
-   online_storage_upload_from_file and online_storage_upload_from_memory. */
+   error 1 without starting a task. */
 HRESULT __stdcall XOnlineStorageCreateServerPath(DWORD facility, ULONGLONG user, ULONGLONG team, const WCHAR *name, WCHAR *path, DWORD *path_size)
 {
 	PORT_CALLED(XOnlineStorageCreateServerPath);
@@ -891,19 +889,23 @@ HRESULT __stdcall XOnlineStorageCreateServerPath(DWORD facility, ULONGLONG user,
 	return port_offline_failure;
 }
 
-/* online_storage_download_to_file 0xb4810, behind online_storage_build_server_path and the sign-in test */
+/* All four transfers fail and clear the task handle if supplied.
+   The game calls them only after it builds the server path and passes
+   the sign-in check. */
+
+/* online_storage_download_to_file 0xb4810 */
 HRESULT __stdcall XOnlineStorageDownload(DWORD facility, DWORD user, const WCHAR *path, const char *directory, DWORD zero4, DWORD zero5, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineStorageDownload); (void)facility; (void)user; (void)path; (void)directory; (void)zero4; (void)zero5; PORT_NO_TASK(task); }
 
-/* online_storage_download_to_memory 0xb4450, behind online_storage_build_server_path and the sign-in test */
+/* online_storage_download_to_memory 0xb4450 */
 HRESULT __stdcall XOnlineStorageDownloadToMemory(DWORD facility, DWORD user, const WCHAR *path, BYTE *buffer, DWORD size, DWORD zero5, DWORD zero6, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineStorageDownloadToMemory); (void)facility; (void)user; (void)path; (void)buffer; (void)size; (void)zero5; (void)zero6; PORT_NO_TASK(task); }
 
 /* online_storage_get_download_sizes 0xb45f0, for a download task */
 HRESULT __stdcall XOnlineStorageDownloadToMemoryGetResults(XONLINETASK_HANDLE task, BYTE **data, DWORD *received_size, DWORD *total_size, ULONGLONG *owner, FILETIME *created) { PORT_CALLED(XOnlineStorageDownloadToMemoryGetResults); (void)task; (void)data; (void)received_size; (void)total_size; (void)owner; (void)created; return port_offline_failure; }
 
-/* online_storage_upload_from_file 0xb4670, behind online_storage_build_server_path and the sign-in test */
+/* online_storage_upload_from_file 0xb4670 */
 HRESULT __stdcall XOnlineStorageUploadByServerPath(DWORD facility, DWORD user, const WCHAR *path, FILETIME expiration, const char *directory, DWORD zero5, DWORD zero6, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineStorageUploadByServerPath); (void)facility; (void)user; (void)path; (void)expiration; (void)directory; (void)zero5; (void)zero6; PORT_NO_TASK(task); }
 
-/* online_storage_upload_from_memory 0xb42b0, behind online_storage_build_server_path and the sign-in test */
+/* online_storage_upload_from_memory 0xb42b0 */
 HRESULT __stdcall XOnlineStorageUploadFromMemory(DWORD facility, DWORD user, const WCHAR *path, FILETIME expiration, const BYTE *buffer, DWORD size, DWORD zero6, DWORD zero7, PXONLINETASK_HANDLE task) { PORT_CALLED(XOnlineStorageUploadFromMemory); (void)facility; (void)user; (void)path; (void)expiration; (void)buffer; (void)size; (void)zero6; (void)zero7; PORT_NO_TASK(task); }
 
 /* online_task_transfer_get_fraction_done 0xb49a0, for a storage task: 0 done */

@@ -48,7 +48,7 @@ def read_looks(path):
 def set_times(rows, looks):
     """Set each row's "at" to the frame's end in seconds from the start of the run.
     Each frame count gives an estimate of when the first frame began. Use the earliest estimate
-    to minimise the delay from writing the timings. Without a usable count, start at zero."""
+    to minimize the delay from writing the timings. Without a usable count, start at zero."""
     total, ends = 0.0, []
     for r in rows:
         total += r["ms"] / 1000.0

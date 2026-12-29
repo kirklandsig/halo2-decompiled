@@ -29,19 +29,19 @@ def bmp_pixels(path):
 
 
 def picture_counts(path):
-    """Return the frame size, pixel and nonblack pixel counts, distinct colours up to 65536, and CRC.
-    The colour counts use three bytes per pixel. The CRC covers all four."""
+    """Return the frame size, pixel and nonblack pixel counts, distinct colors up to 65536, and CRC.
+    The color counts use three bytes per pixel. The CRC covers all four."""
     width, height, rows = bmp_pixels(path)
-    lit, colours, crc = 0, set(), 0
+    lit, colors, crc = 0, set(), 0
     for row in rows:
         crc = zlib.crc32(row, crc)
         for i in range(0, len(row), 4):
-            colour = row[i:i + 3]
-            if colour != b"\0\0\0":
+            color = row[i:i + 3]
+            if color != b"\0\0\0":
                 lit += 1
-            if len(colours) < 65536:
-                colours.add(colour)
-    return {"size": "%d x %d" % (width, height), "lit": lit, "pixels": width * height, "colours": len(colours),
+            if len(colors) < 65536:
+                colors.add(color)
+    return {"size": "%d x %d" % (width, height), "lit": lit, "pixels": width * height, "colors": len(colors),
             "crc": "%08x" % (crc & 0xffffffff)}
 
 

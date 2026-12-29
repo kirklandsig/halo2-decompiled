@@ -49,5 +49,5 @@ static void port_test(void)
 	   The next bit would say whether a flag follows that tells us if the game has finished. */
 	start_reading(&stream, memory_before_a_wall(BYTES), BYTES, BYTES * k_stream_bits_per_byte - 2);
 	game_engine_globals_read_update(0, &update.globals, &stream, &read);
-	limit_check(read == 0, "a message that breaks off has nothing behind its end");
+	limit_check(read == 0, "the reader finds no more fields past the end of a truncated message");
 }

@@ -36,7 +36,16 @@ final class TouchPicture {
         paint.setTypeface(Typeface.DEFAULT_BOLD);
     }
 
-    // Use the largest radius to keep the same clearance after a half turn.
+    // Return the button labels on one line each for Settings and the arrangement page.
+    static String[] singleLineLabels(Resources resources) {
+        String[] labels = resources.getStringArray(R.array.controls);
+        for (int i = 0; i < labels.length; i++)
+            labels[i] = labels[i].replace('\n', ' ');
+        return labels;
+    }
+
+    // Return the largest reported corner radius in pixels, or zero if none is available.
+    // Using the largest keeps the same clearance after a half turn.
     private static float cornerRadius(WindowInsets insets) {
         float radius = 0;
         if (Build.VERSION.SDK_INT >= 31)
@@ -144,9 +153,9 @@ final class TouchPicture {
     }
 
     // In play, leave out hidden buttons altogether.
-    void button(Canvas canvas, int control, Place spot, boolean pressed) {
+    void button(Canvas canvas, int control, Place spot) {
         if (!spot.hidden)
-            drawButton(canvas, control, spot, pressed || spot.latched);
+            drawButton(canvas, control, spot, spot.lit());
     }
 
     // The arrangement page draws every button. A hidden one's label and ring stay faint when marked.

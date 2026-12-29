@@ -424,7 +424,7 @@ static inline __attribute__((always_inline)) size_t port_kept_palette_bytes(stru
 }
 
 /* where a level's copy keeps its palette: after its BYTES, at the next whole
-   colour (a small level's bytes can be an odd number) */
+   color (a small level's bytes can be an odd number) */
 static size_t port_kept_palette_at(size_t bytes)
 {
 	return (bytes + 3) & ~(size_t)3;
@@ -480,7 +480,7 @@ static void port_kept_work_out(struct port_kept_level *k)
 	/* the first column again after the last, for a pixel between the two */
 	for (y = 0; y < k->height; y++)
 		k->texels[(size_t)y * k->row + k->width] = k->texels[(size_t)y * k->row];
-	/* whether the level is one colour (port_plan_alike_of) */
+	/* whether the level is one color (port_plan_alike_of) */
 	k->alike = 1;
 	for (y = 0; y < k->height && k->alike; y++)
 		for (x = 0; x < k->width; x++)

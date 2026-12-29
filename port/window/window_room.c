@@ -150,7 +150,7 @@ static struct
 } port_room;
 
 /* Count at most one second between frames. A suspended game or sleeping
-   PC makes no progress towards leaving a level or writing a save, so a
+   PC makes no progress toward leaving a level or writing a save, so a
    long gap must not consume the entire wait. */
 static struct
 {

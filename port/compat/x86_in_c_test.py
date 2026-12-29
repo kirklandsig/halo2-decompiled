@@ -19,7 +19,7 @@ port/compat/not_x86/emmintrin.h with x86 instructions.
 
 --inputs: how many trials each test group gets (default 1000000).
 --every: test all 2^32 float bit patterns for the five single-input operations
-in the optimised x86 build. This takes several minutes on six threads.
+in the optimized x86 build. This takes several minutes on six threads.
 --arm: also run both programs for 32-bit ARM and compare the checksums of
 their portable results with the x86 checksums.
 

@@ -10,7 +10,7 @@ MENUS_OUT = os.path.join(ROOT, "build", "menus")
 PLAY_RUN, PLAY_OUT = os.path.join(ROOT, "port", "play", "run.py"), os.path.join(ROOT, "build", "play")
 WINPLAY_RUN, WINPLAY_OUT = os.path.join(ROOT, "port", "winplay", "run.py"), os.path.join(ROOT, "build", "winplay")
 PORT_OUT = os.path.join(ROOT, "build", "port")
-# Match the player's build (port/link/player_folder.py) so the runs exercise the optimised game code.
+# Match the player's build (port/link/player_folder.py) so the runs exercise the optimized game code.
 PLAYERS_GAME = ("--game-opt=2", "--no-loops")
 for folder in (os.path.join(ROOT, "port"), os.path.join(ROOT, "tools")):
     if folder not in sys.path:

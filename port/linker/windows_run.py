@@ -172,7 +172,7 @@ class WindowsRun:
                                      self.sampler) if self.fields or self.sampler else None
 
     def go(self, wine):
-        """Runs the program: its output goes to files, since a pipe can outlive it, and the PC's address randomisation is off."""
+        """Runs the program: its output goes to files, since a pipe can outlive it, and the PC's address randomization is off."""
         self.folder.mkdir()
         self.root, self.root_before, self.root_shown = run_root(self.args.port_root, self.folder)
         self.out_file, self.err_file = self.folder / "stdout.txt", self.folder / "stderr.txt"
@@ -183,20 +183,20 @@ class WindowsRun:
         if self.reader is not None:
             self.reader.start()
         told = FileLines(self.err_file, say_data_line)      # the program's words on the game's data, printed as it says them
-        turn_off_randomisation = self.windows.runtime.no_randomisation
+        turn_off_randomization = self.windows.runtime.no_randomization
         if self.args.windows_desktop:
-            self.run_on_desktop(wine, env, told, turn_off_randomisation)
+            self.run_on_desktop(wine, env, told, turn_off_randomization)
         else:
             with open(self.out_file, "wb") as out, open(self.err_file, "wb") as err:
                 self.status, self.stopped_at = windows_wait([wine, str(self.program)], self.folder, env, out, err,
-                                                            turn_off_randomisation, told)
+                                                            turn_off_randomization, told)
         self.took = time.monotonic() - self.began
         if self.reader is not None:
             self.reader.stop()
         if self.stopped_at is not None:
             self.windows.link.interrupted.append("the Windows run (Ctrl+C after %.0f s)" % self.stopped_at)
 
-    def run_on_desktop(self, wine, env, told, turn_off_randomisation):
+    def run_on_desktop(self, wine, env, told, turn_off_randomization):
         """--windows-desktop: on a desktop of Wine's own with no display driver, where its windows open and nothing reaches a
         display. Its output and status come back through files; the status is waited for up to the time limit and
         WINDOWS_DESKTOP_GRACE more. The program is then an orphan a few processes down, so when reading its memory link.py
@@ -211,7 +211,7 @@ class WindowsRun:
         parent = self.reader is not None and child_subreaper(True)
         errors, status = self.folder / "wine-stderr.txt", self.folder / "status.txt"
         with open(self.folder / "wine-stdout.txt", "wb") as out, open(errors, "wb") as err:
-            self.wine_status, self.stopped_at = windows_wait(command, self.folder, env, out, err, turn_off_randomisation, told)
+            self.wine_status, self.stopped_at = windows_wait(command, self.folder, env, out, err, turn_off_randomization, told)
         until = time.monotonic() + WINDOWS_INTERRUPT_WAIT if self.stopped_at is not None else \
             self.began + self.seconds + WINDOWS_DESKTOP_GRACE
         while self.whole_status is None and time.monotonic() <= until:
@@ -374,7 +374,7 @@ class WindowsRun:
         if self.picture is None:
             return
         numbers = frame_numbers(self.picture)
-        words = "the newest frame: %d x %d, %d pixels not black, %d distinct colours" % numbers[:4] if numbers else \
+        words = "the newest frame: %d x %d, %d pixels not black, %d distinct colors" % numbers[:4] if numbers else \
             "no frame file was written"
         self.row("frame", "", words)
         self.notes.append(words)

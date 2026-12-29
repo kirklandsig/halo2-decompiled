@@ -1,9 +1,8 @@
-"""Compare the physics library's world object constructor and a placed shape's bounds
-query with their retail counterparts in Unicorn.
+"""Check how the world object constructor counts references and which transform,
+tolerance and output buffer physlib_query_shape_get_bounds passes to the shape.
 
 Run pytest tests/test_world_object_constructor.py with the solver_images fixture.
-The test checks the constructed object, reference counts and the arguments
-passed to the shape's virtual get_bounds method.
+A hook stands in for the shape's virtual get_bounds method.
 """
 import random
 import struct
@@ -28,22 +27,72 @@ def symbol(mapping, name):
     return found.pop()
 
 
-def execute(uc, ctor, bounds, table, seed, precision):
-    """Run both methods with the given x87 control word and expected vtable.
-
-    Return heap snapshots after construction and the bounds query, plus
-    the recorded calls to the shape's get_bounds method.
-    """
+def world_object_case(seed):
     rng = random.Random(seed)
     data = bytearray(rng.getrandbits(8) for _ in range(65536))
 
     def put(at, fmt, *values):
         """Pack little-endian values into the heap image at virtual address at."""
         struct.pack_into('<' + fmt, data, at - HEAP, *values)
+
     reference = [0, SHAPE, OBJECT][seed % 3]
     put(OBJECT + 4, '2H', rng.randrange(65536), rng.randrange(65536))
     put(SHAPE + 4, '2H', rng.randrange(65536), [0, 1, 2, 0x7fff, 0xfffe, 0xffff][seed // 3 % 6])
     value = [0, 1, 0xffffffff, 0x80000000, rng.getrandbits(32)][seed % 5]
+    return data, reference, value
+
+
+def call_method(uc, entry, args, seed, precision):
+    """Call a method on OBJECT, check the calling convention and return EAX."""
+    sp = STACK + 0x8000 + (seed % 4) * 4
+    uc.mem_write(STACK, b'\xcc' * 65536)
+    uc.mem_write(sp, struct.pack('<' + 'I' * (1 + len(args)), STOP, *args))
+    kept = {r.UC_X86_REG_EBX: 0x11223344, r.UC_X86_REG_ESI: 0x22334455,
+            r.UC_X86_REG_EDI: 0x33445566, r.UC_X86_REG_EBP: 0x44556677}
+    for register, val in kept.items():
+        uc.reg_write(register, val)
+    for register, val in [(r.UC_X86_REG_ESP, sp), (r.UC_X86_REG_ECX, OBJECT),
+                          (r.UC_X86_REG_EAX, 0), (r.UC_X86_REG_EDX, 0),
+                          (r.UC_X86_REG_EFLAGS, 2), (r.UC_X86_REG_FPCW, precision),
+                          (r.UC_X86_REG_FPTAG, 0xffff), (r.UC_X86_REG_FPSW, 0),
+                          (r.UC_X86_REG_MXCSR, 0x1f80)]:
+        uc.reg_write(register, val)
+    uc.emu_start(entry, STOP, count=10000)
+    assert uc.reg_read(r.UC_X86_REG_EIP) == STOP
+    assert uc.reg_read(r.UC_X86_REG_ESP) == sp + 4 + 4 * len(args)
+    assert all(uc.reg_read(register) == val for register, val in kept.items())
+    assert uc.reg_read(r.UC_X86_REG_FPCW) == precision
+    return uc.reg_read(r.UC_X86_REG_EAX)
+
+
+def check_constructed_object(uc, words, table, data, reference, value):
+    assert words(OBJECT)[0] == table
+    constructed = bytearray(uc.mem_read(HEAP, 65536))
+    # The two images have different vtable addresses. Check each address
+    # above and clear it in both heap snapshots before comparing them.
+    struct.pack_into('<I', constructed, 0, 0)
+    assert constructed[4:6] == data[4:6]
+    # After the vtable, size and reference count come the world pointer,
+    # collidable body, broad-phase handle and property list.
+    assert words(OBJECT + 8, 13) == (0,
+                                    reference, 0xffffffff, 0, 0,
+                                    0, 0, value,
+                                    0, OBJECT, 0, 0, 0x80000000)
+    expected_count = 2 if reference == OBJECT else 1
+    assert struct.unpack('<H', uc.mem_read(OBJECT + 6, 2))[0] == expected_count
+    if reference == SHAPE:
+        old = struct.unpack_from('<H', data, SHAPE - HEAP + 6)[0]
+        assert struct.unpack('<H', uc.mem_read(SHAPE + 6, 2))[0] == (old + 1) & 0xffff
+    return constructed
+
+
+def execute(uc, ctor, bounds, table, seed, precision):
+    """Run both methods with the given x87 control word and expected vtable.
+
+    Return heap snapshots after construction and the bounds query, plus
+    the recorded calls to the shape's get_bounds method.
+    """
+    data, reference, value = world_object_case(seed)
     uc.mem_write(HEAP, bytes(data))
     uc.mem_write(STOP, b'\xc3' * 4096)
     events = []
@@ -70,54 +119,17 @@ def execute(uc, ctor, bounds, table, seed, precision):
         machine.reg_write(r.UC_X86_REG_EDX, 0x23456789)
         machine.reg_write(r.UC_X86_REG_EIP, words(sp)[0])
         machine.reg_write(r.UC_X86_REG_ESP, sp + 16)
-    hook_id = uc.hook_add(UC_HOOK_CODE, hook)
 
-    def call(entry, args):
-        """Call a method on OBJECT, check the calling convention and return EAX."""
-        sp = STACK + 0x8000 + (seed % 4) * 4
-        uc.mem_write(STACK, b'\xcc' * 65536)
-        uc.mem_write(sp, struct.pack('<' + 'I' * (1 + len(args)), STOP, *args))
-        kept = {r.UC_X86_REG_EBX: 0x11223344, r.UC_X86_REG_ESI: 0x22334455,
-                r.UC_X86_REG_EDI: 0x33445566, r.UC_X86_REG_EBP: 0x44556677}
-        for register, val in kept.items():
-            uc.reg_write(register, val)
-        for register, val in [(r.UC_X86_REG_ESP, sp), (r.UC_X86_REG_ECX, OBJECT),
-                              (r.UC_X86_REG_EAX, 0), (r.UC_X86_REG_EDX, 0),
-                              (r.UC_X86_REG_EFLAGS, 2), (r.UC_X86_REG_FPCW, precision),
-                              (r.UC_X86_REG_FPTAG, 0xffff), (r.UC_X86_REG_FPSW, 0),
-                              (r.UC_X86_REG_MXCSR, 0x1f80)]:
-            uc.reg_write(register, val)
-        uc.emu_start(entry, STOP, count=10000)
-        assert uc.reg_read(r.UC_X86_REG_EIP) == STOP
-        assert uc.reg_read(r.UC_X86_REG_ESP) == sp + 4 + 4 * len(args)
-        assert all(uc.reg_read(register) == val for register, val in kept.items())
-        assert uc.reg_read(r.UC_X86_REG_FPCW) == precision
-        return uc.reg_read(r.UC_X86_REG_EAX)
+    hook_id = uc.hook_add(UC_HOOK_CODE, hook)
     try:
-        assert call(ctor, (reference, value)) == OBJECT
-        assert words(OBJECT)[0] == table
-        constructed = bytearray(uc.mem_read(HEAP, 65536))
-        # The two images have different vtable addresses. Check each address
-        # above and clear it in both heap snapshots before comparing them.
-        struct.pack_into('<I', constructed, 0, 0)
-        assert constructed[4:6] == data[4:6]
-        # After the vtable, size and reference count come the world pointer,
-        # collidable body, broad-phase handle and property list.
-        assert words(OBJECT + 8, 13) == (0,
-                                        reference, 0xffffffff, 0, 0,
-                                        0, 0, value,
-                                        0, OBJECT, 0, 0, 0x80000000)
-        expected_count = 2 if reference == OBJECT else 1
-        assert struct.unpack('<H', uc.mem_read(OBJECT + 6, 2))[0] == expected_count
-        if reference == SHAPE:
-            old = struct.unpack_from('<H', data, SHAPE - HEAP + 6)[0]
-            assert struct.unpack('<H', uc.mem_read(SHAPE + 6, 2))[0] == (old + 1) & 0xffff
+        assert call_method(uc, ctor, (reference, value), seed, precision) == OBJECT
+        constructed = check_constructed_object(uc, words, table, data, reference, value)
         # Give the placed shape a world and a collision shape. Its bounds
         # query reads world->tolerance->value and calls get_bounds in slot 6.
         for at, val in [(OBJECT + 8, WORLD), (OBJECT + 12, SHAPE), (SHAPE, TABLE),
                         (TABLE + 24, BOUNDS), (WORLD + 0xcc, TOLERANCE)]:
             uc.mem_write(at, struct.pack('<I', val))
-        call(bounds, (OUTPUT,))
+        call_method(uc, bounds, (OUTPUT,), seed, precision)
         final = bytearray(uc.mem_read(HEAP, 65536))
         struct.pack_into('<I', final, 0, 0)
         assert len(events) == 1

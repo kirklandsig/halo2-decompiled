@@ -14,9 +14,9 @@
 enum
 {
 	/* the kind of a size message */
-	SIZE_RESTORED = 0, SIZE_MINIMISED = 1, SIZE_MAXIMISED = 2,
+	SIZE_RESTORED = 0, SIZE_MINIMIZED = 1, SIZE_MAXIMIZED = 2,
 	/* how a window is shown, in its placement */
-	SHOWN_NORMAL = 1, SHOWN_MINIMISED = 2, SHOWN_MAXIMISED = 3,
+	SHOWN_NORMAL = 1, SHOWN_MINIMIZED = 2, SHOWN_MAXIMIZED = 3,
 	/* flags for SetWindowPos */
 	KEEP_SIZE = 0x1, KEEP_PLACE = 0x2, FRAME_CHANGED = 0x20,
 	/* for SystemParametersInfo: the main display less its task bar; then the
@@ -29,8 +29,8 @@ enum
 	SHIFT = 0x10, CONTROL = 0x11, ESCAPE = 0x1b,
 	ESCAPE_SCAN = 0x01, LEFT_CONTROL_SCAN = 0x1d, LEFT_SHIFT_SCAN = 0x2a, RIGHT_SHIFT_SCAN = 0x36
 };
-/* the styles of a window: it is maximised; it has a title bar */
-#define MAXIMISED 0x01000000u
+/* the styles of a window: it is maximized; it has a title bar */
+#define MAXIMIZED 0x01000000u
 #define TITLED 0x00c00000u
 
 /* ---- the one window ---- */

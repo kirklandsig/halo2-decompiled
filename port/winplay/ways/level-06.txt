@@ -3,7 +3,7 @@
 
 level 123
 
-# Walking points give the centre of the player's character (the unit) in world coordinates.
+# Walking points give the center of the player's character (the unit) in world coordinates.
 start 0 0 0 0
 
 # The first wait is for volume 16, a box in a car hanging 10 units below the roof where the player starts.

@@ -1,4 +1,5 @@
-"""A kept program of the game started and ended, the same way by every tool."""
+"""Starts and ends a kept program of the game, and makes the settings it runs with, the same way for every tool.
+A kept program is one that was built before and is run again without a build."""
 import importlib.util
 import os
 import signal
@@ -34,7 +35,9 @@ def settings(words):
 def environment(root, script=None, data=None, xbe=None, graphics="software", own=(), spelled=os.path.abspath, base=None):
     """A run's environment: the caller's (or BASE) with none of its settings of the port and no display, so that no
     window can open; ROOT for the game's writable drives, the gamepad SCRIPT, the game's DATA folder and the player's
-    executable; then OWN, the caller's NAME=VALUE words. SPELLED writes a path as the program names it."""
+    executable XBE; the drawing GRAPHICS ("software", "vulkan" or "quiet"); then OWN, the caller's NAME=VALUE words.
+    "quiet" sets the Vulkan path alone. The caller must add the card: with quiet_card, or for a Windows program with
+    builds.build_quiet_card_windows. SPELLED writes a path as the program names it."""
     env = {name: value for name, value in (os.environ if base is None else base).items()
            if not name.startswith("HALO2_PORT_") and name not in DISPLAYS}
     env.update({"HALO2_PORT_ROOT": spelled(root), "HALO2_PORT_GAMEPADS": "0"})

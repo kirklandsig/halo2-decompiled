@@ -170,7 +170,7 @@ static void folds()
     LPDIRECTSOUNDBUFFER b = open_buffer(device, &wave, &value, sizeof(value));
     b->Play(0, 0, play_looping);
     DWORD indices[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, _mixbin_reverb, _mixbin_impulse, 27};
-    const char *names[] = {"left", "right", "centre", "lfe", "rear_l", "rear_r", "alt_l", "alt_r",
+    const char *names[] = {"left", "right", "center", "lfe", "rear_l", "rear_r", "alt_l", "alt_r",
                            "alt_rear_l", "alt_rear_r", "room_send", "impulse_send", "unconnected_submix"};
     DSMIXBINVOLUMEPAIR pair = {};
     DSMIXBINS bins = {1, &pair};

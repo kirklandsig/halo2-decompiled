@@ -61,10 +61,10 @@ static inline int port_separator(unsigned short c)
 	return c == '/' || c == '\\';
 }
 
-/* Returns the byte offset of the path's last letter, where a caller looks for a
-   separator at the end. Returns 0 for an empty path. For a letter of two bytes
-   it is the first of them, since the second can have the backslash's number. In
-   UTF-8 it is the path's last byte (host_windows_names.c). */
+/* Return the byte offset to test for a trailing slash or backslash, or 0
+   for an empty path. On double-byte code pages test the first byte of the
+   last character because its second byte can look like a backslash. In
+   UTF-8 a continuation byte cannot match either separator, so test the last byte. */
 size_t port_last_letter(const char *path);
 
 /* Takes the separators off a path's end, but for the one that names a whole disk (host_windows_names.c). */

@@ -42,7 +42,7 @@ The report gives them in the order they ran.
   taps at 8 degrees and waits for the count without tapping at 30 degrees.
   Then the player walks, in a widening square, until the next answer takes over.
 - **`--answer-device`** walks to the tutorial's control and faces it. The harness tries places 0.75, 0.6 and
-  0.45 from its centre, first in front and then from other angles. It waits until the control can be used
+  0.45 from its center, first in front and then from other angles. It waits until the control can be used
   and presses the action button. A device group reading of 0.99 or more counts as success.
 - **`--answer-volume`** walks back by the player's own path into the volume the level waits for
   next, is lifted to the next floor, and walks into the volume there. A ride ends the level.
@@ -59,7 +59,7 @@ before the story goes on. The harness reads the running script threads to find w
   tell the harness that the wait has passed.
 - **Order.** A `goals` line in the level's [way file](way_files.md) lists the volumes and changes of
   structure to pursue, in order. Without it the
-  harness prefers a volume with a route near the unit. If several qualify, it favours one whose route
+  harness prefers a volume with a route near the unit. If several qualify, it favors one whose route
   passes through fewer of the others before comparing priority and distance.
 - **Standing.** When the script that waited goes on to something else (a squad's end, a machine), the unit stands where
   the wait passed until the script waits for a volume again or ends. The usual limit is 600 s on one step.

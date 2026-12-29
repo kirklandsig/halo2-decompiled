@@ -5,8 +5,8 @@
 
 #include "output.h"
 
-/* Tells where the sound goes from now on, with printf's arguments. On standard error, or in an app through port_app_keep,
-   which keeps the last such line in the report of the run however long the log grows behind it. */
+/* Tells where the sound goes from now on, with printf's arguments. The message goes to standard error or, in an app, to
+   port_app_keep. The app keeps the latest such line in the report regardless of how many log entries follow. */
 #ifdef PORT_APP
 #define sound_tell_where(...) \
     do { \

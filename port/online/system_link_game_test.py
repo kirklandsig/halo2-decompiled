@@ -409,7 +409,7 @@ def options():
                     "kernel sound library's null device; nothing judged but the devices' lines)")
     ap.add_argument("--kill-edge", action="store_true",
                     help="with --actions 4: the host moves the fire's first vehicle to the edge of the kill volume "
-                    "nearest to it, its left towards it, before the first cycle, so that the place rules must "
+                    "nearest to it, its left toward it, before the first cycle, so that the place rules must "
                     "refuse places in the volume (a check of those rules, not of play)")
     ap.add_argument("--late", action="store_true",
                     help="the last client joins when the others are in the game already (needs --clients 2 or 3)")
@@ -834,11 +834,11 @@ def run(args, work, step):
         return False
     wine = None
     if args.windows or args.mixed:
-        command, no_randomisation, why_not = whole_game.wine_command()
+        command, no_randomization, why_not = whole_game.wine_command()
         if not command:
             print("built, not run under Wine: %s" % why_not)
             return False
-        wine = command, no_randomisation
+        wine = command, no_randomization
     os.makedirs(os.path.join(work, "exchange"))
     # one port base for the menu copy, then the host's, then each client's
     bases = []

@@ -6,7 +6,7 @@
    corner coordinates to the software rasterizer's grid.
    Part of graphics_vulkan.c. */
 
-/* a colour image's framebuffer with the depth buffer's image beside it, made
+/* a color image's framebuffer with the depth buffer's image beside it, made
    again where the last one had another depth buffer; 1 when it is there */
 static int port_vk_both_framebuffer(struct port_vulkan_image *image, struct port_vulkan_image *depth)
 {
@@ -64,8 +64,8 @@ static inline float port_vk_from_step(float value, long step)
 	return (float)step / (float)PORT_RASTER_STEP + 0.5f;
 }
 
-/* Does the shader read four colour bytes per texel? This includes target images,
-   their snapshots and depth words read as colour. Raw depth textures hold floats. */
+/* Does the shader read four color bytes per texel? This includes target images,
+   their snapshots and depth words read as color. Raw depth textures hold floats. */
 static int port_vk_texture_of_bytes(struct port_vulkan_texture const *texture)
 {
 	return texture && (texture->target || texture->snapshot || texture->texel_bytes == 4 ||
@@ -214,8 +214,8 @@ static int port_vk_pixel_set(struct port_vulkan_texture *const textures[], VkSam
 		buffers[0].offset = (VkDeviceSize)slot * PORT_VULKAN_UNIFORM_SLOT;
 		buffers[0].range = PORT_VULKAN_UNIFORM_SLOT;
 		port_vk_set_writes(&writes[n++], *set, PORT_TEXTURE_STAGES, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, NULL, &buffers[0]);
-		/* the corners' buffer: this command buffer's part of it, without the
-		   index numbers that the lighter way has behind the corners. The
+		/* Bind only this command buffer's corner data. In the lighter way,
+		   the indices that follow it are outside the bound range. The
 		   vertex shader finds its corner in it, and the shaders that weigh a
 		   pixel's parts themselves read its triangle's corners from it. Both
 		   count from the part's start */
@@ -228,7 +228,7 @@ static int port_vk_pixel_set(struct port_vulkan_texture *const textures[], VkSam
 	*set = *kept;
 	memcpy(port_vk_uniform_bytes + (size_t)slot * PORT_VULKAN_UNIFORM_SLOT, port_vk_uniforms[port_vk_uniforms_now],
 		PORT_VULKAN_UNIFORM_SLOT);
-	/* Shader blending reads colour and the early depth test reads depth.
+	/* Shader blending reads color and the early depth test reads depth.
 	   Both use the pass's general layout. A depth-only pass supplies neither input. */
 	memset(attachments, 0, sizeof(attachments));
 	attachments[0].imageLayout = attachments[1].imageLayout = VK_IMAGE_LAYOUT_GENERAL;

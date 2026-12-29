@@ -5,7 +5,7 @@
 
      scene_both_ways        Draw blended quads with merging on and off. Vary
                             the state and insert clears, target changes and
-                            visibility tests. Compare colours, depths, stencil
+                            visibility tests. Compare colors, depths, stencil
                             values and visibility counts.
      textures_let_go        Fill the texture cache and check that every draw
                             can still read its texture.
@@ -24,7 +24,7 @@ enum
 	WIDTH = 640, HEIGHT = 480,
 	DRAWS = 1500, SCENES = 3,
 	SMALL = 64,          /* a side of the textures drawn into */
-	ADDED = 0x301008     /* what the pixel program adds to a texel's colour */
+	ADDED = 0x301008     /* what the pixel program adds to a texel's color */
 };
 
 /* Write enables use the low bit of each ARGB byte. Clear flags use four adjacent bits. */
@@ -33,7 +33,7 @@ enum { WRITE_EXCEPT_RED = WRITE_ALL & ~0x00010000, CLEAR_RED_BLUE = 0x10 | 0x40 
 /* the parts of the state that change, each one of two values */
 enum
 {
-	PART_VIEWPORT, PART_TEXTURE, PART_FILTER, PART_PROGRAM, PART_BLEND, PART_BLEND_COLOUR, PART_DEPTH_TEST,
+	PART_VIEWPORT, PART_TEXTURE, PART_FILTER, PART_PROGRAM, PART_BLEND, PART_BLEND_COLOR, PART_DEPTH_TEST,
 	PART_STENCIL_VALUE, PART_STENCIL_TEST, PART_CHANNELS, PARTS
 };
 
@@ -71,7 +71,7 @@ static void read_with(DWORD filter)
 	stage_states(filter, D3DTADDRESS_CLAMP);
 }
 
-/* Multiply the texture by the vertex colour, add a constant and keep the vertex alpha. */
+/* Multiply the texture by the vertex color, add a constant and keep the vertex alpha. */
 static inline __attribute__((always_inline)) void init_texture_program(D3DPIXELSHADERDEF &program, DWORD mode, DWORD added)
 {
 	program.PSTextureModes = mode;
@@ -107,7 +107,7 @@ static void set_part(int part, int value)
 		D3DDevice_SetRenderState(D3DRS_SRCBLEND, value ? D3DBLEND_CONSTANTCOLOR : D3DBLEND_SRCALPHA);
 		D3DDevice_SetRenderState(D3DRS_DESTBLEND, value ? PORT_BLEND_INV_CONSTANT_COLOR : D3DBLEND_INVSRCALPHA);
 		break;
-	case PART_BLEND_COLOUR:
+	case PART_BLEND_COLOR:
 		D3DDevice_SetRenderState(D3DRS_BLENDCOLOR, value ? 0x40a06020 : 0xc02060a0);
 		break;
 	case PART_DEPTH_TEST:
@@ -399,7 +399,7 @@ static void sampled_square(int i, bool of_rows)
 }
 
 /* Each square must have more than 60 pairs of horizontally adjacent pixels
-   that differ in colour. */
+   that differ in color. */
 static bool squares_have_transitions(void)
 {
 	D3DLOCKED_RECT locked;
@@ -470,7 +470,7 @@ static bool sampled_squares(void)
    0 to just under 200. The 64 by 64 texture repeats, so a small error
    in an edge can select a different texel. Present for comparison with
    the software path. Return whether more than three quarters of the
-   triangles colour the centre of their cell. */
+   triangles color the center of their cell. */
 static bool small_triangles(void)
 {
 	enum { ACROSS = 64, DOWN = 48, CELL = 10, TEXELS = 64 };
@@ -554,7 +554,7 @@ static void filled_and_passes(bool check_pass_count)
 		right = right && surface_word_at(back, 20 * i + 10, 10) == (0xff000000 | ADDED) + 0x030201 * i;
 	TEST_CHECK("merge", "thirty textures that come in a frame, each at its draw: one pass",
 		right && (!check_pass_count || begun == 1));
-	TEST_CHECK("merge", "one written anew between two draws that read it: each has its own colour",
+	TEST_CHECK("merge", "one written anew between two draws that read it: each has its own color",
 		surface_word_at(back, 10, 50) == (0xff000000 | ADDED) + 0x405060 &&
 		surface_word_at(back, 20 * COUNT - 10, 10) == (0xff000000 | ADDED) + 0x030201 * (COUNT - 1));
 	D3DDevice_SetTexture(0, textures[0]);
@@ -578,7 +578,7 @@ static void clears_among_draws(bool check_pass_count)
 	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff102030, 1.0f, 7);
 	quad(200, 200, 300, 300, 0.5f, 0xffffffff);
 	begun = passes_since();
-	TEST_CHECK("merge", "a frame's clears of the colours and the depths and the draw after them: one pass, the rest of both as cleared",
+	TEST_CHECK("merge", "a frame's clears of the colors and the depths and the draw after them: one pass, the rest of both as cleared",
 		(!check_pass_count || begun == 1) && surface_word_at(back, FAR_X, FAR_Y) == 0xff102030 &&
 		surface_word_at(depth, FAR_X, FAR_Y) == 0xffffff07 &&
 		surface_word_at(back, 250, 250) != 0xff102030 && surface_word_at(depth, 250, 250) <= MAX_HALF_DEPTH_WORD);
@@ -632,7 +632,7 @@ static void clears_in_a_row(bool check_pass_count)
 	D3DDevice_SetViewport(&whole_view);
 	quad(200, 200, 300, 300, 0.5f, 0xffffffff);
 	begun = passes_since();
-	TEST_CHECK("merge", "clears one after another: the last one's colour, a rectangle's over it, one pass",
+	TEST_CHECK("merge", "clears one after another: the last one's color, a rectangle's over it, one pass",
 		(!check_pass_count || begun == 1) && surface_word_at(back, FAR_X, FAR_Y) == 0xff222222 &&
 		surface_word_at(back, IN_X, IN_Y) == 0xff333333);
 
@@ -690,7 +690,7 @@ static void clears_of_other_targets(void)
 	D3DDevice_SetTexture(0, small_texture[0]);
 	quad(200, 200, 300, 300, 0.5f, 0xffffffff);
 	D3DDevice_SetTexture(0, textures[0]);
-	TEST_CHECK("merge", "a target cleared, drawn into by nothing and read as a texture: the clear's colour",
+	TEST_CHECK("merge", "a target cleared, drawn into by nothing and read as a texture: the clear's color",
 		surface_word_at(back, 250, 250) == 0xff000000 + 0x405060 + ADDED);
 
 	/* a depth buffer larger than the target drawn with it */
@@ -733,7 +733,7 @@ static void clears_and_passes(void)
 	D3DResource_Release(back);
 }
 
-/* the tests' textures: two of 4 by 4 texels of random colours, and two that are targets as well */
+/* the tests' textures: two of 4 by 4 texels of random colors, and two that are targets as well */
 static void make_textures(void)
 {
 	seed = 20261222;
@@ -831,7 +831,7 @@ static void textures_let_go(void)
 		"finished, %lu once everything was\n", after.lets[0] - before.lets[0], after.lets[1] - before.lets[1],
 		after.lets[2] - before.lets[2]);
 	TEST_CHECK("merge", "more textures than the backend keeps, each let go some frames after its draw: every draw has "
-		"its texture's colour, and the host is not waited for", right && (!vulkan || (after.lets[0] - before.lets[0] > 100 &&
+		"its texture's color, and the host is not waited for", right && (!vulkan || (after.lets[0] - before.lets[0] > 100 &&
 		after.lets[2] == before.lets[2] && after.drains[TEXTURE_DRAIN] == before.drains[TEXTURE_DRAIN])));
 	before = after;
 	/* 254 and the texture the draws before them read nearly fill the

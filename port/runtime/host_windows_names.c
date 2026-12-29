@@ -321,8 +321,8 @@ static void port_build_extended_path(const unsigned short *name, int length, int
 
 int port_host_wide_name(const char *path, unsigned short *wide, int size)
 {
-	/* read behind the room, so the longer form is built from the buffer's
-	   start: what is written never passes what is still to be read */
+	/* Leave space at the start of the buffer so we can build the longer
+	   form there without overwriting any part of the name still to be read. */
 	unsigned short *name = wide + PORT_NAME_LEAD;
 	int length, from, i, needs_longer_form, network;
 	length = size > PORT_NAME_LEAD ? MultiByteToWideChar(0 /* the process's code page */, 0, path, -1, name,

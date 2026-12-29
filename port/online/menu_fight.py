@@ -52,7 +52,7 @@ PLANE_REVERSE_NORMAL = 0x8000
 POOL_HIGH_WATER, POOL_DATA = 0x38, 0x44
 PLAYER_SIZE, PLAYER_UNIT = 0x21c, 0x2c
 HEADER_SIZE, HEADER_OBJECT = 12, 8
-OBJECT_CENTRE, OBJECT_POSITION, OBJECT_BODY = 0x30, 0x64, 0xec
+OBJECT_CENTER, OBJECT_POSITION, OBJECT_BODY = 0x30, 0x64, 0xec
 # a unit's weapons (src/characters/units.cpp), and a weapon's first magazine: its
 # rounds not loaded and loaded (src/weapons/weapons.cpp)
 UNIT_WEAPONS, WEAPON_ROUNDS = 0x218, 0x22a
@@ -65,7 +65,7 @@ CONTROL_ENTRY, CONTROL_FACING = 0x14, 0x10
 # the game's options: its score and time limits (include/main/globals.h,
 # src/game_rules/game_engine_authority_transfer.cpp)
 SCORES, SCORE_SIZE, SCORE_PLAYERS = 0x304 + 4, 0x1c, 16
-OPTIONS_SCORE = 0x18c   # and the time limit, in seconds, behind it
+OPTIONS_SCORE = 0x18c   # Score limit followed by the time limit in seconds.
 # Steer only while ROUND_STATE is ROUND_PLAYED and REQUESTED_ROUND_STATE is not FINISHED.
 # The first state governs scoring (game_engine_add_player_score). The second
 # is the requested round state (game_engine_win_round).
@@ -90,11 +90,11 @@ LEVEL_MIN_Z = 0.35      # minimum absolute vertical component of the normal for 
 STEEP_MAX_Z = 0.95      # exclusive upper bound for steep()
 SLOPE = 0.7             # a floor's normal points up at least this much
 
-# Route costs start with the horizontal distance travelled.
+# Route costs start with the horizontal distance traveled.
 DROP_COST = 0.3
 DROP_COST_PER_HEIGHT = 0.2
 JUMP_COST = 1.5
-EDGE_COST = 0.12        # extra fraction per neighbouring column without a floor within STEP
+EDGE_COST = 0.12        # extra fraction per neighboring column without a floor within STEP
 MAX_BLOCKED_COST = 40.0  # most a place can cost extra after repeated stalls
 
 RANGE = 7.0             # an enemy this near, with a clear line, is fought
@@ -108,7 +108,7 @@ MAX_CAMERA_DISTANCE = 1.3  # use EYE if the camera is farther from the player's 
 AIM_MIN_DISTANCE = 0.05  # minimum horizontal distance used for pitch and target width
 TARGET_HALF_WIDTH = 0.28
 AIM_SLACK = 0.03        # radians beyond the target's apparent half width
-AIM_UP = 0.05           # aimed this far above the target's centre
+AIM_UP = 0.05           # aimed this far above the target's center
 # Two players chasing each other can keep swapping places. Fighter.waits
 # lets one pause for HOLD ticks in each cycle of WALK_FIRST + HOLD ticks.
 # The pause comes first if the enemy is visible and last otherwise.
@@ -449,7 +449,7 @@ class Ways:
         return best[1] if best else None
 
     def edge(self, place):
-        """Count the eight neighbouring columns that lack a floor within
+        """Count the eight neighboring columns that lack a floor within
         STEP of this place's height."""
         missing_neighbors = self.tight.get(place)
         if missing_neighbors is None:
@@ -575,12 +575,12 @@ LOOK_UP = ((0.30, 0.001), (0.45, 0.0075), (0.60, 0.018), (0.75, 0.045), (0.90, 0
 
 class Player:
     """What a copy's memory says of one player now. AT is where its unit
-    stands, CENTRE the unit's center and BODY its body vitality, which is
+    stands, CENTER the unit's center and BODY its body vitality, which is
     above 0 while it lives. Without a unit that can be read, UNIT is -1 and
-    AT and CENTRE are None."""
+    AT and CENTER are None."""
 
-    def __init__(self, index, unit, at, centre, body):
-        self.index, self.unit, self.at, self.centre = index, unit, at, centre
+    def __init__(self, index, unit, at, center, body):
+        self.index, self.unit, self.at, self.center = index, unit, at, center
         self.body = body
 
 
@@ -698,7 +698,7 @@ class Fighter:
             return Player(index, -1, None, None, 0.0)
         body, = struct.unpack_from("<f", raw, OBJECT_BODY)
         return Player(index, unit, struct.unpack_from("<3f", raw, OBJECT_POSITION),
-                      struct.unpack_from("<3f", raw, OBJECT_CENTRE), body)
+                      struct.unpack_from("<3f", raw, OBJECT_CENTER), body)
 
     def look_round(self):
         """Read the players, scores, view and local player's ammunition.
@@ -777,7 +777,7 @@ class Fighter:
 
     def look(self, yaw, pitch):
         """Return the right-stick deflection for TURN_SHARE of the turn
-        towards yaw and pitch. Estimate how many ticks the command
+        toward yaw and pitch. Estimate how many ticks the command
         lasts from recent pad reads to avoid overshooting."""
         want_x, want_y = turn(yaw - self.yaw) * TURN_SHARE, (pitch - self.pitch) * TURN_SHARE
         ticks = max(1.0, self.ticks_a_read * self.reads_a_line)
@@ -799,7 +799,7 @@ class Fighter:
         return (-deflection(want_x, LOOK_ACROSS), deflection(want_y, LOOK_UP))
 
     def walk(self, yaw):
-        """The left stick that walks towards YAW, whatever the view."""
+        """The left stick that walks toward YAW, whatever the view."""
         d = turn(yaw - self.yaw)
         return (-math.sin(d), math.cos(d))
 
@@ -935,7 +935,7 @@ class Fighter:
     def aim(self, foe):
         """Return (yaw, pitch, whether to fire). Firing requires permission,
         close enough aim, a clear line of sight and a target within FAR."""
-        at = (foe.centre[0], foe.centre[1], foe.centre[2] + AIM_UP)
+        at = (foe.center[0], foe.center[1], foe.center[2] + AIM_UP)
         d = max(AIM_MIN_DISTANCE, flat(at, self.eye))
         yaw = math.atan2(at[1] - self.eye[1], at[0] - self.eye[0])
         pitch = math.atan2(at[2] - self.eye[2], d)
@@ -983,7 +983,7 @@ class Fighter:
         return self.way is not None
 
     def seek(self, there):
-        """With no way to THERE: towards it all the same, now on one side and
+        """With no way to THERE: toward it all the same, now on one side and
         now on the other."""
         mine = self.players[self.me]
         yaw = math.atan2(there[1] - mine.at[1], there[0] - mine.at[0]) + SEEK_ANGLE * self.side
@@ -1016,7 +1016,7 @@ class Fighter:
         return ways.point(way[ahead][0]), jump
 
     def get_free(self, yaw):
-        """A player held in place on its walk towards YAW jumps, and the places
+        """A player held in place on its walk toward YAW jumps, and the places
         ahead cost more from then on."""
         mine = self.players[self.me]
         self.track = [(k, p) for k, p in self.track if self.tick - k <= STUCK_WINDOW_TICKS] + [(self.tick, mine.at)]

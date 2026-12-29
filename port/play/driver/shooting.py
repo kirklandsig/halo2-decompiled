@@ -254,7 +254,7 @@ class Shooting:
         blade = self.blade_in_hand() and not self.other_is_better()
         left, dry = self.left_of(a), self.dry() or blade
         empty = blade or dry and (not f.get("harm") or f.get("dry", 0) >= 2)
-        if not self.o["charge"] or abs(a.place[2] - pos[2]) > 1.0 or a.squad in levels.ARMOURED.get(self.goal, ()) or \
+        if not self.o["charge"] or abs(a.place[2] - pos[2]) > 1.0 or a.squad in levels.ARMORED.get(self.goal, ()) or \
                 a.squad == SWARM or self.s.get("left") and not dry:
             return 0.0
         if empty and d <= 2.2:
@@ -319,7 +319,7 @@ class Shooting:
                 0 <= tick - s.get("aligning", -1000) <= ALIGNED or \
                 "rush" in s or s.get("take") or "climb" in s or self.dry() or self.blade_in_hand():
             return None
-        no_use = (*levels.ARMOURED.get(goal, ()), *(level3.UNDYING_SQUADS if goal in level3.UNDYING else ()))
+        no_use = (*levels.ARMORED.get(goal, ()), *(level3.UNDYING_SQUADS if goal in level3.UNDYING else ()))
         foes = [a for a in self.foes(pos, self.fight_reach(), levels.HIGH.get(goal, 3.0))
                 if self.sees(a) and a.squad not in no_use and not self.left_alone(a)]
         if s.get("tilt"):

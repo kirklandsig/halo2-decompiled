@@ -16,7 +16,7 @@ import time
 
 from test_discs import ENTRY_HEADER, MAP_LENGTH_OFFSET, MARK, SECTOR, WHOLE_DISC, game_files, made_map, make_image, taken
 
-from .common import COPIED, NO_COPY, NO_IMAGE, OUT, SAID, ended, image_cases, listing, Place, ran
+from .common import COPIED, NO_COPY, NO_IMAGE, OUT, SAID, START_WITH_COPY, ended, image_cases, listing, Place, ran
 
 # Map types passed to test_discs.made_map (include/maps/map_types.h).
 MAIN_MENU_MAP, SHARED_MAP, CAMPAIGN_SHARED_MAP = 2, 3, 4
@@ -165,7 +165,7 @@ def cut_images(wrong):
     files = wrong.files
     wrong.image("cut one byte before the end", ["is cut short"], held=wrong.without("extras/title.bik"),
                 cut=lambda at: max(at[n] + len(files[n]) for n in taken(files)) - 1)
-    wrong.image("cut before a list behind the files", ["cut short or damaged", "list of its files"], last=True,
+    wrong.image("cut before a list that follows the files", ["cut short or damaged", "list of its files"], last=True,
                 cut=lambda at: at["maps/shared.map"])
     wrong.image("a whole disc, cut", ["is the image of a disc, but the game is not in it"], base=WHOLE_DISC, cut=WHOLE_DISC // 2)
     wrong.image("a whole disc, cut in the files", ["is cut short: it has 0.4 GB"], base=WHOLE_DISC,
@@ -229,8 +229,8 @@ def damaged_lists(wrong):
         wrong.image(name, BAD_LIST, held={**wrong.files, "maps/" + old: b"1"}, change=renamed(old, new))
     wrong.image("a list in a circle", BAD_LIST, change=led_to(lambda at: at // DIRECTORY_LINK_UNIT_BYTES))
     wrong.image("a list that leads outside", BAD_LIST, change=led_to(lambda at: 0xfff0))
-    # the fonts folder is the maps folder again: its entry gets the sector and the size of the list of maps. They lie behind
-    # the entry's two links, which have 2 bytes each.
+    # Make the fonts entry point back to the maps folder. Write the sector and size of the maps list
+    # immediately after the entry's two 2-byte links.
     places, tables = {}, {}
 
     def keep_places(folder, table, places_there):
@@ -259,7 +259,7 @@ def check_wrong(check, test_program):
         how = COPIED if copy_failure_file else {}
         got = p.start("ask:%s" % path, **how)
         # with nobody to ask it ends, and says how to start it with another
-        check(name, ended(got, "SAY|port link: ", "Start it with your copy's name", *words), name, got)
+        check(name, ended(got, "SAY|port link: ", START_WITH_COPY, *words), name, got)
         copied, remembered = p.copy(), p.memory()
         # Rejection leaves no files. A failure during copying may leave completed files.
         if copy_failure_file:

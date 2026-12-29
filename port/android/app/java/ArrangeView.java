@@ -68,6 +68,11 @@ final class ArrangeView extends View {
         show();
     }
 
+    void toggleHold() {
+        layout.setTapToHold(marked, !layout.tapToHold(marked));
+        show();
+    }
+
     void reset() {
         layout.reset();
         show();
