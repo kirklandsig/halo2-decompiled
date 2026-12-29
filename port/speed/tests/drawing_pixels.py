@@ -24,7 +24,7 @@ def alpha_kill():
         return
     # draws, side by side, pixels shaded, wrong
     numbers = [r.numbers for r in runs]
-    check(what + ": colour, depth and counts as a pixel at a time, in nine forms", *right(runs[:9], "2000 draws, ", 4))
+    check(what + ": color, depth and counts as a pixel at a time, in nine forms", *right(runs[:9], "2000 draws, ", 4))
     check(what + ": most draws side by side, none with the setting off, over a million pixels",
           all(len(n) == 4 for n in numbers) and all(n[1] > 1000 and n[2] > 1000000 for n in numbers[:8]) and
           numbers[8][1] == 0, numbers)
@@ -33,7 +33,7 @@ def alpha_kill():
 
 def unchanged_pixels():
     """Compare draws that skip unchanged pixels with draws that shade every span.
-    A zero colour at a corner or in one or two texels can leave a pixel unchanged.
+    A zero color at a corner or in one or two texels can leave a pixel unchanged.
     Check the single-pixel paths too, and verify that the test catches five deliberate faults."""
     what = "the pixels a draw leaves as they were"
     forms = draw_forms(3000, [("no machine code", {"HALO2_PORT_PIXEL_CODE": "0"}),
@@ -47,7 +47,7 @@ def unchanged_pixels():
     # draws, with such a texel or corner color, passes by rows of that kind, pixels shaded,
     # blends minus changed target words in qualifying draws, wrong
     numbers = [r.numbers for r in runs]
-    check(what + ": colour, depth and counts as with every span worked out, in ten forms",
+    check(what + ": color, depth and counts as with every span worked out, in ten forms",
           *right(runs[:10], "3000 draws, ", 6))
     check(what + ": hundreds of qualifying draws, none with the setting off",
           all(len(n) == 6 for n in numbers) and all(n[1] > 500 for n in numbers[:9]) and numbers[9][1:3] == [0, 0], numbers)
@@ -77,12 +77,12 @@ def dark_rows():
           min(left[:len(taken)]) > 1000000 and left[len(taken):] == [0] * len(others), left)
 
 
-def colour_programs():
+def color_programs():
     """Compare eight-pixel color programs with the plan's individual steps.
     Some programs read a pair, a texel of two bytes whose parts may be signed.
     Test generated AVX2 or SSE4.1 code and lists of steps. ARM uses lists throughout."""
-    what = "the colour programs"
-    runs = host_test(what, "colour_program_test.c", [
+    what = "the color programs"
+    runs = host_test(what, "color_program_test.c", [
         (40000, 0, "as set"), (40000, 3, ("other programs", {})), (40000, 0, "eight by halves"),
         (40000, 5, ("by halves, other programs", {"HALO2_PORT_PIXEL_WIDE": "halves"})),
         (40000, 7, ("a list", {"HALO2_PORT_PIXEL_CODE": "0"})),
@@ -112,7 +112,7 @@ def vector_steps():
 
 
 def stipple():
-    """Check that stipple holes preserve colour, depth and stencil in both immediate and queued draws."""
+    """Check that stipple holes preserve color, depth and stencil in both immediate and queued draws."""
     what = "the stipple pattern"
     runs = host_test(what, "stipple_test.c", [(400, form) for form in (
         "eight or four columns at a time", "four", "eight by halves", "one", "each band both ways", "one thread", "no queue")])
@@ -148,18 +148,18 @@ def half_rows():
           min(halves[:len(reached)]) > 100 and halves[len(reached):] == [0] * len(whole), halves)
 
 
-def one_colour():
+def one_color():
     """Compare shading every pixel with reusing a triangle's color within each band.
     The single-column path skips the shortcut."""
-    what = "one colour a triangle"
-    runs = host_test(what, "one_colour_test.c", [(60, form) for form in (
+    what = "one color a triangle"
+    runs = host_test(what, "one_color_test.c", [(60, form) for form in (
         "as set", "four", "eight by halves", "by halves, each band both ways", "one thread", "no queue", "no level kept",
         "each band both ways", "every second row", "one")])
     if not runs:
         return
     ok, bad = right(runs, "60 scenes, 2400 draws, ")
     sums = set(r.line.partition("sum ")[2].partition(",")[0] for r in runs)
-    check(what + ": the same colours and depths as each pixel's own, in ten forms", ok and len(sums) == 1, bad or sums)
+    check(what + ": the same colors and depths as each pixel's own, in ten forms", ok and len(sums) == 1, bad or sums)
     # scenes, draws, pixels in runs, groups another way, wrong
     ways = [r.numbers[2:4] for r in runs]
     check(what + ": over a hundred thousand pixels in runs and as many groups another way, but one column at a time",

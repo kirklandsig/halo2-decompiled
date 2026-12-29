@@ -11,8 +11,8 @@ The opening comments explain what the game passes to the calls and which results
 the name the game's object asks for and checks its type against the platform header.
 See [how the names differ on x86 and ARM](docs/calls.md#how-the-games-objects-find-the-runtime).
 
-**The console's drives.** `d:` is the player's disc image or game folder, opened only for reading.
-The other drives are folders. `u:` has the profiles and saves. `z:` and `n:` hold the copies of the maps.
+**The console's drives.** `d:` is the [disc image or game folder chosen at startup](../link/first_start.c), opened only for reading.
+The other drives are folders. [`port_drive_folder`](paths.c) maps `u:` to the [profiles and saves](../docs/saves.md). `z:` and `n:` hold the copies of the maps.
 The runtime looks up a path such as `d:\maps\x.map` at each call, ignoring case ([files](docs/files.md)).
 
 **Three places in memory are fixed.** The game's code contains their addresses.
@@ -103,7 +103,7 @@ For `pc_check_test.py` check for `0 not checked`.
 | `places_test.cpp` | something put into a fixed place before the program's first instruction |
 | `console_test.cpp` | settings, saved games, two copies at one save, signatures, launching |
 | `map_packs_test.cpp` | made-up packs in both places: with one map and with several, some folders deeper, in the folder `content` itself, twice the same, still in a ZIP file, one of each fault, more than the menu has places for; the look before a game, which has no list of maps, also with a pack in each likely wrong place; the log's lines |
-| `map_pack_forms_test.cpp`, `map_pack_form_checks.py` | packs in the lengths that players told of, whose list the game cannot read, with an entry's four more bytes at its front, at its end and behind its header: the maps' records come from `patch.lvl`, from the maps' own files or from the entries; lists that are uneven, longer, cut short, damaged or empty; maps with one wrong number each; the log's lines |
+| `map_pack_forms_test.cpp`, `map_pack_form_checks.py` | packs with unreadable map lists of the lengths players reported. The tests try placing four extra bytes at the start of each entry, at the end or just after its header. The tests check records from `patch.lvl`, the map files and the entries. They cover uneven, longer, truncated, damaged and empty lists, maps with one wrong number each and the log output |
 | `drives_test.cpp` | a full disk, a forbidden folder, a drive pulled out, a second copy, one folder for several drives; what the player is told when the game wants room for a save |
 | `finish_test.cpp` | the program's end in the middle of a save |
 | `saves_test.cpp`, `saves_test.py` | a save, its first one and a new name for one: the program ended at each call of the host, the PC's power gone at each (what was not flushed is lost, on Linux also the names), the disk full from each call on, a name or a new file another program holds, each file and folder that cannot be read at one start, two saves of one name, a copy that comes file by file, a save that goes while the game uses it, a save whose two names differ, a copied save's folder, ends at any moment (`test.py --kills N`: how many). Its parts are the `saves_test_*.h` beside it |

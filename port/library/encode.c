@@ -180,7 +180,7 @@ static void store_blocks(byte *output, const byte *input, size_t size)
 	} while (size);
 }
 
-/* Two bytes stand before the blocks and the checksum's four behind them. */
+/* A two-byte header precedes the blocks and a four-byte checksum follows them. */
 enum { header_bytes = 2, checksum_bytes = 4, container_bytes = header_bytes + checksum_bytes };
 
 /* Pack source_size bytes into destination. *destination_size gives the

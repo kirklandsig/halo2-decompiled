@@ -195,7 +195,7 @@ static int __stdcall fake_send(test_socket s, const char *buffer, int length, in
 #define ENTRY_BROADCAST 28
 #define ENTRY_MASK 52
 #define IPV4_SOCKET_ADDRESS_BYTES 16
-#define ADDRESS_OFFSET 4		/* where an address's own bytes are, behind its family and port */
+#define ADDRESS_OFFSET 4		/* The IPv4 address follows the family and port. */
 
 struct adapter
 {
@@ -518,17 +518,17 @@ static void test_notices_at_a_read(const struct pair *pair)
 		fail_reads = NOTICE_FLOOD;
 		reads = 0;
 		check(would_wait(receive_now(pair->b)) && reads > 1 && reads < NONBLOCKING_RETRY_BOUND,
-			i ? "a flood of notices of datagrams passed on too often: nothing is there now"
-			: "a flood of notices of datagrams not delivered: nothing is there now");
+			i ? "the read reports 'would block' after repeated notices that a datagram was forwarded too many times"
+			: "the read reports 'would block' after repeated notices that a datagram was not delivered");
 		fail_reads = 0;
-		check(arrives(pair, "after a flood"), "and the datagram behind it is read after it");
+		check(arrives(pair, "after a flood"), "The next datagram is read after the flood.");
 	}
 	port_net_set_nonblocking(pair->b, 0);
 	send_there(pair, "waited for");
 	fail_reads = NONBLOCKING_RETRY_BOUND;
 	reads = 0;
 	check(arrives(pair, "waited for") && reads == NONBLOCKING_RETRY_BOUND + 1,
-		"a socket that waits reads on through any number of them");
+		"a blocking read continues past the nonblocking retry bound");
 	fail_reads = 0;
 	port_net_set_nonblocking(pair->b, 1);
 }

@@ -5,7 +5,7 @@ instructions, so its findings need review.
 
 The game waits for another thread by reading a flag without telling the
 compiler that the flag can change. It also ends three functions with an
-endless loop on purpose. An optimising compiler may read a flag just once,
+endless loop on purpose. An optimizing compiler may read a flag just once,
 or drop an endless loop and let execution run into the next function.
 
 This file looks for two kinds of repeating path in the compiled code.

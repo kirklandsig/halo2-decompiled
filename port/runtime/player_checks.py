@@ -84,7 +84,7 @@ class PlayerRun:
         socket: a socket while JOURNAL_STREAM names another one (its number is one off);
         xsession: the file .xsession-errors; file: a file of the player's own.
         end() reads what comes through a pipe or a socket. before is called in the child
-        before the program begins, in the place of tools.no_randomisation. Return self."""
+        before the program begins, in the place of tools.no_randomization. Return self."""
         env = dict(self.env, HALO2_PORT_TEST_MODE=mode, PORT_TEST_WORD=word, **extra)
         ours = theirs = None
         self.written = b""
@@ -106,7 +106,7 @@ class PlayerRun:
             if errors == "closed":
                 for number in range(3):
                     os.close(number)
-            (before or tools.no_randomisation)()
+            (before or tools.no_randomization)()
         self.process = subprocess.Popen(
             [str(self.exe)], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL if theirs is None else theirs, preexec_fn=child)
@@ -218,10 +218,10 @@ class Ways:
                    run.lines() == lines_of_play("fourth") and run.lines("log-before.txt") == lines_of_play("third"), run)
 
     def log_back(self):
-        """The log's disk is away for one line, which is lost. The lines after it go behind those that the log has. In a
-        second run, whose lines somebody reads, there is no log before or after."""
+        """One line is lost while the disk is unavailable. When it returns, new lines are appended to the existing log.
+        In a second run, whose lines somebody reads, there is no log before or after."""
         run = self.new("log-back").start("log-back").end()
-        yield said("port_player_log_back", "a log whose disk was away gets the lines from its return on, behind those before",
+        yield said("port_player_log_back", "new lines are appended to the log when the disk returns",
                    run.status == 0 and run.lines() == ["a run: " + line for line in (
                        "a line before the game", "before the log's disk went", "once it was back")], run)
         run = self.new("log-back-read").start("log-back", "pipe").end()

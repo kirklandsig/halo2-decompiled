@@ -178,10 +178,10 @@ def check_past(link, compile_cmd, out):
         if rows != [("array", "16", "16", "home.cpp"), ("array", "16", "20", "names.cpp"),
                     ("flag", "1", "4", "home.cpp"), ("record", "16", "-4", "names.cpp")] or "4 (past.tsv)" not in said:
             bad.append("the four places: %s %s" % (said, rows))
-        # Label the same objects as .c files so past_places skips their code and checks only the two initialisers.
+        # Label the same objects as .c files so past_places skips their code and checks only the two initializers.
         said, rows = lines("-past.o", ["-DPORT_TEST_PAST"], ending=".c")
         if rows != [("array", "16", "20", "names.c"), ("record", "16", "-4", "names.c")]:
-            bad.append("the two places of optimised files: %s %s" % (said, rows))
+            bad.append("the two places of optimized files: %s %s" % (said, rows))
         broken = pdir / "broken.o"
         broken.write_bytes(b"\x7fELF")
         said, rows = lines("-in.o", [], [{"object": rel(broken), "file": "broken.cpp"}])
@@ -192,7 +192,7 @@ def check_past(link, compile_cmd, out):
     if bad:
         return failed("past: %s" % "; ".join(bad)[:1500])
     return passed("past: a place past a variable's end or before its start is listed with its file, in code and in a start "
-                  "value; places in their variables, in one no object defines and in an optimised file's code are not")
+                  "value; places in their variables, in one no object defines and in an optimized file's code are not")
 
 
 COFF_ALIGN_SHIFT = 20

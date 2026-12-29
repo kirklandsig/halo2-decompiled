@@ -131,7 +131,7 @@ class Part:
 # are still coming
 SAID = {
     "names": ("cannot be changed now: another program holds it", "The name of a third save cannot be read now",
-              "the name of the save in the folder 00000001 - Copy cannot be read now. It could be the same one",
+              "the name of the save in the folder 00000001 - Twin cannot be read now. It could be the same one",
               "It is not in the game's list until it can"),
     "arrival": ("has the name of another and nothing in its own file yet, so it is not in the game's list",),
     "taken": ("was taken away while the game used it",),

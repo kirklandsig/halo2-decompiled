@@ -65,7 +65,7 @@ The result wraps at 16 bits.
   `actor_find_open_direction` in [actor aim](../src/ai/actor_aim_and_gaze.cpp) and to `cross3f_staged` in
   `light_shape_build_projections` in [lights](../src/rendering/dynamic_lights.cpp).
 
-## 2. Register colouring ties
+## 2. Register coloring ties
 
 When two values have equal priority for register allocation, c2 uses a number called the tie stamp
 to decide which value gets a register first.
@@ -170,6 +170,6 @@ functions that now match. The numbers belong to those variants.
 
 ### How these were measured
 
-- A licensed VC 7.1, with c2 traced to print its operand ranks, colouring candidates (priority, tie stamp, pick) and
+- A licensed VC 7.1, with c2 traced to print its operand ranks, coloring candidates (priority, tie stamp, pick) and
   frame packing.
 - "Forcing a decision" means replaying the compile with one recorded decision changed and comparing bytes with retail.

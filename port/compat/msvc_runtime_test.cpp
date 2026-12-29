@@ -891,7 +891,7 @@ static void test_assume(void)
 #if defined(__clang__)
 /* Check a null this pointer, access through different types, signed
    overflow and a vector load off a 16-byte boundary. */
-static void test_optimiser_forms(void)
+static void test_optimizer_forms(void)
 {
 	{
 		null_this *volatile nobody = 0;
@@ -961,7 +961,7 @@ int main()
 	test_file_pointer();
 	test_assume();
 #if defined(__clang__)
-	test_optimiser_forms();
+	test_optimizer_forms();
 #endif
 
 	printf("%d of %d runtime checks pass\n", checks - failures, checks);

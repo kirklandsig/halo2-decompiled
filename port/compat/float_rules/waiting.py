@@ -26,13 +26,13 @@ def resolve_stack(f, on, values, across_blocks, memory, whole):
     basic block uses. whole is true for files without SSE arithmetic. Only those files use the
     extra rules for variables updated in place and sums stored in fields."""
     last_local_use = {i: max((u for u in f.reads(i) if f.used_in_block(i, u)), default=i) for i in values}
-    # a variable that an arm works on in place (t *= x) and that is live behind it lies at the bottom on every path
+    # Keep a variable updated in place (t *= x) at the bottom of the stack on all paths if it stays live after the branch.
     carried = carried_on(f, on, memory) if whole else set()
     memory |= summed_in_field(f, on) if whole else set()
     for n, i in enumerate(values):
         if i in memory or f.steps[i][0] == "phi" or i in carried:
             continue
-        # the values below that of line i on the stack that are still needed behind it
+        # Values below the result of line i on the stack that are still needed after line i.
         earlier = [k for k in values[:n] if k not in memory and k not in carried and f.block[k] == f.block[i]
                    and (k in across_blocks or last_local_use[k] > i)]
         use_blocks = {f.block[u] for k in [i] + [k for k in earlier if k in across_blocks]
@@ -83,7 +83,7 @@ def find_unrounded_uses(f, on, memory, copied, lasts):
         if i not in memory:
             direct.update((i, u) for u in reads if lasts(i, u))
             continue
-        # The store leaves the value on the unit for a step right behind it that begins with it, and up to a second store.
+        # The stored value can still start the next calculation on the float unit if no other store intervenes.
         near = [u for u in reads if u > i and f.used_in_block(i, u)]
         if not near or any(f.stores[i + 1:near[0]]):
             continue
@@ -149,7 +149,7 @@ def in_memory(function, on, stored, availability):
     across_blocks = {i for i in values if any(not f.used_in_block(i, u) for u in f.reads(i))}
     # a value other than a phi is stored if the float unit must discard it on two or more edges
     memory |= {i for i in across_blocks - memory if f.steps[i][0] != "phi" and len(f.dropped(i)) > 1}
-    # a field that lies in memory is read from there behind a branch
+    # After a branch, reload stored fields from memory.
     memory |= {i for i in across_blocks if fields.get(i, [False])[0]}
     # a variable that lies in memory while a loop runs: its new value goes there, and what follows the loop reads it there
     if whole:
@@ -229,7 +229,7 @@ def begins(function, i, use, on, memory):
         return True
     if name.endswith('.inverse"') and left in on:
         return False                             # (the inverse is worked out ahead of what it is multiplied with)
-    # behind another value of the unit it is the second operand, taken from memory if the first has to be read from there
+    # If the float unit must reload the left operand, it reads the right operand from memory too.
     return left not in memory if left in on else m.group(2) in ("fadd", "fmul")
 
 
@@ -306,7 +306,8 @@ def read_back(function, on):
         read = list(loads(i))
         if m.group(2) not in read or all(f.base_pointer(p) == f.base_pointer(m.group(2)) for p in read):
             continue
-        behind = [u for u in f.uses[m.group(1)] if u > s and f.block[u] == f.block[s]]
-        near = behind and not any(f.stores[k] or f.lines[k].startswith("  store ") for k in range(s + 1, behind[0]))
-        found[m.group(1)] = (s, behind[0] if near else None)
+        first_use = next((u for u in f.uses[m.group(1)] if u > s and f.block[u] == f.block[s]), None)
+        if first_use is not None and any(f.stores[k] or f.lines[k].startswith("  store ") for k in range(s + 1, first_use)):
+            first_use = None
+        found[m.group(1)] = (s, first_use)
     return found

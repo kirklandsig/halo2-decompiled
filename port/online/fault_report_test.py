@@ -29,7 +29,7 @@ def main():
     out = os.path.join(ROOT, "build", "port", "fault-report")
     os.makedirs(out, exist_ok=True)
     program = os.path.join(out, "fault_report_test")
-    # not optimised, so that each function has a call of its own
+    # not optimized, so that each function has a call of its own
     command = [word for word in build_test.RUNTIME_CC if word != "-O1"] + [
         build_test.NATIVE_FLAG, "-pthread", "-no-pie", os.path.join(HERE, "fault_report_test.c"),
         os.path.join(HERE, "system_link_test_host.c"), "-w", os.path.join(ROOT, build_test.RUNTIME_FAULTS), "-o", program]

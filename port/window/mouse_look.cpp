@@ -6,12 +6,15 @@
    Here that becomes a part of the turn of the picture that
    the read was for, under the game's own rules for when a player may turn.
 
-   The game's source calls the two functions at the end (include/players/mouse_aim.h).
-   The file is built as a game file is, so it uses the game's own records. */
+   The same call reports who has the buttons and, for a player who
+   binds actions, which buttons do them. Only this side sees game records.
+   The game calls port_mouse_aims and port_mouse_look (include/players/mouse_aim.h). */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "gamepad_preferences.h"
+#include "object_kinds.h"
+#include "vehicle_tag_definition.h"
 #include "mouse_aim.h"
 #include "player_control_gamepad_input.h"
 #include "player_control_view.h"
@@ -133,6 +136,122 @@ bool port_mouse_aims(long player_index)
 	return mouse_look_is_local(player_index) && port_window_mouse_aims(mouse_look_player(player_index)->controller_index);
 }
 
+#ifndef __ANDROID__
+/* Return the offhand button for the main gun's secondary input or
+   the second gun's primary input. Otherwise return the B button for
+   a third input outside multiplayer, or NONE if neither applies.
+   The trigger inputs follow unit_update_weapon_control. */
+static int vehicle_secondary_button(long vehicle_index, int offhand, int third)
+{
+	enum { primary_input = 0, secondary_input = 1, third_input = 2 };
+	/* The mounted gun may belong to a child that shares its weapons. */
+	long holder = vehicle_index;
+	long primary = unit_find_usable_weapon(vehicle_index, &holder);
+	auto unit = UNIT_RECORD_AT(holder);
+	int slot = unit->secondary_weapon_slot;
+	long weapons[] = {primary, slot == NONE ? NONE : unit->weapon_object_indices[slot]};
+	bool uses_third = false;
+	for (int hand = 0; hand < k_unit_hand_count; hand++)
+	{
+		long index = weapons[hand];
+		if (index == NONE)
+			continue;
+		long tag = OBJECT_DATUM_AT(index)->definition_index;
+		auto weapon = (s_weapon_definition const *)g_tag_instances[tag & k_tag_index_mask].bytes;
+		for (long i = 0; i < weapon->trigger_count; i++)
+		{
+			int input = weapon->triggers[i].input_index;
+			if (input == (hand == _unit_hand_primary ? secondary_input : primary_input))
+				return offhand;
+			if (input == third_input)
+				uses_third = true;
+		}
+	}
+	return uses_third && g_current_game->game_mode != _game_mode_multiplayer ? third : NONE;
+}
+
+/* Fill in the vehicle actions available to this rider as driver,
+   gunner or both. vehicle_update_controls reads the boost and
+   handbrake flags from different parts of the tag. Jump is the brake
+   on the ground, ascent in hover and the trick button in flight. */
+static void vehicle_actions(port_window_actions &actions, long vehicle_index, long rider,
+	int offhand, int jump, int third)
+{
+	enum { can_boost = 1 << 28, has_handbrake = 1 << 17 };
+	auto vehicle = UNIT_RECORD_AT(vehicle_index);
+	if (vehicle->gunner_index == rider)
+		actions.button[PORT_WINDOW_SECONDARY] = vehicle_secondary_button(vehicle_index, offhand, third);
+	if (vehicle->driver_index != rider)
+		return;
+
+	long tag = vehicle->definition_index;
+	auto definition = (s_vehicle_tag_definition const *)g_tag_instances[tag & k_tag_index_mask].bytes;
+	if (definition->type == _vehicle_no_drive)
+		return;
+	if (definition->unit.flags & can_boost)
+		actions.button[PORT_WINDOW_BOOST] = offhand;
+	if (definition->flags & has_handbrake)
+		actions.button[PORT_WINDOW_HANDBRAKE] = offhand;
+	switch (definition->type)
+	{
+	case _vehicle_differential_drive:
+	case _vehicle_wheel_drive:
+	case _vehicle_skating:
+		actions.button[PORT_WINDOW_BRAKE] = jump;
+		break;
+	case _vehicle_flight:
+		actions.button[PORT_WINDOW_TRICK] = jump;
+		break;
+	}
+}
+
+/* Return the player's seat and available action buttons, with -1 for
+   each missing entry. input_apply_layouts identifies the action on the
+   trigger opposite primary fire. It can be melee even with grenades on B. */
+static port_window_actions play_actions(s_player_datum const *player)
+{
+	port_window_actions actions;
+	memset(&actions, -1, sizeof(actions));
+	if (player->unit_index == NONE)
+		return actions;
+
+	auto gamepads = (s_player_gamepad_storage const *)g_input_gamepad_globals;
+	auto const &mapped = gamepads->mapped[player->controller_index];
+	auto buttons = gamepads->preferences[player->controller_index].button_map;
+	int offhand = buttons[mapped.dual_fire_action_index];
+	auto unit = UNIT_RECORD_AT(player->unit_index);
+	actions.seat = unit->parent_seat_index;
+	if (unit->parent_index != NONE)
+	{
+		if (actions.seat != NONE && OBJECT_DATUM_AT(unit->parent_index)->object_type == _object_kind_vehicle)
+			vehicle_actions(actions, unit->parent_index, player->unit_index, offhand,
+				buttons[_gamepad_action_jump], buttons[mapped.b_button_action_index]);
+	}
+	else if (unit->primary_weapon_slot != NONE && unit->secondary_weapon_slot != NONE)
+		actions.button[PORT_WINDOW_LEFT_WEAPON] = offhand;
+	else
+	{
+		actions.button[PORT_WINDOW_ZOOM] = buttons[_gamepad_action_zoom];
+		actions.button[PORT_WINDOW_GRENADE] = buttons[_gamepad_action_throw_grenade];
+	}
+	return actions;
+}
+
+static void report_window_controls(s_player_datum const *player, bool menu_or_pause)
+{
+	if (port_window_report_input_mode(player->controller_index, menu_or_pause))
+	{
+		port_window_actions actions = play_actions(player);
+		port_window_set_actions(&actions);
+	}
+}
+#else
+/* The Android app supplies its own controls. */
+static void report_window_controls(s_player_datum const *, bool)
+{
+}
+#endif
+
 void port_mouse_look(long player_index, real *yaw_delta, real *pitch_delta)
 {
 	if (!mouse_look_is_local(player_index))
@@ -141,8 +260,8 @@ void port_mouse_look(long player_index, real *yaw_delta, real *pitch_delta)
 	/* a script holds the view still, or the game stands in a pause: the
 	   sticks turn nothing then either (player_control_read_gamepad).
 	   The mouse's turn and the phone's are spent even then. */
-	bool may_turn = !(g_player_control_globals->look_restrictions & k_restrict_look) &&
-		!(g_game_time_globals->active && g_game_time_globals->is_paused);
+	bool paused = g_game_time_globals->active && g_game_time_globals->is_paused;
+	bool may_turn = !paused && !(g_player_control_globals->look_restrictions & k_restrict_look);
 	s_player_datum const *player = mouse_look_player(player_index);
 	real right, down;
 	if (port_mouse_aims(player_index))
@@ -152,14 +271,14 @@ void port_mouse_look(long player_index, real *yaw_delta, real *pitch_delta)
 			mouse_look_add_turn(player, right, down, mouse_look_is_inverted(player->controller_index), yaw_delta, pitch_delta);
 	}
 
-	/* Tell the phone whether it may turn the view, and add its turn.
-	   With several players a menu may stand over a game that goes on. The
-	   game drops this player's turn then (player_control_build_action). The
-	   phone is told all the same, so that the app stops the gyroscope and
-	   hides the hints where to drag.
-	   The phone's own settings say which way it turns the view. The look
-	   inversion of the game's menu is the stick's and does not count. */
-	bool phone_may_turn = may_turn && !window_manager_is_input_captured(player->controller_index);
-	if (port_gamepad_tilt(player->controller_index, phone_may_turn, mouse_look_zoom_level(player) != NONE, &right, &down))
+	/* A script can hold the view still while the player walks. Only a
+	   pause or a menu taking this controller's input gets the menu keys. */
+	bool captured = window_manager_is_input_captured(player->controller_index);
+	report_window_controls(player, paused || captured);
+
+	/* The phone still needs to know whether to run the gyroscope and
+	   show where to drag. It uses its own look inversion setting. */
+	bool player_may_turn = may_turn && !captured;
+	if (port_gamepad_tilt(player->controller_index, player_may_turn, mouse_look_zoom_level(player) != NONE, &right, &down))
 		mouse_look_add_turn(player, right, down, false, yaw_delta, pitch_delta);
 }

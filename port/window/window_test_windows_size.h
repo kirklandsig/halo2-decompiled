@@ -12,7 +12,7 @@
 #define TEST_WORK_AREA 0x30u
 #define TEST_WINDOW_STYLE 0x00cf0000u /* resizable window with a title bar */
 #define TEST_BITS_PER_PIXEL 32
-#define TEST_MINIMISE 6
+#define TEST_MINIMIZE 6
 #define TEST_RESTORE 9
 #define TEST_MAX_SCALE 16
 #define TEST_POLL_MS 40
@@ -164,7 +164,7 @@ static void resize_by_player(void)
 	drag_inside(500, 360);
 	present_sized(160, 120, 3);
 	port_window_read_status(&status);
-	test_check("resize", "the player's size (500 x 360 inside): the picture keeps its shape (480 x 360), centred, "
+	test_check("resize", "the player's size (500 x 360 inside): the picture keeps its shape (480 x 360), centered, "
 		"black bars at the sides", client_is(500, 360) && compare_fitted(160, 120, 160 * 4) == 0);
 	test_check("resize", "the change of size was seen in the frame's events and the frame shown again at once",
 		status.redraws >= 1);
@@ -204,8 +204,8 @@ static void resize_f11(void)
 	test_check("fullscreen", "F11: full screen, the window without its frame over the whole display",
 		status.fullscreen == 1 && status.switches == 1 && client_is(full.across, full.down) &&
 		(style & TEST_STYLE_CAPTION) == 0);
-	test_check("fullscreen", "in full screen it is still a window that a desktop can minimise", (style & TEST_STYLE_MINIMISES) != 0);
-	test_check("fullscreen", "the picture keeps its shape there, centred, with black bars",
+	test_check("fullscreen", "in full screen it is still a window that a desktop can minimize", (style & TEST_STYLE_MINIMIZES) != 0);
+	test_check("fullscreen", "the picture keeps its shape there, centered, with black bars",
 		full.across % 4 == 0 && full.down % 6 == 0 && compare_fitted(full.width, full.height, full.width * 4) == 0);
 	post_key_tap(SCAN_F11);
 	present_sized(100, 90, 6);
@@ -378,7 +378,7 @@ static void mode_scale_auto(void)
 	system_window_rect(test_window, &outer);
 	side_gap = (outer.left - work.left) - (work.right - outer.right);
 	top_gap = (outer.top - work.top) - (work.bottom - outer.bottom);
-	test_check("scale", "auto: the window lies inside the work area, centred in it",
+	test_check("scale", "auto: the window lies inside the work area, centered in it",
 		outer.left >= work.left && outer.top >= work.top && outer.right <= work.right && outer.bottom <= work.bottom &&
 		side_gap >= -1 && side_gap <= 1 && top_gap >= -1 && top_gap <= 1);
 }
@@ -388,7 +388,7 @@ static void mode_scale_auto(void)
    Check three trips into full screen and back. An oversized window
    should fit the display again after TEST_SETTLE_MS of stable readings,
    or immediately on a display settings change. Leave it alone while
-   minimised.
+   minimized.
    Then hold full screen for TEST_HOLD_MS while wine_test.py starts
    another program on a different desktop. Wine can briefly report that
    desktop's size. Check the window again at the end of the hold and
@@ -526,7 +526,7 @@ static void full_settings_change(void)
 
 /* Check that a minimized full-screen window is left alone and draws nothing, and covers its display again once
    restored. While it is minimized, the count stays at the two times since full_left_off. */
-static void full_minimised(void)
+static void full_minimized(void)
 {
 	struct port_window_status status;
 	unsigned long frames, undrawn, presented;
@@ -535,7 +535,7 @@ static void full_minimised(void)
 	frames = status.frames;
 	undrawn = status.undrawn;
 	presented = 0;
-	system_show_window(test_window, TEST_MINIMISE);
+	system_show_window(test_window, TEST_MINIMIZE);
 	for (elapsed = 0; elapsed < 2 * TEST_SETTLE_MS; elapsed += TEST_POLL_MS)
 	{
 		present_sized(full.width, full.height, 7);
@@ -543,7 +543,7 @@ static void full_minimised(void)
 		test_sleep(TEST_POLL_MS);
 	}
 	port_window_read_status(&status);
-	test_check("display", "a minimised full-screen window is left minimised (not put back over the display)",
+	test_check("display", "a minimized full-screen window is left minimized (not put back over the display)",
 		system_iconic(test_window) && status.refits == full.refits + 2);
 	test_check("display", "and draws nothing: each frame counted as not drawn, none as shown",
 		status.undrawn - undrawn == presented && status.frames == frames);
@@ -623,7 +623,7 @@ static void mode_fullscreen_display(void)
 	full_six_switches();
 	full_left_off();
 	full_settings_change();
-	full_minimised();
+	full_minimized();
 	full_hold();
 
 	post_key_tap(SCAN_F11);

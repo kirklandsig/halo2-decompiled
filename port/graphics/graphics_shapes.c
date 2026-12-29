@@ -30,7 +30,7 @@
    run keeps its earlier entries. The last valid entry for a record determines its run and position.
 
    Rebuild damaged or oversized lists from the good records. Start afresh if the version or record
-   size differs. Leave unrelated files alone (port_shapes_begun recognises incomplete lists). */
+   size differs. Leave unrelated files alone (port_shapes_begun recognizes incomplete lists). */
 struct port_shapes_head
 {
 	char name[20];

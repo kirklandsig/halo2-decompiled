@@ -9,9 +9,8 @@
 
 #include "player_profile_storage.h"
 
-/* The sizes of the game's files in bytes. A campaign's file has a header and a
-   body, a profile's file has PROFILE bytes. Behind each comes its signature of
-   MARK bytes, which CAMPAIGN and PROFILE leave out. */
+/* CAMPAIGN counts the header and body in bytes. PROFILE counts the profile
+   data. Each file also has a trailing signature of MARK bytes. */
 enum { HEADER = 0x1288, BODY = 0x3fcd78, MARK = 20, CAMPAIGN = HEADER + BODY,
 	PROFILE = k_saved_profile_size, SMALL_BODY = 0x10000, COPY_WRITE_BYTES = 0x100000 };
 
@@ -317,8 +316,8 @@ static void told_open()
 }
 
 /* Report what survived the previous run. A whole save's number must lie between
-   the last one reported done and the last one begun. which is CAMPAIGN_BEGUN or PROFILE_BEGUN. The number of the last one
-   done stands right behind that one in g_told. */
+   the last one reported done and the last one begun. which is CAMPAIGN_BEGUN or PROFILE_BEGUN.
+   g_told[which + 1] holds the number of the last completed save. */
 static void look(const char *what, const char *path, DWORD size, int which)
 {
 	const DWORD found = read_back(path, size);

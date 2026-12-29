@@ -128,7 +128,7 @@ static byte *object_data(long object)
 	return NULL;
 }
 
-/* Place the object and centre its bounding sphere a little above the ground. */
+/* Place the object and center its bounding sphere a little above the ground. */
 static void put_object(long object, real x, real y, real radius)
 {
 	s_object_common_datum *data = (s_object_common_datum *)object_data(object);
@@ -757,7 +757,7 @@ static void check_world_notes(void)
 		"the weapon and vehicle keep their own positions and share the frame time");
 }
 
-/* Check the centre and four sides in order, stopping at the first gap. */
+/* Check the center and four sides in order, stopping at the first gap. */
 static void check_crate_ground(void)
 {
 	for (hole = 0; hole < GROUND_POINTS; hole++)
@@ -766,7 +766,7 @@ static void check_crate_ground(void)
 		check(!world_on_ground(TEST_CRATE, crate_at) && ground_checks == hole + 1, "a gap under the crate stops the ground check");
 	}
 	ground_checks = 0;
-	check(world_on_ground(TEST_CRATE, crate_at) && ground_checks == GROUND_POINTS, "ground under the centre and all four sides supports the crate");
+	check(world_on_ground(TEST_CRATE, crate_at) && ground_checks == GROUND_POINTS, "ground under the center and all four sides supports the crate");
 }
 
 /* The rides file uses one for a vehicle on its roof and zero for one back on its wheels. */

@@ -235,8 +235,9 @@ static DWORD port_new_lookup_id(void)
 	return id;
 }
 
-/* a lookup of so many targets, all pending, with room for limit bytes of data
-   from each behind its result; NULL when there is no place or no memory */
+/* Allocate, register and return a lookup with all targets pending.
+   Reserve limit bytes per target after the array of results.
+   Return NULL if no slot or memory is available. */
 static port_lookup *port_new_lookup(DWORD count, DWORD limit)
 {
 	int slot = 0;

@@ -34,7 +34,7 @@ checkpoint. In a system link session with other machines it first tells them it 
 | `window.h` | the calls for the graphics device and other host code |
 | `window.c` | the window's life on every system: its settings, the opening, the frames, the events, full screen and the close |
 | `window_player.c` | the player's keyboard and mouse as a gamepad: taps, the wheel, the mouse's speed, the focus, and the state for the game's reads |
-| `window_map.c` | which key drives what on the gamepad: the port's own map, a player's lines and what the log says of them |
+| `window_map.c` | the play and menu maps, a player's lines and what the log says of them. `window_menu.cpp` recognizes the title and name entry, and `crouch.h` eases the movement stick for keys and touch |
 | `window_draw.c` | the picture's place in the window, and its drawing by the processor through each filter |
 | `window_script.c` | keys and the mouse played by a script |
 | `window_title.c` | what the title says beside the game's name: that it loads, that it waits for a disk, its frame rate, what a close waits for |
@@ -44,7 +44,7 @@ checkpoint. In a system link session with other machines it first tells them it 
 | `window_library.c`, with `window_library_draw.c`, `window_library_place.c`, `window_library_calls.c`, `window_library.h` | Linux and the Mac: the backend on the SDL library, version 2: the window, its events and its mouse; a frame; size, place, full screen and a display that goes away; the library loaded at run time (`libSDL2-2.0.so.0`) and its calls taken in; what these share |
 | `window_system.c`, with `window_system_input.c`, `window_system_place.c`, `window_system_draw.c`, `window_system_calls.c`, `window_system.h` | Windows: the backend on the system's own window calls: the window, its messages and its thread; the keys, the mouse and the hold on the pointer; size, place and full screen; a frame; the system's calls taken in, with a test's stand-ins; what these share |
 | `window_room.c` | checks for free address space, handles a close that saves a checkpoint or leaves a session, and reads the game's clock |
-| `mouse_look.cpp` | aiming with the mouse itself or by tilting a phone, the half that knows the game; built as a game file is |
+| `mouse_look.cpp` | reports when a menu or pause takes the buttons and which buttons do the [chosen actions](docs/controls.md#keys-for-single-actions). Also turns the view by mouse or phone tilt. Built as a game file is |
 | `demo.py`, with `demo_library.py`, `demo_cards.py`, `demo_sound.py`, `demo_drives.py`, `demo_run.py`, `demo_log.py` | the one command, and the folder for a Windows PC; the window library, the graphics devices, the sound, the kept drives, the link's run, what a run's log tells |
 | `host/vulkan_devices.c` | the list of graphics devices for `demo.py`; no part of the game |
 | `test.py`, `wine_test.py`, `test_tools.py`, `demo_test.py`, `demo_run_test.py`, `demo_log_test.py` | the tests' scripts: the command and the Linux runs, the Windows program under Wine, what all share; the checks of `demo.py`: what it sets, what it does around a run, what it reads out of a log |
@@ -69,7 +69,7 @@ most once every 50 ms and returns 0 on other threads.
 
 | Call | What it does |
 | --- | --- |
-| `port_window_present(pixels, width, height, pitch, format)` | shows one frame (rows top first; format 0x12 or 0x1e, 32-bit blue, green, red and a byte that is not a colour) and takes the window's events; 1 when it was shown |
+| `port_window_present(pixels, width, height, pitch, format)` | shows one frame (rows top first; format 0x12 or 0x1e, 32-bit blue, green, red and a byte that is not a color) and takes the window's events; 1 when it was shown |
 | `port_window_wanted()` | 1 while a window is asked for and has neither failed nor been closed: a device that must copy the picture for it can leave that out otherwise |
 | `port_window_answer()` | the window answered within a long frame; 1 when it took the events |
 | `port_window_mouse_aims(port)`, `port_window_mouse_turn(right, down)` | for `mouse_look.cpp`: whether that port's player aims with the mouse itself; what the motion between the game's last two reads turns the view by, in radians, given once |

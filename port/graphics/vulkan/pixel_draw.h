@@ -15,10 +15,10 @@ struct port_vk_draw
 	unsigned const (*places)[3];
 	unsigned used, count;
 	DWORD x0, y0, x1, y1;                        /* the rectangle it may draw in */
-	VkFlags write;                               /* the colour parts it writes */
-	/* A draw that writes no colour but tests the depth or the stencil (the
-	   light passes' casters, whose colour target lies over their depth
-	   buffer) is drawn in the depth buffer's pass alone: its colour target is
+	VkFlags write;                               /* the color parts it writes */
+	/* A draw that writes no color but tests the depth or the stencil (the
+	   light passes' casters, whose color target lies over their depth
+	   buffer) is drawn in the depth buffer's pass alone: its color target is
 	   not touched. What it leaves is its depths and stencils, and the pixels
 	   a visibility test counts. The alpha test, alpha kill and stipple pattern
 	   can all discard pixels. Without the alpha test or alpha kill the shape
@@ -34,7 +34,7 @@ struct port_vk_draw
 	DWORD stipple[32];
 	struct port_vulkan_texture *textures[PORT_TEXTURE_STAGES];
 	VkSampler samplers[PORT_TEXTURE_STAGES];     /* The plain sampler unless the lighter path uses the stage's own sampler. */
-	struct port_vulkan_image *image, *depth;     /* the colour target's and the depth buffer's, NULL for none */
+	struct port_vulkan_image *image, *depth;     /* the color target's and the depth buffer's, NULL for none */
 	struct port_vulkan_image *drawn;             /* the one the pass is the size of */
 	VkPipeline pipeline;
 	float blend_color[4];
@@ -116,7 +116,7 @@ static int port_vk_draw_depth(struct port_vk_draw *draw)
 		return PORT_VKP_DEPTH;
 	port_vk_depth_target(pixel, &buffer);
 	draw->depth = port_vk_image_of(&buffer, 1);
-	/* (the colour image may have made room for it) */
+	/* (the color image may have made room for it) */
 	if (!draw->depth || (draw->image && (!draw->image->used || draw->image->physical != target->physical)))
 		return PORT_VKP_DEPTH;
 	/* In the lighter way the image holds z or one over w. The shader writes a depth only

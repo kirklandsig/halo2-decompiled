@@ -1,4 +1,4 @@
-/* port/speed/host/one_colour_test.c: checks that computing a triangle's
+/* port/speed/host/one_color_test.c: checks that computing a triangle's
    uniform color once per band gives the same colors and depths as computing
    it at every pixel. This host C test of port/speed/test.py includes
    graphics_raster.c in full.
@@ -10,13 +10,13 @@
    Each scene is a row of draws on one memory. A draw is 1 to 12 four-sided
    panels of two triangles each, upright or leaning, some of them slivers. Most
    are of one color with a texture of one color, some with a
-   texel, a corner's colour or a corner's fog that differs, or with corners at
+   texel, a corner's color or a corner's fog that differs, or with corners at
    two depths; under every blend factor and operation, a mask, an alpha test, a
    depth test, a stipple pattern, fog, and each rounding. A scene is drawn with
-   every pixel's colour worked out and with one colour a triangle: colour and
+   every pixel's color worked out and with one color a triangle: color and
    depth must be the same to the last bit.
 
-   Prints "one_colour: <scenes> scenes, <draws> draws, <pixels> pixels written
+   Prints "one_color: <scenes> scenes, <draws> draws, <pixels> pixels written
    in runs, <groups> groups another way, sum <sum>, <wrong> wrong". A group is
    the four or eight pixels that are drawn together. A run is whole groups side
    by side that get the triangle's color directly or blend it with one product
@@ -65,22 +65,22 @@ static float test_level(void)
 	return kind == 0 ? 0.0f : kind == 1 ? 1.0f : (float)test_next(256) / 255.0f;
 }
 
-enum test_program { TEST_TEXTURED, TEST_FOG, TEST_COLOUR_ONLY, TEST_BOTH_COLOURS, TEST_PROGRAM_COUNT };
-enum test_variation { TEST_UNIFORM, TEST_VARY_DEPTH, TEST_VARY_FOG, TEST_VARY_COLOUR, TEST_VARY_SPECULAR, TEST_VARIATIONS };
+enum test_program { TEST_TEXTURED, TEST_FOG, TEST_COLOR_ONLY, TEST_BOTH_COLORS, TEST_PROGRAM_COUNT };
+enum test_variation { TEST_UNIFORM, TEST_VARY_DEPTH, TEST_VARY_FOG, TEST_VARY_COLOR, TEST_VARY_SPECULAR, TEST_VARIATIONS };
 
 /* Choose the final color calculation and its constant. TEST_TEXTURED multiplies the first color with the texel and adds
-   the constant. TEST_FOG goes from the fog's color to the texel by the fog's factor, and TEST_BOTH_COLOURS from the texel
-   to the first color by the second color. In all three the alpha is the texel's. TEST_COLOUR_ONLY takes color and alpha
+   the constant. TEST_FOG goes from the fog's color to the texel by the fog's factor, and TEST_BOTH_COLORS from the texel
+   to the first color by the second color. In all three the alpha is the texel's. TEST_COLOR_ONLY takes color and alpha
    from the first color. */
 static inline __attribute__((always_inline)) void test_make_program(struct port_pixel_state *p, enum test_program program)
 {
 	p->fog = program == TEST_FOG;
-	if (program == TEST_COLOUR_ONLY)
-		test_first_colour_alone(p);
+	if (program == TEST_COLOR_ONLY)
+		test_first_color_alone(p);
 	else
 	{
 		static DWORD const inputs[] = {
-			[TEST_TEXTURED] = 0x08040001, [TEST_FOG] = 0x13080300, [TEST_BOTH_COLOURS] = 0x05040800 };
+			[TEST_TEXTURED] = 0x08040001, [TEST_FOG] = 0x13080300, [TEST_BOTH_COLORS] = 0x05040800 };
 		p->on = p->program = 1;
 		p->definition.PSCombinerCount = 1;
 		p->definition.PSFinalCombinerInputsABCD = inputs[program];
@@ -90,7 +90,7 @@ static inline __attribute__((always_inline)) void test_make_program(struct port_
 	p->counts = &test_counts;
 }
 
-/* Choose the blend and the alpha and depth tests, favouring addition and source alpha. */
+/* Choose the blend and the alpha and depth tests, favoring addition and source alpha. */
 static inline __attribute__((always_inline)) void test_choose_states(struct port_pixel_state *p)
 {
 	static DWORD const factors[] = {
@@ -124,9 +124,9 @@ static inline __attribute__((always_inline)) void test_set_texture(struct test_d
 {
 	struct port_pixel_state *p = &d->pixel;
 	struct port_sampler *s = &p->samplers[0];
-	p->kill = program != TEST_COLOUR_ONLY && test_next(8) == 0;
+	p->kill = program != TEST_COLOR_ONLY && test_next(8) == 0;
 	d->texture = (int)test_next(TEST_TEXTURES);
-	if (program != TEST_COLOUR_ONLY)
+	if (program != TEST_COLOR_ONLY)
 	{
 		p->texture_modes[0] = PORT_MODE_FLAT;
 		s->on = 1;
@@ -143,7 +143,7 @@ static inline __attribute__((always_inline)) void test_set_texture(struct test_d
 	}
 }
 
-/* Make pairs of triangles that may vary in depth, fog or either corner colour. */
+/* Make pairs of triangles that may vary in depth, fog or either corner color. */
 static inline __attribute__((always_inline)) void test_make_triangle_pairs(struct test_draw *d,
 	enum test_variation variation)
 {
@@ -169,7 +169,7 @@ static inline __attribute__((always_inline)) void test_make_triangle_pairs(struc
 			t->fog[at] = variation == TEST_VARY_FOG && low ? fog * 0.5f : fog;
 			for (part = 0; part < 4; part++)
 			{
-				t->color[at][part] = variation == TEST_VARY_COLOUR && corner == 2 ? color[1][part] : color[0][part];
+				t->color[at][part] = variation == TEST_VARY_COLOR && corner == 2 ? color[1][part] : color[0][part];
 				t->specular[at][part] = variation == TEST_VARY_SPECULAR && corner == 1 ? color[0][part] : color[1][part];
 			}
 			t->texture[at][0][0] = right ? 7.0f : -2.0f;
@@ -224,13 +224,13 @@ static void test_scene(int still, DWORD words[2][TEST_WORDS])
 
 int main(int argc, char **argv)
 {
-	static DWORD const colours[TEST_TEXTURES] = {
+	static DWORD const texture_colors[TEST_TEXTURES] = {
 		0xffffffffu, 0x80ffffffu, 0x00000000u, 0xff336699u, 0x40c08040u, 0xff000000u };
 	unsigned scenes = test_count_of(argc, argv, 200), s, k, buffer;
 	unsigned long long wrong = 0, sum = TEST_SUM;
 	for (k = 0; k < TEST_TEXTURES; k++)
 		for (s = 0; s < TEST_TEXELS * TEST_TEXELS; s++)
-			test_texels[k][s] = colours[k];
+			test_texels[k][s] = texture_colors[k];
 	test_texels[5][5] = 0xff000010u;   /* One different texel rules out a uniform texture. */
 	for (k = 0; k < 32; k++)
 		test_stipple[k] = test_next(1u << 30) * 4u;
@@ -246,12 +246,12 @@ int main(int argc, char **argv)
 		test_scene(0, test_after[0]);
 		test_scene(1, test_after[1]);
 		if (memcmp(test_after[0], test_after[1], sizeof(test_after[0])) != 0 && wrong++ < 5)
-			fprintf(stderr, "one_colour: scene %u differs with one colour a triangle\n", s);
+			fprintf(stderr, "one_color: scene %u differs with one color a triangle\n", s);
 		for (buffer = 0; buffer < 2; buffer++)
 			for (k = 0; k < TEST_WORDS; k++)
 				sum = test_sum(sum, test_after[1][buffer][k]);
 	}
-	printf("one_colour: %u scenes, %u draws, %llu pixels written in runs, %llu groups another way, sum %016llx, %llu wrong\n", scenes,
+	printf("one_color: %u scenes, %u draws, %llu pixels written in runs, %llu groups another way, sum %016llx, %llu wrong\n", scenes,
 		scenes * TEST_DRAWS, test_run_pixels, test_groups, sum, wrong);
 	return wrong != 0;
 }

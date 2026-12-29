@@ -61,7 +61,7 @@ static unsigned long port_row_plans, port_row_wide_steps, port_row_lane_steps;
    Keep the order. port_rows_results stops at back[0] when two-sided lighting is off, and at the first entry of one
    part. port_rc_look in vertex_code_x86.h follows the same order.
    The last two colors are for two-sided lighting. Fog and point size use one part each. */
-static struct { int output, parts, colour; size_t place; } const port_row_results[] =
+static struct { int output, parts, clamp_color; size_t place; } const port_row_results[] =
 {
 	{ 0, 4, 0, offsetof(struct port_vertex_out, x) },
 	{ 3, 4, 1, offsetof(struct port_vertex_out, color) }, { 4, 4, 1, offsetof(struct port_vertex_out, specular) },
@@ -799,7 +799,7 @@ static void port_rows_results(port_row *rows, int g, struct port_vertex_out *con
 	__m128 const none = _mm_setr_ps(0.0f, 0.0f, 0.0f, 1.0f), one = _mm_set1_ps(1.0f);
 	float fog[4], size[4];
 	int k, l;
-	/* With each output known, its place and its colour test are constants. */
+	/* With each output known, its place and its color test are constants. */
 #pragma clang loop unroll(full)
 	for (k = 1; k < PORT_ROW_RESULTS; k++)
 	{
@@ -815,7 +815,7 @@ static void port_rows_results(port_row *rows, int g, struct port_vertex_out *con
 			continue;
 		}
 		x = part[0][g], y = part[1][g], z = part[2][g], w = part[3][g];
-		if (port_row_results[k].colour)
+		if (port_row_results[k].clamp_color)
 			x = port_row_unit(x), y = port_row_unit(y), z = port_row_unit(z), w = port_row_unit(w);
 		_MM_TRANSPOSE4_PS(x, y, z, w);
 		port_rows_place(lanes, port_row_results[k].place, x, y, z, w);

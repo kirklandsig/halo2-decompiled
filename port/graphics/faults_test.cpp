@@ -9,7 +9,7 @@
    room     the memory the queue's lists hold, during and after long draws
    wrap     the queue's draw numbers past 2^32
    half     and past 2^31, where a signed number turns negative
-   sliver   thin triangles' depths and colours lie between their corners'
+   sliver   thin triangles' depths and colors lie between their corners'
    zcut     the cut at the depth range, a corner behind the eye among them
    blue     which product's blue goes to its register's alpha
    range    the depth clip control's three values
@@ -17,7 +17,7 @@
    self     a draw that reads its own target at other rows
    bias     the depth bias brings a decal before the wall it lies on
    nowhere  a texture coordinate that is no number is a place off the texture
-   busy     textures and targets written again behind queued draws
+   busy     textures and targets rewritten after draws are queued
    tint     four of the five vectors sent from register 81 place the tint over the whole view
    strips   a strip of quads is its quads, however its corners are given
    larger   blue drawn into a depth buffer's memory while a larger one there does the depth test
@@ -38,7 +38,7 @@ enum
 	CLAMP_DEPTH = 0x10
 };
 
-/* a corner at a window place (its w 1), its colour and its first stage's
+/* a corner at a window place (its w 1), its color and its first stage's
    coordinates */
 static void corner(float x, float y, float z, DWORD color, float u, float v)
 {
@@ -202,7 +202,7 @@ static void kill_part(void)
 	DWORD seen[2][2];
 	fill(t, 64, half_clear_texel);
 	/* with the blend off and on, as the pixel stage has steps of its own for each; the factors, one and
-	   nothing, leave the colours as they are */
+	   nothing, leave the colors as they are */
 	for (int blends = 0; blends < 2; blends++)
 	{
 		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, blends);
@@ -383,7 +383,7 @@ static void sliver_part(void)
 	bool const cases[] = { false, true };
 	for (bool vary_w : cases)
 	{
-		long total = 0, out_colour = 0, out_depth = 0, worst_c = 0, worst_d = 0;
+		long total = 0, colors_outside = 0, depths_outside = 0, worst_c = 0, worst_d = 0;
 		long const lo = (long)(0.4f * DEPTH_STEPS), hi = (long)(0.6f * DEPTH_STEPS);
 		for (int n = 0; n < 120; n++)
 		{
@@ -409,25 +409,25 @@ static void sliver_part(void)
 			}
 			read_back();
 			port_backend_read_depth_buffer((unsigned char *)words, sizeof(words));
-			/* how far each pixel's colour and depth lie outside its corners' */
+			/* how far each pixel's color and depth lie outside its corners' */
 			for (long i = 0; i < WIDTH * HEIGHT; i++)
 				if (g_pixels[i] >> 24)
 				{
 					long c = g_pixels[i] & 0xff, d = words[i] >> 8;
 					long e = c < 0x70 ? 0x70 - c : c > 0x90 ? c - 0x90 : 0;
 					total++;
-					out_colour += e > 1;
+					colors_outside += e > 1;
 					worst_c = e > worst_c ? e : worst_c;
 					e = d < lo ? lo - d : d > hi ? d - hi : 0;
-					out_depth += e > (long)DEPTH_STEPS / 1000;
+					depths_outside += e > (long)DEPTH_STEPS / 1000;
 					worst_d = e > worst_d ? e : worst_d;
 				}
 		}
-		printf("note %s: %ld pixels; colour outside the corners' at %ld (%ld steps at most); depth more than a 1000th of the "
-			"range outside at %ld (%.4f of the range at most)\n", !vary_w ? "one w" : "three ws", total, out_colour, worst_c,
-			out_depth, (double)worst_d / DEPTH_STEPS);
-		TEST_CHECK("sliver", !vary_w ? "one w: colours between the corners'" : "three ws: colours between the corners'", out_colour == 0);
-		TEST_CHECK("sliver", !vary_w ? "one w: depths between the corners'" : "three ws: depths between the corners'", out_depth == 0);
+		printf("note %s: %ld pixels; color outside the corners' at %ld (%ld steps at most); depth more than a 1000th of the "
+			"range outside at %ld (%.4f of the range at most)\n", !vary_w ? "one w" : "three ws", total, colors_outside, worst_c,
+			depths_outside, (double)worst_d / DEPTH_STEPS);
+		TEST_CHECK("sliver", !vary_w ? "one w: colors between the corners'" : "three ws: colors between the corners'", colors_outside == 0);
+		TEST_CHECK("sliver", !vary_w ? "one w: depths between the corners'" : "three ws: depths between the corners'", depths_outside == 0);
 	}
 }
 
@@ -638,7 +638,7 @@ static void blue_part(void)
 		g_program.PSAlphaInputs[0] = inputs | (ALPHA_INPUT * 0x01010101u);
 		/* (the alpha half writes nothing: a write of its own would come after) */
 		g_program.PSRGBOutputs[0] = R1 | AB_TO_R0 | cases[i].bit;
-		/* the register's alpha as the colour */
+		/* the register's alpha as the color */
 		g_program.PSFinalCombinerInputsABCD = ALPHA_INPUT | cases[i].reg;
 		g_program.PSFinalCombinerInputsEFG = (ALPHA_INPUT | cases[i].reg) << 8;
 		D3DDevice_SetPixelShaderProgram(&g_program);
@@ -831,7 +831,7 @@ static void self_part(void)
 	}
 }
 
-/* the pixels read back that are not of this colour */
+/* the pixels read back that are not of this color */
 static long unlike(DWORD want)
 {
 	long n = 0;
@@ -1127,11 +1127,11 @@ struct strip_results
 	long lit;
 };
 
-/* Prepare the stream, colour program and random sequence shared by all the strips. */
+/* Prepare the stream, color program and random sequence shared by all the strips. */
 static void prepare_strips(strip_stream *stream)
 {
 	stream->pool = (strip_vertex *)port_video_alloc(PORT_VIDEO_PAGE, PORT_VIDEO_PAGE);
-	/* the corners as a stream: the place as four floats in register 0, the colour in register 9 */
+	/* the corners as a stream: the place as four floats in register 0, the color in register 9 */
 	stream->header.Common = 1;
 	stream->header.Data = (DWORD)port_video_physical(stream->pool);
 	for (int i = 0; i < PORT_VERTEX_REGISTERS; i++)

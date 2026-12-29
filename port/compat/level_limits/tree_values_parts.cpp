@@ -81,7 +81,7 @@ static void port_test(void)
 		"a view and a sphere find a part");
 	limit_check(finds_leaf(first_value, 0, NONE), "and one that is wholly inside");
 	limit_check(finds_leaf(first_value, sizeof(first_value), 0) && finds_leaf(first_value, sizeof(first_value), NONE),
-		"also behind commands that set the first value");
+		"both queries find the part after commands that set the first value");
 	for (long slot = 1; slot < VALUE_SLOTS; slot++)
 	{
 		/* The commands store the high byte first. Even the smallest value, 255, exceeds the reach of 100.
@@ -101,5 +101,5 @@ static void port_test(void)
 	limit_check(longs, "a value of four bytes for another leaves the corner of the box alone");
 	limit_check(words, "one of two bytes does");
 	limit_check(bytes, "and one of a byte");
-	limit_check(inside, "and the part that is wholly inside is found behind them");
+	limit_check(inside, "after four-byte writes to the other slots, both queries still find the part wholly inside");
 }

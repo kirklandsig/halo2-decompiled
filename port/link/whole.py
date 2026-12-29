@@ -507,7 +507,7 @@ def choose(program, starts, doubles, missing, known, settled=None):
     known gives the side and reason from doubled_known.tsv. settled supplies choices from another link.
 
     A port placeholder always gives way to the game. Start with the port for the other names.
-    In name order, honour settled choices first, then explicit "port" rows. Otherwise try the game
+    In name order, honor settled choices first, then explicit "port" rows. Otherwise try the game
     and keep it if no additional name in missing becomes reachable from starts or the root sections.
 
     An empty state means the choice agrees with the list. Other states identify new or changed choices."""

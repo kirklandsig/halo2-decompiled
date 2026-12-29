@@ -135,8 +135,8 @@ static int port_save_name_taken(const XGAME_FIND_DATA *saves, size_t count, cons
 	return 0;
 }
 
-/* NAME with the first free number behind it, its end cut off where the game
-   would not keep the number, or where NUMBERED ends */
+/* Copy NAME into NUMBERED and append the first free number.
+   Shorten the copy if needed to keep the number visible in the game. */
 static void port_save_name_numbered(const XGAME_FIND_DATA *saves, size_t count, const WCHAR *name,
 	WCHAR numbered[PORT_SAVE_NAME_LENGTH])
 {
@@ -324,13 +324,13 @@ static const char *port_save_name_news(int twin, int changed, int all_read, int 
 			"has a file that cannot be read or changed now, so the game did not look whether its two names agree. It stays as it is "
 			"until the next start of the game.";
 	if (changed > 0)
-		return "had the name of another, and the game would take one for the other. It has a number behind its name now.";
+		return "had the same name as another save. The game added a number to this save's name.";
 	if (late)
 		return "came while the game runs, under the name of another save, and cannot have a name of its own now: another program "
 			"holds a file of the saves, or nothing can be written there. It is not in the game's list until it can.";
 	if (!all_read)
-		return "has the name of another, and gets a number behind it at the next start of the game. The name of a third save "
-			"cannot be read now, and that one may have the same number.";
+		return "has the same name as another save. The game will try to add a number at the next start. "
+			"The name of a third save cannot be read now, and that one may have the same number.";
 	return "has the name of another, and cannot be changed now: another program holds it, or nothing can be written there. "
 		"The next start of the game tries again.";
 }

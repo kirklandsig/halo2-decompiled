@@ -4,8 +4,8 @@
 
    changing_network_test_host.c defines them. Its comments say what cn_tunnel,
    cn_send and cn_socket do and return.
-   cn_set_read_clock sets the time that the port reads as the host's clock.
-   Zero gives the host's own clock back.
+   cn_set_read_clock sets the time the port reads on the calling thread alone.
+   Zero restores the host clock on that thread.
    cn_asked_by_game returns how often the game's main thread has asked for the
    list of network cards since the last cn_slow_cards.
    cn_send counts successful sends in the shared counter at counter_index.

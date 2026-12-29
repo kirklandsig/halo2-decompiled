@@ -60,7 +60,7 @@ any nearer.
 | --- | --- |
 | the frames | how many, the frames a second since the line before, the showing in ms a frame (the frame's copy, the drawing, the hand-over to the display), the events in ms a frame, the reads in microseconds each, the longest frame, the sum and, with `HALO2_PORT_WINDOW_VSYNC=1`, the hand-over time described below |
 | the picture | its place and size, full screen, its switches and refits, the frames shown again and those not drawn |
-| `frame N` | seconds since the opening, the size, the pixels not black, a checksum of the colours: which screen the game is at, without a picture |
+| `frame N` | seconds since the opening, the size, the pixels not black, a checksum of the colors: which screen the game is at, without a picture |
 | the events by part | below |
 | unanswered | [Answered within a long frame](desktops.md#answered-within-a-long-frame) |
 | the window's own thread | on Windows: the messages it took and their time, and how often and how long the window was held |

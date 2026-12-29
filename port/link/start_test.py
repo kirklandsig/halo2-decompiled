@@ -385,7 +385,7 @@ def start(image, env):
 
 
 def end_case(image, case):
-    """Check one ENDS case. Only messages in END_LINES count towards the order on stderr."""
+    """Check one ENDS case. Only messages in END_LINES count toward the order on stderr."""
     name, lines, status = case
     got, out, err, took = start(image, {"PORT_TEST_CASE": name})
     said = [line for line in err.splitlines() if line in END_LINES]

@@ -16,7 +16,7 @@ static unsigned char noise_byte(unsigned h)
 }
 
 /* Hash each pixel's position and channel so a misplaced sample gives
-   a conspicuously different colour, even one pixel away. */
+   a conspicuously different color, even one pixel away. */
 static void make_noise_frame(unsigned char *frame, unsigned width, unsigned height, unsigned pitch, unsigned seed)
 {
 	unsigned x, y, c;
@@ -80,7 +80,7 @@ static inline __attribute__((always_inline)) double filter_place(unsigned at, un
 	return place - 0.5;
 }
 
-/* Blend the four pixels around the mapped centre to get channel c at (x, y). */
+/* Blend the four pixels around the mapped center to get channel c at (x, y). */
 static inline __attribute__((always_inline)) double filtered_byte(const struct filter_frame *frame, unsigned x, unsigned y, int c)
 {
 	double u = filter_place(x, frame->width * frame->factor_x, frame->across, frame->rounded);

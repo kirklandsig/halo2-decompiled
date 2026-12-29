@@ -26,7 +26,7 @@ three vertices in eight.
 The longer way writes the whole draw out first (`port_assemble`), then cuts it
 and drops what faces away (`port_cull`). The device takes this longer way if
 the short way fails, for example on a corner that is NaN. It goes straight
-to the longer way for lines and points, draws with separate colours for the
+to the longer way for lines and points, draws with separate colors for the
 back, and draws with depth bias, such as marks laid on a wall.
 
 With `HALO2_PORT_PLACES=check` the device makes eligible draws both ways.
@@ -56,17 +56,17 @@ the same triangles would be 21 MB. Triangles that the game already gives
 written out get a vertex for each corner.
 
 A drawing thread first writes out the positions of a triangle's corners.
-Usually it waits until a pixel passes the depth test to copy the colours and
+Usually it waits until a pixel passes the depth test to copy the colors and
 texture coordinates. It needs them earlier when it draws one pixel at a time,
-counts triangles for the statistics or uses a texture of one colour.
+counts triangles for the statistics or uses a texture of one color.
 
-That colour can stand for every read only if the calculation of the texture
+That color can stand for every read only if the calculation of the texture
 coordinates cannot give a NaN. `port_raster_alike_holds` checks the bounds
 on the coordinates and their divisor `q` at all three corners. With
 perspective it also checks `w`. Otherwise `q` must be the same at all three.
 
 Besides its triangles, the queue copies a draw's pixel state, the
-processor's rounding, the fog's colour, the [pattern of pixels to leave
+processor's rounding, the fog's color, the [pattern of pixels to leave
 out](../../graphics/docs/picture_rules.md#the-stipple-pattern-which-bit-goes-with-which-pixel)
 and the numbers that move the water's texture reads. Later changes to these
 settings cannot reach a draw already queued.
@@ -175,7 +175,7 @@ examples use the form that works on eight pixels at once.
    farthest depth already drawn is nearer than the nearest point the
    triangle can have there, the whole block is hidden. The code trims
    hidden blocks from the four sides of the box or drops the triangle.
-3. *Which pixels?* A pixel is drawn when its centre is inside. The corners
+3. *Which pixels?* A pixel is drawn when its center is inside. The corners
    lie on a grid of 1/256 of a pixel, so the edges are whole numbers and two
    triangles that share an edge never both draw a pixel or both miss one.
    Two in three triangles are no wider than eight pixels, so each of their rows
@@ -210,18 +210,18 @@ it takes are written for that processor in `graphics_neon.h` and
 results match the PC's bit for bit except for the sign of a NaN produced
 by an operation. The drawing ignores that sign.
 
-## A pixel's colour
+## A pixel's color
 
 *The plan.* What the draw's program does is decoded once a draw and not at every
-pixel (`graphics_plan_colour.c`). The plain way, kept as the reference, interprets
+pixel (`graphics_plan_color.c`). The plain way, kept as the reference, interprets
 the program at each pixel; the plan takes the same single-precision steps on the
 same numbers in the same order.
 
 *Machine code.* On 32-bit x86, `graphics_combiners_eight.c` can write
-the colour program as machine instructions and keep it for later draws.
+the color program as machine instructions and keep it for later draws.
 Where machine code is unavailable it can write a list of steps instead.
 `graphics_combiners.c` writes machine code for four pixels. A program
-neither file takes runs in C (`port_span_combine` in `graphics_plan_colour.c`).
+neither file takes runs in C (`port_span_combine` in `graphics_plan_color.c`).
 
 *Levels of detail.* The level comes from how far a texture's coordinates move
 from one pixel to the next, with a bias set by the game. The code can skip
@@ -237,7 +237,7 @@ at its first group (`port_wide_triangle_begin`).
 *Reads.* How each of a draw's textures is read is settled once for a band
 (`port_wide_band_begin`), so a group of pixels need not ask again.
 `graphics_kept.c` caches frequently read texture levels as rows
-of 32-bit colour texels. It keeps the original bytes and any palette beside
+of 32-bit color texels. It keeps the original bytes and any palette beside
 them. When the game may have changed those bytes, the cache compares them
 with memory before using the level again. A wait for a known range of
 memory marks just the levels whose bytes or palettes overlap that range
@@ -253,11 +253,11 @@ game's materials ask for. The reads of eight pixels share what is the same for
 all of them (the level, its size and its rows' start), and their sum is
 divided once at the end (`port_wide8_flat_spread`).
 
-*Pixels whose colour will stay the same.* A light's draw can cover a
+*Pixels whose color will stay the same.* A light's draw can cover a
 whole wall even where the light never reaches. Once per draw,
 `graphics_plan_unchanged.c` finds which inputs, if zero, guarantee that
-the blend leaves the old colour alone. It tests single texels, pairs of
-texels and the corners' colours.
+the blend leaves the old color alone. It tests single texels, pairs of
+texels and the corners' colors.
 
 Those inputs are read first. If every pixel in a group passes a zero
 test and the numbers are valid, the group skips the other texture reads,
@@ -271,9 +271,9 @@ first whether its texels are 0 as they lie in memory, before any is weighed
 
 *A stretch of a row at once.* A texture can have wide empty parts around
 a light, a cloud or a star. A row of pixels crosses the texture in a straight
-line, even in perspective. If the texels leave a group's colours unchanged,
+line, even in perspective. If the texels leave a group's colors unchanged,
 the code can look along that line for the first texel that might change a
-colour (`port_wide8_dark_way` in `graphics_pixel_lanes_dark.h`).
+color (`port_wide8_dark_way` in `graphics_pixel_lanes_dark.h`).
 
 It looks across up to 32 groups, including the first. For the groups it
 can skip, it still tests, marks and counts pixels as usual, but need not
@@ -290,7 +290,7 @@ the pass looks at no texel at all (`port_raster_even_dark`).
 
 *Texels that leave a pixel out.* Some draws drop a pixel if a texture's
 alpha counts as zero. For an unsigned alpha this means below half a byte
-step (`0.5 / 255`). The test comes before the colour program can overwrite
+step (`0.5 / 255`). The test comes before the color program can overwrite
 the texel. In a group, a dropped pixel carries a special NaN bit pattern
 in its alpha (`PORT_PIXEL_LEFT_OUT`). The last step sees the mark and
 writes nothing for that pixel. `port_plan_kill_of` checks whether the
@@ -305,19 +305,19 @@ The pairs and the moved textures are both read for eight pixels at once
 `signs` in `graphics_plan.h` says which bytes to treat as signed when
 weighing the texels.
 
-*Texels read one pixel at a time.* The eight-pixel reads take a colour as
+*Texels read one pixel at a time.* The eight-pixel reads take a color as
 four bytes, each worth a multiple of 1/255. A component stored in 5 or 6 bits
 is a multiple of 1/31 or 1/63, which a byte cannot always give exactly.
 The same reader also cannot mix signed texels with an unsigned border
-colour. Such a texture is read a pixel at a time (`apart` in
-`graphics_plan.h`). The draw's other textures and its colour program
+color. Such a texture is read a pixel at a time (`apart` in
+`graphics_plan.h`). The draw's other textures and its color program
 still take eight pixels at once.
 
 *The lights' depth maps.* A light that casts shadows has a picture of the
 depths it sees, and a lit pixel asks four of its texels whether something
 stands nearer to the light (`graphics_pixel_lanes_levels.h`). Eight pixels ask
 together: the four texels' places, the compare and the weighing are the plain
-way's steps on eight lanes. Past the map's edge stands a border, whose colour and
+way's steps on eight lanes. Past the map's edge stands a border, whose color and
 alpha may differ (the game's one-light draws have a black border with an alpha of
 1), so each different part is weighed by itself. Maps the game does not make (in the
 swizzled order, mirrored, or repeating on a size that is no power of two) go
@@ -346,9 +346,9 @@ The two heaviest menus lay up to nine passes over the whole screen, and every
 frame of a level has a few (its glow, its fades; in some levels eight that blur
 the scene). Six kinds have a shorter way:
 
-- *One colour.* A panel or a fade whose texture and corners are one colour:
-  the colour is worked out once and only the blend is left ("a triangle of
-  one colour"). A pass takes an eighth of the time.
+- *One color.* A panel or a fade whose texture and corners are one color:
+  the color is worked out once and only the blend is left ("a triangle of
+  one color"). A pass takes an eighth of the time.
 - *A texel a pixel.* A picture or a blur whose texture moves on by exactly
   one texel a pixel: the place is the pixel's own plus a number that is the
   same for the whole triangle, and eight pixels' texels are one load
@@ -381,7 +381,7 @@ the scene). Six kinds have a shorter way:
 
 With `HALO2_PORT_RASTER_HALF` unset, the port draws every row and column.
 `HALO2_PORT_RASTER_HALF=1` draws the even rows and copies each pixel's
-colour, depth and stencil to the row below. `2` also draws only the even
+color, depth and stencil to the row below. `2` also draws only the even
 columns, so each pixel fills a block of two by two.
 The target keeps its size. The pixels actually drawn have their usual bytes.
 

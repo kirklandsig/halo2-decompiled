@@ -1,5 +1,5 @@
 /* port/graphics/outside_test.cpp: check that skipping triangles outside the
-   viewport leaves the colour and depth buffers unchanged. Draw each scene
+   viewport leaves the color and depth buffers unchanged. Draw each scene
    twice, with skipping enabled and disabled (port_outside_choose). Compare
    the buffer hashes and check how many triangles and whole draws the first
    run skips. The triangle count includes those in skipped draws.

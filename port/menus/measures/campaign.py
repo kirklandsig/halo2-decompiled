@@ -30,7 +30,7 @@ CHECKPOINT_TIMEOUT_SECONDS = 220
 LEVEL_TIMEOUT_SECONDS = 200
 # The color of a subtitle as it is drawn. Where all three parts of a color are above 0.68, text_set_color scales them
 # until the smallest is 0.68.
-LINE_COLOUR = tuple(x * 0.68 / 0.76078433 for x in (0.76078433, 0.92941177, 1.0))
+LINE_COLOR = tuple(x * 0.68 / 0.76078433 for x in (0.76078433, 0.92941177, 1.0))
 
 # Fields of the tuple returned by campaign_state.
 LEVEL_CRC, LEVEL_DIFFICULTY, HAS_SAVE, SAVE_TICK = range(4)
@@ -87,10 +87,10 @@ def spoken_lines(probe, _):
         if line:
             lines[line] = lines.get(line, 0) + 1
             raw = read_block(probe.mem, probe.at(TEXT_DRAW_STATE), TEXT_SIZE)
-            # Identify a subtitle by its font, centred alignment and colour (cutscene_draw_subtitle).
+            # Identify a subtitle by its font, centered alignment and color (cutscene_draw_subtitle).
             font, _, _, alignment = struct.unpack_from("<4i", raw)
-            colour = struct.unpack_from("<4f", raw, 16)[1:]
-            if (font, alignment) == (SUBTITLE_FONT, CENTERED) and math.dist(colour, LINE_COLOUR) < COLOR_TOLERANCE:
+            color = struct.unpack_from("<4f", raw, 16)[1:]
+            if (font, alignment) == (SUBTITLE_FONT, CENTERED) and math.dist(color, LINE_COLOR) < COLOR_TOLERANCE:
                 drawn += 1
     looks = sum(lines.values())
     probe.said([("subtitles", "the profiles' setting at %s: %s" %

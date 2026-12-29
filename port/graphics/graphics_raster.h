@@ -18,8 +18,8 @@ struct port_lod_planes;      /* graphics_pixel.h */
 struct port_pixel_state;     /* graphics_pixel.h */
 struct port_target;          /* graphics_target.h */
 
-/* a triangle in the window: its corners' places and colours, and what the
-   pixel stage reads at them (the second colour, the texture coordinates) */
+/* a triangle in the window: its corners' places and colors, and what the
+   pixel stage reads at them (the second color, the texture coordinates) */
 struct port_triangle
 {
 	float x[3], y[3];
@@ -210,7 +210,7 @@ unsigned port_clip_guard(struct port_triangle const *triangles, unsigned count, 
 /* a triangle's three corners in those steps; a bit for each place that is not
    too far out to have one: 1, 2, 4 the corners' x, 8, 16, 32 their y */
 unsigned port_raster_snap_corners(float const x[3], float const y[3], long step_x[3], long step_y[3]);
-/* whether a triangle's colours and texture coordinates are weighed through
+/* whether a triangle's colors and texture coordinates are weighed through
    1/w: every corner before the eye and the three w not all the same */
 int port_triangle_perspective(struct port_triangle const *triangle);
 /* a triangle's texture coordinate planes on the screen: each stage's four
@@ -338,18 +338,18 @@ void port_raster_device_sleeps(int asleep);
 unsigned short port_raster_x87_control(void);
 int port_raster_both_nearest(void);
 
-/* ---- a pixel's colour and the backend's check (graphics_raster_plain.c) ---- */
+/* ---- a pixel's color and the backend's check (graphics_raster_plain.c) ---- */
 
-/* a colour part exactly half-way between two bytes goes to the lower:
+/* a color part exactly half-way between two bytes goes to the lower:
    each part less 1/1024 of a byte's step (1 / (255 * 1024)) before it is
-   rounded, in the software rasteriser and in the drawing backend's
+   rounded, in the software rasterizer and in the drawing backend's
    fragment shader alike, so the two agree where their single-precision
    weighing lands either side of the half */
 #define PORT_RASTER_NUDGE (1.0f / (255.0f * 1024.0f))
 
 /* The check's map of close calls: a byte for each pixel of a target's first
    PORT_CLOSE_SIDE columns and rows (NULL without the check). The two paths'
-   filtered texels and weighed colours can be one step apart, in places up to
+   filtered texels and weighed colors can be one step apart, in places up to
    four, and their depths one, so where the software path decided a pixel on a
    value close to the other side, one path can keep what the other drops. Each
    such decision sets a bit. A mark is the frame's, not a draw's: any draw of

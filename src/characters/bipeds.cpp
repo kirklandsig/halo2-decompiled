@@ -3744,7 +3744,8 @@ void biped_update_tumble_rotation(long biped_object_index);
    Descent excludes crouch and platform motion. For a rider without immunity, a vehicle that permits
    fall damage uses the root's full vertical velocity. Otherwise the vehicle prevents the speed test.
    Outside the level, walkers that exceed the fatal speed qualify for deletion even if dead or immune.
-   Player bipeds and client copies are exempt from deletion. */
+   Player bipeds and client copies are exempt from deletion. See players_late_update in player_lifecycle.cpp
+   for the player's time outside the level. */
 // @retail 0xe3700
 void biped_check_fatal_descent(long biped_object_index)
 {
@@ -4950,7 +4951,8 @@ void biped_get_animation_motion(long biped_object_index, point3f *position, vect
 	}
 }
 
-/* Returns true if the yaw, pitch and gap from biped_measure_melee_target allow a lunge.
+/* Tests the yaw, pitch and gap from biped_measure_melee_target for target selection and steering.
+   For the sword's initial lunge request see player_perform_action_requests in player_lifecycle.cpp.
    The gap must be less than 1.2 units, or 2 with a melee weapon. The pitch must be within 30 degrees
    up or down. The yaw limit falls from 50 degrees at the biped to 15 at 1.2 units and reaches zero
    at about 1.7 units, so the last part of the longer range is never used. */

@@ -1,4 +1,5 @@
-"""Compare retail and compiled insertion of entities into the physics world in Unicorn.
+"""Check how physlib_broadphase_insert_entity reports possible collisions when a
+body enters the world.
 
 Run pytest tests/test_placed_member_pairs.py with the solver_images fixture.
 The test supplies bounds, overlap queries, dispatch and island collection.
@@ -9,9 +10,9 @@ import struct
 
 import pytest
 pytest.importorskip('unicorn')
-from unicorn import UC_HOOK_CODE
 from unicorn import x86_const as r
-from test_solver_rows import HEAP, STACK, STOP, solver_images  # noqa: F401
+from test_overlap_updates import WorldCall
+from test_solver_rows import HEAP, STOP, symbol, solver_images  # noqa: F401
 
 WORLD, MEMBER, SHAPE, MOTION, FINDER, TOLERANCE = [HEAP + x for x in (0, 0x300, 0x400, 0x500, 0x600, 0x700)]
 SHAPE_TABLE, FINDER_TABLE, DISPATCH, SECOND_DISPATCH, LISTENER = [HEAP + x for x in (0x800, 0x900, 0xa00, 0xc00, 0xe00)]
@@ -20,12 +21,6 @@ OWNERS = [HEAP + 0x1800 + i * 0x80 for i in range(12)]
 GROUPS = [HEAP + 0x2800 + i * 0x100 for i in range(6)]
 MEMORY, MEMORY_TABLE, STACK_BLOCK = [HEAP + x for x in (0x3800, 0x3900, 0x4000)]
 ALLOCATE, RELEASE, OVERFLOW, FREE_OVERFLOW, BOUNDS, QUERY, NEXT = [STOP + i * 16 for i in range(1, 8)]
-
-
-def symbol(mapping, name):
-    matches = {s.va for s in mapping.find(name)}
-    assert len(matches) == 1, (name, matches)
-    return matches.pop()
 
 
 def initial(seed, overflow):
@@ -64,7 +59,7 @@ def initial(seed, overflow):
     return bytes(data)
 
 
-class Run:
+class Run(WorldCall):
     def __init__(self, uc, entry, allocator, dispatch, collect, helpers, seed, overflow, mutate, precision):
         self.uc, self.entry, self.dispatch, self.collect, self.helpers = uc, entry, dispatch, collect, helpers
         self.seed, self.overflow, self.mutate, self.precision = seed, overflow, mutate, precision
@@ -72,29 +67,7 @@ class Run:
         self.next_block, self.queue, self.recorder, self.dispatch_sp = HEAP + 0x6000, [], None, None
         self.count = [-2, 0, 1, 3, 5, 9, 12][seed % 7]
         self.absent = seed % 17 == 0
-        uc.mem_write(HEAP, initial(seed, overflow))
-        uc.mem_write(STOP, b'\xc3' * 4096)
-        try:
-            uc.mem_map(0, 4096)
-        except Exception:
-            pass
-        # A write through a null pointer can change this word. Check it on return.
-        self.put(0, 'I', 0x12345678)
-        self.put(allocator, 'I', MEMORY)
-        self.hook_id = uc.hook_add(UC_HOOK_CODE, self.hook)
-
-    def words(self, at, count=1):
-        return struct.unpack('<' + 'I' * count, self.uc.mem_read(at, count * 4))
-
-    def put(self, at, fmt, *values):
-        self.uc.mem_write(at, struct.pack('<' + fmt, *values))
-
-    def done(self, sp, cleanup, result=0xabcdef01):
-        """Return from a simulated call with EAX set to result and pop cleanup argument bytes."""
-        for reg, value in [(r.UC_X86_REG_EAX, result), (r.UC_X86_REG_ECX, 0xdead1234), (r.UC_X86_REG_EDX, 0xbeef5678)]:
-            self.uc.reg_write(reg, value)
-        self.uc.reg_write(r.UC_X86_REG_EIP, self.words(sp)[0])
-        self.uc.reg_write(r.UC_X86_REG_ESP, sp + 4 + cleanup)
+        self.load_world(initial(seed, overflow), allocator, MEMORY)
 
     def next_callback(self):
         """Enter the next recorder method or return from the simulated dispatcher.
@@ -121,6 +94,39 @@ class Run:
                 self.put(WORLD + 0x138, 'I', SECOND_DISPATCH)
             self.done(self.dispatch_sp, 20)
 
+    def query_pairs(self, sp, receiver):
+        handle, bounds, added = self.words(sp + 4, 3)
+        assert receiver == FINDER and handle == MEMBER + 28
+        assert self.words(bounds, 8) == tuple(self.seed * 100 + i for i in range(8))
+        assert self.words(added, 5) == (STACK_BLOCK, 0, 0x80000010, STACK_BLOCK, 16)
+        self.put(added + 4, 'i', self.count)
+        for i in range(max(self.count, 0)):
+            pair = (MEMBER + 28, OTHERS[i % 12] + 16)
+            if i % 2:
+                pair = tuple(reversed(pair))
+            self.put(STACK_BLOCK + i * 8, '2I', *pair)
+        if self.mutate:
+            self.put(MEMBER + 0x40, 'B', 1)
+        self.events.append(('query', self.count))
+        self.done(sp, 12)
+
+    def dispatch_pairs(self, sp, receiver):
+        assert receiver == DISPATCH
+        data, count, removed, removed_count, listener = self.words(sp + 4, 5)
+        # The filter interface is the listener's second base, eight bytes in.
+        assert (data, count, removed, removed_count, listener) == (
+            STACK_BLOCK, self.count, 0, 0, LISTENER + 8 if self.seed % 3 else 0)
+        self.dispatch_sp = sp
+        self.recorder = self.words(DISPATCH + 0x24)[0]
+        # The recorder starts with the collidable and four inline island slots.
+        assert self.words(self.recorder + 4, 4) == (
+            MEMBER + 12, self.recorder + 20, 0, 0x80000004)
+        self.events.append(('dispatch', tuple(self.words(data, count * 2)), listener))
+        self.queue = [(1, data + i * 8) for i in range(count)]
+        if self.seed % 3 == 1:
+            self.queue.append((2, data))
+        self.next_callback()
+
     def hook(self, uc, pc, size, unused):
         """Count helper calls and simulate the allocator and collision services.
 
@@ -142,36 +148,9 @@ class Run:
             self.put(bounds, '8I', *[self.seed * 100 + i for i in range(8)])
             self.done(sp, 12)
         elif pc == QUERY:
-            handle, bounds, added = self.words(sp + 4, 3)
-            assert receiver == FINDER and handle == MEMBER + 28
-            assert self.words(bounds, 8) == tuple(self.seed * 100 + i for i in range(8))
-            assert self.words(added, 5) == (STACK_BLOCK, 0, 0x80000010, STACK_BLOCK, 16)
-            self.put(added + 4, 'i', self.count)
-            for i in range(max(self.count, 0)):
-                pair = (MEMBER + 28, OTHERS[i % 12] + 16)
-                if i % 2:
-                    pair = tuple(reversed(pair))
-                self.put(STACK_BLOCK + i * 8, '2I', *pair)
-            if self.mutate:
-                self.put(MEMBER + 0x40, 'B', 1)
-            self.events.append(('query', self.count))
-            self.done(sp, 12)
+            self.query_pairs(sp, receiver)
         elif pc == self.dispatch:
-            assert receiver == DISPATCH
-            data, count, removed, removed_count, listener = self.words(sp + 4, 5)
-            # The filter interface is the listener's second base, eight bytes in.
-            assert (data, count, removed, removed_count, listener) == (
-                STACK_BLOCK, self.count, 0, 0, LISTENER + 8 if self.seed % 3 else 0)
-            self.dispatch_sp = sp
-            self.recorder = self.words(DISPATCH + 0x24)[0]
-            # The recorder starts with the collidable and four inline island slots.
-            assert self.words(self.recorder + 4, 4) == (
-                MEMBER + 12, self.recorder + 20, 0, 0x80000004)
-            self.events.append(('dispatch', tuple(self.words(data, count * 2)), listener))
-            self.queue = [(1, data + i * 8) for i in range(count)]
-            if self.seed % 3 == 1:
-                self.queue.append((2, data))
-            self.next_callback()
+            self.dispatch_pairs(sp, receiver)
         elif pc == self.collect:
             data, count, removed, removed_count = self.words(sp + 4, 4)
             assert receiver in GROUPS and removed == removed_count == 0
@@ -203,14 +182,8 @@ class Run:
 
     def run(self):
         """Check the calling convention and cleanup, then return heap bytes, events and call counts."""
-        uc, sp = self.uc, STACK + 0x8000 + self.seed % 4 * 4
-        uc.mem_write(STACK, b'\xcc' * 65536)
-        self.put(sp, '2I', STOP, MEMBER)
-        saved = {r.UC_X86_REG_EBX: 0x11223344, r.UC_X86_REG_ESI: 0x22334455, r.UC_X86_REG_EDI: 0x33445566, r.UC_X86_REG_EBP: 0x44556677}
-        for reg, value in {**saved, r.UC_X86_REG_ESP: sp, r.UC_X86_REG_ECX: WORLD, r.UC_X86_REG_EAX: 0, r.UC_X86_REG_EDX: 0,
-                           r.UC_X86_REG_EFLAGS: 2, r.UC_X86_REG_FPCW: self.precision, r.UC_X86_REG_FPTAG: 0xffff,
-                           r.UC_X86_REG_FPSW: 0, r.UC_X86_REG_MXCSR: 0x1f80}.items():
-            uc.reg_write(reg, value)
+        uc = self.uc
+        sp, saved = self.prepare_call(WORLD, MEMBER)
         try:
             uc.emu_start(self.entry, STOP, count=150000)
             assert uc.reg_read(r.UC_X86_REG_EIP) == STOP and uc.reg_read(r.UC_X86_REG_ESP) == sp + 8

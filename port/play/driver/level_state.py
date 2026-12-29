@@ -8,7 +8,7 @@ import math
 import struct
 
 from driver import watches
-from driver.geometry import box, centre
+from driver.geometry import box, center
 from driver.levels import level3, level4
 from driver.objects import POSITION_SIZE
 from driver.watches import number, triple
@@ -202,7 +202,7 @@ class LevelState:
         if have and s.get("kill_said") != now:
             s["kill_said"] = now
             self.log("t%d volumes that kill: %s; on now: %s" % (
-                tick, "; ".join("%d (middle %s, %.1f by %.1f by %.1f)" % ((n, self.where(centre(b))) + tuple(b.extent))
+                tick, "; ".join("%d (middle %s, %.1f by %.1f by %.1f)" % ((n, self.where(center(b))) + tuple(b.extent))
                                 for n, b in have),
                 ", ".join(str(n) for n, _ in on) or "none"))
         s["kill"] = on

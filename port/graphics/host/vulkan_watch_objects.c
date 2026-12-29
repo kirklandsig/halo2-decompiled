@@ -274,7 +274,7 @@ struct object *pass_now, *framebuffer_now;
 static char const *stage_name(uint32_t s)
 {
 	return s & VK_PIPELINE_STAGE_TRANSFER_BIT ? "copy" : s & VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT ? "compute" :
-		s & VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT ? "colour output" : s & STAGE_DEPTH_TESTS ? "depth test" :
+		s & VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT ? "color output" : s & STAGE_DEPTH_TESTS ? "depth test" :
 		s & VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT ? "fragment shader" : s & STAGE_VERTEX_SHADER ? "vertex shader" :
 		s & VK_PIPELINE_STAGE_HOST_BIT ? "host" : "?";
 }
@@ -283,7 +283,7 @@ static char const *stage_name(uint32_t s)
 char const *resource_description(struct object const *o)
 {
 	return o->kind == BUFFER ? "buffer" : o->depth ? "depth image" :
-		o->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT ? "colour image" : "texture image";
+		o->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT ? "color image" : "texture image";
 }
 
 /* Record an access. Reuse an identical entry if no barrier has yet extended its chain. */

@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """port/speed/compare_forms.py: forms of the drawing compared in turns inside one running game.
 
+A form is one way to do the drawing: a name with settings of the program, or with another program. A turn is a stretch
+of a run, a few seconds long, that one form draws.
+
 Two runs side by side, or one after the other, meet another load on the host, and the processor time of the same work
 can then differ by half. This tool keeps one kept program going and changes the drawing's settings in it every few
 seconds, so that the host's other programs weigh on each form alike. (The settings are numbers in the program's memory,
@@ -204,8 +207,8 @@ def turns_beside(games, forms, args):
 
 
 def turns_in_turn(games, game_of, forms, args):
-    """The forms' turns one after another. GAME_OF: the game of each form; with two of them the one whose turn it is
-    not stands still."""
+    """The forms' turns one after another. GAME_OF: the game of each form. With more than one game, only the one whose
+    turn it is runs, and the others stand still."""
     if len(games) > 1:
         for game in games:
             game.stop()
@@ -290,12 +293,12 @@ def main(argv=None):
         return 1
     print("load %.0f to %.0f; %.0f s in all" % (min(t["load"] for t in turns), max(t["load"] for t in turns),
                                                 time.time() - begun))
-    rows = turn_tables.summarise(names, turns, args.cpus)
+    rows = turn_tables.summarize(names, turns, args.cpus)
     text = turn_tables.turns_table(rows)
     for window in args.windows:
         part = turn_tables.in_window(turns, window)
         if part:
-            text += "\n\n%s\n%s" % (window.name, turn_tables.turns_table(turn_tables.summarise(names, part, args.cpus)))
+            text += "\n\n%s\n%s" % (window.name, turn_tables.turns_table(turn_tables.summarize(names, part, args.cpus)))
     folders.write(os.path.join(folder, "turns.json"), json.dumps({"forms": names, "turns": turns, "rows": rows}, indent=1))
     folders.write(os.path.join(folder, "turns.md"), text + "\n")
     print(text)

@@ -1,9 +1,7 @@
 # The game's source: a map of the folders
 
-Each folder has a page like this one, which GitHub shows below its files: what the subject is, how its parts work
-together, where to begin, and a line for every file. The headers lie under the same folder names in
-[include/](../include/README.md). For names beginning with `physlib_`, look in both
-[physics_library](physics_library/README.md) and [physics](physics/README.md), the game's code that uses it.
+Each folder's page explains the subject and lists its sources and [headers](../include/README.md).
+For `physlib_`, see [the game's calls](physics/README.md) and [the library](physics_library/README.md).
 
 ## You want to know how ...
 
@@ -11,15 +9,15 @@ together, where to begin, and a line for every file. The headers lie under the s
 | --- | --- |
 | a player's jump works | [characters](characters/README.md#how-does-a-players-jump-work), above all [bipeds.cpp](characters/bipeds.cpp) |
 | a bullet hits | [weapons](weapons/README.md#how-does-a-bullet-hit): [projectiles.cpp](weapons/projectiles.cpp), then [damage.cpp](weapons/damage.cpp) |
-| a match counts its score | [game_rules](game_rules/README.md#how-a-match-counts-its-score): [multiplayer_score_tracking.cpp](game_rules/multiplayer_score_tracking.cpp) |
+| a match counts points and decides who wins | [Scoring and round limits](game_rules/README.md#how-a-match-counts-its-score) |
 | a saved campaign is loaded | [saves](saves/README.md#how-a-saved-campaign-is-loaded): [game_state_memory.cpp](saves/game_state_memory.cpp) |
-| an enemy decides to take cover | [ai/behaviors](ai/behaviors/README.md#how-an-enemy-decides-to-take-cover): [actor_behavior_cover_triggers.cpp](ai/behaviors/actor_behavior_cover_triggers.cpp) |
+| an enemy takes cover | [Deciding to hide and when to leave](ai/behaviors/README.md#how-an-enemy-decides-to-take-cover) and [scoring hiding places](ai/fighting_places/README.md#what-makes-a-good-hiding-place) |
 | the physics finds a contact | [physics_library/overlaps](physics_library/overlaps/README.md#how-does-the-physics-find-a-contact), then [physics_library/contacts](physics_library/contacts/README.md) |
-| a vehicle drives | [vehicles](vehicles/README.md): [vehicles.cpp](vehicles/vehicles.cpp) |
+| a vehicle drives or flies | [From controls to motion](vehicles/README.md#how-it-works) |
 | time passes in the game | [main](main/README.md): [game_loop.cpp](main/game_loop.cpp) runs the ticks, [game_options_defaults.cpp](main/game_options_defaults.cpp) says how long one lasts |
 | a dead player comes back | [players](players/README.md#how-it-works) for the new body, [game_rules](game_rules/README.md#before-and-between-points) for the wait in a match, [saves](saves/README.md#how-a-revert-works) for the way back to a checkpoint |
 | machines in one game stay in step | [network/simulation](network/simulation/README.md) |
-| a picture is drawn | [rendering](rendering/README.md): [render_frame_views.cpp](rendering/render_frame_views.cpp) |
+| a picture is drawn | [The game's passes](rendering/README.md#how-it-works) and [the port's device](../port/graphics/README.md#how-a-frame-is-drawn) |
 
 [Where do I find ...?](../docs/README.md#where-do-i-find-) answers many more, word by word.
 
@@ -44,7 +42,7 @@ together, where to begin, and a line for every file. The headers lie under the s
 | [animation](animation/README.md) | Playing, blending and decoding animations |
 | [rendering](rendering/README.md) | Drawing the level: views, visibility, light, shadow, fog and textures |
 | [effects](effects/README.md) | Particles, decals, trails, cloth, wind and what shakes or colors a player's view |
-| [sound](sound/README.md) | Sounds, music and voices, from a request to the speakers |
+| [sound](sound/README.md) | Sounds, music and voices, from a request to the [port's mixer and speakers](../port/sound/README.md#how-it-works) |
 | [menus_and_screens](menus_and_screens/README.md) | Menus and windows. Below it [hud](menus_and_screens/hud/README.md), the display during play, and [text](menus_and_screens/text/README.md), fonts and languages |
 | [network](network/README.md) | Connections, sessions and messages. Below it [online](network/online/README.md), the online service, and [simulation](network/simulation/README.md) |
 | [memory](memory/README.md) | Allocators and the stages of the game's memory |

@@ -332,8 +332,8 @@ static int fake_fails(unsigned long error)
 /* ---- the Switch Pro Controllers, and the gamepads in two halves ---- */
 
 /* Report numbers. An order is a command to the pad, such as to light its lamps, in report
-   0x01. The command has a byte of its own behind the motors' bytes (FAKE_DEVICE_INFO and
-   the others in gamepad_windows_test_pads.h). */
+   0x01. The command byte follows the motor bytes (FAKE_DEVICE_INFO and the other commands
+   in gamepad_windows_test_pads.h). */
 enum
 {
 	FAKE_ORDER_REPORT = 0x01, FAKE_MOTOR_REPORT = 0x10, FAKE_REPLY_REPORT = 0x21,
@@ -497,7 +497,7 @@ static bool fake_switch_order(fake_switch_pad &pad, unsigned char order, unsigne
 /* Checks a report sent to Switch pad WHICH and has the pad act on it.
    Returns 0 with the error 31 (ERROR_GEN_FAILURE) if the pad is not there,
    and otherwise 1. A bad report counts in wrong. The local variable used is
-   the length of what the report holds. Every byte behind it must be 0. */
+   the length of what the report holds. All remaining bytes must be zero. */
 static int fake_switch_write(int which, const unsigned char *data, unsigned long size)
 {
 	fake_switch_pad &pad = port_fake_switch_pads[which];

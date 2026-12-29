@@ -4,7 +4,7 @@
    PORT_DRAW_LIMITS calls check(field, comparison, value) for each limit. The
    field is one of VkPhysicalDeviceLimits.
    They require room for 64 components between shader stages and two input
-   attachments. The renderer adds the colour and depth input bindings only
+   attachments. The renderer adds the color and depth input bindings only
    when it uses the corresponding ordered reads.
    The 1152 allocations cover 1024 textures, 64 blocks, 24 target images
    with 24 staging buffers, and 16 buffers for rings, queries, copies and compute. */
@@ -46,6 +46,6 @@
 	check(maxSamplerAllocationCount, >=, 64)
 
 #define PORT_TEXTURE_USAGE (VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT)
-#define PORT_COLOUR_USAGE (PORT_TEXTURE_USAGE | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)
+#define PORT_COLOR_USAGE (PORT_TEXTURE_USAGE | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)
 #define PORT_DEPTH_USAGE (VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | \
 	VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)

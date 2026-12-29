@@ -44,7 +44,7 @@ def near_aim():
 def check_tilt_calibration(world):
     """Check that only a tilt made without firing changes the estimated pitch rate."""
     lv = answer_of(world, FightWatcher)
-    here = lambda up: {"point": [0.0, 0.0, 1.6], "unit centre": [0.0, 0.0, 1.0],
+    here = lambda up: {"point": [0.0, 0.0, 1.6], "unit center": [0.0, 0.0, 1.0],
                        "direction": [math.cos(math.radians(up)), 0.0, math.sin(math.radians(up))]}
     was = lv.pitch_rate, lv.pitch_sign, lv.pitch_deflect
     push = {"kind": "tilt", "note": "the level: x", "began": 1.0, "ended": 1.5, "line": None, "notes": 1, "reads": 6,
@@ -78,7 +78,7 @@ def level_climb():
     assert uncompensated.hits < 0.5 * uncompensated.fired and (gone_without is None or gone_without > w.foe_gone + 10.0), (
         gone_without, uncompensated.hits, uncompensated.fired)
     check_tilt_calibration(w)
-    # a big turn has the stick right over, whose rate is learnt apart from the usual one's
+    # a big turn has the stick right over, whose rate is learned apart from the usual one's
     fast = 0
     for row in lv.rows:
         if "the fight, a turn" in row["what"]:

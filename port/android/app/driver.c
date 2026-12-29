@@ -128,7 +128,7 @@ static void describe(struct report *out, VkPhysicalDevice gpu)
 	for (int input = 0; input <= 1; input++)
 	{
 		VkFlags extra = input ? VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT : 0;
-		format(out, gpu, "BGRA8", VK_FORMAT_B8G8R8A8_UNORM, PORT_COLOUR_USAGE | extra);
+		format(out, gpu, "BGRA8", VK_FORMAT_B8G8R8A8_UNORM, PORT_COLOR_USAGE | extra);
 		format(out, gpu, "D24S8", VK_FORMAT_D24_UNORM_S8_UINT, PORT_DEPTH_USAGE | extra);
 		format(out, gpu, "D32FS8", VK_FORMAT_D32_SFLOAT_S8_UINT, PORT_DEPTH_USAGE | extra);
 	}

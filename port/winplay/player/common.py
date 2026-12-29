@@ -10,7 +10,7 @@ OBJECT_PARENT = 0x14            # the parent object's handle (-1 means no parent
 OBJECT_MACHINE = 7              # an object header's type for a machine (a door, a lift)
 DEVICE_TYPE = 8                 # an object header's type for a control
 OBJECT_WEAPON_TYPES = (2,)      # and for a weapon
-MACHINE_AT = {"definition": 0x0, "centre": 0x30, "radius": 0x3c, "forward": 0x70, "open": 0x140, "flags": 0x1cc}
+MACHINE_AT = {"definition": 0x0, "center": 0x30, "radius": 0x3c, "forward": 0x70, "open": 0x140, "flags": 0x1cc}
 # Three watch specs (memory.py explains their form). The first gives the handle of the player's unit.
 # The offset for TEAMS_AT_PEACE is TEAMS_AT_PEACE_AT and 2 bytes more for each team before it.
 PLAYER_UNIT_HANDLE = "g_player_records->0x44->0x2c:i32"

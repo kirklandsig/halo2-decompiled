@@ -99,7 +99,7 @@ def sampler_stops():
         f.write(note + "\nended\tlimit\tthe time limit\n")
     with open(os.path.join(folder, "progress.tsv"), "w") as f:
         f.write("seconds\tframes presented\n0.0\t0\n50.0\t40\n")
-    summary = outcome.summarise(folder, map_letters.MapLetters(os.path.join(folder, "key.tsv")))
+    summary = outcome.summarize(folder, map_letters.MapLetters(os.path.join(folder, "key.tsv")))
     # The last progress row puts the run at 50 s, so the same 25.5 s of pauses account for 51% of it.
     assert summary["sampler"] == dict(want, share=51.0), summary["sampler"]
     settings = {"name": "n", "script": "s", "seconds": 1, "graphics": "vulkan", "port_opt": "3", "data": False,
@@ -195,7 +195,7 @@ def frames_counts_and_png():
         path = os.path.join(work, "f.bmp")
         write_bmp(path, 4, 3, lambda x, y: (255, 0, 0) if (x, y) == (0, 0) else (0, 0, 0))
         n = pictures.picture_counts(path)
-        assert n["lit"] == 1 and n["colours"] == 2 and n["pixels"] == 12
+        assert n["lit"] == 1 and n["colors"] == 2 and n["pixels"] == 12
         width, height, rows = pictures.bmp_pixels(path)
         assert (width, height) == (4, 3) and rows[0][:4] == bytes((0, 0, 255, 255)), "the top row comes first"
         pictures.bmp_to_png(path, path + ".png")

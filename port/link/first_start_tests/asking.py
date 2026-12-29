@@ -6,7 +6,7 @@ import subprocess
 
 from test_discs import game_files, make_folder, make_image, taken
 
-from .common import CANNOT_OPEN, CHOOSER, COPIED, IN_PLACE, NO, OUT, YES, chosen, ended, Place, ran
+from .common import CANNOT_OPEN, CHOOSER, COPIED, IN_PLACE, NO, OUT, START_WITH_COPY, YES, chosen, ended, Place, ran
 from .images import ran_with_copy
 
 
@@ -47,7 +47,8 @@ def check_given(check, test_program, have):
     whole = have.folder
     for name, given in (("a folder", whole), ("its maps folder", whole / "maps"), ("its executable", whole / "default.xbe"),
                         ("one of its maps", whole / "maps" / "a.map"), ("with marks", '"%s" ' % whole),
-                        ("a slash behind it", "%s/" % whole), ("the maps folder with one", "%s/maps/" % whole),
+                        ("a folder with a trailing slash", "%s/" % whole),
+                        ("the maps folder with a trailing slash", "%s/maps/" % whole),
                         ("an address", "file://%s" % whole)):
         p = Place("given " + name, test_program)
         got = p.start("ask:%s" % given)
@@ -65,8 +66,7 @@ def check_given(check, test_program, have):
 def check_nobody_to_ask(check, test_program, have):
     """Check starts without a player, including the launcher's check of the copy before play."""
     got = Place("nobody", test_program).start()
-    check("nobody to ask", ended(got, "SAY|", "The game needs the files of your own copy of Halo 2",
-                                 "Start it with your copy's name"), got)
+    check("nobody to ask", ended(got, "SAY|", "The game needs the files of your own copy of Halo 2", START_WITH_COPY), got)
     # the look alone, as the Windows launcher uses it: the program copies the given image,
     # checks the files and ends before the game starts
     p = Place("look", test_program)
@@ -125,7 +125,7 @@ def check_copy_window(check, test_program, have):
 
     p = Place("desktop broken", test_program)
     got = p.start(**p.desktop([CANNOT_OPEN], "zenity"))
-    check("a desktop's program that cannot open its window", ended(got, "Start it with your copy's name"), got)
+    check("a desktop's program that cannot open its window", ended(got, START_WITH_COPY), got)
     p = Place("progress", test_program)
     got = start_with_window(p, have.iso)
     shown = [int(x) for x in (p.bin / "progress").read_text().split()]

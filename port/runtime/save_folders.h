@@ -49,6 +49,10 @@ int port_save_directory(const char *root, const char *folder_name, char *path, s
    The game asks for no other save. */
 int port_save_is_listed(const char *root, const char *folder_name, char directory[PORT_SAVE_DIRECTORY_KEPT + 1]);
 
+/* Give a newly listed Windows copy the first free folder number.
+   Update both paths in SAVE and return 1 if the folder moved, else 0. */
+int port_save_number_copy(const char *root, const char *host_root, XGAME_FIND_DATA *save);
+
 /* ---- save_names.c ---- */
 
 int port_save_same_name(const WCHAR *a, const WCHAR *b);

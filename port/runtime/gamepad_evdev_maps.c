@@ -143,9 +143,9 @@ static void port_evdev_maps_add_file(const char *name)
 
 /* ---- the window library's own list ---- */
 
-/* SDL, the library that opens the window (port/window/window_library.c), has
-   lines for some 250 kinds of pad: plain text among the constants of its
-   file, each line with a zero behind it. A pad that only a line can explain
+/* SDL, the library that opens the window (port/window/window_library.c),
+   stores mappings for some 250 kinds of pad as plain text in its file,
+   with a zero byte after each line. A pad that only a line can explain
    is looked for there, so that its player has nothing to set. SDL has a call
    that gives a pad's line, but only once it has opened all gamepads itself,
    beside this backend; so its text is read. On newer systems SDL 2 is a thin

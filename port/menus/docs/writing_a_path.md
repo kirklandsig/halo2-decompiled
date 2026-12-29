@@ -24,7 +24,7 @@ Put the script's options on the `# menus:` line. `--seconds` gives the run's tim
 
 `[0x6 4/5]` means [screen 0x6](screens.md#the-screens-and-their-ids), row 4 of 5 in focus.
 Rows start at 1. Give just `[0x6]` to check the screen alone. Use `?` for an unknown number,
-as in `[0x32 ?/18]` for a colour picked at random. `0/?` requires no row in focus.
+as in `[0x32 ?/18]` for a color picked at random. `0/?` requires no row in focus.
 `[any]` accepts any screen. If the last press names `[any]`, put `--ends any` on the
 `# menus:` line too. Use `--ends any` only in that case. A script that stops the program
 itself leaves out `--ends`.

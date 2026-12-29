@@ -114,7 +114,7 @@ A tick is one step of the game. There are 30 in a second of game time.
   twice a goal at most. It leaves out planned waits and the goals in `NO_PEN`.
 
 **The shield.** The unit normally retreats when its shield falls below 0.45.
-It takes a route to cover from `COVER` or follows its trail back, favouring places
+It takes a route to cover from `COVER` or follows its trail back, favoring places
 where its shield was full and the enemies are farther away. A lift or a fall clears
 the trail. If the unit keeps taking hits on the trail it can go farther back.
 In known cover it stays put. If it moves less than 1 in 60 ticks on the way back,
@@ -137,7 +137,7 @@ rests there first (`rests_on_run`).
 **After the game restores a checkpoint** the driver takes up the goals again from that
 tick. It normally waits up to 600 ticks for a full shield. On a repeat restore it waits at
 least 300 ticks and turns toward the suspected attacker. The driver blames the nearest
-enemy that saw the unit when it took the hit. The wait ends and the turn is cancelled
+enemy that saw the unit when it took the hit. The wait ends and the turn is canceled
 if the shield is below 0.7 and has fallen more than 0.02 from its best reading during
 the wait. A unit on a run skips the wait with at least 0.6 of its shield. On a repeat
 restore the unit normally goes to nearby cover before fighting (`cover_first`).
@@ -152,7 +152,7 @@ friendly one. Normally the driver looks within 9.0. With a weapon whose rounds b
 begins from 16 away, before a group is near, and aims at the feet (`fight_reach`,
 `aims_below`). It fights if the unit took a hit in the last 150 ticks, an enemy is
 within 4.0, or three enemies see the unit. It reads what each enemy knows
-(`include/ai/props.h`). It favours nearby enemies that see the unit and usually keeps its
+(`include/ai/props.h`). It favors nearby enemies that see the unit and usually keeps its
 target until another comes much closer. It leaves a target alone if four full bursts do
 no harm while the target stays in place. Where a script waits for the group to fall, the
 driver can try again. A script can also protect an enemy from death for a while: its
@@ -161,7 +161,7 @@ together are that low, but not at zero (`past_harm`). Within 2.2 the unit steps 
 within 1.5 it strikes a blow. It throws grenades at groups or a strong enemy and steps
 from side to side under fire. The game gives a seated enemy's position relative to
 the vehicle or mounted gun. To find the enemy in the world, the driver reads the
-centre of the body in world coordinates and takes a point 0.35 below it. The unit
+center of the body in world coordinates and takes a point 0.35 below it. The unit
 fires at a seated enemy from a distance. It approaches on foot only when a goal
 calls for boarding the vehicle (`later_rides.py`).
 
@@ -349,7 +349,7 @@ a level by its [count of trigger volumes](levels.md). `--structure` selects one
 part of its collision mesh. The six bounds of `--region` are x low and high,
 y low and high, z low and high. `--` ends the options so the first x can be
 negative. Each place after it is `x,y,z` in the same coordinates as the region,
-or a trigger volume number. In this example a number would mean the box's centre.
+or a trigger volume number. In this example a number would mean the box's center.
 
 For this example expect counts of surfaces and places to stand, then a route
 between each pair of consecutive points. Look for the places and actions to

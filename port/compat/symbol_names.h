@@ -1,5 +1,5 @@
 /* Give each C definition the assembler name that the game calls.
-   PORT_SYMBOL(name, symbol) stands behind a declaration. It takes the plain
+   PORT_SYMBOL(name, symbol) follows a declaration. It takes the plain
    C name and the x86 symbol. PORT_CC(letter) gives the letter of the calling
    convention inside a C++ name, as in "?SetFence@D3D@@Y" PORT_CC("G") "KK@Z".
    On 32-bit x86 a stdcall name is _Name@N, where N counts argument

@@ -37,7 +37,7 @@ rules it out. A successful retry still allows the sky to replace the surface sam
 `object_lighting_sample_sky` needs an active view whose sky has a model. It adds the directions
 of lights with power entries, using the first entry of each light for color and power.
 Light 0 supplies the initial color and power if it has an entry. Otherwise both start at
-zero. For each later light with positive power, the game blends towards its color by
+zero. For each later light with positive power, the game blends toward its color by
 `1 - accumulated power / light power / (light index + 2)`, clamped to the range 0 to 1.
 It then adds that light's power to the total.
 

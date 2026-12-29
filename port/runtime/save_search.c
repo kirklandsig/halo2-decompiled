@@ -12,6 +12,8 @@
    search if startup can also read the name of every save.
    It leaves out an unfinished copy that has the name of another save.
    Then save_names.c tries to give each save a name of its own.
+   Finally a Windows copy such as "00000001 - Copy" can take a free
+   folder number before the game learns its path.
 
    Start with port_XFindFirstSaveGame for a search by the game, and with
    port_save_search_start for the game's start. */
@@ -144,10 +146,11 @@ static int port_save_has_twin(const struct port_save_search *search, size_t inde
 	return 0;
 }
 
-/* Takes each save out of the list that is new to the game, has another one's name, and has nothing in its own file yet. A
-   copy's files come one by one, in any order. Such a copy could take the name from a save that is whole. The second of two
-   saves with one name gets a number behind its display name, in savename.port and inside its own file (save_names.c).
-   Given now, that number would miss the name inside the file that is still to come. */
+/* Hide a new duplicate while its main file is missing, empty or full of zeros.
+   The copy could otherwise take the original's name. Once all names are readable,
+   save_names.c tries to add a number to the second name in savename.port and
+   in a valid main file. It leaves a damaged main file unchanged. A file still
+   on its way would miss the change. */
 static void port_save_leave_unfinished(struct port_save_search *search, const char *host_root)
 {
 	size_t i = 0;
@@ -173,11 +176,25 @@ static void port_save_leave_unfinished(struct port_save_search *search, const ch
 
 /* Gives those of the saves found that are new to the game their names (save_names.c). The runtime remembers each save
    left in the list if it can allocate space for it. LATE: the game runs already. */
-static void port_save_give(struct port_save_search *search, int all_read, int late, const char *host_root)
+static void port_save_give(struct port_save_search *search, int all_read, int late, const char *root,
+	const char *host_root)
 {
 	size_t i;
+	int moved = 0;
 	port_save_leave_unfinished(search, host_root);
 	search->count = port_save_names_apart(search->saves, search->count, all_read, late, host_root);
+	/* Settle display names first. Moving a copy ahead of its original
+	   while they still share a name could give it the original's place. */
+	if (all_read)
+		for (i = 0; i < search->count; i++)
+		{
+			XGAME_FIND_DATA *save = &search->saves[i];
+			const char *suffix = port_save_number_end(save->wfd.cFileName);
+			if (suffix && strcmp(suffix, " - Copy") == 0 && !port_save_has_twin(search, i))
+				moved |= port_save_number_copy(root, host_root, save);
+		}
+	if (moved && search->count > 1)
+		qsort(search->saves, search->count, sizeof(*search->saves), port_save_order);
 	for (i = 0; i < search->count; i++)
 	{
 		char folder[PORT_PATH_SIZE + 256];
@@ -196,7 +213,7 @@ void port_save_search_start(const char *host_root)
 	fault = port_save_list(&search, "u:\\", host_root, &all_read, &lacking);
 	port_saves_all_seen = !fault && all_read;
 	if (!fault)
-		port_save_give(&search, all_read, 0, host_root);
+		port_save_give(&search, all_read, 0, "u:\\", host_root);
 	else
 		port_drive_fault('u', fault, PORT_DRIVE_READ);
 	free(search.saves);
@@ -231,7 +248,7 @@ HANDLE WINAPI port_XFindFirstSaveGame(const char *root, XGAME_FIND_DATA *data)
 		port_save_begin(root);
 		fault = port_save_list(search, root, host_root, &all_read, &lacking);
 		if (!fault && port_saves_all_seen)
-			port_save_give(search, all_read, 1, host_root);
+			port_save_give(search, all_read, 1, root, host_root);
 		port_save_end();
 	}
 	while (port_save_again(root, !fault && lacking ? ENOENT : fault, &tries));

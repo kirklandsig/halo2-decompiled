@@ -10,7 +10,7 @@ player_page.py has the text of READ ME FIRST.txt.
     python3 port/link/player_folder.py --linux DIR
     python3 port/link/player_folder.py --windows DIR --linux OTHER
 
-It builds the game with port/link.py (optimised, with the networking) and
+It builds the game with port/link.py (optimized, with the networking) and
 writes the files into DIR and, beside it, into one file to hand on: DIR.zip for
 Windows, DIR.tar.gz for Linux, which keeps the marks of programs. Older, unrelated
 files stay in DIR and do not go into the archive. In both:
@@ -19,7 +19,7 @@ files stay in DIR and do not go into the archive. In both:
   default the program asks for the player's own copy of the game if it
   cannot find one (port/link/first_start.c);
 - the program that says what a PC lacks;
-- the page for the player, the text of the licence, and built-from.txt, which
+- the page for the player, the text of the license, and built-from.txt, which
   names the commit the folder was built from.
 
 The folder contains none of the game's data. The script checks file names
@@ -94,7 +94,7 @@ WINDOWS_LINK = ["--windows", "--windows-library", "msvcrt"]
 # the places whose changes make a build another one than the commit's, but for
 # the Markdown pages and some of the tests there
 BUILT_OF, NOT_BUILT = ("port", "src", "include"), re.compile(r"\.md$|_test[._]|(^|/)test\.py$|(^|/)__pycache__/")
-PAGE, LICENCE, BUILT_FROM = "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt"
+PAGE, LICENSE, BUILT_FROM = "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt"
 WINDOWS_IMAGE = "image-msvcrt.exe"         # as the link names it
 WINDOWS_PROGRAM, LINUX_PROGRAM = "halo2-port.exe", "halo2-port"
 WINDOWS_START, WINDOWS_REPORT, WINDOWS_UPDATE = "play.cmd", "make-report.cmd", "update.cmd"
@@ -446,9 +446,9 @@ def named(text, build):
 
 
 def encode_player_texts(words, programs, commit, command, build, newline):
-    """Encode the player page, licence, build record and version with the target system's line endings."""
+    """Encode the player page, license, build record and version with the target system's line endings."""
     texts = {PAGE: named(player_page.page(words, SOURCE, demo_module()), build),
-             LICENCE: (ROOT / "LICENSE").read_text(encoding="utf-8"),
+             LICENSE: (ROOT / "LICENSE").read_text(encoding="utf-8"),
              BUILT_FROM: named(built_from(commit, command, programs), build)}
     name, version = version_file(commit)
     texts[name] = version

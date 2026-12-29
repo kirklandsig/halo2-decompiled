@@ -53,4 +53,4 @@ Look for `WENT ON` without `FAULT` in `OUT2/progress.tsv` and `0 faults` on the 
 `BEGAN` with `FAULT` means the map changed. `BEGAN` without `FAULT` on return means the expected
 tick was zero. If neither line appears, the script has yet to see a nonzero tick on return.
 See [Runs from a kept save](../../play/docs/driver.md#runs-from-a-kept-save) to have the driver
-continue towards a particular goal.
+continue toward a particular goal.

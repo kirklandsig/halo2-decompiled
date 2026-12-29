@@ -304,7 +304,7 @@ BMP_BITS_OFFSET = 28
 
 
 def frame_numbers(path):
-    """(width, height, pixels not black, distinct colours) of the drawing layer's picture, a 32-bit bitmap; None without one."""
+    """(width, height, pixels not black, distinct colors) of the drawing layer's picture, a 32-bit bitmap; None without one."""
     try:
         data = Path(path).read_bytes()
     except OSError:
@@ -323,6 +323,6 @@ def bitmap_numbers(data):
     if bits != 32 or width <= 0 or height == 0 or len(data) < off + width * height * 4:
         return None
     px = struct.unpack_from("<%dI" % (width * height), data, off)
-    colours = set(p & 0xffffff for p in px)
+    colors = set(p & 0xffffff for p in px)
     lit = sum(1 for p in px if p & 0xffffff)
-    return width, height, lit, len(colours)
+    return width, height, lit, len(colors)

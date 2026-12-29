@@ -59,7 +59,7 @@ def scripts_start_with_the_presses_to_the_main_menu():
 
 
 # The lists the menus' screens show, by screen: the name the game source makes the list with, the rows it has here, and
-# what holds the rows below the room it is made with (None: every place is used). A new profile's colours and emblems
+# what holds the rows below the room it is made with (None: every place is used). A new profile's colors and emblems
 # are picked at random (player_profile_storage.cpp), so no script can name the row those lists open on (RANDOM_ROWS)
 LISTS = {MAIN_MENU: ("main menu list", 5, None),
          CHOICE_DIALOG: ("error ok/cancel list", 2, None), 0x13: ("settings list", 2, None),

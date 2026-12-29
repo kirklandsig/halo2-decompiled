@@ -16,13 +16,13 @@ struct port_vertex_out
 	float texture[4][4];         /* the four texture coordinates */
 	float fog;                   /* the fog factor: 1 leaves the pixel as it is; 1 too where the program wrote none */
 	float point_size;            /* a point's size in pixels; 1 where the program wrote none */
-	float back[2][4];            /* the two colours of a triangle's back: written only while port_two_sided */
+	float back[2][4];            /* the two colors of a triangle's back: written only while port_two_sided */
 };
 /* 1 while two-sided lighting is on: a triangle's back then has colors of its own (back, above).
    The game turns it on for the small plants alone (placement_draw_models), whose
    program writes output 7 */
 #define port_two_sided() (D3D__RenderState[D3DRS_TWOSIDEDLIGHTING] != 0)
-/* the bytes of a vertex a check compares: the back's colours only while
+/* the bytes of a vertex a check compares: the back's colors only while
    they are written */
 #define port_vertex_out_bytes() (port_two_sided() ? sizeof(struct port_vertex_out) : \
 	offsetof(struct port_vertex_out, back))

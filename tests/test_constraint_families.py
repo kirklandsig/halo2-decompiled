@@ -1,10 +1,14 @@
-"""Compare joint builders, contact modifiers and contact destruction with retail.
+"""Check how joint builders restrict motion, how contact modifiers change mass
+and velocity, and which arrays the contact destructor frees.
 
-Run pytest tests/test_constraint_families.py with Unicorn, the retail XBE
-and a full checker build. test_solver_rows supplies the images and solver data.
-Joint builders call the real solver routines. Contact tests use hooks for
-selected calls, including the default contact builder and velocity lookup.
-The contact and constraint reference tests also import the helpers below.
+test_joint_builders_against_retail uses execute to run each builder on the
+same initial heap in both images. The builders call the real solver routines.
+Contact tests use hooks for selected calls, including the default contact
+builder and velocity lookup.
+
+Run pytest tests/test_constraint_families.py with Unicorn. The comparisons
+need the retail XBE and a full checker build. test_solver_rows supplies the
+images, solver data and shared call checks.
 """
 import random
 import struct
@@ -12,15 +16,10 @@ import struct
 import pytest
 
 pytest.importorskip('unicorn')
-from unicorn import UC_HOOK_CODE
-from unicorn.x86_const import (
-    UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX,
-    UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP,
-    UC_X86_REG_EIP, UC_X86_REG_EFLAGS, UC_X86_REG_FPCW, UC_X86_REG_FPTAG,
-    UC_X86_REG_FPSW, UC_X86_REG_MXCSR,
-)
+from unicorn import Uc, UC_ARCH_X86, UC_MODE_32
+from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EIP, UC_X86_REG_ESP
 from test_solver_rows import (
-    HEAP, STACK, STOP, PAIR, OUTPUT, TERMS, OPS, case, solver_images,  # noqa: F401
+    HEAP, STACK, STOP, PAIR, OUTPUT, TERMS, OPS, case, run_call, symbol, solver_images,  # noqa: F401
 )
 
 JOINT, ENTITY_A, ENTITY_B = HEAP + 0x4000, HEAP + 0x5000, HEAP + 0x5200
@@ -29,9 +28,7 @@ MANAGER, OWNER, TABLE, CALLBACK = HEAP + 0x6000, HEAP + 0x7000, HEAP + 0x7100, S
 
 def address(symbols, name):
     """Return the unique address of a plain symbol name in the checker build."""
-    hits = {s.va for s in symbols.find(name)}
-    assert len(hits) == 1, ('rebuild the full checker image', name, hits)
-    return hits.pop()
+    return symbol(symbols, name, hint='rebuild the full checker image')
 
 
 def put(data, va, fmt, *values):
@@ -39,7 +36,7 @@ def put(data, va, fmt, *values):
     struct.pack_into('<' + fmt, data, va - HEAP, *values)
 
 
-def words(uc, va, count):
+def words(uc, va, count=1):
     """Read count unsigned 32-bit words from emulated memory as a tuple."""
     return struct.unpack('<' + 'I' * count, uc.mem_read(va, 4 * count))
 
@@ -54,41 +51,55 @@ def return_from_hook(uc, argument_bytes=0):
     uc.reg_write(UC_X86_REG_EIP, ret)
 
 
-def execute(uc, entry, data, args, this=None, hooks=(), precision=0x37f):
-    """Run entry with data as the initial heap and args as 32-bit stack words.
-    For a member call, pass this in ECX and expect the callee to pop the arguments.
-    hooks contains (address, callback) pairs. precision is the x87 control word.
-    Check the return state and return the resulting heap bytes.
+def execute(uc, entry, data, args, this=None, hooks=(), precision=0x37f,
+            instruction_budget=100000, expect_return=True):
+    """Run entry on a copy of data and return the resulting heap bytes.
+
+    run_call checks the calling convention. Pass args as 32-bit stack words,
+    hooks as (address, callback) pairs and precision as the x87 control word.
     """
-    # The exception chain at fs:[0] starts and ends with 0xffffffff.
-    if not any(lo == 0 for lo, hi, permissions in uc.mem_regions()):
-        uc.mem_map(0, 4096)
-    uc.mem_write(0, b'\xff' * 4)
     uc.mem_write(HEAP, bytes(data))
-    sp = STACK + 32768
-    uc.mem_write(sp, struct.pack('<' + 'I' * (len(args) + 1), STOP, *args))
-    saved = [UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP]
-    for reg in saved + [UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX]:
-        uc.reg_write(reg, 0x12345678)
-    if this is not None:
-        uc.reg_write(UC_X86_REG_ECX, this)
-    uc.reg_write(UC_X86_REG_ESP, sp)
-    uc.reg_write(UC_X86_REG_EFLAGS, 2)
-    uc.reg_write(UC_X86_REG_FPCW, precision)
-    uc.reg_write(UC_X86_REG_FPTAG, 0xffff)
-    uc.reg_write(UC_X86_REG_FPSW, 0)
-    uc.reg_write(UC_X86_REG_MXCSR, 0x1f80)
-    handles = [uc.hook_add(UC_HOOK_CODE, callback, begin=va, end=va) for va, callback in hooks]
-    try:
-        uc.emu_start(entry, STOP, count=100000)
-    finally:
-        for handle in handles:
-            uc.hook_del(handle)
-    assert uc.reg_read(UC_X86_REG_EIP) == STOP
-    assert uc.reg_read(UC_X86_REG_ESP) == sp + 4 + (4 * len(args) if this is not None else 0)
-    assert all(uc.reg_read(reg) == 0x12345678 for reg in saved)
-    assert bytes(uc.mem_read(0, 4)) == b'\xff' * 4
+    run_call(uc, entry, args, this, hooks, precision, instruction_budget, expect_return)
     return bytes(uc.mem_read(HEAP, len(data)))
+
+
+def machine_with_return():
+    """Build a machine with a single return instruction for tests of execute."""
+    uc = Uc(UC_ARCH_X86, UC_MODE_32)
+    uc.mem_map(STACK, 65536)
+    uc.mem_map(STOP, 4096)
+    uc.mem_map(HEAP, 4096)
+    uc.mem_write(CALLBACK, b'\xc3')  # ret
+    return uc
+
+
+def test_failed_hook_setup_leaves_the_next_call_unhooked():
+    uc = machine_with_return()
+    calls = []
+
+    def record(machine, pc, size, user):
+        calls.append(pc)
+
+    def hooks():
+        yield CALLBACK, record
+        raise LookupError('missing second hook')
+
+    with pytest.raises(LookupError, match='missing second hook'):
+        execute(uc, CALLBACK, b'first', [], hooks=hooks())
+    assert execute(uc, CALLBACK, b'second', []) == b'second'
+    assert calls == []
+
+
+def test_hook_observes_a_previously_executed_instruction():
+    uc = machine_with_return()
+    calls = []
+
+    def record(machine, pc, size, user):
+        calls.append(pc)
+
+    execute(uc, CALLBACK, b'first', [])
+    execute(uc, CALLBACK, b'second', [], hooks=[(CALLBACK, record)])
+    assert calls == [CALLBACK]
 
 
 @pytest.mark.parametrize('va,name', [

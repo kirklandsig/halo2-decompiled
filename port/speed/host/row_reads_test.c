@@ -26,8 +26,8 @@
    that takes four pixels at most, whose reads are each pixel's own, then the
    way the settings ask for. A pass is a rectangle on whole pixels. It starts
    with one to four stages that each read a texture (32-bit texels in rows, or in the
-   swizzled order; greys; compressed blocks; some of one colour, some of one
-   colour but for a texel or for a level) at a place a texel a pixel or another
+   swizzled order; grays; compressed blocks; some of one color, some of one
+   color but for a texel or for a level) at a place a texel a pixel or another
    power of two further, begun anywhere on a grid of 1/256 or off it, or any
    other step. The other kind is a few triangles weighed through 1/w or not,
    whose coordinates may lie millions of texels away or be NaN; some reach a
@@ -45,7 +45,7 @@
 
    Prints "row_reads: <draws> draws, <passes> passes read by rows, <scaled> of
    them larger or smaller, <given> of them off the grid, <moved> with a moved
-   read, <alike> with a stage of one colour, <far> with places past 2^23,
+   read, <alike> with a stage of one color, <far> with places past 2^23,
    <pixels> pixels written, <wrong> wrong". The off-grid count includes
    passes read by rows that use the longer way to find texture coordinates,
    including passes whose step is not a power of two. The far count includes draws
@@ -199,7 +199,7 @@ static void test_random_stage(struct test_pass *pass, unsigned stage)
 	s->address_v = address[test_next(choices)];
 	s->address_w = D3DTADDRESS_WRAP;
 	s->border = test_next(0x10000) * 0x10001u;
-	/* Favour linear magnification for row reads. */
+	/* Favor linear magnification for row reads. */
 	test_set_filters(s, test_next(4) ? D3DTEXF_LINEAR : D3DTEXF_POINT);
 	test_pixel.texture_modes[stage] = PORT_MODE_FLAT;
 	for (part = 0; part < 2; part++)
@@ -462,11 +462,11 @@ int main(int argc, char **argv)
 			written += test_target[k] != test_before[k];
 		}
 		if (bad && wrong++ < 8)
-			fprintf(stderr, "row_reads: draw %u: %lu words of %u wrong (rows %d, a moved read %d, one colour %x, far %d, %u triangles)\n",
+			fprintf(stderr, "row_reads: draw %u: %lu words of %u wrong (rows %d, a moved read %d, one color %x, far %d, %u triangles)\n",
 				d, bad, TEST_WORDS, rows, test_moved, plan->alike, test_far, test_count);
 	}
 	printf("row_reads: %u draws, %lu passes read by rows, %lu of them larger or smaller, %lu of them off the grid, %lu with a moved read, "
-		"%lu with a stage of one colour, %lu with places past 2^23, %lu pixels written, %lu wrong\n", d, counts.passes,
+		"%lu with a stage of one color, %lu with places past 2^23, %lu pixels written, %lu wrong\n", d, counts.passes,
 		counts.scaled, counts.given, counts.moved, alike, far, written, wrong);
 	return wrong != 0;
 }

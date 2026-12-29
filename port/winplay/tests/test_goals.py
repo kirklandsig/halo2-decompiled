@@ -17,7 +17,7 @@ from winplay.tests.fight_worlds import FightWatcher, SquadWorld, fire_world_run
 
 GOAL_BOXES = {9: DEFAULT_BOXES[9], 7: ((1.5, -1.0, 0.8), 0.0, (0.6, 0.6, 2.0), common.VOLUME_NONE),
               12: DEFAULT_BOXES[12]}
-FURTHER = ((3.0, 5.0, 0.8), 0.0, (1.0, 1.0, 2.0), common.VOLUME_NONE)       # (centre, turn, extents, object) of a volume a check adds
+FURTHER = ((3.0, 5.0, 0.8), 0.0, (1.0, 1.0, 2.0), common.VOLUME_NONE)       # (center, turn, extents, object) of a volume a check adds
 
 
 def way_text(text, name="ways.txt"):

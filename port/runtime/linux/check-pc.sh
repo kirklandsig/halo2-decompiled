@@ -38,8 +38,9 @@
 # the folder that a fault's line ends with (tell_packs).
 #
 # report.txt holds lines of the game's log, and those name folders. What may
-# not be in it, who the player is, goes out by the rules that
-# windows/report.c explains: names_out below is the same in awk, and
+# not be in it, who the player is, goes out by the rules of
+# windows/report_names.h, report_numbers.h and report_lines.h (start at clean
+# in the last): names_out below is the same in awk, and
 # port/runtime/report_cases.py has the lines both are held to. Large and small
 # letters are taken for the same in plain letters only.
 #
@@ -60,8 +61,8 @@ whole=
 program=${1:-}
 data=${2:-}
 report=
-# for the screen alone, since it names folders: what the game's program says of
-# the player's copy and map packs
+# what the game's program says of the player's copy and map packs. It names
+# folders, so it is for the screen and the message window, and for no file to send
 said=
 failures=0
 packages=
@@ -78,8 +79,9 @@ newline='
 own=$(dirname "$(readlink -f "$0")")
 beside=$own/halo2-port
 [ -z "$program" ] && [ -e "$beside" ] && program=$beside
-# the build's name in the program, and in the start file beside it when that
-# starts this one (play.sh has the reason)
+# The build's name in the program ($build), and the one in play.sh ($start_build)
+# when the program is the one beside this file, which play.sh starts. play.sh
+# has the reason
 build=
 start_build=
 if [ "$program" ] && [ -r "$program" ]
@@ -203,8 +205,9 @@ know_system()
 	if [ -r "$root/etc/os-release" ]
 	then
 		kind=$(sed -n 's/^ID=//p; s/^ID_LIKE=//p' "$root/etc/os-release" | tr -d "\"'" | tr '\n' ' ')
-		# its own name first, then its release's number, or its name in the
-		# system it was built on
+		# The system's ID, its release's number, the code name of the system it
+		# was built on and its own code name, as far as the file has them, with a
+		# space behind each: "linuxmint 22 noble wilma "
 		release=$(sed -n 's/^ID=/1/p; s/^VERSION_ID=/2/p; s/^UBUNTU_CODENAME=/3/p; s/^DEBIAN_CODENAME=/3/p; s/^VERSION_CODENAME=/4/p' \
 			"$root/etc/os-release" | tr -d "\"'" | sort | cut -c 2- | tr '\n' ' ')
 		system=$(sed -n 's/^PRETTY_NAME=//p' "$root/etc/os-release" | tr -d "\"'" | tr -cd 'A-Za-z0-9 ./()+-' | cut -c 1-60)
@@ -343,8 +346,10 @@ know_cards()
 	done
 }
 
-# the drivers, by the lists they leave for the loader; the software driver
-# is no card's
+# Counts the graphics drivers in the lists that they leave for the loader: in
+# $drivers those of a card that are here in their 32-bit form, in $software
+# those with which the processor draws (lvp), and in $others those with no
+# 32-bit form here. NVIDIA's own counts only where it runs its card ($nvidia)
 count_drivers()
 {
 	drivers=0
@@ -571,8 +576,12 @@ look_at_sound()
 #                0x220), as some keyboards do
 #   left, right  one of the two halves of one of Nintendo's
 #                (port/runtime/gamepad_evdev_halves.c)
-# The last word of KEY and of ABS has the lowest numbers. The maker 7e05 is
-# Nintendo's 057e, its low byte first
+# KEY and ABS are rows of bits in hexadecimal words, and the last word has the
+# lowest numbers. digit gives the one hexadecimal digit that holds the bit of a
+# number. 304 and 544 are the lowest bit of theirs, which is set in 1, 3, 5, 7,
+# 9, b, d and f. In the first digit of ABS, 1, 3, 5 and 7 have the left stick
+# (bit 0) and not the right one (bit 3), and 8, a, c and e the right one and not
+# the left. The maker 7e05 is Nintendo's 057e, its low byte first
 pad_list()
 {
 	awk -v bits="$(getconf LONG_BIT 2> /dev/null)" '
@@ -633,8 +642,12 @@ has_line()
 	return 1
 }
 
-# how many there are, which of them this account may not read, and how many more
-# a program shows
+# Counts the gamepads of pad_list, without those of the word none. $pads is how
+# many there are, $closed how many of them this account may not read, $own_way
+# how many number their buttons in a way that no list here knows, and $shown how
+# many more a program shows. $alone is how many halves lack their other half, and
+# $playable how many gamepads are left when two halves count as one and a half
+# alone does not count
 count_gamepads()
 {
 	pads=0
@@ -840,9 +853,10 @@ look_at_saves()
 	done
 }
 
-# How the last game went, by the words of its log: the same as check-pc.exe's
-# (port/runtime/windows/pc_check_game.c). They may name folders, so only their
-# kinds are told
+# Whether the log of the last game ($log) has a line that fits the pattern $1.
+# With it the functions from here to look_at_last_game say how that game went,
+# the same as check-pc.exe (port/runtime/windows/pc_check_game.c). The log's
+# lines may name folders, so only their kinds are told
 told() { grep -a -q "$1" "$log"; }
 
 # whether its pictures had stopped when it ended (the log has a line for each
@@ -1299,7 +1313,10 @@ names_out()
 		}
 		# LINE with WORDS in place of what stands between FROM and TO, or LINE as
 		# it is where one of the two is not there. The words "film file" and
-		# "map file" get a number too (counted).
+		# "map file" get a number too (counted), and the four letters of the
+		# ending, .bik or .map, go with the name. LINE also stays as it is where
+		# the text is default or begins with "(its name ", and where a map file is
+		# one of needed or has a slash or an opening bracket in its name.
 		function hide(line, from, to, words,    start, end, text) {
 			if (!(start = index(line, from)))
 				return line
@@ -1321,8 +1338,12 @@ names_out()
 				return line
 			return substr(line, 1, start - 1) words substr(line, start + end - 1)
 		}
-		# the length of a number that only one disk, device or account has and
-		# that begins REST; 0 for none. KEEP: how much of it stays, in front
+		# The length of a number that only one disk, device or account has, where
+		# REST begins with one; 0 for none. Words may stand in front of the number,
+		# such as "serial number: " or "usb-". KEEP is their length: they stay, and
+		# the length that is returned does not count them. Groups with a - between
+		# them are such a number in three forms: 8-4-4-4-12, the 4-4 of a disk, and
+		# four or more fives, as a product has.
 		function own_number(rest,    low, t, part, n, i, sizes) {
 			keep = 0
 			low = tolower(rest)
@@ -1462,7 +1483,8 @@ names_out()
 			return path_end(substr(rest, length(file) + 1))
 		}
 		BEGIN {
-			# A lone .box or .private may be a file.
+			# The endings of the name of a computer in a home network. A lone .box
+			# or .private may be a file, so these two need one more word in front.
 			ending = "[.](local|lan|home|localdomain|internal|intranet|localnet|homenet|homelan|homegroup|router|" \
 				"home[.]arpa|mshome[.]net|speedport[.]ip|[a-z0-9-]+[.](box|private))"
 			network = "^[a-z0-9-]+([.][a-z0-9-]+)*" ending
@@ -1528,7 +1550,8 @@ names_out()
 			gsub(/[^\001-\177]/, "z", flat)
 			strict = line
 			gsub(/[^\001-\177]/, "\177", strict)
-			# (letters of another form than the system: their word may be a name)
+			# Whether the line has bytes that are not UTF-8. A name cannot be found
+			# in them, so a word that has some may be one, and is left out below.
 			broken = line
 			gsub(/[\302-\337][\200-\277]|[\340-\357][\200-\277][\200-\277]|[\360-\364][\200-\277][\200-\277][\200-\277]/, "", broken)
 			broken = broken ~ /[\200-\377]/
@@ -1634,7 +1657,9 @@ names_out()
 		}'
 }
 
-# a log: how old it is, its first part and its last, whole lines
+# Prints the log $2 of the folder for saves under the heading $1, with how old it
+# is. A log of up to 480 KB is printed whole. Of a longer one only the first 96 KB
+# and the last 384 KB are printed, in whole lines, and how much is left out
 log_part()
 {
 	put_file ""
@@ -1792,7 +1817,8 @@ say_where_it_is()
 	[ -r "$own/by-hand.txt" ] && printf 'What only a person can see is listed in by-hand.txt, a line for each.\n'
 }
 
-# what names folders, for the screen alone
+# Shows $said, which names folders, on the screen, and adds it to $text for the
+# message window. No file to send has it. With --report it does nothing
 say_aloud()
 {
 	[ "$said" ] && [ -z "$whole" ] || return

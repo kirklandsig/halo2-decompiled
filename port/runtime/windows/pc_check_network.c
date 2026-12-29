@@ -301,8 +301,8 @@ static void check_competing_bind(int second, const struct port_net_address *here
 
 enum { PACKET_ROOM = 16 };
 
-/* Read one packet without waiting. Return how many bytes behind its header went into DATA, PACKET_ROOM at most, or 0 for a
-   packet shorter than a header. Return a negative number if there is none or the read failed: port_net_host_last_reason gives
+/* Read one packet without waiting. Return the number of bytes copied to DATA after skipping the header, up to PACKET_ROOM.
+   Return 0 for a short header. Return a negative number if there is none or the read failed: port_net_host_last_reason gives
    PORT_NET_ERROR_WOULD_BLOCK for the first, and else the reason. Who sent it does not matter to this check. */
 static int read_packet(int socket, char data[PACKET_ROOM])
 {

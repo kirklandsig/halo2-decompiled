@@ -1,7 +1,7 @@
 """port/runtime/report_cases.py: what the file a player sends to a helper,
 report.txt, must never hold, and the lines it is held to on both systems
-(windows/report.c, tested by pc_check_test.py; linux/make-report.sh, tested by
-linux/report_checks.py).
+(windows/report.c, tested by pc_check_test.py; names_out in linux/check-pc.sh,
+which linux/make-report.sh starts, tested by linux/report_checks.py).
 
 NEVER is the list: each entry is a kind of thing, with lines a log might have
 that hold one, what the report must make of each line, and the words that may
@@ -38,14 +38,19 @@ GAME_BUILD = "77.66.55.vexbuild"      # what the head of one says of its build
 # Windows, SHARE is for Linux.
 ROOTS = ("E:\\", "\\\\wrenbox\\games\\")
 SHARE = "//usr/share/"
+# the beginning of the log's line that says where the player's copy is
 COPY_LINE = "port runtime: your copy of the game: "
+# A second name for the account and for the PC, each with a letter outside ASCII.
+# The Linux test gives them to id and to /etc/hostname.
 ACCENT_USER, ACCENT_PC = "Zyx\u00d6lina", "QUILLB\u00d6X"
 FOLDER = "(a folder: the rest of this line is left out)"
 
 # A kind of thing that the report must not hold. what: its name in a failure.
 # lines: pairs for both systems, a line of the log and what the report makes of
 # it. windows, linux: pairs for that system alone. secrets: the words that no
-# part of the report may hold, in small or capital letters.
+# part of the report may hold, in small or capital letters. A secret can also be
+# a piece of a line: "quib," has its comma so that it does not find quibble,
+# which has to stay.
 #
 # The numbers in the answers, as in (address 3), count the different things of
 # one sort in the order of the lines. So a new line can move the numbers in the
@@ -164,7 +169,7 @@ NEVER = [
         ("sn\tVX93KQ9", "sn\t(number 6)"),
         ("'SN'\tVX93KQ9", "'SN'\t(number 6)"),
         ("s-1-5-21-1004336348-1177238915-682003330-1001", "(number 3)"),
-        ("the licence 00330-80000-00000-AAVX9 counts", "the licence (number 7) counts"),
+        ("the license 00330-80000-00000-AAVX9 counts", "the license (number 7) counts"),
         ("the card's maker says VX93KQ7M2T04, no more", "the card's maker says (number 8), no more"),
         ("a pad HID\\VID_045E&PID_028E&IG_00\\7&5AD1C0F&0&0000 came", "a pad HID\\VID_045E&PID_028E(number 9) came"),
         ("the device alsa_output.usb-Maker_Pods_VX93KQ-00.stereo is the one", "the device alsa_output.usb-(number 10) is the one"),
@@ -261,7 +266,8 @@ LINUX_KEPT = ["port runtime: files: d:\\maps opened"]
 
 
 def cases(windows):
-    """[(a log's line, what the report makes of it)], in the order they are written"""
+    """Return [(a log's line, what the report makes of it)] for one system, in the order they are written: the lines of NEVER, then
+    those that are kept. KEPT's last line comes after all others: the tests' logs end with it, and with no line end behind it."""
     kept = KEPT[:-1] + (WINDOWS_KEPT if windows else LINUX_KEPT) + KEPT[-1:]
     return [pair for kind in NEVER for pair in kind.lines + (kind.windows if windows else kind.linux)] + [(line, line) for line in kept]
 
@@ -313,7 +319,8 @@ def put_game(copy):
 
 
 def lines(windows, places):
-    """cases() with the names of PLACES in them: own, saves, copy, home"""
+    """Return [(a line for the made-up log, what the report must make of it)] for one system: cases() with the folders filled in.
+    places has the path of each folder by its name: own, saves, copy and home."""
     parts = {"s": "\\" if windows else "/", "at": "@"}
     fill = lambda text: re.sub(r"\{(own|saves|copy|home|s|at)\}", lambda m: parts.get(m.group(1)) or places[m.group(1)], text)
     pairs = []
@@ -336,8 +343,9 @@ NEXT_STEP = r"\b([Cc]opy|[Uu]npack|[Ii]nstall|[Aa]llow|Write|[Ee]nd (?:it|such|t
 
 
 def without_a_step(texts):
-    """those of the checks' lines that say nothing of what to do. (What is said of a map pack the game's program gives them:
-    map_pack_checks.py holds its words to this)"""
+    """Return a message for each of texts that does not say what the player can do: it has no word of NEXT_STEP. A line that begins
+    with "Map packs: " is left out, since its words come from the game's program. map_pack_checks.py tests those words with this
+    function."""
     return ["a line does not say what to do next: %s" % text for text in texts
             if not re.search(NEXT_STEP, text) and not text.startswith("Map packs: ")]
 

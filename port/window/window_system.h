@@ -66,26 +66,26 @@ struct port_system_monitor
 };
 
 /* How a window is shown, and where it goes. show is its state (3: maximized).
-   minimised and maximised are its places in those states. normal is its place
+   minimized and maximized are its places in those states. normal is its place
    when it is neither. */
 struct port_system_placement
 {
 	uint32_t size, flags, show;
-	struct port_system_point minimised, maximised;
+	struct port_system_point minimized, maximized;
 	struct port_system_rect normal;
 };
 
 /* a device-independent bitmap's header; a negative height is rows top first.
-   The size given to Windows ends before colours, which the port leaves zero */
+   The size given to Windows ends before colors, which the port leaves zero */
 struct port_system_bitmap
 {
 	uint32_t size;
 	int32_t width, height;
 	uint16_t planes, bits;
 	uint32_t compression, image_size;
-	int32_t x_per_metre, y_per_metre;
-	uint32_t colours_used, colours_important;
-	uint32_t colours[4];
+	int32_t x_per_meter, y_per_meter;
+	uint32_t colors_used, colors_important;
+	uint32_t colors[4];
 };
 
 /* a device whose raw input is asked for */
@@ -118,7 +118,7 @@ enum
 #define PORT_SYSTEM_DISPLAY_HEIGHT 1
 #define PORT_SYSTEM_DESKTOP_WIDTH 78
 #define PORT_SYSTEM_DESKTOP_HEIGHT 79
-#define PORT_SYSTEM_MINIMISED 1u        /* the kind of a size message */
+#define PORT_SYSTEM_MINIMIZED 1u        /* the kind of a size message */
 #define PORT_SYSTEM_HIDE 0              /* for show_window: hidden, or shown and made active */
 #define PORT_SYSTEM_SHOW 5
 #define PORT_SYSTEM_CLASS "port window" /* the name of the window's class */
@@ -153,7 +153,7 @@ struct port_system_calls
 	int (PORT_SYSTEM_CALL *post)(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam);
 	uintptr_t (PORT_SYSTEM_CALL *set_timer)(void *window, uintptr_t number, uint32_t milliseconds, void *routine);
 	uint32_t (PORT_SYSTEM_CALL *queue_status)(uint32_t kinds);
-	/* where it is: its size and place, the displays, and where it goes maximised and restored */
+	/* where it is: its size and place, the displays, and where it goes maximized and restored */
 	int (PORT_SYSTEM_CALL *adjust)(struct port_system_rect *rect, uint32_t style, int menu, uint32_t extended);
 	int (PORT_SYSTEM_CALL *place)(void *window, void *after, int x, int y, int width, int height, uint32_t flags);
 	int (PORT_SYSTEM_CALL *client)(void *window, struct port_system_rect *rect);
@@ -216,7 +216,7 @@ struct port_system_calls
 };
 extern struct port_system_calls port_system;
 
-/* Initialise port_system before opening the window. Return 0 if user32.dll
+/* Initialize port_system before opening the window. Return 0 if user32.dll
    cannot be loaded, otherwise 1. port_system_leave_calls releases the library. */
 int port_system_take_calls(void);
 void port_system_leave_calls(void);
@@ -267,7 +267,7 @@ void port_system_input_turn(void);
 
 /* ---- its size and its place (window_system_place.c) ---- */
 
-/* Create and show the window, centred in the main display's work area
+/* Create and show the window, centered in the main display's work area
    when it fits. Return 1 on success or 0 if creation fails. */
 int port_system_make_window(void);
 /* a new size of its inside, and the size it has now (0 x 0: none) */

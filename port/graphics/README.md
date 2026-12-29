@@ -4,9 +4,7 @@
 frame. The device answers each call as the console's would, as far as the game can tell. The game's source is hardly
 changed for it: `sprite_set_default_states` makes a call where the console's code writes into the device's own tables.
 
-[The words used here](docs/words.md), such as shape, band, plan, rho and the lighter way, have a page of their own.
-
-There are two ways to draw.
+See [the glossary](docs/words.md) for the terms used in both drawing paths.
 
 - **The software path** draws on the processor into the memory the game sees. It is the reference for the tests
   and takes over when Vulkan cannot draw.
@@ -22,7 +20,7 @@ choice](docs/picture_rules.md#choices-the-games-code-does-not-settle).
 
 ## How a frame is drawn
 
-To read the code, follow a frame through these files, in this order:
+Follow a draw from [the game's views and passes](../../src/rendering/README.md#how-it-works) through the device.
 
 1. `graphics_device.c`: the game creates the device, sets its targets, clears
    them, and presents what it has drawn;
@@ -42,7 +40,7 @@ drawing threads. Vulkan finds or makes a pipeline for the draw's *shape*, the se
 its shaders and pipeline. The game's call to present the frame also keeps the game at its chosen pace.
 
 [A frame's way to the screen](docs/device.md#a-frames-way-to-the-screen) follows the calls in detail.
-The tests compare the two paths pixel for pixel.
+[Compare the two paths](docs/measuring.md#pictures-and-measurements-of-a-run) to locate a differing pixel, then trace draws through [`port_target_dispatch`](graphics_target_draw.c).
 
 ## What is surprising here
 
@@ -72,18 +70,18 @@ The tests compare the two paths pixel for pixel.
 | `graphics_program.c`, `graphics_program_rows.c`, `graphics_program_code.c` | the vertex stage: the game's vertex programs, run on the host's processor for both paths: one vertex; a block of 16; a block by machine code written for the program |
 | `vertex_code_x86.h`, `vertex_code_arm64.h` | the writers of that code: for 32-bit x86, and Scarlet-Noble's for ARM64, shared by Android, Linux and macOS |
 | `graphics_triangles_named.c`, `graphics_triangles.c`, `graphics_triangles_cut.c`, `graphics_planes.c` | a draw's vertices become triangles: in one pass, as their corners' numbers; the longer way, written out and culled; the cuts; and a triangle's numbers before any of its pixels |
-| `graphics_target.c`, `graphics_target_draw.c` | colour targets, depth buffers and their clear, keeping the backend's images and the memory in step; a draw's way to the path that draws it |
+| `graphics_target.c`, `graphics_target_draw.c` | color targets, depth buffers and their clear, keeping the backend's images and the memory in step; a draw's way to the path that draws it |
 | `graphics_present.c`, `graphics_frame_file.c`, `graphics_frame_notes.c` | the finished frame: to the window; to a file, for tests; the notes beside that |
 | `graphics_lod.h` | the level of detail of reads whose place is worked out at the pixel, written once and compiled for both paths |
 | **The software path** | |
 | `graphics_queue.c`, `graphics_queue_*.c`, `graphics_bands.c`, `graphics_meets.c`, `graphics_threads.c`, `graphics_census.c`, `graphics_queue.h` | the queue of draws, the threads that draw it, and the draws counted by kind |
-| `graphics_raster.c`, `graphics_raster_*.c`, `graphics_raster_lanes*.h` | the rasteriser: which pixels a triangle covers; what a draw's bands need to know of its triangles, and what lies hidden; its walk along a row, one pixel after another or several at once |
-| `graphics_pixel.c`, `graphics_samplers.c`, `graphics_texel_reads.c`, `graphics_pixel_colour.c` | the pixel stage, a pixel at a time: a draw's state, tests and blend; its textures; their formats and filters; the pixel programs |
+| `graphics_raster.c`, `graphics_raster_*.c`, `graphics_raster_lanes*.h` | the rasterizer: which pixels a triangle covers; what a draw's bands need to know of its triangles, and what lies hidden; its walk along a row, one pixel after another or several at once |
+| `graphics_pixel.c`, `graphics_samplers.c`, `graphics_texel_reads.c`, `graphics_pixel_colors.c` | the pixel stage, a pixel at a time: a draw's state, tests and blend; its textures; their formats and filters; the pixel programs |
 | `graphics_plan.c`, `graphics_plan_*.c`, `graphics_wide*`, `graphics_pixel_lanes*.h`, `graphics_combiners*`, `graphics_kept.c`, `graphics_plan.h` | the same for several pixels at once: a draw's state worked out once, its pixels side by side, its pixel program as code, textures kept unpacked |
 | `graphics_stages.h`, `graphics_lanes.h`, `graphics_halves.h`, `graphics_neon.h` | what these files share, and the steps "several pixels at once" is written in: by the processor's own eight, by two fours, on 64-bit ARM |
 | **The Vulkan backend** | |
-| `graphics_vulkan.c`, `vulkan/` | finding and opening a card; the rest by subject in `vulkan/` ([its parts](docs/vulkan.md#the-backends-parts)) |
-| `graphics_shader_*.c` | the backend's shaders, written as SPIR-V words from a draw's shape: the words and exact steps (`spirv`), the vertex shader (`vertex`), and the pixel shader: put together (`fragment`), colours and coordinates at the pixel (`weigh`), levels of detail (`lod`), texture reads (`texture`), the game's combiners, tests and blend (`combine`); those of [the lighter way](docs/shaders.md#the-lighter-way) (`light`); the shaders no draw changes (`fixed`) |
+| `graphics_vulkan.c`, `vulkan/` | [`port_vk_choose`](graphics_vulkan.c) ranks cards and matches the [requested name](docs/vulkan.md). See [the other parts of the backend](docs/vulkan.md#the-backends-parts) |
+| `graphics_shader_*.c` | the backend's shaders, written as SPIR-V words from a draw's shape: the words and exact steps (`spirv`), the vertex shader (`vertex`), and the pixel shader: put together (`fragment`), colors and coordinates at the pixel (`weigh`), levels of detail (`lod`), texture reads (`texture`), the game's combiners, tests and blend (`combine`); those of [the lighter way](docs/shaders.md#the-lighter-way) (`light`); the shaders no draw changes (`fixed`) |
 | `graphics_texels.c` | a texture's level as bytes, as the card takes it |
 | `graphics_shapes.c`, `graphics_code.c` | the file of shapes kept from run to run; the driver's finished code, kept too |
 | `graphics_level.c`, `graphics_level_tables.c`, `graphics_level_trails.c`, `graphics_own.c` | a level's shapes, worked out from its loaded materials; the game's tables and bitmaps, read for them; the trails of shots and sparks; the shapes of the passes the game draws with no material |
@@ -92,7 +90,7 @@ The tests compare the two paths pixel for pixel.
 | `graphics_frames.c` | which presented frames are drawn |
 | `graphics_time.c`, `graphics_slow.c` | where a frame's time goes; the log's line for a slow frame |
 | `blank_wait.cpp` | the game's own wait for the display. The console's is a loop that keeps the processor busy for most of a picture; here the thread sleeps until the same blank |
-| `graphics_record.c`, `graphics_passed.c` | a record of the words the game writes into the push buffer itself; the device's own list of what the game sets and it does not carry out |
+| `graphics_record.c`, `graphics_passed.c` | counts of push buffer commands by writer and method, and a list of requests the device skips |
 | **Headers** | |
 | `graphics.h` | the headers by subject, all of them, for tests and other folders; a file here includes those it uses. `graphics_core.h` is what every file needs. Those with `_internal.h`, `graphics_present.h` and `graphics_stages.h` are for the few files their first lines name. The software renderer also uses the combiner words and level indices in `graphics_shader_internal.h`. `graphics_test_calls.h` and `pixel_counts.h` have what the tests ask the device besides the game's calls: its counts and switches |
 | **Tests** | |
@@ -150,9 +148,9 @@ are estimates.
 
 **Known gaps:**
 
-- a dot-product mode reading a texture under a colour sign gets the signed
+- a dot-product mode reading a texture under a color sign gets the signed
   numbers; the console gives it the bytes. The game was not seen to do it;
-- 32-bit colour targets alone are drawn into; a clear or a draw on another kind
+- 32-bit color targets alone are drawn into; a clear or a draw on another kind
   is counted in the notes and not done;
 - a clear of the floating-point depth format (0x2b) is counted and not done, and
   draws neither test nor write such a depth; the game asks for it only by a

@@ -1,5 +1,5 @@
 """Read the files that link.py and the driver leave after a run.
-Start with summarise for the run's progress, stop and gamepad steps. held_frames estimates how many frames
+Start with summarize for the run's progress, stop and gamepad steps. held_frames estimates how many frames
 each press lasts. The log readers at the end check for port failures and report the driver's progress."""
 import os
 import re
@@ -68,7 +68,7 @@ def frames_column(progress):
     return next((k for k in (progress[0] if progress else {}) if k.startswith("frames")), None)
 
 
-def summarise(tag_dir, letters, script_steps=()):
+def summarize(tag_dir, letters, script_steps=()):
     """What a run reached and where it stopped, from its files in link.py's folder."""
     note, rows = read_run_txt(os.path.join(tag_dir, "run.txt"))
     progress = read_tsv(os.path.join(tag_dir, "progress.tsv"))
@@ -205,8 +205,8 @@ def stick_at_center(match):
 
 
 def pressed(what):
-    """Return (press name, function that recognises its release), or None.
-    A button comes up on its own up step. A stick returns to centre when both coordinates are zero."""
+    """Return (press name, function that recognizes its release), or None.
+    A button comes up on its own up step. A stick returns to center when both coordinates are zero."""
     if what.endswith(" down"):
         button = what[:-len(" down")]
         return button, lambda later: later == button + " up"
@@ -214,10 +214,10 @@ def pressed(what):
     if not m or stick_at_center(m):
         return None
 
-    def centred(later):
+    def centered(later):
         n = STICK_RE.match(later)
         return bool(n) and n.group("stick") == m.group("stick") and stick_at_center(n)
-    return m.group(0), centred
+    return m.group(0), centered
 
 
 def held_frames(pad, progress, around=PACE_WINDOW):

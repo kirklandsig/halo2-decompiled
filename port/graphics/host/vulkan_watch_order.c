@@ -58,7 +58,8 @@ void pass_reads_record(struct object *pass, VkRenderPassCreateInfo const *info)
 		if (input->attachment >= ATTACHMENTS)
 			continue;
 		pass->inputs |= 1u << input->attachment;
-		if (((int)input->attachment == pass->colour || (int)input->attachment == pass->depth_stencil_attachment) &&
+		if (((int)input->attachment == pass->color_attachment ||
+			(int)input->attachment == pass->depth_stencil_attachment) &&
 			(input->layout != VK_IMAGE_LAYOUT_GENERAL || pass->subpass_layouts[input->attachment] != input->layout))
 			report("a pass reads an image that it draws into in a layout that is not for both (%u and %u)", input->layout,
 				pass->subpass_layouts[input->attachment]);

@@ -5,19 +5,13 @@ import struct
 import pytest
 
 pytest.importorskip('unicorn')
-from unicorn import UC_HOOK_CODE
 from unicorn.x86_const import (
     UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX,
     UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP,
     UC_X86_REG_EIP, UC_X86_REG_EFLAGS,
 )
-from test_solver_rows import HEAP, STACK, STOP, solver_images  # noqa: F401
-
-
-def address(symbols, name):
-    hits = {symbol.va for symbol in symbols.find(name)}
-    assert len(hits) == 1, ('rebuild the full checker image', name, hits)
-    return hits.pop()
+from test_solver_rows import HEAP, STACK, STOP, code_hooks, solver_images  # noqa: F401
+from test_constraint_families import address
 
 
 def execute(uc, entry, args=()):
@@ -112,9 +106,7 @@ def test_validation_gate_against_retail(solver_images):
                 machine.reg_write(UC_X86_REG_ESP, sp + 4)
                 machine.reg_write(UC_X86_REG_EIP, ret)
 
-            hooks = [uc.hook_add(UC_HOOK_CODE, hook, begin=a, end=a) for a in (time_entry, warning_entry)]
-            try: execute(uc, entry)
-            finally:
-                for handle in hooks: uc.hook_del(handle)
+            with code_hooks(uc, [(time_entry, hook), (warning_entry, hook)]):
+                execute(uc, entry)
             outcomes.append((bytes(uc.mem_read(gate, 1)), calls, bytes(uc.mem_read(HEAP, 65536))))
         assert outcomes[0] == outcomes[1], (seed, outcomes[0][:2], outcomes[1][:2])

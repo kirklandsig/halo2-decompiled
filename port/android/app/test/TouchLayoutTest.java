@@ -67,8 +67,9 @@ final class TouchLayoutTest {
         System.out.println("PASS each of the 16 buttons is pressed where the player put it and no more where it was");
     }
 
-    // A 2340 by 1080 screen. The camera takes 105 pixels at one end, the Back gesture 30 at the other.
-    // An old save measured from the wider margins of the usual layout. Read it first without moving anything.
+    // Check that Reload keeps its position when either old format is converted and that Jump and Melee
+    // follow the visible edges after a half turn. On this 2340 by 1080 screen the camera takes 105 pixels
+    // at one end and the Back gesture 30 at the other. SCREEN used the wider margins of the usual layout.
     private static void screenEdges() {
         Area phone = new Area(new Bounds(105, 60, 2280, 1020), new Bounds(105, 15, 2325, 1065),
                 new Bounds(105, 15, 2310, 1050), 1170, 180, 15, 15);
@@ -109,13 +110,15 @@ final class TouchLayoutTest {
         Bounds drags = new Bounds(60, 60, 2280, 1020);
         Area area = new Area(drags, screen, drags, 1170, 180, 15, 15);
         TouchLayout layout = new TouchLayout();
-        layout.moveTo(FIRE, 2340, 540, area);
+        layout.moveTo(FIRE, screen.right, 540, area);
         Spot fire = saved(layout).spots(area)[FIRE];
-        assert fire.x + fire.radius == 2340;
-        layout.moveTo(FIRE, 2340, 0, area);
+        assert fire.x + fire.radius == screen.right;
+        layout.moveTo(FIRE, screen.right, screen.highest, area);
         fire = saved(layout).spots(area)[FIRE];
-        assert Math.hypot(fire.x - 2205, fire.y - 135) + fire.radius <= 135.01;
-        assert fire.x + fire.radius > 2328;
+        float centerX = screen.right - screen.cornerRadius, centerY = screen.highest + screen.cornerRadius;
+        final double roundingAllowance = .01, maxGapPixels = 12;
+        assert Math.hypot(fire.x - centerX, fire.y - centerY) + fire.radius <= screen.cornerRadius + roundingAllowance;
+        assert screen.right - (fire.x + fire.radius) < maxGapPixels;
         System.out.println("PASS a rounded corner keeps a button visible without taking away the straight edge");
     }
 
@@ -277,6 +280,25 @@ final class TouchLayoutTest {
         System.out.println("PASS a layout of one screen has every control in reach on " + TouchTest.SCREENS.size() + " others");
     }
 
+    private static void holds() {
+        String old = "FIRE=120 OFF=UP,X TAP_CROUCH=1 TAPS=JUMP,ZOOM";
+        TouchLayout layout = TouchLayout.read(old);
+        assert layout.text().equals(old);
+        for (int i = -1; i <= LOOK; i++) {
+            assert layout.tapToHold(i) == (i == CROUCH);
+            boolean offered = i >= CROUCH && i <= FIRE;
+            assert canHold(i) == offered;
+            layout.setTapToHold(i, true);
+            assert layout.tapToHold(i) == offered;
+        }
+        String all = "FIRE=120 OFF=UP,X HOLD=ZOOM,A,B,X,Y,NEXT,LIGHT,GRENADE,FIRE TAP_CROUCH=1 TAPS=JUMP,ZOOM";
+        assert layout.text().equals(all);
+        assert TouchLayout.read(all).text().equals(all);
+        for (String bad : new String[]{"START", "BACK", "UP", "LEFT", "STICK", "FIRE,FIRE", "A,UNKNOWN"})
+            assertUsual(TouchLayout.read("FIRE=120 HOLD=" + bad));
+        System.out.println("PASS old layouts keep Crouch, only eligible buttons can be saved with Tap to hold");
+    }
+
     // A saved text that fails the format or range checks counts as no change at all.
     private static void broken() {
         String good = "ALL=110 SCREEN=1389,535 START=100,-45,-60 FIRE=120";
@@ -342,6 +364,7 @@ final class TouchLayoutTest {
         screenEdges();
         roundedCorners();
         hiddenButtons();
+        holds();
         stick();
         resized();
         allSizes();

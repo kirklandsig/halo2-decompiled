@@ -11,6 +11,7 @@
    1 for the left mouse button, 2 for the middle one and 3 for the right one. */
 
 #include "gamepad_buttons.h"
+#include "window_test_screen.h"
 
 /* The eight digital buttons in wButtons. */
 enum
@@ -40,7 +41,7 @@ static void input_keys()
 	push_key(KEY_A, true);
 	TEST_CHECK("keyboard", "S and A: down and left", read_pad(g_pad) && sticks_are(-32768, -32768, 0, 0));
 	push_key(KEY_W, true);
-	TEST_CHECK("keyboard", "W with S: the stick's y centred, A still left", read_pad(g_pad) &&
+	TEST_CHECK("keyboard", "W with S: the stick's y centered, A still left", read_pad(g_pad) &&
 		sticks_are(-32768, 0, 0, 0));
 	push_key(KEY_W, false);
 	push_key(KEY_S, false);
@@ -96,6 +97,26 @@ static void push_left_click()
 {
 	push_button(1, true);
 	push_button(1, false);
+}
+
+static void input_crouch()
+{
+	push_key(KEY_W, true);
+	push_key(KEY_C, true);
+	TEST_CHECK("crouch", "the first read of C eases a run and the second restores it",
+		read_pad(g_pad) && g_state.Gamepad.wButtons == PAD_LEFT_STICK && sticks_are(0, 20883, 0, 0) &&
+		read_pad(g_pad) && g_state.Gamepad.wButtons == PAD_LEFT_STICK && sticks_are(0, 32767, 0, 0));
+	push_key(KEY_C, false);
+	read_pad(g_pad);
+	push_key(KEY_A, true);
+	push_key(KEY_LCTRL, true);
+	TEST_CHECK("crouch", "on a diagonal both axes ease for just the press of Control",
+		read_pad(g_pad) && g_state.Gamepad.wButtons == PAD_LEFT_STICK && sticks_are(-14941, 14941, 0, 0) &&
+		read_pad(g_pad) && sticks_are(-32768, 32767, 0, 0));
+	push_key(KEY_W, false);
+	push_key(KEY_A, false);
+	push_key(KEY_LCTRL, false);
+	read_pad(g_pad);
 }
 
 static void input_taps()
@@ -290,6 +311,7 @@ static void mode_input()
 	TEST_CHECK("focus", "the focus asks for the mouse's capture", status.focused == 1 && status.capture_wanted == 1);
 	printf("NOTE the library's answer to the capture on this driver: %s\n", status.captured ? "captured" : "refused");
 	input_keys();
+	input_crouch();
 	input_taps();
 	input_presses();
 	input_film();
@@ -745,7 +767,7 @@ static void check_walk_directions(int key, int high, int low)
 	TEST_CHECK("walk", "with S and A: down and left, each axis that part", read_pad(g_pad) &&
 		sticks_are(low, low, 0, 0));
 	push_key(KEY_W, true);
-	TEST_CHECK("walk", "W with S: the stick's y centred, A still that part to the left", read_pad(g_pad) &&
+	TEST_CHECK("walk", "W with S: the stick's y centered, A still that part to the left", read_pad(g_pad) &&
 		sticks_are(low, 0, 0, 0));
 	push_key(KEY_W, false);
 	/* the walk key let go and pressed again while the stick's keys stay down */
@@ -919,6 +941,14 @@ static void mode_changes()
 	push_button(1, true);
 	TEST_CHECK("map", "changes: what the line does not name is as it was", read_pad(g_pad) &&
 		analog_is(255, 0, 0, 0, 0, 0, 0, 255) && sticks_are(0, 32767, 0, 0));
+	reported_screen = PORT_WINDOW_MENU;
+	port_window_report_input_mode(0, 1);
+	TEST_CHECK("map", "held keys and a click do not choose on entering a menu", read_pad(g_pad) && nothing_held());
+	push_key(KEY_F, true);
+	TEST_CHECK("map", "F chooses in menus instead of pulling the trigger",
+		read_pad(g_pad) && analog_is(255, 0, 0, 0, 0, 0, 0, 0));
+	port_window_report_input_mode(0, 0);
+	TEST_CHECK("map", "returning to play lets all three keys and the mouse go", read_pad(g_pad) && nothing_held());
 }
 
 /* Check a custom map from the file that HALO2_PORT_WINDOW_MAP_FILE names

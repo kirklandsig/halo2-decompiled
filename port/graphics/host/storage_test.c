@@ -204,12 +204,12 @@ static void test_program(void)
 	port_mix_make(&plan, modes, (unsigned char *)list, sizeof(list), &made, PORT_MIX_LIST);
 	test_check("a valid stage produces a list", made.bytes && list[made.bytes / sizeof(*list) - 1].work == PORT_DO_END);
 	port_mix_make(&plan, modes, (unsigned char *)list, sizeof(*list), &made, PORT_MIX_LIST);
-	test_check("a partial list is discarded", !made.bytes && !made.colours);
+	test_check("a partial list is discarded", !made.bytes && !made.vertex_color_mask);
 	/* The slot preceding an empty list belongs to the caller. */
 	memset(list, 0xff, sizeof(list));
 	port_mix_make(&plan, modes, (unsigned char *)(list + 1), 0, &made, PORT_MIX_LIST);
 	test_check("an empty list cannot overwrite the preceding slot",
-		!made.bytes && !made.colours && !memcmp(list, list + 1, sizeof(*list)));
+		!made.bytes && !made.vertex_color_mask && !memcmp(list, list + 1, sizeof(*list)));
 	plan.g_lane = 4;
 	test_check("the final alpha lane must exist", !port_code_final_inputs_valid(&plan));
 	plan.g_lane = 3;
@@ -257,7 +257,7 @@ static void test_program_key(void)
 	test_check("a list and machine code of the same program have keys of their own",
 		key_changed(&original, &plan, modes, PORT_MIX_CODE));
 	plan.fog_color[0] = 1;
-	test_check("the key includes fog colour", key_changed(&original, &plan, modes, PORT_MIX_LIST));
+	test_check("the key includes fog color", key_changed(&original, &plan, modes, PORT_MIX_LIST));
 	plan.fog_color[0] = 0;
 	plan.alike_value[0][1] = 1;
 	test_check("the key includes uniform texels", key_changed(&original, &plan, modes, PORT_MIX_LIST));

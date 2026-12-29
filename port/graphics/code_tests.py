@@ -298,9 +298,10 @@ class CodeRuns:
         second = self.go(home, "store-second", watch=False)
         # The host driver reports no compilation count. We can compare only cache paths and picture hashes.
         second_files = files()
-        self.check(second_files == first_files and second["hashes"] == first["hashes"],
-                   "store: a second start compiled again (%d files, then %d), or drew another picture" %
+        self.check(second_files == first_files,
+                   "store: the cache file paths changed on the second start (before %d, after %d)" %
                    (len(first_files), len(second_files)))
+        self.check(second["hashes"] == first["hashes"], "store: the picture hashes changed on the second start")
         # A driver may have replaced files on the second start. Damage the files it left behind.
         for k, path in enumerate(second_files):
             bytes_ = path.read_bytes()

@@ -60,8 +60,8 @@ static unsigned long port_fault_stack_bytes(void)
 	return (bytes + page - 1) / page * page;
 }
 
-/* Returns the table's slot for the thread with this number, or NULL if it has
-   none. */
+/* Return the first slot with this thread number, or NULL if none matches.
+   Pass zero to find a free slot. */
 static struct port_fault_thread *port_fault_find(int thread)
 {
 	int i;

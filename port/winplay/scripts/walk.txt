@@ -17,5 +17,5 @@
 38  stick right 0.5 0     # a turn to the right
 42  stick right 0 0
 42  stick left 0 1        # forward again
-56  release               # both sticks centred
+56  release               # both sticks centered
 60  release               # the round's end

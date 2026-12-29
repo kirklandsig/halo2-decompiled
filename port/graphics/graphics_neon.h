@@ -60,7 +60,7 @@ PORT_NEON __m128i port_neon_max_epi32(__m128i a, __m128i b) { return (__m128i)vm
 PORT_NEON __m128i port_neon_set1_epi8(int x) { return (__m128i)vdupq_n_u8((unsigned char)x); }
 PORT_NEON __m128i port_neon_add_epi8(__m128i a, __m128i b) { return (__m128i)vaddq_u8((uint8x16_t)a, (uint8x16_t)b); }
 PORT_NEON __m128i port_neon_sub_epi8(__m128i a, __m128i b) { return (__m128i)vsubq_u8((uint8x16_t)a, (uint8x16_t)b); }
-/* the products of two neighbours, added */
+/* the products of two neighbors, added */
 PORT_NEON __m128i port_neon_madd_epi16(__m128i a, __m128i b)
 {
 	return (__m128i)vpaddq_s32(vmull_s16(vget_low_s16((int16x8_t)a), vget_low_s16((int16x8_t)b)),

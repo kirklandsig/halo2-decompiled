@@ -6,7 +6,7 @@ from itertools import chain
 
 from driver import watches
 from driver.conditions import At, StepKey, device_value
-from driver.geometry import box, centre, flat, inside, unit_inside
+from driver.geometry import box, center, flat, inside, unit_inside
 from driver.later_rides import OFFER
 from driver.level_changes import KEPT
 from driver.levels import later, level_of, volume_number
@@ -15,7 +15,7 @@ from driver.look import LET_GO
 # ticks inside a volume before its wait counts as passed: a script asks once a second by default
 INSIDE = 45
 VOLUME_STEP_TICKS = 12      # of a push toward a volume's center, down from what stands under its top
-SHIP, SHIP_GOAL = 86, 6031  # the ninth level's first ship, and the goal behind its ride
+SHIP, SHIP_GOAL = 86, 6031  # the first ship on level 9 and the first goal after the ride
 BEGINS_ANEW = ("again", "lost", "dropped")              # conditions after which a wait goes back to its first step
 # the steps that name a target after their action: a place, a route, objects or squads ("wait" and "hold" name none)
 WITH_PLACE = ("use", "stand", "keep", "fall", "leap", "spring", "board", "aboard", "take", "fly", "land")
@@ -201,7 +201,7 @@ class LaterPlay:
         elif not unit_inside(pos, volume):
             # (it stands on something just under the volume's top: down from that, and on)
             s["inside_since"] = None
-            self.step_to(pos, fw, centre(volume), VOLUME_STEP_TICKS, tick)
+            self.step_to(pos, fw, center(volume), VOLUME_STEP_TICKS, tick)
         else:
             if s.get("inside_since") is None or s["inside_since"] > tick:
                 s["inside_since"] = tick
@@ -218,7 +218,7 @@ class LaterPlay:
         was_goal, was_tick, was_at = self.s.get("at_once") or (None, tick, pos)
         self.s["at_once"] = goal, tick, pos
         if was_goal != goal or not 0 < tick - was_tick < 90 or math.dist(was_at, pos) <= 6.0 or not volume or \
-                flat(was_at, centre(volume)) >= max(volume.extent[:2]):
+                flat(was_at, center(volume)) >= max(volume.extent[:2]):
             return False
         self.passed(seconds, tick, pos, "its scene has put the unit %.0f away" % math.dist(was_at, pos))
         return True

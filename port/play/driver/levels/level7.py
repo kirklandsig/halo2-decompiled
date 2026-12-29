@@ -26,8 +26,8 @@ UP = (4057, 4065, 4064, 4063, 4068, 4067, 4076, 4077, 4073, 4074, 4075, 4091, 40
 GOALS = (4013, 4014, "hall7", 4016, "mouth7", "lift7", 4018, 4019, 4020, 4021, "yard7", 4022, "door7",
          4024, 4026, 4029, 4030, 4031, 4032, "core7", 4035, "ride7", "cut7", "down7", "core8", 4049,
          "fall7", 4050, 4051, 4053, "scene7", "fly7", "land7", *UP, "boss7", "end7")
-# those at which the unit sits in the flying vehicle: the scene behind volume 53 can seat it before it counts as having
-# been in that volume
+# Goals at which the unit may be in the flying vehicle. The scene after entry into volume 53 can seat the unit
+# before the driver registers the entry.
 IN_FLIGHT = (4053, "scene7", "fly7")
 DWELL = dict((goal, 5) for goal in GOALS if isinstance(goal, int))
 HALL_WAIT, LIFT = (0.3, 109.5, 52.0), (0.0, 83.0, 51.8)

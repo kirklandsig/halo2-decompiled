@@ -26,7 +26,7 @@ PICTURE_ROW, PICTURE_ROWS = 0x370, 207      # 220 points of 4 bytes, and the row
 
 # a map file's header (include/maps/map_tags_and_load_progress.h)
 HEADER_BYTES, VERSION_AT, BUILD_AT, BUILD_BYTES, TYPE_AT, MULTIPLAYER = 0x800, 0x4, 0x120, 0x20, 0x140, 1
-# its length; when it was made, and when each of the shared files was that it goes with; the sum of all behind the header
+# File length, timestamps of the map and its shared files, and the checksum of complete eight-byte words after the header
 LENGTH_AT, MADE_AT, NEEDED_AT, TIME_BYTES, TOTAL_AT = 0x8, 0x178, 0x180, 8, 0x2d0
 # where its data lies. At DATA_AT stand four words: the place of two blocks in the file, the length of each, and that of the
 # memory that has the first at its start and the second at its end. The memory begins at TAG_MEMORY, with the address of the
@@ -59,9 +59,9 @@ def identity(header):
     return header[LENGTH_AT:LENGTH_AT + 4], header[MADE_AT:MADE_AT + TIME_BYTES]
 
 
-def patch(map_id, file_name, name, order, flags=0, colour=0xff3060c0, kind=NEW_MAP, good_sum=True):
+def patch(map_id, file_name, name, order, flags=0, color=0xff3060c0, kind=NEW_MAP, good_sum=True):
     """A patch.lvl's bytes: the map MAP_ID in the file FILE_NAME.map, called NAME in every language, with sort order
-    ORDER in the menu's list and a picture of one COLOUR."""
+    ORDER in the menu's list and a picture of one COLOR."""
     data = bytearray(PATCH_BYTES)
     struct.pack_into("<I", data, 0, PATCH_TYPE)
     struct.pack_into("<I", data, KIND_AT, kind)
@@ -75,7 +75,7 @@ def patch(map_id, file_name, name, order, flags=0, colour=0xff3060c0, kind=NEW_M
     struct.pack_into("<i", data, ORDER_AT, order)
     data[FLAGS_AT] = flags
     data[TEAMS_AT:TEAMS_AT + TEAM_LIMIT_COUNT] = bytes([MAX_TEAMS]) * TEAM_LIMIT_COUNT
-    data[PICTURE_AT:] = struct.pack("<I", colour) * (PICTURE_ROW // 4 * PICTURE_ROWS)
+    data[PICTURE_AT:] = struct.pack("<I", color) * (PICTURE_ROW // 4 * PICTURE_ROWS)
     # The game computes CRC-32 over the file with the checksum field set to zero.
     # Undo the final bit inversion that binascii.crc32 applies.
     total = binascii.crc32(data) ^ 0xffffffff

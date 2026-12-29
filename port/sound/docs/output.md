@@ -57,7 +57,15 @@ clock 3,000 parts per million fast or slow. What a short hold-up has left in the
 off the same way, in about half a minute. A change to a device with a longer delay is not taken for
 a slow clock.
 
-**A host that fails.** All calls into the system's sound library are made on the
+## Testing for gaps
+
+Set `HALO2_PORT_SOUND_FOLLOW=0` in the environment to try without
+clock correction. Restore it before trying `HALO2_PORT_SOUND_TICK_MS=0`, which stops
+the mixer's periodic wakeups.
+
+## A host that fails
+
+All calls into the system's sound library are made on the
 queue's thread, so none can hold the game up for long:
 
 - The start waits five seconds at most; a host that answers later is heard then.
@@ -149,11 +157,11 @@ pair alone. So with six channels the port first asks the device how many it has
 itself. For one with fewer than six it mixes the six down to two. If a device
 refuses six channels, ALSA, Windows and Android try two. When one of these plays
 the six as two, the log says `the device takes no six channels, playing them as two`.
-Each front channel gets the centre and its own rear channel at 181/256 of
+Each front channel gets the center and its own rear channel at 181/256 of
 their level and the low frequency channel at half level. PulseAudio and
 the Mac's sound do their own mixing.
 
-The order in a frame is front left, front right, centre, low frequency, rear left,
+The order in a frame is front left, front right, center, low frequency, rear left,
 rear right; an output puts it into the system's order. The low frequency channel
 gets the whole band, and a receiver keeps what it plays of it.
 

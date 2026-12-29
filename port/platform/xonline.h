@@ -560,7 +560,7 @@ typedef struct port_xonline_feedback_params
      Failed mute list startup, mute list reads and game invitation
      answers leave the new slot allocated.
      XOnlineTaskContinue and XOnlineTaskClose only see tasks that started.
-   - Also behind that test: XOnlineMessageEnumerate, XOnlineMessageDelete,
+   - The sign-in check also guards XOnlineMessageEnumerate, XOnlineMessageDelete,
      the message details and attachment results, XOnlineMutelistAdd and
      XOnlineMutelistRemove, XOnlineNotificationSetState,
      XOnlineGetNotificationEx (FALSE if reached), XOnlineGetNatType (0),

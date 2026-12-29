@@ -14,7 +14,7 @@ from winplay.player.way_search import WaySearch
 
 SEARCH_BLOCKED = 2              # consecutive blocked walks that start a search
 SEARCH_AFTER = 3                # consecutive walks below the minimum gain that start a search
-SEARCH_MIN_GAIN = 0.1           # minimum progress toward the box centre or a waypoint
+SEARCH_MIN_GAIN = 0.1           # minimum progress toward the box center or a waypoint
 SEARCH_GAIN = 0.3               # a step that misses its cell fails below this share of a free walk's gain
 SEARCH_SLID = 0.75              # so did one that ended in a third cell with less than this share of it: it slid along a wall
 SEARCH_TRIES = 4                # and one whose cell the unit is not in after this many pushes
@@ -37,9 +37,9 @@ def required_gain(free):
     return max(SEARCH_MIN_GAIN, SEARCH_GAIN * free)
 
 
-def start_search_record(second, unit, centre):
-    """Start a report entry with the time and horizontal distance to the box centre."""
-    return {"from": round(second, 1), "to": None, "ended": None, "away": round(flat(unit, centre), 2)}
+def start_search_record(second, unit, center):
+    """Start a report entry with the time and horizontal distance to the box center."""
+    return {"from": round(second, 1), "to": None, "ended": None, "away": round(flat(unit, center), 2)}
 
 
 class Searching:
@@ -67,11 +67,11 @@ class Searching:
             self.blocked >= SEARCH_BLOCKED or self.no_gain >= SEARCH_AFTER)
 
     def begin_search(self, second, r):
-        box, u = self.box, r["unit centre"]
+        box, u = self.box, r["unit center"]
         self.search = WaySearch(u, box["volume position"], box["volume forward"], box["volume up"], box["volume extents"],
                                 self.cell, avoid=self.avoided())
         script, _ = self.target
-        self.search_note = {"script": script, "index": self.index, **start_search_record(second, u, self.centre)}
+        self.search_note = {"script": script, "index": self.index, **start_search_record(second, u, self.center)}
         self.searches.append(self.search_note)
         self.trip["search"] = self.search_note
         self.blocked = 0
@@ -100,7 +100,7 @@ class Searching:
         A push can cross several cells between its start and end. Keep the trail for a later fine search."""
         if self.search is None:
             return
-        col, newest = self.cols["unit centre"], self.fed
+        col, newest = self.cols["unit center"], self.fed
         for second, v in reversed(samples):
             if second <= self.fed:
                 break
@@ -119,7 +119,7 @@ class Searching:
         """End the search near a waypoint other than the last and try to join the file's way.
         Delay the attempt to avoid rejoining a way just abandoned. Skip volumes still marked in shut_out.
         Return True only if begin_way() installs a way to walk."""
-        count, u = (self.box or {}).get("volume count"), r.get("unit centre")
+        count, u = (self.box or {}).get("volume count"), r.get("unit center")
         ways = self.ways_here(count)
         if u is None or not ways or self.frame is None or \
                 self.index in self.shut_out or self.search_joins.get(self.target, 0) >= SEARCH_JOINS or \
@@ -138,7 +138,7 @@ class Searching:
         """The finer search begins where the unit stands. Its floors count from the height the wide search began at, and
         every place kept in the trail since then is one it has stood in. The grid reaches across the whole circle of
         LEVEL_FINE_REACH round the box, from wherever in it the unit stands."""
-        box, u = self.box, r["unit centre"]
+        box, u = self.box, r["unit center"]
         extents = box["volume extents"]
         reach = int(math.ceil((2.0 * LEVEL_FINE_REACH + math.hypot(extents[0], extents[1])) / self.fine_cell)) + 2
         self.fine = WaySearch([u[0], u[1], self.search.height], box["volume position"], box["volume forward"],
@@ -147,7 +147,7 @@ class Searching:
         for point in self.trail:
             self.fine.stand(point)
         self.fine_from = second
-        self.fine_note = start_search_record(second, u, self.centre)
+        self.fine_note = start_search_record(second, u, self.center)
         self.search_note["fine"] = self.fine_note
         self._row(second, "the box is on another floor and the unit %.2f from its middle: a finer search begins (cells %g "
                           "wide, floors %g high, within %g of the box; the box on %s of it)" % (
@@ -205,9 +205,9 @@ class Searching:
         Start near a box whose goal floors exclude floor zero, the starting floor of the wide search.
         Use the wide search while the unit is outside the fine grid. End the fine search when it runs
         out of routes or time."""
-        u, floors = r["unit centre"], self.search.floors
+        u, floors = r["unit center"], self.search.floors
         if self.fine is None and not self.fine_over and self.fine_cell > 0 and floors and 0 not in floors and \
-                flat(u, self.centre) <= FINE_BEGIN + 0.5 * math.hypot(self.extents[0], self.extents[1]):
+                flat(u, self.center) <= FINE_BEGIN + 0.5 * math.hypot(self.extents[0], self.extents[1]):
             self.begin_fine(second, r)
         if self.fine is None:
             return None
@@ -228,7 +228,7 @@ class Searching:
 
     def search_step(self, view, pad, now, second, r):
         """One step of the search; the wait is left alone when there is no way left, or after LEVEL_SEARCH_MOST seconds."""
-        grid, u = self.search, r["unit centre"]
+        grid, u = self.search, r["unit center"]
         here, way, why = grid.stand(u), None, None
         if second - self.search_note["from"] >= LEVEL_SEARCH_MOST:
             why = "no way found in %.0f s" % (second - self.search_note["from"])
@@ -250,7 +250,7 @@ class Searching:
             # The grid counts this place as a goal, but the unit is outside the box. Try another place.
             grid.not_goal.add(here)
             self.climb_step = None
-            self._row(second, "in the box's footprint but not inside it (the unit's centre at %s in its frame): another place "
+            self._row(second, "in the box's footprint but not inside it (the unit's center at %s in its frame): another place "
                               "of it" % " ".join("%.2f" % x for x in self.last_local), r)
             return
         place = self.up_the_stair(grid, here, way[1])

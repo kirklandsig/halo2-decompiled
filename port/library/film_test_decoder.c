@@ -1,7 +1,7 @@
 /* Stands in for FFmpeg's two libraries in the tests that play a film in the app's own library.
    Those tests run 64-bit ARM programs in an emulator. The Linux test supplies its own pair of libraries.
    The Android test links the decoder into a static program.
-   Each picture comes out grey. The sound has the length that its packet names, with a tone of its own on each side:
+   Each picture comes out gray. The sound has the length that its packet names, with a tone of its own on each side:
    441 Hz on the left, and 220.5 Hz at half the amplitude on the right.
    port/compat/not_x86/film_in_app.py looks for them.
    Built as two shared libraries it is found by name. Linked into a program with Android's C library,
@@ -21,7 +21,7 @@
 #include "movie_decoder.h"
 
 enum { picture_codec = 1, cosine_codec, real_codec };
-enum { grey = 128 };
+enum { gray = 128 };
 /* The tones are square waves at 44100 frames a second. A half period is counted in frames.
    Each amplitude is the peak value of a signed 16-bit sample. */
 enum { film_test_rate = 44100, left_hz = 441 };
@@ -112,7 +112,7 @@ int avcodec_open2(void *given, const struct library_codec *codec, void **options
 		return -1;
 	if (codec->id == picture_codec) {
 		context->plane = malloc((size_t)context->width * context->height);
-		memset(context->plane, grey, (size_t)context->width * context->height);
+		memset(context->plane, gray, (size_t)context->width * context->height);
 	}
 	return 0;
 }

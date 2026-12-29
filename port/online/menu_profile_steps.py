@@ -85,12 +85,12 @@ class ProfileSteps:
             return True
         if target is None:
             # Scroll until the requested profile has a visible row.
-            self.tap(t, "dpad-down", "step %d, the list of profiles: from item %d towards an item not shown yet" % (
+            self.tap(t, "dpad-down", "step %d, the list of profiles: from item %d toward an item not shown yet" % (
                 self.index + 1, view["focus"] + 1))
             self.profile_move = [t, 1, profile_focus(view), "dpad-down"]
         else:
-            self.profile_move = self.move_towards(t, view["focus"], target, "the list of profiles",
-                                                  focus=profile_focus(view))
+            self.profile_move = self.move_toward(t, view["focus"], target, "the list of profiles",
+                                                 focus=profile_focus(view))
         self.profile_moves += 1
         return True
 
@@ -251,8 +251,8 @@ class ProfileSteps:
             self.profile = ["title", screens, t, 1]
 
     def after_title(self, t, screens):
-        """Try the second item when the list reopens after cancelling a name.
-        After cancelling automatic sign-in, repeat the profile selection instead."""
+        """Try the second item when the list reopens after canceling a name.
+        After canceling automatic sign-in, repeat the profile selection instead."""
         if PROFILE_LIST not in screens:
             return
         if self.profile[0] == "title":
@@ -354,5 +354,5 @@ class ProfileSteps:
         elif self.account_moves >= profile_move_limit(len(view["items"])):
             self.give_up(t, "the list of accounts: %d moves and the focus not on %s" % (self.account_moves, what))
         else:
-            self.accounts = self.move_towards(t, view["focus"], targets[0], where, what)
+            self.accounts = self.move_toward(t, view["focus"], targets[0], where, what)
             self.account_moves += 1

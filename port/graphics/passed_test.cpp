@@ -35,7 +35,7 @@ enum
 	WIREFRAME_FILL = 0x1b01, UNKNOWN_BLEND_FACTOR = 0x309, UNKNOWN_RENDER_STATE = 0x60
 };
 
-/* a corner at a place of the window, with its colour and texture coordinates */
+/* a corner at a place of the window, with its color and texture coordinates */
 static void corner(float x, float y, DWORD color, float u, float v)
 {
 	D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, color);
@@ -43,7 +43,7 @@ static void corner(float x, float y, DWORD color, float u, float v)
 	send_position(D3DVSDE_VERTEX, x, y);
 }
 
-/* one draw: a square of 32 pixels in one colour, the texture once across it */
+/* one draw: a square of 32 pixels in one color, the texture once across it */
 static void sheet(float x, float y, DWORD color)
 {
 	D3DDevice_Begin(D3DPT_QUADLIST);
@@ -68,8 +68,8 @@ static void program(int reads, DWORD compare)
 }
 
 /* the first stage's texel under the fog: the final sum weighs it against
-   the fog's colour by the fog factor (A the fog register's alpha, B the
-   texel, C the fog's colour) */
+   the fog's color by the fog factor (A the fog register's alpha, B the
+   texel, C the fog's color) */
 static void fog_program(void)
 {
 	memset(&g_def, 0, sizeof(g_def));
@@ -125,7 +125,7 @@ static int totals_are(unsigned long draws, unsigned long clears, unsigned long b
 static D3DTexture *g_texture;
 
 /* the targets, the program and the states of the scene, and a texture of one
-   colour on the first stage */
+   color on the first stage */
 static void set_scene(void)
 {
 	D3DLOCKED_RECT r;
@@ -164,14 +164,14 @@ static void start_sample_scene(void)
 	sheet(100, 100, 0xffffffff);
 }
 
-enum { SAMPLE_TEXEL = 116 * WIDTH + 116, SAMPLE_COLOUR = 116 * WIDTH + 216, SAMPLE_CLEAR = 116 * WIDTH + 300 };
+enum { SAMPLE_TEXEL = 116 * WIDTH + 116, SAMPLE_COLOR = 116 * WIDTH + 216, SAMPLE_CLEAR = 116 * WIDTH + 300 };
 
 /* Report the textured square, the bare square and the background from one readback. */
 static void report_samples(void)
 {
 	port_backend_read_back_buffer((unsigned char *)g_pixels, sizeof(g_pixels));
 	printf("note pixel %08lx %08lx %08lx\n", (unsigned long)g_pixels[SAMPLE_TEXEL],
-		(unsigned long)g_pixels[SAMPLE_COLOUR], (unsigned long)g_pixels[SAMPLE_CLEAR]);
+		(unsigned long)g_pixels[SAMPLE_COLOR], (unsigned long)g_pixels[SAMPLE_CLEAR]);
 }
 
 /* without the setting: the same scene, and nothing counted */
@@ -232,7 +232,7 @@ static void states_never_set(void)
 	TEST_CHECK("passed", "a stage state never set, on the stage the draws read",
 		port_passed_unset_of(0, D3DTSS_MAXANISOTROPY) == 2);
 	TEST_CHECK("passed", "and on a stage they do not read: none", port_passed_unset_of(1, D3DTSS_MAXANISOTROPY) == 0);
-	TEST_CHECK("passed", "a stage state read by another kind of read (the border's colour, the pushing mode's "
+	TEST_CHECK("passed", "a stage state read by another kind of read (the border's color, the pushing mode's "
 		"matrix): none",
 		port_passed_unset_of(0, D3DTSS_BORDERCOLOR) == 0 && port_passed_unset_of(0, D3DTSS_BUMPENVMAT00) == 0);
 	D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0);
@@ -254,7 +254,7 @@ static void states_never_set(void)
    Check that a draw reads the blend color only with a constant factor. */
 static void values_and_switches(void)
 {
-	/* 0x309 is just past the recognised range 0x300 to 0x308.
+	/* 0x309 is just past the recognized range 0x300 to 0x308.
 	   The blend uses its default factor of 1. */
 	D3DDevice_SetRenderState(D3DRS_SRCBLEND, UNKNOWN_BLEND_FACTOR);
 	TEST_CHECK("passed", "a read state with a value its reader does not know: value",
@@ -271,8 +271,8 @@ static void values_and_switches(void)
 	sheet(100, 100, 0xffffffff);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	TEST_CHECK("passed", "a factor the reader knows: done, and no draw more", row_is(-1, D3DRS_SRCBLEND, 1, 0, 1, 0, 2));
-	/* the blend's constant colour, never set: three draws were blended, none by it */
-	TEST_CHECK("passed", "the blend's colour, not set: not read by a blend with no constant factor",
+	/* the blend's constant color, never set: three draws were blended, none by it */
+	TEST_CHECK("passed", "the blend's color, not set: not read by a blend with no constant factor",
 		port_passed_unset_of(-1, D3DRS_BLENDCOLOR) == 0);
 	D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_CONSTANTCOLOR);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
@@ -288,7 +288,7 @@ static void values_and_switches(void)
    unset stage states. */
 static void stage_states(void)
 {
-	/* a colour key: the texel's own colour is drawn, not the key's answer */
+	/* a color key: the texel's own color is drawn, not the key's answer */
 	D3DDevice_SetTextureStageState(0, D3DTSS_COLORKEYOP, 1);
 	D3DDevice_SetTextureStageState(1, D3DTSS_COLORKEYOP, 1);
 	TEST_CHECK("passed", "a stage state not read, with another value: over",
@@ -315,10 +315,10 @@ static void stage_states(void)
 	sheet(100, 100, 0xffffffff);
 	TEST_CHECK("passed", "a stage state's value its reader does not know: value, its draw counted",
 		row_is(0, D3DTSS_ADDRESSU, 1, 0, 1, 0, 1));
-	/* the border's address mode reads the border's colour, which was never set */
+	/* the border's address mode reads the border's color, which was never set */
 	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_BORDER);
 	sheet(100, 100, 0xffffffff);
-	TEST_CHECK("passed", "with the border's address mode the border's colour is read",
+	TEST_CHECK("passed", "with the border's address mode the border's color is read",
 		port_passed_unset_of(0, D3DTSS_BORDERCOLOR) == 1);
 	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 	TEST_CHECK("passed", "the third address mode, not set: not read by a flat texture's read",
@@ -332,17 +332,17 @@ static void fog_factor(void)
 	unsigned long fog[2];
 	port_passed_fog(fog);
 	TEST_CHECK("passed", "control: no draw has read the fog register", fog[0] == 0 && fog[1] == 0);
-	/* the fog's colour, not set yet: read with fog on by a program that
+	/* the fog's color, not set yet: read with fog on by a program that
 	   reads the fog register, and by no other */
 	D3DDevice_SetRenderState(D3DRS_FOGENABLE, 1);
 	sheet(400, 100, 0xffffffff);
-	TEST_CHECK("passed", "the fog's colour, not set: not read by a program that does not read the fog register",
+	TEST_CHECK("passed", "the fog's color, not set: not read by a program that does not read the fog register",
 		port_passed_unset_of(-1, D3DRS_FOGCOLOR) == 0);
 	fog_program();
 	sheet(400, 100, 0xffffffff);
 	TEST_CHECK("passed", "and read by one that does", port_passed_unset_of(-1, D3DRS_FOGCOLOR) == 1);
 	port_passed_fog(fog);
-	/* this test's vertex program writes a place, a colour and one
+	/* this test's vertex program writes a place, a color and one
 	   stage's coordinates, and no fog output */
 	TEST_CHECK("passed", "with fog on such a draw is counted, and as one whose vertex program wrote no fog output",
 		fog[0] == 1 && fog[1] == 1);
@@ -356,7 +356,7 @@ static void fog_factor(void)
 	sheet(400, 100, 0xffffffff);
 	port_passed_fog(fog);
 	TEST_CHECK("passed", "with fog on it is again", fog[0] == 2 && fog[1] == 2);
-	TEST_CHECK("passed", "the factor is then 1: the pixel is the texel, with nothing of the fog's colour",
+	TEST_CHECK("passed", "the factor is then 1: the pixel is the texel, with nothing of the fog's color",
 		pixel(416, 116) == 0xff40c080);
 	program(1, 0);
 	sheet(400, 100, 0xffffffff);
@@ -385,8 +385,8 @@ static void picture_and_totals(void)
 	TEST_CHECK("passed", "a draw whose program has a compare word", totals_are(draws + 3, 2, 2, 1, 1, 0));
 	program(1, 0);
 	report_samples();
-	TEST_CHECK("passed", "the scene is drawn as the device draws it: the texel, the bare colour, the clear",
-		g_pixels[SAMPLE_TEXEL] == 0xff40c080 && g_pixels[SAMPLE_COLOUR] == 0xff0000ff &&
+	TEST_CHECK("passed", "the scene is drawn as the device draws it: the texel, the bare color, the clear",
+		g_pixels[SAMPLE_TEXEL] == 0xff40c080 && g_pixels[SAMPLE_COLOR] == 0xff0000ff &&
 		g_pixels[SAMPLE_CLEAR] == 0xff102030);
 	/* a clear of the depth alone, then one with a bit past the six known */
 	D3DDevice_Clear(0, NULL, CLEAR_DEPTH, 0, 1.0f, 0);

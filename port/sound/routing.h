@@ -17,7 +17,7 @@
    speech by radio to bin 13. Bin 31 feeds the one buffer assigned to
    a stream. */
 enum {
-    bin_direct_front_left = 0, bin_direct_front_right = 1, bin_centre = 2, bin_low = 3,
+    bin_direct_front_left = 0, bin_direct_front_right = 1, bin_center = 2, bin_low = 3,
     bin_direct_rear_left = 4, bin_direct_rear_right = 5,
     bin_front_left = 6, bin_front_right = 7, bin_rear_left = 8, bin_rear_right = 9,
     bin_last_speaker = bin_rear_right, bin_rooms = 10, bin_first_input = 11, bin_radio = 13, bin_impulse = 14,

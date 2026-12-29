@@ -208,9 +208,9 @@ static void check_draw(void)
 		check_set_reads(bound.set, bound.pipeline->bindings);
 	if (pass_now && framebuffer_now)
 	{
-		if (pass_now->colour >= 0)
+		if (pass_now->color_attachment >= 0)
 		{
-			struct object *const image = image_of_view(framebuffer_now->views[pass_now->colour]);
+			struct object *const image = image_of_view(framebuffer_now->views[pass_now->color_attachment]);
 			access_check(image, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, 1, 0,
 				~0ull, "a draw");
 			target_drawn(image, VK_IMAGE_ASPECT_COLOR_BIT);

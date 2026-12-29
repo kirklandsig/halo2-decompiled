@@ -543,7 +543,7 @@ class SourceIndex:
             linkage = "internal"
         else:
             tail = decl.split("*")[-1] if "*" in decl else spec + " " + decl
-            # A const global is the file's own unless it is also volatile. For a pointer only a const behind the last '*' counts.
+            # A const global is the file's own unless it is also volatile. Only const after the last '*' qualifies the pointer.
             linkage = "internal" if re.search(r"\bconst\b", tail) and \
                 not re.search(r"\bvolatile\b", tail) else "external"
         if is_header and linkage == "external":

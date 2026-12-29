@@ -47,7 +47,7 @@ static inline __attribute__((always_inline)) int port_triangle_at_or_beyond(stru
 	return inside[0] && inside[1] && inside[2];
 }
 
-/* Round window coordinates to the raster grid relative to the pixel centre. */
+/* Round window coordinates to the raster grid relative to the pixel center. */
 static inline __attribute__((always_inline)) __m128 port_corner_stepped(__m128 at)
 {
 	__m128 const half = _mm_set1_ps(0.5f);

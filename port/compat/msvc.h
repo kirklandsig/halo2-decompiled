@@ -2,7 +2,7 @@
    Microsoft's keywords, calling conventions and intrinsics to clang
    and GCC, and keeps the game's layout and rounding rules. It also has
    the runtime report up to 64 distinct __assume(0) locations by default
-   and puts the count of the console's clock behind rdtsc. The switches at the end say
+   and inserts a call after rdtsc to read the console clock. The switches at the end say
    which headers in include/ get their answers from the port. */
 
 #ifndef PORT_MSVC_H
@@ -112,8 +112,8 @@ extern "C" void __cdecl port_checks_promise(const char *file, int line, const ch
 #include "x86_in_c.h"
 #endif
 
-/* The game reads the processor's clock in assembly blocks. Behind each
-   rdtsc a call puts the count of the console's clock into EDX and EAX
+/* The game reads the processor's clock in assembly blocks. After each
+   rdtsc, a call writes the console clock count to EDX and EAX
    and preserves the other registers. rdtsc stays, so that clang sees
    the two change. */
 #if defined(__cplusplus) && defined(__clang__) && defined(__i386__)
@@ -164,7 +164,7 @@ long __stdcall zlib_pack_buffer(unsigned char *destination, long *destination_si
    reciprocal instructions (include/base/math/estimate_instructions.h). Each calls a routine of
    runtime/reciprocal_blocks.h, which gives the instruction's result or a
    table's and preserves the flags and all other registers. The self-move
-   behind the call tells clang which register changes. The FROM forms push
+   after the call tells clang which register changes. The FROM forms push
    their operand, and the routine takes it off the stack. */
 #if defined(__clang__) && defined(__i386__)
 #ifdef __cplusplus

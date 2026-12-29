@@ -130,7 +130,7 @@ def check_windows(folder, program):
               "in made_crashes+0x1", "called from made_middle+0x5", "called from made_outer+0x5"], got)
     leftovers = [place("made_by_pointer", 2), place("made_leftover", 5), place("made_older_leftover", 5)]
     callers = [place("made_middle", 5), place("made_outer", 5)]
-    for what, stack in (("before", leftovers + callers), ("behind", callers + leftovers[1:])):
+    for what, stack in (("before", leftovers + callers), ("after", callers + leftovers[1:])):
         got = ask(folder, program, crash_line(INSIDE, stack))
         check("Windows: nor of older calls that fit each other, %s the callers" % what, functions(got.lines[-3:]) == [
             "in made_crashes", "called from made_middle", "called from made_outer"], got)
@@ -249,7 +249,7 @@ def check_links_lines(folder, program):
     second = link.replace(inside, place("made_start", 1, LINUX_CODE))
     # Each crash takes five lines: an empty one, the crash, its function and two callers.
     for what, text, crashes in (("alone", link, 1),
-                                ("behind the runtime's line", words + link, 1),
+                                ("after the runtime's line", words + link, 1),
                                 ("of two games", words + link + second, 2)):
         got = ask(folder, program, text)
         check("Linux: the link's own lines, %s" % what, got.status == 0 and len(got.lines) == 5 * crashes and

@@ -7,6 +7,8 @@
 #ifndef PORT_GAMEPAD_MAPS_H
 #define PORT_GAMEPAD_MAPS_H
 
+#include "same_word.h"
+
 #define PORT_MAP_IDS_MAX 64
 #define PORT_MAP_FILE_MAX_BYTES (16 * 1024 * 1024)
 
@@ -58,11 +60,6 @@ static inline const char *port_map_field(const char *text, const char *end, cons
 	*value = colon ? colon + 1 : comma;
 	*value_length = colon ? (size_t)(comma - colon - 1) : 0;
 	return comma;
-}
-
-static inline int port_same_word(const char *text, size_t length, const char *word)
-{
-	return strlen(word) == length && memcmp(text, word, length) == 0;
 }
 
 /* Return 1 if a mapping's hint condition holds. The field has the form
@@ -228,8 +225,8 @@ static inline void port_map_tell(const char *name, const char *text, size_t leng
 		fprintf(stderr, "port runtime: gamepads: %s has lines alone that number the buttons in another way than this game reads "
 			"them. Copy the gamepad's line whose first word ends in 0000\n", name);
 	else
-		fprintf(stderr, "port runtime: gamepads: %s has no line that can be read. Copy the gamepad's line whole: its first word "
-			"has 32 digits and letters from a to f, and a comma behind it\n", name);
+		fprintf(stderr, "port runtime: gamepads: %s has no line that can be read. Copy the whole line for your gamepad. "
+			"The first field has 32 hexadecimal digits followed by a comma.\n", name);
 }
 
 /* Reads a list of vendor/product pairs (0x045e/0x028e, ...) from the environment variable NAME into IDS, which has room for

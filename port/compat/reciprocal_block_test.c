@@ -1,7 +1,7 @@
 /* Tests the five routines that stand for reciprocal instructions in the game's assembly blocks
    (runtime/reciprocal_blocks.h). reciprocal_test.py builds and runs this.
    Start at test_routine. It calls each routine and an empty one from the assembly in harness, with the same state of the
-   processor. Behind the calls only the result may differ, and the x87 unit's pointers. The result has to be the
+   processor. After the calls, only the result and the x87 unit's pointers may differ. The result has to be the
    processor's or the table's, as port_reciprocal_by_table says. A mark below the stack shows whether a routine went
    through the table, also where both give the same. */
 
@@ -26,7 +26,7 @@ void port_rcpss_xmm0_from(void);
 void nothing(void) NAMED(nothing);
 void nothing_from(void) NAMED(nothing_from);
 
-/* The state of the processor before or behind a call */
+/* The state of the processor before and after a call */
 struct registers
 {
 	unsigned int general[7]; /* eax ecx edx ebx esi edi ebp */
@@ -90,8 +90,8 @@ __asm__(
 	"\tpushl %ebx\n"
 	"\tpushl %esi\n"
 	"\tpushl %edi\n"
-	/* Behind the four pushes and the return address the arguments begin at 20(%esp). eax has in until the registers of the
-	   test are loaded, its own last. */
+	/* The first argument is at 20(%esp), after four saved registers and the return address. eax has in until the
+	   registers of the test are loaded, its own last. */
 	"\tmovl 20(%esp), %eax\n"
 	"\tmovl 24(%esp), %ecx\n"
 	"\tmovl %ecx, harness_out\n"

@@ -240,8 +240,8 @@ static void port_switch_tell_silent(const struct port_report_pad *pad)
 			model, port_switch_cable(pad) ? "Pull its cable out and put it in again." : "Switch it off and on again.");
 }
 
-/* whether a pad on a cable has left a required step behind the greeting unanswered: the half in that side of the grip may be
-   out again, or another one by now, which has to be greeted first */
+/* Has a wired pad failed to answer a required command after the greeting? That half of the grip may have been
+   removed or replaced by another pad that needs a greeting first. */
 static int port_switch_is_lost(const struct port_report_pad *pad, int step, long long since)
 {
 	return step != PORT_SWITCH_GREET && port_switch_needs(pad, step) && port_switch_cable(pad) &&
@@ -310,8 +310,8 @@ static long port_switch_begin(struct port_report_pad *pad, int port, long long n
 
 /* Records the pad's reply to the current startup command on the pad's
    reader thread. WHAT is the command number, with 0x8000 added for a
-   cable command. MORE is the data behind it, SIZE bytes long, or NULL for
-   a cable command. Ignore replies to other startup commands.
+   cable command. MORE points to the SIZE bytes following the command
+   number, or is NULL for a cable command. Ignore replies to other startup commands.
 
    Save the side in the grip or the requested stick calibration before
    marking the step complete. Ignore a short answer to either request.
@@ -395,7 +395,7 @@ static void port_switch_measure(struct port_switch_pad *begun)
 	}
 }
 
-/* Scale each side of the calibrated centre separately to -32767 through 32767. */
+/* Scale each side of the calibrated center separately to -32767 through 32767. */
 static short port_switch_stick(const int ends[3], int value)
 {
 	const int far = value > ends[1] ?

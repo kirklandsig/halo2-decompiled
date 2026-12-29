@@ -67,5 +67,5 @@ static void port_test(void)
 	limit_check(places(NONE, 4) && objects[(short)40000] == 0, "so is scenery with the number 40,000");
 	counts.scenery_count = 40000;
 	path_collect_placed_objects(&counts, objects, ROOM);
-	limit_check(places(NONE, NONE) && objects[(short)40001] == 0, "and a machine behind 40,000 pieces of scenery");
+	limit_check(places(NONE, NONE) && objects[(short)40001] == 0, "a machine after 40,000 scenery entries is left out");
 }

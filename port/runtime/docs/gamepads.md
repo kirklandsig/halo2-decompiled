@@ -139,7 +139,7 @@ the following in order:
 1. **The player's own line** for the pad, or a launcher's (below). If neither fits, the runtime usually keeps
    the kernel's layout. It tries the remaining steps only if the first button code is below `BTN_A` or the buttons
    run from `BTN_A` without a gap and the pad has neither `ABS_GAS` nor `ABS_BRAKE`.
-2. **The maker's layout.** `port_evdev_maker_map` recognises two wireless layouts by the maker and the controls
+2. **The maker's layout.** `port_evdev_maker_map` recognizes two wireless layouts by the maker and the controls
    reported, one for the Switch Pro Controller and one for the Xbox One pad.
 3. **The window library's list.** The port reads the maps built into the loaded SDL library so SDL need not open
    every pad a second time. For a pad with Nintendo's letters it uses the line that goes by button position.
@@ -233,8 +233,8 @@ Only the first two can replace a pad's own report reader. Doing so loses rumble.
 For a pad with no line the port has maps of its own for 48 models
 in `gamepad_windows_known.h` (for the PlayStation 3, with a cable for the Switch, Logitech's with their switch at D,
 adapters for the PlayStation 2's pads). For an unknown pad with 13 or 14 buttons and a direction pad, the runtime
-tries two PlayStation layouts. One needs four centred axes. The other needs six axes, with two of the last three
-near their minimum and one near its centre. Let go of the sticks and triggers while the game looks for the pad.
+tries two PlayStation layouts. One needs four centered axes. The other needs six axes, with two of the last three
+near their minimum and one near its center. Let go of the sticks and triggers while the game looks for the pad.
 The log says when the runtime guessed the layout. This reader drives no motors.
 A new mapped pad joining library pads, or the reverse, waits for a
 button press, unless it had a port before. The game gets that press too. Presses within 150 ms of the other kind count

@@ -6,7 +6,8 @@
 #include "window.h"
 #include "window_test_events.h"
 
-/* Compare elapsed times in the last part of the last source across a wrap of the nanosecond counter. */
+/* Return true if the elapsed times agree within one microsecond
+   when the last part of the last source wraps its nanosecond counter. */
 static int agree(unsigned long nanoseconds, unsigned long microseconds)
 {
 	enum { SOURCE = PORT_WINDOW_SOURCES - 1, PART = PORT_WINDOW_EVENT_PARTS - 1 };
@@ -17,8 +18,8 @@ static int agree(unsigned long nanoseconds, unsigned long microseconds)
 	return events_parts_agree(&before, &after);
 }
 
-/* The Windows test freezes the clock during each answer. Earlier
-   answers can still have taken time. */
+/* Check that the count and time exclude earlier answers, even when
+   the current answers take zero time on the simulated Windows clock. */
 static void check_frame_answers(void)
 {
 	const struct port_window_status before = {.answers = 2, .answer_microseconds = 100};

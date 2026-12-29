@@ -27,9 +27,9 @@ The code calls a section a structure BSP.
 5. **Ticks.** [`game_loop_run_ticks`](game_loop.cpp) calls [`game_loop_tick`](game_loop.cpp) for each one. It stops early when
    [`main_has_pending_request`](main_requests.cpp) finds a pending request or a wait for textures or geometry. A tick gets its
    input from the [simulation](../network/simulation/README.md). If the tick is marked as running, `game_loop_tick_update`
-   updates players, AI, rules, scripts and objects, calls `physlib_world_step`, then updates objects again and advances effects.
+   updates players, AI, rules, [scripts](../scripts/README.md#how-it-works) and objects, calls [`physlib_world_step`](../physics/physlib_world_step.cpp), then updates objects again and advances effects.
    It then checks for a change of round, a revert or the end of the game and updates each player's view.
-   The host sends the tick's update to the other machines. Only a running tick advances the game clock.
+   [Clients send controls and the host distributes updates](../network/simulation/README.md#how-it-works). Only a running tick advances the game clock.
 6. **The picture.** [`game_loop_frame_update`](game_loop.cpp) moves trails, marks and other effects once per frame. After the cameras,
    [`render_draw_and_present_frame`](../rendering/render_frame_views.cpp) draws the frame and
    [`sound_system_update`](../sound/sound_playback.cpp) updates the sound.

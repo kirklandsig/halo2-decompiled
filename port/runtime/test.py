@@ -107,7 +107,7 @@ WINDOWS_TEST_LIBRARIES = {
 # What other folders' tools take from this file as a module.
 ROOT, run, symbols, coff_symbols = tools.ROOT, tools.run, tools.symbols, tools.symbols
 nm_tool, load_probe, game_command = tools.nm_tool, tools.load_probe, tools.game_command
-no_randomisation, stack_limit = tools.no_randomisation, tools.stack_limit
+no_randomization, stack_limit = tools.no_randomization, tools.stack_limit
 call_sizes = windows_tests.call_sizes
 import_library = windows_tests.import_library
 WINDOWS_START, WINDOWS_START_LIBRARY = windows_tests.WINDOWS_START, windows_tests.WINDOWS_START_LIBRARY
@@ -472,7 +472,7 @@ def log_words_faults():
     folder = tools.ROOT / "port/runtime"
     defines = re.findall(r"^#define LOG_\w+ (.*)", (folder / "windows/log_words.h").read_text(), re.M)
     words = {"windows/log_words.h": [word for line in defines for word in re.findall(r'"((?:[^"\\]|\\.)*)"', line)]}
-    # what stands behind these words in each script is a pattern
+    # In each script a pattern follows these words.
     for script, before in (("linux/check-pc.sh", r"\btold|grep -a -[cq]"), ("linux/play.sh", r'grep -a -c|\bpart ".*"|\bsilent=')):
         patterns = [pattern for _, pattern in re.findall(r"""(?:%s) ?(["'])\^?((?:\\.|(?!\1).)*)\1(?= *(?:\|\||&&|"\$log"|;|\n))""" % before,
                                                          (folder / script).read_text())]

@@ -15,12 +15,12 @@
    of the values at the two ends.
 
    The game's vertex programs end in the window: x times a scale over w plus a
-   centre, for x, y and z (render_view_set_constants's registers -86 and -85,
+   center, for x, y and z (render_view_set_constants's registers -86 and -85,
    which the programs read as constants 10 and 11 in their last instructions; the
    built-in g_vertex_shader_builtin_code ends with the same transform). Along an
    edge of a triangle only the numbers before that division change evenly. So a
    corner goes back to its place before the division (the window place less the
-   centre, times w over the scale), the edges are cut there, and the pieces come
+   center, times w over the scale), the edges are cut there, and the pieces come
    forward to the window the same way. */
 
 #include <math.h>
@@ -32,7 +32,7 @@
 /* ---- a corner before the division ---- */
 
 #define PORT_CLIP_PARTS 29   /* x, y, z, w, then what else a corner carries */
-#define PORT_CLIP_CARRIED 4  /* where that begins: colour 4, specular 4, textures 16, fog */
+#define PORT_CLIP_CARRIED 4  /* where that begins: color 4, specular 4, textures 16, fog */
 
 static void port_pack_corner_attributes(struct port_triangle const *t, int i, float parts[PORT_CLIP_PARTS])
 {
@@ -75,23 +75,23 @@ static void port_clip_between(float const first[PORT_CLIP_PARTS], float const se
 		out[k] = first[k] + (second[k] - first[k]) * along;
 }
 
-static void port_unproject(struct port_triangle const *t, int i, float const scale[3], float const centre[3],
+static void port_unproject(struct port_triangle const *t, int i, float const scale[3], float const center[3],
 	float out[PORT_CLIP_PARTS])
 {
-	out[0] = (t->x[i] - centre[0]) * t->w[i] / scale[0];
-	out[1] = (t->y[i] - centre[1]) * t->w[i] / scale[1];
-	out[2] = (t->z[i] - centre[2]) * t->w[i] / scale[2];
+	out[0] = (t->x[i] - center[0]) * t->w[i] / scale[0];
+	out[1] = (t->y[i] - center[1]) * t->w[i] / scale[1];
+	out[2] = (t->z[i] - center[2]) * t->w[i] / scale[2];
 	out[3] = t->w[i];
 	port_pack_corner_attributes(t, i, out);
 }
 
 static void port_project(struct port_triangle *t, int i, float const in[PORT_CLIP_PARTS], float const scale[3],
-	float const centre[3])
+	float const center[3])
 {
 	float over = 1.0f / in[3];
-	t->x[i] = in[0] * scale[0] * over + centre[0];
-	t->y[i] = in[1] * scale[1] * over + centre[1];
-	t->z[i] = in[2] * scale[2] * over + centre[2];
+	t->x[i] = in[0] * scale[0] * over + center[0];
+	t->y[i] = in[1] * scale[1] * over + center[1];
+	t->z[i] = in[2] * scale[2] * over + center[2];
 	t->w[i] = in[3];
 	port_unpack_corner_attributes(t, i, in);
 }
@@ -108,14 +108,14 @@ static void port_project(struct port_triangle *t, int i, float const in[PORT_CLI
 static unsigned port_clip_pieces(struct port_triangle const *triangle, int const inside[3], float const *distance,
 	float near, struct port_triangle *out)
 {
-	float const *scale = port_graphics.vertex_constants[10], *centre = port_graphics.vertex_constants[11];
+	float const *scale = port_graphics.vertex_constants[10], *center = port_graphics.vertex_constants[11];
 	float corner[3][PORT_CLIP_PARTS], polygon[4][PORT_CLIP_PARTS];
 	unsigned made = 0;
 	int i, n = 0;
 	if ((!inside[0] && !inside[1] && !inside[2]) || scale[0] == 0.0f || scale[1] == 0.0f || scale[2] == 0.0f)
 		return 0;
 	for (i = 0; i < 3; i++)
-		port_unproject(triangle, i, scale, centre, corner[i]);
+		port_unproject(triangle, i, scale, center, corner[i]);
 	/* the corners inside, in order, and where each edge crosses the plane */
 	for (i = 0; i < 3; i++)
 	{
@@ -136,9 +136,9 @@ static unsigned port_clip_pieces(struct port_triangle const *triangle, int const
 	for (i = 1; i + 1 < n; i++)
 	{
 		struct port_triangle *piece = &out[made++];
-		port_project(piece, 0, polygon[0], scale, centre);
-		port_project(piece, 1, polygon[i], scale, centre);
-		port_project(piece, 2, polygon[i + 1], scale, centre);
+		port_project(piece, 0, polygon[0], scale, center);
+		port_project(piece, 1, polygon[i], scale, center);
+		port_project(piece, 2, polygon[i + 1], scale, center);
 	}
 	return made;
 }
@@ -174,7 +174,7 @@ unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, s
 
    For draws with no depth test and before the cut at the depth range on z.
    A corner behind the eye (w below 0) has a window place mirrored through
-   the centre: drawn from the corners'
+   the center: drawn from the corners'
    window places, a triangle across the eye's plane would go through infinity (its
    corners' places joined the wrong way round, over the part of the screen it does
    not reach), and one wholly behind the eye would be drawn mirrored. No device
@@ -235,7 +235,7 @@ void port_eye_counts(unsigned long counts[2])
    or past the largest is left out, not held at the end. The cut is made on the
    triangle, before the division, as the near plane's: a corner's window z times
    its w, z w, is its place's z before the division times the scale plus w times
-   the centre, and so changes evenly along an edge as that place does; the depth
+   the center, and so changes evenly along an edge as that place does; the depth
    range is 0 <= z w <= largest w. The cut at the eye's plane first leaves out
    every part of a triangle at or behind the eye, which the window place of
    such a corner cannot show: a light's casters in the second level reach
@@ -298,7 +298,7 @@ unsigned port_clip_depth_range(struct port_triangle const *triangles, unsigned c
    host device need not clip the pieces made here at the viewport edges.
    Both paths draw these pieces from the same corners. The
    headless device draws them too: the picture does not depend on which path
-   draws, and a corner too far out for the rasteriser's steps (port_snap_with)
+   draws, and a corner too far out for the rasterizer's steps (port_snap_with)
    does not drop its triangle.
 
    A new corner on an edge is worked from the edge's two ends alone and always

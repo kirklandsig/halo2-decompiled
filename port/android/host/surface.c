@@ -389,7 +389,7 @@ static int upload_frame(struct upload *u, const struct port_frame *frame)
 	return 1;
 }
 
-static const VkImageSubresourceRange colour = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+static const VkImageSubresourceRange color = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
 
 static void transition(VkCommandBuffer commands, VkImage image, VkImageLayout from, VkImageLayout to)
 {
@@ -397,7 +397,7 @@ static void transition(VkCommandBuffer commands, VkImage image, VkImageLayout fr
 		.srcAccessMask = from == VK_IMAGE_LAYOUT_UNDEFINED ? 0 : VK_ACCESS_TRANSFER_WRITE_BIT,
 		.dstAccessMask = to == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL ? VK_ACCESS_TRANSFER_WRITE_BIT :
 			to == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL ? VK_ACCESS_TRANSFER_READ_BIT : 0,
-		.oldLayout = from, .newLayout = to, .image = image, .subresourceRange = colour,
+		.oldLayout = from, .newLayout = to, .image = image, .subresourceRange = color,
 		.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED};
 	vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT,
 		to == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR ?
@@ -445,7 +445,7 @@ static int record(struct frame_slot *slot, VkImage target, const struct port_win
 	if (p->width != p->area_width || p->height != p->area_height)
 	{
 		VkClearColorValue black = {.float32 = {0, 0, 0, 1}};
-		vkCmdClearColorImage(commands, target, dst, &black, 1, &colour);
+		vkCmdClearColorImage(commands, target, dst, &black, 1, &color);
 		/* The clear must finish before the blit writes the same pixels.
 		   The barrier orders the writes even though the layout stays the same. */
 		transition(commands, target, dst, dst);

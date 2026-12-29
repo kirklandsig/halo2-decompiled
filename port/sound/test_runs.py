@@ -79,7 +79,7 @@ class OutputRun:
         return [left + (right << 15) for left, right in zip(samples[0::2], samples[1::2])]
 
     def value(self, key):
-        """The words behind KEY in the line that begins with it"""
+        """Return the words after KEY on the first line that starts with KEY and a space, or None if no line matches."""
         line = next((line for line in self.stdout if line.startswith(key + " ")), None)
         return line.split()[1:] if line else None
 

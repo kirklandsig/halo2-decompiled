@@ -10,8 +10,8 @@
 #include <stdio.h>
 
 /* The positions the six speakers take in a channel map: the front pair, the
-   centre, the low frequency, and the rear pair or the side pair. */
-enum { pulse_front_left = 1, pulse_front_right = 2, pulse_centre = 3, pulse_rear_left = 5, pulse_rear_right = 6,
+   center, the low frequency, and the rear pair or the side pair. */
+enum { pulse_front_left = 1, pulse_front_right = 2, pulse_center = 3, pulse_rear_left = 5, pulse_rear_right = 6,
        pulse_low = 7, pulse_side_left = 10, pulse_side_right = 11 };
 /* What a device's public description begins with. */
 struct pulse_sink {
@@ -107,7 +107,7 @@ static void sink_described(struct pa_context *context, const struct pulse_sink *
         const struct pa_channel_map *map = &sink->map;
         int rear = (has(map, pulse_rear_left) && has(map, pulse_rear_right)) ||
                    (has(map, pulse_side_left) && has(map, pulse_side_right));
-        answer->speakers = has(map, pulse_front_left) && has(map, pulse_front_right) && has(map, pulse_centre) &&
+        answer->speakers = has(map, pulse_front_left) && has(map, pulse_front_right) && has(map, pulse_center) &&
                            has(map, pulse_low) && rear ? 6 : 2;
     }
     if (last)
@@ -224,7 +224,7 @@ static int start_stream(void)
     unsigned channels = sound_output_channels();
     const struct pulse_spec format = {pulse_s16le, sound_output_rate, (uint8_t)channels};
     const struct pulse_buffer buffer = {~0u, sound_host_reserve * channels * sizeof(int16_t), ~0u, ~0u, ~0u};
-    const struct pa_channel_map speakers = {6, {pulse_front_left, pulse_front_right, pulse_centre, pulse_low,
+    const struct pa_channel_map speakers = {6, {pulse_front_left, pulse_front_right, pulse_center, pulse_low,
                                                 pulse_rear_left, pulse_rear_right}};
     played_at = asked_at = 0;
     server.stream = pulse.stream_new(server.connection, "Game sound", &format, channels == 6 ? &speakers : NULL);

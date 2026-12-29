@@ -19,7 +19,7 @@ enum
 	PATCH_MAP_PATH = 0xc,
 	PATCH_MAP_PATH_BYTES = 0x100,
 	PATCH_MAP_ID = 0x10c,
-	PATCH_NAMES = 0x114, /* in each language a name, and behind them all in each a description, in 16-bit letters */
+	PATCH_NAMES = 0x114, /* one name per language, then one description per language, all in 16-bit characters */
 	PATCH_DESCRIPTIONS = 0x354,
 	PATCH_ORDER = 0xc54, /* its place in the menu's list */
 	PATCH_FLAGS = 0xc58,
@@ -39,7 +39,7 @@ enum
 	MAP_HEADER_BYTES = 0x800,
 	MAP_VERSION = 0x4,
 	MAP_LENGTH = 0x8,
-	MAP_DATA_AT = 0x10,     /* where its data begins in the file: two blocks, one right behind the other */
+	MAP_DATA_AT = 0x10,     /* header offset of the field holding the first data block's file offset */
 	MAP_DATA_FIRST = 0x14,  /* their lengths. The game reads the first to the start of the memory for them */
 	MAP_DATA_SECOND = 0x18, /* and the second to its end */
 	MAP_DATA_MEMORY = 0x1c, /* that memory's length */

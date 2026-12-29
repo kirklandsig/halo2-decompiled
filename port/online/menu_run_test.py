@@ -153,7 +153,7 @@ def a_caller_gets_its_own_calls():
         [("seldom", 0x1001, n) for n in range(1, 10)] + [("seldom", 0x2001, 10)]
     copy = types.SimpleNamespace(lines=[(float(i), line % call) for i, call in enumerate(calls)], moved=lambda: 0)
     names = types.SimpleNamespace(where=lambda at: {0x1000: "one", 0x2000: "two"}[at])
-    got = [" ".join(row.split()[2:]) for row in menu_report.summarise_calls(copy, names)[1:]]
+    got = [" ".join(row.split()[2:]) for row in menu_report.summarize_calls(copy, names)[1:]]
     assert got == ["often 18 (128+ in all) from one", "often 1 (128+ in all) from two", "seldom 9 from one", "seldom 1 from two"], got
 
 
@@ -167,12 +167,12 @@ def windows_reports_the_callers():
     crash = "port windows: crash: exception 0x00000001 at 0x00003010 (image base 0x00003000)"
     callers = "  callers found on its stack (a stale one may be among them): "
     copy.lines = [(1, limit + "; stack: 0x00002021 0x00002021 0x00002031")]
-    assert menu_report.summarise_windows(copy, names, 1)[1:] == [
+    assert menu_report.summarize_windows(copy, names, 1)[1:] == [
         "  the main thread at the time limit: here", callers + "one <- two"]
     copy.lines.append((2, crash + "; stack: 0x00003031"))
-    assert menu_report.summarise_windows(copy, names, 1)[1:] == ["  exception 0x00000001 at here", callers + "two"]
+    assert menu_report.summarize_windows(copy, names, 1)[1:] == ["  exception 0x00000001 at here", callers + "two"]
     copy.lines = [(2, crash)]
-    assert menu_report.summarise_windows(copy, names, 1)[1:] == ["  exception 0x00000001 at here"]
+    assert menu_report.summarize_windows(copy, names, 1)[1:] == ["  exception 0x00000001 at here"]
 
 
 def plan_notes_follow_the_heading():
@@ -181,9 +181,9 @@ def plan_notes_follow_the_heading():
                                     list_views=[], guest_outcomes=[], account_views=[], end_views=[], profile_taken=None)
     copy = types.SimpleNamespace(planner=planner)
     heading = "  plan: 0 of 0 steps done; presses and waits: "
-    assert menu_report.summarise_plan(copy) == [heading + "0"]
+    assert menu_report.summarize_plan(copy) == [heading + "0"]
     planner.notes.append((1.2, "press A"))
-    assert menu_report.summarise_plan(copy) == [heading + "1", "        1.2 s  press A"]
+    assert menu_report.summarize_plan(copy) == [heading + "1", "        1.2 s  press A"]
 
 
 def names_and_counts_in_lists():

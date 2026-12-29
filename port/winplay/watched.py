@@ -1,7 +1,7 @@
-"""port/winplay/watched.py: save --watch samples and summarise them for the run report.
+"""port/winplay/watched.py: save --watch samples and summarize them for the run report.
 
 Treat triples as directions if their lengths stay close to one, otherwise as points.
-Report angles for directions and paths and jumps for points. With --then, also summarise movement
+Report angles for directions and paths and jumps for points. With --then, also summarize movement
 for steps of the second script with completed spans of at least one second across rounds.
 """
 
@@ -125,7 +125,7 @@ def measure_movement(points):
 
 
 def spec_row(spec, values, reads):
-    """Summarise one spec's (second, value) pairs. Its unread count includes omitted idle vectors."""
+    """Summarize one spec's (second, value) pairs. Its unread count includes omitted idle vectors."""
     row = {"spec": spec, "read": len(values), "unread": reads - len(values)}
     if not values:
         return row

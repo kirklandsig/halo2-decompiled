@@ -44,7 +44,7 @@ void port_android_begin_picture(void)
 
 /* Return 1 if any pixel has a nonzero red, green or blue component.
    Ignore alpha because a black frame during the fade can be opaque. */
-static int has_colour(const void *pixels, unsigned width, unsigned height, unsigned pitch)
+static int has_color(const void *pixels, unsigned width, unsigned height, unsigned pitch)
 {
 	enum { BYTES_PER_PIXEL = 4 };
 	for (unsigned y = 0; y < height; y++)
@@ -63,7 +63,7 @@ static int has_colour(const void *pixels, unsigned width, unsigned height, unsig
    the loading screen cannot end the wait for a menu or level. */
 void port_android_shown(unsigned long frame, const void *pixels, unsigned width, unsigned height, unsigned pitch)
 {
-	if (!first_eligible_frame || frame < first_eligible_frame || playing_film() || !has_colour(pixels, width, height, pitch))
+	if (!first_eligible_frame || frame < first_eligible_frame || playing_film() || !has_color(pixels, width, height, pitch))
 		return;
 	first_eligible_frame = 0;
 	uint64_t now = port_monotonic_ns();

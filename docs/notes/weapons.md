@@ -1,7 +1,10 @@
 # From trigger to projectile
 
-A trigger requests a shot. A barrel decides whether to fire it. The game creates the
-projectiles after the weapon has moved.
+The [player's controls](../../src/players/README.md#how-it-works) carry the trigger pressure and fire button
+to the unit. Each tick [`unit_update_weapon_control`](../../src/characters/unit_object_type.cpp) passes them
+to the weapon and tells it whether firing is blocked.
+A trigger requests a shot. A barrel decides whether to fire it. The game creates the projectiles
+after the weapon has moved. [How a bullet hits](../../src/weapons/README.md#how-does-a-bullet-hit) follows the whole shot.
 
 `weapon_tick` updates animations, heat and magazines before it reads the triggers. It then
 updates the barrels. A trigger can request a shot during the barrel's late recovery (state 3).

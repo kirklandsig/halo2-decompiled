@@ -9,9 +9,9 @@ Write one instruction per line in UTF-8. `#` starts a comment. `V` and `W` are t
 `G` is the number of a script global and `S` is seconds. Write either `is` or `not` where the table
 says `is/not`. Square brackets enclose optional words.
 
-Places are relative to `start`, with x forward, y left and z up. A walking point gives the centre of the
+Places are relative to `start`, with x forward, y left and z up. A walking point gives the center of the
 player's character, the *unit*, about 0.35 above the floor. With no `start` the running harness uses the
-first steady reading of the unit's centre and direction. The file checker uses `start 0 0 0 0` instead.
+first steady reading of the unit's center and direction. The file checker uses `start 0 0 0 0` instead.
 
 You can edit the file during a run. The harness reads it again when it changes. If it cannot read the new
 file, it logs why and keeps the old rules.

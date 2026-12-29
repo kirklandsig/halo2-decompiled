@@ -1,6 +1,8 @@
 /* port/window/window_test_aim.cpp: the game's side of window_test.cpp's aim
-   mode: the made-up records of one player, and mouse_look.cpp at work on
-   them. The rules for the scripts are the game's own
+   mode. aim_test_player sets up one player for mouse and phone aiming.
+   aim_test_layouts checks action buttons on foot with one or two weapons.
+   aim_test_seats checks driver and gunner roles and mounted weapons.
+   The rules for the scripts are the game's own
    (player_control_update_action_flags, linked from
    src/players/player_control_view.cpp). A phone's tilt is made up too, since the
    runtime of a PC has none. */
@@ -16,7 +18,11 @@ static real g_test_magnification;
 static bool g_test_flies;
 static bool g_test_in_menu;
 /* the player's unit and the tag with the players' rules, as far as they are read */
-static s_object_header_datum g_test_object_header;
+static s_object_header_datum g_test_headers[5]; /* rider, vehicle, weapon, mount, second weapon */
+static s_tag_instance g_test_tags[2];
+static s_current_game g_test_game;
+s_tag_instance *g_tag_instances = g_test_tags;
+s_current_game *g_current_game = &g_test_game;
 static s_record_pool g_test_objects;
 static s_unit_record g_test_unit;
 static s_tag_header_globals g_test_globals;
@@ -72,8 +78,19 @@ void aim_test_player(long port)
 	g_test_time.active = true;
 	memset(g_input_gamepad_globals, 0, sizeof(g_input_gamepad_globals));
 	g_test_flies = g_test_in_menu = false;
-	g_test_object_header.object = &g_test_unit;
-	g_test_objects.data = (byte *)&g_test_object_header;
+	g_test_headers[0].object = &g_test_unit;
+	g_test_objects.data = (byte *)g_test_headers;
+	g_test_unit.parent_index = g_test_unit.parent_seat_index = NONE;
+	g_test_unit.primary_weapon_slot = 0;
+	g_test_unit.secondary_weapon_slot = NONE;
+	auto gamepads = (s_player_gamepad_storage *)g_input_gamepad_globals;
+	auto buttons = gamepads->preferences[port].button_map;
+	buttons[_gamepad_action_zoom] = _gamepad_button_right_stick;
+	buttons[_gamepad_action_jump] = _gamepad_button_a;
+	buttons[_gamepad_action_throw_grenade] = _gamepad_button_left_trigger;
+	buttons[_gamepad_action_melee] = _gamepad_button_b;
+	gamepads->mapped[port].dual_fire_action_index = _gamepad_action_throw_grenade;
+	gamepads->mapped[port].b_button_action_index = _gamepad_action_melee;
 	g_test_globals.player_information = (byte *)&g_test_player_rules;
 	aim_test_stun(0, 0);
 }
@@ -174,4 +191,168 @@ unsigned long aim_test_seen()
 	unsigned long seen = g_test_control.action_mask;
 	g_test_control.action_mask = 0;
 	return seen;
+}
+
+/* A scene can take the player's body away without opening a menu. */
+void aim_test_no_unit()
+{
+	g_test_player.unit_index = NONE;
+}
+
+/* Compare every action, including those that should have no button. */
+static bool action_buttons(const signed char expected[PORT_WINDOW_ACTION_COUNT])
+{
+	port_window_actions actions = play_actions(&g_test_player);
+	return memcmp(actions.button, expected, sizeof(actions.button)) == 0;
+}
+
+bool aim_test_layouts()
+{
+	enum { lt = _gamepad_button_left_trigger, rt = _gamepad_button_right_trigger, b = _gamepad_button_b,
+		zoom = _gamepad_button_right_stick };
+	aim_test_player(1);
+	auto gamepads = (s_player_gamepad_storage *)g_input_gamepad_globals;
+	auto buttons = gamepads->preferences[1].button_map;
+	signed char expected[PORT_WINDOW_ACTION_COUNT];
+	memset(expected, NONE, sizeof(expected));
+	expected[PORT_WINDOW_ZOOM] = zoom;
+	expected[PORT_WINDOW_GRENADE] = lt;
+	bool ok = action_buttons(expected);
+
+	buttons[_gamepad_action_zoom] = b;
+	expected[PORT_WINDOW_ZOOM] = b;
+	ok &= action_buttons(expected);
+
+	buttons[_gamepad_action_zoom] = zoom;
+	buttons[_gamepad_action_throw_grenade] = rt;
+	buttons[_gamepad_action_fire] = lt;
+	expected[PORT_WINDOW_ZOOM] = zoom;
+	expected[PORT_WINDOW_GRENADE] = rt;
+	ok &= action_buttons(expected);
+
+	g_test_unit.secondary_weapon_slot = 1;
+	memset(expected, NONE, sizeof(expected));
+	expected[PORT_WINDOW_LEFT_WEAPON] = rt;
+	ok &= action_buttons(expected);
+
+	/* Melee on the left trigger leaves grenades on B. */
+	buttons[_gamepad_action_throw_grenade] = b;
+	buttons[_gamepad_action_fire] = rt;
+	buttons[_gamepad_action_melee] = lt;
+	gamepads->mapped[1].dual_fire_action_index = _gamepad_action_melee;
+	expected[PORT_WINDOW_LEFT_WEAPON] = lt;
+	ok &= action_buttons(expected);
+
+	g_test_unit.primary_weapon_slot = NONE;
+	memset(expected, NONE, sizeof(expected));
+	expected[PORT_WINDOW_ZOOM] = zoom;
+	expected[PORT_WINDOW_GRENADE] = b;
+	ok &= action_buttons(expected);
+
+	aim_test_no_unit();
+	memset(expected, NONE, sizeof(expected));
+	return ok && action_buttons(expected);
+}
+
+/* Return the primary weapon index and write the vehicle or mount index
+   to holder. With no primary slot, return NONE and leave holder alone. */
+long __stdcall unit_find_usable_weapon(long vehicle_index, long *holder)
+{
+	auto vehicle = UNIT_RECORD_AT(vehicle_index);
+	long index = vehicle->primary_weapon_slot == NONE ? vehicle->first_child_index : vehicle_index;
+	if (index == NONE || UNIT_RECORD_AT(index)->primary_weapon_slot == NONE)
+		return NONE;
+	*holder = index;
+	auto unit = UNIT_RECORD_AT(index);
+	return unit->weapon_object_indices[unit->primary_weapon_slot];
+}
+
+bool aim_test_seats()
+{
+	static s_unit_record vehicle, mount;
+	static s_vehicle_tag_definition drive;
+	static s_object_common_datum gun, second_gun;
+	static s_weapon_definition weapon;
+	static s_weapon_trigger_definition triggers[2];
+	enum { primary_input = 0, secondary_input = 1, third_input = 2 };
+	enum { boost_mask = 1 << 28, handbrake_mask = 1 << 17 };
+	signed char expected[PORT_WINDOW_ACTION_COUNT];
+	aim_test_player(0);
+	g_test_unit.parent_index = 1;
+	g_test_unit.parent_seat_index = 2;
+	g_test_headers[1].object = &vehicle;
+	g_test_headers[2].object = &gun;
+	vehicle.object_type = _object_kind_vehicle;
+	vehicle.first_child_index = NONE;
+	vehicle.definition_index = 0;
+	gun.definition_index = 1;
+	g_test_tags[0].bytes = (byte *)&drive;
+	g_test_tags[1].bytes = (byte *)&weapon;
+	vehicle.primary_weapon_slot = 0;
+	vehicle.secondary_weapon_slot = NONE;
+	vehicle.weapon_object_indices[0] = 2;
+	weapon.trigger_count = 1;
+	weapon.triggers = triggers;
+	triggers[0].input_index = secondary_input;
+
+	enum { lt = _gamepad_button_left_trigger, jump = _gamepad_button_a };
+	bool ok = true;
+	int const types[] = {_vehicle_differential_drive, _vehicle_wheel_drive, _vehicle_kind_hover,
+		_vehicle_skating, _vehicle_flight, _vehicle_no_drive};
+	for (int type : types)
+	{
+		drive.type = type;
+		drive.unit.flags = type == _vehicle_skating || type == _vehicle_flight ? boost_mask : 0;
+		drive.flags = type == _vehicle_wheel_drive ? handbrake_mask : 0;
+		for (int roles = 0; roles < 4; roles++)
+		{
+			bool driver = roles & 1, gunner = roles & 2;
+			vehicle.driver_index = driver ? 0 : NONE;
+			vehicle.gunner_index = gunner ? 0 : NONE;
+			bool ground = type == _vehicle_differential_drive || type == _vehicle_wheel_drive || type == _vehicle_skating;
+			memset(expected, NONE, sizeof(expected));
+			if (driver && (type == _vehicle_skating || type == _vehicle_flight))
+				expected[PORT_WINDOW_BOOST] = lt;
+			if (driver && ground)
+				expected[PORT_WINDOW_BRAKE] = jump;
+			if (driver && type == _vehicle_wheel_drive)
+				expected[PORT_WINDOW_HANDBRAKE] = lt;
+			if (gunner)
+				expected[PORT_WINDOW_SECONDARY] = lt;
+			if (driver && type == _vehicle_flight)
+				expected[PORT_WINDOW_TRICK] = jump;
+			ok &= action_buttons(expected);
+		}
+	}
+	/* A fixed gun with just a primary trigger, then two such guns on a mount. */
+	triggers[0].input_index = primary_input;
+	memset(expected, NONE, sizeof(expected));
+	ok &= action_buttons(expected);
+	vehicle.primary_weapon_slot = NONE;
+	vehicle.first_child_index = 3;
+	g_test_headers[3].object = &mount;
+	g_test_headers[4].object = &second_gun;
+	second_gun.definition_index = 1;
+	mount.primary_weapon_slot = 0;
+	mount.secondary_weapon_slot = 1;
+	mount.weapon_object_indices[0] = 2;
+	mount.weapon_object_indices[1] = 4;
+	expected[PORT_WINDOW_SECONDARY] = lt;
+	ok &= action_buttons(expected);
+
+	/* The third input works outside multiplayer. A secondary input
+	   takes priority even if the third input comes first in the tag. */
+	mount.secondary_weapon_slot = NONE;
+	triggers[0].input_index = third_input;
+	g_test_game.game_mode = _game_mode_campaign_level;
+	expected[PORT_WINDOW_SECONDARY] = _gamepad_button_b;
+	ok &= action_buttons(expected);
+	weapon.trigger_count = 2;
+	triggers[1].input_index = secondary_input;
+	expected[PORT_WINDOW_SECONDARY] = lt;
+	ok &= action_buttons(expected);
+	weapon.trigger_count = 1;
+	g_test_game.game_mode = _game_mode_multiplayer;
+	expected[PORT_WINDOW_SECONDARY] = NONE;
+	return ok && action_buttons(expected);
 }

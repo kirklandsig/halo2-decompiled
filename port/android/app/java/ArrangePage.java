@@ -1,5 +1,5 @@
 // The page "Arrange the touch buttons": the controls on the whole screen as in play (ArrangeView), and a few keys in its
-// middle. The settings page opens it with the layout and the picture that the player has chosen, and gets the new layout
+// middle. The settings page opens it with the layout and picture shape the player has chosen, and gets the new layout
 // back when the player taps Done.
 package io.github.kirklandsig.halo2port;
 
@@ -22,8 +22,8 @@ public final class ArrangePage extends Activity {
     private ArrangeView view;
     private String[] names;     // Button names by their numbers in Touch. The stick has a separate name.
 
-    // Return the intent that opens the page on this layout, over the picture that the player has chosen. When the player
-    // keeps the layout, the page gives back RESULT_OK and another intent, which has the new layout as LAYOUT.
+    // Return the intent that previews this layout over the chosen picture shape and counter positions.
+    // If the player keeps the layout, the page returns RESULT_OK and an intent with the new layout as LAYOUT.
     static Intent intent(Context context, String layout, PictureChoice picture) {
         return new Intent(context, ArrangePage.class).putExtra(LAYOUT, layout).putExtra(WIDE, picture.wide)
                 .putExtra(STRETCHED, picture.stretched);
@@ -36,7 +36,7 @@ public final class ArrangePage extends Activity {
         PictureChoice picture = new PictureChoice();
         picture.wide = getIntent().getBooleanExtra(WIDE, false);
         picture.stretched = getIntent().getBooleanExtra(STRETCHED, false);
-        names = getResources().getStringArray(R.array.controls);
+        names = TouchPicture.singleLineLabels(getResources());
         String layout = state == null ? opened() : state.getString(LAYOUT);
         view = new ArrangeView(this, TouchLayout.read(layout), picture, findViewById(R.id.arrange_keys), this::describe);
         ((FrameLayout)findViewById(R.id.arrange_screen)).addView(view, 0);
@@ -45,6 +45,7 @@ public final class ArrangePage extends Activity {
         onTap(R.id.all_smaller, () -> view.resizeAll(-1));
         onTap(R.id.all_larger, () -> view.resizeAll(1));
         onTap(R.id.toggle_button, view::toggleButton);
+        onTap(R.id.tap_to_hold, view::toggleHold);
         onTap(R.id.arrange_reset, view::reset);
         onTap(R.id.arrange_done, this::keep);
         describe();
@@ -67,7 +68,7 @@ public final class ArrangePage extends Activity {
     }
 
     private String name(int control) {
-        return control == MOVE ? getString(R.string.stick) : names[control].replace('\n', ' ');
+        return control == MOVE ? getString(R.string.stick) : names[control];
     }
 
     // Write the sizes, and which controls lie over each other.
@@ -80,6 +81,9 @@ public final class ArrangePage extends Activity {
         Button toggle = findViewById(R.id.toggle_button);
         toggle.setEnabled(TouchLayout.canHide(marked));
         toggle.setText(view.layout().hidden(marked) ? R.string.show_button : R.string.hide_button);
+        Button hold = findViewById(R.id.tap_to_hold);
+        hold.setVisibility(TouchLayout.canHold(marked) ? View.VISIBLE : View.GONE);
+        hold.setText(view.layout().tapToHold(marked) ? R.string.hold_on : R.string.hold_off);
         this.<TextView>findViewById(R.id.all_size).setText(getString(R.string.size, getString(R.string.all),
                 view.layout().sizeOfAll()));
         StringBuilder covered = new StringBuilder();

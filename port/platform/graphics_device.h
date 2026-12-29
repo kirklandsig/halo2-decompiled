@@ -1,6 +1,6 @@
 /* port: the console's graphics device as the game uses it (first part):
    render and texture-stage states, primitive types, blend, compare,
-   stencil, cull, address, filter and fill values, colours, the resource
+   stencil, cull, address, filter and fill values, colors, the resource
    headers (resources, pixel containers, textures, surfaces, palettes),
    the pixel shader definition and the device calls the game makes most.
    This header is part of the platform layer's xtl.h and d3d8.h.

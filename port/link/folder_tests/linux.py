@@ -52,7 +52,7 @@ def check_linux(check):
     got = p.play(**p.desktop([]))
     check("play.sh: the next start", first.ran(got, p.root / "d") and not p.asked(), got)
     got = p.play(whole)
-    check("play.sh: a folder behind it", first.ran(got, whole) and p.memory() == "%s\n" % whole, got)
+    check("play.sh: a folder passed on the command line", first.ran(got, whole) and p.memory() == "%s\n" % whole, got)
     got = p.play()
     check("play.sh: and it is remembered", first.ran(got, whole), got)
     got = p.play("my disc.iso", cwd=copies)

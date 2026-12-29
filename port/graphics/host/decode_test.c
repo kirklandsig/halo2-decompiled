@@ -162,7 +162,7 @@ static void random_texture(struct test_format const *f, struct port_sampler *s)
 	int const blocks = uses_compressed_blocks(f->format);
 	DWORD at = 0, level, faces, k;
 	memset(s, 0, sizeof(*s));
-	/* some of the memory anew, blocks of two like colours among it */
+	/* some of the memory anew, blocks of two like colors among it */
 	for (k = 0; k < TEST_BYTES / 256; k++)
 		((DWORD *)(void *)memory)[test_next() % (TEST_BYTES / 4)] = test_next() % 8 ? test_next() : 0x84108410u;
 	for (k = 0; k < PORT_PALETTE_ENTRIES; k++)
@@ -321,7 +321,7 @@ static void byte_reader_limits(void)
 	test_check("so is a volume", both_readers_refuse(&s));
 	s.volume = 0;
 	s.signs = 1;
-	test_check("and a texture with a part under the colour sign", both_readers_refuse(&s));
+	test_check("and a texture with a part under the color sign", both_readers_refuse(&s));
 	s.signs = 0;
 	s.swizzled = 1;
 	s.width = s.mips[0].width = 7;

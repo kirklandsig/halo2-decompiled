@@ -10,19 +10,13 @@ import pytest
 pytest.importorskip('unicorn')
 from unicorn import UC_HOOK_CODE, UcError
 from unicorn import x86_const as r
-from test_solver_rows import HEAP, STACK, STOP, solver_images  # noqa: F401
+from test_solver_rows import HEAP, STACK, STOP, symbol, solver_images  # noqa: F401
 
 WORLD, FIRST, SECOND, LAST = [HEAP + x for x in (0, 0x200, 0x400, 0x600)]
 DEST, SOURCE = FIRST + 0x68, SECOND + 0x68
 ACTIVE, PAIRS_A, PAIRS_B, ALTERNATE = [HEAP + x for x in (0x800, 0x1000, 0x1400, 0x1800)]
 BODIES, AGENTS, MEMBERS, TABLE, MEMORY, BLOCK = [HEAP + x for x in (0x2000, 0x3000, 0x4000, 0x6000, 0x6200, 0x7000)]
 ALLOCATE, RELEASE, OVERFLOW, UNSTACK, AGENT_FIRST, AGENT_SECOND, DELETE = [STOP + x for x in range(16, 128, 16)]
-
-
-def symbol(mapping, name):
-    hits = {s.va for s in mapping.find(name)}
-    assert len(hits) == 1, (name, hits)
-    return hits.pop()
 
 
 def initial(seed, overflow, grow):

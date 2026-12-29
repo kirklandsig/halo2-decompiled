@@ -41,7 +41,7 @@ def add_build_options(ap):
              "--port-flag=-fsanitize=undefined)")
     add("--game-opt", choices=LEVELS, metavar="LEVEL",
         help="build the game's files and the port's C++ files at -O<LEVEL> and list loops (--loops). "
-             "To limit optimisations the game cannot tolerate, clang adds %s. GCC uses its own list of flags."
+             "To limit optimizations the game cannot tolerate, clang adds %s. GCC uses its own list of flags."
              % " ".join(GAME_OPT_FLAGS["clang"]))
     add("--port-opt", choices=["0"] + LEVELS, metavar="LEVEL",
         help="build the port's own C files at -O<LEVEL> in place of the level their folder's command names")

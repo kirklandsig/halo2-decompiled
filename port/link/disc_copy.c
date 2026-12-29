@@ -255,7 +255,7 @@ static int copy_bytes(struct copy *copy, const struct port_disc_image_file *file
 	int map = is_map(file->name), answer;
 	while (at < file->size)
 	{
-		/* a map's header first, by itself: the checksum's blocks begin behind it */
+		/* Read the map header separately. The checksum starts with the first block after it. */
 		size_t most = map && at == 0 ? PORT_MAP_HEADER : PORT_MAP_BLOCK;
 		if (most > file->size - at)
 			most = file->size - at;

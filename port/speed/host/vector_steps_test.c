@@ -38,11 +38,11 @@ static uint32_t test_vector_word(void)
 		/* Signed zeros, subnormals, units and halfway rounding cases. */
 		0x00000000, 0x80000000, 0x00000001, 0x807fffff, 0x3f800000, 0xbf800000,
 		0x3f000000, 0x3fc00000, 0x40200000, 0xbf000000, 0xbfc00000,
-		/* Just above 2^23, then the signed 32-bit conversion limits and their neighbours. */
+		/* Just above 2^23, then the signed 32-bit conversion limits and their neighbors. */
 		0x4b000001, 0x4effffff, 0x4f000000, 0x4f000001, 0xcf000000, 0xcf000001,
 		/* Largest finite float, positive and negative infinity. */
 		0x7f7fffff, 0x7f800000, 0xff800000,
-		/* Quiet NaNs of both signs, a signalling NaN and maximal payloads. */
+		/* Quiet NaNs of both signs, a signaling NaN and maximal payloads. */
 		0x7fc00000, 0xffc00000, 0x7fa05a5a, 0x7fffffff, 0xffffffff,
 		/* Byte shuffle indices and the two signed byte limits. */
 		0x0f0e0d0c, 0x80808080, 0x7f7f7f7f
@@ -129,7 +129,7 @@ static void test_steps(void)
 	TEST_WHOLES("chosen", (__m256i)port_halves_blendv_ps(a, b, c));
 	TEST_WHOLES("bytes chosen", port_halves_shuffle_epi8(ai, bi));
 	TEST_WHOLES("words chosen", port_halves_permutevar8x32_epi32(ai, bi));
-	TEST_WHOLES("neighbours", port_halves_madd_epi16(ai, bi));
+	TEST_WHOLES("neighbors", port_halves_madd_epi16(ai, bi));
 	TEST_WHOLES("low products", port_halves_mullo_epi16(ai, bi));
 	TEST_WHOLES("high products", _mm_mulhi_epu16(LOW(ai), LOW(bi)));
 	TEST_WHOLES("bytes made", _mm_packus_epi16(LOW(ai), LOW(bi)));

@@ -165,8 +165,8 @@ static const struct { unsigned long code; const char *words; } port_crash_words[
    have come under any */
 static char *port_text_whose(char *at, unsigned long address)
 {
-	/* what the memory query gives for information 2, the name of the file that the memory is mapped from: a
-	   UNICODE_STRING with its text behind it */
+	/* Information class 2 returns the name of the mapped file as a
+	   UNICODE_STRING followed by its text. */
 	static struct { unsigned short length, most; unsigned short *text; unsigned short room[600]; } file;
 	enum { PE_HEADER_OFFSET = 0x3c, PE_IMAGE_SIZE_OFFSET = 0x50 };
 	const unsigned char *pe = (const unsigned char *)__ImageBase + *(const unsigned long *)(__ImageBase + PE_HEADER_OFFSET);

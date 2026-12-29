@@ -34,8 +34,8 @@ import object_files
 # g_name is a C name, or a C++ one in a Linux-named object.
 # _ZL<length>g_name is a C++ name that such an object keeps to itself.
 # ?g_name@@3<type> is a C++ name in a Microsoft-named object.
-# An address stands plain, g_<address>, or behind a word, g_<word>_<address>,
-# where the number may mean something else (named_address).
+# An address can appear alone in g_<address> or after a word in g_<word>_<address>.
+# In the second form the number may mean something else (named_address).
 IDENT_RE = re.compile(r"^(?:\?(g_\w+)@@3|(?:_ZL\d+)?(g_\w+)$)")
 # a name with an address defined as something else: a field of a record, mostly
 FIELD_RE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(g_\w+)[ \t]+(?=\S)", re.M)
@@ -172,7 +172,7 @@ def bases_of(places):
         got, plain = starts[record], plain_of(record)
         word, own = address_said(plain) or ("", None)
         if own is not None and word and own not in got:
-            own = None                                  # a number of another kind behind a word
+            own = None                                  # the number after the word has another meaning
         votes = dict((b, len(set(n for n, _, _ in v))) for b, v in got.items())
         best = own if own is not None else max(sorted(votes), key=votes.get)
         if own is None and list(votes.values()).count(votes[best]) == 1:

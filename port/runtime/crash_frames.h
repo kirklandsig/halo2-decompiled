@@ -1,8 +1,8 @@
 /* port/runtime/crash_frames.h: who called the place a program crashed at, read from the thread's stack, for the crash
    reports of Linux (fault_report_linux.h) and Windows (windows/start_crash.h).
 
-   The game's functions and most of the port's keep a frame pointer: each frame holds the address of the one above it and
-   behind that the return address. A library may use that register for something else, and graphics drivers mostly do. Then
+   The game's functions and most of the port's keep a frame pointer. Each frame holds the address of the frame above it,
+   followed by the return address. A library may use that register for something else, and graphics drivers mostly do. Then
    the first frames are looked for on the stack above the stack pointer: several that follow one another, since a word may
    look like a frame by accident. Calls that are over leave frames there too, so the first few callers can, rarely, be
    theirs. */

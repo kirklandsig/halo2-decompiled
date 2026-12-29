@@ -32,7 +32,7 @@ enum
 };
 enum
 {
-	EXPOSED = 3, RESIZED = 5, SIZE_CHANGED = 6, MINIMISED = 7, RESTORED = 9,
+	EXPOSED = 3, RESIZED = 5, SIZE_CHANGED = 6, MINIMIZED = 7, RESTORED = 9,
 	FOCUS_GAINED = 12, FOCUS_TAKEN_AWAY = 13, WINDOW_CLOSE = 14
 };
 enum { DISPLAY_DISCONNECTED = 3 };
@@ -489,7 +489,7 @@ static int my_texture_update(void *texture, const void *place, const void *pixel
 {
 	return 0;
 }
-static int my_colour(void *renderer, int red, int green, int blue, int alpha)
+static int my_color(void *renderer, int red, int green, int blue, int alpha)
 {
 	return 0;
 }
@@ -566,7 +566,7 @@ static const struct
 	{"SDL_GetRendererInfo", (void *)my_renderer_info, -1, 0},
 	{"SDL_GetRendererOutputSize", (void *)my_output_size, -1, 0}, {"SDL_CreateTexture", (void *)my_texture, 0, 0},
 	{"SDL_DestroyTexture", (void *)my_texture_gone, 0, 0}, {"SDL_UpdateTexture", (void *)my_texture_update, -1, 0},
-	{"SDL_SetTextureBlendMode", (void *)my_texture_set, -1, 0}, {"SDL_SetRenderDrawColor", (void *)my_colour, -1, 0},
+	{"SDL_SetTextureBlendMode", (void *)my_texture_set, -1, 0}, {"SDL_SetRenderDrawColor", (void *)my_color, -1, 0},
 	{"SDL_RenderSetViewport", (void *)my_viewport, -1, 0}, {"SDL_RenderClear", (void *)my_clear, -1, 0},
 	{"SDL_RenderCopy", (void *)my_copy, -1, 0}, {"SDL_RenderPresent", (void *)my_present, 0, 0},
 	{"SDL_RenderReadPixels", (void *)my_read, -1, 0},

@@ -694,6 +694,24 @@ static __attribute__((noinline)) int port_rename_from(const unsigned short *from
 	}
 }
 
+/* Keep the two wide paths in separate frames as in port_rename_from.
+   With no flags MoveFileExW refuses to replace an existing name. */
+static __attribute__((noinline)) int port_move_folder_from(const unsigned short *from, const char *to)
+{
+	unsigned short wide[PORT_HOST_WIDE_SIZE];
+	if (port_host_wide_name(to, wide, PORT_HOST_WIDE_SIZE) != 0)
+		return -1;
+	return MoveFileExW(from, wide, 0) ? 0 : port_fails_with(port_name_error());
+}
+
+int port_host_move_folder(const char *from, const char *to)
+{
+	unsigned short wide[PORT_HOST_WIDE_SIZE];
+	if (port_host_wide_name(from, wide, PORT_HOST_WIDE_SIZE) != 0)
+		return -1;
+	return port_move_folder_from(wide, to);
+}
+
 int port_host_rename(const char *from, const char *to)
 {
 	unsigned short wide[PORT_HOST_WIDE_SIZE];

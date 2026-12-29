@@ -300,7 +300,7 @@ def options():
     ap.add_argument("--compiler", choices=("clang", "gcc"), default="clang")
     ap.add_argument("--target", choices=("msvc-elf", "msvc", "linux"), default="msvc-elf",
                     help="clang's target, as port/probe.py names them (default: msvc-elf)")
-    ap.add_argument("--opt", choices=("0", "1", "2"), default="1", help="the test's optimisation level (default: 1)")
+    ap.add_argument("--opt", choices=("0", "1", "2"), default="1", help="the test's optimization level (default: 1)")
     ap.add_argument("--wine", action="store_true", help="with --target msvc: run the programs under Wine")
     ap.add_argument("--windows-dlls", metavar="DIR", help="the folder of 32-bit Windows DLLs (default: Wine's)")
     ap.add_argument("--prints", type=int, default=20000, metavar="N",

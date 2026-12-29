@@ -17,15 +17,13 @@ from unicorn.x86_const import (
     UC_X86_REG_EIP, UC_X86_REG_EFLAGS, UC_X86_REG_FPCW, UC_X86_REG_FPTAG,
     UC_X86_REG_FPSW, UC_X86_REG_MXCSR,
 )
-from test_solver_rows import HEAP, STACK, STOP, solver_images  # noqa: F401
+from test_solver_rows import HEAP, STACK, STOP, symbol, solver_images  # noqa: F401
 
 SEARCH, FIRST, SECOND, TRANSFORM, STATE, RESULT = [HEAP+x for x in (0,1024,1280,1536,1792,2048)]
 VTABLE, SUPPORT, VERTICES = HEAP+2304, STOP+16, STOP+32
 
 def address(symbols, name):
-    hits = {s.va for s in symbols.find(name)}
-    assert len(hits) == 1, ('rebuild the checker image', name, hits)
-    return hits.pop()
+    return symbol(symbols, name, hint='rebuild the checker image')
 
 def words(uc, address_, count):
     return struct.unpack('<'+'I'*count, uc.mem_read(address_,4*count))

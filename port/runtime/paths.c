@@ -17,9 +17,9 @@
      program's folder cannot be found, the current folder takes its place;
    - drive X: is <root>/x (the letter in lower case), or the folder
      $HALO2_PORT_DRIVE_X names (upper-case letter), so the game's disc
-     (d:) can stay where it is. d: can also be the image of the disc: then
-     the path goes on behind the image's name, "/games/disc.iso/maps/x.map",
-     and disc_files.c finds the place in it;
+     (d:) can stay where it is. If d: is a disc image, the path within it
+     follows the image name, as in "/games/disc.iso/maps/x.map".
+     disc_files.c locates the file in the image;
    - a path without a drive is on d:, the title's own drive; an empty
      path names nothing, and fails as a path not found;
    - backslashes become slashes; "." is dropped and ".." goes up, never
@@ -400,7 +400,7 @@ static size_t port_length_above(const char *host_path, size_t length, size_t dri
 	return length > drive_length ? length - 1 : length;
 }
 
-/* puts COMPONENT behind the LENGTH letters of a host path. On Linux, if the
+/* Append COMPONENT to a host path of LENGTH bytes. On Linux, if the
    exact name is missing, use the spelling of a matching name in the folder
    listing. The list can also hold names from earlier unsuccessful lookups.
    With no match, keep the game's spelling. 0, or -1 with both errors set */

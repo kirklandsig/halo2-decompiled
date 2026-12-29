@@ -51,6 +51,12 @@ static int turns_long_at_240(const char *start, const char *longer, size_t skipp
 	return plain && strcmp(wide_form(path), want) == 0;
 }
 
+static int has_long_path_prefix(const char *form)
+{
+	static const char prefix[] = "\\\\?\\";
+	return strncmp(form, prefix, sizeof(prefix) - 1) == 0;
+}
+
 static void test_wide_names(void)
 {
 	enum { UTF_8 = 65001 };
@@ -85,9 +91,9 @@ static void test_wide_names(void)
 		right == sizeof(forms) / sizeof(forms[0]) && right == 23);
 	/* UTF-8 encodes the superscript digits with two bytes each. */
 	TEST_CHECK("port_host_wide_name", "COM and LPT take superscript 1, 2 and 3 as device digits, but not zero",
-		strncmp(wide_form("C:/COM\xc2\xb9"), "\\\\?\\", 4) == 0 &&
-		strncmp(wide_form("C:/lpt\xc2\xb2.map"), "\\\\?\\", 4) == 0 &&
-		strncmp(wide_form("C:/com\xc2\xb3"), "\\\\?\\", 4) == 0 &&
+		has_long_path_prefix(wide_form("C:/COM\xc2\xb9")) &&
+		has_long_path_prefix(wide_form("C:/lpt\xc2\xb2.map")) &&
+		has_long_path_prefix(wide_form("C:/com\xc2\xb3")) &&
 		strcmp(wide_form("C:/COM0/lpt0"), "C:\\COM0\\lpt0") == 0);
 	TEST_CHECK("port_host_wide_name", "a path of 239 characters goes plain, one of 240 in the longer form",
 		turns_long_at_240("C:\\", "\\\\?\\C:\\", 3));
@@ -98,7 +104,7 @@ static void test_wide_names(void)
 	   one; one too long for the buffer is refused */
 	snprintf(want, sizeof(want), "%s", wide_form("here/aux/x"));
 	TEST_CHECK("port_host_wide_name", "a relative path with a special name is made whole",
-		strncmp(want, "\\\\?\\", 4) == 0 && want[5] == ':' && strlen(want) > strlen("\\\\?\\C:\\") + strlen(ending) &&
+		has_long_path_prefix(want) && want[5] == ':' && strlen(want) > strlen("\\\\?\\C:\\") + strlen(ending) &&
 		strcmp(want + strlen(want) - strlen(ending), ending) == 0);
 	memset(path, 'p', sizeof(path));
 	path[sizeof(path) - 1] = 0;
@@ -152,11 +158,11 @@ static void test_thread_ids(void)
 		port_host_thread_id_source() == 1);
 	say_both_ids(&ids[0]);
 	for (i = 0; i < 8; i++)
-		if (pthread_create(&threads[i], NULL, say_both_ids, &ids[i + 1]) == 0)
+		if (pthread_create(&threads[started], NULL, say_both_ids, &ids[i + 1]) == 0)
 			started++;
 		else
 			ids[i + 1].layer = ids[i + 1].handle = 0;
-	for (i = 0; i < 8; i++)
+	for (i = 0; i < started; i++)
 		pthread_join(threads[i], NULL);
 	for (i = 0; i < 9; i++)
 	{
@@ -321,7 +327,11 @@ static int test_message(void)
 	pthread_t player;
 	struct timespec from, to;
 	g_message.user32 = LoadLibraryA("user32.dll");
-	pthread_create(&player, NULL, message_player, NULL);
+	if (pthread_create(&player, NULL, message_player, NULL) != 0)
+	{
+		TEST_CHECK("pthread_create", "starts the thread that closes the message window", 0);
+		return 1;
+	}
 	clock_gettime(CLOCK_MONOTONIC, &from);
 	port_host_message(MESSAGE_TEXT, 60);
 	clock_gettime(CLOCK_MONOTONIC, &to);

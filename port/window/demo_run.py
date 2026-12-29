@@ -274,7 +274,7 @@ def print_folder_lines(lines, prefix, heading):
 
 
 def report_run(out, began, sound):
-    """Summarise logs and reports in out written since began.
+    """Summarize logs and reports in out written since began.
     Print window and frame data, graphics and file diagnostics, physics
     messages, sound messages and the reason the run ended.
     sound is the dict of the run's sound settings. If it is empty, the run

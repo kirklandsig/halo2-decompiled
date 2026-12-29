@@ -417,7 +417,7 @@ static int port_library_has_focus(void)
 
 /* Lets the screen saver run while nobody plays, and keeps it off again afterwards. Otherwise the
    library keeps the display awake while its video is running, so a player who leaves the game
-   minimised could keep the PC from sleeping or locking itself. */
+   minimized could keep the PC from sleeping or locking itself. */
 static void port_library_let_rest(int on)
 {
 	static int resting;
@@ -450,7 +450,7 @@ static void port_library_window_event(int what, uint32_t time, double now)
 	case PORT_LIBRARY_FOCUS_GAINED:
 	case PORT_LIBRARY_FOCUS_LOST:
 		port_library_focus_came(what == PORT_LIBRARY_FOCUS_GAINED, time);
-		/* a Wayland desktop does not tell that the window was minimised, only that the focus went.
+		/* a Wayland desktop does not tell that the window was minimized, only that the focus went.
 		   Losing focus releases held keys. Once the window has had focus, losing it also
 		   silences the PC's gamepads */
 		if (port_library_on_wayland())

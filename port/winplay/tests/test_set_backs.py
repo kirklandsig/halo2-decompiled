@@ -2,7 +2,7 @@
 
 A fall means that the level went back to a checkpoint, called a set back here, that another level began, or
 that a level's opening scene ended. Start with level_set_back for the first and level_next for the others.
-level_pace_learnt and level_rest_grows call the level answer by hand. They check the walking speed learned
+level_pace_learned and level_rest_grows call the level answer by hand. They check the walking speed learned
 again and the rest after a set back."""
 
 from winplay.player import common, level, steering
@@ -121,7 +121,7 @@ def level_set_back():
 
 
 @check
-def level_pace_learnt():
+def level_pace_learned():
     """Check how the player estimates walking speed and learns it again after a return to a checkpoint.
     With at least three samples the estimate is the second-highest recent speed. One unusually fast walk
     cannot set the pace by itself. The faster walks drop out after RATE_KEPT more walks.

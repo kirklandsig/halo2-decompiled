@@ -5,9 +5,8 @@ import struct
 import pytest
 
 pytest.importorskip('unicorn')
-from unicorn import UC_HOOK_CODE
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_ESP, UC_X86_REG_EIP
-from test_solver_rows import HEAP, STOP, solver_images  # noqa: F401
+from test_solver_rows import HEAP, STOP, code_hooks, solver_images  # noqa: F401
 from test_solver_validation import address, execute
 
 SCRATCH, ALLOCATOR, TABLE = HEAP + 0x1000, HEAP + 0x1100, HEAP + 0x1180
@@ -116,11 +115,9 @@ def run_workspace(uc, entry, solver, globals_, seed, data, args):
         machine.reg_write(UC_X86_REG_ESP, sp + cleanup)
         machine.reg_write(UC_X86_REG_EIP, ret)
 
-    hooks = [uc.hook_add(UC_HOOK_CODE, hook, begin=a, end=a)
-             for a in (ALLOCATE, RELEASE, EXPORT, IMPORT, BUILD, solver)]
-    try: execute(uc, entry, args)
-    finally:
-        for handle in hooks: uc.hook_del(handle)
+    targets = (ALLOCATE, RELEASE, EXPORT, IMPORT, BUILD, solver)
+    with code_hooks(uc, [(target, hook) for target in targets]):
+        execute(uc, entry, args)
     actual = bytearray(uc.mem_read(HEAP, 65536))
     timer_cursor = words(uc, globals_['g_physlib_timing_buffer_cursor'], 1)[0]
     if seed & 2:
@@ -173,9 +170,8 @@ def test_shared_deactivator_factory_against_retail(solver_images):
                 machine.reg_write(UC_X86_REG_ESP, sp + 12)
                 machine.reg_write(UC_X86_REG_EIP, ret)
 
-            handle = uc.hook_add(UC_HOOK_CODE, hook, begin=ALLOCATE, end=ALLOCATE)
-            try: result = execute(uc, function)
-            finally: uc.hook_del(handle)
+            with code_hooks(uc, [(ALLOCATE, hook)]):
+                result = execute(uc, function)
             assert result == BUFFER and calls == [(8, 0x26)]
             assert words(uc, BUFFER, 1)[0] == vtable
             actual = bytearray(uc.mem_read(HEAP, 65536))

@@ -154,7 +154,8 @@ def make_saves(folder, home, tools, pc):
 
 
 def answer(line):
-    """a stand-in for the game's program that ends with what is wrong with the player's copy"""
+    """Return the shell text of a stand-in for the game's program. It says on the standard error that line is wrong with the
+    player's copy, and ends with status 1."""
     return "echo \"port link: game data: %s\" >&2; exit 1" % line
 
 
@@ -181,7 +182,8 @@ PROGRAMS = {
 
 
 def make_program(folder, tools, pc):
-    """the game's program and the player's copy: the arguments the check is started with"""
+    """Make the stand-in for the game's program and the player's copy. Return their two paths, the arguments the check is started
+    with. For the word "nothing" the program's file is not made."""
     program, data = folder / "the game", folder / "copy"
     if pc["copy"] == "an image":
         data.write_bytes(b"")
@@ -207,8 +209,8 @@ def make_program(folder, tools, pc):
 
 
 def make_pc(folder, pc):
-    """the made-up PC: its system's places under folder/system, the stand-ins under folder/bin; the arguments the check is
-    started with"""
+    """Make the made-up PC: its system's places under folder/system, the stand-ins under folder/bin. Return the arguments the check
+    is started with: an empty list when the case gives no program."""
     system, tools, home = folder / "system", folder / "bin", folder / "home"
     make_system(system, pc)
     home.mkdir()
@@ -253,8 +255,10 @@ def run_case(shell, number, case):
     if pc["xbe"] is True:
         env["HALO2_PORT_XBE"] = str(folder / "elsewhere.xbe")
     if pc["started"] == "a double click" and words:
-        # no words: the program lies beside the script, and play.sh has
-        # written down where the copy is
+        # The check gets no arguments. The program lies beside the script,
+        # and data-folder.txt says where the copy is, as the game's program
+        # writes it down (port/link/first_start.c). An image has a second
+        # line there: its length and a sum.
         saves = (place if pc["home"] == "none" else folder / "home") / ".local/share/halo2-port"
         saves.mkdir(parents=True, exist_ok=True)
         if pc["data"] and not pc["file"]:

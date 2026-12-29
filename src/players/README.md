@@ -19,10 +19,14 @@ this machine. Each can have a player, a view and a gamepad. A *tick* is one step
 3. **Input, once a frame.** [`input_update_all`](input_gamepads.cpp) reads the gamepads.
    [`player_control_submit_local_actions`](player_control_action_submission.cpp) calls
    [`player_control_build_action`](player_control_action_builder.cpp) to fill one `s_player_action` for each local user with a player:
-   movement, view angles, buttons, chosen weapons and the object in reach.
+   movement, view angles, buttons, weapons and [the object in reach](player_interaction.cpp) for the [HUD prompt](../menus_and_screens/hud/README.md#how-it-works).
 4. **Actions, once a tick.** [`player_perform_action_requests`](player_lifecycle.cpp) carries out single requests, such as using
    something, a melee attack or a grenade. [`player_apply_unit_controls`](player_interaction.cpp) hands the rest to the unit.
-5. **Picking up.** Late in each tick, [`players_late_update`](player_lifecycle.cpp) calls
+5. **Falling out of the level.** [`players_late_update`](player_lifecycle.cpp) checks [`object_root_is_outside_world`](../characters/unit_object_type.cpp).
+   After more than half a second outside, it wakes the unit for [`object_advance_timers`](../weapons/damage.cpp) to handle the death request. Distributed clients skip this check.
+6. **Regrouping.** [`players_late_update`](player_lifecycle.cpp) can request a section switch at a trigger volume.
+   [`players_relocate_after_bsp_load`](player_creation.cpp) can then [move partners](player_relocation.cpp) to a flag or near the player who entered it.
+7. **Picking up.** The same late update calls
    [`player_touch_nearby_items`](player_interaction.cpp). A unit unattached to any other object can collect ammunition, grenades,
    power-ups and weapons by touch. This can add a primary weapon but never swaps one. It can put away or drop the weapon in the
    other hand. To swap, the player holds the use button for the primary hand or the switch button for the other hand
@@ -35,7 +39,7 @@ this machine. Each can have a player, a view and a gamepad. A *tick* is one step
 2. While it is down, [`player_control_read_gamepad`](player_control_gamepad_input.cpp) sets `_input_jump_bit`.
    If the button is down during a cutscene, the player must release it and press it again to jump.
 3. [`player_control_build_action`](player_control_action_builder.cpp) puts the bit into the action, and
-   [`player_control_submit_local_actions`](player_control_action_submission.cpp) gives the action to the simulation.
+   [`player_control_submit_local_actions`](player_control_action_submission.cpp) passes it to the [simulation](../network/simulation/README.md#in-a-distributed-game).
 4. In the tick, [`players_update_spawns_and_actions`](player_lifecycle.cpp) passes it through
    [`player_apply_unit_controls`](player_interaction.cpp) to
    [`unit_apply_control_state`](../characters/unit_object_type.cpp), which copies it to the unit's `input_buttons`.
@@ -48,8 +52,8 @@ this machine. Each can have a player, a view and a gamepad. A *tick* is one step
 - [player_lifecycle.cpp](player_lifecycle.cpp) shows what a tick does for each player. Its first comment lists the functions by subject.
 - [player_interaction.cpp](player_interaction.cpp) and [player_interaction.h](../../include/players/player_interaction.h) show what a
   player can use, take or enter.
-- [player_control_gamepad_input.cpp](player_control_gamepad_input.cpp) shows what a stick or button becomes, with turn speed and zoom.
-- [aim_assist.cpp](aim_assist.cpp) shows how the game helps a player to follow and hit a target.
+- [player_control_gamepad_input.cpp](player_control_gamepad_input.cpp) sets turn speed and applies zoom, aim slowdown and tracking.
+- [aim_assist.cpp](aim_assist.cpp) shows how the game chooses a target, measures its motion and adjusts a shot.
 - [player_datum.h](../../include/players/player_datum.h) shows all that the game keeps about a player.
 
 The view goes on in [cameras](../cameras/README.md), the body in [characters](../characters/README.md).
@@ -61,9 +65,9 @@ The note on [player input and unit actions](../../docs/notes/actions.md) explain
 
 | File | What it holds |
 | --- | --- |
-| [player_lifecycle.cpp](player_lifecycle.cpp) [.h](../../include/players/player_lifecycle.h) | Binds players to units and controllers, handles spawns, validates actions and advances timers |
+| [player_lifecycle.cpp](player_lifecycle.cpp) [.h](../../include/players/player_lifecycle.h) | Binds players to units and controllers, handles spawns and actions. `players_late_update` checks the world boundary and section triggers |
 | [game_players_setup.cpp](game_players_setup.cpp) [.h](../../include/players/game_players_setup.h) | Creates players from map options and restores hint progress from local profiles |
-| [player_creation.cpp](player_creation.cpp) [.h](../../include/players/player_creation.h) | Creates and restores players and moves them to another section of the level |
+| [player_creation.cpp](player_creation.cpp) [.h](../../include/players/player_creation.h) | Creates and restores players. `players_relocate_after_bsp_load` picks a regroup point after a section switch |
 | [local_player_lookup.cpp](local_player_lookup.cpp) [.h](../../include/players/local_player_lookup.h) | Checks whether a local user has a player and returns the player index |
 | [player_queries.cpp](player_queries.cpp) [.h](../../include/players/player_queries.h) | Walks over the players, finds a carried flag, bomb or ball and announces how many points are left to win |
 | [player_configuration_checks.cpp](player_configuration_checks.cpp) [.h](../../include/players/player_configuration_checks.h) | Checks colors, models and emblems, formats player identities and resets session settings |
@@ -74,7 +78,7 @@ The note on [player input and unit actions](../../docs/notes/actions.md) explain
 | File | What it holds |
 | --- | --- |
 | [player_spawn_influences.cpp](player_spawn_influences.cpp) [.h](../../include/players/player_spawn_influences.h) | Scores multiplayer spawn points using nearby threats, teammates, map zones and game rules |
-| [player_relocation.cpp](player_relocation.cpp) [.h](../../include/players/player_relocation.h) | Regroups players and vehicles near teammates and reserves displaced units for another spawn |
+| [player_relocation.cpp](player_relocation.cpp) [.h](../../include/players/player_relocation.h) | `player_relocate_on_bsp_switch` tries to place partners at the [regroup point](player_creation.cpp) and can reserve displaced units for another spawn |
 | [game_options_players.cpp](game_options_players.cpp) [.h](../../include/players/game_options_players.h) | Copies the roster and machine assignments into the next campaign level's options |
 | [campaign_players.cpp](campaign_players.cpp) [.h](../../include/players/campaign_players.h) | Lets three or four players share a campaign made for two (PC version only) |
 
@@ -87,7 +91,7 @@ The note on [player input and unit actions](../../docs/notes/actions.md) explain
 | [player_control_gamepad_input.cpp](player_control_gamepad_input.cpp) [.h](../../include/players/player_control_gamepad_input.h) | Converts sticks, triggers and buttons into movement, assisted aim and action requests |
 | [player_control_view.cpp](player_control_view.cpp) [.h](../../include/players/player_control_view.h) | Keeps each local user's view angles and zoom, limits turns and lets scripts block input |
 | [player_control_allocation.cpp](player_control_allocation.cpp) [.h](../../include/players/player_control_allocation.h) | Reserves game state memory for local controls before the first map loads |
-| [aim_assist.cpp](aim_assist.cpp) [.h](../../include/players/aim_assist.h) | Rates targets, helps the view to follow them and bends shots toward them |
+| [aim_assist.cpp](aim_assist.cpp) [.h](../../include/players/aim_assist.h) | Rates targets, measures relative motion and bends shots toward them |
 | [mouse_aim.h](../../include/players/mouse_aim.h) | Keeps aim assist off the shots of a player with a mouse (PC version only) |
 | [player_on_foot.cpp](player_on_foot.cpp) [.h](../../include/players/player_on_foot.h) | Tests whether the player's biped is on foot, in walking mode and counted as on the ground |
 
@@ -117,7 +121,7 @@ The note on [player input and unit actions](../../docs/notes/actions.md) explain
 | [player_slots.cpp](player_slots.cpp) [.h](../../include/players/player_slots.h) | Constructs and resets controller slots, looks up users and stores profile changes |
 | [player_slot_get.cpp](player_slot_get.cpp) | Constructs the four controllers' slots at startup and returns one by its index |
 | [player_slot_iterator.cpp](player_slot_iterator.cpp) | Steps through the four local player slots in order |
-| [player_slot_state.cpp](player_slot_state.cpp) [.h](../../include/players/player_slot_state.h) | Keeps each controller's profile and online account, and sends its input to the menus |
+| [player_slot_state.cpp](player_slot_state.cpp) [.h](../../include/players/player_slot_state.h) | Keeps profiles and accounts, records [campaign progress](../saves/README.md#profiles-and-variants) and handles menu input and missing controllers |
 | [player_slots_update.cpp](player_slots_update.cpp) [.h](../../include/players/player_slots_update.h) | Dispatches queued or fresh menu input and checks devices, friends and clan membership |
 | [local_user_identity.cpp](local_user_identity.cpp) | Builds a local identity from the machine address and slot number |
 

@@ -29,8 +29,8 @@ enum
 	SWITCH_VISIT_MS = SWITCH_TURN + SWITCH_PRESS + SWITCH_WAIT,
 	SWITCH_RETRY_MS = SWITCH_VISIT_MS + 1000	/* one second beyond the visit time between attempts */
 };
-static const real SWITCH_VISIT_DISTANCE = 1.3f;	/* from the player's position to the centre of the switch */
-static const real SWITCH_GROUND_OFFSET = 0.4f;	/* look for ground this far below the centre */
+static const real SWITCH_VISIT_DISTANCE = 1.3f;	/* from the player's position to the center of the switch */
+static const real SWITCH_GROUND_OFFSET = 0.4f;	/* look for ground this far below the center */
 static const real SWITCH_MAX_HEIGHT = 1.2f;	/* above the ground at the player's feet */
 
 static bool switch_asked;	/* PORT_TEST_SWITCH */
@@ -52,7 +52,8 @@ static long switch_group(const s_object_common_datum *control)
 	return *(const long *)((const byte *)control + CONTROL_GROUP);
 }
 
-/* Return the switch's data and put its handle in control_handle, or return NULL if no switch has a group. */
+/* Return the first switch with a group, or NULL if there is none.
+   Store its handle in control_handle if requested. */
 static const s_object_common_datum *switch_find(long *control_handle)
 {
 	for (long i = 0; g_object_headers && i < g_object_headers->maximum_count; i++)
@@ -61,7 +62,8 @@ static const s_object_common_datum *switch_find(long *control_handle)
 		const s_object_common_datum *object = world_object_at(i, &handle);
 		if (!object || object->object_type != _object_kind_control || switch_group(object) == NONE)
 			continue;
-		*control_handle = handle;
+		if (control_handle)
+			*control_handle = handle;
 		return object;
 	}
 	return NULL;
@@ -75,12 +77,12 @@ static bool switch_is_on(const s_object_common_datum *control)
 }
 
 /* Give the vector from the player's eyes to the switch, at its actual length. */
-static vector3f switch_direction(const real *centre, const real *at)
+static vector3f switch_direction(const real *switch_center, const real *at)
 {
 	vector3f along;
-	along.i = centre[0] - at[0];
-	along.j = centre[1] - at[1];
-	along.k = centre[2] - at[2] - EYES;
+	along.i = switch_center[0] - at[0];
+	along.j = switch_center[1] - at[1];
+	along.k = switch_center[2] - at[2] - EYES;
 	return along;
 }
 
@@ -97,19 +99,19 @@ static bool switch_place(real *place)
 	const s_object_common_datum *object = switch_find(&control_handle);
 	if (!object || !device_can_be_operated(control_handle))
 		return false;
-	const real *centre = object->bounds_center.n;
+	const real *switch_center = object->bounds_center.n;
 	static const real radii[] = {0.6f, 0.45f, 0.8f};  /* try the usual reach, then nearer, then farther */
 	for (real apart : radii)
 	{
 		for (long k = 0; k < SEARCH_DIRECTIONS; k++)
 		{
 			double angle = (double)k * SEARCH_ANGLE;
-			place[0] = centre[0] + apart * (real)cos(angle);
-			place[1] = centre[1] + apart * (real)sin(angle);
-			if (!ground_at(place[0], place[1], centre[2] - SWITCH_GROUND_OFFSET, &place[2]) ||
-				place[2] > centre[2] || centre[2] - place[2] > SWITCH_MAX_HEIGHT)
+			place[0] = switch_center[0] + apart * (real)cos(angle);
+			place[1] = switch_center[1] + apart * (real)sin(angle);
+			if (!ground_at(place[0], place[1], switch_center[2] - SWITCH_GROUND_OFFSET, &place[2]) ||
+				place[2] > switch_center[2] || switch_center[2] - place[2] > SWITCH_MAX_HEIGHT)
 				continue;
-			vector3f along = switch_direction(centre, place);
+			vector3f along = switch_direction(switch_center, place);
 			if (control_is_usable_from_direction(control_handle, &along) && kill_volume_at(place) == NONE)
 				return true;
 		}
@@ -125,10 +127,10 @@ static bool switch_place(real *place)
 static void switch_pad(long local, s_pad_state *pad)
 {
 	auto &visit = switch_visit[local];
-	long player = house_local_player(local), control_handle;
+	long player = house_local_player(local);
 	unsigned int now = port_link_test_milliseconds();
 	real at[3];
-	const s_object_common_datum *object = switch_asked ? switch_find(&control_handle) : NULL;
+	const s_object_common_datum *object = switch_asked ? switch_find(NULL) : NULL;
 	bool here = object && player != NONE && player_unit_position(player, at) && voice_player_is_alive(player) &&
 		separation(at, object->bounds_center.n) < SWITCH_VISIT_DISTANCE;
 	if (visit.awaiting_response && object && switch_is_on(object) != visit.before)
@@ -181,8 +183,7 @@ static bool switch_takes(long player, long)
    the next player before the switch */
 static void switch_frame(void)
 {
-	long control_handle;
-	const s_object_common_datum *object = switch_asked ? switch_find(&control_handle) : NULL;
+	const s_object_common_datum *object = switch_asked ? switch_find(NULL) : NULL;
 	if (!object)
 		return;
 	long on = switch_is_on(object);

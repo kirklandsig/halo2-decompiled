@@ -1,5 +1,5 @@
-/* port/speed/host/unchanged_pixels_test.c: draws that leave a pixel's colour
-   as it was where a texel or a corner's colour is 0, a host C test of
+/* port/speed/host/unchanged_pixels_test.c: draws that leave a pixel's color
+   as it was where a texel or a corner's color is 0, a host C test of
    port/speed/test.py's. It takes graphics_plan_unchanged.c in whole, to turn its
    setting. Start at main, which has test_both make each draw twice and compares
    the two.
@@ -10,9 +10,9 @@
    the test also checks depth.
    A draw is a few triangles weighed through 1/w or
    not, of one to four stages that read textures of every kind, half of each
-   often black or with an alpha of 0, some of one colour, with borders, several
+   often black or with an alpha of 0, some of one color, with borders, several
    levels, up to four reads a pixel and a coordinate that is NaN now and
-   then; its colour program is random (inputs, mappings, dot products, the
+   then; its color program is random (inputs, mappings, dot products, the
    multiplexer, the outputs' steps, the last sum), and so are its blend, its
    channels, its depth test and its stencil. A third of the draws are passes: a
    rectangle whose textures step evenly, so whole runs of spans can be left out
@@ -373,7 +373,7 @@ static struct port_pixel_counts test_both(int dark, unsigned fault)
 		/* (stretches of a row that are left out make this count only where a setting asks for it: dark_rows_test.c) */
 		if (!port_raster_counts() || port_pixel_wide_mode() == PORT_PIXEL_WIDE_CHECK)
 			test_counts.mip_weighed = first.mip_weighed;
-		if (test_colour_differs() || memcmp(&first, &test_counts, sizeof(first)) == 0)
+		if (test_color_differs() || memcmp(&first, &test_counts, sizeof(first)) == 0)
 			break;
 	}
 	return first;
@@ -417,9 +417,9 @@ int main(int argc, char **argv)
 			for (k = 0; k < TEST_WORDS; k++)
 				kept -= test_target[k] != test_before[k];
 		}
-		if ((test_colour_differs() || test_depth_differs() || memcmp(&first, &test_counts, sizeof(first))) && wrong++ < 5)
-			fprintf(stderr, "unchanged_pixels: draw %u differs: colour %d, depth %d, %lu and %lu weighed, blend %lx %lx %lx, "
-				"channels %lx\n", d, test_colour_differs(), test_depth_differs(), first.mip_weighed, test_counts.mip_weighed,
+		if ((test_color_differs() || test_depth_differs() || memcmp(&first, &test_counts, sizeof(first))) && wrong++ < 5)
+			fprintf(stderr, "unchanged_pixels: draw %u differs: color %d, depth %d, %lu and %lu weighed, blend %lx %lx %lx, "
+				"channels %lx\n", d, test_color_differs(), test_depth_differs(), first.mip_weighed, test_counts.mip_weighed,
 				(unsigned long)test_pixel.source_factor, (unsigned long)test_pixel.destination_factor,
 				(unsigned long)test_pixel.operation, (unsigned long)test_mask);
 	}

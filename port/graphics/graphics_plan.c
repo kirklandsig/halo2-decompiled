@@ -6,7 +6,7 @@
    counts and reports here too. The other steps a plan's pixels take are in files
    of their own:
 
-     graphics_plan_colour.c     the draw's colour program, for one pixel and
+     graphics_plan_color.c      the draw's color program, for one pixel and
                                 for a span of four
      graphics_plan_levels.c     the levels of detail
      graphics_plan_unchanged.c  the pixels a draw leaves as they were
@@ -33,7 +33,7 @@
    once a draw (port_pixel_plan_begin). Paths that use port_pixel_textures
    can still work out level-of-detail numbers and copy samplers per pixel:
 
-   - the colour program decoded, its constants as floats (graphics_plan_colour.c);
+   - the color program decoded, its constants as floats (graphics_plan_color.c);
    - each stage's level-of-detail numbers (port_stage_lod_numbers');
    - each level of a flat texture or of a cube map's face as a sampler of its own,
      with its swizzle's masks and how its texels are read;
@@ -274,7 +274,7 @@ static struct port_pixel_plan *port_plan_begin_in(struct port_pixel_plan *plan, 
 	int const mode = port_pixel_plan_mode();
 	unsigned const spreads = port_pixel_spreads(state);
 	DWORD stage;
-	/* (a V1 + R0 past 1 and a colour sign on a texture that is not a pair are
+	/* (a V1 + R0 past 1 and a color sign on a texture that is not a pair are
 	   port_pixel_shade's alone so far: such a draw goes a pixel at a time) */
 	if (!mode || (state->kill && !port_plan_kill_of(state)) || port_final_sum_open(state) ||
 		port_pixel_signs(state) || __sync_lock_test_and_set(&plan->busy, 1))
@@ -369,7 +369,7 @@ int port_pixel_plan_checking(struct port_pixel_plan const *plan)
 
 struct port_check_totals
 {
-	unsigned long compared, colour_different, lod_different, finish_different;
+	unsigned long compared, color_different, lod_different, finish_different;
 	unsigned long bytes_compared, bytes_different;
 	unsigned long code_compared, code_different;
 };
@@ -428,7 +428,7 @@ static struct port_check_totals port_plan_sum_totals(void)
 	{
 		struct port_plan_band const *b = &port_plan_bands[band];
 		totals.compared += __atomic_load_n(&b->compared, __ATOMIC_RELAXED);
-		totals.colour_different += __atomic_load_n(&b->colour_different, __ATOMIC_RELAXED);
+		totals.color_different += __atomic_load_n(&b->color_different, __ATOMIC_RELAXED);
 		totals.lod_different += __atomic_load_n(&b->lod_different, __ATOMIC_RELAXED);
 		totals.finish_different += __atomic_load_n(&b->finish_different, __ATOMIC_RELAXED);
 		totals.bytes_different += __atomic_load_n(&b->bytes_different, __ATOMIC_RELAXED);
@@ -442,15 +442,15 @@ static struct port_check_totals port_plan_sum_totals(void)
 /* Count differences before packing the pixel into bytes. */
 static inline __attribute__((always_inline)) unsigned long port_plan_differences(struct port_check_totals const *totals)
 {
-	return totals->colour_different + totals->lod_different + totals->finish_different;
+	return totals->color_different + totals->lod_different + totals->finish_different;
 }
 
 /* Print the pixel comparisons followed by the span level counts. */
 static void port_plan_report_totals(struct port_check_totals const *totals, unsigned long draws, char const *when)
 {
 	fprintf(stderr, "graphics: pixel plan check: %s%lu draws, %lu pixels shaded both ways, %lu different "
-		"(colour %lu, level of detail %lu, alpha test and blend %lu); %lu pixels' bytes compared, %lu different\n",
-		when, draws, totals->compared, port_plan_differences(totals), totals->colour_different,
+		"(color %lu, level of detail %lu, alpha test and blend %lu); %lu pixels' bytes compared, %lu different\n",
+		when, draws, totals->compared, port_plan_differences(totals), totals->color_different,
 		totals->lod_different, totals->finish_different, totals->bytes_compared, totals->bytes_different);
 	port_plan_span_lods_report(when);
 }
@@ -552,14 +552,14 @@ void port_pixel_plan_shade(struct port_pixel_plan *plan, unsigned band, struct p
 		b->compared++;
 		if (memcmp(reference, out, sizeof(reference)) != 0)
 		{
-			b->colour_different++;
-			port_plan_report_difference("a colour", state, out, reference);
+			b->color_different++;
+			port_plan_report_difference("a color", state, out, reference);
 		}
 	}
 }
 
 /* ---- the plan's alpha test and blend: port_pixel_finish's steps, the
-   blend colour converted once ---- */
+   blend color converted once ---- */
 
 /* port_factor's four parts at once, a part a lane (each lane the value
    port_factor gives that part: the same steps on the same numbers; a value

@@ -365,7 +365,7 @@ static void *find_test_window(void)
    hangs on which of the two threads was quicker. PORT_WINDOW_TEST_SETTLE=1
    asks for it (wine_test.py).
 
-   settle posts MESSAGE_SETTLE, a message of the test's own, behind the others.
+   settle posts MESSAGE_SETTLE at the end of the message queue.
    settling_wait stands in for GetMessageA. It takes that message off the queue
    and answers settle once the queue is empty. */
 #define MESSAGE_SETTLE 0x7ffd

@@ -59,17 +59,17 @@ static void quiet(const char *file, int line, const char *function, int error, c
 /* Six channels go to the library in the order its device gives for them
    (its channel map), or in the library's usual order for six speakers
    when the device does not say, as its channel maps document it: front
-   left, front right, rear left, rear right, centre, low frequency. */
+   left, front right, rear left, rear right, center, low frequency. */
 static const unsigned char usual_order[6] = {speaker_front_left, speaker_front_right, speaker_rear_left,
-                                             speaker_rear_right, speaker_centre, speaker_low};
+                                             speaker_rear_right, speaker_center, speaker_low};
 static unsigned char alsa_order[6];
 
 /* A channel map as the library gives it: how many channels, then each
    one's position (front left 3, front right 4, rear left 5, rear right 6,
-   centre 7, low frequency 8, side left 9, side right 10; the bits above
+   center 7, low frequency 8, side left 9, side right 10; the bits above
    the low 16 are flags). The list of maps a device offers gives each with
    a word for its kind before it. */
-enum { alsa_front_left = 3, alsa_front_right, alsa_rear_left, alsa_rear_right, alsa_centre, alsa_low,
+enum { alsa_front_left = 3, alsa_front_right, alsa_rear_left, alsa_rear_right, alsa_center, alsa_low,
        alsa_side_left, alsa_side_right, alsa_position_bits = 0xffff };
 struct alsa_map { unsigned channels; unsigned position[]; };
 struct alsa_offered { int kind; struct alsa_map map; };
@@ -87,7 +87,7 @@ static int six_places(const struct alsa_map *map, unsigned char order[6])
         switch (map->position[place] & alsa_position_bits) {
         case alsa_front_left: speaker = speaker_front_left; break;
         case alsa_front_right: speaker = speaker_front_right; break;
-        case alsa_centre: speaker = speaker_centre; break;
+        case alsa_center: speaker = speaker_center; break;
         case alsa_low: speaker = speaker_low; break;
         case alsa_rear_left: case alsa_side_left: speaker = speaker_rear_left; break;
         case alsa_rear_right: case alsa_side_right: speaker = speaker_rear_right; break;

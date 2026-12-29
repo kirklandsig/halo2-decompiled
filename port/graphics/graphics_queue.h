@@ -25,6 +25,9 @@
 #define PORT_PIPE_DRAWS 128           /* the most draws in flight: graphics_plan.h's PORT_PLAN_POOL */
 #define PORT_PIPE_THREADS_AT_MOST 32
 
+/* Both drawing checks use this value when a write may change the bytes being hashed. */
+#define PORT_STAGE_HASH_SKIPPED 1ull
+
 /* what a place in the queue holds */
 enum port_queued_kind
 {
@@ -81,7 +84,7 @@ struct port_raster_queued
 	/* (at the start of a cache line, for port_raster_state_keep) */
 	struct port_pixel_state pixel __attribute__((aligned(64)));
 	/* what else a draw can depend on, as it was when the draw was queued: the
-	   processor's rounding, the fog's colour, the stipple pattern, and the
+	   processor's rounding, the fog's color, the stipple pattern, and the
 	   numbers of texture mode 6 where a stage is of that mode */
 	fenv_t environment;
 	unsigned int sse_control;
@@ -99,8 +102,8 @@ struct port_raster_queued
 	int answered;
 	unsigned long pixels;
 	/* HALO2_PORT_RASTER_QUEUE=check hashes each stage's texture and palette
-	   at queue time. 0 means no texture, 1 means an earlier queued draw
-	   may change the texture or palette before this draw reads it. */
+	   at queue time. Zero means no texture. PORT_STAGE_HASH_SKIPPED
+	   means an earlier queued draw may change the texture or palette. */
 	unsigned long long hashes[PORT_TEXTURE_STAGES];
 };
 
@@ -209,8 +212,8 @@ struct port_pipe_draw
 	unsigned long until;
 	int waits;
 	/* HALO2_PORT_RASTER_PIPE=check hashes each stage when the draw has
-	   finished waiting. 0 means nothing to check, 1 means the texture or palette
-	   overlaps the draw's own target or depth buffer. */
+	   finished waiting. Zero means nothing to check. PORT_STAGE_HASH_SKIPPED
+	   means the texture or palette overlaps this draw's target or depth buffer. */
 	unsigned long long hashes[PORT_TEXTURE_STAGES];
 	/* the triangles weighed through 1/w, and with the census the processor
 	   time spent on the draw so far, in ns */

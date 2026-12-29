@@ -46,7 +46,7 @@ def mean_error(values):
     return mean, math.sqrt(sum((v - mean) ** 2 for v in values) / (len(values) - 1) / len(values))
 
 
-def summarise(names, turns, processors=None):
+def summarize(names, turns, processors=None):
     """Return one row of averages per form. Compare each other form's work with form zero in the same round,
     then average the fractional savings. Skip comparisons where form zero's work is missing or zero.
     With PROCESSORS, estimate the frame rate at full processor use."""

@@ -32,7 +32,7 @@ def main():
         program = test_programs.write_program(folder / "show", '#!/bin/sh\necho "$HALO2_PORT_ROOT"\n')
         assert subprocess.check_output([program], text=True).strip() == str(root)
 
-        # The hook recognises executables by their headers, so use a real binary here.
+        # The hook recognizes executables by their headers, so use a real binary here.
         native = shutil.copyfile(shutil.which("true"), folder / "native")
         native.chmod(0o755)
         try:

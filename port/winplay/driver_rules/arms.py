@@ -375,7 +375,7 @@ class Arms(Rule):
         if self.fetches_first(tick, pos):
             return False
         usual = self.o
-        if self.s.get("later") and not self.s.get("at_armour"):     # (armoured.py has the numbers for those)
+        if self.s.get("later") and not self.s.get("at_armor"):      # (armoured.py has the numbers for those)
             if held_still(self):
                 far = STRIKE_RANGE if self.dry() else max(HELD_RANGE, usual["fight_range"])
                 self.o = dict(usual, fight_range=far, fight_near=min(far, usual["fight_near"]))

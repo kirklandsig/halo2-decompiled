@@ -26,9 +26,9 @@ static void port_mix_put(struct port_mix *m, unsigned op, unsigned prefix, int f
 	port_code_byte(&m->code, op);
 }
 
-/* Emits an instruction's operands: register INTO, and value AT where it is now. That is a
-   register, the number pool (relative to ecx), or the span's registers and the kept slots
-   behind them (relative to eax). For a store, INTO is the register that is stored. */
+/* Emits an instruction's operands: register INTO, and value AT where it is now. AT may be
+   in a register, in the number pool (relative to ecx), or in the span's registers
+   and the kept slots that follow them (relative to eax). For a store, INTO is the register that is stored. */
 static void port_mix_place(struct port_mix *m, int into, int at)
 {
 	struct port_mix_value const *v = &m->v[at];

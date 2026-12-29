@@ -375,8 +375,8 @@ static int port_present_backend(struct port_target const *target, enum port_fram
    The frame includes every draw queued before this present. The backend
    waits before reading the back buffer's memory. The file and the window
    also wait unless the queue makes their copies in draw order.
-   This lets queued draws continue in order while the game presents
-   the frame and queues the next frame's draws behind them. */
+   While those draws run, the game can present the frame and append
+   the next frame's draws to the queue. */
 static void port_target_present_drawn(void)
 {
 	struct port_target target;

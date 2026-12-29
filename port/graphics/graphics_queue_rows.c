@@ -15,8 +15,8 @@ struct port_raster_rows_queued port_raster_rows_queued;
 
 /* ---- a clear in the queue's order ----
 
-   A clear done by the device itself has to wait for every queued draw first,
-   and the queue runs empty behind it. So port_raster_clear puts the clear
+   Clearing the target on the device thread would drain the queue and
+   leave it idle during the clear. So port_raster_clear puts the clear
    into the queue, between the draws queued before it and after it. Each band
    sets its own rows of the rectangle, in its order with the draws, so every
    pixel sees the draws and clears in their order and gets the word the

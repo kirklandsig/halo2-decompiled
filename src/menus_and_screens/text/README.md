@@ -12,7 +12,7 @@ The game copies a translation into a wide string of 16-bit values for display.
    Portuguese and for anything unknown.
 2. **The words.** [`string_table_load`](localized_string_tables.cpp) loads one language's table from the map file.
    Each string list covers a range of that table. Give [`localized_text_copy`](localized_string_tables.cpp) a list and a numeric
-   string identifier to look up a translation in the current language.
+   string identifier to look up a translation. For prompts, [`hud_get_message_text`](../hud/new_hud_state_and_layouts.cpp) supplies the HUD list.
 3. **Live values.** A text can hold special characters that stand for a player's name, the time left or the button for an action.
    [`parse_text_substitutions`](user_interface_text_parser.cpp) replaces them and turns typed faces into icons. The pictures of buttons
    are letters of the font.
@@ -23,8 +23,10 @@ The game copies a translation into a wide string of 16-bit values for display.
    the string if the check returns false. The reads run in the background. Each frame [`font_cache_update`](font_character_loading.cpp)
    retries requests still waiting for data. Letters not used for a while make room for new ones.
 6. **The layout.** [`text_layout_lines`](text_layout.cpp) breaks the text into lines and columns, aligns each line and calls a function
-   for each visible letter. One such function draws and another measures. [`text_draw_string`](../../rendering/render_device.cpp) in
-   the rendering folder does the drawing.
+   for each visible letter. One such function draws and another measures.
+7. **Drawing.** [`text_draw_string`](../../rendering/render_device.cpp) calls `text_convert_escapes` and then
+   `text_draw_characters`. The layout calls `text_draw_with_shadow` for each visible letter.
+   `font_render_cache_add_character` puts the letter's picture from the [font file](font_loading.cpp) in a shared bitmap.
 
 ## Where to start
 

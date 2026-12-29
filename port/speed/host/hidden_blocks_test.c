@@ -3,7 +3,7 @@
    of each block of eight columns and rows), a host C test of
    port/speed/test.py's. It takes that file in whole.
 
-   Each scene is one memory, colour and depth, and a row of draws on it: meshes
+   Each scene is one memory, color and depth, and a row of draws on it: meshes
    and large triangles before and behind what is there, some seen nearly from
    their edge, with six depth functions, depth writes on and off, the stencil
    with operations that keep and that change a word where a test fails, an
@@ -77,7 +77,7 @@ static void test_make_draw(struct test_draw *d)
 	d->box[2] = (int)test_next(TEST_HEIGHT);
 	d->box[3] = d->box[2] + (int)test_next(TEST_HEIGHT - (unsigned)d->box[2]);
 	d->word = test_next(2) ? 0xffffff00u : (DWORD)test_far(1.5f, 6.5f) << 8 | test_next(256);
-	test_first_colour_alone(p);
+	test_first_color_alone(p);
 	p->counts = &test_counts;
 	p->depth = test_next(12) ? D3DZB_USEW : TEST_DEPTH_Z;
 	p->depth_function = compare[test_next(8)];

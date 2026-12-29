@@ -129,7 +129,7 @@ bool __stdcall object_move_to_clear_spot(long index, long, point3f const *positi
 
 bool object_get_platform_velocity(long, vector3f *, bool) { return false; }
 
-/* The biped radius and vehicle bounds are zero, so every offset leads to the vehicle centre. */
+/* The biped radius and vehicle bounds are zero, so every offset leads to the vehicle center. */
 static byte machine_definition[sizeof(s_biped_definition)];
 static s_tag_instance machine_tag;
 s_tag_instance *g_tag_instances = &machine_tag;

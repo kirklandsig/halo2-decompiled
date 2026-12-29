@@ -31,8 +31,8 @@ from pathlib import Path
 
 import game_tests
 
-# Linked to every test: a protected page behind each buffer and, on Linux, a limit of processor time (under Wine run ends a
-# program that takes too long), and the compiler layer's runtime
+# Each test links the compiler layer's runtime and a helper that puts a protected page after each buffer.
+# On Linux the helper limits CPU time. Under Wine, run ends a program that takes too long.
 HOST = "port/compat/limits_test_host.c"
 RUNTIME = "port/compat/msvc_runtime.c"
 ARM = "port/compat/not_x86"
@@ -153,7 +153,7 @@ class Arm:
         a function that returns immediately. Set the other missing symbols to address 0.
         Link again with these definitions."""
         def substitute(name):
-            library_call = re.fullmatch(r"_\w+~\d+", name)     # (behind the ~ stand the bytes of its arguments)
+            library_call = re.fullmatch(r"_\w+~\d+", name)     # The number after ~ is the argument size in bytes.
             return '.globl "%s"\n' % name + ('"%s": %s\n' % (name, go_back) if library_call else '.set "%s", 0\n' % name)
 
         lacking = sorted(set(re.findall(r"undefined symbol: (\S+)", self.try_link(objects, stem).stderr)))

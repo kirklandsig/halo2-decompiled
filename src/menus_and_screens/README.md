@@ -7,7 +7,7 @@ supplies what it does.
 
 Two subjects have folders of their own:
 
-- [hud](hud/README.md) draws what a player sees over the picture during play: shields, ammunition, motion sensor, markers, hints and scoreboard.
+- [hud](hud/README.md#how-it-works) selects action prompts and draws messages, shields, ammunition, the motion sensor, markers, hints and scores.
 - [text](text/README.md) loads fonts, picks the words of the console's language and lays out text for menus and display alike.
 
 ## How it works
@@ -115,7 +115,7 @@ Two subjects have folders of their own:
 | [pause_game.cpp](pause_game.cpp) [.h](../../include/menus_and_screens/pause_game.h) | Processes campaign pause choices and asks for confirmation before restarting or quitting |
 | [mp_pause_game.cpp](mp_pause_game.cpp) [.h](../../include/menus_and_screens/mp_pause_game.h) | Offers pause menu actions according to session rules and party leadership |
 | [settings_and_options_screens.cpp](settings_and_options_screens.cpp) [.h](../../include/menus_and_screens/settings_and_options_screens.h) | Handles controller settings, profile edits, rule changes, campaign starts and online group setup |
-| [profile_and_variant_screens.cpp](profile_and_variant_screens.cpp) [.h](../../include/menus_and_screens/profile_and_variant_screens.h) | Displays profiles, game variants (rule sets), campaign choices, clan ranks and Xbox Live messages |
+| [profile_and_variant_screens.cpp](profile_and_variant_screens.cpp) [.h](../../include/menus_and_screens/profile_and_variant_screens.h) | Lists campaign levels from [profile progress](../saves/README.md#profiles-and-variants). Shows profiles, variants, clan ranks and Xbox Live messages |
 | [variant_selection_screens.cpp](variant_selection_screens.cpp) [.h](../../include/menus_and_screens/variant_selection_screens.h) | Lists saved and built-in variants for editing, lobby setup or map selection |
 
 ### Local sign-in and profiles

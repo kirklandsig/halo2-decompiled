@@ -8,6 +8,7 @@
    paused or shutting down. */
 #include "app_internal.h"
 #include "tilt.h"
+#include "../../window/crouch.h"
 #include "../../runtime/host_input.h"
 #include "../../runtime/host_settings.h"
 
@@ -16,6 +17,7 @@ enum { BUTTON_A = 0, BUTTON_X = 2, BUTTON_Y = 3 };
 
 static unsigned present; /* One bit per pad that input.c knows about. */
 static int enabled, swap_xy_buttons;
+static int crouching[PORT_PAD_SLOTS]; /* touch stick button at the last read, under session->input */
 
 void port_android_film(int shown)
 {
@@ -47,6 +49,15 @@ static void update_pad(int port, int reading)
 			pad.analog[BUTTON_A] = 255;
 			session->tap = 0;
 		}
+		/* Touch.snapshot can run several times between reads, as can a poll for
+		   new devices. Spend the gentler push only when the game reads the press. */
+		if (reading)
+		{
+			const int pressed = pad.touch && (pad.buttons & 0x40); /* left stick */
+			if (pressed && !crouching[port])
+				port_crouch_stick(&pad.left_x, &pad.left_y);
+			crouching[port] = pressed;
+		}
 		if (swap_xy_buttons)
 		{
 			unsigned char x = pad.analog[BUTTON_X];
@@ -60,6 +71,7 @@ static void update_pad(int port, int reading)
 	else if (present & bit)
 	{
 		port_gamepad_disconnect(port);
+		crouching[port] = 0;
 		present &= ~bit;
 	}
 	pthread_mutex_unlock(&session->input);

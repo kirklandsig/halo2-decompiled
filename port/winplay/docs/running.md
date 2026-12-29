@@ -81,9 +81,9 @@ names those that play.
   there may be no way back up. For a second weapon it goes only while nobody is near and it has not been hit for a
   while. With 12 rounds or fewer it asks only for the second of these, fetches one within 4 before the fight goes on,
   and fires only from within 4.5. After four in a minute that left it with nothing in hand it goes on without.
-- `armoured.py`: **armoured enemies**, a squad of two at most, from whose units five blows took nothing; the pair of
-  the twelfth level's last hall is known as such. The small creatures of a swarm never count as armoured, for blows go
-  over them. While others are near, the unit steps back from armoured ones, farther than from others, fires, and throws
+- `armoured.py`: **armored enemies**, a squad of two at most, from whose units five blows took nothing; the pair of
+  the twelfth level's last hall is known as such. The small creatures of a swarm never count as armored, for blows go
+  over them. While others are near, the unit steps back from armored ones, farther than from others, fires, and throws
   a grenade every 60 ticks from 3 to 8 away, which it fetches where they lie. With nobody else to fight, or with
   nothing in hand, it runs on past them: no volume asks for their end.
 - `armoured.py`, **grenades**: before a place where the level sends in the next enemies the unit fetches those that lie
@@ -104,7 +104,7 @@ names those that play.
 - `stretches.py`: **hard stretches**, by what the level's own script does there. Where it sends in new enemies until
   the player has reached the next volume, the unit runs, armed first where a weapon lies near. It stops only for an
   enemy at arm's length that holds it up, and never for the small creatures of a swarm. At other places it beats
-  everybody near it first but armoured ones and those whom it could not get to and who do not see it, or waits a step
+  everybody near it first but armored ones and those whom it could not get to and who do not see it, or waits a step
   back for those who come. It goes back there at once, too, when the game has put it back to a checkpoint ahead of
   that place. Where a level's list has the step `keep`, it runs back to that place from anywhere: on the tenth level's
   way to volume 51 and beside the eleventh's valley until the game has made its checkpoint, and in the twelfth's last
@@ -182,7 +182,7 @@ right at the time limit, after the program's last line, is Wine losing the exit 
 
 **Comparing.** `--compare` puts two runs' frames side by side: those kept under one number, those with the same checksum
 under any number, and screens with the same count of lit pixels. Each kept frame has two counts against the one before:
-pixels that differ at all, and colour values that differ by 16 levels or more. The first says whether the picture moved,
+pixels that differ at all, and color values that differ by 16 levels or more. The first says whether the picture moved,
 the second whether it is another picture.
 
 ## Saves
@@ -208,7 +208,7 @@ name in the game's source, then steps, then a kind.
 | `%N` | the device group whose index is there |
 | `!N` | the tag whose index is there, N into its data |
 
-Kinds: `u8`, `u16`, `u32`, `u64`, `i16`, `i32`, `f32`, `f32x2`, `f32x3`, `f32x4`, and `unit`, an object's centre by its
+Kinds: `u8`, `u16`, `u32`, `u64`, `i16`, `i32`, `f32`, `f32x2`, `f32x3`, `f32x4`, and `unit`, an object's center by its
 handle. `camera` and `player` are ready-made specs. `sound-work` counts the game's calls for sound work.
 
 `--scripts` reads the script threads with port/link.py's own reader, and `--script-bodies` every script's body once a
@@ -224,7 +224,7 @@ level. Neither stops the process.
 | `--image FILE` | | run this image, build nothing |
 | `--rebuild` | | build anew |
 | `--port-opt N` | 3 | the link's own option of that name |
-| `--define`, `--link-arg` | | passed on to the link (`--link-arg=--game-opt --link-arg=1` for a game that is optimised less) |
+| `--define`, `--link-arg` | | passed on to the link (`--link-arg=--game-opt --link-arg=1` for a game that is optimized less) |
 | `--allow-left-out`, `--allow-missing` | | an image for a scratch run although files or names are lacking |
 | `--jobs N` | | compilers at once |
 | `--data FOLDER` | `$HALO2_PORT_DRIVE_D` | the folder that holds `maps` |

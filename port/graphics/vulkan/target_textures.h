@@ -64,11 +64,11 @@ static struct port_vulkan_texture *port_vk_target_texture(struct port_sampler co
 			port_vk_depth_read_counts[PORT_VK_READ_RAW].left++;
 			return NULL;
 		}
-		return port_vk_depth_colour(s, held, draw, PORT_SHADOW_FORMAT);
+		return port_vk_depth_color(s, held, draw, PORT_SHADOW_FORMAT);
 	}
 	if (s->palette || (format != PORT_VK_LINEAR_ARGB8888 && format != PORT_VK_LINEAR_XRGB8888))
 		return NULL;
-	/* the depth buffer read as colours: in rows alone */
+	/* the depth buffer read as colors: in rows alone */
 	if (held->depth)
 	{
 		if (!s->linear || s->swizzled || format != s->format || held->pitch != s->pitch)
@@ -76,7 +76,7 @@ static struct port_vulkan_texture *port_vk_target_texture(struct port_sampler co
 			port_vk_depth_read_counts[PORT_VK_READ_WORDS].left++;
 			return NULL;
 		}
-		return port_vk_depth_colour(s, held, draw, format);
+		return port_vk_depth_color(s, held, draw, format);
 	}
 	/* format is the linear equivalent of s->format. A difference here
 	   identifies 0x06 or 0x07, the swizzled forms of 0x12 and 0x1e. */

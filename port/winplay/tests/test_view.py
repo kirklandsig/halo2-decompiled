@@ -120,7 +120,7 @@ def look_by_counts():
             tries = [r for r in a.rows if r["phase"] == "try"]
             assert turns and tries[0]["answered"] is False and tries[-1]["answered"] is True, a.rows[-6:]
         if case.get("pitch", 4.0) < 0:
-            assert a.inverted, "the stick's way not learnt"
+            assert a.inverted, "the stick's way not learned"
         if case.get("scene_until"):
             # a scene's camera tilting on its own as the taps come does not turn the stick's way over
             assert not a.inverted and not any("the stick's way" in (r.get("way") or "") for r in a.rows), a.rows[:8]
@@ -160,7 +160,7 @@ def look_rate_bounds():
 def check_control_collision():
     """Allow a step to the control's boundary but block the next step inside, regardless of eye height."""
     world = DeviceWorld([-0.5, 0.0, 1.6], walk=0.1)
-    world.centre = [0.0, 0.0, 1.0]
+    world.center = [0.0, 0.0, 1.0]
     world.sticks["left"] = (0.0, 1.0)
     for step in (1, 2):
         world.read()

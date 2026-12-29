@@ -30,10 +30,11 @@ static unsigned test_random(void)
 }
 
 #define TEST_SIDE 512
+#define TEST_GUARD_BYTES 16
 static BYTE test_memory[2 * (TEST_SIDE + 16) * (TEST_SIDE + 16) * 4];
 static DWORD test_palette[256];
-static BYTE __attribute__((aligned(16))) test_out[TEST_SIDE * TEST_SIDE * 4 + 16];
-static BYTE test_fours[TEST_SIDE * TEST_SIDE * 16 + 16];
+static BYTE __attribute__((aligned(16))) test_out[TEST_SIDE * TEST_SIDE * 4 + TEST_GUARD_BYTES];
+static BYTE test_fours[TEST_SIDE * TEST_SIDE * 16 + TEST_GUARD_BYTES];
 static float test_values[TEST_SIDE * TEST_SIDE * 4];
 
 /* The kinds of texel that can go straight to bytes. BYTES is the size of a texel, 0 for compressed blocks.
@@ -48,8 +49,8 @@ static struct { int kind; int bytes; float over[4]; } const test_kinds[] = {
 	{ PORT_TEXEL_DXT3, 0, { 255, 255, 255, 255 } }, { PORT_TEXEL_DXT5, 0, { 255, 255, 255, 255 } } };
 #define TEST_KINDS (sizeof(test_kinds) / sizeof(test_kinds[0]))
 
-/* a sampler WIDTH by HEIGHT of a texture of the kind WHICH; behind its level a
-   smaller one, but for a texture in rows */
+/* Set up a WIDTH by HEIGHT texture sampler of kind WHICH. A smaller mip level
+   follows the first unless the texture is stored in rows. */
 static void test_sampler(struct port_sampler *s, unsigned which, int swizzled, DWORD width, DWORD height)
 {
 	memset(s, 0, sizeof(*s));
@@ -105,16 +106,16 @@ static void test_time(void)
 	}
 }
 
-/* sixteen bytes behind what is written, which must stay as they are */
+/* Fill the 16 bytes after the output before conversion. test_guard_broken checks them afterward. */
 static void test_guard(BYTE *past)
 {
-	memset(past, 0x5a, 16);
+	memset(past, 0x5a, TEST_GUARD_BYTES);
 }
 
 static int test_guard_broken(BYTE const *past)
 {
 	unsigned k;
-	for (k = 0; k < 16; k++)
+	for (k = 0; k < TEST_GUARD_BYTES; k++)
 		if (past[k] != 0x5a)
 			return 1;
 	return 0;

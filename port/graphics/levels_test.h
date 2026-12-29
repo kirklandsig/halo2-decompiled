@@ -80,7 +80,7 @@ static void material_step(int level, int m, int step, DWORD out[4])
 	out[1] = out[3] = SUM_TO_R0;
 	if (step == 0)
 	{
-		/* Multiply mapped colour by mapped texture, then add the colour with its own mapping.
+		/* Multiply mapped color by mapped texture, then add the color with its own mapping.
 		   Each group of three bits selects one mapping. Odd materials double the RGB sum. */
 		DWORD const a = V0 | (DWORD)(which & 7) << MAPPING_SHIFT;
 		DWORD const b = T0 | (DWORD)(which >> 3 & 7) << MAPPING_SHIFT;
@@ -91,7 +91,7 @@ static void material_step(int level, int m, int step, DWORD out[4])
 		out[2] = combiner_inputs(ALPHA_INPUT | V0, ALPHA_INPUT | T0);
 		return;
 	}
-	/* Add the vertex colour or texture times constant C1, keeping the previous alpha. */
+	/* Add the vertex color or texture times constant C1, keeping the previous alpha. */
 	DWORD const source = step == 1 ? V0 : T0;
 	out[0] = combiner_inputs(R0, INPUT_ONE, source, C1);
 	out[2] = combiner_inputs(R0_ALPHA, ALPHA_INPUT | INPUT_ONE);

@@ -22,7 +22,7 @@
      steps, allowing for rounding at 2^23. Run with and without a pixel
      program to exercise both software loops.
 
-   picture_tests.py compares the colour counts and depth checksums with
+   picture_tests.py compares the color counts and depth checksums with
    the software run. It tests both Vulkan depth formats and simulates
    a rounding error in all exact fragment shaders or only those with an alpha test.
    It also checks the software loops four and eight pixels at a time. */
@@ -96,13 +96,13 @@ static void white_pass(DWORD depth_mode)
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
 }
 
-/* the pass where the depth is equal: nothing written to the depth, and a
-   pixel program of another shape (an alpha test that every pixel passes) */
-static void equal_pass(DWORD depth_mode)
+/* Test depth without writing it. The alpha test changes the pixel program
+   but lets every pixel through. */
+static void equal_pass(DWORD depth_mode, DWORD comparison = D3DCMP_EQUAL)
 {
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, depth_mode);
 	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
-	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_EQUAL);
+	D3DDevice_SetRenderState(D3DRS_ZFUNC, comparison);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 1);
 	D3DDevice_SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATER);
 	D3DDevice_SetRenderState(D3DRS_ALPHAREF, 16);
@@ -233,7 +233,7 @@ static D3DSurface *begin_frame(D3DSurface *depth)
 	return back;
 }
 
-/* Count the colours, swap and release the back buffer. */
+/* Count the colors, swap and release the back buffer. */
 static counts end_frame(D3DSurface *back)
 {
 	counts c;
@@ -255,14 +255,14 @@ static D3DSurface *begin_white_frame(DWORD mode)
 	return back;
 }
 
-/* Test the unadjusted comparison even on a card that needed a correction in the
-   startup check. Neither layer can rely on a readback between the two draws. */
+/* Draw the white base and red overlay, then return the white, red and blue
+   pixel counts. The caller forces zero offset to test the comparison itself.
+   As in play, there is no readback between layers to synchronize the draws. */
 static counts redraw(DWORD mode, DWORD comparison)
 {
 	static D3DPIXELSHADERDEF program;
 	D3DSurface *back = begin_white_frame(mode);
-	equal_pass(mode);
-	D3DDevice_SetRenderState(D3DRS_ZFUNC, comparison);
+	equal_pass(mode, comparison);
 	show_register(&program, 0, VERTEX_COLOR_REGISTER);
 	slanted(mode, RED);
 	D3DDevice_SetPixelShaderProgram(NULL);
@@ -328,7 +328,7 @@ static void written_then_equal(void)
 	check_cell_colors(back, "from the memory", "from the memory, then equal: every cell's own word drawn, none two steps away");
 }
 
-/* moved by the offset on w, with no pixel program or with one that shows the corners' colour, as the game's draws have
+/* moved by the offset on w, with no pixel program or with one that shows the corners' color, as the game's draws have
    (it stays set, so the scenes without one come first) */
 static void moved_by_the_offset(bool with_program)
 {

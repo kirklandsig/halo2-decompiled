@@ -162,12 +162,12 @@ struct XHVEngine
    during a reload (sound_effects_image.cpp) and after sign-in attempts.
    voice_xhv_create 0x55810 calls XHVEngineCreate only when the sound
    layer gave an effects image description (voice_xhv_get_runtime_parameters
-   0x55780); without one, voice stays uninitialised and nothing below is
+   0x55780); without one, voice stays uninitialized and nothing below is
    called.
    With one, XHVEngineCreate must succeed and hand back a stand-in engine
    (any non-NULL object). A failure does not leave voice off: retail's
    voice_xhv_create (matched) then still returns true, so voice is marked
-   initialised with no engine, and voice_do_work 0x53580 (from the voice
+   initialized with no engine, and voice_do_work 0x53580 (from the voice
    update, voice_run_frame 0x53610) then calls DoWork through the null
    pointer. The stand-in returns S_OK from its HRESULT methods except
    VoiceMailPlay and VoiceMailRecord, which return E_FAIL.
@@ -231,8 +231,8 @@ struct XHVEngine
      Both ignore the mode. The game's table of modes
      (g_voice_processing_mode_table) holds the library's
      own objects on the console and stays empty in a build from source
-     (src/sound/network_voice.cpp), so the engine reads nothing behind a mode:
-     the game itself drops the frames of a port that is off or not allowed
+     (src/sound/network_voice.cpp), so the engine never dereferences a mode
+     pointer. The game drops the frames of a port that is off or not allowed
      (voice_send_local_chat_data 0x53a20).
    - SetVoiceMask keeps the mask of the player's profile (the game's table
      of masks, g_voice_port_mask_table), and what the port's microphone picks up is sent

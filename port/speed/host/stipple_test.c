@@ -5,7 +5,7 @@
    first with the stipple off, then with a random pattern of 32 words.
    An immediate draw of one triangle runs again with the inverse pattern.
    A pixel whose bit is set must have the
-   first draw's bytes, colour, depth and stencil; a hole must have what was there
+   first draw's bytes, color, depth and stencil; a hole must have what was there
    before. The word is the pixel's row on the target modulo 32, the bit 31 less
    its column modulo 32. For an immediate draw of one triangle, the pixel
    counts through the pattern and its inverse must add up to the count
@@ -32,7 +32,7 @@
 #include "test_plain_draws.h"
 
 /* a draw's own memory: as it was, after the draw without the pattern and
-   after the one with it (the colours, then the depth words) */
+   after the one with it (the colors, then the depth words) */
 struct test_memory
 {
 	DWORD before[2][TEST_WORDS], whole[2][TEST_WORDS], holed[2][TEST_WORDS];

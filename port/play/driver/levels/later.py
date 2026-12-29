@@ -125,7 +125,7 @@ LEVELS = {
                     6062, "lift9b", "up9", 6065, "out9", 6068, 6070, 6073, "ship9b", "ride9b", 6080, 6081, 6082, 6089,
                     "board9", "over9"),
           "waits": {
-            # (beside the landing, for on it the ship kills; it goes on once the armoured pair is beaten)
+            # (beside the landing, for on it the ship kills; it goes on once the armored pair is beaten)
             "ship9": (("stand", (-6.4, -185.9, 18.6), ("device", 86, 0.7), ("ticks", 20000)),
                       ("stand", (-6.4, -185.9, 18.6), ("near", (-6.4, -185.9, 18.6), 1.2)),
                       ("hold", ("device", 86, 0.999), ("ticks", 4000))),
@@ -224,8 +224,8 @@ LEVELS = {
                    8007, 8012, 8037, 8038, 8039, 8040, 8013, 8075, 8042, 8045, "back11", "cover11", 8043, 8044, 8046,
                    8014, 8017, "car11", "land11", 8015, "over11"),
          "waits": {
-            # (guns far off fire at whoever stands in volume 42. The script behind volume 45 asks for a checkpoint for as
-            # long as it takes, and the game makes none while a shot is in the air anywhere (checkpoint_can_save). So the
+            # (guns far off fire at whoever stands in volume 42. After the unit enters volume 45, the script keeps asking
+            # for a checkpoint. The game makes none while a shot is in the air anywhere (checkpoint_can_save). So the
             # unit goes back into cover and waits there, for 3,600 ticks at most: it can take 2,100)
             "back11": (("fall", (287.96, -36.15, -197.47, 14.0), ("near", (287.96, -36.15, -197.47), 1.0),
                         ("ticks", 900)),),

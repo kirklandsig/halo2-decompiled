@@ -27,7 +27,7 @@ def held(stick, words, reads):
 
 
 def release_sticks():
-    """Return the steps to centre the move stick and then the look stick."""
+    """Return the steps to center the move stick and then the look stick."""
     return [("stick", ["left", "0", "0"]), ("stick", ["right", "0", "0"])]
 
 

@@ -91,7 +91,7 @@ long __fastcall cache_file_find(char const *) { return 0; }
 void __fastcall cache_files_wait_for_reads(void) {}
 void async_wait_until_done(bool volatile *, bool) {}
 
-/* Reads from the made-up file. What lies behind its data is zero. */
+/* Read the made-up file, returning zeros past the end of its data. */
 long __fastcall cache_file_queue_location_read(dword offset, long size, void *buffer, dword *bytes_read, bool *, long, long)
 {
 	for (long i = 0; i < size; i++)

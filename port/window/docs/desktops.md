@@ -9,9 +9,9 @@ the port treats it as SDL 2 built on SDL 3. This page says where the two differ.
 
 ## What it does
 
-- **Hidden or minimised**, the window draws nothing and still answers; the first frame
-  after it comes back is whole. A minimised window lets the display rest. A Wayland desktop
-  does not tell a program that its window is minimised: there the window goes on drawing,
+- **Hidden or minimized**, the window draws nothing and still answers; the first frame
+  after it comes back is whole. A minimized window lets the display rest. A Wayland desktop
+  does not tell a program that its window is minimized: there the window goes on drawing,
   and lets the display rest whenever it does not have the focus.
 - **The display stays on** during play, since a gamepad does not count as the
   user's input for a screen saver.
@@ -108,7 +108,7 @@ own thread takes its messages meanwhile.
 
 Full screen covers the display the window is on, at the desktop's own mode. With the window
 library that is the library's own full-screen mode. On Windows the window loses its frame and
-can still be minimised by the desktop. Windows's own calls read the display's
+can still be minimized by the desktop. Windows's own calls read the display's
 place from the first that gives one: the display the system names for the window, the desktop
 window's rectangle, the screen's width and height, the last reading that gave a size.
 
@@ -144,7 +144,7 @@ The other names are groups of checks. Look for them after PASS or FAIL in
 | the same, whatever moves the window | a library from version 2.30 on is asked for its Wayland driver first, where the pointer stays (`HALO2_PORT_WINDOW_DRIVER=x11` goes back) | `wayland` |
 | the Windows program under Wine: GNOME maximizes a window that gets its frame back while it covers the display, so after full screen it stayed that large | the window gets its old size first, and its frame a quarter of a second later | `system`, `wine` |
 | the same program: GNOME hides the window until the frame is made, and gives the keyboard's focus to the window that was used last before it. That is another program's. No key arrives, and the next F11 does nothing | a window of the game's own, one pixel large, is shown just before, so that it is the one used last. It goes once the frame is made, and GNOME gives the focus to the game's window | `wine` |
-| the same program: a maximised window comes back small, since GNOME forgets that as it makes the frame | the window asks for it again until the frame has been there for most of a second | `wine` |
+| the same program: a maximized window comes back small, since GNOME forgets that as it makes the frame | the window asks for it again until the frame has been there for most of a second | `wine` |
 | the same program: the pointer it holds moves as in the X server's window above, and the mouse is dead after F11 | the pointer is let go before the change, in the middle of the small window, and held again after it | `wine` |
 | Wine on Wayland: the X server can lose its hold on the pointer when the window moves or a mouse is plugged in. The view stops at the display's edge or when the pointer leaves the window | the window confines the pointer, then hides it. After opening, moving, resizing or a change of input devices, it waits for two motions less than 100 ms apart before taking the pointer again | `wine` |
 | the Windows program under Wine: Wine takes a hold as large as the display for none, and in full screen the view stops at the display's edge | the room of the pointer is one pixel narrower than the window | `wine` |

@@ -38,7 +38,7 @@ def off_to(place, at):
 class Walking:
     """Steers the player on foot with the keyboard and mouse, directly or along a route over the map's floors."""
     def go_to(self, place, near=0.7, seconds=60, slowly=False, until=lambda: False):
-        """Walk towards PLACE on the same floor for up to SECONDS of game time.
+        """Walk toward PLACE on the same floor for up to SECONDS of game time.
         Jump and sidestep if stuck. Stop within NEAR or when UNTIL() is true.
         Return whether the player has a body and finishes within NEAR + 0.5 horizontally."""
         def clock():
@@ -77,7 +77,7 @@ class Walking:
         return at.there and math.dist(place[:2], at.place[:2]) < near + 0.5
 
     def face(self, place, seconds=6, level=True, near=10):
-        """Turn towards PLACE until the error is below NEAR degrees or SECONDS elapse.
+        """Turn toward PLACE until the error is below NEAR degrees or SECONDS elapse.
         With LEVEL false, aim vertically as well."""
         end = self.now + seconds
         while self.now < end:

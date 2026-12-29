@@ -86,8 +86,8 @@ struct port_library_renderer_info;
 
 /* a window's state, as the library's flags have it */
 #define PORT_LIBRARY_HIDDEN 0x8u        /* SDL_WINDOW_HIDDEN */
-#define PORT_LIBRARY_MINIMISED 0x40u    /* SDL_WINDOW_MINIMIZED */
-#define PORT_LIBRARY_MAXIMISED 0x80u    /* SDL_WINDOW_MAXIMIZED */
+#define PORT_LIBRARY_MINIMIZED 0x40u    /* SDL_WINDOW_MINIMIZED */
+#define PORT_LIBRARY_MAXIMIZED 0x80u    /* SDL_WINDOW_MAXIMIZED */
 #define PORT_LIBRARY_INPUT_FOCUS 0x200u /* SDL_WINDOW_INPUT_FOCUS */
 
 /* ---- the library's calls (window_library_calls.c) ---- */
@@ -156,7 +156,7 @@ struct port_library_calls
 	void (*destroy_texture)(void *texture);
 	int (*update_texture)(void *texture, const struct port_library_rect *rect, const void *pixels, int pitch);
 	int (*texture_blend)(void *texture, int mode);
-	int (*draw_colour)(void *renderer, uint8_t red, uint8_t green, uint8_t blue, uint8_t alpha);
+	int (*draw_color)(void *renderer, uint8_t red, uint8_t green, uint8_t blue, uint8_t alpha);
 	int (*viewport)(void *renderer, const struct port_library_rect *rect);
 	int (*clear)(void *renderer);
 	int (*copy)(void *renderer, void *texture, const struct port_library_rect *from, const struct port_library_rect *to);

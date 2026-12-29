@@ -392,7 +392,7 @@ static void port_window_line_picture(const struct port_window_picture *picture, 
 		fullscreen ? " (full screen)" : "", now->switches, now->redraws, now->refits, now->undrawn);
 }
 
-/* the frame itself: its pixels that are not black (LIT) and the checksum of its colours
+/* the frame itself: its pixels that are not black (LIT) and the checksum of its colors
    (port_window_frame_sum), which tell what screen the game is at */
 static void port_window_line_frame(const struct port_window_frame *frame, unsigned long lit, unsigned long sum, double at)
 {

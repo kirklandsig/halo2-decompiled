@@ -263,7 +263,7 @@ static void source_bands(void)
 PORT_GFX_CALL(D3DDevice_SetVertexDataColor);
 PORT_GFX_CALL(D3DDevice_SetVertexData4ub);
 
-/* A packed colour and its separate bytes must agree even when a draw rounds down. */
+/* A packed color and its separate bytes must agree even when a draw rounds down. */
 static void vertex_color(void)
 {
 	int const saved = fegetround();
@@ -271,7 +271,7 @@ static void vertex_color(void)
 	port_D3DDevice_SetVertexDataColor(9, 0x04010203);
 	port_D3DDevice_SetVertexData4ub(10, 1, 2, 3, 4);
 	fesetround(saved);
-	test_check("packed vertex colour follows the draw's rounding mode",
+	test_check("packed vertex color follows the draw's rounding mode",
 		!memcmp(port_graphics.vertex_registers[9], port_graphics.vertex_registers[10], 4 * sizeof(float)));
 }
 
@@ -292,7 +292,7 @@ static void channel_rounding(void)
 	test_check("distance uses the same alpha byte", port_pixel_alpha_close(&state, color) == PORT_CLOSE_ALPHA_FOUR);
 }
 
-/* Check each colour sign independently, including channels that share a byte in a pair.
+/* Check each color sign independently, including channels that share a byte in a pair.
    The same bytes repeated make an ARGB word with the same four channel values. */
 static void check_channel_signs(void)
 {
@@ -320,7 +320,7 @@ static void check_channel_signs(void)
 				correct = 0;
 		}
 	}
-	test_check("all 16 colour signs select the same RGBA channels in a pair and a word", correct);
+	test_check("all 16 color signs select the same RGBA channels in a pair and a word", correct);
 }
 
 /* Say of each five-bit mode whether it reads a texel, and whether the lookup determines the level. */

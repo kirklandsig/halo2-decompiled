@@ -458,7 +458,7 @@ static inline __attribute__((always_inline)) void port_stream_four_read(struct p
 			port_stream_four_pairs(p, 8, &z, &w);
 		break;
 	case PORT_ATTRIBUTE_COLOR:
-		/* a colour word: red in bits 16 to 23 first */
+		/* a color word: red in bits 16 to 23 first */
 		words = port_stream_four_words(p, 0);
 		x = _mm_div_ps(_mm_cvtepi32_ps(_mm_and_si128(_mm_srli_epi32(words, 16), low)), bytes);
 		y = _mm_div_ps(_mm_cvtepi32_ps(_mm_and_si128(_mm_srli_epi32(words, 8), low)), bytes);
@@ -474,7 +474,7 @@ static inline __attribute__((always_inline)) void port_stream_four_read(struct p
 		if (count > 3)
 			w = _mm_div_ps(port_stream_four_bytes(p, 3), bytes);
 		break;
-	/* Dispatch once so the inner reads need no extra format test. Only supplied parts are normalised. */
+	/* Dispatch once so the inner reads need no extra format test. Only supplied parts are normalized. */
 	case PORT_ATTRIBUTE_SHORTS:
 		port_stream_read_shorts(p, count, part);
 		return;

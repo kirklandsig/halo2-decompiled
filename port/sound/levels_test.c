@@ -4,12 +4,12 @@
    out every expected sample.
 
      levels_test levels MODE light|plain
-     levels_test centre
+     levels_test center
 
    MODE is voice, stream, rooms, loss, impulse or restart; each is described over
    its table or its function below. "light" selects the game's four-channel
    positional processing, with which the gains glide; "plain" leaves it out,
-   and they step. "centre" checks two routes by itself (mixed_centre).
+   and they step. "center" checks two routes by itself (mixed_center).
 
    The device is on the test clock, with the output and the channels that the
    environment names. One known mono sound plays while the game's kind of
@@ -115,7 +115,7 @@ static const DWORD voice_bins[4] = {
    move 10 leaves it there) before it comes back. */
 static const LONG stream_levels[pace_moves + 1] = {0, -300, -10000, -1500, -800, -10000, -400, -1200, -600,
                                                    -10000, -10000, -2000, 0};
-enum { volume_row = 7, voice_volume = -600, relist_row = 10, relisted_bin = bin_centre };
+enum { volume_row = 7, voice_volume = -600, relist_row = 10, relisted_bin = bin_center };
 
 /* "rooms": a placed voice as the game makes its voices, at (0, 0, 2), whose
    sound of 0.1 s plays while the level of its bin 10 moves, the rooms' input.
@@ -430,18 +430,18 @@ static int play_restart(LPDIRECTSOUND device)
     return played;
 }
 
-/* "centre" checks how the routing functions send two channels to the center
+/* "center" checks how the routing functions send two channels to the center
    and low-frequency bins 2 and 3 without opening a device. Returns 0 if
    both checks pass. A submix gives each bin the mean of its two channels,
    both at steady levels and while the levels glide. A stereo voice gives
    one channel to each bin in turn. */
-static int mixed_centre(void)
+static int mixed_center(void)
 {
     enum { frames = sound_block_frames };
     struct sound_pair middle[frames] = {0}, rear[frames] = {0};
-    struct sound_mix mix = {.centre_low = middle, .rear = rear};
+    struct sound_mix mix = {.center_low = middle, .rear = rear};
     struct voice_settings sends = {.routed = 1, .count = 2,
-                                   .pairs = {{bin_centre, 0}, {bin_low, 0}}, .levels = {1, 1}};
+                                   .pairs = {{bin_center, 0}, {bin_low, 0}}, .levels = {1, 1}};
     const struct sound_pair samples[] = {{2400, -800}, {-2400, 800}, {1600, -1600}, {0, 3200}};
     sound_device.buffers = calloc(1, sizeof *sound_device.buffers);
     if (!sound_device.buffers)
@@ -483,7 +483,7 @@ static int mixed_centre(void)
     for (unsigned i = 0; i < 4; ++i)
         failures += middle[i].left != samples[i].left || middle[i].right != samples[i].right;
     if (failures)
-        fprintf(stderr, "Centre and low-frequency routing differed on %u frames.\n", failures);
+        fprintf(stderr, "Center and low-frequency routing differed on %u frames.\n", failures);
     return failures != 0;
 }
 
@@ -529,8 +529,8 @@ static int check_pace(const struct play_mode *mode)
 
 int main(int argc, char **argv)
 {
-    if (argc == 2 && !strcmp(argv[1], "centre"))
-        return mixed_centre();
+    if (argc == 2 && !strcmp(argv[1], "center"))
+        return mixed_center();
     const struct play_mode *mode = argc == 4 && !strcmp(argv[1], "levels") ? find_mode(argv[2]) : NULL;
     if (!mode || (strcmp(argv[3], "light") && strcmp(argv[3], "plain"))) {
         printf("usage: levels_test levels voice|stream|rooms|loss|impulse|restart light|plain\n");

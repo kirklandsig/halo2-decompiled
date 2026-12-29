@@ -12,7 +12,7 @@ def game_path(f):
 
 
 def file_result(f):
-    """Summarise one file's open attempts. The opens count includes failures."""
+    """Summarize one file's open attempts. The opens count includes failures."""
     try:
         opens, failed, writes = int(f["opens"] or 0), int(f["failed"] or 0), int(f["writes"] or 0)
     except ValueError:
@@ -47,9 +47,9 @@ def report_text(settings, summary, frames):
     if settings.get("drive"):
         parts.append(driver_part(settings, summary))
     if frames:
-        parts.append(["frames kept (number, run second, size, pixels not black, colours, checksum, why):"] + [
+        parts.append(["frames kept (number, run second, size, pixels not black, colors, checksum, why):"] + [
             "  %6d  %7.1f s  %s  %d of %d  %d  %s  %s" % (
-                f["number"], f["second"], f["size"], f["lit"], f["pixels"], f["colours"], f["crc"], f["why"])
+                f["number"], f["second"], f["size"], f["lit"], f["pixels"], f["colors"], f["crc"], f["why"])
             for f in frames])
     if summary.get("files"):
         parts.append(["files the game opened (game path: result):"] + ["  %s: %s" % (game_path(f), file_result(f))

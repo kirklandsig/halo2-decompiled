@@ -1,5 +1,5 @@
 /* port/graphics/graphics_combiners.h: shared input checks, storage and byte writers for
-   compiling a draw's colour program into machine code for four pixels
+   compiling a draw's color program into machine code for four pixels
    (graphics_combiners.c) or eight (graphics_combiners_eight.c). */
 
 #ifndef PORT_GRAPHICS_COMBINERS_H

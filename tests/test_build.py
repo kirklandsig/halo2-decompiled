@@ -1,3 +1,10 @@
+"""Check how build.build compiles, validates and reuses objects before linking.
+
+fake_tree builds a source tree and FakeTools records compiler and linker calls.
+test_immediate_restart_keeps_abandoned_writer_out_of_the_new_build checks
+that a restart waits for the previous compiler or linker to finish.
+"""
+
 import os
 import shutil
 import struct
@@ -494,20 +501,7 @@ def test_abandoned_link_disables_reuse(tmp_path, monkeypatch):
     assert len(tools.links) == 2 and not Path(str(image) + '.building').exists()
 
 
-@pytest.mark.parametrize('interrupted_tool', ['CL.Exe', 'Link.Exe'])
-def test_immediate_restart_keeps_abandoned_writer_out_of_the_new_build(tmp_path, monkeypatch, interrupted_tool):
-    """Check that a restarted build waits for the old writer and publishes fresh input.
-
-    driver.py runs the build. sdk.py copies the source into the object and
-    the object into the image. The selected tool signals ready after reading
-    its input, then waits for release while the test kills the build driver
-    and starts another build. The tool's supervisor stays alive.
-    """
-    import sys
-
-    root, xdk = fake_tree(tmp_path, monkeypatch, sources=['a'])
-    source = Path(root) / 'src/a.cpp'
-    source.write_text('int first;')
+def write_restart_driver(tmp_path):
     driver = tmp_path / 'driver.py'
     driver.write_text("""
 import os, sys
@@ -523,6 +517,10 @@ sdk_tools.sdk_tool_command = command
 (Path(root) / (run + '-started')).touch()
 build.build(root, xdk, reuse=True)
 """)
+    return driver
+
+
+def write_delayed_sdk(tmp_path):
     fake = tmp_path / 'sdk.py'
     fake.write_text("""
 import sys, time
@@ -551,40 +549,66 @@ if tool == 'Link.Exe':
 if run == 'old' and tool == delayed:
     (d/'old-published').touch()
 """.replace("COFF_HEX", COFF.hex()))
+    return fake
+
+
+def await_file(path):
+    deadline = time.monotonic() + 10
+    while not path.exists():
+        assert time.monotonic() < deadline, path
+        time.sleep(.01)
+
+
+def check_supervisor_locks(root_path, interrupted_tool):
+    # Probe the live supervisor's lease before releasing its SDK stand-in.
+    locks = [root_path/'build/.writer.lock']
+    if interrupted_tool == 'Link.Exe':
+        locks.append(root_path/'build/halo2.exe.lock')
+    for lock in locks:
+        if os.name == 'nt':
+            import _winapi
+            # The CRT's open() maps sharing violations to EACCES and can
+            # discard the Win32 error code. Probe the open handle directly.
+            with pytest.raises(PermissionError) as error:
+                # Request read access to the existing file and allow all sharing.
+                # The supervisor's exclusive handle should still prevent the open.
+                handle = _winapi.CreateFile(str(lock), 0x80000000, 7, 0, 3, 0x80, 0)
+                _winapi.CloseHandle(handle)
+            assert error.value.winerror == 32  # ERROR_SHARING_VIOLATION
+        else:
+            import fcntl
+            with lock.open('rb') as probe, pytest.raises(BlockingIOError):
+                fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+@pytest.mark.parametrize('interrupted_tool', ['CL.Exe', 'Link.Exe'])
+def test_immediate_restart_keeps_abandoned_writer_out_of_the_new_build(tmp_path, monkeypatch, interrupted_tool):
+    """Check that a restarted build waits for the old writer and publishes fresh input.
+
+    driver.py runs the build. sdk.py copies the source into the object and
+    the object into the image. The selected tool signals ready after reading
+    its input, then waits for release while the test kills the build driver
+    and starts another build. The tool's supervisor stays alive.
+    """
+    import sys
+
+    root, xdk = fake_tree(tmp_path, monkeypatch, sources=['a'])
+    source = Path(root) / 'src/a.cpp'
+    source.write_text('int first;')
+    driver = write_restart_driver(tmp_path)
+    fake = write_delayed_sdk(tmp_path)
     root_path = Path(root)
+
     def launch(run):
         return subprocess.Popen([sys.executable, '-B', str(driver), os.path.dirname(build.__file__), root,
                                  xdk, str(fake), run, interrupted_tool])
-    def await_file(path):
-        deadline = time.monotonic() + 10
-        while not path.exists():
-            assert time.monotonic() < deadline, path
-            time.sleep(.01)
 
     old = launch('old')
     try:
         await_file(root_path/'ready')
         old.kill()
         assert old.wait(5) != 0
-        # Probe the live supervisor's lease before releasing its SDK stand-in.
-        locks = [root_path/'build/.writer.lock']
-        if interrupted_tool == 'Link.Exe':
-            locks.append(root_path/'build/halo2.exe.lock')
-        for lock in locks:
-            if os.name == 'nt':
-                import _winapi
-                # The CRT's open() maps sharing violations to EACCES and can
-                # discard the Win32 error code. Probe the open handle directly.
-                with pytest.raises(PermissionError) as error:
-                    # Request read access to the existing file and allow all sharing.
-                    # The supervisor's exclusive handle should still prevent the open.
-                    handle = _winapi.CreateFile(str(lock), 0x80000000, 7, 0, 3, 0x80, 0)
-                    _winapi.CloseHandle(handle)
-                assert error.value.winerror == 32  # ERROR_SHARING_VIOLATION
-            else:
-                import fcntl
-                with lock.open('rb') as probe, pytest.raises(BlockingIOError):
-                    fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        check_supervisor_locks(root_path, interrupted_tool)
         source.write_text('int second;')
         new = launch('new')
         try:

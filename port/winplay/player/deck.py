@@ -36,7 +36,7 @@ DECK_CLIMB, DECK_BESIDE = 0.75, 0.6
 DECK_DOWN = 6                   # reads at least of a push to a place further down than DECK_HIGH: over the edge, with no jump
 DECK_BACK = 1.1                 # further from the post than this the unit goes back to it
 # These three dimensions fit the object in ways/level-05.txt, the only way file with deck lines.
-# Heights are in the object's frame. The slope runs along its centre line.
+# Heights are in the object's frame. The slope runs along its center line.
 # A deck with different floors or a wider slope needs its own measurements.
 DECK_LOW = 3.0                  # below this height the unit is under the post's floor
 DECK_HEAD = 2.2                 # crew below this height cannot block the way to the roof
@@ -45,7 +45,7 @@ ROOF_HEIGHT_MARGIN = 0.3        # how far below the roof exit the unit can still
 POST_FLOOR_DROP = 0.1           # farther below the post floor, return up the slope from either side
 CREW_BOX_MARGIN = 0.4           # extra room on each side of the deck box when counting enemies
 CREW_BELOW_POST = 0.3           # count crew this far below the post floor when choosing a side
-CREW_OFF_CENTRE = 0.8           # minimum distance from the centre line to count toward either side
+CREW_OFF_CENTER = 0.8           # minimum distance from the center line to count toward either side
 DECK_HIT = 2.0                  # hurt: the shield low, and hit in the last so many seconds
 DECK_QUIET = 9.0                # seconds with no fight at the post before those below are called up, or gone down to
 DECK_ARMS, DECK_ARMS_POST = 1.5, 1.5    # and before the unit goes on to a weapon it has chosen, or looks for one at the post
@@ -102,7 +102,7 @@ class Deck:
 
     def deck_surfaces_asked(self, r):
         """Include the deck's surfaces in the planner's "on" entry when the unit is near it in three dimensions."""
-        c, u = self.carrier, r.get("unit centre")
+        c, u = self.carrier, r.get("unit center")
         if c is None or u is None or math.dist(u, c["matrix"][10:13]) > DECK_NEAR:
             return {}
         return {"on": [c["object"], c["definitions"]]}
@@ -139,7 +139,7 @@ class Deck:
         Return True while the unit settles on landing or the deck handles the step.
         Allow a brief absence from the deck before ending the visit.
         Return False when ordinary play can continue, even if the unit is still on board."""
-        u, c = r.get("unit centre"), self.carrier
+        u, c = r.get("unit center"), self.carrier
         at = to_node(c["matrix"], u) if c is not None and u is not None else None
         inside = at is not None and self.vital is not None and all(
             c["lines"]["box"][k] <= at[k] <= c["lines"]["box"][k + 3] for k in range(3))
@@ -288,7 +288,7 @@ class Deck:
         Hide instead if the hide route ends within DECK_HIDE of the unit and a crew member at least
         DECK_HEAD high stands within DECK_PAST of the roof route. Both distances are horizontal."""
         d, lines, crew = self.deck, self.carrier["lines"], self.crew()
-        near = [q for q in crew if q[2] >= DECK_LOW - CREW_BELOW_POST and abs(q[1]) >= CREW_OFF_CENTRE]
+        near = [q for q in crew if q[2] >= DECK_LOW - CREW_BELOW_POST and abs(q[1]) >= CREW_OFF_CENTER]
         left = sum(1 for q in near if q[1] > 0.0)
         d.update(walk=None, side=1 if 2 * left < len(near) or 2 * left == len(near) and at[1] >= 0.0 else -1)
         hide = lines.get("hide") and flat(at, self.deck_places("hide", at)[-1]) <= DECK_HIDE and any(
@@ -360,7 +360,7 @@ class Deck:
             return True
         if d["foot at"] is None:
             # (no further than into the volume: it begins on the slope, between its walls)
-            if not (d["waits"] and self.in_box_of_deck(r["unit centre"])) and self.deck_walk(*push, "down", at):
+            if not (d["waits"] and self.in_box_of_deck(r["unit center"])) and self.deck_walk(*push, "down", at):
                 return True
             d.update(walk=None, **{"for wait": d["waits"], "foot at": second})
             d["note"]["downs"] += 1
@@ -412,7 +412,7 @@ class Deck:
 
     def deck_walk(self, view, pad, now, second, r, name, at):
         """One push along the deck line NAME; False at its end."""
-        d, u = self.deck, r["unit centre"]
+        d, u = self.deck, r["unit center"]
         if d["walk"] is None or d["walk"]["name"] != name:
             d["walk"] = self.join_line(name, at)
         w = d["walk"]

@@ -37,6 +37,9 @@ Either return detonates a planted bomb unless the game is ending. The return cle
 timer and the ticks of the bomb's charge. Only if it finds a spawn marker does it move the
 item home and clear its flags for away, planted and fully charged.
 
+A flag can also go home when its team [touches it with touch return enabled](../../src/game_rules/ctf_touch_return.cpp)
+or an opponent [captures it](../../src/game_rules/ctf_carrier_scoring.cpp).
+
 The flag owner's local players see icon 6 when the flag is held or 5 when it is dropped.
 A planted bomb warns local players on the target team with icon 8. The target is the
 highest-numbered team with players and a goal less than 0.3 units from the bomb.

@@ -39,10 +39,13 @@ The game begins with a film of about 19 seconds. A key that is a button of the
 gamepad ends it (Escape, Enter), once the menu behind it is loaded. Where the films
 or their decoder are missing it begins with its loading screen instead, for some
 seconds at every start. After three dark seconds the title comes. When its words are
-there, press Escape. Then the arrow keys move, Enter chooses
-and Backspace goes back. A new profile's name is picked on the screen's own
-keyboard, not typed; Escape there takes the name offered. When the game then asks
-about an account for online play, take the first line, "Don't Sign In": Enter.
+there, press Escape. In menus use W, A, S, D or the arrows to move, Space, Enter
+or a left click to choose, and Escape, Backspace or B to go back. Tab or Y presses
+Y, X presses X, Q presses white and E presses black.
+
+For a new profile use the arrows and Enter to pick letters on the screen's
+keyboard. Escape accepts the name. When the game asks about an account for
+online play, take the first line, "Don't Sign In", with Enter.
 
 @OPENING@
 
@@ -138,9 +141,18 @@ says what each one does), a colon and the key, with commas between:
 
 F throws the grenade now, V is the light and the right mouse button zooms. A button
 you name has just the keys you give it, a key you give away is taken from the button
-that had it, and all else stays as it is. Buttons work in the menus too, where A
-chooses and B goes back. One that needs two keys is named twice: a:f, a:enter
-One that is to be out of reach gets the word none: back:none
+that had it, and all else stays as it is. A button with two keys is named twice,
+as in a:f, a:enter. Use back:none to leave a button without a key.
+
+Unless you set HALO2_PORT_WINDOW_MENU_MAP, a key you assign to a button
+also presses that button in menus, overriding the key's usual menu action.
+Other keys keep their menu defaults.
+
+On foot, this example uses a right click to zoom with one weapon or fire the
+left weapon with two. The game uses the first action on that key that fits
+the situation. With one weapon, G throws a grenade.
+
+    HALO2_PORT_WINDOW_MAP = leftweapon:mouseright, zoom:mouseright, grenade:g
 
     The buttons    a, b, x, y, black, white, lefttrigger, righttrigger, start, back,
                    leftstick and rightstick (the sticks pressed), leftstickup,
@@ -333,7 +345,8 @@ def page(words, source, demo):
     the words on a level's opening scene and the table of keys. The table names
     demo.py's option --walk. The page names the setting that the option sets,
     HALO2_PORT_WINDOW_WALK.
-    Raises ValueError if a place in the page has no words."""
+    Raises KeyError if SYSTEM is missing and ValueError if a placeholder
+    remains after substitution. A replacement may be empty."""
     text = PAGE_TEXT
     title = text.split("\n", 1)[0].replace("@SYSTEM@", words["SYSTEM"])
     values = dict(words, SOURCE=source, LINE="=" * len(title), OPENING="\n".join(demo.OPENING_SCENE))

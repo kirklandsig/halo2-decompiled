@@ -332,7 +332,7 @@ static void test_differences(void)
 	port_vk_depth_differs(&found, &pixel);
 	test_check("equal depth differences keep the first pixel", found.steps == 2 && found.most.column == 4);
 	pixel.kept = pixel.drawn + 4;
-	port_vk_colour_differs(&found, &pixel);
+	port_vk_color_differs(&found, &pixel);
 	test_check("a larger color difference replaces the previous maximum", found.steps == 4 && found.most.column == 3);
 	pixel.column = 4;
 	memset(&found, 0, sizeof(found));
@@ -462,7 +462,7 @@ static void test_draws(void)
 	for (i = 0; i < comparisons; i++)
 	{
 		pixel.depth_function = reversed[i].function;
-		port_vk_states_of(&pixel, PORT_VK_PASS_COLOUR_DEPTH, 0, 1, &key);
+		port_vk_states_of(&pixel, PORT_VK_PASS_COLOR_DEPTH, 0, 1, &key);
 		if (key.depth_compare != reversed[i].expected)
 			break;
 	}
@@ -537,8 +537,8 @@ static void test_level_depth(void)
 	D3D__RenderState[D3DRS_COLORWRITEENABLE] = D3D__RenderState[D3DRS_ZENABLE] = 0;
 }
 
-/* The corner writer decides how to interpolate. Looking up a depth image used to
-   ask the software path the same question for every triangle in a draw. */
+/* Count calls to port_triangle_perspective during depth image lookup.
+   Expect none because the corner writer decides how to interpolate each triangle. */
 static int perspective_calls;
 int __real_port_triangle_perspective(struct port_triangle const *triangle);
 int __wrap_port_triangle_perspective(struct port_triangle const *triangle)
@@ -717,7 +717,7 @@ static void test_image_usage(void)
 	for (depth = 0; depth <= 1; depth++)
 		for (reads = 0; reads <= 1; reads++)
 		{
-			VkFlags expected = depth ? PORT_VK_DEPTH_USES : PORT_VK_COLOUR_USES;
+			VkFlags expected = depth ? PORT_VK_DEPTH_USES : PORT_VK_COLOR_USES;
 			if (reads)
 				expected |= VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;
 			target.depth = depth;

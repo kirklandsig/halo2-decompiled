@@ -24,7 +24,7 @@ KNOWN = {9075: (225,), 9018: (225,), 9047: (225,)}
 BLOWS = 5                       # this many close blows in one count mark a small squad as armored
 BLOW_LITTLE = 0.1               # restart the count when body and shield together fall by more than this from its first reading
 BLOWS_KEPT = 1500               # ticks after which blows without effect are forgotten
-SQUAD_MOST = 2                  # a squad of more than so many is not armoured,
+SQUAD_MOST = 2                  # a squad of more than so many is not armored,
 HARM = 0.3                      # nor one of which a unit lost so much between two looks
 # What stands in for a strength that was not read, at the last look and at this one. No loss is seen then,
 # unless the other reading lies outside this range by HARM or more
@@ -37,7 +37,7 @@ THROW_FROM, THROW_TO = 3.0, 8.0     # one between these distances gets a grenade
 THROW_EVERY = 60                # ticks between two grenades
 GRENADES_STOCK = 4              # with fewer the unit fetches more before one of the goals CLEAR,
 MUCH_NEARER = 2.5               # each while the nearest enemy is so many times as far away
-GRENADES_WANTED = 25.0          # with an armoured enemy so near the unit fetches grenades that lie about,
+GRENADES_WANTED = 25.0          # with an armored enemy so near the unit fetches grenades that lie about,
 GRENADE_FIRST = 9.0             # one so near even before it goes on fighting,
 ENEMY_BESIDE = 2.5              # unless an enemy is as near as this
 
@@ -61,12 +61,12 @@ def held_up(s, handle, far, tick):
 Grenade = collections.namedtuple("Grenade", "handle place")      # loose equipment taken for one
 
 
-class Armoured(Rule):
+class Armored(Rule):
     """The driver's fights with them."""
 
     USES = ("calm", "dry", "enemy", "fetches_first", "fight", "later_go", "later_sample", "later_walk", "log",
             "looks_again", "memory", "pool", "push", "run_for", "throw", "where")
-    NEEDS = ("levels.ARMOURED",)
+    NEEDS = ("levels.ARMORED",)
 
     # ---- the grenades
 
@@ -77,9 +77,9 @@ class Armoured(Rule):
 
     def grenade_reach(self, tick, pos):
         """How far off the unit fetches a grenade from, or 0 if it wants none: from anywhere near with hardly one left and an
-        armoured enemy about. To stock up before a place that sends in more enemies, only one MUCH_NEARER than any enemy."""
+        armored enemy about. To stock up before a place that sends in more enemies, only one MUCH_NEARER than any enemy."""
         s = self.s
-        hard, have, around = s.get("armoured") or (), s.get("grenades"), s.get("actors") or ()
+        hard, have, around = s.get("armored") or (), s.get("grenades"), s.get("actors") or ()
         if have is None:
             return 0.0
         if sum(have) <= 1 and any(a.squad in hard and math.dist(a.place, pos) <= GRENADES_WANTED for a in around):
@@ -127,7 +127,7 @@ class Armoured(Rule):
         # Otherwise return None for an armored target. Leave other targets to the driver.
         # The driver normally saves grenades for groups or for enemies stronger than these.
         s = self.s
-        if a.squad not in s.get("armoured", ()):
+        if a.squad not in s.get("armored", ()):
             return super().throw(f, tick, pos, d, a)
         friend_there = any(not self.enemy(b.team) and math.dist(b.place, pos) > 0.5 and math.dist(b.place, a.place) <= 2.0
                            for b in s.get("actors") or ())
@@ -135,7 +135,7 @@ class Armoured(Rule):
                 0 <= tick - s.get("threw", -THROW_EVERY) < THROW_EVERY:
             return None
         s["threw"] = tick
-        self.log("t%d a grenade at an armoured one, %.1f away, %s left of it" % (tick, d, a.left))
+        self.log("t%d a grenade at an armored one, %.1f away, %s left of it" % (tick, d, a.left))
         return "press left-trigger 4t"
 
     # ---- the fight
@@ -155,24 +155,24 @@ class Armoured(Rule):
         if bomb and math.dist(bomb.place, pos) <= GRENADE_FIRST and not any(
                 self.enemy(a.team) and math.dist(a.place, pos) <= ENEMY_BESIDE for a in around or ()):
             return False                        # (that first: shots win nothing)
-        hard = self.note_armoured(tick, around or ())
+        hard = self.note_armored(tick, around or ())
         if self.runs_past(seconds, tick, pos, around or (), hard):
             return False
         if self.dry():
             s["actors"] = [a for a in around or () if a.squad not in hard and s["unhurt"].get(a.record, {}).get("n", 0) < BLOWS]
         usual, before = self.o, (s.get("fight") or {}).get("blows", 0)
-        goal, known = goal_now(self), self.parts.levels.ARMOURED
+        goal, known = goal_now(self), self.parts.levels.ARMORED
         table = known.get(goal, ())
         near = min((a for a in around or () if self.enemy(a.team)), key=lambda a: math.dist(a.place, pos), default=None)
         if near and near.squad in hard and not self.dry():
             # (step back from farther off and allow shots beyond step_away)
-            s["at_armour"], self.o = True, dict(usual, step_away=KEEP_APART, melee=0.0, charge=0, dry=0)
+            s["at_armor"], self.o = True, dict(usual, step_away=KEEP_APART, melee=0.0, charge=0, dry=0)
             known[goal] = tuple(q for q in table if q not in hard)
         try:
             return super().fight(seconds, tick, pos, fw, *more, **named)
         finally:
             self.o, s["actors"] = usual, around
-            if s.pop("at_armour", None):
+            if s.pop("at_armor", None):
                 known[goal] = table
             self.note_blow(tick, pos, before)
 
@@ -192,15 +192,15 @@ class Armoured(Rule):
             "nothing in hand" if dry else "nobody else to fight"), RUN_TICKS)
         return True
 
-    def note_armoured(self, tick, around):
-        """Return the armoured squads and update the driver's table of squads to avoid at each goal.
+    def note_armored(self, tick, around):
+        """Return the armored squads and update the driver's table of squads to avoid at each goal.
         Take a squad off again when it has more than SQUAD_MOST members, or when one of them lost HARM or more
         since the last look: the blows may just have missed.
-        Keep squads known to be armoured at this goal regardless of those readings."""
-        s, goal, known = self.s, goal_now(self), self.parts.levels.ARMOURED
+        Keep squads known to be armored at this goal regardless of those readings."""
+        s, goal, known = self.s, goal_now(self), self.parts.levels.ARMORED
         sure = KNOWN.get(goal, ())
         s["unhurt"] = dict((k, v) for k, v in s.get("unhurt", {}).items() if 0 <= tick - v["t"] < BLOWS_KEPT)
-        hard, marks, was = s.setdefault("armoured", set()), s.setdefault("armoured_at", set()), s.get("hard_left", {})
+        hard, marks, was = s.setdefault("armored", set()), s.setdefault("armored_at", set()), s.get("hard_left", {})
         hard.update(sure)
         left = s["hard_left"] = dict((a.record, a.left) for a in around if a.squad in hard and a.left is not None)
         for squad in list(hard):
@@ -214,7 +214,7 @@ class Armoured(Rule):
             for g in [g for g, q in marks if q == squad]:
                 known[g] = tuple(q for q in known.get(g, ()) if q != squad)
                 marks.discard((g, squad))
-            self.log("t%d squad %s is not armoured after all" % (tick, squad))
+            self.log("t%d squad %s is not armored after all" % (tick, squad))
         for squad in sorted(hard - set(known.get(goal, ()))):
             known[goal] = tuple(known.get(goal, ())) + (squad,)
             marks.add((goal, squad))
@@ -237,4 +237,4 @@ class Armoured(Rule):
         if v["n"] == BLOWS and sum(b.squad == a.squad for b in around) <= SQUAD_MOST:
             self.log("t%d %d blows took nothing from actor %d (squad %s): not gone up to, and let be with nothing in hand" % (
                 tick, BLOWS, a.record, a.squad))
-            s["armoured"].add(a.squad)
+            s["armored"].add(a.squad)

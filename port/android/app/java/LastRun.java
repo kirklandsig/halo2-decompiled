@@ -93,7 +93,7 @@ final class LastRun {
     }
 
     // Check the saved heading and filter the log again before sharing it.
-    // Return an empty string if there is no readable, recognised report.
+    // Return an empty string if there is no readable, recognized report.
     String read() {
         try {
             String text = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);

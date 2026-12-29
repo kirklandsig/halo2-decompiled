@@ -26,10 +26,10 @@ from tests import drawing_order, drawing_pixels, drawing_reads  # noqa: E402
 
 # the C tests of the drawing, which run side by side and share compiled objects for each host
 DRAWING = [drawing_order.named_corners, drawing_order.queued_corners, drawing_pixels.alpha_kill,
-           drawing_pixels.unchanged_pixels, drawing_pixels.dark_rows, drawing_pixels.colour_programs, drawing_reads.level_bound,
+           drawing_pixels.unchanged_pixels, drawing_pixels.dark_rows, drawing_pixels.color_programs, drawing_reads.level_bound,
            drawing_reads.wide_reads_by_halves, drawing_pixels.stipple, drawing_reads.water, drawing_reads.shadow_maps,
            drawing_reads.several_reads, drawing_order.hidden_blocks, drawing_order.joined_draws, drawing_order.waiting_bands,
-           drawing_pixels.one_colour, drawing_reads.row_reads, drawing_pixels.half_rows]
+           drawing_pixels.one_color, drawing_reads.row_reads, drawing_pixels.half_rows]
 # and those run on the PC alone, or that hold ARM against it
 PC_ALONE = [drawing_reads.level_as_bytes, drawing_reads.wide_reads, drawing_pixels.vector_steps]
 SIDE_BY_SIDE = 4

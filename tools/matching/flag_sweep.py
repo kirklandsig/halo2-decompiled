@@ -34,7 +34,7 @@ AXES = (
     ('convention', re.compile(r'^/G[rdsz]$'), ('/Gd', '/Gz')),
 )
 
-# Try /Ob1 with both size and speed optimisation. variants() discards
+# Try /Ob1 with both size and speed optimization. variants() discards
 # any flag set already tried on a single axis.
 COMBINATIONS = (
     ('/O1', '/Ob1'),
@@ -165,7 +165,7 @@ def main():
     baseline = tuple(current)
 
     def key(row):
-        """Rank by the worst target score, favouring the baseline on ties.
+        """Rank by the worst target score, favoring the baseline on ties.
         Failures get a score of one million to put them last."""
         flags, found = row
         if isinstance(found, str):

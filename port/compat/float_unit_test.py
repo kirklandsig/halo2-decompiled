@@ -246,7 +246,7 @@ EXPECTED = {
 # The start of the program that runs the patterns: the functions that they call, the inputs and the checksum (FNV-1a).
 # RUN calls one pattern 20,000 times. Its call can use the numbers a to d, the 16 inputs in, and the outputs o, whose last 16
 # begin as copies of the inputs. o and the returned value r, zero for a pattern that returns nothing, go into the checksum
-# each time. (in has zeros behind its inputs: a pattern may look one group too far before it stops.)
+# each time. Zeros follow the inputs in the array in case a pattern reads one group past the end.
 PROGRAM = r"""
 #include <pthread.h>
 #include <stdio.h>

@@ -1,5 +1,5 @@
 /* port/graphics/graphics_raster_internal.h: shared data and helpers for
-   the software rasteriser:
+   the software rasterizer:
 
      graphics_raster_list.c    prepares the triangles once for all bands
      graphics_raster.c         takes a band through them, and through their
@@ -97,13 +97,13 @@ enum { PORT_BAND_TRIANGLES, PORT_BAND_TRIANGLES_DIFFERENT, PORT_BAND_ROW_TESTS, 
 	PORT_BAND_COVERED, PORT_BAND_COVERED_DIFFERENT, PORT_BAND_COUNTS };
 void port_band_counted(int kind, unsigned long long n, int different_kind);
 
-/* the first centre at or after a place in steps, and the last at or before */
-static inline long port_raster_centre_after(long at)
+/* the first center at or after a place in steps, and the last at or before */
+static inline long port_raster_center_after(long at)
 {
 	return at <= 0 ? -((-at) / PORT_RASTER_STEP) : (at + PORT_RASTER_STEP - 1) / PORT_RASTER_STEP;
 }
 
-static inline long port_raster_centre_before(long at)
+static inline long port_raster_center_before(long at)
 {
 	return at >= 0 ? at / PORT_RASTER_STEP : -((-at + PORT_RASTER_STEP - 1) / PORT_RASTER_STEP);
 }
@@ -116,10 +116,10 @@ static inline int port_raster_box_of(long const x[3], long const y[3], DWORD x0,
 {
 	long l = x[0] < x[1] ? x[0] : x[1], r = x[0] > x[1] ? x[0] : x[1];
 	long t = y[0] < y[1] ? y[0] : y[1], b = y[0] > y[1] ? y[0] : y[1];
-	l = port_raster_centre_after(l < x[2] ? l : x[2]);
-	r = port_raster_centre_before(r > x[2] ? r : x[2]);
-	t = port_raster_centre_after(t < y[2] ? t : y[2]);
-	b = port_raster_centre_before(b > y[2] ? b : y[2]);
+	l = port_raster_center_after(l < x[2] ? l : x[2]);
+	r = port_raster_center_before(r > x[2] ? r : x[2]);
+	t = port_raster_center_after(t < y[2] ? t : y[2]);
+	b = port_raster_center_before(b > y[2] ? b : y[2]);
 	*left = l < (long)x0 ? (long)x0 : l;
 	*top = t < (long)y0 ? (long)y0 : t;
 	*right = r > (long)x1 - 1 ? (long)x1 - 1 : r;
@@ -230,7 +230,7 @@ struct port_raster_wide
 	float color_dx[4], color_dy[4], part_dx[PORT_PIXEL_PARTS], part_dy[PORT_PIXEL_PARTS];
 	struct port_lod_planes levels;
 	unsigned spreads;           /* the stages that may take several reads (a bit each) */
-	unsigned alike;             /* the stages whose texture is one colour (a bit each) */
+	unsigned alike;             /* the stages whose texture is one color (a bit each) */
 	int points;                 /* whether to keep the planes that cube maps and dot-product reads need
 	                               (port_pixel_plan_points) */
 	struct port_raster_carry *carry;
@@ -345,7 +345,7 @@ static inline __attribute__((always_inline)) void port_raster_part_planes(struct
 		port_vec px, py;
 		/* the products held as they are: without this the compiler turns
 		   a subtracted product into an added product of a negated operand,
-		   the same number when the unit rounds to the nearest or towards
+		   the same number when the unit rounds to the nearest or toward
 		   0 but not when it rounds up or down, as the one-at-a-time code
 		   does not */
 #if defined(__i386__) || defined(__x86_64__)

@@ -89,7 +89,7 @@ PORT_VK_INLINE int port_vk_allocate_and_bind_image(VkImage image, VkMemoryRequir
    On failure, the caller destroys any image and memory created so far. */
 static int port_vk_image_with_memory(struct port_vulkan_image *image, uint32_t format)
 {
-	VkFlags usage = image->depth ? PORT_VK_DEPTH_USES : PORT_VK_COLOUR_USES;
+	VkFlags usage = image->depth ? PORT_VK_DEPTH_USES : PORT_VK_COLOR_USES;
 	VkMemoryRequirements requirements;
 	/* The early depth test and shader blending read their attachments during the pass. */
 	if (image->depth ? port_vk_depth_reads : port_vk_blend_reads)
@@ -222,7 +222,7 @@ PORT_VK_INLINE VkDeviceSize port_vk_stencil_offset(struct port_vulkan_image cons
 	return (VkDeviceSize)image->width * image->height * sizeof(uint32_t);
 }
 
-/* the regions of a whole copy, and how many: one for a colour image; two for
+/* the regions of a whole copy, and how many: one for a color image; two for
    the depth buffer, its depths (4 bytes each: the 24-bit depth in the low
    bits, or the float) and then its stencils (a byte each), width texels a row */
 static uint32_t port_vk_copy_regions(struct port_vulkan_image const *image, VkBufferImageCopy region[2])

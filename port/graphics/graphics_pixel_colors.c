@@ -1,6 +1,6 @@
-/* port/graphics/graphics_pixel_colour.c: the plain way for a draw's colour program
+/* port/graphics/graphics_pixel_colors.c: the plain way for a draw's color program
    (the console's register combiners): port_combine decodes the program's words
-   again for each pixel. graphics_plan_colour.c, graphics_combiners.c and
+   again for each pixel. graphics_plan_color.c, graphics_combiners.c and
    graphics_combiners_eight.c use a plan made once per draw. The plain way
    supplies the reference results for checking them.
 
@@ -18,7 +18,7 @@
 
    What the game's code shows:
    - interface_quad_set_material's words for the text (two stages:
-     the texture times a constant, then times the vertex colour; the final
+     the texture times a constant, then times the vertex color; the final
      combiner takes the result), with its constants packed by
      pack_color4f (alpha in the top byte, then red, green, blue).
      PSTextureModes holds 5 bits a stage (interface_quad_set_material builds it), 1 for
@@ -231,7 +231,7 @@ static inline __attribute__((always_inline)) void port_combiner_write_rgb(float 
 		next[out->dest.cd][3] = out->cd[2];
 }
 
-/* Alpha writes replace any blue copied by the colour half. The last write wins. */
+/* Alpha writes replace any blue copied by the color half. The last write wins. */
 static inline __attribute__((always_inline)) void port_combiner_write_alpha(float next[16][4],
 	struct port_alpha_out const *out)
 {

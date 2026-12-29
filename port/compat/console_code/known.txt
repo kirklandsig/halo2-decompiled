@@ -42,7 +42,7 @@ the made-up data names a kind, a curve or a side that the game does not have, an
 a made-up curve that the game does not have; with its own only last digits of a picture differ, their cause not looked for
 	liquid_build_noise_arc
 
-a made-up count is larger than what it counts, and each program copies what lies behind that
+the test names more permutations than fit in the 32-bit mask, so both programs copy bytes past its end
 	looping_sound_set_permutations
 
 a variable that nobody has set, because the made-up numbers never reach the least that the game looks for

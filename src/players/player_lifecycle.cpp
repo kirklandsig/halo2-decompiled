@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The players of the game and the globals they share: who plays, on which machine and controller, and with which unit.
-   Each running tick runs the last two functions of this file. Start with players_update_spawns_and_actions, which
-   spawns
-   players and applies their input, then read players_late_update for timers, the edge of the level and pickups.
+   players_update_spawns_and_actions spawns players and applies input. See players_late_update for timers,
+   the world boundary, pickups and section triggers. After a switch, follow players_relocate_after_bsp_load
+   in player_creation.cpp.
    To find a subject, search for one of these functions:
      setup for each map            players_allocate_state, players_reset_on_map_load
      settings and appearance       player_configuration_verify, player_set_configuration, player_get_representation,

@@ -14,8 +14,8 @@ and the exit status of link.py depends on its answer.
          operations the compiler can write out directly (WRITTEN_OUT), and calls moved into a function
          by inlining. Report other differences with the source file and function name.
 
-  order  Compare call order in unoptimised builds. The compiler can evaluate arguments in a different
-         order when it recognises a library function. For example, copy(a(), b(), size) can call a first
+  order  Compare call order in unoptimized builds. The compiler can evaluate arguments in a different
+         order when it recognizes a library function. For example, copy(a(), b(), size) can call a first
          on one system and b first on the other.
 
   code   Count functions with identical instructions after clearing addresses. A local call resolved by
@@ -277,23 +277,23 @@ def show(rows, words="only on Linux: %s; only on Windows: %s", limit=20):
         print("  and %d more" % (len(rows) - limit))
 
 
-def optimised(command):
+def optimized(command):
     return any(re.match(r"-O[1-9sz]", word) for word in command)
 
 
-OPTIMISED = "the build is optimised"
+OPTIMIZED = "the build is optimized"
 NO_COMMAND = "the link's results.json is missing or damaged, so make the link again  FAIL"
 
 
 def order_left_out(folder):
-    """Why the order of the calls is not compared for the link in this folder: OPTIMISED, NO_COMMAND, or None where it is."""
+    """Why the order of the calls is not compared for the link in this folder: OPTIMIZED, NO_COMMAND, or None where it is."""
     try:
         command = json.loads((folder / "results.json").read_text())["command"]
     except (OSError, ValueError, KeyError, TypeError):
         return NO_COMMAND
     if not isinstance(command, list) or not command or not all(isinstance(word, str) for word in command):
         return NO_COMMAND
-    return OPTIMISED if optimised(command) else None
+    return OPTIMIZED if optimized(command) else None
 
 
 def compile_command(target, level="-O2"):
@@ -337,7 +337,7 @@ def plant_results():
     """Return True if order_left_out gives the expected answer for every sample link.
     Check call order for a plain build and skip it for an optimized build.
     A missing or damaged results.json must give NO_COMMAND, which fails the test."""
-    wanted = {'{"command": ["clang++", "-O0"]}': None, '{"command": ["clang++", "-O2"]}': OPTIMISED,
+    wanted = {'{"command": ["clang++", "-O0"]}': None, '{"command": ["clang++", "-O2"]}': OPTIMIZED,
               '{"command": "-O2"}': NO_COMMAND, '{"command": []}': NO_COMMAND, '{"command": ["clang++", 2]}': NO_COMMAND,
               "[]": NO_COMMAND, "{": NO_COMMAND, None: NO_COMMAND}
     wrong = []
@@ -357,7 +357,7 @@ def plant_filling():
     filled = ["cc" * 7, "90" * 15, "00" * 3, "6666662e0f1f840000000000" + "0f1f4000" + "90", "0f1f00" + "0f1f440000" + "0f1f8000000000"]
     code = ["c3", "90c3", "0f1f4000" + "31c0", "0f1f84", "558bec5dc3"]
     wrong = [text for text in filled + code if bool(FILLING.fullmatch(bytes.fromhex(text))) != (text in filled)]
-    print("plant: the filling behind a function: %s" % ("read wrongly: %s  FAIL" % ", ".join(wrong) if wrong else "told from code"))
+    print("plant: padding after a function: %s" % ("read wrongly: %s  FAIL" % ", ".join(wrong) if wrong else "told from code"))
     return not wrong
 
 

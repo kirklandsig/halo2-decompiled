@@ -19,7 +19,7 @@
      the lock, row after row at the pitch the lock gives. It clears the border
      around the glyph except in the bitmap's last row and column. It uses
      0x0fff words: a transparent white, so the top four bits are
-     the alpha and the other three groups of four the colour.
+     the alpha and the other three groups of four the color.
    - A linear texture's coordinates are in texels and a swizzled one's in
      fractions of its size: text_draw_characters sets the texture coordinate
      scales to 1 when the bitmap's flags have 0x10 (linear)
@@ -290,7 +290,7 @@ static struct port_level_chain const *port_level_chain_of(struct D3DPixelContain
    public; the numbers here are the port's choice where that says nothing.
 
    The mean is the first read plus the others' differences from it over the
-   count, so reads of one colour give that colour's own bits. Every way
+   count, so reads of one color give that color's own bits. Every way
    here takes the same steps: one pixel (port_spread_of: port_pixel_shade
    and the plan's reads), and four or eight side by side (PORT_W(lods),
    PORT_W(spread)). port/speed/host/several_reads_test.c holds them against the
@@ -298,7 +298,7 @@ static struct port_level_chain const *port_level_chain_of(struct D3DPixelContain
 #define PORT_FILTER_SPREAD 3
 
 /* For N reads, port_spread_at[I - 1][N] is read I's offset from the
-   pixel centre in units of the longer step. port_spread_over[N] is 1/N. */
+   pixel center in units of the longer step. port_spread_over[N] is 1/N. */
 float const __attribute__((aligned(32))) port_spread_at[PORT_SPREAD_READS][8] = {
 	{ 0.0f, 0.0f, -1.0f / 6.0f, -0.25f, -0.3f, 0.0f, 0.0f, 0.0f },
 	{ 0.0f, 0.0f, 1.0f / 6.0f, 0.0f, -0.1f, 0.0f, 0.0f, 0.0f },
@@ -488,7 +488,7 @@ static void port_sampler_setup_format(struct port_sampler *s, DWORD stage, struc
 	struct port_level const *level, unsigned long counted)
 {
 	DWORD const format = s->format;
-	/* a pair's parts are signed where the stage's colour sign says so (one
+	/* a pair's parts are signed where the stage's color sign says so (one
 	   device format serves the game's bitmap formats 22 and 23,
 	   port_format_table) */
 	if (s->kind == PORT_TEXEL_PAIR)

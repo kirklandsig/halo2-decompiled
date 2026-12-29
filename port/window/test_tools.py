@@ -42,17 +42,19 @@ ROOM_CASES = (("off", "0"), ("bad", "x"), ("campaign", ""), ("stuck", ""), ("sha
 TEST_MAP = "window_test_map.c"
 # the changes mode: a line as a player writes it, with one slip
 CHANGES = "lefttrigger:f, White : V, rightstick:mouseright, blak:b"
+MENU_CHANGES = "a:f, x:shfit"
 
 
 def changes_check(lines, where):
     """Checks the log for the changes mode and returns (PASS or FAIL, where, message).
-    PASS requires exactly one rejected binding, "blak:b", with a list of valid buttons,
-    and a line naming the changed default map with 33 bindings."""
+    Require exactly two rejections, in order. blak:b needs the button list and
+    x:shfit needs both Shift names. The opening line must count 33 play bindings."""
     slips = [line for line in lines if ' is left out: ' in line]
-    ok = len(slips) == 1 and slips[0].startswith('port window: map: "blak:b" is left out: ') and "a, b, x, y, black" in slips[0] and \
-        any('map "default, changed" (33 bindings)' in line for line in lines)
-    return ("PASS" if ok else "FAIL", where, "changes: the log names the part that cannot be used and the buttons there are, and "
-            "the opening line says that the map was changed")
+    ok = (len(slips) == 2 and slips[0].startswith('port window: map: "blak:b" is left out: ')
+          and "a, b, x, y, black" in slips[0] and slips[1].startswith('port window: map: "x:shfit" is left out: ')
+          and "lshift, rshift" in slips[1] and any('map "default, changed" (33 bindings)' in line for line in lines))
+    return ("PASS" if ok else "FAIL", where, "changes: the log explains both the bad play button and the bad menu key "
+            "and counts the play bindings")
 
 
 # the script modes' gamepad script: start held for 60 of the game's reads, after
@@ -345,16 +347,16 @@ FRAME_RE = re.compile(r"^port window: frame (\d+), ([\d.]+) s after the window o
                       r"(\d+) of (\d+) pixels not black, checksum ([0-9a-f]{8})$")
 
 
-def frame_summary(width, height, colours):
+def frame_summary(width, height, colors):
     """a frame's summary as the window's line gives it, worked out here:
-    the pixels whose three colour bytes are not all zero, and the 32-bit
+    the pixels whose three color bytes are not all zero, and the 32-bit
     FNV-1a sum of every pixel's blue, green and red in the order of the
     rows (it starts at 2166136261; each byte is xor-ed in and the sum then
-    multiplied by 16777619). colours(x, y) gives a pixel's three bytes"""
+    multiplied by 16777619). colors(x, y) gives a pixel's three bytes"""
     lit, total = 0, 2166136261
     for y in range(height):
         for x in range(width):
-            pixel = colours(x, y)
+            pixel = colors(x, y)
             lit += 1 if any(pixel) else 0
             for byte in pixel:
                 total = ((total ^ byte) * 16777619) & 0xffffffff

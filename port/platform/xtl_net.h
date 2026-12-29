@@ -393,8 +393,9 @@ typedef struct port_xnqos
 #define XNET_QOS_LISTEN_ENABLE 0x01
 #define XNET_QOS_LISTEN_RELEASE 0x10
 
-/* Offline: every QoS call is behind the transport having started (g_transport_and_bandwidth_globals.are_qos_attempts_available,
-   network_qos.cpp and network_session_set_key), so none is reached. If
+/* The game makes QoS calls only after the transport starts, so it makes
+   none offline (see g_transport_and_bandwidth_globals.are_qos_attempts_available,
+   network_qos.cpp and network_session_set_key). If
    one is: XNetQosLookup and XNetQosServiceLookup return nonzero, and the
    game then reads no result and keeps its QoS handle at NONE (qos_lookup
    0x7b4c0, qos_service_lookup 0x7b5e0); XNetQosListen fails, so

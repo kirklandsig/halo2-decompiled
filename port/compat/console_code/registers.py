@@ -23,7 +23,7 @@ CLEARS = ("xor", "xorps", "pxor", "sub", "sbb")
 HIDDEN = {"cdq": ("eax", "edx"), "cwde": ("eax", ""), "idiv": ("eax edx", "eax edx"), "div": ("eax edx", "eax edx"),
           "mul": ("eax", "eax edx"), "sahf": ("eax", ""), "lahf": ("", "eax"), "rep": ("ecx", ""), "repz": ("ecx", ""),
           "repnz": ("ecx", "")}
-# a register put into itself: bytes that only bring the loop behind them to a better address
+# Moving a register to itself pads the code to align the next loop.
 FILLS = re.compile(r"(\w+),(?:\1|\[\1(?:\+eiz\*1)?\+0x0\])")
 RESULT = BITS["eax"] | BITS["xmm0"]
 
@@ -122,7 +122,7 @@ class Registers:
     def step(self, word, operands, places, i):
         """Return (registers read, registers written, where the code goes on) for instruction i.
         The third is a tuple of indices into the function's code. It is None for the jump of a switch,
-        whose cases can start behind any jmp or ret."""
+        whose cases can start after any jmp or ret."""
         if word == "ret":
             return 0, 0, ()
         target = direct_target(word, operands)

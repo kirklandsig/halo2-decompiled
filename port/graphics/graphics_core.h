@@ -121,7 +121,7 @@ int port_format_compressed(DWORD format);   /* 4x4 blocks */
 int port_format_linear(DWORD format);       /* unswizzled (bitmap_format_from_surface_format's list) */
 /* the offset, in texels, of a texel in a swizzled level of width x height
    (bitmap_get_swizzled_offsets's order; graphics_texel_reads.c): the textures' reads and
-   the swizzled colour targets' copies (graphics_target.c) */
+   the swizzled color targets' copies (graphics_target.c) */
 DWORD port_swizzle(DWORD x, DWORD y, DWORD width, DWORD height);
 /* row ROW of a swizzled image of 32-bit texels, both its sides powers of two, copied to PIXELS or, with BACK, from there */
 void port_swizzled_row(DWORD *image, DWORD row, DWORD width, DWORD height, DWORD *pixels, int back);

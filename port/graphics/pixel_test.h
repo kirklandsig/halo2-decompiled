@@ -164,7 +164,7 @@ static void read_frame(void)
 	printf("drawn %d %08lx\n", g_frames + 1, (unsigned long)checksum(g_read, bytes));
 }
 
-/* A row's words in a locked surface or texture. There may be padding behind its last pixel. */
+/* A row's words in a locked surface or texture. Padding may follow the last pixel. */
 static inline __attribute__((always_inline)) DWORD const *locked_row(D3DLOCKED_RECT const &locked, long y)
 {
 	return (DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch);
@@ -235,8 +235,8 @@ static void clear(DWORD color)
 
 /* Set the vertex constants that the game has for its loading text, for a 640 x 480 window. scale_u and scale_v scale
    the texture coordinates. In the game two functions set them. render_view_set_constants sets the window's scale
-   and its centre (-86 and -85). interface_quad_set_material sets five from 81: four rows that take pixels to -1 .. 1,
-   less the half pixel that the window's centre adds again, and the scale of the texture coordinates (1 for a linear
+   and its center (-86 and -85). interface_quad_set_material sets five from 81: four rows that take pixels to -1 .. 1,
+   less the half pixel that the window's center adds again, and the scale of the texture coordinates (1 for a linear
    texture, one over the size for a swizzled one); and six from 86: a pair of weights for each of three stages, and the
    shader's own scale, with every offset 0 */
 static void set_text_registers(float scale_u, float scale_v)
@@ -283,7 +283,7 @@ static void glyph(float x, float y, float width, float height, float u, float v,
 	D3DDevice::End();
 }
 
-/* a solid quad in one colour (the texture coordinates unused) */
+/* a solid quad in one color (the texture coordinates unused) */
 static void solid(float x0, float y0, float x1, float y1, DWORD color, bool clockwise = true)
 {
 	glyph(x0, y0, x1 - x0, y1 - y0, 0.0f, 0.0f, color, clockwise);
@@ -317,9 +317,9 @@ static inline __attribute__((always_inline)) void set_final_r0(void)
 	g_program.PSFinalCombinerInputsEFG = FINAL_ALPHA_FROM_R0;
 }
 
-/* interface_quad_set_material's pixel program for a bitmap on stage 0 alone, in the colour COLOR0 (pack_color4f's
-   word). The first general stage multiplies texel 0 by COLOR0, the second that by the vertex colour; the final
-   combiner gives the product. The other two bitmaps' colours stay white, as the game leaves them */
+/* interface_quad_set_material's pixel program for a bitmap on stage 0 alone, in the color COLOR0 (pack_color4f's
+   word). The first general stage multiplies texel 0 by COLOR0, the second that by the vertex color; the final
+   combiner gives the product. The other two bitmaps' colors stay white, as the game leaves them */
 static void text_program(DWORD color0)
 {
 	memset(&g_program, 0, sizeof(g_program));
@@ -341,7 +341,7 @@ static void text_program(DWORD color0)
 	D3DDevice_SetPixelShaderProgram(&g_program);
 }
 
-/* a program that shows one register as it is, colour and alpha: T0 or V0. It has no general
+/* a program that shows one register as it is, color and alpha: T0 or V0. It has no general
    stage, only the final combiner's D and G */
 static void plain_program(DWORD texture_modes, DWORD reg)
 {
@@ -395,7 +395,7 @@ static void quad(float x0, float y0, float x1, float y1, float w_left, float w_r
 	D3DDevice_End();
 }
 
-/* the quads of the stages' frame (pixel_test_stages.h): a colour and stage 0's first texture coordinate at the left
+/* the quads of the stages' frame (pixel_test_stages.h): a color and stage 0's first texture coordinate at the left
    and at the right edge, each edge at its own w */
 static void slanted_quad(float x0, float y0, float x1, float y1, float w_left, float w_right, DWORD color_left,
 	DWORD color_right, float u_left, float u_right)
@@ -467,7 +467,7 @@ static DWORD cube_texel(DWORD face, DWORD x, DWORD y)
 }
 
 /* a volume's texel as the test fills it: the column in the red, the row in the green, the slice in the blue, steps of
-   60 so two neighbours weighed by a half are a whole byte */
+   60 so two neighbors weighed by a half are a whole byte */
 static DWORD volume_texel(DWORD x, DWORD y, DWORD z)
 {
 	return 0xff000000u | ((x * 60 + 10) << 16) | ((y * 60 + 10) << 8) | (z * 60 + 10);
@@ -483,8 +483,8 @@ static DWORD place_below_nought(DWORD mode, int texel, int texels)
 	return (DWORD)(texel < texels ? texel : turn - 1 - texel);
 }
 
-/* the one colour of a level of a cube map's face as the test fills it: the face in the red, the level in the green
-   (falling) and in the blue (rising), so that two levels weighed give a colour between */
+/* the one color of a level of a cube map's face as the test fills it: the face in the red, the level in the green
+   (falling) and in the blue (rising), so that two levels weighed give a color between */
 static constexpr DWORD level_texel(DWORD face, DWORD level)
 {
 	return 0xff000000u | ((face * 40 + 20) << 16) | ((0xc0 - level * 0x20) << 8) | (0x20 + level * 0x20);
@@ -506,7 +506,7 @@ static void edge_quad(float x0, float y0, float x1, float y1, float w_left, floa
 	D3DDevice_End();
 }
 
-/* runs of levels along a row of pixels from x: each run's length and the colour expected in it */
+/* runs of levels along a row of pixels from x: each run's length and the color expected in it */
 struct level_run { long length; DWORD color; };
 static void expect_runs(long x, long y0, long y1, struct level_run const *runs, int count)
 {

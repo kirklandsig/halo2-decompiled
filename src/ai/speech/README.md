@@ -19,10 +19,9 @@ own, its voice, which lists the sounds for the lines. The player's side has a qu
 4. **The queue.** [`vocalization_submit_selection`](vocalization_requests.cpp) gives an urgent line straight to the
    unit. Any other line becomes a record in the queue of the speaker's side
    ([`vocalization_create_queued_record`](vocalization_record_creation.cpp)).
-5. **The start.** Each tick [`vocalization_queues_update`](vocalization_selection.cpp) hands over the lines whose time
-   has come. It drops a line whose speaker can no longer say it and holds one back that may not interrupt what the
-   speaker is saying. [`unit_dialogue_start`](unit_spoken_lines.cpp) reserves the voice, and the unit plays the sound in
-   its own update.
+5. **The start.** [`vocalization_queues_update`](vocalization_selection.cpp) checks whether a queued line can interrupt.
+   For [requests from unit animation](../../characters/unit_animation_control.cpp), [`unit_dialogue_can_start`](unit_spoken_lines.cpp)
+   checks priority. `unit_dialogue_start` reserves the voice.
 6. **The listeners.** [`vocalization_notify_listeners`](vocalization_listeners.cpp) tries to arrange a reply to a queued
    line, under the same tests. It also tells actors nearby what the line reports and makes the one spoken to look at the
    speaker.

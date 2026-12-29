@@ -59,7 +59,7 @@ static void wait_for_interrupt()
    The library must preserve the handler and the close must invoke it once.
 
    The window hides immediately, releases the mouse and leaves its gamepad
-   connected with nothing held. Input queued behind the close has no effect.
+   connected with nothing held. The window ignores input queued after the close event.
    Later frames process no events and draw nothing. */
 static void mode_close_handler(bool quit)
 {

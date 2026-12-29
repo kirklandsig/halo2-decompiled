@@ -71,6 +71,7 @@ static int test_wine_home_path(void)
 		{L"\\??\\u12x/test", L"Z:/test"}
 	};
 	port_wide drive[NAME_ROOM], longest[NAME_ROOM] = L"\\??\\unix/";
+	const size_t drive_length = wide_length(L"Z:"), unix_length = wide_length(L"\\??\\unix");
 	const port_wide *path;
 	CHECK(!wine_home_path(L"", drive));
 	CHECK(!wine_home_path(L"\\??\\unix", drive));
@@ -82,7 +83,7 @@ static int test_wine_home_path(void)
 	for (size_t i = wide_length(longest); i < NAME_ROOM - 1; i++)
 		longest[i] = 'a';
 	path = wine_home_path(longest, drive);
-	CHECK(path && !memcmp(path + 2, longest + 8, (NAME_ROOM - 8) * sizeof(*path)));
+	CHECK(path && !memcmp(path + drive_length, longest + unix_length, (NAME_ROOM - unix_length) * sizeof(*path)));
 	return 0;
 }
 

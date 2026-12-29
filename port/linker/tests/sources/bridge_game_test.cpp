@@ -3,7 +3,7 @@
    link with Linux names. The game calls three functions that the port defines under
    Microsoft names only (bridge_port_test.c). The other way round, the port calls the
    game's operator delete and operator delete[] and fills a global of the game's.
-   The program prints the three results, and "same" behind them. Another word there says
+   The program prints the three results followed by "same". Another word there says
    what went wrong:
    - DIFF: the stack pointer moved across a call.
    - BACK: the port's call of operator delete reached the wrong function.

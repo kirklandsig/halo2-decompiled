@@ -78,6 +78,33 @@ int PORT_WINDOW_CALL port_window_wanted(void);
    even if it skipped the backend's pump. Under Wine the pump costs a few milliseconds. Cheap. */
 int PORT_WINDOW_CALL port_window_answer(void);
 
+enum { PORT_WINDOW_MENU, PORT_WINDOW_TITLE_SCREEN, PORT_WINDOW_TYPING, PORT_WINDOW_PLAY };
+
+/* Switch between play and menu controls only for the keyboard's current
+   controller. Return 1 if that controller is in play and the game thread
+   should report its action buttons with port_window_set_actions. */
+int PORT_WINDOW_CALL port_window_report_input_mode(int controller, int menu_or_pause);
+
+/* Return PORT_WINDOW_TITLE_SCREEN for the title, PORT_WINDOW_TYPING for
+   name entry and PORT_WINDOW_MENU for any other or missing front screen. */
+int PORT_WINDOW_CALL port_window_menu_screen(void);
+
+/* One gamepad button per play action, or -1 while the action does not
+   apply. A seat change also ends a press when both seats have the same
+   controls. Only the game thread reads the player and vehicle records. */
+enum
+{
+	PORT_WINDOW_ZOOM, PORT_WINDOW_GRENADE, PORT_WINDOW_LEFT_WEAPON,
+	PORT_WINDOW_BOOST, PORT_WINDOW_BRAKE, PORT_WINDOW_HANDBRAKE, PORT_WINDOW_SECONDARY,
+	PORT_WINDOW_TRICK, PORT_WINDOW_ACTION_COUNT
+};
+struct port_window_actions
+{
+	short seat;
+	signed char button[PORT_WINDOW_ACTION_COUNT];
+};
+void PORT_WINDOW_CALL port_window_set_actions(const struct port_window_actions *actions);
+
 /* port_window_mouse_aims returns 1 if the player at the game's controller
    number PORT aims with the mouse (HALO2_PORT_WINDOW_MOUSE_AIM=1,
    docs/mouse_aim.md). Use the controller number that mouse_look.cpp gets
@@ -210,7 +237,7 @@ struct port_window_status
 	unsigned long read_microseconds;        /* the calls before the game's reads of the port */
 	unsigned long worst_frame_microseconds; /* the longest single frame (its showing and events) */
 	char backend[96];      /* which window calls, and the library's video driver */
-	unsigned long undrawn; /* frames handed to the open window but not drawn, as it was hidden or minimised or the
+	unsigned long undrawn; /* frames handed to the open window but not drawn, as it was hidden or minimized or the
 	                          drawing failed; not counted in frames */
 
 	/* ---- the wait for the display's refresh (HALO2_PORT_WINDOW_VSYNC=1) ---- */

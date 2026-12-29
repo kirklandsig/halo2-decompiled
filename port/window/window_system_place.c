@@ -21,7 +21,7 @@
 #include "window_system.h"
 
 /* the window's style: with a title bar, the system menu and a border to size it by; with no frame at all; that, marked
-   as a window that can be minimised, for full screen (without the mark a desktop does not put it away); and visible.
+   as a window that can be minimized, for full screen (without the mark a desktop does not put it away); and visible.
    Its number for set_long */
 #define PORT_SYSTEM_STYLE 0x00cf0000u
 #define PORT_SYSTEM_POPUP 0x80000000u
@@ -35,7 +35,7 @@
 #define PORT_SYSTEM_SIZE_ONLY 0x16u
 #define PORT_SYSTEM_DEFAULT_PLACE ((int)0x80000000u) /* for create: where the system likes */
 #define PORT_SYSTEM_NO_BUTTON 0x80u                  /* for create: no button in the desktop's bar */
-#define PORT_SYSTEM_SHOWN_MAXIMISED 3u               /* in a placement */
+#define PORT_SYSTEM_SHOWN_MAXIMIZED 3u               /* in a placement */
 #define PORT_SYSTEM_NO_MONITOR 0u                    /* for monitor_of, where the window is on none: none, */
 #define PORT_SYSTEM_NEAREST_MONITOR 2u               /* or the nearest */
 #define PORT_SYSTEM_WORK_AREA 0x30u                  /* for parameter: the main display less its task bar */
@@ -72,7 +72,7 @@ static struct
 	struct port_system_rect outside;
 	unsigned inside[2];
 	struct port_system_placement placement;
-	int was_maximised;
+	int was_maximized;
 	struct port_system_monitor monitor;
 	uint32_t density;
 } port_system_full;
@@ -183,8 +183,8 @@ static void port_system_ask(unsigned width, unsigned height)
 	port_system_sizes.tries = 0;
 }
 
-/* Centre one dimension, keeping the left or top edge in reach if the window is too large. */
-static int32_t port_system_centred(int32_t start, int32_t end, int32_t size)
+/* Center one dimension, keeping the left or top edge in reach if the window is too large. */
+static int32_t port_system_centered(int32_t start, int32_t end, int32_t size)
 {
 	const int32_t spare = end - start - size;
 	return spare > 0 ? start + spare / 2 : start;
@@ -197,7 +197,7 @@ static int32_t port_system_centred(int32_t start, int32_t end, int32_t size)
    keeper, a window of one pixel in the middle of the game's, is shown first and is that window. As it goes, GNOME gives
    the focus to the game's window for the same reason. That has to be after the frame is made, and a busy desktop can take
    more than a second to come to it. So the keeper stays for some milliseconds after a sign. */
-#define PORT_SYSTEM_MINIMISED_MS 300u /* the game's window is minimised: so Wine tells that GNOME has hidden it */
+#define PORT_SYSTEM_MINIMIZED_MS 300u /* the game's window is minimized: so Wine tells that GNOME has hidden it */
 #define PORT_SYSTEM_IN_FRONT_MS 1200u /* the keeper is in front: GNOME has come to it, but perhaps not to the frame */
 #define PORT_SYSTEM_KEEPER_MS 5000u   /* no sign yet: after the keeper was shown */
 static struct
@@ -212,7 +212,8 @@ static void port_system_make_keeper(const struct port_system_rect *window)
 {
 	if (!port_system_keeper.window)
 		port_system_keeper.window = port_system.create(PORT_SYSTEM_NO_BUTTON, "STATIC", "", PORT_SYSTEM_POPUP,
-			port_system_centred(window->left, window->right, 1), port_system_centred(window->top, window->bottom, 1), 1, 1,
+			port_system_centered(window->left, window->right, 1),
+			port_system_centered(window->top, window->bottom, 1), 1, 1,
 			NULL, NULL, port_system.module(NULL), NULL);
 }
 
@@ -253,45 +254,45 @@ static void port_system_keep_focus(void)
 		return;
 	port_system_keeper.at_work = 0;
 	port_system.show_window(port_system_keeper.window, PORT_SYSTEM_HIDE);
-	if (port_system_keeper.goes_in != PORT_SYSTEM_MINIMISED_MS)
+	if (port_system_keeper.goes_in != PORT_SYSTEM_MINIMIZED_MS)
 		port_system_doubt_hold(); /* the frame may have been made meanwhile, without a word */
 }
 
-/* A window that was maximised before full screen is so again after it. GNOME forgets that when it makes the frame later,
+/* A window that was maximized before full screen is so again after it. GNOME forgets that when it makes the frame later,
    so under Wine it is asked for again until some time after that. */
-#define PORT_SYSTEM_MAXIMISE_MS 700u /* no longer, or it would overrule the player */
-#define PORT_SYSTEM_MAXIMISE_AGAIN_MS 250u
+#define PORT_SYSTEM_MAXIMIZE_MS 700u /* no longer, or it would overrule the player */
+#define PORT_SYSTEM_MAXIMIZE_AGAIN_MS 250u
 static struct
 {
 	int wanted;
 	uint32_t since, asked_at;
-} port_system_maximise;
+} port_system_maximize;
 
-static void port_system_maximise_again(void)
+static void port_system_maximize_again(void)
 {
 	port_system.set_placement(port_system_window, &port_system_full.placement);
-	port_system_maximise.asked_at = port_system_now();
+	port_system_maximize.asked_at = port_system_now();
 }
 
-static void port_system_keep_maximised(void)
+static void port_system_keep_maximized(void)
 {
 	const uint32_t now = port_system_now();
 	struct port_system_placement placement;
-	if (!port_system_maximise.wanted)
+	if (!port_system_maximize.wanted)
 		return;
 	if (port_system_keeper.at_work)
-		port_system_maximise.since = now;
-	if (port_system_full.on || now - port_system_maximise.since >= PORT_SYSTEM_MAXIMISE_MS)
+		port_system_maximize.since = now;
+	if (port_system_full.on || now - port_system_maximize.since >= PORT_SYSTEM_MAXIMIZE_MS)
 	{
-		port_system_maximise.wanted = 0;
+		port_system_maximize.wanted = 0;
 		return;
 	}
-	if (now - port_system_maximise.asked_at < PORT_SYSTEM_MAXIMISE_AGAIN_MS || port_system.iconic(port_system_window))
+	if (now - port_system_maximize.asked_at < PORT_SYSTEM_MAXIMIZE_AGAIN_MS || port_system.iconic(port_system_window))
 		return;
 	memset(&placement, 0, sizeof(placement));
 	placement.size = sizeof(placement);
-	if (port_system.get_placement(port_system_window, &placement) && placement.show != PORT_SYSTEM_SHOWN_MAXIMISED)
-		port_system_maximise_again();
+	if (port_system.get_placement(port_system_window, &placement) && placement.show != PORT_SYSTEM_SHOWN_MAXIMIZED)
+		port_system_maximize_again();
 }
 
 /* ---- the player's size ---- */
@@ -303,9 +304,9 @@ static void port_system_keep_maximised(void)
 void port_system_size_came(uintptr_t kind)
 {
 	struct port_system_rect inside, display;
-	if (kind == PORT_SYSTEM_MINIMISED)
-		port_system_keeper_sign(PORT_SYSTEM_MINIMISED_MS);
-	if (port_system_sizes.asking || port_system_full.on || kind == PORT_SYSTEM_MINIMISED || !port_system_window)
+	if (kind == PORT_SYSTEM_MINIMIZED)
+		port_system_keeper_sign(PORT_SYSTEM_MINIMIZED_MS);
+	if (port_system_sizes.asking || port_system_full.on || kind == PORT_SYSTEM_MINIMIZED || !port_system_window)
 		return;
 	if (!port_system_main_display(&display))
 	{
@@ -386,12 +387,12 @@ int port_system_make_window(void)
 	port_window_first_size(free_width > 0 ? (unsigned)free_width : 0, free_height > 0 ? (unsigned)free_height : 0,
 		&width, &height);
 	outer = port_system_outer(width, height);
-	/* Centre each dimension that fits. Clamp the others to the left or top
+	/* Center each dimension that fits. Clamp the others to the left or top
 	   so the title bar stays in reach. Let Windows choose if the area is unknown. */
 	if (work.right > work.left && work.bottom > work.top)
 	{
-		x = port_system_centred(work.left, work.right, outer.right - outer.left);
-		y = port_system_centred(work.top, work.bottom, outer.bottom - outer.top);
+		x = port_system_centered(work.left, work.right, outer.right - outer.left);
+		y = port_system_centered(work.top, work.bottom, outer.bottom - outer.top);
 	}
 	port_system_ask(width, height);
 	port_system_sizes.asking = 1;
@@ -478,7 +479,7 @@ static void port_system_inside_kept(void)
 	port_system_full.inside[0] = port_system_full.inside[1] = 0;
 	if (!port_system.client(port_system_window, &inside))
 		return;
-	if (port_system_full.was_maximised)
+	if (port_system_full.was_maximized)
 	{
 		frame = port_system_outer(0, 0);
 		inside.left = inside.top = 0;
@@ -506,12 +507,12 @@ static void port_system_back_density(void)
 		return;
 	width = (unsigned)((uint64_t)port_system_full.inside[0] * now / before);
 	height = (unsigned)((uint64_t)port_system_full.inside[1] * now / before);
-	if (!port_system_full.was_maximised)
+	if (!port_system_full.was_maximized)
 	{
 		port_system_resize_here(width, height);
 		return;
 	}
-	/* a maximised one: the size its restore button gives */
+	/* a maximized one: the size its restore button gives */
 	outer = port_system_outer(width, height);
 	normal->right = normal->left + outer.right - outer.left;
 	normal->bottom = normal->top + outer.bottom - outer.top;
@@ -528,8 +529,8 @@ static int port_system_bring_in(struct port_system_rect *at, const struct port_s
 	const int32_t width = at->right - at->left, height = at->bottom - at->top;
 	if (at->left >= work->left && at->top >= work->top && at->right <= work->right && at->bottom <= work->bottom)
 		return 0;
-	at->left = port_system_centred(work->left, work->right, width);
-	at->top = port_system_centred(work->top, work->bottom, height);
+	at->left = port_system_centered(work->left, work->right, width);
+	at->top = port_system_centered(work->top, work->bottom, height);
 	at->right = at->left + width;
 	at->bottom = at->top + height;
 	return 1;
@@ -555,9 +556,9 @@ static void port_system_find_place(void)
 	room.top = monitor.whole.top;
 	room.right = room.left + (monitor.work.right - monitor.work.left);
 	room.bottom = room.top + (monitor.work.bottom - monitor.work.top);
-	if (port_system_full.was_maximised && port_system_bring_in(&port_system_full.placement.normal, &room))
+	if (port_system_full.was_maximized && port_system_bring_in(&port_system_full.placement.normal, &room))
 		port_system.set_placement(port_system_window, &port_system_full.placement);
-	if (!(seen && port_system_full.was_maximised) && port_system_bring_in(&at, &monitor.work))
+	if (!(seen && port_system_full.was_maximized) && port_system_bring_in(&at, &monitor.work))
 		port_system.place(port_system_window, NULL, at.left, at.top, at.right - at.left, at.bottom - at.top,
 			PORT_SYSTEM_KEEP_ORDER | PORT_SYSTEM_NO_ACTIVATE);
 }
@@ -575,8 +576,8 @@ static int port_system_full_on(void)
 	port_system_full.density = port_system_density();
 	memset(&port_system_full.placement, 0, sizeof(port_system_full.placement));
 	port_system_full.placement.size = sizeof(port_system_full.placement);
-	port_system_full.was_maximised = port_system.get_placement(port_system_window, &port_system_full.placement) &&
-		port_system_full.placement.show == PORT_SYSTEM_SHOWN_MAXIMISED;
+	port_system_full.was_maximized = port_system.get_placement(port_system_window, &port_system_full.placement) &&
+		port_system_full.placement.show == PORT_SYSTEM_SHOWN_MAXIMIZED;
 	port_system_inside_kept();
 	if (port_system.wine_version)
 		port_system_make_keeper(&port_system_full.outside);
@@ -617,14 +618,14 @@ static void port_system_full_off(void)
 		(int32_t)(PORT_SYSTEM_STYLE | PORT_SYSTEM_VISIBLE));
 	port_system.place(port_system_window, NULL, outside->left, outside->top, width, height,
 		PORT_SYSTEM_FRAME_CHANGED | PORT_SYSTEM_KEEP_ORDER);
-	/* a maximised one is maximised again, and keeps the size and place
+	/* a maximized one is maximized again, and keeps the size and place
 	   it had before that for its restore button; either way it must
 	   be on a display that is still there */
-	if (port_system_full.was_maximised)
+	if (port_system_full.was_maximized)
 	{
-		port_system_maximise_again();
-		port_system_maximise.wanted = port_system.wine_version != NULL;
-		port_system_maximise.since = port_system_maximise.asked_at;
+		port_system_maximize_again();
+		port_system_maximize.wanted = port_system.wine_version != NULL;
+		port_system_maximize.since = port_system_maximize.asked_at;
 	}
 	port_system_back_density();
 	port_system_find_place();
@@ -652,7 +653,7 @@ int port_system_fullscreen_here(int on)
 
 void port_system_place_turn(void)
 {
-	port_system_keep_maximised(); /* first, since its time begins as the focus keeper goes */
+	port_system_keep_maximized(); /* first, since its time begins as the focus keeper goes */
 	port_system_keep_focus();
 	if (port_system_full.on)
 		port_system_keep_full();

@@ -10,14 +10,14 @@
    levels allowed. Both comparisons use the direct reads as the reference.
 
    Each draw is a random stage: compressed blocks of the three kinds, 32-bit
-   texels, a palette's indices, greys or pairs in the swizzled order, or 32-bit
+   texels, a palette's indices, grays or pairs in the swizzled order, or 32-bit
    texels in rows, flat or a cube map. Linear textures are at most 200 by 120
    with one level. Other textures have power-of-two sides up to 256 and one
    to eight levels. Signed pairs exclude border addressing. The test uses
    point or linear filtering on random bytes. Some of
    the bytes are written over between draws, so blocks a tile kept change under
    it. Two draws in three try the last draw's place, so its levels are kept
-   worked out; what is told of the bytes written over is what the rasteriser
+   worked out; what is told of the bytes written over is what the rasterizer
    tells: that memory's own change, a change anywhere, or, before some draw
    writes it, that draws write it. Its spans walk along rows near each other,
    as a triangle's do (some jump anywhere, some coordinates are NaN or far
@@ -448,7 +448,7 @@ static void test_random_volume(struct port_sampler *s)
 	test_random_filters(s);
 }
 
-/* A span has two four-part colours, four coordinates per texture stage and a fog factor. */
+/* A span has two four-part colors, four coordinates per texture stage and a fog factor. */
 enum
 {
 	TEST_STAGE0_U = 8, TEST_STAGE0_V, TEST_STAGE0_W, TEST_STAGE0_Q,
@@ -554,7 +554,7 @@ static unsigned long test_volumes(unsigned long *spans, unsigned long *bordered)
 		if (!test_plan_of() || !t->fetch_volume)
 			return wrong + 1;
 		t->parts = t->held = test_next(3) ? 15 : 1 + 2 * test_next(8);
-		t->held |= (t->alpha_one ? 8 : 0) | (t->grey == 4 ? 15 : t->grey == 3 ? 7 : 0);
+		t->held |= (t->alpha_one ? 8 : 0) | (t->gray == 4 ? 15 : t->gray == 3 ? 7 : 0);
 		t->own = port_wide_own(t);
 		port_wide_band_begin(&test_plan, 0, &test_pixel);
 		for (span = 0; span < 12; span++, ++*spans)

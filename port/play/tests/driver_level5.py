@@ -379,7 +379,7 @@ def weapon_that_bursts():
 def stand_before_the_platform():
     """Past the last volume: to the passage and a stand there until global 18 is set, then to the ledge."""
     d, walked = on_level5("platform5", level_seen_at=1.0), []
-    d.approach = lambda goal, b, *_: walked.append((goal, d.frame(geometry.centre(b))[:2]))
+    d.approach = lambda goal, b, *_: walked.append((goal, d.frame(geometry.center(b))[:2]))
     d.rest = lambda *_: walked.append("rest")
     for i, (place, set_, want) in enumerate((
             (levels.WAYS[2066][-1], 0, ("platform5", level5.PASSAGE)), (level5.PASSAGE, 0, "rest"),
@@ -582,7 +582,7 @@ def refuge_on_the_roof():
 
     def hurt(shield, tick):
         d.s.update(vitality=Vitality(1, 1, 1.0, shield), hit_at=tick)
-    # With equal numbers on both sides, stay on the current side. The centre counts as left.
+    # With equal numbers on both sides, stay on the current side. The center counts as left.
     hurt(0.3, 23990)
     for y, side in ((-1.0, -1), (0.0, 1), (1.0, 1)):
         d.s.update(roof5=None, roofed=None, actors=[])

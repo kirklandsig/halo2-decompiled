@@ -14,6 +14,8 @@ import static io.github.kirklandsig.halo2port.Touch.*;
 
 public class ArrangeTest {
     private static final int WIDTH = 2408, HEIGHT = 1080;       // the screen's, in dots
+    private static final int PHONE_WIDTH = 2340;    // The edge tests use a narrower phone of the same height.
+    private static final int A_PRESSURE = 1, FULL_PRESSURE = 255;
     // A place without a control.
     private static final float FREE_X = WIDTH / 2f, FREE_Y = HEIGHT / 2f;
 
@@ -110,61 +112,85 @@ public class ArrangeTest {
         System.out.println("PASS Hide button leaves a disc on the page alone, Show button and All as at first restore it");
     }
 
+    private static void tapToHold() {
+        ArrangeTest test = new ArrangeTest("");
+        for (int button = UP; button <= MOVE; button++) {
+            List<Float> spot = discs(test.view.picture()).get(button == MOVE ? 0 : button + 1);
+            test.finger(ACTION_DOWN, spot.get(CENTER_X), spot.get(CENTER_Y));
+            test.finger(ACTION_UP, spot.get(CENTER_X), spot.get(CENTER_Y));
+            assert test.view.marked() == button;
+            int changes = test.changes;
+            test.view.toggleHold();
+            boolean offered = button >= CROUCH && button <= FIRE;
+            assert TouchLayout.canHold(button) == offered;
+            assert new ArrangeTest(test.text()).view.layout().tapToHold(button) == offered;
+            assert test.changes == changes + 1;
+            test.view.toggleHold();
+            assert test.text().isEmpty();
+        }
+        System.out.println("PASS Tap to hold for each marked button except Start, Back and arrows, and never for the stick");
+    }
+
+    // Drag Fire to (x, y) and reopen the saved layout in play on the same phone.
+    private Overlay dragFireAndOpenPlay(float x, float y, WindowInsets insets) {
+        view.resize(PHONE_WIDTH, HEIGHT);
+        if (insets != null)
+            view.onApplyWindowInsets(insets);
+        List<Float> fire = discs(view.picture()).get(FIRE + 1);  // The stick is drawn first.
+        finger(ACTION_DOWN, fire.get(CENTER_X), fire.get(CENTER_Y));
+        finger(ACTION_UP, x, y);
+        Overlay play = new Overlay(new Context(), 1, TouchLayout.read(text()));
+        play.resize(PHONE_WIDTH, HEIGHT);
+        if (insets != null)
+            play.onApplyWindowInsets(insets);
+        play.enable(true);
+        return play;
+    }
+
     // The chosen shape changes the background of the page alone. Test the page and play with the same saved drag.
     private static void wideScreen() {
         ArrangeTest test = new ArrangeTest("");
-        test.view.resize(2340, 1080);
-        List<Float> fire = discs(test.view.picture()).get(FIRE + 1);  // the stick is drawn first
-        test.finger(ACTION_DOWN, fire.get(CENTER_X), fire.get(CENTER_Y));
-        test.finger(ACTION_UP, 2340, 0);
-        Overlay play = new Overlay(new Context(), 1, TouchLayout.read(test.text()));
-        play.resize(2340, 1080);
-        play.enable(true);
+        Overlay play = test.dragFireAndOpenPlay(PHONE_WIDTH, 0, null);
         List<Float> edge = discs(play.picture()).get(FIRE);
-        assert edge.get(CENTER_X) > 2130 && edge.get(CENTER_X) + edge.get(RADIUS) > 2330;
+        final int maxCenterDistance = 210, maxRimGap = 10;
+        assert PHONE_WIDTH - edge.get(CENTER_X) < maxCenterDistance;
+        assert PHONE_WIDTH - (edge.get(CENTER_X) + edge.get(RADIUS)) < maxRimGap;
         for (boolean wide : new boolean[]{false, true})
             for (boolean stretch : new boolean[]{false, true}) {
                 PictureChoice shape = new PictureChoice();
                 shape.wide = wide;
                 shape.stretched = stretch;
                 ArrangeTest page = new ArrangeTest(test.text(), shape);
-                page.view.resize(2340, 1080);
+                page.view.resize(PHONE_WIDTH, HEIGHT);
                 assert discs(page.view.picture()).contains(edge);
             }
         System.out.println("PASS the rightmost drag stays there in play and over all four picture shapes");
     }
 
-    // On a 2340 by 1080 phone drag Fire to one end, reopen the layout and press it near its rim.
+    // Fire reaches the visible edge and takes a press there, even inside a gesture strip.
+    // The stick and the starting points for both movement and looking stay clear of the strips.
     private static void edge(WindowInsets insets, boolean right) {
         ArrangeTest page = new ArrangeTest("");
-        page.view.resize(2340, 1080);
-        page.view.onApplyWindowInsets(insets);
-        List<Float> fire = discs(page.view.picture()).get(FIRE + 1);
-        page.finger(ACTION_DOWN, fire.get(CENTER_X), fire.get(CENTER_Y));
-        page.finger(ACTION_UP, right ? 2340 : 0, 135);
-        Overlay play = new Overlay(new Context(), 1, TouchLayout.read(page.text()));
-        play.resize(2340, 1080);
-        play.onApplyWindowInsets(insets);
-        play.enable(true);
+        Overlay play = page.dragFireAndOpenPlay(right ? PHONE_WIDTH : 0, 135, insets);
         List<Float> moved = discs(play.picture()).get(FIRE);
         assert discs(page.view.picture()).contains(moved);
-        float edge = right ? 2340 - insets.camera.right : insets.camera.left;
+        float edge = right ? PHONE_WIDTH - insets.camera.right : insets.camera.left;
         float rim = moved.get(CENTER_X) + (right ? 1 : -1) * moved.get(RADIUS);
         assert Math.abs(rim - edge) < 7 : moved;
         float tap = edge + (right ? -10 : 10);
         play.onTouchEvent(MotionEvent.touch(ACTION_DOWN, 0, tap, 135));
-        assert Bridge.states[0][1 + FIRE - A] == 255;
+        assert Bridge.states[FIRST_PLAYER][A_PRESSURE + FIRE - A] == FULL_PRESSURE;
 
         TouchLayout.Area area = TouchPicture.area(play, insets);
         TouchLayout layout = page.view.layout();
-        layout.moveTo(MOVE, 0, 1080, area);
+        layout.moveTo(MOVE, 0, HEIGHT, area);
         Touch touch = new Touch(1, TouchLayout.read(layout.text()));
         touch.layOut(area);
         Place stick = touch.places[MOVE];
         assert stick.x - stick.radius >= insets.gestures.left - .01;
-        assert stick.y + stick.radius <= 1080 - insets.gestures.bottom + .01;
+        assert stick.y + stick.radius <= HEIGHT - insets.gestures.bottom + .01;
         int left = Math.max(insets.camera.left, insets.gestures.left);
-        int end = 2340 - Math.max(insets.camera.right, insets.gestures.right);
+        int end = PHONE_WIDTH - Math.max(insets.camera.right, insets.gestures.right);
         assert touch.hit(left - 1, 600) == -1 && touch.hit(left + 1, 600) == MOVE;
         assert touch.hit(end + 1, 600) == -1 && touch.hit(end - 1, 600) == LOOK;
     }
@@ -317,6 +343,7 @@ public class ArrangeTest {
         wideScreen();
         systemEdges();
         hiddenButton();
+        tapToHold();
         sizes();
         takenBack();
         keepsButtonPositionAcrossResizeAndReopen();

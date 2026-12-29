@@ -26,7 +26,7 @@ LAG_SAMPLE_WEIGHT = 0.1
 SLOWDOWN_SAMPLE_WEIGHT = 0.15
 MAX_LAG_SECONDS = 0.5
 MIN_FRAME_SECONDS, MAX_FRAME_SECONDS = 1.0 / GAME_TICKS_PER_SECOND, 0.4  # bounds for predicting turns and target motion
-LOOK_LAG = 0.12                 # seconds from the aim's steps to the runtime's making of them, until that is learnt
+LOOK_LAG = 0.12                 # seconds from the aim's steps to the runtime's making of them, until that is learned
 AIM_MIN_DISTANCE = 0.3          # minimum horizontal distance used to calculate pitch
 MAX_LEAD_SECONDS = 0.5          # how far ahead to predict the enemy's position
 FULL_LEAD_DISTANCE = 1.5        # reduce the prediction time proportionally at closer range
@@ -63,7 +63,7 @@ class Aim:
     def fresh(self):
         self.rule, self.rule_at = None, None        # the rule, and when it was read
         self.tracked = False                        # whether steps of the aim may still wait in the script
-        self.look_lag = LOOK_LAG                    # seconds from the aim's steps to their making, learnt
+        self.look_lag = LOOK_LAG                    # seconds from the aim's steps to their making, learned
         self.tracks, self.tracked_for = [0, 0, 0], 0.0     # its samples, those on the enemy, those that call for fire; the seconds
         # what may need letting go after a push: the trigger, the move stick
         self.trigger_may_be_on, self.left_on = False, False

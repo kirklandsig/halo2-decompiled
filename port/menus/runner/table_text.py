@@ -34,7 +34,7 @@ def table_text(data, names, after_mark=0):
     lines += ["", "presses (line, run second, step, expected screen, as expected (the screen the game read it on, "
               "or on top when it came), on top when it came; the game's read; on top before the next press; "
               "the row with the focus, counted from 1, and its list's rows; "
-              "the newest kept frame then: number, second, pixels not black, colours, checksum):"]
+              "the newest kept frame then: number, second, pixels not black, colors, checksum):"]
     for row in rows:
         lines += press_lines(row, names, bool(data.get("reads")))
     lines += ["", "screens in order (second: windows from the top down):"]
@@ -119,7 +119,7 @@ def press_lines(row, names, reads):
     more.append("after: %s%s" % (row["screen after"], "" if row.get("saves after") is None else
                                  "; save folders %d" % row["saves after"]))
     if frame:
-        more.append("frame %d at %.1f s, %d of %d lit, %d colours, %s" % (
-            frame["number"], frame["second"], frame["lit"], frame["pixels"], frame["colours"], frame["crc"]))
+        more.append("frame %d at %.1f s, %d of %d lit, %d colors, %s" % (
+            frame["number"], frame["second"], frame["lit"], frame["pixels"], frame["colors"], frame["crc"]))
     more.append("(%s)" % row["note"])
     return lines + ["  %-47s %s" % ("", words) for words in more]

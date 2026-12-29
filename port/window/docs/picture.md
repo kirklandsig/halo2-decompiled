@@ -19,12 +19,12 @@ The window opens at the frame's height times `HALO2_PORT_WINDOW_SCALE` (`--scale
 with the width that keeps the picture's shape. Choose a whole number from 1 to 16 or
 `auto`. The window itself defaults to 1. `demo.py` and the players' start files choose `auto`.
 
-You can resize the window by its edges or maximise it. F11 or Alt+Enter (Option+Return
+You can resize the window by its edges or maximize it. F11 or Alt+Enter (Option+Return
 on the Mac) switches full screen on and off. The window returns to its old size and
-place, maximised or not. To start in full screen use `HALO2_PORT_WINDOW_FULLSCREEN=1`
+place, maximized or not. To start in full screen use `HALO2_PORT_WINDOW_FULLSCREEN=1`
 (`--fullscreen`).
 
-- The picture keeps its shape: as large as the window holds, centred, with black bars
+- The picture keeps its shape: as large as the window holds, centered, with black bars
   on two sides. This is `HALO2_PORT_WINDOW_FIT = any` in `settings.txt`, and its other two
   words follow here.
 - `HALO2_PORT_WINDOW_FIT = whole` uses the largest whole multiple of the frame's height that

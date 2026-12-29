@@ -118,7 +118,7 @@ static int port_vk_pixel_start(void)
 		return 0;
 	memset(bindings, 0, sizeof(bindings));
 	/* the four textures, the uniform buffer, the corners' buffer, the
-	   target's colour image as an input attachment (binding 6, read by the
+	   target's color image as an input attachment (binding 6, read by the
 	   shaders that blend themselves). The uniform buffer and the corners'
 	   buffer are the vertex shader's too, so it can read a triangle's
 	   corners and work out what is the triangle's once a vertex rather

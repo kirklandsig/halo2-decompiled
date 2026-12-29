@@ -251,7 +251,7 @@ static void mode_frames()
 		port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 	port_window_read_status(&status);
 	TEST_CHECK("port_window_present", "300 more frames shown", status.frames == 303 && status.undrawn == 0);
-	/* hidden (or minimised): nothing drawn, and the window's events still
+	/* hidden (or minimized): nothing drawn, and the window's events still
 	   answered; shown again: the next frame drawn whole */
 	if (!g_hide || !g_show)
 	{
@@ -522,7 +522,7 @@ static void mode_renderer()
 	renderer_fullscreen();
 	renderer_keeps_up();
 	renderer_at_the_end("renderer", name);
-	printf("NOTE renderer: %ld picture pixels whose centre lies on an edge between two frame pixels came from the "
+	printf("NOTE renderer: %ld picture pixels whose center lies on an edge between two frame pixels came from the "
 		"other side of it\n", g_near);
 }
 
@@ -584,7 +584,7 @@ static long compare_filtered_area(const drawing &area, unsigned int width, unsig
 	return wrong;
 }
 
-/* Check each colour byte against the expected blend. For the surface,
+/* Check each color byte against the expected blend. For the surface,
    round the coordinates to 1/256 pixel and allow half a step for rounding
    to a byte. Renderers use their own fixed-point coordinates and weights.
    Allow 4 steps from the exact blend for an accelerated renderer and 10
@@ -883,12 +883,12 @@ static void mode_frame_file(const char *path)
 		status.width == width * status.scale && status.height == height * status.scale);
 	TEST_CHECK("frame-file", "the library's surface holds the game's frame pixel for pixel",
 		compare_window(width, height, width * 4, status.scale) == 0);
-	printf("NOTE frame file: %u x %u, checksum %08lx, colour bytes not zero %lu\n", width, height, sum & 0xffffffffu, lit);
+	printf("NOTE frame file: %u x %u, checksum %08lx, color bytes not zero %lu\n", width, height, sum & 0xffffffffu, lit);
 }
 
 /* Fill every input byte with repeatable noise, including each pixel's
    fourth byte and any row padding. Unlike make_noise_frame, hash the
-   byte offset across the row without a separate colour channel. */
+   byte offset across the row without a separate color channel. */
 static void make_identical_frame(unsigned int height, unsigned int pitch, unsigned int seed)
 {
 	for (unsigned int y = 0; y < height; y++)
@@ -929,7 +929,7 @@ static void identical_step(const char *what, unsigned int width, unsigned int he
 			for (unsigned int x = 0; x < area.width; x++)
 				fourth += area.pixels[y * area.pitch + x * 4 + 3] != 0xff;
 	/* the check's text: the step, then what is checked of it */
-	printf("NOTE identical: %s: every %s\n", what, renderer ? "colour of the renderer's read-back as the rule gives it" :
+	printf("NOTE identical: %s: every %s\n", what, renderer ? "color of the renderer's read-back as the rule gives it" :
 		"byte of the window's surface as the rule gives it (the fourth opaque)");
 	TEST_CHECK("identical", what, read && wrong == 0 && fourth == 0 && (!exact || near == 0));
 	printf("NOTE identical: %s: %u x %u, rows %u bytes apart, format %s, in %u x %u, picture %u x %u at %u, %u, by %s: "

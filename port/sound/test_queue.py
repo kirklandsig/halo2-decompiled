@@ -44,8 +44,8 @@ SHORT_QUEUE = (["steps", "open", "write:4000", "behind", "close"], {"HALO2_PORT_
 SMALL_PIECES_FRAMES = 480000
 SMALL_PIECES = (["pieces", "32", "passes", SMALL_PIECES_FRAMES, "10", "9"], {})
 
-# A pause of the mixer that is a second longer than the queue's lead of 2 s, and shorter ones behind it, each pass spread
-# over 200 ms as the mixer takes a while to render a long one. The host is dry once, for about that second: the queue has to
+# The mixer pauses for 3 s, one second longer than the queue's 2 s lead. Shorter pauses follow. Spread each pass
+# over 200 ms to simulate a long render. The host is dry once, for about that second: the queue has to
 # end its hold as soon as a lead's worth of frames is in. It is then as far behind as the pause was, so the shorter ones
 # leave no gap.
 LONG_PAUSE_FRAMES = 456000
@@ -195,7 +195,7 @@ def split_dry_spells(spells):
 
 
 def long_pause(run, kind):
-    """LONG_PAUSE: one long dry spell, behind the first pass (give or take what its pass came late or early by)"""
+    """Expect one long dry spell after the first pass. Allow for the pass to arrive early or late."""
     spells = run.spells(kind)
     long_ones, others = split_dry_spells(spells)
     problems = sent_in_order(run, LONG_PAUSE_FRAMES) + reported(run, kind) + run.write_problems() + hold_up_problems(others)

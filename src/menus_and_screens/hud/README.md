@@ -12,8 +12,9 @@ widgets appear, fills in the numbers and draws them.
    every half second. [`new_hud_update`](new_hud_state_and_layouts.cpp) updates the shield reading, ammunition warnings and
    warning sounds. [`hud_messages_update`](hud_message_display.cpp) ages the messages while the message display is on.
 2. **Each picture**, once the scene is drawn, [`hud_draw_for_current_player`](hud_prompts_and_item_messages.cpp) draws for one view.
-   It chooses the prompt for what the player can do here, such as picking up a weapon. Then it draws markers over teammates in the
-   campaign, the waypoints that level scripts set ([`hud_nav_points_draw`](hud_scripted_waypoints.cpp)) and the messages.
+   For the [object in reach](../../players/player_interaction.cpp), [`hud_update_action_prompt`](hud_prompts_and_item_messages.cpp) chooses a message.
+   [`hud_get_message_text`](new_hud_state_and_layouts.cpp) looks up the words. [`hud_draw_player_messages`](hud_message_display.cpp)
+   draws them after campaign markers and [scripted waypoints](hud_scripted_waypoints.cpp).
 3. **The layouts.** [`new_hud_render_current_view`](new_hud_frame.cpp) takes over.
    [`hud_player_status_build`](hud_player_status.cpp) writes down what there is to show: health, weapons, seat, score and time.
    [`new_hud_status_is_loaded`](new_hud_state_and_layouts.cpp) asks for the images and letters that this needs. If all are in
@@ -36,7 +37,7 @@ player has done what the hint asks. The two hardest campaign difficulties disabl
 ## Where to start
 
 - [new_hud_frame.cpp](new_hud_frame.cpp) shows in one function what is drawn after the prompts, markers and messages, and in which order.
-- [new_hud_state_and_layouts.cpp](new_hud_state_and_layouts.cpp) shows layouts, conditions, warnings and the number that each widget gets.
+- [new_hud_state_and_layouts.cpp](new_hud_state_and_layouts.cpp) looks up HUD strings and supplies layouts, conditions, warnings and widget values.
 - [radar_blips.cpp](radar_blips.cpp) shows who appears on the motion sensor.
 - [player_hud_markers.cpp](player_hud_markers.cpp) shows the marker over a player and at the place of a death.
 - [player_hint_conditions.cpp](player_hint_conditions.cpp) shows when each of the 32 hints appears and what it waits for.

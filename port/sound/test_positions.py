@@ -172,7 +172,7 @@ def room_sends_part(bench, check):
         recording, problems = capture_places(bench, channels, light, listener, mode)
         if ROOM_LINE not in recording.lines:
             problems.append("the room was not programmed")
-        if mode == "lost":          # the three sounds' 0.1 s, with the 0.2 s behind each
+        if mode == "lost":          # Skip three 0.1 s sounds and the 0.2 s gap after each.
             del recording.samples[:3 * channels * (SOUND_FRAMES + ROOM_GAP_FRAMES)]
         runs = sound_runs(recording)
         if [stop - start for start, stop in runs] != [SOUND_FRAMES] * 2 * len(POSITIONS):

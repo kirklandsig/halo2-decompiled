@@ -142,7 +142,7 @@ static void push_buffer_size(void)
 static void palettes(void)
 {
 	static const long sizes[4] = { 3, 2, 1, 0 };      /* g_device_palette_size_table */
-	static const long colours[4] = { 32, 64, 128, 256 }; /* g_palette_color_count_table */
+	static const long colors[4] = { 32, 64, 128, 256 }; /* g_palette_color_count_table */
 	D3DPalette *palettes[4];
 	bool all = true, locked = true, physical = true, typed = true;
 	for (int i = 0; i < 4; i++)
@@ -152,7 +152,7 @@ static void palettes(void)
 		if (!palettes[i])
 			continue;
 		D3DCOLOR *destination = D3DPalette_Lock2(palettes[i], 0);
-		locked = locked && test_writable(destination, colours[i] * 4, (unsigned char)i);
+		locked = locked && test_writable(destination, colors[i] * 4, (unsigned char)i);
 		physical = physical && (D3DCOLOR *)(palettes[i]->Data | 0x80000000) == destination;
 		typed = typed && (palettes[i]->Common & 0x70000) == 0x30000 && (palettes[i]->Common & 0xffff) == 1;
 		D3DPalette_Unlock(palettes[i]);
@@ -160,8 +160,8 @@ static void palettes(void)
 	TEST_CHECK("D3DDevice_CreatePalette2", "sizes 3, 2, 1, 0 give palettes", all);
 	TEST_CHECK("D3DDevice_CreatePalette2", "a palette's common word: type 3, one reference", typed);
 	TEST_CHECK("D3DDevice_CreatePalette2", "size 4 gives null", D3DDevice_CreatePalette2((D3DPALETTESIZE)4) == NULL);
-	TEST_CHECK("D3DPalette_Lock2", "32, 64, 128, 256 colours writable", locked);
-	TEST_CHECK("D3DPalette_Lock2", "the colours are at data | 0x80000000 (lightmap_palette_get_color)", physical);
+	TEST_CHECK("D3DPalette_Lock2", "32, 64, 128, 256 colors writable", locked);
+	TEST_CHECK("D3DPalette_Lock2", "the colors are at data | 0x80000000 (lightmap_palette_get_color)", physical);
 	TEST_CHECK("D3DPalette_Unlock", "returns", true);
 	g_palette = palettes[3];
 	for (int stage = 0; stage < 4; stage++)
@@ -510,7 +510,8 @@ static void resets(void)
 		D3DDevice_Reset(i & 1 ? &wide : &first);
 		fits = fits && g_back->Data && (g_back->Size & 0xfff) == (i & 1 ? 719u : 639u);
 	}
-	TEST_CHECK("D3DDevice_Reset", "forty resets between two sizes: each gets its size, so no memory is lost", fits);
+	TEST_CHECK("D3DDevice_Reset", "after each of forty resets the back buffer has a nonzero data word "
+		"and the requested width", fits);
 }
 
 /* Checks the vertical blank rate after a reset to 200 Hz and then to the 50 Hz
@@ -529,8 +530,8 @@ static void refresh_rates(void)
 		usleep(AFTER_RESET_US);
 		kept = blanks_keep_to(rates[i], COUNT_MS) && kept;
 	}
-	TEST_CHECK("D3DDevice_Reset", "a reset to another refresh rate paces the vertical blank from the next one (in half a "
-		"second 100 at 200 Hz, 14 more or less, and 25 at 50 Hz, 3 more or less)", kept);
+	TEST_CHECK("D3DDevice_Reset", "after a 40 ms wait, at least one sample at each rate (200 Hz and 50 Hz) "
+		"has the expected vertical blank count within tolerance", kept);
 }
 
 /* the vertical blanks that so many frames take */
@@ -805,7 +806,7 @@ static void clear_in_the_viewport(void)
 	DWORD *above = (DWORD *)((BYTE *)cleared.pBits + 7 * cleared.Pitch);
 	DWORD *inside = (DWORD *)((BYTE *)cleared.pBits + 8 * cleared.Pitch);
 	DWORD *below = (DWORD *)((BYTE *)cleared.pBits + 12 * cleared.Pitch);
-	TEST_CHECK("D3DDevice_Clear", "the colour word fills the viewport's rectangle of the render target",
+	TEST_CHECK("D3DDevice_Clear", "the color word fills the viewport's rectangle of the render target",
 		inside[16] == 0xff112233 && inside[47] == 0xff112233 &&
 		((DWORD *)((BYTE *)cleared.pBits + 11 * cleared.Pitch))[47] == 0xff112233);
 	TEST_CHECK("D3DDevice_Clear", "and nothing outside it (the clear before it left 0 there)",

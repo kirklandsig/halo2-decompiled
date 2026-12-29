@@ -43,7 +43,7 @@ def hunt_visible():
     lv.plan_hunt = lambda second, r: True
     for visible in (True, False):
         lv.in_sight = lambda foe: visible
-        assert lv.hunt_step(None, None, 0.0, common.LEVEL_HUNT_AFTER, {"unit centre": [0, 0, 0]}) == (not visible)
+        assert lv.hunt_step(None, None, 0.0, common.LEVEL_HUNT_AFTER, {"unit center": [0, 0, 0]}) == (not visible)
 
 
 @check
@@ -243,7 +243,7 @@ def level_early_stand():
 POPULATION = script_call(common.LEVEL_LIVING[0], ("value", HS_AI, 20))
 SQUAD_GONE = script_call(structures.LEVEL_EQUAL, POPULATION, ("value", SHORT_INTEGER, 0))
 PLAYERS_INSIDE = script_volume_test(12, VOLUME_HAS_ALL, PLAYER_UNITS)
-STANDS_AT = {"unit centre": [0.0, 0.0, 1.0]}
+STANDS_AT = {"unit center": [0.0, 0.0, 1.0]}
 
 
 def waits_for(expr):
@@ -325,7 +325,7 @@ def level_long_way():
         at = min(t // 4, 150)               # (the unit stands at the 151st place from 600 s on)
         lv.current_way = {"volume": 9, "places": along, "at": at} if t < 400 or t >= 480 else {
             "volume": 9, "places": [[0.0, 9.0, 0.0]] * 3 + along[at:], "at": 3}
-        here = {"unit centre": [2.0 * at, 0.0, 0.0]}
+        here = {"unit center": [2.0 * at, 0.0, 0.0]}
         lv.note_gain(here, float(t), waits_for(PLAYERS_INSIDE))
         if lv.stuck(here, float(t)) is not None:
             stuck.append(t)

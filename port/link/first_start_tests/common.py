@@ -29,6 +29,7 @@ SAID = "port link: disc image: "
 IN_PLACE = "port link: the game plays straight from the image of your disc, which has to stay in its place: %s"
 
 NO_IMAGE = "is no image of an Xbox disc"
+START_WITH_COPY = "Put the name of your disc image or game folder after the start file's name."
 
 # the port's files behind the first start
 SOURCES = ("link/first_start.c", "link/ask_player.c", "link/disc_copy.c", "link/map_file.c", "link/data_folder.c", "link/data_looks.c",
@@ -68,7 +69,8 @@ def build(port, checked=False):
     image = OUT / ("checked.elf" if checked else "first.elf")
     flags = ["-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-g"] if checked else ["-O1"]
     q = subprocess.run(["clang", "--target=i686-linux-gnu", "-std=c99", "-Wall", "-Werror", "-mstackrealign"] + flags +
-                       ["-I" + str(ROOT), "-Wl,--wrap=write,--wrap=statvfs64,--wrap=rename,--wrap=fsync", "-o", str(image), str(HERE / "stand_in_game.c")] +
+                       ["-I" + str(ROOT), "-Wl,--wrap=write,--wrap=statvfs64,--wrap=rename,--wrap=fsync,--wrap=clock_gettime",
+                        "-o", str(image), str(HERE / "stand_in_game.c")] +
                        [str(port / name) for name in SOURCES],
                        capture_output=True, text=True)
     if q.returncode:

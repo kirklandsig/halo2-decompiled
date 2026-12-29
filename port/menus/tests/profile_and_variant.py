@@ -62,7 +62,7 @@ def the_settings_readings_are_where_the_source_keeps_them():
     for case, body in re.findall(r"case (\d):(.*?)break;", made, re.S):
         cases[int(case)] = dict((int(a), int(b)) for a, b in re.findall(r"button_map\[(\d+)\] = (\d+);", body))
     assert (cases[1], cases[2], cases[3]) == LAYOUTS[1:], cases
-    # (what a player looks like ends with the emblem's flag, right behind the emblem's two parts)
+    # The last field of the player's appearance is the emblem flag, immediately after the two emblem bytes.
     emblem_flag = re.search(r"byte emblems\[2\];\s*bool (\w+);", source_in_numbers("screen_widgets.h")).group(1)
     holds = [("offsetof(s_player_profile_settings, controller_flags)", FLAGS_AT),
              ("offsetof(s_player_profile_settings, button_layout)", BUTTONS_AT),
@@ -292,7 +292,7 @@ def each_stick_layout_assigns_all_four_axes():
 
 
 @check
-def writing_a_variant_bit_preserves_its_neighbours():
+def writing_a_variant_bit_preserves_its_neighbors():
     """Check both changes of a shared word and the value read back after an ignored write."""
     game = PlayedLevel()
     field = game.names[MANAGER] + EDITED_VARIANT + FIELDS[0x14][1]

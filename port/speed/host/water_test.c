@@ -10,11 +10,11 @@
    test_expected computes the reference result for one pixel.
 
    Each draw is a rectangle whose stage 0 reads a texture of pairs (the parts
-   signed or not by the stage's colour sign, in the swizzled order or in rows,
-   repeated or, in a quarter of the draws, with a border, whose colour has no
+   signed or not by the stage's color sign, in the swizzled order or in rows,
+   repeated or, in a quarter of the draws, with a border, whose color has no
    signed parts) and whose stages 1 to 3 are each of mode 6 or, stage 1 apart,
    read nothing: random numbers on each stage, stages 2 and 3 fed by any stage
-   before them, each stage reading a texture of random colours, a quarter of
+   before them, each stage reading a texture of random colors, a quarter of
    them with an alpha of 0. In half the draws the test picks a stage from 1
    through 3. If that stage is active, it discards pixels where its texel has
    zero alpha, as the game does. The pixel gives one stage's texel as it is. In
@@ -56,7 +56,7 @@
 
 enum { TEST_PAIR_ROWS = 0x17, TEST_PAIR_SWIZZLED = 0x28 };
 
-/* a texel's bits: the pairs 16, the colours 32 */
+/* a texel's bits: the pairs 16, the colors 32 */
 int port_format_bits(DWORD format)
 {
 	return format == TEST_PAIR_SWIZZLED || format == TEST_PAIR_ROWS ? 16 : 32;
@@ -88,7 +88,7 @@ static struct D3DPixelContainer test_textures[4];
 static unsigned test_bits[4][2];
 static int test_rows;   /* the pairs are in rows, their coordinates in texels */
 static int test_bordered;    /* past the pairs' sides lies the border, else they repeat */
-static DWORD test_border;    /* its colour */
+static DWORD test_border;    /* its color */
 
 /* Each 2 by 2 bump matrix turns a texel's two components into a shift in texture coordinates. */
 static DWORD test_bump_matrices[4][4];

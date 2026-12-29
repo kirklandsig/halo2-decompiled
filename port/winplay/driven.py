@@ -32,7 +32,7 @@ if PORT not in sys.path:
     sys.path.append(PORT)
 
 from winplay.driver_rules import with_rules  # noqa: E402
-from winplay.driver_rules.armoured import Armoured  # noqa: E402
+from winplay.driver_rules.armoured import Armored   # noqa: E402
 from winplay.driver_rules.arms import Arms  # noqa: E402
 from winplay.driver_rules.boarding import Boarding  # noqa: E402
 from winplay.driver_rules.checkpoint import Checkpoint  # noqa: E402
@@ -57,7 +57,7 @@ LONG_LOOK = 900                 # ticks between two readings from which on anoth
 RECORD_HEAD = ("second", "resident MB", "private MB", "addresses MB", "largest free piece MB", "host file handles",
                "threads", "mapped pieces", "server file handles")
 # in the order with_rules() adds them: the last one gets the first call
-RULES = (LastFight, Arms, Armoured, Boarding, Stretches, Checkpoint)
+RULES = (LastFight, Arms, Armored, Boarding, Stretches, Checkpoint)
 
 
 class View:

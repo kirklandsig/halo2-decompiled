@@ -15,23 +15,23 @@ FORM_RUNS = [(None, {})] + [(what, {"HALO2_PORT_TEST_MODE": mode}) for mode, wha
     ("wrong maps", "maps that say something wrong of themselves"))]
 
 # The forms of patch_v3.lvl (enum list_form in map_pack_forms_test.cpp): how long an entry is, and where the path of its map
-# begins in it. An entry has four bytes more than a record. "front" has them in front, "end" at the end, and "behind" behind
-# the entry's own header, its type and its sum. With "one" no entry has such a header. In these four forms a header of
+# begins in it. The four extra bytes go at the start ("front"), at the end ("end") or just after the entry header
+# with its type and checksum ("after_header"). With "one" no entry has such a header. In these four forms a header of
 # FILE_HEADER bytes stands in front of the first entry. "game": the game's own form, with a wrong sum and no header for the
 # file; "none": the file is empty.
 FILE_HEADER, REPORTED_ENTRY = 8, 185344
-FORMS = {"front": (REPORTED_ENTRY, 16), "end": (REPORTED_ENTRY, 12), "behind": (REPORTED_ENTRY, 16), "one": (REPORTED_ENTRY, 4),
+FORMS = {"front": (REPORTED_ENTRY, 16), "end": (REPORTED_ENTRY, 12), "after_header": (REPORTED_ENTRY, 16), "one": (REPORTED_ENTRY, 4),
          "game": (RECORD, 12), "none": (0, None)}
 # Byte offsets in a record (map_pack_layout.h).
 PATCH_NAMES, PATCH_PICTURE = 0x114, 0xc6c
-NUMBER_BEHIND_PATH = PATCH_MAP_ID - PATCH_MAP_PATH
+NUMBER_OFFSET = PATCH_MAP_ID - PATCH_MAP_PATH
 FROM_NAME = RECORD - PATCH_NAMES
 WORDS = PATCH_PICTURE - PATCH_NAMES
 # map_number in map_pack_forms_test.cpp gives each test pack ten consecutive numbers.
 FIRST_TEST_MAP, PACK_NUMBER_STEP = 72000, 10
 # In the default run this pack's entries have the words of the maps' own files. In all other packs with entries
 # the first letter of the name is different.
-SAME_WORDS = "c behind the header"
+SAME_WORDS = "c after the header"
 FACTS = " Its file has 192640 bytes, version 8, this game's build, goes with the shared files here."
 NO_RECORD = "pack {n}, map file %d: no record names it."
 OWN = " What it says of itself makes the record of map %d."
@@ -49,20 +49,20 @@ FIRST_NUMBERS = "3, 2217943569, 3, "    # the file's header and its first entry'
 OWN_WORDS = [
     ("a in front", "front", None, "right", "pm", None),
     ("b at the end", "end", None, "right", "pmmmm", None),
-    ("c behind the header", "behind", None, "wrong", "mm", None),
+    (SAME_WORDS, "after_header", None, "wrong", "mm", None),
     ("d one header", "one", None, None, "mm", None),
     ("e damaged", "game", None, "right", "pm", None),
     ("f no bytes", "none", None, "wrong", "mm", None)]
 ENTRIES = [
     ("a in front", "front", None, "wrong", "eeeee", None),
     ("b at the end", "end", None, "right", "pe", None),
-    ("c behind the header", "behind", None, "wrong", "ee", None),
+    (SAME_WORDS, "after_header", None, "wrong", "ee", None),
     ("d one header", "one", None, None, "ee", None),
     ("e one map", "end", None, None, "e", None)]
 NOT_EVEN = "its paths do not stand as far apart as records are long"
 NO_ENTRY_PATH = "no path there leads to the map's file"
 NOT_SAID = "the map's file does not say its number"
-NUMBER_AWAY = "the map's own number does not stand right behind its path"
+NUMBER_AWAY = "the map number does not immediately follow the path field"
 NOT_IN_MENU = "left out"
 LEFT_OUT_PACKS = [
     ("a uneven", "end", 556044, "right", ["p", NOT_EVEN, NOT_EVEN], NOT_IN_MENU),
@@ -70,7 +70,7 @@ LEFT_OUT_PACKS = [
     ("c other numbers", "front", None, "right", ["p", NUMBER_AWAY], NOT_IN_MENU),
     ("d cut short", "end", 300000, "right", ["p", "it is not made of whole entries of one length"], "bad list"),
     ("e name at the end", "end", 200000, "right", ["p", NO_ENTRY_PATH], NOT_IN_MENU),
-    ("f words", "behind", None, "right", ["p", "a name or a description there has no end"], NOT_IN_MENU),
+    ("f words", "after_header", None, "right", ["p", "a name or a description there has no end"], NOT_IN_MENU),
     ("g damaged", "game", None, "right", ["p", None], "bad list"),
     ("h silent", "end", None, None, [NOT_SAID, NOT_SAID], "no list"),
     ("i other kind", "end", None, "kind", [NOT_SAID, NOT_SAID], "unknown list")]
@@ -138,7 +138,7 @@ def number_words(place, record, other_numbers):
         return ", and its own file does not say its number"
     if place is None:
         return ""
-    return ", its number is not near it" if other_numbers else ", its number stands %d bytes behind that" % NUMBER_BEHIND_PATH
+    return ", its number is not near it" if other_numbers else ", its number stands %d bytes behind that" % NUMBER_OFFSET
 
 
 def place_lines(folder, form, records):
@@ -194,7 +194,7 @@ def wrong_map_lines():
         "fault: pack 1: %s The folder: {root}/d/content/wrong maps" % FAULTS["bad map"]]
     # The list has one entry, for a map outside this pack.
     records = [NOT_SAID] * WITHOUT_NUMBER + [None] * (WRONG_MAP_FILES - WITHOUT_NUMBER)
-    lines += list_lines("wrong maps", "end", FILE_HEADER + REPORTED_ENTRY, None, WRONG_MAP_FILES)
+    lines += list_lines("wrong maps", "end", list_length("end", None, 1), None, WRONG_MAP_FILES)
     lines += place_lines("wrong maps", "end", records)
 
     # The short file fails before the checks that supply a reason for the other maps.
@@ -225,6 +225,6 @@ def form_line_checks(output, errors, mode):
     show_first_difference(said, wanted)
     return [("PASS" if said == wanted else "FAIL", "XFindFirstContent", {
         None: "says where the paths of the maps stand in a list of another form, and that their own files make their records",
-        "entries": "says of each map that its entry in the list makes its record",
+        "entries": "says which maps get records from their entries when patch.lvl has none for them",
         "left out": "says which check failed for each map that is left out, and to the player what can help",
         "wrong maps": "says of each wrong map what is wrong with it"}[mode])]

@@ -44,7 +44,7 @@ None in the table opens a window on the display. Only `same_levels.py` needs you
 | `python3 port/window/test.py` | the window; with `--wine` Windows's too |
 | `python3 port/link/link_test.py`, `whole_test.py`, `two_programs_test.py` there | the link, then whether any function the game can reach is missing. For the third, build with `--windows` and give the test `--tag TAG`. It compares the calls each game function makes on Linux and Windows. `--plant-only` tests the comparison without a build |
 | `python3 port/link/first_start_test.py`, `port/link/player_folder_test.py` | choosing a copy of the game and testing both player folders, including simulated Linux PCs; `player_folder_test.py update`: `update.cmd` under Wine, with made-up builds and no network |
-| `port/play/test.py`, `port/winplay/test.py`, `port/menus/test.py`, `port/speed/test.py` | the programs that play |
+| `port/play/test.py`, `port/winplay/test.py`, `port/menus/test.py`, `port/speed/test.py` | the Linux and Windows campaign players, the menu runner and the tools that measure drawing time. To play a level on Linux, follow [the campaign example](../play/README.md#running-it) with `run.py --script tutorial --drive` |
 | `port/longrun/test.py`, `port/longrun/evening_test.py` | the first: counters that come round. The second, with no game: the made-up player and its scripts, which play an evening, close the window, pull gamepads out and press every key |
 | `python3 port/checks/test.py` (`--windows`: the race detector in a Windows program too, under Wine) | the checkers' marks on the game's pools, page caches, heaps and level data, the race detector, their reports, the table of values at odd addresses and the list of known places, the comparison of two builds, and each fault mended |
 

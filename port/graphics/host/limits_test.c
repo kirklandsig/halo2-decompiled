@@ -299,7 +299,7 @@ static void test_memory_end(void)
 	test_check("nor one whose stream's offset passes the largest number", draw_in_child(0, 4, NULL) == 0);
 	describe_corner_stream(end - 64, 0, 0, FOUR_FLOATS);
 	test_check("a stream of one vertex for all is read there whatever the index", draw_in_child(0, 4, last) == 1);
-	test_check("the last bytes, colour word, shorts and packed parts of the memory are read and none after them",
+	test_check("the last bytes, color word, shorts and packed parts of the memory are read and none after them",
 		test_vertex_boundary((3 << 4) | PORT_ATTRIBUTE_BYTES, 3) &&
 		test_vertex_boundary((4 << 4) | PORT_ATTRIBUTE_COLOR, 4) &&
 		test_vertex_boundary((2 << 4) | PORT_ATTRIBUTE_SHORTS, 4) &&
@@ -395,7 +395,7 @@ static void test_push_order(void)
 	good = nine[0] == 32.0f / 255.0f && nine[1] == 64.0f / 255.0f && nine[2] == 128.0f / 255.0f && nine[3] == 1.0f;
 	write_push_words(other, 2);
 	port_D3DDevice_End();
-	test_check("a vertex given by a call takes the colour the game wrote into the push buffer before it, and the end "
+	test_check("a vertex given by a call takes the color the game wrote into the push buffer before it, and the end "
 		"reads what was written before it", good && nine[0] == 1.0f && nine[1] == 0.0f);
 	port_push_counts(&read0, &passed);
 	write_push_words(color, 2);
@@ -827,7 +827,7 @@ static void test_target_rows(void)
 	surface.Size = (1u << 12) | 15;
 	surface.Data = PORT_VIDEO_PHYSICAL_END - 128;
 	surface.Format = TEST_LINEAR_ARGB << 8;
-	test_check("a colour target fits exactly", port_target_describe(&surface, &target) &&
+	test_check("a color target fits exactly", port_target_describe(&surface, &target) &&
 		!target.depth && !target.swizzled && target.format == TEST_LINEAR_ARGB && target.pitch == 64 &&
 		target.width == 16 && target.height == 2 && !port_depth_describe(&surface, &target));
 	surface.Format = PORT_SHADOW_FORMAT << 8;
@@ -836,7 +836,7 @@ static void test_target_rows(void)
 	surface.Data++;
 	test_check("the last byte of a depth target must fit", !port_depth_describe(&surface, &target));
 	surface.Format = TEST_LINEAR_ARGB << 8;
-	test_check("the last byte of a colour target must fit", !port_target_describe(&surface, &target));
+	test_check("the last byte of a color target must fit", !port_target_describe(&surface, &target));
 	surface.Data--;
 	surface.Size++;
 	test_check("a row wider than its pitch is refused", !port_target_describe(&surface, &target));

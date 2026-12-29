@@ -134,7 +134,7 @@ static uint32_t port_sum_of(const unsigned char *bytes, long from, long end)
 }
 
 /* Finds how far the checksum at PATCH_SUM reaches. Returns the smallest number of bytes from FROM on that have this sum, or 0
-   if there is none up to LENGTH. Only ends behind PATCH_MAP_PATH are tried.
+   if there is none up to LENGTH. Each candidate must include at least the byte at PATCH_MAP_PATH.
    A later version of the game may use longer records, or one sum for the whole file. */
 static long port_sum_reach(const unsigned char *bytes, long from, long length)
 {

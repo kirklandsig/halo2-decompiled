@@ -14,7 +14,7 @@ from measure.text_table import table
 def read_run(out, name):
     path = os.path.join(out, name, SPEED_JSON)
     if not os.path.exists(path):
-        raise SystemExit("speed: no %s (a run still going, or never analysed)" % shown(path))
+        raise SystemExit("speed: no %s (a run still going, or never analyzed)" % shown(path))
     with open(path) as f:
         return json.load(f)
 

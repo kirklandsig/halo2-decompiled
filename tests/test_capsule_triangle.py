@@ -21,7 +21,7 @@ from unicorn.x86_const import (
     UC_X86_REG_EIP, UC_X86_REG_EFLAGS, UC_X86_REG_FPCW,
     UC_X86_REG_FPTAG, UC_X86_REG_FPSW, UC_X86_REG_MXCSR,
 )
-from test_solver_rows import solver_images, HEAP, STACK, STOP
+from test_solver_rows import solver_images, HEAP, STACK, STOP, code_hooks
 
 A, B, SHAPE_A, SHAPE_B = [HEAP + n for n in (0x100, 0x140, 0x200, 0x300)]
 POSE_A, POSE_B, INPUT, AGENT = [HEAP + n for n in (0x400, 0x500, 0x600, 0x700)]
@@ -186,16 +186,17 @@ def run(uc, addresses, va, seed, precision):
         elif pc == CALLBACK+48:
             assert uc.reg_read(UC_X86_REG_ECX) == OWNER
             events.append(('release', words(sp+4,1)[0])); finish(4)
-    hooks = [uc.hook_add(UC_HOOK_CODE, callback, begin=CALLBACK, end=CALLBACK+64),
-             *[uc.hook_add(UC_HOOK_CODE, callback, begin=addresses[name], end=addresses[name])
-               for name in ('grow','segments','capsule_edge')]]
-    try:
-        # The update takes a results structure pointing to the contact array.
-        # The other queries take a collector with a vtable.
-        if va == 0x2f4440: uc.mem_write(COLLECTOR, struct.pack('<I', ARRAY))
-        invoke(uc, addresses[va], [A,B,INPUT,COLLECTOR], AGENT if va in MEMBERS else 0, precision)
-    finally:
-        for hook in hooks: uc.hook_del(hook)
+    # The update takes a results structure pointing to the contact array.
+    # The other queries take a collector with a vtable.
+    if va == 0x2f4440:
+        uc.mem_write(COLLECTOR, struct.pack('<I', ARRAY))
+    helpers_to_hook = [(addresses[name], callback) for name in ('grow', 'segments', 'capsule_edge')]
+    with code_hooks(uc, helpers_to_hook):
+        handle = uc.hook_add(UC_HOOK_CODE, callback, begin=CALLBACK, end=CALLBACK + 64)
+        try:
+            invoke(uc, addresses[va], [A, B, INPUT, COLLECTOR], AGENT if va in MEMBERS else 0, precision)
+        finally:
+            uc.hook_del(handle)
     return bytes(uc.mem_read(HEAP,65536)), events, helpers
 
 

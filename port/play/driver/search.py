@@ -6,7 +6,7 @@ In s["search"], "anchor" is the grid origin. "visited" and "fails" record visits
 import heapq
 import math
 
-from driver.geometry import centre, flat, local
+from driver.geometry import center, flat, local
 from driver.walk import push_ticks
 
 REACH = 40                  # cells the grid goes each way from its first
@@ -33,7 +33,7 @@ class Search:
         return math.floor(p[2] - search["anchor"][2] + 0.5)
 
     def new_search(self, pos):
-        """Build a grid centred on pos. Mark the avoid circles, any lethal volumes at the starting height, allowing
+        """Build a grid centered on pos. Mark the avoid circles, any lethal volumes at the starting height, allowing
         a margin of 0.4 around each volume, and what lies past the edge of a tower level's narrow floor."""
         search = {"anchor": pos, "shut": {}, "fails": {}, "visited": {}, "notgoal": set(), "forgot": 0, "steps": 0,
                   "failed": 0, "tries": {}, "avoid": set()}
@@ -56,7 +56,7 @@ class Search:
 
     def cells_round(self, search, b):
         """Yield the cells in a square large enough to cover the box's footprint."""
-        (cx, cy), r = self.cell_of(search, centre(b)), int((b.extent[0] + b.extent[1]) / self.o["cell"]) + 2
+        (cx, cy), r = self.cell_of(search, center(b)), int((b.extent[0] + b.extent[1]) / self.o["cell"]) + 2
         return ((ix, iy) for ix in range(cx - r, cx + r + 1) for iy in range(cy - r, cy + r + 1))
 
     def goal_cells(self, search, b, z):
@@ -134,7 +134,7 @@ class Search:
         step = self.plan(search, floor, here, goals) if goals else None
         why = "plan"
         if step is None:
-            step = self.plan(search, floor, here, set(), explore_to=centre(b))
+            step = self.plan(search, floor, here, set(), explore_to=center(b))
             why = "explore"
         if step is None:
             self.no_way(search, goal, pos, tick, seconds)
@@ -150,7 +150,7 @@ class Search:
         search["goal"] = goal
         search.pop("from", None)
         self.log("%.1f s t%d: search for volume %s begins at %s, %.2f from its middle%s" % (
-            seconds, tick, goal, self.where(pos), flat(pos, centre(b)), ", %d cells avoided" % len(search["avoid"])
+            seconds, tick, goal, self.where(pos), flat(pos, center(b)), ", %d cells avoided" % len(search["avoid"])
             if search["avoid"] else ""))
         return search
 
@@ -167,7 +167,7 @@ class Search:
                 tick, goal, floor, height, b.extent[2]))
         elif search.get("nudged") != (here, floor):
             search["nudged"] = (here, floor)
-            target = centre(b)
+            target = center(b)
             self.push(pos, fw, target, push_ticks(min(flat(pos, target), 1.5)), tick, "nudge")
             return True
         else:

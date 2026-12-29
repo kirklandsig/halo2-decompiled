@@ -42,7 +42,7 @@ class Switches:
 
     def use_step(self, view, pad, now, second, r):
         """One step at the switches of the wait gone for; False when there is none in reach, or nothing to do."""
-        u = r["unit centre"]
+        u = r["unit center"]
         near = [q for q in (frame_to_world(self.frame, p) for p in self.rules("uses").get(self.index, ()))
                 if flat(u, q) <= USE_NEAR and abs(u[2] - q[2]) <= USE_RISE]
         return bool(near) and self.work_switch(view, pad, now, second, r, near, self.trip.setdefault(
@@ -58,7 +58,7 @@ class Switches:
                 return False
             note["presses"] = note["nearer"] = 0
         at = near[note["presses"] // USE_TRIES]
-        away = flat(r["unit centre"], at)
+        away = flat(r["unit center"], at)
         tilt = self.turn_and_pitch((view, pad, now, second, r), at, away, "at a switch", "the switch")
         if tilt is None:
             return True
@@ -85,16 +85,16 @@ class Switches:
             raw = w.read_at(obj, MACHINE_AT["open"] + TRAVEL_FRACTION.size)
             if raw is None or index in self.door_places and kind == OBJECT_MACHINE:
                 continue
-            centre = VECTOR3.unpack_from(raw, MACHINE_AT["centre"])
+            center = VECTOR3.unpack_from(raw, MACHINE_AT["center"])
             travel, = TRAVEL_FRACTION.unpack_from(raw, MACHINE_AT["open"])
-            if math.dist(centre, at) <= PRESS_ROUND and abs(travel) < TRAVEL_LIMIT:
+            if math.dist(center, at) <= PRESS_ROUND and abs(travel) < TRAVEL_LIMIT:
                 got[index] = travel
         return got
 
     def press_step(self, view, pad, now, second, r):
         """Tries to operate unpressed switches beside places earlier than the current place on the way.
         Returns True while working a switch and False to resume walking, possibly back to a missed switch."""
-        k, u = self.current_way, r["unit centre"]
+        k, u = self.current_way, r["unit center"]
         for j, at in sorted((k.get("presses") or {}).items()):
             if at in self.pressed or j >= k["at"]:
                 continue

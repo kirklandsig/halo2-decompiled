@@ -282,7 +282,7 @@ void port_voice_encoder_start(struct port_voice_encoder *encoder)
    itself shifted by i samples. Each pass uses those correlations and
    the remaining prediction error to add one reflection coefficient.
    Its arc sine gives the next angle. */
-static void analyse(const float *speech, float *angles)
+static void analyze(const float *speech, float *angles)
 {
 	enum { WINDOW = PART + SAMPLES };
 	float windowed[WINDOW], r[ORDER + 1], a[ORDER], error;
@@ -583,7 +583,7 @@ void port_voice_encode(struct port_voice_encoder *encoder, const short *samples,
 	memset(frame, 0, PORT_VOICE_CODEC_BYTES);
 	take_speech(encoder->speech, encoder->high_pass, samples);
 
-	analyse(encoder->speech, measured_angles);
+	analyze(encoder->speech, measured_angles);
 	for (i = 0; i < ORDER; i++)
 	{
 		int index = index_from_angle(encoder->angles, i, measured_angles[i]);
@@ -656,7 +656,7 @@ static void take_apart(struct port_voice_mask *mask, const short *in, float *a)
 	float angles[ORDER], memory[ORDER];
 	int i;
 	take_speech(mask->speech, mask->high_pass, in);
-	analyse(mask->speech, angles);
+	analyze(mask->speech, angles);
 	predictor_of(angles, a);
 	for (i = 0; i < ORDER; i++)
 		memory[i] = mask->speech[PART - 1 - i];

@@ -14,7 +14,7 @@ from winplay.player import deck, level, volume
 from winplay.player.common import VOLUME_NONE
 from winplay.tests.support import check
 from winplay.tests.test_goals import way_text
-from winplay.tests.worlds import EYE_ABOVE_CENTRE, last_rows, level_report_text
+from winplay.tests.worlds import EYE_ABOVE_CENTER, last_rows, level_report_text
 from winplay.tests.level_worlds import with_planner
 from winplay.tests.fight_worlds import FightWatcher, FightWorld, fire_world_run
 
@@ -24,8 +24,8 @@ NAMES, TAGS, SCENARIO, VOLUMES, MODEL, NODES, SHIP, DEFINITION = (0x900000 + 0x1
 SHIP_NAME_INDEX, SHIP_INDEX = 102, 7
 SHIP_MATRIX_OFFSET, SHIP_NODE_NAME = 0x200, 0x1234
 # The object's frame: scale, forward, left, up and position. Its front is toward the start, its middle 10 from it.
-# In this frame a unit's centre is at height 3.31 on the upper deck and at 1.55 on the lower deck.
-# 3.31 here is 1.0 in the world, the height of the unit's centre at the start.
+# In this frame a unit's center is at height 3.31 on the upper deck and at 1.55 on the lower deck.
+# 3.31 here is 1.0 in the world, the height of the unit's center at the start.
 MATRIX = (1.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 10.0, -2.31)
 UPRIGHT = (1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0)
 
@@ -124,8 +124,8 @@ class DeckWorld(FightWorld):
         FightWorld.read(self)
         x, y, _ = self.frame()
         if self.t > self.scene_end and -6.0 <= x <= 7.0:
-            centre_height = 3.31 if abs(y) > 0.7 or x > -0.6 else max(1.55, 3.31 - (-0.6 - x) * 0.52)
-            self.eye[2] = geometry.from_node(MATRIX, [x, y, centre_height])[2] + EYE_ABOVE_CENTRE
+            center_height = 3.31 if abs(y) > 0.7 or x > -0.6 else max(1.55, 3.31 - (-0.6 - x) * 0.52)
+            self.eye[2] = geometry.from_node(MATRIX, [x, y, center_height])[2] + EYE_ABOVE_CENTER
             self.min_deck_x = min(self.min_deck_x, x)
         up = self.called is not None and self.t - self.called >= 3.0
         self.foe = geometry.from_node(MATRIX, [0.0, 0.0, 3.31] if up else [-5.2, 1.6, 1.55])
@@ -302,7 +302,7 @@ def deck_step_down():
     for low in (True, False):
         at = [2.8, 0.0, 5.24 if low else 3.31]
         lv.deck = {"walk": {"name": "post", "places": [[3.3, 0.0, 3.31]], "at": 0, "held": 4, "best": 0.5}, "note": {}}
-        assert lv.deck_walk(None, None, 0.0, 10.0, {"unit centre": at, "direction": [1.0, 0.0, 0.0]}, "post", at)
+        assert lv.deck_walk(None, None, 0.0, 10.0, {"unit center": at, "direction": [1.0, 0.0, 0.0]}, "post", at)
     (down, down_reads), (level_walk, level_reads) = pushed
     move = ("stick", "left")
     assert down == [move, move] and down_reads >= deck.DECK_DOWN > level_reads, pushed
@@ -312,7 +312,7 @@ def deck_step_down():
 def stubbed():
     """level_on_board() at the ship's own frame, whose walks and errands are only written down: (the answer, the list)."""
     lv, said = level_on_board(), []
-    lv.centre = None                            # (no volume is gone for)
+    lv.center = None                            # (no volume is gone for)
     lv.carrier = {"matrix": UPRIGHT, "volume": 9, "by": SHIP_INDEX, "lines": {
         "box": [-9.0] * 3 + [9.0] * 3, "post": [[2.0, 0.0, 3.31], [4.0, 0.0, 3.31]]}}
     lv.crew, lv.in_hand, lv.fight_step, lv.load_step = lambda: [], lambda: None, lambda *a: False, lambda *a: False
@@ -329,14 +329,14 @@ def stubbed():
 
 def aboard(lv, phase):
     """On board for ten seconds, with a fight in the second one."""
-    lv.begin_deck(0.0, {"unit centre": [1.0, 0.0, 3.31]}, [1.0, 0.0, 3.31])
+    lv.begin_deck(0.0, {"unit center": [1.0, 0.0, 3.31]}, [1.0, 0.0, 3.31])
     lv.deck.update({"phase": phase, "on at": 9.9, "post at": 5.0, "fought": 2.0})
 
 
 def step_on_deck(lv, x):
     """One step of the deck's rules at ten seconds, for a unit at X that faces along the upper deck. True: they have seen to
     this step, or the unit is just coming to rest. False: the play goes on as anywhere else."""
-    reading = {"unit centre": [x, 0.0, 3.31], "direction": [1.0, 0.0, 0.0]}
+    reading = {"unit center": [x, 0.0, 3.31], "direction": [1.0, 0.0, 0.0]}
     return lv.deck_step(None, None, 0.0, 10.0, reading, None)
 
 
@@ -385,6 +385,6 @@ def deck_joined():
     lv._push, got = lambda *a, **k: None, []
     for at in ([-1.3, 0.0, 3.3], [-1.7, 1.3, 3.5], [3.5, 1.0, 3.31], [-3.0, 0.1, 4.4]):
         lv.deck.update(walk=None, side=1)
-        assert level.LevelAnswer.deck_walk(lv, None, None, 0.0, 10.0, {"unit centre": at, "direction": [1.0, 0.0, 0.0]}, "roof", at)
+        assert level.LevelAnswer.deck_walk(lv, None, None, 0.0, 10.0, {"unit center": at, "direction": [1.0, 0.0, 0.0]}, "roof", at)
         got.append(lv.deck["walk"]["at"] + 1)
     assert got == [2, 3, 1, 5], got

@@ -252,8 +252,8 @@ The same tower, from the landing's door in.
 - **Before volume 53** squad 87 waits with blades, and one blow of theirs ends a unit
   with a full shield. They are fought from afar. No step of that fight may leave the
   landing (`under_core`), and what blocks a step is not jumped at there (`brink`).
-- **The flight**: a scene behind volume 53 puts the unit in a flying vehicle, at times
-  before the driver has counted the volume. The unit flies it low along a line
+- **The flight.** After the unit enters volume 53, a scene puts it in a flying vehicle,
+  sometimes before the driver registers the entry. The unit flies it low along a line
   (`FLIGHT`) to the hall of the building the sixth level ends in (`fly7`, to volume 54),
   at full speed: flown slowly the vehicle climbs, and comes to rest on a beam. A scene
   takes the unit out there.

@@ -42,7 +42,7 @@ static void port_test(void)
 
 	limit_check(bitstream_read_flag(message_read_to(END - 1, _bitstream_mode_reading)), "the last bit of a message is read");
 	limit_check(stream_read_bit(message_read_to(END - 1, _bitstream_mode_reading)), "by the short form too");
-	limit_check(!bitstream_read_flag(message_read_to(END, _bitstream_mode_reading)), "the first one behind it is 0");
+	limit_check(!bitstream_read_flag(message_read_to(END, _bitstream_mode_reading)), "the first bit past the end reads as zero");
 	limit_check(!stream_read_bit(message_read_to(END, _bitstream_mode_reading)), "by the short form too");
 	limit_check(packet_ends(END, END + k_fragment_end_bits), "a packet without the end of its list ends the list");
 	/* The last two ones start a fragment. The missing final flag reads as zero, so the reader skips a full block. */

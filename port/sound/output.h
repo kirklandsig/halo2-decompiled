@@ -7,7 +7,7 @@
 /* A frame holds sound_output_channels() samples: the stereo pair, or the
    six speakers in this order (the wave format's own order for them). */
 enum { sound_output_rate = 48000 };
-enum { speaker_front_left, speaker_front_right, speaker_centre, speaker_low, speaker_rear_left, speaker_rear_right,
+enum { speaker_front_left, speaker_front_right, speaker_center, speaker_low, speaker_rear_left, speaker_rear_right,
        sound_output_most_channels = 6 };
 
 /* One place for the frames to go. write returns 1, or 0 when the output has

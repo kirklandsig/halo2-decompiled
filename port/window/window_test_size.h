@@ -159,7 +159,7 @@ static void check_fullscreen_f11()
 		status.picture_x, status.picture_y);
 	TEST_CHECK("fullscreen", "F11: full screen, the window the display's size",
 		status.fullscreen == 1 && status.switches == 1 && window_is((unsigned int)mode.width, (unsigned int)mode.height));
-	TEST_CHECK("fullscreen", "the picture keeps its shape there, centred, with black bars",
+	TEST_CHECK("fullscreen", "the picture keeps its shape there, centered, with black bars",
 		compare_fitted(320, 200, 320 * 4) == 0);
 	push_key(KEY_F11, false);
 	TEST_CHECK("fullscreen", "nor does its release", read_pad(g_pad) && nothing_held());

@@ -923,7 +923,7 @@ int main(void)
 	setenv("HALO2_PORT_VERTEX_PLAN", "check", 1);
 	unsetenv("HALO2_PORT_VERTEX_FOUR");
 #if defined(__aarch64__)
-	/* Check the rows before the colour clamp can hide a difference. */
+	/* Check the rows before the color clamp can hide a difference. */
 	setenv("HALO2_PORT_VERTEX_CODE", "check", 1);
 #else
 	unsetenv("HALO2_PORT_VERTEX_CODE");

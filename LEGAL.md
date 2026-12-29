@@ -97,8 +97,8 @@ CC0 1.0, and copies of those versions stay under CC0.
   for linking or combining with the libraries of the Microsoft Xbox
   Development Kit. Its text is in the README's
   [Additional permission for the Xbox Development Kit](README.md#additional-permission-for-the-xbox-development-kit).
-- Some data in the repository comes from third-party projects under their own
-  licences; the README's Licence section lists them.
+- The project [removed the data from halo-symbol-atlas](PROVENANCE.md#known-issues-under-review)
+  that it had used under CC BY 4.0.
 
 ## Contact
 

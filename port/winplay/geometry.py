@@ -63,8 +63,8 @@ def volume_inside(point, position, forward, up, extents):
     return all(0.0 < l < e for l, e in zip(local, extents)), local
 
 
-def volume_centre(position, forward, up, extents):
-    """The middle of a volume's box (trigger_volume_list_objects's centre)."""
+def volume_center(position, forward, up, extents):
+    """The middle of a volume's box (trigger_volume_list_objects's center)."""
     left = cross(up, forward)
     return [position[i] + 0.5 * (extents[0] * forward[i] + extents[1] * left[i] + extents[2] * up[i])
             for i in range(3)]
@@ -79,8 +79,8 @@ def box_parts(box, lead="volume "):
     return None if None in parts else BoxParts(*parts)
 
 
-def box_centre(box):
-    return volume_centre(*box_parts(box))
+def box_center(box):
+    return volume_center(*box_parts(box))
 
 
 def rotate_from_node(matrix, vector):
@@ -102,8 +102,8 @@ def to_node(matrix, point):
 
 
 def frame_to_world(frame, place):
-    """A place of the player's start frame (x forward, y left, z up from the start's centre) as a point of the world. FRAME:
-    (the start's centre, its facing in radians)."""
+    """A place of the player's start frame (x forward, y left, z up from the start's center) as a point of the world. FRAME:
+    (the start's center, its facing in radians)."""
     c, yaw = frame
     return [c[0] + place[0] * math.cos(yaw) - place[1] * math.sin(yaw),
             c[1] + place[0] * math.sin(yaw) + place[1] * math.cos(yaw),

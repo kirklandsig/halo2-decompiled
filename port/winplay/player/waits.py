@@ -11,7 +11,7 @@ stand_by() decides when the stand ends."""
 
 import math
 
-from winplay.geometry import box_centre, flat
+from winplay.geometry import box_center, flat
 from winplay.carriers import carried_box
 from winplay.script_threads import script_expression
 from winplay.player.common import (
@@ -19,7 +19,7 @@ from winplay.player.common import (
 from winplay.player.scripts_read import condition_never_true, expr_calls, is_structure_wait, volume_tests, volumes_out
 from winplay.player.volume import VOLUME_BOX_ROLES, volume_specs
 
-CARRIED_STILL, CARRIED_FOR = 1.0, 2.0   # maximum drift of the box centre and seconds required to count it as still
+CARRIED_STILL, CARRIED_FOR = 1.0, 2.0   # maximum drift of the box center and seconds required to count it as still
 CARRIED_OFF = 2.5                       # distance from the first center read while following the box that ends the walk
 CARRIED_EVERY, CARRIED_ROWS = 0.2, 40   # seconds between samples and report row limit per box
 WAITS_KEPT, WAIT_TEXT = 60, 600         # the waits the report keeps, the letters of each one's expression
@@ -75,12 +75,12 @@ class Waits:
             if box.get("carried by") is None:
                 got.append((script, vol))
                 continue
-            middle = box_centre(box)
+            middle = box_center(box)
             note = self.note_carried(vol, box, middle, second, r)
             if self.target is not None and self.index == vol:
                 note.setdefault("gone for", middle)
                 if math.dist(note["gone for"], middle) < CARRIED_OFF:
-                    self.box, self.centre = box, middle
+                    self.box, self.center = box, middle
                     got.append((script, vol))
                     continue
                 self._row(second, "volume %d's box moved off with object %d: the walk to it ends" % (
@@ -105,7 +105,7 @@ class Waits:
         still = second - seen[0][0] >= CARRIED_FOR and all(math.dist(middle, at) < CARRIED_STILL for _, at in seen)
         if still != note["still"] and note["rows"] < CARRIED_ROWS:
             note["rows"] += 1
-            u = r.get("unit centre") if r else None
+            u = r.get("unit center") if r else None
             self._row(second, "volume %d's box (%s) is carried by object %d, its middle at %.1f %.1f %.1f%s: %s" % (
                 vol, " by ".join("%.1f" % e for e in box["volume extents"]), box["carried by"], middle[0], middle[1],
                 middle[2], "" if u is None else ", %.1f away and %+.1f in height" % (flat(u, middle), middle[2] - u[2]),
@@ -279,13 +279,13 @@ class Waits:
                 stand["doing"].append(d)
         if not self.for_the_living(mine):
             self.end_hunt("the script waits for no count of the living", second)
-        elif self.hunt is None and r is not None and r.get("unit centre") is not None:
-            self.begin_hunt(second, r["unit centre"])
+        elif self.hunt is None and r is not None and r.get("unit center") is not None:
+            self.begin_hunt(second, r["unit center"])
 
     def waits_by_way(self, tests, second, r):
         """Return waits the player can pursue now that have a nearby route in the way file.
         Keep only unfinished goals if goals apply. Skip waits already passed, set aside or deferred."""
-        u = r.get("unit centre") if r else None
+        u = r.get("unit center") if r else None
         return [(script, vol) for script, vol in self.goal_waits(tests) if u is not None and self.waiting((script, vol)) and
                 self.way_near(vol, self.watch_value(VOLUME_COUNT_SPEC), u) is not None and
                 not self.too_early(script, vol, second)]

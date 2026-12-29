@@ -36,7 +36,7 @@ uint32_t *port_shader_end(struct port_spirv *s, size_t *count)
 	return port_spirv_finish(s, count);
 }
 
-/* ---- one colour ---- */
+/* ---- one color ---- */
 
 /* Builds the vertex shader that passes through the fill rectangle's position and color.
    port_vk_clear_corners already scales the position for the viewport.

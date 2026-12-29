@@ -93,7 +93,7 @@ static inline void own_program_end(DWORD *words)
 	words[5] = (3u << 25) | (2u << 21) | (WINDOW_SCALE_INDEX << 13) | SELECT_XYZW;
 	words[6] = (12u << 28) | (1u << 26) | (3u << 11) | (SELECT_XYZW << 17) | (SELECT_WWWW << 2) | 3u;
 	words[7] = (1u << 28) | (1u << 16) | (WRITE_XYZ << 12) | (1u << 11) | (0u << 3);
-	/* the position times temporary 1's w, plus constant 11 (the centre);
+	/* the position times temporary 1's w, plus constant 11 (the center);
 	   the last */
 	words[8] = 0;
 	words[9] = (4u << 21) | (WINDOW_CENTER_INDEX << 13) | SELECT_XYZW;
@@ -112,7 +112,7 @@ static inline void own_program_move(DWORD *words, DWORD from, DWORD to)
 
 enum { TEST_COLOR_INPUT = 9 };
 
-/* Write the last four instructions (16 words). Copy the corner's colour to output 3, then set its position. */
+/* Write the last four instructions (16 words). Copy the corner's color to output 3, then set its position. */
 static inline void own_program_tail(DWORD *words, DWORD color_register = TEST_COLOR_INPUT)
 {
 	own_program_move(words, color_register, 3);
@@ -120,7 +120,7 @@ static inline void own_program_tail(DWORD *words, DWORD color_register = TEST_CO
 }
 
 /* `from` is a vertex input register. `to` is an output register.
-   Outputs 9 to 12 hold texture coordinates, 7 the back colour, 5 fog and 6 point size. */
+   Outputs 9 to 12 hold texture coordinates, 7 the back color, 5 fog and 6 point size. */
 struct own_move { DWORD from, to; };
 
 enum { MAX_OWN_MOVES = 8 };
@@ -283,7 +283,7 @@ static inline void print_draw_counts(void)
    Each pixel takes one checksum step. The byte overload takes one step per byte.
    If requested, count words different from the first pixel (left clear in
    the scenes that use this count) and find the largest low byte. Only the
-   colour accumulation test needs that maximum. In depth words it is stencil. */
+   color accumulation test needs that maximum. In depth words it is stencil. */
 static inline DWORD checksum(D3DSurface *surface, int width, int height, int *drawn = NULL, DWORD *most = NULL)
 {
 	int changed = 0;
@@ -446,7 +446,7 @@ enum
 /* An input is a byte: the register, ALPHA_INPUT for its alpha, and above that the mapping. A general stage makes A*B and C*D,
    for the color each a dot product if its output word says so, and as a third result their sum or one of the two. The output
    word has four bits for the destination of each: C*D, A*B and the third, from the low end. The final stage makes
-   A*B + (1-A)*C + D for the color and has G for the alpha (graphics_pixel_colour.c). */
+   A*B + (1-A)*C + D for the color and has G for the alpha (graphics_pixel_colors.c). */
 enum
 {
 	ALPHA_INPUT = 0x10, MAPPING_SHIFT = 5,

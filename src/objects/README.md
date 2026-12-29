@@ -32,10 +32,13 @@ This folder has the common part and the simple types. [Characters](../characters
 3. [`device_advance_tick`](devices.cpp) moves the door toward the target after any opening delay.
    The door's power sets its speed and acceleration.
 4. [`machine_tick`](machine_object_type.cpp) checks an automatic door every fourth tick for nearby characters and vehicles
-   that can open it. In a distributed game the host makes this check. A request to open takes effect on the next device update.
+   that can open it. [`objects_search_by_radius`](object_transforms.cpp) tests the distance. In a distributed game the
+   host makes this check. A request to open takes effect on the next device update.
 5. `machine_tick` also moves the door's physics bodies. If the door can move and its target is above zero,
    the game can see through its portals even before it moves. They stay open until the door closes.
    The door's position sets how much sound the portals block.
+6. [`device_adjust_node_orientations`](devices.cpp) samples the door's animations.
+   [`object_nodes_build_from_pose`](object_transforms.cpp) combines child transforms with their parents to place the joints.
 
 ### How does a lift carry somebody?
 
@@ -49,7 +52,7 @@ works out the step relative to the platform, then adds the platform's velocity b
 
 - [object_lifecycle.cpp](object_lifecycle.cpp) shows the passes of a tick over all objects.
 - [object_memory_and_update.cpp](object_memory_and_update.cpp) shows one object's turn and what keeps it awake.
-- [object_transforms.cpp](object_transforms.cpp) shows how to place, move and find objects.
+- [object_transforms.cpp](object_transforms.cpp) shows how to place and move objects and search by radius.
 - [object_search.cpp](object_search.cpp) shows how to look up one object or walk over many.
 - [devices.cpp](devices.cpp) shows how doors, lifts and switches move, also by script.
 
@@ -79,7 +82,7 @@ Notes: [the object tick](../../docs/notes/object_tick.md), [object storage](../.
 | --- | --- |
 | [object_transforms.cpp](object_transforms.cpp) [.h](../../include/objects/object_transforms.h) | Places and moves objects, builds the matrices of their nodes and finds objects nearby |
 | [object_set_placement.cpp](object_set_placement.cpp) [.h](../../include/objects/object_set_placement.h) | Checks world coordinates and applies position and orientation changes to physics and clusters |
-| [object_attachment.cpp](object_attachment.cpp) [.h](../../include/objects/object_attachment.h) | Links children to parents and starts attachments |
+| [object_attachment.cpp](object_attachment.cpp) [.h](../../include/objects/object_attachment.h) | Links children to parents, starts attachments and adjusts the active garbage count |
 | [object_attachments.cpp](object_attachments.cpp) [.h](../../include/objects/object_attachments.h) | Finds children near markers, reattaches children by node and toggles object physics |
 | [object_queries.cpp](object_queries.cpp) [.h](../../include/objects/object_queries.h) | Reads node positions, inherited visibility and the root object's location and motion |
 | [object_nodes_access.cpp](object_nodes_access.cpp) [.h](../../include/objects/object_nodes_access.h) | Returns a pointer to the stored node matrices and their count |
@@ -117,7 +120,7 @@ Notes: [the object tick](../../docs/notes/object_tick.md), [object storage](../.
 | [scenery.cpp](scenery.cpp) [.h](../../include/objects/scenery.h) | Sets pathfinding and lighting policies, advances animations and maintains collision surface lookups |
 | [scenery_animation.cpp](scenery_animation.cpp) [.h](../../include/objects/scenery_animation.h) | Starts scenery animations and tells whether an animation graph fits a model |
 | [crates.cpp](crates.cpp) [.h](../../include/objects/crates.h) | Requires a physics body, applies forces and records the last tick in which a crate moved |
-| [garbage.cpp](garbage.cpp) [.h](../../include/objects/garbage.h) | Sets up debris: on the list for removal, without a shadow, gone when its area sleeps |
+| [garbage.cpp](garbage.cpp) [.h](../../include/objects/garbage.h) | Sets up temporary debris for [garbage collection](../../docs/notes/object_memory.md#dead-bodies-and-cleanup) |
 | [sound_emitter.cpp](sound_emitter.cpp) [.h](../../include/objects/sound_emitter.h) | Disables shadows and copies sound range, height, cone angles and outer gain |
 
 ### Models, appearance and lighting

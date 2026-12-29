@@ -181,8 +181,8 @@ static unsigned long hexadecimal(const port_wide *line, size_t at)
 	return word;
 }
 
-/* Returns the program's address in the run that wrote the line. Windows moves the program, so the line gives the address
-   in front of its stack words, behind "(image base". If the line has none, returns the address in the program's file. */
+/* Returns the program's address in the run that wrote the line. The report gives the relocated address
+   after "(image base" and before the stack words. If the address is absent, use the one in the program file. */
 static unsigned long base_of_run(const port_wide *line, size_t length)
 {
 	static const char words[] = "(image base 0x";

@@ -108,7 +108,7 @@ class Ground:
 
     def route(self, mine, there):
         """The known way from MINE that ends nearest to THERE: a list of cells, or None where none leads much nearer."""
-        # Start the search from every nearby cell below the overhead cutoff. Neighbouring cells may be disconnected.
+        # Start the search from every nearby cell below the overhead cutoff. Neighboring cells may be disconnected.
         begins = dict((c, 2 * apart(self.places[c], mine)) for c in self.ways
                       if apart(self.places[c], mine) < 3 and self.places[c][2] - mine[2] < 0.5)
         if not begins:
@@ -186,7 +186,7 @@ class Walker:
         self.best, self.since, self.turned, self.until, self.was = math.inf, probe.tick, 0.0, 0, None
         self.ground, self.aim, self.route, self.at, self.passed = ground_of(probe), None, None, 0, 0
         self.goal, self.planned, self.heading, self.strays, self.nearest_yet = None, -math.inf, None, 0, math.inf
-        # A patient walker still detours without progress towards its aim, but ignores time spent in one place.
+        # A patient walker still detours without progress toward its aim, but ignores time spent in one place.
         self.round, self.here, self.leapt, self.stood, self.patient = False, None, -math.inf, None, False
 
     def via(self, mine, there):
@@ -225,7 +225,7 @@ class Walker:
         self.probe.pad_line(text, self.pad)
 
     def step(self, mine, there, near):
-        """Steer from MINE towards THERE, stopping forward movement within NEAR on a direct approach.
+        """Steer from MINE toward THERE, stopping forward movement within NEAR on a direct approach.
         Return the signed yaw error in degrees, or None during a detour or without control of a unit."""
         tick, far = self.probe.tick, math.dist(mine, there)
         self.here = mine, there

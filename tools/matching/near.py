@@ -1,4 +1,4 @@
-"""Summarises functions whose status is near in config/functions.csv.
+"""Summarizes functions whose status is near in config/functions.csv.
 
 Run python tools/matching/near.py [--list] to print totals by source file
 and optionally each function. No build or retail image is needed.

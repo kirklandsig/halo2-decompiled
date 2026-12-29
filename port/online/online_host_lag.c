@@ -147,8 +147,8 @@ static void port_net_lag_take(int s, unsigned int now)
 		item->next = *at;
 		*at = item;
 		port_net_lag_kept++;
-		/* What stands behind it in the list came before it. If one of those is
-		   for the same socket, the new datagram overtakes it. */
+		/* Datagrams later in the list arrived earlier. The new datagram
+		   overtakes any of them bound for the same socket. */
 		for (later = item->next; later && later->s != s; later = later->next)
 			;
 		if (later)

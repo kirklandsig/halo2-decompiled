@@ -1,12 +1,15 @@
 # Where the saves are
 
-On Linux and Windows the console's writable drives are folders on the PC. By default they lie in one place:
+Profiles and saved games normally live in `u` under the root below.
+In [paths.c](../runtime/paths.c), `port_root_folder` chooses the root and `port_drive_folder` maps each drive.
 
-| Started with | The folder |
+| Started with | Default root |
 | --- | --- |
 | `halo2-port` or `play.sh` on Linux | `$XDG_DATA_HOME/halo2-port` if `XDG_DATA_HOME` is an absolute path, otherwise `~/.local/share/halo2-port` |
 | the program, `halo2-port.exe` or `play.cmd` on Windows | `%LOCALAPPDATA%\halo2-port` |
 | either, with a folder named `drives` beside the program | that folder |
+| Android app | the app's private files folder. [Play.java](../android/app/java/Play.java) passes `getFilesDir()` to [Bridge.java](../android/app/java/Bridge.java) for `HALO2_PORT_ROOT` |
+| [Mac app](../macos/README.md) | `~/Library/Application Support/Halo 2 Port/saves` |
 | `port/window/demo.py` | `build/port/window-drives` in the checkout |
 
 `HALO2_PORT_ROOT` names another folder for the drives. If you set it in `settings.txt`, the settings
@@ -15,7 +18,7 @@ file itself stays where it was. With `demo.py` use `--root DIR` to choose anothe
 
 | Folder | What it holds |
 | --- | --- |
-| `u` | your profiles and saved games: the folder to keep a copy of. `port~saves.room` in it (4 MB) keeps room for a save should the disk fill up |
+| `u` | Back up this folder for profiles and saved games. Each [profile folder](../../src/saves/README.md#profiles-and-variants) keeps progress in `profile` and the saved campaign in `auxilary.bin`. The shared file `u/port~saves.room` reserves about 4 MB for a save if the disk fills up. |
 | `z`, `n` | the game's settings in `z` and checkpoints in `n`. To free up to about 1.5 GB, close the game and delete only `cache000.map` and `cache001.map` in `z` and `cache002.map` through `cache005.map` in `n`. The game makes these map copies again |
 | `d` | the game's files copied from a disc image, if you chose the copy. A folder `content` in it is for [map packs](map_packs.md) when you play from an image |
 | `t` and other letters | what the game works with. A folder `content` in `t` is looked through for [map packs](map_packs.md) too |
@@ -33,8 +36,8 @@ file itself stays where it was. With `demo.py` use `--root DIR` to choose anothe
 - **To add a save from another PC**, close the game and copy the save's folder, such as `00000001`, into `u`. If that
   number is taken, give the copy one that is free and higher than your own: eight digits, from 0 to 9 and A to F in
   capitals. The game sees no folder whose name is longer than 15 characters. If two of your profiles or game types then
-  have the same name, the next start of the game puts a number behind the name of the one whose folder has the higher
-  number, in the menus and in play. Each profile keeps its own settings and its own campaign.
+  have the same name, the game appends a number to one name the next time it starts. In menus and in play, the
+  number identifies the copy in the higher-numbered folder. Each profile keeps its own settings and its own campaign.
 - **The same saves on two PCs.** Have your sync program keep the two `u` folders the same. Before you start
   syncing, close both games. Each PC numbers its saves from `00000001`. If both PCs have saves already, give the
   folders of one of them numbers that the other does not have, as above, or one PC's save replaces the other's.

@@ -19,7 +19,7 @@ From the eighth level on, the driver plans routes in world coordinates.
     ... --boxes 21,26   those trigger volumes' corners and heights
 
 COPY is the image of the disc, or the folder that holds maps/.
-A place is x,y,z or a trigger volume number. A number normally means the centre of the volume.
+A place is x,y,z or a trigger volume number. A number normally means the center of the volume.
 From the eighth level on, a numbered destination means a place to stand clear of the volume's sides and top.
 On earlier levels --machines adds floors missing from the structure's mesh, such as the third level's gun arm across a gap."""
 import argparse
@@ -30,7 +30,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(HERE)
 sys.dont_write_bytecode = True      # (no compiled copies left in the folders it reads from)
-from driver.geometry import box, centre  # noqa: E402
+from driver.geometry import box, center  # noqa: E402
 from driver.levels import level3, level4, level5  # noqa: E402
 from driver.levels.later import LEVELS  # noqa: E402
 from planner import GRIDS  # noqa: E402
@@ -120,7 +120,7 @@ def later_ways(a, places):
     Print the routes and return the number that fall short."""
     floors, bad = Floors(a.data, a.volumes, GRIDS), 0
     for start, goal in zip(places, places[1:]):
-        at = list(centre(floors.boxes[start])) if isinstance(start, int) else start
+        at = list(center(floors.boxes[start])) if isinstance(start, int) else start
         got = floors.answer(dict({"volume": goal} if isinstance(goal, int) else {"point": goal}, at=at,
                                  structure=a.structure))
         bad += got["end"] != "there"
@@ -138,7 +138,7 @@ def ways(a, memory, reads, frame, places):
     print("%d of the structure's %d surfaces and the machines' %d kept, %d places to stand at" % (
         mesh.kept, mesh.surfaces, len(more), sum(len(v) for v in mesh.floors.values())))
     search = Search(Grid(mesh))
-    points = [tuple(centre(box(reads, p))) if isinstance(p, int) else frame.world(p) for p in places]
+    points = [tuple(center(box(reads, p))) if isinstance(p, int) else frame.world(p) for p in places]
     for i, (start, goal) in enumerate(zip(points, points[1:])):
         at, to = search.grid.place(start), search.grid.place(goal)
         whole = False

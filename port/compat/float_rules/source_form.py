@@ -154,9 +154,9 @@ def signs(lines):
     """The function with each product by a sign as the source has it. Of `sign = c ? 1.0f : -1.0f; ... x * sign` clang makes a choice
     between x and -x, where the product stands. Here it is x * sign again, and the sign is chosen where c is worked out."""
     negated = {m.group(1): m.group(4) for m in map(NEGATE.match, lines) if m}
-    # the values that a sign can be chosen right behind: not a phi, since the phis of a block stand together at its head
+    # A sign choice can follow any definition except a phi. All phis must stay together at the start of the block.
     made = {m.group(1) for m in map(RESULT.match, lines) if m and " = phi " not in m.string}
-    chosen, out = {}, []                                 # {the condition: the choices that belong behind its line}
+    chosen, out = {}, []                                 # condition -> choices to insert after its definition
     for line in lines:
         choice = CHOICE.match(line)
         name, _, condition, first, second, _ = choice.groups() if choice else [None] * 6
@@ -174,21 +174,21 @@ def signs(lines):
     for line in out:
         names = TOKEN.findall(line)
         read.update(names[1:] if NEGATE.match(line) else names)
-    behind = []
+    with_choices = []
     for line in out:
         negation = NEGATE.match(line)
         if negation and negation.group(1) not in read:
             continue
-        behind.append(line)
+        with_choices.append(line)
         m = RESULT.match(line)
-        behind += chosen.get(m.group(1), {}).values() if m else ()
-    return behind
+        with_choices += chosen.get(m.group(1), {}).values() if m else ()
+    return with_choices
 
 
 def branches(lines):
-    """The function with a new basic block where the source has a branch that clang has folded: behind a run of choices
-    (select) between floats on the same condition, and behind a comparison of floats used for more than a branch alone (one part
-    of a condition, or a truth that is kept). The console's processor makes no choice and no truth of floats without a branch."""
+    """Restore block boundaries where clang folded branches. Start a block after a run of float selects
+    with the same condition. Also split after a scalar float comparison if several instructions use its
+    result or if its only user is something other than a conditional branch (br i1)."""
     uses = index_names(lines)
     out, label, moved = [], None, {}
     for i, line in enumerate(lines):
@@ -213,7 +213,7 @@ def branches(lines):
 
 
 def without_notes(line):
-    """What a line works out, as text: without its name and without what stands behind it for the optimiser."""
+    """Return the expression without its result name or trailing optimizer annotations."""
     return re.sub(r"(?:, ![-\w.]+(?: !\d+)?| #\d+)+$", "", line.split(" = ", 1)[1])
 
 
@@ -290,7 +290,7 @@ def equal_results(lines, repeated, asked):
         if not m or not (MATHS.match(line) or PLAIN.match(line)):
             continue
         what = replace_names(without_notes(line), instead)
-        # (behind a branch a float square or a sum of float squares is worked out again)
+        # Recompute a float square or a sum of float squares after a branch.
         far = i not in squares
         first = next((k for k in seen.get(what, ())
                       if f.block[k] == f.block[i] or far and f.block[k] in over[f.block[i]]), None)

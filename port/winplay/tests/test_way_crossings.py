@@ -133,7 +133,7 @@ def check_slow_fall():
 @check
 def level_leap_run():
     """Cross the gap with a running `leap`. A crouched `jump` from the same place falls short.
-    Check how the player recognises a landing and how the file supplies or defaults the run-up distance."""
+    Check how the player recognizes a landing and how the file supplies or defaults the run-up distance."""
     check_slow_fall()
     boxes = {9: ((5.5, 0.0, 0.8), 0.0, (0.8, 1.0, 2.0), common.VOLUME_NONE)}
     places = [[1.0, 0.0, 0.0], [2.1, 0.0, 0.0], [4.3, 0.0, 0.0], [5.5, 0.0, 0.0]]
@@ -237,7 +237,7 @@ def level_holes():
         "none", "other floor")), got
     lv = answer.level
     lv.ways["holes"] = [(0.5, 3.0, 0.0, 0.8)]
-    here = {"unit centre": [0.0, 3.0, 1.0], "direction": [1.0, 0.0, 0.0]}      # (0.5 from the middle, facing it)
+    here = {"unit center": [0.0, 3.0, 1.0], "direction": [1.0, 0.0, 0.0]}      # (0.5 from the middle, facing it)
     steps, note = lv.past_holes(here, [("stick", ["left", "0.00", "1.00"]), ("stick", ["left", "0", "0"], "+4r")], "a push", 4)
     assert abs(float(steps[0][1][1])) > 0.99 and abs(float(steps[0][1][2])) < 0.01 and "turned 90 degrees" in note and \
         len(steps) == 2, (steps, note)

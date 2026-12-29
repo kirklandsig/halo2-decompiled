@@ -39,7 +39,7 @@ TABLE_ON, TABLE_OFF = 7, 3
 ASKS = """extern int port_reciprocal_by_table;
 int main(void) { return port_reciprocal_by_table ? %d : %d; }
 """ % (TABLE_ON, TABLE_OFF)
-# the three programs: the optimiser's level and the source (None: ASKS); the first alone needs no runtime
+# the three programs: the optimizer's level and the source (None: ASKS); the first alone needs no runtime
 PROGRAMS = {"table": ("-O2", "reciprocal_test.c"), "asks": ("-O1", None), "blocks": ("-O1", "reciprocal_block_test.c")}
 
 
@@ -64,9 +64,9 @@ def built(folder, compiler, headers, runtime):
     objects = {part: folder / (part + ".obj") for part in ["runtime", *PROGRAMS]}
     if not made("the runtime", runtime(objects["runtime"])):
         return None
-    for part, (optimise, source) in PROGRAMS.items():
+    for part, (optimize, source) in PROGRAMS.items():
         source = COMPAT / source if source else folder / "asks.c"
-        if not made("the program %s" % part, compiler + [optimise, "-I", COMPAT, "-c", source, "-o", objects[part]] + headers):
+        if not made("the program %s" % part, compiler + [optimize, "-I", COMPAT, "-c", source, "-o", objects[part]] + headers):
             return None
     return objects
 

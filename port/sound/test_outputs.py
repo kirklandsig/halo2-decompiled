@@ -107,7 +107,7 @@ def short_runs(runs, kind):
     # The usual 100 ms in the queue and the device, then 400 ms to the headset.
     run = runs.run(kind, "steps", "open", "write:3500", "behind", "close", SOUND_STAND_IN_DELAY_MS="400")
     delay = run.number("BEHIND") / 48
-    check(f"{kind}: how far behind the sound is heard counts a wireless headset's own delay ({delay:.0f} ms)",
+    check(f"{kind}: playback delay includes the wireless headset's delay ({delay:.0f} ms total)",
           [] if 460 <= delay <= 560 else ["not 460 to 560"])
     writes_before_failure = 3
     run = runs.run(kind, "gap", SOUND_STAND_IN_FAIL_AFTER=str(writes_before_failure), SOUND_STAND_IN_APPEND="1")
@@ -280,7 +280,7 @@ def windows_outputs(bench, check):
 
     def rest():
         runs.finish()
-        bad = repeated_burst(runs)      # behind the long runs, whose threads it would hold up
+        bad = repeated_burst(runs)      # Run the bursts last to avoid delaying the long runs' threads.
         check(f"windows: a short run ends cleanly, {REPEAT_RUNS} times, {REPEAT_AT_ONCE} at once", bad[:3])
     return rest
 
@@ -291,15 +291,15 @@ SIX_TRIED = {"alsa": ALSA_SIX_OPENED, "pulse": PULSE_SIX_OPENED, "windows": WIND
 
 def folded_six(frames):
     """What outputs_test.c's six channels come to on two speakers"""
-    # sound_fold_down gives the centre and rear channels about 0.707 and the low channel half.
+    # sound_fold_down gives the center and rear channels about 0.707 and the low channel half.
     surround_weight, half_weight, denominator = 181, 128, 256
 
     def folded(i):
         # Reproduce frame i from six in outputs_test.c. Both rear channels carry the same sample.
         front = (i % 7000 if i % 100 else 20000, -(i % 5000))
         rear = 5 * i % 3000 - 1500 if i % 100 else 32000
-        centre, low = 3 * i % 4000, 12345
-        others = int(((centre + rear) * surround_weight + low * half_weight) / denominator)
+        center, low = 3 * i % 4000, 12345
+        others = int(((center + rear) * surround_weight + low * half_weight) / denominator)
         return [max(-32768, min(32767, side + others)) for side in front]
     return struct.pack(f"<{2 * frames}h", *(value for i in range(frames) for value in folded(i)))
 
@@ -319,7 +319,7 @@ def six_on_two_speakers(runs, kind):
     tried = any(SIX_TRIED[kind] in call for call in run.calls)
     problems = folded_problems(kind, run.data, run.stderr) + (
         [] if tried else ["six were not tried: " + " | ".join(run.calls[:6])])
-    runs.check(f"{kind}: six channels refused: played as two, with the centre, the rear and the low frequency", problems)
+    runs.check(f"{kind}: six channels refused: played as two, with the center, the rear and the low frequency", problems)
     if kind == "alsa":
         run = runs.run(kind, "six", str(SIX_FRAMES), SOUND_STAND_IN_SPEAKERS="2-2", **six)
         tried = any(SIX_TRIED[kind] in call for call in run.calls)

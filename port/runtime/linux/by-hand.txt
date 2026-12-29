@@ -31,7 +31,7 @@ system and desktop you have, and whether you log in to Wayland or X11.
      flickers, is black or is missing.
      Seen:
 
-  5. The window. Drag its borders, maximise it, press F11 for full screen and
+  5. The window. Drag its borders, maximize it, press F11 for full screen and
      F11 again, and go to another program and back with Alt+Tab. The picture
      keeps its shape, and the window comes back with the size it had.
      Seen:
@@ -39,9 +39,9 @@ system and desktop you have, and whether you log in to Wayland or X11.
   6. The mouse. While the window has the focus the mouse turns the view and
      never leaves the window. Alt+Tab frees it for another program, and it
      turns the view again when you come back.
-     In settings.txt, beside your saves, take the # away in front of
-     HALO2_PORT_WINDOW_MOUSE, write 2 behind the = and start again: the same
-     movement turns twice as far.
+     In settings.txt beside your saves, remove the # before
+     HALO2_PORT_WINDOW_MOUSE and set the value after = to 2. Save the file
+     and restart the game. The same movement should turn the view twice as far.
      Seen:
 
   7. The keyboard. With a layout that is not the American one, the keys go by

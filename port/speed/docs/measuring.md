@@ -34,13 +34,13 @@ at once and draws nothing (`host/quiet_card.c`), so what is left is the main
 thread's own work. Its wait for the blank (`main_time_wait_for_vblank`) sleeps and
 takes next to no processor time. As on most players' cards, a pass cannot read its own
 colors in the order the pixels are drawn (*ordered attachment reads*); `QUIET_ORDER=1`
-gives the device these reads. `--game-opt` is how far the game's own files are optimised, 2 unless
+gives the device these reads. `--game-opt` is how far the game's own files are optimized, 2 unless
 told otherwise, as in a player's build; without it the main thread takes half
 as long again.
 
 Other tables from a run already made:
 
-| Option with `--analyse NAME` | What it writes |
+| Option with `--analyze NAME` | What it writes |
 | --- | --- |
 | (none) | the whole table again |
 | `--span 420-540` | the tables of that part of the run, in seconds. The host's count for each thread, the drawing's checks and the draws by shape stay those of the whole run |
@@ -65,7 +65,7 @@ has the graphics device write down every frame's time by parts:
 
     python3 port/speed/small_pc.py --image IMAGE --processors 4 --script campaign --seconds 300 --name four --by 20
     python3 port/speed/small_pc.py --image IMAGE.exe --processors 2 --graphics quiet --script campaign --name two --by 20
-    python3 port/speed/small_pc.py --analyse four --window opening:100-150 --window steady:697
+    python3 port/speed/small_pc.py --analyze four --window opening:100-150 --window steady:697
 
 For each part of the run the table has the frames a second, the *late* frames
 (those that came a blank or more late, past 41.7 ms), the frame's work without
@@ -92,7 +92,7 @@ feels, which the mean hides.
 
     python3 port/speed/run.py --script tutorial --seconds 1600 --graphics software \
         --name walk --play-option=--drive --play-option=--difficulty --play-option=easy
-    python3 port/speed/run.py --analyse walk --slowest 10
+    python3 port/speed/run.py --analyze walk --slowest 10
 
 The player's way and pace depend on the frames it gets, so two walks are never
 the same frames: compare forms with `compare_forms.py`, and use a walk to find where
@@ -147,7 +147,7 @@ wait as work.
   with the main thread's busy share and the host graphics device's; and **by
   time**, for parts the presses do not mark.
 - **Processor time by thread, stage and function.** A stage is the source file
-  a function comes from, or the library, or the kernel. The colour programs'
+  a function comes from, or the library, or the kernel. The color programs'
   machine code is a stage of its own.
 - **Threads busy.** For each group of threads: how many were at work, how many
   processors they took, and how long a thread that was ready to run had none.

@@ -1,4 +1,4 @@
-"""port/winplay/files_opened.py: summarise file open attempts from Wine's file channel (--trace-files).
+"""port/winplay/files_opened.py: summarize file open attempts from Wine's file channel (--trace-files).
 
 Requests and replies can interleave. Match them by thread ID and call name, including any failure status.
 The trace contains file names and access requests without file contents."""

@@ -61,7 +61,7 @@ class SampleView(object):
     threads       a list with one row for each thread:
                   (thread id, is the main thread, system call number, stack pointer, place, its callers)
                   The call number is None for a running thread and -1 for a thread stopped in its own code.
-    picture       (checksum, pixels not black, distinct colours) of the frame file, or None
+    picture       (checksum, pixels not black, distinct colors) of the frame file, or None
     output, errors    the lines the run wrote since the last call, on its two streams
     streams       the two StreamLines, whose chunks hold every line so far
     say(text)     writes a line to the module's log
@@ -150,7 +150,7 @@ class MemorySampler(WatchList):
         return scripts
 
     def picture(self):
-        """Return (hex CRC32 of the bytes after the 54-byte header, nonblack pixel count, distinct colour count)
+        """Return (hex CRC32 of the bytes after the 54-byte header, nonblack pixel count, distinct color count)
         or None if the frame is unavailable."""
         if self.frame_file is None:
             return None
@@ -167,7 +167,7 @@ class Sampler(MemorySampler):
     Each entry in samples is (elapsed seconds, thread rows, scripts, picture).
     A thread row holds (id, is main, system call number, stack pointer, instruction pointer, callers).
     The call number is None for a running thread and -1 for a thread stopped in its own code.
-    scripts is (game time, script threads) or None. picture is (checksum, nonblack pixels, distinct colours) or None.
+    scripts is (game time, script threads) or None. picture is (checksum, nonblack pixels, distinct colors) or None.
     held records each stop's duration in seconds. Set chains to "all", "main" or "none" between samples
     to choose which threads get call chains.
     Initialization clears the watch log and any active module's log."""

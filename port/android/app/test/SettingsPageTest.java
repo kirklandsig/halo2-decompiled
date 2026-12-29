@@ -244,30 +244,45 @@ public class SettingsPageTest {
         }
     }
 
-    // A preference travels to Play with the double taps. It never becomes part of the saved arrangement.
+    // Both pages share the old Crouch preference. An older app can still read positions and hidden buttons.
     private static void tapToCrouch() {
         Map<String, Object> values = new HashMap<>();
         TouchChoice choice = new TouchChoice();
-        assert !choice.tapToCrouch && !TouchLayout.read(reopened(values).touchForPlay()).tapToCrouch;
+        assert !choice.tapToCrouch && reopened(values).touchLayout().isEmpty();
+        String old = "FIRE=120 OFF=CROUCH";
+        values.put("tap-to-crouch", true);
+        values.put("touch-layout", old);
+        values.put("double-tap-right", "CROUCH");
+        SettingsPage page = reopened(values);
+        assert page.touchLayout().equals(old + " TAP_CROUCH=1");
+        assert page.touchForPlay().equals(old + " TAP_CROUCH=1 TAPS=NOTHING,CROUCH");
+        assert page.forReport().contains("\ntap to crouch\n") && forGame(values).length == 0;
+        values.put("touch-holds", "FIRE,START");
+        assert reopened(values).touchLayout().equals(old + " TAP_CROUCH=1");
+
+        TouchLayout buttons = TouchLayout.read(page.touchLayout());
+        buttons.setTapToHold(Touch.CROUCH, false);
+        buttons.setTapToHold(Touch.GRENADE, true);
+        buttons.setTapToHold(Touch.FIRE, true);
+        page.keep(buttons);
+        assert values.get("touch-layout").equals(old) && values.get("tap-to-crouch").equals(false);
+        assert reopened(values).touchLayout().equals(old + " HOLD=GRENADE,FIRE");
+        assert reopened(values).touchForPlay().equals(old + " HOLD=GRENADE,FIRE TAPS=NOTHING,CROUCH");
+        assert !page.forReport().contains("tap to crouch") && page.forReport().contains("GRENADE tap to hold");
+
         choice.tapToCrouch = true;
         choice.right = Touch.Action.CROUCH;
-        reopened(values).keep(choice);
-        TouchLayout buttons = new TouchLayout();
-        buttons.toggle(Touch.CROUCH);
-        reopened(values).keep(buttons);
-        SettingsPage page = reopened(values);
-        assert page.touchLayout().equals("OFF=CROUCH");
-        TouchLayout play = TouchLayout.read(page.touchForPlay());
-        assert play.tapToCrouch && play.hidden(Touch.CROUCH) && play.doubleTapRight == Touch.Action.CROUCH;
-        assert page.forReport().contains("\ntap to crouch\n") && forGame(values).length == 0;
+        page.keep(choice);
+        buttons = TouchLayout.read(reopened(values).touchLayout());
+        assert buttons.tapToHold(Touch.CROUCH) && buttons.tapToHold(Touch.FIRE);
         buttons.reset();
         page.keep(buttons);
-        assert TouchLayout.read(reopened(values).touchForPlay()).tapToCrouch;
+        assert reopened(values).touchForPlay().equals("TAP_CROUCH=1 TAPS=NOTHING,CROUCH");
         choice.tapToCrouch = false;
         reopened(values).keep(choice);
         assert reopened(values).touchForPlay().equals("TAPS=NOTHING,CROUCH");
         assert !reopened(values).forReport().contains("tap to crouch");
-        System.out.println("PASS hold Crouch by default, Tap to crouch kept separately from the arrangement and sent to play");
+        System.out.println("PASS Settings and Arrange share Tap to crouch and keep the old layout readable");
     }
 
     // Follow both choices through preferences and the text Main sends to Play. An arrangement reset leaves

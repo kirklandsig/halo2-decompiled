@@ -157,7 +157,7 @@ def level_answer():
         in text, text
     never = dict(hops[0], **{"inside at": None, "passed at": None, "nearest": 4.21})
     text = "\n".join(player_report.level_text(dict(lv, hops=[never])))
-    assert "never inside (the unit's centre 4.21 from its middle at the nearest); not passed" in text, text
+    assert "never inside (the unit's center 4.21 from its middle at the nearest); not passed" in text, text
     return "two waits passed in turn (at %s s), %d walks" % (" and ".join("%.0f" % p[1] for p in w.passed), lv["walks"])
 
 
@@ -347,13 +347,14 @@ def level_out_no_way():
 @check
 def way_fall_joined():
     """Check where the player rejoins a climbing way after falling off its side.
-    Among places at the player's height, the player prefers a place ahead. A closer place behind
-    wins if the place ahead is more than WAY_AHEAD units away, as (4.9, 1.0) is here.
-    That place stands for one beyond a wall. The world of this check has no wall."""
+    With no later waypoint, the player returns to index 1. Index 2 is closer horizontally but higher.
+    The waypoint at (4.9, 1.0) stands for one beyond a wall. It is farther away and beyond WAY_AHEAD,
+    so the player still returns to index 1 even though this test has no wall.
+    Adding (3.4, -0.9) instead puts index 5 within WAY_AHEAD, so the player continues there."""
     lv, pushes = still_answer(), []
     lv._push = lambda *args, **kw: pushes.append(kw.get("way_step"))
     climb = [[0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [2.0, 0.0, 1.5], [3.0, 0.0, 2.0], [4.0, 0.0, 2.5]]
-    here = {"unit centre": [2.4, -0.9, 1.0], "point": [2.4, -0.9, 1.6], "direction": [1.0, 0.0, 0.0]}
+    here = {"unit center": [2.4, -0.9, 1.0], "point": [2.4, -0.9, 1.6], "direction": [1.0, 0.0, 0.0]}
     for more, at in (([], 1), ([[4.9, 1.0, 1.0]], 1), ([[3.4, -0.9, 1.0]], 5)):
         places = climb + more
         lv.current_way = {"volume": 25, "places": places, "runs": [False] * len(places), "at": 4, "fails": 0, "backs": 0,

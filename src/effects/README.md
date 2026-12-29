@@ -24,7 +24,10 @@ The settings of each effect come from a tag, a record in the map file.
    [`particle_emitter_update_emission`](particle_emitter_update.cpp) adds the emission rate times the elapsed time
    to a running count. It tries to create each whole particle and carries the fraction into the next update.
    Once a frame, [`particle_systems_advance_roots`](particle_simulation_and_rendering.cpp) moves the particles and removes
-   the dead ones. An effect that has finished stays until its last particle system is gone.
+   the dead ones. An effect stays until its last system is gone.
+   The [pools](particle_simulation_and_rendering.cpp) hold 128 systems, 256 locations, 256 emitters and 1,024 particles.
+   [Spawning](particle_spawning.cpp) skips a particle if no slot is free. When all 256 effect slots are full,
+   a forced deterministic effect can replace the first nondeterministic one in pool order ([`effects_delete_one_cosmetic`](effect_instances.cpp)).
 
 4. **Everything else that moves.** When game time advances, [`game_loop_frame_update`](../main/game_loop.cpp)
    also advances contrails, decals, the wind and object widgets, which are antennas, cloth and liquids.

@@ -226,7 +226,7 @@ def vehicles_text(vehicles):
 
 
 def doors_text(doors):
-    """Summarise all recorded doors and their flags. Show state changes for doors near the unit."""
+    """Summarize all recorded doors and their flags. Show state changes for doors near the unit."""
     if not doors:
         return []
     sided = [d for d in doors if d["flags"] & (DOOR_ONE_SIDE | DOOR_ONE_SIDE_PLAYER) and not d["flags"] & DOOR_NOT_ITSELF]
@@ -337,7 +337,7 @@ def waits_text(v):
     """The waits gone for, and those left alone."""
     lines = []
     for h in v["hops"]:
-        near = shown(h.get("nearest"), "the unit's centre %.2f from its middle at the nearest", "the walk never read")
+        near = shown(h.get("nearest"), "the unit's center %.2f from its middle at the nearest", "the walk never read")
         lines.append("Script %d's %s volume %d (its box %s, %.2f from the unit, flat): read at %.0f s; %s; %s; %s." % (
             h["script"], "structure change in" if h.get("structure") else "wait for", h["index"],
             listed(h["extents"], "%.2f", " by "), h["distance"], h["read at"],

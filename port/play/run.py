@@ -340,7 +340,7 @@ def write_report(plan, settings, steps, frames, launched=0.0):
     """Write report.json and report.txt and print the text. Return 1 for a port bind failure, otherwise 0."""
     args = plan.args
     folder = plan.run_dir if os.path.exists(plan.file("run.txt")) else plan.tag_dir
-    summary = outcome.summarise(folder, MapLetters(os.path.join(args.out, "map-letters.tsv")), steps)
+    summary = outcome.summarize(folder, MapLetters(os.path.join(args.out, "map-letters.tsv")), steps)
     failed = outcome.bind_failure([plan.run_dir, plan.tag_dir] if launched else [folder], launched)
 
     # By default, measure frame time and graphics work starting ten seconds after the last timed gamepad step.

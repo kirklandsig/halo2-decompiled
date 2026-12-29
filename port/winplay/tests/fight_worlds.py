@@ -86,11 +86,11 @@ class UnitWatcher(LevelWatcher):
         w = self.world
         idx, at = self.split_address(address)
         u = w.unit()
-        centre, vit, team = {1: (u, (1.0, 1.0, w.body, w.shield), 1),
+        center, vit, team = {1: (u, (1.0, 1.0, w.body, w.shield), 1),
                              2: (w.foe, (1.0, 1.0, 1.0, 1.0), 2),
                              3: ([u[0] + 2.0, u[1], u[2]], (1.0, 0.0, 1.0, 0.0), 1)}[idx]
-        if at == memory.UNIT_CENTRE:
-            return struct.pack("<3f", *centre)
+        if at == memory.UNIT_CENTER:
+            return struct.pack("<3f", *center)
         if at == common.OBJECT_VITALITY:
             return struct.pack("<4f", *vit)
         if at == common.OBJECT_TEAM:
@@ -188,7 +188,7 @@ class FightWatcher(UnitWatcher):
         idx, at = self.split_address(address)
         if idx == 2 and at == common.OBJECT_VITALITY:
             return struct.pack("<4f", 1.0, 1.0, *w.foe_vital)
-        if idx == 3 and at == memory.UNIT_CENTRE and w.ally:
+        if idx == 3 and at == memory.UNIT_CENTER and w.ally:
             return struct.pack("<3f", *w.ally_at())
         return UnitWatcher.read_at(self, address, size)
 
@@ -420,7 +420,7 @@ class ArmsWatcher(FightWatcher):
             if at == 0:
                 return struct.pack("<i", -1)            # (its kind: no definition to be read)
         if idx == LOOSE_WEAPON_INDEX and w.lying:
-            if at == memory.UNIT_CENTRE:
+            if at == memory.UNIT_CENTER:
                 return struct.pack("<3f", *w.lying[0])
             if at == weapons.ITEM_FLAGS:
                 return struct.pack("<I", LOOSE_WEAPON_FLAGS | (weapons.ITEM_KEPT if w.kept else 0))
@@ -435,7 +435,7 @@ VIEW = types.SimpleNamespace(inverted=False, frame_time=0.05)
 
 def at_east(x, y=0.0):
     """The unit's read at (X, Y), looking east."""
-    return {"unit centre": [x, y, 1.0], "point": [0.0, 0.0, 1.6], "direction": [1.0, 0.0, 0.0], "second": 10.0}
+    return {"unit center": [x, y, 1.0], "point": [0.0, 0.0, 1.6], "direction": [1.0, 0.0, 0.0], "second": 10.0}
 
 
 def fight_answer():

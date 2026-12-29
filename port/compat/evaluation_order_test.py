@@ -95,7 +95,7 @@ LOCATION_BRACKET_LIMIT = 60
 QUOTED = re.compile(r"'((?:[^'\\]|\\.)*)'")
 # What a name refers to: its kind, its declaration's address and the name
 NAMED = re.compile(r"(Var|Function|CXXMethod|ParmVar|EnumConstant|Binding) (0x[0-9a-f]+) '([^']*)' '")
-# A field or a method behind -> or a point: the name and its declaration's address. An unnamed union has a type in brackets.
+# Match a field or method after '->' or '.' and the address of its declaration. An unnamed union has a type in brackets.
 MEMBER = re.compile(r" (->|\.)(~?\w+|operator\S+|[^'>]*\)|) ?(0x[0-9a-f]+)")
 CASTS = {"ImplicitCastExpr", "CStyleCastExpr", "ParenExpr", "CXXFunctionalCastExpr", "CXXStaticCastExpr", "ConstantExpr",
          "CXXReinterpretCastExpr", "MaterializeTemporaryExpr", "ExprWithCleanups", "CXXBindTemporaryExpr",

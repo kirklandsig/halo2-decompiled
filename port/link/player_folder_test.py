@@ -13,7 +13,7 @@ for finding and checking the player's copy, including first_start.c, disc_image.
 Only game needs a program built by port/link.py and the player's own files. No test opens a window.
 Commands that run different parts can run at the same time.
 
-folders  Check the files, dates, permissions, line endings, licence and commit in the folders and archives.
+folders  Check the files, dates, permissions, line endings, license and commit in the folders and archives.
          Two builds must give identical bytes. Check that linux_files and stamped refuse invalid programs.
          Check that the command reports names and paths from the build machine. Try each name in the test
          files in UTF-8 and UTF-16LE.

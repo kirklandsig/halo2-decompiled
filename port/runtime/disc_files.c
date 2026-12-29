@@ -136,8 +136,9 @@ static struct disc *disc_in_drive(const char *setting, size_t length)
 	return disc;
 }
 
-/* The disc whose image a path is, or lies in, with the rest of the path behind
-   the image's name; NULL for a path of a folder. */
+/* Return the image configured for d: if PATH names it or a file within it,
+   otherwise NULL. For a path under the configured drive, set *REST to the
+   suffix after the drive path before checking whether the drive is an image. */
 static const struct disc *disc_behind(const char *path, const char **rest)
 {
 	const char *setting = port_setting(DRIVE_SETTING);
@@ -201,7 +202,7 @@ static int name_within(const char *rest, char *name)
 	return 1;
 }
 
-/* the part of a file's name behind a folder's ("" is the disc's top), or NULL for a file that is not in the folder */
+/* Return the path relative to FOLDER ("" for the disc root), or NULL if FILE is outside it. */
 static const char *name_behind(const char *file, const char *folder)
 {
 	const size_t length = strlen(folder);

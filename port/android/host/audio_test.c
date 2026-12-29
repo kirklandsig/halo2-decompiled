@@ -90,7 +90,7 @@ aaudio_result_t AAudioStream_write(AAudioStream *stream, const void *data, int32
 	if (device != headset)
 	{
 		/* Accept one frame per write. The front samples identify the frame.
-		   In stereo the centre sample of 256 adds 181 to each side. */
+		   In stereo the center sample of 256 adds 181 to each side. */
 		const int16_t *samples = data;
 		if (device == surround)
 			assert(channels == 6 && samples[0] == played && samples[1] == -played && samples[2] == 256);

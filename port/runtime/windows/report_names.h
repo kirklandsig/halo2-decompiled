@@ -241,9 +241,9 @@ static const port_wide *last_part(const port_wide *path)
 	return last;
 }
 
-/* Returns Wine's home path with its drive letter, or NULL for values no longer than \??\unix.
-   A lower-case u and x at the ends of the tag suffice to select the Unix form.
-   In that case DRIVE holds the path with Z: prepended. */
+/* Return the part of VALUE after \??\, or NULL for values no longer than
+   \??\unix. If the four tag letters start with lowercase u and end with
+   lowercase x, return DRIVE instead, with Z: in place of the prefix and tag. */
 static const port_wide *wine_home_path(const port_wide *value, port_wide *drive)
 {
 	enum { drive_offset = 4, unix_offset = 8 };

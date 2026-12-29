@@ -249,7 +249,7 @@ typedef uint32_t VkBool32;
 #define VK_SUBPASS_CONTENTS_INLINE 0
 #define VK_DEPENDENCY_BY_REGION_BIT 0x1    /* each pixel waits for the same pixel alone */
 
-/* The fragment shader reads the pass's own colour, or its depth, as an input
+/* The fragment shader reads the pass's own color, or its depth, as an input
    attachment and finds what the draws before it left there, and the earlier
    triangles of its own draw: the public extension
    VK_EXT_rasterization_order_attachment_access, on some drivers under its

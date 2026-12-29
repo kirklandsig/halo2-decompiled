@@ -1,5 +1,5 @@
 // Check that the player sees the touch controls and can press them, and that the hints where to drag show only in a level.
-// The test has made-up fingers, gamepads and a window of a phone.
+// Start at main() for the sequence of checks. heldTriggers() compares the lit buttons with what reaches the game.
 // The window, the drawing, the devices and the native bridge are stand-ins. The controls are the app's own.
 package io.github.kirklandsig.halo2port;
 
@@ -16,7 +16,8 @@ import static android.view.MotionEvent.*;
 
 public class OverlayTest {
     private static final int GAMEPAD = 0;
-    private static final int FIRST_PLAYER = 0, BUTTON_WORD = 0;
+    static final int FIRST_PLAYER = 0;
+    private static final int BUTTON_WORD = 0;
     // Each circle recorded by Canvas.drawCircle has these three entries.
     static final int CENTER_X = 0, CENTER_Y = 1, RADIUS = 2;
     private static final int LONG_SIDE = 2712, SHORT_SIDE = 1220;   // the screen's, in dots
@@ -74,8 +75,8 @@ public class OverlayTest {
         sendLastFingerEvent(ACTION_DOWN, ACTION_POINTER_DOWN, places);
     }
 
-    // Lift the finger whose place is the last. The game still sees its button pressed until the controls are reset:
-    // Touch holds a short tap for a moment, and the clock of this test stands still.
+    // Lift the last finger in the list. A short button press lasts 66 ms from the initial touch unless reset.
+    // Only overlay.tick() advances the clock, one sample at a time.
     private void up(float... places) {
         sendLastFingerEvent(ACTION_UP, ACTION_POINTER_UP, places);
     }
@@ -85,8 +86,10 @@ public class OverlayTest {
         pads.key(new KeyEvent(GAMEPAD, KeyEvent.ACTION_UP, ButtonChoice.BUTTON_A));
     }
 
-    private static boolean gameSeesStart() {
-        return (Bridge.states[FIRST_PLAYER][BUTTON_WORD] & 1 << Touch.START) != 0;
+    private static boolean gameSeesButton(int button) {
+        if (button >= Touch.A)
+            return Bridge.states[FIRST_PLAYER][1 + button - Touch.A] == 255;
+        return (Bridge.states[FIRST_PLAYER][BUTTON_WORD] & 1 << button) != 0;
     }
 
     // Check that the player sees all buttons as soon as the game takes input, and that Start works.
@@ -95,30 +98,33 @@ public class OverlayTest {
         manager.count = 1;
         overlay.resize(LONG_SIDE, SHORT_SIDE);
         assert seesNoCircles();
+        // Settings and Arrange join each label. The buttons in play still show two lines.
+        assert TouchPicture.singleLineLabels(overlay.getResources())[Touch.START].equals("one two");
         pads.listen();
         assert seesButtons();
-        float[] start = start();
+        assert overlay.picture().texts.containsAll(List.of("one", "two"));
+        float[] start = buttonCenter(Touch.START);
         down(start);
-        assert gameSeesStart();
+        assert gameSeesButton(Touch.START);
         up(start);
         System.out.println("PASS all 16 buttons are seen from the start, beside a gamepad that nobody uses, and Start works");
     }
 
-    // The middle of Start. The buttons are drawn in the order of their numbers.
-    private float[] start() {
-        List<Float> disc = discs(overlay.picture()).get(Touch.START);
+    // Return the center of a button. The buttons are drawn in the order of their numbers.
+    private float[] buttonCenter(int button) {
+        List<Float> disc = discs(overlay.picture()).get(button);
         return new float[]{disc.get(CENTER_X), disc.get(CENTER_Y)};
     }
 
     // A finger brings the buttons back and presses nothing, wherever it lands. The next one presses, even beside it.
     private void comesBack() {
-        float[] start = start();
+        float[] start = buttonCenter(Touch.START);
         tapGamepad();
         assert seesNoCircles();
         down(start);
-        assert seesButtons() && !gameSeesStart();
+        assert seesButtons() && !gameSeesButton(Touch.START);
         down(FREE[0], FREE[1], start[0], start[1]);
-        assert gameSeesStart();
+        assert gameSeesButton(Touch.START);
         up(FREE[0], FREE[1], start[0], start[1]);
         up(FREE);
 
@@ -127,11 +133,11 @@ public class OverlayTest {
         tapGamepad();
         assert seesNoCircles();
         down(FREE[0], FREE[1], start[0], start[1]);
-        assert seesButtons() && !gameSeesStart();
+        assert seesButtons() && !gameSeesButton(Touch.START);
         up(FREE[0], FREE[1], start[0], start[1]);
         up(FREE);
         down(start);
-        assert gameSeesStart();
+        assert gameSeesButton(Touch.START);
         up(start);
         System.out.println("PASS the finger that brings the buttons back presses nothing, and the next one does");
     }
@@ -167,16 +173,17 @@ public class OverlayTest {
         assert seesButtons();
         overlay.resize(LONG_SIDE, SHORT_SIDE);
         assert seesButtons();
-        float[] start = start();
+        float[] start = buttonCenter(Touch.START);
         overlay.focus(false);
-        assert seesButtons() && !overlay.onTouchEvent(MotionEvent.touch(ACTION_DOWN, 0, start)) && !gameSeesStart();
+        assert seesButtons() && !overlay.onTouchEvent(MotionEvent.touch(ACTION_DOWN, 0, start));
+        assert !gameSeesButton(Touch.START);
         overlay.focus(true);
         down(start);
-        assert gameSeesStart();
+        assert gameSeesButton(Touch.START);
         pads.pause();
         assert seesNoCircles();
         pads.listen();
-        assert seesButtons() && !gameSeesStart();
+        assert seesButtons() && !gameSeesButton(Touch.START);
         System.out.println("PASS the buttons are back after a film, no size, an upright window, a lost focus and a pause");
     }
 
@@ -213,7 +220,7 @@ public class OverlayTest {
         down(FREE);
         up(FREE);
         assert seesHintsWhen(true) && !seesHintsWhen(false) && seesHintsWhen(true);
-        float[] start = start();
+        float[] start = buttonCenter(Touch.START);
         down(start);
         up(start);
         assert seesHints();
@@ -235,66 +242,154 @@ public class OverlayTest {
         System.out.println("PASS the hints go at the first drag in a level, also with a finger that has rested there since a menu");
     }
 
-    private boolean crouched() {
-        return (Bridge.states[FIRST_PLAYER][BUTTON_WORD] & 1 << Touch.CROUCH) != 0;
+    private void checkTriggers(boolean held) {
+        for (int button : new int[]{Touch.GRENADE, Touch.FIRE}) {
+            assert gameSeesButton(button) == held;
+            assert overlay.picture().fills.get(button) == (held ? TouchPicture.GOLD : TouchPicture.INK);
+        }
+    }
+
+    private void holdTriggers() {
+        checkTriggers(false);
+        for (int button : new int[]{Touch.GRENADE, Touch.FIRE}) {
+            float[] center = buttonCenter(button);
+            down(center);
+            up(center);
+        }
+        // Outlast an ordinary tap. Only the holds keep the timer going.
+        overlay.tick();
+        overlay.tick();
+        overlay.tick();
+        checkTriggers(true);
+    }
+
+    private void heldTriggers(int width, int height) {
+        manager.count = 1;
+        layout.setTapToHold(Touch.GRENADE, true);
+        layout.setTapToHold(Touch.FIRE, true);
+        overlay.resize(width, height);
+        pads.listen();
+        Bridge.mayLook = true;
+        pads.poll();
+
+        holdTriggers();
+        float[] fire = buttonCenter(Touch.FIRE);
+        down(fire);
+        assert !gameSeesButton(Touch.FIRE) && gameSeesButton(Touch.GRENADE);
+        assert overlay.picture().fills.get(Touch.FIRE) == TouchPicture.INK;
+        up(fire);
+        down(fire);
+        checkTriggers(true);
+        // A scene takes the view while the finger still rests on Fire.
+        Bridge.mayLook = false;
+        overlay.tick();
+        checkTriggers(false);
+        up(fire);
+
+        // The menu still gets ordinary taps.
+        down(fire);
+        up(fire);
+        assert gameSeesButton(Touch.FIRE);
+        overlay.tick();
+        overlay.tick();
+        checkTriggers(false);
+        Bridge.mayLook = true;
+        holdTriggers();
+        float[] start = buttonCenter(Touch.START);
+        down(start);
+        up(start);
+        Bridge.mayLook = false;
+        pads.poll();
+        checkTriggers(false);
+        assert gameSeesButton(Touch.START);
+
+        Bridge.mayLook = true;
+        holdTriggers();
+        // A film can start in the middle of a gesture. The first thumb still has to lift.
+        float x = width / 2f, y = height / 2f;
+        down(x, y);
+        Bridge.film = true;
+        pads.poll();
+        assert seesNoCircles() && !gameSeesButton(Touch.GRENADE) && !gameSeesButton(Touch.FIRE);
+        down(x, y, fire[0], fire[1]);
+        up(x, y, fire[0], fire[1]);
+        assert !gameSeesButton(Touch.FIRE);
+        up(x, y);
+        Bridge.film = false;
+        pads.poll();
+        holdTriggers();
+        overlay.focus(false);
+        overlay.focus(true);
+        holdTriggers();
+        pads.pause();
+        assert !gameSeesButton(Touch.GRENADE) && !gameSeesButton(Touch.FIRE);
+        pads.listen();
+        holdTriggers();
+        tapGamepad();
+        assert seesNoCircles() && !gameSeesButton(Touch.GRENADE) && !gameSeesButton(Touch.FIRE);
+        down(fire);
+        up(fire);
+        checkTriggers(false);
+        System.out.println("PASS both triggers light and let go on a scene, menu, film, lost focus, pause or gamepad on "
+                + width + " by " + height);
     }
 
     private void crouch(float[] button) {
         down(button);
         up(button);
         overlay.tick();
-        assert crouched() && overlay.picture().fills.get(Touch.CROUCH) == TouchPicture.MINT;
+        assert gameSeesButton(Touch.CROUCH) && overlay.picture().fills.get(Touch.CROUCH) == TouchPicture.MINT;
     }
 
-    // With neither thumb on the screen, pause or finish the level, leave the app, then use a controller.
-    // Resume each time and check the next tap starts from standing.
+    // Check that Crouch releases when the player loses camera control, pauses, loses focus or uses a gamepad.
+    // The first touch after gamepad use only brings the buttons back. The next two taps crouch and stand.
     private void tapToCrouch() {
         manager.count = 1;
-        layout.tapToCrouch = true;
+        layout.setTapToHold(Touch.CROUCH, true);
         overlay.resize(LONG_SIDE, SHORT_SIDE);
         pads.listen();
         Bridge.mayLook = true;
         pads.poll();
-        List<Float> disc = discs(overlay.picture()).get(Touch.CROUCH);
-        float[] button = {disc.get(CENTER_X), disc.get(CENTER_Y)};
+        float[] button = buttonCenter(Touch.CROUCH);
         crouch(button);
         Canvas before = overlay.picture();
         Bridge.mayLook = false;
         overlay.tick();
-        assert !crouched() && overlay.picture() != before;
+        assert !gameSeesButton(Touch.CROUCH) && overlay.picture() != before;
         assert overlay.picture().fills.get(Touch.CROUCH) == TouchPicture.INK;
         Bridge.mayLook = true;
         pads.poll();
-        assert !crouched();
+        assert !gameSeesButton(Touch.CROUCH);
 
         crouch(button);
-        down(start());
-        up(start());
+        float[] start = buttonCenter(Touch.START);
+        down(start);
+        up(start);
         Bridge.mayLook = false;
         overlay.tick();
-        assert !crouched() && gameSeesStart();
+        assert !gameSeesButton(Touch.CROUCH) && gameSeesButton(Touch.START);
         Bridge.mayLook = true;
         crouch(button);
         pads.pause();
-        assert !crouched();
+        assert !gameSeesButton(Touch.CROUCH);
         pads.listen();
-        assert !crouched();
+        assert !gameSeesButton(Touch.CROUCH);
         crouch(button);
         overlay.focus(false);
         overlay.focus(true);
-        assert !crouched();
+        assert !gameSeesButton(Touch.CROUCH);
 
         crouch(button);
         tapGamepad();
-        assert !crouched();
+        assert !gameSeesButton(Touch.CROUCH);
         down(button);
         up(button);
-        assert !crouched();
+        assert !gameSeesButton(Touch.CROUCH);
         crouch(button);
         down(button);
         up(button);
-        assert !crouched();
-        System.out.println("PASS Crouch releases between levels, on pause, in the background and when a gamepad takes over");
+        assert !gameSeesButton(Touch.CROUCH);
+        System.out.println("PASS Crouch releases on loss of camera control, pause, loss of focus or gamepad use");
     }
 
     public static void main(String[] args) {
@@ -307,5 +402,7 @@ public class OverlayTest {
         test.hintsInPlay();
         new OverlayTest().hintsEndUnderRestingFinger();
         new OverlayTest().tapToCrouch();
+        new OverlayTest().heldTriggers(2340, 1080);
+        new OverlayTest().heldTriggers(1080, 2340);
     }
 }

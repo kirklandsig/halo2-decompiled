@@ -82,7 +82,7 @@ static void port_test(void)
 		"one without its signature leaves the level as it is");
 	load(1, true);
 	limit_check(!body_is_filled_with(CHANGED), "what comes into the game is what was checked");
-	limit_check(body_is_filled_with(SAVED) && loads == 1, "a file that changes behind that does not matter");
+	limit_check(body_is_filled_with(SAVED) && loads == 1, "changes to the file after the first read do not affect the load");
 	load(0, true);
 	limit_check(body_is_filled_with(IN_THE_GAME) && !loads && reports, "one that cannot be read is told");
 	limit_check(!main_globals.reset_map, "and the level goes on from its beginning, where it is already");

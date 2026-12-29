@@ -275,7 +275,7 @@ def read_word(read_mem, address):
 
 def watch_address(read_mem, addr, steps, vals, kinds):
     """Follow the steps from addr, returning the final address or None if it cannot be resolved.
-    A labelled index uses an earlier value and its width from this sample. A nested expression reads a 4-byte index."""
+    A labeled index uses an earlier value and its width from this sample. A nested expression reads a 4-byte index."""
     for step in steps:
         if step[0] == "add":
             addr = (addr + step[1]) & 0xffffffff

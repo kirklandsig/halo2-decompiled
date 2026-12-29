@@ -40,7 +40,7 @@ def check_lines(checks):
 
 # ---- the queue's notes (HALO2_PORT_RASTER_QUEUE=notes or check)
 
-# a line for each subject, each count behind its name
+# One line per subject, with each count following its name.
 NOTE_LINE = re.compile(r"raster notes, ([^:]+): (.*)")
 NOTE_COUNT = re.compile(r"([^,]+?) (\d+)(?:, |$)")
 # The queue's elapsed time is one of the counters under WAITS.

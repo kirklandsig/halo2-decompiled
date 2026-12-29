@@ -136,7 +136,7 @@ static uint32_t port_shader_weigh_by_shares(struct port_fragment *f, struct port
 		port_mul(s, a[2], g->share[2]));
 }
 
-/* the parts the weighing gives: the colour, the specular colour, the four stages' four coordinates, the fog factor */
+/* the parts the weighing gives: the color, the specular color, the four stages' four coordinates, the fog factor */
 #define PORT_WEIGHED_PARTS 25
 
 /* The two interpolation paths read consecutive fields, including the single fog factor. */
@@ -204,7 +204,7 @@ uint32_t port_shader_weigh(struct port_fragment *f, uint32_t loaded[PORT_FRAGMEN
 	g.base[2] = port_binary_int(s, OP_IADD, g.base[1], vectors_per_corner);
 
 	/* x and y hold raster steps for the perspective branch or window coordinates for the plane branch.
-	   The plane branch uses fx and fy relative to the centre of pixel (0, 0). */
+	   The plane branch uses fx and fy relative to the center of pixel (0, 0). */
 	memset(f->corner_vectors, 0, sizeof(f->corner_vectors));
 	for (i = 0; i < 3; i++)
 	{

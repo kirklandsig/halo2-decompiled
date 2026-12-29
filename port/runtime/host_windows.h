@@ -18,7 +18,7 @@
    Why the port avoids certain Windows imports. 41 calls the runtime gives the game
    (CreateFileA, ReadFile, CloseHandle, Sleep, GetTickCount,
    VirtualAlloc ...) are also exported by Windows's kernel32.dll under the
-   same names, with other behaviour (the console's paths, handles and
+   same names, with other behavior (the console's paths, handles and
    clock are the runtime's). The game's objects reference them as
    _Name@N; a Windows link must take the runtime's definition, never the
    system library's. A linker takes an import library's member only for a
@@ -122,6 +122,8 @@ int __cdecl atexit(void(__cdecl *routine)(void));
    graphics device writes its frame file under a temporary name and renames
    it over the last one), open or not; the C library's refuses then */
 int port_host_rename(const char *from, const char *to);
+/* Move a folder only if the destination is still free. */
+int port_host_move_folder(const char *from, const char *to);
 #define rename(from, to) port_host_rename(from, to)
 /* remove is unlink (below): the port's host code removes no folder so */
 #define remove(path) port_host_unlink(path)

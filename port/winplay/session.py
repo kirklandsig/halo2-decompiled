@@ -40,7 +40,7 @@ from winplay.player.device import DEVICE_ROW_KEYS
 from winplay.player.volume import VOLUME_ROW_KEYS
 from winplay.report import NAMES_MISSING_SHOWN, write_report, write_table
 from winplay.report_words import plural
-from winplay.run_summary import kept_frames, summarise
+from winplay.run_summary import kept_frames, summarize
 from winplay.title_times import TITLE_TIMES_NAME, auto_delay, first_press, note_title_time, read_title_times
 
 TITLE_RESTARTS = 2                  # so often a run is started again whose first press the title screen cannot have taken
@@ -443,7 +443,7 @@ class Run:
             folders = (args.data, self.dir, os.path.dirname(os.path.abspath(args.xbe)) if args.xbe else None)
             record = attempt.fault.take_report(self.image, places, base, folders)
         steps = self.play.read_script(self.run_script)[0] if self.run_script != self.script else self.steps
-        summary = summarise(self.dir, self.settings, places, letters, steps, attempt.proc.returncode, attempt.harness_stop,
+        summary = summarize(self.dir, self.settings, places, letters, steps, attempt.proc.returncode, attempt.harness_stop,
                             attempt.reader.lines, attempt.reader.started, attempt.launched, attempt.progress,
                             ImageCode(self.image), record)
         if attempt.fault:

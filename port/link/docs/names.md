@@ -14,7 +14,7 @@ name uses. It puts `@` back in the lists.
 **A file's own copy of another file's function.** A header declares a function for all files. One file also
 defines a `static` copy for its own use. clang can make that copy visible to other files as a weak definition.
 A weak definition gives way to a strong one of the same name.
-The Linux linkers then discard it in favour of the strong definition in another file. The Windows linker rejects
+The Linux linkers then discard it in favor of the strong definition in another file. The Windows linker rejects
 the pair. On both systems `port/linker/own_copies.py` makes the weak copy private again. The summary names each.
 
 Where a strong and a weak definition of one variable meet, the linkers keep the strong one. If the sizes differ,
@@ -54,7 +54,7 @@ and the new name to write there. The link goes on.
 
 **A full build with Microsoft names fails with status 4 if it can reach an unaccepted missing function or
 variable.** `whole.py` follows calls, addresses and tables of functions from the program's entry points.
-`missing.tsv` lists the missing names and, for each one reached, the path back towards the start.
+`missing.tsv` lists the missing names and, for each one reached, the path back toward the start.
 
 The summary names the callers. If game files failed to compile, it gives the compiler and the first errors too.
 If the Linux check fails, `link.py` makes no `image-run.elf` and skips the Windows link.
@@ -73,7 +73,7 @@ game files or with Linux names reports what it can reach without failing this ch
 
 ## The game's C runtime calls
 
-The console linked its C library into the game. `port/compat/` supplies the functions whose behaviour on the
+The console linked its C library into the game. `port/compat/` supplies the functions whose behavior on the
 host differs in a way the game relies on.
 
 On Linux, `link.py` redirects calls such as `memset`, `sqrt`, `strncpy` and `fgets` in the game's objects to
@@ -93,7 +93,7 @@ its 2-byte characters. If the compiler added the call, look in `port/probe.py` f
 The compiler may leave out the callable copy of an inline function that another file needs. `link.py` then
 generates `keep/<file>.cpp`. It includes the game file and takes the address of each missing function or calls
 it. The generated file's object takes the original's place if it keeps the original definitions.
-`keep.tsv` says which functions were kept and how. Optimisation can leave more functions without a callable copy.
+`keep.tsv` says which functions were kept and how. Optimization can leave more functions without a callable copy.
 
 ## Names inside another object
 
