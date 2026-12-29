@@ -12,6 +12,7 @@
 
 #include "object_kinds.h"
 #include "base_definitions.h"
+#include "port_differences.h"
 #include "model_tag.h"
 #include "globals.h"
 #include "data_array.h"
@@ -141,10 +142,13 @@ long g_impact_lowest_sorted_position;
 // Impact indices with the lowest priority value first. Deleting an impact leaves NONE in its slot until the next sort.
 long g_impacts_by_priority[k_maximum_impacts];
 
-// Normals less than about 58 degrees apart count as aligned.
-// The original takes the cosine of 45 radians. The literal keeps the same value without a call at the start.
+// Normals less than about 58 degrees apart count as aligned. The original works this out when the game starts, as the
+// cosine of 45 radians, and so do the PC version and the whole-game build. The build that the single functions are
+// checked in takes the result, which saves it a call at the start.
+#define k_impact_matching_angle_radians 45.0
 #define k_impact_matching_cosine 0.52532196f
-real g_impact_matching_normal_cosine = k_impact_matching_cosine;
+real g_impact_matching_normal_cosine =
+	PORT_OR_CONSOLE((real)cos(k_impact_matching_angle_radians), k_impact_matching_cosine);
 
 // Returns a time in seconds as a number of game ticks, rounded with the current x87 rounding mode.
 PRIVATE inline long game_seconds_to_ticks_round(real seconds)

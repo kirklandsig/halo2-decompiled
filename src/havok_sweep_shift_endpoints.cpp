@@ -27,7 +27,7 @@ __forceinline long havok_sweep_round_shift(float value)
 	return result;
 }
 
-// The shifter reads scale by component and the box array through its owner view.
+// This view of c_havok_axis_sweep reads scale by component and the box array through its owner view.
 class c_havok_endpoint_shifter
 {
 public:

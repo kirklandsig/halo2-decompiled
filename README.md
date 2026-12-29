@@ -283,8 +283,9 @@ values with the retail XBE. Reachability is measured separately.
 | 2026-12-25, after the pull requests up to #2381 | all 1838 | yes | 18 | 5 | 8 of 2794 |
 | 2026-12-26, after the pull requests up to #2488 and the mend of two calls into the port | all 1877 | yes | 18 | 5 (counted on 2026-12-25) | 8 of 2769 |
 | 2026-12-27, after the pull requests up to #2499 | all 1929 | yes | 18 | 5 (counted on 2026-12-25) | 8 of 2767 |
+| 2026-12-29, after the pull requests up to #2546 and the mend of a stand-in and a starting value | all 1929 | yes | 19 | 5 (counted on 2026-12-25) | 8 of 2762 |
 
-The goal is 0 in the last three columns, apart from library code: the 18 symbols
+The goal is 0 in the last three columns, apart from library code: the 19 symbols
 still unresolved are all library code, which the console build takes from the
 SDK and the native port replaces. Seven of the 8 globals are the physics
 library's license data, left out on purpose.

@@ -2614,7 +2614,8 @@ void __stdcall render_target_copy_screen(long target, bool multiple)
 
 void texture_stage_state_write_direct(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 // Draws a bitmap on the screen or a transition target. Either simple or zero_simple_alpha skips the tint.
-// Each zero_alpha flag clears its shader's output alpha so ordinary blending preserves the picture underneath.
+// zero_tinted_alpha and zero_simple_alpha each clear their shader's output alpha, so that ordinary blending keeps
+// the picture underneath.
 // On the alternate target, zero_tinted_alpha also selects the alternate blend operation with either shader.
 // @retail 0x2a8d0
 void __stdcall screen_transition_draw_bitmap(long tag, long bitmap_index, real const *source,

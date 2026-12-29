@@ -297,8 +297,8 @@ PRIVATE inline const byte *score_criteria(long mode)
 	return criteria;
 }
 
-// Returns the team's rank among all eight teams. The rank is (zero_based_place << 1) | is_tied.
-// Thus 0 is first, 1 tied first, 2 second and 3 tied second.
+// Returns the team's rank among all eight teams: twice the number of teams ahead of it, plus 1 if it is tied.
+// So 0 is first, 1 tied first, 2 second and 3 tied second.
 // @retail 0x23f360
 long game_engine_get_team_rank(long team, long mode)
 {

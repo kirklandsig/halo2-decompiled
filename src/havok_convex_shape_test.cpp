@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// The game treats certain shape kinds as convex, including collision surfaces.
+// Tells whether the game treats a shape as convex, by its kind. Collision surfaces count too.
 // When building a swept shape, it uses this test to decide whether to sweep a child directly
 // or descend into its tree. The contact filter for the level geometry (BSP) excludes
 // surfaces before using this check to decide whether to read a material pointer.

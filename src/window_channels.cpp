@@ -300,7 +300,7 @@ void c_channel_window::remove(c_ui_screen *screen)
 }
 
 // Frees the screens after saving a reload request for the current one, if any.
-// Only c_screen_history_channel::unload_screens calls this. Nothing in src/ calls that method or reload_screen.
+// Only c_screen_history_window::unload_screens calls this. Nothing in src/ calls that method or reload_screen.
 // @retail 0x2352d3
 void c_channel_window::unload_screens()
 {

@@ -2,7 +2,7 @@
 // Collision queries use this temporary sphere for a capsule end cap, a sphere of a multisphere
 // or a small sphere around a query point.
 // It has the same layout and radius offset as c_physics_sphere_shape in character and physics model tags.
-// The casts let it reuse the methods of that class and its base, c_radius_part.
+// The casts let it reuse the methods of that class and its base, c_radius_tag_shape.
 // Naming the class in each call prevents virtual dispatch back to the method here.
 // havok_multisphere_agent_cast.cpp defines type().
 #include "physics_part_tables.h"
