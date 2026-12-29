@@ -366,9 +366,51 @@ static int packages(bool *opens)
 	return count;
 }
 
+enum { CONTENT_NAME_BYTES = 1024 }; /* the room for what HALO2_PORT_CONTENT is set to */
+
+#ifdef __ELF__
+extern "C" int __cdecl chdir(const char *folder);
+extern "C" int __cdecl chmod(const char *path, unsigned int mode);
+
+/* The game opens the map of a pack that the player may not read. disc_checks.py looks for the line that tells the player. */
+static void pack_that_may_not_be_read()
+{
+	char map[1100], console_map[1100];
+	XCONTENT_FIND_DATA pack;
+	CloseHandle(XFindFirstContent("t:\\", 0, &pack));
+	snprintf(map, sizeof(map), "%s/packs/one/a_map.map", root());
+	chmod(map, 0);
+	snprintf(console_map, sizeof(console_map), "%s\\a_map.map", pack.szContentDirectory);
+	const bool refused = test_open(console_map, GENERIC_READ, OPEN_EXISTING) == INVALID_HANDLE_VALUE;
+	chmod(map, 0644);
+	TEST_CHECK("CreateFileA", "a pack's map that may not be read fails", refused);
+}
+#else
+/* Windows lets a program read a file whatever its mark. */
+static void pack_that_may_not_be_read() {}
+#endif
+
+/* Sets HALO2_PORT_CONTENT to one pack's own folder, in a way that has no slash: by its name alone from the folder above,
+   which stays the program's current folder, or with Windows's own separators. NAME gets the setting's text and has room for
+   CONTENT_NAME_BYTES. */
+static void name_a_pack_without_a_slash(char *name)
+{
+#ifdef __ELF__
+	snprintf(name, CONTENT_NAME_BYTES, "%s/packs", root());
+	chdir(name);
+	test_copy(name, "one");
+#else
+	snprintf(name, CONTENT_NAME_BYTES, "%s/packs/one", root());
+	for (char *letter = name; *letter; letter++)
+		if (*letter == '/')
+			*letter = '\\';
+#endif
+	setenv("HALO2_PORT_CONTENT", name, 1);
+}
+
 static void map_packs()
 {
-	static char content[1024];
+	static char content[CONTENT_NAME_BYTES];
 	bool opens;
 	insert("disc.iso");
 	const int beside = packages(&opens);
@@ -377,6 +419,10 @@ static void map_packs()
 	setenv("HALO2_PORT_CONTENT", content, 1);
 	const int named = packages(&opens);
 	TEST_CHECK("XFindFirstContent", "the packs of the folder that HALO2_PORT_CONTENT names", named == 2 && opens);
+	pack_that_may_not_be_read();
+	name_a_pack_without_a_slash(content);
+	const int alone = packages(&opens);
+	TEST_CHECK("XFindFirstContent", "that folder is a pack itself, by a name with no slash in it", alone == 1 && opens);
 	insert("copy");
 	const int folder = packages(&opens);
 	TEST_CHECK("XFindFirstContent", "a folder has its own folder for packs, whatever that names", folder == 0);

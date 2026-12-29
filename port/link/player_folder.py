@@ -458,11 +458,11 @@ halo2-port.exe: then they are used where they are.
 """,
     "UPDATE": """
 Double-click update.cmd. If Windows says that it cannot verify the publisher, choose
-"Run". The file says which build this folder has and which one is the newest, and
-asks. If you type yes, it fetches the newest and puts it in this folder, where your
-saves, settings and map packs stay as they are. If an update was stopped in the
-middle, start update.cmd again: it first puts the build from before back, without a
-question.
+"Run" when you have the folder from this project's releases page, else "Cancel". The
+file says which build this folder has and which one is the newest, and asks. If you
+type yes, it fetches the newest and puts it in this folder, where your saves, settings
+and map packs stay as they are. If an update was stopped in the middle, start
+update.cmd again: it first puts the build from before back, without a question.
 The game itself never looks for a newer build. You can do it by hand too:
 """,
     "FIREWALL": """\

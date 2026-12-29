@@ -399,7 +399,10 @@ struct s_game_time_globals *g_game_time_globals;
 byte g_input_gamepad_globals[0x1bc];
 float unit_zoom_level_scale(long, short) { return 1.0f; }
 bool input_is_using_flight_controls(long) { return false; }
+bool __stdcall window_manager_is_input_captured(long) { return false; }
 void player_control_update_action_flags(struct s_player_input_sample_view *, struct s_player_menu_buttons const *) {}
+/* and for the check of a level's data (port/runtime/level_parts.cpp) */
+struct s_cache_file_globals { long made; } cache_file_globals;
 void program_run()
 {
     long size = sizeof(made_room);

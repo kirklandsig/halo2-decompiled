@@ -223,17 +223,21 @@ static void port_pipe_prepare(unsigned long number)
 	__atomic_store_n(&d->prepared, number + 1, __ATOMIC_SEQ_CST);
 }
 
-/* the next draw no thread has taken, set up by this thread, when there is
-   one in the queue whose place is free; 1 when one was */
+/* Sets up the next draw that no thread has taken, if there is one in the queue
+   and its place is free. Returns 1 if it did, else 0.
+   The claimed number has to be read before the queued one, hence the acquire.
+   ARM may turn two plain reads around. If a draw is then queued and claimed
+   between them, the claimed number is past the old queued one, and this thread
+   would take a draw that is not in the queue yet. */
 static int port_pipe_prepare_next(void)
 {
-	unsigned long n = __atomic_load_n(&port_pipe_claimed, __ATOMIC_RELAXED);
+	unsigned long n = __atomic_load_n(&port_pipe_claimed, __ATOMIC_ACQUIRE);
 	for (;;)
 	{
 		if (n == __atomic_load_n(&port_raster_queued_count, __ATOMIC_ACQUIRE) ||
 			(long)(n - __atomic_load_n(&port_raster_drawn_count, __ATOMIC_ACQUIRE)) >= (long)port_pipe_flight)
 			return 0;
-		if (__atomic_compare_exchange_n(&port_pipe_claimed, &n, n + 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED))
+		if (__atomic_compare_exchange_n(&port_pipe_claimed, &n, n + 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
 			break;
 	}
 	port_pipe_prepare(n);

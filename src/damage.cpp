@@ -2964,7 +2964,8 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 
 enum
 {
-	k_maximum_damage_targets = 32
+	/* The console has room for 32 targets. The PC version has room for as many as a byte can number. */
+	k_maximum_damage_targets = PORT_OR_CONSOLE(256, 32)
 };
 
 /* Damages regions by splitting a fresh blast or collision roll among eligible model targets.
@@ -3031,6 +3032,8 @@ void __stdcall damage_distribute_across_markers(s_damage_event *event, real forw
 					else
 						scale = 1.0f;
 					scale = PIN(scale, 0.0f, 1.0f);
+					PORT_BREAK_WITH_NOTE_IF(i >= (long)NUMBEROF(target_indices),
+						"this level has a model with more than 256 targets: a blast does not reach the rest");
 					target_indices[eligible_target_count] = (byte)i;
 					target_weights[eligible_target_count] = scale;
 					eligible_target_count++;

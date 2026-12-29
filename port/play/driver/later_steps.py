@@ -207,8 +207,13 @@ class LaterSteps:
                 self.later_hunt(seconds, tick, reads, pos, fw, 25.0):
             if not off:
                 s["later_stand"] = key, tick
-        elif off:
-            self.later_go(seconds, tick, reads, pos, fw, key.goal, {"point": place, "near": 0.75})
+        else:
+            self.keep_to(seconds, tick, reads, pos, fw, key.goal, place)
+
+    def keep_to(self, seconds, tick, reads, pos, fw, goal, place):
+        """To a place and no farther: whoever comes is fought from there, and nobody gone after."""
+        if flat(pos, place) > 1.0 or abs(pos[2] - place[2]) > 2.0:
+            self.later_go(seconds, tick, reads, pos, fw, goal, {"point": place, "near": 0.75})
         else:
             self.later_stop()
 

@@ -1,6 +1,7 @@
 """Check every sample of the sounds that routing.c places and positions_test.c plays on the test clock.
 Start with positions_part for the four speaker gains, room_sends_part for the sound sent to the rooms,
-or moving_part for changes in gain as a sound moves. GlidingVoice models how the gains change between moves.
+moving_part for changes in gain as a sound moves, or inherited_voice_part for a sound that begins in the voice of another.
+That last part checks only which side sounds. GlidingVoice models how the gains change between moves.
 """
 import math
 
@@ -398,3 +399,24 @@ def moving_part(bench, check):
         found, voice = moving_problems(recording, listener, light, mode)
         problems += found or glide_problems(voice, wanted)
         check(f"{label} (every frame of the sound, every channel; {glide_text(voice)})", problems)
+
+
+def inherited_voice_problems(recording):
+    """The second sound of "inherited" is at the left alone. In the 10 ms (480 frames) before it the first one still sounds at
+    the right."""
+    start = next((int(line.split()[1]) for line in recording.lines if line.startswith("START ")), None)
+    if start is None:
+        return ["no second sound"]
+    before = [recording.frame(i) for i in range(start - 480, start)]
+    frames = [recording.frame(i) for i in range(start, start + SOUND_FRAMES)]
+    problems = [] if all(left == 0 and right > 0 for left, right in before) else ["the first sound does not die away at the right"]
+    wrong = next((i for i, (left, right) in enumerate(frames) if right or left <= 0), None)
+    return problems + ([] if wrong is None else [f"frame {wrong} of the second sound is {frames[wrong]}"])
+
+
+def inherited_voice_part(bench, check):
+    """A sound in the voice of another one that has ended"""
+    bench.program("positions_test")
+    recording, problems = capture_places(bench, 2, True, "ahead", "inherited")
+    check("a sound that takes over a voice behind a wall: its own place from the first frame, no way from the old sound's",
+          problems + inherited_voice_problems(recording))

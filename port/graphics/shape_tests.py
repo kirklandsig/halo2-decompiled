@@ -47,8 +47,8 @@ LEVELS_RUNS = (("damage", ["damage", 4000], None), ("headless", ["levels", LEVEL
 # the game's own passes (own_test.cpp): the shapes no material names made before their draws, on a computer's first
 # start and later
 OWN_TEST = "own_test.cpp"
-OWN_PASSES = 220        # all of them, and those drawn on more maps than one
-OWN_USUAL = 39
+OWN_PASSES = 220        # all of them, and the usual ones (rank 0 in graphics_own.c)
+OWN_USUAL = 43
 # (a room as large as the list: own_test.cpp's presents fill it with other pipelines, but the game's unused passes stay)
 OWN_RUNS = (("headless", [1], None), ("first", [0], {"HALO2_PORT_VULKAN_PIPELINES": "%d,0" % OWN_USUAL}),
             ("every", [1], {"HALO2_PORT_VULKAN_PIPELINES": "%d,0" % OWN_PASSES, "HALO2_PORT_OWN_SHAPES": "2"}),

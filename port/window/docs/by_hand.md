@@ -11,7 +11,7 @@ If a check fails, write down its number and what happened. Run `make-report.cmd`
 
 | | Press | What should happen |
 | --- | --- | --- |
-| 1 | Double-click `halo2-port.exe`. If asked, choose the disc image or `default.xbe` | The text window names the graphics card. The picture is sharp, with the right colours and no stripes. The window fits the display and the title bar is in reach |
+| 1 | Double-click `halo2-port.exe`. If asked, choose the disc image or `default.xbe` | `log.txt` beside the program names the graphics card. The picture is sharp, with the right colours and no stripes. The window fits the display and the title bar is in reach |
 | 2 | Escape at the title. [Choose or make a profile](../../docs/playing.md#the-first-start). Use the arrow keys and Enter to start a solo campaign. Space skips the opening scene | Each tap moves one step and its sound comes with it. No Windows text entry window opens |
 | 3 | In the level: turn steadily with the mouse; tap W shortly; hold W and left Shift | The view turns evenly, with no line across the picture. The tap is a step, Shift makes it a walk. The pointer never leaves the window |
 | 4 | F11, then Alt+Enter, then F11 twice | Full screen at the display's own resolution, and back to the same size and place each time. Enter does nothing in the game |
@@ -29,9 +29,9 @@ Skip 6 and 12. On X11 a line across the picture in 3 can depend on
 [the wait for the display's refresh](picture.md#waiting-for-the-displays-refresh).
 
 For a slow or uneven picture keep the [window's counts](scripts_and_counts.md#the-windows-own-cost).
-The Windows player's program asks for them every 100 frames by default.
-If they are missing, set `HALO2_PORT_WINDOW_COUNTS=100` in the environment and run again.
-Keep the frame rate and the longest gap between readings of the window's events.
+The Windows player's program asks for them every 100 frames by default. If they are missing, set
+`HALO2_PORT_WINDOW_COUNTS=100` in the environment and run again. Keep the frame rate, and on Linux
+the longest gap between readings of the window's events.
 
 Gamepads, headsets, networks and longer sessions are in [What
 a person looks at](../../docs/windows_by_hand.md#what-a-person-looks-at).

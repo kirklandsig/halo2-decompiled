@@ -23,7 +23,8 @@ Look in `build/port/try/run.txt` for how the run ended and whether it reached fr
 - **Samples.** Every `--sample SECONDS`, `link.py` reads each thread's place and callers, the game's script
   threads, the game time and the values named by `--watch` and `--watch-file`. On Linux the brief stops
   to take samples can cause [sound underruns or dropped frames](../../sound/docs/output.md). Try the same
-  run without sampling before drawing a conclusion. A Windows run is read without stopping it.
+  run without sampling before drawing a conclusion. A Windows run is never stopped as a whole: the program holds
+  each thread still for a moment to read its place.
 - **Files opened.** On Linux `--trace-files` uses `strace` to list attempts to open files on each drive,
   including failures. If `strace` is missing the run goes ahead without the list.
 - **The network.** To keep tests from competing for ports, `link.py` sets `PORT_ONLINE_ADDRESS=off` unless
@@ -61,7 +62,7 @@ others:
 | Row | What it holds |
 | --- | --- |
 | `missing` | a missing function's group, readable name, linker name and caller. With `--run-through` there can be several rows |
-| `signal`, `stack`, `frame` | a fault's place, possible return addresses and callers. A `frame` row with an empty second field describes a picture instead |
+| `signal`, `stack`, `frame` | a fault's place, possible return addresses and callers; on Linux the first two also where the time limit ended the run. A `frame` row with an empty second field describes a picture instead |
 | `overflow`, `stack limit` | the runtime's line for a stack overflow; `--stack-limit`'s size |
 | `thread`, `threads` | each thread's place at the end; how many there were, whose, and with which signals blocked |
 | `end`, `interrupt` | how the end through `exit` went; a Ctrl+C that came as the run ended by itself |
@@ -74,7 +75,7 @@ others:
 | --- | --- |
 | `summary.txt` | the report for both builds and runs, in `build/port/TAG/` |
 | `run.log` | up to the last 20,000 bytes of each stream. Linux keeps longer streams in `run-stdout.txt` and `run-stderr.txt`. Windows keeps the full streams in `windows/run/stdout.txt` and `windows/run/stderr.txt` |
-| `progress.tsv` | the counters by the second |
+| `progress.tsv` | the counters, looked at ten times a second, a row each time one changes |
 | `samples.tsv`, `scripts.tsv`, `script-bodies.txt` | the samples: the threads, the script threads, the scripts' bodies |
 | `watch.tsv`, `watch-added.tsv` | the watched values, a row each time one changes; those added while the run went |
 | `files.tsv` | the files opened, by drive |
@@ -90,8 +91,8 @@ program that the player has:
     python3 port/link/name_report.py report.txt build/port/player-folder/windows/image-msvcrt.exe     # Windows
 
 The names of the Windows program are in the `.map` beside it, on the PC that made the folder. Where that is gone, the
-commit that the report names and the command in the folder's `built-from.txt` make the same program again. "perhaps"
-stands before a caller that cannot be told from what older calls left on the stack.
+commit that the report names, the command in the folder's `built-from.txt` and the same tools make the same program
+again. "perhaps" stands before a caller that cannot be told from what older calls left on the stack.
 
 When the crash was in a library ("outside the program"), the first caller is the function that gave the library something
 bad. The other threads of a Windows report come last, and those that stood in the same place share a line.
@@ -112,10 +113,9 @@ In the same terminal, from the repository's root, try
 
     HALO2_PORT_DRIVE_D="$PWD/copy" python3 port/link.py --tag try --windows --windows-run 60 --windows-desktop
 
-Give `--windows` as well as `--windows-run`. The first C library selected supplies the program for the run.
-`--windows-desktop` gives it a Wine desktop with no display. Host paths reach it on drive Z:.
-Look for the `ended` row in `build/port/try/windows/run.txt`. If you also give `--run`, the Linux run
-comes second.
+`--windows-run` goes with `--windows`, and `link.py` refuses it alone. The first C library selected supplies the
+program for the run. `--windows-desktop` gives it a Wine desktop with no display. Host paths reach it on drive Z:.
+Look for the `ended` row in `build/port/try/windows/run.txt`. If you also give `--run`, the Linux run comes second.
 
 The program ends itself at the time limit. `link.py` never stops a Wine process. After a Wine update,
 run `wineboot --update` with the same `WINEPREFIX` before trying again.

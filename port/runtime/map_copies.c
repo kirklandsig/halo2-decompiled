@@ -145,9 +145,9 @@ static void port_copies_compare(void)
 
 /* Normally discards the menu copy at startup to match the console's opening.
    Without a copy, map_copy_request_by_mode in src/loading.cpp plays the film while the menu loads.
-   Three seconds of black, the fade and the music follow the film. With a copy, the menu opens
-   first and the fade and music start behind the film that main_play_intro_movie plays in
-   src/main_requests.cpp.
+   Three seconds of black, the fade and the music follow the film. With a copy, the menu's map
+   already runs behind the film that main_play_intro_movie plays in src/main_requests.cpp, so the
+   black and the fade can be over before the film is. The title and the music still wait for its end.
 
    Level copies stay so the game need not copy them again before the player can skip an opening
    scene. HALO2_PORT_KEEP_COPIES keeps the menu copy for repeated tests unless its value is "0". */

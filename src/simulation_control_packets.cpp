@@ -245,9 +245,9 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_aim_tar
 							definition->barrels[trigger->first_barrel_index].projectile_mode == _weapon_projectile_local)
 						{
 							result->trigger_active[hand][trigger_index] = true;
-							// The barrel's address stands in bytes because indexing the array compiles to other code.
-							PORT_IF(shot_target_is_sent(unit->controlling_player, (byte *)definition->barrels
-								+ trigger->first_barrel_index * (long)sizeof(s_weapon_barrel_definition), source))
+							// The PC version keeps back the target of a player with a mouse, unless the shot tracks it.
+							PORT_IF(shot_target_is_sent(unit->controlling_player,
+								&definition->barrels[trigger->first_barrel_index], source))
 							result->send_aim_target = true;
 						}
 						break;

@@ -152,6 +152,12 @@ size_t port_map_pack_path(const char *console_path, char *host_path, size_t size
 /* where in that file it begins for the game: a pack can keep the patch.lvl of
    each of its maps in one file. 0 for any other path */
 long port_map_pack_start(const char *console_path);
+/* the contents of a map's patch.lvl where the port has made them, since no
+   file of the pack has any that the game can read: a copy that the caller
+   frees, its length in *SIZE. The game gets it in the place of the bytes of
+   the file that port_map_pack_path gives. NULL, with 0 in *SIZE, where a
+   file has the contents, for any other path and without memory for the copy */
+unsigned char *port_map_pack_made(const char *console_path, size_t *size);
 
 /* ---- the settings (settings.c; host_settings.h has the reading) ---- */
 
@@ -204,6 +210,9 @@ enum port_drive_use { PORT_DRIVE_READ, PORT_DRIVE_WRITE };
    words on the standard error, once for each, when it is the disk's or the
    folder's (a missing file is none). errno and the last error stay */
 void port_drive_fault(char drive, int e, enum port_drive_use use);
+/* the same for a map pack's file that could not be opened or read. The packs are on t: for the game, and lie in folders of
+   the player's own, or in that drive's */
+void port_pack_file_fault(const char *host_path, int e);
 /* Returns 1 if the drive's folder is gone or errno's number e, of a failed call, means that its disk fails.
    With 0 for e it only looks for the folder. */
 int port_drive_lost(char drive, int e);

@@ -205,6 +205,7 @@ EXPORT VkResult vkCreateImageView(VkDevice d, const VkImageViewCreateInfo *i, co
 	pthread_mutex_lock(&watch_lock);
 	o = object_make(VIEW, *v);
 	o->image_handle = i->image;
+	o->parts = i->subresourceRange.aspectMask;
 	image = object_find(IMAGE, i->image);
 	if (image)
 	{

@@ -288,7 +288,7 @@ void port_evdev_init_axes(struct port_evdev_pad *pad, int fd, const struct port_
 /* reads what the pad has down now */
 void port_evdev_sync(struct port_evdev_pad *pad);
 /* takes one event */
-void port_evdev_event(struct port_evdev_pad *pad, const struct input_event *event);
+int port_evdev_event(struct port_evdev_pad *pad, const struct input_event *event);
 /* a pad's state in the game's terms */
 void port_evdev_state(const struct port_evdev_pad *pad, unsigned short *buttons, unsigned char analog[PORT_ANALOG_COUNT], short sticks[4]);
 

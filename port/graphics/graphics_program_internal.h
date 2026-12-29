@@ -157,14 +157,25 @@ struct port_row_step
 	unsigned char vector_row, scalar_row, output_row;    /* each write's register's first row */
 	unsigned char output_from_scalar, position;
 	unsigned char position_back;        /* the parts of the position's temporary that go back to output 0 */
-	unsigned char constant;             /* 0 none read, 1 the step's own, 2 indexed by the address register */
+	unsigned char constant;             /* which one it reads (enum port_step_constant) */
 };
+/* the constant that a step reads: none, the one that the step names, or that one moved on by the address register */
+enum port_step_constant { PORT_STEP_CONSTANT_NONE, PORT_STEP_CONSTANT_OWN, PORT_STEP_CONSTANT_INDEXED };
 extern struct port_row_step port_row_steps[PORT_PROGRAM_SLOTS];
+
+/* the row that holds a part: temporary 12's parts are output 0's */
+static inline int port_row_holding(int row)
+{
+	return row >= PORT_ROW_POSITION && row < PORT_ROW_POSITION + 4 ? PORT_ROW_OUTPUT + row - PORT_ROW_POSITION : row;
+}
 
 /* what a block needs of its program beside the steps */
 struct port_row_shape
 {
-	DWORD outputs;                      /* the output registers it writes, a bit each (0 by the position's temporary too) */
+	enum port_program_part part;        /* what the plan works out: the program's whole result, or a part of it */
+	DWORD steps, inputs;                /* its steps, and the input registers they read (a bit each) */
+	DWORD outputs;                      /* the output registers the whole program writes, a bit each, in a part's plan too
+	                                       (0 by the position's temporary too) */
 	/* the rows a block starts with a value in: the parts of the temporaries and the outputs that something reads before
 	   the program has written them. A program's steps run in their order with no branch and each write is made in every
 	   lane, so a part written before anything reads it never shows what it held */
@@ -175,16 +186,16 @@ struct port_row_shape
 };
 extern struct port_row_shape port_row_shape;
 
-/* makes port_row_steps and port_row_shape the selected program's */
-void port_program_plan_rows(void);
+/* makes port_row_steps and port_row_shape the selected program's, or those of a part of it */
+void port_program_plan_rows(enum port_program_part part);
 /* the next block looks the selected program up again */
 void port_program_rows_forget(void);
-/* Runs the selected program on groups of four vertices and writes their results to outs.
-   Returns 1 if the program writes fog, 0 otherwise.
+/* Runs the selected program, or a part of it, on groups of four vertices and writes their results to outs.
+   Returns 1 if the whole program writes fog, whichever part ran, 0 otherwise.
    If fill is NULL, the vertices come from inputs. Otherwise fill receives what unchanged,
-   the number of vertices, a mask of the input registers the program reads and the rows to fill. */
-int port_program_run_rows(float const (*const inputs[])[4], port_program_fill *fill, void const *what,
-	struct port_vertex_out *const outs[], int groups);
+   the number of vertices, a mask of the input registers that the program or its part reads, and the rows to fill. */
+int port_program_run_rows(enum port_program_part part, float const (*const inputs[])[4], port_program_fill *fill,
+	void const *what, struct port_vertex_out *const outs[], int groups);
 
 /* Returns 1 for a power or logarithm whose writes do not need z, the full power or logarithm.
    The parts mask runs from 8 for x to 1 for w. For a power, x is 2 raised to floor(X)
@@ -249,8 +260,15 @@ static inline int port_row_exponent(int scalar_op, unsigned parts, __m128 x, __m
 /* Returns the execution mode. HALO2_PORT_VERTEX_CODE selects 0 for "0" (loops),
    2 for "check" (both), and 1 for any other value or no setting (machine code if available). */
 int port_row_code_mode(void);
-/* finds the selected program's code or writes it, with port_row_shape; 0 where the loops must run the program */
-int port_row_code_find(void);
+/* finds the code of the selected program or of a part of it, or writes it, with port_row_shape; 0 where the loops must
+   run it */
+int port_row_code_find(enum port_program_part part);
+/* another program has been selected: the next port_row_code_find looks its words up */
+void port_row_code_forget_selected(void);
+/* Returns 1 if the first part's code and two fifths of the second's are less work than the whole program's
+   (port_program_parts_pay), and 0 if they are not or one of the three has no code. It may leave another part's plan in
+   port_row_steps and port_row_shape */
+int port_row_code_parts_pay(void);
 /* a block by that code; 0 where its result may not be the loops', whose result the caller must use */
 int port_row_code_run(port_row rows[PORT_ROWS], int groups);
 /* a block run both ways was compared */

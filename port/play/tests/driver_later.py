@@ -16,12 +16,13 @@ from tests.worlds import MADE_UP, NoPlanner, made_up_level, one_wait
 
 # A 1 means the step takes a first argument before any other arguments or conditions.
 # It can be a point, a route, object or squad numbers, or an object number and a distance.
-STEPS = {"wait": 0, "hold": 0, "use": 1, "stand": 1, "fall": 1, "leap": 1, "board": 1, "aboard": 1, "take": 1,
+STEPS = {"wait": 0, "hold": 0, "use": 1, "stand": 1, "keep": 1, "fall": 1, "leap": 1, "board": 1, "aboard": 1, "take": 1,
          "fly": 1, "land": 1, "spring": 1}
 # the kinds of conditions, with the numbers each has
 CONDITIONS = {"global": (1,), "clear": (1,), "device": (2, 3), "structure": (1,), "runs": (1,), "ended": (1,),
               "ticks": (1,), "inside": (1,), "near": (2,), "presses": (1,), "below": (1, 3), "above": (1,),
-              "lost": (1,), "again": (1,), "seated": (0,), "afoot": (0,), "dropped": (0,), "at": (1,)}
+              "lost": (1,), "again": (1,), "seated": (0,), "afoot": (0,), "dropped": (0,), "at": (1,),
+              "checkpoint": (0,)}
 
 
 def begun(count, goal, pos=ORIGIN, tick=100):
@@ -271,6 +272,45 @@ def volumes_in_a_scene():
         assert (d.goal == "over11") == over == any("its scene plays" in l for l in logs), (goal, logs)
 
 
+# ---- waits
+
+
+@check
+def keep_to_a_place():
+    """At a "keep" the unit goes to the place and stays there, whoever is near. At a "stand" it goes after an enemy."""
+    for what, hunts in (("keep", False), ("stand", True)):
+        with made_up_level(one_wait(door=((what, (5.0, 0.0, 0.0), ("ticks", 9000)),))):
+            d, _, _ = begun(MADE_UP, "door")
+            went = []
+            d.later_go = lambda seconds, tick, reads, pos, fw, key, to: went.append(to["point"][0])
+            d.later_hunt = lambda *more: went.append("hunts") or True
+            for tick, x in ((200, 0.0), (210, 5.2), (220, 9.0)):
+                d.one_step(2.0, tick, {}, (x, 0.0, 0.0), AHEAD, "door")
+        assert went == ([5.0, "hunts", "hunts"] if hunts else [5.0, 5.0]), (what, went)
+
+
+@check
+def wait_for_a_checkpoint():
+    """A step can last until the game has made a checkpoint: one made before the step began is not the one it waits for."""
+    with made_up_level(one_wait(door=(("wait", ("checkpoint",)),))):
+        d, _, _ = begun(MADE_UP, "door")
+        for tick, made, over in ((200, None, False), (210, 150, False), (220, 215, True)):
+            d.s["checkpoint"] = made
+            d.one_step(2.0, tick, {}, ORIGIN, AHEAD, "door")
+            assert (d.goal != "door") == over, (tick, made)
+
+
+@check
+def steps_after_a_set_back():
+    """A set back begins a goal's steps anew, also where the next life comes to them at a later tick than the last one did.
+    Otherwise a step with a time limit would be over as it begins, by the clock of the life before."""
+    with made_up_level(one_wait(door=(("wait", ("global", 7)), ("wait", ("ticks", 900))))):
+        d, _, _ = begun(MADE_UP, "door")
+        d.s["later_step"], d.s["max_tick"] = {"door": (1, 1000)}, 1010
+        d.set_back(5.0, 500, ORIGIN)
+        assert d.step_now("door", 1950) == (0, 1950), d.s["later_step"]
+
+
 @check
 def lift_that_is_up_already():
     """Check that the driver advances past the fourteenth level's lift from a checkpoint at the top.
@@ -284,9 +324,6 @@ def lift_that_is_up_already():
         if d.goal == "lift14":
             d.one_step(2.0, tick, up, shaft_top, AHEAD, "lift14")
     assert d.goal == 11050, logs
-
-
-# ---- waits
 
 
 @check

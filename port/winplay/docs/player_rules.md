@@ -58,14 +58,15 @@ as they run, and with them the volume each one tests.
 - **Standing.** When the script that waited goes on to something else (a squad's end, a machine), the unit stands where
   the wait passed until the script waits for a volume again or ends. The usual limit is 600 s on one step.
   For the first 1,800 s of the stand, a change of script function or expression restarts that timer.
-  The game moves a machine only while a player sees its part of the level, so walking off can stop the story. From 75 s
-  on the view is turned now and then for the same reason.
-- **A squad's end.** When a script counts the living, the unit goes for them after 20 s, by straight pushes and then by
-  planned ways. If nobody is found for 60 s it looks three times as far, and after 150 s it goes back to the checkpoint,
-  but not where the next goal is a flight that is still too early.
+  The game mostly moves a machine only while its part of the level is within a player's sight, so walking off can stop
+  the story. From 75 s on the unit also looks round now and then.
+- **A squad's end.** When a script counts the living, the unit goes for them after 20 s, by straight pushes at one in
+  sight and by planned ways to the others. If nobody is found for 60 s it looks three times as far, and after 150 s it
+  goes back to the checkpoint, but not where the next goal is a flight that is still too early.
 - **A change of structure.** A level is made of parts, and a script may wait for another part to be the current one. The
   level's own table says which volume changes it, and the unit goes there.
-- **To be out of a volume.** Some waits pass only with the unit outside. It walks the file's way, which ends outside.
+- **To be out of a volume.** Some waits pass only with the unit outside. It walks the file's way out, or else past the
+  nearest side of the box.
 - **A volume on an object** goes where the object goes. Its place is worked out as the game does it, and the wait is
   taken up while the object stands.
 - **A wait that can never pass** (a block that always ends in false) is left alone and named in the report.
@@ -89,9 +90,9 @@ as they run, and with them the volume each one tests.
    If the unit has moved more than 1.0 horizontally since the request (0.5 near edges), it can discard
    the answer and try again without using up a plan. It does this at most three times in a row and
    never on a moving deck.
-3. **A straight walk**, then **a search** over cells 1.0 wide (`--level-cell`), each open until a step into it fails,
-   and a finer one near a box on another floor (`--level-fine`). The search ends as soon as the unit comes across the
-   file's way.
+3. **A straight walk**, then **a search** over cells 1.0 wide (`--level-cell`), and a finer one near a box on another
+   floor (`--level-fine`). A step that fails is not tried again, and a cell that cannot be entered from three sides
+   counts as a wall. After 8 s the search ends where the unit comes across the file's way.
 
 The harness points the move stick at the next place. It estimates how long to hold it from the distance
 earlier pushes moved the unit. It steers by the unit's own record.
@@ -122,27 +123,27 @@ be.
   seen with a shield of at least 0.3, on a deck or during a hunt. The unit usually runs past enemies
   on a route marked `run` unless one blocks it.
 - **The aim** is by the game's own rule for the look stick (dead zone, curve, speed, the help near an enemy), read from
-  the running game and worked backward ten times a second, with the enemy's own movement led. The view comes from the
-  player's control record. A push lasts three frames at the least: the game holds the stick for the whole of one, and on
-  a busy machine shorter pushes would swing the view to and fro.
-- **Fire.** The unit holds the trigger for automatic fire. While aiming it pulls every 8 ticks for single
-  shots and every 13 for bursts. If it cannot read the trigger type, it uses separate pulls when the
-  most rounds it has seen loaded is 1 to 40. It lets go at 60% of maximum heat or on shutdown and
-  fires again at 25%. It tries to finish an enemy whose shield is down. It throws up to three grenades
-  per fight at a shielded enemy or a group, from 2.8 to 7.5 away (4.5 to 7.5 on a deck).
+  the running game and worked backward at each pass of the harness, four a second or more, with the enemy's own movement
+  led. The view comes from the player's control record. A push lasts three frames at the least: the game holds the stick
+  for the whole of one, and on a busy machine shorter pushes would swing the view to and fro.
+- **Fire.** The unit holds the trigger for automatic fire. While aiming it pulls every 8 ticks for a weapon that fires
+  once a pull and every 13 for the others. If it cannot read the trigger type, it uses separate pulls when the most
+  rounds it has seen loaded is 1 to 40. It lets go at 60% of the heat that shuts the weapon down, or once it is shut,
+  and fires again at 25%. It tries to finish an enemy whose shield is down. With nothing to fire it throws up to three
+  grenades per fight at a shielded enemy or a group, from 2.8 to 7.5 away (4.5 to 7.5 on a deck).
 - **Distance.** The unit backs away while firing at a shielded enemy within 3.5 if it has room behind it.
-  With nothing loaded it strikes an enemy within 1.1.
-- **Retreat.** With a shield under 0.45 the unit can retreat if no visible
-  enemy is within 3.0, or 2.0 with cover nearby. It stays put within 2.5 of the box's centre. It goes back along
-  its own track to where its shield was last whole, or by a `cover` line's places, stands until it is whole again, and
-  goes on. A track begins anew at a jump or a fall; one shorter than 4.0 is replaced by the way's own places, for 8.0.
-  With nowhere to go back to the fight goes on.
-- **Weapons.** The unit changes an empty weapon and reloads when nobody is near. With 40 rounds or fewer
-  in all, or 10 or fewer in one weapon, it looks for a better one within 6.0. With up to 150 rounds it
-  can plan a detour of up to 14.0 in direct distance when safe. It rejects a route longer than both
-  4.0 and three times the direct distance.
-  A weapon marked as carried is left alone. Otherwise the harness considers loose weapons and those
-  held by crates or machines. A full charge counts as 80 rounds. If the charge stays unchanged for at
+  It strikes an enemy within 1.1, with rounds loaded only until a blow misses. With every weapon empty
+  it walks up to an enemy within 5.0 for that.
+- **Retreat.** With a shield under 0.45 the unit can retreat if no visible enemy is within 3.0, or 2.0 with cover
+  nearby. It stays put within 2.5 of the box's center. It goes back along its own track to where its shield was last
+  whole, or by a `cover` line's places, stands until it is whole again, 40 s at most, and goes on. A track begins anew
+  at a fall and where the unit was carried on; one shorter than 4.0 is replaced by the way's own places, for 8.0. With
+  nowhere to go back to the fight goes on.
+- **Weapons.** The unit changes an empty weapon and reloads when nobody is near. With 40 rounds or fewer in all, or 10
+  or fewer in one weapon, it looks for a better one within 6.0. With up to 150 rounds it can plan a detour of up to 14.0
+  in direct distance when safe. It rejects a route longer than 22.0 (9.0 on a `run` route), or longer than both 4.0 and
+  three times the direct distance. A weapon marked as carried is left alone. Otherwise the harness considers loose
+  weapons and those held by crates or machines. A full charge counts as 80 rounds. If the charge stays unchanged for at
   least 4 s and 20 firing reads, the harness treats that kind as empty and avoids it except for a `cut` line.
 - **Vehicles** that will pass near the unit are stepped aside from.
 - **A door held open.** A door does not shut while a unit that is not marked dead is in its reach, and a script may wait

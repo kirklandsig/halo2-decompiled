@@ -56,11 +56,11 @@ The checks above cover a program that ends during a write. They do not simulate 
 | --- | --- | --- |
 | 4,096 saves, the most the game allows | the list has them all; one more opens dialog 0x4a (a profile) or 0x4b (a variant) | whole |
 | a name of 17 letters | 16 are taken | whole |
-| a name with no letters, or one that is taken | refused | whole |
+| an empty name, or one that is taken | refused | whole |
 | names in letters outside English | listed, sign in, edited, renamed; the English game shows Japanese and Cyrillic letters as boxes | whole |
-| the folder is read-only | a new profile ends in dialog 0xc; a rename and an edit change nothing and say nothing | whole |
+| the disk can only be read | a new profile ends in dialog 0xc; a rename and an edit change nothing and say nothing | whole |
 | the disk is full at the start | start opens dialog 0x20: its first choice asks for the dashboard and ends the program, its second plays without room | whole |
-| the disk fills up during a rename | nothing: the save keeps its old name; asked again, dialog 0x4e (no room) opens instead of the keyboard; an edit is still kept | whole |
-| a file cut in half, emptied, all zeros or with one wrong bit | listed; picking it opens dialog 0x77 (a profile) or 0x79 (a variant), whose first choice deletes it | the others whole |
-| the file gone, the name left | not in the sign-in list | the others whole |
+| the disk fills up during a rename | nothing: the save keeps its old name; asked again, dialog 0x4e (a profile) or 0x4f (a variant) says that there is no room, instead of the keyboard; an edit is still kept | whole |
+| a file cut in half or with one wrong bit | listed; picking it opens dialog 0x77 (a profile) or 0x79 (a variant), whose first choice deletes it | the others whole |
+| the file gone, emptied or all zeros, the name left | not in the list. With a campaign of its own a profile whose file is emptied or all zeros is listed, as in the row above | the others whole |
 | two saves of one name, as a copied folder makes them | the second has a number behind its name; each signs in, is changed and deleted by itself | whole |

@@ -1,5 +1,6 @@
 /* port/graphics/graphics_vertex.h: the vertex stage (graphics_program.c): a vertex as it leaves the game's vertex
-   program, and the calls that load a program, choose one and run it, for a vertex, for four or for a block. */
+   program, and the calls that load a program, choose one and run it, for a vertex, for four or for a block. It also has
+   the calls that finish a stream draw's vertices, which may first get only where they lie (graphics_streams.c). */
 #ifndef PORT_GRAPHICS_VERTEX_H
 #define PORT_GRAPHICS_VERTEX_H
 
@@ -73,24 +74,42 @@ int port_program_run_block(float const (*const inputs[])[4], struct port_vertex_
    Values above PORT_PROGRAM_BLOCK select PORT_PROGRAM_BLOCK. */
 int port_program_block_lanes(void);
 
-/* port_program_run_filled runs a block with a callback that writes the
-   inputs directly into rows, as graphics_streams.c does. Each vertex
-   gives the same result as port_program_run_block.
-   port_program_rows_ready returns 1 when the program can take inputs
-   this way. Both it and port_program_four_ready must return 1 first.
-   Supply writable outputs for n vertices rounded up to a multiple of four.
-
-   fill receives the caller's what, the rounded lane count, a mask with
-   one bit for each input register the program reads, and the rows.
-   Write component i of register r for lane l to
-   rows[(4 * r + i) * PORT_PROGRAM_BLOCK + l]. */
+/* The program's results in two parts: where a vertex lies (x, y, z and w), and all the others. A draw can run the
+   first for each of its vertices, see which triangles are left, and run the second for their vertices alone. Together
+   the two write what the whole program writes, bit for bit. PORT_PROGRAM_WHOLE asks for both at once.
+   PORT_PROGRAM_PARTS is how many choices there are */
+enum port_program_part { PORT_PROGRAM_WHOLE, PORT_PROGRAM_PLACE, PORT_PROGRAM_REST, PORT_PROGRAM_PARTS };
+/* Returns 1 if two parts take less work than the whole program for a draw whose triangles left name two in five of its
+   vertices, as a level's do. Both parts work out what they both need, a figure's bones for one: a program that has much
+   of it runs whole. port_program_four_ready and port_program_rows_ready must have returned 1 first */
+int port_program_parts_pay(void);
+/* Writes a block's inputs directly into the rows of the vertex program, for port_program_run_part. It gets the caller's
+   WHAT, how many lanes to fill, a mask with a bit for each input register that is read, and the rows. Component i of
+   register r for lane l belongs in rows[(4 * r + i) * PORT_PROGRAM_BLOCK + l]. */
 typedef void port_program_fill(void const *what, int lanes, DWORD wanted, float *rows);
+/* Returns 1 when the program can take its inputs from a port_program_fill */
 int port_program_rows_ready(void);
-int port_program_run_filled(port_program_fill *fill, void const *what, struct port_vertex_out *const outs[], int n);
+/* Runs a block of N vertices through the program or a part of it, with the inputs that FILL writes. Each vertex gets the
+   same results as from port_program_run_block. A part leaves the other results of a vertex as they are.
+   port_program_four_ready and port_program_rows_ready must have returned 1 first. OUTS has a writable vertex for each of N
+   rounded up to a multiple of four, which is also how many lanes FILL is asked for */
+int port_program_run_part(enum port_program_part part, port_program_fill *fill, void const *what,
+	struct port_vertex_out *const outs[], int n);
+
+/* ---- a stream draw's vertices, where they lie first (graphics_streams.c) ---- */
+
+/* Returns 1 while vertices of the draw at hand may have x, y, z and w alone: until port_vertices_finish_all or the end of
+   the draw */
+int port_vertices_unfinished(void);
+/* Works out the other results of the vertices that COUNT triangles name, those that have none yet. Returns how many
+   there were, and their numbers in *made until the next call. x, y, z and w stay as they are */
+unsigned port_vertices_finish(unsigned const (*corners)[3], unsigned count, unsigned const **made);
+/* the same for every vertex of the draw. port_vertices_unfinished returns 0 from then on, until the next such draw */
+void port_vertices_finish_all(void);
 
 /* ---- counts, for the notes and the tests ---- */
 
-/* vertices run, and operations the stage did not know */
+/* vertices run (one run in two parts counts twice), and operations the stage did not know */
 void port_program_counts(unsigned long *runs, unsigned long *faults);
 /* blocks run (one of a single group counts too) */
 unsigned long port_program_block_count(void);

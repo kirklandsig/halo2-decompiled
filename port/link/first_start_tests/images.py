@@ -3,7 +3,8 @@
 Start with check_images for a complete copy and the next start.
 check_wrong tests incomplete, damaged and unsuitable images.
 check_random changes bytes in directory tables and the root entry.
-check_stopped tests interrupted copies, lack of disk space and write restrictions."""
+check_stopped tests interrupted copies, lack of disk space and write restrictions. It also tests a file that another
+program holds, a disk that cannot flush and a second start during the copy."""
 
 import concurrent.futures
 import os
@@ -11,6 +12,7 @@ import random
 import shutil
 import signal
 import struct
+import time
 
 from test_discs import ENTRY_HEADER, MAP_LENGTH_OFFSET, SECTOR, WHOLE_DISC, game_files, made_map, make_image, taken
 
@@ -50,6 +52,18 @@ def check_images(check, image):
     make_image(p.base / "x.iso", files)
     got = p.start(p.base / "x.iso", **COPIED)
     check("an image's plain name", ran(got, p.root / "d") and p.copy() == taken(files) and p.memory() is None, got)
+    # each later start uses the copy as it is, also once the image is gone, but not for another image at that place
+    (p.root / "d" / "maps" / "a.map").write_bytes(b"read no more")
+    again = p.start(p.base / "x.iso", **COPIED)
+    check("and at the next start, with the image still there", ran(again, p.root / "d") and SAID not in again[2] and
+          p.copy()["maps/a.map"] == b"read no more", again)
+    (p.base / "x.iso").rename(p.base / "aside.iso")
+    gone = p.start(p.base / "x.iso", **COPIED)
+    check("and with the image gone", ran(gone, p.root / "d") and SAID not in gone[2], gone)
+    other = dict(files, **{"maps/c.map": files["maps/b.map"]})
+    make_image(p.base / "x.iso", other)
+    got = p.start(p.base / "x.iso", **COPIED)
+    check("another image there is copied", ran(got, p.root / "d") and p.copy() == taken(other), got)
     # played in place, and then copied after all, as the setting says from now on
     p = Place("copied later", image)
     make_image(p.base / "x.iso", files)
@@ -298,6 +312,29 @@ def check_stopped(check, image):
     check("one with too little room", ended(got, "has too little room", "are free"), got)
     got = p.start_image()
     check("and with room again", ran(got, p.root / "d") and p.copy() == taken(files), got)
+    p = Place("held", image)
+    make_image(p.base / "x.iso", files)
+    got = p.start_image(PORT_TEST_HELD="5 a.map.part")
+    check("a new file that another program holds for a moment", ran(got, p.root / "d") and p.copy() == taken(files), got)
+    p = Place("no flush", image)
+    make_image(p.base / "x.iso", files)
+    got = p.start_image(PORT_TEST_NO_FLUSH="1")
+    check("a folder on a disk that knows no flush", ran(got, p.root / "d") and p.copy() == taken(files), got)
+    # the first start waits at its first large write until the file go_on is there (PORT_TEST_OPENED); the second comes meanwhile
+    p = Place("started twice", image)
+    make_image(p.base / "x.iso", files)
+    go_on = p.base / "go on"
+    with concurrent.futures.ThreadPoolExecutor(1) as pool:
+        first = pool.submit(p.start_image, PORT_TEST_OPENED=str(go_on))
+        until = time.monotonic() + 60
+        while not any(n.endswith(".part") for n in p.copy()) and time.monotonic() < until:
+            time.sleep(0.02)
+        second = p.start_image()
+        go_on.write_text("")
+        got = first.result()
+    check("a second start while the first one copies", ended(second, "that start is copying the disc's files", "Wait until it is done"),
+          second)
+    check("and the first one's copy is whole", ran(got, p.root / "d") and p.copy() == taken(files), got)
     p = Place("protected", image)
     make_image(p.base / "x.iso", files)
     p.root.mkdir()

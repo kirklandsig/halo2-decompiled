@@ -472,7 +472,8 @@ static int write_text_file(const char *path, int whole)
 
 /* Waits for Enter if this program has the console window to itself.
    After a double click the window would otherwise close before the player
-   could read the last line. If the program restarts to get its fixed memory
+   could read the last line. An Enter from before the prompt does not
+   count: the window keeps what is typed during the parts. If the program restarts to get its fixed memory
    addresses, count both processes. The first waits for this one. */
 static void wait_for_enter(void)
 {
@@ -486,6 +487,7 @@ static void wait_for_enter(void)
 		own = 2;
 	if (GetConsoleProcessList(list, 4) != own)
 		return;
+	FlushConsoleInputBuffer((void *)_get_osfhandle(0));
 	printf("\nPress Enter to close this window.");
 	fflush(stdout);
 	_read(0, &key, 1);

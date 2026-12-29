@@ -856,18 +856,14 @@ static inline real camera_shake_random_fraction(dword *seed)
 	return (real)(_random(seed, 0, 0) * (1.f / k_random_word_maximum_real));
 }
 
-/* A number from -1 to 1 for one shake axis. All three axes share the third of three draws, on the console too.
-   The compiled console code makes all three draws before it reads one. The PC form makes them beforehand and
-   keeps the result in shake. */
-#define SHAKE_FRACTION PORT_OR_CONSOLE(shake, (camera_shake_random_fraction(&random->local_seed) * 2.0f - 1.0f))
+/* Draws a number from -1 to 1. */
+#define SHAKE_DRAW (camera_shake_random_fraction(&random->local_seed) * 2.0f - 1.0f)
 
-/* Returns the third draw scaled to [-1, 1]. The first two advance the seed as on the console. */
-PORT_ONLY(static inline real camera_shake_draw_shared_fraction(dword *seed)
-{
-	_random(seed, 0, 0);
-	_random(seed, 0, 0);
-	return camera_shake_random_fraction(seed) * 2.0f - 1.0f;
-})
+/* The number for one shake axis. The original's compiler draws the numbers of all three axes before it uses any, and
+   each axis then gets the third. The PC version draws three ahead and keeps the third in a variable, shake. */
+#define SHAKE_FRACTION PORT_OR_CONSOLE(shake, SHAKE_DRAW)
+/* Draws three numbers. Each comma drops the one before it, so the third remains. */
+#define SHAKE_THIRD_DRAW (SHAKE_DRAW, SHAKE_DRAW, SHAKE_DRAW)
 
 // Sets the position in z, y, x order.
 static inline void point3f_set_coordinates(point3f *point, real x, real y, real z)
@@ -946,16 +942,15 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
 
 		s_random_globals *random = g_random_seeds;
 		g_rumble_state->shake_scale = amount;
-		// The original draws three numbers before reading any, so the angles share the third draw and the offsets share
-		// the sixth.
-		PORT_ONLY(real shake = camera_shake_draw_shared_fraction(&random->local_seed);)
+		// The three angles share the third draw and the three offsets below share the sixth (see SHAKE_FRACTION).
+		PORT_ONLY(real shake = SHAKE_THIRD_DRAW;)
 		matrix4x3_from_euler_angles(
 			SHAKE_FRACTION * camera_effects->shake_angles[_camera_shake_yaw] * amount,
 			SHAKE_FRACTION * camera_effects->shake_angles[_camera_shake_pitch] * amount,
 			SHAKE_FRACTION * camera_effects->shake_angles[_camera_shake_roll] * amount,
 			&transform);
 		point3f pos_offset;
-		PORT_SET(shake, camera_shake_draw_shared_fraction(&random->local_seed));
+		PORT_SET(shake, SHAKE_THIRD_DRAW);
 		point3f_set_coordinates(&pos_offset,
 			SHAKE_FRACTION * camera_effects->shake_distance.y * amount,
 			SHAKE_FRACTION * camera_effects->shake_distance.x * amount,

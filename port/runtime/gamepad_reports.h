@@ -47,6 +47,7 @@ struct port_switch_pad
 	int step, tries;   /* the step, and how often it or the lamp report was tried */
 	long long sent_at;
 	int answered;      /* 1 more than the last step that was answered */
+	int told_silent;   /* the player has read that it does not answer */
 	int speaks;        /* the pad reports by itself */
 	int full;          /* and did so in full before it was asked to */
 	int sits;          /* what sits in this side of the charging grip: 1 a left half, 2 a right one */
@@ -127,7 +128,8 @@ struct port_report_pad
 	unsigned ahead;    /* library count minus this pad's count at the first match */
 	long long pressed; /* start time of the press under comparison, or 0 */
 	struct port_report_state press; /* the state at that press */
-	int by_press;      /* and it is what brings the pad into a port */
+	struct port_report_state compared; /* the last state that port_report_compare was given */
+	int by_press;      /* that press is what brings the pad into a port */
 	unsigned down;     /* the buttons of the last report */
 	unsigned long model;
 	void *file;
@@ -252,12 +254,20 @@ int port_report_begins(const struct port_report_pad *pad);
    nothing more */
 void port_report_send_no_more(struct port_report_pad *pad);
 
-/* gamepad_reports_twice.c, for the thread that reads the pad. Whether a gamepad
-   of the library shares this pad's presses: 1 when it has shown itself to be
-   this one */
+/* gamepad_reports_twice.c. Whether a gamepad of the library shares this pad's
+   presses: 1 when it has shown itself to be this one. The turn lock held: the
+   thread that reads the pad calls it, and so does the sender for a press whose
+   time is up (port_report_judge_press) */
 int port_report_compare(struct port_report_pad *pad, const struct port_report_state *state);
 /* the pad gives its port to the gamepad of the library that it is */
 void port_report_give_way(struct port_report_pad *pad);
+/* Whether a press has waited long enough for the comparison to end with no report after it. A pad that goes on reporting is
+   judged sooner, by its next report (port_report_compare). On a busy PC that report comes late, and so does the library's
+   side of the press. This wait is longer, so that the sender does not judge before both are there. */
+int port_report_press_is_due(const struct port_report_pad *pad);
+/* Ends the comparison of a press whose time is up and hands the pad's last state on to the game. The sender calls it, since a
+   pad that reports only changes says nothing more once the button is up. The turn lock held (gamepad_reports.c) */
+void port_report_judge_press(struct port_report_pad *pad);
 /* Clear the press under comparison, the last button state and the run
    of matching presses. Keep the total press count for this table slot. */
 void port_report_forget_presses(struct port_report_pad *pad);

@@ -40,10 +40,10 @@ enum { PORT_LOG_TAIL_BYTES = 4096, PORT_KEPT_SOUND_BYTES = 512, PORT_KEPT_FILMS_
 
 struct port_session
 {
-	pthread_mutex_t lock; /* Progress, pause and stop requests, clocks and log. */
+	pthread_mutex_t lock; /* Progress, pause, close and stop requests, clocks and log. */
 	pthread_cond_t changed;
 	struct port_progress progress;
-	int pause, stop, worker_failed;
+	int pause, close, stop, worker_failed; /* close: asked for once, and it stays */
 	/* All times are in nanoseconds. A zero pause_start means the clocks are not frozen. */
 	uint64_t began, pause_start, paused_wall_time, paused_duration;
 	char last[PORT_LOG_TAIL_BYTES]; /* the end of the game's log */

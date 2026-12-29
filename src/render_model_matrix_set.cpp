@@ -17,6 +17,7 @@
 #include "render_model_tag.h"
 #include "render_geometry.h"
 #include "structure_geometry.h"
+#include "port_differences.h"
 
 enum
 {
@@ -30,6 +31,8 @@ enum
 /* Builds the node and blend matrices and records which range of them each region uses. A model with
    k_render_model_has_region_nodes_flag keeps only the first matrix and the copies for its sections. Its full
    set is built in scratch space, and the sections copy from there.
+   A node that the PC version left out as the level loaded (level_limits.h) has no matrix. The first one stands for it in
+   the blends and in the node maps of the sections.
    This helper stays separate from render_model_build_matrix_set to match the original's code. */
 PRIVATE __forceinline void node_matrices_build(long render_model_index, transform4x3f const *nodes, byte const *region_sections,
 	s_render_model_matrix_set *matrix_set, s_render_model_tag_view *render_model, long blend_group_index)
@@ -52,6 +55,7 @@ PRIVATE __forceinline void node_matrices_build(long render_model_index, transfor
 			dword node_index = blend->nodes[influence_index];
 			if (node_index == k_no_blend_node)
 				break;
+			PORT_SET_IF(node_index >= (dword)render_model->node_count, node_index, 0);
 			s_node_matrix *node_matrix = &matrices[node_index];
 			real weight = influence_index < k_blend_node_count - 1 ? blend->weights[influence_index] : 1.0f - weight_total;
 			blended_matrix.rows[0][0] = node_matrix->rows[0][0] * weight + blended_matrix.rows[0][0];
@@ -70,6 +74,7 @@ PRIVATE __forceinline void node_matrices_build(long render_model_index, transfor
 		}
 		matrices[matrix_count++] = blended_matrix;
 	}
+	PORT_ONLY(long const full_set_count = matrix_count;)
 
 	// Sections with their own lists can still copy from the full set in scratch space.
 	if (render_model->flags & k_render_model_has_region_nodes_flag)
@@ -93,6 +98,9 @@ PRIVATE __forceinline void node_matrices_build(long render_model_index, transfor
 				// record.
 				geometry = (s_render_model_section_geometry *)section->geometry;
 			// render_model_count_matrices reserved section->info.own_node_count copies for this map.
+			PORT_SET_WITH_NOTE_IF(geometry->node_count > section->info.own_node_count, geometry->node_count,
+				section->info.own_node_count,
+				"this level has a model with a piece that names more bones than it asks room for: the rest of them are left out");
 			if (geometry->node_count > 0)
 			{
 				byte *node_map = geometry->nodes;
@@ -100,7 +108,8 @@ PRIVATE __forceinline void node_matrices_build(long render_model_index, transfor
 				// The range takes just the low word of the tag count.
 				matrix_set->region_matrix_ranges[region_index][_region_matrix_count] = (short)geometry->node_count;
 				for (long map_index = 0; map_index < geometry->node_count; map_index++)
-					matrix_set->transforms[matrix_count++] = matrices[node_map[map_index]];
+					matrix_set->transforms[matrix_count++] =
+						matrices[PORT_VALUE_IF(node_map[map_index] >= full_set_count, 0) node_map[map_index]];
 			}
 			else
 			{

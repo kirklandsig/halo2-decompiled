@@ -404,7 +404,7 @@ int main(int argc, char **argv)
 		part_notes, part_hours, part_no_size, part_no_size_later, part_no_surface, part_sharp_half, part_needs_another,
 		part_wrong_kind, part_missing, part_system,
 		part_tap, part_loads, part_disk, part_dark, part_loads_rate, part_loads_without,
-		part_place, part_place_without, part_unplugged, part_unplugged_without,
+		part_place, part_place_without, part_unplugged, part_unplugged_without, part_desktop_switches,
 		part_display_gone, part_display_gone_without,
 		part_late_mouse, part_mouse_plugged_in, part_mouse_plugged_in_fails_once, part_placed_pointer, part_pointer_back,
 		part_freed_pointer, part_freed_pointer_not, part_freed_pointer_without, part_capture_fails_once,

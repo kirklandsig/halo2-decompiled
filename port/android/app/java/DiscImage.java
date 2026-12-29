@@ -108,12 +108,6 @@ final class DiscImage implements GameFiles.Tree, Closeable {
                     at += got;
                 return got;
             }
-
-            public long skip(long count) {
-                long skipped = Math.max(0, Math.min(count, place.bytes - at));
-                at += skipped;
-                return skipped;
-            }
         };
     }
 

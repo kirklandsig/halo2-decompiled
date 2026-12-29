@@ -54,11 +54,11 @@ could not draw appear in the counts but do not bring the next lines any nearer.
 | `frame N` | seconds since the opening, the size, the pixels not black, a checksum of the colours: which screen the game is at, without a picture |
 | the events by part | below |
 | unanswered | [Answered within a long frame](desktops.md#answered-within-a-long-frame) |
-| the window's own thread | the messages it took and their time, and how often and how long the window was held |
+| the window's own thread | on Windows: the messages it took and their time, and how often and how long the window was held |
 
-The graphics device's time includes getting the frame ready for the window. This includes
-copying a Vulkan picture into memory the host can read. The window's counts start with the
-frame it receives.
+The graphics device's time includes getting the frame ready for the window, such as copying
+a Vulkan picture into memory the host can read, and showing it there. The window's counts
+start with the frame it receives, so the two overlap.
 
 ## Where the events' time goes
 

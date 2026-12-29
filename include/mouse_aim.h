@@ -40,14 +40,11 @@ inline bool shot_tracks_only(long player_index, word flags)
 
 /* Returns true if the shot may include its aim target in the data sent to other machines.
    Ordinary shots always pass this test. A shot that only tracks needs a barrel that tracks the
-   aim target and a positive primary aim strength, even if the weapon is in the secondary hand.
-   barrel has no type because the two
-   callers work out the address of the s_weapon_barrel_definition in bytes. */
-inline bool shot_target_is_sent(long player_index, void const *barrel, s_object_aim_target const *target)
+   aim target and a positive primary aim strength, even if the weapon is in the secondary hand. */
+inline bool shot_target_is_sent(long player_index, s_weapon_barrel_definition const *barrel, s_object_aim_target const *target)
 {
 	return !shot_tracks_only(player_index, target->aim_flags) ||
-		(((s_weapon_barrel_definition const *)barrel)->tracks_aim_target &&
-			target->primary_aim_strength > 0.0f);
+		(barrel->tracks_aim_target && target->primary_aim_strength > 0.0f);
 }
 
 /* Prepares the shot's aim target for sending. The conversion copies the target only if

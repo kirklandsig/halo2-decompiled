@@ -23,18 +23,19 @@ A listed layer may be inactive. If startup fails, try turning off the overlay.
 `port/window` shows the frames.
 
 **What it asks of the card.** Vulkan 1.0 is enough, and of that nothing is taken
-for granted that the specification's tables do not promise. A call past them is
-asked for by name and may be missing. What the backend uses beyond them it asks
-for, and has a second way (a subgroup's first lane is used on `llvmpipe` alone):
+for granted that the specification's tables do not promise. The one exception is the
+corners' buffer on a Mac, twice as large as they promise. A call past them is asked for
+by name and may be missing. What the backend uses beyond them it asks for, and has a
+second way (a subgroup's first lane is used on `llvmpipe` alone):
 
 | Used | Promised | A card without it |
 | --- | --- | --- |
 | 96 components of vertex output, including 4 for position | 64 | passes 28 components and the index of the triangle's record to the pixel shader. It reads the rest from the corners' buffer |
 | the colour and the depth read in the order pixels are drawn | no (an extension with two names, one of ARM's; it needs Vulkan 1.1) | blends by its own unit: a blended byte may be a step off, and more under many layers of smoke |
 | an exact count in queries | no | the visibility tests' draws are the software path's: the game reads how many pixels passed |
-| 24-bit depth with a stencil | that, or floats with a stencil | takes the other. The same depths |
+| 24-bit depth with a stencil, in the lighter way floats first | that, or floats with a stencil | takes the other. In the exact way the depths are the same |
 | the depth buffer read in a shader | no | no early test in the shaders: slower |
-| compute shaders on the drawing queue | by one family of queues at least | another family is taken where one has both; else depth words go through the memory |
+| compute shaders on the drawing queue | by one family of queues at least | another family is taken where one has both; else depth words and swizzled targets go through the memory |
 | an image of the requested format, size and uses | the backend asks the driver where the query is available | leaves an unsupported texture to the software path. If there is no format to draw on, tries the next card where possible |
 | memory the processor reads quickly, for what comes back | no | reads slowly; where that memory is not coherent, it is told by hand what was written and before what is read |
 | places in 256 steps of a pixel | 16 steps | an edge may take or leave a pixel that it only touches |
@@ -43,9 +44,9 @@ for, and has a second way (a subgroup's first lane is used on `llvmpipe` alone):
 store of the whole target and a load when the next pass begins. The backend
 keeps passes open where it can. It avoids tile-only and protected memory
 because its images outlive a pass. The [watch](../host/README.md) simulates
-four phone chips. A phone whose chip works on fewer than 64 pixels at once, or does not
-say, gets [the lighter shaders](shaders.md#which-way-is-taken) unless its player chooses
-the exact ones.
+four phone chips. A phone whose chip is one of Qualcomm's, works on fewer than 64 pixels
+at once or does not say on how many gets [the lighter
+shaders](shaders.md#which-way-is-taken) unless its player chooses the exact ones.
 
 ## The backend's parts
 
@@ -70,21 +71,27 @@ header can therefore be called from another included later. Follow the
 
 - A pass stays open from draw to draw while the target stays the same, as each
   costs a load and a store of the whole target. What cannot be done inside one
-  keeps out of its way. **A clear** waits, and the next pass on its image starts
-  with it in place of the load; whatever else is done with the image gives it
-  first. **A visibility test's queries** are reset 64 ahead as a command buffer
-  begins. **A texture that comes in the middle of a frame** is filled in a
-  second command buffer that runs before the frame's, unless a draw recorded
-  already reads it.
+  keeps out of its way. **A clear** runs in the pass that is open on its image. With
+  none it waits for the next one, where a clear of the whole image takes the place of
+  the load; whatever else is done with the image gives it first. Where the shaders read
+  the target themselves, a barrier inside the pass stands between a clear and the first
+  draw that reads what it wrote (`port_vk_clears_before_reads`). The card promises the
+  shaders what earlier draws left there, and a driver may not count a clear as a draw.
+  **A visibility test's queries** are reset 64 ahead as a
+  command buffer begins. **A texture that comes in the middle of a frame** is filled in a
+  second command buffer that runs before the frame's, unless a draw recorded already
+  reads it.
 - Two draws can become one command when their vertices are consecutive in
   the buffer and their pass, state, textures, samplers and uniforms match
   (`port_vk_held_takes`).
-- A draw that writes no colour goes into a pass of the depth buffer alone; the
-  game's shadow casters do, with a colour target over the same memory.
-- State the command buffer already holds is not recorded again. It is forgotten
-  when a pipeline is given back, as a new one may get the same handle.
+- A draw that writes no color and tests the depth or the stencil goes into a pass of
+  the depth buffer alone; the game's shadow casters do, with a color target over the
+  same memory.
+- State the command buffer already holds is not recorded again. The pipeline set last
+  is forgotten when one is given back, as a new one may get the same handle.
 - There are two command buffers, each with its second. The present gives one and
-  goes on in the other; it is waited for only before it is recorded into again.
+  goes on in the other; it is waited for before it is recorded into again, or sooner
+  where its result is wanted.
 - **A resource goes only when the last commands that use it are finished.**
   Each submission has a number (64 bits, so it does not come round), each
   texture, pipeline and query keeps the last that used it, and only that one is
@@ -96,10 +103,11 @@ header can therefore be called from another included later. Follow the
 - Corners, uniforms and texels on their way to an image use buffers that
   wrap back to the start. On a card each command buffer gets its own part,
   with 4,096 uniform slots and 32 MB for texels. The corners take 32 MB on
-  Linux and Windows, 8 MB on Android and 256 MB on a Mac.
+  Linux and Windows, 8 MB on Android and 256 MB on a Mac. In [the lighter
+  way](shaders.md#the-lighter-way) a quarter as much again holds the index buffer.
 - When a part fills, the backend submits its commands and switches to the
-  other part once its previous commands finish. It uses the previous frame's
-  corner count to divide a large frame into roughly equal pieces. A processor
+  other part once its previous commands finish. It uses the size of the previous
+  frame's corners to divide a large frame into roughly equal pieces. A processor
   driver uses one part for both command buffers and waits for all outstanding
   commands before reusing it.
 
@@ -114,12 +122,12 @@ the card's filter.
   with it. That is needed only after the game had a chance to write: a lock, an
   unlock, a busy test, a callback, or the device's own writes move the
   *memory's epoch* on, and a texture is compared once in an epoch. A busy test
-  of one resource marks that resource's memory alone. A present does not move
+  of one texture or surface marks that one's memory alone. A present does not move
   the epoch, as the game writes no texture without one of the others.
 - **Images of bytes, of fours, or of four floats.** [The texels of an
   image](#the-texels-of-an-image) has which texture becomes what.
-- **Render targets are read from their own images**, without a copy, where the
-  texture is the target's whole surface, also under a colour sign. A draw that
+- **Color targets are read from their own images**, without a copy, where the
+  texture is the target's whole surface, also under a color sign. A draw that
   reads the target it draws into reads a copy made on the card.
 - **A picture with levels of its own.** The light that water throws on a wall is a
   small moving picture, drawn again for each such light of each view, once for each of
@@ -191,7 +199,8 @@ the real memory only when the game or the software path is about to touch it.
   (`stencil_bytes.h`). The depth buffer read as colors takes them from where they are. Other
   colors, a draw that writes depths too or tests another depth buffer over that memory, and
   every such draw while the card has no memory for that image are the software path's.
-- A clear of some channels alone is drawn, since a card's clear writes all.
+- A clear of some channels alone is drawn, since a card's clear writes all. On a
+  swizzled target the software path does it.
 - **Memory the game hands on.** The game lends its texture cache's memory to
   render surfaces and takes it back, with a call of its page protection each
   time, which the runtime passes on (`port_host_physical_protect_call`): the
@@ -208,15 +217,16 @@ there coherently. Otherwise it uses the PC's memory.
 `HALO2_PORT_VULKAN_CARD_WRITES=0` skips the first try.
 
 To reduce calls to the driver, a card gets texture memory in blocks of 32 MB
-by default. A processor driver gets separate allocations.
+by default. A texture larger than a quarter of a block has an allocation of its own,
+and so has every texture of a processor driver.
 `HALO2_PORT_VULKAN_TEXTURE_BLOCKS` sets the block size in MB from 1 to 64.
 Zero turns blocks off.
 
 A processor driver can report success at allocation and run out of addresses
-when the memory is first mapped. `port_vk_reached` immediately maps and
-unmaps each host-visible allocation. A failed mapping, a null address or an
-address with all bits set counts as a shortage.
+when the memory is first mapped. So `port_vk_reached` immediately maps and
+unmaps each host-visible allocation of such a driver. A failed mapping, a null
+address or an address with all bits set counts as a shortage.
 
-The driver can hold its lock while it draws. Before asking it for an image
+Such a driver can hold its lock while it draws. Before asking it for an image
 view, `port_vk_create_view` waits for outstanding work to finish where the
 port can still answer the window.

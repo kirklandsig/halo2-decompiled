@@ -7,13 +7,13 @@ link register. The next lines give the registers and possible callers on the sta
 For the plain program, run `llvm-symbolizer --obj=PROGRAM ADDRESS` with the
 executable and the address after `at`. Try `called from` and the stack addresses
 the same way. For the [position-independent program](arm64.md#a-position-independent-start-on-64-bit-linux)
-first account for the loader's `slide`.
+subtract the loader's `slide` first and give `image.elf` in the place of the executable.
 
 Start with the signal in the report.
 
 | Signal | First suspicion |
 | --- | --- |
-| "an address the load cannot take" | a float or several words read at an odd address in a file that was built without `-fmax-type-align=1` |
+| "an address the load cannot take" | on 32-bit ARM a float or several words read at an address that is no multiple of 4, in a file that was built without `-fmax-type-align=1`; on 64-bit ARM an `ldar` or `stlr` at an address that is no multiple of the value's size |
 | "an instruction the processor does not have" | code the program writes at run time for an x86, or a call into data |
 | "memory it has no access to" at a small address | a function called with its values in other places than it takes them from: compare the two declarations |
 | "an arithmetic fault" | a whole number divided by zero in a 32-bit program. The division's own function raises the signal, so the caller is among the addresses on the stack. A 64-bit program has no such fault: the answer is 0 |

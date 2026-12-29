@@ -537,6 +537,21 @@ static void test_press_after_tap(HANDLE pad)
 	TEST_CHECK("XInputGetState", "then up", nothing_down(pad));
 }
 
+/* Checks that a script's gamepad plays on while another program is in front of the game's window. The window then says that
+   the player is away from every port but its own (window_player.c). 13 has the bits of ports 0, 2 and 3, and 0 says that the
+   player is back. Nobody is away from a script's gamepad, so it keeps its held button and its unread tap. */
+static void test_other_program_in_front(HANDLE pad)
+{
+	append_and_wait("+0 down a-button\n+0 tap b-button\n", 0.3);
+	port_gamepad_away(13);
+	port_gamepad_away(0);
+	TEST_CHECK("port_gamepad_away", "a script's button that is held, and its tap that the game has not read, are the game's all the same",
+		read_state(pad) && g_state.Gamepad.bAnalogButtons[A] && g_state.Gamepad.bAnalogButtons[B]);
+	TEST_CHECK("port_gamepad_away", "and the button stays down", analog_down(pad, A));
+	append_and_wait("+0 up a-button\n", 0.3);
+	TEST_CHECK("XInputGetState", "until the script lets it go", nothing_down(pad));
+}
+
 /* a second pad: out until its first step */
 static void test_second_pad(HANDLE pad)
 {
@@ -841,6 +856,7 @@ static __declspec(noinline) void run_parts()
 	test_times_in_reads(pad);
 	test_followed_file(pad);
 	test_press_after_tap(pad);
+	test_other_program_in_front(pad);
 	test_second_pad(pad);
 	test_tap_unplugged(pad);
 	test_levels(pad);

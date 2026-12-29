@@ -86,6 +86,10 @@ void part_program(void)
 		result(PASSED, "This is %s%s.", build, *start_build ? ": the program and play.cmd are of one build" : "");
 }
 
+/* the status with which the game's program ends at its start where it cannot use what it was given as the player's copy
+   (PORT_NO_COPY_STATUS, port/link/first_start.c) */
+#define ENDED_WITHOUT_COPY 6
+
 #define IMAGE_STARTS 3
 #define IMAGE_SECONDS 25
 #define NOT_ENDED (-1)
@@ -224,7 +228,7 @@ void part_start(void)
 	for (i = 0; i < IMAGE_STARTS; i++)
 	{
 		error = start_image(image, &status, &took, NULL, 0);
-		if (error || status > 1)
+		if (error || (status > 1 && status != ENDED_WITHOUT_COPY)) /* (the part about the copy tells of that one) */
 			break;
 		if (took > slowest)
 			slowest = took;
@@ -542,6 +546,23 @@ static void tell_packs(const char *line)
 	result(ALOUD, "Map packs: %s", line);
 }
 
+/* Tells of a copy that the program cannot play from at all, such as an image that was cut short. The last line that the
+   program SAID of it tells why and what to do. 0 when there is none. */
+static int tell_refusal(char *said)
+{
+	static const char speaker[] = "port link: ";
+	char *line = NULL;
+	while ((said = strstr(said, speaker)))
+		line = said += sizeof(speaker) - 1;
+	if (!line)
+		return 0;
+	line[strcspn(line, "\r\n")] = 0;
+	result(FAILED, "The game's program cannot play from what was given as the game's files. Look at the end of this window for "
+		"what to do: it may name your folders, so pc-check.txt leaves it out.");
+	result(ALOUD, "%s", line);
+	return 1;
+}
+
 static int look_at_copy(const char *folder)
 {
 	static char said[0x10000];
@@ -555,8 +576,11 @@ static int look_at_copy(const char *folder)
 	look_begins(&look, folder);
 	error = start_image(image, &status, &took, said, sizeof(said));
 	look_ends(&look);
+	if (error || (status > 1 && (status != ENDED_WITHOUT_COPY || !tell_refusal(said))))
+		result(NOT_CHECKED, "The game's own look at these files did not come to its end, so a map that is cut short or of another "
+			"build would not be told of here.");
 	if (error || status > 1)
-		return EXECUTABLE_GOOD; /* (how it ends is another part's) */
+		return EXECUTABLE_GOOD;
 	for (at = said; *at; at = end)
 	{
 		end = at + strcspn(at, "\r\n");
@@ -596,9 +620,6 @@ static int take_image(const char *path)
 		port_disc_image_close(&image);
 		snprintf(setting, sizeof(setting), "HALO2_PORT_DRIVE_D=%s", path);
 		_putenv(setting);
-		if (on_the_net(attributes(path)))
-			result(FAILED, "The image of your disc is on the net until it is read (a synced folder): the game would stand still while "
-				"it is fetched. Copy it to a place that is not synced.");
 		return 1;
 	}
 	result(FAILED, "What was given as the game's files is a file, and none that the game can play from. Give the image of your disc, "
@@ -654,13 +675,19 @@ static int choose_copy(char *folder, size_t size)
 		(folder[length - 12] == '\\' || folder[length - 12] == '/'))
 		folder[length > 14 ? length - 12 : 3] = 0; /* (C:\ keeps its mark) */
 	if (is_file(folder))
-		return take_image(folder);
-	if (!is_folder(folder))
+	{
+		if (!take_image(folder))
+			return 0;
+	}
+	else if (!is_folder(folder)) /* (an image that a setting names is one: the folder of its files) */
 	{
 		result(FAILED, "The folder or the image given for the game's files is not there, or may not be opened. Give the one that "
 			"has them now: drop it on this program, or on halo2-port.exe, which remembers it.");
 		return 0;
 	}
+	if (port_disc_in_image(folder) && on_the_net(attributes(folder)))
+		result(FAILED, "The image of your disc is on the net until it is read (a synced folder): the game would stand still while "
+			"it is fetched. Copy it to a place that is not synced.");
 	return 1;
 }
 

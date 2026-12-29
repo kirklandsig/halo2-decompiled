@@ -91,6 +91,7 @@ HALF_TEST = "pixel_test.cpp"
 HALF_RUNS = {"half": {"WATCH_HALF": "1"}, "half texels": {"WATCH_HALF": "texels"}}
 PHONE_BUILD = ["-DPORT_VK_PHONE=1"]
 LIGHT_NOTE = "graphics: the lighter way of shading, "
+LIGHT_QUALCOMM = LIGHT_NOTE + "as the phone's chip is one of Qualcomm's"
 LIGHT_FEW = LIGHT_NOTE + "as the phone's chip works on fewer than 64 pixels at once"
 LIGHT_UNSAID = LIGHT_NOTE + "as the phone's driver does not say how many pixels its chip works on at once"
 LIGHT_CHOSEN = LIGHT_NOTE + "as the player chose (HALO2_PORT_VULKAN_LIGHT=1)"
@@ -99,15 +100,22 @@ EXACT_MANY = EXACT_NOTE + "as the phone's chip works on 64 or more pixels at onc
 EXACT_CHOSEN = EXACT_NOTE + "as the player chose (HALO2_PORT_VULKAN_LIGHT=0)"
 # "lacks": a loader without this call, by which a driver says how many pixels its chip works on at once
 LIGHT_LACKS = "vkGetPhysicalDeviceProperties2"
-SMALL_CHIP = {"WATCH_CARD": "adreno", "WATCH_LANES": "8"}
+SMALL_CHIP = {"WATCH_CARD": "power", "WATCH_LANES": "8"}
 WIDE_CHIP = dict(SMALL_CHIP, WATCH_LANES="64")
+QUALCOMM_CHIP = {"WATCH_CARD": "adreno", "WATCH_LANES": "64"}
 LIGHT_CHOICES = (
-    ("a phone's small chip, no 64-bit integers and 8 pixels at once", True, SMALL_CHIP, LIGHT_FEW),
+    ("a phone's small chip, 8 pixels at once", True, SMALL_CHIP, LIGHT_FEW),
     ("the same with the setting at 0", True, dict(SMALL_CHIP, HALO2_PORT_VULKAN_LIGHT="0"), EXACT_CHOSEN),
     ("a phone's chip that works on 64 pixels at once", True, WIDE_CHIP, EXACT_MANY),
-    ("one that works on 64 pixels at once and has 64-bit integers", True, dict(WIDE_CHIP, WATCH_CARD="mali"), EXACT_MANY),
+    ("one of another maker that works on 64 pixels at once", True, dict(WIDE_CHIP, WATCH_CARD="mali"), EXACT_MANY),
     ("one that works on 64 pixels at once, with the setting at 1", True, dict(WIDE_CHIP, HALO2_PORT_VULKAN_LIGHT="1"),
      LIGHT_CHOSEN),
+    ("a phone's chip of Qualcomm's that works on 64 pixels at once", True, QUALCOMM_CHIP, LIGHT_QUALCOMM),
+    ("a phone's chip of Qualcomm's that works on fewer", True, dict(QUALCOMM_CHIP, WATCH_LANES="8"), LIGHT_QUALCOMM),
+    ("a phone's chip of Qualcomm's whose driver does not say", True, dict(QUALCOMM_CHIP, lacks=LIGHT_LACKS), LIGHT_QUALCOMM),
+    ("a phone's chip of Qualcomm's, with the setting at 0", True, dict(QUALCOMM_CHIP, HALO2_PORT_VULKAN_LIGHT="0"),
+     EXACT_CHOSEN),
+    ("a PC with a chip of Qualcomm's", False, QUALCOMM_CHIP, None),
     ("a phone's chip that has 64-bit integers", True, {"WATCH_CARD": "mali", "WATCH_LANES": "8"}, LIGHT_FEW),
     ("a phone's chip of one core with a new driver", True, {"WATCH_CARD": "mali-small"}, LIGHT_FEW),
     ("a phone's chip that draws no tiles", True, {"WATCH_CARD": "red"}, LIGHT_FEW),

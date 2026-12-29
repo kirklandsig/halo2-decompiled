@@ -170,6 +170,7 @@ class Fight:
                 return False
             self.log("t%d actor %d stood still under %d full bursts and hit nothing: left alone while it stays there" %
                      (tick, a.record, int(f["on_it"])))
+            f["on_it"] = 0
         s.setdefault("left_alone", {})[a.record] = a.place
         return True
 

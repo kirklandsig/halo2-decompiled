@@ -1,5 +1,7 @@
 # On a Linux desktop
 
+How a player's folder starts the game on Linux, and what the game says there: its log and its messages.
+
 ## The start file
 
 From the player's folder run `sh play.sh` with the path of a game folder or disc image. With no argument the
@@ -27,7 +29,9 @@ Look for `halo2-port` and `play.sh` in `FOLDER`. For a folder to hand on use
 After status 0 or 130 `play.sh` checks the new log for missing sound or music,
 map packs with a fault, settings or keys the game could not use, and a settings
 file beside the program, which it does not read. It shows the lines in one
-message. It skips this message in a terminal or if the caller set
+message, at most five of each kind, and says how many more the log has. It shows
+fewer when the message would be too tall for a small display, whose edge would
+hide the button. It skips this message in a terminal or if the caller set
 `HALO2_PORT_WINDOW`.
 
 Two things are said even in a terminal, and in place of that message:
@@ -57,10 +61,10 @@ The player's `play.sh` makes its own copy of terminal output. That copy has a se
 
 ## The messages
 
-Linux uses zenity, kdialog, xmessage or a desktop notification, on KDE kdialog first. The game does not wait
-for the player to close it. Windows uses the system's message window. For a message shown just before the
-program ends, Windows waits up to ten minutes (`port_player_say` in `player.c`). Each message says what is
-wrong and what to do next.
+On Linux a message comes as a window where nobody reads the standard error, by zenity, kdialog, xmessage or a desktop
+notification, on KDE kdialog first. The game does not wait for the player to close it. Windows uses the system's
+message window. For a message shown just before the program ends, Windows waits up to ten minutes (`port_player_say`
+in `player.c`). Each message says what is wrong and what to do next.
 
 ## No window to open
 

@@ -740,6 +740,16 @@ static int mode_play_line(void)
 	return 0;
 }
 
+/* A game whose files are not in order. The start first runs the program for a look at the game data
+   (HALO2_PORT_DATA_CHECK), and only that run says what is wrong. */
+static int mode_play_question(void)
+{
+	static const char line[] = "port link: game data: a stand-in's shared.map is cut short\n";
+	if (getenv("HALO2_PORT_DATA_CHECK"))
+		_write(2, line, sizeof(line) - 1);
+	return 0;
+}
+
 /* what the environment says that the game ends with (windows_start_tests.py's PLAY_RUNS) */
 static unsigned int port_play_status(void)
 {
@@ -1084,6 +1094,7 @@ static const struct { const char *name; int (*run)(void); } port_modes[] = {
 	{"play-fine", mode_play_fine},
 	{"play-advice", mode_play_advice},
 	{"play-line", mode_play_line},
+	{"play-question", mode_play_question},
 	{"play-standstill", mode_play_standstill},
 	{"play-addresses", mode_play_addresses},
 	{"play-crash", mode_play_crash},

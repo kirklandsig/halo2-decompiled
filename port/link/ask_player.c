@@ -44,6 +44,31 @@ enum
 	TEXT = 3 * NAME
 };
 
+#ifdef _WIN32
+/* Changes nothing: a name dropped into Windows's text window has none of the marks below. */
+static size_t join_marked_parts(char *text, size_t length)
+{
+	(void)text;
+	return length;
+}
+#else
+/* Turns each '\'' of a text into one '. A terminal puts ' around the name of a dropped file and writes a ' within it so, as
+   a shell needs it: the marks end, \' follows, and they begin again. Returns the text's new length. */
+static size_t join_marked_parts(char *text, size_t length)
+{
+	static const char between[] = "'\\''";
+	const size_t size = sizeof(between) - 1;
+	size_t from, to = 0;
+	for (from = 0; from < length; from++)
+	{
+		if (length - from >= size && memcmp(text + from, between, size) == 0)
+			from += size - 1;
+		text[to++] = text[from];
+	}
+	return to;
+}
+#endif
+
 void port_bare_name(char *name)
 {
 	size_t length = strlen(name), first = 0;
@@ -52,7 +77,11 @@ void port_bare_name(char *name)
 	while (first < length && strchr(" \t", name[first]))
 		first++;
 	if (length - first >= 2 && (name[first] == '"' || name[first] == '\'') && name[length - 1] == name[first])
+	{
 		first++, length--;
+		if (name[first - 1] == '\'')
+			length = first + join_marked_parts(name + first, length - first);
+	}
 #ifndef _WIN32
 	else
 	{

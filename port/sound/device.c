@@ -112,10 +112,11 @@ ENTRY(IDirectSound_SetOrientation, 32);
 void WINAPI IDirectSound_SetOrientation(LPDIRECTSOUND sound, float x, float y, float z,
                                         float ux, float uy, float uz, DWORD apply)
 {
-    sound_lock_and_mix();
+    sound_lock_without_mixing();
     sound->staged.forward = (struct sound_vector){x, y, z};
     sound->staged.up = (struct sound_vector){ux, uy, uz};
     if (apply == DS3D_IMMEDIATE) {
+        sound_mix_if_step_due();
         sound->listener.forward = sound->staged.forward;
         sound->listener.up = sound->staged.up;
     }

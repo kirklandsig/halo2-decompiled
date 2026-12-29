@@ -23,11 +23,13 @@ start. After a level was left it is a `FAULT` on any other map: the run goes on 
 | `WENT ON` | going on comes back to the time the profile has, on the same map, and makes a save of its own there (`game_state_load_from_profile`) |
 | `NEW LEVEL` | a new level has no save of the level before |
 
-`DIED` means the player's unit disappeared. It helps tell a death from a return the game script requested.
+`DIED` means the player's unit disappeared. It helps tell a death from a return the game script requested. On
+the fifth death in a row within 8 seconds of a save, the game goes back to the checkpoint before it. That is
+no fault of the game, though the script calls it `FAULT`.
 
-At `--leave SECONDS` the driver asks to save and quit, then closes the game from the menu.
-`OUT/kept.tsv` records the expected map and tick. To check the saved game, use the same `NAME`,
-give the second run a fresh report folder and choose the `resume` script.
+At `--leave SECONDS` `campaign.py` takes over from the driver, saves and quits, then closes the game from the
+menu. `OUT/kept.tsv` records the expected map and tick. To check the saved game, use the same `NAME`, give
+the second run a fresh report folder and choose the `resume` script.
 
     python3 port/longrun/campaign.py --kept OUT/kept.tsv --out OUT2 --script resume --drive \
         --seconds 500 --xbe FILE --data FOLDER --saves-from NAME

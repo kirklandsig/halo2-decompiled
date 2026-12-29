@@ -32,6 +32,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import disc_checks  # noqa: E402
 import map_pack_checks  # noqa: E402
+import map_pack_form_checks  # noqa: E402
 import output_checks  # noqa: E402
 import player_checks  # noqa: E402
 import saves_test  # noqa: E402
@@ -52,7 +53,8 @@ RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g",
 WINDOWS_HOST_LAYER = ["host_windows.c", "host_windows_files.c", "host_windows_threads.c"]
 WINDOWS_RUNTIME = ["clock_threads.c", "game_waits.c", "errors.c", "handles.c", "files.c", "file_search.c", "lost_files.c",
                    "map_copies.c", "disc_files.c", "disc_image.c", "paths.c", "drives.c", "times.c", "memory.c", "code_memory.c",
-                   "console.c", "map_packs.c", "map_pack_records.c", "saves.c", "save_full_disk.c", "save_lost_disk.c",
+                   "console.c", "map_packs.c", "map_pack_records.c", "map_pack_maps.c",
+                   "map_pack_entries.c", "saves.c", "save_full_disk.c", "save_lost_disk.c",
                    "save_folders.c", "save_contents.c", "save_renames.c", "save_names.c", "save_search.c", "save_signatures.c",
                    "input.c", "gamepad_script.c",
                    "gamepad_windows.c", "gamepad_windows_maps.c", "gamepad_reports.c", "gamepad_reports_send.c",
@@ -126,6 +128,7 @@ FAMILIES = [
     ("the fixed places", "places_test.cpp"),
     ("console", "console_test.cpp"),
     ("map packs", "map_packs_test.cpp"),
+    ("map packs with a list of another form", "map_pack_forms_test.cpp"),
     ("input", "input_test.cpp"),
     ("who is player one", "gamepad_first_test.cpp"),
     ("gamepads (Linux event devices)", "gamepad_test.cpp"),
@@ -190,6 +193,7 @@ LINUX_TEST_RUNS = {
     ],
     "drives_test.cpp": output_checks.DRIVES_RUNS,
     "map_packs_test.cpp": map_pack_checks.PACK_RUNS,
+    "map_pack_forms_test.cpp": map_pack_form_checks.FORM_RUNS,
     "finish_test.cpp": output_checks.FINISH_RUNS,
     "places_test.cpp": output_checks.PLACES_RUNS_LINUX,
     "log_test.cpp": output_checks.LOG_RUNS_LINUX,

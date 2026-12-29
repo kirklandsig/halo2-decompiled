@@ -3,13 +3,14 @@
 enum { IN_THE_GAME = 0x03030303 };
 static dword game[k_game_state_size / sizeof(dword)];
 
-static long loads, reports;
+static long loads, reports, player_told;
 static s_current_game running;
 
 s_current_game *g_current_game = &running;
 s_main_globals main_globals;
 
-/* Accept the level and count how often the game starts a load and reports a problem. */
+/* Accept the level. Count how often the game starts a load, writes a note to the log (reports) and
+   tells the player why it leaves the level (player_told). */
 bool __stdcall version_is_compatible(char const *) { return true; }
 bool __stdcall session_options_are_valid(s_game_options const *) { return true; }
 bool __stdcall session_options_match(s_game_options const *, s_game_options const *) { return true; }
@@ -17,6 +18,7 @@ bool __stdcall structure_change(short, bool) { return true; }
 void game_state_modules_call_before_load(dword) { loads++; }
 void game_state_modules_call_after_load(dword) {}
 extern "C" void __cdecl port_game_note(char const *) { reports++; }
+bool __fastcall port_level_tell_why(char const *) { player_told++; return false; }
 
 /* Fill the running game with a known pattern and give it a valid header. */
 static s_saved_state_header *begin_level(void)
@@ -31,7 +33,7 @@ static s_saved_state_header *begin_level(void)
 	g_game_state_globals.base_address = (byte *)game;
 	g_game_state_globals.header = header;
 	running.is_running = true;
-	loads = reports = 0;
+	loads = reports = player_told = 0;
 	return header;
 }
 

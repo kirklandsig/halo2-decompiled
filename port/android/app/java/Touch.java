@@ -119,8 +119,7 @@ final class Touch {
         place(RIGHT, left + 17.5f * unit, top + 19.5f * unit, 4.5f * unit);
         place(DOWN, left + 11 * unit, top + 26.5f * unit, 4.5f * unit);
         place(CROUCH, left + 5 * unit, bottom - 5 * unit, 5 * unit);
-        place(MOVE, left + STICK_X * unit, bottom - STICK_Y * unit, STICK_RADIUS * unit);
-        placeCircle(places[MOVE].x, places[MOVE].y);
+        placeStickAtRest();
 
         place(START, right - 4.5f * unit, bottom - 47.5f * unit, 4.5f * unit);
         place(ZOOM, right - 13.9f * unit, bottom - 42.7f * unit, 5 * unit);
@@ -222,7 +221,7 @@ final class Touch {
                 if (canceled)
                     p.until = 0;
                 if (p == places[MOVE])
-                    centerMovement();
+                    placeStickAtRest();
                 // A finger that leaves Look has flicked, even beside one that only fires. One that leaves a trigger has
                 // not while another finger may still turn the view.
                 if (looks(p))
@@ -277,11 +276,14 @@ final class Touch {
         dx = dy = 0;
         yaw.rest = pitch.rest = 0;
         flicked = false;
-        centerMovement();
+        placeStickAtRest();
         pad.look(0, 0);
     }
 
-    private void centerMovement() {
+    // Put the stick in the middle, and its place back to where it is without a finger. The hint where to drag lies there.
+    private void placeStickAtRest() {
+        place(MOVE, left + STICK_X * unit, bottom - STICK_Y * unit, STICK_RADIUS * unit);
+        placeCircle(places[MOVE].x, places[MOVE].y);
         pad.stick(Pad.LEFT_X, 0);
         pad.stick(Pad.LEFT_Y, 0);
     }

@@ -1217,7 +1217,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 				aim_target->primary_score = candidate.primary_score;
 				aim_target->secondary_score = candidate.secondary_score;
 				turn_rates->k = (limits.flags & k_aim_limits_force_full_turn_flag) ? 1.0f : candidate.turn_score;
-				PORT_SET_IF(port_mouse_aims(player_handle), turn_rates->k, 0.0f);
+				PORT_SET_IF(port_mouse_aims(player_handle), turn_rates->k, 0.0f); // no help in turning for a mouse
 
 				// Follow the target's motion relative to the player.
 				vector3f own_velocity;

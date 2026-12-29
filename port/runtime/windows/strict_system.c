@@ -3,7 +3,7 @@
    selected system calls here. Start with the test settings and counters
    below the imported calls. For each redirected call, look for its name
    with the port_strict_ prefix. port_strict_GetProcAddress substitutes
-   the message window and clock calls.
+   the message window and clock calls and CloseHandle.
    The tests control the following cases.
 
    - Reject plain paths of 260 characters or more (error 3), or 248 when
@@ -41,6 +41,12 @@
    - port_strict_link set: every name is a link's, whose own entry has
      another time and no size, as Windows gives it. Under Wine a link of the
      Linux host looks like the file it names.
+   - port_strict_synced set: every name has the mark of a link too, and the
+     tag of a file that a service keeps the same on several PCs.
+   - port_strict_two_bytes set: the program's code page writes the letter
+     U+80FD with the two bytes 94 5C, as Japanese and Chinese Windows before
+     version 1903 of 10 do, and all else as UTF-8. 5C is the backslash's
+     number. The program lies in a folder with that letter's name.
    - Memory asked for at an address past the highest one the system says it
      gives the program (GetSystemInfo) is refused (error 487), as a 32-bit
      Windows refuses everything from 0x80000000 up. Wine maps it.
@@ -60,6 +66,8 @@
      A console write waits up to a minute for port_strict_selecting
      to clear, as if the player has selected text in the window.
      port_strict_lines counts completed writes.
+     port_strict_closed counts how often CloseHandle closes that handle.
+     NtClose does not know a console handle of a Windows before 8.
    - A nonzero port_strict_language overrides the user's UI language.
    - Hide GetSystemTimePreciseAsFileTime to simulate Windows before 8.
      port_strict_lacked counts lookups of that call. A nonzero
@@ -86,6 +94,7 @@ PORT_IMPORT int __stdcall GetVolumeInformationByHandleW(void *file, unsigned sho
 	unsigned long *serial, unsigned long *longest_name, unsigned long *flags, unsigned short *system,
 	unsigned long system_size);
 PORT_IMPORT int __stdcall SetFileInformationByHandle(void *file, int kind, const void *data, unsigned long size);
+PORT_IMPORT int __stdcall GetFileInformationByHandleEx(void *file, int kind, void *data, unsigned long size);
 PORT_IMPORT void *__stdcall VirtualAllocEx(void *process, void *address, size_t size, unsigned long type,
 	unsigned long protection);
 PORT_IMPORT unsigned long __stdcall ResumeThread(void *thread);
@@ -109,10 +118,10 @@ unsigned long *__cdecl __doserrno(void);
 /* the test's settings and the counts it reads (host_layer_test.c) */
 int port_strict_hold, port_strict_old, port_strict_early, port_strict_link, port_strict_refused;
 const char *port_strict_disk;
-int port_strict_shared;
+int port_strict_shared_locks;
 uint64_t port_strict_time;
 int port_strict_pending, port_strict_empty, port_strict_renames, port_strict_full, port_strict_let;
-int port_strict_mapped, port_strict_unlisted;
+int port_strict_mapped, port_strict_unlisted, port_strict_synced, port_strict_two_bytes, port_strict_closed;
 int port_strict_stopped, port_strict_window, port_strict_lines, port_strict_language, port_strict_lacked;
 int port_strict_room = -1;
 volatile int port_strict_selecting;
@@ -158,6 +167,68 @@ static int strict_name(const unsigned short *path, int limit)
 	return 1;
 }
 
+enum { STRICT_FILE_IS_LINK = 0x400 }; /* a file's attribute: the mark of a link */
+
+/* ---- a code page with letters of two bytes ---- */
+
+enum { STRICT_UTF8 = 65001, STRICT_LETTER = 0x80fd, STRICT_FIRST_BYTE = 0x94, STRICT_SECOND_BYTE = 0x5c };
+static const char strict_letter_in_utf8[] = "\xe8\x83\xbd";
+
+int __stdcall port_strict_IsDBCSLeadByte(unsigned char byte)
+{
+	return port_strict_two_bytes && byte == STRICT_FIRST_BYTE;
+}
+
+/* Puts the letter's three bytes of UTF-8 in the place of its two and leaves the rest to Windows, whose result it returns.
+   It does so only for a text that ends with a zero (length -1). */
+int __stdcall port_strict_MultiByteToWideChar(unsigned int code_page, unsigned long flags, const char *text, int length,
+	unsigned short *wide, int wide_length)
+{
+	static __thread char utf8[8192];
+	int at = 0;
+	if (!port_strict_two_bytes || length != -1)
+		return MultiByteToWideChar(code_page, flags, text, length, wide, wide_length);
+	for (; *text && at < (int)sizeof(utf8) - 4; text++)
+		if ((unsigned char)text[0] == STRICT_FIRST_BYTE && text[1] == STRICT_SECOND_BYTE)
+		{
+			memcpy(utf8 + at, strict_letter_in_utf8, sizeof(strict_letter_in_utf8) - 1);
+			at += sizeof(strict_letter_in_utf8) - 1;
+			text++;
+		}
+		else
+			utf8[at++] = *text;
+	utf8[at] = 0;
+	return MultiByteToWideChar(STRICT_UTF8, flags, utf8, -1, wide, wide_length);
+}
+
+/* The other way round: Windows writes UTF-8, and the letter's two bytes take the place of its three. Returns the length
+   after that. With SIZE 0, which asks for the length alone, the letter still counts as three. */
+int __stdcall port_strict_WideCharToMultiByte(unsigned int code_page, unsigned long flags, const unsigned short *wide,
+	int wide_length, char *text, int size, const char *instead, int *used_instead)
+{
+	char *at = text;
+	int length = WideCharToMultiByte(code_page, flags, wide, wide_length, text, size, instead, used_instead);
+	if (!port_strict_two_bytes || !size || length <= 0)
+		return length;
+	while ((at = strstr(at, strict_letter_in_utf8)) != NULL)
+	{
+		*at++ = (char)STRICT_FIRST_BYTE;
+		*at++ = STRICT_SECOND_BYTE;
+		memmove(at, at + 1, strlen(at));
+		length--;
+	}
+	return length;
+}
+
+unsigned long __stdcall port_strict_GetModuleFileNameW(void *module, unsigned short *name, unsigned long size)
+{
+	static const unsigned short program[] = {'C', ':', '\\', STRICT_LETTER, '\\', 'a', '.', 'e', 'x', 'e', 0};
+	if (!port_strict_two_bytes || size < sizeof(program) / sizeof(program[0]))
+		return GetModuleFileNameW(module, name, size);
+	memcpy(name, program, sizeof(program));
+	return sizeof(program) / sizeof(program[0]) - 1;
+}
+
 /* 1 when another program holds the file for this call */
 static int strict_held(unsigned long error)
 {
@@ -186,6 +257,8 @@ static int strict_pending(void)
 	return 1;
 }
 
+static void *strict_window; /* the text window's handle that was opened last */
+
 void *__stdcall port_strict_CreateFileW(const unsigned short *path, unsigned long access, unsigned long share,
 	void *security, unsigned long disposition, unsigned long flags, void *template_file)
 {
@@ -193,7 +266,7 @@ void *__stdcall port_strict_CreateFileW(const unsigned short *path, unsigned lon
 	if (port_strict_window && path[0] == 'C' && path[1] == 'O' && path[2] == 'N' && path[6] == '$' && !path[7])
 	{
 		static const unsigned short nowhere[] = {'N', 'U', 'L', 0};
-		return CreateFileW(nowhere, access, share, security, disposition, flags, template_file);
+		return strict_window = CreateFileW(nowhere, access, share, security, disposition, flags, template_file);
 	}
 	if (!strict_name(path, 260) || strict_held(32) || strict_pending())
 		return PORT_INVALID_HANDLE;
@@ -247,10 +320,23 @@ int __stdcall port_strict_GetFileAttributesExW(const unsigned short *path, int l
 	{
 		/* Mark the entry as a link. Words 5 and 6 hold its last write
 		   time, and words 7 and 8 hold its size. */
-		words[0] |= 0x400;
+		words[0] |= STRICT_FILE_IS_LINK;
 		words[5] = words[6] = 0x01000000;
 		words[7] = words[8] = 0;
 	}
+	if (port_strict_synced)
+		words[0] |= STRICT_FILE_IS_LINK;
+	return 1;
+}
+
+int __stdcall port_strict_GetFileInformationByHandleEx(void *file, int kind, void *data, unsigned long size)
+{
+	enum { ASK_TAG = 9 };
+	unsigned long *words = data;
+	if (kind != ASK_TAG || size != 2 * sizeof(*words) || !(port_strict_link || port_strict_synced))
+		return GetFileInformationByHandleEx(file, kind, data, size);
+	words[0] = STRICT_FILE_IS_LINK;
+	words[1] = port_strict_link ? 0xa000000cul : 0x9000001aul; /* a link, and a file of OneDrive's */
 	return 1;
 }
 
@@ -269,7 +355,7 @@ int __stdcall port_strict_GetVolumeInformationByHandleW(void *file, unsigned sho
 void __stdcall port_strict_AcquireSRWLockShared(void **lock)
 {
 	AcquireSRWLockShared(lock);
-	__atomic_add_fetch(&port_strict_shared, 1, __ATOMIC_RELAXED);
+	__atomic_add_fetch(&port_strict_shared_locks, 1, __ATOMIC_RELAXED);
 }
 
 int __stdcall port_strict_GetDiskFreeSpaceExW(const unsigned short *path, uint64_t *available, uint64_t *total,
@@ -520,6 +606,13 @@ static int __stdcall strict_box(void *owner, const unsigned short *text, const u
 	return 1;
 }
 
+static int __stdcall strict_close(void *handle)
+{
+	if (handle == strict_window)
+		__atomic_fetch_add(&port_strict_closed, 1, __ATOMIC_SEQ_CST);
+	return NtClose(handle) >= 0;
+}
+
 typedef void (__stdcall *strict_clock_call)(uint64_t *);
 static strict_clock_call strict_clock;
 static void __stdcall strict_time(uint64_t *units)
@@ -534,6 +627,8 @@ port_library_call __stdcall port_strict_GetProcAddress(void *library, const char
 {
 	if (strcmp(name, "MessageBoxW") == 0)
 		return (port_library_call)strict_box;
+	if (strcmp(name, "CloseHandle") == 0)
+		return (port_library_call)strict_close;
 	if (strcmp(name, "GetSystemTimeAsFileTime") == 0)
 	{
 		strict_clock = (strict_clock_call)GetProcAddress(library, name);

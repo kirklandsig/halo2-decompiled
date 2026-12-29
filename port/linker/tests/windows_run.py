@@ -151,6 +151,15 @@ def check_port_root_refused(out):
     return verdict("port root", faults, "a file's name, and none, are refused before anything is made")
 
 
+def check_windows_run_alone_refused(out):
+    """--windows-run without --windows, which makes the program to run, is refused before anything is made."""
+    said = "--windows-run goes with --windows"
+    # (with --check-tools a link.py that takes the options ends at once and makes no program)
+    faults = refusals_missed("link-test-run-alone", ((["--check-tools", "--windows-run", "5"], said),
+                                                     (["--check-tools", "--run", "5", "--windows-run"], said)))
+    return verdict("windows run alone", faults, "refused before anything is made, also beside a Linux run")
+
+
 # winsample: the made-up image's places (offsets from its first byte) and its map; the stand-in process writes a pointer to a
 # record and one to a game time record, then counts a global three times and the game time with it
 WINSAMPLE_SIZE = 0x2000

@@ -16,6 +16,7 @@ from typing import NamedTuple
 
 import disc_checks
 import map_pack_checks
+import map_pack_form_checks
 import test_tools as tools
 
 # ---------------------------------------------------------------------------
@@ -379,8 +380,8 @@ def lost_disk_line_checks(output, errors, mode):
     waited = ["goes", "returns"]
     profile_waits = sum(int(times) for times in re.findall(r"^the game waited for the stick (\d+) times", output, re.M))
     # a disk that breaks off a write and is back at once makes nobody wait: five of g_save_steps' six do. They are written
-    # beside the old save and over it, then one save is written in part and one read
-    save_waits = 2 * 5 + 2
+    # beside the old save and over it, then one is written behind the old end, one in part and one read
+    save_waits = 2 * 5 + 3
     want = [                      # by the test's functions, in the order of its main:
         *waited,                  # copy_is_read_on
         *waited, *waited,         # copy_in_the_making_begins_anew
@@ -562,7 +563,7 @@ def halves_checks(errors, mode):
         "halves": HalvesCounts(waiting=14, paired=11, disconnected=3, total=28),
         "halves-together": HalvesCounts(waiting=0, paired=2, total=2),
         "halves-mute": HalvesCounts(waiting=2, paired=3, silent_grip=1, silent_half=1, total=7),
-        "halves-grip": HalvesCounts(waiting=2, paired=2, silent_grip=1, silent_half=1, total=6),
+        "halves-grip": HalvesCounts(waiting=3, paired=3, silent_grip=2, silent_half=1, total=9),
         "halves-beside": HalvesCounts(waiting=0, paired=1, beside_xbox=1, also_xbox=1, total=3),
     }[mode]
     return [("PASS" if said == wanted else "FAIL", "port_report_pads_search", "what is said of the halves (one waits: %d, two "
@@ -880,7 +881,8 @@ LOG_CUT = re.compile(r"port runtime: the log had grown past 1 MB: (\d+) KB of li
 def log_file_checks(root, output, mode):
     """the log log_test.cpp left: its length; whole lines alone; the first
     ones and the last ones, with nothing missing in either part; one line
-    between them that says how much is"""
+    between them that says how much is; and the lines on the sound's device,
+    which went once more than it came back in the crash's run, else as often"""
     whole = (root / "log.txt").read_bytes()
     text = whole.replace(b"\r\n", b"\n").decode(errors="replace")
     cuts = list(LOG_CUT.finditer(text))
@@ -889,7 +891,7 @@ def log_file_checks(root, output, mode):
     # what is left of a part when its own lines are taken out: the runtime's
     # others, whole
     others = [line for part in (begin, end) for line in LOG_LINE.sub("", part).split("\n") if line]
-    strange = [line[:60] for line in others if not line.startswith(("port runtime: ", "port test: ", "port windows: "))]
+    strange = [line[:60] for line in others if not line.startswith(("port runtime: ", "port test: ", "port windows: ", "sound: "))]
     follow = [all(b == a + 1 for a, b in zip(row, row[1:]))
               for part in numbers for who in "ab" for row in [[n for w, n in part if w == who]]]
     last = {who: max([n for part in numbers for w, n in part if w == who] or [0]) for who in "ab"}
@@ -930,6 +932,10 @@ def log_file_checks(root, output, mode):
         (last["a"] == want and last["b"] == (want if mode == "two" else 0) and len(numbers[1]) > 2000,
          "and its end (%d lines)" % len(numbers[1])),
         (abs(written - kept - said) < 4096, "the line says how much (%d KB; %d are)" % (said >> 10, (written - kept) / 1024))]
+    if mode != "two":
+        gone, back = text.count("output: no sound device now"), text.count("output: a sound device opened")
+        checks.append((gone - back == (1 if mode == "crash" else 0),
+                       "it still tells whether there is a sound device (gone %d times, back %d)" % (gone, back)))
     if mode == "crash":
         checks.append((re.search(r"\nport runtime: the game crashed: .*\n\Z", text) is not None or
                        LOG_CRASH_WINDOWS.search(end) is not None, "the crash's lines are there and the last ones"))
@@ -1030,7 +1036,8 @@ FILE_CHECKS = {"time_stamp_test.cpp": counter_reading_checks, "disc_files_test.c
 # from its output, its standard error and its mode
 ERROR_CHECKS = {"memory_test.cpp": written_code_report_checks, "places_test.cpp": places_line_checks,
                 "sse_fixup_test.cpp": fixup_report_checks, "console_test.cpp": console_line_checks,
-                "map_packs_test.cpp": map_pack_checks.pack_line_checks, "disc_files_test.cpp": disc_checks.image_line_checks,
+                "map_packs_test.cpp": map_pack_checks.pack_line_checks, "disc_files_test.cpp": disc_checks.player_line_checks,
+                "map_pack_forms_test.cpp": map_pack_form_checks.form_line_checks,
                 "drives_test.cpp": drives_line_checks, "files_test.cpp": user_folder_line_checks,
                 "lost_files_test.cpp": lost_disk_line_checks,
                 "gamepad_windows_test.cpp": gamepad_line_checks, "gamepad_test.cpp": closed_gamepad_checks,

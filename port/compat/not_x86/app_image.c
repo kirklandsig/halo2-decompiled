@@ -24,6 +24,7 @@ char *port_app_text;
 extern void port_vulkan_end(void);
 #endif
 extern void port_app_drain(void), port_app_drives_close(void), port_app_files_close(void);
+extern void port_window_on_close(void); /* port/window/window.c: the close of a PC's window */
 static void (*ends[256])(void);
 static size_t end_count;
 static int in_main;

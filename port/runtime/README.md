@@ -38,18 +38,20 @@ written against ([Windows](docs/windows.md)).
 | `files.c`, `file_search.c`, `paths.c`, `drives.c`, `lost_files.c`, `map_copies.c` | files and searches; console paths; what is wrong with a drive; files whose disk went away and came back; the copies of the maps |
 | `disc_files.c`, `disc_image.c` | the disc drive `d:`, whether it is a folder or [an image of the disc](docs/files.md#the-disc-drive-as-a-folder-or-an-image); the one reader of an image |
 | `saves.c`, `save_*.c` | saves: written, renamed, searched, signed |
-| `map_packs.c`, `map_pack_records.c` | the player's own [map packs](../docs/map_packs.md): the search for them, and what one of them holds |
+| `level_data.cpp`, `level_parts.cpp`, `level_memory.h` | a level's data as it comes from the file, and the parts that it is read in: what the game has no room for is left out, with a line in the log. If the game cannot start the level at all, the player hears why. Built as game files are. Their tests are in `../compat/level_limits/` (`../compat/level_limits_test.py`) |
+| `map_packs.c`, `map_pack_records.c` | the player's own [map packs](../docs/map_packs.md): the search for them, and the two lists that one of them has |
+| `map_pack_maps.c`, `map_pack_entries.c`, `map_pack_layout.h` | what a map's own file says of it, a list in a form that the game does not know, and the places in both |
 | `memory.c`, `memory_*.h`, `code_memory.c`, `places_*.c` | the console's memory, pages for written code, the fixed places |
 | `sse_fixup.c`, `arm_faults.c` | unaligned moves done for the game; the report of a crash on Linux |
 | `crash_frames.h` | who called the place of a crash, from the thread's stack, for both systems' reports |
 | `input.c`, `input_presses.h`, `stick_reach.h`, `gamepad_*.c`, `gamepad_script_*.h` | the four ports; which presses a read of the game's sees; how far a stick reaches; the gamepads of each system; the scripted one, its file, the screens it waits for and the levels it counts |
 | `console.c` | language, video standard, region, launch |
-| `settings_table.h`, `settings.c`, `settings.py` | [every setting](../docs/settings.md), read by the game and by Python programs |
+| `settings_table.h`, `settings.c`, `settings_*.h`, `settings.py` | [every setting](../docs/settings.md), read by the game and by Python programs |
 | `player.c`, `log_limit.c` | the log, the messages for a player |
 | `launch_windows.c`, `start_beside.c`, `linux/play.sh`, `windows/play.cmd` | the game started by a player |
 | `windows/update.cmd` | a newer build, fetched when a player starts this file ([how](docs/windows.md#the-update-file)) |
 | `windows/start*.c`, `host_windows*.c` | the program's start on Windows; the host layer |
-| `pc_check.py`, `windows/pc_check*.c`, `windows/report.c`, `linux/check-pc.sh`, `linux/make-report.sh` | the checks and the file for a helper |
+| `pc_check.py`, `windows/pc_check*.c`, `windows/report*.[ch]`, `linux/check-pc.sh`, `linux/make-report.sh` | the checks and the file for a helper |
 | `host_*.h` | the C calls for the port's other folders ([the list](docs/calls.md#c-calls-for-the-ports-host-code)) |
 | `older_linux.c`, `build_version.py` | the names an older Linux has; which build a folder holds |
 
@@ -72,13 +74,14 @@ The commands:
     python3 port/runtime/test.py --windows --wine --windows-library ucrtbase   # over the other C library
     python3 port/runtime/arm_test.py             # 32-bit ARM Linux in an emulator (see compat/not_x86)
     python3 port/runtime/settings_test.py        # the settings: the table, the code, the page, the file; some seconds
+    python3 port/runtime/unset_values_test.py    # a variable that is read before anything set it; half a minute
     python3 port/runtime/linux/test.py           # play.sh, check-pc.sh and make-report.sh on made-up PCs
     python3 port/runtime/pc_check_test.py        # check-pc.exe and make-report.cmd with faults put in
     python3 port/runtime/runner_checks_test.py   # what these commands report when a test goes wrong; under a second
     python3 port/runtime/output_checks_test.py   # the same for damaged logs and saves
 
 The tests use their own folders and settings. The Linux families run under
-`build/port/runtime/root/`. For `test.py` read the count of checks passed in
+`build/port/runtime/root/`. For `test.py` read the count of calls that pass in
 `build/port/runtime/summary.txt`. The Windows summaries are in `windows/`
 and `windows-ucrtbase/` under `build/port/runtime/`. Look for the line beginning
 `on Windows (`. A command can finish successfully with `built, not run` if it
@@ -95,9 +98,10 @@ could not use Wine. For `pc_check_test.py` check for `0 not checked`.
 | `places_test.cpp` | something put into a fixed place before the program's first instruction |
 | `console_test.cpp` | settings, saved games, two copies at one save, signatures, launching |
 | `map_packs_test.cpp` | made-up packs in both places: with one map and with several, some folders deeper, in the folder `content` itself, twice the same, still in a ZIP file, one of each fault, more than the menu has places for; the look before a game, which has no list of maps, also with a pack in each likely wrong place; the log's lines |
+| `map_pack_forms_test.cpp`, `map_pack_form_checks.py` | packs in the lengths that players told of, whose list the game cannot read, with an entry's four more bytes at its front, at its end and behind its header: the maps' records come from `patch.lvl`, from the maps' own files or from the entries; lists that are uneven, longer, cut short, damaged or empty; maps with one wrong number each; the log's lines |
 | `drives_test.cpp` | a full disk, a forbidden folder, a drive pulled out, a second copy, one folder for several drives; what the player is told when the game wants room for a save |
 | `finish_test.cpp` | the program's end in the middle of a save |
-| `saves_test.cpp`, `saves_test.py` | a save, its first one and a new name for one: the program ended at each call of the host, the PC's power gone at each (what was not flushed is lost, on Linux also the names), the disk full from each call on, a name or a new file another program holds, each file and folder that cannot be read at one start, two saves of one name, a save whose two names differ, a copied save's folder, ends at any moment (`test.py --kills N`: how many). Its parts are the `saves_test_*.h` beside it |
+| `saves_test.cpp`, `saves_test.py` | a save, its first one and a new name for one: the program ended at each call of the host, the PC's power gone at each (what was not flushed is lost, on Linux also the names), the disk full from each call on, a name or a new file another program holds, each file and folder that cannot be read at one start, two saves of one name, a copy that comes file by file, a save whose two names differ, a copied save's folder, ends at any moment (`test.py --kills N`: how many). Its parts are the `saves_test_*.h` beside it |
 | `power_cut.py` | works out the possible states of the disk after a power cut at each call of a save, change, rename or delete. The files that were not flushed are all in the same state. `saves_test.py` tries both `journal` and `strict` on Linux. Under Wine it tries every fourth `journal` state, or every `journal` state with `--every-cut` |
 | `settings_file_test.cpp`, `settings_test.py` | the settings file as players and editors write it, for each program that reads it; the file the game writes and adds to |
 | `log_test.cpp` | the log's length, two threads writing, a crash in the middle of a cut |
@@ -106,18 +110,19 @@ could not use Wine. For `pc_check_test.py` check for `0 not checked`.
 | `gamepad_test.cpp`, `gamepad_map_test.cpp`, `gamepad_twice_test.cpp` | stand-in Linux devices, maps, ports and a pad that a program shows twice |
 | `gamepad_halves_test.cpp` | Linux: a gamepad in two halves: each button and stick, one half alone, one that goes and comes back, two players' halves back in another order |
 | `gamepad_kinds_test.cpp` | Linux: every button, stick and trigger of thirteen kinds of pad, most with numbers of their own, some with a line in a made-up window library; a pad that has not spoken yet; a keyboard that claims a pad's button |
-| `gamepad_windows_test.cpp` | stand-ins for the Windows library, joystick maps, pads of other makers and a wheel, and the reports of PlayStation pads, their adapter, the Switch Pro Controller and the Joy-Con: start and lamps, ports and pairs of pads that are there from the start, two halves as one gamepad, silent, busy and duplicate pads, stick and trigger ranges, and stopping the motors. Its parts are the `gamepad_windows_test_*.h` beside it |
-| `gamepad_range_test.cpp` | Linux: five kinds of pad at every place of their sticks and triggers, through the game's own dead zone and stick shaping, held against the console's pad; round sticks at their edge in every direction |
+| `gamepad_windows_test.cpp` | stand-ins for the Windows library, joystick maps, pads of other makers and a wheel, and the reports of PlayStation pads, their adapter, the Switch Pro Controller and the Joy-Con: start and lamps, ports and pairs of pads that are there from the start, two halves as one gamepad, silent, busy and duplicate pads, stick and trigger ranges, and stopping the motors. Three modes go by the clock of `test_clock.h`, since milliseconds decide there: `joypads-twin`, `switch-silent` and `halves-beside`. Its parts are the `gamepad_windows_test_*.h` beside it |
+| `gamepad_range_test.cpp` | Linux: five kinds of pad over the whole range of their sticks and triggers, through the game's own dead zone and stick shaping, held against the console's pad; round sticks at their edge in every direction |
 | `gamepad_script_test.cpp` | the scripted gamepad, on a clock that the test moves on (`test_clock.h`) |
-| `sse_fixup_test.cpp`, `linux/sse_refused_test.c` | every form of an aligned move, every packed instruction against the processor's own; a stack overflow; the interrupt, and an end that never finishes; a system that refuses the calls the fix-up reads memory with |
+| `sse_fixup_test.cpp`, `linux/sse_refused_test.c` | every form of an aligned move, every packed instruction against the processor's own; a stack overflow; the interrupt, and an end that never finishes; a system that refuses the calls the fix-up reads and writes memory with |
 | `crash_frames_test.cpp` | who called the place of a crash, on made-up stacks: a frame pointer that holds something else, frames that lead nowhere, a crash in a library |
 | `namesakes_test.cpp` | the calls Windows exports under the same names |
 | `host_edges_test.cpp` | edges: a handle closed during a call on it, an empty path |
-| `windows/host_layer_test.c` | the POSIX and C calls for host code, on both systems, and over a Windows as strict as its documents (`windows/strict_system.c`) |
+| `windows/host_layer_test.c` | the POSIX and C calls for host code, on both systems, and over a Windows as strict as its documents (`windows/strict_system.c`). Its parts are the `windows/host_layer_test_*.h` |
 | `windows/start_test.c` | the Windows start, the ways a player starts the program and `play.cmd`, for each C library |
 | `linux/test.py` | in each shell the host has: `check-pc.sh` on made-up PCs (`linux/check_pc_checks.py`, its PCs in `check_pc_cases.py`), `play.sh` with a stand-in game (`play_checks.py`), `make-report.sh` (`report_checks.py`); the C library of an older Linux (`older_linux_checks.py`) |
 | `pc_check_test.py` | `check-pc.exe` and `make-report.cmd` with faults put in, over both C libraries (its cases: `pc_check_cases.py`) |
 | `runner_checks_test.py`, `output_checks_test.py` | the tests' own reports, without a game: a run that fails, a log or a save with parts missing |
+| `unset_values_test.py` | each C file of this folder read by clang's static analyzer: a value that nothing set. A test program can pass by luck where the game crashes, since such a value is whatever lay on the stack |
 | `report_cases.py` | what the file for a helper must leave out, and what it must keep, for both systems' tests |
 
 [More on the tests](docs/tests.md): how they are built, by hand, under Wine, and which need the network ports free.
@@ -126,9 +131,9 @@ could not use Wine. For `pc_check_test.py` check for `0 not checked`.
 
 - **41 of these calls have the names of Windows's own.** The port's must win at the link, so host code never imports one
   of them ([the rule](docs/windows.md#on-windows-the-runtimes-own-names)).
-- **On Linux a thread started by host code with `pthread_create` must call
-  `port_host_fault_stack()` first** so it has a separate stack on which to
-  report a stack overflow. See `host_faults.h`.
+- **On Linux a thread started by host code with `pthread_create` must call `port_host_fault_stack()` first** so it has a
+  separate stack on which to report a stack overflow. In the linked game `port/link/thread_start.c` calls it for every
+  thread; a test program is linked without that file. See `host_faults.h`.
 
 ## Rules
 
@@ -136,7 +141,7 @@ could not use Wine. For `pc_check_test.py` check for `0 not checked`.
 - Before handing on a change, run all families of `test.py` on Linux and under
   Wine with each C library. The full Linux run includes `settings_test.py`.
   Also run `linux/test.py` on Linux and `pc_check_test.py` once. The latter
-  tries both Windows C libraries.
+  tries both Windows C libraries. After a change of a C file run `unset_values_test.py`.
 - A line for the player goes through `host_player.h`, in words a player can act on.
 
 ## Where the rest is

@@ -2,8 +2,9 @@
    to changes in the desktop and its displays. It uses the simulated SDL 2
    library of window_test_library.c.
 
-   Start at part_place() for the return from full screen and part_unplugged()
-   for a missing display. part_display_gone() checks how the window protects
+   Start at part_place() for the return from full screen, part_unplugged()
+   for a missing display and part_desktop_switches() for full screen that the
+   desktop switches itself. part_display_gone() checks how the window protects
    memory that SDL reads after freeing it. The remaining tests cover the
    screen saver, window size, pixel scale, driver selection, refresh rate
    and what the player learns when no window is visible. */
@@ -71,6 +72,28 @@ static void part_unplugged(void)
 		"anew, once", back_from_full("wayland", 2, 1) == 1 && library.flags & FLAG_SHOWN);
 	check("unplugged", "with both displays there it is left alone", back_from_full("wayland", 2, 2) == 0);
 	check("unplugged", "and so on X11, which puts it back itself", back_from_full("x11", 2, 1) == 0);
+}
+
+/* Check that one press of F11 is enough after the desktop's own key or menu
+   switched the window to full screen or back. This is for Wayland, where SDL
+   hears of such a switch. On X11 it does not. */
+static void part_desktop_switches(void)
+{
+	int left, full;
+	driver_name = "wayland";
+	present();
+	library.flags |= FLAG_FULL;
+	tap(KEY_F11);
+	frames(1);
+	left = !(library.flags & FLAG_FULL);
+	tap(KEY_F11);
+	frames(1);
+	full = library.flags & FLAG_FULL;
+	library.flags &= ~FLAG_FULL;
+	tap(KEY_F11);
+	frames(1);
+	check("desktop-switches", "the desktop made the window full screen: one F11 leaves it", left);
+	check("desktop-switches", "the desktop took it out of full screen: one F11 makes it so again", full && library.flags & FLAG_FULL);
 }
 
 static void part_unplugged_without(void)

@@ -1,13 +1,10 @@
 /* Check limits and failure paths of the Vulkan watch without submitting work.
    Start with main for the checks on cards, memory, fences, buffer accesses,
-   barriers, copies and submissions. The report checks cover deliberately invalid calls.
+   barriers, copies, submissions and shaders that read the images their own pass draws into.
+   The report checks cover deliberately invalid calls.
 
-   Run from the root with WATCH_ settings unset. The test supplies the driver
-   calls it uses, so it can run even if the watch finds no 32-bit loader.
-
-   clang -std=gnu99 -O1 port/graphics/host/watch_limits_test.c port/graphics/host/vulkan_watch*.c \
-       -ldl -pthread -o build/watch_limits_test
-   build/watch_limits_test */
+   The test supplies the driver calls it uses, so it can run even if the watch finds no 32-bit loader.
+   port/graphics/alone_tests.py builds and runs it. Run it with the WATCH_ settings unset. */
 
 #include "vulkan_watch.h"
 #include <unistd.h>
@@ -125,6 +122,31 @@ static void test_draw(VkCommandBuffer c, uint32_t vertices, uint32_t instances, 
 {
 }
 
+static void test_draw_by_numbers(VkCommandBuffer c, uint32_t numbers, uint32_t instances, uint32_t first, int32_t add,
+	uint32_t instance)
+{
+}
+
+static void test_bind_numbers(VkCommandBuffer c, VkBuffer buffer, VkDeviceSize at, uint32_t type)
+{
+}
+
+/* Check which bytes a draw by numbers reads. The index buffer is bound from byte 8 on, and the draw takes three numbers
+   of four bytes from the second one on: bytes 12 to 24. The bound set reads the same buffer, so the buffer's list holds
+   that read too. */
+static void test_numbers(struct object *buffer)
+{
+	real_vkCmdBindIndexBuffer = test_bind_numbers;
+	real_vkCmdDrawIndexed = test_draw_by_numbers;
+	buffer->usage |= VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
+	buffer->count = 0;
+	vkCmdBindIndexBuffer(NULL, buffer->handle, 8, VK_INDEX_TYPE_UINT32);
+	vkCmdDrawIndexed(NULL, 3, 1, 1, 0, 0);
+	test_check("a draw by numbers reads the bytes of its numbers", buffer->count == 2 &&
+		buffer->list[1].access == VK_ACCESS_INDEX_READ_BIT);
+	test_check("and from the place where they were bound", buffer->list[1].start == 12 && buffer->list[1].end == 24);
+}
+
 /* Check the dispatch with and without a descriptor set and the exact ranges the commands accessed. */
 static void test_buffer_accesses(void)
 {
@@ -170,6 +192,7 @@ static void test_buffer_accesses(void)
 	test_check("draws read the remaining bytes or the exact range from the offset", buffer->count == 2 &&
 		buffer->list[0].start == 8 && buffer->list[0].end == buffer->size &&
 		buffer->list[1].start == 8 && buffer->list[1].end == 24);
+	test_numbers(buffer);
 	in_pass = 0;
 	bound = (struct bound_state){ 0 };
 	compute_set = NULL;
@@ -622,6 +645,137 @@ static void test_shader_capacity(char const *path)
 	object_drop(MODULE, 1);
 }
 
+/* Returns how often the watch has reported a fault with these words in it. */
+static int reported(char const *path, char const *words)
+{
+	char text[8192], *line, *next;
+	int times = 0;
+	test_read_report(path, text, sizeof(text));
+	for (line = strtok_r(text, "\n", &next); line; line = strtok_r(NULL, "\n", &next))
+		if (!strncmp(line, "REPORT ", 7) && strstr(line, words))
+			times += atoi(line + 7);
+	return times;
+}
+
+/* An open pass that draws into a depth image which its shaders read: the pass, its image and the pipeline bound. */
+static struct object *read_pass, *read_image, *read_pipeline;
+static void test_open_reading_pass(void)
+{
+	struct object *view = object_make(VIEW, 21);
+	read_pass = object_make(PASS, 21);
+	read_image = object_make(IMAGE, 21);
+	read_pipeline = object_make(PIPELINE, 21);
+	framebuffer_now = object_make(FRAMEBUFFER, 21);
+	framebuffer_now->view_count = 1;
+	framebuffer_now->views[0] = view->handle;
+	view->image_handle = read_image->handle;
+	view->image_serial = read_image->serial;
+	read_image->depth = 1;
+	read_pass->colour = -1;
+	read_pipeline->writes = VK_IMAGE_ASPECT_DEPTH_BIT;
+	pass_now = read_pass;
+	bound.pipeline = read_pipeline;
+	pass_number++;
+	in_pass = 1;
+}
+
+static void test_close_reading_pass(void)
+{
+	in_pass = 0;
+	object_drop(PIPELINE, 21);
+	object_drop(PASS, 21);
+	object_drop(FRAMEBUFFER, 21);
+	object_drop(VIEW, 21);
+	object_drop(IMAGE, 21);
+}
+
+/* A shader reads the depth that its own pass writes: what a draw wrote needs the order drawn, and what a clear wrote, by
+   the port's own rule, a barrier that the subpass allows. */
+static void test_reads_in_pass(char const *path)
+{
+	static char const unordered[] = "its pipeline does not ask for the order drawn";
+	static char const cleared[] = "that a clear in the same pass wrote, with no barrier after the clear";
+	VkFlags const tests = STAGE_DEPTH_TESTS, shader = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+	VkFlags const depth = VK_IMAGE_ASPECT_DEPTH_BIT, writes = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+	VkMemoryBarrier barrier = { .srcAccessMask = writes, .dstAccessMask = VK_ACCESS_INPUT_ATTACHMENT_READ_BIT };
+	test_open_reading_pass();
+	check_target_read(read_image, depth);
+	test_check("a read of the own target without the order drawn is reported", reported(path, unordered) == 1);
+	read_pipeline->order_parts = depth;
+	target_drawn(read_image, BOTH_PARTS);
+	check_target_read(read_image, depth);
+	test_check("and one that asks for it is not", reported(path, unordered) == 1 && !reported(path, cleared));
+	target_cleared(read_image, depth);
+	check_target_read(read_image, depth);
+	test_check("a read after a clear in the pass is reported without a barrier", reported(path, cleared) == 1);
+	barrier_in_pass(tests, shader, VK_DEPENDENCY_BY_REGION_BIT, 1, &barrier, 0);
+	check_target_read(read_image, depth);
+	test_check("a barrier that the subpass does not allow is reported and brings nothing",
+		reported(path, "whose subpass has no dependency on itself") == 1 && reported(path, cleared) == 2);
+	read_pass->has_self = 1;
+	read_pass->self = (VkSubpassDependency){ 0, 0, tests, shader, writes, VK_ACCESS_INPUT_ATTACHMENT_READ_BIT,
+		VK_DEPENDENCY_BY_REGION_BIT };
+	barrier_in_pass(VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT, shader, VK_DEPENDENCY_BY_REGION_BIT, 1, &barrier, 0);
+	check_target_read(read_image, depth);
+	test_check("a clear writes the depth in both stages of the test", reported(path, cleared) == 3);
+	barrier_in_pass(tests, shader, VK_DEPENDENCY_BY_REGION_BIT, 1, &barrier, 0);
+	check_target_read(read_image, depth);
+	test_check("a barrier for both brings the clear to the shader", reported(path, cleared) == 3 &&
+		!reported(path, "not as the subpass's dependency on itself allows"));
+	barrier_in_pass(tests, shader, 0, 1, &barrier, 0);
+	test_check("a barrier that is not pixel by pixel is another than the subpass's",
+		reported(path, "not as the subpass's dependency on itself allows") == 1);
+	pass_number++;
+	check_target_read(read_image, depth);
+	test_check("the next pass begins with nothing cleared in it", reported(path, cleared) == 3);
+	test_close_reading_pass();
+}
+
+/* What a pass, a pipeline and the device's own features have to agree on before a shader reads a target in the order
+   drawn. */
+static void test_order_agreed(char const *path)
+{
+	VkAttachmentReference const drawn = { 0, VK_IMAGE_LAYOUT_GENERAL };
+	VkAttachmentReference const read = { 0, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+	VkSubpassDescription subpass = { .flags = VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_DEPTH_ACCESS_BIT_EXT,
+		.inputAttachmentCount = 1, .pInputAttachments = &drawn, .pDepthStencilAttachment = &drawn };
+	VkSubpassDependency const itself = { .dependencyFlags = 0 };
+	VkRenderPassCreateInfo info = { .subpassCount = 1, .pSubpasses = &subpass };
+	VkPhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT asked = {
+		.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_FEATURES_EXT,
+		.rasterizationOrderDepthAttachmentAccess = 1 };
+	VkDeviceCreateInfo const device = { .pNext = &asked };
+	VkPipelineColorBlendStateCreateInfo const blend = {
+		.flags = VK_PIPELINE_COLOR_BLEND_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_BIT_EXT };
+	VkGraphicsPipelineCreateInfo const made = { .renderPass = 31, .pColorBlendState = &blend };
+	struct object *pass = object_make(PASS, 31), *pipeline = object_make(PIPELINE, 31);
+	pass->colour = -1;
+	pass->subpass_layouts[0] = VK_IMAGE_LAYOUT_GENERAL;
+	order_on = 1;
+	order_parts = 0;
+	pass_reads_record(pass, &info);
+	test_check("a part whose ordered read the device was not opened for is reported",
+		reported(path, "that the device was not opened for") == 1);
+	/* The device may read the color in order too, so that the pipeline below breaks its subpass's rule alone. */
+	order_parts = order_parts_asked(&device) | VK_IMAGE_ASPECT_COLOR_BIT;
+	pass_reads_record(pass, &info);
+	test_check("a pass that keeps the rules is not", pass->order_parts == VK_IMAGE_ASPECT_DEPTH_BIT && pass->inputs == 1 &&
+		reported(path, "that the device was not opened for") == 1 && !reported(path, "in a layout that is not for both"));
+	pipeline_reads_record(pipeline, &made);
+	test_check("a pipeline reads in order what its subpass was made for alone",
+		reported(path, "that its subpass was not made for") == 1);
+	subpass.pInputAttachments = &read;
+	info.dependencyCount = 1;
+	info.pDependencies = &itself;
+	pass_reads_record(pass, &info);
+	test_check("an image drawn into and read needs a layout for both, and a barrier in the pass goes pixel by pixel",
+		reported(path, "in a layout that is not for both") == 1 && reported(path, "not pixel by pixel") == 1);
+	order_on = 0;
+	order_parts = 0;
+	object_drop(PASS, 31);
+	object_drop(PIPELINE, 31);
+}
+
 int main(void)
 {
 	char path[] = "build/watch-limits-XXXXXX";
@@ -648,6 +802,8 @@ int main(void)
 	test_pool_bounds();
 	test_submission_limit();
 	test_limit_reports(path);
+	test_reads_in_pass(path);
+	test_order_agreed(path);
 	unsetenv("WATCH_LOG");
 	remove(path);
 	return test_done();

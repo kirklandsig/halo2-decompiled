@@ -19,6 +19,7 @@ crashed, from that report and your build ([how](../link/docs/running.md#reading-
 | --- | --- |
 | nothing happens at a double click | on Linux try `sh play.sh` in a terminal in the program's folder. Run `sh check-pc.sh` there to check the 32-bit libraries. On Windows unpack the whole ZIP file and check that `halo2-port.exe` is still there |
 | the menu says that downloaded content is damaged | something in one of your [map packs](map_packs.md) cannot be used. After the game the text window on Windows and a message on Linux say which one and what to do. So does the PC check |
+| the game goes back to the menu as a level begins, or after a death, and a message says why | the level's data is damaged, or a part of the level has more rooms than the game can count: get it again, or a smaller version of it. A level that has too much of something else is played without the rest, and the log says what is left out. After a death the last checkpoint could not be read back: look at the disk with [your saves](saves.md) |
 | a black window and no more | the game cannot use your copy of its files. Its lines, "port link: game data: ...", say which file is missing, cut short or of another build |
 | the menus work and the game stops as a level begins | `default.xbe` is not beside the `maps` folder ("Physics library start-up values were not found") |
 | the picture stands still for some seconds, mostly the first time a level or a match begins on this PC | the graphics driver may be making shaders. [The log](../graphics/docs/slow_frames.md) says what took the time. Sound goes on except during scenes. To quit, [close the window once and wait](../window/docs/closing.md#closed-in-a-campaign-level). In system link a PC silent for more than 22 seconds drops out of the match and can join again |
@@ -26,7 +27,7 @@ crashed, from that report and your build ([how](../link/docs/running.md#reading-
 | the picture stands still for good | wait 15 seconds, so that the log gets the places where the game is. Then end the game: on Windows close its text window, on Linux press Ctrl+C where you started it or let the desktop end it. The next start still has the log. Send `report.txt` |
 | a second or more for each picture | look for "graphics: Vulkan backend" in the log. Both "off" and "on (llvmpipe" mean the processor draws. Run the PC check to see whether a 32-bit program can use the card's Vulkan driver |
 | the picture is jerky everywhere, on a PC whose graphics chip is part of the processor | the chip may be too slow for the exact way of drawing. `HALO2_PORT_VULKAN_LIGHT = 1` in `settings.txt` draws nearly the same picture with a small part of the work |
-| the picture is jerky everywhere, on a phone | on the app's page Settings, set **How the game draws** to **Faster** ([more](../android/docs/playing.md#how-the-game-draws)). **Automatic** cannot tell how fast a chip is and takes the exact way on some slow ones. If it is jerky with **Faster** too, please share a report |
+| the picture is jerky everywhere, on a phone | on the app's page Settings, set **How the game draws** to **Faster** ([more](../android/docs/playing.md#how-the-game-draws)). **Automatic** takes the faster way on Qualcomm's chips (Adreno) and on small ones. It cannot tell how fast a chip is and takes the exact way on some slow ones of other makers. If it is jerky with **Faster** too, please share a report |
 | the game says that the disc is dirty or damaged, that you failed to load the map, or that there are too many profiles | look for "port runtime: drives:" in the log. It names a full disk, a folder the game cannot write to or a drive that has gone away. In system link also check that everyone has the [map pack](map_packs.md) |
 | the game has run out of blocks and offers the dashboard | the disk of the folder `u` is full. The first choice ends the game, and a message says how much is missing; the other one goes on, and a campaign you have is still saved |
 | after a death the level begins again, not at its last checkpoint | the disk was full as the game started, so the checkpoint had no place. The log says so. Leaving the level saves it where you are |
@@ -55,12 +56,11 @@ belongs to another build.
 | 2 | another copy runs on one of the same folders, or a fixed place in memory could not be had |
 | 3 | a crash, on Windows |
 | 4 | no window could be opened |
-| 5 | a time limit that was asked for |
+| 5 | a time limit that was asked for. On Linux also a request to end, by the desktop's list of programs for one |
 | 6 | no copy of the game's files was given |
 | 99 | a fault on Linux, or a call to a missing function in a test build |
 | 130, or -1073741510 on Windows | you ended it, by its window or by Ctrl+C |
 | 137, on Linux | it was ended by force: by you, by the desktop, or by Linux for want of memory |
-| 143, on Linux | it was asked to end, by the desktop's list of programs for one |
 
 ## When a virus scanner takes the program away
 

@@ -27,7 +27,8 @@
    colour but for a texel or for a level) at a place a texel a pixel or another
    power of two further, begun anywhere on a grid of 1/256 or off it, or any
    other step. The other kind is a few triangles weighed through 1/w or not,
-   whose coordinates may lie millions of texels away or be NaN. One draw
+   whose coordinates may lie millions of texels away or be NaN; some reach a
+   few columns into the picture from far outside. One draw
    in four has a depth test, over a buffer that hides blocks of it, and may
    write the depth. Half of the new passes other than glow have a moved read: random mappings,
    coordinates that are the same all over or change along the pass, and now and
@@ -210,6 +211,20 @@ static void test_random_stage(struct test_pass *pass, unsigned stage)
 	}
 }
 
+/* moves a triangle so that it reaches a few columns into the picture's left side from far outside. The part of its box
+   inside the picture is narrow, though its edges' numbers are too large for 32 bits (PORT_W(near) in
+   graphics_raster_lanes.h) */
+static void test_reach_in(struct port_triangle *t)
+{
+	float const row = TEST_HEIGHT * test_part();
+	t->x[0] = 1.0f + 7.0f * test_part();
+	t->y[0] = row;
+	t->x[1] = -100.0f - 900.0f * test_part();
+	t->y[1] = row - 800.0f * test_part();
+	t->x[2] = -100.0f - 900.0f * test_part();
+	t->y[2] = row + 800.0f * test_part();
+}
+
 /* the triangles: a pass's rectangle, or any six WEIGHED through 1/w or not;
    W is the distance where they are not */
 static void test_random_triangles(struct test_pass const *pass, int is_pass, unsigned stages, int weighed, float w)
@@ -240,6 +255,8 @@ static void test_random_triangles(struct test_pass const *pass, int is_pass, uns
 				at[3] = 1.0f;
 			}
 		}
+		if (!is_pass && test_next(6) == 0)
+			test_reach_in(t);
 	}
 }
 

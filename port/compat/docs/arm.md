@@ -64,7 +64,7 @@ see [the separate steps](../not_x86/docs/arm64.md).
 | `-mfpu=vfpv3`, in the second step | very small numbers become zero, and a vector that does not lie on 16 bytes stops the program: the vector unit of 32-bit ARM is made so. The first step marks each function with a processor that has the unit, and `probe.py` takes the marks out |
 | `-fno-pic` and `-mno-global-merge`, in the second step | a variable that the link joins into another file's record exists twice: the file that defines it goes on writing its own copy, by a local name or as a part of one block, and the others read the record. The screen's rectangle is such a variable: the menus draw nothing |
 | `-mllvm -enable-load-in-loop-pre=false`, in the second step | in an optimised game a loop that waits for another thread's plain flag reads it once and never ends. A PC's build has the flag from `port/link.py`; for ARM the optimiser runs in this step |
-| `-fms-volatile` | another thread sees two volatile writes in the wrong order |
+| `-fms-volatile` | another thread can see a volatile flag before the data that was written ahead of it |
 | `-D__ELF__=1`, in the first step | the headers take the game for a Windows program: its random numbers and its 16-bit text then go to the host's C library, whose characters have 32 bits |
 | `-fsigned-char`, for the port's own C files | a `char` below zero is a large number |
 
@@ -83,7 +83,7 @@ changes the following accesses in its copies of the game's source.
 | --- | --- | --- |
 | the flag that says the game clock is active | the script thread sees the flag before the tick rate and scale are ready | `VOLATILE` makes the write to `globals->active` volatile |
 | the file thread's completion flags for a map, geometry, animations and textures | the flag is seen before the size or the bytes it announces | `VOLATILE` makes the members volatile |
-| the music decoder's packet status | the reader sees a completed packet before its bytes are ready | `VOLATILE` makes the read of the status volatile |
+| the music decoder's packet status | the decoder writes into a packet that the sound's thread is still reading | `VOLATILE` makes the read of the status volatile |
 
 Settings that each thread reads for itself and counts that only a report prints need
 nothing. The threads of the window and of a real sound output have not been watched for

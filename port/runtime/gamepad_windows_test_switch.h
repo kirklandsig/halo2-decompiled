@@ -549,11 +549,31 @@ static void check_unmeasured_pad_uses_common_measures(HANDLE pad)
 	TEST_CHECK("XInputGetState", "and so does one that was never measured", in && pad && switch_sticks(pad, 0, switch_common));
 }
 
-/* Run the "switch-silent" checks for pads that ignore commands or lack usable stick measures. */
+/* How many threads more the test's clock waits for: the reader of each Pro Controller and Joy-Con, from its pad's opening
+   to its closing. While a pad is being closed the search may wait for that and not for the clock, so it is one less then. */
+static int switch_readers()
+{
+	int readers = 0;
+	for (int i = 0; i < FAKE_SWITCH_PADS; i++)
+		readers += (int)(g_switch_pads[i].opened - g_switch_pads[i].closed - g_switch_pads[i].closing);
+	return readers;
+}
+
+/* Gives the test's clock to the backend's search, to its reader of the library's pads and to the readers of these pads,
+   for a check that goes by milliseconds. Call it before XInitDevices. */
+static void take_clock_of_switch_pads()
+{
+	test_clock_take(2);
+	g_test_clock_others = switch_readers;
+}
+
+/* Run the "switch-silent" checks for pads that ignore commands or lack usable stick measures. What the backend sends goes
+   by how many milliseconds a pad has been silent. */
 static int run_switch_silent(const char *, void *library)
 {
 	if (!switch_pads_there(library))
 		return 1;
+	take_clock_of_switch_pads();
 	check_silent_pad_waits_for_a_port();
 	check_answering_pad_gets_a_port();
 	check_wireless_without_replies();

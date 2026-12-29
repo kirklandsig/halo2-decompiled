@@ -25,11 +25,15 @@
    - every triangle, up to four at a time for lists and strips: the cull, on the places
      before the step, and the triangles with two corners at one place
      (port_cull_drops, port_cull_coincident_corners: the same steps, a lane each);
-   - a triangle with a corner a cut may touch: written out, cut at the near plane,
-     the depth range or the eye's plane as its depth test asks, culled, cut at the
-     guard lines by the calls the device makes for a whole list, which treat each
-     triangle by itself. One whose three corners all lie before the near plane,
-     which that cut drops whole, is counted as cut and no more. */
+   - a triangle with a corner a cut may touch: marked, and once all are known written
+     out, cut at the near plane, the depth range or the eye's plane as its depth test
+     asks, culled, cut at the guard lines by the calls the device makes for a whole
+     list, which treat each triangle by itself. One whose three corners all lie before
+     the near plane, which that cut drops whole, is counted as cut and no more.
+
+   Only a cut reads more of a vertex than where it lies, so a draw's vertices may come
+   without the rest (port_vertices_unfinished): those of the triangles to cut get it
+   here, and those of the triangles left get it in port_named_finish. */
 
 #include <float.h>
 #include <math.h>
@@ -51,9 +55,13 @@ static unsigned char *port_corner_marks;
 /* the same, corner after corner as the draw names them */
 static float *port_corner_x, *port_corner_y;
 static unsigned char *port_corner_named;
-/* the triangles left, by their corners' numbers */
+/* The triangles left, each as its three corners' numbers. This bit is set in a triangle's first number if a cut may
+   touch the triangle */
+#define PORT_CORNER_TO_CUT 0x80000000u
 static unsigned (*port_corner_left)[3];
-static unsigned port_corner_vertices_room, port_corner_named_room, port_corner_left_room;
+/* the list that a draw's cuts read while they write that one */
+static unsigned (*port_corner_uncut)[3];
+static unsigned port_corner_vertices_room, port_corner_named_room, port_corner_left_room, port_corner_uncut_room;
 
 /* what a draw's triangles share */
 struct port_corner_draw
@@ -68,6 +76,7 @@ struct port_corner_draw
 	unsigned stages[PORT_TEXTURE_STAGES], stage_count;   /* the texture stages the draw reads */
 	__m128 sum;                    /* the coordinates read, each less itself: NaN where one is */
 	unsigned kept;                 /* the triangles in port_corner_left so far */
+	unsigned to_cut;               /* of them, those that a cut may touch */
 	unsigned left;                 /* those the cull left, before the guard lines cut them */
 	unsigned past;                 /* of the kept, those wholly past one side of the rectangle */
 	unsigned culled;               /* those the cull mode dropped */
@@ -76,6 +85,8 @@ struct port_corner_draw
 #define PORT_CORNER_GROWN(list, room) \
 	((more = realloc((list), (size_t)(room) * sizeof(*(list)))) != NULL && ((list) = more, 1))
 
+/* Makes room for a draw of VERTICES different vertices, COUNT corners and TRIANGLES triangles kept. What the lists hold
+   stays. Returns 0 where there is no memory */
 static int port_corner_room_for(unsigned vertices, unsigned count, unsigned triangles)
 {
 	void *more;
@@ -107,6 +118,16 @@ static int port_corner_room_for(unsigned vertices, unsigned count, unsigned tria
 
 /* ---- the vertices, each once ---- */
 
+/* the texture stages that the draw reads */
+static void port_corner_stages(struct port_corner_draw *draw, struct port_pixel_state const *pixel, int pixel_on)
+{
+	unsigned i;
+	draw->stage_count = 0;
+	for (i = 0; i < PORT_TEXTURE_STAGES; i++)
+		if (pixel_on && pixel->samplers[i].on)
+			draw->stages[draw->stage_count++] = i;
+}
+
 /* Accumulate zero for finite coordinates and NaN for a nonfinite coordinate on any active stage. */
 static inline __attribute__((always_inline)) void port_corner_sum(__m128 *sum, struct port_vertex_out const *v,
 	struct port_corner_draw const *draw)
@@ -137,9 +158,10 @@ static inline __attribute__((always_inline)) int port_corner_in_range(float z, f
    Saves the original x and y in port_corner_from for culling and clipping.
    Where no cut is needed, rounds x and y in place to the raster grid
    and marks the sides of the rectangle the rounded position lies past.
-   Also checks the texture coordinates the draw reads. */
+   Also checks the texture coordinates the draw reads, of vertices that have them. */
 static unsigned port_corner_look(struct port_corner_draw *draw)
 {
+	int const whole = !port_vertices_unfinished();
 	/* the bounds of x, y, z and w in two compares of four: a number that is
 	   none fails both */
 	float const w_least = draw->depth == D3DZB_USEW && draw->near > PORT_EYE_NEAR ? draw->near : PORT_EYE_NEAR;
@@ -165,7 +187,8 @@ static unsigned port_corner_look(struct port_corner_draw *draw)
 			port_corner_marks[i] = draw->depth == D3DZB_USEW && v->w < draw->near ? PORT_CORNER_CUT | PORT_CORNER_BEFORE :
 				PORT_CORNER_CUT;
 		any |= port_corner_marks[i];
-		port_corner_sum(&sum, v, draw);
+		if (whole)
+			port_corner_sum(&sum, v, draw);
 	}
 	draw->sum = sum;
 	return any;
@@ -177,6 +200,36 @@ static void port_corner_put_back(struct port_corner_draw const *draw, unsigned o
 	unsigned i;
 	for (i = 0; i < own; i++)
 		memcpy(&draw->vertices[i].x, port_corner_from[i], 2 * sizeof(float));
+}
+
+/* Works out the results that the vertices of these triangles still lack (port_vertices_finish). Adds their texture
+   coordinates to draw->sum, which turns NaN if one on an active stage is NaN or infinite */
+static void port_corner_finish(struct port_corner_draw *draw, unsigned const (*corners)[3], unsigned count)
+{
+	unsigned const *made;
+	unsigned const n = port_vertices_finish(corners, count, &made);
+	unsigned i;
+	for (i = 0; i < n; i++)
+		port_corner_sum(&draw->sum, &draw->vertices[made[i]], draw);
+}
+
+/* Returns 1 if a texture coordinate that has been looked at is NaN or infinite */
+static int port_corner_nowhere(struct port_corner_draw const *draw)
+{
+	return _mm_movemask_ps(_mm_cmpunord_ps(draw->sum, draw->sum)) != 0;
+}
+
+void port_named_finish(struct port_named_triangles *named, unsigned count, struct port_vertex_out *vertices,
+	struct port_pixel_state const *pixel, int pixel_on)
+{
+	struct port_corner_draw draw;
+	if (!port_vertices_unfinished())
+		return;
+	draw.vertices = vertices;
+	draw.sum = _mm_setzero_ps();
+	port_corner_stages(&draw, pixel, pixel_on);
+	port_corner_finish(&draw, (unsigned const (*)[3])named->corners, count);
+	named->nowhere |= port_corner_nowhere(&draw);
 }
 
 /* ---- a triangle a cut may touch ---- */
@@ -267,6 +320,41 @@ static __attribute__((noinline)) int port_corner_cut(struct port_corner_draw *dr
 	return 1;
 }
 
+/* Cuts the triangles that were marked for it, each in its place in the list. Returns 0 if the caller must use ordinary
+   assembly for the whole draw.
+   First port_corner_left and port_corner_uncut trade places. Then port_corner_left takes the marked triangles alone, so
+   that port_corner_finish can finish their vertices before the first cut reads them. Last, port_corner_left is written
+   again from its start, out of port_corner_uncut. */
+static int port_corner_cut_marked(struct port_corner_draw *draw)
+{
+	unsigned (*const uncut)[3] = port_corner_left;
+	unsigned const count = draw->kept, room = port_corner_left_room;
+	unsigned t, marked = 0;
+	port_corner_left = port_corner_uncut;
+	port_corner_left_room = port_corner_uncut_room;
+	port_corner_uncut = uncut;
+	port_corner_uncut_room = room;
+	if (!port_corner_room_for(0, 0, count + 4))
+		return 0;
+	for (t = 0; t < count; t++)
+		if (uncut[t][0] & PORT_CORNER_TO_CUT)
+		{
+			port_corner_left[marked][0] = uncut[t][0] & ~PORT_CORNER_TO_CUT;
+			port_corner_left[marked][1] = uncut[t][1];
+			port_corner_left[marked++][2] = uncut[t][2];
+		}
+	port_corner_finish(draw, (unsigned const (*)[3])port_corner_left, marked);
+	draw->kept = 0;
+	for (t = 0; t < count; t++)
+	{
+		if (!(uncut[t][0] & PORT_CORNER_TO_CUT))
+			memcpy(port_corner_left[draw->kept++], uncut[t], sizeof(*uncut));
+		else if (!port_corner_cut(draw, uncut[t][0] & ~PORT_CORNER_TO_CUT, uncut[t][1], uncut[t][2]))
+			return 0;
+	}
+	return 1;
+}
+
 /* ---- the triangles, one or four at a time ---- */
 
 /* the next kept triangle's corners: vertices A, B and C of the draw's order */
@@ -280,14 +368,13 @@ static inline __attribute__((always_inline)) void port_corner_put(struct port_co
 	corner[2] = order ? order[c] : c;
 }
 
-/* Tests one triangle for clipping and culling and keeps what survives.
-   The three arguments give positions in the draw's order.
-   Returns 1 even if the triangle drops out. Returns 0 if the caller
-   must use ordinary assembly for the whole draw. */
-static inline __attribute__((always_inline)) int port_corner_one(struct port_corner_draw *draw, unsigned a, unsigned b,
+/* Keeps one triangle unless the cull mode drops it, two of its corners lie at one place
+   or all three lie before the near plane. One that a cut may touch is kept as it is, with
+   the mark PORT_CORNER_TO_CUT: port_corner_cut_marked cuts and culls it later.
+   The three arguments give positions in the draw's order. */
+static inline __attribute__((always_inline)) void port_corner_one(struct port_corner_draw *draw, unsigned a, unsigned b,
 	unsigned c)
 {
-	unsigned const *order = draw->order;
 	unsigned const marks = port_corner_named[a] | port_corner_named[b] | port_corner_named[c];
 	unsigned const all = port_corner_named[a] & port_corner_named[b] & port_corner_named[c];
 	float const *x = port_corner_x, *y = port_corner_y;
@@ -296,9 +383,12 @@ static inline __attribute__((always_inline)) int port_corner_one(struct port_cor
 		if (all & PORT_CORNER_BEFORE)
 		{
 			port_pixel_counts.near_cut++;
-			return 1;
+			return;
 		}
-		return port_corner_cut(draw, order ? order[a] : a, order ? order[b] : b, order ? order[c] : c);
+		port_corner_put(draw, a, b, c);
+		port_corner_left[draw->kept++][0] |= PORT_CORNER_TO_CUT;
+		draw->to_cut++;
+		return;
 	}
 	port_corner_put(draw, a, b, c);
 	if (draw->culls && port_cull_drops(x[a], y[a], x[b], y[b], x[c], y[c], draw->mode))
@@ -309,7 +399,6 @@ static inline __attribute__((always_inline)) int port_corner_one(struct port_cor
 		draw->kept++;
 		draw->left++;
 	}
-	return 1;
 }
 
 /* how many of four's bits are set */
@@ -383,18 +472,17 @@ static inline __attribute__((always_inline)) void port_corner_strip_pair(unsigne
 	*b = i + 1 - (i & 1);
 }
 
-/* Process a single strip triangle, returning zero if the draw needs ordinary assembly. */
-static inline __attribute__((always_inline)) int port_corner_strip_one(struct port_corner_draw *draw, unsigned i)
+/* Process a single strip triangle. */
+static inline __attribute__((always_inline)) void port_corner_strip_one(struct port_corner_draw *draw, unsigned i)
 {
 	unsigned a, b;
 	port_corner_strip_pair(i, &a, &b);
-	return port_corner_one(draw, a, b, i + 2);
+	port_corner_one(draw, a, b, i + 2);
 }
 
-/* Processes a triangle strip and returns 1 on success. Returns 0 if the
-   caller must use ordinary assembly for the whole draw. Swapping the
-   first two corners of every other triangle keeps the winding consistent. */
-static inline __attribute__((always_inline)) int port_corner_strip(struct port_corner_draw *draw, DWORD mode)
+/* Processes a triangle strip. Swapping the first two corners of every
+   other triangle keeps the winding consistent. */
+static inline __attribute__((always_inline)) void port_corner_strip(struct port_corner_draw *draw, DWORD mode)
 {
 	unsigned const count = draw->count;
 	unsigned i, k;
@@ -412,8 +500,7 @@ static inline __attribute__((always_inline)) int port_corner_strip(struct port_c
 				continue;
 			}
 			for (k = i; k < i + 4; k++)
-				if (!port_corner_strip_one(draw, k))
-					return 0;
+				port_corner_strip_one(draw, k);
 			continue;
 		}
 		x0 = _mm_loadu_ps(port_corner_x + i);
@@ -435,9 +522,7 @@ static inline __attribute__((always_inline)) int port_corner_strip(struct port_c
 		}
 	}
 	for (; i + 2 < count; i++)
-		if (!port_corner_strip_one(draw, i))
-			return 0;
-	return 1;
+		port_corner_strip_one(draw, i);
 }
 
 /* every third of twelve numbers, from the first, the second and the third */
@@ -448,7 +533,7 @@ static inline __attribute__((always_inline)) int port_corner_strip(struct port_c
 	b = _mm_shuffle_ps(lm, mh, _MM_SHUFFLE(3, 1, 2, 0)); \
 	c = _mm_shuffle_ps(lm, h, _MM_SHUFFLE(3, 0, 3, 1)); } while (0)
 
-static inline __attribute__((always_inline)) int port_corner_list(struct port_corner_draw *draw, DWORD mode)
+static inline __attribute__((always_inline)) void port_corner_list(struct port_corner_draw *draw, DWORD mode)
 {
 	unsigned const count = draw->count;
 	unsigned i, k;
@@ -466,8 +551,7 @@ static inline __attribute__((always_inline)) int port_corner_list(struct port_co
 				continue;
 			}
 			for (k = i; k < i + 12; k += 3)
-				if (!port_corner_one(draw, k, k + 1, k + 2))
-					return 0;
+				port_corner_one(draw, k, k + 1, k + 2);
 			continue;
 		}
 		PORT_CORNER_THIRDS(port_corner_x + i, xa, xb, xc);
@@ -485,9 +569,7 @@ static inline __attribute__((always_inline)) int port_corner_list(struct port_co
 		}
 	}
 	for (; i + 2 < count; i += 3)
-		if (!port_corner_one(draw, i, i + 1, i + 2))
-			return 0;
-	return 1;
+		port_corner_one(draw, i, i + 1, i + 2);
 }
 
 /* a list that names its vertices by number, with nothing to cut and nothing past
@@ -512,37 +594,48 @@ static void port_corner_inside_list(struct port_corner_draw *draw)
 /* ---- a draw ---- */
 
 /* Builds the triangle list in the same order as port_assemble for each
-   kind of primitive. Returns 1 on success. Returns 0 if the caller must
-   use ordinary assembly for the whole draw. */
-static int port_corner_triangles(struct port_corner_draw *draw, D3DPRIMITIVETYPE primitive)
+   kind of primitive, with the triangles that need a cut marked. */
+static void port_corner_triangles(struct port_corner_draw *draw, D3DPRIMITIVETYPE primitive)
 {
 	unsigned i;
 	/* Pass constant modes so port_corner_four needs no mode tests inside either loop. */
 	switch ((int)primitive)
 	{
 	case D3DPT_TRIANGLESTRIP:
-		return draw->mode == D3DCULL_CCW ? port_corner_strip(draw, D3DCULL_CCW) :
-			draw->mode == D3DCULL_CW ? port_corner_strip(draw, D3DCULL_CW) : port_corner_strip(draw, 0);
+		if (draw->mode == D3DCULL_CCW)
+			port_corner_strip(draw, D3DCULL_CCW);
+		else if (draw->mode == D3DCULL_CW)
+			port_corner_strip(draw, D3DCULL_CW);
+		else
+			port_corner_strip(draw, 0);
+		break;
 	case D3DPT_TRIANGLELIST:
-		return draw->mode == D3DCULL_CCW ? port_corner_list(draw, D3DCULL_CCW) :
-			draw->mode == D3DCULL_CW ? port_corner_list(draw, D3DCULL_CW) : port_corner_list(draw, 0);
+		if (draw->mode == D3DCULL_CCW)
+			port_corner_list(draw, D3DCULL_CCW);
+		else if (draw->mode == D3DCULL_CW)
+			port_corner_list(draw, D3DCULL_CW);
+		else
+			port_corner_list(draw, 0);
+		break;
 	case D3DPT_TRIANGLEFAN:
 		for (i = 1; i + 1 < draw->count; i++)
-			if (!port_corner_one(draw, 0, i, i + 1))
-				return 0;
-		return 1;
+			port_corner_one(draw, 0, i, i + 1);
+		break;
 	case D3DPT_QUADLIST:
 		for (i = 0; i + 3 < draw->count; i += 4)
-			if (!port_corner_one(draw, i, i + 1, i + 2) || !port_corner_one(draw, i, i + 2, i + 3))
-				return 0;
-		return 1;
-	case PORT_PRIMITIVE_QUADSTRIP:
-		for (i = 0; i + 3 < draw->count; i += 2)
-			if (!port_corner_one(draw, i, i + 1, i + 3) || !port_corner_one(draw, i, i + 3, i + 2))
-				return 0;
-		return 1;
+		{
+			port_corner_one(draw, i, i + 1, i + 2);
+			port_corner_one(draw, i, i + 2, i + 3);
+		}
+		break;
 	default:
-		return 0;
+		/* (a strip of quads, the one kind left that port_primitive_culled takes) */
+		for (i = 0; i + 3 < draw->count; i += 2)
+		{
+			port_corner_one(draw, i, i + 1, i + 3);
+			port_corner_one(draw, i, i + 3, i + 2);
+		}
+		break;
 	}
 }
 
@@ -564,7 +657,6 @@ static void port_corner_in_order(struct port_corner_draw const *draw)
 static void port_corner_begin(struct port_corner_draw *draw, struct port_pixel_state const *pixel, int pixel_on,
 	DWORD const rectangle[4])
 {
-	unsigned i;
 	draw->mode = D3D__RenderState[D3DRS_CULLMODE];
 	draw->culls = draw->mode == D3DCULL_CW || draw->mode == D3DCULL_CCW;
 	draw->depth = pixel->depth;
@@ -572,11 +664,8 @@ static void port_corner_begin(struct port_corner_draw *draw, struct port_pixel_s
 	draw->z_range = draw->depth == PORT_DEPTH_WINDOW_Z && port_depth_culled();
 	draw->low = _mm_setr_ps((float)rectangle[0] - 1.0f, (float)rectangle[1] - 1.0f, -INFINITY, -INFINITY);
 	draw->high = _mm_setr_ps(INFINITY, INFINITY, (float)rectangle[2] + 1.0f, (float)rectangle[3] + 1.0f);
-	draw->stage_count = 0;
-	for (i = 0; i < PORT_TEXTURE_STAGES; i++)
-		if (pixel_on && pixel->samplers[i].on)
-			draw->stages[draw->stage_count++] = i;
-	draw->kept = draw->culled = draw->left = draw->past = 0;
+	port_corner_stages(draw, pixel, pixel_on);
+	draw->kept = draw->to_cut = draw->culled = draw->left = draw->past = 0;
 }
 
 int port_assemble_named(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vertices, unsigned used, unsigned room,
@@ -603,7 +692,8 @@ int port_assemble_named(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vert
 		struct port_triangle_counts before;
 		port_triangle_counts_read(&before);
 		port_corner_in_order(&draw);
-		if (!port_corner_triangles(&draw, primitive))
+		port_corner_triangles(&draw, primitive);
+		if (draw.to_cut && !port_corner_cut_marked(&draw))
 		{
 			port_triangle_counts_set(&before);
 			port_corner_put_back(&draw, used);
@@ -613,9 +703,10 @@ int port_assemble_named(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vert
 	port_pixel_counts.culled += draw.culled;
 	out->corners = port_corner_left;
 	out->count = draw.kept;
+	out->used = draw.used;
 	out->before_guard = draw.left;
 	out->past = draw.past;
-	out->nowhere = _mm_movemask_ps(_mm_cmpunord_ps(draw.sum, draw.sum)) != 0;
+	out->nowhere = port_corner_nowhere(&draw);
 	return 1;
 }
 

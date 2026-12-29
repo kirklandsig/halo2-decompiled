@@ -63,8 +63,10 @@ int __stdcall XNetCleanup(void)
 }
 
 /* Reports the link as active when the port has a host address and the
-   game's ports are available. The first poll after a bind failure on a
-   configured base still reports the link as active if it has an address.
+   game's ports are available. After a bind failure on a configured base two
+   polls do not go by the port: the first still reports the link as active if
+   it has an address, and the second reports it as down even if the port is
+   free by then (port_is_taken).
    Polled every frame, it also reads waiting QoS probes, answers and hellos
    and sends this copy's hello when due. */
 DWORD __stdcall XNetGetEthernetLinkStatus(void)
@@ -73,7 +75,7 @@ DWORD __stdcall XNetGetEthernetLinkStatus(void)
 	if (port_transport_on)
 		port_hello();
 	port_probes_run();
-	return port_net_title(NULL, NULL) == 0 && !port_is_taken() ? XNET_ETHERNET_LINK_ACTIVE : 0;
+	return port_net_link() == 0 && !port_is_taken() ? XNET_ETHERNET_LINK_ACTIVE : 0;
 }
 
 /* The online service's start-up and clean-up (xonline.h): the service has

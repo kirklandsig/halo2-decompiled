@@ -222,7 +222,7 @@ ENTRY(IDirectSoundBuffer_GetStatus, 8);
 void WINAPI IDirectSoundBuffer_GetStatus(LPDIRECTSOUNDBUFFER b, DWORD *status)
 {
     b = PORT_MAC_OBJECT(b);
-    sound_lock_and_mix();
+    sound_lock_and_mix_if_step_due();
     int playing = b->playing || ((b->flags & DSBCAPS_MIXIN) && sound_stream_feeds_buffer(b));
     *status = playing && !b->paused ? DSBSTATUS_PLAYING : 0;
     sound_unlock();
@@ -287,10 +287,13 @@ void WINAPI IDirectSoundBuffer_SetMixBinVolumes(LPDIRECTSOUNDBUFFER b, const DSM
 ENTRY(IDirectSoundBuffer_SetFilter, 8);
 void WINAPI IDirectSoundBuffer_SetFilter(LPDIRECTSOUNDBUFFER b, const DSFILTERDESC *filter)
 {
-    sound_lock_and_mix();
-    if (filter->dwMode != b->voice.filter.dwMode)
-        clear_buffer_filters(b);
-    b->voice.filter = *filter;
+    sound_lock_without_mixing();
+    if (memcmp(&b->voice.filter, filter, sizeof(*filter))) {
+        sound_mix_if_step_due();
+        if (filter->dwMode != b->voice.filter.dwMode)
+            clear_buffer_filters(b);
+        b->voice.filter = *filter;
+    }
     sound_unlock();
 }
 
@@ -308,10 +311,12 @@ static void set_source_environment(struct source_settings *settings, const DSI3D
 ENTRY(IDirectSoundBuffer_SetI3DL2Source, 12);
 void WINAPI IDirectSoundBuffer_SetI3DL2Source(LPDIRECTSOUNDBUFFER b, const DSI3DL2BUFFER *source, DWORD apply)
 {
-    sound_lock_and_mix();
+    sound_lock_without_mixing();
     set_source_environment(&b->staged, source);
-    if (apply == DS3D_IMMEDIATE)
+    if (apply == DS3D_IMMEDIATE) {
+        sound_mix_if_step_due();
         set_source_environment(&b->spatial, source);
+    }
     sound_unlock();
 }
 
@@ -344,10 +349,11 @@ void WINAPI IDirectSoundBuffer_SetMinDistance(LPDIRECTSOUNDBUFFER b, float value
 ENTRY(IDirectSoundBuffer_SetRolloffFactor, 12);
 void WINAPI IDirectSoundBuffer_SetRolloffFactor(LPDIRECTSOUNDBUFFER b, float factor, DWORD apply)
 {
-    sound_lock_and_mix();
+    sound_lock_without_mixing();
     b->staged.rolloff = factor;
     b->staged.own_rolloff = 1;
     if (apply == DS3D_IMMEDIATE) {
+        sound_mix_if_step_due();
         b->spatial.rolloff = factor;
         b->spatial.own_rolloff = 1;
     }

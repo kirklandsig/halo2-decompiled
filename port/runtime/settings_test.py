@@ -44,6 +44,7 @@ PORT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(PORT / "runtime"), str(PORT)]
 import settings     # noqa: E402  (this folder's)
 import test_programs    # noqa: E402  (port/test_programs.py)
+import test_tools       # noqa: E402  (this folder's)
 
 BEGINNINGS = r"(?:HALO2_PORT|PORT_ONLINE|PORT_PC_CHECK)_"
 NAME = re.compile(BEGINNINGS + r"[A-Z0-9_]*[A-Z0-9]")
@@ -55,7 +56,7 @@ TESTS_OWN = ("HALO2_PORT_TEST_",)
 # play is not among them
 PLAYERS = {"HALO2_PORT_" + name for name in (
     "DRIVE_D COPY_IMAGE CONTENT XBE ROOT DRIVE_U DRIVE_Z WINDOW_FULLSCREEN WIDESCREEN WINDOW_FIT SPLIT_SCREEN_DETAIL "
-    "GRAPHICS VULKAN_DEVICE SOUND_OUTPUT SOUND_ALSA_DEVICE WINDOW_MOUSE WINDOW_MOUSE_AIM WINDOW_FULLSCREEN_KEY WINDOW_MAP "
+    "GRAPHICS VULKAN_DEVICE VULKAN_LIGHT SOUND_OUTPUT SOUND_ALSA_DEVICE WINDOW_MOUSE WINDOW_MOUSE_AIM WINDOW_FULLSCREEN_KEY WINDOW_MAP "
     "WINDOW_MAP_FILE WINDOW_PLAYER GAMEPADS GAMEPAD_SWAP_XY GAMEPAD_KIND GAMEPAD_MAP GAMEPAD_MAP_FILE TILT_AIM "
     "TILT_AIM_SPEED TILT_AIM_INVERT_HORIZONTAL TILT_AIM_INVERT_VERTICAL CAMPAIGN_PLAYERS LOG LOG_MB").split()} | {
         "PORT_ONLINE_HEADSET", "PORT_ONLINE_HEADSET_MICROPHONE", "PORT_ONLINE_HEADSET_EARPIECE", "PORT_ONLINE_ADDRESS",
@@ -152,7 +153,7 @@ def said_by_folder(page):
 
 
 def list_mark(groups):
-    """the mark for the settings a file has, as port_settings_list (settings.c) makes it"""
+    """the mark for the settings a file has, as port_settings_list (settings_written.h) makes it"""
     number = 2166136261
     for name, setting in settings.known(groups).items():
         for letter in (name + " ").encode() if setting.in_file else b"":
@@ -180,8 +181,8 @@ def remark(words):
 
 
 def file_text(groups):
-    """the settings file of a first start: its head as settings.c has it, then every setting"""
-    source = (PORT / "runtime" / "settings.c").read_text()
+    """the settings file of a first start: its head as settings_written.h has it, then every setting"""
+    source = (PORT / "runtime" / "settings_written.h").read_text()
     head = re.search(r"port_settings_head\[\] = \{\n(.*?)\n\};", source, re.S).group(1)
     lines = []
     for text in re.findall(r'((?:"(?:\\.|[^"\\])*"\s*)+),', head + ","):
@@ -211,7 +212,7 @@ def faults(files, groups, players=PLAYERS):
               if setting.usual and not settings.takes(setting.takes, setting.usual)]
     found += ["%s stands among the settings of the player's file, which are for what a PC needs alone (PLAYERS)" % name
               for name, setting in known.items() if setting.in_file and name not in players]
-    found += ["%s takes %s, a form that the game's reader of the player's file does not know (settings.c, port_part_takes)" % (name, form)
+    found += ["%s takes %s, a form that the game's reader of the player's file does not know (settings_values.h, port_part_takes)" % (name, form)
               for name, setting in known.items() if setting.in_file for form in setting.takes.split("|")
               if ".." in form and not WHOLE_RANGE.fullmatch(form)]
     kinds = [in_file for _, _, in_file, _ in groups]
@@ -285,14 +286,15 @@ class Case:
     where it is not the usual one; MODE and AFTER: a run of the game alone that writes the file (settings_file_test.cpp).
     TELLS: words of the one line about the whole file; SHUT: what nobody may open, the "file" or its "folder", or a "folder
     in its place"; ROOM: how long a file may grow (for a full disk); SAID: its lines have been said; BESIDE: what a settings
-    file beside the program has, which then lies in a folder of its own"""
+    file beside the program has, which then lies in a folder of its own; MOVES: the folder in the case's own that the file
+    moves the saves to, where no second settings file may appear"""
 
     def __init__(self, what, data=None, want=None, wrong=(), given=None, seen=None, named=None, mode=None, after=None,
-                 tells=None, shut=None, room=None, said=False, beside=None):
+                 tells=None, shut=None, room=None, said=False, beside=None, moves=None):
         self.what, self.data, self.want, self.wrong = what, data, want or {}, list(wrong)
         self.tells, self.shut, self.room, self.said, self.beside = tells, shut, room, said, beside
         self.given, self.seen, self.named = given or {}, seen or {}, named
-        self.mode, self.after = mode, after
+        self.mode, self.after, self.moves = mode, after, moves
 
 
 PROGRAM_FOLDER = "program"     # a program's own, in the folder of its case
@@ -373,6 +375,10 @@ HALO2_PORT_GAMEPAD_MAP_FILE = "pads.txt"
 """ % (LETTERS, LETTERS)
 PATHS_WANT = {"HALO2_PORT_DRIVE_U": "ROOT/" + LETTERS, "HALO2_PORT_DRIVE_N": "ROOT/the maps",
               "HALO2_PORT_WINDOW_MAP_FILE": "ROOT/my keys/%s.txt" % LETTERS, "HALO2_PORT_GAMEPAD_MAP_FILE": "ROOT/pads.txt"}
+# a file that moves the saves; the folder it lies in is the choice of a start file, as a folder drives beside the program is
+MOVES = "HALO2_PORT_ROOT = elsewhere\nHALO2_PORT_LOG_MB = 3\n"
+MOVES_WANT = {"HALO2_PORT_ROOT": "ROOT/elsewhere", "HALO2_PORT_LOG_MB": "3"}
+MOVES_GIVEN = {"HALO2_PORT_FILE_FIRST": "HALO2_PORT_ROOT"}
 crlf = lambda text: text.replace("\n", "\r\n")
 # a range with both its ends, the one kind the game's reader knows
 WHOLE_RANGE = re.compile(r"\b([0-9]+(?:\.[0-9]+)?)\.\.([0-9]+(?:\.[0-9]+)?)(?=\||$)")
@@ -440,6 +446,8 @@ def cases():
         Case("a setting that is there and empty is none", b"HALO2_PORT_LOG_MB = 3\n", {"HALO2_PORT_LOG_MB": "3"},
              given={"HALO2_PORT_LOG_MB": ""}),
         Case("another file, in a folder with letters of other languages", PATHS.encode(), PATHS_WANT, named=LETTERS + "/my settings.txt"),
+        Case("a line that moves the saves, and not the file with them", b"HALO2_PORT_ROOT = @ROOT@/.\n",
+             given={"HALO2_PORT_FILE_FIRST": "HALO2_PORT_ROOT", "HALO2_PORT_ROOT": "ROOT"}),
         Case("no file at all", mode="none"),
         Case("no file wanted", b"HALO2_PORT_LOG_MB = 3\n", given={"HALO2_PORT_SETTINGS_FILE": "0"}, mode="start", after="same"),
         Case("the first start writes the file", mode="start", after=first),
@@ -455,7 +463,14 @@ def cases():
              mode="start", after=added(crlf(older + "# mine"), groups, "\r\n")),
         Case("and in its letters", b"\xff\xfe" + crlf(older).encode("utf-16-le"), {"HALO2_PORT_LOG_MB": "4"}, mode="start",
              after=b"\xff\xfe" + added(crlf(older), groups, "\r\n").encode("utf-16-le")),
-        Case("but not behind half a letter, where nobody could read them", b"\xff\xfe" + crlf(older).encode("utf-16-le") + b"\n",
+        Case("and in the place of the zeros that a power cut left of them", older.encode() + bytes(900), {"HALO2_PORT_LOG_MB": "4"},
+             wrong=[older.count("\n") + 1], mode="start", after=added(older, groups)),
+        Case("of such zeros in its letters too", b"\xff\xfe" + crlf(older).encode("utf-16-le") + bytes(20000), {"HALO2_PORT_LOG_MB": "4"},
+             wrong=[older.count("\n") + 1], mode="start",
+             after=b"\xff\xfe" + added(crlf(older), groups, "\r\n").encode("utf-16-le")),
+        Case("but not behind zeros in the middle, where the game cannot tell what is there", older.encode() + bytes(9) + b"\n",
+             {"HALO2_PORT_LOG_MB": "4"}, wrong=[older.count("\n") + 1], mode="start", after="same"),
+        Case("nor behind half a letter, where nobody could read them", b"\xff\xfe" + crlf(older).encode("utf-16-le") + b"\n",
              {"HALO2_PORT_LOG_MB": "4"}, mode="start", after="same"),
         Case("a folder nobody may write into", named="shut/mine.txt", mode="start", shut="folder", tells="cannot be written"),
         Case("a file nobody may read", b"HALO2_PORT_LOG_MB = 3\n", mode="start", shut="file", tells="cannot be read"),
@@ -475,6 +490,10 @@ def cases():
              beside=b"HALO2_PORT_LOG_MB = 4\n", tells="and not the settings.txt beside its program"),
         Case("the file beside the program, which a setting names", b"HALO2_PORT_LOG_MB = 3\n", {"HALO2_PORT_LOG_MB": "3"},
              named=PROGRAM_FOLDER + "/" + settings.FILE_NAME, beside=b"HALO2_PORT_LOG_MB = 3\n"),
+        Case("a file that moves the saves stays where it is", MOVES.encode(), MOVES_WANT, given=MOVES_GIVEN, mode="start", after="same",
+             moves="elsewhere"),
+        Case("and so it does for the game that this start begins", MOVES.encode(), MOVES_WANT, given=MOVES_GIVEN, mode="start-again",
+             after="same", moves="elsewhere"),
     ]
 
 
@@ -489,6 +508,9 @@ def make_file(case, root, prefix=""):
         path.parent.mkdir(parents=True, exist_ok=True)
     if case.data is not None:
         path.write_bytes(file_data(case, prefix + str(root)))
+    if case.moves:
+        (pathlib.Path(root) / case.moves).mkdir()
+        test_tools.mark_test_root(pathlib.Path(root) / case.moves)
     if case.shut == "folder in its place":
         path.mkdir()
     elif case.shut:
@@ -584,8 +606,10 @@ def shell_faults():
                 # its callers ask it for folders and files alone; any other line is only found
                 for ask, names in (("place", [n for n in want if settings.lookup(n, known).takes in ("file", "folder")]),
                                    ("in_file", [n for n in want if settings.lookup(n, known).takes not in ("file", "folder")])):
-                    env = dict(PATH=os.environ["PATH"], HOME=root, HALO2_PORT_ROOT=root, NAMES=" ".join(names),
-                               **({settings.FILE_SETTING: str(path)} if case.named else {}))
+                    # (a folder for the saves in the environment would go before the one in the file)
+                    env = dict(PATH=os.environ["PATH"], HOME=root, NAMES=" ".join(names),
+                               **({settings.FILE_SETTING: str(path)} if case.named or case.moves else {}))
+                    env.update({} if case.moves else {"HALO2_PORT_ROOT": root})
                     p = subprocess.run([shell, "-c", script % (next(iter(parts)), ask)], env=env, capture_output=True, text=True, errors="surrogateescape")
                     got = dict(line.split("=", 1) for line in p.stdout.splitlines())
                     if got != {name: want[name] for name in names} or p.stderr:
@@ -628,7 +652,7 @@ def run_checks(extra, root, prefix, output, errors):
     origin = dict(line[5:].split(" ", 1) for line in output.splitlines() if line.startswith("FROM "))
     aside = ("HALO2_PORT_ROOT", "HALO2_PORT_INPUT_DIR", "HALO2_PORT_GAMEPADS", "HALO2_PORT_FILE_FIRST", settings.FILE_SETTING)
     got = {name: same(value) for name, value in values.items() if name not in aside}
-    want = {name: same(value) for name, value in wanted(case, where).items()}
+    want = {name: same(value) for name, value in wanted(case, where).items() if name not in aside}
     checks.append((got == want, "has the file's values", "it has %r and not %r" % (
         {k: v for k, v in got.items() if want.get(k) != v}, {k: v for k, v in want.items() if got.get(k) != v})))
     first = case.given.get("HALO2_PORT_FILE_FIRST", "").split()
@@ -644,6 +668,10 @@ def run_checks(extra, root, prefix, output, errors):
         checks.append((numbers == ([] if case.said else case.wrong) and len(lines) == len(numbers), "one line for each line it cannot use", repr(lines)))
         checks.append(("192.0" not in "".join(lines), "and none says the player's address", repr(lines)))
     path, there = file_path(case, root), None
+    if case.moves:
+        checks.append((same(values.get("HALO2_PORT_ROOT", "")) == where + "/" + case.moves and
+                       not (pathlib.Path(root) / case.moves / settings.FILE_NAME).exists(),
+                       "moves the saves, and makes no settings file there", repr(values.get("HALO2_PORT_ROOT"))))
     if case.shut == "file":
         path.chmod(0o600)
     if path.is_file():

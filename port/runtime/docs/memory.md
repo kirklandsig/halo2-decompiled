@@ -39,8 +39,9 @@ For a physical address `p` the game reads a graphics resource at `p | 0x80000000
 `p | 0xf0000000`. A write through either address must be visible through the other. The two views of the graphics
 data start at `0x83145000` and `0xf3145000`.
 
-The runtime reserves the ranges at constructor priority 101. Then `port_video_map` in
-`port/graphics/graphics_memory.c` calls `port_host_map_twin` at priority 102, before the game's constructors.
+On Linux the runtime reserves the ranges at constructor priority 101, on Windows before any constructor. Then
+`port_video_map` in `port/graphics/graphics_memory.c` calls `port_host_map_twin` at priority 102, before the game's
+constructors.
 
 - **Linux:** an in-memory file, mapped shared at each address.
 - **Windows:** a section of the page file's memory and two views. A view starts at a multiple of 64 KB, so the block

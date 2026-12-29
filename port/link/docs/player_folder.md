@@ -36,10 +36,10 @@ command writes the folder `DIR` and beside it `DIR.zip` for Windows or `DIR.tar.
   files' dates and the Windows programs' own are the commit's. With changes in the tree that are in no commit
   `built-from.txt` names the changed files and says that the build is one to try, not one to hand on.
 - **Its name.** `--build-name "test build 5"` puts that into the window's title, the first line of `log.txt`, the page
-  and `built-from.txt`, so a tester's words can be held to one build. On Windows `play.cmd` then starts no other build's
+  and `built-from.txt`, so a tester's words can be held to one build. The start file then starts no other build's
   program.
 - **System Link** works by default, between programs of one build: another version of the compiler can round a
-  number otherwise, and the two games drift apart. `--no-online-native` leaves it out.
+  number otherwise, and the two games drift apart. `-- --no-online-native` leaves it out.
 - **Settings.** A player's start chooses the largest window that fits, the graphics card and the sound: on Windows the
   program itself (`port/runtime/launch_windows.c`), on Linux `play.sh`. `--set NAME=VALUE` sets a default for
   `HALO2_PORT_*` or `PORT_ONLINE_*`. Windows stores it in the program. The environment takes priority
@@ -68,7 +68,7 @@ wanted and cannot be had the start file shows what `check-pc.sh` says. A 64-bit 
   package does not ask for it. `check-pc.sh` looks for it, and `play.sh` shows the check after such an end.
 - **Releases without 32-bit libraries.** Red Hat's 10 and its like (AlmaLinux, Rocky) have none at all, openSUSE Leap 16
   has the C library's and no window library, graphics loader or desktop's sound. The game does not run there, and
-  `check-pc.sh` says so in place of a command. Red Hat 9's like has all but the music's decoder.
+  `check-pc.sh` says so in place of a command. Red Hat 9's like has all but the decoder for the music and the films.
 
 What the game does without each:
 
@@ -79,7 +79,7 @@ What the game does without each:
 | the graphics loader, or every driver | is drawn by the processor: the menus run, a level is too slow to play |
 | the desktop's sound library | plays through the sound card's (`libasound.so.2`) |
 | both sound libraries | is silent. Where the window's library is itself linked with the sound card's, as on Ubuntu, there is no window either |
-| the music's decoder | plays without its music, and says so |
+| the decoder for the music and the films | plays without both, and says so |
 
 It does not start on Ubuntu 20.04 and Debian 11 (version 2.31), on the systems of Red Hat's version 8 (2.28), or where
 there is another C library (Alpine). The names it asks for that are newer than 2.31 all have an older form or a call of
@@ -106,10 +106,11 @@ The Linux desktop launcher still needs a test on a real PC.
 
 ## A newer version
 
-The saves and everything else the game writes are the user's, not the folder's. So a newer version is a new folder,
-unpacked anywhere: it finds the copy of the game and the saved games, and the old folder can be deleted. On Windows
-`update.cmd` puts it into the folder that is there instead, if the player wants that. [Where the
-saves are](../../docs/saves.md) has the places, and what two games at once on one PC need.
+The saves and the settings lie with the user's own files, not in the folder, unless it has a folder `drives`. So a newer
+version is a new folder, unpacked anywhere: it finds the copy of the game and the saved games, and the old folder can be
+deleted. A folder `drives` has to be moved to the new one first. On Windows `update.cmd` puts the new version into the
+folder that is there instead, if the player wants that. [Where the saves are](../../docs/saves.md) has the places, and
+what two games at once on one PC need.
 
 ## After a game
 
@@ -117,8 +118,8 @@ saves are](../../docs/saves.md) has the places, and what two games at once on on
 links: the files are with the saves, since the folder may be one that nobody can write to, and then there are no links.
 A start from a menu or by a double click has nobody who reads the program's lines, so the program keeps them itself ([On
 a Linux desktop](../../runtime/docs/linux.md#the-log)). In a terminal `play.sh` stands between the two: the lines go to
-the terminal and into the log, 32 MB at most, Ctrl+C stays the game's, and the game's status comes back.
-`HALO2_PORT_LOG=0` keeps no log.
+the terminal and into the log, 8 MB at most (16 MB in some shells), Ctrl+C stays the game's, and the game's status
+comes back. On Linux `HALO2_PORT_LOG=0` keeps no log.
 
 **On Windows** the text window belongs to the game: closed first, it ends the game at once ([Started by a
 player](../../runtime/docs/windows.md#started-by-a-player)). The music needs the decoder that comes with Windows; the

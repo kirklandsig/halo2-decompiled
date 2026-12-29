@@ -4,7 +4,7 @@ This page explains which C library the game calls and where the port supplies it
 On x86 the game uses fastcall by default. The small headers in `compat/` declare the C library calls
 `__cdecl` so the game passes their arguments on the stack.
 
-Most calls go to the host's library. On Linux, `port/link/game_runtime.c` aligns the stack before
+Most calls go to the host's library. On x86 Linux, `port/link/game_runtime.c` aligns the stack before
 passing calls on. `compat/msvc_runtime.c` and its private headers in `compat/runtime/` supply the
 following functions.
 
@@ -29,12 +29,13 @@ all four. On Linux the port supplies them and reads the arguments separately. A 
 
 The game's headers redirect `fopen` and `qsort` on both Linux and Windows. On Linux they also
 redirect `rand` and variable-size `memcpy` calls. `compat/string.h` handles constant-size copies
-on both systems. The port's own C code keeps the host's library calls.
+on both systems. The port's own C code calls the host's library itself, on Windows by way of
+`port/runtime/host_windows.h`.
 
 | Call | What the game relies on | The host |
 | --- | --- | --- |
 | `rand` | 0 to 32767, by the generator Microsoft publishes | Linux: another one, up to 2,147,483,647 |
-| `memcpy` | a copy of a fixed size goes forward, so a cleared first entry can be spread over a table; any other may overlap | Linux: neither is promised |
+| `memcpy` | a copy of a fixed size goes forward, so a cleared first entry can be spread over a table; any other may overlap | promises neither, on either system |
 | `fopen` | the console's paths, `d:\...` | cannot open them, on either system |
 | `qsort` | the order of equal entries, which a player sees | each library has its own |
 
@@ -56,7 +57,7 @@ On x86 the game's sines, arc tangents and logarithms use the processor's own ins
 
 Approximate reciprocals and reciprocal square roots can differ between processors. On x86,
 `HALO2_PORT_RECIPROCAL=table` makes the vector calls and assembly replacements use tables from
-one Intel processor (`compat/reciprocal.h`). ARM uses the tables by default. The console's results
+one Intel processor (`compat/reciprocal.h`). ARM always uses the tables. The console's results
 are unknown.
 
 The runtime also supplies the [processor's time stamp counter](#the-processors-time-stamp-counter).
@@ -64,7 +65,8 @@ The runtime also supplies the [processor's time stamp counter](#the-processors-t
 The game also fixes values that would otherwise depend on earlier uses of the stack.
 
 - `src/hs_evaluation.cpp` zero-extends byte results and sign-extends short results from script functions.
-- `src/render_single_views.cpp` sets the menu model's fog flag so it draws clear of earlier fog.
+- `src/render_single_views.cpp` sets the menu model's fog flag and clears its scaling flag, so it draws clear of
+  earlier fog and its shaders get a copy of the screen.
 - `src/sound_play_requests.cpp` fills the location marks compared byte for byte when sharing a voice.
 - `src/havok_weld_entry_append.cpp` gives a contact without a place the distance 0, by which contacts are sorted.
 

@@ -6,7 +6,8 @@
    due and go back to sleep. This keeps the clock readings independent
    of how busy the PC is. The test waits on the real clock for the threads
    to catch up. If they take too long, it records a failure and stops
-   waiting for them.
+   waiting for them. Where threads come and go meanwhile, such as the
+   reader that each gamepad gets, g_test_clock_others counts those.
 
    A test that includes this links with the host's clock and its nanosleep
    wrapped (test.py, CLOCK_WRAPS; windows_tests.py, CLOCK_WRAPS). */
@@ -40,11 +41,12 @@ enum { TEST_CLOCK_STEADY = 1, TEST_CLOCK_THREADS = 4, TEST_CLOCK_STEP_MS = 5, TE
    The owner advances it. Each sleeping runtime thread claims a free
    slot in g_test_clock_until and stores its wake time there. Zero
    marks a free slot. g_test_clock_threads counts the sleepers the
-   owner expects. */
+   owner expects, and g_test_clock_others, if set, returns how many more
+   there are now. */
 static test_moment g_test_clock_from;
 static volatile long g_test_clock, g_test_clock_until[TEST_CLOCK_THREADS];
 static unsigned long g_test_clock_owner;
-static int g_test_clock_threads;
+static int g_test_clock_threads, (*g_test_clock_others)();
 
 static long test_clock_now() { return __sync_fetch_and_add(&g_test_clock, 0); }
 
@@ -78,17 +80,24 @@ static int test_clock_sleepers()
 	return count;
 }
 
+/* whether a thread that is expected to sleep does not, or not past the current test time */
+static bool test_clock_awaits()
+{
+	return test_clock_sleepers() < g_test_clock_threads + (g_test_clock_others ? g_test_clock_others() : 0);
+}
+
 /* Wait for all the expected threads to sleep past the current test time.
    After about a minute of requested sleep on the real clock, record a
    failure and skip this wait for all subsequent steps. */
 static void test_clock_settle()
 {
-	for (int i = 0; i < TEST_CLOCK_SETTLE_ATTEMPTS && test_clock_sleepers() < g_test_clock_threads; i++)
+	for (int i = 0; i < TEST_CLOCK_SETTLE_ATTEMPTS && test_clock_awaits(); i++)
 		test_clock_rest();
-	if (test_clock_sleepers() < g_test_clock_threads)
+	if (test_clock_awaits())
 	{
 		TEST_CHECK("Sleep", "each of the runtime's threads comes to its next wait", false);
 		g_test_clock_threads = 0;
+		g_test_clock_others = NULL;
 	}
 }
 
@@ -124,7 +133,9 @@ extern "C" int __cdecl TEST_CLOCK_SLEEP(__wrap_)(const test_moment *wait, test_m
 
 /* Give the calling test thread control of the steady clock.
    Call this before the runtime threads that sleep on this clock start.
-   Pass the number of those threads, at most TEST_CLOCK_THREADS. */
+   Pass the number of those threads that stay for the whole test. Together
+   with the threads that g_test_clock_others counts, there may be at most
+   TEST_CLOCK_THREADS at a time. */
 static void test_clock_take(int threads)
 {
 	TEST_CLOCK_CALL(__real_)(TEST_CLOCK_STEADY, &g_test_clock_from);

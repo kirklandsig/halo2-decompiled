@@ -24,7 +24,11 @@
    PORT_QUEUED_LEAST. Only draws of thousands of triangles one after the other
    reach PORT_QUEUED_MOST. A new draw's buffer that would go past that waits
    until the queue is drawn to its end and the memory of every other place in
-   the queue is given back. A small draw that would is not put behind another. */
+   the queue is given back. A small draw that would is not put behind another.
+
+   A draw that the host refuses memory for is made at once and in pieces
+   (port_raster_alone in graphics_queue.c). port_triangles_piece has the memory
+   for one, which cannot be refused, so no draw is missing from the picture. */
 
 #define _GNU_SOURCE
 
@@ -157,6 +161,20 @@ static inline __attribute__((always_inline)) void port_vertex_stream(struct port
 	_mm_stream_ps(&to->fog, _mm_load_ss(fog));
 }
 
+static inline __attribute__((always_inline)) void port_vertex_of_device(struct port_band_vertex *to,
+	struct port_vertex_out const *v)
+{
+	port_vertex_stream(to, _mm_loadu_ps(&v->x), v->color, v->specular, v->texture, &v->fog);
+}
+
+/* corner K of a triangle written out */
+static inline __attribute__((always_inline)) void port_vertex_of_triangle(struct port_band_vertex *to,
+	struct port_triangle const *t, unsigned k)
+{
+	port_vertex_stream(to, _mm_setr_ps(t->x[k], t->y[k], t->z[k], t->w[k]), t->color[k], t->specular[k], t->texture[k],
+		&t->fog[k]);
+}
+
 /* the numbered vertices and triangles behind those the memory has. Out of line, so that a sampled run shows the copy
    under this name */
 static __attribute__((noinline)) void port_queued_triangles_copy(struct port_queued_triangles *q,
@@ -168,21 +186,34 @@ static __attribute__((noinline)) void port_queued_triangles_copy(struct port_que
 		(size_t)list->count * sizeof(*port_numbered.corners));
 	for (i = 0; i < port_numbered.used; i++)
 		if (list->triangles)
-		{
-			struct port_triangle const *t = &list->triangles[i / 3];
-			unsigned const k = i % 3;
-			port_vertex_stream(&to[i], _mm_setr_ps(t->x[k], t->y[k], t->z[k], t->w[k]), t->color[k], t->specular[k],
-				t->texture[k], &t->fog[k]);
-		}
+			port_vertex_of_triangle(&to[i], &list->triangles[i / 3], i % 3);
 		else
-		{
-			struct port_vertex_out const *v = &list->vertices[port_numbered.from[i]];
-			port_vertex_stream(&to[i], _mm_loadu_ps(&v->x), v->color, v->specular, v->texture, &v->fog);
-		}
+			port_vertex_of_device(&to[i], &list->vertices[port_numbered.from[i]]);
 	/* (seen before the place is published: port_raster_place_filled) */
 	_mm_sfence();
 	q->used += port_numbered.used;
 	q->band_list.count += list->count;
+}
+
+void port_triangles_piece(struct port_band_triangles *piece, struct port_triangle_list const *list, unsigned from)
+{
+	enum { PORT_PIECE_TRIANGLES = 32 };
+	static struct port_band_vertex __attribute__((aligned(64))) vertices[3 * PORT_PIECE_TRIANGLES];
+	static unsigned corners[PORT_PIECE_TRIANGLES][3];
+	unsigned t, k;
+	for (t = 0; t < PORT_PIECE_TRIANGLES && from + t < list->count; t++)
+		for (k = 0; k < 3; k++)
+		{
+			corners[t][k] = 3 * t + k;
+			if (list->triangles)
+				port_vertex_of_triangle(&vertices[3 * t + k], &list->triangles[from + t], k);
+			else
+				port_vertex_of_device(&vertices[3 * t + k], &list->vertices[list->corners[from + t][k]]);
+		}
+	_mm_sfence();
+	piece->vertices = vertices;
+	piece->corners = (unsigned const (*)[3])corners;
+	piece->count = t;
 }
 
 /* ---- the memory ---- */

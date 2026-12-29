@@ -2654,7 +2654,7 @@ void hs_thread_run(long thread_index)
 			short function_index = expression->function_index;
 
 			// Function 3, the conditional pairs, has no evaluator. The console jumps to address 0. The port returns zero.
-			PORT_ONLY(if (!g_hs_functions_table[function_index]->evaluate) hs_thread_return_value(thread_index, 0); else)
+			PORT_ONLY(if (!g_hs_functions_table[function_index]->evaluate) { hs_thread_return_value(thread_index, 0); continue; })
 			g_hs_functions_table[function_index]->evaluate(function_index, thread_index, initialize);
 		}
 		else

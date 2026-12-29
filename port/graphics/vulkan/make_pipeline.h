@@ -35,6 +35,7 @@ static void port_vk_pipeline_corners_of(uint32_t vectors, struct port_vk_pipelin
 }
 
 static int port_vk_make_lost;            /* one said that the device is lost */
+static __thread int port_vk_make_short;  /* the driver had no memory for the pipeline that this thread asked for last */
 
 /* the driver's part of it; 1 when it made the pipeline */
 static int port_vk_make_asked(VkGraphicsPipelineCreateInfo const *info, VkPipeline *out)
@@ -52,6 +53,7 @@ static int port_vk_make_asked(VkGraphicsPipelineCreateInfo const *info, VkPipeli
 		/* (for the threads that make them ahead) */
 		if (made == VK_ERROR_DEVICE_LOST)
 			__atomic_store_n(&port_vk_make_lost, 1, __ATOMIC_RELAXED);
+		port_vk_make_short = made == VK_ERROR_OUT_OF_HOST_MEMORY || made == VK_ERROR_OUT_OF_DEVICE_MEMORY;
 		return 0;
 	}
 #ifdef __APPLE__
@@ -130,15 +132,18 @@ static int port_vk_make_pipeline(VkShaderModule vertex, VkShaderModule fragment,
 	return made;
 }
 
-/* the pipeline that writes the color parts the mask names (the device's
-   bits: red 1, green 2, blue 4, alpha 8). Failure turns the backend off */
+/* Returns the pipeline for a clear that writes the color parts the mask names
+   (the device's bits: red 1, green 2, blue 4, alpha 8), or VK_NULL_HANDLE if it
+   could not be made. It is made once and kept. If there was no memory for it,
+   the processor does this one clear, and the next one asks again. Any other
+   failure turns the backend off. */
 static VkPipeline port_vk_pipeline(VkFlags write)
 {
 	write &= 15;
 	if (port_vk_pipelines[write])
 		return port_vk_pipelines[write];
 	if (!port_vk_make_pipeline(port_vk_vertex_shader, port_vk_fragment_shader, port_vk_pipeline_layout,
-			PORT_VULKAN_CORNER_FLOATS / 4, write, &port_vk_pipelines[write]))
+			PORT_VULKAN_CORNER_FLOATS / 4, write, &port_vk_pipelines[write]) && !port_vk_make_short)
 		port_vk_save_images_and_disable("the host device did not make the drawing pipeline");
 	return port_vk_pipelines[write];
 }

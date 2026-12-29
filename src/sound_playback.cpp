@@ -949,7 +949,8 @@ void sound_voice_restart_stream(short voice_index)
 			s_sound_definition *definition = sound_definition_get(sound->definition_index);
 			// The first argument indexes the channel tables and the second the format tables. The console swaps the two.
 			long offset = sound_format_duration_to_bytes(
-				PORT_OR_CONSOLE((char)definition->type, (char)definition->format), PORT_OR_CONSOLE((char)definition->format, (char)definition->type),
+				PORT_OR_CONSOLE((char)definition->type, (char)definition->format),
+				PORT_OR_CONSOLE((char)definition->format, (char)definition->type),
 				(char)definition->sample_rate_index, voice->playback_time);
 
 			offset -= sound_permutation_chunks_size(voice->chunk_index, voice->permutation);

@@ -2,9 +2,9 @@
 
 Start with Actions for movement, weapons, vehicles and button presses.
 Readings checks how the player reads game memory, sends input and judges results.
-It also checks memory classifications and the result of the pace test.
+It also checks memory classifications and how port/longrun/test.py judges the runs of its counters.
 
-From port/longrun run python3 -B -m unittest tests.test_actions.
+port/longrun/evening_test.py runs it (choices.py). Alone, from port/longrun: python3 -B -m unittest tests.test_actions.
 """
 
 import signal
@@ -452,6 +452,15 @@ class Readings(unittest.TestCase):
         for status, lines, expected in ((0, ["ok"], None), (1, ["first", "last"], "last"), (2, [], "exit 2"),
                                         (1, [""], ""), (None, [], "the run never ended")):
             self.assertEqual(counters.fault_at(counters.PACE, status, lines, None), expected)
+
+    def test_count_past_the_edge(self):
+        """A run that is like the reference run proves something only where its own count went past 2^32."""
+        reference, past = (0, ["PASS a", "done 1"]), counters.PAST % "draws"
+        for lines, expected in ((["PASS a", "done 1", past], None),
+                                (["PASS a", "done 1"], "its count did not go past 2^32"),
+                                (["PASS a", "done 1", counters.PAST % "images"], "its count did not go past 2^32"),
+                                (["FAIL a", "done 1"], "1 results differ")):
+            self.assertEqual(counters.fault_past("draws", counters.MERGE, 0, lines, reference), expected)
 
     def test_walk_checks_each_pad(self):
         """Two pads on the first turn move in opposite directions. Only the one with a reversed stick fails."""

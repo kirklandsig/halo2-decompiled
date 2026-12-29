@@ -17,9 +17,9 @@
    after the last call.
 
    Where a stage's picture comes from the function's caller, its kind is the
-   one seen in runs of the whole game over four maps. The rank is 0 for a pass
-   drawn on more maps than one, 1 for one drawn on one alone or known from the
-   code. */
+   one seen in runs of the whole game over four maps. The rank is 0 for a usual
+   pass, which most levels or the menus draw, 1 for one that few levels draw or
+   that is known from the code alone. */
 
 #include <stddef.h>
 #include <string.h>
@@ -335,11 +335,11 @@ static struct port_own_row const port_own_rows[] = {
 	{P_SENSOR, PORT_OWN_LEVELS, 0, {OWN_RGB, B_LAID}, S_LINEAR(OWN_SURFACE_SWIZZLED)},
 	{P_PLAIN, PORT_OWN_LEVELS, 0, {OWN_RGB, B_OVER}},
 	{P_DECAL, PORT_OWN_LEVELS, 1, {OWN_RGB, B_LAID, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
-	{P_DECAL_BRIGHTER, PORT_OWN_LEVELS, 1, {OWN_RGB, D3DBLEND_ONE, D3DBLEND_ONE, PORT_BLEND_OP_MAX, Z_BEFORE},
+	{P_DECAL_BRIGHTER, PORT_OWN_LEVELS, 0, {OWN_RGB, D3DBLEND_ONE, D3DBLEND_ONE, PORT_BLEND_OP_MAX, Z_BEFORE},
 		S_LINEAR(OWN_BITMAP), 1},
-	{P_DECAL_TIMES, PORT_OWN_LEVELS, 1, {OWN_RGB, B_MULTIPLY, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
-	{P_DECAL_DOUBLED, PORT_OWN_LEVELS, 1, {OWN_RGB, B_DOUBLE_MULTIPLY, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
-	{P_DECAL_INVERSE, PORT_OWN_LEVELS, 1, {OWN_RGB, B_LAID, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
+	{P_DECAL_TIMES, PORT_OWN_LEVELS, 0, {OWN_RGB, B_MULTIPLY, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
+	{P_DECAL_DOUBLED, PORT_OWN_LEVELS, 0, {OWN_RGB, B_DOUBLE_MULTIPLY, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
+	{P_DECAL_INVERSE, PORT_OWN_LEVELS, 0, {OWN_RGB, B_LAID, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
 	{P_WATER_SEEN, PORT_OWN_LEVELS, 1, {0, B_NONE, Z_BEFORE, 1}},
 	/* (weather_particles_render sets neither the channels it writes nor what its bitmap does past its edges: both are
 	   what the draw before it left, so each of the six ways is listed, and both of the weather drawn as lines) */

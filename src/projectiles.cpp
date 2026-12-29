@@ -515,9 +515,9 @@ void projectile_get_target_point(s_projectile_target const *target, point3f *poi
 		(s_model_tag_view *)g_tag_instances[
 			((s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes)->model_tag_index &
 				k_tag_index_mask].bytes;
-	// Another machine can send an index for which the model has no target.
-	long marker_name = PORT_ONLY(target->marker_index < 0 || target->marker_index >= model->target_count ?
-		(long)_marker_unit_body :) model->targets[target->marker_index].marker_name;
+	// Another machine can send an index for which the model has no target. The PC version aims at the body then.
+	long marker_name = PORT_VALUE_IF(target->marker_index < 0 || target->marker_index >= model->target_count, (long)_marker_unit_body)
+		model->targets[target->marker_index].marker_name;
 	s_object_marker markers[k_aim_marker_capacity];
 
 	if (object_find_markers(object_index, marker_name, markers, NUMBEROF(markers), false) > 0)

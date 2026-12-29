@@ -17,8 +17,9 @@
     <string name="ready_image">The game plays straight from your disc image, %1$s (%2$s). It is whole and %3$s. Keep the image on this phone where it is. Use touch or a gamepad. At the title, press Start. In menus, use the arrows, A to choose and B to go back.</string>
     <string name="with_films">has the films</string>
     <string name="without_films">has no films, which the game leaves out</string>
-    <string name="still_copied">The files you copied earlier are still on this phone and are not needed now. To make room, tap Delete game files.</string>
+    <string name="still_copied">The files you copied earlier are still on this phone and are not needed now. To make room, delete the app’s copy of the game with the button below.</string>
     <string name="image_gone">Your disc image is not where it was, or this app may not read it any more. Put it back or choose it again.</string>
+    <string name="no_picker">This device has no app to choose files with. Copy the files of your disc over by cable instead, into Android/data/io.github.kirklandsig.halo2port/files/game.</string>
     <string name="image_unread">This file could not be read. Keep the disc image in the phone’s own storage, for example in Download, and choose it there.</string>
     <string name="image_not_kept">This file can be read only now and not at the next start. Copy the disc image into the phone’s own storage, for example into Download, and choose it there.</string>
     <string name="choose_another">Choose another file.</string>
@@ -47,7 +48,7 @@
     <string name="play">Play</string>
     <string name="replace">Replace game files\n(map packs among them replace all the old packs)</string>
     <string name="packs">Add map packs\n(a folder with the same name is replaced)</string>
-    <string name="packs_ready">Map packs: %1$d. Look for their maps in the list of a custom game. The game hides some until you reach the last campaign level, and one made for another version may not start.</string>
+    <string name="packs_ready">Map packs: %1$d. Look for their maps in the list of a custom game. The game hides some until you have finished the last campaign level, and one made for another version may not start.</string>
     <string name="no_packs">This folder has no map pack that the game can read. Choose the folder that has one folder for each pack, each with all the files of its pack.</string>
     <string name="packs_left_out">Map packs copied: %1$d. Something else in the folder looks like a pack and was left out.</string>
     <string name="packs_faults">The game could not use all of your map packs.</string>
@@ -62,10 +63,12 @@
     <string name="stretched_picture">Stretch over the whole screen</string>
     <string name="stretched_picture_about">The picture fills the screen without bars around it, and on a long phone everything in it looks wider. The bars of a story scene stay, unless the picture is wide too.</string>
     <string name="shading">How the game draws</string>
-    <string name="shading_about">The faster way leaves the colors to the graphics chip, and some may be a hair lighter or darker than on the console. The exact way works out every dot as the console did. That is many times the work, and even a strong phone gets slow with it in places. If the game is jerky everywhere, choose Faster.</string>
+    <string name="shading_about">The faster way leaves the colors to the graphics chip, and some may be a hair lighter or darker than on the console. The exact way works out every dot as the console did. That is many times the work, and even a strong phone gets slow with it in places. Automatic takes the faster way on Qualcomm\'s chips (Adreno) and on small ones. If the game is jerky everywhere, choose Faster.</string>
     <string name="shading_automatic">Automatic (faster or exact, by the kind of graphics chip)</string>
     <string name="shading_faster">Faster</string>
     <string name="shading_exact">Exact</string>
+    <string name="second_core">Second processor core for drawing (a try-out)</string>
+    <string name="second_core_about">The game and the drawing then have a processor core each, which may help a slow phone. The picture stays the same.</string>
     <string name="slim_controller">Show the slim controller</string>
     <string name="slim_controller_about">The console had a big controller first and a slimmer one later. The sign-in screen and the game’s settings show the big one until you tick this. Nothing else changes.</string>
     <string name="controller_buttons">Controller buttons</string>
@@ -122,8 +125,8 @@
     <string name="tilt_invert_horizontal">Swap left and right</string>
     <string name="tilt_invert_vertical">Swap up and down</string>
     <!-- The first page's button, the question that it opens, and that question's own button. The first two say what goes and what stays. -->
-    <string name="delete">Delete game files\n(only this app’s own copy: your disc image or folder, your saves and your settings stay)</string>
-    <string name="confirm_delete">Delete the copy of the game that this app keeps for itself?\n\nThis goes: the files the app copied, its map packs, what you put into the app’s own folder by cable, and an unfinished copy.\n\nThis stays: your own disc image or folder, your saves and your settings.</string>
+    <string name="delete">Delete the app’s copy of the game\n(your own disc image or folder, your saves and your settings stay)</string>
+    <string name="confirm_delete">Delete the copy of the game that this app keeps for itself?\n\nThis goes: the files the app copied, its map packs, what you put into the app’s own folder by cable, and an unfinished copy.\n\nThis stays: your own disc image or the folder you copied from, your saves and your settings.</string>
     <string name="delete_copy">Delete the app’s copy</string>
     <string name="cancel">Cancel</string>
     <string name="checking">Checking the game files…</string>
@@ -137,7 +140,8 @@
     <string name="share">Share report</string>
     <string name="privacy">The report includes the app build, phone model, Android version, graphics details and recent diagnostics. You choose where to send it.</string>
     <string name="paused">Sound was interrupted. Check your headphones and volume before continuing.</string>
-    <string name="leave">The game is paused. Ending it goes back to the last save.</string>
+    <string name="leave">The game is paused. If you end it in a campaign level that you play alone, it saves your last checkpoint first.</string>
+    <string name="closing">Ending the game. This can take some seconds.</string>
     <string name="resume">Resume</string>
     <string name="exit">End game</string>
     <string name="ended">The game ended.</string>

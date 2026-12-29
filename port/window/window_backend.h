@@ -93,6 +93,10 @@ struct port_window_backend
 	   instead (docs/scripts_and_counts.md, "Where the events' time goes"). NULL when the
 	   backend cannot tell cheaply: its pump is always made */
 	int (*waiting)(void);
+	/* 1 while the window is full screen, whether this program made it so or the desktop, as far as the backend
+	   hears of the desktop's switches (SDL 2 on X11 does not). NULL when the backend cannot tell, or when its
+	   system switches no window by itself: what was asked for last counts then */
+	int (*is_full)(void);
 };
 
 /* the window's title as it opens (window_title.c has what comes to stand beside it). With

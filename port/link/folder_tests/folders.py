@@ -11,6 +11,8 @@ import types
 import zipfile
 from pathlib import Path
 
+from test_discs import make_folder
+
 from .common import COMMIT, LINUX_FILES, ROOT, SYSTEMS, WINDOWS_FILES, first, linux_program, maker, marks, refused, script, windows_program
 
 
@@ -81,7 +83,7 @@ def check_windows_folder(check, folder, packed, files):
     check("windows: no folders in it, which update.cmd does not put in place", not any("/" in name for name in files), sorted(files))
     page = " ".join(files[maker.PAGE].decode().split())
     check("windows: the page on a newer version", "Double-click update.cmd." in page and
-          'cannot verify the publisher, choose "Run". The file says which build this folder has' in page)
+          'choose "Run" when you have the folder from this project\'s releases page, else "Cancel". The file says which' in page)
     # the launcher starts the start file with the folder it puts the copy in and the saves' given, and nobody at a keyboard
     launcher = json.loads(files["recomplauncher.json"])
     begins, drives = launcher["start"], launcher["start"]["env"].get("HALO2_PORT_ROOT", "")
@@ -112,7 +114,7 @@ def check_linux_folder(check, folder, packed, files):
 def check_films(check, decoder, windows, linux):
     """The films' decoder in a Windows folder, and what each page says of the films. windows, linux: the folders' files"""
     names = {"avcodec-1.dll", "avutil-1.dll", "film-decoder-licence.txt", "film-decoder.txt"}
-    first.make_folder(decoder, {name: name.encode() for name in names})
+    make_folder(decoder, {name: name.encode() for name in names})
     films = maker.films_of(maker.demo_module(), str(decoder))
     whole = maker.windows_files(windows_program(1), windows_program(2), b"list\r\n", COMMIT, "a command", films)
     check("windows: the films' decoder", {name: (name.encode(), False) for name in names} == films and names <= set(whole) and

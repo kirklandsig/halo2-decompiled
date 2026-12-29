@@ -175,6 +175,7 @@ def lists_read():
     settings more than once. Nothing is said of a list that is whole."""
     good = []
     for setting, value, words in (("PORT_ONLINE_BROADCAST", "192.0.2.7,192.0.2.8,", []),
+                                  ("PORT_ONLINE_BROADCAST", "192.0.2.7 ,\t192.0.2.8\t", []),
                                   ("PORT_ONLINE_BROADCAST", "192.0.2.7, next door,192.0.2.8:31001", ["PORT_ONLINE_BROADCAST: 2 "]),
                                   ("PORT_ONLINE_LINK_BASES", "30100,,30200", []),
                                   ("PORT_ONLINE_LINK_BASES", "30100,seventy,70000,1x", ["PORT_ONLINE_LINK_BASES: 3 "])):

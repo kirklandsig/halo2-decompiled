@@ -24,8 +24,9 @@ the slow frames, including those skipped.
 
 **A rate that stays low** is another matter: a picture that takes 45 ms again and again is
 no slow one beside those before it. When fewer than 28 pictures a second came for two
-seconds (at 50 Hz fewer than 23), the parts of the next 30 are timed, and if those were
-slow too a line has their mean, again every 900 pictures while it lasts:
+seconds (at 50 Hz fewer than 23), the parts of the next 30 are timed. If those were slow
+too, a line has their mean. While the rate stays low, another line follows after 900
+pictures or more. A run has 60 of these lines at most:
 
     graphics: 22.2 pictures a second, 1:03 into the run. One took 45.0 ms: 21.8 the game, 3.0 triangles and clears, 7.0 vertices, 2.3 textures compared, 11.0 waiting for the card (a picture the game reads: 10.5, 21.0 times; ...). In it: draws 412, triangles 31200, passes 2, copies 21, pictures brought back from the card 21, textures compared 168 (10752 KB)
 

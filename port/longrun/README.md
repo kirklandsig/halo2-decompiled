@@ -14,7 +14,8 @@ the window or the PC sleeps. The first two tests need no game data. The others r
 
 The runs need no visible window. A made-up player reads the game's memory and waits for the right screen
 before each press. All but `campaign.py` report failed checks with status 1.
-Where there is no Vulkan `test.py` leaves out half of its counters and [ends with status 3](docs/counters.md#counters-that-come-round).
+Where there is no Vulkan `test.py` leaves out four of its six counters and, if nothing else fails, [ends with
+status 3](docs/counters.md#counters-that-come-round).
 For `campaign.py` look for `FAULT` in `progress.tsv`: a fault there need not change the exit status.
 
 ## The files
@@ -39,8 +40,7 @@ For `campaign.py` look for `FAULT` in `progress.tsv`: a fault there need not cha
 | Command | What it tests |
 | --- | --- |
 | `python3 port/longrun/test.py` | the counters: a run from zero and one from just below each edge give the same pictures and counts, no longer wait, and an end. It works on a copy of `port/` in `build/port/longrun/`. `--list` names the counters |
-| `python3 port/longrun/evening_test.py` | the scripts, with no game: the places in memory they read, against the game's headers; the made-up gamepads of both systems; the player against a made-up game that forgets a setting and loses a press; each rule of `campaign.py`, `trouble.py` and `keys.py` on made-up readings; that no key of the default map is left out. The name of a file in `tests/` runs that one alone |
-| in `port/longrun`: `python3 -B -m unittest tests.test_actions` | the made-up player's own choices, with no game: how it walks, looks for a weapon and picks a vehicle |
+| `python3 port/longrun/evening_test.py` | the scripts, with no game: the places in memory they read, against the game's headers; the made-up gamepads of both systems; the player against a made-up game that forgets a setting and loses a press, and its own choices: how it walks, looks for a weapon and picks a vehicle; each rule of `campaign.py`, `trouble.py` and `keys.py` on made-up readings; that no key of the default map is left out. A subject's name, such as `gamepads`, runs that one alone |
 
 ## Where the rest is
 

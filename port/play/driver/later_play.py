@@ -17,7 +17,7 @@ INSIDE = 45
 VOLUME_STEP_TICKS = 12      # of a push toward a volume's center, down from what stands under its top
 SHIP, SHIP_GOAL = 86, 6031  # the ninth level's first ship, and the goal behind its ride
 BEGINS_ANEW = ("again", "lost", "dropped")              # conditions after which a wait goes back to its first step
-WITH_PLACE = ("use", "stand", "fall", "leap", "spring", "board", "aboard", "take", "fly", "land")
+WITH_PLACE = ("use", "stand", "keep", "fall", "leap", "spring", "board", "aboard", "take", "fly", "land")
 EXACT = ("use", "fall", "leap", "spring")               # steps that lead to one place exactly
 
 
@@ -223,13 +223,10 @@ class LaterPlay:
     # ---- the steps of a wait
 
     def step_now(self, goal, tick):
-        """The step a wait is at, as (its index, since when). After a set back the waits begin again, as does one
-        whose step is past the end of its list after the files are loaded again."""
-        s, at = self.s, self.s.setdefault("later_step", {})
-        if s.get("step_tick", tick) > tick + 50:
-            at.clear()
-            self.forget(("stepped_at", "used_at", "leapt_at", "later_hop"))
-        s["step_tick"] = tick
+        """The step a wait is at, as (its index, since when): the first, since now, where the goal has none yet. A wait
+        begins again if its step is past the end of its list after the files are loaded again. A set back begins them all
+        again (set_backs.LATER_MARKS)."""
+        at = self.s.setdefault("later_step", {})
         n, since = at.get(goal, (0, tick + 1))
         if since > tick or n >= len(self.later_level()["waits"][goal]):
             at[goal] = (0, tick)
@@ -258,6 +255,8 @@ class LaterPlay:
             self.later_spring(seconds, tick, reads, pos, fw, goal, about, front, edge)
         elif what == "stand":
             self.stand_near(seconds, tick, reads, pos, fw, StepKey(goal, n), about)
+        elif what == "keep":
+            self.keep_to(seconds, tick, reads, pos, fw, goal, about)
         elif what == "board":
             self.later_board(seconds, tick, reads, pos, fw, about)
         elif what == "aboard":

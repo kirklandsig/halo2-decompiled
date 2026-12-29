@@ -11,16 +11,21 @@ The device's thread looks at each of a draw's vertices once and names its
 triangles by their corners' numbers (`port_assemble_named` in
 `graphics_triangles_named.c`): 12 bytes each, where a triangle written out has
 348. It leaves out those that face away, those with two corners at one place
-(the game joins its strips with them, and they cover no pixels) and those
-wholly before the near plane. Only a triangle that reaches behind the eye or
-far outside the window is written out and cut, by itself.
+(the game joins its strips with them, and they cover no pixels) and those wholly before the near plane. Only
+a triangle that crosses the near plane or reaches far outside the window is written out and cut, by itself.
+
+An indexed draw of 24 or more different vertices can come to this step with only
+the place of each vertex worked out (x, y, z and w). The part of the vertex
+program that works out colors, texture coordinates and fog then runs only for
+the vertices of the triangles left (`port_vertices_finish` in
+`graphics_streams.c`). In a level these are three vertices in eight.
 
 The longer way writes the whole draw out first (`port_assemble`), then cuts it
 and drops what faces away (`port_cull`). It makes the draws the short way gives
-back: lines and points, a corner that is NaN. It also makes those that
-are not offered to it, such as marks laid on a wall, whose depth bias depends on
-the triangle's own slope. With `HALO2_PORT_PLACES=check` a draw that the short
-way takes is made both ways, and the two lists are compared.
+back, such as one with a corner that is NaN, and those that are not offered to
+it: lines and points, draws with two sides, and marks laid on a wall, whose
+depth bias depends on the triangle's own slope. With `HALO2_PORT_PLACES=check` a
+draw that the short way takes is made both ways, and the two lists are compared.
 
 The queue can hold back a small draw (32 triangles at most). If the next
 draw is small too and differs only in its triangles, the queue can append
@@ -68,6 +73,8 @@ also makes it wait, until 32 places are free.
 
 On a 32-bit PC build addresses are scarce. The queue keeps up to 128 MB
 for the draws' triangles and can use up to 256 MB while draws are waiting.
+A draw that the host refuses memory for is made at once, a few triangles at
+a time (`port_triangles_piece`), so nothing is missing from the picture.
 
 ## The bands
 
@@ -84,7 +91,8 @@ layout (`graphics_meets.c`). Three things keep such waits few and short:
 
 - two draws that write the same rows laid out alike do not wait: a row is
   the same band's in both;
-- a depth buffer that a draw only tests counts as read, not written;
+- a depth buffer that a draw only tests, with no stencil, counts as read, not
+  written;
 - for some passes over the whole screen the device can tell in advance
   which rows each band will read. It then waits only for the bands that
   write those rows.
@@ -123,10 +131,20 @@ thread per processor the program may use, up to 32. Where the system reports
 each processor's capacity, only those with at least half the capacity of
 the fastest count. A slow processor can hold up a whole draw on its last band.
 
-Up to 16 threads can take work from the start. About every quarter of a
+*Up to 16 processors, one is the game's.* The game's thread makes the draws. If
+every processor had a drawing thread at work, it would have to wait for its
+turn, and the others would soon run out of draws. So the last drawing thread
+works only while the game's thread sleeps until the next blank
+(`port_raster_device_sleeps`). When the game's thread waits for the queue, it
+draws, so each processor always has one thread at work. In the first level, on
+four processors that nobody else used, the frames that kept all of them busy
+took 43 ms in place of 47.
+
+*Above 16,* the first 16 threads always take work. About every quarter of a
 second the port compares the time the threads were awake with the time
-they actually ran. It puts more threads to work or parks some of those
-above 16. `HALO2_PORT_RASTER_THREADS` asks for a fixed count instead.
+they actually ran. It puts more threads to work or parks some of the others.
+
+`HALO2_PORT_RASTER_THREADS` asks for a fixed count instead, all of them at work.
 
 ## A triangle in a band
 
@@ -146,6 +164,10 @@ examples use the form that works on eight pixels at once.
 3. *Which pixels?* A pixel is drawn when its centre is inside. The corners
    lie on a grid of 1/256 of a pixel, so the edges are whole numbers and two
    triangles that share an edge never both draw a pixel or both miss one.
+   Two in three triangles are no wider than eight pixels, so each of their rows
+   is one group of eight. Where the draw tests its depth on w and tests no
+   stencil, they have a shorter walk (`PORT_W(rows_one_group_of)` in
+   `graphics_raster_lanes.h`).
 4. *Depth and stencil,* eight pixels at once. Most of the game's draws that use
    the stencil only mark the pixels they write: the test always passes, and a
    hidden pixel keeps its mark. Their walk leaves the stencil test out
@@ -194,8 +216,9 @@ the same all over a triangle is set at its first group (`port_wide_triangle_begi
 `graphics_kept.c` caches frequently read texture levels as rows
 of 32-bit colour texels. It keeps the original bytes and any palette beside
 them. When the game may have changed those bytes, the cache compares them
-with memory before using the level again. A wait for one resource calls for
-a check of just the levels that overlap it.
+with memory before using the level again. When the game asks whether a texture is
+still in use, only the levels that overlap it are checked; when it locks one, every
+level is.
 
 Draws, clears and copies all advance the cache's count of use, even on a
 loading screen with no waits. The cache has a limit of 128 MB.
@@ -309,8 +332,8 @@ the scene). Six kinds have a shorter way:
   scene): the pictures that step evenly go by rows as above, and only the read
   whose place comes from another picture's texel is each pixel's own. It takes
   a little over half the time.
-- *A texture of one colour* among others is a constant of the program, for
-  every kind of draw: nothing is read for it.
+- *A texture of one color* among others is a constant of the program in most
+  draws: nothing is read for it.
 
 ## Fewer pixels, when asked
 

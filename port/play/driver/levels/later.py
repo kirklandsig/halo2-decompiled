@@ -15,6 +15,7 @@ or a wait told in its "waits":
                                     An optional (x, y) before the conditions gives the offset from the
                                     control's center to the side from which to use it.
   ("stand", (x, y, z), condition...)  go there and wait there, or go to the enemies near it
+  ("keep", (x, y, z), condition...)   the same without going to anybody: for a place that is safer than any other near
   ("aboard", (n, r), condition...)  keep r from the middle of the object n, which moves, away from the enemies
   ("fall", (x, y, z), condition...)   approach the target, then walk straight toward it even over an edge
                                       The approach radius is 3 unless a fourth number sets it.
@@ -35,6 +36,7 @@ has changed by less than 0.02 between successive samples for at least 10 ticks (
   ("device", n, least)  the device with script object n is at least so far; ("device", n, least, most) between the two
   ("structure", n)  the level has gone over to it     ("runs", n)  script n is running
   ("ended", n)  it ran and is over                    ("ticks", n)  so many since this step began
+  ("checkpoint",)  the game has made one since this step began
   ("below", z)  the unit is lower than that; ("below", z, (x, y, ..), r) and within r of that place, seen from above
                                                       ("again", n)  the device is back near 0: start again
   ("above", z)  the unit stands higher than that      ("lost", z)  it stands at or below that height: start again
@@ -143,7 +145,7 @@ LEVELS = {
           "name": "tenth", "thousand": 7000, "friends": (3, 7),
           "goals": ("down10a", "down10b", 7002, 7020, "down10c", 7003, 7022, 7023, "down10d", 7004, 7024,
                     "down10e", 7005, "plug10", 7064, "ride10", 7033, "sill10", "down10f", 7035, "down10g", 7007, 7036,
-                    7037, 7038, 7039, 7040, "down10h", 7008, 7041, 7043, 7044, 7045, "down10i", 7009, 7051, 7052, 7053,
+                    7037, 7038, 7039, 7040, "down10h", 7008, 7041, 7043, 7044, 7045, "down10i", 7009, 7051, "safe10", 7052, 7053,
                     7054, 7055, "down10j", "down10k", 7010, "down10l", "down10m", 7012, 7058, 7059, 7013,
                     "last10", "over10"),
           "waits": {
@@ -182,6 +184,9 @@ LEVELS = {
             # (over a low plinth that goes from wall to wall, and not beside its pillar, which holds a unit)
             "sill10": (("fall", (-214.8, 149.3, 1.2, 1.5), ("near", (-214.8, 149.3, 1.2), 0.4)),
                        ("leap", (-214.8, 147.0, 1.2), (-214.8, 149.3, 1.2), ("near", (-214.8, 146.8, 1.2), 1.0))),
+            # (volume 51 asks for a checkpoint for as long as it takes, and sends another squad into the hall behind it: back
+            # to where nobody is left, until the game has made it)
+            "safe10": (("keep", (-211.2, 65.0, -12.6), ("checkpoint",), ("ticks", 3600)),),
             "last10": (("wait", ("ticks", 6000)),),
         },
           "switches": ((0, 0, 1), (1, 1, 2)),
@@ -190,17 +195,20 @@ LEVELS = {
     },
     79: {
          "name": "eleventh", "thousand": 8000, "friends": (3, 7),
-         "at once": (8017,),                    # (its scene puts the unit on the car some 40 ticks after it came in)
+         # (volume 17's scene puts the unit on the car some 40 ticks after it came in; the other two lie under guns far
+         # off, and the script that waits for them looks every 5 ticks)
+         "at once": (8017, 8042, 8045),
          "middle": {"car11": (1, -39.3)},
          "goals": (8000, 8005, 8030, 8031, 8032, 8033, 8006, 8029, 8066, 8067, 8034, 8035, 8036, 8072, 8016, 8078, 8071,
                    8007, 8012, 8037, 8038, 8039, 8040, 8013, 8075, 8042, 8045, "back11", "cover11", 8043, 8044, 8046,
                    8014, 8017, "car11", "land11", 8015, "over11"),
          "waits": {
-            # (guns far off fire at whoever stands in volume 42, and the game makes the checkpoint its script asks for
-            # there only once nobody does)
+            # (guns far off fire at whoever stands in volume 42. The script behind volume 45 asks for a checkpoint for as
+            # long as it takes, and the game makes none while a shot is in the air anywhere (checkpoint_can_save). So the
+            # unit goes back into cover and waits there, for 3,600 ticks at most: it can take 2,100)
             "back11": (("fall", (287.96, -36.15, -197.47, 14.0), ("near", (287.96, -36.15, -197.47), 1.0),
                         ("ticks", 900)),),
-            "cover11": (("stand", (287.96, -36.15, -197.47), ("ticks", 900)),),
+            "cover11": (("keep", (287.96, -36.15, -197.47), ("checkpoint",), ("ticks", 3600)),),
             # (a scene of the game's own puts the unit on the car, which takes some five minutes over the gap)
             "car11": (("hold", ("global", 72)),),
             # (over its middle and down onto the landing)
@@ -255,7 +263,10 @@ LEVELS = {
             # (two tubes without a floor that carry along them, each from one building to the next)
             "tube12": tube((114.0, -172.0, -15.6), (158.0, -172.0, -15.6), 46.0),
             "tube12b": tube((206.5, -172.0, -15.6), (250.0, -172.0, -15.65), 44.0),
-            "last12": (("wait", ("runs", 271)),),
+            # (its last fight is over once one of its two groups has fallen, and after ten minutes in any case (425). The
+            # bridge before the room's only doorway lies lower than the sill: nobody inside sees the unit there, and who
+            # comes out comes singly)
+            "last12": (("keep", (384.5, -172.9, -9.9), ("runs", 271)),),
         },
           "switches": ((1, 0, 1), (2, 1, 0), (3, 1, 2), (4, 2, 3), (5, 3, 4), (6, 4, 5), (7, 5, 4),
                        (119, 3, 2), (123, 4, 3)),

@@ -4,6 +4,7 @@ import contextlib
 import functools
 import itertools
 import json
+import multiprocessing
 import os
 import re
 import signal
@@ -12,6 +13,7 @@ import subprocess
 import sys
 import time
 
+import test_discs
 from harness import folders, launch, map_letters, network, outcome, pad_script, report
 from tests.common import HERE, ROOT, capture, check, line, refused, scratch
 from tests.stand_in_links import FAKE_LINK, HANGING_LINK, QUICK_LINK, StandIn
@@ -53,6 +55,29 @@ def dry_run_data():
     assert "HALO2_PORT_DRIVE_D=(the data folder)" in env and "GRAPHICS" not in env, env
     assert "--trace-files" not in words and "--frame" not in words, words
     refused(["--name", "bad", "--out", os.path.join(scratch(), "dry"), "--data", scratch(), "--dry-run"])
+
+
+@check
+def dry_run_disc_image():
+    """The image of a disc does for d: as a folder does, a whole disc's too, and its films are found. One without maps, a cut
+    one and any other file are refused."""
+    image = os.path.join(scratch(), "made-up.iso")
+    disc = {name: data for name, data in test_discs.game_files().items() if "?" not in name}   # (tools/xiso_extract.py refuses it)
+    for begin in (0, test_discs.WHOLE_DISC):
+        test_discs.make_image(image, disc, begin)
+        _, env, settings, _ = dry_run("image", "--data", image, "--script", "campaign-timed")
+        assert "HALO2_PORT_DRIVE_D=(the data folder)" in env and settings["data"] and settings["film_taps_added"], (env, settings)
+    test_discs.make_image(image, {name: data for name, data in disc.items() if not name.endswith(".bik")})
+    assert dry_run("image", "--data", image, "--script", "campaign-timed")[2]["film_taps_added"] is False
+    out = ["--name", "bad", "--out", os.path.join(scratch(), "dry"), "--data", image, "--dry-run"]
+    test_discs.make_image(image, {"default.xbe": disc["default.xbe"]})
+    refused(out, "no image of the game's disc and no folder with a maps folder")
+    test_discs.make_image(image, disc)
+    os.truncate(image, 40 * test_discs.SECTOR + 10)
+    refused(out, "no image of the game's disc")
+    with open(image, "wb") as f:
+        f.write(b"a film" * 1000)
+    refused(out, "no image of the game's disc")
 
 
 @check
@@ -456,6 +481,34 @@ def run_locks():
         process.send_signal(signal.SIGTERM)
         process.wait(60)
     assert is_gone(child) and not any(map(os.path.exists, locks)), "the locks were not given back"
+
+
+def take_when_told(lock, begin, got, done):
+    """A process of its own: take LOCK the moment BEGIN lets both go, put whether it was got in GOT, and keep it until DONE."""
+    begin.wait()
+    try:
+        folders.take_lock(lock, "in use by process %d")
+        got.put(True)
+    except SystemExit:
+        got.put(False)
+    done.wait()
+
+
+@check
+def run_locks_asked_for_at_once():
+    """Of two runs that ask for one lock in the same moment, one gets it and the other is refused."""
+    fork = multiprocessing.get_context("fork")
+    for turn in range(40):
+        lock = folders.run_lock_paths(os.path.join(scratch(), "locks-at-once"), "both", "t%d" % turn)[1]
+        begin, got, done = fork.Barrier(2), fork.Queue(), fork.Event()
+        runs = [fork.Process(target=take_when_told, args=(lock, begin, got, done)) for _ in range(2)]
+        for run in runs:
+            run.start()
+        answers = sorted(got.get(timeout=60) for _ in runs)
+        done.set()
+        for run in runs:
+            run.join()
+        assert answers == [False, True], "turn %d: %s" % (turn, answers)
 
 
 @check

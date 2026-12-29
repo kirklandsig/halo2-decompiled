@@ -324,11 +324,7 @@ int port_places_before(void)
 	if (port_again_count < 0)
 		port_again_count = 0;
 	snprintf(port_again_holder, sizeof(port_again_holder), "%s", *words == ' ' ? words + 1 : words);
-#ifdef _WIN32
-	_putenv(PORT_AGAIN_SETTING "=");
-#else
 	unsetenv(PORT_AGAIN_SETTING);
-#endif
 	return 1;
 }
 

@@ -769,7 +769,7 @@ static void *port_mix_of(struct port_pixel_plan *plan, DWORD const *modes, unsig
 	struct port_mix_made made;
 	uint32_t hash = 0;
 	unsigned i;
-	port_mix_key_of(&key, plan, modes);
+	port_mix_key_of(&key, plan, modes, form);
 	for (i = 0; i < key.count; i++)
 		hash = (hash << 5 | hash >> 27) * 0x9e3779b1u + key.word[i];
 	hash ^= hash >> 15;

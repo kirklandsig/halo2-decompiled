@@ -2,9 +2,11 @@
    kept from draw to draw. A part of graphics_combiners_eight.c. */
 
 /* Cache compiled programs across draws. The key records the draw's inputs to
-   port_mix_make, including constants by value, but omits the program form
-   and region size. A lookup compares the full key and skips entries
-   another thread holds.
+   port_mix_make, including constants by value, but omits the region size.
+   It includes the form (a list or machine code), since one run can have both:
+   once the host has refused a thread memory for code, all later programs are
+   lists (port_code_region), while kept ones may be code already. A lookup
+   compares the full key and skips entries another thread holds.
 
    An entry with zero bytes records a draw that needs the four-pixel
    combiners. HALO2_PORT_PIXEL_WIDE=check rebuilds each cache hit and
@@ -160,9 +162,10 @@ static inline __attribute__((always_inline)) void port_mix_append_final(struct p
 }
 
 /* Build the key in the order used to hash and compare cached programs. */
-static void port_mix_key_of(struct port_mix_key *k, struct port_pixel_plan const *plan, DWORD const *modes)
+static void port_mix_key_of(struct port_mix_key *k, struct port_pixel_plan const *plan, DWORD const *modes, int form)
 {
 	k->count = 0;
+	port_mix_key_word(k, (uint32_t)form);
 	port_mix_append_draw_flags(k, plan);
 	port_mix_append_textures(k, plan, modes);
 	port_mix_append_stages(k, plan);

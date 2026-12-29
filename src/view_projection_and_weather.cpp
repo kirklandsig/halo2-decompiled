@@ -58,6 +58,7 @@
 #include "map_types.h"
 #include "value_limits.h"
 #include "estimate_instructions.h"
+#include "port_differences.h"
 
 enum
 {
@@ -756,19 +757,13 @@ static __forceinline real weather_random_unit_real(void)
 	return (real)weather_random_next_word(&g_random_seeds->local_seed) * (1.0f / k_random_word_maximum_real);
 }
 
-/* Moves a point to a random place. The original draws two random numbers and gives the second one to both
-   coordinates, so the point always lies on the diagonal. */
-#if GAME_BUILD // The same, written out: another compiler would give each coordinate its own number.
-static __forceinline void layered_fog_randomize_point(point2f *point)
-{
-	weather_random_next_word(&g_random_seeds->local_seed);
-	real diagonal = weather_random_unit_real();
-	point->x = diagonal;
-	point->y = diagonal;
-}
-#else
-#define layered_fog_randomize_point(point) point2f_set(point, weather_random_unit_real(), weather_random_unit_real())
-#endif
+/* Moves a point to a random place on the diagonal, where both coordinates are the same number from 0 through 1.
+   Each use draws two random numbers and drops the first. The console form passes both to point2f_set, and the code
+   that the original's compiler makes from it stores the second one in both coordinates. Another compiler would give
+   each coordinate its own number, so the PC form drops the first with a comma operator and stores the second twice. */
+#define layered_fog_randomize_point(point) PORT_OR_CONSOLE( \
+	(point)->x = (point)->y = (weather_random_unit_real(), weather_random_unit_real()), \
+	point2f_set(point, weather_random_unit_real(), weather_random_unit_real()))
 
 // Interpolates between the bounds with a random fraction from 0 through 1.
 static __forceinline real weather_sample_between_bounds(real lower, real upper)
@@ -1135,8 +1130,8 @@ bool __stdcall weather_particles_update(byte *particle_volume, byte const *defin
 
 		// Keep exclusion volumes whose spheres overlap a sphere centered on the camera.
 		// Its radius is the largest dimension of the particle box.
-		// At most 32 volumes may pass. The append is unchecked.
-		s_sphere_plane_volume *nearby[k_nearby_weather_volume_limit];
+		// The console has room for 32 volumes and does not check the append. The PC version has room for 256.
+		s_sphere_plane_volume *nearby[k_nearby_weather_volume_limit PORT_ONLY(* 8)];
 		if (structure->weather_exclusion_count > 0)
 		{
 			for (long i = 0; i < structure->weather_exclusion_count; ++i)
@@ -1148,7 +1143,11 @@ bool __stdcall weather_particles_update(byte *particle_volume, byte const *defin
 				real combined = volume->radius + radius;
 				real distance_squared = dz * dz + dy * dy + dx * dx;
 				if (distance_squared < combined * combined)
+				{
+					PORT_BREAK_WITH_NOTE_IF(nearby_count == (long)NUMBEROF(nearby),
+						"this level has more than 256 dry places close together: it rains or snows in the rest");
 					nearby[nearby_count++] = volume;
+				}
 			}
 		}
 

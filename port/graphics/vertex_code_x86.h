@@ -108,7 +108,7 @@ static struct port_rc_source port_rc_operand(struct port_row_writer *c, int k, i
 	source.negate = _mm_movemask_ps(s->sign[k]) != 0;
 	if (row >= PORT_ROW_ZERO && row < PORT_ROW_ZERO + 4)
 		return source;
-	if (row >= PORT_ROW_CONSTANT && row < PORT_ROW_CONSTANT + 4 && s->constant == 1)
+	if (row >= PORT_ROW_CONSTANT && row < PORT_ROW_CONSTANT + 4 && s->constant == PORT_STEP_CONSTANT_OWN)
 	{
 		if (s->constant_index >= 0 && s->constant_index < PORT_VERTEX_CONSTANTS)
 			source.constant = &port_graphics.vertex_constants[s->constant_index][row - PORT_ROW_CONSTANT];
@@ -119,7 +119,7 @@ static struct port_rc_source port_rc_operand(struct port_row_writer *c, int k, i
 		/* temporary 12: output 0 itself, at a step that says so */
 		if (!s->position)
 			c->refused = 1;
-		row += PORT_ROW_OUTPUT - PORT_ROW_POSITION;
+		row = port_row_holding(row);
 	}
 	source.row = row;
 	return source;
@@ -436,9 +436,8 @@ static struct port_rc_rows port_rc_rows_of(struct port_row_step const *s, int is
 {
 	unsigned const mask = is_scalar ? s->scalar_mask : s->vector_mask;
 	struct port_rc_rows to;
-	int i, first = is_scalar ? s->scalar_row : s->vector_row;
-	if (first == PORT_ROW_POSITION)
-		first = PORT_ROW_OUTPUT;
+	int const first = port_row_holding(is_scalar ? s->scalar_row : s->vector_row);
+	int i;
 	for (i = 0; i < 4; i++)
 	{
 		unsigned const bit = 8u >> i;
@@ -588,7 +587,7 @@ static void port_rc_step(struct port_row_writer *c)
 	struct port_rc_rows const to = port_rc_rows_of(s, 1);
 	unsigned const scalar = 7;
 	int i, in_scratch = 0;
-	if (s->constant == 2)
+	if (s->constant == PORT_STEP_CONSTANT_INDEXED)
 		port_rc_indexed(c, (int)s->constant_index);
 	if (s->scalar_parts)
 		in_scratch = port_rc_scalar(c, scalar);
@@ -619,8 +618,11 @@ static void port_rc_look(struct port_row_writer *c)
 	/* Follow port_row_results in graphics_program_rows.c. Only fog and point size use a single part. */
 	static unsigned char const results[] = { 0, 3, 4, 9, 10, 11, 12, 7, 8, PORT_OUTPUT_FOG, PORT_OUTPUT_POINT_SIZE };
 	enum { RESULTS = sizeof(results) / sizeof(results[0]), WHOLE = RESULTS - 2 };
+	/* PORT_PROGRAM_PLACE has one result, the position (results[0]). PORT_PROGRAM_REST has all the others. */
+	int const first = port_row_shape.part == PORT_PROGRAM_REST ? 1 : 0;
+	int const end = port_row_shape.part == PORT_PROGRAM_PLACE ? 1 : RESULTS;
 	int k, i, n = 0;
-	for (k = 0; k < RESULTS; k++)
+	for (k = first; k < end; k++)
 	{
 		if (results[k] && !(port_row_shape.outputs & (1u << results[k])))
 			continue;

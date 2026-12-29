@@ -25,6 +25,7 @@
 #include "object_placement_flags.h"
 #include "object_lighting_cache.h"
 #include "real_math_types.h"
+#include "port_differences.h"
 
 s_record_pool *g_object_lighting_cache_pool;
 double g_render_time;
@@ -204,7 +205,7 @@ void render_model_get_shown_sections(
 		s_render_model_region_sections *region = &definition->regions[i];
 		bool missing_current = current == NULL;
 		long index = missing_current ? 0 : current[i];
-		if (index != NONE)
+		if (index != NONE PORT_AND(region->permutation_count > 0))
 		{
 			if (index < 0)
 				index = 0;

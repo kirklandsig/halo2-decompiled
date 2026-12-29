@@ -19,6 +19,8 @@
              the backend checks for unused pipelines. Count the lookups of
              one frame's draws and the table entries that they skip.
      left    Leave each level immediately. Count pipelines given back undrawn.
+     order   Count what a slow driver has ready when a level's wait ends:
+             the level's shapes, and the game's own passes beside them.
      refused Retry the same level after the driver refuses some pipelines.
      place   After a refusal, let another level reuse the shader slots.
      ends    Lose the device permanently during pipeline builds.
@@ -205,7 +207,7 @@ static void few_part(void)
 	printf("few %lu %lu %d\n", before[HELD_UNUSED], after[HELD_UNUSED], port_vulkan_out_of_turn());
 }
 
-/* ---- late, left, refused, place and ends ---- */
+/* ---- late, left, order, refused, place and ends ---- */
 
 /* the program's threads */
 static long threads_now(void)
@@ -290,6 +292,19 @@ static void left_part(int levels)
 			in_time += counts.in_time;
 	}
 	printf("left %lu %lu %lu\n", counts.told, in_time, counts.unused);
+}
+
+/* Load a level and print how many pipelines are ready when the wait for them ends: those of the level's shapes, then
+   those of the game's own passes (own[1], the ones made). The wait is too short for all of them, so the two numbers tell
+   which came first. The level's count has the game's own passes in it, so they are taken off. */
+static void order_part(void)
+{
+	level_counts counts;
+	unsigned long own[3];
+	arrive(0);
+	port_vulkan_level_counts(&counts);
+	port_vulkan_own_counts(own);
+	printf("order %lu %lu\n", counts.in_time > own[1] ? counts.in_time - own[1] : 0, own[1]);
 }
 
 static void refused_part(int again)
@@ -789,6 +804,8 @@ int main(int count, char **words)
 		late_part(count > 2 ? atoi(words[2]) : 0);
 	else if (!strcmp(part, "left"))
 		left_part(count > 2 ? atoi(words[2]) : 2);
+	else if (!strcmp(part, "order"))
+		order_part();
 	else if (!strcmp(part, "refused") || !strcmp(part, "place"))
 		refused_part(!strcmp(part, "refused"));
 	else if (!strcmp(part, "ends"))

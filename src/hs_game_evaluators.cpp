@@ -15,7 +15,12 @@
    The subject index in hs_game_evaluators.h follows g_hs_functions_table in hs_evaluation.cpp.
    Brackets give the table index. A heading with several indices covers related calls.
    Compiled scripts call functions by index, so definitions can appear in any order.
-   Several earlier entries follow [906, 907], starting with [45]. */
+   Several earlier entries follow [906, 907], starting with [45].
+
+   The levels' scripts know two players. In the PC version's campaign for three or four, each of these two can have a
+   partner, which campaign_script_partner (campaign_players.h) gives. The evaluators that place, turn, hide, stop or
+   equip one of the two, take it out of its seat or change its navigation points include the partner. Others, such as
+   hs_unit_set_vitality, act on the one unit only. */
 
 #include "location_queries.h"
 #include "player_slot_state.h"
@@ -2763,9 +2768,8 @@ void __stdcall hs_evaluate_object_orientation(short function_index, long thread_
 	if (arguments)
 	{
 		hs_object_apply_cutscene_flag(arguments[0].long_integer, arguments[1].short_integer, false, true);
-		PORT_IF(arguments[1].short_integer != NONE)
-		PORT_ONLY(hs_object_apply_cutscene_flag(campaign_script_partner(arguments[0].long_integer),
-			arguments[1].short_integer, false, true);)
+		PORT_ONLY(if (arguments[1].short_integer != NONE)
+			hs_object_apply_cutscene_flag(campaign_script_partner(arguments[0].long_integer), arguments[1].short_integer, false, true);)
 		hs_thread_return_value(thread_index, 0);
 	}
 }

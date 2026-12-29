@@ -33,6 +33,7 @@ static void port_vk_corners_given(void)
 	if (port_vk_vertex_used > port_vk_pieces_now.largest)
 		port_vk_pieces_now.largest = port_vk_vertex_used;
 	port_vk_vertex_used = 0;
+	port_vk_index_used = 0;
 }
 
 /* Saves the drawn frame's counts and sets the corner byte limit for each piece

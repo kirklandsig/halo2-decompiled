@@ -1,31 +1,20 @@
 /* port/link/first_start_tests/stand_in_game.c: the runtime and the game stood in for, for the program that looks for the
    player's copy. main prints what the game would read, a folder or an image, and any settings the test asks for.
-   PORT_TEST_LIST=1 has it list every file there, with its length and its checksum (CRC-32).
+   PORT_TEST_LIST=1 has it list every file there, with its length and its checksum (CRC-32). PORT_TEST_UNPLUGGED is another
+   name for the copy: main moves it there before the game gives up a map, as if the copy's drive had been taken out.
 
    On Linux, PORT_TEST_ROOM sets the free space in bytes. For writes of at least 1024 bytes, PORT_TEST_FULL and
    PORT_TEST_KILLED set the byte counts after which writes fail or the process dies. PORT_TEST_OPENED (a file) holds the
    first such write until the file is there, but goes on after two minutes. PORT_TEST_CLOSED gives a byte count and a file
    name separated by a space. Once the total exceeds that count, each such write waits for the process named in the file to
    end, and the program ends with status 99 if that takes more than two minutes.
-   On Windows, PORT_TEST_HELD makes the first N attempts to rename u.part fail with EACCES. */
+   PORT_TEST_NO_FLUSH=1: the disk knows no call that flushes a file.
+
+   On both systems PORT_TEST_HELD, such as "5 a.map.part", has a number and a part of a name. The first renames of a file or
+   a folder whose path has that part in it fail, up to that number, as if another program had it open. With a number alone
+   the part is u.part. */
 #ifdef _WIN32
 #include "port/runtime/host_windows.h"
-int __cdecl __real_port_host_rename(const char *from, const char *to);
-int __cdecl __wrap_port_host_rename(const char *from, const char *to)
-{
-	static int refused;
-	const char *held = getenv("PORT_TEST_HELD");
-	if (held && strstr(from, "u.part") && refused < atoi(held))
-	{
-		refused++;
-		errno = EACCES;
-		return -1;
-	}
-	return __real_port_host_rename(from, to);
-}
-void port_make_folders(const char *folder);
-void port_make_folders(const char *folder)
-{ mkdir(folder, 0777); }
 #else
 #define _GNU_SOURCE
 #define _FILE_OFFSET_BITS 64
@@ -36,6 +25,52 @@ void port_make_folders(const char *folder)
 #include <string.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
+#endif
+/* Whether a rename of this path has to fail now, by PORT_TEST_HELD. Counts each rename that it refuses. */
+static int is_held(const char *path)
+{
+	static int refused;
+	const char *held = getenv("PORT_TEST_HELD"), *name = held ? strchr(held, ' ') : NULL;
+	if (!held || !strstr(path, name ? name + 1 : "u.part") || refused >= atoi(held))
+		return 0;
+	refused++;
+	return 1;
+}
+#ifdef _WIN32
+int __cdecl __real_port_host_rename(const char *from, const char *to);
+int __cdecl __wrap_port_host_rename(const char *from, const char *to)
+{
+	if (is_held(from))
+	{
+		errno = EACCES;
+		return -1;
+	}
+	return __real_port_host_rename(from, to);
+}
+void port_make_folders(const char *folder);
+void port_make_folders(const char *folder)
+{ mkdir(folder, 0777); }
+#else
+int __real_rename(const char *from, const char *to);
+int __wrap_rename(const char *from, const char *to)
+{
+	if (is_held(from))
+	{
+		errno = EBUSY;
+		return -1;
+	}
+	return __real_rename(from, to);
+}
+int __real_fsync(int fd);
+int __wrap_fsync(int fd)
+{
+	if (getenv("PORT_TEST_NO_FLUSH"))
+	{
+		errno = EINVAL;
+		return -1;
+	}
+	return __real_fsync(fd);
+}
 enum { POLL_US = 10000, TWO_MINUTES_OF_POLLS = 120 * 1000000 / POLL_US };
 /* Wait for the process whose ID is in the file to end.
    Return 0 when its process record cannot be opened or it is a zombie.
@@ -190,6 +225,8 @@ int main(void)
 	printf("main ran [%s]\n", folder ? folder : "");
 	if (getenv("PORT_TEST_LIST"))
 		list_files(folder, "");
+	if (getenv("PORT_TEST_UNPLUGGED") && rename(folder, getenv("PORT_TEST_UNPLUGGED")) != 0)
+		return 1;
 	/* the settings the game was started with, by the names a test asks for */
 	while ((name = next_word(&settings)) != NULL)
 		printf("%s=%s\n", name, getenv(name) ? getenv(name) : "");

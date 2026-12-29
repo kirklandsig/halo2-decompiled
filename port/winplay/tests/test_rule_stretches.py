@@ -1,5 +1,5 @@
-"""port/winplay/tests/test_rule_stretches.py: driver_rules/stretches.py: the stretches that are run, cleared, waited for or
-outlasted."""
+"""port/winplay/tests/test_rule_stretches.py: driver_rules/stretches.py: the stretches that are run, cleared or waited for,
+and the places that are kept to."""
 
 from types import SimpleNamespace
 
@@ -46,13 +46,18 @@ def stretches_run():
 
 @check
 def stretches_arms_first():
-    """A unit that has next to nothing left to fire fetches a weapon that it has found before it runs, but not under fire."""
+    """A unit that has next to nothing left to fire fetches a weapon that it has found before it runs, but not under fire.
+    While it runs it leaves what lies about."""
     found = (77, (4.0, 0.0, 0.0), 100)
     for rounds, loose, hit, runs in (((3, 0), found, False, False), ((3, 0), None, False, True), ((3, 0), found, True, True),
                                      ((40, 0), found, False, True)):
         d = unit(Stretches, goal=YARD, rounds=rounds, loose=loose, hit=hit)
         assert d.take(70, HERE, HERE) is not runs, (rounds, loose, hit)
     assert unit(Stretches, goal=YARD, rounds=(0, 0), spent_all=True, loose=found).take(70, HERE, HERE)
+    for goal, rounds, leaves in ((YARD, (40, 0), True), (YARD, (3, 0), False), (PLAIN, (40, 0), False)):
+        d = unit(Stretches, goal=goal, rounds=rounds, loose=found)
+        d.later_walk(0.0, 70, {}, HERE, HERE, d.goals[goal])
+        assert (d.s["loose"] is None) == leaves, (goal, rounds)
 
 
 @check
@@ -118,16 +123,13 @@ def stretches_awaited():
 
 
 @check
-def stretches_outlasted():
-    """In level 12's last fight, run back to the holding position without stopping to recover shields.
-    Fight there without pursuing enemies. Other goals keep the driver's usual hunt."""
-    x, y, z = place = stretches.HOLD_OUT["last12"]
-    d, inside = unit(Stretches), (x + 45.0, y, z)
-    d.goals = [*d.goals, "last12"]
-    d.s["goal"] = len(d.goals) - 1
-    assert [d.later_hunt(0.0, 100, {}, at, HERE) for at in (inside, place)] == [True, False] and \
-        d.calls == [("go", place)], d.calls
-    foe = (230, (x + 48.0, y, z))
-    assert tried(d, 100, foe, pos=inside) == (False,) * 4 and tried(d, 101, foe, pos=place) == (True,) * 4, d.calls
-    d.s["goal"], d.calls[:] = PLAIN, []
-    assert d.later_hunt(0.0, 102, {}, inside, HERE) and d.calls == ["hunt"], d.calls
+def stretches_kept_to():
+    """Where a level's step tells the unit to keep to a place it runs back there from anywhere, without a stop for its shield,
+    a weapon or a fight. At the place, and at other steps, it fights."""
+    place, foe = (50.0, 0.0, 0.0), (230, (92.0, 0.0, 0.0))
+    for step, runs in (("keep", True), ("stand", False)):
+        d = unit(Stretches, goal=0)
+        d.later_level = lambda: {"waits": {"kept": ((step, place, ("ticks", 9000)),)}}
+        d.goals = ["kept"]
+        assert tried(d, 100, foe, pos=(95.0, 0.0, 0.0)) == (not runs,) * 4, (step, d.calls)
+        assert tried(d, 101, foe, pos=place) == (True,) * 4, (step, d.calls)

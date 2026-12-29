@@ -36,9 +36,10 @@ A linker joins two files by a name alone. Two disagreements pass it without a wo
 - **An inline function or a class table written differently in two files.** The linker keeps the first
   strong definition, or the first weak one if there is no strong one. An unoptimised link with the port's
   compiler lists the differing definitions in `bodies.tsv`.
-- **A structure two files define differently under one name**, or a global one file declares larger than it is. A
-  caller may then leave too little room for a result, or look for it in another place. `signatures.tsv` lists them,
-  with `--reach`.
+- **A function whose arguments or result a caller passes another way than the definition does**, as where two files
+  define a structure of one name with two sizes. A caller may then leave too little room for a result, or look for it
+  in another place. `signatures.tsv` lists them, with `--reach`. It also lists a global that one file declares larger
+  than it is.
 
 `names_known.tsv` holds the ones that are known, each with why it is no fault. The summary names a new one: read both
 files, then correct the source or add the row. It also names a row that no longer finds anything: delete it.
@@ -81,7 +82,7 @@ could not be read or the program does not match the save.
 
 `game_state_header_fits_build` checks the game version, the state's base address and the checksum
 of the allocation sizes in order. It also checks the stored path and session options.
-Changing an allocation size can make an earlier checkpoint unusable. If no checkpoint fits,
+Changing an allocation size can make an earlier checkpoint unusable. If the last checkpoint does not fit,
 the level starts from its beginning, and the game does not say why.
 
 ## A change that must change nothing
@@ -99,8 +100,8 @@ Run `same_objects_test.py` from the repository's root:
 It finds the game files that read a changed text, compiles each from both trees with that tree's own command, and
 compares the objects: each function's code, each variable's start value, where every address in them leads, and their
 order. Lines may move. A difference in the matching build fails the test. In the game build a
-difference is reported and fails the test only with `--game-too`. A file missing from one tree
-or failing to compile is a failure in either build. Look for `ok` or `FAIL` for each build.
+difference is reported and fails the test only with `--game-too`. A file that is missing or does
+not compile in one of the trees alone is a failure in either build. Look for `ok` or `FAIL` for each build.
 Differing objects are kept in `build/port/same-objects-test/differ/`.
 
 The compiler is the port's, and the proof is the console's (`tools/check.py`). "The same" is a good sign. A difference

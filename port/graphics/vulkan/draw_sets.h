@@ -209,11 +209,13 @@ static int port_vk_pixel_set(struct port_vulkan_texture *const textures[], VkSam
 		buffers[0].offset = (VkDeviceSize)slot * PORT_VULKAN_UNIFORM_SLOT;
 		buffers[0].range = PORT_VULKAN_UNIFORM_SLOT;
 		port_vk_set_writes(&writes[n++], *set, PORT_TEXTURE_STAGES, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, NULL, &buffers[0]);
-		/* the corners' buffer, the whole of this command buffer's part: the
-		   shaders that weigh a pixel's parts themselves read its triangle's
-		   corners from it, counted from the part's start */
+		/* the corners' buffer: this command buffer's part of it, without the
+		   index numbers that the lighter way has behind the corners. The
+		   vertex shader finds its corner in it, and the shaders that weigh a
+		   pixel's parts themselves read its triangle's corners from it. Both
+		   count from the part's start */
 		buffers[1].buffer = port_vk_vertex_buffer;
-		buffers[1].offset = (VkDeviceSize)PORT_VK_PART * PORT_VULKAN_VERTEX_BYTES;
+		buffers[1].offset = port_vk_corners_at(PORT_VK_PART);
 		buffers[1].range = PORT_VULKAN_VERTEX_BYTES;
 		port_vk_set_writes(&writes[n++], *set, PORT_TEXTURE_STAGES + 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, NULL,
 			&buffers[1]);

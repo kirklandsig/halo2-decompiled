@@ -241,6 +241,22 @@ int port_host_fputc(int character, FILE *stream)
 	return port_error_write(&byte, 1) == 1 ? (unsigned char)byte : EOF;
 }
 
+int port_host_setenv(const char *name, const char *value, int overwrite)
+{
+	const size_t size = strlen(name) + strlen(value) + 2;
+	char *setting;
+	int result;
+	if (!overwrite && getenv(name))
+		return 0;
+	setting = (char *)malloc(size);
+	if (!setting)
+		return -1;
+	snprintf(setting, size, "%s=%s", name, value);
+	result = _putenv(setting); /* it keeps a copy */
+	free(setting);
+	return result;
+}
+
 char *port_host_strtok_r(char *text, const char *separators, char **next)
 {
 	char *word;
@@ -286,12 +302,23 @@ struct port_console_line
 	unsigned short text[2 * PORT_HOST_WIDE_SIZE]; /* a folder's name and the words about it */
 };
 
+/* Closes a handle of the text window. Before Windows 8 that is a number of the window's own and none of the kernel's, and
+   only the system's CloseHandle tells the two apart: NtClose would close another handle of the program's. The call is asked
+   for by its name, since the runtime has one of that name. */
+static void port_console_close(void *window)
+{
+	int (__stdcall *close_handle)(void *handle);
+	*(void **)&close_handle = GetProcAddress(LoadLibraryA("kernel32.dll"), "CloseHandle");
+	if (close_handle)
+		close_handle(window);
+}
+
 static void __cdecl port_console_line_write(void *data)
 {
 	struct port_console_line *line = (struct port_console_line *)data;
 	unsigned long written;
 	WriteConsoleW(line->window, line->text, line->length, &written, NULL);
-	NtClose(line->window);
+	port_console_close(line->window);
 	port_release_shared(&line->done, line);
 }
 
@@ -322,7 +349,7 @@ void port_host_console_say(const char *line)
 	}
 	if (_beginthread(port_console_line_write, 0, copy) == (uintptr_t)-1)
 	{
-		NtClose(copy->window);
+		port_console_close(copy->window);
 		free(copy);
 		return;
 	}

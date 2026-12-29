@@ -46,12 +46,12 @@ all of this is true:
 - Where a picture was kept, at least one pixel in 300 is lit in the last picture before the
   next press. If the last menu screen went away, the runner also accepts a black picture
   followed by a lit one after the next press.
-- The last screen agrees with `--ends`, by default the main menu (0x6). `--ends any` and
-  `{program stops}` skip this check.
+- The last screen agrees with `--ends`, by default the main menu (0x6). `--ends any`,
+  `--ends dashboard:REASON` and `{program stops}` skip this check.
 - Every measurement finished and passed.
 
 The tables are in `build/menus/` (`build/menus/windows/` for the Windows program): `NAME.txt` to
-read, `NAME.tsv` and `NAME.json` for programs, and `summary.txt` with one line for each path. A
+read, `NAME.tsv` and `NAME.json` for programs, and `summary.txt` with a few lines for each path. A
 table has the run's settings, its frames a second (those that `--draw-frames` leaves out count
 too), each press (the second it came, the second the game read it, the screens before and after,
 the row, the frames the game counted it down), the screens in order, the saves counted on the
@@ -72,8 +72,8 @@ ends with status 0 and the table names the reason.
 | `profile-edit`, `profile-pages` | a profile's edit menu: its first three pages, its last three |
 | `controller-pages`, `player-pages` | each of the six pages of the controller settings, each of the seven of the multiplayer settings |
 | `variants` | the game types, a type's variants, a new one made and deleted |
-| `variant-options`, `variant-types-a`, `variant-types-b` | every page of a variant's options, for the first game type and for the other six |
-| `variant-every-a`, `variant-every-b` | a new variant of each of the seven types with every one of its settings changed (92 in all) |
+| `variant-options`, `variant-types-a`, `variant-types-b` | the six pages of a variant's options for the first game type, and for the other six types the three pages that differ |
+| `variant-every-a`, `variant-every-b` | a new variant of each of the seven types; between them every one of the 92 settings is changed |
 | `saves-profiles`, `saves-variants` | all that can be done with a saved profile or variant: made with the offered name, a long one and one that is taken, renamed, changed, deleted |
 | `saves-damaged` | the program started on saves of which one, the last by its folder's name, is cut in half |
 | `saves-twin` | the program started on two profiles of one name: the second signs in and is changed, and the first keeps its own settings |
@@ -185,9 +185,9 @@ and the list below to that). `runner/screen_names.py` finds the names in the sou
 appear in a run without a press aimed at it. The following screens have no press aimed at them.
 
 - 0x5 is the empty screen behind every menu; 0xb6, 0xcc, 0xd1, 0xe7 and 0xee come and go by themselves
-  (a task; the games list's search; a saved game that loads; the joining screen; an edited save's
+  (a task; the wait while a lobby is joined; a campaign level that loads; the joining screen; a save's
   progress) and are in the tables;
-- those that need a user signed in to the online service, which the port answers as unreachable:
+- those that need an account of the online service, which the port answers as unreachable:
   0x15, 0x1b, 0x1f, 0x22, 0x24, 0xba, 0xc0, 0xd2, 0xd3, 0xd7, 0xd8, 0xd9, 0xe6, 0xec;
 - two that nothing in this build opens: 0xcb, the legal notice (its flag is only ever cleared), and
   0x11, the maps from the second kind of variant list
@@ -199,16 +199,18 @@ appear in a run without a press aimed at it. The following screens have no press
     python3 port/menus/packs.py whole faults    # some of them
     python3 port/menus/packs.py --windows       # on the Windows program
 
-`packs.py` checks how the game handles [map packs](../../docs/map_packs.md). `made_packs.py` copies your maps under
-made-up names and makes `patch.lvl` and `patch_v3.lvl` from scratch. `packs.py` removes the temporary folder under
-`build/menus/packs` and all the copies in it at the end. It keeps the logs.
+`packs.py` checks how the game handles [map packs](../../docs/map_packs.md). It copies your maps under
+made-up names, and `made_packs.py` makes `patch.lvl` and `patch_v3.lvl` for them from scratch. At the
+end `packs.py` removes the temporary folder under `build/menus/packs` and all the copies in it. It
+keeps the logs.
 
 | Case | What it plays |
 | --- | --- |
 | `look` | no game: the program's look at the player's files, which comes before one, with a good pack |
 | `whole` | a good pack beside the maps, in a folder with dots and spaces in its name: its place and its picture in the list, two matches for two players, the way back to the main menu |
-| `several` | a pack with five maps and one with two, with the files that a player told us of: all in the list, a match on the second, back to the main menu, and one on the fifth |
-| `several-faults` | such packs with bytes in front of the first record, with a bad record among good ones, and with a file cut in the middle of a record: the menu's dialog, and matches on the good ones |
+| `several` | a pack with five maps and one with two, whose `patch_v3.lvl` has a record for each: all in the list, a match on the second, back to the main menu, and one on the fifth |
+| `several-reported` | a pack of five maps with a `patch_v3.lvl` that the game cannot read, in the lengths that a player told us of: the first map comes from `patch.lvl`, the others from what their own files say. A match on the second and one on the fifth |
+| `several-faults` | packs as in `several`, with bytes in front of the first record, with a bad record among good ones, and with a file cut in the middle of a record, where the maps without a good record do not say their number themselves: the menu's dialog, and matches on the good ones |
 | `replaced` | another map in the place of the pack's between two starts: the game plays the new one, not its copy of the old |
 | `faults` | a pack for each fault, one that the list hides and one a folder deeper: the menu's dialog, a lobby that does not start the map, a match on a map of another build, and the good one |
 | `sixty` | more packs than the menu has places for |
@@ -247,9 +249,9 @@ keeps that one as `PATH-LINE-SCREEN.bmp`. `pictures.py` matches pictures by path
 It compares the writing line by line, since the backdrop moves. It checks up to three pairs
 per screen. A missing, cut or moved line can give a high score.
 
-The status is 1 if **any** pair is DIFFERENT. Pictures found on one side alone are reported
-separately and do not fail the check. Check that there were pairs to compare even on status 0.
+The status is 1 if **any** pair is DIFFERENT. A screen with pictures on one side alone is
+reported separately and does not fail the check. Check that there were pairs to compare even on status 0.
 
 `--sheets` puts the pairs side by side. Look for blinking text and for differences the game
-picks at random, such as a new player's name, colours and emblem. The pictures show your own
+picks at random, such as a new player's colors and emblem. The pictures show your own
 game. Keep them under `build/` and delete them once you have looked.

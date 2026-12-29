@@ -12,6 +12,7 @@
 #include "async.h"
 #include "async_file_tasks.h"
 #include "game_state_cache.h"
+#include "level_limits.h"
 #include "saved_game_catalog.h"
 #include "settings_and_options_screens.h"
 
@@ -43,7 +44,8 @@ static void game_state_take_read_back()
 }
 
 /* Reads the selected checkpoint and returns true if one of five attempts reads the whole state
-   with a matching header. Otherwise the game requests the main menu and returns false.
+   with a matching header. Otherwise the player hears why, the game requests the main menu and
+   the function returns false.
    The console retries as long as the header in memory differs. A failed read can leave a matching
    header in place and end the retries. */
 static bool game_state_checkpoint_read_back(s_saved_state_header const *saved_header)
@@ -56,7 +58,8 @@ static bool game_state_checkpoint_read_back(s_saved_state_header const *saved_he
 			game_state_headers_match(saved_header, (s_saved_state_header const *)g_state_read_back))
 			return true;
 	}
-	port_game_note("the last checkpoint cannot be read, so the game goes back to the main menu");
+	port_level_tell_why("the last checkpoint could not be read back. The disk with the game's saves and settings may be full "
+		"or failing: look at it, then choose the level in the menu again");
 	main_menu_request(_menu_open_reason_none);
 	return false;
 }

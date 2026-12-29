@@ -412,6 +412,7 @@ void port_pixel_kept_changes(void const *bits, size_t bytes);  /* some memory ma
 void port_pixel_kept_written(void const *bits, size_t bytes);  /* a queued draw writes some */
 void port_pixel_kept_beat(void);                              /* one more draw, clear or copy */
 void port_pixel_kept_tidy(unsigned long queued, unsigned long drawn);
+int port_pixel_kept_none(void);                               /* 1 until a level or a written range is kept */
 void port_pixel_kept_report(FILE *out);
 
 #endif

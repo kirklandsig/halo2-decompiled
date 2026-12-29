@@ -20,5 +20,5 @@ To measure the same session without the Vulkan driver, use the port's own drawin
 
 A software Vulkan driver can report success yet return an address with all bits set. Writing there ends
 the program. In a window, `window_room.c` tests whether another 48 MB will fit in one piece and holds
-48 MB in reserve by default. See [When the addresses run out](../../window/docs/closing.md#when-the-addresses-run-out)
-for when the game saves and when it closes.
+48 MB in reserve by default, and as much again in a software Vulkan driver. See [When the addresses
+run out](../../window/docs/closing.md#when-the-addresses-run-out) for when the game saves and when it closes.

@@ -399,13 +399,16 @@ long __stdcall socket(int family, int type, int protocol)
    The first poll after a bind failure still reports the link as up.
    transport_layer_create 0x8d690 may start the transport before the
    first poll. The game stops it only after it sees the link up.
+   The second poll reports it as down even if the port is free by then,
+   as it can be after a start that took seconds: the game opens its ports
+   only when it starts the transport again.
 
    If the port chooses its own base and finds none free, the link stays
    down from the first poll. Even a momentary report that the link is up
    lets a player enter System Link and create a lobby nobody can find. */
 const unsigned port_taken_again = 1000;
 static port_net_address port_taken;               /* family 0: none is */
-static bool port_taken_shown;
+static int port_taken_polls;                      /* the polls since the bind failed, two at most */
 static unsigned port_taken_time;                  /* the host's clock when it was tried last */
 
 void port_ports_anew(void) { port_taken.family = 0; }
@@ -431,10 +434,11 @@ bool port_is_taken(void)
 	{
 		if (!port_taken.family)
 			return false;
-		if (!port_taken_shown)
+		/* the first poll says up, the second down */
+		if (port_taken_polls < 2)
 		{
-			port_taken_shown = true;
-			return false;
+			port_taken_polls++;
+			return port_taken_polls > 1;
 		}
 	}
 	if (!again)
@@ -470,7 +474,7 @@ int __stdcall bind(long s, const struct sockaddr *address, int length)
 		return 0;
 	port_net_report_bind(game_port, &plain);
 	port_taken = plain;
-	port_taken_shown = false;
+	port_taken_polls = 0;
 	port_taken_time = port_net_milliseconds();
 	return -1;
 }

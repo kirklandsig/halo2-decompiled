@@ -61,8 +61,8 @@ The launcher returns 0 on success, 1 after reporting an error, or 2 if `play.cmd
 `play.cmd` reports that last error and can also say when Windows did not let the launcher start. The launcher also
 
 - takes a copy that is dropped on the program (`play.cmd` hands on the whole line it was started with, since the command
-  interpreter breaks a name with `&` in it), and chooses the window, the graphics card, the sound and, with a folder
-  `drives` beside the program, the place of the saves, all behind the player's settings file;
+  interpreter breaks a name with `&` in it), opens the window, and chooses its size, the graphics card, the sound and,
+  with a folder `drives` beside the program, the place of the saves, these all behind the player's settings file;
 - keeps `log.txt`, the last game's `log-before.txt`, `output.txt` and `window.txt` beside the program. It holds the log
   open, so a second start from the folder finds the first one and ends.
 
@@ -97,15 +97,17 @@ nothing behind that runs later. It needs Windows 10 from version 1803 on, which 
 ## The host layer for the port's other folders
 
 Host code for graphics, sound, the window and the network is written against C and POSIX names. `windows/` has one small
-header for each such header they include, and each includes `host_windows.h`. A Windows build puts
-`-Iport/runtime/windows` first, compiles the file as it is and links it with the host layer's three files
+header for each such header they include, and each includes `host_windows.h`. A Windows build adds
+`-Iport/runtime/windows`, compiles the file as it is and links it with the host layer's three files
 (`WINDOWS_HOST_LAYER` in `test.py`). It gives them:
 
 - files and folders, with `rename` over an existing file, reads and writes at an offset, and times to 100 ns;
 - threads, mutexes, conditions, sleeps on the steady clock, a thread's processor time, and the number of processors
   (`sysconf`);
-- prints to any stream (`snprintf` by C99's rule), the float forms of the maths calls, and the ones the 32-bit DLLs
-  lack (`log2`, `exp2`, `lrint` and their like);
+- prints to any stream (`snprintf` by C99's rule), the float forms of the maths calls, and the ones that `msvcrt.dll`
+  lacks (`log2`, `exp2`, `lrint` and their like);
+- `setenv` and `unsetenv` over the C library's own call. Windows keeps no variable without a value, so an empty value
+  takes the variable away;
 - `dlopen`, `dlsym`, `dlclose` over the system's loader. The function pointer you give the result of `dlsym`
   must use the library's calling convention, usually `__stdcall` for Windows system calls.
   The host layer has no `dlerror`, no `openat`, no call to start a process and no `mmap` (use
@@ -126,7 +128,7 @@ Windows in the host layer's test:
 | a scanner or a backup holds a new file for a moment | tried again, four times in 71 ms at most |
 | a read-only file is not deleted | the mark is taken off first |
 | the C library has room for so many open files | an open that finds none changes nothing on the disk |
-| a sleep or a timed wait may end one tick early | it goes on to its end |
+| a sleep or a timed wait may end one tick early | a sleep and a wait for a lock go on to their end; a wait on a condition does not say that its time is over |
 | an empty drive's top folder lists nothing | it is an empty folder |
 | a disk that fills up may take a part of a write, which under Wine the C library calls a failure, for an older call's reason | the part counts as written, and the next write fails for want of room |
 | the C library may end the program for an `fopen` mode it does not know | the mode is read here; an unknown one fails |

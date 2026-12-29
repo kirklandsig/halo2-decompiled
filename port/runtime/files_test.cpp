@@ -111,6 +111,15 @@ extern "C" int __cdecl __wrap_port_host_user_folder(char *folder, unsigned long 
 	return g_no_user_folder ? -1 : __real_port_host_user_folder(folder, size);
 }
 
+/* While g_two_bytes is set, letters have their sizes on an older Japanese Windows, where the second byte of some has the
+   backslash's number. Here a letter that begins with the byte 0x94 has two bytes, and any other has one. */
+extern "C" int __cdecl __real_port_host_letter_size(const char *letter);
+static bool g_two_bytes;
+extern "C" int __cdecl __wrap_port_host_letter_size(const char *letter)
+{
+	return g_two_bytes ? 1 + ((unsigned char)letter[0] == 0x94) : __real_port_host_letter_size(letter);
+}
+
 /* where the saves are with no setting that names a folder. Only the names
    are looked at: nothing is made there */
 static void roots()
@@ -120,6 +129,11 @@ static void roots()
 	setenv("HALO2_PORT_DRIVE_Q", "E:\\", 1);
 	TEST_CHECK("port_drive_folder", "a whole drive keeps its root separator",
 		port_drive_folder('q', folder, sizeof(folder)) == 0 && test_same(folder, "E:/"));
+	setenv("HALO2_PORT_DRIVE_Q", "E:\\\x94\x5c\\games\\", 1);
+	g_two_bytes = true;
+	TEST_CHECK("port_drive_folder", "a letter whose second byte has the backslash's number stays whole",
+		port_drive_folder('q', folder, sizeof(folder)) == 0 && test_same(folder, "E:/\x94\x5c/games"));
+	g_two_bytes = false;
 	setenv("HALO2_PORT_DRIVE_Q", "", 1);
 	test_copy(root, getenv("HALO2_PORT_ROOT"));
 	test_copy(local, value ? value : "");

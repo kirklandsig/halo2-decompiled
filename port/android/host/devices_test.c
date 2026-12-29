@@ -411,6 +411,24 @@ static void film_tap_test(void)
 	puts("PASS a tap presses A once during a film and never carries over");
 }
 
+/* Check that a close takes back a requested pause, is noted beside the stop request without setting it, and is refused
+   before a start and after a stop. The stand-in game does not act on a close. */
+static void close_test(void)
+{
+	assert(port_close() == -1);
+	start_game();
+	pthread_mutex_lock(&session->lock);
+	assert(!session->close);
+	session->pause = 1;
+	pthread_mutex_unlock(&session->lock);
+	assert(!port_close());
+	pthread_mutex_lock(&session->lock);
+	assert(session->close && !session->pause && !session->stop);
+	pthread_mutex_unlock(&session->lock);
+	assert(!port_stop() && port_close() == -1);
+	puts("PASS a close wakes the game, and is refused before a start and after a stop");
+}
+
 /* With a failed worker, stop must time out and a new start
    must fail until the old game thread exits. */
 static void failed_worker_test(void)
@@ -438,6 +456,7 @@ int main(void)
 	film_tap_test();
 	tilt_test();
 	assert(!port_stop() && !port_tilt(0, 0));
+	close_test();
 	failed_worker_test();
 	return 0;
 }

@@ -113,9 +113,7 @@ static int wait_for(const int *done, unsigned long us, unsigned long poll_us)
     uint64_t before = port_monotonic_us();
     for (unsigned long waited = 0; !*done && waited < us;) {
         rest(poll_us);
-        uint64_t now = port_monotonic_us();
-        waited += now - before < look_ms * 1000 ? (unsigned long)(now - before) : look_ms * 1000ul;
-        before = now;
+        waited += (unsigned long)port_monotonic_spent_us(&before, look_ms * 1000);
     }
     return *done;
 }
@@ -259,6 +257,20 @@ static unsigned prepare_chunk(struct clock_follow *follow, int16_t *chunk)
 
 enum silence_notice { no_loss, silent, recovered };
 
+/* Hands CHUNK to the host, or silence in its place while an app closes the game. Returns 1 if the host takes every frame. */
+static int play_chunk(const struct sound_host *output, const int16_t *chunk, unsigned frames)
+{
+#ifdef PORT_APP
+    static const int16_t silence[sound_output_most * sound_host_period];
+    port_app_output_begin();
+    int ok = output->play(port_app_closing() ? silence : chunk, frames);
+    port_app_output_end();
+    return ok;
+#else
+    return output->play(chunk, frames);
+#endif
+}
+
 /* Writes CHUNK to the host and returns 1 if the host takes every frame.
    HOST_HAS receives the host's count of frames still to play, which may
    be sound_host_unknown. It receives 0 if the write fails or the host
@@ -269,13 +281,7 @@ static int write_chunk(const struct sound_host *output, const int16_t *chunk, un
                        enum silence_notice *silence, unsigned *host_has)
 {
     pthread_mutex_unlock(&lock);
-#ifdef PORT_APP
-    port_app_output_begin();
-#endif
-    int ok = output->play(chunk, frames), first_loss = !ok && open_again && *silence == no_loss;
-#ifdef PORT_APP
-    port_app_output_end();
-#endif
+    int ok = play_chunk(output, chunk, frames), first_loss = !ok && open_again && *silence == no_loss;
     if (first_loss) {
         sound_tell_where("sound: %s output: no sound device now, silence until one opens. Plug in or switch on "
                          "speakers or headphones: the sound comes by itself\n", output->name);

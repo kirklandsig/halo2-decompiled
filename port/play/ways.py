@@ -6,14 +6,15 @@ The third level uses the player's start, x forward, y left and z up. The fourth 
 world axes. For the sixth and seventh give --frame.
 From the eighth level on, the driver plans routes in world coordinates.
 
-    python3 port/play/ways.py --data FOLDER --volumes 52 --structure 3 --region=-72,2,-100,-25,-32,-2 \\
+    python3 port/play/ways.py --data COPY --volumes 52 --structure 3 --region=-72,2,-100,-25,-32,-2 \\
         --machines 0 -- -7.7,-67.1,-13.0 -41.0,-53.8,-12.0
-    python3 port/play/ways.py --data FOLDER --volumes 107 -- -441.8,31.1,15.7 5
+    python3 port/play/ways.py --data COPY --volumes 107 -- -441.8,31.1,15.7 5
     ... --list          the machines in the region: their number, type, script object number, place and size, and
                         which do not open by themselves
     ... --weapons       the weapons the level keeps in the region: their number, type, script object number and place
     ... --boxes 21,26   those trigger volumes' corners and heights
 
+COPY is the image of the disc, or the folder that holds maps/.
 A place is x,y,z or a trigger volume number. A number normally means the centre of the volume.
 From the eighth level on, a numbered destination means a place to stand clear of the volume's sides and top.
 On earlier levels --machines adds floors missing from the structure's mesh, such as the third level's gun arm across a gap."""
@@ -149,7 +150,7 @@ def ways(a, memory, reads, frame, places):
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--data", default=os.environ.get("HALO2_PORT_DRIVE_D"),
-                    help="the folder that holds maps/ (default: $HALO2_PORT_DRIVE_D)")
+                    help="the disc image, or the folder that holds maps/ (default: $HALO2_PORT_DRIVE_D)")
     ap.add_argument("--volumes", type=int, default=level3.VOLUMES, help="the level: how many trigger volumes it has")
     ap.add_argument("--structure", type=int, default=0)
     ap.add_argument("--region", type=lambda t: numbers(t, 6), default=(-1e6, 1e6) * 3,

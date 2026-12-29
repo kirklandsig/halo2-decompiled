@@ -187,14 +187,15 @@ void port_save_gather(struct port_file *file, const char *host_path)
 	}
 }
 
-/* Writes what was gathered into the file, and keeps it for a disk that is away (save_lost_disk.c). */
+/* Writes what was gathered into the file, and keeps it for a disk that is away (save_lost_disk.c). The file's position is as
+   before then, also after a write that failed: the game's next bytes go there once the file is written again. */
 int port_save_gathered_out(struct port_file *file)
 {
 	const off_t position = lseek(file->descriptor, 0, SEEK_CUR);
 	int e = position < 0 || lseek(file->descriptor, 0, SEEK_SET) != 0 ? errno :
 		port_save_write_whole(file->descriptor, file->gathered, file->gathered_size);
-	if (!e && lseek(file->descriptor, position, SEEK_SET) != position)
-		e = errno;
+	if (position >= 0 && lseek(file->descriptor, position, SEEK_SET) != position)
+		e = e ? e : errno;
 	file->kept = file->gathered;
 	file->kept_size = file->gathered_size;
 	file->gathered = NULL;

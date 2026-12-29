@@ -13,6 +13,8 @@ import tempfile
 from test_bench import capture, wave_samples
 from test_build import OUT
 
+STEP_FRAMES = 32        # the oscillators' step, sound_step_frames in state.h
+
 # what the player can do, at the end of the lines for a missing device or Linux sound library
 PLUG_IN = ". Plug in or switch on speakers or headphones: the sound comes by itself"
 INSTALL = ". Set HALO2_PORT_SOUND_OUTPUT to auto, and install its 32-bit library: check-pc.sh names the package"
@@ -45,9 +47,9 @@ def mix_reference():
                     pause=stereo([0] * 3), resume=stereo([500, 1000, 2000]),
                     stopped=stereo([0, 0]), one_shot=stereo([1000, 2000, 3000, 3000, 0, 0]),
                     rate44100=stereo([round(min(i * 147 / 160, 146) * 128) for i in range(160)]))
-    for name, level, count in (("tone", -600, 8), ("quiet", -6399, 2)):
+    for name, level, count in (("tone", -600, STEP_FRAMES), ("quiet", -6399, 2), ("within_a_step", -600, STEP_FRAMES - 1)):
         peak = 20000 * 10 ** (level / 2000) / 2
-        expected[name] = [(round(sign * peak), round(sign * peak / 4)) for sign in [1, -1] * (count // 2)]
+        expected[name] = [(round(sign * peak), round(sign * peak / 4)) for sign in ([1, -1] * count)[:count]]
     surround = round(10000 / math.sqrt(2))
     for name, value in (("left", (10000, 0)), ("right", (0, 10000)), ("centre", (surround, surround)),
                         ("lfe", (5000, 5000)), ("rear_l", (surround, 0)), ("rear_r", (0, surround)),
@@ -152,7 +154,7 @@ def interpolated_tone(phase):
 
 def modulation_cases():
     def lfo(age, delay):
-        return math.sin(2 * math.pi * max(0, age // 32 - delay) / 128)
+        return math.sin(2 * math.pi * max(0, age // STEP_FRAMES - delay) / 128)
 
     phase = 0
     pitched = []

@@ -16,7 +16,7 @@ static VkDeviceSize port_vk_clear_corners(DWORD x, DWORD y, DWORD width, DWORD h
 {
 	static unsigned char const right[6] = { 0, 1, 1, 0, 1, 0 }, below[6] = { 0, 0, 1, 0, 1, 1 };
 	float const scale = 1.0f / (float)PORT_HOST_VIEWPORT_HALF;
-	size_t const at = PORT_VK_PART * PORT_VULKAN_VERTEX_BYTES + port_vk_vertex_used;
+	size_t const at = port_vk_corners_at(PORT_VK_PART) + port_vk_vertex_used;
 	float *corner = port_vk_vertex_floats + at / sizeof(float);
 	int i;
 	for (i = 0; i < 6; i++, corner += PORT_VULKAN_CORNER_FLOATS)

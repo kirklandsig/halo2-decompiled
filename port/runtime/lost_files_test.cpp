@@ -698,6 +698,30 @@ static void save_over_the_old_one_waits()
 	TEST_CHECK("WriteFile", "the same with no room for a second file, so that the old save is written over", all_good);
 }
 
+/* Checks a write behind the end of a save that is written over the old one, when the disk goes away just before it. What the
+   game wrote until then is still in memory (port_save_gather, save_full_disk.c) and has to reach the disk too. The game
+   writes so for a renamed profile: it makes the file without room for the signature and writes that behind the end
+   (saved_game_file_copy_create and saved_game_file_write, saved_game_file_tasks.cpp). */
+static void signature_behind_the_old_end()
+{
+	enum { OLD_LENGTH = 8 * PIECE };
+	bool good = save_written('q', STAYS);
+	g_is_full = true;
+	HANDLE file = test_open(g_campaign, GENERIC_WRITE, OPEN_EXISTING);
+	good = good && writes(file, 0, 's');
+	HANDLE back = pull_out_for_a_moment();
+	good = good && writes(file, OLD_LENGTH, 't');
+	back_again(back);
+	CloseHandle(file);
+	g_is_full = false;
+	file = test_open(g_campaign, GENERIC_READ, OPEN_EXISTING);
+	good = good && GetFileSize(file, NULL) == OLD_LENGTH + PIECE && reads(file, 0, 's') && reads(file, PIECE, 'r') &&
+		reads(file, OLD_LENGTH, 't');
+	CloseHandle(file);
+	DeleteFileA(g_campaign);
+	TEST_CHECK("WriteFile", "the same with a write behind the old end: each part is in its place", good);
+}
+
 /* a disk that is there and fails is not waited for. (output_checks.py looks for the line that tells the player) */
 static void save_over_the_old_one_fails()
 {
@@ -727,6 +751,7 @@ static void save_waits_with_the_copies()
 		TEST_CHECK("WriteFile", g_save_steps[i].what, good && save_is(value) && save_has_two_files());
 	}
 	save_over_the_old_one_waits();
+	signature_behind_the_old_end();
 	save_written('M', STAYS);
 
 	HANDLE file = test_open(g_campaign, GENERIC_WRITE, OPEN_ALWAYS);

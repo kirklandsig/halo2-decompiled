@@ -25,8 +25,8 @@ one byte, so the other three bytes of the pointer can be wrong.
 The game build uses a four-byte type for the actors' slot handlers (`t_slot_choice_argument`
 in `include/slot_handler.h`) and the
 command script's call (`src/actor_behavior_command_script.cpp`). One call still shortens such an address, the joint
-behaviour's (`joint_choose_behavior`, `src/ai_joint_behaviors.cpp`), and does no harm: the behaviours
-below it take a plain true or false.
+behaviour's (`joint_choose_behavior`, `src/ai_joint_behaviors.cpp`), and does no harm: nothing below it reads the
+address.
 
 `python3 port/compat/narrow_parameters.py` lists reads wider or narrower than the declared
 parameter. Add `--casts` to check the function pointer casts that clang warns about.
@@ -53,7 +53,7 @@ numbers are not those of the player's program. Give it a tag of its own: a compa
 | Check | What it reports |
 | --- | --- |
 | `bool` (in `1`) | a bool that holds neither 0 nor 1. The console tests the whole byte; clang may test the lowest bit alone, and always does without optimisation |
-| `call` (in `1`) | a function called through a pointer of another type. Most are harmless; `compat/type_reports.py PROGRAM LOG` keeps those that hand over another width |
+| `call` (in `1`) | a function called through a pointer of another type. Most are harmless, and `compat/type_reports.py` leaves those out |
 | `float` | a float too large for a whole number, where the two turn it into different ones |
 | `stack` | a write past a function's variables. What was overwritten is not known, so the program stops |
 

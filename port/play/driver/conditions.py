@@ -60,6 +60,10 @@ class Conditions:
             seen[n] = at.tick
         return "script %d is over" % n if seen.get(n, at.tick) < at.tick else None
 
+    def until_checkpoint(self, at):
+        made = self.s.get("checkpoint")
+        return "the game has made its checkpoint" if made is not None and at.since <= made <= at.tick else None
+
     # ---- the unit
 
     def until_ticks(self, at, n):

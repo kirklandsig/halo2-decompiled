@@ -28,6 +28,8 @@
      has gone (a drive unplugged, a network down), a disk that fails. Each
      reason is said once for the game's data, for the copies of the maps
      and for the saved games;
+   - port_pack_file_fault, the same for a map pack's file. A pack in a folder of
+     the player's own counts with the game's data;
    - port_drive_back, when a folder that had gone is there again
      (lost_files.c): the game goes on;
    - port_drives_want_room, as the game asks for the console's page on
@@ -164,8 +166,19 @@ void port_shown(const char *folder, char *shown, size_t size)
 #endif
 }
 
+/* Returns errno's number E, but ENOSPC for EDQUOT: a user whose share of the disk (quota) is used up has a full disk. */
+static int port_room_error(int e)
+{
+#ifdef EDQUOT
+	if (e == EDQUOT)
+		return ENOSPC;
+#endif
+	return e;
+}
+
 /* Test whether the program can create, write and close a file in the
-   folder. Return 0 on success or an errno value on failure. Use a name
+   folder. Return 0 on success or an errno value on failure, ENOSPC where
+   the user has no room left. Use a name
    of the program's own and try to remove the file after closing it.
    A failure to remove it does not change the result. */
 static int port_folder_trial(const char *folder)
@@ -179,14 +192,14 @@ static int port_folder_trial(const char *folder)
 	errno = 0;
 	file = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
 	if (file < 0)
-		return errno ? errno : EIO;
+		return errno ? port_room_error(errno) : EIO;
 	errno = 0;
 	if (write(file, "port", 4) != 4)
 		e = errno ? errno : ENOSPC;
 	if (close(file) != 0 && !e)
 		e = errno;
 	unlink(path);
-	return e;
+	return port_room_error(e);
 }
 
 /* Returns whether errno's number e says that a network failed, for a folder on another PC whose own entry the system may
@@ -211,12 +224,9 @@ static enum port_drive_kind port_kind_of(char drive, const char *folder, int e, 
 		return PORT_KIND_NONE; /* nobody writes on a disc: that is no fault of the image's */
 	if (port_disc_look(folder, &status) != 0 || !status.is_folder)
 		return port_drive_was_there(drive, folder) ? PORT_KIND_GONE : PORT_KIND_NONE;
-	switch (e)
+	switch (port_room_error(e))
 	{
 	case ENOSPC:
-#ifdef EDQUOT
-	case EDQUOT:
-#endif
 		return PORT_KIND_FULL;
 	case EACCES:
 	case EPERM:
@@ -269,13 +279,15 @@ static const char *const port_fault_words[PORT_KINDS][PORT_GROUPS] = {
 		[PORT_GROUP_SAVES] = "the folder %s is no longer there: its drive was unplugged, or its network is down. The game cannot "
 			"save anything until it is back: plug it in again, then save again."}
 };
-/* the same for the player's own copy of the game: whether it is a folder or an image, then its name */
+/* the same for the player's own copy of the game: whether it is a folder or an image, or a map pack's folder, then its name */
 static const char port_own_copy_gone_words[] = "the %s, %s, is no longer there: its drive was unplugged, or its network is "
 	"down. Plug it in again, and start the game again if it does not go on.";
 
-/* a reason's line, the first time it is met */
-static void port_say_fault(enum port_drive_group group, enum port_drive_kind kind, const char *folder, int e,
-	enum port_drive_use use)
+/* Tells the player of a reason, the first time it is met for this group. FOLDER_WORDS says in words what the folder is, such
+   as "folder of a map pack". Only the line for one of the player's own folders that is gone has these words, so they may be
+   NULL for the other groups. */
+static void port_say_fault(enum port_drive_group group, enum port_drive_kind kind, const char *folder,
+	const char *folder_words, int e, enum port_drive_use use)
 {
 	char line[PORT_LINE_SIZE], shown[PORT_PATH_SIZE];
 	const char *const *const row = port_fault_words[kind];
@@ -285,8 +297,7 @@ static void port_say_fault(enum port_drive_group group, enum port_drive_kind kin
 		return;
 	port_shown(folder, shown, sizeof(shown));
 	if (kind == PORT_KIND_GONE && group == PORT_GROUP_DATA)
-		snprintf(line, sizeof(line), port_own_copy_gone_words,
-			port_disc_in_image(folder) ? "image of your disc" : "folder of your copy of the game", shown);
+		snprintf(line, sizeof(line), port_own_copy_gone_words, folder_words, shown);
 	else if (words)
 		snprintf(line, sizeof(line), words, shown);
 	else if (kind == PORT_KIND_HELD)
@@ -310,8 +321,30 @@ void port_drive_fault(char drive, int e, enum port_drive_use use)
 	{
 		enum port_drive_kind kind = port_kind_of(drive, folder, e, use);
 		if (kind != PORT_KIND_NONE)
-			port_say_fault(port_group_of(drive), kind, folder, e, use);
+			port_say_fault(port_group_of(drive), kind, folder,
+				port_disc_in_image(folder) ? "image of your disc" : "folder of your copy of the game", e, use);
 	}
+	errno = saved;
+}
+
+void port_pack_file_fault(const char *host_path, int e)
+{
+	char folder[PORT_PATH_SIZE];
+	struct port_disc_status status;
+	enum port_drive_kind kind;
+	const char *const end = strrchr(host_path, '/');
+	const int saved = errno;
+	if (!end || (port_drive_folder('t', folder, sizeof(folder)) == 0 && strncmp(host_path, folder, strlen(folder)) == 0))
+	{
+		port_drive_fault('t', e, PORT_DRIVE_READ);
+		return;
+	}
+	snprintf(folder, sizeof(folder), "%.*s", (int)(end - host_path), host_path);
+	/* (the search has found the pack there, so a folder that is missing now has gone. port_kind_of can tell that only of the
+	   drives' own folders) */
+	kind = port_disc_look(folder, &status) != 0 ? PORT_KIND_GONE : port_kind_of('t', folder, e, PORT_DRIVE_READ);
+	if (kind != PORT_KIND_NONE)
+		port_say_fault(PORT_GROUP_DATA, kind, folder, "folder of a map pack", e, PORT_DRIVE_READ);
 	errno = saved;
 }
 
@@ -728,7 +761,7 @@ static void port_look_at_drives(int make)
 		if (!e)
 			continue;
 		port_say_fault(port_group_of(port_drives_own[i]), e == ENOSPC ? PORT_KIND_FULL : e == EIO ? PORT_KIND_FAILS :
-			PORT_KIND_FORBIDDEN, folder, e, PORT_DRIVE_WRITE);
+			PORT_KIND_FORBIDDEN, folder, NULL, e, PORT_DRIVE_WRITE);
 		faults++;
 	}
 	if (!faults)

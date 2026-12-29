@@ -5,6 +5,8 @@ import re
 import shutil
 from pathlib import Path
 
+from test_discs import game_files, make_folder
+
 from .common import NAME, ROOT, first, linux_program, made, script
 from .pc import PC
 
@@ -171,7 +173,7 @@ def check_other(check):
     # (the first start's program can need a newer C library than the maker allows)
     (folder / "halo2-port").write_bytes(first.build(ROOT / "port").read_bytes())
     PC.FOLDER = PC.FOLDER.replace("Halo 2", NAME)                # (the entry's reader has every sign to undo; later PCs keep this name)
-    copy = first.make_folder(first.OUT / "copy", first.game_files())
+    copy = make_folder(first.OUT / "copy", game_files())
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         for done in [pool.submit(check_other_one, check, desktop, folder, copy) for desktop in desktops]:
             done.result()

@@ -8,7 +8,12 @@
    decide the operations, masks, operand locations and signs once per program.
    The values of constants can still change between draws.
 
-   The cache uses the program's instruction words as its key. It keeps the
+   A program is compiled whole or in two parts: where a vertex lies, and all
+   its other results (enum port_program_part). port_row_code_parts_pay tells
+   whether a draw gains by running the two parts in place of the whole program.
+
+   The cache's key is the program's instruction words and the part of the
+   program that the code works out. The cache keeps the
    code and the row layout until the table or code memory fills, then clears
    both. The loops run on other processors, when executable memory is
    unavailable or when the writer declines a program.
@@ -97,10 +102,10 @@ static port_row_code_entry *port_row_code;  /* the selected program's (port_row_
 
 /* ---- the programs kept ---- */
 
-#define PORT_ROW_CODE_BYTES (2u << 20)      /* the mapping: each program's words and code in turn */
+#define PORT_ROW_CODE_BYTES (4u << 20)      /* the mapping: each program's words and code in turn */
 #define PORT_ROW_CODE_ALIGNMENT 64u         /* byte alignment of the next entry after generated code */
-#define PORT_ROW_CODE_MOST 512u             /* programs kept */
-#define PORT_ROW_CODE_SLOTS 1024u           /* the table's places, a power of two above it */
+#define PORT_ROW_CODE_MOST 1024u            /* programs kept, each part of one counted by itself */
+#define PORT_ROW_CODE_SLOTS 2048u           /* the table's places, a power of two above it */
 /* Reserve this many bytes per step and one extra share for the entry
    and exit code together. The x86 writer omits bounds checks. It uses
    fewer than 650 bytes per step and fewer than 300 for entry and exit. */
@@ -112,14 +117,18 @@ static port_row_code_entry *port_row_code;  /* the selected program's (port_row_
 
 struct port_row_kept
 {
-	DWORD hash, count;                      /* the words' hash; the steps */
+	DWORD hash, count;                      /* the words' hash and the part; the program's steps */
 	DWORD const *words;                     /* the program's words, in the mapping */
 	port_row_code_entry *code;              /* NULL: refused */
+	unsigned work;                          /* what four vertices take, in instructions (port_row_kept_work) */
 	struct port_row_shape shape;
 };
 static struct port_row_kept port_row_kept[PORT_ROW_CODE_MOST];
 static unsigned short port_row_kept_at[PORT_ROW_CODE_SLOTS];   /* one more than the program's number; 0 none */
 static unsigned port_row_kept_count;
+/* the selected program's, a part each; NULL: not looked up yet, or no code can be kept */
+static struct port_row_kept *port_row_selected[PORT_PROGRAM_PARTS];
+static DWORD port_row_selected_hash;        /* its words' hash; 0: not worked out yet */
 static unsigned char *port_row_code_memory, *port_row_code_next;
 static int port_row_code_failed;            /* A page allocation or permission change failed. Use the loops thereafter. */
 
@@ -132,24 +141,36 @@ static int port_row_code_failed;            /* A page allocation or permission c
 static void port_row_kept_forget(void)
 {
 	memset(port_row_kept_at, 0, sizeof(port_row_kept_at));
+	memset(port_row_selected, 0, sizeof(port_row_selected));
 	port_row_kept_count = 0;
 	port_row_code_next = port_row_code_memory;
 }
 
-/* Returns the cached program if its instruction words match. On a miss,
+/* Returns the cached entry for this part of the program if the instruction words match. On a miss,
    sets *slot to the empty table entry and returns NULL. */
-static struct port_row_kept *port_row_kept_find(DWORD const *words, DWORD count, DWORD hash, unsigned *slot)
+static struct port_row_kept *port_row_kept_find(DWORD const *words, DWORD count, DWORD hash, enum port_program_part part,
+	unsigned *slot)
 {
 	unsigned at;
 	for (at = hash & (PORT_ROW_CODE_SLOTS - 1); port_row_kept_at[at]; at = (at + 1) & (PORT_ROW_CODE_SLOTS - 1))
 	{
 		struct port_row_kept *kept = &port_row_kept[port_row_kept_at[at] - 1];
-		if (kept->hash == hash && kept->count == count &&
+		if (kept->hash == hash && kept->count == count && kept->shape.part == part &&
 			!memcmp(kept->words, words, sizeof(port_program_memory[0]) * count))
 			return kept;
 	}
 	*slot = at;
 	return NULL;
+}
+
+/* Returns about how many instructions four vertices take by the plan, for port_row_code_parts_pay to compare. It adds up
+   the plan's code (CODE bytes, four an instruction), 32 for reading each input register, and the results' way to the
+   vertices: 90 for the whole program, 20 for where a vertex lies, 130 for the rest, whose vertices are also looked up.
+   Measured on 64-bit ARM */
+static unsigned port_row_kept_work(size_t code)
+{
+	static unsigned const results[PORT_PROGRAM_PARTS] = { 90, 20, 130 };
+	return (unsigned)(code / 4) + 32 * (unsigned)__builtin_popcount(port_row_shape.inputs) + results[port_row_shape.part];
 }
 
 /* the program's words, then the plan's code, at port_row_code_next; a program the writer refuses has no code */
@@ -161,9 +182,10 @@ static void port_row_kept_write(struct port_row_kept *kept, DWORD const *words, 
 	kept->words = (DWORD const *)(void const *)port_row_code_next;
 	memcpy(port_row_code_next, words, bytes);
 	port_row_code_next += bytes;
-	if (port_row_code_write(port_row_code_next, (size_t)(end - port_row_code_next), (int)kept->count, &code_end))
+	if (port_row_code_write(port_row_code_next, (size_t)(end - port_row_code_next), (int)kept->shape.steps, &code_end))
 	{
 		kept->code = (port_row_code_entry *)(void *)port_row_code_next;
+		kept->work = port_row_kept_work((size_t)(code_end - port_row_code_next));
 		port_row_code_next = (unsigned char *)(((uintptr_t)code_end + mask) & ~mask);
 		port_row_code_counted[PORT_CODE_WRITTEN]++;
 	}
@@ -174,10 +196,11 @@ static void port_row_kept_write(struct port_row_kept *kept, DWORD const *words, 
 	}
 }
 
-/* Plans and caches the selected program. A writer refusal leaves an entry
+/* Plans and caches the selected program or a part of it. A writer refusal leaves an entry
    with code == NULL. If page allocation or a permission change fails,
    the function returns NULL for the entry itself. */
-static struct port_row_kept *port_row_kept_make(DWORD const *words, DWORD count, DWORD hash, unsigned slot)
+static struct port_row_kept *port_row_kept_make(DWORD const *words, DWORD count, DWORD hash, enum port_program_part part,
+	unsigned slot)
 {
 	size_t const room = sizeof(port_program_memory[0]) * count + PORT_ROW_CODE_STEP * ((size_t)count + 1);
 	struct port_row_kept *kept;
@@ -193,7 +216,7 @@ static struct port_row_kept *port_row_kept_make(DWORD const *words, DWORD count,
 		port_row_kept_forget();
 		slot = hash & (PORT_ROW_CODE_SLOTS - 1);
 	}
-	port_program_plan_rows();
+	port_program_plan_rows(part);
 	/* the pages it goes into may be written now, and run after it (only this thread runs the code) */
 	at = port_row_code_next;
 	if (PORT_ROW_CODE_PAGES_RUN(at, room, 0))
@@ -207,36 +230,86 @@ static struct port_row_kept *port_row_kept_make(DWORD const *words, DWORD count,
 	return PORT_ROW_CODE_PAGES_RUN(at, room, 1) ? NULL : kept;
 }
 
-/* Find or compile the selected program and set port_row_code.
-   Return 1 if the code can run, 0 if the caller must use the loops. */
-int port_row_code_find(void)
+/* Looks the selected program or a part of it up by its words, and compiles it where it is not kept.
+   Returns NULL where no code can be kept. */
+static struct port_row_kept *port_row_kept_of(enum port_program_part part)
 {
 	DWORD const count = port_program_blocks.steps, *words = port_program_memory[port_program_blocks.start];
-	DWORD hash = count * 0x9e3779b1u, i;
+	DWORD hash, i;
 	struct port_row_kept *kept;
 	unsigned slot;
-	for (i = 0; i < 4 * count; i++)
-		hash = (hash ^ words[i]) * 0x01000193u + (hash >> 15);
-	kept = port_row_kept_find(words, count, hash, &slot);
+	if (!port_row_selected_hash)
+	{
+		hash = count * 0x9e3779b1u;
+		for (i = 0; i < 4 * count; i++)
+			hash = (hash ^ words[i]) * 0x01000193u + (hash >> 15);
+		port_row_selected_hash = hash;
+	}
+	hash = port_row_selected_hash + (DWORD)part;
+	kept = port_row_kept_find(words, count, hash, part, &slot);
 	if (kept)
 	{
 		port_row_code_counted[PORT_CODE_FOUND]++;
-		port_row_shape = kept->shape;
+		return kept;
 	}
-	else if (!port_row_code_failed)
+	if (port_row_code_failed)
+		return NULL;
+	kept = port_row_kept_make(words, count, hash, part, slot);
+	if (!kept)
 	{
-		kept = port_row_kept_make(words, count, hash, slot);
-		if (!kept)
-		{
-			port_row_code_failed = 1;
-			port_row_kept_forget();
-		}
+		port_row_code_failed = 1;
+		port_row_kept_forget();
 	}
+	return kept;
+}
+
+/* Find or compile the selected program or a part of it and set port_row_code.
+   Return 1 if the code can run, 0 if the caller must use the loops. */
+int port_row_code_find(enum port_program_part part)
+{
+	struct port_row_kept *kept = port_row_selected[part];
+	if (!kept)
+		kept = port_row_kept_of(part);
+	port_row_selected[part] = kept;
+	if (kept)
+		port_row_shape = kept->shape;
 	port_row_code = kept ? kept->code : NULL;
 	return port_row_code != NULL;
 }
+
+void port_row_code_forget_selected(void)
+{
+	memset(port_row_selected, 0, sizeof(port_row_selected));
+	port_row_selected_hash = 0;
+}
+
+int port_row_code_parts_pay(void)
+{
+	unsigned work[PORT_PROGRAM_PARTS];
+	int part;
+	for (part = 0; part < PORT_PROGRAM_PARTS; part++)
+		if (!port_row_selected[part])
+			port_row_selected[part] = port_row_kept_of((enum port_program_part)part);
+	for (part = 0; part < PORT_PROGRAM_PARTS; part++)
+	{
+		/* (NULL also where making a later part found the cache full and emptied it of the earlier ones) */
+		if (!port_row_selected[part] || !port_row_selected[part]->code)
+			return 0;
+		work[part] = port_row_selected[part]->work;
+	}
+	/* (in a level the triangles left name two in five of a draw's vertices, and only those get the second part) */
+	return work[PORT_PROGRAM_PLACE] + work[PORT_PROGRAM_REST] * 2 / 5 < work[PORT_PROGRAM_WHOLE];
+}
 #else
-int port_row_code_find(void)
+int port_row_code_find(enum port_program_part part)
+{
+	(void)part;
+	return 0;
+}
+
+void port_row_code_forget_selected(void) {}
+
+int port_row_code_parts_pay(void)
 {
 	return 0;
 }

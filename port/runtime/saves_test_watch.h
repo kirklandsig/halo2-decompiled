@@ -24,7 +24,8 @@ static int g_refuse_name, g_refuse_whole; /* refusals left for the final name an
 static bool g_refused, g_refuse_open;     /* a rename has been refused, and whether to block writes to the old file */
 static const char *g_held;                /* another program holds the files whose paths end so against every open */
 static bool g_held_from_reading;          /* only against opens that read */
-static bool g_held_fast;                  /* against a rename and a delete too */
+static const char *g_held_too;            /* and those whose paths end so */
+static bool g_held_fast;                  /* the first against a rename and a delete too */
 static const char *g_refused_status_suffix; /* refuse status requests for paths ending in this suffix */
 static const char *g_unlisted;            /* folder suffix selected for listing failures */
 static int g_lists_left;                  /* complete listings allowed before a failure */
@@ -65,7 +66,7 @@ static void unwatch()
 	g_end_in_the_save = false;
 	g_refuse_name = g_refuse_whole = 0;
 	g_refused = g_refuse_open = g_hold_names = g_break_in_place = g_fail_flush = g_empty_write = g_server = g_filled = false;
-	g_held = g_refused_status_suffix = g_unlisted = NULL;
+	g_held = g_held_too = g_refused_status_suffix = g_unlisted = NULL;
 	g_held_from_reading = g_held_fast = false;
 	g_lists_left = 0;
 	g_list_ends = -1;
@@ -392,7 +393,7 @@ int __cdecl HOST_OPEN(__wrap_)(const char *path, int flags, int mode)
 	const char *save = save_path_start(path);
 	const bool second = save && (strstr(path, ".port-new") || strstr(path, "/savename.new"));
 	int file;
-	if ((read_only && is_scanned(path)) || (g_held && ends_so(path, g_held) &&
+	if ((read_only && is_scanned(path)) || (((g_held && ends_so(path, g_held)) || (g_held_too && ends_so(path, g_held_too))) &&
 		!(g_held_from_reading && (flags & HOST_ACCESS_MASK) == HOST_WRITE_ONLY)))
 	{
 		host_error(HOST_REFUSED);

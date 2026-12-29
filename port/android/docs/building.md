@@ -54,9 +54,9 @@ library, the app's sources and the decoder files.
 
 ## Music and films
 
-Without `--decoder` the app has sound effects alone. For music and films get FFmpeg's release archive from
+Without `--decoder` the app has no music and no films. For both get FFmpeg's release archive from
 [ffmpeg.org](https://ffmpeg.org/) (8.1.4 was tried) and check its signature. `NDK` has to be set as above. The third
-word is a work folder, new or empty; the last one gets the two libraries, their licence and a note on how they were
+argument is a work folder, new or empty; the last one gets the two libraries, their licence and a note on how they were
 built.
 
     sh port/library/film_decoder_build.sh android ffmpeg-8.1.4.tar.xz build/ffmpeg build/decoder

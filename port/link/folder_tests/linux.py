@@ -5,6 +5,8 @@ import pty
 import shutil
 import subprocess
 
+from test_discs import game_files, make_folder, make_image, taken
+
 from .common import ROOT, first, maker, read_terminal, script
 
 
@@ -39,14 +41,14 @@ class Player(first.Place):
 
 def check_linux(check):
     image = first.build(ROOT / "port")
-    files = first.game_files()
+    files = game_files()
     copies = first.OUT / "cases" / "copies"
-    whole = first.make_folder(copies / "it's my game (1)", files)
+    whole = make_folder(copies / "it's my game (1)", files)
     iso = copies / "my disc.iso"
-    first.make_image(iso, files)
+    make_image(iso, files)
     p = Player("linux", image)
     got = p.play(**p.desktop(["0", "0 %s" % iso, "0"]))
-    check("play.sh: the first start, with an image", first.ran(got, p.root / "d") and p.copy() == first.taken(files), got)
+    check("play.sh: the first start, with an image", first.ran(got, p.root / "d") and p.copy() == taken(files), got)
     got = p.play(**p.desktop([]))
     check("play.sh: the next start", first.ran(got, p.root / "d") and not p.asked(), got)
     got = p.play(whole)
@@ -65,7 +67,7 @@ def check_linux(check):
     got = p.play(copies, **p.desktop(["1"]))
     check("play.sh: a folder that is no copy", first.ended(got) and "There is no maps folder in %s" % copies in p.asked()[0], got, p.asked())
     p = Player("linux beside", image)
-    first.make_folder(p.folder, files)
+    make_folder(p.folder, files)
     got = p.play()
     check("play.sh: the maps folder beside it", first.ran(got, p.folder), got)
     p = Player("linux drives", image)

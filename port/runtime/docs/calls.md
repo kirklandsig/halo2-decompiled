@@ -24,7 +24,7 @@ game writes them. Plain C names keep their spelling on both sides.
 | times | `times.c` | GetSystemTimeAsFileTime, GetLocalTime, CompareFileTime, FileTimeToLocalFileTime, FileTimeToSystemTime |
 | memory | `memory.c`, over `memory_linux.h` or `memory_windows.h` | VirtualAlloc, VirtualFree, XPhysicalAlloc, XPhysicalProtect, MmFreeContiguousMemory, GlobalMemoryStatus, XMemAllocDefault, XMemFreeDefault |
 | console | `console.c` | XGetLanguage, XGetVideoStandard, XGetVideoFlags, XGetGameRegion, XGetAutoLogonFlag, XGetLaunchInfo, XLaunchNewImage, XLoadSection, XFreeSection, XSaveFloatingPointStateForDpc, XRestoreFloatingPointStateForDpc |
-| map packs | `map_packs.c`, `map_pack_records.c` | XFindFirstContent, XFindNextContent |
+| map packs | `map_packs.c`, `map_pack_*.c` | XFindFirstContent, XFindNextContent |
 | saved games | `save_folders.c`, `save_search.c`, `save_signatures.c`; `save_folders.h` names the files behind them | XCreateSaveGame, XDeleteSaveGame, XFindFirstSaveGame, XFindNextSaveGame, XFindClose, XCalculateSignatureBegin, XCalculateSignatureUpdate, XCalculateSignatureEnd |
 | input | `input.c` | XInitDevices, XGetDeviceChanges, XInputOpen, XInputClose, XInputGetCapabilities, XInputGetState, XInputSetState |
 
@@ -52,14 +52,14 @@ include the headers alike. Each header's comments have the details.
 | | `port_host_places`, `port_host_places_again`, `port_host_place_holder` | [The fixed places](memory.md#the-fixed-places): the list, how often the program started again and why, what sits in a range |
 | | `port_host_physical_protect_call(call)` | a call when part of the game's physical memory has a new user, so host code can drop its copies of what was there. On the game's thread, with no lock held |
 | | `port_host_code_pages`, `_run`; `port_host_code_memory`, `_free`, `_name` | [Memory for instructions written at run time](memory.md#memory-for-instructions-written-at-run-time) |
-| `host_player.h` | `port_host_player_say(prefix, text)` | a line the player must see: on the standard error, and in a message window where nobody reads that. It waits for nobody; any thread may call it |
+| `host_player.h` | `port_host_player_say(prefix, text)` | a line the player must see. It goes to the standard error. A message window shows it too: on Linux where nobody reads the standard error, on Windows where the game has a window. The call waits for nobody; any thread may call it |
 | | `port_host_player_note(prefix, text)` | the same line with no message window |
-| | `port_host_player_unread()` | 1 where nobody reads the standard error |
+| | `port_host_player_unread()` | 1 where nobody reads the standard error, on Windows always 0 |
 | | `port_host_player_no_window(why)` | the window could not be opened ([No window to open](linux.md#no-window-to-open)) |
 | `host_waits.h` | `port_host_game_waits(out)` | call from the game's thread. The first call starts counting waits in `SwitchToThread` loops. Each call gives the totals in nanoseconds, by kind of file work, and the processor time spent waiting |
 | `host_faults.h` | `port_sse_fixup_install()`, `port_sse_fixup_count(places)` | the fix-up in front of whatever handles faults; its counts. Code that sets a SIGSEGV action of its own calls the first again after it |
 | | `port_host_fault_stack()` | Linux: a signal stack for the calling thread. **Host code calls it first in each thread it starts with `pthread_create`** |
-| | `port_host_interrupt()`; `port_host_end_limit(status)` | ends the run as Ctrl+C does; Linux: an end by `exit` that is about to begin gets its 15 seconds |
+| | `port_host_interrupt()`; `port_host_end_limit(status)` | ends the run as Ctrl+C does; x86 Linux: an end by `exit` that is about to begin gets its 15 seconds |
 | | `port_fault_thread_place(context)`; `port_windows_threads_places()` | [A game that shows no new picture](crashes.md#a-game-that-shows-no-new-picture): the calling thread's place, from a signal handler on Linux; every thread's on Windows |
 | `host_settings.h` | `port_setting(name)`, `port_setting_off(name)`, `port_setting_on(name)`, `port_setting_number(name, usual)` | the value after `settings.c` has read the settings file, or null for an empty or missing value. `_off` tests for `0`, `_on` for `1`. `_number` reads a whole number or returns `usual` |
 | `host_wave.h` | `port_host_wave_calls(library)` | Windows: the system's calls for sound in and out, loaded once for the sound output and the voice headset |
@@ -70,8 +70,8 @@ with `r` and ends the script name at the first carriage return, newline or tab (
 ## Handles
 
 A handle is an index into one table of 4,096 entries, given as `0x1000 + 4 * index`, so it is never one of the two
-values the game takes for failure. Files, searches, mutexes, semaphores, threads, signatures, saved-game searches and
-input devices share the table, because the game closes files and searches alike.
+values the game takes for failure. Files, mutexes, semaphores, threads, signatures, input devices and the searches for
+files, saved games and map packs share the table, because the game closes files and searches alike.
 
 - Two `CreateFileA` handles on one file have positions of their own. A write to a [saved game](saves.md#saved-games)
   can go to a separate file until the writer closes it.

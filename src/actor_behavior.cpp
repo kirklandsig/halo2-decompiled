@@ -117,7 +117,8 @@ extern s_slot_action_handler g_actor_behavior_point_circuit;
 /* The root's default children in trial order. The actor's class can add or replace them.
    Each row gives the child, whether it can interrupt the running child, an actor timer or NONE, and
    the seconds that must pass between two checks of the child. s_slot_child names the fields.
-   Only the game build (the PC version) needs this table written out. The console has it in its data.
+   The console's program has the same table in its data. The matching build compares code alone and leaves it out.
+   There the fields choose, child_count and children of g_actor_behavior_root are zero.
    In the root and idle handlers below the table, the NONE (-1) after the kind is the mask. It allows
    every alert state and movement mode. */
 #if GAME_BUILD
@@ -159,7 +160,9 @@ s_slot_group_handler g_actor_behavior_root =
 		actor_behavior_priority_minimum, actor_behavior_evaluate_continue, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	PORT_OR_CONSOLE(actor_behavior_choose_prioritized, 0), PORT_OR_CONSOLE((long)NUMBEROF(g_actor_behavior_root_child_table), 0),
+	/* choose, child_count and children */
+	PORT_OR_CONSOLE(actor_behavior_choose_prioritized, 0),
+	PORT_OR_CONSOLE((long)NUMBEROF(g_actor_behavior_root_child_table), 0),
 	PORT_OR_CONSOLE(g_actor_behavior_root_child_table, 0)
 };
 
@@ -887,7 +890,8 @@ void actor_behavior_record_deployed_weapon(long actor_index, long deployed_weapo
 // The behavior brings the actor close to its target. Beyond 5 units the actor moves
 // toward the target. Within 1.75 units it looks for a firing position away from enemies.
 // A squad order or a script enables it. Its handler is still called g_actor_behavior_keep_distance.
-// In a game build the actor also needs a target.
+// In the PC version the actor also needs a target. Without one the console takes the behavior up all the same, and the
+// callbacks below read a target that is not there.
 // @retail 0x1c1590
 short __stdcall actor_behavior_close_approach_priority(long actor_index)
 {
@@ -925,7 +929,7 @@ void __stdcall actor_behavior_close_approach_stop(long actor_index, s_slot *slot
 	actor_get(actor_index)->reduces_target_bonus = false;
 }
 
-// Decides whether the close approach goes on. It ends if it is disabled or, in a game build, the target is lost.
+// Decides whether the close approach goes on. It ends if it is disabled or, in the PC version, the target is lost.
 // A new target or a distance over 3.75 units after a search clears the goal and restarts the approach.
 // Before the first search, the actor drops its goal below 2.5 units.
 // @retail 0x1c1670
@@ -983,7 +987,7 @@ static inline s_prop_node_view *actor_behavior_prop_next(long *prop_ref_index)
 }
 
 // Chooses a close approach goal and always returns true. A new goal requires permission to update
-// the path and, in a game build, a target. Beyond 5 units the actor tries to approach directly.
+// the path and, in the PC version, a target. Beyond 5 units the actor tries to approach directly.
 // Below 1.75 units it searches for a firing position. Between those distances this callback leaves the
 // goal alone until the first search. A previous search allows another out to 5 units, but evaluation
 // clears has_searched_for_position above 3.75.
@@ -1051,8 +1055,8 @@ bool __stdcall actor_behavior_close_approach_move(long actor_index, s_slot *slot
 	return true;
 }
 
-/* Sets the controls of the close approach. The actor aims at the target and requests a crouch at rest. In a game
-   build a missing target skips all controls.
+/* Sets the controls of the close approach. The actor aims at the target and requests a crouch at rest. In the PC
+   version a missing target skips all controls.
    Until settled, the actor uses half throttle at any distance and requests a moving crouch below 2.5 units.
    It can settle below 1.25 units on the search tick itself and stays settled until evaluation resets the flag. */
 // @retail 0x1c18f0

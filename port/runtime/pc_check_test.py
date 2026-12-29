@@ -266,6 +266,7 @@ FOLDER_CHANGES = {
     "empty image": lambda made: made.program.write_bytes(b""),
     "half image": lambda made: cut(made.program, 600),
     "names left": leave_half_written_files,
+    "a pad library": lambda made: shutil.copyfile(made.own / PAD_LIBRARY, made.own / "xinput1_4.dll"),
 }
 
 
@@ -276,7 +277,8 @@ def run_environment(folder, card, first_port):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("HALO2_PORT_", "PORT_", "SOUND_STAND_IN_"))
            and k not in ("DISPLAY", "WAYLAND_DISPLAY")}
     env.update(WINEDEBUG="-all", LC_ALL=LETTERS_LOCALE, HALO2_PORT_GAMEPAD_LIBRARY=PAD_LIBRARY,
-               WINEDLLOVERRIDES="winepulse.drv,winealsa.drv,wineoss.drv,winecoreaudio.drv=d",
+               # (no sound driver of Wine's; and a file beside the program comes before Wine's own library, as on Windows)
+               WINEDLLOVERRIDES="winepulse.drv,winealsa.drv,wineoss.drv,winecoreaudio.drv=d;xinput1_4=n,b",
                PULSE_SERVER="unix:/nonexistent/port-pc-check", HALO2_PORT_SOUND_WINDOWS_LIBRARY=SOUND_LIBRARY,
                SOUND_STAND_IN_RECORD=windows_path(folder / "sound.pcm"), PORT_PC_CHECK_GRAPHICS=CARD_LIBRARY, PORT_PC_CHECK_CARD=card)
     if first_port != FIRST_PORT:
@@ -431,7 +433,7 @@ class CaseRun:
         screen, _, aloud = screen.partition("What is wrong with your game's files (this part is not in pc-check.txt):\n")
         wanted = [words.replace("@DATA@", windows_path(self.made.data)) for words in self.changes.get("aloud", ())]
         if bool(aloud) != bool(wanted) or not all(words in " ".join(aloud.split()) for words in wanted) or \
-                any(len(line) > 96 for line in aloud.splitlines() if FOLDER_WORD not in line):
+                any(len(line) > 96 for line in aloud.splitlines() if FOLDER_WORD not in line and FILE_WORD not in line):
             self.problems.append("the words on the copy at the window's end: %r" % aloud)
         # what to do next, where the game's program is
         if ("double-click halo2-port.exe" in screen) != self.made.program.is_file():

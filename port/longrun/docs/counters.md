@@ -16,9 +16,10 @@ to keep its place across zero.
 The Vulkan counters `draws`, `images` and `given` already have 64 bits. For those rows the table gives
 the time to pass 2^32, well before the counter itself comes round.
 
-The test works on a copy of `port/` in `build/port/longrun/`. It starts each counter just below 2^32.
-For `merge_test` it compares the checks and picture sums with a run from zero. For `pace_test` it checks
-that no hand-over takes more than four blanks. A run that times out fails.
+The test works on a copy of `port/` in `build/port/longrun/`. It starts each counter just below 2^32. Each run
+says at its end whether its count went past the edge, and one that did not fails. For `merge_test` it compares
+the checks and picture sums with a run from zero. For `pace_test` it checks that no hand-over takes more than
+four blanks. A run that times out fails.
 
 Look for `holds` beside each counter and `0 edges failed, 0 not run` at the end. If the Vulkan run cannot
 start its backend, `draws`, `images`, `given` and `epoch` say `NOT RUN`, and the test ends with status 3
@@ -45,9 +46,9 @@ left out, neither given to the game at once nor counted.
 | --- | --- | --- |
 | the game's milliseconds | 49.7 days | the console's own edge; the port only takes differences |
 | the performance counter, file times, the sound device's frames, voice phases, gamepad times | centuries | 64 bits |
-| the reverberation's frame count | 24.9 hours | used through power-of-two masks alone (the sound test gives the same bytes from just below the edge) |
-| the online code's milliseconds | 49.7 days | differences alone (the online test passes from just below the edge) |
-| frames handed over | 4.5 years | differences alone |
+| the reverberation's frame count | 24.9 hours | used through power-of-two masks alone |
+| the online code's milliseconds | 49.7 days | differences alone |
+| frames handed over | 4.5 years | no session lasts that long |
 | the draw streams' stamps | 2^32 draws | the table is cleared when the stamp comes round |
 | the window's status microseconds | 71 minutes | unsigned differences of a short time |
 | the sound file's length | 6.2 hours at two speakers | the file is closed whole at 4 GB and the sound goes on as silence; only when a file is asked for |

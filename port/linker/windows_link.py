@@ -375,7 +375,7 @@ def link_windows(link):
         link.tell("windows", *windows.words())
         link.windows_not_made = windows.not_made()
         link.tell("windows", *("  " + line for line in compare_programs(link, windows.files.pairs)))
-        if link.args.windows_run:
+        if link.args.windows_run is not None:
             why_not = why_not_run(windows)
             link.tell("windows", *(["  windows run: not made: " + why_not] if why_not else run_windows_program(windows)))
     except NotMade as e:

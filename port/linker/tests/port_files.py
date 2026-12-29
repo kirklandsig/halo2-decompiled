@@ -1,7 +1,9 @@
 """Test how the linker selects and builds port files and handles Ctrl+C.
 Start with check_left_out for file selection and check_interrupt_notes for Ctrl+C.
 See check_twice_named for name conflicts and check_source_pairs for replacement sources.
-The compiler flag checks start at check_nopic."""
+The compiler flag checks start at check_nopic.
+Behind them stand the tools (check_find_tool), the exit status (check_status_order) and the files, order
+and headers of the Windows link (check_tool_sources, check_windows_order, check_windows_headers)."""
 
 import collections
 import itertools
@@ -517,11 +519,12 @@ def check_status_order(link, out):
 
 
 def check_tool_sources(link, out):
-    """Check which folders supply C compilers and how the Windows link selects replacements."""
+    """Check which folders supply C compilers, which port files the Windows link builds and how it selects replacements.
+    It builds a C++ file in port/runtime. It leaves out a C file there that is not in the runtime's Windows list."""
     root = fresh(out / "tool-sources")
-    files = ("port/a/b.c", "port/a/a.c", "port/b/test.cpp", "port/runtime/backend.c",
-             "port/skip/a_test.c", "port/skip/a_test_helper.c")
-    made_files(root, *files)
+    built = ("port/a/a.c", "port/a/b.c", "port/b/test.cpp", "port/runtime/of_the_game.cpp")
+    left_out = ("port/runtime/backend.c", "port/skip/a_test.c", "port/skip/a_test_helper.c")
+    made_files(root, *built, *left_out)
     windows = link.WindowsFiles.__new__(link.WindowsFiles)
     windows.out, windows.args = root, options_with(link)
     windows.runtime = SimpleNamespace(WINDOWS_RUNTIME=[])
@@ -539,7 +542,7 @@ def check_tool_sources(link, out):
     if windows.units_used != 0 or windows.unit_sources() != [unit]:
         return failed("tool sources: the count or source list changed after refusing an inline unit")
     shutil.rmtree(root)
-    if compilers != {"cc": ["port/a", "port/runtime"]} or [job[0] for job in jobs] != sorted(files[:3]) or \
+    if compilers != {"cc": ["port/a", "port/runtime"]} or [job[0] for job in jobs] != list(built) or \
             jobs[1][2][-6:-2] != ["-iquote", "port/a", "-c", "form.c"]:
         return failed("tool sources: %s, %s" % (compilers, jobs))
     for nm, want in ((None, ""), ("", ""), ("made-up-nm", "made-up-nm"), ("nm", shutil.which("nm") or "nm")):

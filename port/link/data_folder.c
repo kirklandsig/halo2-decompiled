@@ -814,67 +814,115 @@ static int is_of_pack(const char *path)
 	return strncmp(path, PACK_PLACE, sizeof(PACK_PLACE) - 1) == 0;
 }
 
-/* what is wrong with a map file the game gave up, in a line */
-static void look_at_given_up(const char *path)
+/* a map file that the game gave up */
+struct given_up
 {
-	char folder[4096], maps[4096], build[PORT_MAP_BUILD];
-	char *whole, *name = NULL, *at;
-	const char *shown, *other;
-	struct port_disc_status status;
-	const int pack = is_of_pack(path);
-	int sum;
-	if (port_host_path(path, folder, sizeof(folder)) != 0)
-		return;
-	for (at = folder; *at; at++)
+	char folder[4096];
+	const char *name;  /* the file's in the folder */
+	const char *shown; /* what the lines call it */
+	char *whole;       /* folder and name in one, to be freed */
+	int pack;          /* it is a map pack's */
+};
+
+/* the file behind the name that the game has for it; 0 where that names none */
+static int find_given_up(const char *path, struct given_up *map)
+{
+	char *at, *name = NULL;
+	if (port_host_path(path, map->folder, sizeof(map->folder)) != 0)
+		return 0;
+	for (at = map->folder; *at; at++)
 		if (*at == '/' || *at == '\\')
 			name = at;
 	if (!name)
-		return;
+		return 0;
 	*name++ = 0;
-	shown = pack ? PACK_MAP : name;
-	whole = joined(folder, name);
-	if (!whole)
-		return;
-	if (port_disc_look(whole, &status) != 0 && errno == ENOENT && pack)
+	map->name = name;
+	map->pack = is_of_pack(path);
+	map->shown = map->pack ? PACK_MAP : name;
+	map->whole = joined(map->folder, name);
+	return map->whole != NULL;
+}
+
+/* whether the player's copy of the game, a folder or an image, is there now */
+static int is_copy_there(void)
+{
+	char copy[4096];
+	struct port_disc_status status;
+	return port_host_path("d:\\", copy, sizeof(copy)) == 0 && port_disc_look(copy, &status) == 0;
+}
+
+/* the line for a file that is not there */
+static void say_no_map(const struct given_up *map)
+{
+	if (map->pack)
 		SAY(PACK_MAP " is missing, and the game wanted to play it. " DISC_WORDS "Everybody in a system link match needs "
 			"the same pack, in the folder content beside the maps folder.\n");
-	else if (port_disc_look(whole, &status) != 0 && errno == ENOENT)
-		SAY("there is no %s in %s, and the game wanted to play it. " DISC_WORDS "Copy the file there.\n", name, folder);
 	else
-		/* one that is cut short, or none at all, gets its line from the look */
-		switch (look_at_map(folder, name, shown, 1, build))
+		SAY("there is no %s in %s, and the game wanted to play it. " DISC_WORDS "%s\n", map->name, map->folder,
+			port_disc_in_image(map->whole) ? copy_again(map->whole) : "Copy the file there.");
+}
+
+/* the line for a file of another build of the game */
+static void say_other_build(const struct given_up *map, const char *build)
+{
+	if (map->pack)
+		SAY(PACK_MAP " is of another build of the game, and this program loads only the maps of build %s.\n", port_map_game_build);
+	else
+		SAY("%s is of build %s of the game, and this program loads %s alone. " DISC_WORDS "Copy the file of that build there.\n",
+			map->name, build, port_map_game_build);
+}
+
+/* The line for a file whose header and end are as they should be: what is wrong with its contents, or with the files
+   beside it. None where all of it is right. */
+static void say_contents(const struct given_up *map)
+{
+	char maps[4096];
+	const char *other;
+	const int agrees = port_map_file_agrees(map->whole, SUM_SECONDS);
+	if (agrees == 0)
+		SAY("%s is damaged: its contents do not agree with the checksum in it, so the game could not play it. " DISC_WORDS "%s\n",
+			map->shown, copy_again(map->whole));
+	else if (agrees == 2)
+		SAY("the game could not use %s, and the file is read too slowly to say why. " DISC_WORDS "Copy %s to a disk of this PC.\n",
+			map->shown, port_disc_in_image(map->whole) ? "the image of your disc" : "the file again,");
+	else if (agrees < 0)
+		SAY("%s cannot be read to its end: %s. " DISC_WORDS "%s\n", map->shown, errno ? strerror(errno) : "it ends early",
+			copy_again(map->whole));
+	else if (port_host_path("d:\\maps", maps, sizeof(maps)) != 0 || !look_at_company(map->folder, map->name, maps, &other))
+		;
+	else if (map->pack)
+		SAY(PACK_MAP " was made for other shared map files than the ones in your maps folder. " DISC_WORDS "This "
+			"program plays only packs that go with your disc.\n");
+	else
+		SAY("%s and %s are of two different discs and do not go together. " DISC_WORDS "Copy the whole maps folder "
+			"from one disc.\n", map->name, other);
+}
+
+/* what is wrong with a map file the game gave up, in a line */
+static void look_at_given_up(const char *path)
+{
+	struct given_up map;
+	struct port_disc_status status;
+	char build[PORT_MAP_BUILD];
+	if (!find_given_up(path, &map))
+		return;
+	if (!map.pack && !is_copy_there())
+		; /* its drive is unplugged, and the runtime has said so (port/runtime/drives.c) */
+	else if (port_disc_look(map.whole, &status) != 0 && errno == ENOENT)
+		say_no_map(&map);
+	else
+		switch (look_at_map(map.folder, map.name, map.shown, 1, build))
 		{
 		case MAP_OTHER_BUILD:
-			if (pack)
-				SAY(PACK_MAP " is of another build of the game, and this program loads only the maps of build %s.\n", port_map_game_build);
-			else
-				SAY("%s is of build %s of the game, and this program loads %s alone. " DISC_WORDS "Copy the file of that "
-				"build there.\n", name, build, port_map_game_build);
+			say_other_build(&map, build);
 			break;
 		case MAP_WHOLE:
-			sum = port_map_file_agrees(whole, SUM_SECONDS);
-			if (sum == 0)
-				SAY("%s is damaged: its contents do not agree with the checksum in it, so the game could not play it. "
-					DISC_WORDS "%s\n", shown, copy_again(whole));
-			else if (sum == 2)
-				SAY("the game could not use %s, and the file is read too slowly to say why. " DISC_WORDS "Copy the file "
-					"again, to a disk of this PC.\n", shown);
-			else if (sum < 0)
-				SAY("%s cannot be read to its end: %s. " DISC_WORDS "%s\n", shown, errno ? strerror(errno) : "it ends early",
-					copy_again(whole));
-			else if (port_host_path("d:\\maps", maps, sizeof(maps)) != 0 || !look_at_company(folder, name, maps, &other))
-				;
-			else if (pack)
-				SAY(PACK_MAP " was made for other shared map files than the ones in your maps folder. " DISC_WORDS "This "
-					"program plays only packs that go with your disc.\n");
-			else
-				SAY("%s and %s are of two different discs and do not go together. " DISC_WORDS "Copy the whole maps folder "
-					"from one disc.\n", name, other);
+			say_contents(&map);
 			break;
-		default:
-			break;
+		case MAP_FAULTY:
+			break; /* cut short, or no map at all: the look has said it */
 		}
-	free(whole);
+	free(map.whole);
 }
 
 /* The game gave a map up. It plays a map from a copy it makes on its own drive,

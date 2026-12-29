@@ -182,8 +182,9 @@ DWORD port_loopback(void)
    identifier travels in the header. The port therefore limits how much
    it trusts an incoming datagram.
    - With 40 associations a new peer takes the place of the one unused
-     longest among those only a datagram made, which the game never asked
-     for (by its console address, or by connecting to it). One the game
+     longest among those that the game never asked for (by its console
+     address, or by connecting to it) or has dropped since
+     (XNetUnregisterInAddr, when it forgets the peer's address). One the game
      asked for gives way only after port_association_idle without a
      datagram to it or from it, so a flood of made-up senders never takes a
      live peer's place, and a host open for hours does not run out. With
@@ -197,7 +198,9 @@ DWORD port_loopback(void)
      nothing to each other during a game.
    - The game knows a machine that comes back with another address by its name.
      So the same holds for a datagram under the name of a peer that the game
-     asked for, whatever else its sender's console address says.
+     asked for, whatever else its sender's console address says. It ends when
+     the game drops the peer's address: a player who has left may come back from
+     another network card.
 
    When an association loses its last key, the port keeps its address
    for outgoing datagrams for up to port_association_parting milliseconds.
@@ -728,9 +731,9 @@ int __stdcall XNetUnregisterKey(const XNKID *kid)
    network_observer_channel_forget_address 0x784a0 closes the connection when it
    forgets an address, and ignores the result. There is nothing to close here,
    and the association stays: another session with the same machine may use it
-   under a key of its own. When there is no room for a new peer, it takes the
-   place of one that the port has only heard from, or else of one that the game
-   asked for but has not used for port_association_idle milliseconds. */
+   under a key of its own. It only counts as not asked for any more, until the
+   game connects to it or looks it up again. So it is among the first to give
+   its place to a new peer when there is no room (see "associations" above). */
 
 /* A peer needs a live association. Loopback always reaches this machine. */
 static bool port_connectable(IN_ADDR address, const port_association *entry)
@@ -751,7 +754,11 @@ int __stdcall XNetConnect(IN_ADDR address)
 
 int __stdcall XNetUnregisterInAddr(IN_ADDR address)
 {
-	return port_find_secure(address.s_addr) ? 0 : 1;
+	port_association *entry = port_find_secure(address.s_addr);
+	if (!entry)
+		return 1;
+	entry->asked = false;
+	return 0;
 }
 
 DWORD __stdcall XNetGetConnectStatus(IN_ADDR address)

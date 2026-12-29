@@ -100,7 +100,7 @@ static void part_close_level(void)
 	check("close", "and the status gives the title as it reads", strcmp(status.title, library.title) == 0);
 	play(MENUS);
 	play_on(4);
-	check("close", "the menus stand while the save is written", !interrupts);
+	check("close", "the menus stand a while before the end", !interrupts);
 	play_on(4);
 	port_window_read_status(&status);
 	check("close", "then the program ends, once", interrupts == 1 && status.state == PORT_WINDOW_CLOSED);
@@ -161,7 +161,8 @@ static void part_close_opening(void)
 
 /* Advance the clock by eight hours between frames to simulate sleep.
    Check input and the frame rate on resume, then repeat while leaving
-   a level and while saving. Sleep must not exhaust either timeout. */
+   a level and while the menus stand before the end. Sleep must not
+   exhaust either timeout. */
 
 static void part_sleep(void)
 {
@@ -200,7 +201,7 @@ static void part_sleep(void)
 	play_on(1);
 	pass(8 * 3600.0);
 	play_on(3);
-	check("sleep", "and asleep while its save is written: that is waited for", !interrupts);
+	check("sleep", "and asleep while the menus stand: they still stand their time", !interrupts);
 	play_on(4);
 	check("sleep", "before the end", interrupts == 1);
 	unlink(name);

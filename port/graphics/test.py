@@ -23,6 +23,7 @@ over, and the game's own texture and push buffer code on the device. The other t
     watch_tests.py      a card lost, memory running out, long runs, frames left out
     card_tests.py       other cards than this computer's, and what a player is told
     second_tests.py     a second thread for the drawing, and checks for races
+    alone_tests.py      host tests that include the file they check
     graphics_tools.py   what they all use
 
 Start at main. It calls build_all to build the shared files, then runs the functions in PARTS in report order.
@@ -45,6 +46,7 @@ import sys
 sys.path += [str(folder) for folder in pathlib.Path(__file__).resolve().parents[:2]]
 import graphics_tools  # noqa: E402
 import test_settings  # noqa: E402  (port/test_settings.py)
+from alone_tests import run_alone_tests  # noqa: E402
 from card_tests import (
     run_cardless_test, run_layer_test, run_least_test, run_light_test, run_made_test, run_rules_test, run_told_test,
     vulkan_line)
@@ -85,7 +87,8 @@ HOST_TESTS = (
     ("host/fraction_test.c", "fraction", "fraction words ", "a depth word's fraction, the exact inverse and root"),
     ("host/half_test.c", "half", "half precision: ", "what the lighter way's shaders leave to half precision"),
     ("host/slow_test.c", "slow", "slow frames' lines", "the lines for slow frames"),
-    ("host/blank_test.c", "blank", "waits for a blank", "the game's wait for the display"))
+    ("host/blank_test.c", "blank", "waits for a blank", "the game's wait for the display"),
+    ("host/threads_end_test.c", "threads-end", "threads ended ", "the drawing threads' end when an app stops the game"))
 
 # checks of single places in the drawing (faults_test.cpp), a run of the program for each part: on the headless device
 # with eight drawing threads, and on the backend the parts that say something of it (room, wrap and half are the
@@ -721,12 +724,12 @@ def run_settings_screen(_objs, _log, report):
 
 # every part, in the report's order: a function of the objects to link, the log and the report that returns 0 when all of
 # it holds
-PARTS = (run_calls_test, run_settings_screen, run_record_test, run_host_tests, run_windows_compile, run_stops_tests, run_frame_tests,
-         run_behind_test, run_stipple_test, run_depth_test, run_sides_test, run_spread_test, run_combine_test,
-         run_cardless_test, run_least_test, run_division_test, run_made_test, run_light_test, run_rules_test,
-         run_told_test, run_water_test, run_shapes_test, run_levels_test, run_own_test, run_room_test, run_watch_test,
-         run_code_test, run_outside_test, run_merge_test, run_faults_test, run_passed_test, run_frames_test,
-         run_layer_test, run_game_tests, run_second_test, run_race_test)
+PARTS = (run_calls_test, run_settings_screen, run_record_test, run_host_tests, run_alone_tests, run_windows_compile,
+         run_stops_tests, run_frame_tests, run_behind_test, run_stipple_test, run_depth_test, run_sides_test,
+         run_spread_test, run_combine_test, run_cardless_test, run_least_test, run_division_test, run_made_test,
+         run_light_test, run_rules_test, run_told_test, run_water_test, run_shapes_test, run_levels_test, run_own_test,
+         run_room_test, run_watch_test, run_code_test, run_outside_test, run_merge_test, run_faults_test,
+         run_passed_test, run_frames_test, run_layer_test, run_game_tests, run_second_test, run_race_test)
 
 
 def build_all(log):

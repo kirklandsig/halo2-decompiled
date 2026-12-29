@@ -52,10 +52,12 @@ LIBRARY = "libSDL2-2.0.so.0"
 # the library's names, none of which an object may import: window_library_calls.c
 # loads the library where it is there
 LOADED_NAME_RE = re.compile(r"^(?:__imp_)?_?(SDL_\w+)(?:@\d+)?$")
-# the system's calls that window_system_calls.c looks up while it runs, all of them
-# newer than the oldest Windows the program starts on: every other one is
-# imported (a name kept as text is what a virus scanner stops at)
-LOOKED_UP = {"SetProcessDpiAwarenessContext", "GetDpiForWindow", "GetDpiForSystem", "AdjustWindowRectExForDpi"}
+# the system's calls that window_system_calls.c looks up by name while it runs: four
+# that are newer than the oldest Windows the program starts on, and wine_get_version,
+# which only Wine has. The system's other calls are all imported (a name kept as text
+# is what a virus scanner stops at)
+LOOKED_UP = {"SetProcessDpiAwarenessContext", "GetDpiForWindow", "GetDpiForSystem", "AdjustWindowRectExForDpi",
+             "wine_get_version"}
 # the ways to hear keys that are another program's, which no file may name
 OTHERS_KEYS_RE = re.compile(r"GetAsyncKeyState|SetWindowsHook|RegisterHotKey|GetKeyboardState")
 # the Linux test program's counts of two host calls on the
@@ -583,7 +585,7 @@ def made_up_runs(window_objs, log):
     runs = [("made-up-library", "library", []), ("made-up-map", "map", [str(OUT / "map.txt")])]
     for thread in ("1", "0"):
         runs += [("made-up-system-%s-thread-%s" % (mode, thread), "system", [mode, thread])
-                 for mode in ("all", "no-placement", "refused")]
+                 for mode in ("all", "no-placement", "refused", "wine")]
     runs += [("made-up-threads", "library_threads", ["threads"]),
              ("made-up-system-threads", "system_threads", ["busy", "1"])]
     runs += [("made-up-room-" + case, "room", [case, setting]) for case, setting in ROOM_CASES]
@@ -656,8 +658,8 @@ def host_library_link():
 
 
 def screen_checks(window_objs, win_objs, checks, probe):
-    """what the sources and the objects show with nothing run: nothing of the library imported, only four
-    newer system calls looked up, every defined name the window's own"""
+    """what the sources and the objects show with nothing run: nothing of the library imported, no
+    system call looked up by name but those of LOOKED_UP, every defined name the window's own"""
     imported = sorted({s for obj in window_objs + win_objs if os.path.exists(obj) for s in symbols(obj, True)
                        if LOADED_NAME_RE.match(s)})
     checks.append(("PASS" if not imported else "FAIL", "screen",
@@ -667,10 +669,10 @@ def screen_checks(window_objs, win_objs, checks, probe):
     expand = windows_cc(probe) + ["-E", "-P", "port/window/window_system_calls.c"]
     expanded = subprocess.run(expand, cwd=ROOT, text=True, capture_output=True)
     sources = "".join(texts.values()) + expanded.stdout
-    looked_up = set(re.findall(r'dlsym\((?:port_system_user|dlopen\([^()]*\)), "(\w+)"\)', sources))
+    looked_up = set(re.findall(r'dlsym\((?:port_system_(?:user|ntdll)|dlopen\([^()]*\)), "(\w+)"\)', sources))
     checks.append(("PASS" if expanded.returncode == 0 and looked_up == LOOKED_UP else "FAIL", "screen",
                    "the system's calls looked up by name are the four "
-                   "of a newer Windows (others: %s)" % (", ".join(sorted(looked_up ^ LOOKED_UP)) or "none")))
+                   "of a newer Windows and Wine's own (others: %s)" % (", ".join(sorted(looked_up ^ LOOKED_UP)) or "none")))
     heard = sorted({"%s in %s" % (m, name) for name, text in texts.items() for m in OTHERS_KEYS_RE.findall(text)})
     checks.append(("PASS" if not heard else "FAIL", "screen",
                    "no file asks the system for keys outside the window (%s)" % (", ".join(heard) or "none")))

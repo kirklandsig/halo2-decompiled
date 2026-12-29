@@ -3,17 +3,23 @@
    all up by name can look suspicious to a virus scanner.
 
    Four calls for display density are optional. We look them up at run
-   time so the program can start on Windows versions that lack them. */
+   time so the program can start on Windows versions that lack them.
+   We look up a call that only Wine has too: it tells whether this is Wine.
+
+   The clock and the wait that the other files share are here as well
+   (port_system_now, port_system_wait). */
 
 #ifdef _WIN32
 
 #include <dlfcn.h>
 #include <string.h>
+#include <time.h>
 
 #include "window_system.h"
 
 struct port_system_calls port_system;
-static void *port_system_user; /* the library that the four newer calls are looked up in */
+/* the libraries that the four newer calls and Wine's own are looked up in */
+static void *port_system_user, *port_system_ntdll;
 
 /* Each table member and its Windows name. Tests on other systems define
    PORT_SYSTEM_OWN to supply their own calls.
@@ -41,8 +47,9 @@ static void *port_system_user; /* the library that the four newer calls are look
 	CALL(density_aware, SetProcessDPIAware) CALL(place, SetWindowPos) \
 	CALL(raw_data, GetRawInputData) CALL(map_key, MapVirtualKeyA) \
 	CALL(key_now, GetKeyState) CALL(clip, ClipCursor) \
-	CALL(clip_now, GetClipCursor) CALL(take_mouse, SetCapture) \
-	CALL(leave_mouse, ReleaseCapture) CALL(no_ghost, DisableProcessWindowsGhosting) \
+	CALL(clip_now, GetClipCursor) CALL(put_pointer, SetCursorPos) \
+	CALL(take_mouse, SetCapture) CALL(leave_mouse, ReleaseCapture) \
+	CALL(no_ghost, DisableProcessWindowsGhosting) \
 	CALL(ticks, GetTickCount64) CALL(default_answer, DefWindowProcA) \
 	CALL(peek, PeekMessageA) CALL(wait_message, GetMessageA) \
 	CALL(front, GetForegroundWindow) CALL(to_front, SetForegroundWindow) \
@@ -96,6 +103,9 @@ int port_system_take_calls(void)
 #define PORT_SYSTEM_LOOK_UP(member, name) *(void **)&port_system.member = dlsym(port_system_user, #name);
 	PORT_SYSTEM_OPTIONAL_CALLS(PORT_SYSTEM_LOOK_UP)
 #undef PORT_SYSTEM_LOOK_UP
+	port_system_ntdll = dlopen("ntdll.dll", RTLD_NOW);
+	if (port_system_ntdll)
+		*(void **)&port_system.wine_version = dlsym(port_system_ntdll, "wine_get_version");
 	for (i = 0; i < PORT_SYSTEM_STAND_INS; i++)
 	{
 		void *stand_in = port_system_stand_ins[i].stand_in;
@@ -109,7 +119,9 @@ int port_system_take_calls(void)
 void port_system_leave_calls(void)
 {
 	dlclose(port_system_user);
-	port_system_user = NULL;
+	if (port_system_ntdll)
+		dlclose(port_system_ntdll);
+	port_system_user = port_system_ntdll = NULL;
 }
 
 /* Replace a call by its Windows name, even before the window opens.
@@ -135,6 +147,19 @@ int port_window_system_stand_in(const char *name, void *call)
 uint32_t port_system_now(void)
 {
 	return (uint32_t)port_system.ticks();
+}
+
+#define PORT_SYSTEM_WAIT_STEP_NS 10000000L /* between two looks at the queue */
+void port_system_wait(uint32_t milliseconds)
+{
+	const struct timespec step = {0, PORT_SYSTEM_WAIT_STEP_NS};
+	const uint32_t from = port_system_now();
+	struct port_system_message message;
+	while (port_system_now() - from < milliseconds)
+	{
+		port_system.peek(&message, NULL, 0, 0, PORT_SYSTEM_LEAVE);
+		nanosleep(&step, NULL);
+	}
 }
 
 #endif

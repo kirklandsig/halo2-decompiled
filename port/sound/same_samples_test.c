@@ -1,0 +1,308 @@
+/* Holds the mixer's shorter ways against the plain ones, for test.py's "the same samples" (test_same_samples.py).
+
+     same_samples_test sums
+     same_samples_test play quiet|asked|mixed
+
+   "sums" runs the loops that add both sides of a frame at once (sums.c) and the same steps one number after the other on
+   random blocks, and compares every bit. It prints PASS or FAIL lines.
+
+   "play" records three streams that feed two placed voices on the test clock. They get packets, places and levels as the
+   game gives them, once in 20 ms. In between "quiet" makes no call. "asked" makes, at each millisecond, calls that set what
+   is set already or that give what counts from the next commit on. They must not mix. Every 7 ms it also asks each stream's
+   status, which has to be the one it has once all that is due is mixed. "mixed" mixes at each millisecond. All three
+   recordings have to be the same, which test_same_samples.py checks. "asked" prints PASS or FAIL lines too, and for the
+   log a line "ASKED <rounds of questions> WITHOUT <rounds that did not mix>".
+
+   Both print DONE at the end. Start at test_sides for the loops and at play for the recordings.
+   It builds for Linux. */
+#include "placed_voice_test.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+ENTRY(DirectSoundCreate, 12);
+ENTRY(DirectSoundDoWork, 0);
+ENTRY(DirectSoundUseLightHRTF4Channel, 0);
+ENTRY(IDirectSound_CreateSoundStream, 16);
+ENTRY(IDirectSound_CommitDeferredSettings, 4);
+ENTRY(IDirectSoundBuffer_Play, 16);
+ENTRY(IDirectSoundBuffer_SetFilter, 8);
+ENTRY(IDirectSoundBuffer_SetI3DL2Source, 12);
+ENTRY(IDirectSoundBuffer_SetPosition, 20);
+ENTRY(IDirectSoundStream_FlushEx, 16);
+ENTRY(IDirectSoundStream_Pause, 8);
+ENTRY(IDirectSoundStream_SetEG, 8);
+ENTRY(IDirectSoundStream_SetFilter, 8);
+ENTRY(IDirectSoundStream_SetOutputBuffer, 8);
+ENTRY(IDirectSoundStream_SetPitch, 8);
+ENTRY(IDirectSoundStream_SetVolume, 8);
+ENTRY(IDirectSound_Release, 4);
+
+/* Prints the result of one check. test_same_samples.py reads the line and reports it as a check of its own. */
+static void tell(const char *name, int pass)
+{
+    printf("%s %s\n", pass ? "PASS" : "FAIL", name);
+}
+
+static uint32_t seed = 0x2545f491;
+
+static uint32_t next(void)
+{
+    seed ^= seed << 13;
+    seed ^= seed >> 17;
+    seed ^= seed << 5;
+    return seed;
+}
+
+/* a number from -SIZE to SIZE */
+static double random_number(double size)
+{
+    return size * ((double)next() / 2147483648.0 - 1);
+}
+
+static void random_block(struct sound_pair *block, unsigned frames)
+{
+    for (unsigned i = 0; i < frames; ++i)
+        block[i] = (struct sound_pair){random_number(32768), random_number(32768)};
+}
+
+/* ---- the sums ---- */
+
+/* A side's gain: none, one that stays, one on its way, or one that arrives within the block. */
+static struct side_gain random_gain(void)
+{
+    double from = random_number(1), to = random_number(1);
+    switch (next() % 5) {
+    case 0: return (struct side_gain){0, 0, 0, 0};
+    case 1: return (struct side_gain){to, to, 7, 7};
+    case 2: return (struct side_gain){0, to, next() % 100, 700};
+    case 3: return (struct side_gain){from, 0, 300, 301 + next() % 200};
+    default: return (struct side_gain){from, to, next() % 1000, 1300};
+    }
+}
+
+static void add_plainly(double *sum, double in, const struct side_gain *gain, unsigned frame)
+{
+    unsigned at = gain->done + frame;
+    double back = gain->done < gain->total ? glide_back(at, gain->total, 1.0 / gain->total) : 0;
+    if (gain->from != 0 || gain->to != 0)
+        *sum += glide_gain(gain->from, gain->to, back) * in;
+}
+
+enum { rounds = 20000 };
+
+static void test_sides(void)
+{
+    static struct sound_pair in[sound_block_frames], sum[sound_block_frames], plain[sound_block_frames];
+    unsigned different = 0;
+    for (unsigned round = 0; round < rounds; ++round) {
+        unsigned frames = 1 + next() % sound_block_frames, passes = 1 + next() % sum_most_passes;
+        struct side_gain pass[sum_most_passes][2];
+        random_block(in, frames);
+        random_block(sum, frames);
+        memcpy(plain, sum, sizeof(plain));
+        for (unsigned i = 0; i < passes; ++i)
+            pass[i][0] = random_gain(), pass[i][1] = random_gain();
+        for (unsigned i = 0; i < passes; ++i)
+            for (unsigned k = 0; k < frames; ++k) {
+                add_plainly(&plain[k].left, in[k].left, &pass[i][0], k);
+                add_plainly(&plain[k].right, in[k].right, &pass[i][1], k);
+            }
+        sound_sum_add_sides(sum, in, frames, pass, passes);
+        different += memcmp(sum, plain, sizeof(sum)) != 0;
+    }
+    tell("one or two gains a side, that stay, glide or arrive, in one go over the samples", !different);
+}
+
+static void test_channels(void)
+{
+    static struct sound_pair in[sound_block_frames], sum[sound_block_frames], plain[sound_block_frames];
+    unsigned different = 0;
+    for (unsigned round = 0; round < rounds; ++round) {
+        unsigned frames = 1 + next() % sound_block_frames;
+        enum output_side ch = next() % 3;
+        struct side_gain left = random_gain(), right = random_gain();
+        right.done = left.done, right.total = left.total;
+        struct path_gain gain = {{left.from, right.from}, {left.to, right.to}, left.done, left.total};
+        if (left.done >= left.total)
+            left.from = left.to, right.from = right.to;
+        random_block(in, frames);
+        random_block(sum, frames);
+        memcpy(plain, sum, sizeof(plain));
+        for (unsigned k = 0; k < frames; ++k) {
+            add_plainly(&plain[k].left, ch == right_channel ? in[k].right : in[k].left, &left, k);
+            add_plainly(&plain[k].right, ch == left_channel ? in[k].left : in[k].right, &right, k);
+        }
+        sound_sum_add(sum, in, frames, &gain, ch);
+        different += memcmp(sum, plain, sizeof(sum)) != 0;
+    }
+    tell("a gain for both sides, that take their own channel or the same one", !different);
+}
+
+static int sums(void)
+{
+    test_sides();
+    test_channels();
+    printf("DONE\n");
+    return 0;
+}
+
+/* ---- the play ---- */
+
+enum { streams = 3, packets = 2, play_ms = 3000, game_ms = 20, sound_frames = 48000 };
+static LPDIRECTSOUND device;
+static LPDIRECTSOUNDBUFFER voice, far_voice;
+static LPDIRECTSOUNDSTREAM stream[streams];
+static int16_t sound[streams][sound_frames];
+static unsigned place[streams]; /* how much of each sound its stream has got */
+
+/* What the last frame of the game's has set, for the calls that set it again */
+static struct {
+    float x;
+    LONG volume[streams];
+} now;
+/* the pitch of a sound of 22,050 samples a second (sound_format_pitch) */
+enum { pitch_of_22050 = -4597 };
+/* no rise, and a fall of two steps, 21 ms, after a flush */
+static const DSENVELOPEDESC falling = {.dwEG = DSEG_AMPLITUDE, .dwMode = DSEG_MODE_ATTACK, .dwRelease = 2, .dwSustain = 255};
+static const DSFILTERDESC open_filter = {DSFILTER_MODE_DLS2, 0, {0, 0x8000}};
+static const DSFILTERDESC wall = {DSFILTER_MODE_DLS2, 0, {0xf000, 0x8000}};
+static const DSI3DL2BUFFER blocked = {.lDirect = -300, .lDirectHF = -900, .lRoom = -500, .lRoomHF = -200};
+
+static DWORD status_of(LPDIRECTSOUNDSTREAM s)
+{
+    DWORD status = 0;
+    test_stream_calls(s)->status(s, &status);
+    return status;
+}
+
+/* Gives each stream packets of uneven lengths, as many as it takes. */
+static void feed(void)
+{
+    for (unsigned i = 0; i < streams; ++i)
+        while ((status_of(stream[i]) & DSSTREAMSTATUS_READY) && place[i] < sound_frames) {
+            unsigned frames = 300 + (place[i] * 7919u + i) % 1500;
+            if (frames > sound_frames - place[i])
+                frames = sound_frames - place[i];
+            XMEDIAPACKET packet = {sound[i] + place[i], frames * sizeof(**sound), NULL, NULL, NULL, NULL};
+            test_stream_calls(stream[i])->submit(stream[i], &packet, NULL);
+            place[i] += frames;
+        }
+}
+
+static int open_play(void)
+{
+    static WAVEFORMATEX wave = {WAVE_FORMAT_PCM, 1, 22050, 44100, 2, 16, 0};
+    if (DirectSoundCreate(NULL, &device, NULL) != S_OK)
+        return 0;
+    DirectSoundUseLightHRTF4Channel();
+    voice = test_create_placed_voice(NULL, FLT_MAX);
+    far_voice = test_create_placed_voice(NULL, FLT_MAX);
+    if (!voice || !far_voice || !test_load_reflection())
+        return 0;
+    voice->flags |= DSBCAPS_MIXIN;
+    far_voice->flags |= DSBCAPS_MIXIN;
+    IDirectSoundBuffer_SetFilter(far_voice, &wall);
+    IDirectSoundBuffer_SetI3DL2Source(far_voice, &blocked, DS3D_IMMEDIATE);
+    for (unsigned i = 0; i < streams; ++i) {
+        DSSTREAMDESC desc = {.dwMaxAttachedPackets = packets, .lpwfxFormat = &wave};
+        if (IDirectSound_CreateSoundStream(device, &desc, &stream[i], NULL) != S_OK)
+            return 0;
+        test_fill_level_samples(sound[i], sound_frames);
+        IDirectSoundStream_SetOutputBuffer(stream[i], i ? far_voice : voice);
+        IDirectSoundStream_SetFilter(stream[i], &open_filter);
+        IDirectSoundStream_SetEG(stream[i], &falling);
+    }
+    return 1;
+}
+
+/* A frame of the game's: its work call, new places and levels, now and then a flush that lets a stream fall silent, and the
+   commit. */
+static void play_one_game_frame(unsigned number)
+{
+    DirectSoundDoWork();
+    feed();
+    for (unsigned i = 0; i < streams; ++i) {
+        now.volume[i] = -(LONG)(number * 37 % 900) - 100 * (LONG)i;
+        IDirectSoundStream_SetVolume(stream[i], now.volume[i]);
+        IDirectSoundStream_SetPitch(stream[i], pitch_of_22050 + (LONG)(number * 53 % 600) + 900 * (LONG)i);
+    }
+    if (number % 16 == 9)
+        IDirectSoundStream_FlushEx(stream[number / 16 % streams], 0, DSSTREAMFLUSHEX_ASYNC | DSSTREAMFLUSHEX_ENVELOPE);
+    now.x = (float)(number % 40) - 20;
+    IDirectSoundBuffer_SetPosition(voice, now.x, 0, 2, DS3D_DEFERRED);
+    IDirectSoundBuffer_SetPosition(far_voice, 3 - (float)(number % 9), 1, -1, DS3D_DEFERRED);
+    IDirectSound_CommitDeferredSettings(device);
+}
+
+/* The calls that change nothing for the mixer. Returns 1 if none of them mixed. */
+static int set_the_same(void)
+{
+    DWORD before = test_mix_frame();
+    for (unsigned i = 0; i < streams; ++i) {
+        IDirectSoundStream_SetVolume(stream[i], now.volume[i]);
+        IDirectSoundStream_SetFilter(stream[i], &open_filter);
+        IDirectSoundStream_SetEG(stream[i], &falling);
+        IDirectSoundStream_SetOutputBuffer(stream[i], i ? far_voice : voice);
+        IDirectSoundStream_Pause(stream[i], DSSTREAMPAUSE_RESUME);
+    }
+    IDirectSoundBuffer_SetFilter(far_voice, &wall);
+    IDirectSoundBuffer_SetPosition(voice, now.x + 1, 0, 2, DS3D_DEFERRED);
+    IDirectSoundBuffer_SetPosition(voice, now.x, 0, 2, DS3D_DEFERRED);
+    IDirectSoundBuffer_SetI3DL2Source(far_voice, &blocked, DS3D_DEFERRED);
+    return test_mix_frame() == before;
+}
+
+/* Asks every stream for its status, then mixes and asks again. Adds to WRONG each answer that is not the same, and to
+   UNMIXED_ROUNDS one if none of the first answers mixed. */
+static void ask(unsigned *wrong, unsigned *unmixed_rounds)
+{
+    DWORD answer[streams], before = test_mix_frame();
+    for (unsigned i = 0; i < streams; ++i)
+        answer[i] = status_of(stream[i]);
+    *unmixed_rounds += test_mix_frame() == before;
+    sound_lock_and_mix();
+    sound_unlock();
+    for (unsigned i = 0; i < streams; ++i)
+        *wrong += status_of(stream[i]) != answer[i];
+}
+
+static int play(const char *mode)
+{
+    unsigned wrong = 0, unmixed_rounds = 0, rounds_asked = 0, mixed = 0;
+    test_clock(0);
+    if (!open_play())
+        return 1;
+    IDirectSoundBuffer_Play(voice, 0, 0, 0);
+    IDirectSoundBuffer_Play(far_voice, 0, 0, 0);
+    for (unsigned ms = 0; ms < play_ms; ++ms) {
+        if (ms % game_ms == 0)
+            play_one_game_frame(ms / game_ms);
+        if (!strcmp(mode, "asked")) {
+            mixed += !set_the_same();
+            if (ms % 7 == 0)
+                ask(&wrong, &unmixed_rounds), ++rounds_asked;
+        } else if (!strcmp(mode, "mixed")) {
+            sound_lock_and_mix();
+            sound_unlock();
+        }
+        test_advance(1);
+    }
+    DirectSoundDoWork();
+    IDirectSound_Release(device);
+    if (!strcmp(mode, "asked")) {
+        tell("a call that sets what is set, or what counts from the next commit on, does not mix", !mixed);
+        tell("a stream's status is the one it has once all that is due is mixed", !wrong);
+        printf("ASKED %u WITHOUT %u\n", rounds_asked, unmixed_rounds);
+        tell("and most answers come without mixing", unmixed_rounds > rounds_asked * 3 / 4 && unmixed_rounds < rounds_asked);
+    }
+    printf("DONE\n");
+    return 0;
+}
+
+int main(int count, char **words)
+{
+    if (count == 2 && !strcmp(words[1], "sums"))
+        return sums();
+    return count == 3 && !strcmp(words[1], "play") ? play(words[2]) : 2;
+}

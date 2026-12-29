@@ -71,18 +71,20 @@ driver's log names those that play.
 
 - `arms.py`, **the weapon in hand**: a blade counts as empty, and of a weapon that fires from a charge the charge alone
   counts. With nothing left in either hand no trigger is pulled.
-- `arms.py`, **weapons that lie about**: with 24 rounds or fewer the unit looks through the game's own list of objects
-  for the nearest weapon within 12 that has more in it than it has left. It walks straight only where the floor is known
-  to go on, else by a planned way, and never to one more than 0.9 below, for there may be no way back up. One within 4
-  is fetched before the fight goes on. With 12 rounds or fewer it fetches one while nobody is near, and fires only from
-  within 4.5. After four in a minute that left it with nothing in hand it goes on without.
+- `arms.py`, **weapons that lie about**: with 24 rounds or fewer, or 60 that are all in one weapon, the unit looks
+  through the game's own list of objects for the nearest weapon within 12 that has more in it than it has left. It walks
+  straight only where the floor is known to go on, else by a planned way, and never to one more than 0.9 below, for
+  there may be no way back up. For a second weapon it goes only while nobody is near and it has not been hit for a
+  while. With 12 rounds or fewer it asks only for the second of these, fetches one within 4 before the fight goes on,
+  and fires only from within 4.5. After four in a minute that left it with nothing in hand it goes on without.
 - `armoured.py`: **armoured enemies**, a squad of two at most, from whose units five blows took nothing; the pair of
   the twelfth level's last hall is known as such. The small creatures of a swarm never count as armoured, for blows go
   over them. While others are near, the unit steps back from armoured ones, farther than from others, fires, and throws
   a grenade every 60 ticks from 3 to 8 away, which it fetches where they lie. With nobody else to fight, or with
   nothing in hand, it runs on past them: no volume asks for their end.
 - `arms.py`, **on what moves**: where a level holds the unit still, on a ship or a lift, it fires as far as 14 and never
-  goes back along its own trail. An enemy there is where its body is, and not where the game last noted it.
+  goes back along its own trail. An enemy there is where its body is, and not where the game last noted it. On a car it
+  fetches weapons from the car's own deck, but only along the line that the car's middle goes, which the level's list has.
 - `last_fight.py`: the last opponent can be hurt only while one of the level's numbers counts down, two to three seconds
   in every seven or so. Between these times the unit walks round the floor's outer ring, away from blows it does not
   survive, to an opening from which its next shots will reach. On the ledge before that floor it does not fight: a step
@@ -95,8 +97,9 @@ driver's log names those that play.
 - `stretches.py`: **hard stretches**, by what the level's own script does there. Where it sends in new enemies until
   the player has reached the next volume, the unit runs, armed first where a weapon lies near. It stops only for an
   enemy at arm's length that holds it up, and never for the small creatures of a swarm. At other places it beats
-  everybody near it first but armoured ones, or waits a step back for those who come. The twelfth level's last fight it
-  waits out.
+  everybody near it first but armoured ones, or waits a step back for those who come. Where a level's list has the step
+  `keep`, it runs back to that place from anywhere: on the tenth level's way to volume 51 and beside the eleventh's
+  valley until the game has made its checkpoint, and in the twelfth's last fight until that is over.
 - `checkpoint.py`: a script asks for a checkpoint once, and the game then has eight seconds to find the player safe
   three times in a row. While it waits the unit stands still, or goes back once by the places it came by, out of the
   sight of whoever is in the way; for a request without an end it stops no longer than for another. A unit that walks on

@@ -303,7 +303,8 @@ def samples_come_quicker():
 
 @check
 def fight_leaves_alone():
-    """An enemy that stands still under eight full bursts with no recent hit on the unit is left alone while it stays there."""
+    """An enemy that stands still under eight full bursts with no recent hit on the unit is left alone while it stays there.
+    Once it counts as an enemy again it gets eight more. One that has moved is fought again."""
     d, sent, log = fighter([Actor(0, 60, 3, (3.0, 0.0, 0.25))])
     d.s["goal"] = level3.GOALS.index(45)
     for k in range(8):
@@ -313,8 +314,12 @@ def fight_leaves_alone():
     for k in range(3):
         d.fight(1.0, 1140 + 10 * k, ORIGIN, AHEAD)
     assert not d.s["fight"]["on"] and not fires(sent) and not d.fight(1.0, 1500, ORIGIN, AHEAD), sent
+    d.s.pop("left_alone")                   # (as forget_spent does with nobody else to go to: it is an enemy again)
+    for k in range(8):
+        assert d.fight(1.0, 1600 + 16 * k, ORIGIN, AHEAD) and "left_alone" not in d.s, k
+    assert d.fight(1.0, 1728, ORIGIN, AHEAD) and "left alone" in log[-1], log[-2:]
     d.s["actors"] = [Actor(0, 60, 3, (3.0, 1.0, 0.25))]
-    assert d.fight(1.0, 1510, ORIGIN, AHEAD)
+    assert d.fight(1.0, 1740, ORIGIN, AHEAD)
 
 
 @check

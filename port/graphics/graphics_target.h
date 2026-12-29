@@ -104,6 +104,10 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vertic
 	unsigned const *order, unsigned count);
 /* whether a draw's triangles may be made from its different vertices (HALO2_PORT_PLACES) */
 int port_target_places_on(void);
+/* Returns 1 if port_target_draw first tries to make the triangles of a draw of COUNT corners from its different vertices.
+   The vertices may then come with x, y, z and w alone (port_vertices_unfinished): port_target_draw itself
+   works out the other results of those that it needs */
+int port_target_takes_unfinished(D3DPRIMITIVETYPE primitive, unsigned count);
 /* D3DDevice_Clear on the render target and the depth target, within the viewport: the colour part (flags 0xf0, or some
    of its bits), the depth (flag 1) and the stencil (flag 2) */
 void port_target_clear(DWORD flags, D3DCOLOR color, float z, DWORD stencil);

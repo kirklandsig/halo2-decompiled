@@ -33,6 +33,30 @@ final class Bridge {
     static native int resume();
     static native int stop();
 
+    // Ask the game to end as the close of a PC's window does: a campaign level that one player plays is saved first, and
+    // the game stops some seconds later. Anywhere else it stops at its next frame. It is silent meanwhile.
+    // Returns zero when it has asked, or -1 when there is no running game to ask.
+    static native int close();
+
+    // Closes the game and waits until it begins to stop. Returns true then. Returns false when the game could not be asked,
+    // when it still runs after mostMs, when the Java heap comes too near to its memory or when this thread is interrupted.
+    // Call stop() in any case. Not for the UI thread.
+    static boolean closeAndWait(int mostMs) {
+        if (close() != 0)
+            return false;
+        long began = System.nanoTime();
+        while (!stoppingOrEnded()) {
+            if (heapTooNear() || (System.nanoTime() - began) / 1000000 >= mostMs)
+                return false;
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException interrupted) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     // True when the Java heap of this process may have come close to the game's memory: it has grown up to the part that has
     // to stay empty, or the system does not say (heap_loan.h). Stop the game then.
     static native boolean heapTooNear();

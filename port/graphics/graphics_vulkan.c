@@ -540,8 +540,19 @@ static int port_vk_blend_reads;
 static int port_vk_depth_reads;
 /* set where the card shades the lighter way (docs/shaders.md): port_vk_light_choose */
 static int port_vk_light;
-/* and there, where its samplers take several reads along a slant, and where it
-   holds a depth past the range's end at that end */
+/* where a part of the corners' buffer starts, in bytes: each has its corners and, in the lighter way, the index buffer
+   behind them */
+static size_t port_vk_corners_at(size_t part)
+{
+	return part * (PORT_VULKAN_VERTEX_BYTES + (port_vk_light ? PORT_VULKAN_INDEX_BYTES : 0));
+}
+/* where the index buffer of a part starts, in bytes. The lighter way alone has one, of PORT_VULKAN_INDEX_BYTES */
+static size_t port_vk_index_buffer_at(size_t part)
+{
+	return port_vk_corners_at(part) + PORT_VULKAN_VERTEX_BYTES;
+}
+/* set in the lighter way alone: where the card's samplers take several reads along
+   a slant, and where it holds a depth past the range's end at that end */
 static int port_vk_slants, port_vk_clamps;
 
 /* whether the host names an extension: the instance's (physical NULL) or

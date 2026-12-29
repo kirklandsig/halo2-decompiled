@@ -1,8 +1,8 @@
 """What is changed in a run's own copy of a gamepad script: the difficulty, the film before the title, and the parts
 that the driver plays."""
-import glob
-import os
 import re
+
+import game_copy
 
 # the campaign's difficulty screen: four entries, opened on the difficulty chosen last
 # (src/profile_and_variant_screens.cpp), which is the second for a game with no preferences yet. A script's line that
@@ -15,7 +15,7 @@ DIFFICULTY_LEAD = 8.0       # seconds before that line's press at which the move
 # The opening film lasts 18.6 s and takes input only after the menu map loads (src/loading.cpp).
 # Start can end the film before the title screen sees it. Tap X three times instead, then press
 # Start at FILM_TITLE or later. FILM_TAPS gives the seconds before that press.
-FILM_FILES = os.path.join("*", "*.[bB][iI][kK]")            # (the port finds a file whatever the case of its name)
+FILM_ENDING = ".bik"          # (the port finds a file whatever the case of its name)
 FILM_LINE, FILM_TITLE, FILM_TAPS = "title screen", 30.0, (20.0, 14.0, 8.0)
 
 # the driver's own way through the menus (its menus option) for each script whose menus' presses it can make
@@ -71,8 +71,8 @@ def with_difficulty(text, name, opens_on=DIFFICULTY_DEFAULT):
 
 
 def film_files(data):
-    """Whether the player's data folder has films, in a folder beside its maps."""
-    return bool(data and glob.glob(os.path.join(glob.escape(data), FILM_FILES)))
+    """Whether the player's copy of the game has films, in a folder beside its maps."""
+    return bool(data) and any(name.lower().endswith(FILM_ENDING) for name in game_copy.files_one_folder_deep(data))
 
 
 def with_film(text):

@@ -22,7 +22,7 @@ from graphics_tools import (
     GRAPHICS, LINK, LINK_LIBS, OUT, ROOM_256, ROOT, RUNTIME_CC, SOFTWARE_VULKAN_DEVICE, WATCH_FILE,
     WINDOW_CLEARED, WINDOW_DRIVER, build_test, build_watch, checksum, frame_file_known, picture_rows, run,
     run_built, run_test_program)
-from shape_tests import LEVELS_DRAWN, LEVELS_OWN, LEVELS_SHAPES, LEVELS_TEST, OWN_PASSES, OWN_TEST
+from shape_tests import LEVELS_DRAWN, LEVELS_OWN, LEVELS_SHAPES, LEVELS_TEST, OWN_PASSES, OWN_TEST, OWN_USUAL
 
 # behind_test.cpp checks the frames handed off while one drawing thread falls behind on the headless device.
 # One run saves every frame the writer can take, with no interval. The other uses a dummy window driver
@@ -514,6 +514,11 @@ def watch_jobs(listed, waited, lost):
     jobs += [("listed-lost", [LEVELS_TEST, "part", 1],
               {"WATCH_FAIL": "vkCreateGraphicsPipelines:5:1:-4", "HALO2_PORT_SHAPES_WAIT": "1", "HALO2_PORT_OWN_SHAPES": "1",
                "HALO2_PORT_SHAPES": str(lost)})]
+    # a wait for a level's shapes with time for some 100 pipelines: the game's own passes alone are twice as many.
+    # (They are made ahead only where there is a list. This one is empty, and as its folder does not exist, none is left.)
+    jobs += [("levels-order", [LEVELS_TEST, "order"],
+              {"WATCH_SLOW": "vkCreateGraphicsPipelines:120", "HALO2_PORT_LEVEL_SHAPES": "1.5", "HALO2_PORT_OWN_SHAPES": "2",
+               "HALO2_PORT_VULKAN_PIPELINES": "0", "HALO2_PORT_SHAPES": str(OUT / "no-folder" / "order.shapes")})]
     return jobs
 
 
@@ -564,6 +569,11 @@ def check_watch_levels(got, check):
     left = numbers("left", "left")
     check(left and left[0][1] < 2 * left[0][0] - 2 * WATCH_THREADS and left[0][2] <= left[0][1] + 2 * WATCH_THREADS,
           "levels-left: more made of levels that were left than what was in hand: %s" % left)
+    # (the level's shapes made in time, and the game's own passes made. Until all of the level's are made, only the usual
+    # passes may be, and one more for each thread that had it in hand)
+    order = numbers("order", "order")
+    check(order and (order[0][0] >= LEVELS_SHAPES or order[0][1] <= OWN_USUAL + WATCH_THREADS),
+          "levels-order: the game's less usual passes made before a level's shapes: %s" % order)
     # (the draws of a frame that the host device drew, before and after)
     for name in ("refused", "shaders", "place"):
         there = numbers(name, "refused")

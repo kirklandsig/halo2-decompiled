@@ -16,7 +16,7 @@ and seventh levels are world heights, 1.57 above those in the log.
 
 To read the level's own scripts, add `--link-arg=--script-body=all` to a driven
 run and look in `build/play/NAME/script-bodies.txt`. With `link.py` directly,
-give both `--sample SECONDS` and `--script-body all`.
+give `--run SECONDS`, `--sample SECONDS` and `--script-body all`.
 
 | Level | Volumes | Goals in `driver/levels/` | Begin it with |
 | --- | --- | --- | --- |
@@ -75,7 +75,7 @@ level's opening scene and the start of play after that scene.
 | 4 | the switch 0 to 3, reached at a run |
 | 29, 21 | a flying group has to be down to 0.35 of its strength before device 424 opens; then a platform that goes up again after 400 ticks |
 | 31, 26 | the hall past 21: two platforms with a gap between them. What joins them is the moving arm of a big gun (device 412). Volume 48 under the way kills |
-| 22, "last" | the lift goes down 27; the last group of eight stands at its foot, with weapons beside it |
+| 22, "last" | the lift goes down 15, to 27 below the start; the last group of eight stands at its foot, with weapons beside it |
 | "end" | the closing scene, 5,223 ticks unless skipped |
 
 ## The fourth level
@@ -202,8 +202,8 @@ The same tower, from the landing's door in.
   a mark on it (objects 93, 92 and 91), and three blades lie there. The driver fetches
   one, walks to the nearest mark by a graph of the still floor (`WEB`, whose narrowest
   places leave 0.2 beside the unit) and strikes; three blows cut a part. The cut throws
-  the unit straight away from the mark at five times its run, and nothing slows it for a
-  second (`biped_apply_damage_impulse` marks it as slipping). So it strikes from a place
+  the unit straight away from the mark at five times its run, and it slows down only bit
+  by bit (`biped_apply_damage_impulse` marks it as slipping). So it strikes from a place
   beside the mark and farther out (`STANDS`), where the wall behind the ring stops it.
 - **The floor swings with each cut**, and nothing harms the other parts until global 30
   is set again. With two cut it hangs 3.7 to the side and 10 degrees over, so every way
@@ -236,8 +236,8 @@ The same tower, from the landing's door in.
 - **Up through that building** from volume 57 to 83 (`UP`), along the sixth
   level's way in reverse, to the last fight (`boss7`). More enemies come as a
   fight goes on, so the unit runs through. Before 67 it waits behind the corner
-  at `RAMP_LEE` for up to 1,200 ticks. After 120 ticks it can leave if neither
-  squad 109 nor 110 is in sight and the shield has recovered. It fights whoever
+  at `RAMP_LEE` for up to 1,200 ticks. After 120 ticks it can leave if squads
+  109 and 110 are gone and the shield has recovered. It fights whoever
   shoots at it from the first landing, and some twenty small creatures that come
   down from there ([Swarms](driver.md#the-drivers-rules)). Those also bring back
   enemies that the unit has beaten.
@@ -252,16 +252,17 @@ level needs. `planner/floors.py` finds routes between them during play.
 
 - **A numbered goal** is a trigger volume. The driver normally stays inside
   for 45 ticks with the unit's feet and its middle: the game asks for the
-  middle. Goals marked `at once`
-  and a volume just before the closing scene can pass sooner. `volume not read`
-  in the log means the goal passed without a check that the unit reached it.
-- **A named goal** has steps. `wait` waits for a condition, `use` works a
-  control and `stand` goes to a place. `hold` keeps still and `aboard` keeps
-  near the middle of a moving vehicle. `board` gets onto an enemy's vehicle.
-  `leap` jumps crouched and `spring` takes a running jump. `fall` goes down
-  a shaft or straight on where the planner finds no floor.
-  A step can end on a script or device change, a count of presses or ticks,
-  or a height. Some steps send the driver back to the first step.
+  middle. Goals marked `at once` and a volume just before the closing scene can
+  pass sooner. `volume not read` in the log means the goal passed without a
+  check that the unit reached it.
+- **A named goal** has steps. `wait` waits for a condition and `use` works a
+  control. `stand` goes to a place and then after enemies near it, `keep` stays
+  there. `hold` keeps still, and `aboard` walks round the middle of a moving
+  ship, away from the enemies near it. `board` gets onto an enemy's vehicle.
+  `leap` jumps crouched, `spring` takes a running jump. `fall` goes down a
+  shaft, or straight on where no floor is known. A step ends on a script or
+  device change, a checkpoint, a count of presses or ticks, or a height, and
+  some lead back to the first step.
 - **A flight** has three: `take` a parked vehicle once the game offers its seat,
   `fly` along a line, to and fro at its end until what is waited for has come,
   and `land`. The fifteenth level's (`fly15`) goes from the platform round to
@@ -269,17 +270,17 @@ level needs. `planner/floors.py` finds routes between them during play.
 - **A shaft of the tenth level** is gone down again when its piston has carried
   the unit back up.
 - **Boarding.** Press the action button beside the vehicle. Once aboard,
-  `on_car` in `later_rides.py` strikes at intervals of 40 ticks. On a tank
-  it can alternate blows with grenades after 100 ticks. The unit gets off
-  when nobody is left inside.
+  `on_car` in `later_rides.py` strikes at intervals of 40 ticks. After 100 ticks
+  it alternates blows with grenades, for a tank needs one inside. The
+  unit gets off when nobody is left inside.
 - **The last goal of each** (`over8` to `over15`) presses nothing: the level's
   own last script runs its scene and begins the next level. A button would skip
   the scene, so the walk presses none while any scene plays.
 
-A separate process plans from where the unit stands. A place that blocked
-the unit costs more in the next plan. So do nearby people on either side and
-the edge of a deep drop. On every third try after a block the planner ignores
-people and rules out jumps. Permanently shut doors count as walls.
+A separate process plans from where the unit stands. A place that blocked the
+unit costs more in the next plan. So do nearby people on either side and the
+edge of a deep drop. On every third try the planner ignores people, rules out
+jumps and allows deeper drops. Permanently shut doors count as walls.
 
 Where several passages lead to another structure, the driver weighs the
 distance to each passage and from there to the goal. Going back through
@@ -290,15 +291,15 @@ and begins the next structures ahead of time. `run.py --clean` deletes the
 grids **and all kept saves**, with the unused caches and the frames and scratch
 folders of finished runs. The reports, traces and logs stay.
 
-To try a route by hand, give the folder containing `maps/`, the count of
-volumes, a start in world coordinates and the volume's own number. This
+To try a route by hand, give your copy of the game (the disc image, or the
+folder containing `maps/`), the count of volumes, a start in world coordinates
+and the volume's own number. This
 example uses structure 0, the default.
 
-    python3 port/play/ways.py --data FOLDER --volumes 107 -- -441.8,31.1,15.7 5
+    python3 port/play/ways.py --data COPY --volumes 107 -- -441.8,31.1,15.7 5
 
 `there` means the route reaches volume 5. `near` gives a partial route.
-`no floor` means the planner could not place the start. `no way` means
-the search failed.
+`no floor` means the planner could not place the start.
 
 For floors missing from the mesh, `machines` in `later.py` gives script object
 numbers and any shift from the original places. A separate goal can wait
@@ -310,15 +311,15 @@ wide turn, and a unit pushed off its line goes back onto it before it goes on.
 The driver checks the floor before a fight step, side step or jump. Until the
 planner has told it that floor, it allows only a step back toward the unit's own
 trail. Over a drop of more than 1.5 it goes with half a stick, and so does a
-player who follows it. If the floor ends short of the goal, the unit tries a hop
-toward it. It adds a crouch from the second try and can change direction from
-the fourth.
+player who follows it. If the floor ends short of the goal, the unit walks
+straight on toward it. From the second try on it adds a crouched hop, and from
+the fifth on it turns a quarter further each time.
 
-**Using a control.** The driver aims to stand 0.95 away horizontally
+**Using a control.** The driver stands between 0.4 and 0.95 away horizontally
 (`step_before` in `later_steps.py`). The game checks the unit's and control's
-bounds, the line of sight from the eye, the side of approach and whether the
-control can be used (`src/player_interaction.cpp`, `src/devices.cpp`).
-The driver aims on both axes before holding the button. It tries another
-place after three unsuccessful presses or a blocked approach. For a control
-on a lift it first goes to the lift's foot. From farther off the game can
-still report the control's starting place.
+bounds, whether the unit looks at the control and from the right side, and
+whether the control can be used (`src/player_interaction.cpp`,
+`src/devices.cpp`). The driver aims on both axes before holding the button. It
+tries another place after three unsuccessful presses or a blocked approach. For
+a control on a lift it first goes to the lift's foot. From farther off the game
+can still report the control's starting place.

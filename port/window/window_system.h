@@ -117,6 +117,8 @@ enum
 #define PORT_SYSTEM_DESKTOP_WIDTH 78
 #define PORT_SYSTEM_DESKTOP_HEIGHT 79
 #define PORT_SYSTEM_MINIMISED 1u        /* the kind of a size message */
+#define PORT_SYSTEM_HIDE 0              /* for show_window: hidden, or shown and made active */
+#define PORT_SYSTEM_SHOW 5
 #define PORT_SYSTEM_CLASS "port window" /* the name of the window's class */
 
 /* ---- the system's calls (window_system_calls.c) ---- */
@@ -172,6 +174,7 @@ struct port_system_calls
 	int (PORT_SYSTEM_CALL *clip)(const struct port_system_rect *rect);
 	int (PORT_SYSTEM_CALL *clip_now)(struct port_system_rect *rect);
 	int (PORT_SYSTEM_CALL *show_cursor)(int show);
+	int (PORT_SYSTEM_CALL *put_pointer)(int x, int y);
 	void *(PORT_SYSTEM_CALL *take_mouse)(void *window);
 	int (PORT_SYSTEM_CALL *leave_mouse)(void);
 	/* the keys and the mouse's motion. map_key: a virtual key's scan code. key_now: whether a key is down by the keys
@@ -204,6 +207,8 @@ struct port_system_calls
 	uint32_t (PORT_SYSTEM_CALL *first_density)(void);
 	int (PORT_SYSTEM_CALL *adjust_for)(struct port_system_rect *rect, uint32_t style, int menu, uint32_t extended,
 		uint32_t density);
+	/* A call that only Wine has, NULL on Windows: where it is not NULL, the program runs under Wine. It is never called. */
+	const char *(*wine_version)(void);
 };
 extern struct port_system_calls port_system;
 
@@ -213,6 +218,8 @@ int port_system_take_calls(void);
 void port_system_leave_calls(void);
 /* the time as a message is stamped with it, in milliseconds */
 uint32_t port_system_now(void);
+/* Wait on the window's thread. Requests that other threads send to it are answered meanwhile. */
+void port_system_wait(uint32_t milliseconds);
 
 /* ---- the window (window_system.c) ---- */
 
@@ -241,6 +248,10 @@ int port_system_hold(int on);
 void port_system_hold_follows(void);
 /* a press on the title bar or the frame made the window active: the pointer is the player's until its release */
 void port_system_frame_pressed(void);
+/* Around a change to full screen or back, where the program runs under Wine: the pointer let go at the
+   middle of SMALL, the window's place without full screen, and held again some time after the change. */
+void port_system_change_begins(const struct port_system_rect *small);
+void port_system_change_ends(void);
 /* Is a frame press still active or pointer confinement deferred? */
 int port_system_hold_waits(void);
 /* After processing messages, check for missed Shift releases, finish

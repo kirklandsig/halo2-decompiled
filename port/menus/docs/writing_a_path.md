@@ -41,10 +41,10 @@ the path. Look for `as the script is written: yes` in `build/menus/NAME.txt`.
 - **A d-pad move is a `tap`**: down for one of the game's reads, so it moves once at any speed. The
   next press comes 4 s later at least; only a tap of A may follow at once, where a list changes
   under the focus.
-- **Hold A, B, X, Y and start for at least 6 s** in the menus. The example uses 8 s.
-  Leave at least 4 s between release and the next press. Write the holds even for `--ready`,
-  which turns them into taps at run time. In a game write taps throughout. A held A or B
-  can act in the game after the screen closes.
+- **Hold A, B, X, Y and start for at least 6 s** in the menus. The example uses 8 s. Leave at least
+  4 s between release and the next press. Write the holds even for `--ready`, which turns them into
+  taps at run time. From a game's start on write taps alone, in the menus after it too. A held A or
+  B can act in the game after the screen closes.
 - **Allow time for a screen change.** The example leaves 25 s between presses that open
   the next screen.
 - **Never A or start on the main menu's first entry**: it is the campaign. The menu's entries are
@@ -54,14 +54,15 @@ the path. Look for `as the script is written: yes` in `build/menus/NAME.txt`.
   [the guard](measuring.md#how-the-runner-reads-the-game).
 - **Never start a game from a lobby** without `--game-start`. A lobby opens with its start entry
   focused; its two entries lie side by side, and one move right reaches the second (the squad
-  settings). A may follow only that move, or a map or variant that was just picked, which leaves the
-  second entry focused. In the squad settings A comes after fewer than three moves down: the fourth
-  entry changes to a campaign lobby.
+  settings). A or start may follow only that move, or a map or variant that was just picked,
+  which leaves the second entry focused. In the squad settings A comes after fewer than three
+  moves down: the fourth entry changes to a campaign lobby.
 - **Keep X out of lobby steps.** The tests reject it. In the lobby it can open team choice.
   During the countdown the leader can cancel with X and another player can delay the start.
   X in the squad settings opens squad privacy on system link.
-- **A second gamepad is out until its first step.** `pad N ACTION ...` gives a step to the gamepad in
-  port N (1 to 4). Plug it in (`pad 2 plug`) well before its first press.
+- **A second gamepad is out until its first step.** `pad N ACTION ...` gives a step to the
+  gamepad in port N (1 to 4). Plug it in (`pad 2 plug`) after the first gamepad's first press
+  and well before its own.
 - **To start a game**, add `--game-start --cache menus-game` to `# menus:`. Give each link
   tag its own cache. Put one `level mark` after the step that starts or joins the first game.
   The countdown, copying and loading take no fixed time. Count the first `+SECONDS` from
@@ -82,7 +83,7 @@ the path. Look for `as the script is written: yes` in `build/menus/NAME.txt`.
   with `--parallel --ready 90`.
 
   Keep the words `on the start entry` in the comment on the lobby's A that starts the game
-  and `joins` on the press that joins from the games list. `runner/script_copies.py` uses
+  and `joins` on the press that joins from the games list. `runner/groups.py` uses
   these words to put the scripts on one clock.
 
   The bases in use are 51300 for one copy alone (tag
@@ -93,8 +94,9 @@ the path. Look for `as the script is written: yes` in `build/menus/NAME.txt`.
   comment. See [A player's settings](measuring.md#a-players-settings) for `{probe NAME}`
   and `{variant ...}`, and [How a game ends](measuring.md#how-a-game-ends) for `{game ...}`,
   `{page N}`, `{session ...}`, `{film ...}` and `{campaign ...}`.
-- **To simulate a program ending**, put `{program stops}` on the last step. The runner
-  ends that copy's program in place of making the step and accepts that end of the path.
+- **To simulate a program ending**, make the last step an `unplug` with `{program stops}` in its
+  comment, leave out `--ends` and play with `--ready`. The runner ends that copy's program in place
+  of making the step and accepts that end of the path.
 - Opening comments say what the path does and which scripts play with it. Name a map by a letter.
 - A new script is in the set by being in `scripts/`.
 
@@ -123,8 +125,8 @@ By default the script makes each press at its second, even if the screen is late
   the focus to the row the script begins on;
 - a game whose answers come more than two seconds apart goes off the games list for a moment, and the
   game then puts the focus on "a new game"; the runner moves it down again;
-- Once all copies finish their steps, the runner waits at least 12 s. The last screen must
-  have been up for 3 s unless the script says `--ends any`. After 60 s the runner ends the
+- Once all copies finish their steps, the runner waits at least 12 s. The expected last screen
+  must have been up for 3 s unless the script says `--ends any`. After 60 s the runner ends the
   run anyway. The last screen still counts in the verdict.
 
 `--pace 0.1 --draw-frames 1s` cuts the script's waits to a tenth and draws one frame a second.
@@ -139,8 +141,7 @@ also gives the run 900 s extra for waits.
 
 A held d-pad button can repeat. The game times the repeat (`src/player_slot_state.cpp`).
 The runner estimates moves from consecutive reads of the button, counting the first and
-each from the third on. A tap lasts one read. The runner refuses a script that holds the
-d-pad down.
+each from the third on. A tap lasts one read. The runner refuses a `press` on the d-pad.
 
 With `--ready` the runner adds each step to a copy in `run-scripts/` under the
 [tables folder](paths.md#when-a-path-is-called-good). The game follows that copy.

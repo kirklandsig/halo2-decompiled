@@ -27,16 +27,18 @@
    The last five commands use report 0x01. A counter and eight motor bytes
    precede the command and its arguments. The reply is report 0x21.
    Skip an optional command after three unanswered attempts. Keep trying
-   required commands (port_switch_needs). Send 0x80 0x04 only once.
+   required commands (port_switch_needs). On a cable, go back to the greeting
+   when three attempts at a later one get no answer (port_switch_is_lost).
+   Send 0x80 0x04 only once each time its turn comes.
 
    The Joy-Con are a gamepad in two halves. Each half is a device of its own
    that sends the same reports with its own side filled in: the left one has
    the direction pad, minus, L, ZL and the left stick, the right one the rest.
-   gamepad_reports_halves.c makes one gamepad of the two. A half's short reports are
-   made for one that is held on its side and played alone, so they are not
-   used. Its two small buttons, SL and SR (the fifth and sixth bit of its byte
-   of keys), do nothing, since the console's pad has none like them. In the
-   charging grip, on a cable, both halves have the grip's model number.
+   gamepad_reports_halves.c makes one gamepad of the two. A half's short
+   reports are made for one that is held on its side and played alone, so they
+   are not used. Its two small buttons, SL and SR (the fifth and sixth bit of
+   its byte of keys), do nothing, since the console's pad has none like them.
+   In the charging grip, on a cable, both halves have the grip's model number.
 
    The lamps. Nothing on Windows lights the pad's four lamps, and without a
    cable they blink on as if it had found nobody. So a pad that has a port is
@@ -229,10 +231,20 @@ static void port_switch_tell_silent(const struct port_report_pad *pad)
 			model, port_switch_cable(pad) ? "Pull its cable out and put it in again." : "Switch it off and on again.");
 }
 
+/* whether a pad on a cable has left a required step behind the greeting unanswered: the half in that side of the grip may be
+   out again, or another one by now, which has to be greeted first */
+static int port_switch_is_lost(const struct port_report_pad *pad, int step, long long since)
+{
+	return step != PORT_SWITCH_GREET && port_switch_needs(pad, step) && port_switch_cable(pad) &&
+		pad->begun.tries >= PORT_SWITCH_TRIES && since >= PORT_SWITCH_ANSWER_MS;
+}
+
 /* Builds the next startup or lamp report and returns its length in bytes.
    Returns 0 to wait or -1 to let the caller send a motor report.
    A reply completes a startup step. An optional step also ends after
    enough attempts. A required step keeps trying until the pad answers.
+   On a cable, a required step after the greeting goes back to the
+   greeting when that many attempts get no answer (port_switch_is_lost).
    Once startup ends, later calls handle the lamps. */
 static long port_switch_begin(struct port_report_pad *pad, int port, long long now, unsigned char *report)
 {
@@ -262,6 +274,11 @@ static long port_switch_begin(struct port_report_pad *pad, int port, long long n
 	else if (!port_switch_needs(pad, step) && begun->tries >= (stays ? 1 : PORT_SWITCH_TRIES) &&
 		since >= (stays ? PORT_SWITCH_STAY_MS : PORT_SWITCH_ANSWER_MS))
 		next = port_switch_next(pad, step);
+	else if (port_switch_is_lost(pad, step, since))
+	{
+		next = PORT_SWITCH_GREET;
+		__atomic_store_n(&begun->answered, 0, __ATOMIC_RELEASE);
+	}
 	if (next != step)
 	{
 		begun->tries = 0;
@@ -271,8 +288,11 @@ static long port_switch_begin(struct port_report_pad *pad, int port, long long n
 	}
 	else if (begun->tries && since < (begun->tries < PORT_SWITCH_TRIES ? PORT_SWITCH_ANSWER_MS : PORT_SWITCH_SILENT_MS))
 		return 0;
-	if (port_switch_needs(pad, next) && begun->tries == PORT_SWITCH_TRIES)
+	if (port_switch_needs(pad, next) && begun->tries == PORT_SWITCH_TRIES && !begun->told_silent)
+	{
+		begun->told_silent = 1;
 		port_switch_tell_silent(pad);
+	}
 	begun->tries++;
 	begun->sent_at = now;
 	port_switch_step(pad, next, report);

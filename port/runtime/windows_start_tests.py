@@ -16,6 +16,7 @@ The two with _main are also run by windows/run_program.py (RUNNER_RUNS), and, li
 in it (launch_windows.c), by a double click and in the other ways a player may start the program (ALONE_RUNS), twice
 from one folder, and behind the start file of a player's folder, play.cmd (PLAY_RUNS)."""
 
+import collections
 import concurrent.futures
 import importlib.util
 import pathlib
@@ -639,17 +640,24 @@ def start_trace_problems(calls, library):
 # expected outcome.
 #
 # "game" enters the game directly. "player" shows the launcher's greeting
-# and runs the game. Three other outcomes show the greeting and keep the
+# and runs the game. Four other outcomes show the greeting and keep the
 # window open until the player presses Enter.
 # "told" reports a failure. "advised" reports something the player can
 # improve after a successful run. "stopped" follows a Ctrl+C that ends
-# the game. For "other build", the test expects status 2, no launcher
-# greeting and no keys typed.
+# the game. "left" follows a Ctrl+C at the question whether to start with
+# files that are not in order (ALONE_QUESTION): the game must not start.
+# For "other build", the test expects status 2, no launcher greeting and
+# no keys typed.
 ALONE_WAIT = "Press Enter to close this window."
 ALONE_SAYS = "Halo 2, the native port."
 ALONE_PLACE = "its folder"  # a setting's value: the folder the copy is in
 ALONE_GAME = "has all the controls"  # the last words before the game
-ALONE_STATUS = {"game": 0, "player": 0, "told": 1, "advised": 0, "stopped": 0, "other build": 2}
+ALONE_QUESTION = "To put it right first, close this window."  # whether to start with files that are not in order
+# each outcome's exit status, whether the launcher greets the player, and how many keys the test types
+AloneEnd = collections.namedtuple("AloneEnd", "status greets keys")
+ALONE_ENDS = {"game": AloneEnd(0, False, 0), "player": AloneEnd(0, True, 0), "told": AloneEnd(1, True, 1),
+              "advised": AloneEnd(0, True, 1), "stopped": AloneEnd(0, True, 2), "left": AloneEnd(1, True, 3),
+              "other build": AloneEnd(2, False, 0)}
 # a line of the game's log for each thing that a player can have better: any one of them keeps the window
 ALONE_ADVICE = [
     ("a game without sound", "sound: windows output: no sound device now, silence until one opens."),
@@ -673,6 +681,7 @@ ALONE_RUNS = [
       for what, line in ALONE_ADVICE),
     ("by a double click, and a game that closed itself", "halo2-port.exe", True, {}, True, "play-addresses", "advised"),
     ("by a double click, and ended by Ctrl+C", "halo2-port.exe", True, {}, True, "play-wait", "stopped"),
+    ("by a double click, and left by Ctrl+C with files that are not in order", "halo2-port.exe", True, {}, True, "play-question", "left"),
     ("with the player's copy set", "image-test.exe", True, {"HALO2_PORT_DRIVE_D": ALONE_PLACE}, False, "play-fine", "game"),
     ("with a drives folder set", "image-test.exe", True, {"HALO2_PORT_ROOT": ALONE_PLACE}, False, "play-fine", "game"),
     ("with the window set", "image-test.exe", True, {"HALO2_PORT_WINDOW": "1"}, True, "play-fine", "game"),
@@ -1068,11 +1077,16 @@ class StartProgram:
         presses, keys = ((ALONE_WAIT, 1), {"key": b"\r"}) if alone else (None, {})
         if comes == "stopped":
             presses, keys = (ALONE_GAME, 1), {"key": b"\x03", "then": [(ALONE_WAIT, b"\r")], "delay": 1}
+        if comes == "left":
+            # (Windows ends the question at Ctrl+C. Wine waits for Enter all the same, and then the game must not start either)
+            presses, keys = (ALONE_QUESTION, 1), {"key": b"\x03", "then": [(ALONE_QUESTION, b"\r"), (ALONE_WAIT, b"\r")], "delay": 1}
         output, _, code, typed = self.start([self.build.wine, str(folder / name)], folder / "run.out", env, presses, **keys)
-        problems = ["exit %s, not %d" % (code, ALONE_STATUS[comes])] * (code != ALONE_STATUS[comes])
-        if (ALONE_SAYS in output) != (comes in ("player", "told", "advised", "stopped")):
+        end = ALONE_ENDS[comes]
+        problems = ["exit %s, not %d" % (code, end.status)] * (code != end.status)
+        if (ALONE_SAYS in output) != end.greets:
             problems.append("it %s a player's start" % ("is" if ALONE_SAYS in output else "is not"))
-        problems += ["%d keys typed" % typed] * (typed != {"told": 1, "advised": 1, "stopped": 2}.get(comes, 0))
+        problems += ["the game starts all the same"] * (comes == "left" and ALONE_GAME in output)
+        problems += ["%d keys typed" % typed] * (typed != end.keys)
         return problems
 
     def run_shell(self):

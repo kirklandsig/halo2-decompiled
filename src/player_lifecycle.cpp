@@ -1191,7 +1191,8 @@ static inline s_players_globals *players_get_globals()
 
 /* Restores a living campaign unit or spawns the player at a starting location with a reserved or new unit.
    Multiplayer supplies equipment. Elsewhere a new unit can use a saved loadout or starting profile.
-   Success grants one second of protection. Distributed clients can return true without creating a unit. */
+   Success grants one second of protection. Distributed clients can return true without creating a unit.
+   The PC version also places a third or fourth campaign player beside a teammate (campaign_players.h). */
 // @retail 0x14f2e0
 bool __stdcall player_spawn_unit(long player_index)
 {
@@ -1346,6 +1347,7 @@ bool __stdcall player_spawn_unit(long player_index)
 		}
 	}
 
+	// Without a place beside a teammate the unit is kept for a later try.
 	PORT_ONLY(result = result && campaign_finish_spawn(player_index, starts_beside_teammate);)
 	if (result)
 	{

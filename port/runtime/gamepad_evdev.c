@@ -291,6 +291,7 @@ static int port_evdev_read(struct port_evdev_pad *pad)
 	for (round = 0; round < PORT_EVDEV_READS_PER_WAKE; round++)
 	{
 		size_t used = pad->partial_length, offset = 0;
+		int older_events = 0;
 		ssize_t count;
 		memcpy(buffer, pad->partial, used);
 		count = read(pad->fd, buffer + used, sizeof(buffer) - used);
@@ -303,8 +304,17 @@ static int port_evdev_read(struct port_evdev_pad *pad)
 		{
 			struct input_event event;
 			memcpy(&event, buffer + offset, sizeof(event));
-			port_evdev_event(pad, &event);
+			const int asked = port_evdev_event(pad, &event);
 			offset += sizeof(event);
+			older_events |= asked && used - offset >= sizeof(event);
+		}
+		if (older_events)
+		{
+			/* A report behind lost events had the device asked for its keys in the middle of this buffer (port_evdev_event).
+			   The kernel forgets the later key events that it still has when it is asked, and the rest of this buffer is
+			   older than its answer. So ask again behind the buffer's last event. */
+			port_evdev_sync(pad);
+			port_evdev_publish(pad);
 		}
 		pad->partial_length = used - offset;
 		memcpy(pad->partial, buffer + offset, pad->partial_length);

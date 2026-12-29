@@ -14,8 +14,8 @@ ahead of time from three sources.
 2. **the game's own passes** (`graphics_own.c`): the menus' and films' pictures,
    the glow, the fog, the sprites, the motion sensor, the marks shots leave, the weather.
    All 220 are known from the game's code. By default a card gets all 220
-   and a Vulkan driver on the processor gets the 39 used in nearly every run.
-   `HALO2_PORT_OWN_SHAPES` selects none (`0`), the usual 39 (`1`) or all (`2`).
+   and a Vulkan driver on the processor gets the 43 usual ones.
+   `HALO2_PORT_OWN_SHAPES` selects none (`0`), the usual 43 (`1`) or all (`2`).
    The backend reserves their places before taking shapes from the file.
    `HALO2_PORT_SHAPES=0` disables both the file and these passes.
 3. **a level's materials** (`graphics_level.c`, `HALO2_PORT_LEVEL_SHAPES`): when
@@ -24,11 +24,11 @@ ahead of time from three sources.
    `graphics_level.c` tries the states the game would set for each pass,
    including the stipple pattern of a fading object. It gets the shape's key
    and restores the states. It tries likely values for what the materials
-   leave open. An address outside the allowed memory stops that pass.
+   leave open. It reads nothing behind an address outside the allowed memory.
    `HALO2_PORT_LEVEL_SHAPES` gives the seconds to wait behind the loading
    screen, four by default. Zero skips this work. Up to eight threads make
    the pipelines, one fewer than the number of processors, with at least one.
-   Work left at the end of the wait continues alongside the game.
+   Work left at the end of the wait continues alongside the game on fewer threads.
 
 A draw that takes a pipeline made ahead writes no shader. The thread that made
 the pipeline wrote one and let it go, since a finished pipeline does not need it.
@@ -38,19 +38,28 @@ that is made, and asks a thread for its own. The open form's shader takes from
 the uniform buffer how a texture's levels are read; the settled form has that
 built in ([both forms](shaders.md)). Both draw the same pixels.
 
-**Which first.** `vulkan/level_shapes.h` starts with passes known from the
-file or drawn in this level earlier in the run. Next come passes drawn in
-other levels, then the rest in order of likelihood (`port_level_chance`).
+**Which first.** `vulkan/level_shapes.h` starts with the game's own usual passes
+and with passes known from the file or drawn in this level earlier in the run.
+Next come passes drawn in other levels, then the rest in order of likelihood
+(`port_level_chance`). The game's less usual passes come after the first 200
+shapes of those: there are some 170, and a level draws about four of them in its
+first minute. The menus draw none.
+
+This order matters most with a slow driver, at a computer's first start. With
+150 ms for each pipeline, eight threads have about 200 ready after the four
+seconds behind the loading screen.
 
 Where the file has a settled shape, a card normally makes its open form first.
 It can then draw while the bitmap is still loading. The settled form comes
 after the rest, without holding up the game. `HALO2_PORT_SHAPES_OPEN_FIRST=0`
-puts the settled form first and the open form last. That is the default on
-a Vulkan driver running on the processor.
+puts the settled form first and the open form last. A Vulkan driver running on
+the processor gets the open form alone; with `HALO2_PORT_VULKAN_OPEN_SHAPES=0`
+it gets both, the settled one first.
 
 **How many.** `HALO2_PORT_LEVEL_SHAPES_MOST` limits the list for a level.
-A card gets up to 1,536 shapes by default. The backend stops making unrequested
-pipelines when less than 512 MB of address space is free. A Vulkan driver on
+A card gets up to 1,536 shapes by default. While less than 512 MB of the program's
+address space is free, threads make only those pipelines for a card that a draw
+has asked for. The others wait for their first draw. A Vulkan driver on
 the processor gets the 120 likeliest shapes by default, plus shapes drawn
 before. With a limit below 1,536, once visits to the menus total 20 seconds,
 the next visit gets the shapes the menus drew and up to 30 more.

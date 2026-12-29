@@ -26,12 +26,15 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     // game as a precaution, because the Java heap may have come close to the game's memory (Bridge.heapTooNear).
     static final int STOP_FAILED = -1, LOAD_FAILED = -2, IMAGE_LOST = -3, HEAP_TOO_NEAR = -4;
     private static final int POLL_MS = 50;
+    // How long the app waits for the game to end by itself after the player's End game. The game leaves a campaign level
+    // within 30 seconds and shows its menus for 6 more (port/window/window_room.c).
+    private static final int CLOSE_MOST_MS = 45000;
 
     // The library belongs to the process. A new activity must queue behind
     // the previous one's stop, even when Android replaces the activity.
     private static final ExecutorService control = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private TextView preparing;
+    private TextView message;          // a line over the picture: the game prepares something, or is ending
     private LastRun lastRun;
     private Sound audio;
     private AlertDialog interrupted;
@@ -67,14 +70,14 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
             return insets;
         });
         // Independent of the touch controls, which disappear while a gamepad plays.
-        preparing = new TextView(this);
-        preparing.setText(R.string.preparing);
-        preparing.setGravity(Gravity.CENTER);
-        preparing.setBackgroundColor(0xcc000000);
-        preparing.setTextColor(0xffffffff);
-        preparing.setVisibility(View.GONE);
+        message = new TextView(this);
+        message.setText(R.string.preparing);
+        message.setGravity(Gravity.CENTER);
+        message.setBackgroundColor(0xcc000000);
+        message.setTextColor(0xffffffff);
+        message.setVisibility(View.GONE);
         int wrap = FrameLayout.LayoutParams.WRAP_CONTENT;
-        screen.addView(preparing, new FrameLayout.LayoutParams(wrap, wrap, Gravity.CENTER));
+        screen.addView(message, new FrameLayout.LayoutParams(wrap, wrap, Gravity.CENTER));
         setContentView(screen);
         pads = new Pads(getSystemService(InputManager.class), overlay, ButtonChoice.read(getIntent().getStringExtra("buttons")));
         tilt = new Tilt(getSystemService(SensorManager.class), () -> getDisplay().getRotation());
@@ -94,6 +97,9 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
             WindowInsetsController bars = getWindow().getInsetsController();
             bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
             bars.hide(WindowInsets.Type.systemBars());
+        } else if (runRequested) {
+            // The game runs on behind the notifications, and what the player lets go there does not reach this window.
+            pads.letGo();
         }
     }
 
@@ -155,7 +161,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
 
     // Hide the preparation message and stop polling and input before queuing a pause or stop.
     private void stopPollingAndInput() {
-        preparing.setVisibility(View.GONE);
+        message.setVisibility(View.GONE);
         ui.removeCallbacks(poll);
         pads.pause();
         tilt.pause();
@@ -233,7 +239,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
             end();
             return;
         }
-        preparing.setVisibility(Bridge.preparing() ? View.VISIBLE : View.GONE);
+        message.setVisibility(Bridge.preparing() ? View.VISIBLE : View.GONE);
         pads.poll();
         tilt.poll();
         ui.postDelayed(poll, POLL_MS);
@@ -284,17 +290,24 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         leaving = true;
         runRequested = false;
         stopPollingAndInput();
+        if (playerRequestedExit) {
+            message.setText(R.string.closing);
+            message.setVisibility(View.VISIBLE);
+        }
         control.execute(() -> {
+            // Decide who ended the game before a close or stop() changes its state.
+            LastRun.Ending ending = LastRun.Ending.GAME;
+            if (started && !heapTooNear && !Bridge.stoppingOrEnded())
+                ending = playerRequestedExit ? LastRun.Ending.PLAYER : LastRun.Ending.INTERRUPTED;
+            // The player's own end saves a campaign level, as the window's close does on a PC.
+            // The wait also gives up when the Java heap comes too near. stopGame() then returns that as the reason.
+            if (ending == LastRun.Ending.PLAYER && !Bridge.closeAndWait(CLOSE_MOST_MS))
+                heapTooNear = Bridge.heapTooNear();
             detach();
             if (!attempted) {
                 ui.post(() -> finishGame(SUCCESS, "", ""));
                 return;
             }
-
-            // Decide who ended the game before stop() changes its state.
-            LastRun.Ending ending = LastRun.Ending.GAME;
-            if (started && !heapTooNear && !Bridge.stoppingOrEnded())
-                ending = playerRequestedExit ? LastRun.Ending.PLAYER : LastRun.Ending.INTERRUPTED;
             int result = stopGame();
             started = false;
             closeImage();
@@ -324,7 +337,12 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         image = null;
     }
 
+    // Goes back to the first page with the game's result. Does nothing if Android is putting a new activity in this one's
+    // place, as it may for a change that the manifest does not list. The new activity starts the game again. To Android
+    // the two are one, so finish() here would close the new one.
     private void finishGame(int result, String log, String packs) {
+        if (isChangingConfigurations())
+            return;
         // RESULT_OK tells the launcher to read the report, even if the game failed.
         setResult(RESULT_OK, new Intent().putExtra("result", result).putExtra("log", log)
                 .putExtra("packs", packs));

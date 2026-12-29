@@ -11,6 +11,10 @@
    directory entry, and its last 4096 bytes must not all be zero.
    port_disc_image_copy checks each map against the checksum in its header
    too, as the game does when it copies a map to its cache.
+   One program at a time copies into a folder: a second start of the game
+   would write into the file that the first is writing. (On Windows nothing is
+   locked here: a second start from the same folder ends, since it cannot open
+   log.txt. See log_take in port/runtime/launch_windows.c.)
    At every start, data_folder.c checks the map headers, the fonts and the
    executable again. */
 
@@ -26,8 +30,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <time.h>
 #include <unistd.h>
 #endif
 
@@ -271,6 +277,30 @@ static int copy_bytes(struct copy *copy, const struct port_disc_image_file *file
 	return COPY_FAILED;
 }
 
+int port_disc_flushed(int file)
+{
+	return fsync(file) == 0 || errno == EINVAL || errno == EBADF;
+}
+
+/* Gives a whole file its name. A virus scanner or a sync program opens a new file, and Windows renames none that is open. So
+   it is tried for about 20 seconds: these files are large. Between two tries the callback is called with no new bytes, only
+   to ask whether the copy is to stop. */
+static int name_whole_file(struct copy *copy)
+{
+	enum { DELAY_NS = 100000000, TRIES = 200 };
+	const struct timespec moment = {0, DELAY_NS};
+	int tries;
+	for (tries = 1; rename(copy->part, copy->path) != 0; tries++)
+	{
+		if ((errno != EACCES && errno != EBUSY) || tries == TRIES)
+			return say_unwritten(copy);
+		if (say_done(copy, 0) != COPY_GOES_ON)
+			return COPY_ENDED;
+		nanosleep(&moment, NULL);
+	}
+	return COPY_GOES_ON;
+}
+
 /* One file. It is on the disk before it has its name: a file of that name is
    a whole one, also after the PC lost its power. */
 static int copy_file(struct copy *copy, const struct port_disc_image_file *file)
@@ -279,12 +309,12 @@ static int copy_file(struct copy *copy, const struct port_disc_image_file *file)
 	if (fd < 0)
 		return say_unwritten(copy);
 	answer = copy_bytes(copy, file, fd);
-	if (answer == COPY_GOES_ON && fsync(fd) != 0)
+	if (answer == COPY_GOES_ON && !port_disc_flushed(fd))
 		answer = say_unwritten(copy);
 	if (close(fd) != 0 && answer == COPY_GOES_ON)
 		answer = say_unwritten(copy);
-	if (answer == COPY_GOES_ON && rename(copy->part, copy->path) != 0)
-		answer = say_unwritten(copy);
+	if (answer == COPY_GOES_ON)
+		answer = name_whole_file(copy);
 	if (answer != COPY_GOES_ON)
 		unlink(copy->part);
 	return answer;
@@ -341,12 +371,38 @@ static int copy_others(struct copy *copy, const char *kept)
 	return answer;
 }
 
+/* take_folder locks a folder, so that no other program copies into it until let_go. Returns the lock, NO_LOCK for a folder
+   that takes none, or OTHERS_LOCK while another program copies into it. On Windows it locks nothing and returns NO_LOCK. */
+enum { NO_LOCK = -1, OTHERS_LOCK = -2 };
+#ifdef _WIN32
+static int take_folder(const char *folder)
+{
+	(void)folder;
+	return NO_LOCK;
+}
+#else
+static int take_folder(const char *folder)
+{
+	const int lock = open(folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	if (lock < 0 || flock(lock, LOCK_EX | LOCK_NB) == 0)
+		return lock;
+	close(lock);
+	return errno == EWOULDBLOCK ? OTHERS_LOCK : NO_LOCK;
+}
+#endif
+
+static void let_go(int lock)
+{
+	if (lock >= 0)
+		close(lock);
+}
+
 int port_disc_image_copy(const struct port_disc_image *image, const char *folder, port_disc_said said, void *user, char *why,
 	size_t size)
 {
 	struct copy copy = {.image = image, .folder = folder, .said = said, .user = user, .why = why, .size = size};
 	char *kept = calloc(image->count + 1, 1);
-	int answer = COPY_FAILED;
+	int answer = COPY_FAILED, lock = NO_LOCK;
 	copy.name = strlen(folder) + PORT_DISC_NAME + sizeof("/.part");
 	copy.path = malloc(copy.name);
 	copy.part = malloc(copy.name);
@@ -356,12 +412,16 @@ int port_disc_image_copy(const struct port_disc_image *image, const char *folder
 		snprintf(why, size, "There is no memory for the copy.");
 	else if (port_disc_folders(strcpy(copy.path, folder)) != 0)
 		say_unwritten(&copy);
+	else if ((lock = take_folder(folder)) == OTHERS_LOCK)
+		snprintf(why, size, "The game was started before, and that start is copying the disc's files to %s just now. Wait until "
+			"it is done, and start the game again then.", folder);
 	else
 	{
 		answer = look_at_kept(&copy, kept);
 		if (answer == COPY_GOES_ON)
 			answer = copy_others(&copy, kept);
 	}
+	let_go(lock);
 	free(kept);
 	free(copy.path);
 	free(copy.part);

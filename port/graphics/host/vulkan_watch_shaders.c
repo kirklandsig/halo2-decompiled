@@ -569,8 +569,6 @@ static void check_pipeline_blend(const VkPipelineColorBlendStateCreateInfo *z, s
 	uint32_t const format = pass && pass->colour >= 0 ? pass->attachments[pass->colour].format : 0;
 	if (z->logicOpEnable)
 		check_feature(F_LOGIC, "a pipeline with a logic operation");
-	if ((z->flags & VK_PIPELINE_COLOR_BLEND_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_BIT_EXT) && !order_on)
-		report("a pipeline reads its target in the order drawn, an extension the device was not opened with");
 	if (z->attachmentCount && b->blendEnable)
 	{
 		if (b->srcColorBlendFactor >= FIRST_DUAL_SOURCE_BLEND_FACTOR ||
@@ -645,6 +643,7 @@ EXPORT VkResult vkCreateGraphicsPipelines(VkDevice d, VkPipelineCache c, uint32_
 	depth = i->pDepthStencilState;
 	if (depth)
 		o->depth_or_stencil_test = depth->depthTestEnable || depth->stencilTestEnable;
+	pipeline_reads_record(o, i);
 	pthread_mutex_unlock(&watch_lock);
 	return r;
 }

@@ -125,8 +125,13 @@ static uint64_t port_vk_numbers[PORT_VULKAN_SUBMITS];      /* the number of each
    the commands of every draw before that one lie in that submission or an
    earlier one (port_vk_texture_settle) */
 /* (in 64 bits: a long on a 32-bit host lasts some 28 hours of play, and a
-   count that starts again takes a texture in use for the oldest) */
-static uint64_t port_vk_draw_now;
+   count that starts again takes a texture in use for the oldest. It starts at
+   0. watch_test.cpp's own build starts it just below 2^32 with
+   PORT_VK_DRAWS_FROM, to go past that within its run) */
+#ifndef PORT_VK_DRAWS_FROM
+#define PORT_VK_DRAWS_FROM 0
+#endif
+static uint64_t port_vk_draw_now = PORT_VK_DRAWS_FROM;
 static uint64_t port_vk_draws_given[PORT_VULKAN_SUBMITS];
 static uint64_t port_vk_draws_given_last;
 /* Submission numbers and the numbers stored with queries both use 64 bits.
@@ -178,11 +183,15 @@ static unsigned long port_vk_window_frames;       /* frames handed to the window
    on the processor, or tile by tile as a phone's does, loads and stores the
    whole target at a pass's start and end, so a frame has as few as can be. A
    pass is closed (port_vk_close_pass) before any command that cannot be inside
-   one: a barrier, a copy, a query's reset, another pass, and the end of the
+   one: a barrier (but for the one after a clear, port_vk_clears_before_reads),
+   a copy, a query's reset, another pass, and the end of the
    commands. The shaders that blend themselves read the target as an input
    attachment in rasterization order, which holds from draw to draw within the
    pass. */
 static struct port_vulkan_image *port_vk_open_colour, *port_vk_open_depth;
+/* the parts of the open pass's images (VK_IMAGE_ASPECT_) that a clear wrote, with no barrier since
+   (port_vk_clears_before_reads) */
+static VkFlags port_vk_open_cleared;
 /* the passes, by what each does with the colour image and with the depth
    buffer's when it starts. Those that differ in that alone share their
    framebuffers and pipelines, which are made with the pass that keeps what the
@@ -275,8 +284,10 @@ static VkBuffer port_vk_vertex_buffer;
 static VkDeviceMemory port_vk_vertex_memory;
 static float *port_vk_vertex_floats;
 static size_t port_vk_vertex_used;      /* bytes */
+static uint32_t port_vk_index_used;     /* numbers written to the part's index buffer (its room: PORT_VULKAN_INDEX_BYTES) */
 static int port_vk_drawing;             /* 0 not tried yet, 1 ready, -1 failed */
-/* an exact triangle is 640 bytes there (384 the lighter way), so 32 MB hold 52,000 exact triangles:
+/* an exact triangle is 640 bytes there (in the lighter way 384 with three corners of its own, less where it
+   shares them), so 32 MB hold 52,000 exact triangles:
    most frames, but not the second level's opening
    film, which has 88,000 (corner_pieces.h). The shaders read them as a storage buffer of this range
    (every card takes 128 MB), at a float's index (32 MB is 8 million floats, each index exact in a float's
@@ -295,3 +306,7 @@ static int port_vk_drawing;             /* 0 not tried yet, 1 ready, -1 failed *
 #define PORT_VULKAN_VERTEX_BYTES (32u << 20)
 #endif
 #define PORT_VULKAN_CORNER_FLOATS 8     /* a place (x, y, z, w) and a colour */
+/* The lighter way names its corners by number (light_corners.h). A part has room for these numbers behind its corners:
+   eight for each corner of 128 bytes, where a strip names a corner in six at most. port_vk_draw_find_room checks the room
+   for both */
+#define PORT_VULKAN_INDEX_BYTES (PORT_VULKAN_VERTEX_BYTES / 4)

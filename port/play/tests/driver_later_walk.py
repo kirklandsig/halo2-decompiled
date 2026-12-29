@@ -306,6 +306,20 @@ def later_low_rim():
 
 
 @check
+def later_fallen_off_the_way():
+    """Where the unit fell off its way the next plan goes round. Without that the planner can give the same way after each
+    fall, as over the corner of a gap in the tenth level's car. A unit 1.0 under its way has not fallen, and keeps it."""
+    for z, held in ((-1.8, [[3.0, 0.0, 0.0]]), (-1.0, None)):
+        with made_up_level(UP):
+            one, w = OneWay(), on_a_way([(0.0, 0.0, 0.0, "walk"), (6.0, 0.0, 0.0, "walk")])
+            one.d.s["later_way"] = w
+            one.follow(300, w, (3.0, 0.4, z))
+            assert (one.d.s["later_way"] is None) == bool(held), z
+            one.d.ask_way(10.0, 304, {}, (3.0, 0.4, z), 1, {"point": (6.0, 0.0, 0.0)}, 0)
+        assert [list(p) for p in one.d.s["planner"].asked[-1]["held"]] == (held or []), (z, one.d.s["planner"].asked)
+
+
+@check
 def later_deep_drop():
     """At half the pace over the rim of a deep drop, and in the air over its foot; at a run before that, and over a low
     step."""

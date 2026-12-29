@@ -219,13 +219,14 @@ static inline void port_map_tell(const char *name, const char *text, size_t leng
 			"has 32 digits and letters from a to f, and a comma behind it\n", name);
 }
 
-/* a list of vendor/product pairs (0x045e/0x028e, ...); the count, or -1
-   when the variable is not set */
+/* Reads a list of vendor/product pairs (0x045e/0x028e, ...) from the environment variable NAME into IDS, which has room for
+   PORT_MAP_IDS_MAX: the vendor in the upper 16 bits, the product in the lower. Skips an empty place in the list. Returns the
+   count, or -1 when the variable is not set or is empty. (A start script may clear a variable by leaving it empty.) */
 static inline int port_map_ids(const char *name, unsigned int *ids)
 {
 	const char *text = getenv(name);
 	int count = 0;
-	if (!text)
+	if (!text || !*text)
 		return -1;
 	while (*text && count < PORT_MAP_IDS_MAX)
 	{
@@ -238,7 +239,7 @@ static inline int port_map_ids(const char *name, unsigned int *ids)
 			if (after != start)
 				ids[count++] = (unsigned int)((vendor & 0xffff) << 16 | (product & 0xffff));
 		}
-		text = after != text ? after : text + 1;
+		text = after;
 		while (*text && *text != ',')
 			text++;
 		if (*text == ',')

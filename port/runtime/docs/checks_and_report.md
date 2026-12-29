@@ -10,9 +10,9 @@ heading and the form of its numbered lines.
 [How the check works](#how-the-check-works), below, has what its text may hold and what it does to the PC.
 
 **The build's name.** A program that was built with one says it first in its log, `port build: NAME`, and its start file
-has the same (`HALO2_PORT_START_FILE` in `play.cmd`, `build=` in `play.sh`). If the names differ, the game does
-not start. On Linux `play.sh` checks the names. On Windows the launcher checks them. Both PC checks and `report.txt`
-also say when the files are from different builds.
+has the same (`HALO2_PORT_START_FILE` in `play.cmd`, `build=` in `play.sh`). If the names differ, the game does not
+start. On Linux `play.sh` checks the names, on Windows the launcher that `play.cmd` starts. Both PC checks and
+`report.txt` also say when the files are from different builds.
 
 **The file for a helper.** `make-report.cmd` runs `check-pc.exe --report`. `make-report.sh` runs
 `check-pc.sh --report`. The report adds the build, settings and the last two logs to the check's answer.
@@ -22,10 +22,10 @@ On Windows `windows/report.c` includes `version.txt`, the program's build name, 
 `window.txt`. It lists settings that differ from their defaults and settings taken from `settings.txt` even at
 their defaults. Of a long log it keeps the first 96 KB and the last 384 KB.
 
-The Windows rules for paths are beside `may_follow` in `windows/report.c`. Below a known folder the filter allows
-only the port's own folders and at most one plain file name. It leaves out everything below the home folder.
-`report_cases.py` tests what both systems keep and leave out. Before adding a log line that quotes a name or path,
-add a case there.
+The Windows rules for paths are beside `may_follow` in `windows/report_lines.h`. Below a known folder the filter allows
+only the port's own folders and at most one plain file name. Of any other path below the home folder it leaves out all
+that follows. `report_cases.py` tests what both systems keep and leave out. Before adding a log line that quotes a name
+or path, add a case there.
 
 **`linux/check-pc.sh`** is a script, since a program of the port's own would not start just where it is needed. It looks
 at 32-bit programs and each 32-bit library the game needs, the graphics driver, the sound, the decoders, the gamepads,
@@ -79,4 +79,4 @@ libraries and programs are in `windows/pc_check_stand_ins.c` and `port/sound`.
 | `PORT_PC_CHECK_REGISTRY` | a file read in place of Windows's settings, a line `HKCU\|key\|name\|text` or `HKLM\|key\|name\|text` for each |
 | `PORT_PC_CHECK_PC` | words for other things of a PC (`stands_in`) |
 | `PORT_PC_CHECK_SECONDS` | every part's time |
-| `PORT_PC_CHECK_NAME` | one more name of the user's (`windows/report.c`) |
+| `PORT_PC_CHECK_NAME` | one more name of the user's (`windows/report_names.h`) |

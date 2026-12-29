@@ -16,7 +16,8 @@ from test_queue import (
     minute_runs, queue_setting, reported, sent_in_order, short_hold, slow_host)
 from test_reference import INSTALL, check_game_capture
 from test_runs import first_difference
-from test_speakers import ALSA_PAIR_OPENED, PULSE_PAIR_OPENED, WINDOWS_PAIR_OPENED
+from test_speakers import (
+    ALSA_PAIR_OPENED, ALSA_SIX_OPENED, PULSE_PAIR_OPENED, PULSE_SIX_OPENED, WINDOWS_PAIR_OPENED, WINDOWS_SIX_OPENED)
 from test_windows import NO_DRIVER
 
 NO_WAY = ", as no way to the speakers opened: check-pc, beside the program, says what is missing"
@@ -181,6 +182,7 @@ def linux_outputs(bench, check):
         check(*queue_setting(runs.run("alsa", "burst", SETTING_FRAMES, HALO2_PORT_SOUND_QUEUE_MS=text,
                                       SOUND_STAND_IN_HOLD="0:300"), "alsa", text, ms))
     installed_library(runs)
+    six_through_the_usual_device(runs)
 
     def rest():
         for case, started in follow_runs:
@@ -272,10 +274,12 @@ def windows_outputs(bench, check):
     return rest
 
 
-def six_on_two_speakers(runs, kind):
-    """Six speakers asked for on a device of two: the front pair, with the others as loud as in the stereo mix"""
-    run = runs.run(kind, "six", "9600", SOUND_STAND_IN_REFUSE="six", SOUND_STAND_IN_APPEND="1", HALO2_PORT_SOUND_CHANNELS="6")
+SIX_FRAMES = 9600       # what the runs of outputs_test.c with six channels play
+SIX_TRIED = {"alsa": ALSA_SIX_OPENED, "pulse": PULSE_SIX_OPENED, "windows": WINDOWS_SIX_OPENED}
 
+
+def folded_six(frames):
+    """What outputs_test.c's six channels come to on two speakers"""
     # sound_fold_down gives the centre and rear channels about 0.707 and the low channel half.
     surround_weight, half_weight, denominator = 181, 128, 256
 
@@ -285,11 +289,43 @@ def six_on_two_speakers(runs, kind):
         centre, low = 3 * i % 4000, 12345
         others = int(((centre + rear) * surround_weight + low * half_weight) / denominator)
         return [max(-32768, min(32767, side + others)) for side in front]
-    wanted = struct.pack("<19200h", *(value for i in range(9600) for value in folded(i)))
-    said = f"sound: {kind} output: the device takes no six channels, playing them as two"
-    runs.check(f"{kind}: six channels refused: played as two, with the centre, the rear and the low frequency",
-               [] if run.data == wanted and said in run.stderr else
-               [f"{len(run.data) // 4} frames, said " + " | ".join(run.stderr)])
+    return struct.pack(f"<{2 * frames}h", *(value for i in range(frames) for value in folded(i)))
+
+
+def folded_problems(kind, data, said):
+    line = f"sound: {kind} output: the device takes no six channels, playing them as two"
+    return [] if data == folded_six(SIX_FRAMES) and line in said else [f"{len(data) // 4} frames, said " + " | ".join(said)]
+
+
+def six_on_two_speakers(runs, kind):
+    """Six speakers asked for on a device of two: the front pair, with the others as loud as in the stereo mix"""
+    six = {"SOUND_STAND_IN_APPEND": "1", "HALO2_PORT_SOUND_CHANNELS": "6"}
+    # alsa.c tries six only on a device that says it has them. The stand-in says two unless it is told otherwise
+    says_six = {"SOUND_STAND_IN_SPEAKERS": "2-8"} if kind == "alsa" else {}
+    run = runs.run(kind, "six", str(SIX_FRAMES), SOUND_STAND_IN_REFUSE="six", **six, **says_six)
+    tried = any(SIX_TRIED[kind] in call for call in run.calls)
+    problems = folded_problems(kind, run.data, run.stderr) + (
+        [] if tried else ["six were not tried: " + " | ".join(run.calls[:6])])
+    runs.check(f"{kind}: six channels refused: played as two, with the centre, the rear and the low frequency", problems)
+    if kind == "alsa":
+        run = runs.run(kind, "six", str(SIX_FRAMES), SOUND_STAND_IN_SPEAKERS="2-2", **six)
+        tried = any(SIX_TRIED[kind] in call for call in run.calls)
+        runs.check("alsa: a device of two under a library that takes six for it: the same",
+                   folded_problems(kind, run.data, run.stderr) + (["six were tried"] if tried else []))
+
+
+def six_through_the_usual_device(runs):
+    """The same through the installed library's usual device, which takes six channels for a device of two and would leave out
+    all but the front pair. The device here is a file."""
+    heard, devices = runs.bench.folder / "usual_device.raw", runs.bench.folder / "usual_device.conf"
+    heard.unlink(missing_ok=True)
+    devices.write_text('pcm.!default { type plug slave { channels 2 format S16_LE rate 48000 pcm { type file slave.pcm { type null } '
+                       f'file "{heard}" format "raw" }} }} }}\n')
+    run = runs.run("alsa", "six", str(SIX_FRAMES), HALO2_PORT_SOUND_ALSA_LIBRARY="", ALSA_CONFIG_PATH=str(devices),
+                   HALO2_PORT_SOUND_CHANNELS="6")
+    data = heard.read_bytes() if heard.exists() else b""
+    runs.check("alsa: the installed library's usual device over one of two: six channels are played as two, none left out",
+               folded_problems("alsa", data, run.stderr))
 
 
 def wine_devices(runs):

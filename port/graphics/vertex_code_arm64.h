@@ -150,12 +150,6 @@ struct port_state
 	int address;
 };
 
-/* a row as the state has it: temporary 12's are output 0's */
-static int port_state_row(int row)
-{
-	return row >= PORT_ROW_POSITION && row < PORT_ROW_POSITION + 4 ? PORT_ROW_OUTPUT + row - PORT_ROW_POSITION : row;
-}
-
 /* Returns the value number for one part of an operand, with its sign reversed if requested.
    The plan gives the part's location as a byte offset from the start of the rows. */
 static int port_step_part(struct port_state const *s, unsigned short const place, int const negated,
@@ -164,7 +158,7 @@ static int port_step_part(struct port_state const *s, unsigned short const place
 	int const row = place / PORT_ROW_PLACE(1);
 	int value;
 	if (row < PORT_ROW_INPUT)
-		value = s->row[port_state_row(row)];
+		value = s->row[port_row_holding(row)];
 	else if (row < PORT_ROW_CONSTANT)
 		value = port_v0(PORT_V_LOAD, row);
 	else if (row < PORT_ROW_ZERO)
@@ -182,13 +176,13 @@ static void port_step_constant(struct port_state const *s, struct port_row_step 
 	int lane[4], pair[4], i;
 	for (i = 0; i < 4; i++)
 		constant[i] = port_v0(PORT_V_ZERO, 0);
-	if (step->constant == 1 && step->constant_index >= 0 && step->constant_index < PORT_VERTEX_CONSTANTS)
+	if (step->constant == PORT_STEP_CONSTANT_OWN && step->constant_index >= 0 && step->constant_index < PORT_VERTEX_CONSTANTS)
 	{
 		int const row = port_v0(PORT_V_CONSTANT, index);
 		for (i = 0; i < 4; i++)
 			constant[i] = port_v1(PORT_V_DUP, row, i);
 	}
-	else if (step->constant == 2)
+	else if (step->constant == PORT_STEP_CONSTANT_INDEXED)
 	{
 		for (i = 0; i < 4; i++)
 			lane[i] = port_value_make(PORT_V_ROW_AT, s->address, i, 0, 0, index);
@@ -329,9 +323,9 @@ static void port_step_writes(struct port_state *s, struct port_row_step const *s
 	for (i = 0; i < 4; i++)
 	{
 		if (step->vector_mask & (8u >> i))
-			s->row[port_state_row(step->vector_row + i)] = vector[i];
+			s->row[port_row_holding(step->vector_row + i)] = vector[i];
 		if (step->scalar_mask & (8u >> i))
-			s->row[port_state_row(step->scalar_row + i)] = scalar[i];
+			s->row[port_row_holding(step->scalar_row + i)] = scalar[i];
 	}
 	for (i = 0; i < 4; i++)
 		if (step->output_mask & (8u >> i))
@@ -388,9 +382,12 @@ static inline void port_value_store_row(struct port_state const *s, int row)
 static void port_values_stores(struct port_state const *s)
 {
 	static unsigned char const whole[] = { 0, 3, 4, 7, 8, 9, 10, 11, 12 };
+	int const first = port_row_shape.part == PORT_PROGRAM_REST ? 1 : 0;
 	int i, part;
 	port_values.stores = 0;
-	for (i = 0; i < (int)(sizeof(whole) / sizeof(whole[0])); i++)
+	/* Under PORT_PROGRAM_REST the position, whole[0], is left out: the steps may read it, but it is no result of theirs.
+	   PORT_PROGRAM_PLACE needs no test: its plan gives the other outputs no value. */
+	for (i = first; i < (int)(sizeof(whole) / sizeof(whole[0])); i++)
 		for (part = 0; part < 4; part++)
 			port_value_store_row(s, PORT_ROW_OUTPUT + 4 * whole[i] + part);
 	port_value_store_row(s, PORT_ROW_OUTPUT + 4 * PORT_OUTPUT_FOG);

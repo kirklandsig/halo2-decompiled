@@ -51,6 +51,9 @@ struct port_queued_triangles
 int port_queued_triangles_put(struct port_queued_triangles *q, struct port_triangle_list const *list, unsigned most);
 int port_queued_triangles_add(struct port_queued_triangles *q, struct port_triangle_list const *list);
 void port_queued_triangles_free(struct port_queued_triangles *q);
+/* Gives PIECE the triangles of LIST from triangle FROM on, as many as fit into a small memory of their own: piece->count
+   says how many. It asks the host for no memory, so it cannot fail. The next call writes over them */
+void port_triangles_piece(struct port_band_triangles *piece, struct port_triangle_list const *list, unsigned from);
 
 /* Current and peak capacity in bytes of the queue slots' triangle buffers
    and the device thread's buffer for immediate draws. The opening comment

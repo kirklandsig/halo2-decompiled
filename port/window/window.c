@@ -131,6 +131,8 @@ static struct
 	/* the last frame's size, and the last picture's place */
 	unsigned frame_width, frame_height;
 	struct port_window_picture picture;
+	/* what this program last switched to (the desktop may have switched the window since: is_full in
+	   window_backend.h), and whether the settings ask for full screen from the first frame */
 	int fullscreen, fullscreen_at_start;
 	/* the window changed or was uncovered: the frame is to be shown again */
 	int redraw;
@@ -189,8 +191,10 @@ static void port_window_fullscreen(int on)
 	pthread_mutex_unlock(&port_window_lock);
 }
 
-/* The switch of the full screen that the last keys asked for, once each time: an even
-   number of presses in one turn of the events leaves the window as it was */
+/* Switches to full screen or back if the last keys asked for it, once each time. An even
+   number of presses in one turn of the events leaves the window as it was. The desktop may
+   have switched the window itself since the last time, so the backend is asked how it is
+   (is_full). Where it has no such call, what this program last switched to counts */
 void port_window_on_switch(void)
 {
 	int on;
@@ -199,6 +203,8 @@ void port_window_on_switch(void)
 	pthread_mutex_lock(&port_window_lock);
 	on = !port_window.fullscreen;
 	pthread_mutex_unlock(&port_window_lock);
+	if (port_window.backend->is_full)
+		on = !port_window.backend->is_full();
 	port_window_fullscreen(on);
 }
 

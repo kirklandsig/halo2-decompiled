@@ -218,6 +218,29 @@ static void with_a_members_name(void)
 	read_out(victim.s);
 }
 
+/* Checks that a member that the game has dropped, as when its player goes back to the main menu, is heard at once when it
+   comes back with another network card. Once the game connects to the member again, datagrams in its name from another
+   address are dropped again. */
+static void after_a_member_left(void)
+{
+	char buffer[64];
+	IN_ADDR from;
+	const XNADDR other = members_name_at(elsewhere);
+	send_forged(here, victim.port, PORT_NET_FRAME_SECURE, &victim.member, &victim.kid, "mine", 4);
+	send_forged(elsewhere, victim.port, PORT_NET_FRAME_SECURE, &other, &victim.kid, "fake", 4);
+	check(read_now(victim.s, buffer, sizeof(buffer), &from) == 4 && read_now(victim.s, buffer, sizeof(buffer), &from) == -1,
+		"outsiders: a member that is there again: its name from another address is dropped");
+	check(XNetUnregisterInAddr(victim.member_in) == 0 && XNetGetConnectStatus(victim.member_in) == 2,
+		"outsiders: the game drops the member's address, and the way to it stays");
+	send_forged(elsewhere, victim.port, PORT_NET_FRAME_SECURE, &other, &victim.kid, "back", 4);
+	check(read_now(victim.s, buffer, sizeof(buffer), &from) == 4 && still_peer(from, &other, &victim.kid),
+		"outsiders: one that left is heard at once when it comes back from another address");
+	send_forged(elsewhere, victim.port, PORT_NET_FRAME_SECURE, &other, &victim.kid, "fake", 4);
+	check(XNetConnect(victim.member_in) == 0 && read_now(victim.s, buffer, sizeof(buffer), &from) == -1,
+		"outsiders: and not any more once the game is connected to the member itself");
+	read_out(victim.s);
+}
+
 /* a member whose datagrams leave by its machine's other address */
 static void from_two_addresses(void)
 {
@@ -472,6 +495,7 @@ static void outsiders(void)
 	nothing_in_them();
 	in_a_members_name();
 	with_a_members_name();
+	after_a_member_left();
 	from_two_addresses();
 	from_nobody();
 	under_another_key();

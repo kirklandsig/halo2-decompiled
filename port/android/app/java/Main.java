@@ -41,6 +41,7 @@ public final class Main extends Activity {
     private Copy copy;
     private Uri playFrom;       // the disc image that the game plays from, or null for the copied files
     private boolean installed, busy;
+    private boolean playing;    // The game's window is on its way or in front, until this page is back.
     private String lastLog = "";        // the report of the last run, as the game's process gave it back
     private String pendingMessage, decoder;
     private long nextUpdate;
@@ -54,20 +55,19 @@ public final class Main extends Activity {
         status = findViewById(R.id.status);
         progress = findViewById(R.id.progress);
         choose = findViewById(R.id.choose);
-        choose.setOnClickListener(v -> pick(PICK));
+        choose.setOnClickListener(v -> pick(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK));
         chooseImage = findViewById(R.id.image);
-        chooseImage.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                .addFlags(READ | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), PICK_IMAGE));
+        chooseImage.setOnClickListener(v -> pick(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_IMAGE));
         findViewById(R.id.extract).setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setMessage(R.string.confirm_extract).setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.extract, (dialog, which) -> copy(playFrom, false, Kind.IMAGE)).show());
-        findViewById(R.id.packs).setOnClickListener(v -> pick(PICK_PACKS));
+        findViewById(R.id.packs).setOnClickListener(v -> pick(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_PACKS));
         findViewById(R.id.play).setOnClickListener(v -> play());
         findViewById(R.id.settings).setOnClickListener(v -> settings.show());
         findViewById(R.id.resume).setOnClickListener(v -> copy(Uri.parse(preferences.getString(COPY_TREE, "")), false,
                 unfinished()));
-        findViewById(R.id.stop).setOnClickListener(v -> copy.stopRequested = true);
+        findViewById(R.id.stop).setOnClickListener(v -> stopCopy());
         findViewById(R.id.delete).setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setMessage(R.string.confirm_delete).setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.delete_copy, (dialog, which) -> delete()).show());
@@ -78,9 +78,13 @@ public final class Main extends Activity {
         findViewById(R.id.share).setOnClickListener(v -> share());
     }
 
-    private void pick(int request) {
-        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-                .addFlags(READ | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), request);
+    // Opens Android's picker for a file or a folder. Some devices, such as boxes for a television, have none.
+    private void pick(Intent picker, int request) {
+        try {
+            startActivityForResult(picker.addFlags(READ | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), request);
+        } catch (ActivityNotFoundException none) {
+            status.setText(R.string.no_picker);
+        }
     }
 
     private String decoderTexts() {
@@ -101,14 +105,20 @@ public final class Main extends Activity {
 
     protected void onResume() {
         super.onResume();
+        playing = false;
         if (!busy)
             check();
     }
 
     protected void onStop() {
+        stopCopy();
+        super.onStop();
+    }
+
+    // Asks a running copy to stop. A tap on the button may come just after the copy has ended by itself.
+    private void stopCopy() {
         if (copy != null)
             copy.stopRequested = true;
-        super.onStop();
     }
 
     private void show(int id, boolean visible) {
@@ -398,7 +408,11 @@ public final class Main extends Activity {
     }
 
     // Starts the game with the copied files, or with the disc image and the map packs beside it.
+    // The page can still be touched until the game's window covers it. A second tap must not start a second game.
     private void play() {
+        if (playing)
+            return;
+        playing = true;
         lastLog = "";
         File game = Copy.gameFolder(parent);
         List<String> choices = new ArrayList<>(Arrays.asList(settings.forGame()));

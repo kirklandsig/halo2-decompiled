@@ -162,7 +162,9 @@ static int saved_input(struct port_target const *target, struct port_pixel_state
 		memcmp(saved, s->bits, s->size) == 0;
 }
 
-/* Put the last write to the first range just before the queue number wraps. */
+/* Check waits for some memory alone, with the last write to the first range just before the queue number wraps.
+   Check port_raster_unused before and after the first draws too. It returns 1 only until then, so main calls this
+   before any other test that draws. */
 static void queued_ranges(void)
 {
 	DWORD first = 0, second = 0;
@@ -170,10 +172,12 @@ static void queued_ranges(void)
 	/* Give every worker slot a previous draw before a ticket can be zero. */
 	port_raster_number_from(~0ul - 1 - PORT_RASTER_QUEUE_DRAWS);
 	port_raster_finish();
+	test_check("the device has nothing to wait for before the first draw in the memory", port_raster_unused());
 	for (unsigned i = 0; i < PORT_RASTER_QUEUE_DRAWS; i++)
 		if (!port_raster_clear(&target, 0, 0, 1, 1, ~0u, 0))
 			break;
 	port_raster_finish();
+	test_check("and has from then on", !port_raster_unused());
 	test_check("queue two writes to the same range", port_raster_clear(&target, 0, 0, 1, 1, ~0u, 1) &&
 		port_raster_clear(&target, 0, 0, 1, 1, ~0u, 2));
 	target.bits = (BYTE *)&second;

@@ -116,6 +116,24 @@ final class TouchTest {
         System.out.println("PASS the stick's circle covers no button, wherever the thumb comes down");
     }
 
+    // Put a thumb down between two arrows and take it away. The stick's place and its circle have to be back where they
+    // were. The hint "Drag to move" lies over that place, and a thumb that misses an arrow of a menu must not move it.
+    private static void stickAtRest() {
+        for (boolean canceled : new boolean[]{false, true}) {
+            Touch touch = phone();
+            Place stick = touch.places[MOVE], up = touch.places[UP], down = touch.places[DOWN];
+            float x = stick.x, y = stick.y, circleX = touch.circleX, circleY = touch.circleY;
+            touch.down(0, up.x, (up.y + down.y) / 2, 0);
+            assert stick.owner == 0 && stick.y != y;
+            if (canceled)
+                touch.cancel();
+            else
+                touch.up(0, false);
+            assert stick.x == x && stick.y == y && touch.circleX == circleX && touch.circleY == circleY;
+        }
+        System.out.println("PASS the stick's place is back where it rests when the thumb is gone");
+    }
+
     // The game's counters in its picture of 640 by 480: the grenades or the left weapon's ammunition in the one upper corner and
     // the weapon's ammunition in the other, as left, top, right and bottom. The wide picture has them at the same places.
     private static final float[][] COUNTERS = {{47, 36, 152, 78}, {489, 36, 592, 78}};
@@ -472,6 +490,7 @@ final class TouchTest {
     static void run() {
         screens();
         stick();
+        stickAtRest();
         counters();
         pictures();
         menus();

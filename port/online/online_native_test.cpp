@@ -439,8 +439,8 @@ static void addresses(void)
 	check(XNetUnregisterKey(&other_kid) == 0 && XNetGetConnectStatus(in) == 2, "the first session keeps the address when the other ends");
 	unknown_addresses();
 
-	/* 40 peers (cfgSecRegMax), not 41 */
-	int made = 1;
+	/* 40 peers (cfgSecRegMax), not 41. The one above is asked for again: dropped, it would give its place away */
+	int made = XNetConnect(in) == 0;
 	for (int i = 0; i < 64; i++)
 	{
 		XNADDR other = test_console_address(0x0a010000UL + (DWORD)i, 1234);
@@ -583,7 +583,20 @@ static void ports_are_taken(void)
 		up_again = XNetGetEthernetLinkStatus() == XNET_ETHERNET_LINK_ACTIVE;
 	}
 	check(up_again && bind(again, (const sockaddr *)&last, test_ipv4_size) == 0, "and up once it is free, for the game to take");
-	closesocket(again);
+
+	/* the game needs seconds from its bind to its first look, and the other program ends meanwhile. The game opens its
+	   ports only with a new start of its transport, which it makes when it has seen the link go down. The sleep is longer
+	   than port_taken_again (online_sockets.cpp), so that the third look tries the port again */
+	const long others = again, games = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
+	check(bind(games, (const sockaddr *)&last, test_ipv4_size) == -1, "port 1006 is taken at a slow start");
+	closesocket(others);
+	port_test_sleep(1100);
+	seen_up = XNetGetEthernetLinkStatus() == XNET_ETHERNET_LINK_ACTIVE;
+	bool seen_down = XNetGetEthernetLinkStatus() == 0;
+	up_again = XNetGetEthernetLinkStatus() == XNET_ETHERNET_LINK_ACTIVE;
+	check(seen_up && seen_down && up_again && bind(games, (const sockaddr *)&last, test_ipv4_size) == 0,
+		"free again before the first look: the game still sees the link go down once, and then has its port");
+	closesocket(games);
 }
 
 /* a datagram without the port's header is not the port's */

@@ -3,6 +3,7 @@ import argparse
 import os
 import re
 
+import game_copy
 from harness import PLAY_OUT, ROOT
 from harness.folders import SAVES_DRIVES, saves_folder
 from harness.launch import LINK, XBE_SETTING
@@ -22,8 +23,8 @@ def parser(about):
     run.add_argument("--script", help="a gamepad script of port/play/scripts (its name) or a path")
     run.add_argument("--seconds", type=float, default=120, help="the run's time limit (default 120); 0: none, the run "
                      "goes until run.py is stopped (Ctrl-C or SIGTERM)")
-    run.add_argument("--data", default=data, help="the folder that holds the user's maps folder, the run's d: "
-                     "(default: $HALO2_PORT_DRIVE_D); only read")
+    run.add_argument("--data", default=data, help="the image of the user's disc, or the folder that holds the maps folder, "
+                     "the run's d: (default: $HALO2_PORT_DRIVE_D); only read")
     run.add_argument("--no-data", action="store_true", help="run without the game's data")
     run.add_argument("--xbe", default=os.environ.get(XBE_SETTING), metavar="FILE",
                      help="the player's own executable, for port/library's loader of the physics library's start-up "
@@ -102,7 +103,8 @@ def check(args):
             raise SystemExit("run.py: " + words)
     if args.no_data:
         args.data = None
-    refuse(args.data and not os.path.isdir(os.path.join(args.data, "maps")), "%s has no maps folder" % args.data)
+    refuse(args.data and not game_copy.has_maps(args.data), "%s is no image of the game's disc and no folder with a maps "
+           "folder in it" % args.data)
     try:
         args.frames = [int(x) for x in args.frames.split(",") if x.strip()]
         args.at = [float(x) for x in args.at.split(",") if x.strip()]

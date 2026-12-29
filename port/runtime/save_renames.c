@@ -14,6 +14,10 @@
    is complete. Otherwise it restores the old name and removes the unfinished
    replacement, provided the old save still has player data.
 
+   The game renames a save without its campaign where it could not open that
+   one. The old save's campaign then moves to the replacement before the old
+   save goes (port_save_bring_campaign).
+
    Start with port_save_pair_begin, which records a possible replacement.
    port_save_put_away handles the game's delete request. port_save_file_done
    checks whether a write completes the rename. For recovery after an
@@ -218,26 +222,57 @@ int port_save_put_away(const char *folder)
 	return 0;
 }
 
+/* Moves the old save's campaign into the save that takes its place, if that one has none. The game renames a save without its
+   campaign if it cannot open that file, and another program may have held the file just then. Returns 1 if the old save may
+   go, or 0 if its campaign cannot be moved now. */
+static int port_save_bring_campaign(const char *old, const char *next)
+{
+	char from[PORT_PATH_SIZE + 288], to[PORT_PATH_SIZE + 288];
+	unsigned char mark[PORT_SAVE_SIGNATURE];
+	long long size;
+	const int there = port_save_campaign_mark(next, &size, mark);
+	if (there)
+		return there > 0;
+	if (port_save_settle(old) != 0)
+		return 0;
+	/* (a file that still waits under its second name is an older one now, and goes with the old save) */
+	snprintf(from, sizeof(from), "%s/" PORT_SAVE_CAMPAIGN_FILE, old);
+	snprintf(to, sizeof(to), "%s/" PORT_SAVE_CAMPAIGN_FILE, next);
+	if (rename(from, to) != 0)
+		return errno == ENOENT;
+	port_save_folder_flush(next);
+	return 1;
+}
+
+/* Whether the path of a file of the game's leads into this save's folder. The names of the two folders are enough, as all
+   saves lie in one. The paths differ where that one is a whole disk: "E:/00000002/profile" and "E://00000002". */
+static int port_save_is_in(const char *host_path, const char *folder)
+{
+	const char *const name = strrchr(folder, '/'), *const end = strrchr(host_path, '/');
+	const size_t length = strlen(name);
+	return (size_t)(end - host_path) >= length && strncmp(end - length, name, length) == 0;
+}
+
 void port_save_file_done(const char *host_path)
 {
-	const char *end = strrchr(host_path, '/');
 	char mark[32];
 	int i;
-	if (!end)
+	if (!strrchr(host_path, '/'))
 		return;
 	pthread_mutex_lock(&port_save_lock);
 	for (i = 0; i < PORT_SAVE_PAIRS; i++)
 	{
 		struct port_save_pair *pair = &port_save_pairs[i];
 		/* Closing a campaign file alone does not complete a rename. */
-		if (!*pair->next || strncmp(pair->next, host_path, (size_t)(end - host_path)) != 0 ||
-			pair->next[end - host_path] || port_save_state(pair->next) != PORT_SAVE_MAIN_SIGNED)
+		if (!*pair->next || !port_save_is_in(host_path, pair->next) || port_save_state(pair->next) != PORT_SAVE_MAIN_SIGNED)
 			continue;
-		if (*pair->old)
+		if (*pair->old && port_save_bring_campaign(pair->old, pair->next))
 		{
 			snprintf(mark, sizeof(mark), "%s%s", PORT_SAVE_OLD, strrchr(pair->next, '/') + 1);
 			port_save_remove(pair->old, mark);
 		}
+		else if (*pair->old)
+			*port_save_all_right = 0; /* (its mark stays, and the next call for a save tries again) */
 		*pair->next = *pair->old = 0;
 	}
 	pthread_mutex_unlock(&port_save_lock);
@@ -272,8 +307,9 @@ static int port_save_find_mark(const char *folder, char mark[32])
 }
 
 /* Recover the delete or rename recorded in mark. Return 0 to retry if
-   the old name cannot be restored or the replacement may be complete
-   but cannot be checked yet. Another program may hold it.
+   the old name cannot be restored, the old campaign cannot be moved or the
+   replacement may be complete but cannot be checked yet. Another program may
+   hold it.
    Return 1 when this scan needs no retry, even if cleanup leaves files
    behind. */
 static int port_save_recover_marker(const char *host_root, const char *folder, const char *mark)
@@ -281,7 +317,7 @@ static int port_save_recover_marker(const char *host_root, const char *folder, c
 	const char *next_name = mark + sizeof(PORT_SAVE_OLD) - 1;
 	char next[PORT_PATH_SIZE + 64];
 	const int deleted = strcmp(next_name, PORT_SAVE_NO_NEXT) == 0;
-	int state = PORT_SAVE_MAIN_UNRECOGNIZED;
+	int state = PORT_SAVE_MAIN_MISSING;
 	snprintf(next, sizeof(next), "%s/%.8s", host_root, next_name);
 	if (!deleted)
 	{
@@ -289,6 +325,8 @@ static int port_save_recover_marker(const char *host_root, const char *folder, c
 		const int waits = port_save_settle(next) != 0;
 		state = port_save_state(next);
 		if (state == PORT_SAVE_MAIN_UNREAD || (waits && state != PORT_SAVE_MAIN_SIGNED))
+			return 0;
+		if (state == PORT_SAVE_MAIN_SIGNED && !port_save_bring_campaign(folder, next))
 			return 0;
 	}
 	/* Remove only the old folder here. There is nothing to restore if

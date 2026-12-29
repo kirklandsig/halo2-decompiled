@@ -43,8 +43,8 @@ The files below are in `port/linker/`.
 | `inside.tsv`, `past.tsv`, `reach.tsv`, `alignment.tsv` | names inside a record; places past a variable's end, in the objects and, with `--reach`, in the code; the globals' alignment |
 | `keep.tsv`, `runtime-calls.tsv`, `linux-names.tsv`, `globals.tsv` | the inline functions kept; the C library's names the game calls; the bridge; the missing globals' sizes |
 | `loops.tsv` | the loops only another thread, or nothing, can end |
-| `port-resolved.tsv`, `shadows.tsv`, `host-check.tsv`, `port-left-out.tsv`, `codegen-fail.txt` | names only the port supplies to the game, names also defined by the host's libraries, disagreements between `undefined.tsv` and the link with those libraries, port files left out and game files that failed to compile |
-| `summary.txt`, `results.json`, `link.log`, `obj/`, `keep/` | the report, the same for a program, the linkers' words, the objects each with its log |
+| `port-resolved.tsv`, `shadows.tsv`, `host-check.tsv`, `port-left-out.tsv`, `codegen-fail.txt` | names only the port supplies to the game, names also defined by the host's libraries, disagreements between `undefined.tsv` and the link with those libraries, port files left out and game files that pass the syntax check and give no object all the same |
+| `summary.txt`, `results.json`, `link.log`, `host-link.log`, `run-link.log`, `obj/`, `keep/` | the report, the same for a program, the linkers' words, the objects each with its log |
 
 ## The order at the linker, and three things arranged as it runs
 
@@ -107,7 +107,7 @@ commands of the port's C files, for Linux and for Windows, unless a command name
 the commands as they are.
 
 The Linux commands also get `-fno-pic`: the program lies at a fixed address, and clang's Linux target otherwise reads
-each variable of the port through a table. Each command has `-mstackrealign`, since the game's stack is aligned to 4
+each variable of the port through a table. Each of them has `-mstackrealign`, since the game's stack is aligned to 4
 bytes.
 
 ## The program's size and its start
@@ -127,10 +127,10 @@ The checks on the files are as follows.
 | What | How it is known |
 | --- | --- |
 | a file of the tree | its size, its change time, and the time the system itself noted the last change, which copying and unpacking cannot set; added and missing files count, texts for people (`.md`, `.txt`) do not |
-| the compilers and the linker | the same, of the program behind the name, of every library it loads (a compiler's own code is in one) and of the host's 32-bit libraries and start-up objects |
+| the compilers and the linker | the same, of the program behind the name, of every library a compiler loads (its own code is in one) and of the host's 32-bit libraries and start-up objects |
 | the program | the same; another file in its place is not started |
 | the record itself | it is written last and in one step, when the program is on the disk, and deleted before anything is built |
-| a file changed while the link ran | it is read before the first compile and looked at again after the last: the objects made from it are not kept, no record is written, and link.py says so |
+| a file changed while the link ran | headers and tools are read before the first compile, a source before its own, and all are looked at again after the last: the objects made from a changed one are not kept for the next build, no record is written, and link.py says so |
 
 ## Stand-ins and missing names
 

@@ -173,7 +173,7 @@ int port_root_folder(char *folder, size_t size)
 static void port_folder_slashes(char *folder)
 {
 #ifdef _WIN32
-	for (; *folder; folder++)
+	for (; *folder; folder += port_host_letter_size(folder))
 		if (*folder == '\\')
 			*folder = '/';
 #endif

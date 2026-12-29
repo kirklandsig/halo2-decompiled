@@ -101,9 +101,6 @@
 PORT_IMPORT void *__stdcall LoadLibraryExA(const char *name, void *file, unsigned long flags);
 PORT_IMPORT int __stdcall FreeLibrary(void *library);
 
-/* LoadLibraryExA: look for the library in the system folder only, so a
-   file of the same name beside the program is not taken for it */
-#define PORT_LOAD_FROM_SYSTEM_FOLDER 0x00000800
 
 /* ---- the gamepad library's side ---- */
 

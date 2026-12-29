@@ -135,9 +135,13 @@ static struct port_step_counts port_step_counts;
    (graphics_queue.c's port_raster_finish) */
 void port_raster_wait(int step)
 {
-	uint64_t began = step == PORT_STEP_BACKEND ? 0 : port_time_clock(), took;
+	uint64_t began, took;
 	port_target_counts.raster_waits++;
 	port_step_counts.waits[step]++;
+	/* (There is nothing to wait for as long as the backend makes every draw. A level's frame asks some 2,000 times) */
+	if (port_raster_unused())
+		return;
+	began = step == PORT_STEP_BACKEND ? 0 : port_time_clock();
 	port_stop_begin();
 	port_raster_finish();
 	port_stop_end();

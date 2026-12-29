@@ -8,18 +8,29 @@
 /* A completion can immediately submit another packet through the game. */
 static pthread_mutex_t mutex = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 
-void sound_lock_and_mix(void)
+void sound_lock_without_mixing(void)
 {
     pthread_mutex_lock(&mutex);
+}
+
+void sound_lock_and_mix(void)
+{
+    sound_lock_without_mixing();
     sound_mix_update(0);
+}
+
+void sound_lock_and_mix_if_step_due(void)
+{
+    sound_lock_without_mixing();
+    sound_mix_if_step_due();
 }
 
 void sound_pump(void)
 {
     sound_waits_here();
-    pthread_mutex_lock(&mutex);
+    sound_lock_without_mixing();
     sound_mix_update(1);
-    pthread_mutex_unlock(&mutex);
+    sound_unlock();
 }
 
 void sound_unlock(void)
@@ -65,7 +76,7 @@ static void update_route_gains(struct voice_settings *voice)
    eight possible pairs. */
 void sound_set_bins(struct voice_settings *voice, const DSMIXBINS *bins)
 {
-    sound_lock_and_mix();
+    sound_lock_and_mix_if_step_due();
     voice->routed = bins != NULL;
     voice->count = bins && PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs) ? bins->dwMixBinCount : 0;
     if (voice->count > glide_routes)
@@ -82,7 +93,7 @@ void sound_set_bins(struct voice_settings *voice, const DSMIXBINS *bins)
    volume. The identity and order of the routes stay intact. */
 void sound_set_levels(struct voice_settings *voice, const DSMIXBINS *bins)
 {
-    sound_lock_and_mix();
+    sound_lock_and_mix_if_step_due();
     if (bins && PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs)) {
         for (DWORD i = 0; i < bins->dwMixBinCount; ++i) {
             const DSMIXBINVOLUMEPAIR *pair = &PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs)[i];
@@ -100,9 +111,12 @@ void sound_set_levels(struct voice_settings *voice, const DSMIXBINS *bins)
    routing.c uses a gain of 1 regardless of the stored gain. */
 void sound_set_volume(struct voice_settings *voice, LONG volume)
 {
-    sound_lock_and_mix();
-    voice->volume = volume;
-    voice->gain = sound_level(volume);
+    sound_lock_without_mixing();
+    if (voice->volume != volume) {
+        sound_mix_if_step_due();
+        voice->volume = volume;
+        voice->gain = sound_level(volume);
+    }
     sound_unlock();
 }
 
@@ -111,7 +125,7 @@ void sound_set_volume(struct voice_settings *voice, LONG volume)
    the count and pairs directly from this 0x5c-byte record. */
 void sound_voice_properties(const struct voice_settings *voice, DSVOICEPROPS *properties)
 {
-    sound_lock_and_mix();
+    sound_lock_and_mix_if_step_due();
     memset(properties, 0, sizeof(*properties));
     properties->dwMixBinCount = voice->count;
     memcpy(properties->aMixBinVolumePairs, voice->pairs, voice->count * sizeof(voice->pairs[0]));

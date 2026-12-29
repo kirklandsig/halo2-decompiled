@@ -122,7 +122,8 @@ VOLATILE = [
     ("src/texture_cache_bitmaps.cpp", r"NULL, &entry->resident,", r"NULL, (bool *)&entry->resident,", "the texture read"),
     ("src/sound_stream_codecs.cpp", r"if \((\w+)\[(\w+)\] != XMEDIAPACKET_STATUS_PENDING\)$",
      r"if (((volatile dword *)\1)[\2] != XMEDIAPACKET_STATUS_PENDING)",
-     "the look at whether a music decoder's packet is still waiting: the sound's thread sets each when its bytes are there"),
+     "the look at whether a packet of music is still waiting: the sound's thread sets its status once it has read all of the "
+     "packet, and only then may the decoder write over it"),
 ]
 
 # On ARM a copy constructor makes the caller pass the address of a copy.

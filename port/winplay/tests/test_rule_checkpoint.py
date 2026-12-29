@@ -1,4 +1,7 @@
-"""port/winplay/tests/test_rule_checkpoint.py: driver_rules/checkpoint.py: the stop while the game waits to make a checkpoint."""
+"""port/winplay/tests/test_rule_checkpoint.py: driver_rules/checkpoint.py: the stop while the game waits to make a checkpoint.
+
+Begin with Corridor, the small world that the checks use, and with driven_checkpoint, which plays a whole stop with the
+rule and without it."""
 
 from winplay.driver_rules import checkpoint, with_rules
 from winplay.driver_rules.checkpoint import Checkpoint
@@ -105,6 +108,12 @@ class Corridor:
 WithRule = with_rules(Corridor, None, (Checkpoint,))
 
 
+def stands_until_made(unit):
+    """Checks that the unit does not move from 1.0 in the nine samples until the game has made its checkpoint."""
+    unit.play(60)
+    assert unit.made and set(unit.at[:9]) == {1.0}, (unit.made, unit.at)
+
+
 @check
 def driven_checkpoint():
     """While the game waits to make a checkpoint the unit goes back round a corner and gets it; one without the rule, which
@@ -122,9 +131,7 @@ def driven_checkpoint():
     near.shield, near.s["fight"] = lambda *a: False, {"on": True}
     near.play(400)
     assert near.made and min(near.at) < -1.0 and near.s["fight"] == {"on": False}, (near.made, near.at)
-    calm = WithRule(foe=(30.0, 0.0, 0.0))
-    calm.play(60)
-    assert calm.made and set(calm.at[:9]) == {1.0}, (calm.made, calm.at)
+    stands_until_made(WithRule(foe=(30.0, 0.0, 0.0)))
     return "behind the corner at %.1f, made after %d ticks" % (min(unit.at), unit.made - unit.since)
 
 
@@ -176,6 +183,24 @@ def driven_checkpoint_carried():
 
 
 @check
+def driven_checkpoint_stepped_off():
+    """Off a car or out of a tube that carried it, the unit does not go back to the last place it had there, which has no
+    floor by then: the first stop after a ride finds no place of the ride in the trail."""
+    ride_ends, stands_from = 1100, 1112
+    unit, x = WithRule(), 0.0
+    unit.since = ride_ends                      # (the game asks for the checkpoint as the ride ends)
+    unit.s["actors"] = [Actor(5, 58, 7, (40.0, 0.0, 0.0), 3, 1.0)]
+    for tick in range(1000, 1140, SAMPLE_TICKS):
+        unit.stage = TIMED_REQUEST if tick >= unit.since else IDLE
+        unit.asked_at(tick, (x, 0.0, 0.0))
+        assert not unit.s.get("retreat_path"), (tick, unit.s["retreat_path"])
+        unit.s.setdefault("trail", []).append((x, 0.0, 0.0))        # (as the driver notes it, after the rule's look)
+        # (carried at 0.3 a tick as far as 30.0, where the enemy at 40.0 is in the way; three samples on foot; then it stands)
+        x += SAMPLE_TICKS * (0.3 if tick < ride_ends else WALK_PER_TICK if tick < stands_from else 0.0)
+    assert len([line for line in unit.said if "waits to make" in line]) == 1, unit.said
+
+
+@check
 def driven_checkpoint_lifted():
     """The places a unit came by are forgotten once it stands well above or below the newest of them, lifted or fallen; not up
     a stair, and not while it goes back by them."""
@@ -220,6 +245,15 @@ def driven_checkpoint_without_end():
         unit.since, unit.s["actors"] = request, foes(away)
         assert unit.asked_at(tick, here) is back and bool(unit.s.get("retreat_path")) is back, (request, tick)
     return "a stop of %d ticks" % (SAMPLE_TICKS * stops.index(False))
+
+
+@check
+def driven_checkpoint_old_way():
+    """A stop does not walk along the path that an earlier retreat has left. A full shield or the unit's end can cut a
+    retreat short, and from where the unit stands by then the rest of its path can lead over an edge."""
+    calm = WithRule(foe=(30.0, 0.0, 0.0))
+    calm.s.update(retreat_path=[(-7.0, 0.0, 0.0)], retreat_last=(-5.0, 0.0, 0.0))
+    stands_until_made(calm)
 
 
 @check

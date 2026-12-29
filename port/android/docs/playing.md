@@ -37,20 +37,25 @@ Without an image, choose one way to put the disc's files on the phone.
   The picker has to provide file sizes and allow continued read access.
   Allow about 4 GB for the copy and another 2 GiB for working maps and saves.
   The app checks names and sizes, then shows how much is left to copy.
-  The screen stays on. **Stop copying** or leaving the app keeps the work
-  so far. Keep the source files in place and unchanged. Tap **Continue copying**
-  to carry on.
+  The screen stays on. **Stop copying** or leaving the app keeps every file
+  that is finished. Keep the source files in place and unchanged. Tap
+  **Continue copying** to carry on. The file that was only half copied starts
+  again, so that no damaged file stays if the phone lost its power meanwhile.
 * **By cable**, open the app once, then put the same files straight into
   `Android/data/io.github.kirklandsig.halo2port/files/game/` on the
   phone's shared storage. For example, the file at the top is
   `game/default.xbe`. Return to the app to have it check the folder.
-  If the computer cannot see that folder, use the picker.
-* The first page also replaces or deletes this copy, including a cable
-  install. A replacement needs space for both copies until it finishes.
-  **Delete game files** deletes only the app's own copy, with its map packs
-  and what you put there by cable. Your disc image, the folder you copied
-  from, your saves and your settings stay. Uninstalling the app removes its
-  files, including saves.
+  If the computer cannot see that folder, use the picker. A device without
+  a picker, such as some television boxes, can only be filled this way.
+
+Two buttons on the first page change the copy that the app has:
+
+* **Replace game files** puts another copy in its place, also in the place
+  of a cable install. It needs space for both until it finishes.
+* **Delete the app's copy of the game** deletes the app's own copy alone,
+  with its map packs and what you put there by cable. Your disc image, the
+  folder you copied from, your saves and your settings stay. Uninstalling
+  the app removes all its files, including saves.
 
 ## Add map packs
 
@@ -81,9 +86,9 @@ many packs it found, and names each folder that it left out with the reason:
 | the folder has maps but no `patch.lvl`, or a pack has no map | copy the pack again, with all its files |
 
 Start a custom game to see the maps. Some stay hidden until your profile has
-reached the last campaign level. A map made for a later version may appear
+finished the last campaign level. A map made for a later version may appear
 but fail to start. After the game the first page says which packs the game
-could not use, and why. See [Map packs](../../docs/map_packs.md) for other
+could not use whole, why, and whether copying the pack again can help. See [Map packs](../../docs/map_packs.md) for other
 causes.
 
 If a map is still missing or does not start, tap **Share report**. The
@@ -104,14 +109,13 @@ on. There are no keyboard controls or network play.
 The game plays music and the films in `bink`, unless your build of the app
 leaves out the decoder for both.
 To skip a film, tap anywhere or press **A** on a gamepad. The opening film
-can only be skipped once the menu has loaded.
+can only be skipped once the menu has loaded, and the credits not at all.
 
 * Press **Start** at the title or to pause in a level. Use the arrows in
   menus, **A** to choose and **B** to go back. For a profile name, use
   the arrows and **A** on the game's keyboard. **X** erases, **Light**
   inserts a space and **Start** finishes. To take the suggested name,
-  press **Start** straight away. Choose **Don't Sign In** to reach the main
-  menu.
+  press **Start** straight away.
 * Drag on the left to move. Lift and start anywhere free to center the
   stick there. Drag on the right to look. You can also drag while holding
   **Fire** or **Grenade** with the same finger. **Next grenade** changes
@@ -134,16 +138,20 @@ so the next start can reuse it.
 Home pauses the game. Returning resumes it if Android has kept it running.
 If Android has stopped it, you start again from the game's own saves.
 
-To quit, use the phone's Back action and choose **End game**. You return
-to the last save. The touch button **Back** does something else: it stands for
-Back on the console's controller, which shows the scores.
+To quit, use the phone's Back action and choose **End game**. A campaign
+level that you play alone saves your last checkpoint first, as the game's own
+**Save and Quit** does. The game shows its menus for a moment, without sound,
+and ends after some seconds. If Android ends the app itself, only the
+last save is left. The touch button **Back** does
+something else: it stands for Back on the console's controller, which shows
+the scores.
 If another app takes over the sound or you unplug headphones, check the
 volume and tap **Resume** when asked.
 
-The app's first page has a button **Settings** with seven choices: the wide picture, the picture stretched over the whole
-screen, how the game draws, the buttons of a controller (your gamepad), the controller that the game shows in its
-pictures, how fast you look around by touch, and aiming by tilting the phone. All are off or as usual until you change
-them, and a change counts from the next start of the game.
+The app's first page has a button **Settings** with eight choices: the wide picture, the picture stretched over the whole
+screen, how the game draws, a second processor core for the drawing, the buttons of a controller (your gamepad), the
+controller that the game shows in its pictures, how fast you look around by touch, and aiming by tilting the phone. All
+are off or as usual until you change them, and a change counts from the next start of the game.
 
 ### The wide picture
 
@@ -173,14 +181,23 @@ The game can work out its colors in two ways. Under **How the game draws** on th
 
 | Choice | What it does |
 | --- | --- |
-| Automatic | the game chooses by the phone's graphics chip: the exact way if the chip works on 64 or more pixels at once, else the faster one |
+| Automatic | the game chooses by the phone's graphics chip: the faster way on Qualcomm's chips (Adreno) and on any that works on fewer than 64 pixels at once or does not say, else the exact one |
 | Faster | the graphics chip mixes the colors itself. Some may be a hair lighter or darker than on the console, which is hard to see |
 | Exact | every dot is worked out as the console did it. That is many times the work for the chip. A small one needs half a second for a picture, and even a strong one gets slow in places |
 
-**If the game is jerky everywhere, choose Faster.** The game cannot find out how fast a chip is. Some slow chips work on
-64 pixels at once as a strong one does, so **Automatic** takes the exact way on them too.
+**If the game is jerky everywhere, choose Faster.** The game cannot find out how fast a chip is. A slow chip of another
+maker may work on 64 pixels at once as a strong one does, and **Automatic** takes the exact way on it. On an Adreno 740 a
+player saw steady play and a cooler phone with the faster way, where the exact one had dropped pictures. If you want the
+console's colors to the last step and your phone is strong enough, choose **Exact**.
 
 After a change the first start takes longer again, because the phone prepares the graphics anew for the other way.
+
+### A second processor core for the drawing
+
+This is a try-out for slow phones. Usually one processor core works out the game and then prepares each picture for the
+graphics chip. Tick **Second processor core for drawing (a try-out)** and tap **OK**, and the two have a core each. The
+picture stays the same. Nobody has tried yet whether a phone gets faster by it. If you try it, please play the same place
+of a level once with it and once without, and [send the report](#share-a-report) of both.
 
 ### The controller's buttons
 

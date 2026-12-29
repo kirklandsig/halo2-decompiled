@@ -523,9 +523,10 @@ static void write_lines(const char *root)
 		/* an axis whose device sends values far outside its range */
 		"030000005a5500000100000000000000,Range pad,leftx:a0,platform:Linux,\n", 1);
 	setenv("HALO2_TEST_HINT", "1", 1);
-	/* the library's device lists: one left out, every other but three */
-	setenv("SDL_GAMECONTROLLER_IGNORE_DEVICES", "0x1234/0x0001", 1);
-	setenv("SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT", "0x0079/0x0006, 0x1234/0x0001,0x7777/0x0001", 1);
+	/* the library's device lists: one left out, every other but three. A start script that adds to a list that is not there
+	   leaves an empty place in front */
+	setenv("SDL_GAMECONTROLLER_IGNORE_DEVICES", ",0x1234/0x0001", 1);
+	setenv("SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT", ",0x0079/0x0006,, 0x1234/0x0001,0x7777/0x0001", 1);
 	setenv("HALO2_PORT_GAMEPAD_SWAP_XY", "1", 1);
 }
 
@@ -652,6 +653,28 @@ static void plain_dropped(stand_in *plain, int plain_end, HANDLE pad, DWORD *cou
 		plain->asked_keys == asked + 1 && analog_only(0xff, 0, 0, 0, 0, 0, 0, 0) && g_state.Gamepad.sThumbLX == -32768);
 }
 
+/* Checks that a button does not stay down when the kernel forgot the end of its press. The program stood still, and the
+   kernel's queue ran over: one read gives what the kernel put behind the gap, with the beginning of a press whose end the
+   kernel forgets as it is asked for the keys. All goes in one write, as a queue that ran over is read in one piece.
+   BTN_THUMB2, the game's A, is still held from plain_dropped. */
+static void plain_dropped_in_the_middle(int plain_end, HANDLE pad, DWORD *counter)
+{
+	static const struct { unsigned short type, code; int value; } sent[] = {
+		{EV_SYN, SYN_DROPPED, 0}, {EV_SYN, SYN_REPORT, 0}, {EV_KEY, BTN_THUMB, 1}, {EV_SYN, SYN_REPORT, 0}};
+	enum { SENT = sizeof(sent) / sizeof(sent[0]) };
+	host_input_event events[SENT] = {};
+	for (int i = 0; i < SENT; i++)
+	{
+		events[i].type = sent[i].type;
+		events[i].code = sent[i].code;
+		events[i].value = sent[i].value;
+	}
+	write(plain_end, events, sizeof(events));
+	report(plain_end, pad, counter);
+	TEST_CHECK("port_evdev_attach", "an event older than the keys that the kernel gave after a gap holds no button down",
+		analog_only(0xff, 0, 0, 0, 0, 0, 0, 0));
+}
+
 /* a plain HID pad: twelve buttons from BTN_TRIGGER, four axes 0-255, a hat. *plain_end: its other end, which stays open */
 static void test_plain_pad(int *plain_end)
 {
@@ -674,6 +697,7 @@ static void test_plain_pad(int *plain_end)
 	plain_hat(*plain_end, pad, &counter);
 	plain_sticks(*plain_end, pad, &counter);
 	plain_dropped(plain, *plain_end, pad, &counter);
+	plain_dropped_in_the_middle(*plain_end, pad, &counter);
 	XInputClose(pad);
 }
 

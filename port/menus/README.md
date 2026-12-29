@@ -19,11 +19,11 @@ Nothing here changes the port. Two steps put something into the running game, fo
 
 ## Running it
 
-You need Python 3, clang and your own copy of the game: in `HALO2_PORT_DRIVE_D`, or `--data`, the folder that has
-`maps` in it, and for a path that starts a game in `HALO2_PORT_XBE` its executable, where the physics library's
-start-up values are. For the Windows program you need Wine too, and [the films'
-decoder](docs/paths.md#on-the-windows-program) to see the game's films. Run everything from the repository's root,
-with `DISPLAY` and `WAYLAND_DISPLAY` unset: the port draws without a screen.
+You need Python 3, clang and your own copy of the game: in `HALO2_PORT_DRIVE_D`, or `--data`, the image of its disc or
+the folder that has `maps` in it (for the Windows program only the folder), and for a path that starts a game in
+`HALO2_PORT_XBE` its executable, where the physics library's start-up values are. For the Windows program you need Wine
+too, and [the films' decoder](docs/paths.md#on-the-windows-program) to see the game's films. Run everything from the
+repository's root, with `DISPLAY` and `WAYLAND_DISPLAY` unset: the port draws without a screen.
 
 **One path.** The first run builds the program, which takes some minutes; later runs link it again, about two. It is the
 program that a player gets, with the game's code optimised.

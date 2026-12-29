@@ -17,7 +17,10 @@
      friend's. A copy gains about as many presses as the pad, with much
      the same delay each time, and its sticks follow the pad's sticks.
      A press starts a comparison. Further presses during that comparison
-     add to the press count without starting another comparison.
+     add to the press count without starting another comparison. It ends
+     with the pad's first report after PORT_REPORT_AFTER_MS. If none has
+     come PORT_REPORT_QUIET_MS after that, it ends in the sender's turn
+     (port_report_judge_press).
      Twelve matches in a row with similar delays, including four with
      a stick pushed the same way, identify a copy. The library pad then
      tries to take this pad's place at the player's port. Two players
@@ -35,7 +38,8 @@
 #include "gamepad_reports.h"
 
 #define PORT_REPORT_BEFORE_MS 40     /* a copy seen before its press, by a busy PC */
-#define PORT_REPORT_AFTER_MS 150     /* how long to wait after a press before deciding */
+#define PORT_REPORT_AFTER_MS 150     /* how long to wait after a press before deciding, */
+#define PORT_REPORT_QUIET_MS 100     /* and how much longer if the pad says nothing more */
 #define PORT_REPORT_SPREAD_MS 60     /* how far a copy's distances may differ */
 #define PORT_REPORT_SHARED_LEAST 12  /* so many shared presses in a row, */
 #define PORT_REPORT_PUSHED_LEAST 4   /* and so many of them with a stick pushed: the same pad */
@@ -94,6 +98,7 @@ int port_report_compare(struct port_report_pad *pad, const struct port_report_st
 	unsigned theirs = 0;
 	const unsigned down = port_report_down(state);
 	int i;
+	pad->compared = *state;
 	if (down & ~pad->down)
 	{
 		pad->presses++;
@@ -115,6 +120,7 @@ int port_report_compare(struct port_report_pad *pad, const struct port_report_st
 		for (i = 0; i < 4; i++)
 			pad->push |= state->stick[i] > PORT_REPORT_PUSHED || state->stick[i] < -PORT_REPORT_PUSHED;
 	}
+	/* (sooner than port_report_press_is_due, which is for a pad that says nothing more) */
 	if (now - pad->pressed < PORT_REPORT_AFTER_MS)
 		return 0;
 	pad->pressed = 0;
@@ -130,6 +136,11 @@ int port_report_compare(struct port_report_pad *pad, const struct port_report_st
 	}
 	port_report_count_shared(pad);
 	return pad->shared >= PORT_REPORT_SHARED_LEAST && pad->pushed >= PORT_REPORT_PUSHED_LEAST;
+}
+
+int port_report_press_is_due(const struct port_report_pad *pad)
+{
+	return pad->pressed && port_monotonic_ms() - pad->pressed >= PORT_REPORT_AFTER_MS + PORT_REPORT_QUIET_MS;
 }
 
 void port_report_give_way(struct port_report_pad *pad)

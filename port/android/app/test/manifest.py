@@ -7,11 +7,15 @@ activities = {a.get(android + "name"): a for a in ElementTree.parse("AndroidMani
 assert activities[".Play"].get(android + "process") == ":game"
 print("PASS game process separate from file import")
 for activity in (".Play", ".Main"):
+    # With a change that is not in this list Android puts a new activity in the place of the old one. The player can make
+    # some of these changes in the phone's settings while the game is paused.
     changes = set(activities[activity].get(android + "configChanges").split("|"))
-    required = {"orientation", "screenSize", "screenLayout", "smallestScreenSize", "uiMode",
-                "density", "fontScale", "keyboard", "keyboardHidden", "navigation", "touchscreen"}
+    required = {"orientation", "screenSize", "screenLayout", "smallestScreenSize", "uiMode", "density", "fontScale",
+                "keyboard", "keyboardHidden", "navigation", "touchscreen", "locale", "layoutDirection", "colorMode",
+                "grammaticalGender", "fontWeightAdjustment"}
     assert required <= changes, (activity, required - changes)
 print("PASS display and input changes keep both activities")
+print("PASS another language, bold text and other colors of the phone keep both activities")
 
 # The picture leaves out the strip beside the phone's camera (Play.java), and the background of the window shows there.
 styles = {s.get("name"): s for s in ElementTree.parse("res/values/styles.xml").iter("style")}
