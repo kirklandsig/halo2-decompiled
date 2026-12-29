@@ -117,7 +117,7 @@ simulation_unit_events.cpp	c_unit_melee_initiate_event_definition::decode	the ki
 simulation_unit_events.cpp	c_vehicle_trick_event_definition::decode	the trick: apply
 simulation_unit_events.cpp	c_unit_grenade_initiate_event_definition::decode	the kind of grenade: here
 simulation_unit_events.cpp	c_unit_vehicle_event_definition::decode	the seat, and the types of both objects: apply of each event (boarding.cpp)
-simulation_unit_events.cpp	c_damage_section_response_event_definition::decode	the section, the response and its kind: apply
+simulation_unit_events.cpp	c_damage_section_response_event_definition::decode	the region, the stage and what happens to it: apply
 simulation_unit_events.cpp	c_game_engine_player_entity_definition::read_creation_data	the player: here
 simulation_unit_events.cpp	c_game_engine_player_entity_definition::read_update	the betrayer: apply_player_update, against the players there are
 simulation_unit_events.cpp	c_breakable_surface_group_entity_definition::read_creation_data	the group: here (surface_group.cpp)

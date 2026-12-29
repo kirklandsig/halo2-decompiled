@@ -14,7 +14,8 @@ enum
 	k_shadow_light_tag_words = 2
 };
 
-/* Object shadows use s_light_settings for the cone. These defaults group the colors and
+/* The initial values of the shadow light, in the layout of a light tag.
+   Object shadows use s_light_settings for the cone. These defaults group the colors and
    intensities for initialization and include the shader reference after the settings.
    The shadow light starts with index78 set to NONE and both value84 and valueac set to 1.0f.
    Their purposes are unknown. s_light_settings leaves the same bytes unnamed. */
@@ -29,6 +30,7 @@ struct s_light_definition_defaults
 	/* The cone stores width, height relative to width, angle in radians, then near and far distances. */
 	s_light_cone cone;
 	byte unknown34[0x24];
+	/* The two primary colors, then the two intensities of s_light_settings. */
 	real primary_colors_and_intensities[k_shadow_light_color_and_intensity_values];
 	long index78;  /* Set to NONE along with bitmap_index. */
 	long bitmap_index;  /* NONE for the shadow light. */
@@ -39,11 +41,11 @@ struct s_light_definition_defaults
 	};
 	real value84;
 	byte unknown88[6];  /* Includes s_light_settings::shader_switch_2 at 0x8a. */
-	short projection_mode;  /* Mode 1 scales projection depth over the distance from the near to the far plane. */
+	short projection_mode;  /* e_light_projection_mode. The shadow light scales depth from the near to the far plane. */
 	long flare_reference[k_shadow_light_tag_words];  /* Lens flare tag and index. */
 	real minimum_radius;
 	long beam_reference[k_shadow_light_tag_words];  /* Beam tag and index. */
-	byte unknowna4[8];  /* Starts with s_light_settings::game_type_restriction. */
+	byte unknowna4[8];  /* Starts with s_light_settings::game_mode_restriction. */
 	real valueac;
 	byte unknownb0[0x2c];
 	/* The tag group and index start at zero, so light_apply_shader_constants skips the light's own shader. */
@@ -51,7 +53,8 @@ struct s_light_definition_defaults
 	long shader_index;
 };
 
-/* The renderer initializes the defaults here and reads the same bytes through its shadow light views. */
+/* The renderer initializes the defaults here and reads the same bytes as an s_light_settings or an
+   s_light_projection_definition. */
 struct s_shadow_light_definition_data
 {
 	union

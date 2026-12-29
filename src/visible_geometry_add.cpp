@@ -21,7 +21,7 @@
 #include "structure_geometry.h"
 #include "shader_external_vector.h"
 
-#define k_visible_weight_per_pixel 0.25f
+#define k_screen_size_weight_per_pixel 0.25f
 #define k_visible_byte_scale 256.0f
 enum { k_visible_byte_max = 255 };
 
@@ -33,6 +33,7 @@ extern byte g_visible_geometry_force_unbounded, g_visible_geometry_force_empty_b
 __declspec(noinline) void *visible_geometry_get_section_data(short index, bool is_instance, bool load);
 
 // Adds a model section, cluster or geometry instance and returns its entry index or NONE.
+// visible_geometry_add.h explains the arguments.
 // Unavailable geometry can still leave a group and material recorded.
 // @retail 0x2cbf0
 short visible_geometry_add(long section_index, dword flags, long render_model_tag_index,
@@ -40,13 +41,13 @@ short visible_geometry_add(long section_index, dword flags, long render_model_ta
 	s_shader_input_context *object_shader_inputs, short cluster_mask_or_position, byte opacity,
 	void *instance_transform, long override_material_index, real projected_diameter, long group, long group_type,
 	bool has_unbounded_bounds, bool has_empty_bounds, bool is_camouflage_pass, real camouflage_strength,
-	real overlay_opacity, real depth, word sort_level, point3f const *position, real radius)
+	real overlay_opacity, real group_depth, word sort_level, point3f const *position, real radius)
 {
-	long index = g_visible_geometry.list.current++;
+	long index = g_visible_geometry.list.entry_count++;
 	if (index >= k_visible_entry_limit || section_index == NONE)
 	{
 		index = NONE;
-		--g_visible_geometry.list.current;
+		--g_visible_geometry.list.entry_count;
 	}
 	else
 	{
@@ -59,7 +60,7 @@ short visible_geometry_add(long section_index, dword flags, long render_model_ta
 		VISIBLE_ENTRY_OBJECT(entry) = object_shader_inputs;
 		VISIBLE_ENTRY_OPACITY(entry) = opacity;
 		VISIBLE_ENTRY_TRANSFORM(entry) = (transform4x3f const *)instance_transform;
-		entry->flags = (entry->flags & k_visible_entry_vertex_kind_mask) |
+		entry->packed_indices = (entry->packed_indices & k_visible_entry_vertex_kind_mask) |
 			(((((instance_or_lightmap & k_visible_entry_instance_mask) << k_visible_entry_section_bits) |
 			(section_index & k_visible_entry_section_mask)) << k_visible_entry_depth_group_bits) |
 			(group & k_visible_entry_group_index_mask)) << k_visible_entry_region_bits |
@@ -69,18 +70,18 @@ short visible_geometry_add(long section_index, dword flags, long render_model_ta
 
 		// A depth group keeps transparent surfaces together in the draw order.
 		// Every group has a type. Only material overrides set its projected bounds.
-		long group_index = VISIBLE_ENTRY_DEPTH_GROUP(entry->flags);
+		long group_index = VISIBLE_ENTRY_DEPTH_GROUP(entry->packed_indices);
 		if (group_index != k_no_depth_group)
 		{
 			if ((dword)g_visible_geometry.list.depth_group_count <= (dword)(group_index + 1))
 				g_visible_geometry.list.depth_group_count = group_index + 1;
-			g_visible_geometry.list.depth_groups[VISIBLE_ENTRY_DEPTH_GROUP(entry->flags)].type = group_type;
+			g_visible_geometry.list.depth_groups[VISIBLE_ENTRY_DEPTH_GROUP(entry->packed_indices)].type = group_type;
 		}
-		group_index = VISIBLE_ENTRY_DEPTH_GROUP(entry->flags);
+		group_index = VISIBLE_ENTRY_DEPTH_GROUP(entry->packed_indices);
 		if (group_index != k_no_depth_group && override_material_index != NONE)
 		{
 			s_transparent_depth_group *group_entry = &g_visible_geometry.list.depth_groups[group_index];
-			group_entry->depth = depth;
+			group_entry->depth = group_depth;
 			group_entry->position = *position;
 			group_entry->type = group_type;
 			// Opposite extremes make the projected rectangle cover everything or nothing.
@@ -105,9 +106,9 @@ short visible_geometry_add(long section_index, dword flags, long render_model_ta
 		}
 
 		// Objects and instances supply an index into the query's cluster masks or NONE.
-		// A cluster supplies its position in query->context->clusters. This array also holds
+		// A cluster supplies its position in query->found_clusters->clusters. This array also holds
 		// clusters that never enter the geometry list.
-		VISIBLE_ENTRY_CLUSTER_MASK(entry) = cluster_mask_or_position;
+		VISIBLE_ENTRY_CLUSTER_MASK_OR_POSITION(entry) = cluster_mask_or_position;
 		// When the override table fills, later entries keep their own material.
 		g_visible_geometry.list.material_indices[index] = k_no_replacement_material;
 		if (override_material_index != NONE &&
@@ -119,17 +120,18 @@ short visible_geometry_add(long section_index, dword flags, long render_model_ta
 			++g_visible_geometry.list.replacement_material_count;
 		}
 
-		// The weight is a quarter of the projected diameter in pixels, rounded down and clamped to a byte.
-		real scaled_diameter = projected_diameter * k_visible_weight_per_pixel;
-		long weight;
+		// The weight keeps the size on the screen, from which the render queue chooses the detail of the material.
+		// It is a quarter of the projected diameter in pixels, rounded down and clamped to a byte.
+		real scaled_diameter = projected_diameter * k_screen_size_weight_per_pixel;
+		long screen_size_weight;
 		// The limit checks round down inline and the weight uses a separate call to match the original's code.
 		if (floor_to_long_inline(scaled_diameter) < 0)
-			weight = 0;
+			screen_size_weight = 0;
 		else if (floor_to_long_inline(scaled_diameter) > k_visible_byte_max)
-			weight = k_visible_byte_max;
+			screen_size_weight = k_visible_byte_max;
 		else
-			weight = real_floored_to_long(scaled_diameter);
-		g_visible_geometry.list.weights[index] = (byte)weight;
+			screen_size_weight = real_floored_to_long(scaled_diameter);
+		g_visible_geometry.list.screen_size_weights[index] = (byte)screen_size_weight;
 
 		// The first pointer in draw_context is VISIBLE_ENTRY_OBJECT(entry), the object's shader inputs.
 		// An override updates the camouflage or overlay_opacity member of s_shader_input_context.
@@ -161,10 +163,10 @@ short visible_geometry_add(long section_index, dword flags, long render_model_ta
 		// The vertex kind tells how vertices follow nodes. The lightmap kind selects baked lighting.
 		s_geometry_part_summary *section = (s_geometry_part_summary *)visible_geometry_get_section_info(
 			(short)index, (bool)((flags >> _visible_entry_is_instance_bit) & 1));
-		entry->flags = (entry->flags & k_visible_entry_lower_bits_mask) |
+		entry->packed_indices = (entry->packed_indices & k_visible_entry_lower_bits_mask) |
 			((dword)section->vertex_kind << k_visible_entry_vertex_kind_shift);
 		long object_index = VISIBLE_ENTRY_OBJECT(entry) ? VISIBLE_ENTRY_OBJECT(entry)->object_index : NONE;
-		long lightmap_kind = visible_geometry_get_lightmap_kind(object_index, entry->tag, VISIBLE_ENTRY_INSTANCE(entry->flags));
+		long lightmap_kind = visible_geometry_get_lightmap_kind(object_index, entry->tag, VISIBLE_ENTRY_INSTANCE(entry->packed_indices));
 		entry->render_flags = (entry->render_flags & k_visible_entry_lower_bits_mask) |
 			((dword)lightmap_kind << k_visible_entry_lightmap_kind_shift);
 
@@ -175,7 +177,7 @@ short visible_geometry_add(long section_index, dword flags, long render_model_ta
 		if (section_data)
 		{
 			if (g_visible_geometry.list.query->mode == _visibility_query_camera)
-				++g_visible_geometry.list.previous;
+				++g_visible_geometry.list.camera_entry_count;
 			// Without a subpart mask, all parts count as visible.
 			// A request that would fill or exceed the pool reuses its first words.
 			// In the PC version, a request larger than the whole pool gets no mask.
@@ -197,7 +199,7 @@ short visible_geometry_add(long section_index, dword flags, long render_model_ta
 		{
 			// Give back the entry slot. Any depth group and replacement material already recorded remain.
 			index = NONE;
-			--g_visible_geometry.list.current;
+			--g_visible_geometry.list.entry_count;
 		}
 	}
 	return (short)index;

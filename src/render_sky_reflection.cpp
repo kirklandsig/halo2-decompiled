@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Water reflects a second view of the sky across a horizontal plane.
+// Draws the reflection of the sky for the water. The water's shader reads it from the texture
+// _render_target_sky_reflection, which lies in the memory of the shadow map.
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -8,7 +9,7 @@
 #include <xtl.h>
 #include <string.h>
 #include "render_sky_reflection.h"
-#include "selected_source_pass.h"
+#include "render_mode_pass.h"
 #include "render_device.h"
 #include "render_filters_and_visibility.h"
 #include "matrix4x3.h"
@@ -38,14 +39,14 @@ bool __stdcall render_sky_reflection(real height, dword color)
 {
 	long saved_target = g_render_main_target_index;
 	g_render_shader_state_dirty = true;
-	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+	shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 	s_reflection_projection saved_projection = *(s_reflection_projection const *)g_frame_storage.projection;
 	s_reflection_projection projection = saved_projection;
 	s_frame_camera saved_camera = g_frame_storage.camera;
 	s_frame_camera camera = saved_camera;
 	g_render_main_target_index = _render_target_sky_reflection;
 	surface_select_with_viewport(_render_target_sky_reflection, 0, false);
-	// The scaled frame buffer check remains even when drawing to the reflection texture.
+	// Never true here, as the main target is now the reflection texture. render_target_clear has the same check.
 	if (g_frame_storage.scaled && g_render_main_target_index == _render_target_frame_buffer)
 		render_target_clear_full_screen();
 	D3DDevice_Clear(0, NULL, k_device_clear_color, color, 1.0f, 0);
@@ -57,6 +58,8 @@ bool __stdcall render_sky_reflection(real height, dword color)
 	camera.bottom = k_sky_reflection_height;
 
 	// Reverse the world z axis in camera space and reflect the translation's z component about height.
+	// That component is the depth of the world origin in camera space, not a height in the world. In general
+	// the result is not an exact mirror across the water.
 	// The camera position supplied separately to the shader stays at the viewer.
 	projection.world_to_camera.up.i = 0.0f - projection.world_to_camera.up.i;
 	projection.world_to_camera.up.j = 0.0f - projection.world_to_camera.up.j;

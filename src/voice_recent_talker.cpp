@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* Tracks uninterrupted speech from remote players for each local user.
-   Of the players audible for 4 through 32766 ticks in a row, it picks the one who began most recently. */
+/* Finds the remote player whose name the HUD shows as the talker, for each local user.
+   voice_update_talking_ticks tracks uninterrupted speech from remote players. Of the players audible for
+   4 through 32766 ticks in a row, voice_get_recent_talker picks the one who began most recently.
+   The team chat hint also needs such a talker. */
 
 #include "base_definitions.h"
 #include "player_datum.h"
@@ -91,7 +93,7 @@ void voice_update_talking_ticks(void)
 	{
 		if (user_index != NONE)
 		{
-			long player_index = g_local_player_assignments->entries[user_index];
+			long player_index = g_local_player_assignments->players_by_user[user_index];
 
 			if (player_index != NONE)
 			{

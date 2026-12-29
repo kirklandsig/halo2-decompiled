@@ -47,7 +47,7 @@ static inline bool ctf_flag_is_home(s_slot_table *table, long team)
    Distributed clients, the machines that leave the rules to the host, skip this update and receive the
    resulting charge and slot flags. */
 // @retail 0x2403b0
-void c_game_engine_markers::update_player(long player_index)
+void c_ctf_assault_engine::update_player(long player_index)
 {
 	s_event event;
 	point3f position;
@@ -62,7 +62,8 @@ void c_game_engine_markers::update_player(long player_index)
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	long weapon_index = unit_inventory_weapon_index(unit_index, unit->weapon_slots[_unit_hand_primary]);
 	if (unit->parent_seat_index != NONE || weapon_index == NONE || (short)weapon_index == NONE ||
-		weapon_get_special_kind(weapon_index) != _weapon_objective_flag_or_bomb || g_current_game->finish_countdown_started)
+		weapon_get_special_kind(weapon_index) != _weapon_objective_flag_or_bomb ||
+		g_current_game->finish_countdown_started)
 		return;
 	s_weapon_firing_view *weapon =
 		(s_weapon_firing_view *)((s_object_header_datum *)objects->data)[weapon_index & k_object_pool_index_mask].object;
@@ -102,13 +103,13 @@ void c_game_engine_markers::update_player(long player_index)
 				game_engine_event_initialize_inline(&event, _game_event_group_assault, _assault_event_bomb_armed);
 				game_engine_event_set_cause_player(player_index, &event);
 				game_engine_event_send(&event);
-				game_engine_globals_mark_changed(k_ctf_update_slot_flags_mask);
+				game_engine_globals_mark_changed(k_ctf_update_weapon_flags_mask);
 			}
 		}
 		else
 			g_ctf_objective_table->charge_ticks[slot] = (short)MAX(
 				g_ctf_objective_table->charge_ticks[slot] - k_bomb_charge_decay_per_tick, NONE);
-		game_engine_globals_mark_changed(k_ctf_update_charge_mask);
+		game_engine_globals_mark_changed(k_ctf_update_arming_timers_mask);
 		return;
 	}
 

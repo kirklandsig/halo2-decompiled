@@ -1,6 +1,9 @@
-/* AI squads share orders, search areas, vehicles and a team. Groups pass orders down
-   and collect statistics. Visibility helps decide which members stay awake.
-   Individual actors check for blocked fire and request dialogue gestures. */
+/* Manages the AI's squads and groups of squads: creates and spawns them, wakes and suspends them, and gives them
+   orders. Start with squad_update_all and squad_spawn, the last two functions. The top of squad_management.cpp explains
+   the words used here. Two functions decide whether another character spawns in place of the squad's own
+   (squad_get_character_substitution_chance and squad_roll_character_substitution). AI squads share orders, search
+   areas, vehicles and a team. Groups pass orders down and collect statistics. Visibility helps decide which members
+   stay awake. Individual actors check for blocked fire and request dialogue gestures. */
 
 #ifndef SQUAD_MANAGEMENT_H
 #define SQUAD_MANAGEMENT_H
@@ -8,7 +11,10 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* The types of areas in an order (s_order_area_selection), and the flags that ask squad_begin_area_search for them. */
+/* The types of areas in an order (s_order_area_selection), and the flags that ask squad_begin_area_search for them.
+   When an actor chooses a firing position, preferred areas always count and give an actor on foot a bonus.
+   Search areas count while s_actor_view::uses_search_areas is set, as during a search. Default areas can be left out,
+   but not if the list has no preferred area. */
 enum
 {
 	_area_type_default = 0,
@@ -142,7 +148,9 @@ bool __fastcall squad_roll_character_substitution(short squad_index, real probab
    Each actor put to sleep records the time and reduces the count of awake actors by one. */
 void __fastcall squad_suspend_members(long squad_index);
 
-/* If enabled is true, pass probability to squad_roll_character_substitution. Otherwise use forced. The unused output
+/* Finds the chance that a substitute spawns in place of the given character.
+   If enabled is true, pass probability to squad_roll_character_substitution. Otherwise forced tells whether the
+   substitute spawns. The unused output
    may stay unchanged. Pass the squad's substitution_mode. Modes 1 and 2 use separate difficulty tables, 3 disables
    substitution and 4 selects a substitute if the mode 2 chance is positive or requests a roll at zero otherwise. Other
    modes use the default table. Use Normal outside campaign and the first tables on the character or its parents.
@@ -183,7 +191,8 @@ void __fastcall squad_update_activation(void);
 /* While the AI is active, updates statistics for squads marked when actors join or leave. */
 void __fastcall squad_update_pending_statistics(void);
 
-/* Counts down one tick per call before searching for a nearby squad. Any winner ends
+/* Looks for a new squad for an actor that waits for one (awaiting_squad_flag).
+   Counts down one tick per call before searching for a nearby squad. Any winner ends
    the search, even the current squad. The actor joins a new squad or waits unassigned
    until it can activate. With no winner, it waits three seconds before retrying. */
 void __fastcall actor_update_squad_reassignment(long actor_index);
@@ -209,13 +218,13 @@ void __stdcall squad_group_initialize_orders(long group_index, dword *handled_gr
    protected orders. */
 void __stdcall squad_group_propagate_orders(long group_index, short order_index, long is_own_order);
 
-/* ai_run_tick updates squads while the AI is active and enabled, except on a distributed client.
-   Recount marked squads before the yearly_CHECK activity check and at the end of each tick.
+/* Updates the squads for one tick. ai_run_tick calls this while the AI is active and enabled, except on a
+   distributed client. The activity check runs once a second. Recount marked squads before it and at the end of each tick.
    Stagger active squad recounts over half a second. Update group totals and orders every two seconds at tick offset 10. */
 void __fastcall squad_update_all(void);
 
 /* Spawn squad members and vehicles while the AI is active. Attempt actor_count spawns
-   or use the difficulty for NONE (Normal outside campaign). A specific location overrides
+   or, for NONE, the scenario's count for the difficulty (Normal outside campaign). A specific location overrides
    the count and allows at most one attempt. collect_garbage requests cleanup before each creation.
    Once a placed vehicle accepts a request, skip further direct spawns and initialization
    but allow more vehicle requests. Otherwise initialize and update activity even on failure.

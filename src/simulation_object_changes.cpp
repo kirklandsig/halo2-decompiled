@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Collects changes from a live object and compares saved object states at transmission precision.
+   A saved state is what the object's network entity keeps between updates (s_simulation_object_state), not a saved game.
    Start at simulation_object_collect_changes to follow an update from the live object.
    simulation_object_states_match clears the motion, scale, vitality and smoothing fields
    in both copies even when the comparison fails. Smoothing lets the displayed object
@@ -63,7 +64,8 @@ class c_object_type_definition;
 
 #define CLOSE(a, b) (fabs((a) - (b)) < k_real_epsilon)
 
-// Updates the saved state for the requested fields and returns a mask of differences. Attached objects
+// Updates the saved state for the requested fields and returns a mask of differences. flags and the result
+// use the k_object_..._flag bits of simulation_object_state.h. Attached objects
 // skip position and axes. Region and constraint comparisons each require matching counts.
 // The definition parameter is unused.
 // @retail 0xa5e70
@@ -249,12 +251,13 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 
 // Returns true if motion, scale and vitality agree at transmission precision.
 // Both copies lose these fields and the smoothing block even after a mismatch.
-// Flags, regions and constraints remain for the caller.
+// Flags, regions and constraints remain for the caller. Only the compare_states methods of the object types
+// call this function, and nothing in the game's source calls those.
 // @retail 0xa7180
 bool simulation_object_states_match(long first_address, long second_address, c_object_type_definition const *definition)
 {
-	s_entity_data *first = (s_entity_data *)first_address;
-	s_entity_data *second = (s_entity_data *)second_address;
+	s_simulation_object_entity_state *first = (s_simulation_object_entity_state *)first_address;
+	s_simulation_object_entity_state *second = (s_simulation_object_entity_state *)second_address;
 	bool result = simulation_positions_close(k_motion_position_bits,
 		first->position.n, second->position.n);
 	second->position = *g_real_math_origin3d;

@@ -20,7 +20,8 @@ static inline real dot_product2d_stepwise(vector2f const *first, vector2f const 
 	return dot;
 }
 
-/* Returns the z component of the cross product, positive for a counterclockwise turn under 180 degrees. */
+/* Returns the z component of the cross product of first and second. It is positive when the turn from first
+   to second is counterclockwise and under 180 degrees. */
 static inline real cross_product2d(vector2f const *first, vector2f const *second)
 {
 	return first->i * second->j - first->j * second->i;

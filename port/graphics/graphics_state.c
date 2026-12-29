@@ -284,7 +284,7 @@ void WINAPI port_D3DDevice_SetVertexShaderInputDirect(D3DVERTEXATTRIBUTEFORMAT *
 }
 
 /* D3DDevice_SetStipple(pattern): the game passes one of its own patterns
-   (opacity_mask_for_value's, g_shader_input_state.texture_masks's), which stay; kept. */
+   (stipple_pattern_for_opacity's, g_shader_input_state.stipple_patterns's), which stay; kept. */
 PORT_GFX_CALL(D3DDevice_SetStipple);
 void WINAPI port_D3DDevice_SetStipple(DWORD *pattern)
 {

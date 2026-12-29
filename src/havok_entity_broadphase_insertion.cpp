@@ -56,7 +56,7 @@ struct s_havok_collidable_entity_view
 class c_havok_broadphase_insertion_view : public s_havok_volume_overlap_world
 {
 public:
-	void havok_broadphase_insert_entity(s_havok_world_entity *member);
+	void havok_broadphase_insert_entity(s_havok_world_entity *entity);
 };
 #undef c_havok_broadphase_insertion_view
 
@@ -71,9 +71,9 @@ static inline void havok_broadphase_set_pair_callback(c_havok_overlap_dispatcher
 // The shape expands its transformed bounds by half the world tolerance.
 // After callbacks run, the code reads the dispatcher again to restore its default listener.
 // @retail 0x30df80
-void c_havok_entity_inserter::havok_broadphase_insert_entity(s_havok_world_entity *member)
+void c_havok_entity_inserter::havok_broadphase_insert_entity(s_havok_world_entity *entity)
 {
-	s_havok_broadphase_insertion_body *const collidable = member->get_collidable();
+	s_havok_broadphase_insertion_body *const collidable = entity->get_collidable();
 	if (collidable->get_shape() == 0)
 	{
 		return;
@@ -86,19 +86,19 @@ void c_havok_entity_inserter::havok_broadphase_insert_entity(s_havok_world_entit
 	pair_finder->havok_sweep_add_box(&collidable->handle, &bounds, &added);
 	if (added.size > 0)
 	{
-		if (member->immovable())
+		if (entity->immovable())
 		{
 			// The dispatcher sees just the callback table at the start of the recorder.
 			c_havok_pair_island_recorder recorder(collidable);
 			havok_broadphase_set_pair_callback(dispatcher, (s_havok_pair_callback_interface *)&recorder);
-			dispatcher->havok_broadphase_dispatch_pair_changes(added.data, added.size, 0, 0, pair_filter);
+			dispatcher->havok_broadphase_dispatch_pair_changes(added.data, added.size, 0, 0, collision_filter);
 			havok_broadphase_set_pair_callback(dispatcher, &dispatcher->default_listener);
 
 			// The recorder lists each affected island once, even if it received several pairs.
 			// Each queued pair holds pointers to two broad phase handles. The update reads the same addresses as words.
-			for (int i = 0; i < recorder.values.size; i++)
+			for (int i = 0; i < recorder.islands.size; i++)
 			{
-				s_havok_island_pair_queue *island = recorder.values.data[i];
+				s_havok_island_pair_queue *island = recorder.islands.data[i];
 				long const pair_count = island->pairs.size;
 				((c_havok_island_pair_collector *)island)->havok_island_update_pairs(
 					(s_havok_overlap_pair *)island->pairs.data, pair_count, 0, 0);
@@ -107,7 +107,7 @@ void c_havok_entity_inserter::havok_broadphase_insert_entity(s_havok_world_entit
 		}
 		else
 		{
-			c_havok_island_pair_collector *island = member->owner_collector();
+			c_havok_island_pair_collector *island = entity->owner_collector();
 			island->havok_island_update_pairs(added.data, added.size, 0, 0);
 		}
 	}

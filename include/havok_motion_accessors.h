@@ -34,10 +34,10 @@ public:
 	virtual void set_inverse_inertia(s_havok_inverse_inertia_diagonal const *matrix) {}
 	virtual void inverse_inertia_local(__m128 *rows) const;
 	virtual void inverse_inertia_world(__m128 *rows) const;
-	virtual void push_linear_change(__m128 const &impulse) {}
+	virtual void apply_impulse(__m128 const &impulse) {}
 	virtual void apply_impulse_at(__m128 const &impulse, __m128 const &point) {}
-	virtual void push_angular_change(__m128 const &impulse) {}
-	virtual void push_at(__m128 const &added_force, __m128 const &point) {}
+	virtual void apply_spin_impulse(__m128 const &impulse) {}
+	virtual void add_force_at(__m128 const &added_force, __m128 const &point) {}
 	virtual void add_force(__m128 const &added_force) {}
 	virtual void add_torque(__m128 const &added_torque) {}
 	virtual void interpolate(float fraction, float step_length) {}

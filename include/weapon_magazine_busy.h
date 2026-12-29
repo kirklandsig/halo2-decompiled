@@ -1,4 +1,5 @@
-/* A magazine stays busy through the pauses between reload stages and while waiting to chamber a round. */
+/* Tells whether a weapon's magazine is busy reloading or chambering a round. A magazine stays busy through the
+   pauses between reload stages and while waiting to chamber a round. */
 
 #ifndef WEAPON_MAGAZINE_BUSY_H
 #define WEAPON_MAGAZINE_BUSY_H

@@ -1,4 +1,5 @@
-/* The host links objects to simulation entities, the records that keep an object the same on all machines, and
+/* Creates and deletes simulation entities, marks their changes and sends events to other machines.
+   The host links objects to simulation entities, the records that keep an object the same on all machines, and
    marks them for updates. Events use those links to name the same objects on other machines.
    Two helpers for any object are here too. One wakes an object and its parents, the other gets its
    position in the world. */
@@ -11,16 +12,17 @@
 union point3f;
 
 /* Creates an entity and returns its identifier, or NONE on failure.
-   Only the distributed host creates one. handler_index is its e_simulation_entity_type.
-   object_index is the group number for breakable surfaces and NONE for game engine globals. */
-long __fastcall simulation_entity_new(long handler_index, long object_index);
+   Only the distributed host creates one. entity_type is an e_simulation_entity_type.
+   object_index names the object that the entity stands for. It is the group number for breakable surfaces
+   and NONE for game engine globals. */
+long __fastcall simulation_entity_new(long entity_type, long object_index);
 
 /* Returns true and fills identifiers only if it reserves the whole chain for an object and its variant children.
    Variant children are objects that the model variant attaches to the parent, such as a turret.
    Only the distributed host reserves a chain. Its two to four entities are created and deleted together.
    The caller attaches the identifiers to the objects and captures their initial state. */
 bool __fastcall simulation_entities_new(
-	long *identifiers, long count, long const *handler_indices, long const *object_indices);
+	long *identifiers, long count, long const *entity_type_list, long const *object_indices);
 
 /* Clears the entity's link to the object in a distributed game.
    Only the slot bits of identifier select the entry. object_index is unused.

@@ -80,9 +80,9 @@ void havok_component_remove_from_world(s_havok_component *component)
 		for (long overlap_index = component->phantom_overlaps->size - 1; overlap_index >= 0; --overlap_index)
 		{
 			s_havok_component_phantom_overlap *overlap = &component->phantom_overlaps->data[overlap_index];
-			s_physics_model_material *materials = ((s_shape_block_table *)tag_data)->materials;
+			s_physics_model_material *materials = ((s_physics_model_tag *)tag_data)->materials;
 			short rule_index = materials[overlap->material_index].phantom_force_index;
-			s_havok_phantom_force_definition *rule = &((s_shape_block_table *)tag_data)->phantom_forces[rule_index];
+			s_havok_phantom_force_definition *rule = &((s_physics_model_tag *)tag_data)->phantom_forces[rule_index];
 			if (havok_object_get_if_valid(overlap->object_index))
 			{
 				object_set_physics_at_rest(overlap->object_index, false);

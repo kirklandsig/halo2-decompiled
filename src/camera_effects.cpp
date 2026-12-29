@@ -56,14 +56,11 @@ enum
 	/* g_scenario->flags: a campaign map starts out of white and not out of black */
 	k_scenario_starts_white_flag = 0x80,
 
-	/* With this hit_rules bit, a directional hit with an owner object lights only the lower indicator. */
+	/* With this hit_rules bit, a hit that lights the damage indicators lights only the lower one. */
 	k_damage_shows_from_below_flag = 0x100,
 
-	/* s_camera_effects_globals::flags */
-	k_camera_shake_active_flag = 1 << 0,
-	k_camera_shake_fading_out_flag = 1 << 1,
-
-	/* A new flash can show even with zero ticks left. A new kick (a push of the view) or shake
+	/* s_player_camera_effects::flags. A new effect sets its flag, and the next camera_effects_update clears it.
+	   A new flash can show even with zero ticks left. A new kick (a push of the view) or shake
 	   skips the fade and priority scaling. The wave still scales a new shake. */
 	k_camera_new_flash_flag = 1 << 0,
 	k_camera_new_kick_flag = 1 << 1,
@@ -75,9 +72,11 @@ enum
 	_camera_shake_roll
 };
 
-/* Where the times of an effect are in thirtieths of a second. */
+/* Scripts give the time of a screen fade in thirtieths of a second. */
 #define k_seconds_per_thirtieth (1.0f / 30.0f)
 
+/* True from the start of a campaign map to its first fade from a color. The fade is then white or black, as the
+   scenario says. Otherwise it has the color in g_screen_fade_color. */
 byte g_screen_fade_uses_scenario_color;
 /* the e_screen_flash_blend of each type of flash; type 0 is no flash */
 short g_camera_effects_flash_type_table[_screen_flash_tint + 1] =
@@ -134,7 +133,7 @@ static __forceinline bool local_player_present(long index)
 
 	if (index != NONE)
 	{
-		result = g_local_player_assignments->entries[index] != NONE;
+		result = g_local_player_assignments->players_by_user[index] != NONE;
 	}
 	return result;
 }
@@ -150,22 +149,22 @@ void camera_effects_update(void)
 	s_camera_effects_globals *camera_effects = g_camera_effects_globals;
 	long index;
 
-	/* the fade of the screen and the scripts' shake */
-	if (camera_effects->duration != NONE &&
-		g_game_time_globals->game_time - camera_effects->start_time > camera_effects->duration &&
-		!camera_effects->reverse)
+	/* the end of the screen fade, then one tick of the scripted shake */
+	if (camera_effects->screen_fade_ticks != NONE &&
+		g_game_time_globals->game_time - camera_effects->screen_fade_start_time > camera_effects->screen_fade_ticks &&
+		!camera_effects->screen_fade_holds_color)
 	{
-		camera_effects->duration = NONE;
+		camera_effects->screen_fade_ticks = NONE;
 	}
-	if (camera_effects->flags & k_camera_shake_active_flag)
+	if (camera_effects->shake_flags & k_camera_shake_active_flag)
 	{
-		if (camera_effects->remaining_fade_ticks > 0)
+		if (camera_effects->shake_fade_ticks_left > 0)
 		{
-			camera_effects->remaining_fade_ticks--;
+			camera_effects->shake_fade_ticks_left--;
 		}
-		else if (camera_effects->flags & k_camera_shake_fading_out_flag)
+		else if (camera_effects->shake_flags & k_camera_shake_fading_out_flag)
 		{
-			camera_effects->flags &= ~k_camera_shake_active_flag;
+			camera_effects->shake_flags &= ~k_camera_shake_active_flag;
 			g_rumble_state->shake_scale = 0.0f;
 			g_rumble_state->shake_left_motor = 0.0f;
 			g_rumble_state->shake_right_motor = 0.0f;
@@ -214,16 +213,17 @@ void camera_effects_update(void)
 			{
 				slot->shake_ticks--;
 			}
-			if (slot->shake_fade_ticks > 0)
+			if (slot->extra_shake_ticks > 0)
 			{
-				slot->shake_fade_ticks--;
-				if (slot->shake_fade_ticks == 0)
+				slot->extra_shake_ticks--;
+				if (slot->extra_shake_ticks == 0)
 				{
 					g_rumble_state->entries[index].base_left_motor = 0.0f;
 					g_rumble_state->entries[index].base_right_motor = 0.0f;
-					/* Clear both motor levels, the distance and the angle. */
+					/* The extra shake is over. Clear its two motor levels, its distance and its angle.
+					   The end of camera_effects_apply_motion explains the extra shake. */
 					memset(&slot->extra_shake_left_motor, 0,
-						offsetof(s_player_camera_effects, shake_fade_ticks) - offsetof(s_player_camera_effects, extra_shake_left_motor));
+						offsetof(s_player_camera_effects, extra_shake_ticks) - offsetof(s_player_camera_effects, extra_shake_left_motor));
 				}
 			}
 		}
@@ -253,11 +253,11 @@ void camera_effects_initialize(void)
 	s_camera_effects_globals *camera_effects = g_camera_effects_globals;
 
 	memset(camera_effects, 0, sizeof(*camera_effects));
-	camera_effects->duration = NONE;
+	camera_effects->screen_fade_ticks = NONE;
 	camera_effects->initialization_tick = g_game_time_globals->game_time;
 	g_screen_fade_uses_scenario_color = false;
 	g_screen_fade_color = *g_color_rgb_black;
-	if (g_current_game->game_type == _game_state_campaign)
+	if (g_current_game->game_mode == _game_mode_campaign_level)
 	{
 		if (g_scenario->flags & k_scenario_starts_white_flag)
 		{
@@ -357,9 +357,9 @@ void screen_fade_from_color(real red, short duration_in_thirtieths, real green, 
 	scaled = scaled * (real)time->ticks_per_second;
 	long ticks = real_to_long(scaled);
 	camera_effects = g_camera_effects_globals;
-	camera_effects->duration = (short)ticks;
-	camera_effects->reverse = false;
-	camera_effects->start_time = time->game_time;
+	camera_effects->screen_fade_ticks = (short)ticks;
+	camera_effects->screen_fade_holds_color = false;
+	camera_effects->screen_fade_start_time = time->game_time;
 	g_screen_fade_uses_scenario_color = false;
 }
 
@@ -379,9 +379,9 @@ void screen_fade_to_color(short duration_in_thirtieths, real red, real green, re
 	scaled = scaled * (real)time->ticks_per_second;
 	long ticks = real_to_long(scaled);
 	camera_effects = g_camera_effects_globals;
-	camera_effects->duration = (short)ticks;
-	camera_effects->reverse = true;
-	camera_effects->start_time = time->game_time;
+	camera_effects->screen_fade_ticks = (short)ticks;
+	camera_effects->screen_fade_holds_color = true;
+	camera_effects->screen_fade_start_time = time->game_time;
 }
 
 // Gets the color over a local player's screen and its strength. A whole-screen fade hides the player's flash
@@ -392,7 +392,7 @@ void screen_fade_evaluate(long local_index, s_screen_fade_result *result)
 	s_camera_effects_globals *camera_effects = g_camera_effects_globals;
 
 	result->amount = 0.0f;
-	if (camera_effects->duration != NONE)
+	if (camera_effects->screen_fade_ticks != NONE)
 	{
 		real t;
 
@@ -415,9 +415,10 @@ void screen_fade_evaluate(long local_index, s_screen_fade_result *result)
 		}
 		result->color.alpha = 1.0f;
 		// Ease both ends of the fade with a cosine curve.
-		if (camera_effects->duration > 0)
+		if (camera_effects->screen_fade_ticks > 0)
 		{
-			t = (real)(g_game_time_globals->game_time - camera_effects->start_time) / (real)camera_effects->duration;
+			t = (real)(g_game_time_globals->game_time - camera_effects->screen_fade_start_time) /
+				(real)camera_effects->screen_fade_ticks;
 			if (0.0f > t)
 			{
 				t = 0.0f;
@@ -434,7 +435,7 @@ void screen_fade_evaluate(long local_index, s_screen_fade_result *result)
 		}
 		// For a fade from color, use the fraction remaining.
 		result->amount = t;
-		if (!camera_effects->reverse)
+		if (!camera_effects->screen_fade_holds_color)
 		{
 			result->amount = 1.0f - t;
 		}
@@ -601,7 +602,8 @@ void camera_effects_request_kick(long local_index, s_camera_kick_settings *setti
 	}
 }
 
-// Replaces the shake if the new one lasts longer than the time left or has higher priority.
+// Starts a shake of a local player's view. It replaces the shake in slot if it lasts longer than the time left
+// or has higher priority.
 // The duration test repeats to match the original's code. A longer shake can replace one of higher priority.
 // @retail 0x155240
 void camera_effects_request_shake(s_camera_shake_settings *settings, s_player_camera_effects *slot, real priority)
@@ -650,16 +652,19 @@ enum
 #define k_body_hit_flash_seconds 0.3f
 #define k_short_hit_flash_amount 0.3f
 
-// Requests hit effects for a local player. Does nothing for user_index NONE.
+// Shows a hit to a local player with a flash, rumble, a kick, a shake, sounds and the damage indicators.
+// Does nothing for user_index NONE.
 // The first response matching the unit's shields supplies rumble, a sound track and an optional
 // flash, blue for shields and red otherwise. The kick, shake and impact sound need no match.
 // flash_scale controls the flash. feedback_scale scales rumble and sets kick and shake priority,
 // which also scales motion once the new flags clear.
-// direction points to a vector3f for the kick. For directional hits, owner points to an
-// s_damage_owner. Indicators require an owner object index other than NONE.
+// direction points to a vector3f for the kick, which uses it even if lights_indicators is false.
+// lights_indicators asks for the damage indicators, the edges of the heads-up display that light up to show
+// where a hit came from. owner then points to an s_damage_owner. The indicators require an
+// owner object index other than NONE.
 // @retail 0x153d10
 void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *owner, void *direction, long unused,
-	real flash_scale, real feedback_scale, bool directional)
+	real flash_scale, real feedback_scale, bool lights_indicators)
 {
 	long local_index = user_index;
 	if (local_index == NONE)
@@ -755,7 +760,7 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 
 	/* A hit can force the lower indicator. Otherwise the indicators point toward the owner
 	   object's current position, which can be far from a projectile's explosion. */
-	if (directional && ((s_damage_owner const *)owner)->object_index != NONE)
+	if (lights_indicators && ((s_damage_owner const *)owner)->object_index != NONE)
 	{
 		if (definition->hit_rules & k_damage_shows_from_below_flag)
 		{
@@ -810,7 +815,7 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 				slot->damage_direction_intensity = k_damage_indicator_full;
 				if (vector3f_normalize_get_length(&relative) != 0.0f)
 				{
-					/* One of these can light up together with a side below. */
+					/* The upper or lower indicator can light up together with the left or right one. */
 					if (fabs(relative.k) > k_damage_from_above_or_below)
 					{
 						if (relative.k > 0.0f)
@@ -851,7 +856,9 @@ static inline real camera_shake_random_fraction(dword *seed)
 	return (real)(_random(seed, 0, 0) * (1.f / k_random_word_maximum_real));
 }
 
-/* A number from -1 to 1 for one shake axis. On the PC all three axes share the third draw. */
+/* A number from -1 to 1 for one shake axis. All three axes share the third of three draws, on the console too.
+   The compiled console code makes all three draws before it reads one. The PC form makes them beforehand and
+   keeps the result in shake. */
 #define SHAKE_FRACTION PORT_OR_CONSOLE(shake, (camera_shake_random_fraction(&random->local_seed) * 2.0f - 1.0f))
 
 /* Returns the third draw scaled to [-1, 1]. The first two advance the seed as on the console. */
@@ -898,7 +905,8 @@ static __forceinline void matrix4x3_from_axis_angle(transform4x3f *matrix, vecto
 	matrix->position.x = 0.0f;
 }
 
-// Moves the local player's camera for a scripted shake, a hit or a teleporter warning.
+// Adds the motion of a scripted shake, a hit or a teleporter warning to matrix. The matrix is an adjustment of
+// the local player's view in the view's own axes: x forward, y left, z up. Does nothing for local_index NONE.
 // A scripted shake takes the place of the player's kick and shake. New kicks and shakes skip the fade
 // and priority scaling. The wave still scales a new shake. The script's distances for x and y change
 // places, as in the original.
@@ -910,21 +918,21 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
 		return;
 	}
 	s_camera_effects_globals *camera_effects = g_camera_effects_globals;
-	dword flags = camera_effects->flags;
+	dword flags = camera_effects->shake_flags;
 	if (flags & k_camera_shake_active_flag)
 	{
 		/* the shake that a script started */
 		real amount = *(real *)&camera_effects->shake_strength; /* the long holds the bits of a real */
 		transform4x3f transform = *g_real_math_identity_matrix4x3;
-		if (camera_effects->remaining_fade_ticks > 0)
+		if (camera_effects->shake_fade_ticks_left > 0)
 		{
 			if (flags & k_camera_shake_fading_out_flag)
 			{
-				amount *= (real)camera_effects->remaining_fade_ticks / (real)camera_effects->fade_duration_ticks;
+				amount *= (real)camera_effects->shake_fade_ticks_left / (real)camera_effects->shake_fade_duration_ticks;
 			}
 			else
 			{
-				amount *= 1.0f - (real)camera_effects->remaining_fade_ticks / (real)camera_effects->fade_duration_ticks;
+				amount *= 1.0f - (real)camera_effects->shake_fade_ticks_left / (real)camera_effects->shake_fade_duration_ticks;
 			}
 		}
 		if (0.0f > amount)
@@ -1020,11 +1028,11 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
 			real angle = raw_angle > 0.0f ? raw_angle : 0.0f;
 			/* An extra shake rides on a player shake. Its motion fades but its rumble stays
 			   steady until the timer expires. Nothing in the game starts one. */
-			if (slot->shake_fade_ticks > 0)
+			if (slot->extra_shake_ticks > 0)
 			{
-				real fade = (real)slot->shake_fade_ticks * time->seconds_per_tick * k_extra_shake_share_per_second;
-				distance += slot->fading_distance * fade;
-				angle += slot->fading_angle * fade;
+				real fade = (real)slot->extra_shake_ticks * time->seconds_per_tick * k_extra_shake_share_per_second;
+				distance += slot->extra_shake_distance * fade;
+				angle += slot->extra_shake_angle * fade;
 				real left_motor = slot->extra_shake_left_motor;
 				real right_motor = slot->extra_shake_right_motor;
 				s_player_rumble_state *entry = &g_rumble_state->entries[local_index];

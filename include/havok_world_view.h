@@ -48,7 +48,11 @@ public:
 	   The registration option controls whether the world registers the listener.
 	   Further calls have no effect until the test is disabled. */
 	void havok_world_enable_contact_threshold(s_havok_world_option registration);
+
+	/* Turns that test off and frees its listener. */
 	void havok_world_disable_contact_threshold();
+
+	/* Adds a listener for islands, groups of bodies simulated together, that wake or go to sleep. */
 	void havok_world_add_island_listener(c_havok_island_listener *island_listener);
 
 	/* Install and retain the filter that chooses which pairs get a search for the time of first
@@ -71,7 +75,7 @@ public:
 	byte uses_threshold_listener;
 	bool is_listener_registered;
 	char unknown241[0x250 - 0x241];
-	c_havok_counted_world_filter *held_pair_filter;
+	c_havok_counted_world_filter *pair_filter;
 	/* Registration needs the contact interface. Cleanup deletes through the reference-counted base. */
 	union
 	{
@@ -84,7 +88,7 @@ public:
 CHECK_OFFSET(c_havok_world_view, contact_listeners, 0xb4);
 CHECK_OFFSET(c_havok_world_view, axis_sweep_arrays, 0xc4);
 CHECK_OFFSET(c_havok_world_view, step_collision_filter, 0x144);
-CHECK_OFFSET(c_havok_world_view, held_pair_filter, 0x250);
+CHECK_OFFSET(c_havok_world_view, pair_filter, 0x250);
 CHECK_OFFSET(c_havok_world_view, threshold_listener, 0x254);
 CHECK_SIZE(c_havok_world_view, 0x260);
 #undef c_havok_world_view

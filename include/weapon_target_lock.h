@@ -29,8 +29,9 @@ bool __fastcall weapon_get_recent_target(long weapon_index, long *out_object_ind
    homing. A biped can also allow it without a marker. Either can require shields to remain. */
 bool __fastcall weapon_charged_shot_can_track(s_weapon_target_reference *target);
 
-/* Returns true if the weapon's first trigger charges while it is held and is fully charged now.
-   With ignore_charge_state set it need not be charged. */
+/* Returns true if the weapon's first trigger tells a press from a hold, charges on a hold and is fully charged
+   now. With ignore_charge_state set it need not be charged. A trigger with _trigger_behavior_charge also charges
+   while held, but gives false. */
 bool __fastcall weapon_charges_on_hold(long weapon_index, bool ignore_charge_state);
 
 #endif

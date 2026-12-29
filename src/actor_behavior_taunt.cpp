@@ -93,16 +93,16 @@ s_slot_trigger_handler g_actor_behavior_choose_weapon =
 short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	if (actor->prop_ref_index != NONE && actor->firing_state != _actor_firing_burst)
+	if (actor->current_target_prop_ref_index != NONE && actor->firing_state != _actor_firing_burst)
 	{
 		s_unit_record *unit = (s_unit_record *)object_get(actor->unit_index);
-		s_prop_datum *target = prop_ref_get(actor->prop_ref_index);
-		s_actor_object_observation *target_state = prop_state_get_from_ref(target);
+		s_prop_ref *target = prop_ref_get(actor->current_target_prop_ref_index);
+		s_actor_object_observation *target_state = prop_observation_get_from_ref(target);
 		s_character_weapon_settings *first_settings = NULL;
 		s_character_weapon_settings *third_settings = NULL;
 		s_character_weapon_settings *second_settings = NULL;
-		short current_slot = unit->current_weapon_index;
-		bool is_strong_target = target_state->vehicle_index != NONE || prop_has_strong_actor(actor->prop_ref_index);
+		short current_slot = unit->primary_weapon_slot;
+		bool is_strong_target = target_state->vehicle_index != NONE || prop_has_strong_actor(actor->current_target_prop_ref_index);
 		point3f const *target_position = &target_state->position;
 		real x_offset = target_position->x - actor->position.x;
 		real y_offset = target_position->y - actor->position.y;

@@ -1,9 +1,16 @@
 // @flags /O2 /GL- /GX
-// Ray and box casts find possible collisions by crossing sorted endpoints in order of travel.
-// Each endpoint marks the low or high face of a box along one axis.
+// Casts rays or a moving box through the bounding boxes of the axis sweep (havok_axis_sweep.h) to find
+// possible collisions. havok_sweep_cast_rays is the place to begin. Its rays share one origin.
+// havok_sweep_cast_box moves a box along a segment and crosses endpoints separately with each face.
+//
+// The sweep keeps one sorted list of endpoints per axis. Each endpoint marks the low or high face of a box
+// along that axis. A cast crosses the endpoints in order of travel and meets a box when it overlaps the box
+// on all three axes. The caller can supply shorter lists from havok_sweep_collect_endpoints, called query
+// lists here. Every list has a sentinel at each end, an endpoint of box zero that stops the scan.
 // In a query list the last sentinel can be below the last endpoint.
-// Rays share one origin. A moving box crosses endpoints separately with each face.
-// The collector receives each matching box's owner and the ray index. Grid cells are skipped.
+//
+// The collector receives each matching box's owner and the ray index. Grid cells, the boxes that mark the
+// sweep's boundaries along x, are skipped.
 // The collector can shorten the cast by returning a smaller fraction of the path.
 #include <float.h>
 #include "havok_sweep_search.h"
@@ -85,12 +92,13 @@ struct s_havok_sweep_box_cast
 	s_havok_sweep_axis const *axes;
 };
 
-// The collector returns a stopping fraction along the segment. A single box cast uses ray index zero.
-// The casts never call the first function, and no code here shows what it does.
+// Receives each box that a cast meets and returns a stopping fraction along the segment.
+// A single box cast uses ray index zero. The casts never call the destructor, which stands first.
+// c_bounds_search_callback in havok_world.cpp is the same class as the game sees it.
 class c_havok_sweep_cast_collector
 {
 public:
-	virtual void unused_collector_slot() {}
+	virtual void unused_destructor_slot() {}
 	virtual float add_box(long owner, long ray_index) { return 0.0f; }
 };
 
@@ -183,6 +191,8 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 	havok_sweep_clear_flag_blocks(flags.data, count);
 	s_havok_sweep_endpoint *start_position[k_havok_sweep_axis_count];
 	{
+		// Find the first endpoint beyond the origin on each axis. The scan skips the sentinel and starts from
+		// the nearer end of the list. Each endpoint passed toggles its box's axis bit in both nibbles.
 		// Crossing just one endpoint places the origin inside that interval.
 		s_havok_sweep_axis const *const from = rays->axes ? rays->axes : axes;
 		char *const bits = flags.data;
@@ -525,16 +535,18 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 		}
 	}
 
-	// Swap ends for nonpositive motion so the high end always leads. Negligible motion can put both crossings past the
+	// The leading face of the moving box is the upper one if the box moves forward along the axis and the lower one
+	// otherwise. The swap below puts its values into the high variables in both cases, so low_position then belongs
+	// to the trailing face and high_position to the leading one. Negligible motion can put both crossings past the
 	// cast. A face changes a box's axis bit where the low bit of the endpoint differs from the face's toggle. Going
 	// forward, the leading face enters boxes at lower endpoints and the trailing face leaves them at upper endpoints.
 	// Going backward, the leading face enters at upper endpoints and the trailing face leaves at lower ones.
 	s_havok_vector_terms inverse;
-	s_havok_vector_terms low_offset;
-	s_havok_vector_terms high_offset;
+	s_havok_vector_terms trailing_offset;
+	s_havok_vector_terms leading_offset;
 	long step[k_havok_sweep_axis_count];
-	long high_toggle[k_havok_sweep_axis_count];
-	long low_toggle[k_havok_sweep_axis_count];
+	long leading_toggle[k_havok_sweep_axis_count];
+	long trailing_toggle[k_havok_sweep_axis_count];
 	{
 		__m128 const delta = _mm_sub_ps(box_cast->to, box_cast->from);
 		for (int i = 0; i < k_havok_sweep_axis_count; i++)
@@ -545,8 +557,8 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 			{
 				// The step is a signed byte count so the scan can run in either direction.
 				step[i] = sizeof(s_havok_sweep_endpoint);
-				low_toggle[i] = 0;
-				high_toggle[i] = 1;
+				trailing_toggle[i] = 0;
+				leading_toggle[i] = 1;
 			}
 			else
 			{
@@ -556,67 +568,67 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 				havok_sweep_cast_swap_bounds(lower_words.bits[i], upper_words[i]);
 				low_position[i]--;
 				high_position[i]--;
-				low_toggle[i] = 1;
-				high_toggle[i] = 0;
+				trailing_toggle[i] = 1;
+				leading_toggle[i] = 0;
 			}
 			float const trailing_face_start = (lower.m128_f32[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i];
 			float const center_finish = (box_cast->to.m128_f32[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i];
 			if (magnitude < FLT_EPSILON * trailing_face_start || magnitude < center_finish * FLT_EPSILON)
 			{
 				inverse.terms[i] = 0.0f;
-				low_offset.terms[i] = k_havok_sweep_inactive_offset;
-				high_offset.terms[i] = k_havok_sweep_inactive_offset;
+				trailing_offset.terms[i] = k_havok_sweep_inactive_offset;
+				leading_offset.terms[i] = k_havok_sweep_inactive_offset;
 				continue;
 			}
 			float const reciprocal = 1.0f / scaled;
 			inverse.terms[i] = reciprocal;
 			{
-				low_offset.terms[i] = ((lower.m128_f32[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i] - quantization_bias) * reciprocal;
+				trailing_offset.terms[i] = ((lower.m128_f32[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i] - quantization_bias) * reciprocal;
 			}
 			{
-				high_offset.terms[i] = ((upper.m128_f32[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i] - quantization_bias) * reciprocal;
+				leading_offset.terms[i] = ((upper.m128_f32[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i] - quantization_bias) * reciprocal;
 			}
 		}
 	}
 
 	// Each axis tracks crossings for both faces of the box.
-	float low_time[k_havok_sweep_axis_count];
-	float high_time[k_havok_sweep_axis_count];
-	low_time[0] = (float)low_position[0]->value * inverse.terms[0] - low_offset.terms[0];
-	low_time[1] = (float)low_position[1]->value * inverse.terms[1] - low_offset.terms[1];
-	low_time[2] = (float)low_position[2]->value * inverse.terms[2] - low_offset.terms[2];
-	high_time[0] = (float)high_position[0]->value * inverse.terms[0] - high_offset.terms[0];
-	high_time[1] = (float)high_position[1]->value * inverse.terms[1] - high_offset.terms[1];
-	high_time[2] = (float)high_position[2]->value * inverse.terms[2] - high_offset.terms[2];
+	float trailing_time[k_havok_sweep_axis_count];
+	float leading_time[k_havok_sweep_axis_count];
+	trailing_time[0] = (float)low_position[0]->value * inverse.terms[0] - trailing_offset.terms[0];
+	trailing_time[1] = (float)low_position[1]->value * inverse.terms[1] - trailing_offset.terms[1];
+	trailing_time[2] = (float)low_position[2]->value * inverse.terms[2] - trailing_offset.terms[2];
+	leading_time[0] = (float)high_position[0]->value * inverse.terms[0] - leading_offset.terms[0];
+	leading_time[1] = (float)high_position[1]->value * inverse.terms[1] - leading_offset.terms[1];
+	leading_time[2] = (float)high_position[2]->value * inverse.terms[2] - leading_offset.terms[2];
 	char *const bits = flags.data;
 	bits[0] = (char)k_havok_sweep_sentinel_bit;
 
 	// The trailing face goes first on ties.
-	int low_axis = havok_sweep_cast_earliest_axis(low_time);
-	int high_axis = havok_sweep_cast_earliest_axis(high_time);
+	int trailing_axis = havok_sweep_cast_earliest_axis(trailing_time);
+	int leading_axis = havok_sweep_cast_earliest_axis(leading_time);
 	for (;;)
 	{
-		float *const high_next = &high_time[high_axis];
-		float *const low_next = &low_time[low_axis];
-		if (*high_next < *low_next)
+		float *const leading_next = &leading_time[leading_axis];
+		float *const trailing_next = &trailing_time[trailing_axis];
+		if (*leading_next < *trailing_next)
 		{
-			if (*high_next > cutoff_fraction)
+			if (*leading_next > cutoff_fraction)
 			{
 				break;
 			}
 			// The leading face can encounter several boxes at once.
 			for (;;)
 			{
-				s_havok_sweep_endpoint *p = high_position[high_axis];
+				s_havok_sweep_endpoint *p = high_position[leading_axis];
 				unsigned long const id = p->id;
 				unsigned char const reached = bits[id] ^=
-					(char)(((p->value & (long)k_havok_sweep_upper_flag) ^ (char)high_toggle[high_axis]) << high_axis);
+					(char)(((p->value & (long)k_havok_sweep_upper_flag) ^ (char)leading_toggle[leading_axis]) << leading_axis);
 				if (reached >= k_havok_sweep_axis_bits)
 				{
 					if (id == 0)
 					{
-						*high_next = k_havok_sweep_past_end;
-						high_axis = havok_sweep_cast_earliest_axis(high_time);
+						*leading_next = k_havok_sweep_past_end;
+						leading_axis = havok_sweep_cast_earliest_axis(leading_time);
 						break;
 					}
 					// Only a full overlap can shorten the remaining cast.
@@ -631,40 +643,40 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 					}
 				}
 				unsigned short const value = p->value;
-				high_position[high_axis] = (s_havok_sweep_endpoint *)((char *)p + step[high_axis]);
-				p = high_position[high_axis];
+				high_position[leading_axis] = (s_havok_sweep_endpoint *)((char *)p + step[leading_axis]);
+				p = high_position[leading_axis];
 				if (value != p->value)
 				{
-					*high_next = (float)p->value * inverse.terms[high_axis] - high_offset.terms[high_axis];
-					high_axis = havok_sweep_cast_earliest_axis(high_time);
+					*leading_next = (float)p->value * inverse.terms[leading_axis] - leading_offset.terms[leading_axis];
+					leading_axis = havok_sweep_cast_earliest_axis(leading_time);
 					break;
 				}
 			}
 		}
 		else
 		{
-			if (*low_next > cutoff_fraction)
+			if (*trailing_next > cutoff_fraction)
 			{
 				break;
 			}
 			// The trailing face toggles the axis bit at exits without reporting hits.
-			char const toggle = (char)low_toggle[low_axis];
+			char const toggle = (char)trailing_toggle[trailing_axis];
 			s_havok_sweep_endpoint *p;
 			for (;;)
 			{
-				p = low_position[low_axis];
+				p = low_position[trailing_axis];
 				unsigned long const id = p->id;
 				unsigned char const overlap_bits = bits[id] ^=
-					(char)(((p->value & (long)k_havok_sweep_upper_flag) ^ toggle) << low_axis);
+					(char)(((p->value & (long)k_havok_sweep_upper_flag) ^ toggle) << trailing_axis);
 				if (overlap_bits > k_havok_sweep_sentinel_bit)
 				{
-					*low_next = k_havok_sweep_past_end;
-					low_axis = havok_sweep_cast_earliest_axis(low_time);
+					*trailing_next = k_havok_sweep_past_end;
+					trailing_axis = havok_sweep_cast_earliest_axis(trailing_time);
 					goto resume_cast;
 				}
 				unsigned short const value = p->value;
-				s_havok_sweep_endpoint *&position = low_position[low_axis];
-				position = (s_havok_sweep_endpoint *)((char *)p + step[low_axis]);
+				s_havok_sweep_endpoint *&position = low_position[trailing_axis];
+				position = (s_havok_sweep_endpoint *)((char *)p + step[trailing_axis]);
 				p = position;
 				if (value == p->value)
 				{
@@ -672,8 +684,8 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 				}
 				break;
 			}
-			*low_next = (float)p->value * inverse.terms[low_axis] - low_offset.terms[low_axis];
-			low_axis = havok_sweep_cast_earliest_axis(low_time);
+			*trailing_next = (float)p->value * inverse.terms[trailing_axis] - trailing_offset.terms[trailing_axis];
+			trailing_axis = havok_sweep_cast_earliest_axis(trailing_time);
 		resume_cast:
 			;
 		}

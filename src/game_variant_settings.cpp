@@ -14,7 +14,7 @@
 s_game_variant_settings *game_variant_settings_table(void)
 {
 	s_game_variant_settings *result = NULL;
-	s_user_interface_shared_globals *shared_globals = ui_mode_definition_get();
+	s_user_interface_shared_globals *shared_globals = ui_shared_globals_get();
 
 	if (shared_globals && shared_globals->game_variant_settings.tag_index != NONE)
 		result = (s_game_variant_settings *)

@@ -1,5 +1,6 @@
 /* Actors rate what they see and hear, weigh threats and choose a combat target.
-   The group shares a record called a prop for each known object or swarm.
+   An actor's clump is a group of nearby teammates. The clump shares a record called a prop
+   for each known object or swarm.
    prop_ref_index identifies an actor's reference, if any. prop_index identifies the shared prop.
    For props the actor follows closely, a tracking record holds its own observations and scores.
    actor_assess_combat_situation chooses the target from these scores.
@@ -13,8 +14,10 @@
 
 #include "base_definitions.h"
 
-/* In increasing order of danger. Each level requests an alert state. Felt threat stays at zero
-   below _threat_facing. For a recent hit, body damage takes precedence over shield damage. */
+/* How dangerous a prop is to the actor, in increasing order. Each level requests an alert state.
+   actor_update_threat_and_friendly_fire turns the actor's greatest level into felt_threat, a number
+   from the AI globals. It stays at zero below _threat_facing. For a recent hit, body damage takes
+   precedence over shield damage. */
 enum e_prop_threat_level
 {
 	_threat_none = 0,
@@ -39,7 +42,7 @@ union point3f;
 struct s_location;
 union vector3f;
 struct s_actor_view;
-struct s_prop_datum;
+struct s_prop_ref;
 
 /* Gets the object's sight point and world position, plus the location and velocity of its outermost
    parent. Units and creatures use the head marker for sight. If it is missing, units use the first
@@ -123,7 +126,7 @@ bool __fastcall actor_has_powerful_weapon(long actor_index);
 
 /* Advances the event, death, attacker and sight timers. The timer clears the recent attacker
    flag at 1.5 seconds. actor_clear_recent_attacker_flags can clear it sooner. */
-void __fastcall prop_ref_tick_timers(s_prop_datum *node);
+void __fastcall prop_ref_tick_timers(s_prop_ref *node);
 
 /* Return true if a destroyed object has a body part waiting to enter its next damage stage.
    If supplied, remaining_ticks_out receives the ticks remaining for the first such part,
@@ -149,8 +152,8 @@ real __fastcall actor_get_prop_notice_increment(long actor_index, long prop_ref_
    or the vehicle until the actor's attention is established. */
 void __fastcall actor_assess_combat_situation(long actor_index);
 
-/* Requests an immediate prop update even without detection. The observer is sampled before
-   the sleep check. Sleeping actors skip tracking.
+/* Requests an immediate prop update even without detection. Sleeping actors skip tracking.
+   prop_ref_update_tracking makes that sleep check, after the observer is sampled.
    A swarm uses cached positions to choose the creature nearest the prop's last known position,
    then samples that creature. An empty swarm skips the update. */
 void __fastcall actor_force_prop_update(long actor_index, long prop_ref_index);

@@ -301,7 +301,7 @@ c_xbox_live_menu_list::c_xbox_live_menu_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_xbox_live_menu_list::handle_item)
 {
-	data = user_interface_data_new("xbox live menu list", k_xbox_live_menu_row_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("xbox live menu list", k_xbox_live_menu_row_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -392,7 +392,7 @@ bool __stdcall xbox_live_menu_download_confirmed(long controller_index)
 // for the downloads. The menu remembers all choices except downloads. Without a list of playlists the first two rows
 // open nothing. They only ask whether the list is downloading and ignore the answer.
 // @retail 0x230f92
-void c_xbox_live_menu_list::handle_item(s_controller_reference **controller, long *item)
+void c_xbox_live_menu_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	s_matchmaking_hopper_map_block block;
 
@@ -563,7 +563,7 @@ c_pause_game_list::c_pause_game_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_pause_game_list::handle_item)
 {
-	data = user_interface_data_new("pause game list", k_pause_game_item_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("pause game list", k_pause_game_item_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -861,7 +861,7 @@ bool c_profile_edit_menu_screen::handle_event(s_widget_event *event)
 
 				if (TEST_FIELD_BIT(g_player_slots[controller].signed_in))
 				{
-					player_slot_profile_get(controller)->set_profile(g_window_manager.profile_edit.profile_index);
+					player_slot_profile_get(controller)->apply_profile(g_window_manager.profile_edit.profile_index);
 				}
 				else
 				{
@@ -902,7 +902,7 @@ void c_pause_game_list::bind_item_row(c_ui_widget *widget, long unused)
 	{
 		long string_handle;
 
-		switch ((short)widget_item(widget)->datum_index)
+		switch ((short)widget_as_list_row(widget)->datum_index)
 		{
 		case _pause_game_item_resume:
 			string_handle = _text_resume;
@@ -953,7 +953,7 @@ void pause_game_screen_update_objectives(c_pause_game_screen *screen)
 	c_ui_widget *text = screen->find_child(_ui_widget_label, _pause_label_objectives, false);
 	c_ui_text_base *text_object;
 
-	if (text && (text_object = text->widget_get_text_buffer()) != NULL)
+	if (text && (text_object = text->widget_get_text()) != NULL)
 	{
 		// A shared tab stop lines up the text after each box.
 		long size = sizeof(g_pause_game_objectives_tab_stop);
@@ -1000,7 +1000,7 @@ void pause_game_screen_update_objectives(c_pause_game_screen *screen)
 				}
 			}
 		}
-		text->widget_get_text_buffer()->set_text(buffer);
+		text->widget_get_text()->set_text(buffer);
 	}
 }
 
@@ -1098,7 +1098,7 @@ void c_xbox_live_menu_screen::update_tree()
 	}
 	if (widget)
 	{
-		widget->widget_get_text_buffer()->set_text(message_of_the_day.text);
+		widget->widget_get_text()->set_text(message_of_the_day.text);
 	}
 	c_ui_widget::update_tree();
 }

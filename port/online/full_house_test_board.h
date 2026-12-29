@@ -76,7 +76,7 @@ static inline bool normalize_aim(vector3f &along, real *distance = NULL)
    The game's interaction search also needs the full player reference. */
 static long house_local_player(long local, long *reference = NULL)
 {
-	long player = g_local_player_assignments ? g_local_player_assignments->entries[local] : NONE;
+	long player = g_local_player_assignments ? g_local_player_assignments->players_by_user[local] : NONE;
 	if (reference)
 		*reference = player;
 	return player == NONE ? NONE : player & (PLAYERS - 1);

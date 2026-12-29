@@ -11,7 +11,7 @@ bool unit_is_dual_wielding(long unit_index)
 	bool result = false;
 
 	// These are the inventory slots selected by the two hands. Stowed weapons don't count.
-	if (unit->current_weapon_index != NONE && unit->secondary_weapon_index != NONE)
+	if (unit->primary_weapon_slot != NONE && unit->secondary_weapon_slot != NONE)
 	{
 		result = true;
 	}

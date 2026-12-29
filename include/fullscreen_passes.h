@@ -21,10 +21,11 @@ struct color3f;
 struct s_coefficient_layout;
 struct s_render_model_matrix_set;
 
-/* A node positions a moving part of the model. Each triangle corner stores a block index
-   as a real and four weights.
-   The triangle sampler assumes ten blocks of 16 reals per node.
-   The selected block holds a base color and the changes that the weights apply to it. */
+/* One corner of a triangle, as light_transfer_sample_triangle reads it. It has the index of a block
+   of light values, stored as a real, and four weights.
+   The selected block holds a base color and the changes that the weights apply to it.
+   The triangle sampler assumes ten blocks of 16 reals per node. A node positions a moving part
+   of the model. */
 struct s_sample_point
 {
 	real index;
@@ -65,7 +66,9 @@ enum e_exposure_mode
 	_exposure_mode_measure_only = 3,
 };
 
-/* Draws count views from source, including the interface, with the given mode, player count and layout.
+/* Draws the count views of a frame from source, including the interface. mode is an e_frame_mode
+   (timed_effect.h), players the number of player views and layout an e_split_screen_layout
+   (render_frame_views.h).
    Nonzero is_interface_view selects the interface. A cutscene shares one player view.
    Each player view tries the object camera first. Both cameras need a vertical field of view
    above 0.0001 radians to draw the world. Only a cutscene lets the object camera replace
@@ -92,7 +95,9 @@ real *__fastcall table_entry_data(long handle);
    A positive cycle length selects the sole sample or blends adjacent samples at the current phase. */
 void __fastcall light_samples_update(void);
 
-/* Caches light in node coordinates. Returns true unless render memory allocation fails.
+/* Samples the level's lighting at an object's nodes and caches it in their coordinates.
+   Light transfer means that each vertex gets its light from weights stored with the model.
+   Returns true unless render memory allocation fails.
    section_indices selects a section per region, with up to two lit nodes. center is unused.
    Skips cached objects, new objects beyond the 24-entry limit and lighting needing no storage.
    In full-detail split screen on PC, a detail change discards the old entry first.
@@ -113,8 +118,9 @@ void *__fastcall light_transfer_get_vertex_stream(
 void __fastcall light_transfer_set_shader_constants(
 	long object_index, s_coefficient_layout const *layout, long region_index);
 
-/* Returns true for a cached object and writes RGB clamped to 0 through 1 and the stored direction
-   times 0.8. Animated and fallback lighting can leave an old direction.
+/* Finds the cached light at a point in a triangle of an object's model. Returns true for a cached object.
+   result then holds RGB clamped to 0 through 1 and direction_out the stored direction times 0.8.
+   Animated and fallback lighting can leave an old direction.
    fraction0 and fraction1 weight point1 and point2. The remaining weight goes to point0.
    The region needs a lit node. An index past the last lit node selects node zero. */
 bool __fastcall light_transfer_sample_triangle(
@@ -134,7 +140,8 @@ void __stdcall screen_quad_draw_textures(
 	long target, long blend, dword color_write, bool use_depth, bool depth_write, real depth,
 	real distortion, real scale, long count, bool full_surface, bool viewport_textures);
 
-/* Copies into target's camera rectangle without filtering. Each source coordinate scales
+/* Copies the picture of one render target into target's camera rectangle without filtering.
+   texture is the index of the render target to read. Each source coordinate scales
    by the ratio of the texture dimension to the target dimension. */
 void __stdcall render_target_copy(long texture, long target);
 

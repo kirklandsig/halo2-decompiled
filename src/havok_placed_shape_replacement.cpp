@@ -15,7 +15,7 @@ public:
 // A shape in the loaded map's tag data is never freed. If the volume held its last reference,
 // the count goes back to one.
 // @retail 0x30b780
-void c_havok_placed_query_shape::havok_placed_shape_replace(c_havok_query_volume_shape *shape)
+void c_havok_placed_query_volume::havok_placed_shape_replace(c_havok_query_volume_shape *shape)
 {
 	shape->reference_count++;
 	shape_kind = shape->shape_kind();

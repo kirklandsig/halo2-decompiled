@@ -46,9 +46,11 @@ void __fastcall player_configuration_cache_reset(void);
    The caller then resets the cache. */
 bool __fastcall player_configuration_cache_load(void);
 
-/* Builds writes for entries with k_recent_player_changed_flag while room remains for a record
-   and four properties. The player need no longer be local.
-   Supply one 64-byte name buffer per record. All three count outputs are optional. */
+/* Builds requests to write the statistics of entries with k_recent_player_changed_flag while room
+   remains for a record and four properties. The player need no longer be local.
+   Supply one 64-byte name buffer per record. All three count outputs are optional.
+   The flag stays set. After a successful write, call player_configuration_cache_finish_write
+   (player_configuration_cache_written.h) to clear it. */
 void __fastcall player_configuration_cache_build_write_requests(
 	long record_capacity, s_cache_property_record *records, long property_capacity,
 	s_cache_property *properties, byte *buffers, long *record_count, long *property_count,
@@ -57,11 +59,13 @@ void __fastcall player_configuration_cache_build_write_requests(
 /* Updates cached names, appearances and highest levels from complete statistics replies.
    Skips other statistics boards, records without exactly four properties and players absent
    from the cache. Expects the name first, then the three numbers.
-   A missing value (type 0) preserves the old data but still counts as a refresh.
-   An unexpected type or a null string pointer for type 4 prevents the refresh. */
+   The types are those of e_cache_property_type in recent_player_records.h.
+   A missing value (_cache_property_none) preserves the old data but still counts as a refresh.
+   An unexpected type or a name (_cache_property_text) with a null address prevents the refresh. */
 void __fastcall player_configuration_cache_store_read_results(s_cache_property_record *records, long count);
 
-/* Adds or updates the player from a view of s_player_properties. An unknown highest level
+/* Adds or updates the player. Pass an s_player_properties cast to s_cached_player_source as source.
+   That type is defined in recent_players_cache.cpp and has the same size. An unknown highest level
    preserves the previous level. Moves the player to the front of the meeting list and marks
    changed local properties for a later statistics write.
    Setting recent marks a meeting. Passing false preserves any earlier mark. */

@@ -9,6 +9,9 @@
 #include "structure_geometry.h"
 
 // Writes the surface velocity to result and returns true if the material has usable axes and an offset curve.
+// The axes are the directions on the surface in which the texture coordinates U and V scroll. They are usable if
+// scroll_axes_index names an entry of the BSP. An offset curve is the shader's curve that shifts a texture along
+// U or V over time.
 // The surface moves opposite the shader's U and V scroll along the material axes. Try the second
 // bitmap only if the first has neither offset curve. A curve with zero speed still counts.
 // Returns false without usable axes or curves and leaves result untouched.
@@ -29,13 +32,13 @@ bool structure_get_surface_velocity(long material_index, vector3f *result)
 		{
 			u_speed = 0.0f - u_speed;
 			vector3f u_velocity, v_velocity;
-			u_velocity.i = axes->first.i * u_speed;
-			u_velocity.j = axes->first.j * u_speed;
-			u_velocity.k = axes->first.k * u_speed;
+			u_velocity.i = axes->u.i * u_speed;
+			u_velocity.j = axes->u.j * u_speed;
+			u_velocity.k = axes->u.k * u_speed;
 			v_speed = 0.0f - v_speed;
-			v_velocity.i = axes->second.i * v_speed;
-			v_velocity.j = axes->second.j * v_speed;
-			v_velocity.k = axes->second.k * v_speed;
+			v_velocity.i = axes->v.i * v_speed;
+			v_velocity.j = axes->v.j * v_speed;
+			v_velocity.k = axes->v.k * v_speed;
 			result->i = v_velocity.i + u_velocity.i;
 			result->j = v_velocity.j + u_velocity.j;
 			result->k = v_velocity.k + u_velocity.k;

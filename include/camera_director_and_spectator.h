@@ -1,4 +1,6 @@
-/* The unused director supports free flight, scripts and orbit.
+/* The director and spectator cameras. The update routine of each builds the command that tells the camera
+   observer where to put a local player's view. camera_modes.h chooses the routine.
+   The game never selects the director, which supports free flight, scripts and orbit.
    The spectator watches a fatal fall or gives a player without a unit a view,
    even before the first multiplayer spawn. */
 
@@ -33,12 +35,15 @@ struct s_camera_spectator_state
 /* The free camera cuts straight to the new view for this many updates. */
 extern byte g_camera_free_snap_frames_remaining;
 
-/* Restores the last director position and facing across all users.
-   First use starts at the scenario's first start location or, failing that, the origin. */
+/* Sets up one local user's director state at the last director position and facing, which all users share.
+   First use starts at the scenario's first start location or, failing that, the origin.
+   User zero's state must stay in place, because g_camera_director_primary_state keeps a pointer to it. */
 void __fastcall camera_director_initialize(s_camera_director_state *state, long local_user_index);
 
-/* Builds the director's next camera command. camera_modes_update leaves look input inactive,
-   so scripting saves user zero's previous view and runs the script with a loaded structure.
+/* Builds the director's next camera command.
+   state is an s_camera_director_state and input is an s_camera_update_input.
+   camera_modes_update leaves look input inactive, so during scripting the script supplies the command.
+   User zero's previous view is then saved, which requires a loaded structure.
    Active look input during scripting restores the saved position and facing and requests a cut. */
 void __stdcall camera_director_on_update(void *state, void *input, s_observer_command *command);
 

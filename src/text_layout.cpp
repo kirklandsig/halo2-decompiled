@@ -81,13 +81,13 @@ void __stdcall text_measure_add_glyph(long iterator, long font, long character, 
 }
 
 // Measures decoded text laid out inside bounds. Gives the rectangle around its visible glyphs (ink_bounds) and the
-// place of a cursor at its end (line_bounds).
+// place of a cursor at its end (cursor_bounds).
 // ink_bounds truncates glyph edges toward zero after adding one pixel at the right and bottom. With no ink, left and
 // top stay at SHRT_MAX, right and bottom at SHRT_MIN. The cursor is one pixel wide. It uses the last unscaled font
 // heights, initially zero if no header is available.
 // @retail 0x13ea60
 void text_measure_characters(short_rectangle2d const *bounds, short_rectangle2d *ink_bounds,
-	short_rectangle2d *line_bounds, dword const *text, real scale)
+	short_rectangle2d *cursor_bounds, dword const *text, real scale)
 {
 	short position[2]; /* x and the baseline after the last character */
 	s_font_header *header = font_get(g_font_index_table[g_text_draw_state.font]);
@@ -101,10 +101,10 @@ void text_measure_characters(short_rectangle2d const *bounds, short_rectangle2d 
 		g_text_measured_bounds.descending_height = header->descending_height;
 	}
 	text_layout_lines(text_measure_add_glyph, bounds, position, NULL, 0, scale, text);
-	line_bounds->left = position[0];
-	line_bounds->right = position[0] + 1;
-	line_bounds->top = position[1] - g_text_measured_bounds.ascending_height;
-	line_bounds->bottom = position[1] + g_text_measured_bounds.descending_height;
+	cursor_bounds->left = position[0];
+	cursor_bounds->right = position[0] + 1;
+	cursor_bounds->top = position[1] - g_text_measured_bounds.ascending_height;
+	cursor_bounds->bottom = position[1] + g_text_measured_bounds.descending_height;
 	*ink_bounds = g_text_measured_bounds.rectangle;
 }
 
@@ -362,8 +362,9 @@ void text_iterator_next(s_text_iterator *iterator)
 		}
 	} while (token == NONE);
 
-	// Kerning adjusts the spacing between a pair of characters. The token two steps back
-// determines whether the preceding character can serve as the first of the pair.
+	// Kerning adjusts the spacing between a pair of characters. The preceding character can serve as the first of
+	// the pair only if the token before it, two steps back, was a character too. So the second character of a walk
+	// gets no kerning, nor does the second one after a tab, carriage return or justification command.
 	if (iterator->previous_token != _text_token_character)
 	{
 		iterator->previous_character = 0;
@@ -656,7 +657,7 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 			bottom = clip->y1;
 	}
 
-	// Replay the span, skipping commands and character codes 0 through 31.
+	// Walk the characters from first up to end_index, skipping commands and character codes 0 through 31.
 	if (right > left && bottom > top)
 	{
 		s_text_iterator iterator;
@@ -733,7 +734,8 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 // Lays out decoded text in independently wrapped columns and calls back for each visible glyph. A row is what stands
 // between two carriage returns. Tabs divide it into columns.
 // Optional end_position receives the final pen x and baseline, or the top left without a font header.
-// An empty clip or a baseline at or below the bottom leaves the pen at the aligned span start.
+// A line is not placed if the clip is empty or its baseline is at or below the bottom. The pen then stays at the
+// line's justified start.
 // @retail 0x13f0e0
 void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d const *bounds,
 	short *end_position, short_rectangle2d const *clip, short line_gap, real scale, dword const *text)
@@ -861,12 +863,13 @@ done:
 	}
 }
 
-// Decodes the string and measures up to 2047 characters with text_measure_characters.
+// Measures a string laid out inside bounds, up to 2047 characters. Gives the rectangle around its visible glyphs
+// (ink_bounds) and the place of a cursor at its end (cursor_bounds), as text_measure_characters does for decoded text.
 // @retail 0x13e9c0
 void text_measure_string(word const *text, short_rectangle2d const *bounds, short_rectangle2d *ink_bounds,
-	short_rectangle2d *line_bounds, real scale)
+	short_rectangle2d *cursor_bounds, real scale)
 {
 	dword characters[k_text_character_capacity];
 	unicode_string_to_characters(k_text_character_capacity, text, characters);
-	text_measure_characters(bounds, ink_bounds, line_bounds, characters, scale);
+	text_measure_characters(bounds, ink_bounds, cursor_bounds, characters, scale);
 }

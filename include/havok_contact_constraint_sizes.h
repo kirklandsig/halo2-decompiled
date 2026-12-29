@@ -12,7 +12,6 @@
 #include "havok_growable_array.h"
 #include <xmmintrin.h>
 #include "havok_object_base.h"
-#include "havok_entity_listeners.h"
 #include "havok_constraint_types.h"
 
 enum

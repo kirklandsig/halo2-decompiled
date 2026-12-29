@@ -53,26 +53,26 @@ static __forceinline long marker_viewer_root(void)
 #define k_marker_scale_per_pixel 0.03125f
 #define k_marker_scale_per_world_unit 0.1f
 
-// Draws one marker, which list describes: its pointer and up to two icons. Inside the view, the icons sit above the
-// pointer and can have a border. At the edge, they sit behind the outward pointer without a border.
+// Draws one marker: its pointer and up to two icons. Inside the view, the icons sit above the pointer and can have
+// a border. At the edge, they sit behind the outward pointer without a border.
 // @retail 0x24e59f
-void __stdcall hud_marker_draw_list(s_marker_list *list)
+void __stdcall hud_marker_draw(s_hud_marker *marker)
 {
 	/* The point in the world, lifted above the target. */
-	point3f const *position = &list->position;
+	point3f const *position = &marker->position;
 	real distance = distance3d(position, &g_render_view_storage.camera.position);
-	real lift = list->maximum_lift;
+	real lift = marker->maximum_lift;
 	if (lift > distance * k_marker_maximum_lift_fraction)
 		lift = (real)(distance * k_marker_maximum_lift_fraction);
 
 	vector3f const *up = g_real_math_up3d;
-	real height = list->base_height + lift;
+	real height = marker->base_height + lift;
 	point3f point;
 	point.x = up->i * height + position->x;
 	point.y = up->j * height + position->y;
 	point.z = up->k * height + position->z;
 
-	s_hud_marker_icon_placement placement;
+	s_hud_marker_placement placement;
 	placement.extra_width_fraction = 0.0f;
 	placement.is_at_edge = false;
 	placement.is_offscreen = 0;
@@ -86,14 +86,16 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	// The camera starts with the world-to-camera transform. In camera space the point
 	// gives a direction from the eye. The projection divides by the depth, so the unit length does not change its
 	// result.
-	vector3f transformed;
-	transform4x3f_apply_point((transform4x3f const *)&g_render_view_storage.projection.camera, &point, &transformed.xyz);
-	vector3f_normalize_get_length(&transformed);
+	vector3f camera_direction;
+	transform4x3f_apply_point((transform4x3f const *)&g_render_view_storage.projection.camera, &point,
+		&camera_direction.xyz);
+	vector3f_normalize_get_length(&camera_direction);
 
+	// The projection writes a position in pixels to offset. normalized is the offset from the center.
 	point2f offset;
 	point2f normalized;
 	bool projected_inside_view = true;
-	if (render_project_point_to_screen(&g_render_view_storage.projection.camera, 0, &transformed,
+	if (render_project_point_to_screen(&g_render_view_storage.projection.camera, 0, &camera_direction,
 		&offset, (s_view const *)&g_render_view_storage.camera))
 	{
 		normalized.x =
@@ -109,28 +111,31 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	{
 		// The projection returns false for every point outside the view, beside it or behind the eye.
 		// The camera axes still give the direction to the edge.
-		normalized.x = transformed.i;
-		normalized.y = 0.0f - transformed.j;
+		normalized.x = camera_direction.i;
+		normalized.y = 0.0f - camera_direction.j;
 		projected_inside_view = false;
 	}
 
-	/* The edge ellipse takes its two radii from the camera's safe area. */
+	/* The edge ellipse takes its two radii from the camera's safe area. The test for a point outside it is
+	   multiplied through by both radii, so ellipse_x and ellipse_y each carry the radius of the other axis. */
 	real half_width = (real)(g_render_view_storage.camera.safe_area.right - g_render_view_storage.camera.safe_area.left) * 0.5f;
 	real half_height =
 		(real)(g_render_view_storage.camera.safe_area.bottom - g_render_view_storage.camera.safe_area.top) * 0.5f;
 	real half_extent_product = half_height * half_width;
-	real ex = half_height * normalized.x;
-	real ey = half_width * normalized.y;
+	real ellipse_x = half_height * normalized.x;
+	real ellipse_y = half_width * normalized.y;
 
 	// A failed projection always takes this path, which scales the direction out to the ellipse.
 	// The ellipse test compares normalized offsets, at most about 1 inside the view, with radii in pixels.
 	// A target inside the view therefore never meets it, even near a corner.
-	if (!projected_inside_view || half_extent_product * half_extent_product <= ey * ey + ex * ex)
+	if (!projected_inside_view ||
+		half_extent_product * half_extent_product <= ellipse_y * ellipse_y + ellipse_x * ellipse_x)
 	{
 		placement.extra_width_fraction = 1.0f;
 		placement.is_at_edge = true;
 		placement.is_offscreen = 1;
-		real scale = (real)sqrt((double)(half_extent_product * half_extent_product) / (ey * ey + ex * ex));
+		real scale = (real)sqrt((double)(half_extent_product * half_extent_product) /
+			(ellipse_y * ellipse_y + ellipse_x * ellipse_x));
 		offset.x = scale * normalized.x;
 		offset.y = scale * normalized.y;
 		placement.forward_i = offset.x;
@@ -144,14 +149,14 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 		placement.forward_j = 1.0f;
 		offset.x = (real)((g_render_view_storage.camera.right - g_render_view_storage.camera.left) / 2) * normalized.x;
 		offset.y = (real)((g_render_view_storage.camera.bottom - g_render_view_storage.camera.top) / 2) * normalized.y;
-		if (hud_marker_has_occlusion_variant(list))
+		if (hud_marker_has_occlusion_variant(marker))
 		{
 			// The trace fills the record, but the marker needs only its return value.
 			s_collision_test_result collision;
 			collision.material_type = NONE;
 			long viewer_root_index = marker_viewer_root();
 			if (collision_trace_between_points(k_collision_sight_line_mask, &g_render_view_storage.camera.position,
-				&point, viewer_root_index, list->ignored_object_index, &collision))
+				&point, viewer_root_index, marker->ignored_object_index, &collision))
 				placement.is_blocked = true;
 		}
 	}
@@ -171,10 +176,10 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	placement.scale =
 		(real)real_floor((1.0f - far_fraction) * k_marker_near_pixels + far_fraction * k_marker_far_pixels + 0.5f);
 	placement.scale *= k_marker_scale_per_pixel;
-	placement.position.y -= list->screen_height_offset;
+	placement.position.y -= marker->screen_height_offset;
 
 	/* The height of the pointer sets the offset for the icons and their border. */
-	real pointer_height = hud_marker_draw_pointer(list, &placement);
-	long count = hud_marker_draw_icons(list, &placement, pointer_height);
-	hud_marker_draw_border(list, &placement, pointer_height, count);
+	real pointer_height = hud_marker_draw_pointer(marker, &placement);
+	long count = hud_marker_draw_icons(marker, &placement, pointer_height);
+	hud_marker_draw_border(marker, &placement, pointer_height, count);
 }

@@ -33,9 +33,11 @@ enum e_render_target
 	_render_target_object_shadow = 10,
 	_render_target_object_shadow_blur = 11,
 	_render_target_shadow_shared_128 = 12,  /* Another 128 by 128 surface in shadow map memory. */
-	/* What the shader of a light or the first extra shader of a material draws, 256 by 256 */
+	/* What the shader of a light or the first extra shader of a material draws, 256 by 256, in the memory of
+	   _render_target_shadow_map */
 	_render_target_shader_texture = 13,
-	/* The brightness of the view, which fullscreen_passes.cpp measures */
+	/* The brightness of the view, which fullscreen_passes.cpp measures, and the curve of 64 by 64 pixels that
+	   exposure_curve_build writes there to stretch that brightness to the full range */
 	_render_target_exposure_sample = 14,
 	_render_target_exposure_curve = 15,
 	/* Two small textures of 64 by 64, for lens flares, the crosshair and the second extra shader */
@@ -55,7 +57,7 @@ enum e_render_target
 	_render_target_current_frame = 23,
 	/* As a texture the same as _render_target_depth_as_color, with red and blue exchanged */
 	_render_target_depth_as_swapped_color = 24,
-	/* The results of the filters of a screen effect */
+	/* The results of the filters of a screen effect, in the memory of _render_target_shadow_map */
 	_render_target_filter_first = 25,
 	_render_target_filter_second = 26,
 	_render_target_filter_third = 27,
@@ -67,6 +69,7 @@ enum e_render_target
 	k_render_target_count = 39,
 };
 
+/* Where the memory of a target comes from (s_render_target::allocation_kind) */
 enum e_render_target_memory
 {
 	_render_target_memory_none = 0,
@@ -135,16 +138,20 @@ enum
 	k_render_target_surface_words = 6,
 };
 
-/* An entry of g_render_targets. allocation_kind is an e_render_target_memory. sub_header is the
-   texture header and elements holds a surface header for each level. allocation_offset counts how much of
-   the entry's memory allocate_entry_bytes has handed out. Lookups skip targets pending release.
-   The texture cache can reclaim one after a limited wait for the graphics chip. */
+/* An entry of g_render_targets: the memory of a target, its size and the headers that describe it to the graphics
+   device. texture_header describes the whole target, for shaders that read it. level_surfaces describes each of its
+   levels, for passes that draw into it. The first level has the full size and each further one half the width and
+   height of the one before.
+   allocation_offset counts how much of the entry's memory allocate_entry_bytes has handed out to smaller targets.
+   Lookups skip targets pending release.
+   The texture cache can reclaim the memory of a borrowed target, pending or not, through render_target_release.
+   That function waits a limited time for the graphics chip. */
 struct s_render_target
 {
-	long allocation_kind;
-	long sub_header[k_render_target_texture_words];
-	long elements[k_render_target_level_limit][k_render_target_surface_words];
-	long element_count;  /* number of surface headers, at most k_render_target_level_limit */
+	long allocation_kind;  /* e_render_target_memory */
+	long texture_header[k_render_target_texture_words];  /* by the _resource_header_* places */
+	long level_surfaces[k_render_target_level_limit][k_render_target_surface_words];
+	long level_surface_count;  /* number of surface headers, at most k_render_target_level_limit */
 	long level_byte_count;  /* total bytes of the levels with surface headers */
 	long width;
 	long height;

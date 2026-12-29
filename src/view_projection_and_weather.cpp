@@ -53,7 +53,7 @@
 #include "matrix_products.h"
 #include "new_hud_player_icon.h"
 #include "render_device.h"
-#include "selected_source_pass.h"
+#include "render_mode_pass.h"
 #include "render_filters_and_visibility.h"
 #include "map_types.h"
 #include "value_limits.h"
@@ -134,7 +134,7 @@ void lens_flares_submit_for_view(bool enabled)
 	if (enabled)
 	{
 		// The light callback ignores the mask passed as its second argument.
-		masked_list_iterate(g_visibility_camera_query.legacy_lists.lights, k_masked_list_all_flags,
+		masked_list_iterate(g_visibility_camera_query.masked_lists.lights, k_masked_list_all_flags,
 			(masked_list_proc)light_submit_lens_flare);
 		sky_queue_light_flares();
 	}
@@ -946,7 +946,8 @@ void layered_fog_update(void)
 	real texture_motion_scale = (real)(definition->size * 0.5f /
 		(tan(g_frame_storage.camera.angle * 0.5f) * largest_distance * aspect));
 
-	// The textures turn with the camera. The phase tracks the fraction of a sheet interval.
+	// The textures turn only as the camera turns about its view axis. The phase tracks the fraction
+	// of a sheet interval.
 	// The previous camera's positive x axis points right. Its angle in the new view
 	// sets how far the fog textures turn, scaled by heading_scale.
 	vector3f camera_right_axis = { 1.0f, 0.0f, 0.0f };
@@ -1160,7 +1161,7 @@ bool __stdcall weather_particles_update(byte *particle_volume, byte const *defin
 			if (particle->age >= 0.0f)
 			{
 				particle->age += g_weather_elapsed_seconds;
-				real drift = ((s_weather_definition const *)definition)->wind.step;
+				real drift = ((s_weather_definition const *)definition)->wind.jitter_step;
 				{
 					real *jitter = &particle->jitter_z;
 					real varied = particle->jitter_z;
@@ -1368,7 +1369,7 @@ bool __stdcall weather_particles_render(void *particle_volume)
 	{
 		s_weather_particle_block *block = volume->blocks;
 		g_render_shader_state_dirty = 1;
-		shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+		shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 		vertex_shader_select_global_variant(k_default_vertex_shader_mode, 0, _global_vertex_shader_weather_particles);
 		render_view_set_constants(false, (byte *)&g_frame_storage.camera, g_frame_storage.projection, g_render_main_target_index);
 		result = weather_particles_set_shader(lines);
@@ -1449,7 +1450,7 @@ bool __stdcall weather_particles_render(void *particle_volume)
 		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
 		D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
 		g_render_shader_state_dirty = 1;
-		shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+		shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 	}
 	return result;
 }

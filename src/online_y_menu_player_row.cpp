@@ -39,7 +39,7 @@
 #include "ui_widgets.h"
 
 /* Returns the player's index in the active party or NONE and sets in_party to indicate membership.
-   A party that has begun leaving counts as inactive. */
+   A party that this machine has begun to leave counts as inactive. */
 PRIVATE __forceinline long y_menu_find_party_player(XUID const *xuid, bool *in_party)
 {
 	long result;
@@ -57,7 +57,7 @@ PRIVATE __forceinline long y_menu_find_party_player(XUID const *xuid, bool *in_p
 }
 
 /* Fills in one row of the friends list (friends is true) or the clan members list: the name, the status
-   text and the invitation, session and voice icons. An empty row holds no player; its text offers an action
+   text and the message, session and voice icons. An empty row holds no player; its text offers an action
    instead, with one text for the friends and two for the clan, depending on whether the user has one. */
 // @retail 0x2b2ed4
 void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool empty,
@@ -69,9 +69,9 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 	}
 	c_ui_widget *name = item->find_child(_ui_widget_label, _row_label_name, false);
 	c_label_widget_base *status = (c_label_widget_base *)item->find_child(_ui_widget_label, _row_label_status, false);
-	c_ui_widget *invite = item->find_child(_ui_widget_image, _row_image_messages, false);
-	c_ui_widget *session = item->find_child(_ui_widget_image, _row_image_session, false);
-	c_ui_widget *voice = item->find_child(_ui_widget_image, _row_image_voice, false);
+	c_ui_widget *message_icon = item->find_child(_ui_widget_image, _row_image_messages, false);
+	c_ui_widget *session_icon = item->find_child(_ui_widget_image, _row_image_session, false);
+	c_ui_widget *voice_icon = item->find_child(_ui_widget_image, _row_image_voice, false);
 	s_string_buffer display_name;
 	display_name.text[0] = 0;
 	long message_count = 0;
@@ -127,10 +127,10 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 			/* Counts the messages from the player: all but clan invitations for a friend, all but friend
 			   requests for a clan member. */
 			long count;
-			s_online_message_entry *items = (s_online_message_entry *)list->get_items(&count);
+			s_online_message_entry *messages = (s_online_message_entry *)list->get_companion_entries(&count);
 			for (long i = 0; i < count; ++i)
 			{
-				s_online_message_entry *entry = &items[i];
+				s_online_message_entry *entry = &messages[i];
 				XUID const *other = NULL;
 				if (entry)
 				{
@@ -174,14 +174,14 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 	}
 	if (name)
 	{
-		name->widget_get_text_buffer()->set_text(display_name.text);
+		name->widget_get_text()->set_text(display_name.text);
 	}
 
 	/* The status text. */
 	if (status)
 	{
-		s_string_buffer message;
-		message.text[0] = 0;
+		s_string_buffer status_text;
+		status_text.text[0] = 0;
 		status->is_visible = (!empty && !self) ? true : false;
 		long text = NONE;
 		// Incoming requests take priority over the player's activity.
@@ -234,93 +234,94 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 					(datum->status_flags & (1 << _friend_flag_joinable_bit)) && !in_party;
 				if (is_on_leader_machine)
 				{
-					message.load((c_widget *)list->get_screen(), _player_text_same_leader_machine);
+					status_text.load((c_widget *)list->get_screen(), _player_text_same_leader_machine);
 				}
 				else if (in_party)
 				{
-					message.load((c_widget *)list->get_screen(), _player_text_in_your_party);
+					status_text.load((c_widget *)list->get_screen(), _player_text_in_your_party);
 				}
 				else if (in_session)
 				{
-					message.load((c_widget *)list->get_screen(), _player_text_in_your_session);
+					status_text.load((c_widget *)list->get_screen(), _player_text_in_your_session);
 				}
 				else if (presence.state == _friend_presence_in_menus)
 				{
-					// Closed and invitation-only lobbies show their restrictions.
+					// Without a party the privacy is _friend_lobby_none, which is zero. Closed and invitation-only
+					// lobbies show their restrictions.
 					if (presence.lobby_privacy)
 					{
-						message.load((c_widget *)list->get_screen(), _player_text_in_lobby);
+						status_text.load((c_widget *)list->get_screen(), _player_text_in_lobby);
 						switch (presence.lobby_privacy)
 						{
 						case _friend_lobby_invite_only:
 							suffix.load((c_widget *)list->get_screen(), _player_text_invite_only);
-							unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
-							message.text[k_ui_text_capacity - 1] = 0;
+							unicode_string_append(status_text.text, suffix.text, k_ui_text_capacity);
+							status_text.text[k_ui_text_capacity - 1] = 0;
 							break;
 						case _friend_lobby_closed:
 							suffix.load((c_widget *)list->get_screen(), _player_text_closed);
-							unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
-							message.text[k_ui_text_capacity - 1] = 0;
+							unicode_string_append(status_text.text, suffix.text, k_ui_text_capacity);
+							status_text.text[k_ui_text_capacity - 1] = 0;
 							break;
 						default:
 							if (!can_join)
 							{
 								suffix.load((c_widget *)list->get_screen(), _player_text_not_joinable);
-								unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
-								message.text[k_ui_text_capacity - 1] = 0;
+								unicode_string_append(status_text.text, suffix.text, k_ui_text_capacity);
+								status_text.text[k_ui_text_capacity - 1] = 0;
 							}
 							else
 							{
 								suffix.load((c_widget *)list->get_screen(), _player_text_joinable);
-								unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
-								message.text[k_ui_text_capacity - 1] = 0;
+								unicode_string_append(status_text.text, suffix.text, k_ui_text_capacity);
+								status_text.text[k_ui_text_capacity - 1] = 0;
 							}
 							break;
 						}
 					}
 					else
 					{
-						message.load((c_widget *)list->get_screen(), _player_text_in_menus);
+						status_text.load((c_widget *)list->get_screen(), _player_text_in_menus);
 						suffix.load((c_widget *)list->get_screen(), _player_text_not_joinable);
-						unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
-						message.text[k_ui_text_capacity - 1] = 0;
+						unicode_string_append(status_text.text, suffix.text, k_ui_text_capacity);
+						status_text.text[k_ui_text_capacity - 1] = 0;
 					}
 				}
 				else if (presence.state == _friend_presence_in_campaign)
 				{
-					message.load((c_widget *)list->get_screen(), _player_text_in_campaign);
+					status_text.load((c_widget *)list->get_screen(), _player_text_in_campaign);
 					suffix.load((c_widget *)list->get_screen(), _player_text_not_joinable);
-					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
-					message.text[k_ui_text_capacity - 1] = 0;
+					unicode_string_append(status_text.text, suffix.text, k_ui_text_capacity);
+					status_text.text[k_ui_text_capacity - 1] = 0;
 				}
 				else if (presence.multiplayer_mode == _friend_plays_without_hopper)
 				{
 					// Custom games use the same privacy rules as lobbies.
-					message.load((c_widget *)list->get_screen(), _player_text_in_multiplayer_game);
+					status_text.load((c_widget *)list->get_screen(), _player_text_in_multiplayer_game);
 					switch (presence.lobby_privacy)
 					{
 					case _friend_lobby_invite_only:
 						suffix.load((c_widget *)list->get_screen(), _player_text_invite_only);
-						unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
-						message.text[k_ui_text_capacity - 1] = 0;
+						unicode_string_append(status_text.text, suffix.text, k_ui_text_capacity);
+						status_text.text[k_ui_text_capacity - 1] = 0;
 						break;
 					case _friend_lobby_closed:
 						suffix.load((c_widget *)list->get_screen(), _player_text_closed);
-						unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
-						message.text[k_ui_text_capacity - 1] = 0;
+						unicode_string_append(status_text.text, suffix.text, k_ui_text_capacity);
+						status_text.text[k_ui_text_capacity - 1] = 0;
 						break;
 					default:
 						if (can_join)
 						{
 							suffix.load((c_widget *)list->get_screen(), _player_text_joinable);
-							unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
-							message.text[k_ui_text_capacity - 1] = 0;
+							unicode_string_append(status_text.text, suffix.text, k_ui_text_capacity);
+							status_text.text[k_ui_text_capacity - 1] = 0;
 						}
 						else
 						{
 							suffix.load((c_widget *)list->get_screen(), _player_text_not_joinable);
-							unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
-							message.text[k_ui_text_capacity - 1] = 0;
+							unicode_string_append(status_text.text, suffix.text, k_ui_text_capacity);
+							status_text.text[k_ui_text_capacity - 1] = 0;
 						}
 						break;
 					}
@@ -329,52 +330,52 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 					presence.multiplayer_mode == _friend_plays_in_open_hopper)
 				{
 					// Both kinds of playlist show the game as unjoinable.
-					message.load((c_widget *)list->get_screen(), _player_text_in_hopper_game);
+					status_text.load((c_widget *)list->get_screen(), _player_text_in_hopper_game);
 					suffix.load((c_widget *)list->get_screen(), _player_text_not_joinable);
-					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
-					message.text[k_ui_text_capacity - 1] = 0;
+					unicode_string_append(status_text.text, suffix.text, k_ui_text_capacity);
+					status_text.text[k_ui_text_capacity - 1] = 0;
 				}
 				else
 				{
-					message.load((c_widget *)list->get_screen(), _player_text_no_activity);
+					status_text.load((c_widget *)list->get_screen(), _player_text_no_activity);
 				}
 			}
 			else if (known && (long)unicode_string_length_bounded(title) > 0)
 			{
 				// As in the original, this branch is unreachable. Recognized presence requires this title.
 				suffix.load((c_widget *)list->get_screen(), _player_text_last_title);
-				unicode_string_format(message.text, suffix.text, title);
+				unicode_string_format(status_text.text, suffix.text, title);
 				switch (presence.state)
 				{
 				case _friend_presence_in_menus:
 					suffix.load((c_widget *)list->get_screen(), _player_text_last_in_menus);
-					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
-					message.text[k_ui_text_capacity - 1] = 0;
+					unicode_string_append(status_text.text, suffix.text, k_ui_text_capacity);
+					status_text.text[k_ui_text_capacity - 1] = 0;
 					break;
 				case _friend_presence_unused_2:
 					suffix.load((c_widget *)list->get_screen(), _player_text_last_unused_2);
-					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
-					message.text[k_ui_text_capacity - 1] = 0;
+					unicode_string_append(status_text.text, suffix.text, k_ui_text_capacity);
+					status_text.text[k_ui_text_capacity - 1] = 0;
 					break;
 				case _friend_presence_unused_3:
 					suffix.load((c_widget *)list->get_screen(), _player_text_last_unused_3);
-					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
-					message.text[k_ui_text_capacity - 1] = 0;
+					unicode_string_append(status_text.text, suffix.text, k_ui_text_capacity);
+					status_text.text[k_ui_text_capacity - 1] = 0;
 					break;
 				case _friend_presence_unused_4:
 					suffix.load((c_widget *)list->get_screen(), _player_text_last_unused_4);
-					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
-					message.text[k_ui_text_capacity - 1] = 0;
+					unicode_string_append(status_text.text, suffix.text, k_ui_text_capacity);
+					status_text.text[k_ui_text_capacity - 1] = 0;
 					break;
 				case _friend_presence_in_campaign:
 					suffix.load((c_widget *)list->get_screen(), _player_text_last_in_campaign);
-					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
-					message.text[k_ui_text_capacity - 1] = 0;
+					unicode_string_append(status_text.text, suffix.text, k_ui_text_capacity);
+					status_text.text[k_ui_text_capacity - 1] = 0;
 					break;
 				case _friend_presence_in_multiplayer:
 					suffix.load((c_widget *)list->get_screen(), _player_text_last_in_multiplayer);
-					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
-					message.text[k_ui_text_capacity - 1] = 0;
+					unicode_string_append(status_text.text, suffix.text, k_ui_text_capacity);
+					status_text.text[k_ui_text_capacity - 1] = 0;
 					break;
 				}
 			}
@@ -389,7 +390,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 				{
 					suffix.load((c_widget *)list->get_screen(), _player_text_last_title);
 				}
-				unicode_string_format(message.text, suffix.text, title);
+				unicode_string_format(status_text.text, suffix.text, title);
 			}
 			else
 			{
@@ -406,151 +407,151 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 		}
 		else
 		{
-			status->widget_get_text_buffer()->set_text(message.text);
+			status->widget_get_text()->set_text(status_text.text);
 		}
 	}
 
-	/* Two or more messages take priority over individual requests. A game invitation changes the icon.
+	/* The message icon. It shows a number of messages, a single message, a request or an invitation.
+	   Two or more messages take priority over individual requests. A game invitation changes the icon.
 	   Counts of ten or more share one frame for each case. */
-	if (invite)
+	if (message_icon)
 	{
 		if (self)
 		{
-			invite->is_visible = false;
+			message_icon->is_visible = false;
 		}
 		else if (message_count >= k_first_many_messages)
 		{
-			invite->is_visible = true;
+			message_icon->is_visible = true;
 			if (received_game_invite)
 			{
-				bitmap_widget_set_frame((c_ui_image *)invite, _message_frame_many_messages_with_invite);
+				bitmap_widget_set_frame((c_ui_image *)message_icon, _message_frame_many_messages_with_invite);
 			}
 			else
 			{
-				bitmap_widget_set_frame((c_ui_image *)invite, _message_frame_many_messages);
+				bitmap_widget_set_frame((c_ui_image *)message_icon, _message_frame_many_messages);
 			}
 		}
 		else if (message_count > 1)
 		{
-			invite->is_visible = true;
+			message_icon->is_visible = true;
 			if (received_game_invite)
 			{
-				bitmap_widget_set_frame((c_ui_image *)invite,
+				bitmap_widget_set_frame((c_ui_image *)message_icon,
 					(short)(message_count + k_message_frame_invite_count_offset));
 			}
 			else
 			{
-				bitmap_widget_set_frame((c_ui_image *)invite,
+				bitmap_widget_set_frame((c_ui_image *)message_icon,
 					(short)(message_count + k_message_frame_count_offset));
 			}
 		}
 		// With fewer than two messages, incoming requests take priority.
 		else if ((received_clan_invite && !friends) || (received_friend_request && friends))
 		{
-			invite->is_visible = true;
-			bitmap_widget_set_frame((c_ui_image *)invite, _message_frame_received_request);
+			message_icon->is_visible = true;
+			bitmap_widget_set_frame((c_ui_image *)message_icon, _message_frame_received_request);
 		}
 		else if (received_game_invite && message_count > 0)
 		{
-			invite->is_visible = true;
-			bitmap_widget_set_frame((c_ui_image *)invite, _message_frame_game_invite);
+			message_icon->is_visible = true;
+			bitmap_widget_set_frame((c_ui_image *)message_icon, _message_frame_game_invite);
 		}
 		else if (has_waiting_message)
 		{
-			invite->is_visible = true;
-			bitmap_widget_set_frame((c_ui_image *)invite, _message_frame_one_message);
+			message_icon->is_visible = true;
+			bitmap_widget_set_frame((c_ui_image *)message_icon, _message_frame_one_message);
 		}
 		else if ((sent_clan_invite && !friends) || (sent_friend_request && friends))
 		{
-			invite->is_visible = true;
-			bitmap_widget_set_frame((c_ui_image *)invite, _message_frame_sent_request);
+			message_icon->is_visible = true;
+			bitmap_widget_set_frame((c_ui_image *)message_icon, _message_frame_sent_request);
 		}
 		else if (sent_game_invite)
 		{
-			invite->is_visible = true;
-			bitmap_widget_set_frame((c_ui_image *)invite, _message_frame_sent_game_invite);
+			message_icon->is_visible = true;
+			bitmap_widget_set_frame((c_ui_image *)message_icon, _message_frame_sent_game_invite);
 		}
 		else
 		{
-			invite->is_visible = false;
+			message_icon->is_visible = false;
 		}
 	}
 
 	/* The session icon. */
-	if (session)
+	if (session_icon)
 	{
 		if (online)
 		{
-			session->is_visible = true;
+			session_icon->is_visible = true;
 			if (is_on_leader_machine)
 			{
-				bitmap_widget_set_frame((c_ui_image *)session, _session_frame_on_leader_machine);
+				bitmap_widget_set_frame((c_ui_image *)session_icon, _session_frame_on_leader_machine);
 			}
 			else if (in_party)
 			{
-				bitmap_widget_set_frame((c_ui_image *)session, _session_frame_in_party);
+				bitmap_widget_set_frame((c_ui_image *)session_icon, _session_frame_in_party);
 			}
 			else
 			{
-				bitmap_widget_set_frame((c_ui_image *)session, _session_frame_online);
+				bitmap_widget_set_frame((c_ui_image *)session_icon, _session_frame_online);
 			}
 		}
 		else
 		{
-			session->is_visible = false;
+			session_icon->is_visible = false;
 		}
 	}
 
 	/* The voice icon. */
-	if (voice)
+	if (voice_icon)
 	{
 		// Session voice settings override the online voice icon.
 		if (in_session)
 		{
 			if (muted)
 			{
-				voice->is_visible = true;
-				bitmap_widget_set_frame((c_ui_image *)voice, _voice_frame_muted);
+				voice_icon->is_visible = true;
+				bitmap_widget_set_frame((c_ui_image *)voice_icon, _voice_frame_muted);
 			}
 			else if (voice_disabled)
 			{
-				voice->is_visible = true;
-				bitmap_widget_set_frame((c_ui_image *)voice, _voice_frame_cannot_talk);
+				voice_icon->is_visible = true;
+				bitmap_widget_set_frame((c_ui_image *)voice_icon, _voice_frame_cannot_talk);
 			}
 			else if (voice_available)
 			{
-				voice->is_visible = true;
-				bitmap_widget_set_frame((c_ui_image *)voice, _voice_frame_can_talk);
+				voice_icon->is_visible = true;
+				bitmap_widget_set_frame((c_ui_image *)voice_icon, _voice_frame_can_talk);
 			}
 			else
 			{
-				voice->is_visible = false;
+				voice_icon->is_visible = false;
 			}
 		}
 		else if (voice_enabled)
 		{
-			voice->is_visible = true;
-			bitmap_widget_set_frame((c_ui_image *)voice, _voice_frame_can_talk);
+			voice_icon->is_visible = true;
+			bitmap_widget_set_frame((c_ui_image *)voice_icon, _voice_frame_can_talk);
 		}
 		else
 		{
-			voice->is_visible = false;
+			voice_icon->is_visible = false;
 		}
 	}
 
 	/* The player's emblem and level. The lookup adds missing players to the cache. */
 	s_recent_player player;
-	s_widget_item layout;
+	s_widget_item row_contents;
 	dword appearance_words[k_ui_appearance_words];
-	layout.flags = 0;
+	row_contents.flags = 0;
 	player_configuration_cache_get_player((s_cached_player_identity *)&datum->xuid, &player);
-	// The converter copies colors, model and emblem through its own views of the player and row.
-	player_configuration_get_appearance((s_player_appearance_output *)appearance_words,
-		(s_recent_player_appearance_source *)&player);
-	widget_item_set_value_range(empty ? NONE : player.highest_level, &layout);
-	memcpy(layout.appearance, appearance_words, sizeof(appearance_words));
-	layout.flags |= k_widget_item_has_appearance_flag;
-	layout.display_text = 0;
-	layout.flags |= k_widget_item_has_text_flag;
-	widget_populate_item_groups(&layout, item, 1);
+	// The converter copies colors, model and emblem through its own view of the appearance.
+	player_configuration_get_appearance((s_player_appearance_output *)appearance_words, &player);
+	widget_item_set_value_range(empty ? NONE : player.highest_level, &row_contents);
+	memcpy(row_contents.appearance, appearance_words, sizeof(appearance_words));
+	row_contents.flags |= k_widget_item_has_appearance_flag;
+	row_contents.display_text = 0;
+	row_contents.flags |= k_widget_item_has_text_flag;
+	widget_populate_item_groups(&row_contents, item, 1);
 }

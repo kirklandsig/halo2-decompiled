@@ -1,6 +1,8 @@
-/* The renderer groups visible geometry by pass and keeps the material and weight of each entry
-   alongside the depth groups for transparent surfaces. A depth group lets the renderer sort an
-   object and its attachments together when it draws camouflage or an overlay. */
+/* The list of the geometry to draw, g_visible_geometry. visible_geometry_add fills it. The entries of the camera
+   come first, then those of the light or shadow being drawn. The list also keeps the replacement material of each
+   entry, its size on the screen and the depth groups for transparent surfaces.
+   A depth group lets the renderer sort an object and its attachments together when it draws camouflage or an
+   overlay. */
 
 #ifndef VISIBLE_GEOMETRY_LIST_H
 #define VISIBLE_GEOMETRY_LIST_H
@@ -23,14 +25,15 @@ struct s_visibility_query;
 /* The last index is k_no_depth_group, so only the preceding slots can hold groups. */
 enum { k_depth_group_limit = 1 << k_visible_entry_depth_group_bits };
 
-/* Submitting an object and its children can start a camouflage or overlay group. */
+/* What a depth group is drawn for. Submitting an object and its children can start either kind. */
 enum e_depth_group_type
 {
 	_depth_group_camouflage = 1,  /* drawn over a copy of the screen, several groups at once */
 	_depth_group_overlay = 3,  /* with an overlay from a function of the object, one by one */
 };
 
-/* The material override supplies the depth, world position and screen rectangle.
+/* Entries that the renderer sorts and draws together, such as an object and its attachments.
+   An entry with a replacement material supplies the depth, world position and screen rectangle.
    A camouflage draw can take unused groups of any type whose rectangles miss all those already chosen.
    The renderer sorts them together using their minimum depth and the center of their combined world bounds. */
 struct s_transparent_depth_group
@@ -41,20 +44,22 @@ struct s_transparent_depth_group
 	long type;  /* e_depth_group_type */
 };
 
-/* The first pass ends at previous. Later passes append entries from there up to current. */
+/* The state of the list of visible geometry. The entries of the camera are the first camera_entry_count. Each light
+   or shadow starts again behind them, so its entries replace those of the one before it. */
 struct s_visible_geometry_list
 {
-	long current;  /* Next free visible entry. */
-	long previous;  /* Number retained from the camera pass. */
+	long entry_count;  /* all entries, those of the camera and of the current light or shadow */
+	long camera_entry_count;  /* the entries of the camera, which come first */
 	s_visibility_query *query;  /* the query (visibility_query_record.h) whose finds are listed */
 	union
 	{
+		/* the three arrays below as one block of bytes, which nothing reads */
 		byte weights_and_materials[2 * k_visible_entry_limit + sizeof(long) * k_replacement_material_limit];
 		struct
 		{
-			/* A weight is one quarter of the projected diameter in pixels, rounded down.
-			   The renderer limits it to the range 0 through 255. */
-			byte weights[k_visible_entry_limit];
+			/* A quarter of the diameter of each entry on the screen in pixels, rounded down and clamped to a byte.
+			   render_queue_add_visible_part chooses by it how much detail the materials get. */
+			byte screen_size_weights[k_visible_entry_limit];
 			byte material_indices[k_visible_entry_limit];  /* Slot in materials, or k_no_replacement_material. */
 			long materials[k_replacement_material_limit];  /* Replacement material indices in order of submission. */
 		};
@@ -68,7 +73,8 @@ CHECK_SIZE(s_transparent_depth_group, 0x24);
 CHECK_OFFSET(s_transparent_depth_group, screen_bounds, 0x10);
 CHECK_SIZE(s_visible_geometry_list, 0xe38);
 
-/* The first-person renderer copies cached entries starting at previous. A copy past the
+/* The entries of the visible geometry, then the state of their list.
+   The first-person renderer copies the entries that it kept for a light behind those of the camera. A copy past the
    last entry would overwrite the list state that follows the array. */
 struct s_visible_geometry
 {

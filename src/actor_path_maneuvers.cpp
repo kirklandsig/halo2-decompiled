@@ -65,27 +65,24 @@
 
 enum
 {
-	// The level collision tree (BSP) reads the path clearance mask's low bits as crossing and surface tests.
-	// It skips crossings between two leaves marked for two-sided surfaces. Entry into solid
+	// Evasion passes this query mask to collision_bsp_trace_segment without shifting it. The level collision
+	// tree (BSP) reads bits 0 through 4 as its own test flags. With this mask it tests entry into solid space
+	// but not exit. It skips surfaces with k_surface_bit_1_flag.
+	// It also skips crossings between two leaves marked for two-sided surfaces. Entry into solid
 	// from either leaf can still count as a hit.
 	k_evasion_bsp_mask = k_collision_path_clearance_mask,
 	k_transition_memory_seconds = 5,
-	k_first_unrestricted_jump_class = 7,
 	k_lowest_jump_flag = 1,
-	k_evasion_side_mask = _evade_left ^ _evade_right,
-	_turn_at_destination = 0,
-	_turn_at_intermediate_point = 1
+	k_evasion_side_mask = _evade_left ^ _evade_right /* turns left into right and back */
 };
 
-// Dives and surprise reactions use the shorter blend.
+// The variant of a perch request that selects the animations of _animation_perch_2. This file requests it
+// after a jump to a perch and in a climb without a vertical surface.
+enum { _perch_variant_2 = 2 };
+
+// The string handle of the animation mode for a retreat.
 enum
 {
-	_animation_dive_forward = 0xa000010,
-	_animation_dive_back = 0x9000011,
-	_animation_dive_left = 0x9000012,
-	_animation_dive_right = 0xa000013,
-	_perch_variant_2 = 2,
-	_unit_mode_ignores_facing = 0x6000084,
 	_animation_mode_retreat = 0x4000089
 };
 
@@ -99,24 +96,24 @@ enum
 #define k_jump_retry_margin 0.03f
 #define k_pending_jump_speed_ratio 1.2f
 #define k_minimum_upward_speed 1.2f
-#define k_cover_distance_squared 0.5f
-#define k_cover_facing_cosine 0.70710677f
+#define k_cover_distance_squared 0.5f /* about 0.7 units */
+#define k_cover_facing_cosine 0.70710677f /* 45 degrees */
 #define k_perch_request_distance 0.5f
 #define k_default_vertical_exit_height 0.92f
 #define k_unmeasured_path_distance k_real_max
 #define k_waypoint_radius_scale 1.2f
-#define k_turn_angle_scale 0.31830987f
-#define k_climb_alignment 0.8660254f
-#define k_vault_alignment 0.95f
-#define k_transition_reach_scale -1.3f
+#define k_turn_angle_scale 0.31830987f /* 1 / pi, so that a half turn counts as 1 */
+#define k_climb_alignment 0.8660254f /* cosine of 30 degrees */
+#define k_vault_alignment 0.95f /* cosine of about 18 degrees */
+#define k_transition_reach_scale -1.3f /* negative, for an animation that starts at a negative X */
 #define k_turn_minimum_radii 0.11f
 #define k_turn_full_adjustment_radii 1.3f
-#define k_turn_adjustment_span 1.1899999f
+#define k_turn_adjustment_span 1.1899999f /* from the minimum to the full adjustment */
 #define k_following_gap 2.0f
 #define k_inverse_following_gap 0.5f
-#define k_direct_perch_distance_squared 12.25f
+#define k_direct_perch_distance_squared 12.25f /* 3.5 units */
 #define k_direct_perch_forward_distance 1.2f
-#define k_perch_clearance_squared 0.1f
+#define k_perch_clearance_squared 0.1f /* about 0.3 units */
 
 // Returns true if a ground actor's dodge passes either clearance test along a horizontal unit vector.
 // A clear trace across sectors (polygons of walkable ground) succeeds if it gives a sector index.
@@ -190,16 +187,16 @@ done:
 }
 
 // Chooses a dodge relative to the unit vector heading and returns true if the actor can evade.
-// mode supplies the requested direction and receives the chosen direction or NONE on failure.
+// evasion_direction supplies the requested direction and receives the chosen one or NONE on failure.
 // Only _evade_either_side can skip both attempts. In that case has_clear_horizontal_trace
 // stays untouched. Otherwise it describes the last attempt.
 // @retail 0x1f5390
 bool actor_choose_evasion_direction(point2f const *heading, long actor_index, real distance,
-	short *mode, real vertical_distance, bool *has_clear_horizontal_trace, s_path_trace_result *trace)
+	short *evasion_direction, real vertical_distance, bool *has_clear_horizontal_trace, s_path_trace_result *trace)
 {
 	bool is_found = false;
 	short attempts = 1;
-	short selected = *mode;
+	short selected = *evasion_direction;
 	point2f direction;
 
 	// Rotate the heading into the requested direction.
@@ -285,11 +282,12 @@ bool actor_choose_evasion_direction(point2f const *heading, long actor_index, re
 		direction.y = 0.0f - direction.y;
 	}
 done:
-	*mode = is_found ? selected : NONE;
+	*evasion_direction = is_found ? selected : NONE;
 	return is_found;
 }
 
-// Returns the character's launch speed. A positive class uses the AI speed table or zero if it is missing.
+// Returns the character's launch speed in world units per second. The jump height class in the movement
+// settings selects it. A positive class uses the AI speed table or zero if the table is missing.
 // Classes 7 and above use class 6 speed and set unrestricted.
 // Without a positive class, bipeds use their definition and other units use 1.5.
 // @retail 0x1f8050
@@ -299,13 +297,13 @@ real actor_get_jump_launch_speed(long actor_index, bool *unrestricted)
 	// The movement view stops before the object type used for the biped fallback.
 	s_object_common_datum *object = (s_object_common_datum *)moving_object_get(actor->unit_index);
 	// The settings lookup returns the address of the movement record as a long.
-	s_character_movement_view *definition = (s_character_movement_view *)character_movement_settings_get(actor->character_index);
+	s_character_movement_view *movement_settings = (s_character_movement_view *)character_movement_settings_get(actor->character_index);
 	real result = k_default_jump_speed;
 	if (unrestricted)
 		*unrestricted = false;
-	if (definition && definition->jump_height_class > 0)
+	if (movement_settings && movement_settings->jump_height_class > 0)
 	{
-		short jump_class = definition->jump_height_class;
+		short jump_class = movement_settings->jump_height_class;
 		result = path_get_jump_speed((jump_class < k_jump_height_count ? jump_class : k_jump_height_count) - 1);
 		if (unrestricted)
 			*unrestricted = jump_class >= k_first_unrestricted_jump_class;
@@ -345,6 +343,7 @@ void actor_remember_transition_object(long actor_index, long object_index)
 
 // Request a single animation on foot and return true if the unit accepts it.
 // The optional facing holds the two horizontal components as 32-bit values.
+// Dives and surprise reactions blend in over 0.1 seconds, all others over 0.2 seconds.
 // Actors in vehicles return false.
 // @retail 0x1f57f0
 bool actor_request_animation(long actor_index, long animation, long const *facing)
@@ -387,8 +386,9 @@ bool actor_request_animation(long actor_index, long animation, long const *facin
 	return result;
 }
 
-// Under animation control the biped keeps a position where other physics modes keep timers.
-struct s_heading_unit
+// The fields of a biped that actor_get_support_probe_direction reads.
+// tracked_position holds a position only under animation control. Other physics modes keep timers there.
+struct s_support_probe_biped
 {
 	byte unknown000[0x70];
 	vector3f forward;
@@ -403,13 +403,15 @@ struct s_heading_unit
 	point3f tracked_position;
 };
 
-CHECK_OFFSET(s_heading_unit, actions_size, offsetof(s_unit_record, actions_size));
-CHECK_OFFSET(s_heading_unit, actions_offset, 0x346);
-CHECK_OFFSET(s_heading_unit, physics_mode, 0x3dc);
-CHECK_OFFSET(s_heading_unit, tracked_position, 0x3ec);
+CHECK_OFFSET(s_support_probe_biped, actions_size, offsetof(s_unit_record, actions_size));
+CHECK_OFFSET(s_support_probe_biped, actions_offset, 0x346);
+CHECK_OFFSET(s_support_probe_biped, physics_mode, 0x3dc);
+CHECK_OFFSET(s_support_probe_biped, tracked_position, 0x3ec);
 
-/* The probe uses the pose and base animation to decide when to aim toward a perch. */
-struct s_heading_motion
+/* Local values of actor_get_support_probe_direction. The pose and the mode of the base animation
+   decide between aiming backward and aiming toward a perch. target is the perch in world space.
+   action_name is filled but never read. */
+struct s_support_probe_values
 {
 	short pose_mode;
 	long mode_name;
@@ -418,7 +420,7 @@ struct s_heading_motion
 };
 
 // Return the biped's current pose for the support probe.
-static inline short heading_unit_get_pose(s_heading_unit *unit)
+static inline short support_probe_get_pose(s_support_probe_biped *unit)
 {
 	return UNIT_ACTIONS_GET(unit)->pose_mode;
 }
@@ -434,16 +436,16 @@ bool actor_get_support_probe_direction(long actor_index, point3f *point, vector3
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	// The object header points to the unit bytes. The lookup stays expanded to match the original's code.
-	s_heading_unit *unit = (s_heading_unit *)((s_object_header_view *)g_object_headers->data)[actor->unit_index & k_object_pool_index_mask].object;
+	s_support_probe_biped *unit = (s_support_probe_biped *)((s_object_header_view *)g_object_headers->data)[actor->unit_index & k_object_pool_index_mask].object;
 	bool result = false;
 
 	if (unit->object_type == _object_kind_biped)
 	{
-		s_heading_motion motion;
+		s_support_probe_values values;
 
-		motion.pose_mode = heading_unit_get_pose(unit);
+		values.pose_mode = support_probe_get_pose(unit);
 
-		if (motion.pose_mode == _unit_pose_cover || motion.pose_mode == _unit_pose_peek)
+		if (values.pose_mode == _unit_pose_cover || values.pose_mode == _unit_pose_peek)
 		{
 			if (unit->physics_mode == _biped_physics_animation)
 			{
@@ -459,9 +461,9 @@ bool actor_get_support_probe_direction(long actor_index, point3f *point, vector3
 		}
 		else
 		{
-			unit_animation_get_current_names(actor->unit_index, &motion.mode_name, &motion.action_name);
-			if (unit->physics_mode == _biped_physics_vertical_animation || motion.pose_mode == _unit_pose_perch ||
-				motion.mode_name == _animation_mode_vertical)
+			unit_animation_get_current_names(actor->unit_index, &values.mode_name, &values.action_name);
+			if (unit->physics_mode == _biped_physics_vertical_animation || values.pose_mode == _unit_pose_perch ||
+				values.mode_name == _animation_mode_vertical)
 			{
 				direction->i = unit->forward.i * -1.0f;
 				direction->j = unit->forward.j * -1.0f;
@@ -470,10 +472,10 @@ bool actor_get_support_probe_direction(long actor_index, point3f *point, vector3
 			}
 			else if (actor->is_airborne && g_game_time_globals->game_time < actor->perch_expiration_time)
 			{
-				path_point_get_world_position(&actor->perch_target, &motion.target);
-				direction->i = motion.target.x - actor->position.x;
-				direction->j = motion.target.y - actor->position.y;
-				direction->k = motion.target.z - actor->position.z;
+				path_point_get_world_position(&actor->perch_target, &values.target);
+				direction->i = values.target.x - actor->position.x;
+				direction->j = values.target.y - actor->position.y;
+				direction->k = values.target.z - actor->position.z;
 				if (vector3f_normalize_get_length(direction) > 0.0f)
 				{
 					result = true;
@@ -508,7 +510,7 @@ bool actor_request_cover_pose(long actor_index, short cover_mode, s_path_node_po
 		{
 			if (face_prop)
 			{
-				point3f const *prop_position = &prop_state_get_from_ref(prop_ref_get(actor->prop_ref_index))->position;
+				point3f const *prop_position = &prop_observation_get_from_ref(prop_ref_get(actor->current_target_prop_ref_index))->position;
 				vector3f direction;
 
 				vector3d_from_points3d(&actor->position, prop_position, &direction);
@@ -533,8 +535,9 @@ done:
 	return result;
 }
 
-// Returns the distance from the actor to the perch in world units.
-static inline real heading_distance3d(point3f const *start, point3f const *end)
+// Returns the distance between two points in world units, like distance3d in real_math_types.h.
+// This copy stands inline in actor_approach_perch.
+static inline real point_distance3d(point3f const *start, point3f const *end)
 {
 	vector3f offset;
 
@@ -544,6 +547,7 @@ static inline real heading_distance3d(point3f const *start, point3f const *end)
 	return (real)sqrt(offset.k * offset.k + offset.j * offset.j + offset.i * offset.i);
 }
 
+// Steer toward the perch target saved before a jump and request the perch pose once the actor is close.
 // Return true while the perch target is current and the unit is free to approach it.
 // Steering changes facing and movement_axis only if the offset normalizes.
 // The actor requests the pose at less than half a unit even if steering left both outputs alone.
@@ -570,7 +574,7 @@ bool actor_approach_perch(long actor_index, vector3f *facing, short *movement_ax
 			actor->can_turn_freely = false;
 		}
 
-		if (heading_distance3d(&actor->position, &target) < k_perch_request_distance)
+		if (point_distance3d(&actor->position, &target) < k_perch_request_distance)
 		{
 			s_unit_request request;
 
@@ -603,7 +607,7 @@ bool actor_can_play_animation(long actor_index, long name)
 		// This output enables a second search in the default mode only from _animation_mode_after_script.
 		// Intermediate activity also selects that mode.
 		bool use_default_mode;
-		result = unit_action_animation_has_requested(actor->unit_index, &use_default_mode, *name_reference);
+		result = unit_action_has_animation(actor->unit_index, &use_default_mode, *name_reference);
 	}
 	return result;
 }
@@ -636,6 +640,8 @@ bool actor_has_animation_mode(long actor_index, long mode)
 }
 
 // Chooses the unit's animation mode, taking a requested mode before the actor's flags, pursuit and activity.
+// In aggressive pursuit the handle _animation_flinch serves as a mode. The actor uses it if it is
+// already the current mode or if the unit has an idle animation for it.
 // Stationary enemies of the player team fall back to the default stance in retreat.
 // @retail 0x1f5f30
 long actor_choose_animation_mode(long actor_index)
@@ -681,9 +687,11 @@ long actor_choose_animation_mode(long actor_index)
 	return result;
 }
 
-// The direct perch writes one step at s_actor_view::has_valid_path. Unlike s_flight_path_result
-// and s_path_result_view it writes both the count and index as Booleans.
-struct s_actor_move_request
+// The actor's stored route, which starts at s_actor_view::has_valid_path.
+// actor_build_direct_perch_path writes a route of one step here. actor_has_reached_waypoint reads the route.
+// s_flight_path_result and s_path_result_view are other views of the same bytes. Unlike them,
+// this view writes both the count and index as Booleans.
+struct s_actor_route_view
 {
 	bool has_valid_path;
 	byte unknown01[3];
@@ -700,21 +708,21 @@ struct s_actor_move_request
 	short obstacle_action;
 	bool is_goal_obstructed;
 	byte pad_a7;
-	s_path_location location; /* Links saved for another search. */
+	s_path_link_exclusions link_exclusions; /* Links saved for another search. */
 };
 
-CHECK_OFFSET(s_actor_move_request, path_start, 0x1c);
-CHECK_OFFSET(s_actor_move_request, path_entries, 0x30);
-CHECK_OFFSET(s_actor_move_request, blocking_object_index, 0xa0);
-CHECK_OFFSET(s_actor_move_request, is_goal_obstructed, 0xa6);
-CHECK_OFFSET(s_actor_move_request, location, 0xa8);
-CHECK_SIZE(s_actor_move_request, 0xc4);
+CHECK_OFFSET(s_actor_route_view, path_start, 0x1c);
+CHECK_OFFSET(s_actor_route_view, path_entries, 0x30);
+CHECK_OFFSET(s_actor_route_view, blocking_object_index, 0xa0);
+CHECK_OFFSET(s_actor_route_view, is_goal_obstructed, 0xa6);
+CHECK_OFFSET(s_actor_route_view, link_exclusions, 0xa8);
+CHECK_SIZE(s_actor_route_view, 0xc4);
 
-// Return true if the firing position exists and write a one-step path straight to it in request.
+// Return true if the firing position exists and write a one-step path straight to it in route.
 // This bypasses the path search. Unless reference is g_firing_position_none, its zone or
-// dynamic set must exist. A missing position returns false and leaves request unchanged.
+// dynamic set must exist. A missing position returns false and leaves route unchanged.
 // @retail 0x1f9490
-bool actor_build_direct_perch_path(long actor_index, s_reference reference, s_actor_move_request *request)
+bool actor_build_direct_perch_path(long actor_index, s_reference reference, s_actor_route_view *route)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	s_firing_position_definition_view *target = firing_position_resolve_reference(reference);
@@ -724,32 +732,35 @@ bool actor_build_direct_perch_path(long actor_index, s_reference reference, s_ac
 	{
 		actor_update_path_location(actor_index);
 		// A direct route also clears any obstruction at the goal and links saved for retries.
-		memset(request, 0, sizeof(*request));
-		request->path_start = actor->path_location;
+		memset(route, 0, sizeof(*route));
+		route->path_start = actor->path_location;
 		// The path point includes the firing position flags in its last two bytes.
-		request->path_destination = target->point;
-		request->path_destination_sector_index = target->sector_index;
-		request->path_destination_gap = 0.0f;
-		request->is_path_complete = true;
-		request->path_count = true;
-		request->path_index_as_bool = false;
-		request->path_entries[0].unused_step_value = 0;
-		request->path_entries[0].surface_index = NONE;
-		request->path_entries[0].point = target->point;
-		request->path_entries[0].sector_index = target->sector_index;
-		request->path_entries[0].type = _path_surface_perch_jump;
-		request->blocking_object_index = NONE;
-		request->obstacle_action = NONE;
-		request->has_valid_path = true;
+		route->path_destination = target->point;
+		route->path_destination_sector_index = target->sector_index;
+		route->path_destination_gap = 0.0f;
+		route->is_path_complete = true;
+		route->path_count = true;
+		route->path_index_as_bool = false;
+		route->path_entries[0].unused_step_value = 0;
+		route->path_entries[0].link_index = NONE;
+		route->path_entries[0].point = target->point;
+		route->path_entries[0].sector_index = target->sector_index;
+		route->path_entries[0].type = _pathfinding_link_perch_jump;
+		route->blocking_object_index = NONE;
+		route->obstacle_action = NONE;
+		route->has_valid_path = true;
 		result = true;
 	}
 	return result;
 }
 
 // Return true if the actor reaches the waypoint and report whether it is the last one.
-// Intermediate points need both headings. The distance left along the incoming segment
-// must be less than 1.2 times the cull radius from the object's definition.
-// The last point uses the arrival radius or a pass direction. Direct movement never reports arrival here.
+// At an intermediate point the segments to it and from it must both be long enough to normalize.
+// The distance left along the incoming segment must be less than 1.2 times the cull radius
+// from the object's definition.
+// The last point uses the arrival radius. A scripted move can add a pass direction, which leads from
+// the goal toward a second point. The distance left along it then has the same limit of 1.2 cull radii.
+// Direct movement never reports arrival here.
 // @retail 0x1f9760
 bool actor_has_reached_waypoint(long actor_index, long object_index, point3f const *point, real distance,
 	bool *last_out, bool *direction_valid_out, vector3f *direction_out)
@@ -759,7 +770,7 @@ bool actor_has_reached_waypoint(long actor_index, long object_index, point3f con
 	s_object_definition const *definition = (s_object_definition const *)g_tag_instances[moving_object_get(object_index)->tag_index & k_tag_index_mask].bytes;
 	// The route record begins at the validity flag and gives path_start its type.
 	// The actor view stores the start and completion flag together as bytes.
-	s_actor_move_request *path = (s_actor_move_request *)&actor->has_valid_path;
+	s_actor_route_view *route = (s_actor_route_view *)&actor->has_valid_path;
 	char count = actor->path_count;
 	char index = actor->path_index;
 	bool last = index + 1 >= count;
@@ -777,8 +788,8 @@ bool actor_has_reached_waypoint(long actor_index, long object_index, point3f con
 	else if (!last)
 	{
 		// This form stands to match the original's code.
-		s_path_node_position *next = &path->path_entries[path->path_index + 1].point;
-		path_point_vector_between(&path->path_entries[path->path_index].point, next, &direction);
+		s_path_node_position *next = &route->path_entries[route->path_index + 1].point;
+		path_point_vector_between(&route->path_entries[route->path_index].point, next, &direction);
 		if (vector3f_normalize_get_length(&direction) > k_real_math_minimum_length)
 			direction_valid = true;
 	}
@@ -800,7 +811,7 @@ bool actor_has_reached_waypoint(long actor_index, long object_index, point3f con
 		if (direction_valid)
 		{
 			s_path_node_position *previous = actor->path_index > 0 ?
-				&actor->path_entries[actor->path_index - 1].point : &path->path_start;
+				&actor->path_entries[actor->path_index - 1].point : &route->path_start;
 			path_point_vector_between(previous, &actor->path_entries[actor->path_index].point, &approach);
 			if (vector3f_normalize_get_length(&approach) > 0.0f)
 				projection_direction = &approach;
@@ -830,7 +841,8 @@ bool actor_has_reached_waypoint(long actor_index, long object_index, point3f con
 	return reached;
 }
 
-// Return true for an unrestricted jumper or if the solver accepts an arc or straight aim.
+// Returns true if the character can jump from origin to target at its launch speed. An unrestricted jumper always can.
+// The solver for thrown and fired objects decides for the others. It may find an arc or a straight aim.
 // @retail 0x1f8100
 bool actor_can_jump_to_point(long actor_index, point3f const *origin, point3f const *target)
 {
@@ -843,28 +855,32 @@ bool actor_can_jump_to_point(long actor_index, point3f const *origin, point3f co
 		NULL, NULL, NULL, NULL, NULL);
 }
 
-/* Returns true if the solver succeeds on either attempt and any perched unit accepts the leap.
+/* Solves a jump from the actor's position to target and starts it. A perched unit gets a leap request.
+   Otherwise the actor saves the launch direction and both speeds for biped steering, unless the
+   lowest jump bit or a low speed leaves takeoff to normal movement.
+   minimum_speed receives the lowest speed that reaches the target.
+   Returns true if the solver succeeds on either attempt and any perched unit accepts the leap.
    A failed solve still writes a fallback direction. Straight aim counts as success
-   but leaves the minimum and both speed components untouched. */
+   but leaves minimum_speed and both speed components untouched. */
 static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3f const *target, real speed, bool force,
-	bool uses_lowest_jump, real *minimum)
+	bool uses_lowest_jump, real *minimum_speed)
 {
 	vector3f direction;
 	real vertical;
 	real horizontal;
 	real chosen_speed = speed;
-	// The first solve asks for the high arc. Passing minimum by address matches the original's code.
-	bool result = projectile_solve_ballistic_arc(speed, 1.0f, &actor->position, target, minimum, NULL, NULL, true,
+	// The first solve asks for the high arc. Passing minimum_speed by address matches the original's code.
+	bool result = projectile_solve_ballistic_arc(speed, 1.0f, &actor->position, target, minimum_speed, NULL, NULL, true,
 		&direction, NULL, NULL, NULL, &vertical, &horizontal);
 
 	// The retry uses minimum speed plus 0.03 if forced or if the minimum is below 1.25 times the initial speed.
 	// Even a failed retry replaces the direction. Only success selects the new speed and components.
-	if (force || speed * k_jump_retry_ratio > *minimum)
+	if (force || speed * k_jump_retry_ratio > *minimum_speed)
 	{
-		real retry_speed = *minimum + k_jump_retry_margin;
+		real retry_speed = *minimum_speed + k_jump_retry_margin;
 		real retry_vertical;
 		real retry_horizontal;
-		if (projectile_solve_ballistic_arc(retry_speed, 1.0f, &actor->position, target, minimum, NULL, NULL, true,
+		if (projectile_solve_ballistic_arc(retry_speed, 1.0f, &actor->position, target, minimum_speed, NULL, NULL, true,
 			&direction, NULL, NULL, NULL, &retry_vertical, &retry_horizontal))
 		{
 			result = true;
@@ -931,7 +947,7 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
 bool actor_try_jump_to_point(long actor_index, signed char const *jump_mask, point3f const *target, bool force)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	real minimum = 0.0f;
+	real minimum_speed = 0.0f;
 	bool unrestricted = false;
 	bool valid = false;
 	bool uses_lowest_jump = false;
@@ -940,10 +956,10 @@ bool actor_try_jump_to_point(long actor_index, signed char const *jump_mask, poi
 		valid = true;
 	else
 	{
-		s_character_movement_view *definition = (s_character_movement_view *)character_movement_settings_get(actor->character_index);
-		if (definition)
+		s_character_movement_view *movement_settings = (s_character_movement_view *)character_movement_settings_get(actor->character_index);
+		if (movement_settings)
 		{
-			short speed_index = (definition->jump_height_class < k_jump_height_count ? definition->jump_height_class : k_jump_height_count) - 1;
+			short speed_index = (movement_settings->jump_height_class < k_jump_height_count ? movement_settings->jump_height_class : k_jump_height_count) - 1;
 			if (force)
 			{
 				// Any nonzero mask qualifies, even without a jump class. A positive class
@@ -982,7 +998,7 @@ bool actor_try_jump_to_point(long actor_index, signed char const *jump_mask, poi
 	if (unrestricted)
 		force = true;
 	if (valid)
-		valid = actor_try_ballistic_launch(actor, target, speed, force, uses_lowest_jump, &minimum);
+		valid = actor_try_ballistic_launch(actor, target, speed, force, uses_lowest_jump, &minimum_speed);
 	return valid;
 }
 
@@ -997,7 +1013,7 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
 	s_actor_view *actor = actor_get(actor_index);
 	real distance = k_unmeasured_path_distance;
 	s_actor_point_entry *entry = NULL;
-	s_pathfinding_surface *surface = NULL;
+	s_pathfinding_link *link = NULL;
 	vector3f movement;
 	vector3f facing = actor->forward;
 	movement = *g_real_math_zero_vector3d;
@@ -1012,31 +1028,32 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
 		// stays expanded to preserve inlining.
 		position.z = ((transform4x3f *)((byte *)unit + unit->node_matrices_offset))->position.z;
 	}
+	// Another name for the actor's field, which is read again at each use.
 	long const &unit_index = actor->unit_index;
 	if (actor->moving_flag && !actor->reached_waypoint_flag && actor->signed_path_index >= 0 &&
 		actor->signed_path_index < actor->signed_path_count)
 	{
-		// Find the surface leading to this waypoint.
+		// Find the link that leads to this waypoint.
 		if (actor_is_following_path(actor_index))
 		{
 			// This is &actor->path_entries[actor->signed_path_index].
 			// Keep the signed byte stride here for the compiler.
 			entry = (s_actor_point_entry *)((byte *)actor->path_entries +
 				actor->signed_path_index * (long)sizeof(s_actor_point_entry));
-			long surface_index = entry->surface_index;
-			if (surface_index != NONE)
-				surface = &pathfinding_get_current_block()->surfaces[surface_index];
+			long link_index = entry->link_index;
+			if (link_index != NONE)
+				link = &pathfinding_get_current_block()->links[link_index];
 			distance = path_point_world_distance(&entry->point, &position);
 		}
 
-		// Face along the surface direction or retain the unit's heading.
+		// Face along the link's direction or retain the unit's heading.
 		vector3f direction = *path_direction;
 		if (vector3f_normalize_get_length(&direction) == 0.0f)
 			direction = *g_real_math_up3d;
-		if (surface)
+		if (link)
 		{
 			// The second vertex supplies a direction in the table of points.
-			facing = ((vector3f *)pathfinding_get_current_block()->vertices)[surface->second_vertex];
+			facing = ((vector3f *)pathfinding_get_current_block()->vertices)[link->second_vertex];
 			facing.k = 0.0f;
 			if (vector3f_normalize_get_length(&facing) == 0.0f)
 			{
@@ -1063,9 +1080,9 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
 		// Arrival within the usual radius also ends the climb without a request.
 		if (actor->moving_flag)
 		{
-			if (surface && surface->type == _path_surface_vertical)
+			if (link && link->type == _pathfinding_link_vertical)
 			{
-				if (surface->vertical_mode == _vertical_exit && actor_get_vertical_exit_height(unit_index) > distance)
+				if (link->vertical_mode == _vertical_exit && actor_get_vertical_exit_height(unit_index) > distance)
 				{
 					point3f target;
 					path_point_get_world_position(&entry->point, &target);
@@ -1229,7 +1246,8 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
 	return scale * speed_scale;
 }
 
-/* Return true if the actor turns in place or attempts a climb or vault, even on failure.
+/* Takes the actor over the obstacle in its way by a climb or a vault, or turns it in place toward the marker first.
+   Returns true if the actor turns or attempts the move, even on failure.
    A marker is a named place on the obstacle's model. A missing marker or animation,
    unsupported action or poor approach angle zeros movement_out and records the obstacle.
    Every attempt records the obstacle too, even when the height rules out the move.
@@ -1240,7 +1258,7 @@ bool __stdcall actor_try_obstacle_transition(long actor_index, short obstacle_ac
 	s_actor_view *actor = actor_get(actor_index);
 	long object_index = actor->blocking_object_index;
 	bool result = false;
-	s_character_movement_view *character = (s_character_movement_view *)character_movement_settings_get(actor->character_index);
+	s_character_movement_view *movement_settings = (s_character_movement_view *)character_movement_settings_get(actor->character_index);
 	bool failed = false;
 	transform4x3f animation;
 	s_object_marker marker;
@@ -1254,7 +1272,7 @@ bool __stdcall actor_try_obstacle_transition(long actor_index, short obstacle_ac
 	case _obstacle_climb:
 		if (!unit_animation_get_start_matrix(actor->unit_index, _animation_climb, _animation_enter,
 			k_animation_set_is_unused_flag | k_animation_set_tries_default_set_flag, &animation, false) ||
-			!path_choose_climb_marker(actor_index, object_index, character->radius, &marker, &target))
+			!path_choose_climb_marker(actor_index, object_index, movement_settings->radius, &marker, &target))
 			goto failed;
 		minimum_alignment = k_climb_alignment;
 		break;
@@ -1262,7 +1280,7 @@ bool __stdcall actor_try_obstacle_transition(long actor_index, short obstacle_ac
 	case _obstacle_vault:
 		if (!unit_animation_get_start_matrix(actor->unit_index, _animation_vault, _animation_enter,
 			k_animation_set_is_unused_flag | k_animation_set_tries_default_set_flag, &animation, false) ||
-			!path_choose_vault_marker(actor_index, object_index, character->radius, &marker, &target))
+			!path_choose_vault_marker(actor_index, object_index, movement_settings->radius, &marker, &target))
 			goto failed;
 		minimum_alignment = k_vault_alignment;
 		break;
@@ -1278,6 +1296,7 @@ bool __stdcall actor_try_obstacle_transition(long actor_index, short obstacle_ac
 		real distance = vector3f_normalize_get_length(&direction);
 
 		// A target must be ahead and within reach. Otherwise all outputs stay unchanged.
+		// The reach is -1.3 times the animation's starting X, so the animation must start at a negative X.
 		if (distance > 0.0f &&
 			animation.position.x * k_transition_reach_scale > distance &&
 			dot3f(&actor->forward, &direction) > 0.0f)
@@ -1336,7 +1355,7 @@ bool __stdcall actor_try_obstacle_transition(long actor_index, short obstacle_ac
 
 				// A successful fallback jump clears the obstacle. The failed pose still takes the
 				// failure path below, stopping movement and remembering the obstacle.
-				if (allow_jump && actor_try_jump_to_point(actor_index, 0, &target, true))
+				if (allow_jump && actor_try_jump_to_point(actor_index, NULL, &target, true))
 				{
 					actor->blocking_object_index = NONE;
 					actor->obstacle_action = NONE;
@@ -1386,7 +1405,8 @@ static inline void point_along_vector2d(point2f const *point, vector2f const *ve
 	result->y = vector->j * scale + point->y;
 }
 
-// Returns true for a missing start sector or a blocked approach.
+// Traces a straight approach through the walkable sectors and past the obstacles, with each side one radius away.
+// Returns true if it is blocked or the start sector is missing. avoidance_trace_clearance explains the options.
 static inline bool avoidance_trace_obstacles(s_pathfinding_data const *pathfinding, s_obstacle_list const *obstacles,
 	short ignored_obstacle, point2f const *origin, long sector, long target_sector, point2f const *direction,
 	real radius, real distance, bool skip_edge_checks, bool stop_at_goal, bool ignore_flagged, s_avoidance_trace *trace)
@@ -1500,7 +1520,7 @@ done:
 	return result;
 }
 
-// Projects the offset to the unit's body marker onto the horizontal perch facing.
+// Returns how far the unit's body marker lies ahead of the perch along its horizontal facing.
 PRIVATE __forceinline real actor_approach_dot_product(point2f const *direction, point2f const *offset)
 {
 	real dot_product = 0.0f;

@@ -6,5 +6,5 @@
 // @retail 0x31aaa0
 void c_havok_diagonal_inertia_motion::set_mass(float mass)
 {
-	set_inverse(1.0f / mass);
+	set_inverse_mass(1.0f / mass);
 }

@@ -15,7 +15,8 @@ struct s_saved_game_file;
 // The inline depth is set here to match the original's code.
 #pragma inline_depth(1)
 // Returns true if it queues a write of size bytes to the save.
-// A change of display name makes this a rename. The caller waits for the file lock to use the shared copy buffer.
+// A change of display name makes this a rename. A rename needs the cache, because all renames share its copy
+// buffer. This function waits for the file lock that guards the buffer before it queues the task.
 // The worker prepares the new directory and copies the auxiliary file if it opens.
 // It tries to delete the old save before writing the main data.
 // @retail 0x2173d0
@@ -46,7 +47,7 @@ bool saved_game_file_write_async(long file_index, wchar_t const *new_name, void 
 				(s_saved_game_file *)((byte *)write_task + offsetof(s_saved_game_file_task, path));
 			if (!file_storage)
 				goto return_result;
-			file = saved_game_file_new_from_id(file_storage, file_index, new_name,
+			file = saved_game_file_new_for_rename(file_storage, file_index, new_name,
 				(s_saved_game_file_location const *)&location,
 				((s_saved_game_storage_cache *)g_saved_game_storage_cache)->copy_buffer, lock_free);
 		}
@@ -61,7 +62,7 @@ bool saved_game_file_write_async(long file_index, wchar_t const *new_name, void 
 
 		// An unchanged name starts in the copy_done state, so the first turn writes the main save.
 		if (file)
-			queued = saved_game_file_copy_begin(buffer, size, false, write_task);
+			queued = saved_game_file_write_begin(buffer, size, false, write_task);
 	}
 return_result:
 	return queued;

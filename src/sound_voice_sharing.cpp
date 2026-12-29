@@ -151,7 +151,8 @@ long sound_classes_match(long class_a, long class_b)
 #pragma inline_depth(255)
 
 // Returns true if sharing is enabled and the sound can use this voice. Both need compatible classes,
-// the same ambient flag and the same table of source callbacks.
+// the same ambient flag and the same table of source callbacks. An ambient sound reaches a listener from any
+// cluster, with no test for walls between (is_ambient in sound_sources.h).
 // With callbacks, object_index must match and compare must accept the two markers. A looping sound
 // uses its loop index in place of an object index.
 // Without callbacks, the clusters and leaves must match and the positions and velocities must be nearly equal.
@@ -190,7 +191,8 @@ long sound_voice_matches(s_voice_playing_sound const *sound, s_shared_driver_voi
 	return matched && !g_sound_voice_sharing_disabled;
 }
 
-// Copies the sound's position to the shared voice and returns true only on the first update at each system time.
+// Places a shared voice at the sound's position, once at each time of the sound system. The first sound to call at a
+// new time copies its position and gets true. The others get false and leave the voice where it is.
 // Sets first_placement to true if the voice has never received an update, false otherwise.
 // @retail 0x21dff0
 bool sound_voice_update(s_voice_playing_sound const *sound, bool *first_placement, long voice_index)

@@ -128,7 +128,7 @@ PRIVATE inline real read_aim_strength(s_bitstream *stream)
 // A present target supplies two strengths, an entity and an optional marker. The reader does not look up the entity.
 // The 10 index bits and 4 salt bits cannot form the all-ones value NONE.
 // @retail 0xab700
-bool simulation_read_aim_target(s_bitstream *stream, s_aim_target_result *state)
+bool simulation_read_aim_target(s_bitstream *stream, s_entity_aim_target *state)
 {
 	memset(state, 0, sizeof(*state));
 	bool result = true;
@@ -162,10 +162,12 @@ PRIVATE inline void write_aim_strength(s_bitstream *stream, real strength)
 	bitstream_write_number(stream, quantized, k_aim_strength_bits);
 }
 
-// Writes the optional aim target and its strengths to the stream. The console sends targets with positive
-// strength. On PC two zero strengths mean tracking only.
+// Writes a bit for whether an aim target follows, then its two strengths, its entity and its optional marker.
+// A target without an entity is not sent. The console also needs a positive strength. The PC also sends a target with
+// two zero strengths, which serves only shots that track it. It leaves out other targets unless a strength exceeds
+// half a step of its code.
 // @retail 0xab5e0
-void simulation_write_aim_target(s_aim_target_result const *state, s_bitstream *stream)
+void simulation_write_aim_target(s_entity_aim_target const *state, s_bitstream *stream)
 {
 	if (PORT_OR_CONSOLE(aim_target_is_sent(state, k_aim_strength_scale),
 		(state->primary_strength > 0.0f || state->secondary_strength > 0.0f) && state->entity_identifier != NONE))
@@ -244,7 +246,7 @@ PRIVATE inline real read_control_axis(s_bitstream *stream, long bits, long maxim
 }
 
 // Reads the controls and returns true if the input and any aim report pass their checks.
-// The input check rejects invalid facing, movement, flags or slot choices, including the same weapon slot
+// The input check rejects an invalid facing, movement, buttons, weapon slot or zoom level, and the same weapon slot
 // selected for both hands. It does not notice a stream that ran out.
 // @retail 0xab2f0
 bool simulation_read_player_control(s_bitstream *stream, s_simulation_control_packet *state)
@@ -282,7 +284,7 @@ bool simulation_read_player_control(s_bitstream *stream, s_simulation_control_pa
 		result = simulation_read_aim_target(stream, &state->aim_target) != false;
 	state->did_dry_fire[_control_main_hand] = bitstream_read_flag(stream);
 	state->did_dry_fire[_control_offhand] = bitstream_read_flag(stream);
-	state->has_reported_motion = bitstream_read_flag(stream);
+	state->shows_on_motion_sensor = bitstream_read_flag(stream);
 
 	// The validator reads the prefix through zoom_level.
 	if (result && player_input_state_is_valid((s_player_input_state const *)state))
@@ -332,7 +334,7 @@ void simulation_write_player_control(s_bitstream *stream, s_simulation_control_p
 		simulation_write_aim_target(&state->aim_target, stream);
 	stream_write_bit(stream, state->did_dry_fire[_control_main_hand]);
 	stream_write_bit(stream, state->did_dry_fire[_control_offhand]);
-	stream_write_bit(stream, state->has_reported_motion);
+	stream_write_bit(stream, state->shows_on_motion_sensor);
 }
 
 // Shortens a correction to maximum if it is longer.
@@ -347,8 +349,9 @@ PRIVATE inline void limit_motion_correction(vector3f *correction, real maximum)
 
 // Computes velocities that steer an object toward the desired placement and writes them to the two results.
 // The object stays unchanged. The corrections come from the transform that takes the current placement to the desired
-// one. The linear correction is 0.9 times its translation, capped at 0.05. The angular correction is 5 times its
-// rotation angle along the rotation axis, capped at length 1.
+// one. The linear correction is 0.9 times its translation, capped at 0.05. Without a turn that translation is the
+// desired position minus the current one. With a turn the current position is first rotated about the world origin by
+// that turn. The angular correction is 5 times the rotation angle along the rotation axis, capped at length 1.
 // @retail 0xaaca0
 void object_steer_towards_placement(long object_index, point3f const *position, vector3f const *forward, vector3f const *up,
 	vector3f const *linear_velocity, vector3f const *angular_velocity,

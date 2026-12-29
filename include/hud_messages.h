@@ -39,7 +39,7 @@ extern bool g_campaign_modifiers_active[k_campaign_modifier_message_count + 1];
 inline bool campaign_modifier_is_active(long modifier_index)
 {
 	if (modifier_index >= 0 && modifier_index < k_campaign_modifier_message_count &&
-		g_current_game->game_type == _game_state_campaign)
+		g_current_game->game_mode == _game_mode_campaign_level)
 		return g_campaign_modifiers_active[modifier_index];
 	return false;
 }
@@ -47,6 +47,6 @@ inline bool campaign_modifier_is_active(long modifier_index)
 /* Enable a campaign modifier and show its one-time notification.
    Clear all local message queues, send any text to the first active local player and fade in from white.
    Play the configured sound if present. Ignore invalid indices and repeat requests. */
-void __fastcall hud_message_show_once(long message_index);
+void __fastcall campaign_modifier_enable(long modifier_index);
 
 #endif

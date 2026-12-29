@@ -1,4 +1,5 @@
-/* Checks vectors and player controls received over the network and limits vector length. */
+/* Checks that vectors and player controls have sound values, for example when they come from the network.
+   Also limits the length of a vector. */
 
 #ifndef REAL_MATH_VALIDITY_H
 #define REAL_MATH_VALIDITY_H

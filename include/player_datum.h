@@ -24,8 +24,10 @@ enum
 /* NONE as it reads in the team bytes of s_player_datum and s_session_player. */
 enum { k_no_team_byte = 0xff };
 
-/* The player keeps both the settings sent by the session and the copy checked by the game.
-   A hopper is a matchmaking playlist. The hopper levels and the rating give the player's standing in it. */
+/* The settings that the session sends for a player: name, colors, model, emblem, team and ranks. The player keeps
+   both the copy sent and the copy checked by the game (player_configuration_verify). The bytes are those of an
+   s_player_properties in network_session_records.h, which describes the levels more fully. A hopper is a
+   matchmaking playlist. */
 struct s_player_settings_block
 {
 	enum
@@ -41,18 +43,21 @@ struct s_player_settings_block
 		char representation_index; /* player model */
 		byte representation_byte;
 	};
-	/* The rest of s_player_appearance, then the group title at 0x50 and clan ID at 0x70. */
+	/* The rest of s_player_appearance, then the clan name at 0x50 and clan ID at 0x70. */
 	byte emblem_and_group[k_emblem_and_group_bytes];
 	char team_index;
 	char handicap;
-	char active_hopper_level;
-	char highest_hopper_level;
+	/* Both levels are from 0 to 127, or NONE. */
+	char displayed_level; /* the player's level in the playlist that the party has chosen, for the lobby */
+	char highest_level; /* the player's highest level in any ranked playlist */
 	byte has_reached_betrayal_limit;
 	char playlist_access_level;
 	byte unknown82[2];
 	long rated_playlist_index;
-	short adjusted_skill_level;
-	short hopper_skill_level;
+	/* The player's standing in the rated playlist, each NONE without one. */
+	short adjusted_skill_level; /* the level used for matching: the player's own level, raised if needed to suit the
+		best player in the party (session_summary_get_adjusted_level) */
+	short hopper_skill_level; /* the player's own level */
 	long rating_points;
 };
 CHECK_SIZE(s_player_settings_block, 0x90);
@@ -92,7 +97,8 @@ struct s_player_datum
 		k_appearance_size = 0x10,
 		k_key_words = 3,
 		k_active_camouflage_effect = 0,
-		/* Equipment kind 4 starts this timer. It counts down like camouflage, and another pickup adds ticks.
+		/* Equipment of the kind _equipment_second_timed_effect (equipment.h) starts this timer.
+		   It counts down like camouflage, and another pickup adds ticks.
 		   Only camouflage changes the unit when its timer starts, extends or expires. */
 		k_second_timed_effect = 1,
 		k_timed_effect_count = 2,
@@ -118,15 +124,15 @@ struct s_player_datum
 			word : 2;
 			word blocking_teleporter : 1;
 			word is_initial_spawn : 1;
-			word use_consumed : 1;
-			word switch_consumed : 1;
+			word use_consumed : 1; /* an interaction has used up this press of Use, until its release */
+			word switch_consumed : 1; /* the same for the weapon switch button */
 			word : 3;
 			word has_requested_boot : 1;
 			word can_request_boot : 1;
 			word vehicle_ban : 1;
 			word betrayal_prompt_started : 1;
 			word teleport_effect : 1;
-			word respawn_held : 1;
+			word respawn_held : 1; /* waits for the living player limit or for even teams */
 			word : 1;
 		};
 		word flags_word;
@@ -215,12 +221,13 @@ struct s_player_datum
 	long spawn_protection_ticks;
 	short effect_timers[k_timed_effect_count]; /* ticks left, zero when inactive */
 	real speed_scale;
-	/* The old name fades out before the new target takes its place. */
+	/* The player whose name shows because this local player aims at them, or NONE.
+	   The old name fades out before the new target takes its place. */
 	long name_target_index;
 	short unused_after_join; /* Set to NONE on joining or rejoining, never read. */
 
-	byte seat_ticks; /* two seconds on entering a seat */
-	byte dead_ticks; /* one second on losing the unit */
+	byte seat_ticks; /* counts down two seconds after entering a seat, while the names of fellow riders show */
+	byte dead_ticks; /* counts down one second after losing the unit, while the names of other players fade in */
 	char alive_ticks; /* saturates at 127, NONE without a unit */
 	byte unknown1a9;
 	short name_opacity; /* 0 to 256 */

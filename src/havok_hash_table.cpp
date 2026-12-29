@@ -24,7 +24,7 @@ int c_havok_hash_table::first() const
 
 // Returns the value of the key in a slot. It lies one table capacity beyond its key slot.
 // @retail 0x2d9260
-unsigned long c_havok_hash_table::word_at(int index) const
+unsigned long c_havok_hash_table::value_at(int index) const
 {
 	return slots[mask + index + 1];
 }
@@ -32,7 +32,7 @@ unsigned long c_havok_hash_table::word_at(int index) const
 // Replaces the value of the key in a slot.
 // The name registry replaces a string here without changing the key or the entry count.
 // @retail 0x2d9280
-void c_havok_hash_table::store_word_at(int index, unsigned long value)
+void c_havok_hash_table::store_value_at(int index, unsigned long value)
 {
 	slots[mask + index + 1] = value;
 }

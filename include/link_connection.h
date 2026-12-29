@@ -167,9 +167,9 @@ struct s_connection_callback
 	bool is_established; /* Enables even clients without the packet flag. */
 };
 
-/* A 64-bit vertical blank count. The connection timers keep it at a four-byte boundary. */
+/* A 64-bit count of the display's vertical blanks. The connection timers keep it at a four-byte boundary. */
 #pragma pack(push, 4)
-struct s_connection_counter
+struct s_vertical_blank_count
 {
 	union
 	{
@@ -182,14 +182,14 @@ struct s_connection_counter
 	};
 };
 #pragma pack(pop)
-CHECK_SIZE(s_connection_counter, 8);
+CHECK_SIZE(s_vertical_blank_count, 8);
 
 /* Each connection event records network time in milliseconds and the last scheduled frame boundary. */
 struct s_connection_timer
 {
 	long time;
 	long unknown04;
-	s_connection_counter counter;
+	s_vertical_blank_count counter;
 };
 
 /* One slot in the link's connection pool. The observer can reuse it for another handshake
@@ -259,7 +259,7 @@ extern void *g_network_message_streams;
 extern long g_link_connection_capacity;
 
 extern bool g_network_subsystems_running;
-extern s_connection_counter g_main_time_last_frame_vblank_count;
+extern s_vertical_blank_count g_main_time_last_frame_target_vblank;
 
 /* Removes the first route for connection_index and returns true if it finds one. The last route takes its place.
    network_link_add_route in link_endpoints_and_routes.h is the counterpart. */

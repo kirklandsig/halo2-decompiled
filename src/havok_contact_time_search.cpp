@@ -64,10 +64,10 @@ public:
 	virtual void store_linear_velocity_slot() {}
 	virtual void store_angular_velocity_slot() {}
 	virtual void velocity_at_slot() {}
-	virtual void push_linear_change_slot() {}
+	virtual void apply_impulse_slot() {}
 	virtual void apply_impulse_at_slot() {}
-	virtual void push_angular_change_slot() {}
-	virtual void push_at_slot() {}
+	virtual void apply_spin_impulse_slot() {}
+	virtual void add_force_at_slot() {}
 	virtual void add_force_slot() {}
 	virtual void add_torque_slot() {}
 	virtual void move_to_time(float trial_fraction, float step_length) {}

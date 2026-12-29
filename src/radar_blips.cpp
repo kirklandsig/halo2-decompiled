@@ -36,12 +36,9 @@
 
 enum
 {
-	_sensor_blip_normal = 0,
-	_sensor_blip_small,
-	_sensor_blip_large,
-	k_sensor_blip_size_count,
 	k_sensor_speaking_offset = _sensor_blip_speaking_enemy - _sensor_blip_enemy,
-	// Only the first seat of a vehicle with several seats is tested for this label.
+	// The string handle (see string_handles.h) of a seat label. A vehicle without a gunner or driver shows as
+	// an enemy if its first seat has this label. Only vehicles with several seats are tested.
 	k_sensor_hostile_seat_label = 0xa000082,
 
 	// weapon_control_flags holds bits 16 through 23 of the unit's input buttons.
@@ -99,7 +96,7 @@ struct s_sensor_object
 	dword : 3;
 	dword has_active_camouflage : 1;
 	dword : 26;
-	dword has_reported_motion : 1;
+	dword shows_on_motion_sensor : 1;
 	short team;
 	byte unknown13a[2];
 	long player_index;
@@ -133,11 +130,13 @@ CHECK_OFFSET(s_sensor_object, weapon_control_flags, 0x14a);
 CHECK_OFFSET(s_sensor_definition, seat_count, 0x1c8);
 
 s_motion_sensor_globals *g_motion_sensor_globals;
+/* The span of texture coordinates across the pulse image (motion_sensor_update_pulse). The pulse grows as it falls. */
 real g_motion_sensor_pulse_scale;
 /* This script flag bypasses the motion and camouflage tests. */
 bool g_motion_sensor_shows_all_objects;
+/* How fast the pulse grows: the span is about 1 / (this times the seconds since the pulse began). */
 real g_motion_sensor_pulse_decay_scale = 1.1f;
-/* What the size class of a blip adds to its size. */
+/* What the size class of a blip (e_sensor_blip_size) adds to its size. */
 real g_motion_sensor_blip_size_offset_table[k_sensor_blip_size_count] = { 0.0f, -0.75f, 1.0f };
 
 // The sensor view extends the common object fields with the unit and creature fields used for blips.
@@ -329,7 +328,7 @@ char motion_sensor_object_type(long local_player_index, long object_index)
 				{
 					// Speaking changes a biped's blip only in multiplayer.
 					result = game_is_team_hostile(object->team, team) ? _sensor_blip_enemy : _sensor_blip_ally;
-					if (g_current_game->game_type == _game_state_multiplayer && object->player_index != NONE &&
+					if (g_current_game->game_mode == _game_mode_multiplayer && object->player_index != NONE &&
 						voice_player_is_speaking(object->player_index & k_record_pool_index_mask))
 					{
 						if (result == _sensor_blip_enemy)
@@ -358,15 +357,16 @@ char motion_sensor_object_type(long local_player_index, long object_index)
    g_motion_sensor_blip_size_offset_table. */
 static inline short motion_sensor_clamp_size_class(short size_class)
 {
-	if (size_class < _sensor_blip_normal)
-		size_class = _sensor_blip_normal;
+	if (size_class < _sensor_blip_size_normal)
+		size_class = _sensor_blip_size_normal;
 	else if (size_class > k_sensor_blip_size_count)
 		size_class = k_sensor_blip_size_count;
 	return size_class;
 }
 
 /* Sets the type and size class of a blip for a local player. The size class comes from the object's tag
-   unless a speaking blip gets the large class in multiplayer. A marker without an object gets the normal class. */
+   unless a speaking blip gets the large class in multiplayer. With object_index NONE the blip gets the type
+   _sensor_blip_pulse and the normal class. The only caller always passes an object. */
 // @retail 0x1a1faf
 void motion_sensor_blip_set_type(long local_player_index, long object_index, s_motion_sensor_blip *blip)
 {
@@ -378,7 +378,7 @@ void motion_sensor_blip_set_type(long local_player_index, long object_index, s_m
 	current->type = type;
 	if (object_index == NONE)
 	{
-		current->size_class = _sensor_blip_normal;
+		current->size_class = _sensor_blip_size_normal;
 	}
 	else
 	{
@@ -388,9 +388,9 @@ void motion_sensor_blip_set_type(long local_player_index, long object_index, s_m
 			short size_class = SENSOR_DEFINITION(object->definition_index)->unit_blip_size;
 			size_class = motion_sensor_clamp_size_class(size_class);
 			blip->size_class = (char)size_class;
-			if (g_current_game->game_type == _game_state_multiplayer &&
+			if (g_current_game->game_mode == _game_mode_multiplayer &&
 				(type == _sensor_blip_speaking_ally || type == _sensor_blip_speaking_enemy))
-				blip->size_class = _sensor_blip_large;
+				blip->size_class = _sensor_blip_size_large;
 		}
 		else if ((1 << object->type) & k_object_creature_flag)
 		{
@@ -430,10 +430,11 @@ done:
 	return result;
 }
 
-// Tells whether an object passes the sensor's visibility test. Units holding the primary or offhand fire
-// control or throwing a grenade before release always pass.
-// Otherwise a unit must move fast enough here or have a report from the player's control input that it
-// moves fast enough. The report comes from the same speed test in motion_sensor_object_moving.
+// Tells whether an object shows on the sensor. The answer is true or false, though it is returned as a long.
+// The caller tests the range. Units holding the primary or
+// offhand fire control or throwing a grenade before release always show.
+// Any other unit must pass the speed test of motion_sensor_object_moving on this machine or have
+// shows_on_motion_sensor set. That flag brings the result of the same test along with the player's controls.
 // Active camouflage hides these units outside multiplayer.
 // Creatures need movement. The script flag g_motion_sensor_shows_all_objects overrides these restrictions.
 // @retail 0x1a20e6
@@ -452,8 +453,8 @@ long __stdcall motion_sensor_object_visible(long object_index)
 		if ((object->weapon_control_flags & k_sensor_fire_mask) ||
 			(grenade_state != _grenade_idle && grenade_state != _grenade_released))
 			using_weapon = true;
-		reported_motion = TEST_FIELD_BIT(object->has_reported_motion);
-		camouflage_allows_blip = g_current_game->game_type == _game_state_multiplayer ||
+		reported_motion = TEST_FIELD_BIT(object->shows_on_motion_sensor);
+		camouflage_allows_blip = g_current_game->game_mode == _game_mode_multiplayer ||
 			!TEST_FIELD_BIT(object->has_active_camouflage);
 		if (using_weapon)
 			goto visible;
@@ -468,7 +469,7 @@ visible:
 }
 
 // Draws one sensor blip in the color for its type and adjusts its size by its size class.
-// The marker without an object pulses every two seconds.
+// A blip of type _sensor_blip_pulse, which stands for no object, pulses every two seconds.
 // @retail 0x1a2197
 void motion_sensor_draw_blip(char type, point2f const *point, real brightness, real size, char size_class)
 {
@@ -496,8 +497,9 @@ void motion_sensor_reset(long local_player_index)
 		sensor->samples[i].count = 0;
 }
 
-// Sets the span of texture coordinates across the sensor image for the current pulse.
-// The pulse grows as the span falls from about 14.5 to 0.4. It repeats every 2.1 seconds.
+// Sets the current size of the pulse, the image that grows from the center of the sensor every 2.1 seconds.
+// The size is kept as the span of texture coordinates across the sensor image. The pulse grows as the span
+// falls from about 14.5 to 0.4.
 // @retail 0x1a224e
 void motion_sensor_update_pulse(void)
 {
@@ -522,7 +524,7 @@ PRIVATE inline real point3f_planar_distance_squared(point3f const *from, point3f
 // Fills the lists again with the units of players within 1.5 times the sensor's range, measured without
 // height.
 // @retail 0x1a2336
-void motion_sensor_update_nearby_objects(void)
+void motion_sensor_update_player_units(void)
 {
 	point3f positions[k_local_player_limit];
 	real range = g_hud_tag_settings->motion_sensor_range * k_sensor_search_range_scale;
@@ -670,6 +672,7 @@ void motion_sensor_build_sample(long local_player_index)
 		{
 			long object_index = sensor->objects[i];
 			s_sensor_object *object = (s_sensor_object *)object_try_get(object_index, NONE);
+			// The test of the low byte alone matches the original's code.
 			if (object && (byte)motion_sensor_object_visible(object_index))
 			{
 				real dx = object->bounds_center.x - origin.x;
@@ -857,13 +860,13 @@ void motion_sensor_sample_players(void)
 	if (g_motion_sensor_globals->update_ticks == 0)
 	{
 		motion_sensor_clear_objects();
-		motion_sensor_update_nearby_objects();
+		motion_sensor_update_player_units();
 		motion_sensor_update_other_objects();
 		g_motion_sensor_globals->update_ticks = game_time_seconds_to_ticks(k_sensor_search_interval_seconds);
 	}
 	else
 	{
-		motion_sensor_update_nearby_objects();
+		motion_sensor_update_player_units();
 		g_motion_sensor_globals->update_ticks--;
 	}
 

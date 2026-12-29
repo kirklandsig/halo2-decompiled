@@ -42,7 +42,9 @@ public:
 	virtual void callback_11() {}
 	virtual void on_game_started() {}
 
-	/* Draw for one view. The game updates each player before calling update for the whole match. */
+	/* The first method draws the marks of the mode in the world, such as the ring around the hill. The second draws
+	   those on the HUD of one local player. The game calls update_player for each player before it calls update
+	   for the whole match. */
 	virtual void draw_objective_markers(long player_index) {}
 	virtual void draw_player_hud(long local_user_index) {}
 	virtual void update_player(long player_index) {}
@@ -79,7 +81,8 @@ public:
 	   bool. */
 	virtual void on_player_hit(long attacker_index, long player_index, long nonhostile) {}
 
-	/* Scores a player's death by the rules of the game type. killer can be NONE. kill_award is a code for what set the
+	/* Scores a player's death by the rules of the game type. killer can be NONE. kill_uncredited is true if there is a
+	   killer whose team is not hostile to the victim's, as in a betrayal. kill_award is a code for what set the
 	   kill apart, such as a headshot or a streak (_kill_award_... in game_engine_shared_rules.cpp), or NONE. */
 	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long kill_award) {}
 
@@ -237,7 +240,8 @@ class c_hill_game_engine : public c_oddball_hill_engine_base
 {
 public:
 	/* Return _match_engine_inactive for equipment placement. The original does so too, although
-	   g_game_engine_table has this object at _match_engine_king_of_the_hill. */
+	   g_game_engine_table has this object at _match_engine_king_of_the_hill. The game therefore looks up the
+	   map's items and starting weapons for an inactive engine and not for King of the Hill. */
 	virtual long get_type() { return _match_engine_inactive; }
 	virtual long get_simulation_entity_type() { return _simulation_entity_king_globals; }
 	virtual bool initialize_for_map();
@@ -249,7 +253,8 @@ public:
 	virtual void draw_objective_markers(long player_index);
 	virtual void draw_player_hud(long local_user_index);
 
-	/* Record one bit per player inside the hill before scoring control and trying to move it.
+	/* Runs the hill for one tick. Does nothing on a distributed client or once the finish countdown has started.
+	   Records one bit per player inside the hill before scoring control and trying to move it.
 	   When the timer expires, restart it and request a hill index update even if the hill stays put.
 	   The host sends changes in the occupant mask to clients. */
 	virtual void update();

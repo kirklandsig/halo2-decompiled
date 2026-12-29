@@ -10,18 +10,14 @@
 #include "vehicle_sphere_shapes.h"
 #include "vehicle_tag_definition.h"
 
-enum
-{
-	k_model_shape_reference_count = 0x80,
-	k_first_vehicle_sphere_set = 1
-};
+enum { k_first_vehicle_sphere_set = 1 };  /* the sets are numbered from 1 in their user data */
 
 CHECK_LAYOUT(sizeof(c_physics_model_shape_list) == offsetof(s_vehicle_contact_geometry, sphere_set_count));
 CHECK_OFFSET(c_havok_shape_list, inline_children, 0x18);
 
 // Initializes a shape list that uses the vehicle definition's array of sphere sets.
 // The definition owns the array even though it occupies the list's inline storage.
-// The high bit prevents the list from taking ownership. The volatile stores match the order of the original's code.
+// k_havok_array_unowned_flag keeps the list from freeing it. The volatile stores match the order of the original's code.
 inline c_havok_shape_list::c_havok_shape_list(s_vehicle_sphere_set_child *list, long count)
 {
 	*(long volatile *)&user_value = 0;
@@ -30,15 +26,18 @@ inline c_havok_shape_list::c_havok_shape_list(s_vehicle_sphere_set_child *list, 
 	*(dword volatile *)&capacity_and_flags = count | k_havok_array_unowned_flag;
 }
 
+// The list lies in the tag's own storage. k_tag_shape_reference_count is high enough that no release frees it.
 inline c_physics_model_shape_list::c_physics_model_shape_list(s_vehicle_sphere_set_child *list, long count)
 	: c_havok_shape_list(list, count)
 {
-	reference_count = k_model_shape_reference_count;
+	reference_count = c_bsp_surface_collection::k_tag_shape_reference_count;
 }
 
 // Builds the collision shape for the vehicle's friction points. Map loading builds the list
 // in place in the physics part of the vehicle definition and numbers its sphere sets from 1.
-// When the hit shape's user data is a number from 1 through 16, c_query_batch_collector::collect
+// The loaded sphere sets lie right after the geometry entry, at geometry + 1. Their constructors
+// leave the sphere count and the spheres alone.
+// When a sphere hits a shape whose user data is a number from 1 through 16, c_query_batch_collector::collect
 // adds eight times the number of preceding sets to the sphere index to find the friction point.
 // @retail 0x205550
 void vehicle_construct_sphere_shapes(void *vehicle_physics)

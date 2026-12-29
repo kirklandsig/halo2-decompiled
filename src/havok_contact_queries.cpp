@@ -47,7 +47,7 @@ c_query_array_collector::~c_query_array_collector()
 {
 }
 
-// The root of a hit chain. The chain starts at the shape that was struck, and s_node::next leads to its parents.
+// The root of a hit chain. The chain starts at the shape that was struck and follows s_node::parent up to the root.
 // Only the root has the fields that the broad phase uses to find overlapping boxes.
 // The entity follows them, as in s_contact_body_view.
 struct s_query_node : s_node
@@ -82,10 +82,10 @@ public:
 /* Returns the entity at the root of the hit chain, or null if the root is not a rigid body. */
 static __forceinline hkEntity *query_node_entity(s_node *node)
 {
-	s_query_node *last = (s_query_node *)node->get_last();
-	if (last->type == _havok_collidable_kind_rigid_body)
+	s_query_node *root = (s_query_node *)node->get_root();
+	if (root->type == _havok_collidable_kind_rigid_body)
 	{
-		return last->entity;
+		return root->entity;
 	}
 	return NULL;
 }
@@ -137,7 +137,7 @@ public:
 	long component_index;
 };
 
-// This view of c_havok_placed_query_shape in placed_query_shape.h has only the query for closest points.
+// This view of c_havok_placed_query_volume in placed_query_shape.h has only the query for closest points.
 class c_query_shape
 {
 public:
@@ -592,8 +592,8 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 	}
 	else
 	{
-		// The material lookup walks the chain again after the shape queries. In the ray
-		// query's view of the same body, s_node::next is the parent link.
+		// The material lookup walks the chain again after the shape queries. The cast reads the body as the
+		// ray query does, as an s_node with a link to its parent.
 		hkEntity *entity = query_node_entity((s_node *)hit_body);
 		real friction;
 		real restitution;

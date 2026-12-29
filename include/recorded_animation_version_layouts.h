@@ -1,4 +1,5 @@
-/* The initial controls of a recorded unit have their own version, independent of the event format. */
+/* Reads the unit controls that a recording starts with. Their layout has its own version number,
+   independent of the event format. */
 
 #ifndef RECORDED_ANIMATION_VERSION_LAYOUTS_H
 #define RECORDED_ANIMATION_VERSION_LAYOUTS_H

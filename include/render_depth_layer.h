@@ -14,11 +14,12 @@ struct s_transparent_queue_item;
 struct s_transparent_queue_state
 {
 	long count;
-	dword first_draw_index; /* First-person draws leave earlier items in the queue. */
+	dword first_draw_index; /* Where sorting and drawing begin. The first-person draw sets it to count, which
+	                           leaves out the items that the world queued before. */
 	s_transparent_queue_item *records;
-	void *buffer; /* Word indices into records, sorted by type first. Within a type, a plane determines the draw
-	                 order if either item has one. Otherwise the farthest item draws first. Flags break
-	                 depth ties. */
+	word *sorted_indices; /* Places in records in the order of drawing, sorted by type first. Within a type, a plane
+	                         determines the order if either item has one. Otherwise the farthest item draws first.
+	                         Flags break depth ties. */
 	byte is_depth_layer_active; /* Set even for an unsplit view, cleared by scene_restore_main_target. */
 	bool has_not_overflowed; /* Set at the start of a layer, cleared on the first request when the queue is full. */
 	byte unknown12[2];

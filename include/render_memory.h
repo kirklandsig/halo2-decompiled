@@ -43,7 +43,7 @@ struct s_render_memory_arena
 		struct
 		{
 			byte unknown27020[0x18];
-			bool writes_back_cache;  /* sorted_records_draw_begin writes back the cache and clears this flag */
+			bool writes_back_cache;  /* If set, sorted_records_draw_begin writes back the processor's cache and clears this flag. No code here sets it. */
 		};
 	};
 	long unused_initial_record_count;
@@ -53,7 +53,8 @@ struct s_render_memory_arena
 extern s_render_memory_arena g_render_memory_arena;
 
 /* Rounds the requested byte count up to k_render_memory_alignment and reserves that much frame memory.
-   Returns the byte offset in workspace.data, or NONE without advancing the offset if the request fails. */
+   Returns a handle, which is the byte offset in workspace.data. Returns NONE without advancing the offset
+   if the request fails. */
 static inline long render_memory_allocate(long bytes)
 {
 	long result = NONE;

@@ -1,7 +1,8 @@
 // @flags /O1 /Oi /Gr
-/* Handles Start and Y outside the screens. Each game mode has its own pause and online menu rules.
-   Start at window_manager_handle_event at the end of this file.
-   This file also checks and resets windows, tracks main menu focus and music silence,
+/* Handles presses of the Start and Y buttons that no screen has handled. Each game mode has its own pause and
+   online menu rules. Begin with window_manager_handle_event at the end of this file.
+   A channel holds the windows for one kind of screen, such as menus or dialogs (e_window_channel).
+   This file also checks and resets windows, tests main menu focus and music silence,
    reports logon failures, looks up the selected player's clan and tries pending joins.
    See window_manager.cpp for the main update, input dispatch and drawing. */
 
@@ -39,13 +40,13 @@
 #include "window_manager_variables.h"
 
 /* A window is in use while it has a current or queued screen. */
-#define WINDOW_IN_USE(window) window_channel_has_screen(window)
+#define WINDOW_IN_USE(window) channel_window_has_screen(window)
 
 CHECK_OFFSET(c_dialog_screen, dialog_id, 0x610);
 
 /* Returns true if the window has a current or queued screen. A channel with only one window uses
-   k_window_channel_shared_window. An unknown channel tests the background window only at that
-   shared index and returns false at every other index. */
+   k_window_channel_shared_window. The background and any unknown channel test the background window
+   only at that shared index and return false at every other index. */
 // @retail 0x1490ec
 bool window_manager_channel_window_in_use(long channel, long index)
 {
@@ -167,7 +168,7 @@ bool window_manager_channel_has_dialog(long channel)
 
 	for (long index = 0; index < k_windows_per_channel; index++)
 	{
-		c_window_channel *window = window_manager_get_channel_window(channel, index);
+		c_channel_window *window = window_manager_get_channel_window(channel, index);
 
 		if (window && (screen_is_dialog(window->current) || screen_is_dialog(window->next)))
 		{
@@ -183,7 +184,7 @@ bool window_manager_channel_has_dialog(long channel)
 bool window_manager_window_has_dialog(long channel, long index, long dialog_id)
 {
 	bool result = false;
-	c_window_channel *window = window_manager_get_channel_window(channel, index);
+	c_channel_window *window = window_manager_get_channel_window(channel, index);
 
 	if (window)
 	{
@@ -279,6 +280,8 @@ c_ui_screen *window_manager_open_menu_screen(short user_flags, long load)
 }
 
 /* Resumes the friend join requested during play with the first signed-in controller.
+   For _pending_join_leave_squad, online_friend_join_game has already left the squad. That join resumes with
+   _friend_join_choose_leader, which asks for a successor only if this machine leads a squad of several machines.
    Clears the request even if offline or no controller is signed in. */
 // @retail 0x14a08f
 void window_manager_send_pending_join(void)
@@ -314,8 +317,9 @@ void window_manager_send_pending_join(void)
 	}
 }
 
-/* Returns true if Y may request the online menu during play. A connected Xbox Live user
-   who is not a guest needs a menu that accepts this controller's input.
+/* Returns true if Y may request the online menu during play. Y works only from an open menu, such as
+   the pause screen, that accepts this controller's input. The controller must belong to a connected
+   Xbox Live user who is not a guest.
    The online menu, keyboard, dialogs and submenus must have no current or queued screens. */
 // @retail 0x14a0d7
 bool window_manager_online_menu_can_open(long controller_index)
@@ -335,11 +339,12 @@ bool window_manager_online_menu_can_open(long controller_index)
 	return false;
 }
 
-/* Closes the screens of all windows, including the background. */
+/* Frees the screens of all windows at once, including the background.
+   reset only calls the window's own dispose, so both calls do the same here. */
 // @retail 0x14a152
 void window_manager_reset_all_windows(void)
 {
-	c_window_channel *window = &g_window_manager.background_window;
+	c_channel_window *window = &g_window_manager.background_window;
 
 	window->dispose();
 	for (long index = 0; index < k_windows_per_channel; index++)
@@ -365,7 +370,7 @@ void window_manager_reset_all_windows(void)
 // @retail 0x14a1c3
 void window_manager_reset_windows_except_dialogs_and_menus(void)
 {
-	c_window_channel *window = &g_window_manager.background_window;
+	c_channel_window *window = &g_window_manager.background_window;
 
 	window->dispose();
 	for (long index = 0; index < k_windows_per_channel; index++)
@@ -387,7 +392,7 @@ void window_manager_reset_windows_except_dialogs_and_menus(void)
 // @retail 0x14935c
 void window_manager_keyboard_close(void)
 {
-	window_channel_close_current_screen(&g_window_manager.keyboard_window);
+	channel_window_close_current_screen(&g_window_manager.keyboard_window);
 }
 
 /* Returns true if the game is running in main menu mode and Main Menu or Press Start
@@ -397,7 +402,7 @@ bool window_manager_main_menu_focused(void)
 {
 	bool result = false;
 
-	if (game_loop_running() && g_current_game->game_type == _game_loop_state_main_menu)
+	if (game_loop_running() && g_current_game->game_mode == _game_mode_main_menu)
 	{
 		long screen = window_manager_focused_screen_id();
 
@@ -427,8 +432,9 @@ long window_manager_away_from_main_menu(void)
 void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *details);
 void online_team_member_get_details(long task_index, XUID const *member_user_id, XONLINE_TEAM_MEMBER *member);
 
-/* Polls the selected player's clan lookup. A signed-in user who is not a guest is needed
-   to read the first clan's details and request its members. The first results close
+/* Polls the selected player's clan lookup. Xbox Live treats clans as teams, hence the names here.
+   A signed-in user who is not a guest is needed to read the first clan's details and request its
+   members. The first results close
    the lookup even if no eligible user remains or more results could follow. */
 // @retail 0x1495aa
 void window_manager_update_team_task(void)
@@ -466,9 +472,9 @@ void window_manager_update_team_task(void)
 	}
 }
 
-/* Waits for the full clan member list, then requests the selected player's details by Xbox Live user ID
-   (XUID) without searching the list. Unless the selection remains a user or friend, the lookup may
-   dereference a null pointer. */
+/* Waits for the full clan member list, then reads the selected player's details from the finished task
+   by Xbox Live user ID (XUID). The list copied to members is not used. Unless the selection remains
+   a user or friend, the lookup may dereference a null pointer. */
 // @retail 0x14963e
 void window_manager_update_team_members_task(void)
 {
@@ -512,16 +518,17 @@ void window_manager_update_team_members_task(void)
 
 struct s_main_menu_music;
 
-/* Returns true when the menu music meets the campaign's silence requirement. The screen must disable
-   music, the loop index must be NONE and more than the silence interval must pass since the stop tick.
-   The tick follows s_window_manager_music and is zero before the first stop request. */
+/* Returns true once the menu music has been silent long enough. The campaign loading screen waits for this
+   before it starts the map. The screen must disable music, the loop index must be NONE and more than the
+   silence interval must pass since the stop tick. The cast gives access to that tick, which follows
+   s_window_manager_music and is zero before the first stop request. */
 // @retail 0x14a217
 bool window_manager_main_menu_music_silence_done(void)
 {
 	return main_menu_music_silence_done((s_main_menu_music *)&g_window_manager.main_menu_music);
 }
 
-/* Reports a failed logon and leaves both sessions.
+/* Reports a failed logon and leaves the party and match sessions.
    Updates the clan lookups while connecting or connected. */
 // @retail 0x149570
 void window_manager_update_online(void)
@@ -572,7 +579,7 @@ void window_manager_handle_campaign_event(s_widget_event const *event)
 			{
 				for (long i = 0; i < k_windows_per_channel; i++)
 				{
-					c_window_channel *window = &g_window_manager.menu_windows[i];
+					c_channel_window *window = &g_window_manager.menu_windows[i];
 					window->dispose();
 				}
 				window_manager_online_menu_open(event->controller_index);
@@ -622,7 +629,7 @@ void window_manager_handle_multiplayer_event(s_widget_event const *event)
 			{
 				for (long i = 0; i < k_windows_per_channel; i++)
 				{
-					c_window_channel *window = &g_window_manager.menu_windows[i];
+					c_channel_window *window = &g_window_manager.menu_windows[i];
 					window->dispose();
 				}
 				window_manager_online_menu_open(event->controller_index);
@@ -632,12 +639,13 @@ void window_manager_handle_multiplayer_event(s_widget_event const *event)
 	}
 }
 
-/* Routes unhandled events by shell mode to the campaign, multiplayer or main menu handler.
+/* Sends unhandled events to the campaign, multiplayer or main menu handler.
+   The type of the loaded map (map_type, an e_map_type) decides which.
    While a movie is open, all events come here without going to the screens first. */
 // @retail 0x14954a
 void window_manager_handle_event(s_widget_event const *event)
 {
-	switch (g_window_manager.shell_mode)
+	switch (g_window_manager.map_type)
 	{
 	case _map_type_campaign:
 		window_manager_handle_campaign_event(event);

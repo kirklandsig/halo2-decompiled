@@ -45,7 +45,7 @@ short __stdcall actor_behavior_group_assault_priority(long actor_index)
 	short result = k_actor_priority_none;
 
 	if (((s_ai_assault_state *)g_ai_assault_state)->phase == _assault_active &&
-		actor_get(actor_index)->prop_ref_index != NONE)
+		actor_get(actor_index)->current_target_prop_ref_index != NONE)
 	{
 		result = k_actor_priority_high;
 	}
@@ -59,7 +59,7 @@ short __stdcall actor_behavior_group_assault_evaluate(long actor_index, s_slot *
 	short result = g_actor_assault_and_release_done;
 
 	if (((s_ai_assault_state *)g_ai_assault_state)->phase == _assault_active &&
-		actor_get(actor_index)->prop_ref_index != NONE)
+		actor_get(actor_index)->current_target_prop_ref_index != NONE)
 	{
 		result = g_actor_assault_and_release_continue;
 	}
@@ -74,9 +74,9 @@ short __stdcall actor_behavior_group_assault_choose(long actor_index, short leve
 	s_actor_view *actor = actor_get(actor_index);
 	short result = actor_behavior_choose_prioritized(actor_index, level, candidate_slot);
 
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_datum *prop = prop_ref_get(actor->prop_ref_index);
+		s_prop_ref *prop = prop_ref_get(actor->current_target_prop_ref_index);
 		if (prop->state >= _prop_perceived && prop->state <= _prop_just_lost)
 		{
 			((s_ai_assault_state *)g_ai_assault_state)->was_target_seen = true;

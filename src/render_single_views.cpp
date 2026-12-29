@@ -2,9 +2,10 @@
 /* Draws what is not a player's view of the world: the interface that covers the whole screen, frames that
    hold only the interface or what a callback draws (as the progress text while a map loads), and the scenes with
    models that menus show in a rectangle.
-   Each pushes a view on the view stack, draws and pops it again. The stack saves the camera and
-   projection as bytes. The projection and viewport routines read that camera as s_camera_storage.
-   The rectangle starting at top supplies the window bounds. */
+   Each pushes a view on the view stack, draws and pops it again. A view has two cameras that start alike.
+   g_render_view_storage keeps the one that tests visibility, and the stack keeps the one that draws.
+   The stack saves the camera and projection as bytes. The projection and viewport routines read that camera as
+   s_camera_storage. window_manager_render takes the four edges starting at top as the window bounds. */
 
 #include "saved_frames_storage.h"
 #include "timed_effect.h"
@@ -61,8 +62,8 @@ void __stdcall render_interface_view(s_render_frame_view const *source)
 		(byte *)&g_render_view_storage.projection);
 	s_saved_frame_view frame;
 	memset(&frame, 0, sizeof(frame));
-	memcpy(frame.view, &source->frame_camera, sizeof(frame.view));
-	view_compute_projection_matrices((s_view_camera_fields const *)frame.view, 0, frame.projection);
+	memcpy(frame.camera, &source->frame_camera, sizeof(frame.camera));
+	view_compute_projection_matrices((s_view_camera_fields const *)frame.camera, 0, frame.projection);
 	frame.mode = _view_mode_screen;
 	if (source->is_interface_view == true)
 		frame.clears_target = 0;
@@ -109,12 +110,12 @@ void render_frame_with_callback(point3f const *clear_color, t_aux_view_callback 
 		source = clear_color;
 	frame.clear_color = *source;
 	frame.clears_target = 1;
-	view_camera_from_placement((s_view_camera_fields *)frame.view, 0, 0, 0);
-	memcpy(&((s_camera_storage *)frame.view)->top, &g_render_display_setup.screen_rectangles,
+	view_camera_from_placement((s_view_camera_fields *)frame.camera, 0, 0, 0);
+	memcpy(&((s_camera_storage *)frame.camera)->top, &g_render_display_setup.screen_rectangles,
 		sizeof(g_render_display_setup.screen_rectangles));
-	view_compute_projection_matrices((s_view_camera_fields const *)frame.view, 0, frame.projection);
+	view_compute_projection_matrices((s_view_camera_fields const *)frame.camera, 0, frame.projection);
 	long saved_index = ++g_render_view_stack_top;
-	g_render_view_storage.camera = *(s_camera_storage const *)frame.view;
+	g_render_view_storage.camera = *(s_camera_storage const *)frame.camera;
 	g_saved_frames_storage.frames[saved_index] = frame;
 	view_stack_activate_frame(&g_saved_frames_storage.frames[saved_index]);
 	if (callback)
@@ -138,8 +139,8 @@ void __stdcall render_interface_frame(s_render_frame_view const *source)
 	memcpy(&g_render_view_storage.camera, &source->camera, sizeof(g_render_view_storage.camera));
 	view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera, 0,
 		(byte *)&g_render_view_storage.projection);
-	memcpy(frame.view, &source->frame_camera, sizeof(frame.view));
-	view_compute_projection_matrices((s_view_camera_fields const *)frame.view, 0, frame.projection);
+	memcpy(frame.camera, &source->frame_camera, sizeof(frame.camera));
+	view_compute_projection_matrices((s_view_camera_fields const *)frame.camera, 0, frame.projection);
 	frame.clear_color = *g_color_rgb_black;
 	frame.mode = _view_mode_screen;
 	frame.clears_target = 1;
@@ -170,9 +171,10 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
 {
 	s_location location;
 	location_find_for_position(&location, position);
+	// Nothing here reads the location found above. The view context below gets cluster 0 and leaf 0.
 	// The camera, with the rectangle for its picture
 	s_saved_frame_view frame;
-	s_camera_storage *camera = (s_camera_storage *)frame.view;
+	s_camera_storage *camera = (s_camera_storage *)frame.camera;
 	camera->up = *up;
 	camera->forward = *forward;
 	camera->position = *position;
@@ -205,8 +207,8 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
 	PORT_SET(frame.scaled, false);
 	// Left, right, bottom and top have the same order as the two ranges of a box2f.
 	real clip[4];
-	render_camera_get_clip_bounds((s_render_camera_viewport const *)frame.view, clip);
-	view_compute_projection_matrices((s_view_camera_fields const *)frame.view, (box2f const *)clip, frame.projection);
+	render_camera_get_clip_bounds((s_render_camera_viewport const *)frame.camera, clip);
+	view_compute_projection_matrices((s_view_camera_fields const *)frame.camera, (box2f const *)clip, frame.projection);
 	// Count the menu scene as a world view and give it its own camera and higher detail.
 	// Its view index stays NONE. It has no player or sky.
 	g_render_view_storage.uses_detail_override = true;
@@ -221,7 +223,7 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
 	g_render_view_storage.view_context.sky_has_render_model = false;
 	memcpy(g_render_view_storage.view_context.frame_records, frame.fog_state, sizeof(frame.fog_state));
 	g_render_view_storage.is_interface_scene = true;
-	memcpy(&g_render_view_storage.camera, frame.view, sizeof(g_render_view_storage.camera));
+	memcpy(&g_render_view_storage.camera, frame.camera, sizeof(g_render_view_storage.camera));
 	view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera,
 		(box2f const *)clip, (byte *)&g_render_view_storage.projection);
 	first_person_render_models_update();

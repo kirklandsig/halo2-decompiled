@@ -4,6 +4,7 @@
 // works on one or more entities. Its island calls it in every step before the bodies move.
 // The action's movable entities must share one island, so adding an action can make the world
 // merge several islands. An action with only fixed entities joins no island.
+// The casts of `this` reach other views of the same world. Each declares the part that one group of functions uses.
 #include "havok_constraint_entities.h"
 #include "havok_growable_array.h"
 #include "havok_simulation_island.h"
@@ -12,15 +13,14 @@
 #include "havok_island_membership.h"
 #include "havok_components.h"
 
-struct s_havok_event_listener_groups;
-
+// Any object with a virtual destructor, here an island or an entity.
 class c_havok_island_cleanup_target
 {
 public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
-// The entity stores its simulation island at offset 0x44.
+// This view of an entity names the world and the simulation island that it belongs to.
 struct s_havok_island_member_entity
 {
 	char unknown0[8];
@@ -29,16 +29,16 @@ struct s_havok_island_member_entity
 	c_havok_entity_island *island;
 };
 
-// The first five slots handle destruction, names, the type descriptor and referenced objects. The island calls
-// the sixth, apply_action_slot, before bodies move. The seventh lists the entities that the action connects.
+// An action as the world adds it. The first five slots are those of c_havok_object_base (havok_object_base.h).
+// The island calls apply_action_slot before bodies move. entities appends the action's entities to a list.
 class c_havok_world_action
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
 	virtual void apply_action_slot() {}
 	virtual void entities(void *list) {}
 
@@ -48,8 +48,8 @@ public:
 	c_havok_world_island_membership *world;
 };
 
-// Up to four entity pointers fit in the list itself. The high bit of the capacity keeps
-// the destructor from freeing this embedded storage.
+// The list that an action fills with its entities. Up to four pointers fit in the list itself. The high bit of
+// the capacity keeps the destructor from freeing this embedded storage.
 struct s_havok_action_entity_list
 {
 	enum { k_embedded_entity_count = 4 };
@@ -78,7 +78,7 @@ struct s_havok_action_entity_list
 };
 
 // Takes the entity out of its island and deletes the island if that leaves it empty. The last entry in
-// the active or inactive list takes the slot of the deleted island. The fixed island has index -1 and
+// the active or inactive list takes the slot of the deleted island. The fixed island has index NONE and
 // stays in the world even when empty. The call also closes the gaps in the lists of all entities
 // that are queued for compaction.
 // @retail 0x30e2c0
@@ -101,7 +101,7 @@ void c_havok_world_island_membership::havok_entity_detach_from_island(c_havok_in
 			active_islands.data[island->index]->index = island->index;
 			active_islands.size--;
 		}
-		((c_havok_island_cleanup_target *)island)->destroy(k_havok_island_destructor_free_flag);
+		((c_havok_island_cleanup_target *)island)->destroy(k_havok_destroy_free_storage_flag);
 	}
 	// The queue holds each entity until its listener, constraint and action lists are compacted.
 	for (int i = 0; i < pending_compactions.size; i++)
@@ -117,7 +117,7 @@ void c_havok_world_island_membership::havok_entity_detach_from_island(c_havok_in
 			}
 			else
 			{
-				((c_havok_island_cleanup_target *)object)->destroy(k_havok_island_destructor_free_flag);
+				((c_havok_island_cleanup_target *)object)->destroy(k_havok_destroy_free_storage_flag);
 			}
 		}
 	}

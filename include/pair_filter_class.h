@@ -1,4 +1,7 @@
-/* Havok uses the same group rules to decide which bodies, parts of shapes and rays may meet. */
+/* The collision filter that Havok, the physics library, asks which bodies, parts of shapes and rays may meet.
+   The same group rules serve all of them. Each has a 32-bit filter key. Its low five bits select one of 32 groups,
+   and a table in the filter says which groups collide. Two keys with the same nonzero upper half never meet.
+   Start with c_havok_collision_group_filter. */
 
 #ifndef PAIR_FILTER_CLASS_H
 #define PAIR_FILTER_CLASS_H
@@ -56,19 +59,19 @@ public:
 	virtual hkBool havok_mask_filter_test_ray(void const *ray, void const *body) = 0;
 };
 
-/* The reference-counted start of the filter. accepts() returns true if the two filter keys
-   allow a collision. It treats this object as the c_havok_collision_group_filter it belongs to
-   and calls that filter's test. */
-class c_contact_rule_fallback : public c_havok_shape_collection_base
+/* The reference-counted start of the group filter, as c_havok_filter_reference_base is of the default filter.
+   accepts() returns true if the two filter keys allow a collision. It treats this object as the
+   c_havok_collision_group_filter it belongs to and calls that filter's test. */
+class c_havok_group_filter_reference_base : public c_havok_shape_collection_base
 {
 public:
-	c_contact_rule_fallback() { reference_count = 1; }
+	c_havok_group_filter_reference_base() { reference_count = 1; }
 	hkBool accepts(long first_key, long second_key);
 };
 
 /* The filter exposes four interfaces. After destruction, operator delete uses the saved
    size_and_flags to return the block to the allocator. */
-class pair_filter_base : public c_contact_rule_fallback,
+class pair_filter_base : public c_havok_group_filter_reference_base,
 	public pair_object_filter, public pair_collection_filter,
 	public pair_ray_collection_filter, public pair_ray_filter
 {

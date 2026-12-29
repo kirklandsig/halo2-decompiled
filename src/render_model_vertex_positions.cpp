@@ -38,7 +38,8 @@ CHECK_SIZE(s_vertex_position_node, 0x10);
 CHECK_SIZE(s_packed_vertex_position, 6);
 CHECK_SIZE(s_packed_vertex_position_node, 8);
 
-// Map the signed endpoints -32768 and 32767 to the lower and upper bounds.
+// Turns three packed coordinates into a position. A packed value counts steps of 1/65535 of the range, so -32768
+// gives the lower bound and 32767 the upper. k_packed_position_half_step is half of such a step.
 PRIVATE __forceinline void render_model_expand_vertex_coordinates(short packed_x, short packed_y, short packed_z,
 	s_vertex_position_bounds const *bounds, vector3f const *range, point3f *point)
 {
@@ -57,13 +58,15 @@ PRIVATE __forceinline void render_model_decode_vertex_position(short packed_x, s
 	render_model_expand_vertex_coordinates(packed_x, packed_y, packed_z, bounds, &range, point);
 }
 
-/* Reads the position of a vertex and, if node is given, the node that it moves with, 0 where the format has
-   none. Only the packed formats use the bounds. An unknown format gives the origin. */
+/* Reads the position of a vertex and, if node is given, the number of its node, 0 where the format has none.
+   In a section with a node list the number is an index into that list, not into the nodes of the model.
+   Only the packed formats use the bounds. An unknown format gives the origin. */
 // @retail 0x23ac30
 void render_model_read_vertex_position(s_draw_geometry const *source, long index,
 	s_vertex_position_bounds const *bounds, point3f *point, long *node)
 {
-	// The first stream holds positions. This lookup uses the device offset even for CPU reads.
+	// The first stream holds positions. The processor reads them here, yet the cases below add offset, the place
+	// in the graphics buffer, to data and not data_offset.
 	s_stream_description const *buffer = &source->streams->description;
 	// The format gives the layout of the bytes at that offset, including any node index.
 	switch (buffer->format)

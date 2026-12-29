@@ -13,7 +13,7 @@
 // @retail 0x3059e0
 void c_havok_box_normal_builder::havok_box_set_manifold_normal(__m128 *out, unsigned short const *index, s_havok_box_contact_candidate const *feature, s_havok_new_contact_flag is_new_contact) const
 {
-	int const type = feature->kind;
+	int const type = feature->face_axis_or_first_edge;
 	if (type <= k_havok_box_first_face_axis_last)
 	{
 		int const axis = *index;

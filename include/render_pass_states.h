@@ -121,7 +121,7 @@ enum
 	k_shadow_row_light_plane = 16,  /* a plane just in front of the light that faces back toward it */
 	k_shadow_row_near_and_far = 20,  /* the depth between the tag's near and far distances, from 0 to 1 */
 	k_shadow_row_projection = 24,  /* two rows, the projection of the light's texture */
-	k_shadow_row_window = 32,  /* the scale and the offset of the part of the map that is used */
+	k_shadow_row_window = 32,  /* the scale and offset that stretch part of the light's picture over the whole map */
 	k_shadow_row_count = 9,
 	k_shadow_row_width = 4,
 };
@@ -157,7 +157,7 @@ struct s_light_shape_view
 {
 	union
 	{
-		long kind;
+		long kind;  /* e_light_kind (light_datum.h) */
 		short kind_low;
 	};
 	real cone_width;  /* width at the light in world units */
@@ -185,8 +185,9 @@ struct s_light_frame_view
 {
 	point3f position;
 	point3f endpoint;
-	/* The distance in world units from a placed light to its first sample inside a cluster of the level. A miss
-	   leaves it unchanged. */
+	/* The distance in world units from position to map_entry_point. For a placed light, a search samples points from
+	   position toward endpoint. map_entry_point is the first one inside a cluster, a region of the level. A miss
+	   leaves both fields unchanged. */
 	real clip_distance;
 	point3f map_entry_point;
 	vector3f forward;
@@ -230,7 +231,7 @@ struct s_light_projection_definition
 	byte unknown8c[2];
 	short projection_mode;  /* e_light_projection_mode */
 	byte unknown90[0x4c];  /* includes the flare, beam, fades and animation in s_light_settings */
-	dword shader_tag;
+	dword shader_tag;  /* The type code of the tag in shader_index. Only _tag_code_shader lets the shader draw. */
 	/* The tag of a shader that draws the light's texture into _render_target_shader_texture. NONE or 0 draws none.
 	   With 0, a light that is not a sphere still takes its texture from that target. */
 	long shader_index;
@@ -326,8 +327,8 @@ void __fastcall render_state_set_blend_mode(short mode);
 void __fastcall immediate_vertex_set_color(real const *color);
 
 /* Stretches the part of the light's picture inside window over the full 512 by 512 shadow map and enables
-   filtering, for a finer shadow on one marked object. bounds covers the whole picture. Both rectangles supply two
-   x limits followed by two y limits. */
+   filtering. This gives a finer shadow on one object that a script has marked with object_shadow_marker_set.
+   bounds covers the whole picture. Both rectangles supply two x limits followed by two y limits. */
 void __fastcall shadow_map_fit_window(real const *window, real const *bounds);
 
 /* Sets the polygon offset for the shadow map, which pushes the depths back a little so that a lit surface does not

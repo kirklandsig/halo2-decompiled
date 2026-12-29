@@ -1,7 +1,9 @@
 /* Covers object attachment, scenario creation, physics, visibility and deletion.
    An attached object moves with a node on its parent. Objects also carry lights, sounds and effects.
    Placement, motion and changes of structure determine which clusters contain them.
-   Clusters are regions of the map joined by portals. This file also declares the client's melee hit report. */
+   Clusters are regions of the map joined by portals. A structure is a section of the level that loads as a whole.
+   A marker is a named place on a model. A distributed client is a machine in a network game that leaves
+   decisions to the host. This file also declares the client's melee hit report. */
 
 #ifndef OBJECT_ATTACHMENT_H
 #define OBJECT_ATTACHMENT_H
@@ -20,6 +22,7 @@ enum e_object_attachment
 };
 
 /* One attachment in the object definition. Its position in the list selects a slot on the live object.
+   The two function names refer to object functions, named values that drive tints, sounds and effects.
    s_contrail_attachment in contrail_points.h reads tint_index as a signed short. */
 struct s_attachment_definition
 {
@@ -119,7 +122,7 @@ bool __fastcall object_is_seen_by_player(long object_index);
    Unlinked objects always return true without joining clusters. */
 bool __stdcall object_update_bounding_sphere(long object_index);
 
-/* Stops an object that was moved at once and builds its physics again at the new place. */
+/* Stops and wakes an object after a teleport and tries to rebuild its physics at the new place. */
 void __fastcall object_reset_for_teleport(long object_index);
 
 /* Takes an object and its lights out of the clusters of the map. */
@@ -187,8 +190,9 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 void __stdcall object_attach_by_markers(
 	long parent_index, long parent_marker_name, long child_index, long child_marker_name);
 
-/* Creates the variant's children with the parent's damage owner and tries to attach them
-   at their markers. Skips missing tags. Even unattached children get the variant child flag. */
+/* Creates the child objects listed by the object's model variant and tries to attach them at their
+   markers. The children get the parent's damage owner. Skips missing tags. Even unattached children
+   get the variant child flag. */
 void __stdcall object_create_variant_objects(long object_index);
 
 #endif

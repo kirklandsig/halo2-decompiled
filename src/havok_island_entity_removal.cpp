@@ -103,7 +103,7 @@ void c_havok_simulation_island::havok_island_remove_constraint(c_havok_indexed_i
 		else
 		{
 			// The deleting destructor takes a flag to free the constraint's storage.
-			((c_havok_constraint_destroy_interface *)constraint)->destroy(k_havok_island_destructor_free_flag);
+			((c_havok_constraint_destroy_interface *)constraint)->destroy(k_havok_destroy_free_storage_flag);
 		}
 	}
 }

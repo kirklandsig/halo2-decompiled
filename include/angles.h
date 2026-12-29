@@ -9,6 +9,7 @@
 #define k_quarter_pi 0.7853982f
 #define k_half_pi 1.5707964f
 #define k_cosine_30_degrees 0.8660254f
+#define k_cosine_45_degrees 0.70710677f
 #define k_radians_per_turn 6.2831855f
 
 /* Subtracts reference_angle from angle in radians and adjusts by at most one turn.

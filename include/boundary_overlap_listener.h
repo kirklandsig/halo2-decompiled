@@ -33,7 +33,7 @@ CHECK_OFFSET(s_havok_overlap_body, entity, 0x20);
 
 struct s_havok_boundary_overlap_event;
 struct s_havok_overlap_removal_event;
-class c_havok_boundary_world_view;
+class c_havok_world_destruction_subscription;
 class c_havok_world_destruction_listener_list;
 
 /* The world calls its registered listeners when it is destroyed. */
@@ -72,7 +72,7 @@ class c_havok_overlap_listener :
 public:
 	enum { k_havok_boundary_memory_class = 0x10 };
 
-	c_havok_overlap_listener(c_havok_boundary_world_view *owner_world);
+	c_havok_overlap_listener(c_havok_world_destruction_subscription *owner_world);
 
 	/* Removes this listener from the dying world and drops the world's reference to it. Finds the world through
 	   its own pointer, not the argument. */
@@ -85,7 +85,7 @@ public:
 
 	union
 	{
-		c_havok_boundary_world_view *world;
+		c_havok_world_destruction_subscription *world;
 		c_havok_world_destruction_listener_list *world_listener_list; /* The same world, seen as its list of listeners. */
 	};
 

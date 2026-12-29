@@ -1,5 +1,8 @@
-/* Firing positions are places AI actors fight from. Each has one owner at most.
+/* Declares the record of a firing position and the functions that find, claim and remember one.
+   Firing positions are places AI actors fight from. An actor is the AI's side of one character.
+   Each position has one owner at most.
    Actors remember four positions. Squad areas restrict which positions they can use.
+   Start with actor_adopt_firing_position, which claims a position and can make it the movement goal.
    actor_claim_firing_position leaves the previous owner's movement goal alone.
    actor_adopt_firing_position can change it if given the owner's index.
    firing_position_arrival.cpp supplies landing and perch targets. */
@@ -97,7 +100,8 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 	byte *scratch, bool has_reusable_path_data, bool set_movement_goal);
 
 /* Records a new position and its mark in the next of four slots, cycling back to the first.
-   A repeat keeps its slot and can clear its mark but cannot set it. Ignores g_firing_position_none.
+   A repeat keeps its slot and can clear its mark but cannot set it. No code reads the mark.
+   Ignores g_firing_position_none.
    When switching positions, actor_adopt_firing_position asks to mark the old one even if the new goal fails. */
 void actor_remember_firing_position(long actor_index, s_reference reference, bool is_marked);
 

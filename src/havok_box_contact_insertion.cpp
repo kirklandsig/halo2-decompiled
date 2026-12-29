@@ -102,14 +102,14 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 	// Build the world-space contact point and normal in the next slot of the output list.
 	// Each builder reads this generator, the key and the candidate through the fields for that kind of contact.
 	s_havok_box_contact_record *contact = &(*contacts)->next_slot();
-	int kind = feature->kind;
-	if (kind <= k_havok_box_first_face_axis_last)
+	int face_axis_or_first_edge = feature->face_axis_or_first_edge;
+	if (face_axis_or_first_edge <= k_havok_box_first_face_axis_last)
 	{
 		((c_havok_first_face_contact const *)this)->havok_box_first_face_contact(
 			(s_havok_first_face_contact *)contact, (s_havok_first_face_key const *)key,
 			(s_havok_first_face_feature const *)feature);
 	}
-	else if (kind <= k_havok_box_second_face_axis_last)
+	else if (face_axis_or_first_edge <= k_havok_box_second_face_axis_last)
 	{
 		((c_havok_second_face_contact const *)this)->havok_box_second_face_contact(
 			(s_havok_second_face_contact *)contact, (s_havok_second_face_key const *)key,
@@ -191,7 +191,7 @@ void c_havok_box_contact_generator::havok_box_test_second_corners(c_havok_box_fe
 			continue;
 		}
 		// face_sign selects the side of the first box that faces the second. A gap gives a positive separation.
-		feature.separation = feature.face_sign * feature.first_point.m128_f32[feature.kind] - first_extents.m128_f32[feature.kind];
+		feature.separation = feature.face_sign * feature.first_point.m128_f32[feature.face_axis_or_first_edge] - first_extents.m128_f32[feature.face_axis_or_first_edge];
 		if (feature.separation >= minimum_separation - FLT_EPSILON)
 		{
 			havok_box_add_manifold_contact(table, &feature, &corner);
@@ -233,7 +233,7 @@ void c_havok_box_contact_generator::havok_box_test_first_corners(c_havok_box_fea
 		{
 			continue;
 		}
-		int const axis = feature.kind - k_havok_box_second_face_axis_base;
+		int const axis = feature.face_axis_or_first_edge - k_havok_box_second_face_axis_base;
 		// face_sign points from the first box to the second, so the second box's facing side is the opposite one.
 		feature.separation = -(feature.face_sign * feature.second_point.m128_f32[axis]) - second_extents.m128_f32[axis];
 		if (feature.separation >= minimum_separation - FLT_EPSILON)

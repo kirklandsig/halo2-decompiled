@@ -26,49 +26,49 @@ enum
 	k_block_alignment_bits = 0
 };
 
-// Sets up an allocator without blocks. The data array of maximum_count blocks is built right behind manager,
+// Sets up an allocator without blocks. The data array of maximum_count blocks is built right behind cache,
 // which must have room for it (physical_memory_new).
 // @retail 0x13d170
-void physical_memory_allocator_setup(s_page_cache_allocator *manager, const char *name, long page_count, long page_shift,
+void physical_memory_allocator_setup(s_page_cache_allocator *cache, const char *name, long page_count, long page_shift,
 	long maximum_count, physical_block_delete_proc delete_proc, physical_block_busy_proc busy_proc,
 	physical_block_state_proc state_proc, c_data_allocator *allocator)
 {
-	s_record_pool *block_pool = (s_record_pool *)(manager + 1);
+	s_record_pool *block_pool = (s_record_pool *)(cache + 1);
 
 	record_pool_initialize_in_place(block_pool, name, maximum_count, sizeof(s_physical_block),
 		k_block_alignment_bits, g_memory_noop_allocator);
 	block_pool->valid = 1;
 	record_pool_release_all(block_pool);
 
-	memset(manager, 0, sizeof(s_page_cache_allocator));
-	strncpy(manager->name, name, sizeof(manager->name));
-	manager->name[(long)sizeof(manager->name) - 1] = 0;
-	manager->delete_proc = delete_proc;
-	manager->busy_proc = busy_proc;
-	manager->state_proc = state_proc;
-	manager->page_count = page_count;
-	manager->page_shift = page_shift;
-	manager->first = NONE;
-	manager->blocks = block_pool;
-	manager->time = k_page_cache_initial_time;
-	manager->signature = k_page_cache_signature;
-	manager->choice = _page_cache_frees_oldest;
-	manager->allocator = allocator;
-	manager->last = NONE;
+	memset(cache, 0, sizeof(s_page_cache_allocator));
+	strncpy(cache->name, name, sizeof(cache->name));
+	cache->name[(long)sizeof(cache->name) - 1] = 0;
+	cache->delete_proc = delete_proc;
+	cache->busy_proc = busy_proc;
+	cache->state_proc = state_proc;
+	cache->page_count = page_count;
+	cache->page_shift = page_shift;
+	cache->first = NONE;
+	cache->blocks = block_pool;
+	cache->time = k_page_cache_initial_time;
+	cache->signature = k_page_cache_signature;
+	cache->choice = _page_cache_frees_oldest;
+	cache->allocator = allocator;
+	cache->last = NONE;
 	for (long i = 0; i < k_page_cache_limit_count; i++)
-		manager->limits[i] = k_page_cache_unbounded_limit;
+		cache->limits[i] = k_page_cache_unbounded_limit;
 }
 
 // Starts the clock again at 257 when it has reached its maximum, and moves the blocks' times back with it.
 // Recent blocks age one tick and blocks already 256 ticks old or older share timestamp zero.
 // @retail 0x13d230
-void physical_memory_reset_time(s_page_cache_allocator *physical)
+void physical_memory_reset_time(s_page_cache_allocator *cache)
 {
 	s_record_pool_iterator iterator;
 	s_physical_block *block;
 
-	iterator.data = physical->blocks;
-	physical->time = k_page_cache_reset_time;
+	iterator.data = cache->blocks;
+	cache->time = k_page_cache_reset_time;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
 	while ((block = (s_physical_block *)data_iterator_next_inlined(&iterator)) != NULL)
@@ -88,16 +88,16 @@ void physical_memory_reset_time(s_page_cache_allocator *physical)
 
 // Frees every block, busy ones too.
 // @retail 0x13d2b0
-void physical_memory_flush(s_page_cache_allocator *physical)
+void physical_memory_flush(s_page_cache_allocator *cache)
 {
 	s_record_pool_iterator iterator;
 
-	iterator.data = physical->blocks;
+	iterator.data = cache->blocks;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
 	while (data_iterator_next_inlined(&iterator))
 	{
-		physical->block_delete(iterator.datum_index);
+		cache->block_delete(iterator.datum_index);
 	}
 }
 
@@ -172,19 +172,19 @@ void s_page_cache_allocator::set_page_count(long pages)
 // The test compares the last use plus age with the current tick as unsigned values.
 // An animation read backdated below zero can count as recent if the sum is still negative.
 // @retail 0x13d950
-long physical_memory_used_pages(s_page_cache_allocator *physical, long age)
+long physical_memory_used_pages(s_page_cache_allocator *cache, long age)
 {
 	long used_pages = 0;
 	s_record_pool_iterator iterator;
 	s_physical_block *block;
 
-	iterator.data = physical->blocks;
+	iterator.data = cache->blocks;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
 	while ((block = (s_physical_block *)data_iterator_next_inlined(&iterator)) != NULL)
 	{
-		if ((dword)(block->time + age) >= (dword)physical->time ||
-			physical->busy_proc && physical->busy_proc(iterator.datum_index))
+		if ((dword)(block->time + age) >= (dword)cache->time ||
+			cache->busy_proc && cache->busy_proc(iterator.datum_index))
 		{
 			used_pages += block->pages;
 		}
@@ -200,10 +200,10 @@ struct s_physical_block_iterator
 };
 
 // Returns how many pages size bytes occupy. Even a partial page occupies a whole page.
-static inline long pages_for_size(s_page_cache_allocator const *physical, long size)
+static inline long pages_for_size(s_page_cache_allocator const *cache, long size)
 {
-	long count = size >> physical->page_shift;
-	if (size & ((1 << physical->page_shift) - 1))
+	long count = size >> cache->page_shift;
+	if (size & ((1 << cache->page_shift) - 1))
 		count++;
 	return count;
 }
@@ -220,26 +220,26 @@ static __forceinline bool earlier_candidate(s_block_candidate const *candidate, 
 
 /* Looks up the block with the handle current and returns true. At the end of the list it returns false and
    sets boundary to the end of the page range instead. */
-static __forceinline bool try_next_span(s_page_cache_allocator const *physical, long current,
+static __forceinline bool try_next_span(s_page_cache_allocator const *cache, long current,
 	s_physical_block **block, long *boundary)
 {
 	if (current == NONE)
 	{
-		*boundary = physical->page_count;
+		*boundary = cache->page_count;
 		return false;
 	}
-	*block = &((s_physical_block *)physical->blocks->data)[current & k_record_pool_index_mask];
+	*block = &((s_physical_block *)cache->blocks->data)[current & k_record_pool_index_mask];
 	return true;
 }
 
 /* Returns whether the block's owner calls it busy. Writes the block's size and time before asking.
    The scan reads the block again after the call. */
-static __forceinline bool check_occupied_block(s_page_cache_allocator const *physical, long current,
+static __forceinline bool check_occupied_block(s_page_cache_allocator const *cache, long current,
 	s_physical_block const *block, long *segment_pages, dword *segment_time)
 {
 	*segment_time = block->time;
 	*segment_pages = block->pages;
-	return physical->busy_proc && physical->busy_proc(current);
+	return cache->busy_proc && cache->busy_proc(current);
 }
 
 // Reserves enough consecutive pages for size bytes and returns a block handle or NONE. A span is a run of pages
@@ -250,9 +250,9 @@ static __forceinline bool check_occupied_block(s_page_cache_allocator const *phy
 // The allocator frees the blocks that overlap the chosen pages. If the pool is still full, it frees
 // the oldest eligible block for its record.
 // @retail 0x13d370
-long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *physical, long size, long minimum_age)
+long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *cache, long size, long minimum_age)
 {
-	long pages = pages_for_size(physical, size);
+	long pages = pages_for_size(cache, size);
 	long result = NONE;
 
 	// Skip requests at least as large as a failure this tick. Nonpositive ages bypass the limit.
@@ -260,7 +260,7 @@ long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *physica
 	// Only age 8 can also overwrite it on failure.
 	long limit_index = minimum_age < 0 ? 0 :
 		(minimum_age > k_page_cache_limit_count ? k_page_cache_limit_count : minimum_age);
-	if (pages < physical->limits[limit_index] || limit_index <= 0)
+	if (pages < cache->limits[limit_index] || limit_index <= 0)
 	{
 		// One slot stays empty to distinguish a full ring from an empty one.
 		s_block_candidate candidates[k_candidate_ring_size];
@@ -271,12 +271,12 @@ long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *physica
 		long head;
 		tail = head = 0;
 		long offset = 0;
-		long current = physical->first;
+		long current = cache->first;
 		long previous = NONE;
 		dword oldest_time;
 
 		// Start a candidate at each gap or block boundary while the ring has room.
-		while (offset < physical->page_count)
+		while (offset < cache->page_count)
 		{
 			long next_tail = (tail + 1) % k_candidate_ring_size;
 			if (next_tail != head)
@@ -294,7 +294,7 @@ long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *physica
 			dword segment_time;
 			s_physical_block *block;
 			long boundary;
-			if (!try_next_span(physical, current, &block, &boundary))
+			if (!try_next_span(cache, current, &block, &boundary))
 			{
 				segment_time = 0;
 				segment_pages = boundary - offset;
@@ -304,8 +304,8 @@ long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *physica
 			{
 				if (offset == block->offset)
 				{
-					bool busy = check_occupied_block(physical, current, block, &segment_pages, &segment_time);
-					if ((dword)(block->time + minimum_age) >= (dword)physical->time)
+					bool busy = check_occupied_block(cache, current, block, &segment_pages, &segment_time);
+					if ((dword)(block->time + minimum_age) >= (dword)cache->time)
 						busy = true;
 					else if (!busy && (oldest == NONE || (dword)block->time < oldest_time))
 					{
@@ -315,7 +315,7 @@ long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *physica
 					previous = current;
 					current = block->next;
 					offset = block->pages + block->offset;
-					_mm_prefetch((char *)&((s_physical_block *)physical->blocks->data)[current & k_record_pool_index_mask], _MM_HINT_T0);
+					_mm_prefetch((char *)&((s_physical_block *)cache->blocks->data)[current & k_record_pool_index_mask], _MM_HINT_T0);
 					// No pending span can cross a protected block.
 					if (busy)
 					{
@@ -344,18 +344,18 @@ long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *physica
 					bool better = false;
 					if (have_best)
 					{
-						switch (physical->choice)
+						switch (cache->choice)
 						{
 						default:
 							// Compare age per page without dividing.
 							{
-								long age = MAX(physical->time - candidate->time, 0);
-								long best_age = MAX(physical->time - best.time, 0);
+								long age = MAX(cache->time - candidate->time, 0);
+								long best_age = MAX(cache->time - best.time, 0);
 								better = best.pages * age > candidate->pages * best_age;
 							}
 							break;
 						case _page_cache_weighs_age_and_size:
-							better = physical_memory_candidate_is_better(physical, candidate, &best);
+							better = physical_memory_candidate_is_better(cache, candidate, &best);
 							break;
 						case _page_cache_frees_oldest:
 							better = earlier_candidate(candidate, &best);
@@ -378,81 +378,81 @@ long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *physica
 		{
 			// Evict only blocks overlapping the requested pages, even if the span was larger.
 			s_physical_block_iterator blocks;
-			blocks.iterator.data = physical->blocks;
+			blocks.iterator.data = cache->blocks;
 			blocks.iterator.index = NONE;
 			blocks.iterator.datum_index = NONE;
 			while ((blocks.block = (s_physical_block *)data_iterator_next_inlined(&blocks.iterator)) != NULL)
 			{
 				if (blocks.block->offset < best.offset + pages && blocks.block->offset + blocks.block->pages > best.offset)
-					physical->block_delete(blocks.iterator.datum_index);
+					cache->block_delete(blocks.iterator.datum_index);
 			}
 
 			/* If the pool is still full, free the oldest eligible block for its record. */
-			if (physical->blocks->actual_count == physical->blocks->maximum_count && oldest != NONE)
+			if (cache->blocks->actual_count == cache->blocks->maximum_count && oldest != NONE)
 			{
 				if (best.previous == oldest)
-					best.previous = ((s_physical_block *)physical->blocks->data)[oldest & k_record_pool_index_mask].previous;
-				physical->block_delete(oldest);
+					best.previous = ((s_physical_block *)cache->blocks->data)[oldest & k_record_pool_index_mask].previous;
+				cache->block_delete(oldest);
 			}
 
 			// Insert the new record in page order.
-			result = record_pool_allocate(physical->blocks);
+			result = record_pool_allocate(cache->blocks);
 			if (result != NONE)
 			{
-				s_physical_block *blocks = (s_physical_block *)physical->blocks->data;
+				s_physical_block *blocks = (s_physical_block *)cache->blocks->data;
 				s_physical_block *entry = &blocks[result & k_record_pool_index_mask];
 
 				// Update the successor or the tail before linking the predecessor.
 				if (best.previous == NONE)
 				{
-					if (physical->first == NONE)
+					if (cache->first == NONE)
 					{
 						entry->previous = NONE;
-						physical->last = result;
+						cache->last = result;
 					}
 					else
 					{
-						s_physical_block *first = &blocks[physical->first & k_record_pool_index_mask];
+						s_physical_block *first = &blocks[cache->first & k_record_pool_index_mask];
 						entry->previous = NONE;
 						first->previous = result;
 					}
 				}
 				else
 				{
-					long next = ((s_physical_block *)physical->blocks->data)[best.previous & k_record_pool_index_mask].next;
+					long next = ((s_physical_block *)cache->blocks->data)[best.previous & k_record_pool_index_mask].next;
 					if (next == NONE)
 					{
-						entry->previous = physical->last;
-						physical->last = result;
+						entry->previous = cache->last;
+						cache->last = result;
 					}
 					else
 					{
-						s_physical_block *after = &((s_physical_block *)physical->blocks->data)[next & k_record_pool_index_mask];
+						s_physical_block *after = &((s_physical_block *)cache->blocks->data)[next & k_record_pool_index_mask];
 						entry->previous = after->previous;
 						after->previous = result;
 					}
 				}
 				if (best.previous == NONE)
 				{
-					entry->next = physical->first;
-					physical->first = result;
+					entry->next = cache->first;
+					cache->first = result;
 				}
 				else
 				{
-					s_physical_block *before = &((s_physical_block *)physical->blocks->data)[best.previous & k_record_pool_index_mask];
+					s_physical_block *before = &((s_physical_block *)cache->blocks->data)[best.previous & k_record_pool_index_mask];
 					entry->next = before->next;
 					before->next = result;
 				}
 
 				entry->offset = best.offset;
 				entry->pages = pages;
-				entry->time = physical->time;
+				entry->time = cache->time;
 			}
 		}
 
 		// Remember the smallest failed request for this age until the next cache tick.
 		if (result == NONE && minimum_age == limit_index)
-			physical->limits[limit_index] = physical->limits[limit_index] > pages ? pages : physical->limits[limit_index];
+			cache->limits[limit_index] = cache->limits[limit_index] > pages ? pages : cache->limits[limit_index];
 	}
 	return result;
 }

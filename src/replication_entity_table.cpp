@@ -1,7 +1,8 @@
 // @flags /O2 /Gr
 // Manages slots for entities that machines in a network game can share and the chains that link some of them.
-// The channels of all other machines share this table.
-// A handle combines the slot index with a sequence number so a reused slot
+// The channels of all other machines share this table. Its owner is the simulation entity database, which creates
+// received entities, takes entities out of the game and frees their data.
+// A handle combines the slot index with a sequence number, which the constants call the salt, so a reused slot
 // can be distinguished from its previous occupant.
 // Start at replication_table_create for a local entity and at replication_table_add_chain for a received chain
 // (c_replication_entity_channel::apply_block puts a single received entity into its slot). When this machine becomes
@@ -166,7 +167,8 @@ void replication_table_release_chain(s_replication_entity_table *entities, long 
 		replication_table_release(entities, handles[i]);
 }
 
-// Empties the table before a game starts again. Each channel releases its entities. The owner and the channels stay attached.
+// Empties the table before a game starts again. Each channel releases its entities. The owner and the channels stay
+// attached.
 // @retail 0x89430
 void replication_table_reset(s_replication_entity_table *entities)
 {
@@ -276,7 +278,8 @@ void replication_table_mark(s_replication_entity_table *entities, long handle, d
 	}
 }
 
-// The last three slots of c_simulation_entity_database follow the common owner methods.
+// The table's owner with the three methods that only this table calls. They are the last three virtual methods of
+// c_simulation_entity_database and follow the common owner methods.
 class c_replication_entity_database_owner : public c_replication_entity_owner
 {
 public:
@@ -287,7 +290,8 @@ public:
 
 // Makes the entities of the old host local when this machine becomes the host. Queues the deletion of each entity
 // that the simulation database does not accept, or of its whole chain.
-// Advances the sequences of all occupied slots and their links together.
+// Advances the sequences of all occupied slots and their links together, so that handles from the old host no
+// longer match.
 // @retail 0x89a20
 void replication_table_take_ownership(s_replication_entity_table *entities)
 {
@@ -347,9 +351,9 @@ void replication_table_take_ownership(s_replication_entity_table *entities)
 // The entity definition compares the current state with the state the receiver can build from creation data.
 // It can request unchanged fields as well as changed ones for the initial update.
 // @retail 0x898c0
-void replication_table_attach_sender(s_replication_entity_table *entities, long channel_index, c_replication_entity_channel *sender)
+void replication_table_attach_channel(s_replication_entity_table *entities, long channel_index, c_replication_entity_channel *channel)
 {
-	entities->channels[channel_index] = sender;
+	entities->channels[channel_index] = channel;
 	entities->channel_mask |= 1 << channel_index;
 	for (long i = 0; i < k_entity_slot_count; i++)
 	{
@@ -370,7 +374,7 @@ void replication_table_attach_sender(s_replication_entity_table *entities, long 
    links stand before the first member is created. */
 // @retail 0x89950
 void replication_table_add_chain(s_replication_entity_table *entities, long count, const long *handles,
-	const long *handler_indices, const long *update_masks,
+	const long *entity_type_list, const long *update_masks,
 	s_replication_entity_creation *creations)
 {
 	long i;
@@ -390,5 +394,5 @@ void replication_table_add_chain(s_replication_entity_table *entities, long coun
 		slot->next_entity_handle = i + 1 < count ? handles[i + 1] : NONE;
 	}
 	for (i = 0; i < count; i++)
-		entities->owner->create(handles[i], handler_indices[i], update_masks[i], k_items_per_creation, &creations[i]);
+		entities->owner->create(handles[i], entity_type_list[i], update_masks[i], k_items_per_creation, &creations[i]);
 }

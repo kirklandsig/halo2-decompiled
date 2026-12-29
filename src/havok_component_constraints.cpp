@@ -49,8 +49,8 @@ struct s_component_joint_slider
 	real friction;
 };
 
-/* The joint tables of the physics model, s_shape_block_table in physics_model_blocks.h, with the types of their
-   elements. overrides is its table of links, called entries there. */
+/* The joint tables of the physics model, s_physics_model_tag in physics_model_blocks.h, with the types of their
+   elements. overrides is its table of links, s_physics_link there. */
 struct s_component_joint_physics
 {
 	byte unknown00[0x30];
@@ -83,7 +83,7 @@ struct s_physics_model_joint_owner_view
 
 /* Returns the component body index for a node, or NONE if no body maps to it.
    A node of NONE selects the shared slot for model bodies without a node. */
-static __forceinline char rigid_body_list_get(s_list_rigid_bodies const *bodies, long node)
+static __forceinline char rigid_body_list_get(s_node_component_bodies const *bodies, long node)
 {
 	return node == NONE ? bodies->unlisted : bodies->bodies[node];
 }
@@ -92,7 +92,7 @@ static __forceinline char rigid_body_list_get(s_list_rigid_bodies const *bodies,
    order. This function negates the limited hinge's angles, then orders them and converts them to radians.
    Slider travel limits keep their given order. */
 static __forceinline s_havok_constraint_entities *joint_constraint_create(s_havok_component *component, s_physics_model_owner *owner,
-	s_list_rigid_bodies *bodies, s_component_joint *joint, s_physics_constraint_iterator *iterator, long type, long index)
+	s_node_component_bodies *bodies, s_component_joint *joint, s_physics_constraint_iterator *iterator, long type, long index)
 {
 	/* Resolve the joint frames in both bodies and look up any friction override. */
 	s_component_joint_override_group *group = &owner->physics_model_data->overrides[joint->override_index];
@@ -217,7 +217,7 @@ static __forceinline s_havok_constraint_entities *joint_constraint_create(s_havo
 void __stdcall havok_component_build_constraints(s_havok_component *component, s_physics_model_owner *owner)
 {
 	long component_object_index = component->object_index;
-	s_list_rigid_bodies bodies;
+	s_node_component_bodies bodies;
 	havok_component_map_node_bodies(component_object_index, &bodies);
 	s_physics_constraint_iterator iterator;
 	long physics_model_index = owner->model->physics_model_index;

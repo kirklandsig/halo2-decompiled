@@ -1,6 +1,7 @@
-/* A unit reserves its voice from the start of a line through the pause after it. The vocalization queue and
-   damage reactions can interrupt it. The dialogue tag holds the sounds, s_unit_dialogue_request one line to
-   speak and s_unit_dialogue_state what the unit is saying now. */
+/* The records behind the spoken lines and cries of a unit. s_dialogue_definition_sounds is the dialogue tag, which
+   holds the sounds of one voice. s_unit_dialogue_request is a line to speak and s_unit_dialogue_state what a unit is
+   saying now. A line reserves the unit's voice from its start through the pause after it. The vocalization queue (lines
+   that wait for their turn) and damage reactions can interrupt it. */
 
 #ifndef UNIT_DIALOGUE_STATE_H
 #define UNIT_DIALOGUE_STATE_H
@@ -102,8 +103,8 @@ struct s_unit_dialogue_state
 	short cry_count; /* three recent cries block another ordinary cry */
 	short cry_pause_ticks; /* ordinary cries wait half a second, or two after the third */
 	short severe_cry_ticks; /* a severe cry blocks all injury cries for two seconds */
-	// Both callers of unit_dialogue_can_start pass NULL for previous_output.
-	long previous_output; /* starts at NONE, returned through previous_output by unit_dialogue_can_start */
+	// The purpose of this field is unknown. Only the creation of the unit writes it.
+	long unused_output; /* always NONE. unit_dialogue_can_start can hand it out, but no caller asks for it. */
 	byte started; /* set on the first update, or immediately when adopting a playing sound */
 	byte listeners_notified;
 	byte sound_finished; /* set on the first update that begins with no sound ticks left */
@@ -123,7 +124,7 @@ CHECK_OFFSET(s_unit_dialogue_state, cry_memory_ticks, 0x3c);
 CHECK_OFFSET(s_unit_dialogue_state, cry_count, 0x3e);
 CHECK_OFFSET(s_unit_dialogue_state, cry_pause_ticks, 0x40);
 CHECK_OFFSET(s_unit_dialogue_state, severe_cry_ticks, 0x42);
-CHECK_OFFSET(s_unit_dialogue_state, previous_output, 0x44);
+CHECK_OFFSET(s_unit_dialogue_state, unused_output, 0x44);
 CHECK_OFFSET(s_unit_dialogue_state, started, 0x48);
 CHECK_OFFSET(s_unit_dialogue_state, listeners_notified, 0x49);
 CHECK_OFFSET(s_unit_dialogue_state, sound_finished, 0x4a);

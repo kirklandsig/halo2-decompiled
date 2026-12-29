@@ -51,29 +51,29 @@ void hud_player_status_build(s_hud_player_status *status, long local_player_inde
 		s_player_datum const *player = PLAYER_DATUM_AT(player_handle);
 		if (player->unit_index != NONE)
 		{
-			s_unit_record const *unit_obj = UNIT_RECORD_AT(player->unit_index);
+			s_unit_record const *unit = UNIT_RECORD_AT(player->unit_index);
 			/* The parent lookup reads the unit again to match the original's code. */
-			s_object_common_datum const *unit = OBJECT_DATUM_AT(player->unit_index);
+			s_object_common_datum const *unit_object = OBJECT_DATUM_AT(player->unit_index);
 
 			/* The unit itself: vitality, aim, grenades, zoom and camouflage. */
 			s_unit_weapon_hands hands;
 			bool hide_personal_weapons = false;
 			unit_describe_held_weapons(player->unit_index, &hands);
 			status->has_unit = true;
-			status->primary_aim_strength_bits = unit_obj->primary_aim_strength_bits;
-			status->secondary_aim_strength_bits = unit_obj->secondary_aim_strength_bits;
-			status->body_vitality_bits = unit_obj->body_vitality_bits;
-			status->shield_vitality_bits = unit_obj->shield_vitality_bits;
+			status->primary_aim_strength_bits = unit->primary_aim_strength_bits;
+			status->secondary_aim_strength_bits = unit->secondary_aim_strength_bits;
+			status->body_vitality_bits = unit->body_vitality_bits;
+			status->shield_vitality_bits = unit->shield_vitality_bits;
 			status->selected_grenade_type = unit_get_selected_grenade_type(player->unit_index);
 			status->selected_grenade_count = unit_grenades_left_of_type(player->unit_index,
 				unit_get_selected_grenade_type(player->unit_index));
-			status->holds_one_weapon = hands.one;
-			status->holds_two_weapons = hands.two;
+			status->holds_one_weapon = hands.primary_only;
+			status->holds_two_weapons = hands.both_hands;
 			status->magnification_step = unit_current_magnification_step(player->unit_index);
 			status->seat_disallows_weapons = hands.seat_disallows_weapons;
 			status->first_grenade_count = unit_grenades_left_of_type(player->unit_index, 0);
 			status->second_grenade_count = unit_grenades_left_of_type(player->unit_index, 1);
-			status->signed_vitality_flags = unit_obj->signed_vitality_flags;
+			status->signed_vitality_flags = unit->signed_vitality_flags;
 
 			// This flag requires a primary weapon that cannot zoom at the moment.
 			status->zoomed_with_nonzooming_weapon = false;
@@ -89,29 +89,29 @@ void hud_player_status_build(s_hud_player_status *status, long local_player_inde
 			status->camouflage_spent_fraction = unit_camouflage_get_spent_fraction(player->unit_index);
 			status->unit_layout_index =
 				new_hud_get_unit_layout(
-					(s_unit_definition const *)g_tag_instances[unit_obj->definition_index & k_tag_index_mask].bytes,
-					g_current_game->game_type == _game_state_multiplayer);
+					(s_unit_definition const *)g_tag_instances[unit->definition_index & k_tag_index_mask].bytes,
+					g_current_game->game_mode == _game_mode_multiplayer);
 
 			/* The seat it rides in, and the weapon mounted there. */
-			if (unit_obj->parent_index != NONE && unit_obj->parent_seat_index != NONE)
+			if (unit->parent_index != NONE && unit->parent_seat_index != NONE)
 			{
-				s_object_common_datum const *parent = OBJECT_DATUM_AT(unit->parent_index);
+				s_object_common_datum const *parent = OBJECT_DATUM_AT(unit_object->parent_index);
 				s_unit_definition const *parent_definition =
 					(s_unit_definition const *)g_tag_instances[parent->definition_index & k_tag_index_mask].bytes;
 				s_unit_seat_definition const *seat =
-					(s_unit_seat_definition const *)parent_definition->unit.seats.address + unit_obj->parent_seat_index;
+					(s_unit_seat_definition const *)parent_definition->unit.seats.address + unit->parent_seat_index;
 				/* Written as a plain byte, the flag keeps the second read of the tag table in the call below. */
 				status_data[offsetof(s_hud_player_status, in_seat)] = true;
 				status->seat_layout_index =
 					new_hud_get_seat_layout(
 						(s_unit_definition const *)g_tag_instances[parent->definition_index & k_tag_index_mask].bytes,
-						unit_obj->parent_seat_index, g_current_game->game_type == _game_state_multiplayer);
+						unit->parent_seat_index, g_current_game->game_mode == _game_mode_multiplayer);
 				if (!(bool)((seat->flag_bits >> _seat_allows_weapons_bit) & 1))
 					hide_personal_weapons = true;
 				if ((bool)((seat->flag_bits >> _seat_controls_weapon_bit) & 1))
 				{
-					long mounted_weapon = unit_inventory_weapon_index(unit_obj->parent_index,
-						UNIT_RECORD_AT(unit_obj->parent_index)->weapon_slots[_unit_hand_primary]);
+					long mounted_weapon = unit_inventory_weapon_index(unit->parent_index,
+						UNIT_RECORD_AT(unit->parent_index)->weapon_slots[_unit_hand_primary]);
 					/* A unit built into the vehicle can supply the weapon when the vehicle has none. */
 					if (mounted_weapon == NONE)
 					{
@@ -174,11 +174,11 @@ void hud_player_status_build(s_hud_player_status *status, long local_player_inde
 				spare_weapon = NONE;
 				for (long slot = 0; slot < k_unit_weapon_slot_count; slot++)
 				{
-					if (slot != unstowable_slot && unit_obj->weapon_object_indices[slot] != NONE
-						&& unit_obj->last_weapon_ready_time[slot] > latest_ready_time)
+					if (slot != unstowable_slot && unit->weapon_object_indices[slot] != NONE
+						&& unit->last_weapon_ready_time[slot] > latest_ready_time)
 					{
-						latest_ready_time = unit_obj->last_weapon_ready_time[slot];
-						spare_weapon = unit_obj->weapon_object_indices[slot];
+						latest_ready_time = unit->last_weapon_ready_time[slot];
+						spare_weapon = unit->weapon_object_indices[slot];
 					}
 				}
 			}
@@ -188,7 +188,7 @@ void hud_player_status_build(s_hud_player_status *status, long local_player_inde
 		}
 
 		/* The score display and the voice indicator of a multiplayer game. The score is drawn only with a score layout.
-		   show_score just lets the lead indicator move. Other games set it too but have no score layout. */
+		   updates_score_lead lets the lead indicator move. Other games set it too but have no score layout. */
 		if (game_engine_is_active())
 		{
 			s_multiplayer_globals_data const *multiplayer_globals =
@@ -198,7 +198,7 @@ void hud_player_status_build(s_hud_player_status *status, long local_player_inde
 			s_player_score_display display;
 			if (game_engine_build_score_display(local_player_index, &display))
 			{
-				status->show_score = true;
+				status->updates_score_lead = true;
 				status->score_layout_index = multiplayer_globals->score_layout_index;
 				status->timer = display.timer;
 				unicode_string_copy(status->timer_text, display.timer_text, sizeof(status->timer_text) / sizeof(word));
@@ -233,15 +233,15 @@ void hud_player_status_build(s_hud_player_status *status, long local_player_inde
 				}
 			}
 			else
-				status->show_score = false;
+				status->updates_score_lead = false;
 			status->recent_talker = voice_get_recent_talker(local_player_index);
 			status->has_talker = status->recent_talker != NONE;
 		}
 		else
 		{
-			memset(status_data + offsetof(s_hud_player_status, show_score), 0,
-				sizeof(s_hud_player_status) - offsetof(s_hud_player_status, show_score));
-			status->show_score = true;
+			memset(status_data + offsetof(s_hud_player_status, updates_score_lead), 0,
+				sizeof(s_hud_player_status) - offsetof(s_hud_player_status, updates_score_lead));
+			status->updates_score_lead = true;
 			status->game_mode = game_is_cooperative() ? _hud_game_mode_cooperative : _hud_game_mode_campaign;
 		}
 	}

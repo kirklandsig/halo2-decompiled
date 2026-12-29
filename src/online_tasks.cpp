@@ -30,7 +30,7 @@
 
 enum { k_maximum_online_tasks = 24 };
 
-/* the team names of other users, filled by clan_name_cache_update */
+/* the clan names of players, filled by clan_name_cache_update */
 s_clan_name_cache g_online_clan_name_cache = { { 0 }, NONE, 0 };
 
 /* the network addresses of the two machines that count as development machines */
@@ -194,9 +194,8 @@ long online_task_exists(long type, long controller_index)
 	return result;
 }
 
-/* The disposal walk uses iterator.data to find occupied slots and data to read the tasks. Both pointers refer to the
-   same pool. It keeps the pool a second time: the original's code reads one copy for the search and the other for the
-   task. */
+/* The place of the walk that closes all tasks. It holds the pool twice, because the original's code finds the occupied
+   slots through iterator.data and reads the tasks through data. Nothing sets or reads the field called task. */
 struct s_online_task_iterator
 {
 	s_record_pool *data;
@@ -908,7 +907,9 @@ long online_get_nat_type(void)
 	return nat_type;
 }
 
-// Reports the user's state. A null session pointer sends an all-zero session ID.
+// Sends a user's state to the service for friends to see. Does nothing unless the logon is connected.
+// state_data points to an s_online_presence. state_flags holds XONLINE_FRIENDSTATE_FLAG bits.
+// A null session pointer sends an all-zero session ID.
 // @retail 0x6d040
 void online_set_notification_state(const XNKID *session_id, DWORD user_index, BYTE *state_data, DWORD state_flags)
 {
@@ -923,10 +924,11 @@ void online_set_notification_state(const XNKID *session_id, DWORD user_index, BY
 	}
 }
 
-/* Returns true if the service supplies a notification for a connected user who is not a guest.
-   If the message is missing from the inbox, the message entry stays zeroed and the result is still true. */
+/* Asks the service for a notification for a controller. Fills result and returns true if there is one.
+   Returns false and leaves result alone if there is none, for a guest or without a connection.
+   If the message is missing from the inbox, result->entry stays zeroed and the function still returns true. */
 // @retail 0x6d080
-bool online_notification_receive(long controller, s_channel_message *result)
+bool online_notification_receive(long controller, s_notification_message *result)
 {
 	bool found = false;
 	if (!player_slot_is_guest(controller) && online_logon_connected())
@@ -940,28 +942,28 @@ bool online_notification_receive(long controller, s_channel_message *result)
 			switch (notification.bMessageType)
 			{
 			case _online_message_type_plain:
-				result->type = _channel_message_plain;
+				result->type = _notification_type_plain;
 				break;
 			case _online_message_type_friend_request:
-				result->type = _channel_message_friend_request;
+				result->type = _notification_type_friend_request;
 				break;
 			case _online_message_type_game_invite:
-				result->type = _channel_message_game_invite;
+				result->type = _notification_type_game_invite;
 				break;
 			case _online_message_type_clan_invite:
-				result->type = _channel_message_clan_invite;
+				result->type = _notification_type_clan_invite;
 				break;
 			case _online_message_type_5:
-				result->type = _channel_message_service_type_5;
+				result->type = _notification_type_service_5;
 				break;
 			case _online_message_type_6:
-				result->type = _channel_message_service_type_6;
+				result->type = _notification_type_service_6;
 				break;
 			case _online_message_type_7:
-				result->type = _channel_message_service_type_7;
+				result->type = _notification_type_service_7;
 				break;
 			default:
-				result->type = _channel_message_plain;
+				result->type = _notification_type_plain;
 				break;
 			}
 			result->id = notification.dwMessageID;
@@ -1204,7 +1206,7 @@ static __forceinline s_online_operation_record *online_task_next(s_record_pool_i
 	return result;
 }
 
-// Updates the online tasks and the team name cache while sign-in is pending or connected.
+// Updates the online tasks and the clan name cache while sign-in is pending or connected.
 // If the logon task stops the walk, the remaining tasks are skipped but the cache still gets its update.
 // @retail 0x6b4a0
 void online_tasks_update(void)

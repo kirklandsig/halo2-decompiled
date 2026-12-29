@@ -1,10 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
 /* Tag functions: curves in the tags that turn an input into a number or a color. A function is a block of
    bytes: a header (s_function_header), then the parameters of its type, once for each range. A function has
-   one range, or two that the caller blends between.
+   one range, or two that the caller blends between. Start at tag_function_evaluate.
    The public calls also accept generic tag blocks (s_tag_data). The s_function_data view names the header
    at the same address. tag_function_evaluate_fraction holds the curves themselves and gives a fraction from 0 to 1.
-   tag_function_evaluate turns that into a number, tag_function_get_packed_color into a color. */
+   tag_function_evaluate turns that into a number, tag_function_get_packed_color into a color.
+   tag_function_get_control_point finds a point of a curve that is given by points. */
 
 #include "square_root_estimate.h"
 #include "base_definitions.h"
@@ -47,7 +48,9 @@ enum
 #define k_four_color_input_scale 3.0
 #define k_color_rounding_per_word 0x0001000100010001
 
-// The four key points are followed by the terms for three straight segments.
+// The four key points are followed by the terms for three straight segments. Entries 1 to 3 of each array belong
+// to the segments: the input where the segment starts, 1 divided by its length along the input, and its rise.
+// heights[0] is the height at the start of the curve. Nothing here reads entry 0 of the other two arrays.
 struct s_function_linear_keys
 {
 	point2f points[k_function_control_points];
@@ -60,7 +63,8 @@ CHECK_SIZE(s_function_linear_keys, k_key_parameters * sizeof(real));
 // Field offsets are converted to counts of reals because parameters advances by k_key_parameters to the second range.
 #define KEY_TERM(field, index) parameters[(long)offsetof(s_function_linear_keys, field) / (long)sizeof(real) + (index)]
 
-// The spline tests compare squared lengths against the same threshold as exponents and inputs.
+// An exponent or an input closer to 0 than this counts as 0 in the exponent type. The spline tests compare
+// squared lengths, and the difference between two of them, against the same threshold.
 #define k_function_epsilon 0.0001f
 
 /* A spline with its first range: the four control points, then the coefficients of the cubic, highest power
@@ -375,10 +379,11 @@ real tag_function_evaluate(s_tag_data const *function, real input, real range)
 
 extern real const g_tag_function_color_blend_scale = 16384.0f;
 
-// Blends two packed colors, all four channels at once. The fraction is stored in units of 1/16384.
+// Blends two packed colors, all four channels at once, and returns the blend, which the assembly leaves in eax. A
+// fraction of 0 gives first, 1 gives second. The fraction is stored in units of 1/16384.
 // Shuffle mask 0 copies its low word to all four channels. Shifting each difference left by three
-// before taking the high half of the product gives twice the desired change. Add one to each word
-// and shift right by one to round the change.
+// before taking the high half of the product gives twice the desired change. Adding one to each word
+// and shifting right by one rounds the change.
 static __forceinline dword pixel32_interpolate(real fraction, dword second, dword first)
 {
 	__int64 zero = 0;

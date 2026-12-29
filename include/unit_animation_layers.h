@@ -15,13 +15,14 @@ struct s_unit_animation_periodic_layer;
 extern real g_unit_animation_periodic_weight_scale;
 extern real g_unit_animation_channel_weight_scale;
 
-/* Advances the sound layer one tick and returns true for a sound or any remaining curve weight.
+/* Advances the sound layer one tick. Returns true while the layer has a sound or a curve still has weight.
    The layer's own weight alone does not count. From zero, a sound adds 0.000033 to the layer's
    weight per tick for four ticks, then 0.15 per tick up to 1. Without a sound the layer loses
    0.075 per tick. */
 bool __fastcall unit_animation_periodic_layer_update(long object_index);
 
-/* Sample the curves of a sound at a time and blend their frame weights with those of the previous sample.
+/* Sample the curves of a sound at a time. Each curve gives the weight of one frame of periodic_animation.
+   Blend these weights with those of the previous sample.
    Store the time in seconds even for missing or unsupported curve data. Expect at most 24 curves.
    blend is the fraction of the way from the previous weight to the new sample. The layer keeps up
    to twelve weights of greatest magnitude. filter_scripted_curves omits curves 18 through 20. */

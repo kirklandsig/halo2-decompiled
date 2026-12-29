@@ -18,7 +18,8 @@ enum e_online_task_type
 {
 	_online_task_type_logon,                      /* lasts as long as anybody is signed in */
 	_online_task_type_change_users,               /* adds a user to the logon or takes one out */
-	_online_task_type_friends,                    /* restarted on failure unless the service is disconnected */
+	_online_task_type_friends,                    /* the friends service, shared by all controllers. Restarted on
+	                                                 failure unless the service is disconnected. */
 	_online_task_type_friends_enumerate,          /* the friends of one user */
 	_online_task_type_friend_request,
 	_online_task_type_friend_request_by_name,
@@ -39,7 +40,7 @@ enum e_online_task_type
 	_online_task_type_unused_20,
 	_online_task_type_unused_21,
 	_online_task_type_feedback,
-	_online_task_type_teams_enumerate,            /* the teams of one user */
+	_online_task_type_teams_enumerate,            /* the clans of one user. The service calls a clan a team. */
 	_online_task_type_team_create,
 	_online_task_type_team_delete,
 	_online_task_type_unused_26,
@@ -56,7 +57,7 @@ enum e_online_task_type
 	_online_task_type_answer_game_invite,
 	_online_task_type_message_details,
 	_online_task_type_message_attachment,
-	_online_task_type_result_query,
+	_online_task_type_result_query,               /* lists the servers that take uploads of game results */
 	_online_task_type_storage_upload_from_memory,
 	_online_task_type_storage_download_to_memory,
 	_online_task_type_unused_43,                  /* would end like the other tasks of the storage */
@@ -131,7 +132,7 @@ enum e_online_nat_type
 	_online_nat_type_strict
 };
 
-/* The size of the user state that comes with a notification state. */
+/* The size in bytes of state_data in online_set_notification_state, which holds an s_online_presence. */
 enum { k_online_notification_state_size = 4 };
 
 /* One task in g_online_tasks. The low half of the task index selects the slot.
@@ -159,7 +160,7 @@ struct s_online_operation_record
 	long result; /* Logon and change-users tasks store e_online_logon_status here. */
 };
 
-struct s_channel_message;
+struct s_notification_message;
 
 extern s_record_pool *g_online_tasks;
 
@@ -301,16 +302,18 @@ bool __fastcall online_is_logged_on();
 /* Return e_online_nat_type, or _online_nat_type_unknown while signed out. */
 long __fastcall online_get_nat_type(void);
 
-/* Report k_online_notification_state_size bytes of user state to the service while connected.
-   A NULL session pointer sends an all-zero session ID. */
+/* Send a user's state to the service for friends to see. Do nothing unless the logon is connected.
+   state_data points to k_online_notification_state_size bytes, an s_online_presence. state_flags holds
+   XONLINE_FRIENDSTATE_FLAG bits. A NULL session pointer sends an all-zero session ID. */
 void __fastcall online_set_notification_state(
 	const XNKID *session_id, DWORD user_index, BYTE *state_data, DWORD state_flags);
 
-/* Returns true if the service supplies a notification for a connected user who is not a guest.
-   If the message is missing from the inbox, the message entry stays zeroed and the result is still true. */
-bool __fastcall online_notification_receive(long controller, s_channel_message *result);
+/* Asks the service for a notification for a controller. Fills result and returns true if there is one.
+   Returns false and leaves result alone if there is none, for a guest or without a connection.
+   If the message is missing from the inbox, result->entry stays zeroed and the function still returns true. */
+bool __fastcall online_notification_receive(long controller, s_notification_message *result);
 
-/* Update the online tasks and the team name cache while sign-in is pending or connected.
+/* Update the online tasks and the clan name cache while sign-in is pending or connected.
    If the logon task stops the walk, skip the remaining tasks but still update the cache. */
 void __fastcall online_tasks_update(void);
 

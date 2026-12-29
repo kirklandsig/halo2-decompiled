@@ -14,9 +14,9 @@
 // @retail 0x2fcfd0
 void c_triangle_shape::get_support(__m128 const *direction, __m128 *out) const
 {
-	__m128 row0 = vertices[0];
-	__m128 row1 = vertices[1];
-	__m128 row2 = vertices[2];
+	__m128 row0 = corners[0];
+	__m128 row1 = corners[1];
+	__m128 row2 = corners[2];
 	__m128 row3 = row2; // The transpose takes four rows. Only three corners compete.
 	_MM_TRANSPOSE4_PS(row0, row1, row2, row3);
 	__m128 const d = *direction;
@@ -40,7 +40,7 @@ void c_triangle_shape::get_support(__m128 const *direction, __m128 *out) const
 	{
 		offset = 0;
 	}
-	*out = *(__m128 const *)((char const *)vertices + offset);
+	*out = *(__m128 const *)((char const *)corners + offset);
 	// The ID occupies the bits of the fourth float.
 	((long *)out)[3] = offset | k_havok_vertex_id_float_tag;
 }

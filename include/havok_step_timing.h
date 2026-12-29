@@ -21,9 +21,9 @@ struct s_havok_solver_step_times
 	float full_step_time;
 	float inverse_full_step_time;
 
-	// Copies the substep times from terms and computes the full step times from them.
+	// Copies the substep times from solver_timing and computes the full step times from them.
 	// havok_world_step.h defines this function.
-	inline void set_from(s_havok_solver_timing const *terms);
+	inline void set_from(s_havok_solver_timing const *solver_timing);
 };
 
 #endif

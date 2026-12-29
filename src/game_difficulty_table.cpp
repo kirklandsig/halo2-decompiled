@@ -41,7 +41,7 @@ real game_get_campaign_modifier(short row)
 {
 	long difficulty = _game_difficulty_normal;
 
-	if (g_current_game->game_type == _game_state_campaign)
+	if (g_current_game->game_mode == _game_mode_campaign_level)
 		difficulty = g_current_game->difficulty;
 	return game_lookup_difficulty_modifier(difficulty, row);
 }
@@ -68,15 +68,15 @@ const unsigned short g_game_friendly_modifier_table[k_difficulty_modifier_count]
 real game_get_allegiance_modifier(short row, short team)
 {
 	short difficulty;
-	if (g_current_game->game_type == _game_state_campaign)
+	if (g_current_game->game_mode == _game_mode_campaign_level)
 		difficulty = g_current_game->difficulty;
 	else
 		difficulty = _game_difficulty_normal;
-	if (g_current_game->game_type == _game_state_multiplayer)
+	if (g_current_game->game_mode == _game_mode_multiplayer)
 	{
 		difficulty = _game_difficulty_normal;
 	}
-	else if (g_current_game->game_type == _game_state_campaign && !team_is_enemy(k_ai_player_team, team))
+	else if (g_current_game->game_mode == _game_mode_campaign_level && !team_is_enemy(k_ai_player_team, team))
 	{
 		// Both row indices stay 16 bits wide to match the original code.
 		short alternate = g_game_friendly_modifier_table[(short)row];

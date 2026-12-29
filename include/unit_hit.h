@@ -1,4 +1,5 @@
-/* A melee strike can damage an object or shatter a surface. Clients send the hit to the host. */
+/* The record of what a unit's melee strike hit: an object to damage or a surface to shatter.
+   unit_strike_melee fills it and unit_apply_melee_damage applies it. Clients send the hit to the host. */
 
 #ifndef UNIT_HIT_H
 #define UNIT_HIT_H
@@ -7,7 +8,7 @@
 #include "layout_checks.h"
 #include "whole_byte.h"
 
-/* The attacker records the collision for unit_apply_melee_damage. */
+/* What one strike hit, where and how hard. */
 struct s_unit_melee_hit
 {
 	long object_index; /* NONE for a surface hit. */
@@ -17,7 +18,9 @@ struct s_unit_melee_hit
 	short material_index; /* Global material of the hit. */
 	byte unknown12[2];
 	real damage_scale; /* 0 gives minimum damage, 1 the full damage roll. */
-	/* The whole byte becomes the damage event's attack category, even in the console bool field. */
+	/* The kind of damage, such as _damage_melee_ordinary (e_damage_reporting_kind in damage.h).
+	   unit_apply_melee_damage copies the whole byte into s_damage_event::damage_kind. The original declares this
+	   field as a bool (see whole_byte.h). */
 	t_whole_byte damage_reporting_type;
 };
 

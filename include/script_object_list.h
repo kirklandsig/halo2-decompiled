@@ -1,5 +1,7 @@
-/* Scripts walk lists of game objects by following links between records.
-   Up to 48 lists share a pool of 128 object references. */
+/* The lists of game objects that level scripts make, and the functions that walk through one.
+   A list is a header (s_script_object_list) and a chain of links (s_script_object_reference), each of which names
+   one object. Up to 48 lists share a pool of 128 links. A walk begins with object_list_begin_walk and goes on with
+   object_list_advance_reference. The forms that end in _inlined do the same. */
 
 #ifndef SCRIPT_OBJECT_LIST_H
 #define SCRIPT_OBJECT_LIST_H
@@ -36,20 +38,18 @@ CHECK_OFFSET(s_script_object_list, first_reference_index, 8);
 extern s_record_pool *g_object_list_headers;
 extern s_record_pool *g_object_list_references;
 
-/* Returns the first object index and leaves reference_index at the next link.
+/* Begins a walk: returns the index of the list's first object and leaves reference_index at the next link.
    An empty list returns NONE and sets reference_index to NONE.
    A list_index of NONE returns NONE and leaves reference_index untouched. */
-long script_list_head_object(long list_index, long *reference_index);
+long object_list_begin_walk(long list_index, long *reference_index);
 
-/* Returns the object at the current link and advances to the next link, or returns NONE at the end. */
+/* Goes on with a walk: returns the index of the object at the current link and advances to the next link, or returns
+   NONE at the end. */
 long object_list_advance_reference(long *reference_index);
 
-/* Returns the first object index and leaves reference_index at the next link.
-   An empty list returns NONE and sets reference_index to NONE. A list_index of NONE
-   returns NONE and leaves reference_index untouched.
-   The original inlines script_list_head_object in these script functions.
+/* Begins a walk just as object_list_begin_walk does, for the script functions into which the original inlines it.
    They still call object_list_advance_reference to read the first link. */
-inline long object_list_get_first_inlined(long list_index, long *reference_index)
+inline long object_list_begin_walk_inlined(long list_index, long *reference_index)
 {
 	long object_index = NONE;
 	if (list_index != NONE)
@@ -62,10 +62,9 @@ inline long object_list_get_first_inlined(long list_index, long *reference_index
 	return object_index;
 }
 
-/* Returns the current object index and advances to the next link, or returns NONE at the end.
-   The original inlines object_list_advance_reference in these script loops.
-   It also prefetches the next link while reading this one. */
-inline long script_list_advance_reference(long *reference_index)
+/* Goes on with a walk just as object_list_advance_reference does, for the script loops into which the original
+   inlines it. Both forms prefetch the next link while reading this one. */
+inline long object_list_advance_reference_inlined(long *reference_index)
 {
 	long object_index;
 	if (*reference_index != NONE)

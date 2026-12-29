@@ -1,5 +1,7 @@
-/* The menu rebuilds the list of built-in saves. Map changes replace the labels for save types and shutdown
-   releases the file cache. */
+/* What saved game storage does when a map unloads, when the main menu starts and when the game shuts down.
+   Map unload drops the string list that holds the labels of the save types. The main menu supplies a new one
+   and resets the list of built-in saves to the default profile. Shutdown releases the file cache.
+   Startup is saved_game_storage_initialize in saved_game_storage.h. */
 
 #ifndef SAVED_GAME_STORAGE_LIFECYCLE_H
 #define SAVED_GAME_STORAGE_LIFECYCLE_H

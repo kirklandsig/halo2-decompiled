@@ -10,7 +10,7 @@
 /* program_initialize supplies the block. Each allocation advances size by the bytes used, including padding. */
 struct s_static_memory_pool
 {
-	/* static_memory_pool_mark_initialized writes only the first byte. */
+	/* Set when a new map begins. Nothing reads it. static_memory_pool_mark_initialized writes only the first byte. */
 	union
 	{
 		dword initialized;
@@ -18,13 +18,14 @@ struct s_static_memory_pool
 		{
 			bool initialized_byte;
 			byte unknown_1[3];
-		} legacy;
+		} bytes;
 	} flags;
 	/* Address of the block reserved at startup. */
 	dword base;
 	/* The next allocation starts at base + size before alignment. */
 	long size;
-	/* The checksum covers the sequence of allocation sizes, each including its alignment padding. */
+	/* The checksum covers the sequence of allocation sizes, each including its alignment padding.
+	   Each allocation adds to it, but nothing compares it. */
 	dword checksum;
 };
 

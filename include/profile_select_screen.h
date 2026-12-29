@@ -1,5 +1,6 @@
-/* The list of saved profiles, from which a controller signs in or picks a profile to edit, and the screen
-   that shows the focused profile's settings, appearance and campaign progress beside that list. */
+/* The list of saved profiles and the two screens that show it. On c_profile_mode_screen a controller signs in
+   with a profile. On c_profile_select_screen a controller picks a profile to edit, and the screen shows the
+   focused profile's settings, appearance and campaign progress beside the list. */
 
 #ifndef PROFILE_SELECT_SCREEN_H
 #define PROFILE_SELECT_SCREEN_H
@@ -32,7 +33,7 @@ public:
 	virtual void *get_item_data() = 0;
 	virtual long get_item_count() = 0;
 	/* Returns the cache of s_profile_list_entry records and writes its capacity to count. */
-	virtual void *get_items(long *count) = 0;
+	virtual void *get_companion_entries(long *count) = 0;
 	/* Fills the row widget with a profile's name and appearance or the option to create a profile. */
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 	/* Looks up a file index and returns its cached colors, model and emblem, or null. */
@@ -52,7 +53,7 @@ public:
 	/* Opens the keyboard to name a new profile, opens the selected profile's actions in edit mode
 	   or starts sign-in with the selected profile. Offers to delete an unreadable file.
 	   datum_index identifies the row in the list pool. The row holds the profile's file index. */
-	void profile_list_on_selection(s_controller_reference **controller, long *datum_index);
+	void profile_list_on_selection(s_widget_event_header **controller, long *datum_index);
 
 	byte requires_online_sign_in;
 	bool is_edit_mode;
@@ -79,7 +80,7 @@ public:
 	c_profile_mode_list(word user_flags);
 	virtual void *get_item_data();
 	virtual long get_item_count() { return k_profile_mode_row_count; }
-	virtual void *get_items(long *count);
+	virtual void *get_companion_entries(long *count);
 
 	c_ui_list_entry entries[k_profile_mode_row_count];
 	s_profile_list_entry profiles[k_profile_mode_row_count];
@@ -92,13 +93,15 @@ public:
 	c_profile_select_list(word user_flags);
 	virtual void *get_item_data() { return entries; }
 	virtual long get_item_count();
-	virtual void *get_items(long *count);
+	virtual void *get_companion_entries(long *count);
 
 	c_ui_list_entry entries[k_profile_select_row_count];
 	s_profile_list_entry items[k_profile_select_row_count];
 };
 
-/* The screen builds its copy of s_profile_list_entry inline to match the original's code. */
+/* The same fields as s_profile_list_entry. profile_select_screen.cpp reads the records from get_companion_entries
+   through this type, and the editing screen keeps its copy of the focused profile in it.
+   The screen builds that copy inline to match the original's code. */
 struct s_profile_list_cached_entry
 {
 	__forceinline s_profile_list_cached_entry()

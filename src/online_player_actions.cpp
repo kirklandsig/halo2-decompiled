@@ -7,6 +7,11 @@
    The menus call the party of consoles that plays together a squad. online_squad_can_invite_players tells them
    whether it can take more players.
 
+   The menus store the selected player with window_manager_set_target_player, and the functions here read it back.
+   A player from the friends or clan list comes as a friend record, with the online state, title and session.
+   A player from the recent players or the game results comes as a user record, which tells only the ID and the
+   gamertag. The clan of a clan invitation is in g_window_manager.inviting_clan, which the message screens set.
+
    For joining a friend's game, start at online_friend_join_game. For accepting a clan invitation, start at
    clan_invite_begin_acceptance. For another member's rank, start at clan_member_change_rank.
    A dialog can pause a join or a clan change and resume it once the player has made a choice. */
@@ -162,8 +167,8 @@ void live_feedback_open_for_message(long controller_index)
 	parameters.load(&parameters);
 }
 
-/* Declines the selected player's game invitation while connected. message is the s_online_message_view of the
-   message screen and session_id the session it invites to.
+/* Declines the selected player's game invitation while connected. message is the invitation that the message screen
+   shows and session_id the session it invites to.
    Given both, the reply names that session and the title and time of the message. It opens a wait screen if it
    starts.
    If either is missing, only a friend record gets a reply, and only if it shows the friend online and the
@@ -171,7 +176,8 @@ void live_feedback_open_for_message(long controller_index)
    The title ID and sent time are read through s_online_message_entry, which has them at the same offsets
    as a signed number and two halves. */
 // @retail 0x23902b
-void __stdcall online_message_decline_game_invite(void *message, long controller_index, unsigned __int64 session_id)
+void __stdcall online_message_decline_game_invite(
+	s_online_message_view *message, long controller_index, unsigned __int64 session_id)
 {
 	s_online_message_entry *invite = (s_online_message_entry *)message;
 	s_target_player_selection selection;
@@ -215,8 +221,8 @@ void __stdcall online_message_decline_game_invite(void *message, long controller
 }
 
 /* Takes back the selected player's invitation to the current game, even if the player is outside the friends list.
-   While connected, online_friends_cancel_game_invite needs a live party with a listing ID or it dereferences
-   a null pointer. Offline it sends nothing. */
+   While connected, online_friends_cancel_game_invite needs a live party with a listing ID, the session ID that
+   an invitation carries. Without one it dereferences a null pointer. Offline it sends nothing. */
 // @retail 0x2390f8
 void online_player_cancel_game_invite(long controller_index)
 {
@@ -304,8 +310,8 @@ void online_friend_show_join_unavailable(long controller_index)
 		1 << controller_index, 0, 0);
 }
 
-// Handles the player's choice and returns true to close the dialog.
-// Joining the friend continues only if the player chooses to leave the current squad.
+// Goes on joining the friend if the player has chosen to leave the current squad. Returns true to close the dialog
+// either way.
 // @retail 0x239877
 bool __stdcall dialog_callback_leave_squad(long controller_index, long answer)
 {
@@ -384,7 +390,7 @@ CHECK_OFFSET(s_squad_leader_screen_view, should_join_friend, 0x898);
 enum e_join_prompt
 {
 	_join_prompt_none,
-	_join_prompt_unavailable,	/* Joining is unavailable during matchmaking, match startup or a match. */
+	_join_prompt_unavailable,	/* Matchmaking is under way, or a match that it found is starting or running. The party's own game does not count. */
 	_join_prompt_leave_squad,	/* Another machine leads the squad. Ask whether to leave it. */
 	_join_prompt_leader_choice	/* This machine leads the squad. Ask what to do with it. */
 };
@@ -550,8 +556,9 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_record, long contr
 	}
 }
 
-/* Starts a direct join, one that does not answer an invitation, with the selected friend. mode is an
-   e_friend_join_mode. Does nothing unless the selection holds a friend record.
+/* Starts joining the selected friend's game without an invitation message. mode is an e_friend_join_mode.
+   Does nothing unless the selection holds a friend record.
+   If the record shows a game invitation from the friend, online_friend_join_game still accepts it.
    If the friend plays another title, a join that passes the checks and prompts is reported to the service and
    ends with a notice. In this title, the lobby treats a nonzero invitation time as an invitation. */
 // @retail 0x238eb5
@@ -574,15 +581,16 @@ void __stdcall online_friend_join_selected(long controller_index)
 	online_friend_join_with_mode(controller_index, _friend_join_ask);
 }
 
-/* Starts joining the game in the selected player's invitation. message is the s_online_message_view of the
-   message screen, or null, and session_id the session it invites to.
+/* Starts joining the game in the selected player's invitation. message is the invitation that the message screen
+   shows, or null, and session_id the session it invites to.
    A user record needs both to become a friend record. The join can answer invitations only from friends,
    so this one is accepted here, before the join checks. Its flag is then cleared to avoid a second reply.
    A friend record takes over the session and the title and time of the message if both are given. Otherwise it
    stays as it is.
    The join accepts the invitation of a friend after the questions about the squad. */
 // @retail 0x238f3f
-void __stdcall online_message_join_invited_game(long controller_index, void *message, unsigned __int64 session_id)
+void __stdcall online_message_join_invited_game(
+	long controller_index, s_online_message_view *message, unsigned __int64 session_id)
 {
 	s_target_player_selection selection;
 	s_online_message_entry *invite;
@@ -801,7 +809,7 @@ void online_friend_prompt_removal(long controller_index)
    The task screen calls this on every update. A task index of NONE skips the wait. A failed, unstarted or
    missing task shows an error instead. Refreshes the controller's clan details either way. */
 // @retail 0x239968
-void __stdcall clan_on_leave_complete(c_online_task_screen *screen)
+void __stdcall online_task_screen_end_clan_leave(c_online_task_screen *screen)
 {
 	bool failed = false;
 
@@ -833,7 +841,8 @@ void __stdcall clan_on_leave_complete(c_online_task_screen *screen)
 	player_slot_refresh_clan(screen->get_controller_index());
 }
 
-// Tries to leave the user's clan to accept another clan's invitation. clan_on_leave_complete does the second part.
+// Tries to leave the user's clan to accept another clan's invitation. online_task_screen_end_clan_leave accepts it
+// once the user is out.
 // The controller slot must supply a user ID, gamertag and clan ID.
 // A member count of zero or one requests deletion of the clan.
 // @retail 0x23955e
@@ -859,7 +868,7 @@ void clan_leave_for_invitation(long controller_index)
 		}
 		if (task_index != NONE)
 		{
-			online_task_screen_open(controller_index, task_index, (long)clan_on_leave_complete, 0, 0);
+			online_task_screen_open(controller_index, task_index, (long)online_task_screen_end_clan_leave, 0, 0);
 		}
 	}
 }
@@ -868,7 +877,7 @@ void clan_leave_for_invitation(long controller_index)
 // The check of clan_invite_begin_acceptance is repeated first. The only listed leader gets a warning and stays
 // if the cached member count differs from one. Without a valid cached clan record the check is skipped.
 // @retail 0x23990c
-bool __stdcall dialog_callback_switch_confirmed(long controller_index)
+bool __stdcall dialog_callback_leave_clan_for_invitation(long controller_index)
 {
 	s_local_clan_info current_clan;
 
@@ -907,7 +916,7 @@ void clan_invite_begin_acceptance(long controller_index)
 		else
 		{
 			dialog_choice_show(_window_channel_dialog, _dialog_leave_clan, k_window_channel_shared_window,
-				1 << controller_index, dialog_callback_switch_confirmed, 0, 0);
+				1 << controller_index, dialog_callback_leave_clan_for_invitation, 0, 0);
 		}
 	}
 	else

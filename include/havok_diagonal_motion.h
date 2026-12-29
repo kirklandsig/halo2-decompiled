@@ -11,6 +11,7 @@
 #include "motion_dispatch.h"
 #include "layout_checks.h"
 
+/* A lane is one of the four floats of a vector. A direction needs three, so the fourth is free for another value. */
 enum
 {
 	k_havok_inverse_mass_lane = 3
@@ -38,19 +39,11 @@ class c_havok_diagonal_inertia_motion : public c_havok_motion_dispatch_base
 {
 public:
 	c_havok_diagonal_inertia_motion(void const *position, void const *orientation);
-	__m128 saved_linear;
+	__m128 saved_linear; /* The two velocities of the last sweep. interpolate moves the body along them. */
 	__m128 saved_angular;
 	s_havok_inverse_mass_properties diagonal; /* One vector in c_havok_motion_force_view. */
-	union
-	{
-		__m128 accumulated_force; /* The constructor uses the accumulated names. add_force and add_torque use the short ones. */
-		__m128 force;
-	};
-	union
-	{
-		__m128 accumulated_torque; /* A nonzero fourth lane marks torque waiting to be applied. */
-		__m128 torque;
-	};
+	__m128 force; /* The sum of the forces that wait for the next velocity update. */
+	__m128 torque; /* The same for torques. A nonzero fourth lane marks torque waiting to be applied. */
 
 	/* Save the current velocities for interpolation and advance the pose by one step. */
 	virtual void integrate(s_havok_motion_step const *step);
@@ -69,6 +62,8 @@ public:
 	/* Store the reciprocal in both inverse mass fields. The mass must be nonzero. */
 	virtual void set_mass(float mass);
 	virtual void havok_motion_set_inverse_mass(float new_inverse_mass);
+
+	/* Write the inertia matrix as three columns, in body axes or in world axes. */
 	virtual void inertia(__m128 *columns) const;
 	virtual void inertia_in_world_space(__m128 *out) const;
 
@@ -78,11 +73,13 @@ public:
 	virtual void set_inverse_inertia(s_havok_inverse_inertia_diagonal const *matrix);
 	virtual void inverse_inertia_local(__m128 *columns) const;
 	virtual void inverse_inertia_world(__m128 *out) const;
-	virtual void apply_impulse_at(__m128 const &impulse, __m128 const &point);
-	virtual void push_angular_change(__m128 const &impulse);
 
-	/* Accumulate force and torque at a world point. The impulse methods change velocity immediately. */
-	virtual void push_at(__m128 const &added_force, __m128 const &point);
+	/* Change the velocities at once, with an impulse at a world point or an angular impulse in world axes. */
+	virtual void apply_impulse_at(__m128 const &impulse, __m128 const &point);
+	virtual void apply_spin_impulse(__m128 const &impulse);
+
+	/* Accumulate force and torque for the next velocity update. The point is in world space. */
+	virtual void add_force_at(__m128 const &added_force, __m128 const &point);
 	virtual void add_force(__m128 const &added_force);
 	virtual void add_torque(__m128 const &added_torque);
 
@@ -95,9 +92,12 @@ public:
 	   Use the starting rotation for accumulated_angular and the final rotation for next_angular_velocity. */
 	s_havok_solver_motion_result const *havok_diagonal_motion_apply_solution(
 		float const *step, float scale, s_havok_solver_motion_result const *result);
+
+	/* The work of set_inertia and set_inverse_inertia, with the matrix as a rotation record of three columns. */
 	void set_inertia_diagonal(hkRotation const &inertia_tensor);
 	void set_inverse_diagonal(hkRotation const &inverse_inertia_tensor);
-	void set_inverse(float new_inverse_mass) { havok_motion_set_inverse_mass(new_inverse_mass); }
+	/* The short form of havok_motion_set_inverse_mass, for set_mass. */
+	void set_inverse_mass(float new_inverse_mass) { havok_motion_set_inverse_mass(new_inverse_mass); }
 
 protected:
 	HAVOK_MOTION_STEP

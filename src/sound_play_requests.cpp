@@ -68,7 +68,8 @@ bool sound_source_is_weapon_linked(long tag_index, long object_index)
 }
 
 // Sets the marker's node (NONE selects the first), node-relative position and direction.
-// Only a weapon with a linked sound and a holder supplies a holder_index. Otherwise it is NONE.
+// Only a held weapon whose sound counts voices by holder (sound_source_is_weapon_linked) supplies a holder_index.
+// Otherwise it is NONE.
 // The caller initializes the marker's flags. The description stores those flags as a byte.
 // Playback reads the same record as an s_sound_marker with individual flag bits.
 // @retail 0x1892a0
@@ -101,21 +102,22 @@ void sound_marker_initialize(short node_index, point3f const *position, vector3f
 	}
 }
 
-// Reads shares_object_voice and extends_ambience_timers from s_sound_class_settings.
+// Reads shares_object_voice and extends_sound_end_times from s_sound_class_settings.
 // The short view keeps this a 16-bit load. The full class also loads the next flag word.
 struct s_sound_class_play_flags
 {
 	byte unknown00[8];
 	word unknown08_0 : 1;
 	word shares_object_voice : 1;
-	word extends_ambience_timers : 1;
+	word extends_sound_end_times : 1;
 	word unknown08_3 : 13;
 };
 CHECK_SIZE(s_sound_class_play_flags, offsetof(s_sound_class_settings, flags));
 
-// Starts a sound and returns its index or NONE. A complete variant selects a pitch range and one
-// variation (permutation) within it.
-// Classes with both shares_object_voice and extends_ambience_timers can extend latest_sound_end_time
+// Starts a sound and returns its index or NONE. If both indices in the request's variant are set, they
+// select a pitch range, the set of variations for one band of pitch, and one variation (permutation)
+// within it. Otherwise playback chooses both.
+// Classes with both shares_object_voice and extends_sound_end_times can extend latest_sound_end_time
 // to a little past the expected end. For these classes, forced audibility or nonspatial output can
 // also extend ducking, the time other sounds play at a lower volume.
 // @retail 0x189fe0
@@ -164,14 +166,14 @@ long sound_play_request(s_sound_request const *request, long tag_index)
 			state.source_data_size = 0;
 		}
 
-		// variant points to two index bytes. If either is NONE, playback chooses both.
-		s_sound_permutation_choice const *variant = (s_sound_permutation_choice const *)request->variant;
+		// If either index of the variant is NONE, playback chooses both.
+		s_sound_permutation_choice const *variant = request->variant;
 		if (variant && variant->permutation_index != NONE && variant->pitch_range_index != NONE)
 		{
 			state.flags |= _sound_play_state_has_permutation_flag;
 			// Both indices are reread through request->variant to match the original's code.
-			state.pitch_range_index = ((s_sound_permutation_choice const *)request->variant)->pitch_range_index;
-			state.permutation_index = ((s_sound_permutation_choice const *)request->variant)->permutation_index;
+			state.pitch_range_index = request->variant->pitch_range_index;
+			state.permutation_index = request->variant->permutation_index;
 		}
 
 		// sound_play_with_effect can set forces_effect_audibility. Only a sound that starts can extend ducking.
@@ -181,7 +183,7 @@ long sound_play_request(s_sound_request const *request, long tag_index)
 			s_sound_class_play_flags *sound_class =
 				(s_sound_class_play_flags *)sound_class_by_index(sound->sound_class_index);
 			if (TEST_FIELD_BIT(sound_class->shares_object_voice) &&
-				TEST_FIELD_BIT(sound_class->extends_ambience_timers))
+				TEST_FIELD_BIT(sound_class->extends_sound_end_times))
 			{
 				long end_time = g_game_time_globals->game_time +
 					real_to_long((real)g_game_time_globals->ticks_per_second *
@@ -320,7 +322,8 @@ long sound_play_nonspatial_with_label(s_sound_label_play const *play)
 // and any object above or below it in the attachment hierarchy.
 // @retail 0x189340
 long sound_play_from_object(long object_index, long tag_index, long spatialization, s_sound_marker const *marker,
-	s_sound_source_callbacks const *source, real scale, long platform_playback, char const *variant)
+	s_sound_source_callbacks const *source, real scale, long platform_playback,
+	s_sound_permutation_choice const *variant)
 {
 	s_sound_request request;
 
@@ -530,7 +533,8 @@ long sound_play_at_marker_position(long object_index, s_sound_label_play const *
 	return sound_play_relative_to_camera(&position, object_index, play->tag_index, play->scale);
 }
 
-/* Returns true if it requests a projectile flyby sound for a local player's camera, even if playback fails.
+/* Plays the sound of a projectile that flies past a local player's camera.
+   Returns true if it requests the sound, even if playback fails.
    The closest approach to the active camera must fall strictly inside the audible radius and on the
    segment from origin to origin plus displacement. The segment includes its start and excludes its end.
    In first-person and following views, the function skips the local player's own shots. */
@@ -555,7 +559,7 @@ bool sound_play_projectile_flyby(long local_player_slot, long firing_player_datu
 		{
 			long local_player_datum_index = NONE;
 			if (local_player_slot != NONE)
-				local_player_datum_index = g_local_player_assignments->entries[local_player_slot];
+				local_player_datum_index = g_local_player_assignments->players_by_user[local_player_slot];
 			if (firing_player_datum_index == local_player_datum_index)
 			{
 				goto done;

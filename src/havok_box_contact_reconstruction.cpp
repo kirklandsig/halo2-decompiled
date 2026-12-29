@@ -111,7 +111,7 @@ struct s_havok_second_box_corner
 	__m128 normal;
 	float face_sign;
 	long separation;
-	unsigned short kind;
+	unsigned short face_axis;
 };
 
 // Finds the corner of the second box that a key names, in the frames of both boxes. The face's side is made
@@ -119,7 +119,7 @@ struct s_havok_second_box_corner
 // @retail 0x305bf0
 void c_havok_second_corner_decoder::havok_box_decode_second_corner(s_havok_second_box_corner *out, s_havok_second_corner_key const *key) const
 {
-	out->kind = key->face_axis;
+	out->face_axis = key->face_axis;
 	float face_sign = 1.0f;
 	*(long *)&face_sign |= (key->corner_and_face_sign >> k_havok_box_key_flags_shift) << k_havok_box_face_sign_to_float_shift;
 	out->face_sign = face_sign;
@@ -200,7 +200,7 @@ struct s_havok_first_box_corner
 	__m128 normal;
 	float face_sign;
 	long separation;
-	unsigned short kind;
+	unsigned short face_axis;
 };
 
 // Finds the corner of the first box that a key names, in the frames of both boxes. The query holds the
@@ -208,7 +208,7 @@ struct s_havok_first_box_corner
 // @retail 0x305d40
 void c_havok_first_corner_decoder::havok_box_decode_first_corner(s_havok_first_box_corner *out, s_havok_first_corner_key const *key) const
 {
-	out->kind = key->face_axis;
+	out->face_axis = key->face_axis;
 	float face_sign = 1.0f;
 	*(long *)&face_sign |= (key->corner_and_face_sign >> k_havok_box_key_flags_shift) << k_havok_box_face_sign_to_float_shift;
 	out->face_sign = face_sign;
@@ -313,8 +313,8 @@ void c_havok_box_contact_validator::havok_box_refresh_saved_contacts(c_havok_box
 	for (int i = 0; i < manifold->count;)
 	{
 		s_havok_box_manifold_entry *entry = &manifold->entries[i];
-		unsigned short const kind = entry->face_axis_or_first_edge;
-		int const type = kind;
+		unsigned short const face_axis_or_first_edge = entry->face_axis_or_first_edge;
+		int const type = face_axis_or_first_edge;
 		// First-box face against second-box corner.
 		if (type <= k_havok_box_first_face_axis_last)
 		{
@@ -327,7 +327,7 @@ void c_havok_box_contact_validator::havok_box_refresh_saved_contacts(c_havok_box
 			{
 				goto drop;
 			}
-			int const axis = feature.kind;
+			int const axis = feature.face_axis_or_first_edge;
 			feature.separation = feature.face_sign * feature.first_point.m128_f32[axis] - first_extents.m128_f32[axis];
 			s_havok_refreshed_box_contact *contact = &contact_output->contacts->next_slot();
 			((c_havok_first_face_contact const *)this)->havok_box_first_face_contact(
@@ -348,7 +348,7 @@ void c_havok_box_contact_validator::havok_box_refresh_saved_contacts(c_havok_box
 			{
 				goto drop;
 			}
-			int const axis = feature.kind - k_havok_box_second_face_axis_base;
+			int const axis = feature.face_axis_or_first_edge - k_havok_box_second_face_axis_base;
 			feature.separation = -(feature.face_sign * feature.second_point.m128_f32[axis]) - second_extents.m128_f32[axis];
 			s_havok_refreshed_box_contact *contact = &contact_output->contacts->next_slot();
 			((c_havok_second_face_contact const *)this)->havok_box_second_face_contact(
@@ -361,7 +361,7 @@ void c_havok_box_contact_validator::havok_box_refresh_saved_contacts(c_havok_box
 		else
 		{
 			s_havok_box_contact_candidate feature;
-			feature.kind = kind;
+			feature.face_axis_or_first_edge = face_axis_or_first_edge;
 			feature.second_edge_key = entry->corner_or_edge;
 			if (((c_havok_box_contact_generator *)this)->havok_box_find_edge_contact(&feature).value)
 			{

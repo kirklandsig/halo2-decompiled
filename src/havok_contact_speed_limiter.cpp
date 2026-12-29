@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // The contact speed limiter slows a body whose swept shape hits something hard enough to count as an impact.
-// A swept shape can extend along its body's motion over one time step. The limiter tests every new contact of such
-// a shape, also while the shape is not extended.
+// A swept shape can extend along its body's motion over one time step. The limiter tests each new contact of such
+// a shape, also while the shape is not extended, but only if the world's filter for first contacts selects the pair.
 // havok_contact_slow_swept_bodies at the end of the file does this. On an impact it sets the body's speed to the
 // shape's threshold minus its speed reduction and the contact's restitution, the amount of bounce, to zero.
 // The limiter also listens for the destruction of the world, to leave both of the world's listener lists in time.
@@ -94,7 +94,7 @@ void c_havok_contact_speed_limiter::havok_on_world_destroyed(void *world_)
 c_havok_contact_speed_limiter::c_havok_contact_speed_limiter(void *world_)
 {
 	world = world_;
-	((c_havok_boundary_world_view *)world_)->havok_world_add_destruction_listener(
+	((c_havok_world_destruction_subscription *)world_)->havok_world_add_destruction_listener(
 		static_cast<c_havok_world_removal_listener *>(this));
 	((c_havok_world_contact_subscription *)world_)->havok_world_add_contact_listener(
 		static_cast<c_havok_contact_event_listener *>(this));

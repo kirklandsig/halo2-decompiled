@@ -3,8 +3,10 @@
    bounds, an animation and perhaps the focus. Start at c_ui_widget::update_tree, which steps the animations of a
    whole screen each frame. c_ui_widget::update plays an animation and build_animation chooses it.
    Then come the lists of handlers (functions that others attach to a list or button), the texts and labels, the
-   constructors of screens and lists, and the rows of a list (c_ui_list_entry). widget_text_draw draws a text.
-   The other methods of screens and lists are in screen_widget_core.cpp and ui_list_navigation.cpp.
+   constructors of screens and lists, and the rows of a list (c_ui_list_entry), which are also called list items
+   here. A row shows one record of the list's pool, or nothing. widget_text_draw draws a text.
+   Most other methods of widgets and lists are in ui_list_navigation.cpp and list_widget_navigation.cpp, and those
+   of screens in screen_widget_core.cpp and screen_widget_builder.cpp.
    Two assets of the map supply the look: the UI globals hold settings and animations for all menus, and the skin
    of a list holds the animations of its rows. */
 
@@ -76,7 +78,7 @@ void widget_text_measure_prefix(c_ui_text_base *text, short_rectangle2d const *b
 	short_rectangle2d *cursor_bounds, short_rectangle2d *text_bounds)
 {
 	word buffer[k_drawn_text_capacity];
-	word *string = text->widget_get_text_buffer();
+	word *string = text->get_characters();
 	if (string && *string)
 		unicode_string_copy(buffer, string, k_drawn_text_capacity);
 	else
@@ -575,8 +577,8 @@ void c_ui_widget::dispose()
 	}
 }
 
-// Returns true if navigation can focus this widget. Screens, lists, list rows, buttons, type 4
-// and tab bars qualify. Direct calls to set_focus skip this check.
+// Returns true if navigation can focus this widget. Screens, lists, list rows, buttons and tab bars qualify.
+// The range also covers type 4, which no widget has. Direct calls to set_focus skip this check.
 // @retail 0x22e37f
 bool c_ui_widget::type_can_take_focus()
 {
@@ -782,8 +784,9 @@ void c_ui_widget::set_user_flags(short flags)
 	}
 }
 
-/* Returns the first focused descendant in the channel's windows, or NULL.
-   Requires a screen whose channel allows lookup from slot zero. */
+/* Returns the first focused descendant in the windows of the screen's channel, or NULL.
+   The widget must be in a screen. The search starts at slot zero, so the screen must not be in the priority
+   dialog, keyboard or online menu channel, where only the shared slot gives a window. */
 // @retail 0x22eeb5
 c_ui_widget *c_ui_widget::find_focused_descendant()
 {
@@ -827,12 +830,14 @@ enum
 	_idle_playback_once_3
 };
 
-/* Fills in the opening, closing or idle animation (an e_widget_animation_kind) at index in the UI globals.
-   An index outside them gives an animation without keyframes. Without UI globals the output stays untouched.
-   The menu background uses its window's fade unless index is NONE, which gives no keyframes.
-   Other idle list items use their skin according to whether the item or a descendant has focus. */
+/* Fills in the animation of this kind (an e_widget_animation_kind: opening, closing or idle) from the entry at index
+   in the UI globals. An index outside them gives an animation without keyframes. Without UI globals the output stays
+   untouched.
+   Two cases come before the animations of the UI globals. The menu background uses its window's fade for every
+   index except NONE, which gives no keyframes. On other screens an idle list item uses its list's skin, whatever
+   the index is. The skin has one animation for when the item or a descendant has focus and one for when not. */
 // @retail 0x22e65e
-void c_ui_widget::build_animation(s_ui_transition_state *animation, short index, long type)
+void c_ui_widget::build_animation(s_ui_transition_state *animation, short index, long kind)
 {
 	s_ui_globals_definition *globals = ui_definition_get();
 
@@ -841,7 +846,7 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 		/* The menu background and its children with an animation index fade as its window says. */
 		bool is_menu_background = get_screen()->screen_id == _screen_menu_background;
 
-		animation->type = type;
+		animation->type = kind;
 		animation->keyframes = 0;
 		animation->keyframe_count = 0;
 		animation->keyframe_index = 0;
@@ -849,10 +854,10 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 		animation->kind_flags = 0;
 		animation->delay = 0;
 		// Only opening animations use the widget's intro delay.
-		if (type > _widget_animation_open_on_return)
+		if (kind > _widget_animation_open_on_return)
 		{
 			/* The closing mask is 2. An idle animation adds it twice, which gives the idle mask of 4. */
-			animation->kind_flags = (type > _widget_animation_close) * (1 << _animation_closing_bit) +
+			animation->kind_flags = (kind > _widget_animation_close) * (1 << _animation_closing_bit) +
 				(1 << _animation_closing_bit);
 		}
 		else
@@ -884,7 +889,7 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 			animation->keyframes = (long)keys;
 			animation->keyframe_index = direction >= 0 ? 0 : frames - 1;
 		}
-		else if (this->type == _ui_widget_list_row && type == _widget_animation_idle)
+		else if (type == _ui_widget_list_row && kind == _widget_animation_idle)
 		{
 			/* an item of a list has the animation of the list's skin */
 			c_ui_item_list *list = (c_ui_item_list *)parent;
@@ -900,7 +905,7 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 			s_widget_animation_definition *definition = &globals->animations[index];
 
 			// Returning to a screen plays both transitions backward.
-			switch (type)
+			switch (kind)
 			{
 			case _widget_animation_open:
 				animation->keyframes = definition->opening.keyframes;
@@ -955,26 +960,26 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 	}
 }
 
-/* Starts an opening, closing or idle animation on the widget and its descendants.
+/* Starts the animation of this kind (an e_widget_animation_kind) on the widget and its descendants.
    Requires a screen and UI globals. Each widget uses its own index until a list item
    shares its animation with everything in it. */
 // @retail 0x22e957
-void c_ui_widget::start_animation(long type)
+void c_ui_widget::start_animation(long kind)
 {
 	s_ui_transition_state animation;
 
-	build_animation(&animation, animation_index, type);
-	if (this->type == _ui_widget_list_row)
+	build_animation(&animation, animation_index, kind);
+	if (type == _ui_widget_list_row)
 	{
-		// The list row receives its transition state through the event parameter.
-		set_subtree_animation((s_widget_event *)&animation);
+		// A row shares its own keyframes with everything in it.
+		set_subtree_animation(&animation);
 	}
 	else
 	{
 		set_animation(&animation);
 		for (c_ui_widget *widget = child; widget; widget = widget->next)
 		{
-			widget->start_animation(type);
+			widget->start_animation(kind);
 		}
 	}
 }
@@ -987,7 +992,8 @@ bool c_ui_widget::can_render()
 }
 
 /* Shows items[i], such as a player's name and emblem, in the widget's group i, and hides the unused groups
-   among the first 16. Groups without tags keep their contents. With count zero, items may be NULL. */
+   among the first 16. A group whose cell names no group definition (a tag_index of NONE) is shown with its
+   contents unchanged. With count zero, items may be NULL. */
 // @retail 0x22f042
 void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count)
 {
@@ -1077,7 +1083,8 @@ void list_remove(s_list_head *list, s_list_node *node)
 }
 
 /* Returns true if the widget is opening or closing, even without keyframes.
-   Opening and closing take precedence over a list item's focus animations. */
+   Opening and closing take precedence over a list item's focus animations.
+   c_widget is a second description of c_ui_widget and the lists (ui_widget_base.h), so callers cast to it. */
 // @retail 0x22f0ff
 inline bool widget_is_transitioning(c_widget *widget)
 {
@@ -1133,7 +1140,7 @@ void c_ui_text_base::setup(word *text, long font, color3f const *color, short fl
 // @retail 0x22f4db
 void c_ui_text_base::update_length()
 {
-	length = (short)wcslen(widget_get_text_buffer());
+	length = (short)wcslen(get_characters());
 	if (cursor >= 0)
 	{
 		cursor = 0;
@@ -1142,7 +1149,7 @@ void c_ui_text_base::update_length()
 
 // Returns a pointer to the characters in the long label's own full-size UI string buffer.
 // @retail 0x22f52e
-word *c_user_interface_text_buffer::widget_get_text_buffer()
+word *c_user_interface_text_buffer::get_characters()
 {
 	return buffer.text;
 }
@@ -1171,7 +1178,7 @@ c_label_widget_base::c_label_widget_base(word user_flags) :
 	animation_delay_time = 0;
 }
 
-/* Makes a text for the user of one controller, or for no particular user if it is NONE. */
+/* Creates a label for the user of one controller, or for no particular user if controller_index is NONE. */
 // @retail 0x25371e abstract
 c_label_widget_base::c_label_widget_base(long controller_index) :
 	c_ui_widget(_ui_widget_label, controller_index != NONE ? 1 << controller_index : 0)
@@ -1202,7 +1209,7 @@ long c_label_widget_base::get_intro_delay()
 
 // Returns the label's text object, which owns the character buffer and its drawing settings.
 // @retail 0x22f57f
-c_ui_text_base *c_long_label_widget::widget_get_text_buffer()
+c_ui_text_base *c_long_label_widget::widget_get_text()
 {
 	return &text;
 }
@@ -1350,7 +1357,7 @@ public:
 };
 
 // Returns true if the widget is opening or closing.
-// Both focus handlers below pass the list entry as a c_widget to the same function as screens use.
+// on_focus and on_focus_lost below pass the list row as a c_widget to the same function as screens use.
 // It reads only animation, at the same offset in both widget classes.
 bool widget_is_transitioning(c_widget *widget);
 
@@ -1440,7 +1447,7 @@ void c_ui_list_entry::on_focus()
 		animation.offset.y = 0.0f;
 		animation.offset.x = 0.0f;
 		animation.opacity = 1.0f;
-		set_subtree_animation((s_widget_event *)&animation);
+		set_subtree_animation(&animation);
 	}
 	widget_delegates_invoke(&focus_handlers);
 }
@@ -1465,7 +1472,7 @@ void c_ui_list_entry::on_focus_lost()
 				animation.type = _widget_animation_idle;
 				animation.direction = 1;
 				animation.loop_mode = _animation_loop_none;
-				set_subtree_animation((s_widget_event *)&animation);
+				set_subtree_animation(&animation);
 			}
 			else
 			{
@@ -1488,7 +1495,7 @@ void c_ui_list_entry::on_focus_lost()
 				animation.offset.y = 0.0f;
 				animation.offset.x = 0.0f;
 				animation.opacity = 1.0f;
-				set_subtree_animation((s_widget_event *)&animation);
+				set_subtree_animation(&animation);
 			}
 		}
 	}
@@ -1508,7 +1515,7 @@ void c_label_widget_base::widget_text_set_from_screen(long string_handle)
 
 			buffer.text[0] = 0;
 			buffer.load((c_widget *)screen, string_handle);
-			widget_get_text_buffer()->set_text(buffer.text);
+			widget_get_text()->set_text(buffer.text);
 		}
 	}
 }
@@ -1528,7 +1535,7 @@ void widget_text_get_selection_bounds(c_ui_text_base *text, short_rectangle2d co
 	real depth, short_rectangle2d const *window_bounds, short_rectangle2d *text_bounds)
 {
 	short_rectangle2d cursor_bounds;
-	short length = (short)wcslen((wchar_t *)text->widget_get_text_buffer());
+	short length = (short)wcslen((wchar_t *)text->get_characters());
 	widget_text_measure_prefix(text, bounds, depth, window_bounds, length, &cursor_bounds, text_bounds);
 }
 
@@ -1541,7 +1548,7 @@ void c_label_widget_base::widget_text_project_cursor_bounds(short_rectangle2d co
 	real depth = get_depth();
 	short_rectangle2d bounds;
 	get_bounds((s_widget_bounds *)&bounds);
-	widget_text_get_cursor_bounds(widget_get_text_buffer(), &bounds, depth, window_bounds, (short)character_index,
+	widget_text_get_cursor_bounds(widget_get_text(), &bounds, depth, window_bounds, (short)character_index,
 		output);
 }
 
@@ -1553,7 +1560,7 @@ void c_label_widget_base::widget_text_project_selection_bounds(short_rectangle2d
 	real depth = get_depth();
 	short_rectangle2d bounds;
 	get_bounds((s_widget_bounds *)&bounds);
-	widget_text_get_selection_bounds(widget_get_text_buffer(), &bounds, depth, window_bounds, output);
+	widget_text_get_selection_bounds(widget_get_text(), &bounds, depth, window_bounds, output);
 }
 
 /* draws a white outline around the bounds of every text; nothing in the game sets it */
@@ -1567,7 +1574,7 @@ byte g_widget_text_outline_enabled;
 void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
 	short_rectangle2d const *clip, real depth, real alpha, short_rectangle2d const *window_bounds)
 {
-	word *string = text->widget_get_text_buffer();
+	word *string = text->get_characters();
 	if (string && *string && bounds->right - bounds->left && bounds->bottom - bounds->top)
 	{
 		word buffer[k_drawn_text_capacity];
@@ -1634,7 +1641,7 @@ void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
 			text_set_shadow_color(&shadow);
 		}
 
-		/* Project bounds and clip into window pixels. Layout scales the left edge plus each tab offset. */
+		/* Project bounds and clip into window pixels. */
 		point3f first, last;
 		first.x = bounds->left;
 		first.y = bounds->top;
@@ -1670,6 +1677,8 @@ void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
 			projected_clip = projected;
 		}
 
+		/* The layout measures tab stops from x = 0, not from the box, so the left edge is added to each.
+		   It then multiplies the whole sum by the scale, the left edge included. */
 		short tab_stops[k_text_tab_stop_limit];
 		if (text->tab_stop_count > 0)
 		{
@@ -1717,9 +1726,9 @@ void __stdcall widget_text_set_if_ready(c_ui_widget *widget, long string_handle)
 			word *buffer = local.text;
 			buffer[0] = 0;
 			local.load((c_widget *)screen, string_handle);
-			if (text_string_is_ready(local.text, widget->widget_get_text_buffer()->font))
+			if (text_string_is_ready(local.text, widget->widget_get_text()->font))
 			{
-				widget->widget_get_text_buffer()->set_text(buffer);
+				widget->widget_get_text()->set_text(buffer);
 			}
 		}
 	}
@@ -1739,14 +1748,14 @@ void c_label_widget_base::render(long screen_rect_address)
 	ui_get_split_screen_offset(window_bounds, &x, &y);
 	short_rectangle2d label_bounds;
 	get_bounds((s_widget_bounds *)&label_bounds);
-	c_ui_text_base *original = widget_get_text_buffer();
+	c_ui_text_base *original = widget_get_text();
 	color3f saved = original->color;
 	color3f widget_color = color;
 	color3f tinted;
 	tinted.red = saved.red * widget_color.red;
 	tinted.green = saved.green * widget_color.green;
 	tinted.blue = saved.blue * widget_color.blue;
-	c_ui_text_base *text = widget_get_text_buffer();
+	c_ui_text_base *text = widget_get_text();
 	text->color = tinted;
 	label_bounds.left += x;
 	label_bounds.right += x;
@@ -1754,9 +1763,9 @@ void c_label_widget_base::render(long screen_rect_address)
 	label_bounds.bottom += y;
 	if (!debug)
 	{
-		widget_text_draw(widget_get_text_buffer(), &label_bounds, &label_bounds, depth, alpha, window_bounds);
+		widget_text_draw(widget_get_text(), &label_bounds, &label_bounds, depth, alpha, window_bounds);
 	}
-	widget_get_text_buffer()->color = saved;
+	widget_get_text()->color = saved;
 	if (debug)
 	{
 		c_user_interface_text_buffer_32 label;

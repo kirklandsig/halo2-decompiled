@@ -46,15 +46,23 @@ enum
 {
 	k_objective_item_limit = 8,
 	k_engine_text_capacity = 256,
+
+	/* s_player_datum::flags_word, beside k_player_has_left_flag (player_datum.h). */
 	k_player_respawn_hold_bit = 14,
 	k_player_respawn_hold_flag = 1 << k_player_respawn_hold_bit,
 	k_player_connected_flag = 1,
-	k_marker_activity_damaged = 3,
+	k_player_vehicle_ban_flag = 0x800,
+
+	/* s_game_engine_globals::flags: a score changed since the standings were last worked out. */
 	_scores_changed_bit = 5,
 	k_scores_changed = 1 << _scores_changed_bit,
+
 	k_full_name_opacity = 256,
-	_match_event_group = 0,
+
+	/* Subtypes of the event group _game_event_group_general. game_engine_shared_rules.cpp has most of the others. */
 	_match_event_game_over = 19,
+	_match_event_changed_team = 23,
+
 	k_last_round_index = 31,  /* a match has at most 32 rounds */
 	k_appearance_colors = k_appearance_color_count
 };
@@ -72,26 +80,28 @@ struct s_event_name_buffer
 
 struct s_player_score_display;
 
-/* A player's markers show where the player died and a brief activity such as damage above the player's head.
-   The death marker lasts until its countdown expires or the game clears it.
+/* A player's two markers on the HUD: one shows where the player died, the other a brief activity such as damage above
+   the player's head. The death marker lasts until its countdown expires or the game clears it.
+   marker_activity is the current activity (e_marker_activity in player_hud_markers.h), activity_ticks_remaining the
+   ticks left on it and queued_activity the one that waits behind it.
    The queued activity normally starts when the current one expires. A third distinct activity can bring
    the queued one forward unless the current one shows damage.
-   The death marker countdown uses signed ticks here. s_game_engine_player_state stores them as words. */
-struct s_game_engine_player_info
+   This is s_game_engine_player_state (globals.h) with signed ticks for the death marker and a signed activity. */
+struct s_player_marker_state
 {
 	byte has_death_marker;
 	byte unknown01[3];
 	point3f death_position;
 	short death_marker_duration_ticks;
 	short death_marker_remaining_ticks;
-	char waypoint_action;
+	char marker_activity;
 	byte activity_ticks_remaining;
 	char queued_activity;
 	byte unknown17;
 };
 
-CHECK_SIZE(s_game_engine_player_info, 0x18);
-CHECK_OFFSET(s_game_engine_player_info, waypoint_action, 0x14);
+CHECK_SIZE(s_player_marker_state, 0x18);
+CHECK_OFFSET(s_player_marker_state, marker_activity, 0x14);
 
 /* The shared rules use this view of g_multiplayer_match_state. Each map designator identifies a base.
    The game type keeps its own state starting at game_type_state. The score table, statborg, follows it.
@@ -104,9 +114,9 @@ struct s_game_engine_globals
 		k_team_designator_count = NUMBEROF(((s_team_designator_map *)0)->team_indices)
 	};
 
-	dword flags;  /* starting player count thresholds and score changes */
+	dword flags;  /* k_scores_changed and the starting player count (k_at_least_... in game_engine_shared_rules.cpp) */
 	word present_bases;  /* one bit per usable base on this map */
-	word teams_in_play;  /* teams chosen for this match */
+	word chosen_teams;  /* teams chosen for this match */
 	word assigned_bases;  /* one bit per base assigned to a team */
 	word selectable_teams;  /* teams that received a base */
 	word playing_teams;  /* teams with players still in the match */
@@ -138,15 +148,15 @@ struct s_game_engine_globals
 	long last_connection_update_tick;  /* last check of all player slots */
 	/* The scoreboard reads the second half of each player's connection samples. */
 	s_player_connection_statistics connection_statistics[k_variant_player_limit];
-	s_netgame_entry_state netgame_entries[k_netgame_placement_count];
+	s_netgame_entry_state netgame_entries[k_netgame_placement_count];  /* one per item or vehicle placement of the map */
 	s_teleporter teleporters[NUMBEROF(g_multiplayer_match_state->teleporters)];
 	long teleporter_count;
 	long round_transition_ticks;  /* time left to show results or wait for the next round */
-	long requested_round_state;
+	long requested_round_state;  /* e_match_round_state */
 	bool has_finished;
 	byte unknownc09[3];
-	long item_lifetime_mode;  /* Faster body and debris cleanup above eight players. */
-	word match_size_flags;    /* bit 0 marks the same large matches */
+	long cleanup_population;  /* Faster body and debris cleanup above eight players. */
+	word match_size_flags;  /* bit 0 marks the same large matches */
 	byte unknownc12[2];
 	long engine_index;
 	long objective_count;
@@ -162,7 +172,7 @@ CHECK_OFFSET(s_game_engine_globals, players, 0x558);
 CHECK_OFFSET(s_game_engine_globals, connection_statistics, 0x6dc);
 CHECK_OFFSET(s_game_engine_globals, netgame_entries, 0x7dc);
 CHECK_OFFSET(s_game_engine_globals, round_transition_ticks, 0xc00);
-CHECK_OFFSET(s_game_engine_globals, item_lifetime_mode, 0xc0c);
+CHECK_OFFSET(s_game_engine_globals, cleanup_population, 0xc0c);
 CHECK_OFFSET(s_game_engine_globals, match_size_flags, 0xc10);
 CHECK_OFFSET(s_game_engine_globals, objectives, 0xc1c);
 
@@ -213,7 +223,7 @@ void __fastcall game_engine_return_objective(point3f const *point, long object_i
    Runs only in team games. Distributed clients leave this to the host. */
 void __fastcall game_engine_refresh_teams(void);
 
-/* Assigns at most one free base (team designator) per team in play, starting with the engine's choice
+/* Gives each chosen team a free base (team designator) while there are any, starting with the engine's choice
    or team zero for NONE. Teams left without bases are not selectable. Reapplying player settings can
    kill players who change teams. */
 void __fastcall game_engine_assign_team_designators(void);
@@ -228,14 +238,16 @@ long __fastcall game_engine_get_individual_score(long player_index);
    Returns NONE for any other team or without teams. */
 long __fastcall statborg_get_team_score(long team);
 
-/* Writes the nonnegative clock in seconds and its type, 1 for elapsed time or 2 for time remaining. */
+/* Writes the nonnegative clock in seconds and its type (e_session_clock_kind). The type is
+   _session_clock_time_left with a round time limit and _session_clock_time_played without one. */
 void __fastcall game_engine_get_clock_for_summary(long *clock_type, long *seconds);
 
 /* Returns a player's maximum shield as a multiple of the usual one, by the shield option and then the handicap.
-   A juggernaut needs its own option for triple shields. limit_type 2 asks for the shield. All others give 1. */
+   A juggernaut needs its own option for triple shields. Pass k_player_shield_limit_selector (damage.h)
+   as limit_type. All other values give 1. */
 real __fastcall game_engine_get_maximum_shield(long player_index, long limit_type);
 
-/* Finds the team designator of the map that a team was given, or -1. */
+/* Returns the base (team designator) that a team was given, or NONE. */
 short __fastcall game_engine_find_team_designator(long team);
 
 /* Returns true if a connected player who has not left has a team and either has a unit or can return.
@@ -269,8 +281,9 @@ bool __fastcall game_engine_player_has_infinite_ammunition(long player_index);
 /* Tells whether a multiplayer game engine is selected, including between rounds. */
 bool __fastcall game_engine_is_active(void);
 
-/* Requests an e_match_round_state transition. Distributed clients leave this to the host. */
-void __fastcall game_engine_request_round_state(long request);
+/* Asks for the state (e_match_round_state) that the round should change to. Distributed clients leave this to
+   the host. */
+void __fastcall game_engine_request_round_state(long round_state);
 
 /* Returns true if the player has a motion sensor or no multiplayer engine is selected.
    Juggernauts have their own motion sensor option. */
@@ -339,8 +352,8 @@ void __fastcall game_engine_refresh_connection_statistics(void);
    Distributed clients keep entries that no object claims. */
 void __fastcall game_engine_rebind_map_items(s_netgame_entry_state *entries);
 
-/* Returns the index of the first matching placement rule or NONE. Flag and bomb share placements.
-   The caller passes the type reported by the engine, inactive for King of the Hill.
+/* Returns the index of the first entry in types that allows the game type or NONE. Flag and bomb share placements.
+   type is what the engine's get_type returns, which is _match_engine_inactive for King of the Hill.
    Without an engine only an explicit inactive entry matches. */
 long __fastcall game_engine_type_list_find(long type, long count, short const *types);
 
@@ -367,12 +380,13 @@ void __fastcall game_engine_finish_game(void);
 /* Writes the score as a time in games that count seconds and as a number in other games. */
 void __fastcall game_engine_score_to_text(long score, word *text);
 
-/* Credits the winning player or team and its remaining members. Pass NONE for a draw.
+/* Ends a round: credits the winning player or team and its remaining members. Pass NONE for a draw.
    Except on distributed clients, requests the end of the round and starts the end-of-game
    countdown at the round or win limit, at the end of round 32 or when finish_game is set. */
 void __fastcall game_engine_win_round(long player_or_team, bool finish_game);
 
-/* Writes minutes and seconds for the clock character (0xe423), or an error message for any other code.
+/* Writes minutes and seconds for the clock character (_text_token_round_time_left in
+   user_interface_text_parser.h), or an error message for any other code.
    Negative times display as zero. maximum_count is the buffer capacity in wide characters. */
 void __fastcall game_engine_get_clock_text(long code, word *buffer, long maximum_count);
 
@@ -393,7 +407,8 @@ void __fastcall game_engine_count_team_time_alive(long team);
    In team games, updates team membership first except on distributed clients. */
 void __fastcall game_engine_on_player_left(long player_index);
 
-/* Announces a boarding and submits a medal when a player takes a seat marked by flag bit 11.
+/* Announces a boarding and submits a medal when a player takes a boarding seat (is_boarding_seat in the
+   seat's flags).
    Runs only in multiplayer, except on distributed clients. */
 void __fastcall game_engine_on_vehicle_boarded(long unit_index, long vehicle_index);
 
@@ -418,7 +433,7 @@ void __fastcall game_engine_update_player_speeds(void);
 
 /* Reports a hit to the engine. Ignores an invalid victim and treats an invalid attacker as NONE.
    Except on distributed clients, requests a damage marker that may wait behind another activity. */
-void __fastcall game_engine_player_take_hit(long attacker_index, long player_index, bool nonhostile);
+void __fastcall game_engine_player_take_hit(long attacker_index, long victim_index, bool nonhostile);
 
 /* Updates respawn holds for remaining players to enforce the living player limit and team balance.
    Distributed clients skip this check. */

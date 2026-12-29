@@ -58,8 +58,6 @@ enum
 	k_missing_palette_color = 0xff4060
 };
 
-#define k_palette_cpu_address_bit 0x80000000
-
 // Maps each texture use to the flags passed to the graphics device. Only the first two indices have
 // callers. The numbers in usage_flag_1, usage_flag_3 and usage_flag_9 are bit positions.
 // The purpose of those three bits is unknown.
@@ -322,7 +320,7 @@ dword lightmap_palette_get_color(long index, dword entry)
 
 	if (index >= 0 && index < g_lightmap_palette_count)
 	{
-		dword *palette = (dword *)(g_lightmap_device_palettes.palettes[index].Data | k_palette_cpu_address_bit);
+		dword *palette = (dword *)(g_lightmap_device_palettes.palettes[index].Data | k_physical_address_flag);
 		// The high address bit makes this check redundant in the original build.
 		if (palette)
 		{

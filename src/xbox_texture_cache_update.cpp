@@ -22,10 +22,11 @@ void texture_cache_advance_frame(void)
 	physical_memory_new_frame(g_texture_cache_physical_memory);
 }
 
-/* Calls the update callbacks of borrowed blocks, loads predicted bitmaps and advances the frame.
+/* Calls the update callbacks of borrowed blocks, loads bitmaps requested ahead of use and advances the frame.
+   The steps are in texture_cache_update.h.
    The first call past the deadline adjusts the mipmap level bias and sets the next deadline
    200 milliseconds ahead. A higher bias favors smaller versions of textures when dynamic scaling
-   is enabled. Every call clears the frame load count. */
+   is enabled. Every call clears the count of level reads started since the last update. */
 // @retail 0x12c600
 void texture_cache_update_frame(void)
 {

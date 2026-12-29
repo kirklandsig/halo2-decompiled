@@ -2,7 +2,7 @@
 /* The color in which the HUD draws its markers for a local player. */
 
 #include "base_definitions.h"
-#include "map_marker_lists.h"
+#include "hud_marker.h"
 #include "new_hud_player_style.h"
 
 // Returns the marker color for the local player's HUD style. The HUD uses only the RGB words, starting at red.

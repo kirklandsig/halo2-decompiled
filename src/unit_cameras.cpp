@@ -33,7 +33,6 @@
 enum
 {
 	_marker_vehicle_camera = 0xf0000db,
-	_unit_alternate_camera_bit = 17,
 	_camera_track_default = 0,
 	_camera_track_alternate = 1,
 	k_camera_cubic_key_count = 4
@@ -47,12 +46,12 @@ enum
 
 #define CAMERA_SEATS(definition) ((s_unit_seat_definition *)(definition)->unit.seats.address)
 
-// Returns the camera settings for the following view used by aim assistance.
+// Returns the camera settings of the unit's following view, for aim assistance.
 // A vehicle seat supplies them if it hides the rider, allows steering or uses third person.
 // Otherwise the unit supplies its own settings. The player's following camera uses
 // player_control_get_camera, which takes the seat's settings whenever the unit has a seat.
 // @retail 0x23c270
-s_unit_definition_camera *camera_get_active(long unit_index)
+s_unit_definition_camera *camera_get_follow_view_settings(long unit_index)
 {
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	s_tag_instance *tags = g_tag_instances;
@@ -103,9 +102,9 @@ PRIVATE __forceinline void camera_direction_to_vehicle(transform4x3f const *matr
 	direction->k = matrix->up.k * z + matrix->up.j * y + matrix->up.i * x;
 }
 
-/* Looks along forward from the unit's eye. A vehicle seat that requests _marker_vehicle_camera uses
-   its position and orientation if found. Other vehicle seats derive up in vehicle coordinates so the
-   view leans with the vehicle. Without a unit the command sets no view. */
+/* Builds a first person camera command that looks along forward from the unit's eye. A vehicle seat that requests
+   _marker_vehicle_camera uses its position and orientation if found. Other vehicle seats derive up in vehicle
+   coordinates so the view leans with the vehicle. Without a unit the command sets no view. */
 // @retail 0x23bd70
 void camera_build_first_person_command(long unit_index, vector3f const *forward, s_observer_command *command)
 {
@@ -189,14 +188,6 @@ void camera_get_first_person_view(long unit_index, point3f *position, vector3f *
 	}
 }
 
-struct s_view_path_tag
-{
-	dword group;
-	long index;
-};
-
-CHECK_SIZE(s_view_path_tag, 0x8);
-
 /* Each key gives the camera's position as an offset and its orientation there.
    Aim assistance measures the offset from the unit's eye. The player's following camera
    measures it from the eye or the vehicle's center of mass. */
@@ -206,6 +197,7 @@ struct s_camera_track_key
 	quaternionf rotation;
 };
 
+/* A camera track, the data of the tag that a camera refers to. */
 struct s_camera_track_definition
 {
 	dword flags;
@@ -267,13 +259,13 @@ PRIVATE __forceinline long camera_track_get_key_count(s_camera_track_definition 
 
 /* Returns the camera's track reference at the requested index. A high index selects the last track.
    A camera without tracks gives null. */
-PRIVATE __forceinline s_view_path_tag *camera_track_get_reference(s_unit_definition_camera const *camera, long track)
+PRIVATE __forceinline s_tag_reference *camera_track_get_reference(s_unit_definition_camera const *camera, long track)
 {
-	s_view_path_tag *reference = NULL;
+	s_tag_reference *reference = NULL;
 	if (camera->camera_tracks.count)
 	{
 		track = track > camera->camera_tracks.count - 1 ? camera->camera_tracks.count - 1 : track;
-		reference = &((s_view_path_tag *)camera->camera_tracks.address)[track];
+		reference = &((s_tag_reference *)camera->camera_tracks.address)[track];
 	}
 	return reference;
 }
@@ -287,10 +279,10 @@ PRIVATE __forceinline s_view_path_tag *camera_track_get_reference(s_unit_definit
 void camera_track_sample(s_unit_definition_camera const *camera, real time, point3f *position,
 	vector3f *direction, bool alternate)
 {
-	s_view_path_tag *reference = camera_track_get_reference(camera, alternate ? _camera_track_alternate : _camera_track_default);
+	s_tag_reference *reference = camera_track_get_reference(camera, alternate ? _camera_track_alternate : _camera_track_default);
 	long tag_index;
-	if (!reference || (tag_index = reference->index) == NONE)
-		tag_index = g_globals_tag->camera_tracks->index;
+	if (!reference || (tag_index = reference->tag_index) == NONE)
+		tag_index = g_globals_tag->camera_tracks->tag_index;
 	s_camera_track_definition *definition = (s_camera_track_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	if (definition && camera_track_get_key_count(definition) >= k_camera_cubic_key_count &&
 		definition->count >= k_camera_cubic_key_count)
@@ -320,9 +312,9 @@ void camera_track_sample(s_unit_definition_camera const *camera, real time, poin
 	}
 }
 
-// Uses the unit's aim for the first person command unless a seat marker overrides it.
+// Builds the first person camera command along the unit's aim. A seat's camera marker overrides the view.
 // @retail 0x23c0e0
-void camera_build_unit_view_command(long unit_index, s_observer_command *command)
+void camera_build_unit_first_person_command(long unit_index, s_observer_command *command)
 {
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	camera_build_first_person_command(unit_index, &unit->aim_direction, command);
@@ -396,7 +388,7 @@ void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_obser
 		unit_seat_transform_look_vector(current_player->unit_index, &forward);
 	camera_build_first_person_command(unit_index, &forward, command);
 
-	s_player_look_settings *settings = (s_player_look_settings *)g_globals_tag->player_control;
+	s_player_look_settings *settings = g_globals_tag->player_control_settings;
 	point2f screen_shift = settings->screen_shift;
 	command->screen_shift_x = screen_shift.x;
 	command->screen_shift_y = screen_shift.y;
@@ -423,7 +415,7 @@ void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_obser
 void camera_get_follow_view(long unit_index, point3f *position, vector3f *aim_direction)
 {
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
-	s_unit_definition_camera *camera = camera_get_active(unit_index);
+	s_unit_definition_camera *camera = camera_get_follow_view_settings(unit_index);
 	unit_get_eye_position(unit_index, position);
 	*aim_direction = unit->aim_direction;
 	bool alternate = false;
@@ -505,7 +497,8 @@ void __stdcall camera_follow_update(void *state, void *input, s_observer_command
 		}
 
 		// The extra yaw and pitch last only while camera input is active.
-		// camera_modes_update supplies zeroed input for these controls.
+		// camera_modes_update supplies zeroed input for these controls, including is_active.
+		// The first branch therefore never runs, and both angles stay zero.
 		if (controls->is_active)
 		{
 			follow->yaw += controls->yaw;

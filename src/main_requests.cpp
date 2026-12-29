@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* Handles requests to change or restart the map, switch map sections (BSPs), revert or save.
+/* Handles requests to change or restart the map, switch map sections (BSPs), go back to a checkpoint (a revert)
+   or save.
    main_loop_run_frame checks the flags before each update. See main_has_pending_request
    for requests that end a frame's ticks early. Some requests reset the network session at once.
    Campaign checkpoint notices go to all active local players. Profile and BSP notices go to the first.
@@ -40,7 +41,9 @@ bool g_main_map_unload_requested;
 dword g_main_map_change_request_time;
 long g_texture_cache_wait_frame_count;
 
-// Tells the tick loop whether to skip the remaining ticks for this frame.
+// Returns true if a request to the main loop is pending or the game is waiting for textures or geometry.
+// The tick loop then skips the remaining ticks of the frame. Player input is dropped except for a new confirm
+// press, and in a campaign the sound does not fade back in after a revert.
 // Pending game requests and frames reserved for loading textures or geometry stop ticks.
 // A pending core load, which restores the game's memory from a file, does not stop ticks by itself.
 // @retail 0x12be90
@@ -78,7 +81,8 @@ void main_perform_level_restart(void)
 	}
 }
 
-/* Clears the player's request and returns true if it queues a revert.
+/* Turns the player's request to go back to a checkpoint into a pending revert if the cutscene allows it.
+   Clears the player's request in any case and returns true if it queues a revert.
    The cutscene can forbid a revert or block it while the next campaign map is pending.
    main_loop_run_frame acts on revert_pending and ignores the return value. */
 // @retail 0x12bad0
@@ -153,7 +157,7 @@ struct s_hud_globals_save_view
 void main_request_checkpoint_save(void)
 {
 	main_globals.save_map = true;
-	if (g_current_game->game_type == _game_state_campaign)
+	if (g_current_game->game_mode == _game_mode_campaign_level)
 	{
 		hud_messages_clear_all();
 		if (((s_hud_globals_save_view *)g_hud_tag_settings)->save_sound != NONE)
@@ -180,7 +184,7 @@ void main_ask_to_change_bsp(short bsp_index)
 			{
 				main_globals.requested_bsp_index = bsp_index;
 				main_globals.switch_structure_bsp = false;
-				if (g_current_game->game_type == _game_state_campaign)
+				if (g_current_game->game_mode == _game_mode_campaign_level)
 				{
 					hud_messages_clear_all();
 					main_print_message(local_player_first_index(), _hud_string_bsp_switch_or_cache_recovery);
@@ -191,7 +195,7 @@ void main_ask_to_change_bsp(short bsp_index)
 		{
 			main_globals.switch_structure_bsp = true;
 			main_globals.requested_bsp_index = bsp_index;
-			if (g_current_game->game_type == _game_state_campaign)
+			if (g_current_game->game_mode == _game_mode_campaign_level)
 			{
 				hud_messages_clear_all();
 				main_print_message(local_player_first_index(), _hud_string_bsp_switch_started);
@@ -208,7 +212,7 @@ void main_request_profile_save(void)
 	if (!main_globals.profile_save_pending)
 	{
 		main_globals.profile_save_pending = true;
-		if (g_current_game && g_current_game->is_running && g_current_game->game_type == _game_state_campaign)
+		if (g_current_game && g_current_game->is_running && g_current_game->game_mode == _game_mode_campaign_level)
 		{
 			hud_messages_clear_all();
 			main_print_message(local_player_first_index(), _hud_string_profile_saving);
@@ -224,7 +228,7 @@ void main_perform_checkpoint_save(void)
 {
 	if (g_current_game && g_current_game->is_running)
 		game_state_write_next_copy();
-	if (g_current_game->game_type == _game_state_campaign)
+	if (g_current_game->game_mode == _game_mode_campaign_level)
 	{
 		hud_messages_clear_all();
 		for (long local_player_index = 0; local_player_index < k_local_player_limit; local_player_index++)
@@ -243,7 +247,7 @@ void main_perform_profile_save(void)
 {
 	player_slots_save_changed_profiles();
 	main_globals.profile_save_pending = false;
-	if (g_current_game && g_current_game->is_running && g_current_game->game_type == _game_state_campaign)
+	if (g_current_game && g_current_game->is_running && g_current_game->game_mode == _game_mode_campaign_level)
 	{
 		hud_messages_clear_all();
 		main_print_message(local_player_first_index(), _hud_string_profile_saved);
@@ -254,7 +258,7 @@ void main_perform_profile_save(void)
    from the demo menu and appends as much of "xdemo " as fits. */
 char g_launch_argument_string[k_launch_argument_capacity];
 
-// Tells whether the player is set up and has a movie open. bink_playback_has_open_movie makes the same test.
+// Tells whether the movie player is set up and has a movie open. bink_playback_has_open_movie makes the same test.
 static inline bool main_bink_playback_active(void)
 {
 	return g_movie_player_state.movie && g_movie_player_state.initialized;

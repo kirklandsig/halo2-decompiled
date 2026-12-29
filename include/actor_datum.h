@@ -1,15 +1,17 @@
-/* Each actor remembers what it has seen and runs behaviors that choose where to move, look and fire.
-   The actor turns those choices into orders for its unit or swarm.
-   Its main record in g_actors is s_actor_view.
-   The block of layout checks after s_actor_view starts with s_joint_invitation and lists record
-   sizes and field offsets in bytes. */
+/* s_actor_view, the record of one actor in g_actors. An actor is an AI character. It controls a unit
+   (a biped or a vehicle) or leads a swarm of creatures.
+   The fields stand in groups, each with a comment: who the actor is, the behaviors it runs, what its
+   unit does, what it knows of targets and hazards, what the behaviors ask for this tick, how it moves
+   and fires, and last the controls that it sends to the unit. The values of the coded fields are the
+   enumerations below or in the header that the field's comment names.
+   The layout checks after the record give the offset of each field in bytes. */
 
 #ifndef ACTOR_DATUM_H
 #define ACTOR_DATUM_H
 
 #include "globals.h"
 #include "object_queries.h"
-#include "slot_owner.h"
+#include "actor_behavior_slots.h"
 #include "path_point_positions.h"
 #include "layout_checks.h"
 #include "actor_vehicle_turns.h"
@@ -23,12 +25,21 @@ enum
 	k_actor_animation_mode_flag_count = 2,
 	k_fire_override_priority = 1, /* A temporary direction can override even an aim to fire. */
 	k_actor_firing_override_count = 3,
-	k_actor_crouch_request_flag = 1,
+	k_actor_crouch_request_flag = 1, /* In s_actor_view::unit_action_requests. */
 	k_firing_position_history_count = 4,
-	k_dynamic_firing_position_flag = 0x8000,
+	k_dynamic_firing_position_flag = 0x8000, /* In s_reference::block_or_type, for a point of a dynamic firing set. */
 	k_actor_team_unspecified = 0,
-	k_character_default_team_count = 20,
-	_behavior_class_mounted_weapon = 15
+	k_character_default_team_count = 20
+};
+
+/* The values of s_actor_view::behavior_class that the code asks for. g_actor_types_table in actor_props.cpp
+   has the names of all 20 classes. */
+enum
+{
+	_behavior_class_elite = 0,
+	_behavior_class_grunt = 2,
+	_behavior_class_mounted_weapon = 15,
+	_behavior_class_prophet = 17
 };
 
 /* Values of s_actor_view::flight_steering_mode. actor_update_flight_movement chooses one and a new goal can reset it. */
@@ -57,10 +68,13 @@ enum
 
 #define k_board_retry_seconds 1.0f
 
+/* What an actor aims or looks at, the values of the direction_type fields in s_actor_view. A prop is the
+   record of an object or swarm that a group of nearby actors shares (s_ai_prop in props.h). An actor knows
+   it by a prop reference of its own (s_prop_ref). */
 enum
 {
 	_actor_direction_path = 0,
-	_actor_direction_prop = 1, /* A prop is the group's record of an object or swarm. */
+	_actor_direction_prop = 1,
 	_actor_direction_target = 2,
 	_actor_direction_point = 3,
 	_actor_direction_vector = 4,
@@ -68,6 +82,7 @@ enum
 	_actor_direction_object = 6
 };
 
+/* Values of s_actor_view::firing_state */
 enum
 {
 	_actor_firing_idle = 0,
@@ -77,6 +92,7 @@ enum
 	_actor_firing_primary_only = 4
 };
 
+/* Values of s_actor_view::target_type, what the actor fires at */
 enum
 {
 	_actor_target_none = 0,
@@ -84,6 +100,7 @@ enum
 	k_actor_target_point = 2
 };
 
+/* Values of s_actor_view::activity_mode */
 enum
 {
 	_activity_inactive = 0,
@@ -94,19 +111,25 @@ enum
 	_activity_retreat = 5
 };
 
+/* Values of s_actor_view::alert_state. g_actor_threat_alert_table in actor_threat_assessment.cpp gives the
+   state for each threat level. */
 enum
 {
 	k_alert_inactive = 0,
 	k_alert_baseline = 1,
 	k_alert_hazard = 2,
 	k_alert_fast_notice = 3,
-	k_actor_combat_alertness = 7 /* The actor enters combat at this level. The squad also requires a target. */
+	k_alert_for_remembered_enemy = 4,
+	k_alert_for_recent_sighting = 6,
+	k_actor_combat_alertness = 7, /* The actor enters combat at this level. The squad also requires a target. */
+	k_alert_for_nearby_or_facing = 8,
+	k_highest_threat_alert = 9
 };
 
 #define k_hazard_prediction_seconds 1.5f
 
-/* Higher types win. A tie requires another object closer than hazard_distance.
-   Selection zeros the distance until the next measurement. */
+/* Values of s_actor_view::hazard_type, a danger to move away from. Higher types win. A tie requires another
+   object closer than hazard_distance. Selection zeros the distance until the next measurement. */
 enum
 {
 	_hazard_none = 0,
@@ -116,6 +139,7 @@ enum
 	_hazard_damaged_vehicle = 4
 };
 
+/* Values of s_actor_view::hazard_allegiance, whose hazard it is */
 enum
 {
 	_hazard_hostile_or_unassigned = 0,
@@ -131,7 +155,8 @@ struct s_location_view
 	long sector_index;
 };
 
-/* Each entry records a firing position in the actor's circular history. Empty entries hold g_firing_position_none.
+/* A firing position, a place to fight from, in the actor's circular history of the last four.
+   Empty entries hold g_firing_position_none.
    Adopting a position requests a mark on the old one. Direct claims skip history.
    Recording a position again can only clear its mark. The history test counts marked and unmarked positions. */
 struct s_reference_entry
@@ -141,7 +166,7 @@ struct s_reference_entry
 	s_reference reference;
 };
 
-/* The aiming or looking direction type tells the actor which target to use. */
+/* What to aim or look at. The direction type beside it (_actor_direction_) tells which member is in use. */
 union u_actor_target
 {
 	point3f point;
@@ -181,18 +206,35 @@ struct s_object_header_view
 	byte *object;
 };
 
-/* What the present order keeps for the actor, or for each creature of its swarm.
+/* How an order of a command script stands (s_cs_state::order_result). The functions that start and update an order
+   for one participant (command_scripts.cpp) return it too. */
+enum
+{
+	_script_order_ongoing = 0,
+	_script_order_done = 1,
+	_script_order_failed = 2
+};
+
+/* s_cs_state::action_flags, what the order has the actor or creature do */
+#define k_cs_action_move_direction 1 /* move along direction */
+#define k_cs_action_update_facing 2 /* Turn direction with the actor or object. No order sets this bit. */
+#define k_cs_action_jumping 4
+#define k_cs_action_jump_requested 8
+#define k_cs_action_jump_no_post_run 0x10
+#define k_cs_action_behavior_started 0x20
+#define k_cs_action_swarm_go_to 0x40 /* move to swarm_destination */
+
+/* What the present order of a command script (cs) keeps for the actor, or for each creature of its swarm.
    For a move by heading, direction is the travel direction and facing_mode_or_ticks the facing axis.
    For a jump, direction.i and .j hold forward and upward speeds. facing_mode_or_ticks counts down
    the run before or after the jump request, while ticks limits the whole order.
-   In a swarm, bit 0 of action_flags selects direction and takes precedence over bit 6, which selects
-   swarm_destination. */
+   In a swarm, k_cs_action_move_direction takes precedence over k_cs_action_swarm_go_to. */
 struct s_cs_state
 {
 	short ticks; /* Swarm movement orders finish by distance and leave this timer unused. */
-	byte wait_flags; /* Unused by swarm orders. */
-	byte action_flags;
-	short order_result; /* 0 running, 1 done, 2 failed. */
+	byte wait_flags; /* k_script_wait_ (command_scripts.cpp). Unused by swarm orders. */
+	byte action_flags; /* k_cs_action_ */
+	short order_result; /* _script_order_ongoing, _script_order_done or _script_order_failed */
 	byte unknown6[2];
 	union
 	{
@@ -212,12 +254,14 @@ CHECK_OFFSET(s_cs_state, order_result, 0x4);
 
 /* One entry in g_actors. The squad code uses s_actor_datum in squads.h for the squad links
    and packed status flags. Path following uses s_actor_moving to step between route points.
-   Times are game ticks. NONE means the actor has no such reference. */
+   Times are game ticks. NONE means the actor has no such reference.
+   Some unions give one flag two names, such as is_awake and awake_flag. Both mean the same,
+   once as a bool and once as a byte. */
 struct s_actor_view
 {
 	short salt;
 	byte unknown002[2];
-	short behavior_class;
+	short behavior_class; /* The kind of character, such as elite or grunt. See _behavior_class_ above. */
 	byte can_update;
 	bool is_swarm;
 	byte needs_reactivation;
@@ -231,7 +275,7 @@ struct s_actor_view
 		bool is_unassigned;
 		byte unassigned_flag;
 	};
-	bool unassigned_actor_flag; /* Scripts can set this while the actor is unassigned. */
+	bool unassigned_actor_flag; /* Scripts can set this while the actor is unassigned. No code here reads it by name. */
 	bool is_cleanup_eligible;
 	byte pending_deletion;
 	byte unknown00e[2];
@@ -286,7 +330,10 @@ struct s_actor_view
 	long clump_index; /* Group of nearby actors on the same team. */
 	long next_clump_actor_index; /* Next actor in the clump. */
 
-	/* Scripts can fix alertness. The decay timer builds during a pending drop.
+	/* alert_state rates how alarmed the actor is, from k_alert_inactive upward.
+	   activity_mode is an _activity_ value. It helps to choose the animation mode and how fast the
+	   actor notices props. The actor derives it from alert_state, and a behavior can change it.
+	   Scripts can fix alertness. The decay timer builds during a pending drop.
 	   An unchanged level adds one tick even after a reset. */
 	short activity_mode;
 	union
@@ -304,11 +351,11 @@ struct s_actor_view
 
 	/* A group runs its chosen child one level deeper in the stack. */
 	s_slot slots[k_actor_behavior_depth];
-	short current; /* Deepest occupied level, or NONE. */
+	short deepest_slot_index; /* Index in slots of the deepest running behavior, or NONE. */
 	byte unknown192[0x194 - 0x192];
 	/* Other actors can invite this one to share a behavior, called a joint. */
 	s_joint_invitation joint_invitations[k_maximum_joint_invitations];
-	s_slot_entry behavior_requests[k_slot_request_count];
+	s_behavior_request behavior_requests[k_slot_request_count];
 	/* Each child timer holds the tick when it was last set or NONE. Melee uses 3, leap melee 4,
 	   cover pressure 9 and sideways evasion 10. */
 	long times[k_actor_child_timer_count];
@@ -370,7 +417,7 @@ struct s_actor_view
 	};
 	byte unknown26a[2];
 	long vehicle_index; /* NONE on foot. */
-	short steering_mode;
+	short steering_mode; /* e_actor_steering_mode in actor_movement.h. */
 	byte unknown272[0x274 - 0x272];
 	long weapon_holder_index;
 	union
@@ -415,7 +462,7 @@ struct s_actor_view
 
 	/* Recent events, player attention and regrouping after combat. */
 	long last_casualty_time;
-	long transition_object_index;
+	long transition_object_index; /* The obstacle that path searches skip for now, or NONE. */
 	short transition_memory_ticks;
 	short combat_inactivity_ticks;
 	long last_damage_callout_time;
@@ -437,11 +484,11 @@ struct s_actor_view
 	char detected_hostile_count;
 	char close_ally_count;
 	char nearby_ally_count;
-	short threat_level;
+	short threat_level; /* e_prop_threat_level in actor_threat_assessment.h. */
 	byte unknown32a[2];
 	long highest_threat_prop_ref_index;
 	byte unknown330[8];
-	long prop_ref_index; /* Current target. */
+	long current_target_prop_ref_index; /* NONE without a target. */
 	long target_marker;
 	bool has_checked_target_marker;
 	byte unknown341[3];
@@ -453,8 +500,8 @@ struct s_actor_view
 	byte unknown355[0x358 - 0x355];
 
 	/* The most pressing hazard. A sphere covers its path from here to the predicted position. */
-	short hazard_type;
-	short hazard_allegiance;
+	short hazard_type; /* _hazard_none through _hazard_damaged_vehicle */
+	short hazard_allegiance; /* _hazard_hostile_or_unassigned through _hazard_own */
 	bool can_dive;
 	byte unknown35d;
 	bool is_hazard_attached;
@@ -483,16 +530,16 @@ struct s_actor_view
 	byte unknown3ae[2];
 
 	/* Events that can interrupt a behavior or bring the actor to an ally's aid. */
-	short surprise_level;
+	short surprise_level; /* 0 without a surprise, 3 for an enemy found close by and 5 for a hit (actor_props.cpp). */
 	byte unknown3b2[0x3b4 - 0x3b2];
 	long surprise_prop_ref_index;
 	bool has_pending_impulse;
 	byte unknown3b9[0x3bc - 0x3b9];
 	real impulse_magnitude;
 	vector3f impulse_direction;
-	long support_ally_index;
-	short support_behavior_type;
-	short support_dialogue_type;
+	long support_ally_index; /* The ally that asked this actor for covering fire, or NONE. */
+	short support_ally_behavior_type; /* What that ally must be running while it is supported. Not an order to this actor. */
+	short support_dialogue_type; /* Spoken reply when the support starts, or NONE. */
 	real felt_threat;
 	real smoothed_threat;
 
@@ -521,20 +568,20 @@ struct s_actor_view
 	byte unknown3f3;
 	/* An object can supply moving firing points. Passing the attachment test resets
 	   failures, so only failed attachment tests can raise the count above one. */
-	long location_record_index;
-	long location_record_owner_index;
-	short location_record_failed_update_ticks;
+	long dynamic_firing_points_index; /* The set of these points in g_ai_dynamic_firing_points, or NONE. */
+	long dynamic_firing_set_owner_index; /* The object that these points surround, or NONE. */
+	short dynamic_firing_set_failed_update_ticks; /* Ticks for which the actor has failed to attach to a set. */
 	short position_history_index; /* The index starts at the last slot and advances only for new entries, wrapping to zero. */
 	s_reference_entry firing_position_history[k_firing_position_history_count];
 	s_reference claimed_firing_position; /* g_firing_position_none until the actor claims one. */
 
 	/* Each behavior tick clears aim, gaze, posture and movement requests but keeps the movement goal. */
-	short aiming_mode;
+	short aiming_mode; /* From _actor_aim_default in actor_aim_and_gaze.cpp to _actor_aim_to_fire in actor_behavior.h. */
 	byte unknown41e[0x420 - 0x41e];
-	short aiming_direction_type;
+	short aiming_direction_type; /* An _actor_direction_ value, as for every direction_type below. */
 	byte unknown422[0x424 - 0x422];
 	u_actor_target aiming_target;
-	short looking_mode;
+	short looking_mode; /* _actor_look_default and _actor_look_idle in actor_aim_and_gaze.cpp, _actor_look_requested in actor_behavior.h. */
 	byte unknown432[0x434 - 0x432];
 	short looking_direction_type;
 	byte unknown436[0x438 - 0x436];
@@ -548,7 +595,7 @@ struct s_actor_view
 	bool requests_precise_facing;
 	byte unknown44e[0x450 - 0x44e];
 	dword requested_animation_mode; /* NONE lets the actor choose from its activity and flags. */
-	short axis_override; /* Walking axis relative to facing, or NONE for automatic selection. */
+	short axis_override; /* Walking axis relative to facing (_movement_axis_ in actor_path_maneuvers.h), or NONE for automatic selection. */
 	bool has_direct_movement;
 	byte unknown457[0x458 - 0x457];
 	vector3f direct_movement_vector;
@@ -604,13 +651,13 @@ struct s_actor_view
 	byte unknown4a3;
 
 	/* Orders for the swarm as a whole. */
-	byte swarm_order_type;
-	byte swarm_target_type;
+	byte swarm_order_type; /* A _swarm_order_ value from swarm.h. */
+	byte swarm_target_type; /* e_swarm_target_type in swarm.h, or zero for no target. */
 	byte unknown4a6[0x4a8 - 0x4a6];
 	long swarm_target_index;
 
 	/* A movement goal can name a point, a firing position or a prop to follow. */
-	short goal_type;
+	short goal_type; /* A _goal_ value from actor_path_movement.h. It tells which member of the union below is in use. */
 	bool can_pass_through;
 	byte unknown4af[0x4b0 - 0x4af];
 	real pass_through_speed;
@@ -646,9 +693,9 @@ struct s_actor_view
 	s_path_node_position destination;
 	long destination_sector_index;
 	real destination_radius;
-	short route_status;
+	short route_status; /* k_route_none through k_route_incomplete in actor_path_movement.h. */
 	bool has_attempted_path_search;
-	byte path_failure_data[0x50c - 0x507]; /* s_slot_owner_entry counts failed attempts at 0x508. */
+	byte path_failure_data[0x50c - 0x507]; /* s_behavior_actor_view counts failed attempts at 0x508. */
 
 	/* The current route and the links to exclude on a new search. */
 	bool has_valid_path;
@@ -670,13 +717,13 @@ struct s_actor_view
 	byte unknown53b;
 	s_actor_point_entry path_entries[k_actor_path_step_count];
 	long blocking_object_index;
-	short obstacle_action;
+	short obstacle_action; /* An _obstacle_ value from actor_path_maneuvers.h, or NONE. */
 	byte is_goal_obstructed[0x5b4 - 0x5b2]; /* The first byte records an obstruction at the goal. */
 	short path_exclusion_mask; /* Bit i excludes saved link i. The bit after the last saved link
 	                              lets the search try a route through destructible obstacles.
-	                              This field starts the s_path_location record in path.h. */
+	                              This field starts the s_path_link_exclusions record in path.h. */
 	short saved_link_count; /* Number of targets in use. */
-	byte saved_link_targets[0x5d0 - 0x5b8]; /* Three s_path_link_target records in s_path_location. */
+	byte saved_link_targets[0x5d0 - 0x5b8]; /* Three s_path_link_target records in s_path_link_exclusions. */
 
 	/* Steering follows the route one waypoint at a time and checks for lack of progress. */
 	union
@@ -693,7 +740,7 @@ struct s_actor_view
 	bool is_steering_blocked;
 	bool is_crouching;
 	byte unknown5d5;
-	short movement_axis;
+	short movement_axis; /* A _movement_axis_ value from actor_path_maneuvers.h. */
 	union
 	{
 		bool is_stuck;
@@ -754,7 +801,7 @@ struct s_actor_view
 			real previous_forward_throttle;
 			real steering_yaw;
 			real forward_throttle;
-			short travel_mode;
+			short travel_mode; /* _travel_forward or _travel_strafe in actor_vehicle_strafing.cpp. */
 		};
 		s_actor_vehicle_turn vehicle_turn;
 		struct
@@ -824,8 +871,8 @@ struct s_actor_view
 		dword weapon_status_flags;
 		struct
 		{
-			short weapon_flags;
-			short firing_state;
+			short weapon_flags; /* k_actor_weapon_overheated_flag */
+			short firing_state; /* _actor_firing_idle through _actor_firing_primary_only */
 		};
 	};
 	short firing_state_ticks;
@@ -833,7 +880,9 @@ struct s_actor_view
 	short shot_delay; /* Ticks. */
 	short blocked_ticks;
 	byte special_cooldown_bytes[sizeof(short)]; /* Ticks before another special fire attempt. */
-	short remaining_vehicle_charge_attempts; /* After selecting a gunner special attack, the driver must attempt three charges with a gunner special weapon before the next special attack. Attempts without a target count. */
+	/* After selecting a gunner special attack, the driver must attempt three charges with a gunner special
+	   weapon before the next special attack. Attempts without a target count. */
+	short remaining_vehicle_charge_attempts;
 	byte special_fire_flags[0x710 - 0x70c]; /* Pending special fire and barrel choices. */
 	real firing_pattern_blend;
 	union
@@ -844,15 +893,16 @@ struct s_actor_view
 	byte unknown715[3];
 	long burst_start_time; /* Game tick of the last burst start. NONE initially and during primary-only fire. */
 	real burst_distance; /* Head to initial target in world units, including scatter. */
-	/* Movement resets this count across bursts and stops counting for the current burst. Only shots without gravity
+	/* Counts shots that fall short of the target, so actor_has_obstructed_fire can detect an obstacle.
+	   Movement resets this count across bursts and stops counting for the current burst. Only shots without gravity
 	   fired since the latest burst began count, and the biped must target a prop at impact. Add one if travel before
 	   the impact step falls at least 0.5 units short of burst_distance, unless the hit object and target share the same
 	   outermost parent. Otherwise subtract two, down to zero. */
 	short short_impact_count;
 
 	/* The current shot can follow a prop or a point. s_actor_combat_view spells out the aim and burst fields. */
-	short target_type;
-	long target_prop_ref_index; /* Shares storage with the start of a point target. */
+	short target_type; /* _actor_target_none, k_actor_target_prop or k_actor_target_point */
+	long target_prop_ref_index; /* The prop it fires at. Shares storage with the start of a point target. */
 	byte point_target_tail[sizeof(s_path_node_position) - sizeof(long)];
 	long target_ticks;
 	byte target_tracking_data[0x758 - 0x738]; /* Visibility, aim position and target distance. */
@@ -886,10 +936,10 @@ struct s_actor_view
 
 	/* Animation and controls sent to the unit. */
 	long last_jump_attempt_time;
-	long animation_mode;
+	long animation_mode; /* A string handle from string_handles.h, as in requested_animation_mode. */
 	long unused_control_value; /* Reset to NONE, never sent to the unit. */
 	byte unknown804[8];
-	short output_aiming_mode;
+	short output_aiming_mode; /* 1 (_unit_aim_casual in unit_object_type.h) below k_alert_hazard, else 0. */
 	byte unknown80e[2];
 	union
 	{
@@ -908,7 +958,7 @@ struct s_actor_view
 	vector3f movement; /* Movement throttle. */
 	real primary_weapon_trigger;
 	real offhand_weapon_trigger;
-	vector3f output_reference;
+	vector3f output_facing; /* The direction the body should face. */
 	vector3f output_aiming;
 	vector3f output_looking;
 	vector3f output_point; /* World look point when bit 15 of unit_action_requests is set. */
@@ -932,7 +982,7 @@ CHECK_OFFSET(s_reference_entry, reference, 0x2);
 CHECK_SIZE(u_actor_target, 0xc);
 CHECK_SIZE(s_actor_regroup_flags, 0x4);
 CHECK_SIZE(s_actor_point_entry, 0x1c);
-CHECK_OFFSET(s_actor_point_entry, surface_index, 8);
+CHECK_OFFSET(s_actor_point_entry, link_index, 8);
 CHECK_OFFSET(s_actor_point_entry, point, 0xc);
 CHECK_SIZE(s_actor_view, 0x888);
 CHECK_OFFSET(s_actor_view, salt, 0);
@@ -972,7 +1022,7 @@ CHECK_OFFSET(s_actor_view, alert_state, 0x86);
 CHECK_OFFSET(s_actor_view, alert_decay_ticks, 0x88);
 CHECK_OFFSET(s_actor_view, alert_decay_ticks_low, 0x88);
 CHECK_OFFSET(s_actor_view, has_reached_combat_alertness, 0x8c);
-CHECK_OFFSET(s_actor_view, current, 0x190);
+CHECK_OFFSET(s_actor_view, deepest_slot_index, 0x190);
 CHECK_OFFSET(s_actor_view, searching_flag, 0x220);
 CHECK_OFFSET(s_actor_view, can_share_sightings, 0x221);
 CHECK_OFFSET(s_actor_view, is_retreat_blocked, 0x222);
@@ -1042,7 +1092,7 @@ CHECK_OFFSET(s_actor_view, nearby_ally_count, 0x327);
 CHECK_OFFSET(s_actor_view, hostile_prop_count, 0x324);
 CHECK_OFFSET(s_actor_view, threat_level, 0x328);
 CHECK_OFFSET(s_actor_view, highest_threat_prop_ref_index, 0x32c);
-CHECK_OFFSET(s_actor_view, prop_ref_index, 0x338);
+CHECK_OFFSET(s_actor_view, current_target_prop_ref_index, 0x338);
 CHECK_OFFSET(s_actor_view, target_marker, 0x33c);
 CHECK_OFFSET(s_actor_view, has_checked_target_marker, 0x340);
 CHECK_OFFSET(s_actor_view, threat_prop_ref_index, 0x344);
@@ -1079,9 +1129,9 @@ CHECK_OFFSET(s_actor_view, firing_line_pause_ticks, 0x3e2);
 CHECK_OFFSET(s_actor_view, can_cross_broken_surfaces, 0x3e4);
 CHECK_OFFSET(s_actor_view, last_vehicle_charge_time, 0x3e8);
 CHECK_OFFSET(s_actor_view, uses_search_areas, 0x3f2);
-CHECK_OFFSET(s_actor_view, location_record_index, 0x3f4);
-CHECK_OFFSET(s_actor_view, location_record_owner_index, 0x3f8);
-CHECK_OFFSET(s_actor_view, location_record_failed_update_ticks, 0x3fc);
+CHECK_OFFSET(s_actor_view, dynamic_firing_points_index, 0x3f4);
+CHECK_OFFSET(s_actor_view, dynamic_firing_set_owner_index, 0x3f8);
+CHECK_OFFSET(s_actor_view, dynamic_firing_set_failed_update_ticks, 0x3fc);
 CHECK_OFFSET(s_actor_view, claimed_firing_position, 0x418);
 CHECK_OFFSET(s_actor_view, unused_look_parameter, 0x444);
 CHECK_OFFSET(s_actor_view, unused_retreat_flag, 0x448);
@@ -1222,7 +1272,7 @@ CHECK_OFFSET(s_actor_view, unused_control_value, 0x800);
 CHECK_OFFSET(s_actor_view, output_aiming_mode, 0x80c);
 CHECK_OFFSET(s_actor_view, primary_weapon_trigger, 0x820);
 CHECK_OFFSET(s_actor_view, offhand_weapon_trigger, 0x824);
-CHECK_OFFSET(s_actor_view, output_reference, 0x828);
+CHECK_OFFSET(s_actor_view, output_facing, 0x828);
 CHECK_OFFSET(s_actor_view, output_aiming, 0x834);
 CHECK_OFFSET(s_actor_view, output_looking, 0x840);
 CHECK_OFFSET(s_actor_view, output_point, 0x84c);

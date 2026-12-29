@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* Steps through the players, finds an item that a player's unit carries, and announces that a player is close
-   to the score to win. */
+/* Walks over the players (player_iterator_next and player_iterator_next_with_unit), finds the flag, bomb or ball
+   that a player's unit carries (player_find_unit_item_of_type), and announces that a player or team is close to
+   the score to win (player_announce_points_to_win). */
 
 #include "base_definitions.h"
 #include "unit_record.h"
@@ -18,9 +19,10 @@ enum
 	k_sixty_points_left = 60
 };
 
+/* The events that announce how many points are left to win. They are subtypes in the event group
+   _game_event_group_general (game_engine_events.h). */
 enum e_score_warning_event
 {
-	_score_warning_general = 0,
 	_score_warning_sixty = 7,
 	_score_warning_team_sixty = 8,
 	_score_warning_thirty = 9,
@@ -32,8 +34,8 @@ enum e_score_warning_event
 // Both functions take a pointer to the caller's s_player_iterator cast to long *.
 // The pool cursor starts just after the player pointer.
 
-// Returns true if the iterator advances to a player who has not left the game.
-// A player waiting for a unit counts. Returns false when there are no more.
+// Goes on to the next player who has not left the game and returns true, or returns false when there are no more.
+// A player waiting for a unit counts.
 // @retail 0x19f240
 bool player_iterator_next(long *iterator_storage)
 {
@@ -47,8 +49,8 @@ bool player_iterator_next(long *iterator_storage)
 	return iterator->player != 0;
 }
 
-/* Returns true if the iterator advances to a player who has a unit.
-   A player who has left the game still counts. Returns false when there are no more. */
+/* Goes on to the next player who has a unit and returns true, or returns false when there are no more.
+   A player who has left the game still counts. */
 // @retail 0x19f300
 bool player_iterator_next_with_unit(long *iterator_storage)
 {
@@ -62,8 +64,8 @@ bool player_iterator_next_with_unit(long *iterator_storage)
 	return iterator->player != 0;
 }
 
-// Returns the object index of the first carried weapon of the requested objective type, or NONE.
-// Searches the weapon slots in order for an objective such as a flag or ball.
+// Returns the object index of the first weapon of this objective type that the player's unit carries, or NONE.
+// An objective, such as a flag or ball, is a weapon that takes one of the unit's weapon slots.
 // @retail 0x19f3c0
 long player_find_unit_item_of_type(long player_index, long objective_type)
 {
@@ -83,10 +85,10 @@ long player_find_unit_item_of_type(long player_index, long objective_type)
 			if (item_index != NONE)
 			{
 				s_object_common_datum *item = headers[item_index & k_object_pool_index_mask].object;
-				s_weapon_definition *tag =
+				s_weapon_definition *definition =
 					(s_weapon_definition *)g_tag_instances[item->definition_index & k_tag_index_mask].bytes;
 
-				if (tag->objective_type == objective_type)
+				if (definition->objective_type == objective_type)
 				{
 					result = item_index;
 					break;
@@ -98,7 +100,7 @@ long player_find_unit_item_of_type(long player_index, long objective_type)
 	return result;
 }
 
-// Identifies both the scorer and the team in the announcement.
+// Names the player who scored and that player's team as the cause of the announcement.
 static inline void score_event_set_cause_player(s_event *event, long player_index)
 {
 	event->cause_player_index = player_index;
@@ -114,7 +116,7 @@ void player_announce_points_to_win(long player_index, long score)
 	{
 		s_event event;
 
-		game_engine_event_initialize_inline(&event, _score_warning_general,
+		game_engine_event_initialize_inline(&event, _game_event_group_general,
 			game_engine_is_team_game() ? _score_warning_team_ten : _score_warning_ten);
 		score_event_set_cause_player(&event, player_index);
 		game_engine_event_send_inline(&event);
@@ -123,7 +125,7 @@ void player_announce_points_to_win(long player_index, long score)
 	{
 		s_event event;
 
-		game_engine_event_initialize_inline(&event, _score_warning_general,
+		game_engine_event_initialize_inline(&event, _game_event_group_general,
 			game_engine_is_team_game() ? _score_warning_team_thirty : _score_warning_thirty);
 		score_event_set_cause_player(&event, player_index);
 		game_engine_event_send_inline(&event);
@@ -132,7 +134,7 @@ void player_announce_points_to_win(long player_index, long score)
 	{
 		s_event event;
 
-		game_engine_event_initialize_inline(&event, _score_warning_general,
+		game_engine_event_initialize_inline(&event, _game_event_group_general,
 			game_engine_is_team_game() ? _score_warning_team_sixty : _score_warning_sixty);
 		score_event_set_cause_player(&event, player_index);
 		game_engine_event_send_inline(&event);

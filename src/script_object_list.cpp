@@ -9,7 +9,7 @@
 /* Returns the first object index, or NONE if the list is empty or missing.
    An empty list sets reference_index to NONE. A list_index of NONE leaves it untouched. */
 // @retail 0x1dee50
-long script_list_head_object(long list_index, long *reference_index)
+long object_list_begin_walk(long list_index, long *reference_index)
 {
 	long object_index = NONE;
 	if (list_index != NONE)

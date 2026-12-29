@@ -10,17 +10,17 @@
 // The penetration limit must be nonzero. The snapshot stores the penetration increment as a fraction
 // of that limit. The destination's weld alignment limit stays unchanged.
 // @retail 0x3111a0
-void __cdecl havok_world_export_settings(c_havok_world_settings_reader const *object, s_havok_world_settings_snapshot *out)
+void __cdecl havok_world_export_settings(c_havok_world_settings_reader const *world, s_havok_world_settings_snapshot *out)
 {
-	object->havok_world_get_description(out);
+	world->havok_world_get_description(out);
 }
 
-// Applies gravity, sleep test intervals and solver settings from the record to the world.
-// The record is a world description with the layout of s_havok_world_settings.
+// Applies gravity, sleep test intervals and solver settings from the description to the world.
+// The description has the layout of s_havok_world_settings in havok_world_settings.h.
 // The solver iteration count must be nonzero. The world recalculates the step factors
 // and keeps its current broad phase bounds.
 // @retail 0x3111b0
-void __cdecl havok_world_apply_settings(c_havok_world_settings_writer *object, void const *record)
+void __cdecl havok_world_apply_settings(c_havok_world_settings_writer *world, void const *description)
 {
-	object->havok_world_apply_description(record);
+	world->havok_world_apply_description(description);
 }

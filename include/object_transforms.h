@@ -89,7 +89,7 @@ void __fastcall object_placement_set_defaults(
 
 /* Returns a pointer to the scenario placement with the given unique ID, type and source.
    _placement_source_with_origin_bsp also requires the same origin BSP, the section of the map where the object
-   originates. _placement_source_without_bsp_in_key ignores it. Returns NULL for any other source or no match.
+   originates. _placement_source_ignoring_origin_bsp accepts any. Returns NULL for any other source or no match.
    index_out may be NULL. On success it receives the placement's index among those of its type. */
 void *__stdcall scenario_find_placed_object(s_placement_identifier const *identifier, long *index_out);
 
@@ -132,7 +132,8 @@ void __stdcall object_apply_impulse(
 
 /* Moves and turns an object. A null point keeps the position. A null forward keeps both axes.
    Supply up with forward. location is where the new position lies in the map, or NULL to have it looked up.
-   The physics bodies follow, but those of a machine only with forces_physics_update.
+   The physics bodies follow, but those of a machine only with forces_physics_update. Bodies that an animation
+   moves (point tracking) never follow. Bodies with locked rotation do not follow a turn without a position.
    An unattached object rejects an out-of-bounds position but still
    turns and updates physics, nodes and clusters. Rejection requests deletion except for
    replicated objects on a distributed client. Even on failure, a sleeping object wakes

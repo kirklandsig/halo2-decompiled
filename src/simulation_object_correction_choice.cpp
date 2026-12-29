@@ -7,6 +7,7 @@
 
 #include "map_physics_shapes.h"
 #include "object_kinds.h"
+#include "object_tag_definitions.h"
 #include "havok_shape_type_names.h"
 #include "base_definitions.h"
 #include "bit_vector.h"
@@ -24,6 +25,7 @@
 #include "physics_part_tables.h"
 #include "value_limits.h"
 
+// The parts of size_and_flags in c_reference_object: whether the physics library has a name for the object, and its size.
 enum
 {
 	k_registered_name_flag = 0x8000,
@@ -64,17 +66,18 @@ c_havok_temporary_capsule::~c_havok_temporary_capsule()
 // The function is declared inline to match the original's code.
 inline transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
 
-/* The biped definition supplies the shapes for the contact test. */
+/* The biped definition supplies the shapes for the contact test. part_table covers the start of biped.physics in
+   s_biped_definition (object_tag_definitions.h), up to the end of its three lists of shapes. */
 struct s_biped_shapes_definition_view
 {
-	byte unknown000[0x264];
-	s_part_table part_table;
+	byte unknown000[offsetof(s_biped_definition, biped.physics)];
+	s_tag_shape_table part_table;
 };
 
 // Chooses what to do with a motion that arrived for an object: ignore it, move the object at once or steer it there with
-// its physics. Returns an e_motion_correction. mode tells whose motion it is (e_host_motion_source).
+// its physics. Returns an e_motion_correction. motion_source tells whose motion it is (e_motion_source).
 // @retail 0xa9f70
-long __stdcall simulation_object_choose_correction(long object_index, long mode, point3f const *position)
+long __stdcall simulation_object_choose_correction(long object_index, long motion_source, point3f const *position)
 {
 	s_object_view *object = ((s_simulation_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 	bool above_large_limit = false;
@@ -97,7 +100,7 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 
 		// Tolerate larger errors on vehicles and on units controlled here.
 		real large_limit;
-		if (mode == _motion_for_local_unit)
+		if (motion_source == _motion_for_local_unit)
 		{
 			large_limit = is_vehicle ? k_local_vehicle_large_error : k_local_unit_large_error;
 		}
@@ -115,14 +118,14 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 		above_small_limit = delta.i * delta.i + delta.j * delta.j + delta.k * delta.k > small_limit * small_limit;
 	}
 
-	// Attached objects follow their parents. Otherwise the motion mode determines which errors to accept.
+	// Attached objects follow their parents. Otherwise the source of the motion determines which errors to accept.
 	long selection;
 	bool check_steering_support = false;
 	if (object->parent_index == NONE)
 	{
-		switch (mode)
+		switch (motion_source)
 		{
-		// Take the host's motion immediately above the small error limit.
+		// Move the object to the host's position at once if the error exceeds the small limit.
 		case _motion_from_host:
 			if (!above_small_limit)
 			{
@@ -175,7 +178,8 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 		}
 	}
 
-	// Outside distributed client mode, test an immediate biped move if the first shape is a capsule. Contact at
+	// A client of a distributed game, in which the host decides, skips this test. Every other machine
+	// tests an immediate biped move if the first shape is a capsule. Contact at
 	// the proposed position changes the choice to steering. The test excludes the biped itself.
 	if (g_current_game->simulation_mode != _simulation_distributed_client && position)
 	{

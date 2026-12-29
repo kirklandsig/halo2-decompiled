@@ -2,7 +2,9 @@
 /* Applies player membership and configuration changes to the simulation watcher's collection and to the
    game's players. The watcher follows who is in the session and puts each change into a tick of the game. Its collection
    is its own copy of who is in which slot. Leaving reserves a slot until removal. The game also checks the player's key.
-   Start at simulation_player_collection_apply_update for the watcher and simulation_apply_tick_update for the game. */
+   Start at simulation_player_collection_apply_update for the watcher. For the game, start at
+   simulation_apply_tick_update in simulation_world_and_updates.cpp, which calls one function of this file for each
+   type of change. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -71,7 +73,7 @@ void simulation_player_collection_clear(s_simulation_player_collection *collecti
 	memset(collection, 0, sizeof(*collection));
 	for (long i = 0; i < k_variant_player_limit; i++)
 	{
-		s_simulation_owner_player *player = &collection->players[i];
+		s_simulation_watcher_player *player = &collection->players[i];
 		player->has_left_game = false;
 		player->time = NONE;
 		player->controller_index = NONE;
@@ -116,7 +118,7 @@ void simulation_player_collection_build(s_simulation_player_collection *collecti
 	{
 		s_player_datum *datum = (s_player_datum *)iterator.datum;
 		long player_index = iterator.datum_index & k_player_slot_mask;
-		s_simulation_owner_player *player = &collection->players[player_index];
+		s_simulation_watcher_player *player = &collection->players[player_index];
 
 		collection->player_mask |= 1 << player_index;
 		memcpy(player->key, datum->key, sizeof(player->key));
@@ -144,7 +146,7 @@ void simulation_player_collection_build(s_simulation_player_collection *collecti
 // @retail 0x84c90
 void simulation_player_collection_apply_update(s_simulation_player_collection *collection, const s_simulation_player_update *update)
 {
-	s_simulation_owner_player *player = &collection->players[update->player_index];
+	s_simulation_watcher_player *player = &collection->players[update->player_index];
 
 	switch (update->type)
 	{
@@ -159,7 +161,7 @@ void simulation_player_collection_apply_update(s_simulation_player_collection *c
 	{
 		// Move identities and departure times. The machine, controls and settings stay with the slot.
 		long other_index = update->other_player_index;
-		s_simulation_owner_player *other = &collection->players[other_index];
+		s_simulation_watcher_player *other = &collection->players[other_index];
 		bool player_present = (collection->player_mask & (1 << update->player_index)) != 0;
 		bool player_left = player->has_left_game;
 		bool other_left = other->has_left_game;
@@ -218,7 +220,9 @@ void simulation_player_collection_apply_update(s_simulation_player_collection *c
 	}
 }
 
-/* Makes and applies a swap of two possibly empty slots. Machine, controls and settings stay with each slot. */
+/* Fills update with a swap of two slots, either of which may be empty, and applies it to the collection. An empty slot
+   has an all-zero key in the update. The caller puts the update in the tick, so that the game makes the same swap.
+   Machine, controls and settings stay with each slot. */
 // @retail 0x84e90
 void simulation_player_collection_swap(s_simulation_player_collection *collection, long player_index,
 	s_simulation_player_update *update, long other_index)
@@ -402,10 +406,11 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
 		return result;
 	if (!update->has_left_game)
 	{
-		const s_players_globals *table = (const s_players_globals *)g_local_player_assignments;
-		dword mask = table->machine_valid_mask;
+		// The global is named for the start of the record it points to, which also lists the machines in the game.
+		const s_players_globals *game_players = (const s_players_globals *)g_local_player_assignments;
+		dword mask = game_players->machine_valid_mask;
 		s_machine_address machines[k_player_machine_count];
-		memcpy(machines, table->machine_addresses, sizeof(machines));
+		memcpy(machines, game_players->machine_addresses, sizeof(machines));
 		for (long i = 0; i < k_player_machine_count; i++)
 		{
 			if ((mask & (1 << i)) && !memcmp(&update->machine, &machines[i], sizeof(s_machine_address)))
@@ -430,7 +435,9 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
 			return result;
 	}
 
-	// As in the original, this checks local bindings, which are NONE for players on remote machines.
+	// Reject a user slot or controller that another player on the same machine already has. As in the original, this
+	// reads user_index and controller_index, which are NONE for players on remote machines, so it finds no conflict
+	// with them. Their slots in the session are in machine_user_index and machine_controller_index.
 	if (!update->has_left_game)
 	{
 		iterator.data = g_player_records;

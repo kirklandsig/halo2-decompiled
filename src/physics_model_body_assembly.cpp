@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* Combines linked rigid bodies into the bodies the game simulates. A node is a moving part of the model.
-   Start at physics_model_build_group_shape. It finds which links survive damage and builds one group's
-   shape and mass. The caller uses havok_component_select_collision_layer to choose what the group
+/* Combines linked rigid bodies into the bodies the game simulates. A node is a moving part of the model. A link
+   ties two nodes, or a node and the world, and a constraint is one of the joints that make up a link.
+   Start at physics_model_build_group_shape, the last function. It finds which links survive damage and builds one
+   group's shape and mass. The caller uses havok_component_select_collision_layer to choose what the group
    can collide with. The first body's flags can override that choice. */
 
 #include "physics_model_body_groups.h"
@@ -26,55 +27,25 @@
 /* The size of the link mask in dwords. With one bit per link it has room for 4096 links. */
 enum { k_physics_link_mask_words = 128 };
 
-#define k_physics_entry_section_holds_body_flag 1
-/* s_physics_rigid_body::flags and phantom_flags */
-#define k_rigid_body_without_impacts_bit 2
-#define k_rigid_body_no_level_collision_flag 8
-#define k_rigid_body_has_replacement_flag 0x20
-#define k_rigid_body_has_phantom_flag 1
-
-/* A constraint (joint) of a link, named by its type and its index in the block for that type.
-   k_physics_entry_section_holds_body_flag lets it hold the link's nodes together in one body.
-   Joint creation reads this as s_component_joint_override. A nonzero strength in the last
-   four bytes overrides friction for limited hinges and ragdoll joints. */
-struct s_physics_entry_section
-{
-	short constraint_type;
-	short constraint_index;
-	byte flags;
-	byte unknown05[3];
-	real strength;
-};
-CHECK_SIZE(s_physics_entry_section, 0xc);
-CHECK_OFFSET(s_physics_entry_section, strength, 8);
-
-/* A link between two nodes or a node and the world, with the constraints that make it up. */
-struct s_physics_entry
-{
-	byte unknown00[4];
-	short nodes[2]; /* NONE for the world */
-	long section_count;
-	s_physics_entry_section *sections;
-	byte unknown10[8];
-};
-
-/* Body assembly reads the body and link tables of s_physics_node_matrices::physics_model_data.
-   havok_component_constraints.cpp reads its joint tables and the preceding model pointer. */
+/* The object's model and physics model. This is a view of the s_physics_node_matrices
+   (object_model_transforms.h) that the callers pass. Body assembly reads the body and link tables of
+   physics_model_data. havok_component_constraints.cpp has a view of its own under the same name. It reads the
+   joint tables and the preceding model pointer. */
 struct s_physics_model_owner
 {
 	byte unknown00[0x44];
 	s_model_tag_view *model;
-	s_shape_block_table *physics_model_data;
+	s_physics_model_tag *physics_model_data;
 };
 CHECK_OFFSET(s_physics_model_owner, model, 0x44);
 
 /* Returns true if damage has loosened this constraint on the component's object.
    A loosened constraint no longer makes one body of the nodes that it joins.
    The volatile read is written this way to match the original's code. */
-PRIVATE __forceinline bool havok_component_is_constraint_loosened(s_havok_component const *component, s_physics_entry_section const *section)
+PRIVATE __forceinline bool havok_component_is_constraint_loosened(s_havok_component const *component, s_physics_link_constraint const *constraint)
 {
 	long owning_object_index = *(volatile long const *)&component->object_index;
-	return damage_constraint_is_loosened(owning_object_index, section->constraint_type, section->constraint_index);
+	return damage_constraint_is_loosened(owning_object_index, constraint->constraint_type, constraint->constraint_index);
 }
 
 // Marks the links that the body walk should consider, with one bit per link.
@@ -87,12 +58,12 @@ void __stdcall physics_model_build_link_mask(s_havok_component *component, s_phy
 {
 	long i;
 
-	for (i = 0; i < owner->physics_model_data->entry_count; i++)
+	for (i = 0; i < owner->physics_model_data->link_count; i++)
 	{
-		s_physics_entry *entry = &owner->physics_model_data->entries[i];
+		s_physics_link *link = &owner->physics_model_data->links[i];
 
 		mask[i >> k_bit_vector_dword_shift] &= ~(1 << (i & k_bit_vector_dword_mask));
-		if (entry->section_count == 0)
+		if (link->constraint_count == 0)
 		{
 			mask[i >> k_bit_vector_dword_shift] |= 1 << (i & k_bit_vector_dword_mask);
 		}
@@ -100,11 +71,11 @@ void __stdcall physics_model_build_link_mask(s_havok_component *component, s_phy
 		{
 			long j;
 
-			for (j = 0; j < entry->section_count; j++)
+			for (j = 0; j < link->constraint_count; j++)
 			{
-				s_physics_entry_section *section = &entry->sections[j];
+				s_physics_link_constraint *constraint = &link->constraints[j];
 
-				if ((section->flags & k_physics_entry_section_holds_body_flag) && !havok_component_is_constraint_loosened(component, section))
+				if ((constraint->flags & k_physics_link_constraint_holds_body_flag) && !havok_component_is_constraint_loosened(component, constraint))
 				{
 					mask[i >> k_bit_vector_dword_shift] |= 1 << (i & k_bit_vector_dword_mask);
 					break;
@@ -183,7 +154,7 @@ long havok_component_select_collision_layer(s_havok_component *component, long m
 struct s_physics_component_walk : s_havok_component
 {
 	void physics_model_collect_linked_bodies(s_physics_model_owner *owner, char const *motion_kinds,
-		dword const *entry_mask, s_physics_body_groups *groups, void *start_node_index, long parent, long current,
+		dword const *link_mask, s_physics_body_groups *groups, void *start_node_index, long parent, long current,
 		char *output, long *output_count, void *body_capacity, dword *visited, bool *anchored_to_world);
 };
 
@@ -194,13 +165,13 @@ static __forceinline long component_object_index(s_havok_component *component)
 }
 
 /* Returns true if the link has at least one constraint that damage has neither loosened nor broken. */
-static __forceinline bool link_has_intact_constraint(s_havok_component *component, s_physics_entry *entry)
+static __forceinline bool link_has_intact_constraint(s_havok_component *component, s_physics_link *link)
 {
-	for (long j = 0; j < entry->section_count; ++j)
+	for (long j = 0; j < link->constraint_count; ++j)
 	{
-		s_physics_entry_section *section = &entry->sections[j];
-		bool intact = !damage_constraint_is_loosened(component_object_index(component), section->constraint_type, section->constraint_index) &&
-			!damage_constraint_is_broken(component_object_index(component), section->constraint_type, section->constraint_index);
+		s_physics_link_constraint *constraint = &link->constraints[j];
+		bool intact = !damage_constraint_is_loosened(component_object_index(component), constraint->constraint_type, constraint->constraint_index) &&
+			!damage_constraint_is_broken(component_object_index(component), constraint->constraint_type, constraint->constraint_index);
 		if (intact)
 			return true;
 	}
@@ -211,12 +182,13 @@ static __forceinline bool link_has_intact_constraint(s_havok_component *componen
 // The walk follows masked links to unvisited nodes with bodies unless animation drives the first body there.
 // Without constraints, neither node's first body may be fixed. These tests use the bodies before replacement.
 // A constrained link needs an intact constraint. Such a link to the world sets anchored_to_world.
-// Pass the starting node as both start_node_index and current. The walk ignores parent.
+// Pass the starting node as both start_node_index and current. The walk only hands start_node_index on
+// and ignores parent.
 // start_node_index and body_capacity travel as pointers to match the original's code.
 // The caller supplies enough output space. The walk never checks body_capacity.
 // @retail 0x1d6630
 void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_model_owner *owner, char const *motion_kinds,
-	dword const *entry_mask, s_physics_body_groups *groups, void *start_node_index, long parent, long current,
+	dword const *link_mask, s_physics_body_groups *groups, void *start_node_index, long parent, long current,
 	char *output, long *output_count, void *body_capacity, dword *visited, bool *anchored_to_world)
 {
 	s_havok_component *component = this;
@@ -231,7 +203,7 @@ void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_mod
 		{
 			long body_index = (current == NONE ?
 				groups->lists[k_physics_unlisted_body_group].body_indices[i] : groups->lists[current].body_indices[i]);
-			s_shape_block_table *model = owner->physics_model_data;
+			s_physics_model_tag *model = owner->physics_model_data;
 			s_physics_rigid_body *body = &model->rigid_bodies[body_index];
 			long selected_body_index = body_index;
 			bool available = false;
@@ -260,15 +232,15 @@ void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_mod
 			visited[current >> k_bit_vector_dword_shift] |= 1 << (current & k_bit_vector_dword_mask);
 
 		// A walk can start at NONE, but a link back to NONE can only anchor the group.
-		for (long entry_index = 0; entry_index < owner->physics_model_data->entry_count; ++entry_index)
+		for (long link_index = 0; link_index < owner->physics_model_data->link_count; ++link_index)
 		{
-			s_physics_entry *entry = &owner->physics_model_data->entries[entry_index];
-			if (!(entry_mask[entry_index >> k_bit_vector_dword_shift] & (1 << (entry_index & k_bit_vector_dword_mask))))
+			s_physics_link *link = &owner->physics_model_data->links[link_index];
+			if (!(link_mask[link_index >> k_bit_vector_dword_shift] & (1 << (link_index & k_bit_vector_dword_mask))))
 				continue;
-			short first_node = entry->nodes[0];
-			if (first_node != current && entry->nodes[1] != current)
+			short first_node = link->nodes[0];
+			if (first_node != current && link->nodes[1] != current)
 				continue;
-			long next = first_node == current ? entry->nodes[1] : first_node;
+			long next = first_node == current ? link->nodes[1] : first_node;
 			long first_body;
 			if (next != NONE && groups->lists[next].count > 0)
 				first_body = groups->lists[next].body_indices[0];
@@ -282,10 +254,10 @@ void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_mod
 			// It need not be the flagged constraint that put the link in the mask.
 			bool joined = true;
 			if (next == NONE)
-				joined = link_has_intact_constraint(component, entry);
+				joined = link_has_intact_constraint(component, link);
 			else if (groups->lists[next].count > 0)
 			{
-				if (entry->section_count == 0)
+				if (link->constraint_count == 0)
 				{
 					long this_body = (current == NONE ? groups->lists[k_physics_unlisted_body_group].body_indices[0] : groups->lists[current].body_indices[0]);
 					char next_body = groups->lists[next].body_indices[0];
@@ -294,7 +266,7 @@ void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_mod
 					joined = motion_kinds[this_body] != _havok_motion_kind_fixed && motion_kinds[next_body] != _havok_motion_kind_fixed;
 				}
 				else
-					joined = link_has_intact_constraint(component, entry);
+					joined = link_has_intact_constraint(component, link);
 			}
 			if (joined)
 			{
@@ -302,7 +274,7 @@ void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_mod
 					*anchored_to_world = true;
 				else if (first_body != NONE)
 					static_cast<s_physics_component_walk *>(component)->physics_model_collect_linked_bodies(
-						owner, motion_kinds, entry_mask, groups, start_node_index, current, next,
+						owner, motion_kinds, link_mask, groups, start_node_index, current, next,
 						output, output_count, body_capacity, visited, anchored_to_world);
 			}
 		}
@@ -395,16 +367,16 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
     hkVector4 *center, hkRotation *inertia, bool *anchored_to_world, long *highest_level,
     bool *can_record_impacts, bool *has_phantom)
 {
-    dword entry_mask[k_physics_link_mask_words]; // One bit for each link.
+    dword link_mask[k_physics_link_mask_words]; // One bit for each link.
     *body_count = 0;
     *anchored_to_world = false;
     *can_record_impacts = false;
     // Damage can separate bodies that normally move together.
-    physics_model_build_link_mask(component, owner, entry_mask);
+    physics_model_build_link_mask(component, owner, link_mask);
     // The walk never checks the limit of 64 bodies, the room that the caller has in body_indices
     // (k_maximum_model_rigid_bodies).
     static_cast<s_physics_component_walk *>(component)->physics_model_collect_linked_bodies(
-        owner, motion_kinds, entry_mask, groups, (void *)node_index, NONE,
+        owner, motion_kinds, link_mask, groups, (void *)node_index, NONE,
         node_index, body_indices, body_count, (void *)k_maximum_model_rigid_bodies, visited_nodes, anchored_to_world);
     long count = *body_count;
     if (count > 0)
@@ -444,8 +416,8 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
                 &render->nodes[first->node_index].inverse : g_real_math_identity_matrix4x3;
             c_havok_reference_counted *shapes[k_maximum_model_rigid_bodies];
             shapes[0] = (c_havok_reference_counted *)first->shape;
-            // For free motion, use the child inside the collision tree (MOPP) before the caller applies any world
-            // anchor.
+            // For free motion, use the child inside the collision tree (MOPP). The choice goes by the first
+            // body's own motion. The caller can still fix the group later if a link anchors it to the world.
             if (!preserve_shape_trees && ((c_physics_shape_view *)shapes[0])->shape_kind() == _havok_shape_type_mopp)
                 shapes[0] = ((c_shape_reference *)shapes[0])->child;
             shapes[0]->reference_count++;

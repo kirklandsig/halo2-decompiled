@@ -16,7 +16,7 @@ bool controller_reconnect_dialog_allowed(void)
 	{
 		result = false;
 	}
-	if (game_loop_running() && g_current_game->game_type == _game_loop_state_main_menu)
+	if (game_loop_running() && g_current_game->game_mode == _game_mode_main_menu)
 	{
 		result = true;
 	}

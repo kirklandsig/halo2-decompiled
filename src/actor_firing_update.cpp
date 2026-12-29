@@ -59,7 +59,7 @@ enum
 {
 	_weapon_overheated_bit = 1,
 	_seat_interrupt_fire_on_acceleration_bit = 12,
-	_unit_acceleration_above_limit_bit = 25,
+	_unit_ride_blocks_actions_bit = 25, // of s_unit_record::state_flags, as in unit_record.h
 	k_raise_weapon_alertness = 6,
 	_dialogue_seat_acceleration = 0x38,
 	_dialogue_throw_grenade = 0x1c,
@@ -194,7 +194,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		field_bit_test(((s_unit_seat_definition *)
 			((s_unit_definition *)g_tag_instances[combat_unit_get(unit->parent_index)->tag_index & k_tag_index_mask].bytes)->unit.seats.address)
 			[unit->parent_seat_index].flag_bits, _seat_interrupt_fire_on_acceleration_bit) &&
-		field_bit_test(combat_unit_get(actor->unit_index)->flags, _unit_acceleration_above_limit_bit))
+		field_bit_test(combat_unit_get(actor->unit_index)->flags, _unit_ride_blocks_actions_bit))
 	{
 		actor->target_type = _actor_target_none;
 		ai_dialogue_request_actor_line(_dialogue_seat_acceleration, actor_index, NULL, NONE, NONE);
@@ -209,20 +209,20 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		{
 			if (actor->has_point_target)
 				target_type = k_actor_target_point;
-			else if (actor->prop_ref_index != NONE)
+			else if (actor->current_target_prop_ref_index != NONE)
 				target_type = k_actor_target_prop;
 		}
 		if (target_type != actor->target_type)
 			target_changed = true;
 		else if (target_type == k_actor_target_prop)
-			target_changed = actor->prop_ref_index != actor->target.target_prop_ref_index;
+			target_changed = actor->current_target_prop_ref_index != actor->target.target_prop_ref_index;
 		else if (target_type == k_actor_target_point)
 			target_changed = path_point_distance_squared(&actor->target.point, &actor->requested_target_point) > k_target_change_distance_squared;
 		if (target_changed)
 			actor->target_ticks = 0;
 		actor->target_type = target_type;
 		if (target_type == k_actor_target_prop)
-			actor->target.target_prop_ref_index = actor->prop_ref_index;
+			actor->target.target_prop_ref_index = actor->current_target_prop_ref_index;
 		else if (target_type == k_actor_target_point)
 			actor->target.point = actor->requested_target_point;
 	}
@@ -320,9 +320,9 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 				if (actor->target_type == k_actor_target_prop)
 				{
 					long prop_ref_index = actor->target.target_prop_ref_index;
-					s_prop_datum *prop_ref = prop_ref_get(prop_ref_index);
-					s_actor_object_observation *target_state = prop_state_get_from_ref(prop_ref);
-					s_prop_tracking_view *target_view = prop_view_get_from_node(prop_ref);
+					s_prop_ref *prop_ref = prop_ref_get(prop_ref_index);
+					s_actor_object_observation *target_state = prop_observation_get_from_ref(prop_ref);
+					s_prop_tracking_view *target_view = prop_view_get_from_ref(prop_ref);
 
 					actor->target_distance = prop_ref->distance;
 					actor_get_prop_aim_point(actor_index, prop_ref_index, &aim_position, &actor->aim_position);
@@ -469,7 +469,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		// The blend mixes the weapon's first two firing patterns, from the first at 0 to the second at 1.
 		// It changes across bursts and recovery periods against the same target. Otherwise it starts again
 		// at the initial value for the difficulty.
-		short difficulty = g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty : _game_difficulty_normal;
+		short difficulty = g_current_game->game_mode == _game_mode_campaign_level ? g_current_game->difficulty : _game_difficulty_normal;
 		s_combat_ramp *ramp;
 
 		switch (difficulty)
@@ -547,7 +547,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			path_point_get_world_position(&actor->aim_base, &actor->aim_point_base);
 			if (actor->target_type == k_actor_target_prop)
 			{
-				s_actor_object_observation *target_state = prop_state_get_from_ref(prop_ref_get(actor->target.target_prop_ref_index));
+				s_actor_object_observation *target_state = prop_observation_get_from_ref(prop_ref_get(actor->target.target_prop_ref_index));
 
 				excluded_object = target_state->excluded_object_index;
 				real tracking = game_get_campaign_modifier(k_tracking_row) + pattern.tracking_fraction;
@@ -637,7 +637,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			real rate = pattern.firing_rate;
 
 			// The campaign bonus applies only to enemies of the player team.
-			if (g_current_game->game_type == _game_state_campaign &&
+			if (g_current_game->game_mode == _game_mode_campaign_level &&
 				g_campaign_modifiers_active[_campaign_modifier_double_enemy_fire_rate] &&
 				team_is_enemy(k_ai_player_team, actor->team))
 				rate = pattern.firing_rate * k_enemy_fire_rate_scale;
@@ -674,14 +674,14 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		}
 
 		// Mirror the main hand on the offhand weapon when present.
-		SET_FLAG(actor->unit_commands, _unit_input_main_primary_bit, primary_pressed);
+		SET_FLAG(actor->unit_action_requests, _unit_input_main_primary_bit, primary_pressed);
 		actor->primary_weapon_trigger = trigger_pressure;
-		SET_FLAG(actor->unit_commands, _unit_input_main_secondary_bit, secondary_pressed);
+		SET_FLAG(actor->unit_action_requests, _unit_input_main_secondary_bit, secondary_pressed);
 		if (offhand_weapon_index != NONE)
 		{
-			SET_FLAG(actor->unit_commands, _unit_input_offhand_primary_bit, primary_pressed);
+			SET_FLAG(actor->unit_action_requests, _unit_input_offhand_primary_bit, primary_pressed);
 			actor->offhand_weapon_trigger = trigger_pressure;
-			SET_FLAG(actor->unit_commands, _unit_input_offhand_secondary_bit, secondary_pressed);
+			SET_FLAG(actor->unit_action_requests, _unit_input_offhand_secondary_bit, secondary_pressed);
 		}
 	}
 }

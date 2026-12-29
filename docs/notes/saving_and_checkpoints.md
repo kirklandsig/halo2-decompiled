@@ -77,7 +77,7 @@ characters can too (`_condition_can_save` in
 The block is `k_game_state_size` bytes long, 8 KB short of 4 MB. Each part of the game takes its piece
 at startup with `game_state_reserve_block`, always in the same order. The save holds pointers into
 itself, so it fits only a game with the same version, the same pieces and the same address
-(`game_state_header_fits_build`). Its header, `s_arena_header`, also names the map, the game options and
+(`game_state_header_fits_build`). Its header, `s_saved_state_header`, also names the map, the game options and
 the part of the level that was loaded.
 
 ## The two copies

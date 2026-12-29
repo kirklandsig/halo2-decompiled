@@ -1,5 +1,8 @@
-/* The driver places voices around the listener and muffles them behind walls and doors.
-   Scripts can fade whole classes of sounds or prevent a cutscene from lowering their volume. */
+/* The voices of the sound driver and the volume fades of whole sound classes.
+   A voice is a buffer that places sounds around the listener. A standard voice uses a 3D buffer.
+   The driver muffles voices behind walls and doors.
+   Scripts and the game can fade whole classes of sounds. Scripts can also prevent a cutscene from lowering
+   their volume. */
 
 #ifndef SOUND_DRIVER_VOICES_AND_FADES_H
 #define SOUND_DRIVER_VOICES_AND_FADES_H
@@ -37,7 +40,8 @@ void __stdcall sound_classes_fade_by_name(char const *name, long target_bits, re
 void __fastcall sound_classes_set_ducking(char const *name, bool enable_ducking);
 
 /* Create a standard voice's 3D buffer and return true if the device creates it.
-   Route the buffer to speaker bins 6 through 9 and reverb bin 10.
+   Route the buffer to the mix bins of the four speakers and the reverb, 6 through 10 in e_sound_mixbin.
+   A mix bin is one of the device's 32 mixing buses.
    The game computes how distance lowers volume and motion changes pitch.
    Disable both device effects, called rolloff and Doppler. Return false if creation fails. */
 bool __fastcall sound_driver_voice_create_buffer(long voice_index);
@@ -53,8 +57,10 @@ void __fastcall sound_driver_set_volumes(s_sound_driver_volumes const *volumes);
    Obstruction measures blockage along the sound path, such as walls. Occlusion measures loss through doors.
    If either level differs by at least 0.001 from its last value sent, both update. Each positive
    rate limits its level's change per update. A reverb gain change alone does nothing.
-   An invalid voice, driver startup or a change in the submerged flag bypasses the threshold and
-   both rate limits. The flag tells whether the listener is inside its cluster's fog zone. */
+   A voice marked for a full update takes everything at once, without thresholds or rate limits. So does
+   every voice during driver startup. A change in the submerged flag bypasses both rate limits and the
+   threshold for the two levels, but not the one for the position.
+   The flag tells whether the listener is inside its cluster's fog zone. */
 void __fastcall sound_driver_voice_update(long voice_index, s_sound_driver_voice_parameters const *parameters);
 
 #endif

@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Chooses who speaks which line of dialogue for an event and runs one queue for the player's side
-   and one for everyone else. Each rule in the event's dialogue tag names a line, its tests and who may speak it.
+   and one for everyone else. One dialogue tag, shared by all speakers, groups its rules by event. Each rule names
+   a line, its tests and who may speak it.
    A weighted draw chooses among the candidates, each a speaker with a line.
    vocalization_collect_event_candidates tries the rules. vocalization_queues_update hands eligible lines
    to their units after the scheduled tick. A busy unit can defer a line.
@@ -86,7 +87,6 @@ enum
 // Bits and states of other records, which have names of their own in the headers given here.
 enum
 {
-	k_unit_camouflage_active_bit = 3, // _unit_camouflage_active_bit in unit_player_and_surface_entities.h
 	k_target_player_order_bit = 4, // the bit of k_order_target_player_flag in scenario_squads.h
 	k_first_known_prop_state = 1, // _prop_perceived in props.h
 	k_last_known_prop_state = 2 // _prop_just_lost in props.h
@@ -217,7 +217,9 @@ long vocalization_can_play_queued_line(long index, s_vocalization_table *table, 
 					else
 					{
 						short event_type = record->context.rule_group_index;
-						// The subject can be the event's target or source. Queued replies have rule group NONE.
+						// The lines of these events need a living subject, which can be the event's target or source.
+						// No caller of vocalization_request names the events 142, 159 and 198. Their meaning is
+						// unknown. Queued replies have rule group NONE.
 						if (event_type >= 0 && event_type < k_dialogue_rule_group_limit && record->context.target_index != NONE)
 						{
 							switch (event_type)
@@ -329,7 +331,7 @@ bool __stdcall vocalization_has_object_type(long object_index, long kind_name, r
 			if (!result)
 			{
 				object = DIALOGUE_UNIT(object_index);
-				long weapon = unit_inventory_weapon_index(object_index, object->current_weapon_index);
+				long weapon = unit_inventory_weapon_index(object_index, object->primary_weapon_slot);
 				if (weapon != NONE)
 				{
 					s_object_common_datum *other = OBJECT_DATUM_AT(weapon);
@@ -620,6 +622,7 @@ real vocalization_get_player_weight(long object_index)
 }
 
 // A line's animation field selects a gesture and its entry in g_vocalization_animation_table.
+// A name with a number tells how the gesture starts, not which motion it plays.
 // A directed gesture waits for the speaker to face the active look direction, which a higher-priority
 // look can change. Without a target, the speaker requests the gesture immediately.
 enum e_dialogue_gesture
@@ -779,7 +782,7 @@ PRIVATE __forceinline bool vocalization_speaker_targets_object(s_actor_view *act
 {
 	if (object_index != NONE)
 	{
-		long index = actor->prop_ref_index;
+		long index = actor->current_target_prop_ref_index;
 		if (index != NONE)
 			return prop_node_get(index)->object_index == object_index;
 	}
@@ -838,7 +841,7 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
 				 priority < k_immediate_dialogue_priority)))
 				eligible = false;
 		}
-		if ((bool)((object->state_flags >> k_unit_camouflage_active_bit) & 1))
+		if ((bool)((object->state_flags >> _unit_camouflage_active_bit) & 1))
 			eligible = false;
 		if ((object->object_type != _object_kind_biped || ((s_biped_record *)object)->biped_stun_ticks <= 0) && eligible &&
 			(previous_index == NONE || unit_dialogue_get_name(object_index) !=
@@ -1339,10 +1342,10 @@ long vocalization_choose_joint_speaker(long target_index, s_vocalization_table *
 		if (actor_index != NONE)
 		{
 			// The innermost joint behavior determines who can answer.
-			s_slot_owner_entry *owner = (s_slot_owner_entry *)(g_actors->data +
-				(actor_index & k_record_pool_index_mask) * sizeof(s_slot_owner_entry));
+			s_behavior_actor_view *owner = (s_behavior_actor_view *)(g_actors->data +
+				(actor_index & k_record_pool_index_mask) * sizeof(s_behavior_actor_view));
 			short slot = NONE;
-			for (short i = owner->current; i >= 0; i--)
+			for (short i = owner->deepest_slot_index; i >= 0; i--)
 			{
 				s_slot *candidate_slot = &owner->slots[i];
 				if (candidate_slot->type != NONE)
@@ -1781,6 +1784,7 @@ void vocalization_collect_event_candidates(short group_index, s_vocalization_tab
 			}
 		}
 		// Dialogue rules distinguish allies who have turned hostile from other enemies.
+		// If only one participant has a team, the relation is hostile. A team of NONE is everyone's enemy.
 		if (source_team == NONE && target_team == NONE)
 			relation = _vocalization_no_teams;
 		else if (source_team != NONE && source_team == target_team)

@@ -51,7 +51,7 @@ struct s_session_interface_globals
 
 	long map_load_status;           /* e_map_load_status for the selected map. */
 	long map_load_percent;          /* Includes maps the selected map depends on. */
-	long matchmaking_list_index;    /* Playlist for displayed levels, or NONE. */
+	long hopper_index;              /* Playlist for displayed levels, or NONE. */
 	s_session_interface_user users[MAXIMUM_PLAYERS_PER_MACHINE];
 
 	long session_reset_count[k_network_session_count]; /* Last user_reset_count seen in each slot. */

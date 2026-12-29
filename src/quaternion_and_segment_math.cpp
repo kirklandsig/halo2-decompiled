@@ -29,13 +29,14 @@
 /* What quaternion_transform_invert gives as the inverse of a scale of 0. */
 #define k_zero_scale_inverse 10000.f
 
-/* Flattens a point by dropping its coordinate along axis. side tells which way the surface faces along that axis
-   and decides the order of the other two. Defined in decal_placement.cpp. */
+/* Flattens a point by dropping its coordinate along axis. side is true if the surface's normal points in the
+   positive direction of that axis. It decides the order of the other two coordinates, so that corners that run
+   counterclockwise around the normal stay counterclockwise when flattened. Defined in decal_placement.cpp. */
 inline void decal_flatten_point(real const *point, short axis, bool side, point2f *out);
 
 // Blends linearly from first at fraction = 0 to second at 1 and normalizes the result.
 // A negative dot product selects -second for the shorter arc.
-// A nonpositive squared length gives the identity rotation.
+// If the squared length of the blend is 0, the result is the identity rotation.
 // @retail 0x11d950
 void quaternion_blend_linear(
 	quaternionf const *first,
@@ -279,13 +280,15 @@ PRIVATE inline real segment_sphere_dot_product(vector3f const *first, vector3f c
 	return first->i * second->i + first->j * second->j + first->k * second->k;
 }
 
-// Tells whether a line segment starts inside a sphere or enters it. direction is the vector to the segment's
-// end. The test solves a quadratic equation for the point of entry. c is positive for a start outside the sphere
-// and b is negative if the segment heads toward its middle.
+// Tells whether a line segment starts inside a sphere or enters it. displacement is the vector from the segment's
+// start to its end. The segment's line crosses the sphere's surface at the fractions t that solve
+// segment_length_squared * t * t + 2 * b * t + c = 0. The function tests whether the smaller t is below 1
+// without computing it. c is positive for a start outside the sphere. b is negative if the segment starts by
+// coming closer to the sphere's center.
 // @retail 0x11e5e0
 bool segment_intersects_sphere(
 	point3f const *segment_start,
-	vector3f const *direction,
+	vector3f const *displacement,
 	point3f const *sphere_origin,
 	real radius)
 {
@@ -301,7 +304,7 @@ bool segment_intersects_sphere(
 		return true;
 	else
 	{
-		vector3f segment = *direction;
+		vector3f segment = *displacement;
 		real b = segment_sphere_dot_product(&delta, &segment);
 
 		if (b >= 0.f)
@@ -309,6 +312,7 @@ bool segment_intersects_sphere(
 		else
 		{
 			real segment_length_squared = segment_sphere_dot_product(&segment, &segment);
+			// Without the usual factor 4, since b is half of the equation's middle term
 			real discriminant = b * b - segment_length_squared * c;
 
 			if (discriminant <= 0.f)
@@ -490,7 +494,8 @@ real ray_get_sphere_entry(
 // Twice the projected triangle's area must exceed 0.0001. A point just outside an edge can pass.
 // Outside an edge, twice the area between the edge and the projected point must be
 // below 0.0001 at AB and AC or at most 0.0001 at BC.
-// Only a hit sets weight_b and weight_c, the projected point's weights for vertex_b and vertex_c.
+// Only a hit sets weight_b and weight_c. In the projection the point is
+// vertex_a + weight_b * (vertex_b - vertex_a) + weight_c * (vertex_c - vertex_a).
 // @retail 0x11e800
 bool point_is_on_triangle(
 	point3f const *point, point3f const *vertex_a, point3f const *vertex_b, point3f const *vertex_c,
@@ -597,7 +602,8 @@ PRIVATE __forceinline void segment_distance_point_at(point3f const *origin, vect
 // tests that end against the other segment. It takes the lesser distance when both ends need testing.
 // Each endpoint test treats the other segment as its start if its length is 0.01 or less.
 // Nearly parallel segments and some short segments use averaged projections instead.
-// See parallel_segments_get_fractions. Both shortcuts can overestimate the distance.
+// See parallel_segments_get_fractions. The averaged projections and the use of a short segment's start
+// can both overestimate the distance.
 // @retail 0x11e130
 real segment_to_segment_distance_squared(
 	point3f const *first_start, vector3f const *first_vector,

@@ -750,7 +750,7 @@ void network_configuration_set_defaults()
 	configuration->bandwidth_reserve = 20480;
 	configuration->minimum_bandwidth_estimate = 51200;
 	configuration->minimum_measurement_time = k_minimum_measurement_ms;
-	configuration->maximum_over_threshold_fraction = 0.5f;
+	configuration->maximum_unconstrained_fraction = 0.5f;
 	configuration->probe_grace_count = 5;
 	configuration->probe_growth_margin = 65536;
 	configuration->estimate_growth_step = 32768;

@@ -46,8 +46,8 @@
 #define k_default_braking_acceleration 15.0f
 #define k_default_braking_deceleration 24.0f
 
-CHECK_OFFSET(s_path_search_state, location, 0x70);
-CHECK_SIZE(s_path_location, 0x1c);
+CHECK_OFFSET(s_path_search_state, link_exclusions, 0x70);
+CHECK_SIZE(s_path_link_exclusions, 0x1c);
 
 // Return true if the actor sets a goal for the start of a cover or peek animation and claims the position.
 // The bit k_dynamic_firing_position_flag in block_or_type selects a dynamic cover marker instead of a scenario position.
@@ -323,9 +323,9 @@ bool __stdcall actor_set_firing_position_goal(long actor_index, short goal_type,
 	else
 	{
 		actor_reset_movement_goal(actor_index);
-		// The exclusion mask, link count and saved links form one s_path_location.
+		// The exclusion mask, link count and saved links form one s_path_link_exclusions.
 		if (search)
-			memcpy(&actor->path_exclusion_mask, &search->location, sizeof(s_path_location));
+			memcpy(&actor->path_exclusion_mask, &search->link_exclusions, sizeof(s_path_link_exclusions));
 		actor_movement_goal_clear_record((s_actor_movement_goal *)&actor->goal_type);
 		actor->goal_type = goal_type;
 		actor->firing_position_reference = reference;
@@ -420,7 +420,7 @@ bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real g
 		real separation = 0.0f;
 		// The observation lookup needs the full prop reference behind the node view.
 		// Using the same node lookup here and below preserves the inlining of prop_node_get.
-		s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)prop_node_get(prop_ref_index));
+		s_actor_object_observation *state = prop_observation_get_from_ref((s_prop_ref *)prop_node_get(prop_ref_index));
 		prop_update_path_location(prop_ref_index);
 		if (actor->is_flying)
 			separation = path_point_world_distance(&actor->destination, &state->torso_marker_point);
@@ -443,7 +443,7 @@ bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real g
 	if (reset)
 	{
 		s_prop_node_view *node = prop_node_get(prop_ref_index);
-		s_prop_state_view *state = prop_node_state(node);
+		s_prop_observation_view *state = prop_node_observation(node);
 		actor_reset_movement_goal(actor_index);
 		actor_movement_goal_clear_record((s_actor_movement_goal *)&actor->goal_type);
 		actor->goal_type = _goal_prop;

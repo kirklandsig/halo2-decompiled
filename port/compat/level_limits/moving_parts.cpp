@@ -28,7 +28,7 @@ static long last_has(short number)
 static void port_test(void)
 {
 	static s_object_header_datum headers[2];
-	static s_path_object_sectors way;
+	static s_pathfinding_sector_owner way;
 	s_pathfinding_object *lift = (s_pathfinding_object *)memory_before_a_wall(sizeof(s_pathfinding_object));
 	point3f const point = { 1.0f, 2.0f, 3.0f };
 	vector3f const step = { 4.0f, 5.0f, 6.0f };

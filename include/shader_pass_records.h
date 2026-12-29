@@ -12,9 +12,11 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* Entries of a vertex shader tag (s_shader_tag), which has one vertex program for each kind of vertices.
-   Parts of the level and of models choose theirs by vertex kind (vertex_shader_get_variant). Kinds 0 to 2 use the entry
-   of that number. Kind 3 uses the section's program index plus 2 or, if the shader has no such entry, entry 0. */
+/* Entries of a vertex shader tag (s_vertex_shader_tag), which has one vertex program for each kind of vertices.
+   Parts of the level and of models choose theirs by the vertex_kind of their section (s_geometry_part_summary in
+   structure_geometry.h). vertex_shader_get_variant makes the choice. Kinds 0 to 2 use the entry of that number.
+   Kind 3 uses the section's lightmapped_program or no_lightmap_program plus 2 or, if the shader has no such entry,
+   entry 0. */
 enum
 {
 	_vertex_shader_variant_mesh = 1,  /* placed models and particle models */
@@ -32,7 +34,7 @@ enum { k_shader_range_count_mask = 0xfe00 };
 #define k_shader_range_high_byte 1
 #define k_shader_range_count_high_byte_mask 0xfe
 
-/* Bits of s_shader_pass_program_view::flags. The variant reads the image of the sky's reflection or the one for
+/* Bits of s_shader_pass_variant::flags. The variant reads the image of the sky's reflection or the one for
    refraction, which has to be ready before it draws. */
 enum
 {
@@ -176,7 +178,7 @@ enum
 {
 	/* Words in a mask of the shader inputs of one type, with a bit for each input. */
 	k_shader_input_mask_words = 2,
-	/* In s_shader_pass_program_view the pixel program starts at byte 6.
+	/* In s_shader_pass_variant the pixel program starts at byte 6.
 	   Its first separately named field, texture_modes, starts at byte 0xde. */
 	k_shader_pixel_program_prefix_size = 0xde - 6
 };
@@ -184,8 +186,8 @@ enum
 /* An instruction of a vertex program has 16 bytes. */
 enum { k_vertex_instruction_size_shift = 4 };
 
-/* One vertex program in a shader tag. The inputs array lists its vertex attributes in order. */
-struct s_shader_entry
+/* One vertex program in a vertex shader tag. The inputs array lists its vertex attributes in order. */
+struct s_vertex_shader_entry
 {
 	long unknown00;
 	dword input_count;
@@ -194,24 +196,24 @@ struct s_shader_entry
 	dword *program;
 	byte unknown14[8];
 };
-CHECK_SIZE(s_shader_entry, 0x1c);
-CHECK_OFFSET(s_shader_entry, byte_count, 0xc);
+CHECK_SIZE(s_vertex_shader_entry, 0x1c);
+CHECK_OFFSET(s_vertex_shader_entry, byte_count, 0xc);
 
 /* Vertex programs indexed by variant. A valid entry needs one complete instruction. */
-struct s_shader_tag
+struct s_vertex_shader_tag
 {
 	long unknown00;
 	dword entry_count;
-	s_shader_entry *entries;
+	s_vertex_shader_entry *entries;
 };
-CHECK_SIZE(s_shader_tag, 0xc);
-CHECK_OFFSET(s_shader_tag, entry_count, 4);
-CHECK_OFFSET(s_shader_tag, entries, 8);
+CHECK_SIZE(s_vertex_shader_tag, 0xc);
+CHECK_OFFSET(s_vertex_shader_tag, entry_count, 4);
+CHECK_OFFSET(s_vertex_shader_tag, entries, 8);
 
 #pragma pack(push, 2)
 /* One variant of a shader pass. The words named range select entries of the tables in
    s_shader_pass_definition. */
-struct s_shader_pass_program_view
+struct s_shader_pass_variant
 {
 	word texture_range;
 	word render_state_range;
@@ -227,7 +229,7 @@ struct s_shader_pass_program_view
 	byte pixel_constant_mappings[3 * sizeof(dword)]; /* PSC0Mapping, PSC1Mapping and PSFinalCombinerConstants. */
 	word combiner_part_range;
 	byte unknownf8[8];
-	long program; /* Vertex shader tag index, or NONE. */
+	long vertex_shader_tag; /* Index of the tag that holds the vertex programs (s_vertex_shader_tag), or NONE. */
 	/* The shader inputs that the variant reads, a bit for each */
 	dword vector_mask[k_shader_input_mask_words];
 	dword scalar_mask[k_shader_input_mask_words];
@@ -242,19 +244,19 @@ struct s_shader_pass_program_view
 	word input_vertex_value_range;
 	byte unknown126[0x132 - 0x126];
 };
-CHECK_SIZE(s_shader_pass_program_view, 0x132);
-CHECK_OFFSET(s_shader_pass_program_view, texture_modes, 0xde);
-CHECK_OFFSET(s_shader_pass_program_view, dot_mapping, 0xe2);
-CHECK_OFFSET(s_shader_pass_program_view, input_texture, 0xe6);
-CHECK_OFFSET(s_shader_pass_program_view, pixel_constant_mappings, 0xea);
-CHECK_OFFSET(s_shader_pass_program_view, combiner_part_range, 0xf6);
-CHECK_OFFSET(s_shader_pass_program_view, program, 0x100);
-CHECK_OFFSET(s_shader_pass_program_view, vector_mask, 0x104);
-CHECK_OFFSET(s_shader_pass_program_view, scalar_mask, 0x10c);
-CHECK_OFFSET(s_shader_pass_program_view, switch_mask, 0x114);
-CHECK_OFFSET(s_shader_pass_program_view, flags, 0x118);
-CHECK_OFFSET(s_shader_pass_program_view, closing_render_state_range, 0x11c);
-CHECK_OFFSET(s_shader_pass_program_view, input_vertex_value_range, 0x124);
+CHECK_SIZE(s_shader_pass_variant, 0x132);
+CHECK_OFFSET(s_shader_pass_variant, texture_modes, 0xde);
+CHECK_OFFSET(s_shader_pass_variant, dot_mapping, 0xe2);
+CHECK_OFFSET(s_shader_pass_variant, input_texture, 0xe6);
+CHECK_OFFSET(s_shader_pass_variant, pixel_constant_mappings, 0xea);
+CHECK_OFFSET(s_shader_pass_variant, combiner_part_range, 0xf6);
+CHECK_OFFSET(s_shader_pass_variant, vertex_shader_tag, 0x100);
+CHECK_OFFSET(s_shader_pass_variant, vector_mask, 0x104);
+CHECK_OFFSET(s_shader_pass_variant, scalar_mask, 0x10c);
+CHECK_OFFSET(s_shader_pass_variant, switch_mask, 0x114);
+CHECK_OFFSET(s_shader_pass_variant, flags, 0x118);
+CHECK_OFFSET(s_shader_pass_variant, closing_render_state_range, 0x11c);
+CHECK_OFFSET(s_shader_pass_variant, input_vertex_value_range, 0x124);
 
 /* One level of detail of a material, with a range of passes for each stage of drawing (e_render_mode). The renderer
    takes the first group whose threshold the scaled screen size reaches, or the last group if none qualifies.
@@ -318,7 +320,8 @@ struct s_shader_value_target
 	union
 	{
 		/* The channels of a color that the value fills. Bits 0 to 2 select red, green, blue, alpha, RGB, red, green or
-		   blue. For a shader input, numbers 5 to 7 give the texture width instead of a color's channel.
+		   blue. For a shader input, numbers 5 to 7 do not read the input. They ask for a texture's
+		   width, but a pixel constant names no texture stage, so the channel gets 1.
 		   Bits 3 to 5 select the wave of a scalar (e_shader_value_wave). */
 		byte channels;
 		byte sampler_state_type; /* e_shader_input_type, as above. */
@@ -427,7 +430,7 @@ CHECK_SIZE(s_shader_sampler_states, 0x18);
 struct s_shader_pass_definition
 {
 	long variant_count;
-	s_shader_pass_program_view *variants;
+	s_shader_pass_variant *variants;
 	long texture_binding_count;
 	s_shader_texture_binding *texture_bindings;
 	long render_state_count;
@@ -479,7 +482,7 @@ struct s_sorted_draw_record_view
 	dword geometry_key;
 	/* A visible part gives the address of the variant it selected. A queued surface always gives the first variant of the
 	   pass, even if it selected another. Particles, beams and placements select the first. */
-	s_shader_pass_program_view const *pass;
+	s_shader_pass_variant const *pass;
 };
 CHECK_SIZE(s_sorted_draw_record_view, 0x14);
 CHECK_OFFSET(s_sorted_draw_record_view, material_variant, 4);

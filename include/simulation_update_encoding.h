@@ -1,5 +1,6 @@
-/* Synchronous games send one update per tick with the players' actions, membership changes,
-   game time and random seed. */
+/* Packs and reads the tick updates of a synchronous game, in which every machine runs the same ticks.
+   The host sends one update per tick with the players' actions, membership changes, game time and
+   random seed. */
 
 #ifndef SIMULATION_UPDATE_ENCODING_H
 #define SIMULATION_UPDATE_ENCODING_H

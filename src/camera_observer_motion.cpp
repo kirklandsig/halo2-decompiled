@@ -5,7 +5,9 @@
    disables the check, and predicts which resources the view may need.
    camera_observer_is_near_point tests whether any assigned local camera is within a given radius.
 
-   Visibility searches find clusters (regions of the level) a camera may see.
+   The second subject of the file is separate from the observer. Visibility searches find
+   clusters (regions of the level) a camera may see. visibility_query.cpp and
+   view_projection_and_weather.cpp call them.
    visibility_find_potential_clusters uses the level's visibility bits and door positions.
    visibility_find_clusters_through_portals follows portals (flat openings between clusters)
    and records which part of the view reaches each cluster. */
@@ -51,7 +53,7 @@
 #include "value_limits.h"
 
 /* Each channel is a part of the view with its own blend time.
-   The channels are position, offset, screen offset, distance, field of view and orientation.
+   The channels are position, offset, screen shift, distance, field of view and orientation.
    The first two tables count values per channel in the curves and the state. The state uses
    forward and up vectors instead of a rotation vector. The third limits acceleration per component. */
 short g_camera_observer_curve_stride_table[k_camera_channel_count] = { 3, 3, 2, 1, 1, 3 };
@@ -101,7 +103,7 @@ struct s_camera_observer_motion
 	bool has_received_command;
 	byte is_following_object;	/* Position and axes in current are relative to object_matrix. The finished view is in world space. */
 	byte unknownb7; /* Unidentified byte before the finished view. */
-	s_view_setup state;
+	s_view_setup state; /* The finished view. In the step functions, state is a pointer to the whole record. */
 	struct
 	{
 		point3f position;
@@ -178,7 +180,8 @@ void camera_observer_step_acceleration(long user_index)
 	}
 }
 
-// Stores velocity with its sign reversed because the curve runs in time remaining.
+// Computes each channel's velocity at the end of the step and stores it in first_derivative.
+// The sign is reversed because the curve runs in time remaining.
 // At expiry, a saved view command uses the remaining displacement divided by the time step.
 // A reset flag on either the channel or the saved command gives zero instead.
 // If the saved command sets no view, the previous velocity stays in effect at expiry.
@@ -510,6 +513,8 @@ void camera_command_make_valid(s_observer_command *command)
 	}
 }
 
+/* ---- the window lists and the queue of the portal search ---- */
+
 /* A window is the part of the screen through which a cluster can be seen.
    Each camera has separate point pools for projected portals and clipped windows.
    Each projection and clipped window reserves 64 points. The full view uses its outline size. */
@@ -593,7 +598,7 @@ static inline long local_player_next(long index)
 
 	for (long i = start; i < k_local_player_limit; i++)
 	{
-		if (g_local_player_assignments->entries[i] != NONE)
+		if (g_local_player_assignments->players_by_user[i] != NONE)
 		{
 			result = i;
 			break;
@@ -862,7 +867,7 @@ bool visibility_windows_add_cluster(long *cluster_map, s_visibility_window_lists
 				if (frustum_build_from_camera(camera, entry->camera_index, &entry->rect,
 					(s_view_frustum *)volume))
 				{
-					volume->cluster_index = cluster_slot;
+					volume->cluster_position = cluster_slot;
 					volume->distance = entry->nearest_depth;
 					entry->volume_index = volume_index;
 					// Keep the plane of the portal that revealed this cluster.
@@ -977,9 +982,11 @@ void visibility_windows_merge(s_visibility_window_lists *lists, s_visibility_win
 #define k_standard_aspect 1.3333334f
 #define k_camera_minimum_projection_depth 0.0001f
 
-/* Computes the vertical field of view from the horizontal angle and aspect ratio. The screen
-   offset turns the view about the current coordinate system's up axis, then the view's right axis,
-   before conversion to world space. deviation measures how far the old forward direction projects
+/* Completes a view that has its axes, horizontal field of view, aspect ratio and screen shift.
+   Computes the vertical field of view and the ratio to the default angle, and turns forward and up
+   in place by the screen shift. The turn is about the current coordinate system's up axis, then
+   the view's right axis. If the axes are relative to an object, the caller converts them to world
+   space afterward. deviation measures how far the old forward direction projects
    from the center of a plane one unit ahead of the new view, with a lower limit on projection depth. */
 // @retail 0x171d90
 void camera_view_update_projection(s_view_setup *view)
@@ -1030,6 +1037,8 @@ void camera_view_build_from_axes(s_view_setup *view, point3f const *position, ve
 	location_find_for_position(&view->location, position);
 	camera_view_update_projection(view);
 }
+
+/* ---- the portals and the search through them ---- */
 
 /* The side from which the camera sees a portal (s_portal_projection::state). */
 enum e_portal_view_side
@@ -1472,6 +1481,8 @@ void __stdcall visibility_find_clusters_through_portals(long camera_count, s_pla
 	}
 }
 
+/* ---- the walls and the finished view of the observer ---- */
+
 // Returns true if an obstruction blocks the camera's path from start to end.
 // A hit writes the fraction of the line clear before impact. A miss leaves it unchanged.
 // The two masks differ only in whether fog planes count.
@@ -1517,17 +1528,20 @@ enum
 	k_wall_edge_halvings = 10
 };
 
-/* Shortens the follow distance using traces to the center and to four places around it. The offset extends the traces
-   without increasing the follow distance. The order of the parameters and the extra parentheses match the original's
-   code. */
+/* Shortens the follow distance where something blocks the camera. One trace runs from the followed point to the
+   center, the place behind the point at the full distance plus offset. Four more run to places around the center.
+   The offset extends the traces without increasing the follow distance. The order of the parameters and the extra
+   parentheses match the original's code. */
 // @retail 0x171830
 void camera_shorten_distance_for_walls(point3f const *point, real *distance, vector3f const *forward,
 	vector3f const *up, real offset)
 {
 	real center_fraction = 1.0f;
 
-	/* Fog planes are ignored when fog has a material and either fills the cluster
-	   or has the followed point on the negative side of its plane.
+	/* Fog planes are ignored when the fog plane at the cluster's fog index has a material and the fog
+	   either fills the cluster or has the followed point on the negative side of its plane.
+	   For a fog that fills the cluster, the index names a planar fog of the scenario, but the code
+	   still looks it up in the fog planes of the structure.
 	   The unsigned byte preserves 0xff for no fog and the high bit for a plane. */
 	s_location location;
 	location_find_for_position(&location, point);
@@ -1649,7 +1663,9 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 			lower_fraction = hit ? found_fraction : 1.0f;
 		}
 
-		// The blend uses signed lower offsets but absolute upper offsets.
+		// blend is the weight of the center's fraction. It is the offset of the end with the smaller
+		// clear fraction, or of upper if both are equal. The blend uses signed lower offsets but
+		// absolute upper offsets, so a negative lower gives the center a negative weight.
 		real keep_offset_sign;
 		if (upper_fraction > lower_fraction)
 		{
@@ -1836,7 +1852,7 @@ void __stdcall camera_observer_build_view(long user_index)
 
 	long player_index = NONE;
 	if (user_index != NONE)
-		player_index = g_local_player_assignments->entries[user_index];
+		player_index = g_local_player_assignments->players_by_user[user_index];
 	/* A player without a unit also uses the saved camera cluster for prediction if the
 	   initial spawn flag is clear and the cluster is valid in the same level structure.
 	   The structure index precedes the local camera clusters, hence the + 1. */

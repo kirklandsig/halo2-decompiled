@@ -19,13 +19,13 @@ struct s_component_frame_pair
 	transform4x3f frame_b;
 };
 
-struct s_shape_block_table;
+struct s_physics_model_tag;
 
 /* A view of s_physics_node_matrices that reaches the bodies and nodes of the physics model. */
 struct s_component_frame_owner
 {
 	byte unknown00[0x48];
-	s_shape_block_table *physics;
+	s_physics_model_tag *physics;
 };
 
 /* A nonzero strength replaces the friction of the limited hinge or ragdoll joint with this type and index.

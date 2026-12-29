@@ -78,11 +78,12 @@ void camera_observer_cameras_reset_all(void);
 void __fastcall geometry_part_list_find_index(
 	long strip_index, s_geometry_part_list const *list, long *zero_out, long *part_index, long *part_offset);
 
-/* Requests the whole list as the mode allows. Returns true if all selected geometry, lighting
-   and sound checks pass. Ordinary textures do not count. Missing or mismatched lightmaps pass.
-   Geometry and vertex colors need valid blocks already linked to cache slots. Assigned lightmap
-   bitmaps need an open request pool and a finished full-size read. Sound checks the first chunk
-   of each variation without starting reads. A short read counts. */
+/* Requests the whole list as the mode (e_predicted_resource_mode) allows. Returns true if all selected geometry,
+   lighting and sound checks pass. Ordinary textures do not count. Missing or mismatched lightmaps pass.
+   Geometry and vertex colors need valid blocks already linked to cache slots, which means that their data is loaded
+   and their pointers are set. An assigned lightmap bitmap needs a finished read of its full size. It fails between
+   maps, while the texture cache takes no requests. Sound checks the first chunk of each variation without starting
+   reads. A read that brought too few bytes counts as finished. */
 bool __fastcall predicted_resources_request(s_predicted_resource_block const *block, short mode);
 
 /* Requests the cluster's list without instance geometry, or just one instance definition's geometry.

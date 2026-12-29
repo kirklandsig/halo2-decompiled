@@ -5,6 +5,10 @@
 // and marks changes for sending in entry_table_flush_updates.
 // Each remote machine has a channel that asks the table to rate, write, read and apply creations and updates.
 // simulation_world_initialize starts the world. simulation_world_reset_replication clears its replicated state.
+// What is special to a type of entity is in its definition (c_simulation_entity_definition), which the table finds by
+// entity_type, an e_simulation_entity_type.
+// Three small functions here belong to other subjects. c_lifecycle_watcher::channel_may_retry_connection answers the
+// network observer. The two of c_link_connection_own_client write and read one bit of a connection's packets.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -18,7 +22,7 @@
 #include <xtl.h>
 #include "replication_entity_table.h"
 #include "replication_sender_reset.h"
-#include "replication_event_channel.h"
+#include "network_heap.h"
 #include "simulation_relevance.h"
 #include "entity_relevance.h"
 #include "simulation_objects.h"
@@ -30,9 +34,7 @@
 enum
 {
 	k_entity_type_bits = 5,
-	k_initial_state_buffer_size = 1024,
-	_connection_clients_agree = 0,
-	_connection_clients_disagree = 1
+	k_initial_state_buffer_size = 1024
 };
 
 #define k_entity_deletion_priority 0.85f
@@ -46,15 +48,15 @@ void simulation_world_reset_replication(c_simulation_world_state *world)
 	world->is_catching_up = false;
 	world->is_out_of_sync = false;
 	world->save_sync_pending = false;
-	if (world->state == _world_distributed_authority || world->state == _world_distributed_client)
+	if (world->role == _world_distributed_authority || world->role == _world_distributed_client)
 	{
 		// The distribution holds the entity table and event queue in fixed byte arrays.
-		replication_table_reset((s_replication_entity_table *)world->distribution->entities);
-		replication_table_clear_senders((s_replication_event_queue *)world->distribution->event_queue);
-		world->distribution->replicated_entries.reset_entries();
+		replication_table_reset((s_replication_entity_table *)world->distribution->entity_table);
+		replication_event_queue_clear_events((s_replication_event_queue *)world->distribution->event_queue);
+		world->distribution->entity_store.reset_entries();
 		world->clear_actors();
 	}
-	if (world->state == _world_synchronous_client)
+	if (world->role == _world_synchronous_client)
 		simulation_world_update_queue_clear(world);
 }
 
@@ -72,9 +74,9 @@ void entry_table_flush_updates(c_simulation_entity_database *table)
 		{
 			if (entry->has_game_entity)
 			{
-				c_simulation_entity_definition *handler = table->handlers->handlers[entry->handler_index];
+				c_simulation_entity_definition *definition = table->definitions->definitions[entry->entity_type];
 				long mask = entry->dirty_fields;
-				if (handler->collect_state_changes(entry, &mask, entry->state_size, entry->state) && mask)
+				if (definition->collect_state_changes(entry, &mask, entry->state_size, entry->state) && mask)
 					replication_table_mark(table->slot_table, entry->identifier, mask);
 			}
 			entry->dirty_fields = 0;
@@ -95,10 +97,10 @@ bool c_lifecycle_watcher::channel_may_retry_connection(long channel_index, long 
 bool c_simulation_entity_database::is_entity_valid(dword identifier)
 {
 	s_simulation_entity *entry = &entries[ENTRY_INDEX(identifier)];
-	c_simulation_entity_definition *handler = handlers->handlers[entry->handler_index];
+	c_simulation_entity_definition *definition = definitions->definitions[entry->entity_type];
 	bool result = false;
 	// The check can change the game state. The new host queues an invalid entity or its whole chain for deletion.
-	if (handler->accept_on_host_change(entry))
+	if (definition->accept_on_host_change(entry))
 	{
 		result = true;
 	}
@@ -115,10 +117,10 @@ void c_simulation_entity_database::advance_identifiers()
 		s_simulation_entity *entry = &entries[i];
 		if (entry->identifier != NONE)
 		{
-			c_simulation_entity_definition *handler = handlers->handlers[entry->handler_index];
+			c_simulation_entity_definition *definition = definitions->definitions[entry->entity_type];
 			byte salt = (byte)(((long)(entry->identifier >> (long)k_entity_salt_shift) + 1) % k_entity_salt_count);
 			entry->identifier = (entry->identifier & k_entity_index_mask) | ((dword)salt << (long)k_entity_salt_shift);
-			handler->on_identifier_changed(entry);
+			definition->on_identifier_changed(entry);
 		}
 	}
 }
@@ -130,16 +132,16 @@ void c_simulation_entity_database::advance_identifiers()
 dword c_simulation_entity_database::get_initial_update_mask(dword identifier)
 {
 	s_simulation_entity *entry = &entries[ENTRY_INDEX(identifier)];
-	c_simulation_entity_definition *handler = handlers->handlers[entry->handler_index];
+	c_simulation_entity_definition *definition = definitions->definitions[entry->entity_type];
 	dword result;
-	long size = handler->get_state_size();
+	long size = definition->get_state_size();
 	byte buffer[k_initial_state_buffer_size];
 	memset(buffer, 0, size);
-	handler->initialize_state(entry->creation_data_size, (long)entry->creation_data, size, buffer);
-	long bits = handler->get_update_field_count();
+	definition->initialize_state(entry->creation_data_size, (long)entry->creation_data, size, buffer);
+	long bits = definition->get_update_field_count();
 	result = (1 << bits) - 1;
 	// The definition takes the field mask as a signed long.
-	if (!handler->collect_state_changes(entry, (long *)&result, size, buffer))
+	if (!definition->collect_state_changes(entry, (long *)&result, size, buffer))
 	{
 		result = 0;
 	}
@@ -181,7 +183,7 @@ void c_simulation_entity_database::release_entity_blocks(dword identifier)
 			entry->state = 0;
 		}
 		entry->identifier = NONE;
-		entry->handler_index = NONE;
+		entry->entity_type = NONE;
 	}
 	else
 	{
@@ -199,19 +201,19 @@ void c_simulation_entity_database::release_entity_blocks(dword identifier)
 			entry->state = 0;
 		}
 		entry->identifier = NONE;
-		entry->handler_index = NONE;
+		entry->entity_type = NONE;
 	}
 }
 
 // Fills a new entity's table entry with its identifier, type, creation data and state.
 // The entry owns both blocks even before there is an object in the game.
 // @retail 0x8ae80
-void c_simulation_entity_database::fill_entry(dword identifier, long handler_index, long creation_size, long creation_address,
+void c_simulation_entity_database::fill_entry(dword identifier, long entity_type, long creation_size, long creation_address,
 	long state_size, long state_address)
 {
 	s_simulation_entity *entry = &entries[ENTRY_INDEX(identifier)];
 	entry->identifier = identifier;
-	entry->handler_index = (short)handler_index;
+	entry->entity_type = (short)entity_type;
 	entry->has_game_entity = 0;
 	entry->object_index = NONE;
 	entry->dirty_fields = 0;
@@ -260,11 +262,11 @@ static __forceinline void *entity_creation_data_block_allocate(long block_size, 
 // Returns true if it allocates and clears the creation data or the entity type needs none.
 // Reports the size in bytes. A size of zero gives a null pointer.
 // @retail 0x8af70
-bool c_simulation_entity_database::allocate_creation_data(long handler_index, long *size, void **creation_data)
+bool c_simulation_entity_database::allocate_creation_data(long entity_type, long *size, void **creation_data)
 {
 	void *block = 0;
 	bool result = true;
-	long block_size = handlers->handlers[handler_index]->get_creation_data_size();
+	long block_size = definitions->definitions[entity_type]->get_creation_data_size();
 	if (block_size > 0)
 	{
 		block = entity_creation_data_block_allocate(block_size, g_network_heap.allocator);
@@ -302,10 +304,10 @@ static __forceinline void *entity_state_block_allocate(long block_size, s_alloca
 // Returns true if it allocates and clears the state block for this entity type.
 // Reports the size in bytes and sets the state pointer to null on failure.
 // @retail 0x8b010
-bool c_simulation_entity_database::allocate_state(long handler_index, long *size, void **state)
+bool c_simulation_entity_database::allocate_state(long entity_type, long *size, void **state)
 {
 	bool result = true;
-	long block_size = handlers->handlers[handler_index]->get_state_size();
+	long block_size = definitions->definitions[entity_type]->get_state_size();
 	void *block = entity_state_block_allocate(block_size, g_network_heap.allocator);
 	if (block)
 	{
@@ -339,14 +341,14 @@ bool c_link_connection_own_client::write_packet(long sequence, s_bitstream *stre
 	return false;
 }
 
-// Returns 0 if both ends agree whether all clients take part.
-// Otherwise returns 1 and the connection skips the rest of the packet.
+// Reads that bit. Returns _packet_read_done if both ends agree whether all clients take part. Otherwise returns
+// _packet_read_discard_rest, and the connection skips the rest of the packet.
 // @retail 0x89390
 long c_link_connection_own_client::read_packet(dword *sequence, s_bitstream *stream)
 {
-	long result = _connection_clients_agree;
+	long result = _packet_read_done;
 	if (bitstream_read_flag(stream) != ((s_own_client_view const *)this)->read_by_all_clients)
-		result = _connection_clients_disagree;
+		result = _packet_read_discard_rest;
 	return result;
 }
 
@@ -358,18 +360,18 @@ bool c_simulation_entity_database::write_creation(dword identifier, dword flags,
 {
 	bool result = true;
 	s_simulation_entity *entry = &entries[ENTRY_INDEX(identifier)];
-	c_simulation_entity_definition *handler = handlers->handlers[entry->handler_index];
+	c_simulation_entity_definition *definition = definitions->definitions[entry->entity_type];
 	*written_mask = 0;
-	stream_write_checked(stream, entry->handler_index, k_entity_type_bits);
-	handler->write_creation_data(entry->creation_data_size, entry->creation_data, observers, stream);
-	dword mask = handler->get_creation_update_mask();
+	stream_write_checked(stream, entry->entity_type, k_entity_type_bits);
+	definition->write_creation_data(entry->creation_data_size, entry->creation_data, observers, stream);
+	dword mask = definition->get_creation_update_mask();
 	if (mask)
 	{
 		dword update_flags = mask & flags;
 		stream_write_bit(stream, update_flags != 0);
 		if (update_flags)
 		{
-			if (!handler->write_update(true, update_flags, written_mask, entry->state_size, entry->state,
+			if (!definition->write_update(true, update_flags, written_mask, entry->state_size, entry->state,
 				observers, stream, reserved_bits) ||
 				*written_mask != update_flags)
 			{
@@ -397,16 +399,16 @@ PRIVATE __forceinline void entity_received_block_free(s_allocator_globals *sourc
 // Allocation failure returns _replication_read_failed. Other failures return _replication_read_bad_data.
 // Reusing result for the mask matches the original's code.
 // @retail 0x8a6f0
-long c_simulation_entity_database::read_creation(long identifier, long *handler_index_out, dword *mask_out,
+long c_simulation_entity_database::read_creation(long identifier, long *entity_type_out, dword *mask_out,
 	long block_capacity, long *block_count, s_update_block *blocks, s_bitstream *stream)
 {
 	long result = _replication_read_bad_data;
-	long handler_index = bitstream_read_number(stream, k_entity_type_bits);
-	c_simulation_entity_definition *handler = handlers->handlers[handler_index];
-	if (handler)
+	long entity_type = bitstream_read_number(stream, k_entity_type_bits);
+	c_simulation_entity_definition *definition = definitions->definitions[entity_type];
+	if (definition)
 	{
-		long creation_size = handler->get_creation_data_size();
-		long state_size = handler->get_state_size();
+		long creation_size = definition->get_creation_data_size();
+		long state_size = definition->get_state_size();
 		void *creation_data = 0;
 		void *state;
 		if (creation_size > 0)
@@ -415,23 +417,23 @@ long c_simulation_entity_database::read_creation(long identifier, long *handler_
 			if (!creation_data)
 				result = _replication_read_failed;
 		}
-		state = handle_allocate(state_size);
+		state = network_heap_allocate_inline(state_size);
 		if (!state)
 			result = _replication_read_failed;
 		if ((!creation_size || creation_data) && state)
 		{
 			if (creation_size > 0)
 				memset(creation_data, 0, creation_size);
-			if (handler->read_creation_data(creation_size, creation_data, stream) &&
-				handler->initialize_state(creation_size, (long)creation_data, state_size, state))
+			if (definition->read_creation_data(creation_size, creation_data, stream) &&
+				definition->initialize_state(creation_size, (long)creation_data, state_size, state))
 			{
 				// Only fields allowed at creation may override the initial state.
-				dword mask = handler->get_creation_update_mask();
+				dword mask = definition->get_creation_update_mask();
 				result = 0;
 				if (!mask || !bitstream_read_flag(stream) ||
-					(handler->read_update(true, (dword *)&result, state_size, state, stream) && !(result & ~mask)))
+					(definition->read_update(true, (dword *)&result, state_size, state, stream) && !(result & ~mask)))
 				{
-					*handler_index_out = handler_index;
+					*entity_type_out = entity_type;
 					*mask_out = result;
 					blocks[*block_count].type = _payload_entity_creation;
 					blocks[*block_count].size = (short)creation_size;
@@ -459,7 +461,7 @@ long c_simulation_entity_database::read_creation(long identifier, long *handler_
 // Adds an entity that another machine created and tries to make what it stands for in the game. The entry takes
 // over the blocks and clears the list, so that the caller does not free them.
 // @retail 0x8a920
-void c_simulation_entity_database::create(dword identifier, long handler_index, long update_flags,
+void c_simulation_entity_database::create(dword identifier, long entity_type, long update_flags,
 	long block_count, s_update_block *blocks)
 {
 	long creation_size = blocks[0].size;
@@ -467,14 +469,15 @@ void c_simulation_entity_database::create(dword identifier, long handler_index, 
 	long state_size = blocks[1].size;
 	void *state = blocks[1].block;
 	memset(blocks, 0, block_count * sizeof(s_update_block));
-	c_simulation_entity_definition *handler = handlers->handlers[handler_index];
-	fill_entry(identifier, handler_index, creation_size, (long)creation_data, state_size, (long)state);
+	c_simulation_entity_definition *definition = definitions->definitions[entity_type];
+	fill_entry(identifier, entity_type, creation_size, (long)creation_data, state_size, (long)state);
 	s_simulation_entity *entry = &entries[ENTRY_INDEX(identifier)];
-	entry->has_game_entity = handler->create_in_game(entry, entry->creation_data_size, entry->creation_data,
+	entry->has_game_entity = definition->create_in_game(entry, entry->creation_data_size, entry->creation_data,
 		update_flags, entry->state_size, entry->state) != false;
 }
 
-// Rates the priority and estimates the bit cost of sending an entity's creation to this view.
+// Rates the priority and estimates the bit cost of sending an entity's creation to one remote machine.
+// The observers are the players on that machine.
 // Both are zero if creation is ruled out. If the type allows an initial update, the estimate includes
 // its presence bit and an update estimate even when no requested fields can accompany creation.
 // @retail 0x8a460
@@ -482,17 +485,17 @@ void c_simulation_entity_database::creation_relevance(dword identifier, dword fl
 	s_replication_observer_set const *observers, real *relevance, long *bits)
 {
 	s_simulation_entity *entry = &entries[ENTRY_INDEX(identifier)];
-	c_simulation_entity_definition *handler = handlers->handlers[entry->handler_index];
-	if ((observers->is_unsynchronized && !handler->required_for_join(entry)) || !handler->can_create_for_view(entry, observers))
+	c_simulation_entity_definition *definition = definitions->definitions[entry->entity_type];
+	if ((observers->is_unsynchronized && !definition->required_for_join(entry)) || !definition->can_create_for_view(entry, observers))
 	{
 		*relevance = 0.0f;
 		*bits = 0;
 	}
 	else
 	{
-		// The entry is g_network_configuration.creation_settings[entry->handler_index].
+		// The entry is g_network_configuration.creation_settings[entry->entity_type].
 		// The cast between the two views of the settings matches the original's code.
-		s_creation_settings const *settings = (s_creation_settings const *)&g_network_configuration.simulation_entity_settings[entry->handler_index];
+		s_creation_settings const *settings = (s_creation_settings const *)&g_network_configuration.simulation_entity_settings[entry->entity_type];
 		real priority;
 		real priority_range;
 		// A positive fixed priority counts as it is. Otherwise distance and aim choose one in the range.
@@ -508,17 +511,17 @@ void c_simulation_entity_database::creation_relevance(dword identifier, dword fl
 			priority = priority_range * priority + settings->creation_priority[0];
 		}
 		*relevance = priority;
-		handler->estimate_creation_bits(entry, observers, bits);
-		dword mask = handler->get_creation_update_mask();
+		definition->estimate_creation_bits(entry, observers, bits);
+		dword mask = definition->get_creation_update_mask();
 		if (mask)
 		{
 			(*bits)++;
-			s_update_state state;
-			state.flags = mask & flags;
-			state.time = 0;
-			state.observers = (s_relevance_observers const *)observers;
+			s_pending_update pending_update;
+			pending_update.flags = mask & flags;
+			pending_update.time = 0;
+			pending_update.observers = (s_relevance_observers const *)observers;
 			long update_bits;
-			handler->estimate_update_bits(entry, &state, &update_bits);
+			definition->estimate_update_bits(entry, &pending_update, &update_bits);
 			*bits += update_bits;
 		}
 	}
@@ -530,7 +533,7 @@ void c_simulation_entity_database::creation_relevance(dword identifier, dword fl
 void c_simulation_entity_database::describe_creation(dword identifier, long observers, long buffer_size, long buffer)
 {
 	s_simulation_entity *entry = &entries[ENTRY_INDEX(identifier)];
-	handlers->handlers[entry->handler_index]->describe_creation(entry, observers, buffer_size, buffer);
+	definitions->definitions[entry->entity_type]->describe_creation(entry, observers, buffer_size, buffer);
 }
 
 // Writes the requested state fields that fit and returns true if the definition succeeds and writes
@@ -540,9 +543,9 @@ bool c_simulation_entity_database::write_update(dword identifier, dword flags, l
 	long reserved_bits, dword *written_mask)
 {
 	s_simulation_entity *entry = &entries[ENTRY_INDEX(identifier)];
-	c_simulation_entity_definition *handler = handlers->handlers[entry->handler_index];
+	c_simulation_entity_definition *definition = definitions->definitions[entry->entity_type];
 	*written_mask = 0;
-	if (handler->write_update(false, flags, written_mask, entry->state_size, entry->state,
+	if (definition->write_update(false, flags, written_mask, entry->state_size, entry->state,
 		observers, stream, reserved_bits) && *written_mask != 0)
 		return true;
 	return false;
@@ -560,7 +563,7 @@ long c_simulation_entity_database::read_update(dword identifier, long *updated_f
 		entry = entries[ENTRY_INDEX(identifier)].identifier == identifier ? &entries[ENTRY_INDEX(identifier)] : 0;
 	if (entry)
 	{
-		c_simulation_entity_definition *handler = handlers->handlers[entry->handler_index];
+		c_simulation_entity_definition *definition = definitions->definitions[entry->entity_type];
 		// The retry reloads the saved size after compaction.
 		long volatile state_size = entry->state_size;
 		s_allocator_globals *globals = g_network_heap.allocator;
@@ -580,7 +583,7 @@ long c_simulation_entity_database::read_update(dword identifier, long *updated_f
 			if (stream->mode == _bitstream_mode_skipping)
 			{
 				memset(state, 0, entry->state_size);
-				if (handler->initialize_state(entry->creation_data_size, (long)entry->creation_data, entry->state_size, state))
+				if (definition->initialize_state(entry->creation_data_size, (long)entry->creation_data, entry->state_size, state))
 					success = true;
 			}
 			else
@@ -591,7 +594,7 @@ long c_simulation_entity_database::read_update(dword identifier, long *updated_f
 			if (success)
 			{
 				long updated_flags = 0;
-				if (handler->read_update(false, (dword *)&updated_flags, entry->state_size, state, stream))
+				if (definition->read_update(false, (dword *)&updated_flags, entry->state_size, state, stream))
 				{
 					*updated_flags_out = updated_flags;
 					blocks[*block_count].type = _payload_entity_state;
@@ -626,9 +629,9 @@ void c_simulation_entity_database::apply_update(dword identifier, long update_fl
 	s_simulation_entity *entry = &entries[ENTRY_INDEX(identifier)];
 	// The update was read for this entity, but an earlier message of the same packet can have removed or replaced it.
 	PORT_LEAVE_IF(entry->identifier != identifier || entry->state_size != blocks->size);
-	c_simulation_entity_definition *handler = handlers->handlers[entry->handler_index];
+	c_simulation_entity_definition *definition = definitions->definitions[entry->entity_type];
 	memcpy(entry->state, blocks->block, entry->state_size);
-	handler->apply_update(entry, update_flags, entry->state_size, entry->state);
+	definition->apply_update(entry, update_flags, entry->state_size, entry->state);
 }
 
 // Estimates the priority and minimum bit cost of an update.
@@ -638,7 +641,7 @@ void c_simulation_entity_database::update_relevance(dword identifier, dword flag
 	s_replication_observer_set const *observers, real *relevance, long *bits)
 {
 	s_simulation_entity *entry = &entries[ENTRY_INDEX(identifier)];
-	c_simulation_entity_definition *handler = handlers->handlers[entry->handler_index];
+	c_simulation_entity_definition *definition = definitions->definitions[entry->entity_type];
 	if (observers->is_unsynchronized)
 	{
 		*relevance = 0.0f;
@@ -646,12 +649,12 @@ void c_simulation_entity_database::update_relevance(dword identifier, dword flag
 	}
 	else
 	{
-		s_update_state state;
-		state.flags = flags;
-		state.time = last_send_time;
-		state.observers = (s_relevance_observers const *)observers;
-		handler->estimate_update_bits(entry, &state, bits);
-		*relevance = simulation_entity_get_update_relevance(0, (struct s_entity_relevance_request const *)entry, &state, 0);
+		s_pending_update pending_update;
+		pending_update.flags = flags;
+		pending_update.time = last_send_time;
+		pending_update.observers = (s_relevance_observers const *)observers;
+		definition->estimate_update_bits(entry, &pending_update, bits);
+		*relevance = simulation_entity_get_update_priority(0, (struct s_entity_relevance_request const *)entry, &pending_update, 0);
 	}
 }
 
@@ -673,7 +676,7 @@ void c_simulation_entity_database::remove_from_game(dword identifier)
 	s_simulation_entity *entry = &entries[ENTRY_INDEX(identifier)];
 	if (entry->has_game_entity)
 	{
-		handlers->handlers[entry->handler_index]->remove_from_game(entry);
+		definitions->definitions[entry->entity_type]->remove_from_game(entry);
 		entry->has_game_entity = 0;
 		entry->dirty_fields = 0;
 	}
@@ -704,7 +707,7 @@ void c_simulation_entity_database::reset_entries()
 		else
 		{
 			entry->identifier = NONE;
-			entry->handler_index = NONE;
+			entry->entity_type = NONE;
 		}
 	}
 	busy = false;
@@ -716,11 +719,11 @@ void c_simulation_entity_database::reset_entries()
 void c_simulation_entity_database::capture_from_game(dword identifier)
 {
 	s_simulation_entity *entry = &entries[ENTRY_INDEX(identifier)];
-	c_simulation_entity_definition *handler = handlers->handlers[entry->handler_index];
-	handler->capture_creation_data(entry, entry->creation_data_size, entry->creation_data);
-	handler->initialize_state(entry->creation_data_size, (long)entry->creation_data, entry->state_size, entry->state);
+	c_simulation_entity_definition *definition = definitions->definitions[entry->entity_type];
+	definition->capture_creation_data(entry, entry->creation_data_size, entry->creation_data);
+	definition->initialize_state(entry->creation_data_size, (long)entry->creation_data, entry->state_size, entry->state);
 	entry->has_game_entity = true;
-	entry->dirty_fields = (1 << handler->get_update_field_count()) - 1;
+	entry->dirty_fields = (1 << definition->get_update_field_count()) - 1;
 }
 
 // Frees a block that a failed chain leaves over. The unused query is there to match the original's code.
@@ -746,10 +749,10 @@ PRIVATE __forceinline void entity_new_block_free(s_allocator_globals *source_glo
 /* Creates an entity of the given type on this machine, with cleared creation data and state. Returns its
    identifier, or NONE. The copies of the parameters are there to match the original's code. */
 // @retail 0x8a110
-long entity_table_new_entity(c_simulation_entity_database *table, long handler_index)
+long entity_table_new_entity(c_simulation_entity_database *table, long entity_type)
 {
 	c_simulation_entity_database *entity_table = table;
-	long definition_index = *(volatile long *)&handler_index;
+	long entity_type_copy = *(volatile long *)&entity_type;
 	long result = NONE;
 	c_simulation_entity_database *const *table_reference = &table;
 	long creation_size;
@@ -757,8 +760,8 @@ long entity_table_new_entity(c_simulation_entity_database *table, long handler_i
 	long state_size;
 	void *state = 0;
 
-	if (entity_table->allocate_creation_data(definition_index, &creation_size, &creation_data) &&
-		entity_table->allocate_state(definition_index, &state_size, &state))
+	if (entity_table->allocate_creation_data(entity_type_copy, &creation_size, &creation_data) &&
+		entity_table->allocate_state(entity_type_copy, &state_size, &state))
 	{
 		s_replication_entity_table *slots = entity_table->slot_table;
 		long identifier = NONE;
@@ -768,14 +771,14 @@ long entity_table_new_entity(c_simulation_entity_database *table, long handler_i
 		result = identifier;
 		if (identifier != NONE)
 		{
-			entity_table->fill_entry(identifier, handler_index, creation_size, (long)creation_data, state_size, (long)state);
+			entity_table->fill_entry(identifier, entity_type, creation_size, (long)creation_data, state_size, (long)state);
 			goto done;
 		}
 	}
 	if (creation_data)
-		entity_new_block_free(g_network_heap.allocator, creation_data, &handler_index);
+		entity_new_block_free(g_network_heap.allocator, creation_data, &entity_type);
 	if (state)
-		entity_new_block_free(g_network_heap.allocator, state, &handler_index);
+		entity_new_block_free(g_network_heap.allocator, state, &entity_type);
 done:
 	return result;
 }
@@ -785,7 +788,7 @@ done:
    chain has identifiers. On failure returns false and frees the data and state blocks, but
    replication_table_create_chain leaves any slots it already reserved in use. */
 // @retail 0x8a210
-bool entity_table_new_entities(long *identifiers, c_simulation_entity_database *table, long count, long const *handler_indices)
+bool entity_table_new_entities(long *identifiers, c_simulation_entity_database *table, long count, long const *entity_type_list)
 {
 	void *creation_blocks[k_entity_chain_limit];
 	void *states[k_entity_chain_limit];
@@ -801,8 +804,8 @@ bool entity_table_new_entities(long *identifiers, c_simulation_entity_database *
 
 	for (i = 0; i < count; i++)
 	{
-		if (!table->allocate_creation_data(handler_indices[i], &creation_sizes[i], &creation_blocks[i]) ||
-			!table->allocate_state(handler_indices[i], &state_sizes[i], &states[i]))
+		if (!table->allocate_creation_data(entity_type_list[i], &creation_sizes[i], &creation_blocks[i]) ||
+			!table->allocate_state(entity_type_list[i], &state_sizes[i], &states[i]))
 		{
 			result = false;
 			break;
@@ -813,7 +816,7 @@ bool entity_table_new_entities(long *identifiers, c_simulation_entity_database *
 	if (result)
 	{
 		for (i = 0; i < count; i++)
-			table->fill_entry(identifiers[i], handler_indices[i], creation_sizes[i], (long)creation_blocks[i],
+			table->fill_entry(identifiers[i], entity_type_list[i], creation_sizes[i], (long)creation_blocks[i],
 				state_sizes[i], (long)states[i]);
 	}
 	else
@@ -832,7 +835,7 @@ bool entity_table_new_entities(long *identifiers, c_simulation_entity_database *
 // Tells whether the world belongs to a distributed game, on either side.
 inline bool simulation_world_distributes(c_simulation_world_state const *world)
 {
-	return world->state == _world_distributed_authority || world->state == _world_distributed_client;
+	return world->role == _world_distributed_authority || world->role == _world_distributed_client;
 }
 
 /* Sets up an empty event queue. */
@@ -853,7 +856,7 @@ inline void entry_table_initialize(c_simulation_entity_database *table, c_simula
 	table->busy = false;
 	table->world = (long)world;
 	table->distribution = (long)distribution;
-	table->handlers = (c_simulation_entity_database::s_entity_handlers *)definitions;
+	table->definitions = (c_simulation_entity_database::s_definition_table *)definitions;
 	table->slot_table->owner = (c_replication_entity_owner *)table;
 	table->reset_entries();
 	table->initialized = true;
@@ -861,40 +864,40 @@ inline void entry_table_initialize(c_simulation_entity_database *table, c_simula
 
 /* Connects the event dispatcher to its world, queue, entity table and definitions. */
 inline void distribution_events_initialize(s_event_distribution *events, c_simulation_world_state *world,
-	s_replication_event_queue *senders, c_simulation_entity_database *entities, void *definitions)
+	s_replication_event_queue *queue, c_simulation_entity_database *entities, void *definitions)
 {
 	events->definitions = (s_simulation_event_definitions *)definitions;
 	events->world = world;
-	events->owner = senders;
-	events->entities = entities;
-	senders->dispatcher = (c_replication_event_dispatch *)events;
+	events->queue = queue;
+	events->entity_store = entities;
+	queue->dispatcher = (c_replication_event_dispatch *)events;
 	events->initialized = true;
 }
 
 // Sets up the world for the selected simulation mode before connecting to other machines.
 // Only a distributed game needs the entity table and the event queue.
 // @retail 0x68c00
-void simulation_world_initialize(s_simulation_world_owner *owner, void *definitions,
+void simulation_world_initialize(s_simulation_world_owner *watcher, void *definitions,
 	s_simulation_distribution *distribution, c_simulation_world_state *world)
 {
 	// Simulation modes and world roles use different numbers for host and client.
-	world->owner = owner;
+	world->watcher = watcher;
 	switch (g_current_game->simulation_mode)
 	{
 	case _simulation_local:
-		world->state = _world_local;
+		world->role = _world_local;
 		break;
 	case _simulation_synchronous_authority:
-		world->state = _world_synchronous_authority;
+		world->role = _world_synchronous_authority;
 		break;
 	case _simulation_synchronous_client:
-		world->state = _world_synchronous_client;
+		world->role = _world_synchronous_client;
 		break;
 	case _simulation_distributed_authority:
-		world->state = _world_distributed_authority;
+		world->role = _world_distributed_authority;
 		break;
 	case _simulation_distributed_client:
-		world->state = _world_distributed_client;
+		world->role = _world_distributed_client;
 		break;
 	default:
 		__assume(0);
@@ -917,12 +920,12 @@ void simulation_world_initialize(s_simulation_world_owner *owner, void *definiti
 	{
 		// The distribution starts with the slot table and event queue, stored as byte arrays.
 		world->distribution = distribution;
-		replication_table_initialize((s_replication_entity_table *)distribution->entities);
+		replication_table_initialize((s_replication_entity_table *)distribution->entity_table);
 		event_queue_initialize((s_replication_event_queue *)world->distribution->event_queue,
-			(s_replication_entity_table *)world->distribution->entities);
-		entry_table_initialize(&world->distribution->replicated_entries, world, world->distribution, definitions);
+			(s_replication_entity_table *)world->distribution->entity_table);
+		entry_table_initialize(&world->distribution->entity_store, world, world->distribution, definitions);
 		distribution_events_initialize(&world->distribution->events, world,
-			(s_replication_event_queue *)world->distribution->event_queue, &world->distribution->replicated_entries,
+			(s_replication_event_queue *)world->distribution->event_queue, &world->distribution->entity_store,
 			definitions);
 	}
 	else
@@ -934,7 +937,7 @@ void simulation_world_initialize(s_simulation_world_owner *owner, void *definiti
 	}
 
 	// Only synchronous clients play ticks from a queue.
-	if (world->state == _world_synchronous_client)
+	if (world->role == _world_synchronous_client)
 	{
 		world->block_count = 0;
 		world->first_block = 0;

@@ -1,5 +1,7 @@
-/* Havok keeps an agent for each pair of shapes that may touch. Some agents can sweep one shape
-   past the other or keep a contact manager for the pair. */
+/* The base classes of the collision agents. The Havok physics library keeps an agent for each pair of
+   shapes that may touch. The agent tests the pair and manages its contacts. Some agents can sweep one
+   shape past the other or keep a contact manager for the pair. The contact manager accepts or refuses
+   each contact and gives an accepted one its ID. */
 
 #ifndef PAIR_AGENT_BASE_H
 #define PAIR_AGENT_BASE_H

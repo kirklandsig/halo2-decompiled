@@ -41,7 +41,7 @@ static void port_test(void)
 {
 	transform4x3f matrix = port_zero_transform;
 
-	port_effects.flags = k_camera_shake_active_flag;
+	port_effects.shake_flags = k_camera_shake_active_flag;
 	*(real *)&port_effects.shake_strength = 1.0f;
 	port_effects.shake_angles[0] = port_effects.shake_angles[1] = port_effects.shake_angles[2] = 1.0f;
 	port_effects.shake_distance.x = port_effects.shake_distance.y = port_effects.shake_distance.z = 1.0f;

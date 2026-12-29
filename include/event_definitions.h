@@ -1,6 +1,7 @@
 /* Network games send unit actions, damage, weapon and projectile effects and game events
    between machines. Each event definition tells the dispatcher what to send and how to play it back.
-   c_event_definition declares the methods that the dispatcher calls, and the events derived from it follow.
+   c_event_definition declares the methods that the dispatcher calls, and the events derived from it follow,
+   except c_device_touch_event, which is in simulation_item_events.cpp.
    Only c_game_engine_event, the last class, has the same methods without deriving from it. */
 
 #ifndef EVENT_DEFINITIONS_H
@@ -173,9 +174,11 @@ public:
 	virtual bool decode(long data_size, void *payload, s_bitstream *stream);
 };
 
-/* Requests an attack from an outside seat on the rider in its target seat, which can be empty.
-   Returns true once requested, even if the unit refuses. The unit must occupy the outside seat.
-   Only a live vehicle allows entry first. The estimate is 32 bits for the five-bit seat. */
+/* Requests that a unit board a vehicle and returns true once requested, even if the unit refuses.
+   The event names a boarding seat, from which the unit attacks the rider in another seat, its target seat.
+   The target seat can be empty. The unit must occupy the boarding seat. On a live vehicle, a unit that is
+   not there yet enters the seat first and any other occupant leaves it. A wreck accepts only a unit
+   already in the seat. The estimate is 32 bits for the five-bit seat. */
 class c_unit_board_vehicle_event_definition : public c_unit_vehicle_event_definition
 {
 public:
@@ -247,8 +250,9 @@ public:
 	virtual bool apply(long entity_count, long const *entities, long data_size, void const *event_data);
 };
 
-/* Returns true if it passes a request to destroy a damage stage or play its delay effect
-   to the damage system. Skips stages already destroyed and delay requests with no effect to play. */
+/* Destroys one stage of damage to a region of an object, or plays the effect that warns of it during
+   the delay before destruction. Returns true if it passes the request to the damage system.
+   Skips stages already destroyed and delay requests with no effect to play. */
 class c_damage_section_response_event_definition : public c_event_definition
 {
 public:
@@ -264,7 +268,8 @@ public:
 	virtual bool apply(long entity_count, long const *entities, long data_size, void const *event_data);
 };
 
-/* Handles the aftermath of a hit and returns true if the target exists, even without a valid damage tag.
+/* Applies the host's damage report to the target of a hit, with its impulses and reactions.
+   Returns true if the target exists, even without a valid damage tag.
    With a valid tag, rebuilds the report using the attacker slot's current player and team or NONE for both.
    The base event type, zero, is damage aftermath. */
 class c_damage_aftermath_event_definition : public c_event_definition
@@ -338,7 +343,8 @@ public:
 	virtual void describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer);
 };
 
-/* Returns true if it calls projectile_attach_at_impact for an unparented projectile.
+/* Sticks a projectile where it hit.
+   Returns true if it calls projectile_attach_at_impact for an unparented projectile.
    The projectile attaches to the second entity's object or to the world if that object is absent.
    The target node flag must agree with the presence of a node index. */
 class c_projectile_attached_event : public c_event_definition
@@ -451,7 +457,8 @@ public:
 	virtual void describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer);
 };
 
-/* Returns true if it asks the game to remove the machine of the player now in the betrayer's slot.
+/* Asks the host to remove the machine of a player who betrayed the sender.
+   Returns true if it asks the game to remove the machine of the player now in the betrayer's slot.
    The victim sends the request to the host. The betrayer's slot comes first.
    Both slots must still be occupied. The request cannot identify their original occupants.
    Relevance is fixed at 0.8. */
@@ -469,7 +476,8 @@ public:
 	virtual bool decode(long data_size, void *payload, s_bitstream *stream);
 };
 
-/* Returns true if apply passes the event to game_engine_event_dispatch using the current
+/* Carries a game rules event (s_event) from the host to the other machines.
+   Returns true if apply passes the event to game_engine_event_dispatch using the current
    occupants of the named player slots. An empty or out-of-range slot gives false.
    It cannot tell whether another player has taken that slot.
    This class has the same methods as c_event_definition but does not derive from it.

@@ -107,7 +107,8 @@ void __stdcall decal_vertex_cache_on_block_delete(long index)
 	}
 }
 
-// Returns nonzero for a protected or permanent group head. A flush can still evict the block.
+// Returns nonzero if normal eviction must leave this vertex block alone. That is so when the first decal of the
+// group that shares the block is protected or permanent. A flush can still evict the block.
 // The owner must be valid. The cache takes this 0 or 1 result through a bool callback.
 // @retail 0x43850
 long __stdcall decal_vertex_cache_block_is_busy(long index)
@@ -157,6 +158,10 @@ void __stdcall decal_vertex_cache_restore_owners(dword flags);
 void __stdcall resource_loading_wait_after_load(dword flags);
 void __stdcall checkpoint_sequence_after_load(dword flags);
 
+// All callbacks in the order in which they run, in four groups: before and after a save, before and after a load.
+// game_state_write_next_copy runs the two save groups. game_state_modules_call_before_load and
+// game_state_modules_call_after_load run the load groups. The constants in game_state_modules.h and globals.h
+// give the index where each group starts. The flags passed to every callback are in game_state_modules.h.
 // Sending the state to a joining machine also runs the save callbacks.
 game_module_proc g_game_state_module_callback_table[k_game_state_module_callback_count] =
 {
@@ -242,13 +247,13 @@ struct s_game_options_mode_view
 // @retail 0x67fc0
 void __stdcall simulation_after_load(dword flags)
 {
-	// The world pointer is opaque. c_simulation_world_state exposes its state and player list.
+	// The world pointer is opaque. c_simulation_world_state exposes its role and player list.
 	if (flags & k_load_local_machine_only)
 	{
 		network_session_manager_reset();
 		c_simulation_world_state *world;
 		if (SIMULATION_MODE == _simulation_local &&
-			(world = (c_simulation_world_state *)g_simulation_shared_game)->state == _world_local)
+			(world = (c_simulation_world_state *)g_simulation_shared_game)->role == _world_local)
 		{
 			simulation_world_disconnect(world);
 			g_simulation_halted = 0;
@@ -293,8 +298,8 @@ void __stdcall simulation_before_save(dword flags)
 	if (g_simulation_initialized && !(flags & k_save_load_skip_objects_and_sync_flag))
 	{
 		// This view of the world also holds the pending save notice.
-		long state = ((c_simulation_world_state *)g_simulation_shared_game)->state;
-		if (state != _world_synchronous_client && state != _world_distributed_client)
+		long role = ((c_simulation_world_state *)g_simulation_shared_game)->role;
+		if (role != _world_synchronous_client && role != _world_distributed_client)
 			((c_simulation_world_state *)g_simulation_shared_game)->save_sync_pending = 1;
 	}
 }
@@ -318,7 +323,7 @@ void __stdcall game_state_memory_make_writable(dword flags)
 // @retail 0x124620
 void __stdcall game_state_time_after_load(dword flags)
 {
-	g_game_state_globals.game_time = g_game_time_globals->game_time;
+	g_game_state_globals.last_loaded_tick = g_game_time_globals->game_time;
 	g_game_time_globals->is_paused = 0;
 }
 
@@ -329,7 +334,7 @@ void __stdcall game_state_allocator_after_load(dword flags)
 	new (g_game_state_allocator) c_game_state_allocator;
 }
 
-// Resets the sound clock and stops playback unless k_load_keep_sounds_flag is set.
+// Always resets the sound clock. Stops playback unless k_load_keep_sounds_flag is set.
 // That flag keeps music. Cinematic music also needs k_load_keep_cinematic_music_flag.
 // Other sounds survive only if they loop and their class selects the split mix, which uses separate front and rear
 // effect levels.
@@ -386,8 +391,8 @@ void __stdcall sounds_after_load(dword flags)
 				record_pool_get_next_used_index(g_sound_sources, sound_index == NONE ? 0 : (sound_index & k_record_pool_index_mask) + 1));
 		}
 
-		// With keep_sounds set, the running game can update surviving sounds after more than one tick.
-		// Otherwise all channels stop.
+		// Without keep_sounds all channels stop. With it, the surviving sounds get an update. That call does
+		// nothing unless the game is running and more than one tick has passed since the last sound update.
 		if (!keep_sounds)
 			sound_driver_stop_all_channels();
 		else
@@ -474,7 +479,7 @@ void __stdcall local_cameras_store_clusters(dword flags)
 
 			g_camera_observer_saved_clusters[local_user + 1] = NONE;
 			if (local_user != NONE)
-				valid = g_local_player_assignments->entries[local_user] != NONE;
+				valid = g_local_player_assignments->players_by_user[local_user] != NONE;
 			if (valid)
 			{
 				s_location location;
@@ -487,7 +492,8 @@ void __stdcall local_cameras_store_clusters(dword flags)
 }
 
 // Resets local cameras. The next update requests all resources for each camera's cluster
-// and those potentially visible from it. A cutscene uses up the reset without the search.
+// and those potentially visible from it. If a cutscene is playing, that update clears the request
+// without the search.
 // @retail 0x16f090
 void __stdcall local_cameras_after_load(dword flags)
 {
@@ -497,7 +503,8 @@ void __stdcall local_cameras_after_load(dword flags)
 }
 
 // Requests three frames of urgent loading for scaled textures and required geometry.
-// New urgent reads can evict newer blocks at the usual queue priority and wait on the last frame.
+// During these frames a new urgent read can evict blocks that were in use a few frames ago. It keeps the usual
+// priority in the read queue. On the last frame the game waits for the urgent reads.
 // Network modes skip the request. Multiplayer ignores it even in a local game.
 // @retail 0x16f0c0
 void __stdcall resource_loading_wait_after_load(dword flags)
@@ -673,8 +680,9 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 	g_object_looping_sound_globals->skip_environment_refresh = 0;
 }
 
-// Tries up to three passes to detach object physics, discards impacts and disables component
-// creation unless k_save_load_skip_objects_and_sync_flag is set. Some components can remain.
+// Takes physics out of the game before a save or load. havok_after_save_or_load rebuilds it.
+// Unless k_save_load_skip_objects_and_sync_flag is set, detaches the physics of all objects, discards impacts
+// and disables component creation. Detaching makes up to three passes, and some components can remain.
 // k_save_load_detach_bsp_flag independently removes the level body and releases its references.
 // @retail 0x1c3540
 void __stdcall havok_before_save_or_load(dword flags)
@@ -741,7 +749,8 @@ void __stdcall checkpoint_sequence_after_load(dword flags)
 		g_checkpoint_sequence_globals.stage = _checkpoint_stage_idle;
 }
 
-// Each vertex block slot holds its first decal. Loading updates only slots with a matching group head.
+// Maps each vertex block to the first decal of the group that shares it. Loading updates only the slots of
+// groups in the loaded state. The other slots stay unchanged.
 s_decal_vertex_block_owners g_decal_vertex_block_owners;
 
 extern D3DResource *g_decal_vertex_buffer;

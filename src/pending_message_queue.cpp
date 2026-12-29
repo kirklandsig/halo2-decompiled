@@ -77,8 +77,9 @@ void pending_messages_reset(void)
 }
 
 // Queues an upload and returns its index. For a request with a fixed buffer the checksum covers the entire buffer
-// with the first four bytes set to 0xff. The checksum then replaces those bytes. The caller must
-// leave room in both the table and the queue.
+// with the first four bytes set to 0xff. The checksum then replaces those bytes. The check of a download,
+// pending_message_payload_crc, leaves those bytes out and so gives another value for the same file.
+// The caller must leave room in both the table and the queue.
 // @retail 0x8e500
 long pending_message_add(long size, s_pending_request *request, void *data)
 {
@@ -304,7 +305,7 @@ void pending_messages_start_transfers(void)
 					long controller = request->controller_index;
 					// The storage service reads the owner ID and flags together as an XUID.
 					XUID owner = *(const XUID *)&request->owner;
-					long owner_kind = definition->owner;
+					long owner_kind = definition->owner_kind;
 					const wchar_t *file_name = definition->file_name;
 					long task = NONE;
 					long status = 0;

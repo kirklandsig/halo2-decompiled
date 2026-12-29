@@ -25,7 +25,7 @@ enum
 {
 	k_betrayal_prompt_started = 0x1000, /* a flag of the victim's flags_word, still set when the time is up */
 	k_betrayal_prompt_seconds = 10,
-	k_boot_player_event = 0x26 /* announces a boot, in _match_event_group */
+	k_boot_player_event = 0x26 /* announces a boot, in _game_event_group_general */
 };
 
 // Returns the player's record by slot without checking whether the slot has been reused.
@@ -51,7 +51,7 @@ void game_engine_record_betrayer(long victim_player_index, long betrayer_player_
 		if (game_engine_get())
 		{
 			// The low word of a player index is the player's slot.
-			long victim_entity_identifier = g_multiplayer_match_state->slots[(short)victim_player_index];
+			long victim_entity_identifier = g_multiplayer_match_state->player_entity_indices[(short)victim_player_index];
 
 			if (victim_entity_identifier != NONE)
 			{
@@ -120,7 +120,7 @@ void game_engine_boot_player(long player_index)
 		c_network_game_session *session;
 		long member_index;
 
-		game_engine_event_initialize_inline(&event, _match_event_group, k_boot_player_event);
+		game_engine_event_initialize_inline(&event, _game_event_group_general, k_boot_player_event);
 		game_engine_event_set_effect_player_inline(&event, player_index);
 		game_engine_event_send_inline(&event);
 		session = g_simulation_session_tracker->session;

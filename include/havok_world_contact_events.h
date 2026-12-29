@@ -19,14 +19,15 @@ struct s_havok_contact_event_header;
 void __cdecl havok_world_notify_contact_created(
 	s_havok_contact_event_world *world, s_havok_contact_event_header *event);
 
-/* Destruction listeners receive the world itself after the bodies and query volumes have left. */
+/* Notifies the world's destruction listeners that the world is being destroyed.
+   They receive the world itself after the bodies and query volumes have left. */
 void __cdecl havok_world_notify_destruction(s_havok_contact_event_world *world);
 
 HAVOK_GROWABLE_ARRAY(s_havok_world_pointer_list, void *);
 
-/* The world as code that adds a destruction listener sees it. The listener shared by the six
-   boundary volumes and the speed limiter both detach when the world is destroyed. */
-class c_havok_boundary_world_view
+/* The world as code that adds a destruction listener sees it. Two listeners use it, the one that the six
+   boundary volumes share and the contact speed limiter. Both detach when the world is destroyed. */
+class c_havok_world_destruction_subscription
 {
 public:
 	char unknown0[0x6c];
@@ -46,11 +47,12 @@ public:
 	void havok_world_add_contact_listener(void *contact_listener);
 };
 
-CHECK_OFFSET(c_havok_boundary_world_view, destruction_listeners, 0x6c);
+CHECK_OFFSET(c_havok_world_destruction_subscription, destruction_listeners, 0x6c);
 CHECK_OFFSET(c_havok_world_contact_subscription, contact_listeners, 0xb4);
 
 class c_havok_world_contact_listener;
 
+/* The same list of contact listeners with a search for the slot of one of them. */
 struct s_havok_world_contact_listeners
 {
 	c_havok_world_contact_listener **data;
@@ -71,6 +73,8 @@ struct s_havok_world_contact_listeners
 	}
 };
 
+/* The world as code that removes a contact listener sees it. listeners is the list that is called
+   contact_listeners above. */
 class c_havok_world_contact_unsubscription
 {
 public:

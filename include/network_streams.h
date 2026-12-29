@@ -7,7 +7,9 @@
    The message stream numbers fragments, pieces of messages of up to 32 bytes. It has an outgoing
    and an incoming window of them. One packet can carry fragments of several messages.
    Start with c_network_stream for the shared packet interface. Its two implementations are
-   c_network_message_stream and c_network_acknowledgement_stream. */
+   c_network_message_stream and c_network_acknowledgement_stream.
+   link_connection.h declares message_stream_queue_message, which queues a message for sending, and
+   the functions that allocate the streams. */
 
 #ifndef NETWORK_STREAMS_H
 #define NETWORK_STREAMS_H
@@ -104,7 +106,7 @@ struct s_outgoing_fragment
 	byte size;  /* bytes allocated for the fragment */
 	word bit_count;
 	void *data;
-	long packet_sequence;  /* packet carrying this fragment, or NONE before sending and after retirement */
+	long packet_sequence;  /* packet carrying this fragment, or NONE before sending and once the packet's outcome is reported */
 };
 
 /* One incoming fragment. A slot without the received flag marks a gap in the message. */
@@ -130,7 +132,8 @@ struct s_sent_packet
 /* What the two streams have in common: each writes and reads its own part of the connection's packets.
    The connection calls these methods through c_connection_client, a class with the same methods in
    link_connection.cpp, and reserves space for all clients before any writes to the shared packet.
-   reserve_bits returns the number of bits requested. write_packet receives that number as stream_bits
+   reserve_bits gets the size of the packet in bits as capacity and what the earlier clients have left
+   of it as available. It returns the number of bits requested. write_packet receives that number as stream_bits
    and returns true if it defers data to another packet. reserved_bits covers later clients and the
    padding flag. read_packet returns an e_packet_read_result. The acknowledgement stream reads first
    and sets packet_sequence for the later readers, to NONE for an unnumbered packet.
@@ -153,9 +156,12 @@ public:
 		return false;
 	}
 	virtual long read_packet(long *packet_sequence, s_bitstream *stream) { return 0; }
-	/* Trap an unexpected early delivery notification.
-	   Neither stream registers for early delivery, so this trap never takes a packet sequence. */
+	/* Traps an unexpected report of early delivery, of a packet that arrived while an older one still waits.
+	   The connection sends this report only to clients with _connection_client_delivered_flag, and neither
+	   stream has that flag. The caller would pass a packet sequence, which this declaration leaves out. */
 	virtual void packet_delivered() { __asm { int 3 } __assume(0); }
+	/* Reports in send order whether a packet arrived or was lost. The packet is still in the send window
+	   then. acknowledgement_stream_retire_oldest removes it later. */
 	virtual void packet_retired(long packet_sequence, bool delivered) {}
 };
 
@@ -228,10 +234,10 @@ public:
 	/* Advance the receive window up to its first gap. */
 	void advance_receive_window();
 
-	/* Return true and process the next packet in send order if its outcome is known.
-	   Report the event, sequence, size in bytes and elapsed time in milliseconds.
+	/* Settles the next packet in send order as delivered or lost and returns true. Returns false while neither is
+	   known. Reports the event, sequence, size in bytes and elapsed time in milliseconds.
 	   An earlier delivery report gives _packet_event_early_turn. */
-	bool get_next_send(long *event_type, long *sequence, long *size, long *elapsed_time);
+	bool process_next_outcome(long *event_type, long *sequence, long *size, long *elapsed_time);
 
 	/* Return the next packet's delivery or loss event in send order if its outcome is known.
 	   If it still waits, look for an early delivery among the packets before the newest.
@@ -328,7 +334,7 @@ void __fastcall acknowledgement_stream_reset(s_network_stream_header *header);
 void __fastcall acknowledgement_stream_set_packet_size(
 	c_network_acknowledgement_stream *stream, long sequence, long size);
 
-/* Return true if the stream removes the oldest packet from the send window.
+/* Takes the oldest packet out of the send window once the stream no longer needs it and returns true.
    On success, give its sequence and _packet_event_forgotten.
    Otherwise return false with _packet_event_none and leave the sequence alone.
    A lost packet can retire on a late acknowledgement or once its age reaches the current timeout plus the

@@ -7,7 +7,7 @@
 
 /* Copies the first geometry entry's local x, y and z limits into bounds and returns true.
    If the entry or its box is absent, returns false and leaves bounds unchanged.
-   The parameter order matches the original's code. */
+   The function ignores component. The parameter order matches the original's code. */
 // @retail 0x205510
 bool vehicle_get_contact_query_bounds(s_havok_component *component, void const *definition_physics, s_vehicle_query_bounds *bounds)
 {

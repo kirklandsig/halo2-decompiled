@@ -1,5 +1,7 @@
-/* Movies, physics, saved games and network transfers borrow memory from the texture cache.
-   A failed loan gives the cache a chance to free pages before the borrower yields to other threads. */
+/* Borrows memory from the texture cache and tries again for a limited time if the loan fails.
+   Start at texture_cache_borrow_with_timeout. Movies, physics, saved games and network transfers use it.
+   A failed loan gives the cache a chance to free pages before the borrower yields to other threads.
+   The file also reads the processor's time stamp counter, which measures the time spent. */
 
 #ifndef TEXTURE_CACHE_ALLOCATION_RETRY_H
 #define TEXTURE_CACHE_ALLOCATION_RETRY_H
@@ -16,22 +18,22 @@
 enum { k_texture_cache_borrow_maximum_updates = 90 };
 #define k_texture_cache_borrow_timeout_seconds 1.0f
 
-/* The update of the cache between two attempts. havok_physical_pool_get has the update in place
-   (texture_cache_update.h) instead of a call. */
-#ifndef PHYSICAL_MEMORY_UPDATE
-#define PHYSICAL_MEMORY_UPDATE texture_cache_update_frame
+/* What advances the cache between two attempts. A file can define it before it includes this header:
+   havok_memory_pools.cpp has the update in place (texture_cache_update.h) instead of a call. */
+#ifndef TEXTURE_CACHE_RETRY_UPDATE
+#define TEXTURE_CACHE_RETRY_UPDATE texture_cache_update_frame
 #endif
 
 /* The page allocator that holds both bitmap levels and loans. */
 extern s_page_cache_allocator *g_texture_cache_physical_memory;
 
-/* Read the processor's time stamp counter. The instruction leaves the ticks in the return registers. */
+/* Reads the processor's time stamp counter. The instruction leaves the ticks in the return registers. */
 static __forceinline __int64 time_stamp_counter_read(void)
 {
 	__asm rdtsc
 }
 
-/* Take a reading in ticks for timing_ticks_to_seconds. */
+/* Takes a reading in ticks for timing_ticks_to_seconds. */
 static __forceinline __int64 timing_read_timestamp_counter(void)
 {
 	__int64 timestamp = 0;
@@ -39,7 +41,8 @@ static __forceinline __int64 timing_read_timestamp_counter(void)
 	return timestamp;
 }
 
-/* Borrow size bytes. Return a 4 KB aligned address, or zero on failure, nonpositive size or no pages.
+/* Borrows size bytes from the texture cache, with a time limit. Returns a 4 KB aligned address, or zero on failure,
+   for a size that is not positive or if the cache has no pages.
    The cache passes the address and user_data to the update and release callbacks. A borrower with
    no release callback must return its block before the cache is emptied.
 
@@ -64,7 +67,7 @@ static __forceinline long texture_cache_borrow_with_timeout(long size, long user
 					if (cache_updates < maximum_updates)
 					{
 						cache_updates++;
-						PHYSICAL_MEMORY_UPDATE();
+						TEXTURE_CACHE_RETRY_UPDATE();
 					}
 					else
 					{

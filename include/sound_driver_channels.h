@@ -29,7 +29,9 @@ extern const s_sound_driver_reverb g_sound_driver_default_reverb;	/* silent, for
    a speaker or effect. Passing the same c_sound_effects object resets its sends on the same buffers. */
 void __fastcall sound_driver_set_effects(c_sound_driver_effects *effects);
 
-/* Create a stream of the given type for up to two packets. Return true on success.
+/* Creates a channel's stream for up to two packets and returns true on success.
+   type is an e_sound_channel_type: mono or stereo, which the device plays from its own packed format (ADPCM),
+   or WMA, a compressed stereo stream that is decoded first.
    Even on failure the driver tries to set the stream's headroom. */
 bool __fastcall sound_driver_create_channel(long channel_index, long type);
 
@@ -53,7 +55,8 @@ void __stdcall sound_driver_synchronize_controller_streams(long controller_index
 real __fastcall sound_driver_channel_playback_rate(long channel_index, long sample_rate_index);
 
 /* Fill in the inclusive channel ranges by type, the channel masks by stream state and the mask of
-   standard voices that no active stream uses. Playback checks its own reservations separately.
+   standard voices that no active stream uses. A voice is a buffer that places a sound around the listener.
+   Playback checks its own reservations separately.
    Read only the first SOUND_DRIVER_GLOBALS->standard_voice_count bits of the free voice mask.
    The last word can have spare bits set. */
 void __stdcall sound_driver_get_channel_usage(s_sound_driver_channel_usage *usage);

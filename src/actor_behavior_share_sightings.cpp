@@ -97,9 +97,9 @@ long __stdcall actor_behavior_share_sightings_join(long actor_index, s_slot *slo
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_node_view *node;
 
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		node = prop_node_get(actor->prop_ref_index);
+		node = prop_node_get(actor->current_target_prop_ref_index);
 		s_sighting_view *view = (s_sighting_view *)prop_node_view(node);
 
 		if (view)
@@ -200,7 +200,7 @@ short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot
 {
 	short result = g_actor_behavior_result_continue;
 	s_actor_view *actor = actor_get(actor_index);
-	s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+	s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 	s_share_sightings_slot *state = (s_share_sightings_slot *)slot;
 	s_shared_sighting_joint *joint = (s_shared_sighting_joint *)joint_state_get(state->participation.joint_index);
 
@@ -275,7 +275,7 @@ short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot
 	{
 		result = g_actor_behavior_result_none;
 		joint->is_exchange_complete = true;
-		if (actor->prop_ref_index != NONE)
+		if (actor->current_target_prop_ref_index != NONE)
 		{
 			s_sighting_view *view = (s_sighting_view *)prop_node_view(node);
 
@@ -301,9 +301,9 @@ short __stdcall actor_behavior_share_sightings_gather_candidates(long actor_inde
 	long count = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->clump_index != NONE && actor->prop_ref_index != NONE)
+	if (actor->clump_index != NONE && actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 		s_clump_member_iterator iterator;
 		s_actor_view *other;
 

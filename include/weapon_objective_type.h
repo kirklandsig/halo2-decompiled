@@ -9,7 +9,8 @@ enum e_weapon_objective_type
 	_weapon_objective_flag_or_bomb = 1
 };
 
-/* Returns the objective type of a weapon: 0 for a plain weapon, 1 for a flag or Assault bomb and 2 for a ball. */
+/* Returns the objective type that the weapon's tag gives: 0 for a plain weapon, _weapon_objective_flag_or_bomb or
+   _weapon_objective_ball. */
 short __fastcall weapon_get_special_kind(long object_index);
 
 #endif

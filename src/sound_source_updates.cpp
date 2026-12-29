@@ -241,7 +241,8 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 
 // Moves the unit's default overlay weight toward the sound's target by at most 0.3 per call.
 // Does nothing without a valid looping sound pool and a live unit. An overlay is an animation added to the unit's pose.
-// The default one can supply lip poses when the periodic animation is absent.
+// The default one can supply lip poses when the unit has no periodic animation. The frames of a periodic animation are
+// lip poses, and the curves of the sound select them.
 // @retail 0x18c9b0
 void unit_animation_smooth_sound_weight(long object_index, real target)
 {
@@ -309,8 +310,8 @@ void __stdcall sound_source_on_voice_start(long object_index, long tag_index, lo
 	}
 }
 
-// Passes the animation curves for one variation of the sound, called a permutation, to the unit.
-// Only a periodic animation uses the curves and playback time in seconds. Requires a valid animation
+// Moves a unit's lips with its speech. Passes the unit the animation curves for one variation of the sound, called a
+// permutation. Only a periodic animation uses the curves and playback time in seconds. Requires a valid animation
 // entry and loaded data. Does nothing if the curves are empty, the looping sound pool is invalid or the unit is gone.
 // @retail 0x18ca20
 void __stdcall sound_permutation_apply_unit_curves(long object_index, long tag_index,
@@ -326,7 +327,7 @@ void __stdcall sound_permutation_apply_unit_curves(long object_index, long tag_i
 
 	if (count > 0 && g_object_looping_sounds->valid && object_try_get(object_index, k_object_unit_mask))
 	{
-		s_sound_animation_state curves;
+		s_sound_animation_curve_bytes curves;
 
 		curves.data = animation->samples + entry->data_offset;
 		curves.count = count;
@@ -384,9 +385,9 @@ void __stdcall sound_source_on_voice_update(long object_index, long marker_addre
 
 /* The pragma keeps the calls below out of line, to match the original's code. */
 #pragma inline_depth(0)
-// Moves the units that impulse sounds animate, by the time since each sound's starting game tick. Impulse sounds are
-// the ones that scripts and dialogue play once. source_index of an animated slot holds the unit. Other slots hold the
-// sound, or NONE on failure or when free.
+// Keeps the animation of units in time with their impulse sounds, by the time since each sound's starting game tick.
+// Impulse sounds are the ones that scripts and dialogue play once. unit_or_sound_index of an animated slot
+// holds the unit. Other slots hold the sound, or NONE on failure or when free.
 // Frees the slot when the unit is gone or the sound is more than ten ticks past its calculated end.
 // @retail 0x18bf90
 void sound_impulse_update_unit_animations(void)
@@ -397,12 +398,12 @@ void sound_impulse_update_unit_animations(void)
 
 		if (slot->tracks_unit_animation)
 		{
-			if (object_try_get(slot->source_index, k_object_unit_mask))
+			if (object_try_get(slot->unit_or_sound_index, k_object_unit_mask))
 			{
 				real elapsed = (real)(g_game_time_globals->game_time - slot->start_time) * g_game_time_globals->seconds_per_tick;
 				real duration = sound_permutation_choice_duration(slot->tag_index, &slot->permutation);
 
-				sound_animation_follow_time(slot->tag_index, slot->source_index,
+				sound_animation_follow_time(slot->tag_index, slot->unit_or_sound_index,
 					slot->permutation.pitch_range_index, slot->permutation.permutation_index, elapsed);
 				if (!(elapsed > g_game_time_globals->seconds_per_tick * k_sound_animation_tail_ticks + duration))
 				{
@@ -411,7 +412,7 @@ void sound_impulse_update_unit_animations(void)
 			}
 			slot->tag_index = NONE;
 			slot->tracks_unit_animation = false;
-			slot->source_index = NONE;
+			slot->unit_or_sound_index = NONE;
 		}
 	}
 }
@@ -604,8 +605,9 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 		char spatialization = _sound_spatialization_in_world;
 		sound_adjust_local_player_spatialization(audible_object_index, &spatialization, NULL);
 		location->spatialization = spatialization;
-		/* The definition can ask for a position on the local unit and objects above or below it as well. Only the low
-		   byte of s_looping_sound_tag::flags is read, to match the original's code. */
+		/* In first-person and follow views, the call above takes the position away from a loop on the local player's
+		   own unit or on an object attached above or below it. The definition can keep the position there too. Only the
+		   low byte of s_looping_sound_tag::flags is read, to match the original's code. */
 		if ((*definition_flags_low_byte & _looping_sound_stays_positioned_flag) && !location->spatialization)
 		{
 			location->spatialization = _sound_spatialization_in_world;

@@ -16,7 +16,7 @@
 #include "havok_component_impact_list.h"
 
 struct s_havok_material_body;
-struct s_havok_cd_body;
+struct s_havok_collision_body;
 
 // The shape on the other side of the contact, with the fields of c_havok_bsp_polygon_view in
 // havok_bsp_contact_listener.cpp. The surface index and flags are read only for a single collision surface
@@ -85,7 +85,7 @@ long __stdcall havok_component_record_contact_and_impact(void *listener, bool is
 		}
 
 		// The material body starts with the collision record that carries the shape key.
-		long other_shape_key = havok_cd_body_shape_key_get((s_havok_cd_body const *)other_side);
+		long other_shape_key = havok_collision_body_shape_key_get((s_havok_collision_body const *)other_side);
 		added_index = NONE;
 		if (TEST_FIELD_BIT(component->tracks_contacts))
 			// The pointer argument unused_mass_scale_bits carries the bit pattern of mass_scale.

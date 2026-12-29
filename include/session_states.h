@@ -1,4 +1,5 @@
-/* The session manager moves the party from the lobby into a game or a match and back.
+/* The session manager moves the party from the lobby into a game or a match and back. A party is the group that
+   stays together between games. A match is an online game that matchmaking fills with one or more parties.
    Start with e_session_manager_state for the ten states and c_session_state for what they share.
    session_owner_update in session_state_machine.cpp runs the states.
    The joining state moves this machine or its party to another session.
@@ -69,7 +70,7 @@ enum e_matchmaking_step
 	_matchmaking_step_gathering,
 	_matchmaking_step_joining,
 	_matchmaking_step_registering,         /* the match has the ID of its online round */
-	_matchmaking_step_starting
+	_matchmaking_step_starting             /* The manager is in start-match. matchmaking_get_step never returns this. */
 };
 
 /* How the attempt to join another session ended. Zero while it runs. */
@@ -106,6 +107,7 @@ enum
 {
 	k_session_client_maximum_requests = 30,
 	k_matchmaking_setup_word_count = 0x254, /* the longs of s_matchmaking_setup from is_setup_done to its end */
+	k_search_criteria_size = 0x64,          /* the bytes of an s_session_search from total_result_count through language */
 	k_selected_session_size = 0x44          /* the bytes of an s_search_session */
 };
 
@@ -113,9 +115,8 @@ struct s_matchmaking_ratings;
 struct s_game_variant;
 
 /* The session manager owns three sessions. A successful join swaps party_session and joining_session.
-   s_session_owner_view in party_and_match_sessions.h names the fields in two blocks here.
-   The first block holds the current state, the state table and the session list.
-   The second holds the message gateway, the observer and the flags for changing and updating states. */
+   s_session_owner_view in party_and_match_sessions.h is a second declaration of the same record, for the
+   functions that set up the manager, run its states and list its sessions online. */
 struct s_session_owner
 {
 	/* Start without a session. Each state registers itself in the empty table. */
@@ -123,29 +124,36 @@ struct s_session_owner
 		c_network_game_session *party_session, c_network_game_session *joining_session,
 		c_network_game_session *match_session, void *client);
 
-	byte state_table_and_session_list[0x30];
+	long state;                     /* an e_session_manager_state */
+	class c_session_state *states[k_session_manager_state_count];
+	void *session_list;             /* an s_network_session_list */
 	c_network_game_session *party_session;
 	c_network_game_session *joining_session;
 	c_network_game_session *match_session;
 	class c_session_client *client;
-	byte sender_monitor_and_update_flags[0x4a - 0x40];
+	long out_of_band_sender;        /* address of the s_network_message_gateway, for messages outside a connection */
+	long observer;                  /* address of the s_network_observer, which opens and measures the channels */
+	bool is_changing_state;
+	bool is_updating_state;
 	byte state_change_pending;
 	byte unknown4b;
 	long requested_state; /* A pending change names the next e_session_manager_state here. */
 	long data_size; /* Bytes copied from the request for the next state. */
 	long transition_data[1]; /* Cleared as a long, passed as bytes through s_session_owner_view. */
 };
+CHECK_OFFSET(s_session_owner, party_session, 0x30);
+CHECK_OFFSET(s_session_owner, state_change_pending, 0x4a);
 
 /* A request in the client's queue, with the reply address and admission score. */
 struct s_session_request
 {
 	s_session_request *next; /* Newest first. NULL ends the queue. */
 	dword sender_address[sizeof(s_network_address_and_port) / sizeof(dword)];
-	s_session_join_request remote;
+	s_session_join_request join_request;
 	long score; /* The host takes the highest score and breaks ties in favor of the newest request. */
 };
 CHECK_SIZE(s_session_request, 0x1c8);
-CHECK_OFFSET(s_session_request, remote, 0x18);
+CHECK_OFFSET(s_session_request, join_request, 0x18);
 CHECK_OFFSET(s_session_request, score, 0x1c4);
 
 /* The match host keeps a queue of incoming requests and a roster of the parties it has admitted.
@@ -175,11 +183,11 @@ public:
 
 	/* Return true if the queue already holds a request from the same machine.
 	   Compare the sending machine's identity with those in the queue. */
-	bool session_client_has_request_from(s_session_join_request *remote);
+	bool session_client_has_request_from(s_session_join_request *join_request);
 
 	/* Return true if the client queues a copy of the request and its sender's address.
 	   Fail if the queue is full or the network heap cannot supply the memory. */
-	bool session_client_add_request(long address, s_session_join_request *remote);
+	bool session_client_add_request(long address, s_session_join_request *join_request);
 
 	c_network_game_session *session;
 	long mode;                      /* an e_session_client_mode */
@@ -235,7 +243,7 @@ public:
 	virtual void leave(long next_state);
 	virtual const char *describe_session_state();
 
-	long leave_time; /* Network time in milliseconds on exit. */
+	long leave_time; /* Network time in milliseconds on exit. Never read. */
 	long unknown14;
 	long game_id_low;
 	long game_id_high;
@@ -317,7 +325,7 @@ public:
 	long search_state;              /* an e_session_search_state */
 	/* The result count from earlier queries, then the party's and hopper's search criteria.
 	   These fields run from total_result_count through language in s_session_search. */
-	byte search_criteria[0x9ec - 0x988];
+	byte search_criteria[k_search_criteria_size];
 	long online_query_index; /* The query and both probe handles are NONE when idle. */
 	long quality_probe_index;
 	long initial_probe_index;
@@ -369,8 +377,8 @@ struct s_matchmaking_setup
 	long hopper_ratings[MAXIMUM_PLAYERS_PER_SESSION];
 	long party_indices[MAXIMUM_PLAYERS_PER_SESSION];
 	long player_limit;              /* NONE if the party cannot host a match large enough */
-	bool has_common_group;
-	byte common_group_id[sizeof(XUID)]; /* Clan shared by the party when has_common_group is set. */
+	bool has_common_clan;
+	byte common_clan_id[sizeof(XUID)]; /* Clan shared by the party when has_common_clan is set. */
 	byte unknown949[3];
 	long host_downstream_bandwidth; /* Rates of the best host, in bits per second. */
 	long host_upstream_bandwidth;
@@ -450,14 +458,23 @@ public:
 	void session_state_joining_begin_with_description(const struct s_session_description *description,
 		long user_count, const void *users);
 
-	/* s_session_state_joining_view in party_and_match_sessions.h names the rest of this block.
-	   The first block holds the private slot permission, target, destination, local users,
-	   last send time and the flag that says the party has started to join.
-	   The second includes the last cancellation time and the handles for the lookup and host probe. */
+	/* s_session_state_joining_view in party_and_match_sessions.h is a second declaration of the same record,
+	   which the functions of the join attempt use. */
 	byte needs_target_lookup;
-	byte join_target_users_and_transfer[0xe9 - 0x11];
+	bool can_join_private; /* A private session with room for all local players is allowed too. */
+	byte target[sizeof(XONLINE_FRIEND)]; /* The lookup uses the friend's sessionID. */
+	bool has_target_parameters;
+	byte padding_before_destination[3];
+	s_session_join_destination destination;
+	long user_count;
+	byte users[MAXIMUM_PLAYERS_PER_MACHINE * sizeof(XUID)]; /* Local players joining together. */
+	long last_target_send_time;
+	bool has_started_party_join;
 	bool is_cancel_requested;
-	byte cancel_time_and_lookup_handles[0xf8 - 0xea];
+	byte padding_before_last_cancel_request_time[2];
+	long last_cancel_request_time;
+	long lookup_task_index; /* Online session lookup, or NONE. */
+	long qos_lookup_index; /* Host probe, or NONE. */
 	byte is_target_ready;
 	bool has_started_connection;
 	byte unknownfa[2];
@@ -465,6 +482,8 @@ public:
 	long party_ready_time; /* Network time in ms when the party reached the target. */
 	long join_result;               /* an e_joining_state_result */
 };
+CHECK_OFFSET(c_session_state_joining, is_cancel_requested, 0xe9);
+CHECK_OFFSET(c_session_state_joining, is_target_ready, 0xf8);
 
 /* Return to the lobby once the party leaves the post-game mode. */
 class c_session_state_post_game : public c_session_state

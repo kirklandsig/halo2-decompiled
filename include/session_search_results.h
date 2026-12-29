@@ -1,5 +1,6 @@
-/* The session browser uses the same slots for system link and online searches.
-   A system link reply carries the description. An online search gets it later from a probe. */
+/* The list of games that the session browser has found, one s_session_search_result for each slot. Searches over
+   system link, the local network, and online searches fill the same slots. A system link reply carries the
+   description of the game. An online search gets it later from a probe, a direct question to the host. */
 
 #ifndef SESSION_SEARCH_RESULTS_H
 #define SESSION_SEARCH_RESULTS_H
@@ -13,7 +14,8 @@
 
 class c_data_allocator;
 
-/* The host advertises slot counts and seven search properties. The service returns the properties in order. */
+/* What the online service lists about a session: its filled and open slots and seven search properties. The host
+   fills in properties. A search copies the same seven values in order through received_properties. */
 struct s_session_listing_properties
 {
 	long public_filled_count;
@@ -27,14 +29,14 @@ struct s_session_listing_properties
 	};
 };
 
-/* The host fills output to create or update its listing. A search returns the listing with
-   the ID, key and host address the browser needs to probe the game. */
+/* One session in the listings of the online service. The host fills in advertised to create or update its listing.
+   A search returns the listing with the ID, key and host address the browser needs to probe the game. */
 struct s_online_match_session_info
 {
 	XNKEY key;
 	XNKID session_id;
 	XNADDR address;
-	s_session_listing_properties output;
+	s_session_listing_properties advertised;
 };
 CHECK_SIZE(s_online_match_session_info, 0x68);
 

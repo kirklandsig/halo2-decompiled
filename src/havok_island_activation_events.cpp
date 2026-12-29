@@ -12,17 +12,19 @@
 class c_havok_island_activation_listener
 {
 public:
-	virtual void slot_0() = 0;
+	virtual void destructor_slot() = 0;
 	virtual void on_island_activated_or_entity_deactivated(void *subject) = 0;
 	virtual void on_island_deactivated_or_entity_activated(void *subject) = 0;
 };
 
+// A list of listeners. Removing one during a notification clears its slot to null.
 struct s_havok_activation_listener_array
 {
 	c_havok_island_activation_listener **data;
 	long size;
 	unsigned long capacity_and_flags;
 
+	// Takes out one slot and moves the later ones down, so the order stays.
 	void remove_at_and_copy(long index)
 	{
 		size--;
@@ -33,6 +35,7 @@ struct s_havok_activation_listener_array
 	}
 };
 
+// The entity, the island and the world as the notifications see them: with their listeners or their entities.
 struct s_havok_activation_event_entity
 {
 	char unknown0[0x70];
@@ -55,14 +58,14 @@ struct s_havok_activation_event_world
 // Notifies world listeners and then each entity's listeners that the island is awake.
 // Activation uses slot 1 for the world and slot 2 for entities.
 // @retail 0x318540
-void __cdecl havok_island_notify_activation(s_havok_activation_event_world *world, s_havok_activation_event_island *group)
+void __cdecl havok_island_notify_activation(s_havok_activation_event_world *world, s_havok_activation_event_island *island)
 {
 	for (long i = world->listeners.size - 1; i >= 0; i--)
 	{
 		c_havok_island_activation_listener *listener = world->listeners.data[i];
 		if (listener)
 		{
-			listener->on_island_activated_or_entity_deactivated(group);
+			listener->on_island_activated_or_entity_deactivated(island);
 		}
 	}
 	for (long j = world->listeners.size - 1; j >= 0; j--)
@@ -72,15 +75,15 @@ void __cdecl havok_island_notify_activation(s_havok_activation_event_world *worl
 			world->listeners.remove_at_and_copy(j);
 		}
 	}
-	for (long k = 0; k < group->count; k++)
+	for (long k = 0; k < island->count; k++)
 	{
-		s_havok_activation_listener_array &listeners = group->entities[k]->listeners;
+		s_havok_activation_listener_array &listeners = island->entities[k]->listeners;
 		for (long i = listeners.size - 1; i >= 0; i--)
 		{
 			c_havok_island_activation_listener *listener = listeners.data[i];
 			if (listener)
 			{
-				listener->on_island_deactivated_or_entity_activated(group->entities[k]);
+				listener->on_island_deactivated_or_entity_activated(island->entities[k]);
 			}
 		}
 		for (long j = listeners.size - 1; j >= 0; j--)
@@ -96,14 +99,14 @@ void __cdecl havok_island_notify_activation(s_havok_activation_event_world *worl
 // Notifies world listeners and then each entity's listeners that the island is asleep.
 // Deactivation uses slot 2 for the world and slot 1 for entities.
 // @retail 0x318620
-void __cdecl havok_island_notify_deactivation(s_havok_activation_event_world *world, s_havok_activation_event_island *group)
+void __cdecl havok_island_notify_deactivation(s_havok_activation_event_world *world, s_havok_activation_event_island *island)
 {
 	for (long i = world->listeners.size - 1; i >= 0; i--)
 	{
 		c_havok_island_activation_listener *listener = world->listeners.data[i];
 		if (listener)
 		{
-			listener->on_island_deactivated_or_entity_activated(group);
+			listener->on_island_deactivated_or_entity_activated(island);
 		}
 	}
 	for (long j = world->listeners.size - 1; j >= 0; j--)
@@ -113,15 +116,15 @@ void __cdecl havok_island_notify_deactivation(s_havok_activation_event_world *wo
 			world->listeners.remove_at_and_copy(j);
 		}
 	}
-	for (long k = 0; k < group->count; k++)
+	for (long k = 0; k < island->count; k++)
 	{
-		s_havok_activation_listener_array &listeners = group->entities[k]->listeners;
+		s_havok_activation_listener_array &listeners = island->entities[k]->listeners;
 		for (long i = listeners.size - 1; i >= 0; i--)
 		{
 			c_havok_island_activation_listener *listener = listeners.data[i];
 			if (listener)
 			{
-				listener->on_island_activated_or_entity_deactivated(group->entities[k]);
+				listener->on_island_activated_or_entity_deactivated(island->entities[k]);
 			}
 		}
 		for (long j = listeners.size - 1; j >= 0; j--)

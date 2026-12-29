@@ -26,7 +26,7 @@ BASE_SIDES, MARKERS, MARKER_SIZE = 0x10, 0x11c, 0x20
 REACH = 0xd8
 # the number of a type's setting for the seconds until a flag or a bomb that lies about goes home, and of that for extra time
 RETURN_SETTING, EXTRA_SETTING = {CTF: 0x36, ASSAULT: 0x3d}, {CTF: 0x33, ASSAULT: 0x3c}
-# c_game_engine_markers::get_round_ticks_remaining: what is left, for as long as somebody has a thing
+# c_ctf_assault_engine::get_round_ticks_remaining: what is left, for as long as somebody has a thing
 EXTRA_SECONDS = 5
 IN_THE_OPEN = 22.0         # how far from the place where it was taken a thing is let fall
 WALK_CLEAR = 3             # how far beyond a thing's reach a player walks who has let it fall

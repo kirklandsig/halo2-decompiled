@@ -212,7 +212,7 @@ LIST_POOL = 0x70                  # c_ui_item_list::data: the list's record pool
 POOL_SIZE = 0x24                  # s_record_pool::size: one datum's bytes
 POOL_COUNT = 0x3c                 # s_record_pool::actual_count: the data in use
 POOL_DATA = 0x44                  # s_record_pool::data
-WINDOW_FOCUS = 0x34               # c_window_channel::focus (window_manager_get_focused_widget)
+WINDOW_FOCUS = 0x34               # c_channel_window::focus (window_manager_get_focused_widget)
 # c_window_manager's windows: background_window, menu_windows[5], submenu_windows[5],
 # dialog_windows[5], priority_dialog_window, online_menu_window and keyboard_window
 MANAGER_WINDOWS = [0x2c] + [0x94 + 0x40 * i for i in range(5)] + [0x1d4 + 0x38 * i for i in range(5)] + \
@@ -333,10 +333,10 @@ PROFILE_SCREEN_LIST = 0x614       # c_profile_mode_screen::menu (c_profile_mode_
 PROFILE_CACHED_FLAG = 1 << 21     # saved_game_list_by_type marks cached file locations
 PROFILE_DATUM_MIN_SIZE = 4
 PROFILE_DATUM_MAX_SIZE = 0x100
-DATUM_INDEX = 4                   # s_profile_list_datum::index: the profile's file index, NONE for "create new profile"
+DATUM_INDEX = 4                   # s_profile_list_datum::file_index, NONE for "create new profile"
 LIST_ENTRIES = 0x2a8              # c_profile_mode_list::profiles: the shown items' profiles (refresh_cached_records)
 LIST_ENTRY_SIZE = 0x248           # s_profile_list_entry
-LIST_ENTRY_COUNT = 4              # c_profile_mode_list::get_items: always four
+LIST_ENTRY_COUNT = 4              # c_profile_mode_list::get_companion_entries: always four
 ENTRY_INDEX = 0                   # s_profile_list_cached_entry::profile_index: the profile's file index, or NONE
 ENTRY_NAME = 0xc                  # the profile's name, 32 wide characters (settings +0x8)
 ENTRY_ACCOUNT = 0x4c              # the account the profile remembers, 16 bytes (settings +0x48: player_slot_remember_gamertag
@@ -457,7 +457,7 @@ class AccountList(ScreenReader):
 # The multiplayer pause screen's list and the choice dialog. The pause screen (c_mp_pause_game_screen, which
 # the window manager opens for START in a multiplayer game) has its list
 # (c_mp_pause_game_list) as its first member after c_screen_with_menu; the
-# list's pool holds an s_list_item_datum (4 bytes, the item at +2) for
+# list's pool holds an s_list_item_record (4 bytes, the item at +2) for
 # each item the game put in: 0 quit, 1 the player's settings, 2 the
 # handicap, 3 change teams (when the game allows it), 4 the squad's
 # privacy (the session's leader, on System Link or the online service) and 5 end game
@@ -470,8 +470,8 @@ class AccountList(ScreenReader):
 # also chooses).
 PAUSE_SCREEN = "c_mp_pause_game_screen"
 PAUSE_SCREEN_LIST = 0x614         # c_mp_pause_game_screen::list
-PAUSE_DATUM_SIZE = 4              # s_list_item_datum
-PAUSE_DATUM_ITEM = 2              # s_list_item_datum::item
+PAUSE_DATUM_SIZE = 4              # s_list_item_record
+PAUSE_DATUM_ITEM = 2              # s_list_item_record::item
 PAUSE_ITEMS = 0x88                # c_mp_pause_game_list::items: five widgets of 0x80 bytes
 PAUSE_ITEM_COUNT = 5
 PAUSE_ITEM_SIZE = 0x80

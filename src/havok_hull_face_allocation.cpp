@@ -14,11 +14,13 @@ enum
 	k_havok_hull_face_size = 0x50
 };
 
+// The bytes of one s_havok_penetration_hull_face.
 struct s_havok_hull_face_slot
 {
 	char bytes[k_havok_hull_face_size];
 };
 
+// The list of face pointers that an allocation adds to.
 struct s_havok_hull_face_batch
 {
 	s_havok_hull_face_slot **data;
@@ -34,7 +36,7 @@ public:
 	float high;
 	s_havok_hull_face_slot **free_records;
 	long free_count;
-	char pad_10[0x1a0];
+	char free_capacity_and_embedded_pointers[0x1a0];
 	s_havok_hull_face_slot *faces;
 	long face_count; /* Includes discarded faces that wait in free_records. */
 

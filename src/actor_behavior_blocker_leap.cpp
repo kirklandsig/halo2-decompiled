@@ -61,7 +61,7 @@ short __stdcall actor_behavior_blocker_leap_priority(long actor_index)
 	} geometry;
 	s_actor_view *actor = actor_get(actor_index);
 	short result = k_actor_priority_none;
-	if (actor->prop_ref_index != NONE && actor->sight_blocker_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE && actor->sight_blocker_index != NONE)
 	{
 		if (object_get(actor->unit_index)->type == _object_kind_biped)
 		{
@@ -100,7 +100,7 @@ short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *s
 	s_blocker_leap_slot *state = (s_blocker_leap_slot *)slot_state_get(slot);
 	short result = g_actor_behavior_result_none;
 	s_actor_view *actor = actor_get(actor_index);
-	if (actor->prop_ref_index != NONE && state->blocker_index != NONE &&
+	if (actor->current_target_prop_ref_index != NONE && state->blocker_index != NONE &&
 		(actor->sight_blocker_index == state->blocker_index || state->was_airborne))
 	{
 		vector3f const *velocity = &object_get(state->blocker_index)->velocity;
@@ -114,7 +114,7 @@ short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *s
 			if (unit->type == _object_kind_biped && state->was_airborne && !biped_is_airborne(actor->unit_index) &&
 				((s_biped_record *)unit)->landing_kind == NONE)
 			{
-				point3f const *point = &prop_state_get_by_index(actor->prop_ref_index)->position;
+				point3f const *point = &prop_observation_get_by_index(actor->current_target_prop_ref_index)->position;
 				point2f direction;
 				direction.x = point->x - actor->position.x;
 				direction.y = point->y - actor->position.y;
@@ -160,7 +160,7 @@ bool __stdcall actor_behavior_blocker_leap_start(long actor_index, s_slot *slot)
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_ref_index != NONE && actor->sight_blocker_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE && actor->sight_blocker_index != NONE)
 	{
 		s_blocker_leap_slot *state = (s_blocker_leap_slot *)slot;
 

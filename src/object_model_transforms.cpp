@@ -33,8 +33,8 @@ bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object
 		long physics_model_index = model->physics_model_index;
 		if (physics_model_index != NONE)
 		{
-			s_shape_block_table *physics_model_data =
-				(s_shape_block_table *)g_tag_instances[physics_model_index & k_tag_index_mask].bytes;
+			s_physics_model_tag *physics_model_data =
+				(s_physics_model_tag *)g_tag_instances[physics_model_index & k_tag_index_mask].bytes;
 			// Both arrays live at byte offsets from the start of this object.
 			byte *region_permutations = (byte *)object + object->region_permutations_offset;
 			byte *node_matrices = (byte *)object + object->node_matrices_offset;

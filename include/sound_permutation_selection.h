@@ -13,6 +13,7 @@
 struct s_sound_definition;
 struct s_sound_pitch_range;
 struct s_sound_permutation;
+struct s_sound_platform_playback_settings;
 
 /* Choose a random permutation that used_mask does not mark and return its index within the pitch range.
    The range must be nonempty. Each draw advances the seed. Repeats cost only a draw.
@@ -20,7 +21,7 @@ struct s_sound_permutation;
    chances of at least half with one minus the chance. The last draw wins after twice as many
    rejections as choices.
 
-   Reset a full mask before testing a draw. The first reset keeps previous marked if another choice
+   The function clears a full mask itself before it tests a draw. The first reset keeps previous marked if another choice
    exists and previous isn't NONE. Optional all_used reports whether any draw filled the mask.
    At 32 choices the console treats the mask as full on every draw. */
 short __fastcall sound_choose_unused_permutation(
@@ -42,8 +43,8 @@ long __fastcall sound_get_pending_permutation(s_sound_pitch_range *pitch_range, 
    Returns NONE if the range has no entry there. */
 long __fastcall sound_permutation_history_bit_offset(s_sound_pitch_range *pitch_range, s_sound_definition *definition);
 
-/* The sound tag's default platform playback settings, or NULL if it has none. */
-byte *__fastcall sound_definition_get_platform_playback(s_sound_definition *definition);
+/* Returns the sound tag's default platform playback settings, or NULL if it has none. */
+s_sound_platform_playback_settings *__fastcall sound_definition_get_platform_playback(s_sound_definition *definition);
 
 /* Read the range's used bits from the sound globals. Ranges with at most one choice and classes
    with separate history return zero. Both mask functions copy whole bytes starting at the byte

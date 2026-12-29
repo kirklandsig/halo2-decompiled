@@ -7,7 +7,7 @@
    checks the ground under a crate in a made-up world.
 
    A session gives each such object a number that every copy knows it by
-   (network_entity_index, include/simulation_objects.h), so what two copies say
+   (replication_entity_index, include/simulation_objects.h), so what two copies say
    of one can be laid side by side. Twice a second each copy writes down a line
    for each free one it knows by number (DIR/NAME-world, with -2, -3 and so on
    for later games): the shared clock, number, type, three values, and 0 for a

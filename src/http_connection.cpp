@@ -227,7 +227,7 @@ void http_upload_build_headers(s_http_upload *upload)
 	upload->part_length = string_length_255(upload->part);
 	csprintf_1024(upload->header,
 		"POST %s HTTP/1.0\r\nContent-type: multipart/form-data; boundary=BUNGIEr0x0rz\r\nContent-Length: %d\r\n%s\r\n",
-		upload->path, upload->part_length + upload->ending_length + upload->file_length, upload->extra_headers);
+		upload->path, upload->part_length + upload->ending_length + upload->upload_data_length, upload->extra_headers);
 	length = 0;
 	string = upload->header;
 	for (; length < k_string_1024_max_length; length++)
@@ -419,7 +419,7 @@ bool s_http_connection::send()
 		result = true;
 		if (sent < buffered_bytes)
 			upload.position = chunk_start + sent;
-	} while (upload.position != upload.file_length + upload.ending_length + upload.part_length + upload.header_length);
+	} while (upload.position != upload.upload_data_length + upload.ending_length + upload.part_length + upload.header_length);
 	if (result)
 	{
 		response_length = 0;

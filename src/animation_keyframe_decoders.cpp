@@ -3,7 +3,7 @@
    and word keyframe codecs. The reverse forms use the same decoders. Each node channel pairs its keys
    with sorted byte or word frame numbers. A key is the value stored at one of those frames.
    A binary search finds the last key at or before the requested frame for blending toward the next key.
-   Whole-frame rotation samples need a key at or beyond the requested frame. The other samplers hold
+   Whole-frame rotation samples need a key at or beyond the requested frame. The other decoders hold
    the last key when there is no next key.
    Each run gives the first key index and key count for one channel. Frame and key offsets are in bytes
    from the start of codec_data.

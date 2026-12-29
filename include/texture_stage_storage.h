@@ -1,5 +1,6 @@
 /* The renderer keeps the current and requested textures for four stages and the current color and depth
-   surfaces so it can skip redundant changes to the graphics device. */
+   surfaces so it can skip redundant changes to the graphics device. A texture stage is one of the four
+   slots through which a draw reads its textures. */
 
 #ifndef TEXTURE_STAGE_STORAGE_H
 #define TEXTURE_STAGE_STORAGE_H
@@ -21,7 +22,7 @@ enum
    texture_stages_apply (src/render_device.cpp) steps from one row to the other by address, so the two rows
    must lie side by side. When either surface changes, render_target_bind_surfaces saves its
    is_frame_buffer argument in last_target_is_frame_buffer. This tells whether the target lies
-   in frame buffer or depth buffer memory. */
+   in frame buffer or depth buffer memory. Nothing reads the field. */
 struct s_texture_stage_storage
 {
 	D3DBaseTexture *textures[k_texture_stage_row_count][k_texture_stage_count];

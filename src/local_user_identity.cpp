@@ -1,18 +1,19 @@
 // @flags /O2 /Gr
-/* Player slots and session users can use a local identifier when no online ID is available.
-   Its 64-bit value combines the machine's six-byte Ethernet address with the slot index.
-   The record lies over an XUID. user_id is its qwUserID and signature is its dwUserFlags. */
+/* Makes the identifier of a player who has no online account. A player slot takes one at sign-in, and so does a
+   session user added without an ID. Its 64-bit value combines the machine's six-byte Ethernet address with the
+   slot index. */
 
 #include "base_definitions.h"
 #include "transport_and_bandwidth.h"
 #include "network_session_records.h"
 #include <string.h>
 
+/* The callers lay this record over an XUID, the online service's user ID, and it fills both fields. */
 #pragma pack(push, 4)
 struct s_local_user_identifier
 {
-	__int64 user_id;
-	dword signature;
+	__int64 user_id;  /* qwUserID */
+	dword signature;  /* dwUserFlags. k_local_user_signature marks an ID made here. */
 };
 #pragma pack(pop)
 CHECK_SIZE(s_local_user_identifier, 0xc);

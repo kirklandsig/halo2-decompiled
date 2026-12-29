@@ -1,5 +1,9 @@
-/* A distributed game looks up an entity in the world's table. The entity's type selects a definition
-   in the registry that tells whether the entity has a live object. */
+/* The registry of entity definitions, as the simulation reads it to ask whether an entity stands for an object in
+   the game. An entity is an object or shared state that the machines of a distributed game keep in step.
+   Start at s_entity_definitions. The entity itself is in the database of the world, under
+   ((c_simulation_world_state *)g_simulation_shared_game)->distribution->entity_store (simulation_view_records.h).
+   Its handler_index selects the definition here, whose has_live_object gives the answer.
+   simulation_entity_get_object in simulation_entity_object.cpp shows both steps. */
 
 #ifndef SIMULATION_WORLD_ENTITIES_H
 #define SIMULATION_WORLD_ENTITIES_H
@@ -10,25 +14,12 @@
 #include "simulation_view_records.h"
 #include "layout_checks.h"
 
-/* Prefix of s_simulation_definition_registry. The single entry stands for the start of the table. */
+/* The first fields of s_simulation_definition_registry (network_lifecycle.h), with definitions of game objects in the
+   table. The single entry stands for the start of the table, which entity types index. */
 struct s_entity_definitions
 {
 	long count;
 	c_object_type_definition *definitions[1];
-};
-
-/* The world keeps its replicated entries after the replication slot table and event queue. */
-struct s_simulation_distribution_view
-{
-	byte entity_table_and_event_queue[offsetof(s_simulation_distribution, replicated_entries)];
-	c_simulation_entity_database table;
-};
-
-/* The first two addresses in c_simulation_world_state point to the watcher and distribution. */
-struct s_simulation_world_view
-{
-	byte owner_address[sizeof(void *)];
-	s_simulation_distribution_view *distribution;
 };
 
 /* Address of the network's s_simulation_definition_registry, or zero after simulation disposal. */

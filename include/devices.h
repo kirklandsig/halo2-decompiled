@@ -8,9 +8,12 @@
 #include "layout_checks.h"
 #include "base_definitions.h"
 
-/* A bit of the device's own flags (s_device in devices.cpp). The tick sets it while the device follows its
-   position group with a speed and acceleration above zero, and clears it otherwise. */
+/* A bit of the device's own flags (s_device in devices.cpp, which names most of the others). The tick sets it while
+   the device follows its position group with a speed and acceleration above zero, and clears it otherwise. */
 #define k_device_can_move_flag 0x100
+/* Another of these bits, set when the device moves. machine_tick then rebuilds the machine's pose and clears it. */
+#define k_device_moved_bit 2
+#define k_device_moved_flag 4
 /* A bit of the separate flags that a control keeps after its device data (s_control in devices.cpp). */
 #define k_control_usable_from_both_sides_flag 1
 

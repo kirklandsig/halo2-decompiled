@@ -12,7 +12,8 @@
 #include "real_math_types.h"
 #include <string.h>
 
-/* What a detonation plays on the other machines. Only the material effect carries a material index and surface normal. */
+/* What a detonation plays on the other machines. A combined detonation is the single blast of several shots stuck to
+   one biped, with an effect of its own. Only the material effect carries a material index and surface normal. */
 enum e_projectile_effect_flags
 {
 	k_detonation_effect_flag = 1,
@@ -45,8 +46,9 @@ struct s_bomb_effect_event
 CHECK_OFFSET(s_bomb_effect_event, position, 4);
 CHECK_SIZE(s_bomb_effect_event, 0x10);
 
-/* A client asks to pick up a weapon. The host checks the revision and both inventory slots against the unit's own before
-   allowing it. The revision is the unit's inventory version, which advances when its weapons change. */
+/* A client asks to pick up a weapon. The event itself names the two entities, first the unit and then the weapon, so
+   this record has neither. The host checks the revision and both inventory slots against the unit's own before allowing
+   it. The revision is the unit's inventory version, which advances when its weapons change. */
 struct s_weapon_pickup_payload
 {
 	union
@@ -65,7 +67,7 @@ struct s_weapon_pickup_payload
 };
 CHECK_OFFSET(s_weapon_pickup_payload, pickup_mode, 4);
 
-/* Dropping and putting away both identify the weapon by hand, slot and definition. */
+/* Dropping and putting away both identify the weapon by hand, slot and definition. The event itself names the unit. */
 struct s_weapon_drop_payload
 {
 	short hand; /* 0 for the main hand, 1 for the offhand */

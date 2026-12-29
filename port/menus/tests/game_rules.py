@@ -77,9 +77,9 @@ def the_games_readings_are_where_the_source_keeps_them():
     page = "c_postgame_statistics_screen"
     tabs = re.findall(r"\btab = &(\w+);", read_file(os.path.join(ROOT, "src", "postgame_statistics.cpp")))[:len(PAGES)]
     records = {"game_engine_shared_rules": [
-        ("offsetof(s_current_game, game_type)", STATE_AT), ("offsetof(s_current_game, simulation_mode)", MODE_AT),
+        ("offsetof(s_current_game, game_mode)", STATE_AT), ("offsetof(s_current_game, simulation_mode)", MODE_AT),
         ("offsetof(s_current_game, difficulty)", DIFFICULTY), ("offsetof(s_current_game, map_path)", MAP_NAME),
-        ("offsetof(s_current_game, mode_setting)", VARIANT_AT + FIELDS[HILL_SECONDS][1]),
+        ("offsetof(s_current_game, hill_move_seconds)", VARIANT_AT + FIELDS[HILL_SECONDS][1]),
         ("offsetof(s_game_engine_globals, round_state)", ROUND_STATE),
         ("offsetof(s_game_engine_globals, current_round_index)", ROUND_NUMBER),
         ("offsetof(s_game_engine_globals, round_start_time)", ROUND_BEGAN),
@@ -99,8 +99,8 @@ def the_games_readings_are_where_the_source_keeps_them():
         ("offsetof(s_multiplayer_globals_data, individual_pickup_references)", EXTRAS[1])],
                "postgame_statistics": [("offsetof(%s, tab_bar.focused)" % page, PAGE_AT)] +
                                       [("offsetof(%s, %s)" % (page, tab), at) for tab, at in zip(tabs, PAGES)],
-               "hill_game_engine": [("offsetof(s_hill_move_state, hill_index)", HILL_AT),
-                                    ("offsetof(s_hill_move_state, time_to_move)", HILL_AT + 4)],
+               "hill_game_engine": [("offsetof(s_hill_state_unsigned_view, hill_index)", HILL_AT),
+                                    ("offsetof(s_hill_state_unsigned_view, time_to_move)", HILL_AT + 4)],
                "hill_and_territories": [("offsetof(s_territories_state, neutralization_ticks)", TERRITORIES_AT),
                                         ("offsetof(s_territories_state, territory_count)", TERRITORIES_AT + 4)],
                "new_hud_state_and_layouts": [("sizeof(s_hud_player_status)", HUD_SIZE)],

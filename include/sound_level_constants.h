@@ -1,6 +1,7 @@
-/* The sound silence threshold (-64 decibels), a unit scale and the multiplier that converts seconds left in a HUD
-   warning flash to a fraction of half a second. sound_level_constants.cpp defines the extern constants without
-   whole-program optimization (/GL-) so callers load them from memory to match the original's code. */
+/* The level of silence (-64 decibels), the number 1 and the multiplier that converts the seconds left in a
+   half-second HUD warning flash to a fraction of the flash. sound_level_constants.cpp defines the extern constants
+   without whole-program optimization (/GL-) so callers load them from memory to match the original's code.
+   It also defines g_sound_silence_db, the level of silence in memory, which sound_mixbins.h declares. */
 
 #ifndef SOUND_LEVEL_CONSTANTS_H
 #define SOUND_LEVEL_CONSTANTS_H

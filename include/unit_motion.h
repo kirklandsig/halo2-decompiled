@@ -1,4 +1,5 @@
-/* A unit plans yaw and pitch separately and tries to make both turns finish together.
+/* Defines the plan of a unit's turn about one axis and the step that carries it out.
+   A unit plans yaw and pitch separately and tries to make both turns finish together.
    It can adjust the quicker turn only if that turn has an acceleration phase. */
 
 #ifndef UNIT_MOTION_H
@@ -6,11 +7,11 @@
 
 #include "base_definitions.h"
 
-/* unit_turn_motion_plan fills one plan per axis. The turn accelerates, coasts and brakes
-   toward zero offset. All three durations are in seconds. */
-struct s_unit_motion
+/* The plan of a unit's turn about one axis. The turn speeds up, coasts and brakes, to stop at the target angle.
+   unit_turn_motion_plan fills it in and unit_turn_motion_step carries it out. All three durations are in seconds. */
+struct s_unit_turn_motion
 {
-	bool done;
+	bool done; /* Nothing is left to turn. unit_turn_motion_step then changes neither the angle nor the speed. */
 	byte unknown01[3];
 	real position; /* Current angle minus target angle, in radians. */
 	real velocity; /* Radians per second. */
@@ -25,7 +26,7 @@ struct s_unit_motion
    already complete or time remains after braking. Time is in seconds. A completed plan or
    nonpositive time copies both inputs unchanged. A step ending exactly at the end of braking
    returns false. */
-bool unit_turn_motion_step(s_unit_motion const *motion, real time, real position, real velocity, real *out_velocity,
+bool unit_turn_motion_step(s_unit_turn_motion const *motion, real time, real position, real velocity, real *out_velocity,
 	real *out_position);
 
 #endif

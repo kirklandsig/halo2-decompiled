@@ -21,7 +21,7 @@ HEADERS = ("globals.h", "screen_widgets.h", "window_channels.h", "player_slots.h
            "game_state_memory.h", "havok_components.h")
 # (the game's record, its field, where the player looks for it)
 PLACES = [
-    ("c_window_channel", "focus", "%d + (int)offsetof(c_window_channel, current)" % reading.FOCUS),
+    ("c_channel_window", "focus", "%d + (int)offsetof(c_channel_window, current)" % reading.FOCUS),
     ("c_ui_screen", "screen_id", reading.SCREEN_ID),
     ("c_ui_widget", "type", reading.WIDGET_TYPE),
     ("c_ui_widget", "parent", reading.WIDGET_PARENT),
@@ -29,7 +29,7 @@ PLACES = [
     ("s_game_time_globals", "game_time", reading.TIME_TICK),
     ("s_input_globals", "gamepads", reading.INPUT_HANDLES),
     ("s_input_globals", "gamepad_states", reading.INPUT_STATES),
-    ("s_input_controller_sample", "values", reading.INPUT_FRAMES),
+    ("s_input_controller_sample", "all_button_frames_down", reading.INPUT_FRAMES),
     ("s_input_controller_sample", "thumbsticks", reading.INPUT_STATE_SIZE - reading.STICKS.size),
     ("s_player_slot_view", "profile", reading.SLOT_SETTINGS),
     ("s_player_profile_settings", "controller_flags", reading.SETTING_FLAGS),

@@ -117,7 +117,7 @@ static inline __attribute__((always_inline)) int port_pixel_groups_used(struct p
    it turns the stipple on (D3DRS_STIPPLEENABLE) and hands the device a
    pattern of 32 rows of 32 pixels (17 of them made at the start,
    stipple_patterns_build: none of 16 pixels in each four by four up to all of
-   them; opacity_mask_for_value picks one by the object's opacity). A pixel whose
+   them; stipple_pattern_for_opacity picks one by the object's opacity). A pixel whose
    bit is 0 is not drawn: it is out before the depth and stencil tests, so
    it writes nothing and counts for nothing.
 

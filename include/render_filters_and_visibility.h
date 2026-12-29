@@ -22,7 +22,7 @@ enum e_render_stencil_mode
 	_stencil_mode_bits_0_and_1_clear = 6,
 };
 
-/* Stippling leaves out pixels by a pattern (opacity_mask_for_value) to stand for opacity. */
+/* Stippling leaves out pixels by a pattern (stipple_pattern_for_opacity) to stand for opacity. */
 enum e_render_stipple_mode
 {
 	_stipple_mode_off = 0,
@@ -40,7 +40,7 @@ enum e_immediate_primitive
 	_immediate_primitive_quads = 4,
 };
 
-struct s_render_reset_state;
+struct s_shader_pass_state;
 struct s_slot_key;
 struct s_visibility_slot;
 struct s_light_sample_list;
@@ -56,31 +56,33 @@ extern real g_stipple_opacity; /* Fraction of pixels to draw, from 0 to 1. */
 extern long g_immediate_primitive_type; /* The e_immediate_primitive that is open. */
 extern bool g_immediate_draw_active;
 
-/* Shader passes and device state */
+/* Shader passes and device state. The parameter state, an s_shader_pass_state (shader_pass_state.h), is the record of
+   the last material and pass, with their textures and pixel program. */
 
 /* Copies the tag, frame and detail bias of material bitmaps into the material's texture slots.
    The packed range selects entries in fixed_value_targets. Each entry names a source bitmap
    and a destination texture slot. A missing bitmap selects the default from the render globals. */
-void __fastcall shader_state_load_bitmaps(s_render_reset_state *state, word const *range);
+void __fastcall shader_state_load_bitmaps(s_shader_pass_state *state, word const *range);
 
-/* Binds tagged stages selected by texture_stage_mask. Animation wraps at the bitmap count.
+/* Requests the bitmaps of the stages in texture_stage_mask for the next draw. A stage without a bitmap tag is
+   skipped. Animation wraps at the bitmap count.
    Frames within 0.0001 of zero select image zero. Negative remainders select the default bitmap.
    A bound stage changes only for finer detail (0 is finest, 2 coarsest). */
-void __stdcall shader_state_bind_textures(s_render_reset_state *state);
+void __stdcall shader_state_bind_textures(s_shader_pass_state *state);
 
 /* Writes one sampler entry per stage in the packed range, starting with stage zero. */
-void __fastcall shader_state_apply_samplers(s_render_reset_state const *state, word const *range);
+void __fastcall shader_state_apply_samplers(s_shader_pass_state const *state, word const *range);
 
 /* Writes the pass states selected by the packed starting index and count in *range. */
-void __stdcall shader_state_apply_render_states(s_render_reset_state const *state, word const *range);
+void __stdcall shader_state_apply_render_states(s_shader_pass_state const *state, word const *range);
 
 /* Builds the pixel program for a pass from the blocks selected by its switches.
-   Each block contains stages that mix colors or alpha values. The remapping array records
+   Each block contains stages that mix colors or alpha values. The array part_first_stages records
    the first stage of each part of the program. */
-void __fastcall shader_state_build_combiners(s_render_reset_state *state);
+void __fastcall shader_state_build_combiners(s_shader_pass_state *state);
 
 /* Applies the variant's closing render states and forgets the pass, bitmap tags and detail levels. */
-void __fastcall shader_state_reset(s_render_reset_state *state);
+void __fastcall shader_state_reset(s_shader_pass_state *state);
 
 /* Sets a render state on the device and keeps its value in the table of current states. */
 void __fastcall device_state_write_cached(D3DRENDERSTATETYPE state, dword value);
@@ -113,7 +115,7 @@ bool __fastcall lightmap_matches_structure(void);
 /* Tests for a full 640 by 480 viewport with at most one player view. */
 bool __fastcall render_view_is_full_screen(void);
 
-/* Blends order squared coefficients. A fraction of 0 selects first and 1 selects second. */
+/* Blends two sets of order * order lighting coefficients. A fraction of 0 selects first and 1 selects second. */
 void __fastcall spherical_harmonics_interpolate(
 	const real *first, const real *second, long order, real fraction, real *out);
 
@@ -129,9 +131,13 @@ void __stdcall light_samples_evaluate_at_point(
 	s_light_sample_list const *source, real *red, real *green, real *blue, byte order,
 	vector3f *direction, point3f const *position);
 
-/* Visibility of water and lens flares */
+/* Visibility of water and lens flares. A test draws a shape while the device counts its visible pixels. Each test has
+   a slot (visibility_slot.h), which keeps the data for the draw callback and the visible fraction. Drawing requests
+   its slots again in every frame. Three sets of tests take turns by frame, and a count is read two frames after its
+   draw. */
 
-/* Clears the selected view and marks every slot unrequested if the frame qualifies.
+/* Starts a frame's visibility tests. Always clears the selected view. If the frame qualifies, turns the tests on and
+   marks every slot unrequested.
    A nonnegative frame qualifies if it advances or the saved frame is zero.
    Unused frame modes also accept repeats but read no results. Other frames disable tests. */
 void __fastcall visibility_slots_begin_frame(void);
@@ -140,7 +146,8 @@ void __fastcall visibility_slots_begin_frame(void);
    all slots without changing the view. Passing NONE does nothing. */
 void __fastcall visibility_slots_begin_view(long view_index);
 
-/* Reads the test set from two frames ago at most once per view per frame.
+/* Updates the visible fractions of this view's slots from the test set of two frames ago, at most once per view per
+   frame.
    Pending tests leave visibility unchanged and can delay results. Water takes the
    visible fraction of the latest stored area directly. Flares fade toward it.
    Zero area clears visibility. Otherwise one visible pixel keeps the byte at least 1.
@@ -186,7 +193,7 @@ bool __fastcall weather_particles_set_shader(bool lines);
 
 /* Timed effects and screen filters */
 
-/* Interpolates one of 32 values and returns the result clamped to [0, 1].
+/* Interpolates one of the 32 effect values that scripts animate and returns the result clamped to [0, 1].
    Equal times select the start value before clamping.
    Returns zero for an invalid index or missing effect state. */
 real __fastcall timed_effect_get_value(long index);
@@ -199,7 +206,8 @@ void __fastcall bloom_overrides_allocate(void);
    Uses about 30 percent red, 59 percent green and 11 percent blue. Ignores context. */
 bool __stdcall luminance_filter_set_states(void *context);
 
-/* Draws the saved screen with opacity equal to strength capped at 1 raised to a nonnegative exponent.
+/* Draws the saved screen over the view. The opacity is strength, capped at 1, to the power of exponent. A negative
+   exponent counts as zero.
    Nonpositive strength skips the draw. */
 void __stdcall render_filter_fade_saved_frame(real strength, real exponent);
 
@@ -231,7 +239,8 @@ long __fastcall render_filter_radial_blur(
    Targets and return value follow render_filter_radial_blur.
    For both blurs full_surface makes each blur pass cover the entire target.
    This function reads only the low byte of full_surface and configure.
-   When configure is set, the shader favors brighter samples according to brightness_weight
+   Without configure the current pixel shader mixes the samples, so the caller must set one.
+   When configure is set, the blur sets its own shader, which favors brighter samples according to brightness_weight
    and multiplies mean alpha by 1 + alpha_boost.
    Both values are clamped to [0, 1]. Radial blur uses an alpha boost of zero. */
 long __fastcall render_filter_blur(

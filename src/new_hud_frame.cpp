@@ -24,7 +24,7 @@
 #include "new_hud_warning_icons.h"
 #include "player_hint_drawing.h"
 #include "render_filters_and_visibility.h"
-#include "render_modes_storage.h"
+#include "render_modes.h"
 
 /* The colors of the motion sensor's blips as red, green and blue, one row for each e_sensor_blip_type in its order.
    motion_sensor_draw_blip in radar_blips.cpp reads them. */

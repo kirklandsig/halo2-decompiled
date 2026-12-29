@@ -30,7 +30,6 @@
 
 enum
 {
-	_aim_origin_crouching = 2, /* Crouching eye height for a biped on foot. Other units use the head. */
 	k_retreat_fallback_line = 0xc
 };
 
@@ -246,7 +245,7 @@ bool actor_retreat_position_is_exposed(long actor_index, s_actor_retreat_route *
 		if (destination)
 		{
 			s_prop_node_view *threat_prop = prop_node_get(actor->threat_prop_ref_index);
-			observation = prop_state_get_from_ref((s_prop_datum *)threat_prop);
+			observation = prop_observation_get_from_ref((s_prop_ref *)threat_prop);
 			point3f retreat_point;
 			point3f aim_origin;
 			path_point_get_world_position(&destination->point, &retreat_point);

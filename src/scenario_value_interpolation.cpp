@@ -42,8 +42,7 @@ real __stdcall interpolator_evaluate(long index, real input)
 	// The address of an array element is never null, so this test and the one of scale_state always pass.
 	if (state)
 	{
-		// The scenario view supplies the array pointer that follows interpolator_count.
-		s_scenario_interpolator *definition = &((s_scenario_interpolators_view *)g_scenario)->interpolators[index];
+		s_scenario_interpolator *definition = &g_scenario->interpolators[index];
 		input += state->accumulated_input;
 
 		short scale_index = definition->scale_index;
@@ -54,7 +53,7 @@ real __stdcall interpolator_evaluate(long index, real input)
 				g_scenario->interpolator_count - 1 : scale_index);
 		if (clamped == scale_index)
 		{
-			if (((s_scenario_interpolators_view *)g_scenario)->interpolators[scale_index].scale_index == NONE)
+			if (g_scenario->interpolators[scale_index].scale_index == NONE)
 			{
 				s_tag_data *function_data = &definition->function;
 				real fraction = tag_function_evaluate_fraction(function_data, input, k_interpolator_curve_range_blend);
@@ -192,7 +191,7 @@ void interpolators_update(real frame_seconds)
 	s_interpolator_globals *globals = g_interpolator_globals;
 	if (globals)
 	{
-		s_scenario_interpolators_view *scenario = (s_scenario_interpolators_view *)g_scenario;
+		s_loaded_scenario *scenario = g_scenario;
 		if (scenario && scenario->interpolator_count > 0)
 		{
 			// Sample every active ramp at the same game time before any ramp reads another.
@@ -258,7 +257,7 @@ s_interpolator_state *interpolator_get(long name, long *index_out)
 	long index = NONE;
 	if (g_interpolator_globals && g_scenario && name)
 	{
-		s_scenario_interpolators_view *scenario = (s_scenario_interpolators_view *)g_scenario;
+		s_loaded_scenario *scenario = g_scenario;
 		for (long i = 0; i < scenario->interpolator_count; i++)
 		{
 			long interpolator_name = scenario->interpolators[i].name;
@@ -329,7 +328,7 @@ bool interpolator_select_for_toggle(long name)
 	s_interpolator_globals *globals = g_interpolator_globals;
 	if (globals && g_scenario && name)
 	{
-		s_scenario_interpolators_view *scenario = (s_scenario_interpolators_view *)g_scenario;
+		s_loaded_scenario *scenario = g_scenario;
 		for (long index = 0; index < scenario->interpolator_count; index++)
 		{
 			long interpolator_name = scenario->interpolators[index].name;
@@ -351,7 +350,7 @@ __forceinline s_interpolator_state *interpolator_find(long name)
 	long index = NONE;
 	if (g_interpolator_globals && g_scenario && name)
 	{
-		s_scenario_interpolators_view *scenario = (s_scenario_interpolators_view *)g_scenario;
+		s_loaded_scenario *scenario = g_scenario;
 		for (long i = 0; i < scenario->interpolator_count; i++)
 		{
 			long interpolator_name = scenario->interpolators[i].name;
@@ -421,7 +420,7 @@ void interpolators_stop_all(void)
 	s_interpolator_globals *globals = g_interpolator_globals;
 	if (globals && g_scenario)
 	{
-		s_scenario_interpolators_view *scenario = (s_scenario_interpolators_view *)g_scenario;
+		s_loaded_scenario *scenario = g_scenario;
 		for (long i = 0; i < scenario->interpolator_count; i++)
 			globals->states[i].active = false;
 	}
@@ -434,7 +433,7 @@ void interpolators_resume_all(void)
 	s_interpolator_globals *globals = g_interpolator_globals;
 	if (globals)
 	{
-		s_scenario_interpolators_view *scenario = (s_scenario_interpolators_view *)g_scenario;
+		s_loaded_scenario *scenario = g_scenario;
 		if (scenario)
 		{
 			real time = game_time_get_seconds();

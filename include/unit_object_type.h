@@ -10,6 +10,7 @@
 
 #include "base_definitions.h"
 #include "layout_checks.h"
+#include "aim_origin_modes.h"
 
 /* String handle for the camouflage strength returned by unit_get_function_value. */
 enum { _unit_function_camouflage = 0x11000088 };
@@ -19,37 +20,50 @@ enum { _unit_function_camouflage = 0x11000088 };
 #define k_unit_full_turn 6.2831855f
 #define k_unit_eighth_turn 0.7853982f
 
-/* Scenario placements, then bits of the unit's object, physics, state and vitality flags. */
+/* s_unit_placement::flags, the choices of a level's author for a placed unit */
 enum
 {
-	k_unit_placement_common_bytes = 0x4c,
-	k_unit_placement_closed = 2,
-	_object_variant_child_bit = 26,
-	_unit_physics_active_bit = 6,
-	_unit_ride_acceleration_bit = 25,
+	k_unit_placement_dead = 1,
+	k_unit_placement_closed = 2, /* a vehicle that starts closed */
+	k_unit_placement_block_entry = 4 /* players cannot get in */
+};
+
+/* The size in bytes of the placement that a scenario has for an object of any kind. The unit's own part follows it. */
+enum { k_unit_placement_common_bytes = 0x4c };
+
+/* A bit of s_object_common_datum::object_flags. The object is a part that the model variant attached to its parent. */
+enum { _object_variant_child_bit = 26 };
+
+/* A bit of s_object_common_datum::rigid_body_flags. Physics moves the object. */
+enum { _unit_physics_active_bit = 6 };
+
+/* Bits of s_object_common_datum::vitality_flags that ask for the object's death on its next update. */
+enum
+{
 	_vitality_request_death_bit = 5,
 	_vitality_request_silent_death_bit = 6, /* Suppress the normal damage reaction. */
 	k_vitality_request_death = 1 << _vitality_request_death_bit,
 	k_vitality_request_silent_death = 1 << _vitality_request_silent_death_bit
 };
 
-/* The triggers of each hand's weapon in s_unit_control_input::buttons. */
+/* Bits of s_unit_control_input::buttons and s_unit_record::input_buttons: the triggers of each hand's weapon,
+   then three more buttons as masks. unit_object_type.cpp has the other bits that a weapon reads. */
 enum
 {
 	_unit_input_main_primary_bit = 16,
 	_unit_input_main_secondary_bit = 17,
 	_unit_input_offhand_primary_bit = 21,
-	_unit_input_offhand_secondary_bit = 22
-};
-
-/* Aiming modes, then three more buttons of the control input. Casual aim turns at a speed of its own. */
-enum
-{
-	_unit_aim_default = 0,
-	_unit_aim_casual = 1,
+	_unit_input_offhand_secondary_bit = 22,
 	k_unit_boost_button = 0x800,
 	k_unit_lower_weapon_button = 0x8000000,
 	k_unit_reload_button = 0x10000000
+};
+
+/* s_unit_control_input::aiming_mode and s_unit_record::aiming_mode. Casual aim turns at a speed of its own. */
+enum
+{
+	_unit_aim_default = 0,
+	_unit_aim_casual = 1
 };
 
 /* Each hand selects one inventory slot or NONE. Grenades have a separate count per type. */
@@ -59,9 +73,11 @@ enum
 	_unit_hand_offhand = 1,
 	k_unit_hand_count = 2,
 	k_unit_weapon_slot_count = 4,
-	k_unit_grenade_type_count = 2,
-	_weapon_cannot_be_stowed_bit = 3
+	k_unit_grenade_type_count = 2
 };
+
+/* A bit of s_weapon_definition::flags. The unit cannot put the weapon away. */
+enum { _weapon_cannot_be_stowed_bit = 3 };
 
 /* Indices in the array filled by unit_get_weapon_pickup_options. */
 enum
@@ -87,16 +103,20 @@ enum
 	_give_weapon_offhand_immediate = 7
 };
 
-/* What happens to a weapon that leaves its slot. When dual wielding, each hand tosses it from its own marker.
-   The last value is a direction for unit_find_next_weapon_slot. */
+/* What happens to a weapon that leaves its slot. _drop_default is the ordinary toss from the unit's default marker,
+   for stowed weapons, grenades and equipment too. When dual wielding, each hand tosses its weapon from a marker of
+   its own. */
 enum
 {
-	_drop_primary = 0,
+	_drop_default = 0,
 	_drop_delete = 1,
 	_drop_dual_primary = 2,
 	_drop_offhand = 3,
-	_select_most_recent_weapon = 0
+	_drop_keep_object = 4 /* Only the slot empties. The weapon stays with its owner. */
 };
+
+/* The direction with which unit_find_next_weapon_slot takes the weapon held last instead of the next one */
+enum { _select_most_recent_weapon = 0 };
 
 /* The kinds of blast in unit_cause_area_damage. */
 enum
@@ -106,20 +126,24 @@ enum
 	_area_damage_flurry = 2
 };
 
-/* What unit_animation_get_event_phase returns, then a flag of the animation control. */
+/* What unit_animation_get_event_phase returns: whether the clip has the event and has come to it */
 enum
 {
 	_animation_event_absent = 0,
 	_animation_event_reached = 1,
-	_before_animation_event = 2,
-	/* Indexed hits and requested one-shot animations set this bit on startup. */
-	k_playing_impulse = 1
+	_before_animation_event = 2
 };
 
-/* Seat search limit and flags in s_unit_seat_definition. */
+/* The low bit of the first word of s_unit_animation_control. Indexed hits and requested one-shot animations set it
+   on startup. */
+enum { k_playing_impulse = 1 };
+
+/* The most seats that the search for the best one looks at */
+enum { k_unit_seat_search_limit = 0x40 };
+
+/* s_unit_seat_definition::flag_bits: first a mask, then bit numbers. unit_object_type.cpp has more of them. */
 enum
 {
-	k_unit_seat_search_limit = 0x40,
 	k_seat_hide_rider = 1,
 	_seat_steer_bit = 2,
 	_seat_controls_weapon_bit = 3,
@@ -132,7 +156,8 @@ enum
    A gun attached to a vehicle can use the vehicle this way. */
 enum { _unit_parent_is_gunner_bit = 26 };
 
-/* The player compares a seat offer with nearby weapons, controls and other vehicles. */
+/* What unit_get_enterable_seat says of the best seat, from the worst offer to the best. player_interaction.cpp
+   compares it with nearby weapons, controls and other vehicles. */
 enum
 {
 	_seat_rank_none = 0,
@@ -141,11 +166,16 @@ enum
 	_seat_rank_boarding = 3
 };
 
-/* The vehicle keeps the chosen direction until it finishes flipping. */
+/* A bit of s_vehicle_record::driving_flags. The vehicle is being turned over. */
 enum
 {
 	_vehicle_flipping_bit = 6,
-	k_vehicle_flipping = 1 << _vehicle_flipping_bit,
+	k_vehicle_flipping = 1 << _vehicle_flipping_bit
+};
+
+/* s_vehicle_record::flip_mode, the axis and direction of the turn. The vehicle keeps them until the flip ends. */
+enum
+{
 	_flip_forward_negative = 1,
 	_flip_forward_positive = 2,
 	_flip_side_negative = 3,
@@ -156,7 +186,7 @@ enum
 struct s_unit_placement
 {
 	real initial_body_vitality;
-	byte flags; /* Bit 0 placed dead, 1 vehicle closed, 2 block player entry. */
+	byte flags; /* k_unit_placement_dead, k_unit_placement_closed and k_unit_placement_block_entry */
 };
 
 /* Each scenario biped or vehicle starts with the common object placement. */
@@ -215,12 +245,13 @@ CHECK_SIZE(s_unit_child_iterator, 0x10);
 struct s_damage_object;
 struct s_unit_seat_definition;
 struct s_unit_control_input;
-/* The HUD counts held weapons even when the seat forbids use. Both flags require a primary weapon. */
+/* Which hands hold a weapon. The HUD counts held weapons even when the seat forbids use. primary_only and both_hands
+   exclude each other, and both require a primary weapon. */
 struct s_unit_weapon_hands
 {
 	byte unknown00[8];
-	bool one; /* a weapon in the primary hand alone */
-	bool two; /* one in each hand */
+	bool primary_only;
+	bool both_hands;
 	bool seat_disallows_weapons;
 	byte unknown0b;
 };
@@ -278,7 +309,7 @@ void __fastcall unit_get_aim_direction(long unit_index, vector3f *aim);
 long __fastcall unit_find_unused_weapon(long unit_index);
 
 /* Tells whether an actor controls the unit's driver or, without a driver, the unit itself. */
-bool __fastcall unit_is_controlled_by_actor(long object_index);
+bool __fastcall unit_is_controlled_by_actor(long unit_index);
 
 /* Tells whether the base animation is a hard flinch. */
 bool __fastcall unit_is_playing_hard_flinch(long unit_index);
@@ -403,7 +434,7 @@ bool __stdcall unit_put_away_hand_weapon(long unit_index, short hand, bool finis
 
 /* Return the primary weapon or NONE. Search weapon-sharing children depth first if necessary.
    On success, optionally write the index of the unit holding it. */
-long __stdcall unit_find_usable_weapon(long object_index, long *holder_index);
+long __stdcall unit_find_usable_weapon(long unit_index, long *holder_index);
 
 /* Remove the weapon using the requested drop mode. Distributed clients, spent batteries and empty multiplayer weapons
    that cannot be dual wielded require deletion. Missing models and units that delete drops also prevent a toss.
@@ -421,7 +452,7 @@ long __fastcall unit_get_aiming_object(long unit_index);
 
 /* Give the unit one tick of control input (s_unit_control_input). A weapon selection counts only if it was made
    for the current version of the inventory. A grenade type of NONE leaves the requested type alone. */
-void __fastcall unit_apply_control_state(long object_index, void *control);
+void __fastcall unit_apply_control_state(long unit_index, void *control);
 
 /* On a network client, request the host's seat once the unit has no parent.
    Request immediate exit from a wrong seat unless already exiting or being ejected.
@@ -447,7 +478,7 @@ bool __fastcall unit_can_zoom(long unit_index);
    end. */
 void __stdcall unit_apply_placement(long unit_index, void const *placement);
 
-/* Return true if the unit adds the grenade and requests deletion of the pickup.
+/* Add a grenade that lies in the world to the unit's own and return true. Request deletion of the pickup.
    Room for another grenade of that type triggers the player hint for a player.
    Distributed clients stop at the hint check and return false. */
 bool __stdcall unit_pick_up_grenade(long unit_index, long grenade_object_index);
@@ -473,7 +504,8 @@ void __stdcall unit_on_object_removed(long unit_index, long object_index);
 void __stdcall unit_on_weapon_state_changed(long unit_index, long weapon_index, long weapon_state);
 
 /* Drop a weapon from one of the unit's slots. Request a drop for a held weapon and remove a stowed weapon directly.
-   With select_next, replace a lost desired slot if possible. A primary drop tries to draw the desired weapon.
+   With select_next, a hand that wanted the dropped weapon's slot chooses another weapon if possible.
+   A primary drop tries to draw the desired weapon.
    The offhand ignores select_next. */
 void __fastcall unit_drop_weapon(long unit_index, long weapon_index, bool select_next);
 
@@ -502,17 +534,18 @@ void __stdcall unit_apply_melee_damage(long unit_index, long definition_index, s
    and gain 0.6 world units per second away from the parent, or forward if both positions coincide. */
 void __fastcall unit_push_off_parent(long unit_index);
 
-/* Predict the unit's firing point for the requested mode. For a living biped on foot, mode 0 uses
-   its current eye position. Modes 1 and 2 use standing and crouching eye height at origin.
-   Mode 3 adds offsets to origin along forward, horizontal left and world up.
-   Other units shift the eyes, head (modes 1 and 2) or barrel (mode 3, falling back to the head)
+/* Writes the point from which the unit would fire if it stood at origin. mode is an e_aim_origin_mode.
+   For a living biped on foot, _aim_origin_current gives its present eyes, _aim_origin_standing and
+   _aim_origin_crouching its eye height at origin, and _aim_origin_weapon_offset adds offsets to origin
+   along forward, horizontal left and world up.
+   Other units shift their eyes, their head or their first barrel (or the head without one)
    by the displacement from the unit's position to origin. A biped riding a vehicle uses the
    vehicle's ground position as the reference when available. */
 void __stdcall unit_predict_aim_origin(
 	long unit_index, short mode, point3f const *origin, vector3f const *forward, real const *offsets,
 	point3f *point);
 
-/* Return true if the function transforms a seated player's look direction into world space in place.
+/* Turn a seated player's look direction into world space in place and return true if that was done.
    The transform uses the parent's up axis. Without a player or seat, or with a third-person camera,
    leave the vector alone and return false. */
 bool __fastcall unit_seat_transform_look_vector(long unit_index, vector3f *look);

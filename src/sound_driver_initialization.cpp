@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Starts the sound driver: opens the sound device, loads the effects image of the sound processor and creates
+/* Starts the sound driver: opens the sound device, loads the effects image (the program that runs on the sound
+   processor) and creates
    the streams, the voices and the buffers that bring effects and reverbs back to the speakers. */
 
 #include "static_memory_pool_state.h"
@@ -33,6 +34,9 @@ enum
 #define k_half_gain_bits 0xc0c0a8c1
 #define k_minus_3_decibels_bits 0xc0400000
 
+// Reaches one setting of s_sound_effect_settings in the driver state, as the bits of a real. It covers the fields
+// from mono_send_level on, which lie in effect_settings. The four fields before them lie in direct_effect_levels
+// and split_effect_levels.
 // The three effect arrays use separate bases to match the original's code.
 // Using one base changes when the driver pointer is reloaded.
 #define EFFECT_SETTING_BITS(field) \
@@ -66,8 +70,9 @@ PRIVATE __forceinline bool sound_driver_query_surround(void)
 	return true;
 }
 
-// Reserves the driver state and returns true if device setup, image loading and creation of all requested
+// Starts the sound driver and returns true if device setup, image loading and creation of all requested
 // channels and standard voices succeed. Failure in these steps leads to disposal and a false result.
+// The driver state comes from the static memory pool and stays reserved after a failure.
 // A failed channel can leave a null stream that disposal tries to stop. The result does not include
 // the creation of the effect send, reverb or impulse buffers.
 // @retail 0x21e4b0
@@ -97,7 +102,8 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts)
 			SOUND_DRIVER_GLOBALS->direct_sound->SetDopplerFactor(0.0f, DS3D_DEFERRED);
 			DirectSoundUseLightHRTF4Channel();
 
-			// Start the listener at the origin and leave WMA sample storage for the shared memory stage.
+			// Start the listener at the origin. The WMA decoder has no sample buffers yet. It gets them when the
+			// shared memory stage starts (sound_wma_memory_initialize).
 			if (sound_effects_load_image(SOUND_DRIVER_GLOBALS->direct_sound))
 			{
 				s_sound_driver_listener listener;

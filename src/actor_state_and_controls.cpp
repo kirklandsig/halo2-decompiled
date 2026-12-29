@@ -176,7 +176,7 @@ void actor_on_actor_removed(long actor_index, long removed_actor_index)
 	const long *removed_actor_reference = &removed_actor_index;
 	if (actor->support_ally_index == *removed_actor_reference)
 		actor->support_ally_index = NONE;
-	for (short i = 0; i <= actor->current; i++)
+	for (short i = 0; i <= actor->deepest_slot_index; i++)
 	{
 		s_slot *slot = &actor->slots[i];
 		t_slot_release callback = g_actor_behavior_handler_table[slot->type]->on_actor_removed;
@@ -359,6 +359,6 @@ void actor_apply_squad_orders(long actor_index, s_scenario_order const *order)
 	if (actor->avoids_vehicles && actor->vehicle_index != NONE &&
 		actor->unit_index != NONE && actor->first_command_script_index == NONE)
 		unit_request_by_type(actor->unit_index, _unit_request_vehicle_exit);
-	if (actor->location_record_index != NONE)
+	if (actor->dynamic_firing_points_index != NONE)
 		dynamic_firing_points_set_owner(*index_reference, NONE);
 }

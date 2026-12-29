@@ -6,8 +6,9 @@
 
 #include "base_definitions.h"
 
-/* Maps a unit's fallback cry to a dialogue line. Returns NONE if the table is missing or the index is
-   outside it. */
+/* Maps the number of a fallback request to a dialogue line. Such a request needs no event and no rules.
+   Its numbers include the _cry_ names in unit_animation_control.cpp and k_melee_fallback_line in
+   actor_behavior_melee.cpp. Returns NONE if the table is missing or the index is outside it. */
 short __fastcall unit_dialogue_get_fallback_entry(short fallback_index);
 
 /* Returns true if the object meets the dialogue rule's condition from e_vocalization_object_condition

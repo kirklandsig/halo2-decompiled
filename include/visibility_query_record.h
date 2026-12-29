@@ -31,6 +31,7 @@ enum e_visibility_query_type
 	_visibility_query_from_level = 2,  /* by the visibility bits that are stored with the level */
 };
 
+/* What a query looks for and what it was given, in its query_flags, and the sizes of its pools */
 enum
 {
 	k_visibility_query_has_filter_flag = 1,
@@ -44,13 +45,15 @@ enum
 	   A camera query that keeps all items still uses the level's visibility bits. */
 	k_visibility_query_always_uses_portals_flag = 0x100,
 	k_visibility_query_has_plane_flag = 0x200,
-	k_visibility_query_only_colliding_machines_flag = 0x400,  /* restricts only the colliding partition of ordinary clusters */
+	/* Of the colliding objects in ordinary clusters, finds only machines. Noncolliding objects and the objects of the
+	   sky's cluster are found as usual. */
+	k_visibility_query_only_colliding_machines_flag = 0x400,
 
 	k_visibility_query_pool_words = 512,
 	k_visibility_cluster_mask_limit = 512,
 };
 
-/* What a query says about an item that it found, in the entry_flags of its lists */
+/* What a query says about an item that it found, in the item_flags of its lists */
 enum
 {
 	k_visible_item_is_faded_out_flag = 0x1,
@@ -67,15 +70,16 @@ struct s_masked_list;
 struct s_object_render_request;
 struct s_volume_overlap;
 
-/* Light and shadow passes read the start of s_visibility_query with a name for each list. */
+/* The start of s_visibility_query, with a name for each of its lists. The light and shadow passes read a query
+   through it. */
 struct s_visibility_object_lists
 {
-	s_visible_cluster_collection *context;
+	s_visible_cluster_collection *found_clusters;
 	s_location location;
-	c_entry_list *clusters;
-	c_entry_list *lights;
-	c_entry_list *objects;
-	c_entry_list *instances;
+	c_visible_item_list *clusters;
+	c_visible_item_list *lights;
+	c_visible_item_list *objects;
+	c_visible_item_list *instances;
 };
 
 // The same index selects a result list and its allocation size.
@@ -111,28 +115,31 @@ struct s_volume_overlap_records
 struct s_visibility_query
 {
 	/* the found clusters with the view volumes they are seen through */
-	s_visible_cluster_collection *context;
+	s_visible_cluster_collection *found_clusters;
 	/* the place of the camera or the light */
 	s_location location;
 	union
 	{
-		c_entry_list *lists[k_visibility_list_count];
+		c_visible_item_list *lists[k_visibility_list_count];
 		struct
 		{
-			s_masked_list *clusters;  /* the clusters in the camera view, for the weather and the decals */
-			s_masked_list *lights;    /* The renderer uses these lights for lighting and lens flares. */
-		} legacy_lists;
+			s_masked_list *clusters;  /* the renderer draws the decals of these clusters */
+			s_masked_list *lights;    /* and the lens flares of these lights */
+		} masked_lists;  /* The first two of lists, for masked_list_iterate. It calls a function for each item whose
+			flags share a bit with a mask, and takes a c_visible_item_list under the name s_masked_list. */
 	};
-	/* One byte per level cluster gives its position in context, or -1 if absent.
-	   Skipping geometry leaves all indices at -1 and all cluster bits clear. */
-	long indices[k_maximum_clusters / sizeof(long)];
-	dword flags[k_maximum_clusters / 32];  /* one bit per level cluster found */
+	/* One byte for each cluster of the level: its position in found_clusters, or -1 if it was not found.
+	   The bytes are declared as longs, because visibility_query_clear sets four at a time.
+	   A query that skips geometry leaves all the bytes at -1 and all of found_cluster_bits clear. */
+	long found_cluster_positions[k_maximum_clusters / sizeof(long)];
+	dword found_cluster_bits[k_maximum_clusters / 32];  /* one bit for each cluster of the level */
 	/* memory for the bit vectors that mark the visible parts of the drawn geometry */
 	dword pool[k_visibility_query_pool_words];
 	word pool_used;  /* dwords allocated */
-	word entry_count;  /* cluster masks allocated */
-	/* masks of the found clusters that an item lies in, with a bit for each place in context */
-	dword entries[k_visibility_cluster_mask_limit][k_visible_cluster_limit / 32];
+	word cluster_mask_count;  /* cluster masks allocated */
+	/* The clusters that an object or an instance lies in, with a bit for each position in found_clusters. The
+	   cluster_mask_indices of a list select one. */
+	dword cluster_masks[k_visibility_cluster_mask_limit][k_visible_cluster_limit / 32];
 	dword query_flags;  /* k_visibility_query_*_flag */
 	short camera_count;  /* cameras passed to visibility_query_begin */
 	byte unknown2a66[2];
@@ -153,13 +160,13 @@ struct s_visibility_query
 	/* Submits an object's overlays, its models and what is attached to it. Camouflage replaces the ordinary model
 	   draw. Function and camouflage overlays include attachments even if includes_children is false. Shield overlays
 	   and first-person models skip attachments. */
-	void submit_object_with_children(s_object_render_request *entry, bool includes_children, bool is_overlay,
+	void submit_object_with_children(s_object_render_request *request, bool includes_children, bool is_overlay,
 		bool ignores_first_person);
 };
 CHECK_SIZE(s_visibility_query, 0x2ae0);
-CHECK_OFFSET(s_visibility_query, legacy_lists.clusters, 0xc);
-CHECK_OFFSET(s_visibility_query, legacy_lists.lights, 0x10);
-CHECK_OFFSET(s_visibility_query, flags, 0x21c);
+CHECK_OFFSET(s_visibility_query, masked_lists.clusters, 0xc);
+CHECK_OFFSET(s_visibility_query, masked_lists.lights, 0x10);
+CHECK_OFFSET(s_visibility_query, found_cluster_bits, 0x21c);
 CHECK_OFFSET(s_visibility_query, overlaps, 0x2a98);
 CHECK_OFFSET(s_visibility_query, sizes, 0x2ad4);
 

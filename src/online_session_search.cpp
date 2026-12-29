@@ -2,7 +2,9 @@
 /* Matchmaking looks for a match in the hopper (the playlist) that the party chose. It asks the online service for
    sessions, probes their hosts to measure the connection and to get a description, and scores them. The search widens
    the level range until it finds a suitable match or reaches its limits. The service also lets the game remove a
-   listing or look up a session by ID. Start at session_search_update, at the end. */
+   listing or look up a session by ID. Start at session_search_update, at the end.
+   The game browser has a search of its own in session_search_lists.cpp. Its functions also start with
+   session_search_. */
 
 #include "transport_and_bandwidth.h"
 #include "base_definitions.h"
@@ -64,8 +66,8 @@ struct s_search_result
 	{
 		struct
 		{
-			bool has_latency_measurement;
-			bool has_initial_reply;
+			bool has_latency_measurement;   /* the same byte as received_probe[_search_probe_quality] */
+			bool has_initial_reply;         /* the same byte as received_probe[_search_probe_first_reply] */
 		};
 		bool received_probe[k_search_probe_count];
 		word probe_flags;
@@ -187,17 +189,17 @@ bool online_match_get_found_session(long task_index, s_online_match_session_info
 			result->address = results[0]->HostAddress;
 			result->key = results[0]->KeyExchangeKey;
 			result->session_id = results[0]->SessionID;
-			result->output.public_filled_count = results[0]->dwPublicFilled;
-			result->output.public_open_count = results[0]->dwPublicOpen;
-			result->output.private_filled_count = results[0]->dwPrivateFilled;
-			result->output.private_open_count = results[0]->dwPrivateOpen;
+			result->advertised.public_filled_count = results[0]->dwPublicFilled;
+			result->advertised.public_open_count = results[0]->dwPublicOpen;
+			result->advertised.private_filled_count = results[0]->dwPrivateFilled;
+			result->advertised.private_open_count = results[0]->dwPrivateOpen;
 			success = true;
 			if (results[0]->dwNumAttributes == k_online_match_property_count)
 			{
 				__int64 properties[k_online_match_property_count];
 				if (SUCCEEDED(XOnlineMatchSearchParse(results[0], results[0]->dwNumAttributes,
 					g_online_match_attribute_spec_table, properties)))
-					online_match_properties_from_attributes(&result->output.received_properties, properties);
+					online_match_properties_from_attributes(&result->advertised.received_properties, properties);
 			}
 		}
 	}
@@ -603,7 +605,7 @@ void session_search_get_progress(
 			if (result->valid)
 			{
 				valid_count++;
-				filled_count += RESULT_LISTING_LONG(result, output.public_filled_count);
+				filled_count += RESULT_LISTING_LONG(result, advertised.public_filled_count);
 			}
 		}
 		*step = current_step;
@@ -671,9 +673,9 @@ bool __stdcall session_search_result_allowed(s_session_search *search, s_search_
 	}
 	else
 	{
-		party_size_mask = RESULT_LISTING_LONG(entry, output.properties.party_size_mask);
-		adjusted_minimum_level = RESULT_LISTING_LONG(entry, output.properties.adjusted_minimum_level);
-		maximum_level = RESULT_LISTING_LONG(entry, output.properties.maximum_level);
+		party_size_mask = RESULT_LISTING_LONG(entry, advertised.properties.party_size_mask);
+		adjusted_minimum_level = RESULT_LISTING_LONG(entry, advertised.properties.adjusted_minimum_level);
+		maximum_level = RESULT_LISTING_LONG(entry, advertised.properties.maximum_level);
 	}
 	if (RESULT_HAS_DESCRIPTION(entry))
 	{
@@ -735,7 +737,7 @@ enum
 
 // Scores the candidates and sorts the results from best to worst, if anything in them has changed since the last time.
 // Scores use the level gap, exact party fit, capped age in seconds, language pair and median round trip time.
-// A party meeting both bandwidth thresholds earns a bonus if the match's best host falls below either one.
+// A session earns a bonus if its best host falls below either bandwidth threshold and the party meets both.
 // @retail 0x91000
 void __stdcall session_search_score_and_sort(s_session_search *search)
 {
@@ -765,9 +767,9 @@ void __stdcall session_search_score_and_sort(s_session_search *search)
 			}
 			else
 			{
-				open_slots = RESULT_LISTING_LONG(entry, output.properties.available_slot_count);
-				average_level = RESULT_LISTING_LONG(entry, output.properties.average_level);
-				session_time = RESULT_LISTING_LONG(entry, output.properties.session_age);
+				open_slots = RESULT_LISTING_LONG(entry, advertised.properties.available_slot_count);
+				average_level = RESULT_LISTING_LONG(entry, advertised.properties.average_level);
+				session_time = RESULT_LISTING_LONG(entry, advertised.properties.session_age);
 			}
 
 			// Closer average levels score higher. A gap beyond rewarded_level_gap earns nothing.
@@ -777,7 +779,7 @@ void __stdcall session_search_score_and_sort(s_session_search *search)
 					((g_network_configuration.equal_level_bonus - g_network_configuration.level_bonus_baseline) /
 						(g_network_configuration.rewarded_level_gap + 1)) * entry->average_level_gap;
 
-			// A party that exactly fills the open slots earns a bonus.
+			// The session earns a bonus if the party exactly fills its open slots.
 			// The session's age in seconds counts up to a cap.
 			if (open_slots == SEARCH_LONG(search, party_size))
 				entry->match_score += g_network_configuration.exact_fit_bonus;

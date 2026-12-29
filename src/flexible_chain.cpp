@@ -100,8 +100,8 @@ CHECK_OFFSET(s_chain_definition, physics.tag_index, 0x10);
 CHECK_OFFSET(s_chain_definition, segments, 0x9c);
 
 s_record_pool *g_antennas;  /* The s_chain_record of each antenna. */
-typedef void (__stdcall *chain_draw_callback)(long object_index, long antenna_index);
-void transparent_queue_add_object_callback(long object_index, long antenna_index, point3f const *origin, chain_draw_callback draw);
+typedef void (__stdcall *t_antenna_draw_callback)(long object_index, long antenna_index);
+void transparent_queue_add_antenna(long object_index, long antenna_index, point3f const *origin, t_antenna_draw_callback draw);
 
 void __stdcall antenna_simulate(s_chain_record *record, s_chain_definition *definition, real dt);
 void antenna_follow_marker(s_chain_record *record, s_chain_definition *definition,
@@ -243,7 +243,7 @@ void __stdcall antenna_queue_draw(short render_group, long antenna_index)
 	{
 		s_chain_record *record = (s_chain_record *)
 			(g_antennas->data + (antenna_index & k_record_pool_index_mask) * sizeof(s_chain_record));
-		transparent_queue_add_object_callback(record->object_index, antenna_index, &record->origin, chain_draw_empty);
+		transparent_queue_add_antenna(record->object_index, antenna_index, &record->origin, chain_draw_empty);
 	}
 }
 

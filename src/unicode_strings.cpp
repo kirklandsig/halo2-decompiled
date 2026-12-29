@@ -97,7 +97,8 @@ void unicode_string_copy(word *destination, const word *source, long maximum_cou
 }
 
 // Changes a string to upper case in place through last_index, which is included, and returns it. Only ASCII
-// letters and e and o with an acute accent change. The next character is still read if the string continues.
+// letters and e and o with an acute accent change. If the string goes on after last_index, the character behind
+// last_index is still read.
 // @retail 0x13fae0
 word *unicode_string_upper(word *string, long last_index)
 {
@@ -593,8 +594,8 @@ void utf8_string_to_utf16_string(const char *source, word *destination, long des
 			source_index++;
 		}
 
-		// The unsigned limit accepts every decoded value. Even a four-byte sequence
-		// contributes only its low 16 bits, so the '?' branch is unreachable.
+		// (dword)NONE is the largest dword, so the test accepts every decoded value and the '?' branch is
+		// unreachable. A character above 0xffff keeps only its low 16 bits.
 		if (valid && destination_index < destination_count)
 		{
 			if (code_point <= (dword)NONE)

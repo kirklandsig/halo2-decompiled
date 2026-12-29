@@ -1,5 +1,7 @@
 /* These callbacks read the settings of a Havok world and apply new ones. They belong to the world's type
-   descriptor, the record that Havok uses to create objects from descriptions and write them back. */
+   descriptor, the record that Havok uses to create objects from descriptions and write them back.
+   The two classes are views of the world, c_havok_world in havok_world.h, with the fields that the export
+   reads and those that the import writes. */
 
 #ifndef HAVOK_WORLD_DESCRIPTION_CALLBACKS_H
 #define HAVOK_WORLD_DESCRIPTION_CALLBACKS_H
@@ -70,7 +72,8 @@ public:
 	float contact_coupling_scale;
 	float contact_iteration_fraction;
 
-	void havok_world_apply_description(void const *record);
+	/* The description has the layout of s_havok_world_settings in havok_world_settings.h. */
+	void havok_world_apply_description(void const *description);
 };
 
 CHECK_OFFSET(c_havok_world_settings_writer, strict_sleep_test_time, 0x30);
@@ -92,12 +95,12 @@ CHECK_SIZE(c_havok_world_settings_writer, 0x1b0);
    The penetration limit must be nonzero. The snapshot stores the penetration increment as a fraction
    of that limit. The destination's weld alignment limit stays unchanged. */
 void __cdecl havok_world_export_settings(
-	c_havok_world_settings_reader const *object, s_havok_world_settings_snapshot *out);
+	c_havok_world_settings_reader const *world, s_havok_world_settings_snapshot *out);
 
-/* Apply gravity, sleep test intervals and solver settings from the record to the world.
-   The record is a world description with the layout of s_havok_world_settings.
+/* Apply gravity, sleep test intervals and solver settings from the description to the world.
+   The description has the layout of s_havok_world_settings in havok_world_settings.h.
    The solver iteration count must be nonzero. The world recalculates the step factors.
    Broad phase bounds and collision options stay unchanged. */
-void __cdecl havok_world_apply_settings(c_havok_world_settings_writer *object, void const *record);
+void __cdecl havok_world_apply_settings(c_havok_world_settings_writer *world, void const *description);
 
 #endif

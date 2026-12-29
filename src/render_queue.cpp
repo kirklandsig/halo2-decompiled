@@ -5,8 +5,9 @@
    A separate queue holds transparent items. It sorts them by type, then by a sort plane or, without one, by depth
    (transparent_items_compare in render_device.cpp). visible_part_draw_transparent draws a part from it.
    A material's template has a group of shader passes for each level of detail, and in each group a list of passes for
-   each stage. pass is the number of the group, entry the place in the list. A shader pass comes in variants, for
-   example one for each kind of light. The variant's number selects fixed values in the template and a program in the
+   each stage. The parameter pass is the number of the group, entry the place in the list. The parameter group is no
+   group of passes. It is the number of a queue (e_render_queue). In s_sort_record, pass is the address of a variant
+   and group is a kind of geometry. A shader pass comes in variants, for example one for each kind of light. The variant's number selects fixed values in the template and a program in the
    tag of the pass.
    The file also builds the camera of the visibility search, requests textures ahead of use and draws the water plane
    (water_render, with the ripples and the visibility test further up). */
@@ -19,7 +20,7 @@
 #include "structure_geometry.h"
 #include "shader_external_vector.h"
 #include "vertex_inputs.h"
-#include "render_modes_storage.h"
+#include "render_modes.h"
 #include "render_targets.h"
 #include "render_state_cache.h"
 #include "shader_pass_records.h"
@@ -54,7 +55,7 @@
 
 #include "render_queue.h"
 #include "render_device.h"
-#include "selected_source_pass.h"
+#include "render_mode_pass.h"
 #include "render_filters_and_visibility.h"
 #include "fullscreen_passes.h"
 #include "frustum_projection.h"
@@ -124,7 +125,7 @@ bool water_capture_refraction(void)
 	if (!g_water_refraction_capture_checked)
 	{
 		g_render_shader_state_dirty = true;
-		shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+		shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 		if (g_loaded_level_section->water_plane_count > 0)
 		{
 			long target = g_render_main_target_index;
@@ -133,7 +134,7 @@ bool water_capture_refraction(void)
 		}
 		g_water_refraction_capture_checked = true;
 		g_render_shader_state_dirty = true;
-		shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+		shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 	}
 	return true;
 }
@@ -290,7 +291,7 @@ __declspec(noinline) long vertex_shader_has_variant(long tag_index, dword varian
 /* Returns the programs of a shader pass, an array with one for each variant. They lie in the tag of the pass. The
    template has an array named variants too, but that one holds fixed values.
    pass, stage and entry select the shader pass, as in t_record_fill. */
-PRIVATE __forceinline s_shader_pass_program_view *material_get_pass_variants(long tag, long pass, long stage, long entry)
+PRIVATE __forceinline s_shader_pass_variant *material_get_pass_variants(long tag, long pass, long stage, long entry)
 {
 	s_shader_pass_tables *tables = material_get_pass_tables(tag);
 	s_shader_stage_group const *row = TABLE_ENTRY(s_shader_stage_group const, tables->groups, pass);
@@ -321,7 +322,7 @@ bool __stdcall placement_flat_shapes_fill_record(long tag, long context, long pa
 	(void)&handle;
 	(void)&out;
 	s_placement_table_view const *table = placement_table_get();
-	s_placement_batch const *batch = TABLE_ENTRY(s_placement_batch const, table->placements, PLACEMENT_HANDLE_BATCH((dword)handle));
+	s_placement_batch const *batch = TABLE_ENTRY(s_placement_batch const, table->batches, PLACEMENT_HANDLE_BATCH((dword)handle));
 	s_geometry_block_info *block = &TABLE_ENTRY(s_placement_block, table->pages, batch->page)->block;
 	if (geometry_cache_block_acquire(block, k_geometry_block_read_and_wait) && batch->vertex_count > 0)
 	{
@@ -329,13 +330,13 @@ bool __stdcall placement_flat_shapes_fill_record(long tag, long context, long pa
 		out->material_variant = 0;
 		out->group = _sort_group_placed_quads_and_triangles;
 		out->subkey = k_no_sort_subkey;
-		s_shader_pass_program_view *variants = material_get_pass_variants(tag, pass, stage, entry);
+		s_shader_pass_variant *variants = material_get_pass_variants(tag, pass, stage, entry);
 		out->shader_block = (dword)variants;
 		out->vertex_shader_variant = 0;
 		out->object = 0;
 		// The function returns 0 or 1, so the low byte is the result.
 		union { long value; bool ready; } result;
-		result.value = vertex_shader_has_variant(out->pass->program, 0);
+		result.value = vertex_shader_has_variant(out->pass->vertex_shader_tag, 0);
 		return result.ready;
 	}
 	return false;
@@ -358,9 +359,9 @@ bool __stdcall placement_model_fill_record(long tag, long context, long pass, lo
 	out->material_variant = 0;
 	if (stage == _render_mode_offscreen) { keep_record = false; goto complete; }
 	s_placement_table_view const *table = placement_table_get();
-	s_placement_batch const *batch = TABLE_ENTRY(s_placement_batch const, table->placements, PLACEMENT_HANDLE_BATCH((dword)handle));
+	s_placement_batch const *batch = TABLE_ENTRY(s_placement_batch const, table->batches, PLACEMENT_HANDLE_BATCH((dword)handle));
 	// The scenario's references are pairs of a tag group and a tag index.
-	long definition_tag = g_scenario->references[batch->tag_reference_index].tag_index;
+	long definition_tag = g_scenario->placement_definitions[batch->tag_reference_index].tag_index;
 	s_placement_definition *definition = (s_placement_definition *)g_tag_instances[definition_tag & k_tag_index_mask].bytes;
 	s_geometry_block_info *block = &TABLE_ENTRY(s_placement_block, table->pages, batch->page)->block;
 	if (geometry_cache_block_acquire(&definition->block, k_geometry_block_read_and_wait) && geometry_cache_block_acquire(block, k_geometry_block_read_and_wait))
@@ -369,12 +370,12 @@ bool __stdcall placement_model_fill_record(long tag, long context, long pass, lo
 		out->group = _sort_group_rigid;
 		out->subkey = k_no_sort_subkey;
 		out->geometry_key = handle;
-		s_shader_pass_program_view *variant = TABLE_ENTRY(s_shader_pass_program_view, material_get_pass_variants(tag, pass, stage, entry), index);
+		s_shader_pass_variant *variant = TABLE_ENTRY(s_shader_pass_variant, material_get_pass_variants(tag, pass, stage, entry), index);
 		out->shader_block = (dword)variant;
 		out->vertex_shader_variant = _vertex_shader_variant_mesh;
 		out->object = 0;
 		union { long value; bool ready; } availability;
-		availability.value = vertex_shader_has_variant(out->pass->program, _vertex_shader_variant_mesh);
+		availability.value = vertex_shader_has_variant(out->pass->vertex_shader_tag, _vertex_shader_variant_mesh);
 		keep_record = availability.ready;
 		goto complete;
 	}
@@ -408,7 +409,7 @@ static __forceinline s_shader_pass_tables *material_get_pass_tables_by_reference
 }
 
 /* Returns the programs of a shader pass, as material_get_pass_variants does. */
-static __forceinline s_shader_pass_program_view *material_get_pass_variants_by_reference(long tag, long pass, long stage, long entry)
+static __forceinline s_shader_pass_variant *material_get_pass_variants_by_reference(long tag, long pass, long stage, long entry)
 {
 	s_shader_pass_tables *tables = material_get_pass_tables_by_reference(tag);
 	s_shader_stage_group const *row = TABLE_ENTRY(s_shader_stage_group const, tables->groups, pass);
@@ -442,24 +443,24 @@ bool __stdcall placement_quads_fill_record(long tag, long context, long pass, lo
 	(void)&out;
 	s_placement_table_view const *table = placement_table_get();
 	s_placement_block *blocks = table->pages;
-	s_placement_batch const *batch = TABLE_ENTRY(s_placement_batch const, table->placements, PLACEMENT_HANDLE_BATCH((dword)handle));
+	s_placement_batch const *batch = TABLE_ENTRY(s_placement_batch const, table->batches, PLACEMENT_HANDLE_BATCH((dword)handle));
 	s_geometry_block_info *block = &TABLE_ENTRY(s_placement_block, blocks, batch->page)->block;
 	// The scenario's tag reference names the placement definition. The C++ reference to the local is there to match the
 	// original's code, as in the two lookups above.
-	s_tag_reference const *definition_reference = &g_scenario->references[batch->tag_reference_index];
+	s_tag_reference const *definition_reference = &g_scenario->placement_definitions[batch->tag_reference_index];
 	s_tag_reference const *const &kept_reference = definition_reference;
 	long definition_tag = kept_reference->tag_index;
 	s_placement_definition const *definition = (s_placement_definition const *)g_tag_instances[definition_tag & k_tag_index_mask].bytes;
-	s_placement_kind const *kind = TABLE_ENTRY(s_placement_kind const, definition->groups, batch->group_index);
+	s_placement_group const *placement_group = TABLE_ENTRY(s_placement_group const, definition->groups, batch->group_index);
 	if (geometry_cache_block_acquire(block, k_geometry_block_read_and_wait) && batch->vertex_count > 0)
 	{
 		out->geometry_key = handle;
 		out->material_variant = 0;
 		out->group = _sort_group_placed_quads_and_triangles;
 		out->subkey = k_no_sort_subkey;
-		s_shader_pass_program_view *variants = material_get_pass_variants_by_reference(tag, pass, stage, entry);
+		s_shader_pass_variant *variants = material_get_pass_variants_by_reference(tag, pass, stage, entry);
 		out->shader_block = (dword)variants;
-		switch (kind->type)
+		switch (placement_group->type)
 		{
 		case _placement_quads: out->vertex_shader_variant = _vertex_shader_variant_quad; break;
 		case _placement_quads_second: out->vertex_shader_variant = _vertex_shader_variant_second_quad; break;
@@ -467,7 +468,7 @@ bool __stdcall placement_quads_fill_record(long tag, long context, long pass, lo
 		}
 		out->object = 0;
 		union { long value; bool ready; } availability;
-		availability.value = vertex_shader_has_variant(variants->program, out->vertex_shader_variant);
+		availability.value = vertex_shader_has_variant(variants->vertex_shader_tag, out->vertex_shader_variant);
 		return availability.ready;
 	}
 	return false;
@@ -560,7 +561,8 @@ void render_queues_dispose(void)
 	}
 }
 
-// Returns true if no source in the current batch requests the stage. The test uses their combined stage mask.
+// Returns true if no source in the current batch requests the stage. A batch is the run of sources from first to the
+// end of the queue (s_record_sources). The test uses their combined stage mask.
 // A source that requests the stage can still have nothing to draw when it fills its record.
 // @retail 0x3ba90
 bool render_queue_stage_is_empty(long stage, s_record_sources const *sources)
@@ -637,7 +639,8 @@ typedef bool (__stdcall *t_record_compare)(void const *, void const *, void cons
    filled in. */
 typedef void (__stdcall *t_record_draw)(long, void *, long, long, long, void *, s_sort_record *);
 
-// Collects and sorts one stage's draw records from the current batch and returns their count.
+// Collects and sorts one stage's draw records from the current batch, the sources from queue->first on, and returns
+// their count.
 // context is the number of the queue (e_render_queue). It goes to every fill callback.
 // Light transfer combines the model's vertex weights with the lighting of the object's region.
 // It sorts by geometry group first. Other stages sort by shader block address first.
@@ -686,7 +689,7 @@ void render_queue_draw_stage(void *context, s_record_sources *queue, long stage)
 		do
 		{
 			s_record_source *source = &queue->sources[record->index];
-			if (record->pass->program != NONE)
+			if (record->pass->vertex_shader_tag != NONE)
 			{
 				t_record_draw callback = (t_record_draw)source->draw;
 				callback(source->key, *context_reference, source->pass_index, stage,
@@ -740,7 +743,7 @@ void __stdcall visible_part_draw_transparent(void *submission)
 	material_draw_transparent_layers(*submission_reference, visible_part_fill_record, visible_part_draw_record);
 }
 
-// render_mode_begin (selected_source_pass.h) sets the first two for the stage that is drawn next.
+// render_mode_begin (render_mode_pass.h) sets the first two for the stage that is drawn next.
 void *g_render_active_mode_group = (void *)NONE;
 s_record_sources *g_render_active_mode_sources;
 long g_render_queue_drawn_mode;
@@ -753,7 +756,7 @@ void render_mode_draw_queue(void)
 {
 	g_render_queue_drawn_mode = g_render_active_mode;
 	g_render_shader_state_dirty = true;
-	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+	shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 	long mode = g_render_active_mode;
 	if ((RENDER_MODE_FLAG(mode) & k_render_modes_with_queue) &&
 		(mode != _render_mode_fog || g_frame_storage.fog_mode == _fog_mode_plane ||
@@ -925,8 +928,8 @@ enum
 };
 
 /* Queues a surface made for the frame, such as cloth or a ring on the ground.
-   If the detail group selected by its size has any stage listed above, the surface enters the regular queue numbered
-   group with all its stages. fill and draw are then its callbacks. NONE and a full queue skip it.
+   If the detail group selected by its size has any stage listed above, the surface enters the regular queue that
+   the parameter group names (e_render_queue), with all its stages. fill and draw are then its callbacks. NONE and a full queue skip it.
    In the view, a surface with a transparent stage also enters the transparent queue, at the depth of position, unless
    that queue is full. callback then draws it at best detail. */
 // @retail 0x41490
@@ -1088,7 +1091,7 @@ enum { k_screen_pixel_count = k_screen_width * k_screen_height };
 long __stdcall water_draw_visibility_quad(s_visibility_slot *slot, byte *data)
 {
 	g_render_shader_state_dirty = true;
-	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+	shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 	// Mode 0 selects vertex program 0 and ignores the variant index after it.
 	vertex_shader_select_global_variant(0, 0, _global_vertex_shader_world_shapes);
 	vertex_shader_apply(g_shader_cache.binding_cache);
@@ -1449,7 +1452,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 				// original material has a transparent stage in its chosen group, which selects 2. A part without
 				// shader inputs keeps the variant chosen above.
 				if (!(pass_entry->stage_mask & RENDER_MODE_FLAG(_render_mode_transparent)))
-					variant = shader_inputs->camouflage >= k_visible_entry_full_camouflage;
+					variant = shader_inputs->camouflage >= k_full_camouflage;
 				else
 					variant = k_default_material_transparent_variant;
 			}
@@ -1471,7 +1474,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 					g_render_view_storage.view_context.maximum_sheet_amount ?
 					g_render_view_storage.view_context.minimum_sheet_amount :
 					g_render_view_storage.view_context.maximum_sheet_amount) > 0.0f &&
-				shader_inputs->camouflage < k_visible_entry_full_camouflage)
+				shader_inputs->camouflage < k_full_camouflage)
 				variant = 0;
 		}
 		break;
@@ -1480,7 +1483,8 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 	{
 		// Two flags say on which sides of the fog plane the entry counts, and it can have both
 		// (visibility_get_geometry_flags in visibility_query.cpp). Only an entry that counts as inside draws the fog.
-		// Drawing the layers with the plane skips one that also counts as outside.
+		// Variant 0 is for an entry that counts as inside only, variant 1 for one that counts as both.
+			// Drawing the layers with the plane gives the first kind variant 2 and skips the second.
 		bool layers_with_plane = g_render_view_storage.view_context.draws_layers_with_plane && !g_transparent_objects_rendering && !g_first_person_rendering;
 		dword bits = visible_entry->render_flags;
 		if ((bits >> _visible_entry_is_in_planar_fog_bit) & 1)
@@ -1499,20 +1503,21 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 	out->material_variant = (byte)variant;
 	if (variant != NONE)
 	{
-		// Both sorts use the vertex group. Only light transfer sorts by section and model as well.
+		// Both sorts compare group. It comes from the vertex kind, which tells how the vertices follow the nodes of a
+		// model. Only light transfer sorts by section and model as well.
 		// Kinds 0 and 1 sort as rigid geometry. Higher kinds sort as skinned geometry.
 		// Kind 1 follows a single model node. Only nonzero kinds get a geometry key here.
-		if (VISIBLE_ENTRY_VERTEX_KIND(visible_entry->flags))
+		if (VISIBLE_ENTRY_VERTEX_KIND(visible_entry->packed_indices))
 		{
-			if (VISIBLE_ENTRY_VERTEX_KIND(visible_entry->flags) != 1)
+			if (VISIBLE_ENTRY_VERTEX_KIND(visible_entry->packed_indices) != 1)
 			{
 				out->group = _sort_group_skinned;
-				out->geometry_key = VISIBLE_ENTRY_SECTION(visible_entry->flags) | ((visible_entry->tag & k_tag_index_mask) << k_geometry_key_model_shift);
+				out->geometry_key = VISIBLE_ENTRY_SECTION(visible_entry->packed_indices) | ((visible_entry->tag & k_tag_index_mask) << k_geometry_key_model_shift);
 			}
 			else
 			{
 				out->group = _sort_group_rigid;
-				out->geometry_key = VISIBLE_ENTRY_SECTION(visible_entry->flags) | ((visible_entry->tag & k_tag_index_mask) << k_geometry_key_model_shift);
+				out->geometry_key = VISIBLE_ENTRY_SECTION(visible_entry->packed_indices) | ((visible_entry->tag & k_tag_index_mask) << k_geometry_key_model_shift);
 			}
 		}
 		else
@@ -1528,23 +1533,23 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 			{
 				s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[entry->tag & k_tag_index_mask].bytes;
 				s_model_section_record *sections = definition->sections;
-				geometry = TABLE_ENTRY(s_model_section_record, sections, VISIBLE_ENTRY_SECTION(entry->flags))->geometry;
+				geometry = TABLE_ENTRY(s_model_section_record, sections, VISIBLE_ENTRY_SECTION(entry->packed_indices))->geometry;
 			}
 			else
 			{
 				s_structure_bsp_tag *structure = g_loaded_level_section;
 				if (!(bool)((visible_entry->render_flags >> _visible_entry_is_instance_bit) & 1))
-					geometry = TABLE_ENTRY(s_level_cluster, structure->clusters, VISIBLE_ENTRY_SECTION(entry->flags))->section.geometry;
+					geometry = TABLE_ENTRY(s_level_cluster, structure->clusters, VISIBLE_ENTRY_SECTION(entry->packed_indices))->section.geometry;
 				else
 				{
-					short definition_index = TABLE_ENTRY(s_structure_geometry_instance, structure->instances, VISIBLE_ENTRY_INSTANCE(entry->flags))->definition_index;
+					short definition_index = TABLE_ENTRY(s_structure_geometry_instance, structure->instances, VISIBLE_ENTRY_INSTANCE(entry->packed_indices))->definition_index;
 					geometry = TABLE_ENTRY(s_structure_instance_definition, structure->instance_definitions, definition_index)->section.geometry;
 				}
 			}
 		}
 		s_geometry_part_range *part = TABLE_ENTRY(s_geometry_part_range, geometry->parts, (short)part_index);
 		dword variant_index = out->material_variant;
-		out->shader_block = (dword)TABLE_ENTRY(s_shader_pass_program_view,
+		out->shader_block = (dword)TABLE_ENTRY(s_shader_pass_variant,
 			material_get_pass_variants(tag, pass, stage, stage_entry_index), variant_index);
 		// The part type selects the section's program index with or without a lightmap. Only vertex kind 3 uses that
 		// index: its vertex shader variant is the index plus 2, or 0 if the shader has no such variant. Kinds 0 to 2 are
@@ -1568,10 +1573,10 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 		}
 		byte selection = use_lightmapped_program ? section->lightmapped_program : section->no_lightmap_program;
 		long shader = vertex_shader_get_variant(section->vertex_kind, (signed char)selection,
-			out->pass->program);
+			out->pass->vertex_shader_tag);
 		out->vertex_shader_variant = (word)shader;
 		out->object = (dword)VISIBLE_ENTRY_OBJECT(visible_entry);
-		result = (byte)vertex_shader_has_variant(out->pass->program, (word)shader) != 0;
+		result = (byte)vertex_shader_has_variant(out->pass->vertex_shader_tag, (word)shader) != 0;
 		// For light transfer, the entry's flag replaces the result of the vertex shader availability test.
 		if (stage == _render_mode_light_transfer)
 			result = (bool)((visible_entry->render_flags >> _visible_entry_has_light_transfer_bit) & 1);
@@ -1603,7 +1608,9 @@ bool __stdcall water_render(bool render, bool clear)
 				(tag = state->material_tag) != NONE)
 			{
 				s_tag_instance *instance = g_tag_instances + (short)tag;
-				// The water pass looks up the first lightmap shader directly in the material template.
+				// The plane draws with the first shader pass of the lightmap stage, looked up directly in the first
+				// group of the material template. The stage _render_mode_water is for materials in the queue, which
+				// the renderer draws before it calls this function.
 				long *template_index;
 				switch (instance->group_tag)
 				{
@@ -1620,8 +1627,8 @@ bool __stdcall water_render(bool render, bool clear)
 				long first_stage = SHADER_RANGE_FIRST(table->groups[0].stage_range);
 				long first_pass = SHADER_RANGE_FIRST(table->stage_ranges[first_stage + _render_mode_lightmap]);
 				long pass_tag = table->passes[first_pass].pass_tag;
-				s_shader_pass_program_view *variant = ((s_shader_pass_tag *)g_tag_instances[pass_tag & k_tag_index_mask].bytes)->definition->variants;
-				long program_tag = variant->program;
+				s_shader_pass_variant *variant = ((s_shader_pass_tag *)g_tag_instances[pass_tag & k_tag_index_mask].bytes)->definition->variants;
+				long program_tag = variant->vertex_shader_tag;
 				dword flags = variant->flags;
 				// render serves again here, for whether the sky's reflection is needed.
 				render = (bool)((flags >> _shader_variant_reads_sky_reflection_bit) & 1);
@@ -1740,7 +1747,7 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long pass
 	short index = (short)VISIBLE_PART_HANDLE_ENTRY(handle);
 	byte screen_size_weight = (byte)VISIBLE_PART_HANDLE_WEIGHT(handle);
 	// The default shader can still use the original material's bitmap.
-	((s_render_reset_state *)g_shader_input_state.data)->part_material_index = tag;
+	((s_shader_pass_state *)g_shader_input_state.data)->part_material_tag = tag;
 	if ((stage == _render_mode_transparent_object || stage == _render_mode_transparent_object_fog) && !(definition->low_flags & k_material_draws_transparent_objects_flag))
 	{
 		tag = render_globals_get()->default_material.tag_index;
@@ -1772,8 +1779,8 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long pass
 			long object_index = VISIBLE_ENTRY_OBJECT(entry)->object_index;
 			// resource holds model->light_transfer. The cast reads it as model->coefficients,
 			// the other member of the union, without reading the union twice.
-			light_transfer_set_shader_constants(object_index, (s_coefficient_layout const *)resource, VISIBLE_ENTRY_REGION(entry->flags));
-			light_transfer = light_transfer_get_vertex_stream(object_index, resource, VISIBLE_ENTRY_SECTION(entry->flags));
+			light_transfer_set_shader_constants(object_index, (s_coefficient_layout const *)resource, VISIBLE_ENTRY_REGION(entry->packed_indices));
+			light_transfer = light_transfer_get_vertex_stream(object_index, resource, VISIBLE_ENTRY_SECTION(entry->packed_indices));
 		}
 	}
 	s_geometry_stream *directions = 0, *colors = 0;
@@ -1782,15 +1789,15 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long pass
 		long bitmap = NONE;
 		long palette_index = NONE;
 		// Objects and instances can carry baked lighting at each vertex.
-		if (VISIBLE_ENTRY_INSTANCE(entry->flags) != k_no_visible_instance)
+		if (VISIBLE_ENTRY_INSTANCE(entry->packed_indices) != k_no_visible_instance)
 		{
 			if (entry->tag != NONE)
 			{
 				if ((entry->render_flags >> k_visible_entry_lightmap_kind_shift) != _lightmap_kind_object)
 				{
 					s_level_lightmap *lightmap = g_level_baked_lighting->lighting;
-					directions = lightmap_get_vertex_direction_stream(lightmap, VISIBLE_ENTRY_INSTANCE(entry->flags), false, VISIBLE_ENTRY_SECTION(entry->flags));
-					colors = lightmap_get_vertex_color_stream(lightmap, VISIBLE_ENTRY_INSTANCE(entry->flags), false, VISIBLE_ENTRY_SECTION(entry->flags));
+					directions = lightmap_get_vertex_direction_stream(lightmap, VISIBLE_ENTRY_INSTANCE(entry->packed_indices), false, VISIBLE_ENTRY_SECTION(entry->packed_indices));
+					colors = lightmap_get_vertex_color_stream(lightmap, VISIBLE_ENTRY_INSTANCE(entry->packed_indices), false, VISIBLE_ENTRY_SECTION(entry->packed_indices));
 					bitmap = NONE;
 				}
 			}
@@ -1798,9 +1805,9 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long pass
 			{
 				// An instance can also have a lightmap bitmap.
 				s_level_lightmap *lightmap = g_level_baked_lighting->lighting;
-				directions = lightmap_get_vertex_direction_stream(lightmap, VISIBLE_ENTRY_INSTANCE(entry->flags), true, NONE);
-				colors = lightmap_get_vertex_color_stream(lightmap, VISIBLE_ENTRY_INSTANCE(entry->flags), true, NONE);
-				s_lightmap_bitmap_entry *mapping = &lightmap->instance_bitmaps[VISIBLE_ENTRY_INSTANCE(entry->flags)];
+				directions = lightmap_get_vertex_direction_stream(lightmap, VISIBLE_ENTRY_INSTANCE(entry->packed_indices), true, NONE);
+				colors = lightmap_get_vertex_color_stream(lightmap, VISIBLE_ENTRY_INSTANCE(entry->packed_indices), true, NONE);
+				s_lightmap_bitmap_entry *mapping = &lightmap->instance_bitmaps[VISIBLE_ENTRY_INSTANCE(entry->packed_indices)];
 				palette_index = mapping->palette_index;
 				bitmap = mapping->bitmap_index;
 			}
@@ -1808,7 +1815,7 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long pass
 		else if (entry->tag == NONE)
 		{
 			s_level_lightmap *lightmap = g_level_baked_lighting->lighting;
-			s_lightmap_bitmap_entry *mapping = &lightmap->cluster_bitmaps[VISIBLE_ENTRY_SECTION(entry->flags)];
+			s_lightmap_bitmap_entry *mapping = &lightmap->cluster_bitmaps[VISIBLE_ENTRY_SECTION(entry->packed_indices)];
 			palette_index = mapping->palette_index;
 			bitmap = mapping->bitmap_index;
 		}
@@ -1853,7 +1860,7 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long pass
 		if ((bool)((record->pass->flags >> _shader_variant_reads_refraction_bit) & 1))
 			water_capture_refraction();
 	}
-	if (geometry_part_set_vertex_shader(record->pass->program, section_info, &part->type, (byte const *)geometry,
+	if (geometry_part_set_vertex_shader(record->pass->vertex_shader_tag, section_info, &part->type, (byte const *)geometry,
 		(s_stream_description *)light_transfer, (s_stream_description *)directions, (s_stream_description *)colors))
 	{
 		// Set the shader pass and draw the part, or only its visible subparts.

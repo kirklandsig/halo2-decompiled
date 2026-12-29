@@ -37,7 +37,7 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 			// Keep the caster and filter the objects that can receive its shadow.
 			for (i = 0; i < lists->objects->count; i++)
 			{
-				c_entry_list *list = lists->objects;
+				c_visible_item_list *list = lists->objects;
 
 				if (list->item_indices[(short)i] == object_index)
 				{
@@ -47,7 +47,7 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 					if (((s_model_tag_view *)g_tag_instances[
 						definition->model_tag_index & k_tag_index_mask].bytes)->render_model_index != NONE)
 					{
-						flags = list->entry_flags[(short)i];
+						flags = list->item_flags[(short)i];
 					}
 					else
 					{
@@ -57,29 +57,29 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 					{
 						flags &= ~k_visible_item_is_lit_flag;
 					}
-					list->entry_flags[(short)i] = flags;
+					list->item_flags[(short)i] = flags;
 				}
 				else
 				{
-					long flags = lists->objects->entry_flags[(short)i] & ~k_visible_item_casts_shadow_flag;
+					long flags = lists->objects->item_flags[(short)i] & ~k_visible_item_casts_shadow_flag;
 					s_object_common_datum *other = visibility_object_get(lists->objects->item_indices[(short)i]);
 
 					if (!(type_mask & (1 << other->object_type)) && !OBJECT_HAS_LIGHTMAP_MODELS(other))
 					{
 						flags &= ~k_visible_item_is_lit_flag;
 					}
-					list->entry_flags[(short)i] = flags;
+					list->item_flags[(short)i] = flags;
 				}
 			}
 
 			// Level geometry can receive this shadow but cannot cast it.
 			for (i = 0; i < lists->clusters->count; i++)
 			{
-				lists->clusters->entry_flags[(short)i] &= ~k_visible_item_casts_shadow_flag;
+				lists->clusters->item_flags[(short)i] &= ~k_visible_item_casts_shadow_flag;
 			}
 			for (i = 0; i < lists->instances->count; i++)
 			{
-				lists->instances->entry_flags[(short)i] &= ~k_visible_item_casts_shadow_flag;
+				lists->instances->item_flags[(short)i] &= ~k_visible_item_casts_shadow_flag;
 			}
 		}
 		else
@@ -90,14 +90,14 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 	}
 }
 
-// Appends an item without flags or a cluster mask. A full list drops it. As in c_entry_list::add the last slot stays
+// Appends an item without flags or a cluster mask. A full list drops it. As in c_visible_item_list::add the last slot stays
 // free.
-static inline void visibility_item_list_add(c_entry_list *list, long item_index)
+static inline void visibility_item_list_add(c_visible_item_list *list, long item_index)
 {
 	if (list->unsigned_count < list->maximum_count - 1)
 	{
 		list->item_indices[list->unsigned_count] = item_index;
-		list->entry_flags[list->unsigned_count] = 0;
+		list->item_flags[list->unsigned_count] = 0;
 		list->unused_values[list->unsigned_count] = 0;
 		list->cluster_mask_indices[list->unsigned_count] = NONE;
 		list->unsigned_count++;

@@ -1,7 +1,10 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// The combat group chooses how to fight. Each choice is a child behavior.
-// Its ranged attack child manages aim, fire, cover and callouts.
-// The firing position search also uses the weapon range limits here, and movement checks the line of fire.
+// The combat group (_behavior_combat) chooses how to fight. Each choice is a child behavior.
+// Its ranged attack child (_behavior_ranged_attack) manages aim, fire, cover and callouts here. The movement callback
+// of this child, actor_behavior_ranged_attack_move, is in actor_firing_position_update.cpp. It chooses the firing
+// position and sets flags in the slot that the callbacks here read.
+// Two functions serve other files. actor_lookup_engagement_limits gives the search for a firing position the range
+// of the weapon, and actor_rate_line_of_fire tells the movement code whether a shot is clear.
 // Start at actor_behavior_combat_choose for the choice of combat action.
 // Each behavior keeps its state in a slot on the actor's stack. Nearby teammates share a record
 // called a prop for each known object or swarm. A prop reference records what the actor knows about an object.
@@ -37,8 +40,7 @@
 
 enum
 {
-	k_combat_child_count = 27,
-	_aim_origin_near_ground = 0
+	k_combat_child_count = 27
 };
 
 #define k_start_crouch_distance 2.5f
@@ -59,7 +61,7 @@ enum
 struct s_combat_slot
 {
 	s_slot_header header;
-	bool should_crouch;
+	bool should_crouch; /* The actor crouches at rest so that fighters behind it can shoot over it. */
 	byte unknown0d[sizeof(s_slot) - 0xd];
 };
 
@@ -81,12 +83,12 @@ short __stdcall actor_behavior_combat_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = 0;
 
-	if (actor->prop_ref_index != NONE && prop_node_get(actor->prop_ref_index)->type == _prop_enemy)
+	if (actor->current_target_prop_ref_index != NONE && prop_node_get(actor->current_target_prop_ref_index)->type == _prop_enemy)
 		result = k_actor_priority_high;
 	return result;
 }
 
-// Returns continue if the current target is an enemy, or NONE otherwise.
+// Decides whether combat goes on. Returns the continue result if the current target is an enemy, or NONE otherwise.
 // @retail 0x1aebb0
 short __stdcall actor_behavior_combat_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
@@ -114,8 +116,8 @@ bool __stdcall actor_behavior_combat_start(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Return the next combat behavior, continue to keep the current child or NONE to end combat.
-// Decide whether to crouch so fighters behind the actor can shoot over it.
+// Chooses how to fight. Returns the type of the next behavior, the continue result to keep the current child or NONE
+// to end combat. Also decides whether the actor crouches so that fighters behind it can shoot over it.
 // @retail 0x1aec30
 short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
@@ -123,7 +125,7 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 	short result = actor_behavior_choose_prioritized(actor_index, level, candidate_slot);
 
 	// Any choice but NONE resets inactivity for a perceived or just-lost target.
-	long prop_ref_index = actor->prop_ref_index;
+	long prop_ref_index = actor->current_target_prop_ref_index;
 	if (prop_ref_index != NONE)
 	{
 		s_prop_node_view *node = prop_node_get(prop_ref_index);
@@ -152,7 +154,7 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 	{
 		if (actor->can_update_path)
 		{
-			s_prop_state_view *observation = prop_node_state(prop_node_get(prop_ref_index));
+			s_prop_observation_view *observation = prop_node_observation(prop_node_get(prop_ref_index));
 			// Stay crouched a little closer to the target than the distance needed to start.
 			real minimum = *crouch_for_clump ? k_keep_crouch_distance : k_start_crouch_distance;
 			vector3f direction;
@@ -218,7 +220,7 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 	return result;
 }
 
-// Returns high priority if the actor can fire at a perceived or just-lost target
+// Gives the ranged attack high priority if the actor can fire at a perceived or just-lost target
 // with at least faint visual detection, or zero otherwise.
 // @retail 0x1aef40
 short __stdcall actor_behavior_ranged_attack_priority(long actor_index)
@@ -226,9 +228,9 @@ short __stdcall actor_behavior_ranged_attack_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = 0;
 
-	if (actor_can_fire(actor_index) && actor->prop_ref_index != NONE)
+	if (actor_can_fire(actor_index) && actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_node_view *prop_ref = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *prop_ref = prop_node_get(actor->current_target_prop_ref_index);
 		// Both bounds test prop_ref->state. Keep the two separate short reads to match the original's code.
 		if (*(short *)((byte *)prop_ref + (long)offsetof(s_prop_node_view, state)) >= _prop_perceived &&
 			*(short *)((byte *)prop_ref + (long)offsetof(s_prop_node_view, state)) <= _prop_just_lost &&
@@ -292,11 +294,12 @@ short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *
 	short finished = g_actor_behavior_result_none;
 	short result;
 
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_node_view *prop_ref = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *prop_ref = prop_node_get(actor->current_target_prop_ref_index);
 		result = g_actor_behavior_result_continue;
-		// Finding a cover pose that fits but has no path does not set this flag.
+		// actor_choose_firing_position sets this flag when a search before the first arrival finds nothing.
+		// Finding a cover pose that fits but has no path does not set it.
 		if (state->attack.has_failed_search)
 		{
 			next->hold.position_mode = _hold_position_default_mode;
@@ -318,8 +321,9 @@ short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Returns true if it finds weapon settings and writes both engagement limits as real values through
-// long pointers. Without settings it returns false and leaves both outputs alone.
+// Looks up the minimum and maximum distance from the target for fighting with the current weapon.
+// Returns true if it finds weapon settings and writes both limits as real values through long pointers.
+// Without settings it returns false and leaves both outputs alone.
 // The actor's style selects character settings. A positive range choice counts from one.
 // Zero or a negative choice uses the style's zero-based default.
 // @retail 0x1af530
@@ -357,7 +361,8 @@ bool actor_lookup_engagement_limits(long actor_index, long *minimum_range, long 
 	return result;
 }
 
-// Runs the movement and callout timers. After arrival, requests the cover pose once per goal unless already peeking.
+// Runs the ranged attack's movement and callout timers. After arrival at cover, requests the cover pose once per goal
+// unless already peeking.
 // Attackers sharing a prop must wait over ten seconds between callout requests, even after a rejection.
 // The actor resets its own timer even without a request.
 // @retail 0x1afb30
@@ -379,9 +384,9 @@ void __stdcall actor_behavior_ranged_attack_tick(long actor_index, s_slot *slot)
 	state->attack.dialogue_delay_ticks--;
 	if (state->attack.dialogue_delay_ticks <= 0)
 	{
-		if (actor->prop_ref_index != NONE)
+		if (actor->current_target_prop_ref_index != NONE)
 		{
-			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+			s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 			s_ai_prop *prop = prop_get(node->prop_index);
 			long now = g_game_time_globals->game_time;
 			if ((real)(now - prop->last_attack_callout_time) * g_game_time_globals->seconds_per_tick >
@@ -409,17 +414,18 @@ void __stdcall actor_behavior_ranged_attack_tick(long actor_index, s_slot *slot)
 	}
 }
 
-// Aims at the target and requests fire at faint visibility or higher. Below faint, still aims
-// to fire with no path or less than two units of path left. With a target, movement clears crouch suppression.
+// Sets the controls of a ranged attack. The actor aims at the target and requests fire at faint visibility or higher.
+// Below faint, still aims to fire with no path or less than two units of path left. With a target, movement clears
+// crouch suppression.
 // @retail 0x1afcf0
 void __stdcall actor_behavior_ranged_attack_control(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_ranged_attack_slot *state = (s_ranged_attack_slot *)slot;
 
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_node_view *prop_ref = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *prop_ref = prop_node_get(actor->current_target_prop_ref_index);
 
 		actor->aiming_mode = _actor_aim_requested;
 		actor->aiming_direction_type = _actor_direction_target;
@@ -460,7 +466,7 @@ s_slot_child g_actor_behavior_combat_child_table[k_combat_child_count] =
 	{_behavior_cover_passenger, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
 	{_behavior_cover_outmatched, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
 	{_behavior_cover_unreachable, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_keep_distance, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_close_approach, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
 	{_behavior_boarding_vehicle, k_child_can_interrupt_flag, _vehicle_board_timer, {0}, k_board_retry_seconds, 0, 0},
 	{_behavior_cover_proximity, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
 	{_behavior_infantry_grenade, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
@@ -520,19 +526,20 @@ struct s_firing_target_motion
 };
 CHECK_SIZE(s_firing_target_motion, k_firing_target_motion_size);
 
-// Rates the line of fire to the last observed sight point. Zero means clear. A hit less than one
-// unit from the firing origin on a line at least one unit long gives 2. Other obstructions give 4.
+// Rates the line of fire to the last observed sight point of a prop. Returns _sight_clear, _sight_blocked_near_source
+// for a hit less than one unit from the firing origin on a line at least one unit long, or _sight_blocked for any other
+// obstruction.
 // @retail 0x1af5c0
 short actor_rate_line_of_fire(long actor_index, long prop_ref_index, point3f const *firing_position, long aim_origin_mode)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_node_view *prop_ref = prop_node_get(prop_ref_index);
 	// The observation lookup takes the full prop reference behind the node view.
-	s_actor_object_observation *observation = prop_state_get_from_ref((s_prop_datum *)prop_ref);
+	s_actor_object_observation *observation = prop_observation_get_from_ref((s_prop_ref *)prop_ref);
 	long target_object_index = prop_ref->object_index;
 	// The pool stores headers. Each header points to a separate object.
 	s_object_header_datum *target_header =
-		&((s_object_header_datum *)g_object_headers->data)[target_object_index & k_record_pool_index_mask];
+		&((s_object_header_datum *)g_object_headers->data)[target_object_index & k_object_pool_index_mask];
 	s_object_common_datum *target_object = target_header->object;
 	s_firing_target_motion target_motion;
 	long ignored_object_index;
@@ -546,17 +553,19 @@ short actor_rate_line_of_fire(long actor_index, long prop_ref_index, point3f con
 		prop_sample_object_motion(target_object_index, &target_motion.sample);
 		target_object_index = prop_ref->object_index;
 		target_header =
-			&((s_object_header_datum *)g_object_headers->data)[target_object_index & k_record_pool_index_mask];
+			&((s_object_header_datum *)g_object_headers->data)[target_object_index & k_object_pool_index_mask];
 
-		// The trace ignores the first object in the chain that a model variant did not create.
-		// The search starts at the target, except for an attached biped, where it starts at its parent.
+		// The trace ignores the target itself or, for an attached biped, its parent.
+		// If a model variant created that object, the trace instead ignores the first object
+		// up the parent chain that no model variant created.
 		if (target_header->type == _object_kind_biped && target_object->parent_index != NONE)
 			ignored_object_index = object_get_controlling_parent(target_object->parent_index);
 		else
 			ignored_object_index = object_get_controlling_parent(target_object_index);
 
-		// Mode 0 starts 0.05 units above the firing position. Other modes predict the aim origin.
-		// Prediction can shift a unit's head marker to the new position. Mode 3 is unsafe
+		// Near the ground, the shot starts 0.05 units above the firing position. Other modes predict the aim origin:
+		// for a living biped on foot, its standing or crouching eye height.
+		// Prediction can shift a unit's head marker to the new position. _aim_origin_weapon_offset is unsafe
 		// for a living biped on foot because it reads the forward vector and offsets passed as null.
 		if ((short)aim_origin_mode == _aim_origin_near_ground)
 		{

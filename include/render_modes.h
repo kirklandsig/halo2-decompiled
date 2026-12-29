@@ -1,15 +1,19 @@
-/* Each render mode draws one pass over the world, its lights or its effects. The mode table tells
-   render_mode_begin which queue to draw, which target to use and what to clear. */
+/* The render modes and the record of what the renderer sets up for each. A render mode draws one pass over the
+   world, its lights or its effects. g_render_mode_pass_table has one record for each mode and tells
+   render_mode_begin (render_mode_pass.h) which queue to draw, which target to use and what to clear. */
 
-#ifndef RENDER_MODES_STORAGE_H
-#define RENDER_MODES_STORAGE_H
+#ifndef RENDER_MODES_H
+#define RENDER_MODES_H
 
 #include "base_definitions.h"
 #include "layout_checks.h"
 
 /* A render mode's number selects the corresponding stage in a material's shader. The stage mask says
-   which modes the material supports. Modes 4, 9, 22 and 23 have table entries but no named passes.
-   The queue mask includes mode 23. */
+   which modes the material supports. The numbers are not the order of drawing. A view of the world draws
+   offscreen, lightmap, light transfer, before lights, second before lights and last before lights.
+   Then come the lights, and after them after lights, fog, water and transparent. A light draws its shadow
+   casters, shadow receivers, light offscreen, light color and light second color.
+   Modes 4, 9, 22 and 23 have table entries but no named passes. The queue mask includes mode 23. */
 enum e_render_mode
 {
 	_render_mode_none = 0,
@@ -49,7 +53,8 @@ enum
 	k_render_modes_with_queue = 0xbffdee,
 };
 
-/* A target of NONE selects the main target except for the shadow casters, which draw into a shadow map.
+/* What one mode draws from and into, and what it clears first.
+   A target of NONE selects the main target except for the shadow casters, which draw into a shadow map.
    Zero clear_flags skip clearing except for the shadow casters, which clear according to the shadow map.
    The group selects the render queue. Stippling draws a pattern of pixels to represent opacity.
    The stipple_mode field supplies render_state_set_stipple_mode.

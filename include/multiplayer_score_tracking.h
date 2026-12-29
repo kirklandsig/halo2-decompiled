@@ -1,5 +1,7 @@
 /* Changes to the match's table of scores and statistics (s_statborg), which has a row for each player and team.
-   The host replicates it: build and apply below pack the changed rows and unpack them on the other machines.
+   The host replicates it through a simulation entity, whose state holds a copy of the scores (s_replicated_scores
+   in multiplayer_score_tracking.cpp). Build below puts the changed rows into that copy, and apply takes them out on
+   the other machines.
    In the functions here, column is a column of the table and counter a statistic of the game results. */
 
 #ifndef MULTIPLAYER_SCORE_TRACKING_H
@@ -35,14 +37,14 @@ void __fastcall game_engine_swap_player_statistics(long first_slot, s_statborg_c
    round's scores stay in the table. */
 void __fastcall game_engine_accumulate_round_scores(s_statborg *table);
 
-/* Brings the s_score_update_packet in packet_data up to date with the first nine columns of the selected rows.
-   mask_address points to a dword. Bits 0 through 15 select players and bits 16 through 23 select teams.
-   Only the rows that differed from the packet stay in the mask. statistics_state is the score table. */
-void __stdcall game_engine_build_statistics_update(void *statistics_state, long mask_address, void *packet_data);
+/* Brings the s_replicated_scores at entity_state up to date with the first nine columns of the selected rows of the
+   table. mask_address points to a dword. Bits 0 through 15 select players and bits 16 through 23 select teams.
+   Only the rows that differed from the entity's copy stay in the mask. */
+void __stdcall game_engine_build_statistics_update(void *score_table, long mask_address, void *entity_state);
 
-/* Copies the selected rows from the packet into the score table, statistics_state, and returns true. When a
+/* Copies the selected rows from the scores at entity_state into the table and returns true. When a
    local player's betrayal or betrayal assist count rises, the game reports each incident separately, even if
    several arrive in one update. */
-bool __stdcall game_engine_apply_statistics_update(void *statistics_state, long mask, void *packet_data);
+bool __stdcall game_engine_apply_statistics_update(void *score_table, long mask, void *entity_state);
 
 #endif

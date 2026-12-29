@@ -9,15 +9,18 @@
 #include "layout_checks.h"
 #include "havok_hull_vertex_queries.h"
 
+// The start of the first block of four vertices: the row of x, the row of y and the first z.
+// The coordinates are floats. They stand as long here because the function below only copies their bits.
 struct s_havok_hull_coordinate_rows
 {
 	long first_x;
-	long unknown4[3];
+	long other_x[3];
 	long first_y;
-	long unknown14[3];
+	long other_y[3];
 	long first_z;
 };
 
+// One vertex, as the bits of four floats.
 struct s_havok_first_shape_vertex
 {
 	long x;
@@ -26,8 +29,7 @@ struct s_havok_first_shape_vertex
 	long w;
 };
 
-// Write the first hull vertex with zero in the fourth component.
-// Both records hold the coordinates as long, so the copy moves the raw bits of the floats.
+// Writes the first hull vertex with zero in the fourth component.
 // Fetching vertex zero by index would put the bits of 0.5 in that component.
 // @retail 0x2fd230
 void c_havok_hull_first_vertex::get(s_havok_first_shape_vertex *out) const
@@ -40,11 +42,13 @@ void c_havok_hull_first_vertex::get(s_havok_first_shape_vertex *out) const
 
 CHECK_LAYOUT(offsetof(c_havok_hull_vertex_queries, blocks) == offsetof(c_model_hull_shape, blocks));
 
+// Writes the vertex farthest along direction, with its index in the low bits of the fourth component.
 void c_model_hull_shape::get_support(__m128 const *direction, __m128 *out) const
 {
 	((c_havok_hull_vertex_queries const *)this)->havok_hull_get_support_vertex(direction, out);
 }
 
+// Writes count vertices in the order of indices, each with its index in the low bits of the fourth component.
 void c_model_hull_shape::gather(unsigned short const *indices, int count, __m128 *out) const
 {
 	((c_havok_hull_vertex_queries const *)this)->havok_hull_gather_indexed_vertices(indices, count, out);

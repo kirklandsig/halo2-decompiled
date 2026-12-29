@@ -6,7 +6,7 @@
 
 CHECK_SIZE(s_havok_property_word, 4);
 CHECK_SIZE(s_havok_entity_property, 8);
-CHECK_OFFSET(s_havok_entity_property, stored_setting, 4);
+CHECK_OFFSET(s_havok_entity_property, value, 4);
 CHECK_OFFSET(hkEntity, m_properties, 0x30);
 CHECK_OFFSET(hkEntity, m_property_count, 0x34);
 
@@ -27,7 +27,7 @@ s_havok_property_word hkEntity::entity_property_erase(dword key)
 			{
 				m_properties[j] = m_properties[j + 1];
 			}
-			return removed.stored_setting;
+			return removed.value;
 		}
 	}
 	return s_havok_property_word(0);

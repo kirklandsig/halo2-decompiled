@@ -14,7 +14,7 @@
 #include "game_engine_events.h"
 #include "game_engine_interface.h"
 #include "hill_polygon_and_scoring.h"
-#include "map_marker_lists.h"
+#include "hud_marker.h"
 #include "game_engine_event_responses.h"
 #include "player_queries.h"
 #include "game_engine_state_queries.h"
@@ -30,15 +30,13 @@ enum
 	_hill_event_contested = 2,
 	_hill_event_moved = 4,
 	_hill_event_team_controlled = 5,
-	_hill_event_team_contested = 6,
-	k_hill_index_update_flag = 0x20,
-	k_hill_occupants_update_flag = 0x40
+	_hill_event_team_contested = 6
 };
 
 // The whole King of the Hill state: the outline, the team timers, the hill in use, the time until it moves,
 // the players inside and the colors. It is the same record as s_hill_state in hill_and_territories.cpp.
 // This view keeps the occupant bits unsigned. Each bit stands for one player slot.
-struct s_hill_move_state
+struct s_hill_state_unsigned_view
 {
 	s_hill_polygon polygon;
 	long team_timers[k_variant_team_limit];
@@ -48,11 +46,12 @@ struct s_hill_move_state
 	byte unknown1aa[2];
 	color3f colors[k_hill_color_count];
 };
-CHECK_SIZE(s_hill_move_state, 0x1dc);
-CHECK_OFFSET(s_hill_move_state, hill_index, 0x1a0);
-CHECK_OFFSET(s_hill_move_state, time_to_move, 0x1a4);
-CHECK_OFFSET(s_hill_move_state, occupant_mask, 0x1a8);
+CHECK_SIZE(s_hill_state_unsigned_view, 0x1dc);
+CHECK_OFFSET(s_hill_state_unsigned_view, hill_index, 0x1a0);
+CHECK_OFFSET(s_hill_state_unsigned_view, time_to_move, 0x1a4);
+CHECK_OFFSET(s_hill_state_unsigned_view, occupant_mask, 0x1a8);
 
+// The hills that have a marker on this map, each listed once.
 short g_hill_available_count;
 short g_hill_available_indices[k_hill_count];
 
@@ -85,8 +84,8 @@ long hill_choose_next(long excluded_hill)
 	return result;
 }
 
-// Initialize the hill state and return true even if the map has no hill markers.
-// Clear the state and list each available hill once, in the order its first marker appears on the map.
+// Clears the hill state and lists the hills that the map has, each once, in the order of their first markers.
+// Always returns true, even if the map has no hill.
 // @retail 0x2bd140
 bool c_hill_game_engine::initialize_for_map()
 {
@@ -94,7 +93,7 @@ bool c_hill_game_engine::initialize_for_map()
 	byte *state = (byte *)&g_multiplayer_match_state->game_type_state;
 
 	g_hill_game_state = (s_hill_state *)state;
-	memset(state, 0, sizeof(s_hill_move_state));
+	memset(state, 0, sizeof(s_hill_state_unsigned_view));
 	g_hill_available_count = 0;
 
 	for (short marker = 0; marker < scenario->marker_count; marker++)
@@ -124,16 +123,16 @@ bool c_hill_game_engine::initialize_for_map()
 	return true;
 }
 
-// Select the initial hill, set the first move timer and always return true.
+// Puts the first hill in use, sets the timer for its first move and always returns true.
 // The outline can still be invalid. The variant gives the move interval in seconds.
 // Zero keeps the hill in place.
 // @retail 0x2bd200
 bool c_hill_game_engine::prepare_round()
 {
-	s_hill_move_state *state = (s_hill_move_state *)g_hill_game_state;
+	s_hill_state_unsigned_view *state = (s_hill_state_unsigned_view *)g_hill_game_state;
 
 	state->hill_index = k_initial_hill_index;
-	state->time_to_move = g_current_game->mode_setting * g_game_time_globals->ticks_per_second;
+	state->time_to_move = g_current_game->hill_move_seconds * g_game_time_globals->ticks_per_second;
 	state->polygon.hill_set(k_initial_hill_index);
 	return true;
 }
@@ -170,9 +169,9 @@ void c_hill_game_engine::draw_player_hud(long local_user_index)
 
 	if (local_user_index != NONE)
 	{
-		player_index = g_local_player_assignments->entries[local_user_index];
+		player_index = g_local_player_assignments->players_by_user[local_user_index];
 	}
-	hill_marker(local_user_index, &((s_hill_move_state *)g_hill_game_state)->polygon);
+	hill_marker(local_user_index, &((s_hill_state_unsigned_view *)g_hill_game_state)->polygon);
 	if (player_index != NONE)
 	{
 		s_player_datum *player = PLAYER_DATUM_AT(player_index);
@@ -191,11 +190,11 @@ void c_hill_game_engine::draw_player_hud(long local_user_index)
 				if (other_player_index != player_index &&
 					!hill_teams_are_hostile(iterator.player->team, player->team))
 				{
-					s_marker_list list;
+					s_hud_marker hud_marker;
 
-					if (player_marker_build(other_player_index, &list))
+					if (player_marker_build(other_player_index, &hud_marker))
 					{
-						hud_marker_draw_list(&list);
+						hud_marker_draw(&hud_marker);
 					}
 				}
 			}
@@ -213,7 +212,7 @@ void c_hill_game_engine::update_player(long player_index)
 	if (player->unit_index != NONE &&
 		!g_current_game->finish_countdown_started &&
 		g_current_game->simulation_mode != _simulation_distributed_client &&
-		hill_has_player_in_bounds(player_index, &((s_hill_move_state *)g_hill_game_state)->polygon))
+		hill_has_player_in_bounds(player_index, &((s_hill_state_unsigned_view *)g_hill_game_state)->polygon))
 	{
 		player->ticks_in_hill++;
 	}
@@ -332,10 +331,10 @@ void hill_announce_control_change(long before_players, long after_players)
 // @retail 0x2bd240
 void c_hill_game_engine::draw_objective_markers(long player_index)
 {
-	long count = ((s_hill_move_state *)g_hill_game_state)->polygon.count;
+	long count = ((s_hill_state_unsigned_view *)g_hill_game_state)->polygon.count;
 
 	if (count >= k_hill_minimum_markers && !(count & 1))
-		hill_queue_ring(&((s_hill_move_state *)g_hill_game_state)->polygon);
+		hill_queue_ring(&((s_hill_state_unsigned_view *)g_hill_game_state)->polygon);
 }
 
 // Update hill control and scoring on the host. Try to move the hill when the variant's timer expires.
@@ -355,32 +354,33 @@ void c_hill_game_engine::update()
 		iterator.datum_index = NONE;
 		while (player_iterator_next_with_unit((long *)&iterator))
 		{
+			// The low byte of a player index is the player's slot.
 			if (iterator.player->ticks_in_hill)
 				occupants |= 1 << (byte)iterator.datum_index;
 		}
 
 		// For both the HUD marker and the ring, hill_color considers only players
 		// in this mask who have a unit.
-		word previous = ((s_hill_move_state *)g_hill_game_state)->occupant_mask;
+		word previous = ((s_hill_state_unsigned_view *)g_hill_game_state)->occupant_mask;
 		if (occupants != previous)
 		{
 			hill_announce_control_change(previous, occupants);
-			((s_hill_move_state *)g_hill_game_state)->occupant_mask = occupants;
+			((s_hill_state_unsigned_view *)g_hill_game_state)->occupant_mask = occupants;
 			game_engine_globals_mark_changed(k_hill_occupants_update_flag);
 		}
 
 		// The last tick before a move still counts toward the old hill.
 		hill_update_scores();
-		// Here mode_setting is the time between hill moves in seconds. Zero keeps the hill in place.
-		if (g_current_game->mode_setting)
+		// Zero keeps the hill in place.
+		if (g_current_game->hill_move_seconds)
 		{
-			s_hill_move_state *state = (s_hill_move_state *)g_hill_game_state;
+			s_hill_state_unsigned_view *state = (s_hill_state_unsigned_view *)g_hill_game_state;
 
 			if (--state->time_to_move <= 0)
 			{
 				/* The timer write precedes the hill index read to match the original's code. */
 				*(volatile long *)&state->time_to_move =
-					g_current_game->mode_setting * g_game_time_globals->ticks_per_second;
+					g_current_game->hill_move_seconds * g_game_time_globals->ticks_per_second;
 				long next_hill = hill_choose_next(*(volatile long *)&state->hill_index);
 
 				if (next_hill == NONE)
@@ -407,7 +407,7 @@ void c_hill_game_engine::update()
 					game_engine_event_initialize_inline(
 						&event, _game_event_group_king_of_the_hill, _hill_event_moved);
 					game_engine_event_send(&event);
-					((s_hill_move_state *)g_hill_game_state)->hill_index = next_hill;
+					((s_hill_state_unsigned_view *)g_hill_game_state)->hill_index = next_hill;
 				}
 
 			mark_hill_changed:

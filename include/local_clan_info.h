@@ -24,7 +24,7 @@ struct s_local_clan_info
 	};
 	union
 	{
-		byte data[k_local_clan_data_size];
+		byte data[k_local_clan_data_size];  /* XONLINE_TEAM's properties and the bytes after them */
 		wchar_t name[k_local_clan_data_size / sizeof(wchar_t)];
 	};
 	dword member_count;  /* The last member to leave deletes the clan. */

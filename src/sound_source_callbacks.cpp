@@ -28,6 +28,7 @@ void __stdcall sound_source_on_object_stop(long object_index, long sound_index, 
 
 // Frees the slot of an impulse sound that stopped. Impulse sounds are the ones that scripts and dialogue play once
 // (sound_impulse_playback.cpp). If the sound has a source unit, also clears it from the unit's animation state.
+// A slot holds the playing sound's index, or a unit's index instead if tracks_unit_animation is set.
 // @retail 0x18c910
 void __stdcall sound_impulse_slot_release_on_completion(long object_index, long sound_index, long reason)
 {
@@ -39,10 +40,10 @@ void __stdcall sound_impulse_slot_release_on_completion(long object_index, long 
 	for (long i = 0; i < k_impulse_sound_slot_count; i++)
 	{
 		s_impulse_sound_slot *slot = &g_object_looping_sound_globals->slots[i];
-		if (slot->source_index == sound_index)
+		if (slot->unit_or_sound_index == sound_index)
 		{
 			slot->tag_index = NONE;
-			slot->source_index = NONE;
+			slot->unit_or_sound_index = NONE;
 			return;
 		}
 	}
@@ -58,8 +59,8 @@ bool __stdcall sound_marker_is_equal(void const *first_marker, void const *secon
 // Tells whether the two weapon sounds record the same holder. The limits on how many voices one
 // source may use then count them as one source.
 // @retail 0x18c980
-bool __stdcall sound_source_has_same_holder(long first_object_index, s_sound_source_state const *first,
-	long second_object_index, s_sound_source_state const *second)
+bool __stdcall sound_source_has_same_holder(long first_object_index, s_sound_marker_holder_view const *first,
+	long second_object_index, s_sound_marker_holder_view const *second)
 {
 	return first->holder_index != NONE && second->holder_index != NONE && first->holder_index == second->holder_index;
 }
@@ -68,7 +69,7 @@ bool __stdcall sound_source_has_same_holder(long first_object_index, s_sound_sou
 // Any nonzero marker flags give true. The marker's own stereo gains override the definition's
 // placement and turn off positional output.
 // @retail 0x18c810
-bool __stdcall sound_source_on_spatialization(long object_index, long tag_index, s_sound_source_view const *marker,
+bool __stdcall sound_source_on_spatialization(long object_index, long tag_index, s_sound_marker_gains_view const *marker,
 	s_sound_spatialization_view *spatialization)
 {
 	if (marker->flags & _sound_marker_definition_placement_flag)

@@ -12,26 +12,29 @@
 
 enum
 {
-	k_fixup_inline_target_index = 0xFFFF,
+	k_fixup_inline_target_index = 0xFFFF,  /* The stream lies in the section itself, not in an array. */
+
+	/* s_fixup_entry::type */
 	_fixup_entry_array = 0,
 	_fixup_entry_data = 1,
-	_fixup_entry_resource = 2  /* A vertex stream. */
+	_fixup_entry_vertex_stream = 2
 };
 
+/* Bytes in front of the section in a loaded block. */
 #define k_fixup_block_header_size 8
 
 // A vertex stream fixup writes the stream description used by the renderer and a resource header just after it.
 CHECK_SIZE(s_fixup_entry, 0x10);
 CHECK_SIZE(s_fixup_pointer, 8);
 CHECK_SIZE(s_fixup_trailer, sizeof(D3DResource));
-CHECK_SIZE(s_fixup_element, sizeof(s_geometry_stream));
-CHECK_OFFSET(s_fixup_element, stride, offsetof(s_stream_description, stride));
-CHECK_OFFSET(s_fixup_element, vertex_count, offsetof(s_stream_description, vertex_count));
-CHECK_OFFSET(s_fixup_element, data_offset, offsetof(s_stream_description, data_offset));
-CHECK_OFFSET(s_fixup_element, offset, offsetof(s_stream_description, offset));
-CHECK_OFFSET(s_fixup_element, data, offsetof(s_stream_description, data));
-CHECK_OFFSET(s_fixup_element, buffer, offsetof(s_stream_description, buffer));
-CHECK_OFFSET(s_fixup_element, inline_trailer, sizeof(s_stream_description));
+CHECK_SIZE(s_fixup_stream, sizeof(s_geometry_stream));
+CHECK_OFFSET(s_fixup_stream, stride, offsetof(s_stream_description, stride));
+CHECK_OFFSET(s_fixup_stream, vertex_count, offsetof(s_stream_description, vertex_count));
+CHECK_OFFSET(s_fixup_stream, data_offset, offsetof(s_stream_description, data_offset));
+CHECK_OFFSET(s_fixup_stream, offset, offsetof(s_stream_description, offset));
+CHECK_OFFSET(s_fixup_stream, data, offsetof(s_stream_description, data));
+CHECK_OFFSET(s_fixup_stream, buffer, offsetof(s_stream_description, buffer));
+CHECK_OFFSET(s_fixup_stream, inline_trailer, sizeof(s_stream_description));
 CHECK_OFFSET(s_fixup_group, section_data_size, offsetof(s_geometry_block_info, section_data_size));
 CHECK_OFFSET(s_fixup_group, resource_count, offsetof(s_geometry_block_info, resource_count));
 CHECK_OFFSET(s_fixup_group, resources, offsetof(s_geometry_block_info, resources));
@@ -39,20 +42,22 @@ CHECK_OFFSET(s_fixup_group, owner_tag_section_offset, offsetof(s_geometry_block_
 
 // Returns the vertex stream this entry targets. The stream can live directly in the
 // section or in an array linked by an earlier entry.
-PRIVATE inline s_fixup_element *fixup_entry_target(s_fixup_entry *entry, byte *section_data)
+PRIVATE inline s_fixup_stream *fixup_entry_target(s_fixup_entry *entry, byte *section_data)
 {
 	if (entry->target_index == k_fixup_inline_target_index)
-		return (s_fixup_element *)(section_data + entry->target_offset);
-	return (s_fixup_element *)(((s_fixup_pointer *)(section_data + entry->target_offset))->pointer +
-		entry->target_index * (long)sizeof(s_fixup_element));
+		return (s_fixup_stream *)(section_data + entry->target_offset);
+	return (s_fixup_stream *)(((s_fixup_pointer *)(section_data + entry->target_offset))->pointer +
+		entry->target_index * (long)sizeof(s_fixup_stream));
 }
 
-// Link the section first, then resolve each reference into the resource data that follows it.
+// Links a loaded block. The tag gets a pointer to the section, and each reference in the section gets the address
+// of its array, data or vertex buffer in the resource data that follows the section.
 // Unknown entry types follow the vertex stream path but are skipped by the busy checks.
 // @retail 0x223c70
 void fixup_group_apply(s_fixup_group *group, byte *base)
 {
 	byte *section_data = base + k_fixup_block_header_size;
+	// The tag holds the pointer to the section. Its distance from the group is given in bytes.
 	s_fixup_pointer *root = (s_fixup_pointer *)((byte *)group + group->owner_tag_section_offset);
 	root->count = 1;
 	root->pointer = section_data;
@@ -67,8 +72,7 @@ void fixup_group_apply(s_fixup_group *group, byte *base)
 		case _fixup_entry_array:
 		{
 			s_fixup_pointer *target = (s_fixup_pointer *)(section_data + entry->target_offset);
-			// For an array, target_index holds the size of one element in bytes.
-			target->count = entry->resource_size / entry->target_index;
+			target->count = entry->resource_size / entry->element_size;
 			target->pointer = address;
 			break;
 		}
@@ -83,14 +87,14 @@ void fixup_group_apply(s_fixup_group *group, byte *base)
 		{
 			// Subtract data_offset from the first vertex address to find the start of the buffer.
 			// The CPU uses the full address. The graphics device uses its low 28 bits.
-			s_fixup_element *element = fixup_entry_target(entry, section_data);
-			short vertex_count = (short)((entry->resource_size - element->offset) / element->stride);
-			element->data = (long)address - element->data_offset;
-			element->vertex_count = vertex_count;
-			s_fixup_trailer *trailer = &element->inline_trailer;
-			element->buffer = trailer;
+			s_fixup_stream *stream = fixup_entry_target(entry, section_data);
+			short vertex_count = (short)((entry->resource_size - stream->offset) / stream->stride);
+			stream->data = (long)address - stream->data_offset;
+			stream->vertex_count = vertex_count;
+			s_fixup_trailer *trailer = &stream->inline_trailer;
+			stream->buffer = trailer;
 			trailer->common = k_vertex_buffer_one_reference;
-			trailer->physical_address = (dword)address - element->data_offset;
+			trailer->physical_address = (dword)address - stream->data_offset;
 			trailer->resource_lock = 0;
 			trailer->physical_address &= (long)k_vertex_buffer_physical_address_mask;
 			break;
@@ -99,9 +103,10 @@ void fixup_group_apply(s_fixup_group *group, byte *base)
 	}
 }
 
-PRIVATE inline bool fixup_element_is_busy(s_fixup_element *element)
+// Tells whether the graphics device still uses the stream's vertex buffer. A stream without a buffer is not busy.
+PRIVATE inline bool fixup_stream_is_busy(s_fixup_stream *stream)
 {
-	D3DResource *resource = (D3DResource *)element->buffer;
+	D3DResource *resource = (D3DResource *)stream->buffer;
 	bool busy = false;
 	if (resource)
 		busy = resource->IsBusy() > 0;
@@ -118,9 +123,9 @@ bool fixup_group_is_busy(s_fixup_group *group, byte *base)
 	for (long entry_index = 0; entry_index < group->resource_count; entry_index++)
 	{
 		s_fixup_entry *entry = &group->resources[entry_index];
-		if (entry->offset != NONE && entry->type == _fixup_entry_resource)
+		if (entry->offset != NONE && entry->type == _fixup_entry_vertex_stream)
 		{
-			if (fixup_element_is_busy(fixup_entry_target(entry, section_data)))
+			if (fixup_stream_is_busy(fixup_entry_target(entry, section_data)))
 			{
 				result = true;
 				break;
@@ -130,7 +135,8 @@ bool fixup_group_is_busy(s_fixup_group *group, byte *base)
 	return result;
 }
 
-// Wait for the graphics device before the allocator reuses these pages.
+// Waits until the graphics device has finished with each of the block's vertex buffers. The cache calls this before
+// it reuses the block's pages.
 // @retail 0x223e00
 void fixup_group_wait_until_idle(s_fixup_group *group, byte *base)
 {
@@ -138,7 +144,7 @@ void fixup_group_wait_until_idle(s_fixup_group *group, byte *base)
 	for (long entry_index = 0; entry_index < group->resource_count; entry_index++)
 	{
 		s_fixup_entry *entry = &group->resources[entry_index];
-		if (entry->offset != NONE && entry->type == _fixup_entry_resource)
+		if (entry->offset != NONE && entry->type == _fixup_entry_vertex_stream)
 		{
 			D3DResource *resource = (D3DResource *)fixup_entry_target(entry, section_data)->buffer;
 			if (resource)

@@ -1,9 +1,10 @@
 // @flags /O2 /GL-
-// Sphere and capsule tests measure distances to a triangle's face and edges.
-// havok_segment_find_closest_point also handles a single edge on its own.
-// Sphere tests call havok_triangle_get_point_distance and can reuse four barycentric terms.
+// Sphere and capsule tests measure distances to a triangle's face and edges. A capsule is a segment with a radius.
+// Start at havok_triangle_get_point_distance, which the sphere tests call. It locates a point by its barycentric
+// weights, one per corner, and can reuse the four terms of havok_triangle_prepare_barycentric_terms.
+// havok_segment_find_closest_point serves it for the edges and also handles a single segment on its own.
 // Capsule tests use havok_triangle_build_plane_matrix and can reuse reciprocal edge lengths,
-// twice the area and its reciprocal as the triangle moves and rotates.
+// twice the area and its reciprocal (havok_triangle_get_normalization_factors) as the triangle moves and rotates.
 // Triangle and box tests share the sign mask. Box contacts also use the corner flip table.
 #include "havok_triangle_distance.h"
 #include "havok_triangle_measures.h"
@@ -212,7 +213,8 @@ void __cdecl havok_triangle_build_plane_matrix(__m128 const *corners, s_havok_tr
 
 #define CORNER_FLIP(axis) (1 << (k_havok_box_corner_bit_shift + _havok_box_axis_##axis))
 
-/* XOR switches x (0x10), y (0x20) or z (0x40) to the opposite side of the box.
+/* Masks that turn the key of one box corner into the key of another. Box contact tests use them to try the
+   four corners of a face. XOR switches x (0x10), y (0x20) or z (0x40) to the opposite side of the box.
    The caller skips flips that change the face's fixed coordinate. Zero keeps the starting corner. */
 extern const unsigned short g_havok_box_corner_flip_table[k_havok_box_corner_flip_table_size] =
 {
@@ -248,10 +250,12 @@ inline __m128 havok_triangle_distance_splat(float value)
 
 __m128 g_havok_zero_vector;
 
-// Each set bit marks a corner whose weight passes the tolerance test. One bit selects a corner
-// (0 to 2) and both adjoining edges. Two bits select the edge opposite corner 0, 1 or 2,
-// encoded as -8, -7 or -6. A mask of 7 skips the table. A mask of 0 maps to -1, so the edge
-// lookup reads indices[7] and indices[9], both of which select corner 0.
+// These tables choose which edges to test when the point projects outside the face tolerance.
+// A mask with one bit per corner indexes choices. Each set bit marks a corner whose weight passes the
+// tolerance test. One bit selects a corner (0 to 2) and both adjoining edges. Two bits select the edge
+// opposite corner 0, 1 or 2, encoded as -8, -7 or -6. Adding 8 to a negative choice gives i, and the edge
+// joins corners indices[i] and indices[i + 2]. A mask of 7 skips the table. A mask of 0 maps to -1, so
+// the edge lookup reads indices[7] and indices[9], both of which select corner 0.
 const s_triangle_corner_tables g_triangle_corner_tables =
 {
 	{-1, 0, 1, -6, 2, -7, -8, -1},
@@ -273,6 +277,7 @@ __forceinline __m128 havok_triangle_distance_inverse_sqrt(__m128 const &value)
 
 // Writes the distance and normal from the triangle to the point. Returns 0 for a projection
 // within the face tolerance or 1 for the nearest point on the candidate edges or corners.
+// terms holds the four numbers that havok_triangle_prepare_barycentric_terms writes for the same corners.
 // The normal faces the query point. At zero face distance the cross product keeps its sign.
 // @retail 0x308d90
 int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const *corners, float const *terms, s_havok_point_triangle_distance *out)
@@ -286,6 +291,7 @@ int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const 
 	float const along_2 = havok_vector_dot3(to_corner, edge_to_corner_2);
 	float const u = along_2 * terms[2] - along_0 * terms[1];
 	float const v = along_0 * terms[2] - along_2 * terms[0];
+	// u and v are the weights of corners 0 and 2. The three weights sum to one, so corner 1 has the rest.
 	// The union lets one comparison test all three weights. A margin of 0.001 on each weight
 	// lets points just beyond an edge count as face hits.
 	union

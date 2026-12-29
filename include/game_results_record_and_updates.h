@@ -1,5 +1,5 @@
 /* Records multiplayer players, teams, machines and statistics. In a distributed game
-   the host sends each client changes through the final results. Leaving the map closes
+   the host sends each client the changes, up to and including the final results. Leaving the map closes
    unfinished results after simulation shutdown. The event recorder uses player_get_body_position
    to locate a player's current or previous unit. */
 
@@ -10,12 +10,14 @@
 
 struct s_game_results_snapshot;
 struct s_game_results_update;
-struct s_address_table;
+struct s_results_machines_view;
 union point3f;
 
 /* Adds delta to the player and team counters, clamping each to the statistic's range. Both counter operations
    take a player slot from 0 through 15, without the high bits of the player index, and skip a player or team
-   of NONE. They do nothing while recording is disabled or locked. */
+   of NONE. They do nothing while recording is disabled or locked.
+   statistic_index is a row from 0 through 44 of g_game_results_statistic_table (game_results_snapshot.h).
+   e_game_statistic (game_results_queries.h) names many of these rows. */
 void __fastcall game_results_add_statistic(long player_slot, long team_index, long statistic_index, long delta);
 
 /* Sets the selected counters to value clamped to the statistic's range. */
@@ -32,12 +34,12 @@ void __fastcall game_results_list_players_and_teams(
 	long *player_indices, long *player_count, long *team_count, long *team_indices);
 
 /* Returns the first used slot with this hardware address or NONE. Both machine lookups take the
-   results block beginning at valid, after the recorder state. */
-long __fastcall game_results_find_machine(s_address_table *table, byte const *address);
+   results block beginning at g_game_results.valid, after the recorder state. */
+long __fastcall game_results_find_machine(s_results_machines_view *results, byte const *address);
 
 /* Returns a final counter or NONE if results are invalid, unfinished or neither index is given.
    Pass a player slot from 0 through 15 without the high bits. Use NONE to omit either index.
-   The team takes precedence. */
+   The team takes precedence. statistic_index is the same as for game_results_add_statistic. */
 long __fastcall game_results_get_statistic(long player_slot, long team_index, long statistic_index);
 
 /* Finds the machine in the results that is marked as the host of the game, or -1. */

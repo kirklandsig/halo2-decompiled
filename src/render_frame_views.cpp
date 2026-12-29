@@ -80,7 +80,7 @@ void render_draw_game_views(void)
 	if (player_view_count > 1)
 	{
 		if (!(g_current_game && g_current_game->map_active && g_current_game->active_bsp_index != NONE &&
-			g_current_game->game_type == _game_loop_state_main_menu) && g_video_widescreen_enabled)
+			g_current_game->game_mode == _game_mode_main_menu) && g_video_widescreen_enabled)
 			layout = _split_screen_columns;
 		else
 			layout = _split_screen_rows;

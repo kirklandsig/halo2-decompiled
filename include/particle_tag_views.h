@@ -1,6 +1,6 @@
 /* The sprite ('prt3') and model ('PRTM') tags read by src/visual_effects_particle_interfaces.cpp.
-   In both tags, system_entries defines child systems attached to each particle. The marker names
-   in names can point their emission up or down instead of opposite the particle's motion. */
+   In both tags, system_entries defines child systems attached to each particle. The names
+   in marker_names can point their emission up or down instead of opposite the particle's motion. */
 
 #ifndef PARTICLE_TAG_VIEWS_H
 #define PARTICLE_TAG_VIEWS_H
@@ -48,8 +48,8 @@ struct s_interface_definition
 		struct
 		{
 			unsigned long : 7;
-			unsigned long multiplied : 1;
-			unsigned long tinted : 1;
+			unsigned long uses_light_color : 1;
+			unsigned long uses_surface_color : 1;
 			unsigned long dies_at_rest : 1;
 			unsigned long dies_on_surface : 1;
 			unsigned long dies_on_fog_plane : 1;
@@ -86,8 +86,8 @@ struct s_particle_tag_view : s_interface_definition
 	long impact_effect_index; /* NONE for no impact effect. */
 	long death_effect_group;
 	long death_effect_index; /* NONE for no death effect. */
-	long name_count;
-	long const *names;
+	long marker_name_count;
+	long const *marker_names;
 	long particle_system_count;
 	s_effect_particle_system_definition *system_entries;
 	long shader_count;
@@ -121,8 +121,8 @@ struct s_particle_model_definition : s_interface_definition
 	long impact_effect_index; /* NONE for no impact effect. */
 	long death_effect_group;
 	long death_effect_index; /* NONE for no death effect. */
-	long name_count;
-	long const *names;
+	long marker_name_count;
+	long const *marker_names;
 	long particle_system_count;
 	s_effect_particle_system_definition *system_entries;
 	long span_count;
@@ -155,7 +155,7 @@ CHECK_OFFSET(s_particle_tag_view, size, 0x3c);
 CHECK_OFFSET(s_particle_tag_view, impact_effect_group, 0x6c);
 CHECK_OFFSET(s_particle_tag_view, quad, 0x9c);
 CHECK_OFFSET(s_particle_tag_view, texture_bounds, 0xac);
-CHECK_OFFSET(s_particle_tag_view, name_count, 0x7c);
+CHECK_OFFSET(s_particle_tag_view, marker_name_count, 0x7c);
 CHECK_OFFSET(s_particle_tag_view, shaders, 0x90);
 CHECK_SIZE(s_particle_model_definition, 0xdc);
 CHECK_OFFSET(s_particle_model_definition, orientation, 0x4);

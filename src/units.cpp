@@ -1,5 +1,7 @@
 // @flags /O2 /Gr
-// Seat compatibility, occupants and activation for bipeds and vehicles.
+// The seats of units and the flags that let a unit take controls. A unit is a biped or a vehicle.
+// The seat functions test whether a unit fits a seat, list the seats of a unit and find who sits in one.
+// unit_set_active sets the flags.
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -14,13 +16,13 @@
 #define _unit_controlled_bit 1
 
 /* The place of one of an object's extra blocks: its size in bytes and its offset from the start of the object. */
-struct s_object_header_block_reference
+struct s_object_block_reference
 {
 	short size;
 	short offset;
 };
 
-/* The fields of s_unit_record that this file reads. */
+/* The fields of s_unit_record that this file reads or changes. */
 struct s_unit_object
 {
 	long definition_index;
@@ -38,7 +40,7 @@ struct s_unit_object
 	word body_depleted : 1;
 	word unknown10a_3 : 13;
 	byte unknown10c[0x128 - 0x10c];
-	s_object_header_block_reference animation_state;
+	s_object_block_reference animation_state;
 	long actor_index;
 	long actor_slot_index;
 	dword flags;
@@ -188,7 +190,10 @@ inline void unit_flags_set(dword *flags, long bit, bool enabled)
 }
 
 /* Sets the unit's active and controlled flags to the requested value.
-   An actor, an actor slot or a player forces both flags on. Death overrides all three and forces
+   A player's input reaches only an active unit. Without the controlled flag, a unit's own controls
+   are reset on each update unless it wanders.
+   An actor, an actor slot (one of the simulation's 16 control slots for actors) or a player forces
+   both flags on. Death overrides all three and forces
    both flags off. The function then updates which weapons count as held by a player and checks
    the unit's driver and gunner. */
 // @retail 0xcbf60 standard

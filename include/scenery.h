@@ -21,7 +21,8 @@ enum
 	_scenery_pathfinding_default = 3 /* Skips the obstacle too. */
 };
 
-/* Scenery with this policy can contribute surface lighting without its own lightmap entry. */
+/* Under this policy the scenery gets no entry of its own in the baked lighting (lightmap). Only scenery with this
+   policy can supply light to a ray that samples the light at a surface. */
 enum { _scenery_lightmap_policy_without_entry = 2 };
 
 /* Bits of s_scenery_object_datum::flags. The first is set when the idle loop starts, the second by scenery_unregister.
@@ -62,8 +63,9 @@ long __fastcall scenery_get_animation_frames_left(long object_index);
    Scenery creation clears the flag again even if the loop started. */
 void __fastcall scenery_play_default_animation(long scenery_index);
 
-/* Unregister the scenery once, even without a surface mapping. Before removing a mapping,
-   wake nearby nonfixed bodies if the BSP shape collection is present.
+/* Take the scenery out of g_havok_scenery_map, the table through which the level's collision shape finds scenery,
+   and mark it as unregistered. Only the first call does this. It sets the mark even if the scenery has no entry.
+   Before clearing an entry, wake nearby nonfixed bodies if the BSP shape collection is present.
    Havok tree agents search collision trees for overlapping shapes. Every call disables
    reuse of their previous search results. */
 void __stdcall scenery_unregister(long scenery_index);

@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* Gives the allocators whole pages of memory from the system, and the allocator that gives no memory. */
+/* Two allocators. One takes whole pages of memory from the system. The other gives no memory and serves pools that
+   already have their storage. */
 
 #include "base_definitions.h"
 #include <stdarg.h>

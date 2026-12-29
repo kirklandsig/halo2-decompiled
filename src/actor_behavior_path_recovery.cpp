@@ -1,10 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
-/* Path recovery (type 0x81) tries to move an isolated actor to walkable ground.
+/* Path recovery (_behavior_path_recovery) tries to move an isolated actor to walkable ground.
+   An actor counts as isolated if it stands outside the sectors (the patches of ground that paths use)
+   or if a path search from its position finds fewer than eight nodes. Each node is a place in a sector.
    Searches for a place to shoot from (a firing position) can raise the isolation count
-   when they find no finite route. Repeated failures prompt the actor to try recovery.
+   when they find no finite route for such an actor. Repeated failures prompt the actor to try recovery.
    Empty searches leave the count alone. Even a route too long to use clears it.
    The actor tries a short move toward the nearest clearly visible tracked object (a prop),
-   then up to eight headings around its facing. Start at actor_behavior_path_recovery_move. */
+   then up to eight headings around its facing. Start at actor_behavior_path_recovery_move, which decides what
+   to try. actor_recovery_try_direction probes the ground one way and starts the move. The controls callback of
+   this behavior is in actor_behavior_command_script.cpp. */
 
 #include "collision_flags.h"
 #include "base_definitions.h"
@@ -41,7 +45,8 @@ enum
 	k_recovery_probe_count = 4
 };
 
-// Try straight ahead, then three pairs from front to back, then straight back.
+// The headings in the order in which the actor tries them: straight ahead, three pairs from front to back, then
+// straight back.
 enum
 {
 	_heading_forward,
@@ -94,9 +99,10 @@ static inline void actor_recovery_get_probe_point(point3f const *point, vector3f
 	result->z = vector->k * distance + point->z;
 }
 
-// Returns true if the actor starts a move toward walkable ground in this direction.
+// Looks for walkable ground in this direction and starts a short move toward it. Returns true if the move starts.
 // A sector is a patch of ground. It must be walkable and its first breakable surface, if any, must be intact.
-// A nonnull path also rules out sectors the search has reached.
+// path is a search from the actor's own position, or null. A nonnull path also rules out sectors
+// the search has reached, because the actor can already get to them.
 // A later firing position search tests whether the actor is still isolated.
 // @retail 0x1c19b0
 bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *direction, s_path_search_state *path)
@@ -171,11 +177,11 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 		// Allow half a unit of travel past the first usable probe point.
 		if (sector_index != NONE && (!path || path_find_search_node(path, sector_index) == NONE))
 		{
-			s_pathfinding_node *node = &pathfinding->nodes[sector_index];
+			s_pathfinding_sector *sector = &pathfinding->sectors[sector_index];
 
-			if ((node->flags & k_pathfinding_sector_walkable_flag) &&
-				(!(node->flags & k_pathfinding_sector_breakable_flag) ||
-				!pathfinding_sector_has_broken_surface(pathfinding, node)))
+			if ((sector->flags & k_pathfinding_sector_walkable_flag) &&
+				(!(sector->flags & k_pathfinding_sector_breakable_flag) ||
+				!pathfinding_sector_has_broken_surface(pathfinding, sector)))
 			{
 				// Allow one second per unit of the sector trace plus a fixed allowance for the probes.
 				long ticks_per_unit = real_to_long(g_game_time_globals->ticks_per_second);
@@ -192,8 +198,8 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 	return result;
 }
 
-// Returns true if the actor finds a clearly visible tracked prop to move toward.
-// It tries the nearest one and still returns true if the move fails.
+// Tries to move toward the nearest clearly visible prop that the actor tracks. Returns true if there is one, even if
+// the move fails.
 // @retail 0x1c1d50
 bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_state *path)
 {
@@ -202,20 +208,20 @@ bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_s
 	s_actor_view *actor = actor_get(actor_index);
 	real closest_distance = k_initial_prop_distance;
 	s_iterator iterator;
-	s_prop_datum *node;
+	s_prop_ref *prop_ref;
 
 	actor_prop_iterator_begin(actor_index, &iterator);
-	while ((node = actor_prop_iterator_step(&iterator)) != NULL)
+	while ((prop_ref = actor_prop_iterator_step(&iterator)) != NULL)
 	{
-		if (node->tracking_index != NONE && node->visual_detection_level >= _detection_clear && closest_distance > node->distance)
+		if (prop_ref->tracking_index != NONE && prop_ref->visual_detection_level >= _detection_clear && closest_distance > prop_ref->distance)
 		{
-			closest_distance = node->distance;
+			closest_distance = prop_ref->distance;
 			closest_prop_ref_index = iterator.index;
 		}
 	}
 	if (closest_prop_ref_index != NONE)
 	{
-		s_prop_state_view *observation = prop_node_state(prop_node_get(closest_prop_ref_index));
+		s_prop_observation_view *observation = prop_node_observation(prop_node_get(closest_prop_ref_index));
 		vector3f direction;
 
 		// Aim horizontally toward the prop or fall back to the actor's full forward vector.
@@ -299,8 +305,8 @@ short __stdcall actor_behavior_path_recovery_priority(long actor_index)
 	return g_actor_path_recovery_priority;
 }
 
-// Returns the stop or continue decision for recovery. A firing position search that clears
-// the isolation count ends recovery even if it selects no position.
+// Decides whether recovery goes on. Returns NONE once the actor is no longer isolated, else the continue result.
+// A firing position search that clears the isolation count ends recovery even if it selects no position.
 // @retail 0x1c2100
 short __stdcall actor_behavior_path_recovery_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
@@ -325,8 +331,9 @@ bool __stdcall actor_behavior_path_recovery_start(long actor_index, s_slot *slot
 	return true;
 }
 
-// Checks for isolation when movement permits and always returns true.
-// Try the nearest clearly visible tracked prop, then up to eight headings.
+// Checks whether the actor is still isolated and, if so, tries to move it to walkable ground. It does so only when
+// the actor is free to move. Always returns true.
+// The nearest clearly visible tracked prop comes first, then up to eight headings.
 // Finding a prop postpones the scan until the next check even if the move fails.
 // @retail 0x1c2130
 bool __stdcall actor_behavior_path_recovery_move(long actor_index, s_slot *slot)

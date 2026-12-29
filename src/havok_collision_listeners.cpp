@@ -3,8 +3,9 @@
 // Start with c_havok_component_listener, which all game objects share. A physics component links each object
 // to its rigid bodies. on_contact_added, on_contacts_updated and on_contact_removed keep the component's list
 // of contacts. on_entity_activated wakes the object. on_entity_deactivated saves the positions and velocities
-// of the component's bodies and queues the sleeping body until the step ends.
-// Its test function decides which pairs get a search for the time of first contact, the moment within a
+// of the component's bodies and queues the sleeping body until the step ends. havok_release_queued_entities
+// empties that queue.
+// The listener's test function decides which pairs get a search for the time of first contact, the moment within a
 // physics step when two bodies first touch.
 // c_havok_island_listener follows islands, groups of bodies that wake and sleep together. A collision agent
 // finds contacts for one pair. The listener releases the agents of pairs with a fixed body when an island
@@ -50,8 +51,10 @@
 #include "havok_dispatcher_views.h"
 #include "havok_shared_deactivator.h"
 
+// The smallest cosine of the angle between two directions that counts as face on, an angle of about 55 degrees.
 #define k_havok_face_on_min_normal_dot 0.577
 
+// Destroys a listener for bodies that wake or fall asleep. It owns nothing, so there is nothing to release.
 // @retail 0x2777d0 deleting
 c_havok_entity_activity_listener::~c_havok_entity_activity_listener()
 {
@@ -60,6 +63,7 @@ c_havok_entity_activity_listener::~c_havok_entity_activity_listener()
 // @retail 0x277800 deleting c_havok_world_removal_listener
 // @retail 0x2777f0 destructor c_havok_world_removal_listener
 
+// Destroys an island listener, which owns nothing either.
 // @retail 0x278b40 deleting
 c_havok_island_listener::~c_havok_island_listener()
 {
@@ -176,7 +180,7 @@ __forceinline long havok_entity_lookup_component(hkEntity const *entity)
 	for (long i = 0; i < count; i++)
 	{
 		if (entity->m_properties[i].key == HAVOK_PROPERTY_COMPONENT_INDEX)
-			return entity->m_properties[i].stored_setting.m_data;
+			return entity->m_properties[i].value.m_data;
 	}
 	return 0;
 }
@@ -274,7 +278,8 @@ void c_havok_overlap_listener::havok_boundary_on_overlap_end(s_havok_overlap_rem
 	}
 }
 
-// The agent finds contacts for one pair. Its owner points to the contact manager.
+// One view for the two objects that serve a pair: the agent, which finds its contacts, and the contact manager,
+// which reports them. The agent's owner points to the contact manager.
 // Only the agent receives release (slot 5). Only the manager receives finish (slot 4).
 // The other slots name the agent's operation first and the manager's second.
 class c_havok_pair_agent
@@ -372,8 +377,9 @@ void c_havok_island_listener::on_island_deactivated(s_havok_island_collision_vie
 	}
 }
 
-// The first method occupies the collision filter's pair_object_filter slot.
-// The second belongs to the separate c_havok_pair_filter_callback, after its destructor.
+// One view for two different filters that answer for a pair of bodies. Each object supports only its own method.
+// allows_collision belongs to the world's collision filter and occupies its pair_object_filter slot.
+// allows_first_contact_search belongs to the separate c_havok_pair_filter_callback, after its destructor.
 class c_havok_body_pair_filter
 {
 public:
@@ -532,11 +538,11 @@ void c_havok_island_listener::on_island_activated(s_havok_island_collision_view 
 				continue;
 			}
 			s_havok_agent_dispatcher *dispatch = island->world->collision_input;
-			// material_kind selects the collision response. The factory lookup reads each byte
+			// response_type selects the collision response. The factory lookup reads each byte
 			// as a signed char. on_contact_added compares the unsigned byte directly.
 			c_havok_pair_agent *owner = dispatch->table->factories[
-				*(char *)&((c_havok_rigid_body *)first_body)->material_kind * k_dispatch_response_count +
-				*(char *)&((c_havok_rigid_body *)second_body)->material_kind]->create(first, second, dispatch);
+				*(char *)&((c_havok_rigid_body *)first_body)->response_type * k_dispatch_response_count +
+				*(char *)&((c_havok_rigid_body *)second_body)->response_type]->create(first, second, dispatch);
 			dispatch = island->world->collision_input;
 			s_havok_collision_dispatch_table *table = dispatch->table;
 			// The overlap body stores the shape address as a long. The dispatcher needs its virtual type query.
@@ -767,7 +773,8 @@ PRIVATE __forceinline hkEntity *havok_contact_get_root_entity(s_havok_contact_bo
 // to rigid bodies. A contact that a listener has already rejected is ignored. A later listener can still reject it.
 // If the masses differ extremely, the contact is also asked to scale them. That takes two bodies that are neither
 // fixed nor keyframed and both respond with a contact constraint. Only the first body's scale can decrease, both
-// can stay at one, and a contact that already has a modifier keeps it.
+// can stay at one. A contact takes only one modifier, either mass scales or a surface velocity bias, and keeps
+// the one it already has.
 // @retail 0x277a00
 void c_havok_component_listener::on_contact_added(void *event)
 {
@@ -781,8 +788,8 @@ void c_havok_component_listener::on_contact_added(void *event)
 			real first_scale = 1.0f;
 			real second_scale = 1.0f;
 			// The rigid body supplies the material and motion. The mass queries use the motion's inverse mass.
-			if (((c_havok_rigid_body *)first_body)->material_kind == _contact_response_constraint &&
-				((c_havok_rigid_body *)second_body)->material_kind == _contact_response_constraint &&
+			if (((c_havok_rigid_body *)first_body)->response_type == _contact_response_constraint &&
+				((c_havok_rigid_body *)second_body)->response_type == _contact_response_constraint &&
 				((hkRigidBody *)first_body)->m_motion->kind_code() != _havok_motion_kind_keyframed &&
 				((hkRigidBody *)first_body)->m_motion->kind_code() != _havok_motion_kind_fixed &&
 				((hkRigidBody *)second_body)->m_motion->kind_code() != _havok_motion_kind_keyframed &&
@@ -794,7 +801,8 @@ void c_havok_component_listener::on_contact_added(void *event)
 				havok_contact_set_mass_scales(added->contact_manager, first_body, second_body, first_scale, second_scale);
 			}
 
-			// The recorder takes the receiving side first. Both material views begin with a shape pointer.
+			// The recorder takes the receiving side first. Its flag is true if that side is the contact's second body.
+			// Both material views begin with a shape pointer.
 			if (added->receiving_entity == first_body)
 				havok_component_record_contact_and_impact(this, false, first_scale, added->contact_manager, added->contact_id,
 					(s_havok_material_body *)added->body_a, (s_havok_material_body *)added->body_b,

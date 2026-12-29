@@ -178,7 +178,7 @@ void resource_loading_start_requested_waits(void)
 {
 	if (g_resource_loading_structure_wait_requested)
 	{
-		if (g_current_game->game_type != _game_state_multiplayer)
+		if (g_current_game->game_mode != _game_mode_multiplayer)
 		{
 			g_geometry_cache_wait_mode = _cache_wait_for_structure;
 			g_geometry_cache_wait_frame_count = k_resource_loading_wait_frame_count;
@@ -190,7 +190,7 @@ void resource_loading_start_requested_waits(void)
 	}
 	if (g_resource_loading_full_wait_requested)
 	{
-		if (g_current_game->game_type != _game_state_multiplayer)
+		if (g_current_game->game_mode != _game_mode_multiplayer)
 		{
 			g_geometry_cache_wait_mode = _cache_wait_for_everything;
 			g_geometry_cache_wait_frame_count = k_resource_loading_wait_frame_count;
@@ -502,8 +502,9 @@ static inline s_bitmap_data *bitmap_group_bitmap(s_bitmap_tag *group, long bitma
 	return (s_bitmap_data *)&group->bitmaps[bitmap_index];
 }
 
-// Requests the cluster's lightmap bitmap. Returns true if the full-size read has finished, even a short one,
-// while the texture cache takes requests. Missing or mismatched lightmaps and missing bitmaps count as ready.
+// Requests the cluster's lightmap bitmap. Returns true if the read of its full size has finished, even if it
+// brought too few bytes. Between maps the texture cache takes no requests and the result is false.
+// Missing or mismatched lightmaps and missing bitmaps count as ready.
 // @retail 0x16e7b0
 bool lightmap_request_cluster_bitmap(long cluster_index)
 {
@@ -531,8 +532,9 @@ bool lightmap_request_cluster_bitmap(long cluster_index)
 	return result;
 }
 
-// Requests the instance's lightmap bitmap. Returns true if the full-size read has finished, even a short one,
-// while the texture cache takes requests. Missing or mismatched lightmaps and missing bitmaps count as ready.
+// Requests the instance's lightmap bitmap. Returns true if the read of its full size has finished, even if it
+// brought too few bytes. Between maps the texture cache takes no requests and the result is false.
+// Missing or mismatched lightmaps and missing bitmaps count as ready.
 // @retail 0x16e820
 bool lightmap_request_instance_bitmap(long instance_index)
 {
@@ -608,7 +610,7 @@ bool render_model_request_geometry(long tag_index, short mode)
 enum { k_sound_chunk_touch_only = 0x8 };
 
 // Returns true if the cache reports a finished read for the first chunk of every sound variation
-// (permutation). Even a short read counts. The check refreshes cached chunks' ages,
+// (permutation). A read that brought too few bytes counts too. The check refreshes cached chunks' ages,
 // marks finished chunks as used and starts no reads.
 // @retail 0x16ea60
 bool sound_first_chunks_are_loaded(long sound_tag_index)
@@ -988,7 +990,8 @@ void structure_bsp_build_instance_shapes(long tag_index)
 
 		if (instance_definition->bsp.surface_count > 0)
 		{
-			collision_bsp_construct_shapes(instance_definition->shape_storage, &instance_definition->bsp);
+			// The builder takes the address of the storage as a long.
+			collision_bsp_construct_shapes((long)instance_definition->shape_storage, &instance_definition->bsp);
 		}
 	}
 }
@@ -1029,8 +1032,9 @@ CHECK_OFFSET(s_camera_observer_curves, delta, offsetof(s_camera_observer, delta)
 // Fits a fifth-degree curve to each camera channel with more than one time step left to blend, if the command sets a
 // view. A curve gives the way from the present value to the commanded one. It runs in the time that is left: at the
 // full time it starts at 0 with the channel's present slope and acceleration, and at time 0 it has covered delta.
-// There it ends without acceleration and with a slope of zero, but for a position in world space, whose slope is the
-// velocity that the command supplies. first_derivative is a slope over the time left, so it is minus the velocity.
+// There it ends without acceleration and with a slope of zero. Only a position in world space ends with another
+// slope, the velocity that the command supplies. first_derivative is a slope over the time left, so it is minus the
+// velocity of the camera. The command's velocity goes into the curve without that change of sign.
 // @retail 0x16ff10
 void camera_observer_fit_curves(long user_index)
 {
@@ -1140,8 +1144,10 @@ PRIVATE inline void camera_observer_transform_point(transform4x3f const *matrix,
 
 #define k_maximum_carried_blend_seconds 2.0f
 
-// Sets the camera target and blend times only if the validated command supplies a view.
-// Unless reset, carries over up to two seconds of unused time if it exceeds the new duration.
+// Takes the submitted command as the new camera target and sets the blend time of each channel. Does so only if the
+// validated command supplies a view. A channel whose old blend has more time left than the new duration keeps that
+// time, but at most two seconds, unless a reset flag discards it. The durations are written into the submitted
+// command, which is then copied to the target.
 // Converts the view and its motion when the frame of reference changes.
 // @retail 0x16f570
 void __stdcall camera_observer_accept_command(long user_index)
@@ -1312,8 +1318,9 @@ void camera_observer_apply_effects(long user_index)
 		}
 	}
 
-	// Ignore fog planes if the indexed plane has a material and the fog fills the cluster or the camera is behind that
-	// plane.
+	// Ignore fog planes if the moved camera is already in a fog that has a material. It is in the fog if the fog fills
+	// the cluster or if the camera is behind the fog plane. The material comes from the fog plane at the reference's
+	// index, even if the fog fills the cluster and the index names a planar fog of the scenario.
 	if (!(OBSERVER_FIELD(dword, target.flags) & k_camera_command_ignores_walls_flag))
 	{
 		s_location location;
@@ -1362,7 +1369,7 @@ enum { k_structure_root_node = 0 };
 // Tells whether a local user slot has a player.
 static inline bool local_user_exists(long user_index)
 {
-	return g_local_player_assignments->entries[user_index] != NONE;
+	return g_local_player_assignments->players_by_user[user_index] != NONE;
 }
 
 // Finds the leaf and cluster of the level that a point lies in, as location_find_for_position does.
@@ -1411,7 +1418,7 @@ void __stdcall camera_observer_update_all(real elapsed_seconds)
 			s_camera_observer *observer = &((s_camera_observer *)g_camera_observer_cameras)[user_index];
 			short cluster_index;
 
-			// A zero time step still lets a new command change the view.
+			// A zero time step still takes a new command but leaves the blend where it is.
 			observer->is_awaiting_command = true;
 			camera_observer_accept_command(user_index);
 			if (g_camera_observer_time_step != 0.0f)

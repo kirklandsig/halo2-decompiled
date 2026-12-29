@@ -1,4 +1,4 @@
-/* The game engine that Capture the Flag and Assault share (c_game_engine_markers), the state it keeps during a
+/* The game engine that Capture the Flag and Assault share (c_ctf_assault_engine), the state it keeps during a
    match (s_slot_table) and the update that the host sends to clients (s_ctf_globals_update).
    They cover where flags and bombs start, how carriers score and which objectives keep a round in overtime. */
 
@@ -41,6 +41,20 @@ struct s_slot_flags
 	byte unused : 4;
 };
 
+/* The upright cylinder around a goal, in world units from the goal's marker. In Assault a carrier inside it charges
+   the bomb, and its radius is that of the ring drawn on the ground. ctf_compute_goal_bounds sets it. */
+union s_goal_bounds
+{
+	real n[k_real_axis_count]; /* The form of point3f, which keeps the code the same. Nothing reads the values by index. */
+	struct
+	{
+		real radius;
+		real below;
+		real above;
+	};
+};
+CHECK_SIZE(s_goal_bounds, 0xc);
+
 /* The state of a Capture the Flag or Assault match: the markers of each base, the timers and flags of each
    item, the defending team and overtime. It lies at the start of the match's game type state.
    Map bases have spawn and goal markers. Item slots belong to teams 0 through 7 or the neutral side (8). */
@@ -53,8 +67,7 @@ struct s_slot_table
 	short first_goal_markers[s_game_engine_globals::k_team_designator_count];
 	short second_goal_markers[s_game_engine_globals::k_team_designator_count];
 	long neutral_spawn_marker_index;  /* NONE if the map has no neutral spawn */
-	/* For each goal and base, x is the radius and y and z are the distances below and above the marker. */
-	point3f bounds[k_base_goal_count][s_game_engine_globals::k_team_designator_count];
+	s_goal_bounds bounds[k_base_goal_count][s_game_engine_globals::k_team_designator_count];
 
 	short seconds_left[k_objective_slot_count];  /* until return or detonation, NONE while idle */
 	short ticks_left_in_second[k_objective_slot_count];
@@ -96,8 +109,9 @@ CHECK_OFFSET(s_slot_table, flags, 0x170);
 CHECK_OFFSET(s_slot_table, charge_ticks, 0x1a0);
 
 /* The parts of s_ctf_globals_update that the host sends on their own, after the shared parts of every game type
-   (game_engine_globals_update.h). game_engine_globals_mark_changed takes these masks. The reset timers count the
-   seconds to a flag return or bomb detonation, and the bomb charge is charge_ticks. */
+   (game_engine_globals_update.h). game_engine_globals_mark_changed takes these masks. The reset timers are
+   seconds_left, the seconds to a flag return or bomb detonation. The arming timers are charge_ticks, the bomb
+   charge, and the weapon flags are slot_flags. */
 enum
 {
 	_ctf_defending_team_bit = k_match_update_field_count,
@@ -108,11 +122,11 @@ enum
 	_ctf_bomb_placers_bit,
 	k_ctf_field_count,
 	k_ctf_update_defending_team_mask = 1 << _ctf_defending_team_bit,
-	k_ctf_swap_timer_flag = 1 << _ctf_swap_timer_bit,
+	k_ctf_update_swap_timer_mask = 1 << _ctf_swap_timer_bit,
 	k_ctf_update_reset_timers_mask = 1 << _ctf_reset_timers_bit,
-	k_ctf_update_charge_mask = 1 << _ctf_arming_timers_bit,
-	k_ctf_update_slot_flags_mask = 1 << _ctf_weapon_flags_bit,
-	k_ctf_update_planters_mask = 1 << _ctf_bomb_placers_bit
+	k_ctf_update_arming_timers_mask = 1 << _ctf_arming_timers_bit,
+	k_ctf_update_weapon_flags_mask = 1 << _ctf_weapon_flags_bit,
+	k_ctf_update_bomb_placers_mask = 1 << _ctf_bomb_placers_bit
 };
 
 /* The match state that the host sends to clients in Capture the Flag and Assault.
@@ -147,7 +161,7 @@ CHECK_SIZE(s_ctf_globals_update, 0x84);
 /* The rules of Capture the Flag and Assault. The two modes share the same engine and choose their rules from
    the current variant. ctf_assault.cpp has most of the methods, ctf_carrier_scoring.cpp has update_player and
    ctf_touch_return.cpp has on_player_at_objective. */
-class c_game_engine_markers : public c_game_engine
+class c_ctf_assault_engine : public c_game_engine
 {
 public:
 	virtual long get_type();

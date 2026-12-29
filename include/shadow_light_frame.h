@@ -1,4 +1,5 @@
-/* Object shadows reuse the same frame layout as lights in the level.
+/* The light frame of object shadows: where the light is, which way it points, its colors and its fades.
+   Object shadows reuse the same frame layout as lights in the level.
    For each shadow map, object_shadow_render sets both points to the object's center, aligns the
    axes with its main light and sets the opacity. The other fields keep their initial values. */
 
@@ -18,11 +19,13 @@ struct s_light_frame_defaults
 {
 	real position[k_shadow_light_components];
 	real endpoint[k_shadow_light_components];
-	/* A positive distance makes light_compute_bounding_sphere center the bounding sphere at map_entry_point. */
+	/* The distance from the light to map_entry_point. If it is positive, light_compute_bounding_sphere centers the
+	   bounding sphere at that point. */
 	real clip_distance;
 	real map_entry_point[k_shadow_light_components];
 	/* Both light_shape_build_projections and light_build_projection_constants use these axes.
-	   light_shadow_set_constants measures depth along forward and offsets it in projection mode 1. */
+	   light_shadow_set_constants measures depth along forward and offsets it if the projection
+	   mode is _light_depth_from_near_plane. */
 	real forward[k_shadow_light_components];
 	real up[k_shadow_light_components];
 	/* light_shape_compute_extents scales the near and far distances by this factor. */
@@ -75,7 +78,7 @@ struct s_light_source_frame
 CHECK_SIZE(s_light_source_frame, sizeof(s_light_frame_defaults));
 CHECK_OFFSET(s_light_source_frame, shadow_opacity, 0x74);
 
-/* The renderer initializes the defaults here and reads the same bytes through its shadow light views. */
+/* The renderer initializes the defaults here and reads the same bytes as an s_light_source_frame. */
 struct s_shadow_light_frame_data
 {
 	union

@@ -47,14 +47,14 @@ void actor_prop_iterator_begin(long actor_index, s_iterator *iterator)
 
 // Returns the actor's next prop reference and keeps its index in the iterator, or returns null at the end.
 // @retail 0x26be30
-s_prop_datum *actor_prop_iterator_step(s_iterator *iterator)
+s_prop_ref *actor_prop_iterator_step(s_iterator *iterator)
 {
-	s_prop_datum *prop_ref = NULL;
+	s_prop_ref *prop_ref = NULL;
 	long index = iterator->next;
 
 	if (index != NONE)
 	{
-		prop_ref = (s_prop_datum *)(g_prop_references->data + (index & k_record_pool_index_mask) * sizeof(s_prop_datum));
+		prop_ref = (s_prop_ref *)(g_prop_references->data + (index & k_record_pool_index_mask) * sizeof(s_prop_ref));
 		iterator->index = index;
 		iterator->next = prop_ref->next_index;
 	}

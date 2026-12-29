@@ -137,11 +137,11 @@ static void start_up(void)
 static bool streams_made;	/* the main menu's map is loaded, whose memory stage makes them */
 
 void main_time_wait_for_vblank(void);
-extern s_connection_counter g_main_time_last_frame_vblank_count;
+extern s_vertical_blank_count g_main_time_last_frame_target_vblank;
 
 /* Paces the frame as render_draw_and_present_frame 0x223240 does in the game.
    main_time_advance_frame 0x12b0e0 sets the target blank number in
-   g_main_time_last_frame_vblank_count. The port's graphics device counts
+   g_main_time_last_frame_target_vblank. The port's graphics device counts
    blanks in g_vertical_blank_counts.current.
    The original main_time_wait_for_vblank 0x12b2e0 spins. The port's
    replacement sleeps. This test polls until the count is within one blank
@@ -152,7 +152,7 @@ static void pace(void)
 	for (int i = 0; i < 50; i++)
 	{
 		__int64 now = *(__int64 volatile *)&g_vertical_blank_counts.current;
-		__int64 asked = *(__int64 volatile *)&g_main_time_last_frame_vblank_count;
+		__int64 asked = *(__int64 volatile *)&g_main_time_last_frame_target_vblank;
 		if (now >= asked - 1)
 		{
 			main_time_wait_for_vblank();
@@ -282,7 +282,7 @@ static void status(const char *label)
 {
 	s_current_game *options = g_current_game;
 	printf("%s%s: options %s state %ld loaded %d name '%.40s'; change pending %d; session owner state %ld\n",
-		who, label, options ? "set" : "null", options ? options->game_type : -1L,
+		who, label, options ? "set" : "null", options ? options->game_mode : -1L,
 		options ? (int)options->is_running : -1, options ? options->map_path : "",
 		(int)g_main_map_change_pending, g_session_lifecycle_state.initialized ? g_session_lifecycle_state.state : -1L);
 	fflush(NULL);

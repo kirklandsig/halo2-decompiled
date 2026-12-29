@@ -1,5 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* Drivers choose between forward and reverse arcs on two turning circles.
+   One circle lies on each side of the vehicle and passes through it. The radius comes from the
+   character's vehicle settings. An arc normally ends at a tangent point, where a straight line through
+   the waypoint touches the circle. The vehicle can then leave the circle along that line.
+   A waypoint too close to a circle's center gets quarter turns instead.
    Start at actor_vehicle_steer_by_arc near the end. It generates turns, compares their scores
    and checks the best candidates for clearance. The sign of the arc angle gives the direction
    of travel. A negative angle means reverse on either circle.
@@ -160,9 +164,11 @@ __forceinline void actor_vehicle_add_turn(bool on_left_circle, real const *angle
 	g_actor_vehicle_turn_candidate_count++;
 }
 
-// Lists two arcs to each tangent point on each circle. The points coincide for waypoints
-// on or inside the circle. Below the minimum center distance, use forward and reverse
-// quarter turns instead. Both score 1 and neither counts as moving away.
+// Fills the candidate list with scored arcs on both circles and sets the candidate count.
+// Each circle has two tangent points, where a straight line through the waypoint touches it.
+// Each point gets two arcs, one in each direction around the circle. The points coincide for waypoints
+// on or inside the circle. If the waypoint is closer to the circle center than the configured minimum,
+// use forward and reverse quarter turns instead. Both score 1 and neither counts as moving away.
 // @retail 0x298d90
 void actor_vehicle_generate_turns(long actor_index, long object_index, s_character_vehicle_entry const *settings, point2f const *facing,
 	point2f const *left, point2f const *next_direction, real turn_radius, point2f const *position, point2f const *waypoint_offset)
@@ -253,16 +259,18 @@ void actor_vehicle_generate_turns(long actor_index, long object_index, s_charact
 			else if (left_cosine < -1.0)
 				left_cosine = -1.0f;
 			real left_angle = arccosine_clamped(left_cosine);
-			real destination_angle;
+			// Measure the arc from the vehicle to the radius toward the waypoint, going forward around the circle.
+			// The vehicle sits at the left end of the right circle and at the right end of the left circle.
+			real destination_arc;
 			if (side != _right_circle)
-				destination_angle = target_is_ahead ? k_turn_pi - left_angle : left_angle + k_turn_pi;
+				destination_arc = target_is_ahead ? k_turn_pi - left_angle : left_angle + k_turn_pi;
 			else
-				destination_angle = !target_is_ahead ? k_radians_per_turn - left_angle : left_angle;
+				destination_arc = !target_is_ahead ? k_radians_per_turn - left_angle : left_angle;
 			real tangent_arcs[k_tangents_per_circle];
-			tangent_arcs[0] = destination_angle + tangent_angle;
+			tangent_arcs[0] = destination_arc + tangent_angle;
 			if (tangent_arcs[0] > k_radians_per_turn)
 				tangent_arcs[0] -= k_radians_per_turn;
-			tangent_arcs[1] = destination_angle - tangent_angle;
+			tangent_arcs[1] = destination_arc - tangent_angle;
 
 			// The opposite arc reaches the same tangent in the other gear, except that zero and a full positive turn
 			// both count as forward.
@@ -321,7 +329,9 @@ __forceinline real point3d_distance(point3f const *from, point3f const *to)
 	return (real)sqrt(delta_x * delta_x + (delta_y * delta_y + (delta_z * delta_z)));
 }
 
-// Sample the horizontal arc at the vehicle's height.
+// Finds a point on the horizontal arc by rotating its starting offset from the circle center.
+// result gets the point at the supplied height, which is the vehicle's.
+// rotated gets the rotated offset, which the caller does not read.
 __forceinline void actor_vehicle_sample_turn(point2f const *offset, real sine, real cosine,
 	point3f const *center, real height, point2f *rotated, point3f *result)
 {
@@ -371,7 +381,8 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 	point3f *path_position = &actor->path_location.point.point;
 	vector3f trace_direction;
 
-	// Only the left axis starts the traces. At each step trace_direction then points from one center point to the next.
+	// trace_direction first holds the left axis in path coordinates, for the sideways traces and the starting points.
+	// In the arc loop it points from one center point to the next. path_forward is converted but not read.
 	vector3f path_forward;
 	path_node_vector_from_world(binding_index, facing, &path_forward);
 	path_node_vector_from_world(binding_index, left, &trace_direction);
@@ -402,6 +413,7 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 		path_trace_sectors(pathfinding_get_active_table(), path_position, middle_sector, NONE,
 			&right, clearance, NULL, &right_trace);
 		long right_sector = right_trace.sector_index;
+		// The offsets lead from the circle center to the starting points of the left side, right side and center.
 		point2f left_offset, right_offset, middle_offset;
 		if (turn->uses_left_circle)
 		{
@@ -531,14 +543,15 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 				bool is_ahead = dot_product2d((vector2f const *)&obstacle_direction, (vector2f const *)facing) >= 0.0f;
 				real left_cosine = dot_product2d((vector2f const *)&obstacle_direction, (vector2f const *)left);
 				real left_angle = arccosine_clamped(left_cosine > 1.0 ? 1.0 : left_cosine < -1.0 ? -1.0 : left_cosine);
-				real obstacle_angle;
+				// Measure the arc from the vehicle to the obstacle, going forward around the circle.
+				real obstacle_arc;
 				if (turn->uses_left_circle)
-					obstacle_angle = is_ahead ? k_turn_pi - left_angle : left_angle + k_turn_pi;
+					obstacle_arc = is_ahead ? k_turn_pi - left_angle : left_angle + k_turn_pi;
 				else
-					obstacle_angle = !is_ahead ? k_radians_per_turn - left_angle : left_angle;
+					obstacle_arc = !is_ahead ? k_radians_per_turn - left_angle : left_angle;
 				real overlap;
-				if (turn->arc_angle > 0.0 ? turn->arc_angle > obstacle_angle :
-					obstacle_angle > turn->arc_angle + k_radians_per_turn)
+				if (turn->arc_angle > 0.0 ? turn->arc_angle > obstacle_arc :
+					obstacle_arc > turn->arc_angle + k_radians_per_turn)
 					overlap = turn_radius > center_distance ? center_distance - inner_limit : outer_limit - center_distance;
 				else
 				{
@@ -598,9 +611,9 @@ __forceinline void vector3f_normalize_horizontal(vector3f *vector)
 }
 
 // Chooses a forward or reverse turn and computes facing and throttle. A blocked turn can win.
-// No positive score means a blocked path with facing and throttle unchanged. Arrival sets only
-// reached_waypoint. Stopped movement, prior arrival or missing settings clear the saved turn
-// and forward throttle without writing outputs.
+// No positive score means a blocked path with facing and throttle unchanged. Arrival sets
+// reached_waypoint and leaves the other outputs unchanged. Stopped movement, prior arrival or
+// missing settings clear the saved turn and forward throttle without writing outputs.
 // @retail 0x29a190
 void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f const *waypoint_offset, vector3f *facing_out,
 	short *movement_axis_out, real *throttle_out, bool *is_blocked_out, bool *reached_waypoint, short pass)
@@ -611,7 +624,8 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 	bool has_next_direction = false;
 	bool is_last_waypoint = false;
 
-	// All steering passes this tick limit increases from the same saved forward demand.
+	// The caller steers again in the same tick after the vehicle reaches an intermediate waypoint.
+	// All these passes limit increases from the same saved forward demand.
 	if (pass == k_first_steering_pass)
 	{
 		real const *saved_throttle = &actor->arc_throttle;

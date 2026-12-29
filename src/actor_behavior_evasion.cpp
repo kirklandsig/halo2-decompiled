@@ -12,6 +12,7 @@
 #include "path_sector_traces.h"
 #include "object_tag_definitions.h"
 #include "object_script_values.h"
+#include "string_handles.h"
 #include "ai_dialogue_requests.h"
 #include "ai_actor.h"
 #include "firing_position_ownership.h"
@@ -36,12 +37,6 @@ enum
 	_evade_timer = 10, /* index in s_actor_view::times */
 	_dialogue_evade = 0x25,
 	_dialogue_driver_evasion = 0x26,
-	_animation_evade_left = 0x0a00002d,
-	_animation_evade_right = 0x0b00002e,
-	_animation_dive_left = 0x09000012,
-	_animation_dive_right = 0x0a000013,
-	_animation_dive_forward = 0x0a000010,
-	_animation_dive_back = 0x09000011,
 	k_dive_axis_count = 4
 };
 
@@ -248,9 +243,9 @@ void __stdcall actor_behavior_avoid_threat_control(long actor_index, s_slot *slo
 	// With inlining off, the actor lookup stays written out to match the original code.
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_tracking_view *view = prop_view_get_by_index(actor->prop_ref_index);
+		s_prop_tracking_view *view = prop_view_get_by_index(actor->current_target_prop_ref_index);
 		if (view && view->threat_level >= _threat_perceived)
 		{
 			actor->wants_to_fire = true;
@@ -407,12 +402,12 @@ bool actor_try_evade_sideways(long actor_index)
 		goto done;
 	if (actor_has_uninterruptible_animation(actor_index))
 		goto done;
-	if (actor->prop_ref_index == NONE || actor->is_airborne || actor->unit_index == NONE)
+	if (actor->current_target_prop_ref_index == NONE || actor->is_airborne || actor->unit_index == NONE)
 		goto done;
 	{
 		s_unit_definition *unit_definition = (s_unit_definition *)
 			g_tag_instances[ai_object_get(actor->unit_index)->definition_index & k_tag_index_mask].bytes;
-		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_ref_index));
+		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->current_target_prop_ref_index));
 		if (!view || !(unit_definition->unit.distance_of_evade_anim > g_math_real_zero))
 			goto done;
 		point2f heading;
@@ -466,7 +461,7 @@ short __stdcall actor_behavior_evade_trigger(long actor_index, s_slot *slot)
 	s_character_evade_settings *settings = (s_character_evade_settings *)actor_get_character_evasion_settings(actor_index);
 	if (settings)
 	{
-		long target_prop_ref_index = actor->prop_ref_index;
+		long target_prop_ref_index = actor->current_target_prop_ref_index;
 		s_prop_node_view *target = prop_node_get(target_prop_ref_index);
 		real pressure_threshold = settings->minimum_pressure;
 		if (target_prop_ref_index != NONE && target->visual_detection_level >= _detection_faint &&

@@ -7,6 +7,7 @@
 #include "globals.h"
 #include "device_push_words.h"
 
+/* The parts of the graphics library (Direct3D) that this file uses and the library's headers leave out */
 namespace D3D
 {
 	struct CDevice
@@ -20,10 +21,16 @@ namespace D3D
 
 enum
 {
-	k_push_buffer_reserve_limit = 0x800
+	k_push_buffer_reserve_limit = 0x800 /* the first count of dwords that is refused */
 };
 
 #define k_push_buffer_word_bytes 4
+
+/* A reservation may end past the device's refill threshold, by this many dwords less two: one for the extra dword
+   that the test below adds and one for its strict comparison. So the most is 126. */
+#define k_push_buffer_dwords_past_threshold 0x80
+
+/* What a request for new room adds to the bytes of the reservation: those 0x80 dwords and two more. */
 #define k_push_buffer_request_overhead_bytes 0x208
 
 /* Reserves count dwords in the command buffer and returns true with their address in *out.
@@ -43,11 +50,16 @@ bool push_buffer_reserve(dword **out, long count)
 		((D3D::CDevice *)D3D__pDevice)->LazySetStateVB(0);
 		dword *const *push_pointers = (dword *const *)D3D__pDevice;
 		dword *push;
-		// The second pointer is the device's usual refill threshold. This test allows another 126 dwords.
-		if (push_pointers[_device_push_current] + count + 1 < push_pointers[_device_push_limit] + 0x80)
+		// Take the room behind the current position if the reservation fits. The second pointer is the
+		// device's refill threshold.
+		if (push_pointers[_device_push_current] + count + 1 <
+			push_pointers[_device_push_limit] + k_push_buffer_dwords_past_threshold)
 			push = push_pointers[_device_push_current];
 		else
 		{
+			// Ask for a whole segment of the buffer, with half a segment as the fallback.
+			// Neither size is smaller than the request. fallback_size starts as the whole segment and is
+			// halved below, to match the original's code.
 			dword fallback_size = D3D::CDevice::m_PushSegmentSize;
 			dword full_size = fallback_size;
 			dword requested_size = count * k_push_buffer_word_bytes + k_push_buffer_request_overhead_bytes;

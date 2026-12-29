@@ -69,7 +69,9 @@ long vocalization_create_queued_record(short type, long sound_tag_index, long sp
 			dword used_mask = 0;
 			sound_set_cooldown(sound_tag_index, definition->cooldown_minutes * k_cooldown_seconds_per_minute);
 			short permutation_count = sound_permutation_history_get_mask(sound_tag_index, &used_mask);
-			// A skipped pick can fill the mask and a later pick reset it during the same choice.
+			// used_mask has a bit for each recording. It can show free ones although the choice used them all up.
+			// A sound with a single recording never sets its bit. With several, a pick that the skip chance rejects
+			// still counts as used, so it can fill the mask and a later pick reset it during the same choice.
 			// If any bits are now free, discard a low-priority line and clear the used bits.
 			if (((~used_mask) & ((1 << permutation_count) - 1)) && definition->priority < k_priority_to_keep_repeated_line)
 			{

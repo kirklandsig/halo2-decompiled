@@ -1,10 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* c_unit_type creates bipeds and keeps them in sync over the network. Creation data includes appearance
-   and an optional team. Without a scenario placement, place_object also takes available position,
-   orientation, scale and velocities from the initial update.
-   collect_object_changes in simulation_unit_events.cpp finds changes to send. The owner calls write_update.
-   Other machines call read_update and apply_fields_to_object. A bit tells whether each group of fields
-   follows, including controls, seating, aim, equipment and camouflage. */
+/* c_unit_type creates bipeds and keeps them in sync over the network. s_unit_creation_data travels once, with the
+   appearance and an optional team. s_simulation_unit_state has the state that changes later. An update is such a
+   record of which only the groups of fields marked in the flags count. Without a scenario placement, place_object
+   also takes available position, orientation, scale and velocities from the initial update.
+   collect_object_changes in simulation_unit_events.cpp finds changes to send. The host, which owns the entity,
+   calls write_update. Other machines call read_update and apply_fields_to_object. A bit tells whether each
+   group of fields follows, including controls, seating, aim, equipment and camouflage. */
 
 #include "tag_groups.h"
 #include "object_kinds.h"
@@ -52,8 +53,11 @@ enum
 	k_unit_color_mask = (1 << k_appearance_colors) - 1
 };
 
+// Camouflage strength and fade rate run from 0 to 1 and travel as whole numbers from 0 to 62. A step is 1/62.
 #define k_camouflage_scale 62.0f
 #define k_camouflage_step 0.016129032f
+// The initial fade rate is a change in strength per second. The end rate is a factor that
+// unit_end_active_camouflage multiplies by k_unit_camouflage_fade_rate, 0.25 per second.
 #define k_initial_camouflage_fade_rate 0.25f
 #define k_camouflage_end_rate 1.0f
 
@@ -63,11 +67,12 @@ enum
 // and fade rate (1/62 in 6 bits).
 // Clears the compared fields and the smoothing data in both states even on a mismatch.
 // Other unit fields, including whether camouflage is active, stay intact and do not affect the result.
+// Nothing in the game's source calls this method.
 // @retail 0x9eac0
 bool c_unit_type::compare_states(long first_state, long second_state, long unused)
 {
-	s_unit_entity_update *first_update = (s_unit_entity_update *)first_state;
-	s_unit_entity_update *second_update = (s_unit_entity_update *)second_state;
+	s_simulation_unit_state *first_update = (s_simulation_unit_state *)first_state;
+	s_simulation_unit_state *second_update = (s_simulation_unit_state *)second_state;
 	bool result = simulation_object_states_match(first_state, second_state, this) &&
 		first_update->desired_aim_direction.quantized_equal(&second_update->desired_aim_direction);
 	second_update->desired_aim_direction = *g_real_math_zero_vector3d;
@@ -96,8 +101,8 @@ bool c_unit_type::compare_states(long first_state, long second_state, long unuse
 bool c_unit_type::read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream)
 {
 	bool is_object_valid = simulation_object_read_creation(info, stream, this);
-	bool is_appearance_valid = player_appearance_decode(stream, &((s_unit_entity_state *)info)->appearance);
-	short *team_index = &((s_unit_entity_state *)info)->team_index;
+	bool is_appearance_valid = player_appearance_decode(stream, &((s_unit_creation_data *)info)->appearance);
+	short *team_index = &((s_unit_creation_data *)info)->team_index;
 	if (bitstream_read_flag(stream))
 		*team_index = (short)bitstream_read_number(stream, k_unit_team_bits);
 	else
@@ -112,12 +117,12 @@ bool c_unit_type::read_creation_data(long data_size, s_entity_info *info, s_bits
 void c_unit_type::write_creation_data(long data_size, s_entity_info *info, long observers, s_bitstream *stream)
 {
 	simulation_object_write_creation(info, stream, this);
-	player_appearance_encode(stream, &((s_unit_entity_state const *)info)->appearance);
+	player_appearance_encode(stream, &((s_unit_creation_data const *)info)->appearance);
 	if ((stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position >= 1 &&
-		((s_unit_entity_state const *)info)->team_index != NONE)
+		((s_unit_creation_data const *)info)->team_index != NONE)
 		stream->data[stream->bit_position / CHAR_BIT] |= (byte)(1 << (stream->bit_position % CHAR_BIT));
 	stream->bit_position++;
-	short team_index = ((s_unit_entity_state const *)info)->team_index;
+	short team_index = ((s_unit_creation_data const *)info)->team_index;
 	if (team_index != NONE)
 		stream_write_checked(stream, team_index, k_unit_team_bits);
 }
@@ -126,10 +131,10 @@ void c_unit_type::write_creation_data(long data_size, s_entity_info *info, long 
 // The unit starts unarmed and on foot, aims forward and gets grenades from its definition
 // if the grenade type is valid and the count is nonnegative.
 // @retail 0x9d360
-bool c_unit_type::initialize_state(long data_size, long info, long state_size, s_entity_data *state)
+bool c_unit_type::initialize_state(long data_size, long info, long state_size, s_simulation_object_entity_state *state)
 {
 	bool result = false;
-	s_unit_entity_update *update = (s_unit_entity_update *)state;
+	s_simulation_unit_state *update = (s_simulation_unit_state *)state;
 	memset(update, 0, sizeof(*update));
 	if (simulation_object_build_initial_state((s_entity_info const *)info, (s_simulation_object_state *)state, this))
 	{
@@ -173,8 +178,8 @@ long c_unit_type::place_object(long data_size, s_entity_info *info, long *flags,
 	long unit_index;
 	object_placement_set_defaults(&placement, info->definition_index, NONE, 0);
 	simulation_object_fill_placement(&placement, info, flags, state, this);
-	if (game_engine_get_player_colors(&((s_unit_entity_state const *)info)->appearance,
-		((s_unit_entity_state const *)info)->team_index, colors))
+	if (game_engine_get_player_colors(&((s_unit_creation_data const *)info)->appearance,
+		((s_unit_creation_data const *)info)->team_index, colors))
 	{
 		placement.tint_mask |= k_unit_color_mask;
 		memcpy(placement.tint_colors, colors, sizeof(colors));
@@ -192,9 +197,9 @@ long c_unit_type::place_object(long data_size, s_entity_info *info, long *flags,
 	return unit_index;
 }
 
-// Returns the definition index at the received position in the scenario's list.
+// Reads the definition of a weapon, sent as a position in the scenario's list of definitions, and returns its tag index.
 // Returns NONE if the list is missing, the position is out of range or the stream specifies no weapon.
-// The stream carries the position in the list plus one in 9 bits. Zero means no weapon.
+// The stream carries the position plus one in 9 bits. Zero means no weapon.
 // apply_fields_to_object checks that the definition names a weapon before replacing it.
 static __forceinline long unit_update_read_weapon_definition(s_bitstream *stream)
 {
@@ -223,7 +228,7 @@ bool c_unit_type::read_update(long is_creation, dword *read_flags, long state_si
 {
 	bool is_valid = simulation_object_read_update(read_flags, state, stream, this) != 0;
 	dword *flags = read_flags;
-	s_unit_entity_update *update = (s_unit_entity_update *)state;
+	s_simulation_unit_state *update = (s_simulation_unit_state *)state;
 
 	// A control update may name a player or an actor, never both.
 	if (bitstream_read_flag(stream))
@@ -280,7 +285,8 @@ bool c_unit_type::read_update(long is_creation, dword *read_flags, long state_si
 
 	if (bitstream_read_flag(stream))
 	{
-		// Zero means no selection.
+		// Each number travels plus one, so zero gives NONE. The host advances the version when the unit's
+		// weapons change. Each slot is the weapon wanted in that hand.
 		update->weapon_selection_version = (short)(bitstream_read_number(stream, k_unit_weapon_set_bits) - 1);
 		update->desired_primary_slot = (byte)(bitstream_read_number(stream, k_unit_weapon_slot_bits) - 1);
 		update->desired_secondary_slot = (byte)(bitstream_read_number(stream, k_unit_weapon_slot_bits) - 1);
@@ -406,8 +412,9 @@ static __forceinline void stream_append_bit(s_bitstream *stream, bool value)
 
 // Writes the unit update and returns true if the common object update succeeds and there is room
 // for the unit's presence bits and the reserved bits. Writes the common object fields first.
-// Adds only the groups that fit and are kept to written_flags. Can succeed without writing any requested group.
-// When observers are supplied, defers the seat assignment until the receiver knows the vehicle entity.
+// Adds to written_flags only the groups that fit and were not taken back. Can succeed without writing any
+// requested group. observers is the address of the receiving machine's s_replication_observer_set, or zero.
+// With observers, defers the seat assignment until that machine knows the vehicle entity.
 // @retail 0x9dfc0
 bool c_unit_type::write_update(long is_creation, long requested_flags, dword *written_flags, long state_size,
 	long state, long observers, long output_stream, long reserved_bits)
@@ -419,7 +426,7 @@ bool c_unit_type::write_update(long is_creation, long requested_flags, dword *wr
 	{
 		s_flags_writer writer;
 		s_bitstream *stream = (s_bitstream *)output_stream;
-		s_unit_entity_update const *update = (s_unit_entity_update const *)state;
+		s_simulation_unit_state const *update = (s_simulation_unit_state const *)state;
 		flags_writer_initialize(&writer, stream, k_object_update_field_count, k_unit_extra_field_count,
 			requested_flags & k_unit_extra_fields_mask, reserved_bits);
 		long slot_index;
@@ -526,9 +533,9 @@ bool c_unit_type::write_update(long is_creation, long requested_flags, dword *wr
 void c_unit_type::apply_fields_to_object(long object_index, long flags, long state_size, long state)
 {
 	dword update_flags = flags;
-	s_unit_entity_update *update = (s_unit_entity_update *)state;
+	s_simulation_unit_state *update = (s_simulation_unit_state *)state;
 	if (update_flags & k_object_update_mask)
-		simulation_object_state_take_over(this, update_flags & k_object_update_mask, object_index, state);
+		simulation_object_apply_state(this, update_flags & k_object_update_mask, object_index, state);
 
 	// Resolve the player slot to a live player or NONE before switching controllers.
 	if (update_flags & k_unit_control_flag)
@@ -536,10 +543,10 @@ void c_unit_type::apply_fields_to_object(long object_index, long flags, long sta
 		long player_handle = NONE;
 		if (datum_get_absolute_inlined(g_player_records, update->controlling_player_index))
 			player_handle = data_datum_index(g_player_records, update->controlling_player_index);
-		long actor_index = update->actor_slot_index;
+		long actor_slot_index = update->actor_slot_index;
 		s_unit_record *controlled_unit = (s_unit_record *)OBJECT_DATUM_AT(object_index);
 		controlled_unit->replicated_player_index = player_handle;
-		controlled_unit->replicated_actor_slot_index = actor_index;
+		controlled_unit->replicated_actor_slot_index = actor_slot_index;
 		unit_follow_network_controller(object_index);
 	}
 
@@ -585,7 +592,7 @@ void c_unit_type::apply_fields_to_object(long object_index, long flags, long sta
 	dword definition_flag;
 	do
 	{
-		s_unit_entity_update_weapon const *weapon = &update->weapons[slot_index];
+		s_simulation_unit_weapon_state const *weapon = &update->weapons[slot_index];
 		definition_flag = update_flags & (1 << (slot_index + k_unit_first_weapon_type_field));
 		if (definition_flag)
 		{

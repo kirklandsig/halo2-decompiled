@@ -140,10 +140,10 @@ short __stdcall actor_behavior_vehicle_melee_priority(long actor_index)
 	long result = k_actor_priority_none;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_ref_index != NONE && actor_has_vehicle_melee_markers(actor_index))
+	if (actor->current_target_prop_ref_index != NONE && actor_has_vehicle_melee_markers(actor_index))
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
-		s_prop_state_view *observation = prop_node_state(node);
+		s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
+		s_prop_observation_view *observation = prop_node_observation(node);
 		s_character_melee_settings *entry;
 
 		if ((observation->vehicle_index != NONE || object_header_get(node->object_index)->type == _object_kind_vehicle) &&
@@ -169,11 +169,11 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 	s_vehicle_melee_slot *state = (s_vehicle_melee_slot *)slot;
 	short result = g_actor_behavior_result_none;
 
-	if (actor->prop_ref_index == state->prop_ref_index && actor->prop_ref_index != NONE &&
+	if (actor->current_target_prop_ref_index == state->prop_ref_index && actor->current_target_prop_ref_index != NONE &&
 		actor_has_vehicle_melee_markers(actor_index))
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
-		s_prop_state_view *observation = prop_node_state(node);
+		s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
+		s_prop_observation_view *observation = prop_node_observation(node);
 
 		// Wait for the animation before checking the vehicle and timers.
 		long own_unit_index = actor->unit_index;
@@ -230,7 +230,7 @@ bool __stdcall actor_behavior_vehicle_melee_move(long actor_index, s_slot *slot)
 {
 	s_vehicle_melee_slot *state = (s_vehicle_melee_slot *)slot;
 	s_actor_view *actor = actor_get(actor_index);
-	s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+	s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 	s_character_melee_settings *entry = (s_character_melee_settings *)actor_get_character_melee_settings(actor_index);
 	point3f position;
 
@@ -310,7 +310,7 @@ bool __stdcall actor_behavior_vehicle_melee_start(long actor_index, s_slot *slot
 	state->has_started_attack = false;
 	state->approach_start_time = g_game_time_globals->game_time;
 	state->attack_start_time = g_game_time_globals->game_time;
-	state->prop_ref_index = actor->prop_ref_index;
+	state->prop_ref_index = actor->current_target_prop_ref_index;
 	actor_reset_state(actor_index);
 	return true;
 }
@@ -358,7 +358,7 @@ void __stdcall actor_behavior_vehicle_melee_control(long actor_index, s_slot *sl
 			actor_get(actor_index)->route_status == k_route_following)
 		{
 			s_actor_view *actor = actor_get(actor_index);
-			s_prop_state_view *observation = prop_node_state(prop_node_get(actor->prop_ref_index));
+			s_prop_observation_view *observation = prop_node_observation(prop_node_get(actor->current_target_prop_ref_index));
 			point2f direction;
 			point2f facing;
 

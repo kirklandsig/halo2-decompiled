@@ -61,7 +61,7 @@ CHECK_OFFSET(s_projectile_creation_data, projectile, 0x10);
                      s_simulation_device_state
      entity          s_simulation_entity
      observers       s_replication_observer_set, the players of the receiving machine
-     pending_update  s_update_state, whose flags tell which fields wait to be sent
+     pending_update  s_pending_update, whose flags tell which fields wait to be sent
      output_stream   s_bitstream
      bits_address    the long that receives an estimate in bits
    Sizes are in bytes.
@@ -103,7 +103,7 @@ public:
 	/* Builds the state that an item starts with and returns true if the definition is an object definition.
 	   Every machine builds the same one, so only what differs from it has to be sent. The rest flag
 	   starts clear. */
-	virtual bool initialize_state(long data_size, long info, long state_size, s_entity_data *state);
+	virtual bool initialize_state(long data_size, long info, long state_size, s_simulation_object_entity_state *state);
 
 	/* Creates the item's object and returns its index or NONE. Without a scenario placement the object gets
 	   the received position, orientation, scale and velocities. Their bits leave flags even if creation fails.
@@ -142,7 +142,8 @@ public:
 	   without a scenario placement or emblem. */
 	virtual void estimate_creation_bits(long entity, long observers, long *bits);
 
-	/* Fills the creation data from the live object. */
+	/* Fills the creation data from the live object. Despite the type of creation_data, the record is an
+	   s_item_creation_data, or an s_projectile_creation_data for a projectile. */
 	virtual void fill_creation_data(long object_index, long data_size, s_object_creation_data *creation_data);
 
 	/* Writes a line of text to buffer, which holds size bytes. The line gives the relevance of the creation,
@@ -178,8 +179,8 @@ public:
 	   because a scenario cannot place projectiles. */
 	virtual long place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state);
 
-	/* Applies the received common fields as for an item, but then whether the projectile is at rest, which
-	   an item gets first. So the rest flag stands even if broken or loosened joints have just woken the
+	/* Applies the received common fields, then whether the projectile is at rest. An item gets the two in
+	   the opposite order. So the rest flag stands even if broken or loosened joints have just woken the
 	   projectile. */
 	virtual void apply_fields_to_object(long object_index, long flags, long state_size, long state);
 	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags,
@@ -239,7 +240,7 @@ public:
 
 	/* Builds the initial weapon state and returns true if the definition is an object definition.
 	   On success, the objective slot starts at NONE. */
-	virtual bool initialize_state(long data_size, long info, long state_size, s_entity_data *state);
+	virtual bool initialize_state(long data_size, long info, long state_size, s_simulation_object_entity_state *state);
 	virtual long place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state);
 	virtual bool read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream);
 
@@ -307,11 +308,11 @@ public:
 	virtual bool should_keep_position_inside_world() { return false; }
 
 	/* Does nothing, because a device has no smoothed motion to keep. */
-	virtual void set_smoothing(long state_size, s_entity_data *state, long *block) {}
+	virtual void set_smoothing(long state_size, s_simulation_object_entity_state *state, long *block) {}
 
 	/* Builds the initial device state and returns true if the definition is an object definition.
 	   Device position and group target start at zero. */
-	virtual bool initialize_state(long data_size, long info, long state_size, s_entity_data *state);
+	virtual bool initialize_state(long data_size, long info, long state_size, s_simulation_object_entity_state *state);
 
 	/* Creates the device as an item is created and returns its index or NONE. Then sets the received device
 	   position and moves the whole group to the received target at once, which replaces that position.
@@ -319,8 +320,9 @@ public:
 	virtual long place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state);
 
 	/* Returns true if motion, scale, vitality, device position and group target are equal at the precision
-	   of the network. World positions may differ by one encoding step on each axis, the two fractions by
-	   less than one. Clears the compared fields and the smoothing data in both states even if they differ.
+	   of the network. World positions may differ by one encoding step on each axis. Each of the two
+	   fractions has to differ by less than one step of its 14-bit encoding. Clears the compared fields and
+	   the smoothing data in both states even if they differ.
 	   Nothing in the game's source calls this. */
 	virtual bool compare_states(long first_state, long second_state, long unused);
 
@@ -341,7 +343,7 @@ public:
 	virtual long get_creation_update_mask();
 
 	/* Returns false and leaves block untouched, because a device has no smoothed motion. */
-	virtual bool get_smoothing(long state_size, s_entity_data *source, long *block);
+	virtual bool get_smoothing(long state_size, s_simulation_object_entity_state *source, long *block);
 	virtual void describe_creation(s_entity_relevance_request *request, long observers, long size, char *buffer);
 
 	/* Writes the estimated size in bits of the smallest pending update to bits_address: the common estimate

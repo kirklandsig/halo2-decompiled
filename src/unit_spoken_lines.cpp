@@ -1,5 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* A unit's dialogue tag lists the sounds for its voice. The model selects the tag.
+/* Gives a unit its voice and starts and stops the lines it speaks.
+   A unit's dialogue tag lists the sounds for its voice. unit_dialogue_choose_definition takes the tag from the
+   unit's model and unit_dialogue_find_sound looks up the sound of a line in it.
    unit_dialogue_can_start tests whether a line may interrupt. unit_dialogue_start reserves
    the voice and unit_dialogue_stop releases it without cutting off the sound. */
 
@@ -119,12 +121,11 @@ void unit_dialogue_choose_definition(long unit_index, long variant_name)
 // Only priority 15 can start after death. Both pointers are optional.
 // A sound_tag_index that points to a value other than NONE skips lookup.
 // Otherwise a requested entry needs a sound, even if on cooldown. Without an entry the unit can start
-// a silent line. Even on refusal, sound_tag_index receives the sound or NONE and previous_output
-// receives the unit's stored previous_output. That field starts at NONE. Both callers pass NULL
-// for this output.
+// a silent line. Even on refusal, sound_tag_index receives the sound or NONE.
+// unused_output receives the unit's field of that name, which is always NONE. Both callers pass NULL for it.
 // @retail 0x114520
 bool unit_dialogue_can_start(long unit_index, short entry_index, short priority,
-	long *previous_output, long *sound_tag_index)
+	long *unused_output, long *sound_tag_index)
 {
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	s_unit_dialogue_state *state = UNIT_DIALOGUE_STATE(unit);
@@ -169,8 +170,8 @@ bool unit_dialogue_can_start(long unit_index, short entry_index, short priority,
 done:
 	if (sound_tag_index)
 		*sound_tag_index = sound;
-	if (previous_output)
-		*previous_output = state->previous_output;
+	if (unused_output)
+		*unused_output = state->unused_output;
 	return result;
 }
 
@@ -186,7 +187,7 @@ void unit_dialogue_stop(long unit_index)
 	state->request.priority = 0;
 }
 
-// Replace the current line without comparing priorities. A dead unit accepts only priority 15.
+// Starts a line in place of the current one, without comparing priorities. A dead unit accepts only priority 15.
 // The next update starts any pending sound. The notification delay runs during playback.
 // The pause after playback starts when the sound timer runs out.
 // @retail 0x114680

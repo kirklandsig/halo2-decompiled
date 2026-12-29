@@ -1,4 +1,5 @@
-/* An effect places a creature facing along its forward axis. */
+/* Builds the placement of a swarm that an effect spawns: at the effect's position, facing along the effect's
+   forward axis. */
 
 #ifndef SWARM_SPAWN_TRANSFORM_H
 #define SWARM_SPAWN_TRANSFORM_H

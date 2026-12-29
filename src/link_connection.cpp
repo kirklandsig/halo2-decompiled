@@ -78,7 +78,7 @@ bool g_network_subsystems_running;
 
 /* The frame clock: the vertical blank of the display on which the last frame is due to end.
    main_frame_timing.cpp advances it. The connection timers record it beside the network time. */
-s_connection_counter g_main_time_last_frame_vblank_count;
+s_vertical_blank_count g_main_time_last_frame_target_vblank;
 
 /* Returns the network time in milliseconds. It stays fixed during an update so all connections see the same time. */
 static inline long network_time_now(void)
@@ -154,8 +154,10 @@ long network_message_stream_allocate(long owner)
 }
 
 /* Returns whether the flags can stand together. The message stream needs the acknowledgement stream's delivery
-   reports. The connection's own client needs both streams. The near and far end exclude each other, and so do
-   the two ends of a loopback pair, a connection within this machine. */
+   reports. The connection's own client needs both streams. A connection can be marked as the near or the far
+   end, never both. The receiver of a connect request swaps the two, because the sender's near end is its far
+   end. The observer sets neither on the connections it allocates. The two ends of a loopback pair, a connection
+   within this machine, exclude each other too. */
 // @retail 0x880b0
 bool link_connection_flags_valid(dword flags)
 {
@@ -231,7 +233,7 @@ void link_connection_reset_timers(s_link_connection *connection)
 	for (long i = 0; i < k_link_connection_timer_count; i++)
 	{
 		connection->timers[i].time = network_time_now();
-		connection->timers[i].counter = g_main_time_last_frame_vblank_count;
+		connection->timers[i].counter = g_main_time_last_frame_target_vblank;
 	}
 }
 
@@ -240,7 +242,7 @@ void link_connection_reset_timers(s_link_connection *connection)
 void link_connection_reset_timer(s_link_connection *connection, long index)
 {
 	connection->timers[index].time = network_time_now();
-	connection->timers[index].counter = g_main_time_last_frame_vblank_count;
+	connection->timers[index].counter = g_main_time_last_frame_target_vblank;
 }
 
 /* Returns the estimated wire bytes of the numbered packets whose delivery or loss is still to be reported in
@@ -602,7 +604,7 @@ void link_connection_update_acknowledgement_stream(s_link_connection *connection
 			if (event == _packet_event_delivered_early || event == _packet_event_delivered)
 			{
 				connection->timers[_link_connection_timer_acknowledged].time = network_time_now();
-				connection->timers[_link_connection_timer_acknowledged].counter = g_main_time_last_frame_vblank_count;
+				connection->timers[_link_connection_timer_acknowledged].counter = g_main_time_last_frame_target_vblank;
 				if (connection->state == _link_connection_state_establishing)
 					connection->state = _link_connection_state_established;
 				if (connection->owner)
@@ -977,6 +979,9 @@ static __forceinline void packet_stream_write_value(s_bitstream *stream, dword v
 }
 
 /* Builds a packet from the clients' data and asks the link to send it with any voice data.
+   On entry, stream->size_in_bytes is the most that the packet can hold. pad fills the space that the clients
+   leave with zero bits. The observer asks for this to measure what the connection can carry, even when there
+   is little to send.
    Nothing is sent if a reliable packet gets no sequence number, if the clients reserve more than the packet
    holds or if one of them writes into the space reserved for those after it.
    The optional outputs give the estimated wire bytes including overhead, the aligned payload bytes and the
@@ -1128,7 +1133,10 @@ void __stdcall link_connection_update(s_link_connection *connection)
 		}
 	}
 
-	// Collect ordinary and priority send requests and check whether any client wants a numbered packet.
+	// Ask the clients whether they have data and whether any of them wants a numbered packet. A client with the
+	// priority flag makes a priority request, any other an ordinary one. Priority does not mean urgent. Without
+	// a budget, the observer usually sends at most four packets a second for a priority request alone, while
+	// ordinary data skips that limit.
 	// The loop lets a priority client ask for a number too, but the acknowledgement stream, the only one with
 	// the priority flag, never does.
 	if (connection->state >= _link_connection_state_establishing)

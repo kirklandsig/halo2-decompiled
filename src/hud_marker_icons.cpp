@@ -14,23 +14,23 @@
 // The count includes icons with the required sequences even if the second pass cannot find a bitmap.
 // Only icons sent to the renderer take a position.
 // @retail 0x24ecae
-long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_icon_placement const *placement,
+long __stdcall hud_marker_draw_icons(s_hud_marker const *marker, s_hud_marker_placement const *placement,
 	real pointer_height)
 {
 	/* Which icons have a sequence for where the target is. */
 	dword eligible_icons = 0;
 	long count = 0;
 	long index;
-	for (index = 0; index < list->count; ++index)
+	for (index = 0; index < marker->icon_count; ++index)
 	{
-		long kind_index = list->items[index].kind;
-		if (g_hud_tag_settings && kind_index >= 0 && kind_index < g_hud_tag_settings->image_count)
+		long image_index = marker->icons[index].kind;
+		if (g_hud_tag_settings && image_index >= 0 && image_index < g_hud_tag_settings->image_count)
 		{
-			s_hud_marker_icon_definition const *kind = &g_hud_tag_settings->images[kind_index];
-			if (kind->bitmap_index != NONE && kind->shader_index != NONE &&
-				(!placement->is_at_edge || kind->edge_sequence != NONE) &&
-				(!placement->is_blocked || kind->blocked_sequence != NONE) &&
-				kind->sequence_index != NONE)
+			s_hud_marker_icon_definition const *image = &g_hud_tag_settings->images[image_index];
+			if (image->bitmap_index != NONE && image->shader_index != NONE &&
+				(!placement->is_at_edge || image->edge_sequence != NONE) &&
+				(!placement->is_blocked || image->blocked_sequence != NONE) &&
+				image->sequence_index != NONE)
 			{
 				eligible_icons |= 1UL << index;
 				++count;
@@ -42,25 +42,25 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 		point2f center = placement->position;
 		long submitted = 0;
 		real center_distance;
-		// At the edge, half the diagonal clears the pointer at any angle. Over a target, the extra pixel
-		// is the padding of the border.
+		// At the edge, half the diagonal clears the pointer at any angle. Over a target, the icons leave room for
+		// the padding of the border.
 		if (placement->is_at_edge)
 			center_distance = (real)(sqrt(k_marker_icon_half_diagonal_squared) * placement->scale + pointer_height);
 		else
-			center_distance = placement->scale * k_marker_icon_half_size + pointer_height + 1.0f;
+			center_distance = placement->scale * k_marker_icon_half_size + pointer_height + k_marker_border_padding;
 		real shift_x = -(placement->forward_i * center_distance);
 		real shift_y = -(placement->forward_j * center_distance);
 		center.x += shift_x;
 		center.y += shift_y;
-		for (index = 0; index < list->count; ++index)
+		for (index = 0; index < marker->icon_count; ++index)
 		{
 			if (eligible_icons & (1UL << index))
 			{
-				s_hud_marker_icon_definition const *kind = &g_hud_tag_settings->images[list->items[index].kind];
+				s_hud_marker_icon_definition const *image = &g_hud_tag_settings->images[marker->icons[index].kind];
 				s_bitmap_tag const *group =
-					g_tag_instances[kind->bitmap_index & k_tag_index_mask].bitmap;
-				long sequence_index = placement->is_at_edge ? kind->edge_sequence :
-					placement->is_blocked ? kind->blocked_sequence : kind->sequence_index;
+					g_tag_instances[image->bitmap_index & k_tag_index_mask].bitmap;
+				long sequence_index = placement->is_at_edge ? image->edge_sequence :
+					placement->is_blocked ? image->blocked_sequence : image->sequence_index;
 
 				/* Center a sprite on the icon's origin. A whole bitmap uses its registration point instead. */
 				long bitmap_index;
@@ -108,7 +108,7 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 
 				/* The place of the icon: two stand side by side over a target. */
 				real alpha = 1.0f;
-				if (placement->fading && kind->edge_sequence == NONE)
+				if (placement->fading && image->edge_sequence == NONE)
 					alpha = 1.0f - placement->fade;
 				point2f origin;
 				if (!placement->is_at_edge && count != 1)
@@ -142,17 +142,18 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 				}
 
 				/* The colors and the timer of the icon. */
-				g_interface_draw_inputs.marker_color = list->items[index].primary_color.rgb;
-				g_interface_draw_inputs.secondary_marker_color = list->items[index].secondary_color.rgb;
+				g_interface_draw_inputs.marker_color = marker->icons[index].primary_color.rgb;
+				g_interface_draw_inputs.secondary_marker_color = marker->icons[index].secondary_color.rgb;
 				g_interface_draw_inputs.marker_input = 0.0f;
 				g_interface_draw_inputs.marker_opacity =
-					g_interface_draw_inputs.hud_opacity[g_render_view_storage.view_context.local_user] * list->alpha * alpha;
-				g_interface_draw_inputs.icon_timer_fraction = list->items[index].timer_fraction;
+					g_interface_draw_inputs.hud_opacity[g_render_view_storage.view_context.local_user] *
+					marker->alpha * alpha;
+				g_interface_draw_inputs.icon_timer_fraction = marker->icons[index].timer_fraction;
 				g_interface_draw_inputs.widget_inputs[k_player_icon_opacity_input] = 1.0f;
-				new_hud_set_colored_player(list->items[index].player_index);
+				new_hud_set_colored_player(marker->icons[index].player_index);
 				// The points form the widget quad. The bounds select the part of the bitmap it displays.
 				interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
-					kind->bitmap_index, bitmap_index, kind->shader_index);
+					image->bitmap_index, bitmap_index, image->shader_index);
 				++submitted;
 			}
 		}

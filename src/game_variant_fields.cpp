@@ -23,14 +23,15 @@ enum e_variant_field_type
 	_variant_real = 6
 };
 
-// Each callback gives the byte offset in s_game_variant and the type to read or write there.
-// A flag selects a bit. A numeric setting scales the stored number to get the menu value.
+// What a function of the table gives besides the byte offset in s_game_variant and the type to read or write there:
+// the number of the bit for a flag, or for a number the factor from the stored value to the menu value.
 union u_variant_field_parameter
 {
 	long bit;
 	real scale;
 };
 
+// A function of the table. It fills in all three outputs for its setting.
 typedef void (__stdcall *t_variant_field_info)(long *type, long *offset, u_variant_field_parameter *parameter);
 
 void __stdcall game_variant_round_limit_field(long *type, long *offset, u_variant_field_parameter *parameter);
@@ -98,7 +99,9 @@ void __stdcall game_variant_teams_field(long *type, long *offset, u_variant_fiel
 void __stdcall game_variant_team_limit_field(long *type, long *offset, u_variant_field_parameter *parameter);
 
 // Each entry describes one setting, or is zero for an unused index. Several indexes share a function
-// because the game modes give the same place in the variant different meanings.
+// because the game modes give the same place in the variant different meanings. Such a function is named
+// after one of these meanings, and the comment above it gives the others. The setting tags of the menu
+// (s_game_variant_setting_definition) hold the index that each menu item uses.
 t_variant_field_info g_game_variant_fields_table[k_variant_setting_count] =
 {
 	// 0x00 through 0x0f
@@ -166,7 +169,8 @@ t_variant_field_info g_game_variant_fields_table[k_variant_setting_count] =
 	game_variant_carrier_camouflage_field, game_variant_respawn_balance_field,
 };
 
-// Locates the round or win limit. A match lasts at most 32 rounds.
+// Locates the choice of the round or win limit. Choices 0 through 3 play 1, 2, 4 or 6 rounds.
+// Choices 4 through 6 end the match at 2, 3 or 4 wins. A match lasts at most 32 rounds.
 // @retail 0x236ae6
 void __stdcall game_variant_round_limit_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -373,7 +377,8 @@ void __stdcall game_variant_damage_resistance_field(long *type, long *offset, u_
 }
 
 // Identifies the flag that delays respawns on larger teams to balance play.
-// The limit allows at least two places per team.
+// The smallest team that has players sets how many places each team gets. It counts those alive or free to
+// respawn. Every team gets at least two places.
 // @retail 0x236e05
 void __stdcall game_variant_respawn_balance_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -593,9 +598,9 @@ void __stdcall game_variant_vehicle_respawn_field(long *type, long *offset, u_va
 	parameter->scale = 1.0f;
 }
 
-// Locates the vehicle choice for map placements of kind 1, with five alternatives plus default, random and none.
-// The map assigns each vehicle placement a kind from 1 through 7. c_engine_equipment::choose uses
-// that kind to select one of the seven vehicle settings below.
+// Locates the vehicle choice for map placements of the kind _map_equipment_five_way_first, with five alternatives
+// plus default, random and none. The map gives each vehicle placement one of seven kinds (e_map_equipment_kind in
+// game_engine_shared_rules.cpp). c_engine_equipment::choose there takes the setting that belongs to the kind.
 // @retail 0x237148
 void __stdcall game_variant_first_vehicle_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -604,7 +609,8 @@ void __stdcall game_variant_first_vehicle_field(long *type, long *offset, u_vari
 	parameter->scale = 1.0f;
 }
 
-// Locates the vehicle choice for placement kind 2, which uses the same five alternatives as kind 1.
+// Locates the vehicle choice for the placement kind _map_equipment_five_way_second, which has the same five
+// alternatives as the first.
 // @retail 0x23716f
 void __stdcall game_variant_second_vehicle_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -613,7 +619,8 @@ void __stdcall game_variant_second_vehicle_field(long *type, long *offset, u_var
 	parameter->scale = 1.0f;
 }
 
-// Locates the vehicle choice for placement kind 3, with two alternatives plus default, random and none.
+// Locates the vehicle choice for the placement kind _map_equipment_two_way_first, with two alternatives
+// plus default, random and none.
 // @retail 0x237196
 void __stdcall game_variant_third_vehicle_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -622,7 +629,8 @@ void __stdcall game_variant_third_vehicle_field(long *type, long *offset, u_vari
 	parameter->scale = 1.0f;
 }
 
-// Locates the vehicle choice for placement kind 4, whose two explicit choices use the same vehicle.
+// Locates the vehicle choice for the placement kind _map_equipment_single_vehicle, whose two explicit
+// choices use the same vehicle.
 // @retail 0x2371bd
 void __stdcall game_variant_fourth_vehicle_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -631,7 +639,8 @@ void __stdcall game_variant_fourth_vehicle_field(long *type, long *offset, u_var
 	parameter->scale = 1.0f;
 }
 
-// Locates the vehicle choice for placement kind 5, which uses the same two alternatives as kind 3.
+// Locates the vehicle choice for the placement kind _map_equipment_two_way_second, which has the same two
+// alternatives as the first.
 // @retail 0x2371e4
 void __stdcall game_variant_fifth_vehicle_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -640,7 +649,8 @@ void __stdcall game_variant_fifth_vehicle_field(long *type, long *offset, u_vari
 	parameter->scale = 1.0f;
 }
 
-// Locates the vehicle choice for placement kind 6, with four alternatives plus default, random and none.
+// Locates the vehicle choice for the placement kind _map_equipment_four_way_first, with four alternatives
+// plus default, random and none.
 // @retail 0x23720b
 void __stdcall game_variant_sixth_vehicle_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -649,7 +659,8 @@ void __stdcall game_variant_sixth_vehicle_field(long *type, long *offset, u_vari
 	parameter->scale = 1.0f;
 }
 
-// Locates the vehicle choice for placement kind 7, which uses the same four alternatives as kind 6.
+// Locates the vehicle choice for the placement kind _map_equipment_four_way_second, which has the same four
+// alternatives as the first.
 // @retail 0x237232
 void __stdcall game_variant_seventh_vehicle_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {

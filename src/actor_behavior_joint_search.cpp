@@ -88,11 +88,11 @@ short __stdcall actor_behavior_joint_search_priority(long actor_index)
 
 	if (actor->is_pursuing_aggressively || actor->is_close_approach_enabled)
 		result = k_actor_priority_none;
-	else if (actor->prop_ref_index != NONE)
+	else if (actor->current_target_prop_ref_index != NONE)
 	{
 		s_prop_node_view *node = (s_prop_node_view *)(g_prop_references->data +
-			(actor->prop_ref_index & k_record_pool_index_mask) * sizeof(s_prop_node_view));
-		s_prop_tracking_view *view = prop_view_get_from_node((s_prop_datum *)node);
+			(actor->current_target_prop_ref_index & k_record_pool_index_mask) * sizeof(s_prop_node_view));
+		s_prop_tracking_view *view = prop_view_get_from_ref((s_prop_ref *)node);
 		bool can_search = false;
 
 		if (view && !view->is_joint_search_complete && actor_get_character_search_settings(actor_index))
@@ -141,10 +141,10 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 	s_actor_view *actor = actor_get(actor_index);
 	s_character_search_settings *character = (s_character_search_settings *)actor_get_character_search_settings(actor_index);
 
-	if (actor->prop_ref_index != NONE && character)
+	if (actor->current_target_prop_ref_index != NONE && character)
 	{
 		// Invitations identify the same target by object, since each actor has its own prop reference.
-		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 		s_slot_entry_iterator iterator;
 		s_joint_invitation *entry;
 
@@ -196,7 +196,7 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 				joint->search_start_time = (long)state->search_start_time;
 				joint->distance_grace_ticks = state->distance_grace_ticks;
 				joint->search_limit_ticks = state->search_limit_ticks;
-				joint->prop_ref_index = actor->prop_ref_index;
+				joint->prop_ref_index = actor->current_target_prop_ref_index;
 				joint->has_requested_closing_line = false;
 			}
 			else
@@ -205,9 +205,9 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 				state->distance_grace_ticks = joint->distance_grace_ticks;
 				state->search_limit_ticks = joint->search_limit_ticks;
 
-				s_prop_state_view *node_state = prop_node_state(node);
+				s_prop_observation_view *node_state = prop_node_observation(node);
 #pragma inline_depth(0)
-				s_prop_tracking_view *view = prop_view_get_from_node((s_prop_datum *)node);
+				s_prop_tracking_view *view = prop_view_get_from_ref((s_prop_ref *)node);
 #pragma inline_depth()
 				long shared_prop_ref_index = joint->prop_ref_index;
 
@@ -215,15 +215,15 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 				if (shared_prop_ref_index != NONE)
 				{
 					s_prop_node_view *target = prop_node_get(shared_prop_ref_index);
-					s_prop_state_view *target_state = prop_node_state(target);
+					s_prop_observation_view *target_state = prop_node_observation(target);
 
 					if (target_state->sample_ticks > node_state->sample_ticks)
 					{
-						actor_update_object_knowledge(actor_index, node->object_index, NONE, actor->prop_ref_index,
+						actor_update_object_knowledge(actor_index, node->object_index, NONE, actor->current_target_prop_ref_index,
 							target->actor_index, shared_prop_ref_index);
 						if (view)
 						{
-							s_prop_tracking_view *target_view = prop_view_get_from_node((s_prop_datum *)target);
+							s_prop_tracking_view *target_view = prop_view_get_from_ref((s_prop_ref *)target);
 
 							if (target_view)
 								view->last_seen_position = target_view->last_seen_position;
@@ -246,7 +246,7 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 						if (other_prop_ref_index != NONE)
 						{
 							actor_update_object_knowledge(other_index, node->object_index, NONE,
-								other_prop_ref_index, actor_index, actor->prop_ref_index);
+								other_prop_ref_index, actor_index, actor->current_target_prop_ref_index);
 							if (view && view->last_seen_time != NONE)
 							{
 								s_prop_view_fields *other_view = prop_view_fields_get(other_prop_ref_index);
@@ -257,13 +257,13 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 						}
 					}
 				}
-				joint->prop_ref_index = actor->prop_ref_index;
+				joint->prop_ref_index = actor->current_target_prop_ref_index;
 			}
 done:
 			// Stagger the callouts even when actors join on the same tick.
 			real callout_seconds = (slot_random() + 1.0f) * k_search_callout_seconds;
 			state->callout_delay_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * callout_seconds);
-			state->saved_prop_ref_index = actor->prop_ref_index;
+			state->saved_prop_ref_index = actor->current_target_prop_ref_index;
 		}
 	}
 	return joint_index;
@@ -282,7 +282,7 @@ short __stdcall actor_behavior_joint_search_evaluate(long actor_index, s_slot *s
 	real elapsed_ticks = (real)g_game_time_globals->game_time - state->search_start_time;
 	s_actor_view *actor = actor_get(actor_index);
 	s_character_search_settings *character = (s_character_search_settings *)actor_get_character_search_settings(actor_index);
-	long prop_ref_index = actor->prop_ref_index;
+	long prop_ref_index = actor->current_target_prop_ref_index;
 
 	bool end_search = true;
 
@@ -295,7 +295,7 @@ short __stdcall actor_behavior_joint_search_evaluate(long actor_index, s_slot *s
 			point3f position;
 
 			object_get_world_position(node->object_index, &position);
-			if (distance3d(&prop_node_state(node)->position, &position) > character->maximum_target_displacement)
+			if (distance3d(&prop_node_observation(node)->position, &position) > character->maximum_target_displacement)
 				end_search = true;
 		}
 	}
@@ -306,7 +306,7 @@ short __stdcall actor_behavior_joint_search_evaluate(long actor_index, s_slot *s
 	{
 		if (--state->callout_delay_ticks == 0)
 		{
-			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+			s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 
 			if (clump_can_announce_search(node->prop_index, actor_index, actor->clump_index))
 				ai_dialogue_request_actor_line(_dialogue_joint_search, actor_index, NULL, node->object_index, NONE);
@@ -330,9 +330,9 @@ short __stdcall actor_behavior_joint_search_choose(long actor_index, short level
 
 	actor->aiming_mode = _actor_aim_while_moving;
 	actor->aiming_direction_type = _actor_direction_target;
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_tracking_view *view = prop_view_get_by_index(actor->prop_ref_index);
+		s_prop_tracking_view *view = prop_view_get_by_index(actor->current_target_prop_ref_index);
 
 		if (view->needs_joint_search_restart)
 		{
@@ -423,9 +423,9 @@ void __stdcall actor_behavior_joint_search_leave(long actor_index, s_slot *slot,
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
 		if (view)

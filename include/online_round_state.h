@@ -1,5 +1,6 @@
-/* How this console registers a match with the online service, keeps the registration alive
-   and reports the results. Each console shares its progress with the other session members. */
+/* How far this console has come with its online round. A round is one match as the online service knows it:
+   each console registers for it, keeps the registration alive and reports the results.
+   Each console shares its progress with the other session members. */
 
 #ifndef ONLINE_ROUND_STATE_H
 #define ONLINE_ROUND_STATE_H

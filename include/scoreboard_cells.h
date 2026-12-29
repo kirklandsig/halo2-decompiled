@@ -49,7 +49,7 @@ SCOREBOARD_CELL(s_scoreboard_label_cell, k_scoreboard_label_capacity); /* a name
 SCOREBOARD_CELL(s_scoreboard_connection_cell, k_scoreboard_connection_capacity);
 SCOREBOARD_CELL(s_scoreboard_title_cell, k_scoreboard_title_capacity); /* the line above the table */
 
-/* Scratch space for formatting scores and positions. */
+/* Scratch space in which the scoreboard formats a player's or team's place or its number of rounds won. */
 struct s_text_buffer
 {
 	word text[k_scoreboard_title_capacity];

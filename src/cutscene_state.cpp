@@ -50,7 +50,7 @@ void cutscene_state_reset(void)
 
 	memset(state, 0, sizeof(*state));
 	titles_clear(state->titles);
-	if (g_current_game->game_type == _game_state_campaign)
+	if (g_current_game->game_mode == _game_mode_campaign_level)
 	{
 		state->shows_letterbox = true;
 		state->letterbox_fade = 1.0f;
@@ -61,7 +61,7 @@ void cutscene_state_reset(void)
 // @retail 0x13bfc0
 void cutscene_state_stop(void)
 {
-	if (g_current_game->game_type != _game_state_campaign)
+	if (g_current_game->game_mode != _game_mode_campaign_level)
 	{
 		g_cutscene_globals->shows_letterbox = false;
 	}
@@ -206,7 +206,7 @@ static __forceinline real cutscene_letterbox_get_fraction(void)
 {
 	real result = 0.0f;
 	if ((g_current_game && g_current_game->map_active && g_current_game->active_bsp_index != NONE &&
-		g_current_game->game_type == _game_loop_state_main_menu) || !g_video_widescreen_enabled)
+		g_current_game->game_mode == _game_mode_main_menu) || !g_video_widescreen_enabled)
 	{
 		result = g_cutscene_globals->letterbox_fade * k_letterbox_maximum_bar_fraction;
 	}

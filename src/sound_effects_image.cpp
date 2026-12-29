@@ -23,10 +23,11 @@ enum
 {
 	k_front_speaker_effects_mask = (1 << _image_effect_front_left) | (1 << _image_effect_front_right),
 	k_rear_speaker_effects_mask = (1 << _image_effect_rear_left) | (1 << _image_effect_rear_right),
-	k_speaker_settings_offset = 0x20,
+	k_speaker_settings_offset = 0x20,	/* bytes from the start of a speaker effect's state to its settings */
 	k_effect_state_input_count = 10,
 	k_effect_voice_input = 1,
 	k_mixbin_address_shift = 5,	/* 32 words per bin */
+	/* The address of a mix bin lies in one of these two ranges, each with room for 32 bins. */
 	k_first_mixbin_address = 0xc00,
 	k_last_mixbin_address = 0xfe0,
 	k_first_alt_mixbin_address = 0x1400,
@@ -103,8 +104,9 @@ static inline long mixbin_from_address(dword address, dword first, dword last)
 }
 
 // Adds a driver voice that reads the input mix bin of _image_effect_extra_voice.
-// The other effects in the table get none. The function discards the returned voice index.
-// It leaves the image's requested buffer indices unchanged.
+// The other effects in the table get none. The function discards the returned voice index and leaves the
+// effect's entry in s_voice_effects::buffer_indices (its requested buffer) at NONE. So
+// sound_effect_set_request_routing requests no buffer for it.
 // The input addresses are valid only for the expected effects image.
 // @retail 0x191420
 void sound_effects_create_input_voices(LPDIRECTSOUND direct_sound)
@@ -218,13 +220,17 @@ void sound_effects_restore_defaults(void)
 	LPDIRECTSOUND direct_sound = SOUND_DRIVER_GLOBALS->direct_sound;
 
 	IDirectSound_SetEffectData(direct_sound, _image_effect_front_left, k_speaker_settings_offset,
-		g_sound_effects_image->effects[_sound_speaker_front_left], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
+		g_sound_effects_image->speaker_settings[_sound_speaker_front_left],
+		sizeof(g_sound_effects_image->speaker_settings[0]), DSFX_IMMEDIATE);
 	IDirectSound_SetEffectData(direct_sound, _image_effect_front_right, k_speaker_settings_offset,
-		g_sound_effects_image->effects[_sound_speaker_front_right], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
+		g_sound_effects_image->speaker_settings[_sound_speaker_front_right],
+		sizeof(g_sound_effects_image->speaker_settings[0]), DSFX_IMMEDIATE);
 	IDirectSound_SetEffectData(direct_sound, _image_effect_rear_left, k_speaker_settings_offset,
-		g_sound_effects_image->effects[_sound_speaker_rear_left], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
+		g_sound_effects_image->speaker_settings[_sound_speaker_rear_left],
+		sizeof(g_sound_effects_image->speaker_settings[0]), DSFX_IMMEDIATE);
 	IDirectSound_SetEffectData(direct_sound, _image_effect_rear_right, k_speaker_settings_offset,
-		g_sound_effects_image->effects[_sound_speaker_rear_right], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
+		g_sound_effects_image->speaker_settings[_sound_speaker_rear_right],
+		sizeof(g_sound_effects_image->speaker_settings[0]), DSFX_IMMEDIATE);
 	if (g_sound_effects_image)
 	{
 		g_sound_effects_image->used_last_frame = 0;
@@ -243,23 +249,28 @@ void sound_effects_restore_unused(void)
 
 	if (restore_mask & (1 << _image_effect_front_left))
 		IDirectSound_SetEffectData(direct_sound, _image_effect_front_left, k_speaker_settings_offset,
-			g_sound_effects_image->effects[_sound_speaker_front_left], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
+			g_sound_effects_image->speaker_settings[_sound_speaker_front_left],
+			sizeof(g_sound_effects_image->speaker_settings[0]), DSFX_IMMEDIATE);
 	if (restore_mask & (1 << _image_effect_front_right))
 		IDirectSound_SetEffectData(direct_sound, _image_effect_front_right, k_speaker_settings_offset,
-			g_sound_effects_image->effects[_sound_speaker_front_right], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
+			g_sound_effects_image->speaker_settings[_sound_speaker_front_right],
+			sizeof(g_sound_effects_image->speaker_settings[0]), DSFX_IMMEDIATE);
 	if (restore_mask & (1 << _image_effect_rear_left))
 		IDirectSound_SetEffectData(direct_sound, _image_effect_rear_left, k_speaker_settings_offset,
-			g_sound_effects_image->effects[_sound_speaker_rear_left], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
+			g_sound_effects_image->speaker_settings[_sound_speaker_rear_left],
+			sizeof(g_sound_effects_image->speaker_settings[0]), DSFX_IMMEDIATE);
 	if (restore_mask & (1 << _image_effect_rear_right))
 		IDirectSound_SetEffectData(direct_sound, _image_effect_rear_right, k_speaker_settings_offset,
-			g_sound_effects_image->effects[_sound_speaker_rear_right], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
+			g_sound_effects_image->speaker_settings[_sound_speaker_rear_right],
+			sizeof(g_sound_effects_image->speaker_settings[0]), DSFX_IMMEDIATE);
 
 	g_sound_effects_image->used_last_frame = g_sound_effects_image->used_this_frame;
 	g_sound_effects_image->used_this_frame = 0;
 }
 
 /* Loads the effects image into the sound processor again, after a reset of the processor or from a script.
-   If both voice systems are initialized, it shuts down the voice engine before the download.
+   If the voice chat globals (g_voice_globals) and the voice engine (g_voice_xhv) are both initialized, it shuts
+   down the engine before the download.
    It calls voice_start_engine after every download attempt. */
 // @retail 0x1915f0
 void sound_effects_reload_image(void)
@@ -301,7 +312,7 @@ bool sound_effects_load_image(LPDIRECTSOUND direct_sound)
 		g_static_memory_pool.size += aligned_size;
 		crc32_add_bytes(&g_static_memory_pool.checksum, &aligned_size, sizeof(aligned_size));
 		// Each effect starts with NONE for its requested buffer.
-		memset(effects->indices, 0xff, sizeof(effects->indices));
+		memset(effects->buffer_indices, 0xff, sizeof(effects->buffer_indices));
 		// Keep the signed 16-bit store to the current mask for the original compiler.
 		short *used_this_frame = (short *)&effects->used_this_frame;
 		*used_this_frame = 0;
@@ -316,13 +327,17 @@ bool sound_effects_load_image(LPDIRECTSOUND direct_sound)
 		if (result)
 		{
 			IDirectSound_GetEffectData(direct_sound, _image_effect_front_left, k_speaker_settings_offset,
-				g_sound_effects_image->effects[_sound_speaker_front_left], sizeof(g_sound_effects_image->effects[0]));
+				g_sound_effects_image->speaker_settings[_sound_speaker_front_left],
+				sizeof(g_sound_effects_image->speaker_settings[0]));
 			IDirectSound_GetEffectData(direct_sound, _image_effect_front_right, k_speaker_settings_offset,
-				g_sound_effects_image->effects[_sound_speaker_front_right], sizeof(g_sound_effects_image->effects[0]));
+				g_sound_effects_image->speaker_settings[_sound_speaker_front_right],
+				sizeof(g_sound_effects_image->speaker_settings[0]));
 			IDirectSound_GetEffectData(direct_sound, _image_effect_rear_left, k_speaker_settings_offset,
-				g_sound_effects_image->effects[_sound_speaker_rear_left], sizeof(g_sound_effects_image->effects[0]));
+				g_sound_effects_image->speaker_settings[_sound_speaker_rear_left],
+				sizeof(g_sound_effects_image->speaker_settings[0]));
 			IDirectSound_GetEffectData(direct_sound, _image_effect_rear_right, k_speaker_settings_offset,
-				g_sound_effects_image->effects[_sound_speaker_rear_right], sizeof(g_sound_effects_image->effects[0]));
+				g_sound_effects_image->speaker_settings[_sound_speaker_rear_right],
+				sizeof(g_sound_effects_image->speaker_settings[0]));
 		}
 	}
 

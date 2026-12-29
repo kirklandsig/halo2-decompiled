@@ -64,17 +64,13 @@
 #include "screen_ids.h"
 #include "window_manager_variables.h"
 
-/* Window pointer casts select virtual calls, even casts to the submenu's own class.
-   Calls on the objects are direct. Both forms stand to match the original's code. */
+/* The one window manager. It holds all windows, selections and edits (c_window_manager in window_channels.h).
+   In this file a call through a cast window pointer is virtual, even for a submenu, whose own class the cast names.
+   A call on the window object is direct. Both forms stand to match the original's code. */
 c_window_manager g_window_manager;
 
-/* Controller masks for a screen. Every bit is set in the first, which as a short is NONE: any controller can answer
-   and none is required. The second has a bit for each of the four controllers and more, so it requires all four
-   (window_manager_is_controller_required). */
-#define k_any_controller_mask 0xffff
-#define k_all_controllers_mask 0xff
-
-// Constructs the windows and menu music settings. window_manager_initialize sets the other fields.
+// Constructs the windows and menu music settings. window_manager_initialize sets most of the other fields.
+// The rest, such as removed_screens, start at zero because g_window_manager is a global.
 // @retail 0x147645
 c_window_manager::c_window_manager()
 {
@@ -94,7 +90,7 @@ void c_ui_screen::screen_queue_in_window(s_screen_parameters *parameters)
 	// This lookup rejects the background and unknown channels. The general window lookup
 	// returns the background for both.
 	long index = get_window_slot();
-	c_window_channel *window;
+	c_channel_window *window;
 
 	switch (parameters->channel)
 	{
@@ -157,7 +153,7 @@ long window_manager_focused_screen_id()
 // @retail 0x148098
 long ui_definition_find_screen_tag(long screen_id)
 {
-	s_user_interface_shared_globals *globals = ui_mode_definition_get();
+	s_user_interface_shared_globals *globals = ui_shared_globals_get();
 	long result = NONE;
 
 	if (globals)
@@ -204,7 +200,7 @@ void window_manager_resume_game(void)
 // Returns the window for a channel and slot. The priority dialog, keyboard and online menu return null
 // for personal slots. The background and unknown channels return the background window for any slot.
 // @retail 0x148262
-c_window_channel *window_manager_get_channel_window(long channel, long index)
+c_channel_window *window_manager_get_channel_window(long channel, long index)
 {
 	switch (channel)
 	{
@@ -226,7 +222,7 @@ c_window_channel *window_manager_get_channel_window(long channel, long index)
 
 /* Returns true if the window has a current or queued screen. */
 // @retail 0x1473b6
-inline bool window_channel_has_screen(c_window_channel *window)
+inline bool channel_window_has_screen(c_channel_window *window)
 {
 	return window->current != 0 || window->next != 0;
 }
@@ -238,18 +234,18 @@ bool window_manager_has_any_screen()
 {
 	bool active = false;
 
-	if (window_channel_has_screen(&g_window_manager.background_window))
+	if (channel_window_has_screen(&g_window_manager.background_window))
 	{
 		return true;
 	}
 	for (long i = 0; !active && i < k_windows_per_channel; i++)
 	{
-		active = window_channel_has_screen(&g_window_manager.menu_windows[i]) ||
-			window_channel_has_screen(&g_window_manager.submenu_windows[i]) ||
-			window_channel_has_screen(&g_window_manager.dialog_windows[i]) ||
-			window_channel_has_screen(&g_window_manager.priority_dialog_window) ||
-			window_channel_has_screen(&g_window_manager.online_menu_window) ||
-			window_channel_has_screen(&g_window_manager.keyboard_window);
+		active = channel_window_has_screen(&g_window_manager.menu_windows[i]) ||
+			channel_window_has_screen(&g_window_manager.submenu_windows[i]) ||
+			channel_window_has_screen(&g_window_manager.dialog_windows[i]) ||
+			channel_window_has_screen(&g_window_manager.priority_dialog_window) ||
+			channel_window_has_screen(&g_window_manager.online_menu_window) ||
+			channel_window_has_screen(&g_window_manager.keyboard_window);
 	}
 	return active;
 }
@@ -262,13 +258,14 @@ enum
 	_dialog_unopened_a2 = 0xa2
 };
 
-/* Starts closing the keyboard. If the online menu is current or queued, also starts closing
-   the online menu, every submenu and the current dialog in each window with a listed dialog
-   current or queued. A queued dialog can close a different current dialog and stay queued. */
+/* Starts closing the online menu, every submenu, the dialogs listed below and the keyboard.
+   If the online menu is neither current nor queued, only the keyboard starts closing.
+   A dialog window closes its current dialog if a listed dialog is current or queued there.
+   A queued dialog can close a different current dialog and stay queued. */
 // @retail 0x148523
 void window_manager_online_menu_close()
 {
-	if (window_channel_has_screen(&g_window_manager.online_menu_window))
+	if (channel_window_has_screen(&g_window_manager.online_menu_window))
 	{
 		long dialog_ids[] =
 		{
@@ -312,24 +309,24 @@ void window_manager_online_menu_close()
 		// Only dialog windows need a match in the list.
 		for (long i = 0; i < k_windows_per_channel; i++)
 		{
-			if (window_channel_has_screen(&g_window_manager.submenu_windows[i]))
+			if (channel_window_has_screen(&g_window_manager.submenu_windows[i]))
 			{
-				window_channel_close_current_screen(&g_window_manager.submenu_windows[i]);
+				channel_window_close_current_screen(&g_window_manager.submenu_windows[i]);
 			}
-			if (window_channel_has_screen(&g_window_manager.dialog_windows[i]))
+			if (channel_window_has_screen(&g_window_manager.dialog_windows[i]))
 			{
 				for (dword j = 0; j < NUMBEROF(dialog_ids); j++)
 				{
 					if (window_manager_window_has_dialog(_window_channel_dialog, i, dialog_ids[j]))
 					{
-						window_channel_close_current_screen(&g_window_manager.dialog_windows[i]);
+						channel_window_close_current_screen(&g_window_manager.dialog_windows[i]);
 						break;
 					}
 				}
 			}
 		}
 		// The back sound plays once for all these windows.
-		window_channel_close_current_screen(&g_window_manager.online_menu_window);
+		channel_window_close_current_screen(&g_window_manager.online_menu_window);
 		ui_play_sound(_ui_sound_go_back);
 	}
 	window_manager_keyboard_close();
@@ -419,7 +416,7 @@ void dialog_show_online_logon_error(long error, bool keep_sessions)
 	}
 
 	// In solo campaign, OK on the lost connection dialog requests a quit.
-	bool in_solo_campaign = game_loop_running() && g_current_game->game_type == _game_state_campaign && !game_is_cooperative();
+	bool in_solo_campaign = game_loop_running() && g_current_game->game_mode == _game_mode_campaign_level && !game_is_cooperative();
 	if (dialog_id == _dialog_online_connection_lost && in_solo_campaign)
 	{
 		choice = false;
@@ -451,19 +448,19 @@ void dialog_show_online_logon_error(long error, bool keep_sessions)
 // @retail 0x148148
 void window_manager_remove_screen(c_ui_screen *screen)
 {
-	c_window_channel *window = window_manager_get_channel_window(screen->get_channel(), screen->get_window_slot());
+	c_channel_window *window = window_manager_get_channel_window(screen->get_channel(), screen->get_window_slot());
 	bool active;
 
 	window->remove(screen);
-	active = window_channel_has_screen(&g_window_manager.background_window) ||
-		window_channel_has_screen(&g_window_manager.priority_dialog_window) ||
-		window_channel_has_screen(&g_window_manager.online_menu_window) ||
-		window_channel_has_screen(&g_window_manager.keyboard_window);
+	active = channel_window_has_screen(&g_window_manager.background_window) ||
+		channel_window_has_screen(&g_window_manager.priority_dialog_window) ||
+		channel_window_has_screen(&g_window_manager.online_menu_window) ||
+		channel_window_has_screen(&g_window_manager.keyboard_window);
 	for (long i = 0; !active && i < k_windows_per_channel; i++)
 	{
-		active = window_channel_has_screen(&g_window_manager.menu_windows[i]) ||
-			window_channel_has_screen(&g_window_manager.submenu_windows[i]) ||
-			window_channel_has_screen(&g_window_manager.dialog_windows[i]);
+		active = channel_window_has_screen(&g_window_manager.menu_windows[i]) ||
+			channel_window_has_screen(&g_window_manager.submenu_windows[i]) ||
+			channel_window_has_screen(&g_window_manager.dialog_windows[i]);
 	}
 	if (!active)
 	{
@@ -493,7 +490,7 @@ void window_manager_get_target_player(s_target_player_selection *selection)
 // @retail 0x148d91
 c_ui_widget *window_manager_get_focused_widget(long channel, long index)
 {
-	c_window_channel *window;
+	c_channel_window *window;
 
 	// The lookup is written out here to match the original code. The slot must be valid.
 	switch (channel)
@@ -534,10 +531,10 @@ void window_manager_go_back(long channel, long index)
 		g_window_manager.keyboard_window.go_back();
 		break;
 	case _window_channel_menu:
-		((c_window_channel *)&g_window_manager.menu_windows[index])->go_back();
+		((c_channel_window *)&g_window_manager.menu_windows[index])->go_back();
 		break;
 	case _window_channel_submenu:
-		((c_window_channel *)&g_window_manager.submenu_windows[index])->go_back();
+		((c_channel_window *)&g_window_manager.submenu_windows[index])->go_back();
 		break;
 	}
 	ui_play_sound(_ui_sound_go_back);
@@ -556,10 +553,10 @@ bool window_manager_return_to_screen(long channel, long index, long screen_id)
 		g_window_manager.keyboard_window.go_back();
 		break;
 	case _window_channel_submenu:
-		((c_window_channel *)&g_window_manager.submenu_windows[index])->go_back();
+		((c_channel_window *)&g_window_manager.submenu_windows[index])->go_back();
 		break;
 	case _window_channel_menu:
-		result = ((c_screen_history_channel *)&g_window_manager.menu_windows[index])->go_back_to_screen(screen_id) > 0;
+		result = ((c_screen_history_window *)&g_window_manager.menu_windows[index])->go_back_to_screen(screen_id) > 0;
 		break;
 	}
 	if (result)
@@ -618,11 +615,11 @@ long window_manager_is_current_screen(long channel, long index, long screen_id)
 // @retail 0x148241
 void window_manager_close_screen(long channel, long index, long screen_id)
 {
-	c_window_channel *window = window_manager_get_channel_window(channel, index);
+	c_channel_window *window = window_manager_get_channel_window(channel, index);
 
 	if (window && window->current && window->current->screen_id == screen_id)
 	{
-		window_channel_close_current_screen(window);
+		channel_window_close_current_screen(window);
 	}
 }
 
@@ -962,7 +959,8 @@ struct _XUID;
 
 /* Selects the player the online screens act on, or nobody without a request. The clan lookups and their
    results are dropped unless the caller keeps them (e_target_player_clan). A new lookup needs the ID of a user or
-   friend who is not a guest, and a signed-in controller that is not a guest either. */
+   friend who is not a guest, and a signed-in controller that is not a guest either.
+   Xbox Live treats clans as teams, so the fields named team hold the clan. */
 // @retail 0x148893
 void __stdcall window_manager_set_target_player(s_target_player_selection *request, long clan_lookup_action)
 {
@@ -1024,12 +1022,12 @@ void window_manager_dispose_old_map(void)
 	long i;
 
 	g_window_manager.background_window.dispose();
-	g_window_manager.shell_mode = NONE;
+	g_window_manager.map_type = NONE;
 	for (i = 0; i < k_windows_per_channel; i++)
 	{
-		((c_window_channel *)&g_window_manager.menu_windows[i])->dispose();
-		((c_window_channel *)&g_window_manager.submenu_windows[i])->dispose();
-		((c_window_channel *)&g_window_manager.dialog_windows[i])->dispose();
+		((c_channel_window *)&g_window_manager.menu_windows[i])->dispose();
+		((c_channel_window *)&g_window_manager.submenu_windows[i])->dispose();
+		((c_channel_window *)&g_window_manager.dialog_windows[i])->dispose();
 		if (i == k_window_channel_shared_window)
 		{
 			g_window_manager.priority_dialog_window.dispose();
@@ -1069,8 +1067,9 @@ void dialog_show_profile_storage_error(long error, short controller_flags)
 	}
 }
 
-/* Returns true if it suggests the first numbered save name it cannot open and opens the keyboard.
-   Exhausting the names requests a file limit dialog. An unmounted disk fails silently.
+/* Gives the edited profile the first free numbered save name, opens the keyboard on it and returns true.
+   A name counts as free if its save cannot be opened. If all names are taken, requests a file limit dialog
+   and returns false. An unmounted disk returns false without a dialog.
    The original passes the controller index as the error dialog's controller mask. */
 // @retail 0x148c3e
 bool profile_edit_prompt_new_name(long controller, long keyboard_type)
@@ -1113,16 +1112,16 @@ void window_manager_open_postgame_statistics(void)
 // @retail 0x147ebe
 void window_manager_release_previous_screens(void)
 {
-	window_channel_release_previous_screen(&g_window_manager.background_window);
+	channel_window_release_previous_screen(&g_window_manager.background_window);
 	for (long i = 0; i < k_windows_per_channel; i++)
 	{
-		window_channel_release_previous_screen(&g_window_manager.menu_windows[i]);
-		window_channel_release_previous_screen(&g_window_manager.submenu_windows[i]);
-		window_channel_release_previous_screen(&g_window_manager.dialog_windows[i]);
+		channel_window_release_previous_screen(&g_window_manager.menu_windows[i]);
+		channel_window_release_previous_screen(&g_window_manager.submenu_windows[i]);
+		channel_window_release_previous_screen(&g_window_manager.dialog_windows[i]);
 	}
-	window_channel_release_previous_screen(&g_window_manager.priority_dialog_window);
-	window_channel_release_previous_screen(&g_window_manager.online_menu_window);
-	window_channel_release_previous_screen(&g_window_manager.keyboard_window);
+	channel_window_release_previous_screen(&g_window_manager.priority_dialog_window);
+	channel_window_release_previous_screen(&g_window_manager.online_menu_window);
+	channel_window_release_previous_screen(&g_window_manager.keyboard_window);
 }
 
 /* Reads the near, reference and far screen depths from a color in the UI globals tag if present. */
@@ -1141,7 +1140,7 @@ void window_manager_update_depth_range(void)
 
 /* Returns the same window or null as window_manager_get_channel_window.
    The original has this second copy in line. */
-static __forceinline c_window_channel *window_manager_get_window(long channel, long index)
+static __forceinline c_channel_window *window_manager_get_window(long channel, long index)
 {
 	switch (channel)
 	{
@@ -1167,7 +1166,7 @@ static __forceinline c_window_channel *window_manager_get_window(long channel, l
 // @retail 0x148dfc
 void window_manager_set_focused_widget(long channel, long index, c_ui_widget *widget)
 {
-	window_channel_set_focus(window_manager_get_window(channel, index), widget);
+	channel_window_set_focus(window_manager_get_window(channel, index), widget);
 }
 
 /* Returns true if the focused widget in a ready window accepts this controller's input.
@@ -1185,35 +1184,35 @@ bool __stdcall window_manager_can_accept_input(long controller_index)
 	}
 	for (;;)
 	{
-		c_window_channel *window;
+		c_channel_window *window;
 
 		// Screens still opening or closing yield to windows behind them.
 		if (index == k_window_channel_shared_window &&
-			window_channel_can_accept_input(window = &g_window_manager.priority_dialog_window))
+			channel_window_can_accept_input(window = &g_window_manager.priority_dialog_window))
 		{
-			result = window->window_channel_has_user(controller_index);
+			result = window->channel_window_has_user(controller_index);
 		}
-		else if (window_channel_can_accept_input(&g_window_manager.dialog_windows[index]))
+		else if (channel_window_can_accept_input(&g_window_manager.dialog_windows[index]))
 		{
-			result = g_window_manager.dialog_windows[index].window_channel_has_user(controller_index);
-		}
-		else if (index == k_window_channel_shared_window &&
-			window_channel_can_accept_input(&g_window_manager.keyboard_window))
-		{
-			result = g_window_manager.keyboard_window.window_channel_has_user(controller_index);
-		}
-		else if (window_channel_can_accept_input(&g_window_manager.submenu_windows[index]))
-		{
-			result = g_window_manager.submenu_windows[index].window_channel_has_user(controller_index);
+			result = g_window_manager.dialog_windows[index].channel_window_has_user(controller_index);
 		}
 		else if (index == k_window_channel_shared_window &&
-			window_channel_can_accept_input(window = &g_window_manager.online_menu_window))
+			channel_window_can_accept_input(&g_window_manager.keyboard_window))
 		{
-			result = window->window_channel_has_user(controller_index);
+			result = g_window_manager.keyboard_window.channel_window_has_user(controller_index);
 		}
-		else if (window_channel_can_accept_input(&g_window_manager.menu_windows[index]))
+		else if (channel_window_can_accept_input(&g_window_manager.submenu_windows[index]))
 		{
-			result = g_window_manager.menu_windows[index].window_channel_has_user(controller_index);
+			result = g_window_manager.submenu_windows[index].channel_window_has_user(controller_index);
+		}
+		else if (index == k_window_channel_shared_window &&
+			channel_window_can_accept_input(window = &g_window_manager.online_menu_window))
+		{
+			result = window->channel_window_has_user(controller_index);
+		}
+		else if (channel_window_can_accept_input(&g_window_manager.menu_windows[index]))
+		{
+			result = g_window_manager.menu_windows[index].channel_window_has_user(controller_index);
 		}
 		// Shared windows can still accept this player's input.
 		if (index == k_window_channel_shared_window)
@@ -1232,10 +1231,10 @@ bool __stdcall window_manager_can_accept_input(long controller_index)
 /* Returns true if a focused widget requires this controller. Searches the same windows as
    window_manager_can_accept_input. A mask of NONE accepts every controller and requires none. */
 // @retail 0x148f36
-bool __stdcall window_manager_is_controller_required(long controller)
+bool __stdcall window_manager_is_controller_required(long controller_index)
 {
 	bool result = false;
-	long index = controller_get_window_index(controller);
+	long index = controller_get_window_index(controller_index);
 
 	if (index == NONE)
 	{
@@ -1243,36 +1242,35 @@ bool __stdcall window_manager_is_controller_required(long controller)
 	}
 	for (;;)
 	{
-		c_window_channel *window;
+		c_channel_window *window;
 
-		// A mask of NONE requires no controller. Other masks require each controller whose bit is set.
-		// k_all_controllers_mask requires all four.
+		// k_any_controller_mask requires no controller. Other masks require each controller whose bit is set.
 		if (index == k_window_channel_shared_window &&
-			window_channel_can_accept_input(window = &g_window_manager.priority_dialog_window))
+			channel_window_can_accept_input(window = &g_window_manager.priority_dialog_window))
 		{
-			result = window->window_channel_is_controller_required(controller);
+			result = window->channel_window_is_controller_required(controller_index);
 		}
-		else if (window_channel_can_accept_input(&g_window_manager.dialog_windows[index]))
+		else if (channel_window_can_accept_input(&g_window_manager.dialog_windows[index]))
 		{
-			result = g_window_manager.dialog_windows[index].window_channel_is_controller_required(controller);
-		}
-		else if (index == k_window_channel_shared_window &&
-			window_channel_can_accept_input(&g_window_manager.keyboard_window))
-		{
-			result = g_window_manager.keyboard_window.window_channel_is_controller_required(controller);
-		}
-		else if (window_channel_can_accept_input(&g_window_manager.submenu_windows[index]))
-		{
-			result = g_window_manager.submenu_windows[index].window_channel_is_controller_required(controller);
+			result = g_window_manager.dialog_windows[index].channel_window_is_controller_required(controller_index);
 		}
 		else if (index == k_window_channel_shared_window &&
-			window_channel_can_accept_input(window = &g_window_manager.online_menu_window))
+			channel_window_can_accept_input(&g_window_manager.keyboard_window))
 		{
-			result = window->window_channel_is_controller_required(controller);
+			result = g_window_manager.keyboard_window.channel_window_is_controller_required(controller_index);
 		}
-		else if (window_channel_can_accept_input(&g_window_manager.menu_windows[index]))
+		else if (channel_window_can_accept_input(&g_window_manager.submenu_windows[index]))
 		{
-			result = g_window_manager.menu_windows[index].window_channel_is_controller_required(controller);
+			result = g_window_manager.submenu_windows[index].channel_window_is_controller_required(controller_index);
+		}
+		else if (index == k_window_channel_shared_window &&
+			channel_window_can_accept_input(window = &g_window_manager.online_menu_window))
+		{
+			result = window->channel_window_is_controller_required(controller_index);
+		}
+		else if (channel_window_can_accept_input(&g_window_manager.menu_windows[index]))
+		{
+			result = g_window_manager.menu_windows[index].channel_window_is_controller_required(controller_index);
 		}
 		// A shared window can still require this controller.
 		if (index == k_window_channel_shared_window)
@@ -1303,36 +1301,36 @@ bool __stdcall window_manager_is_input_captured(long controller_index)
 	}
 	for (;;)
 	{
-		c_window_channel *window = 0;
+		c_channel_window *window = 0;
 		bool found = false;
 
 		// Even a queued screen takes precedence over windows behind it.
 		if (index == k_window_channel_shared_window &&
-			window_channel_has_screen(&g_window_manager.priority_dialog_window))
+			channel_window_has_screen(&g_window_manager.priority_dialog_window))
 		{
-			result = g_window_manager.priority_dialog_window.window_channel_has_user(controller_index);
+			result = g_window_manager.priority_dialog_window.channel_window_has_user(controller_index);
 		}
-		else if (window_channel_has_screen(&g_window_manager.dialog_windows[index]))
+		else if (channel_window_has_screen(&g_window_manager.dialog_windows[index]))
 		{
 			window = &g_window_manager.dialog_windows[index];
 			found = true;
 		}
 		else if (index == k_window_channel_shared_window &&
-			window_channel_has_screen(&g_window_manager.keyboard_window))
+			channel_window_has_screen(&g_window_manager.keyboard_window))
 		{
-			result = g_window_manager.keyboard_window.window_channel_has_user(controller_index);
+			result = g_window_manager.keyboard_window.channel_window_has_user(controller_index);
 		}
-		else if (window_channel_has_screen(&g_window_manager.submenu_windows[index]))
+		else if (channel_window_has_screen(&g_window_manager.submenu_windows[index]))
 		{
 			window = &g_window_manager.submenu_windows[index];
 			found = true;
 		}
 		else if (index == k_window_channel_shared_window &&
-			window_channel_has_screen(&g_window_manager.online_menu_window))
+			channel_window_has_screen(&g_window_manager.online_menu_window))
 		{
-			result = g_window_manager.online_menu_window.window_channel_has_user(controller_index);
+			result = g_window_manager.online_menu_window.channel_window_has_user(controller_index);
 		}
-		else if (window_channel_has_screen(&g_window_manager.menu_windows[index]))
+		else if (channel_window_has_screen(&g_window_manager.menu_windows[index]))
 		{
 			window = &g_window_manager.menu_windows[index];
 			found = true;
@@ -1340,7 +1338,7 @@ bool __stdcall window_manager_is_input_captured(long controller_index)
 		// A window without focus captures nobody's input.
 		if (found)
 		{
-			result = window->window_channel_has_user(controller_index);
+			result = window->channel_window_has_user(controller_index);
 		}
 		if (index == k_window_channel_shared_window)
 		{
@@ -1396,33 +1394,33 @@ void window_manager_dispatch_controller_event(s_controller_event *event)
 			// Each pass stops at the first current or queued screen.
 			bool handled = false;
 			if (index == k_window_channel_shared_window &&
-				window_channel_has_screen(&g_window_manager.priority_dialog_window))
+				channel_window_has_screen(&g_window_manager.priority_dialog_window))
 			{
-				handled = window_channel_dispatch_event(&g_window_manager.priority_dialog_window, message);
+				handled = channel_window_dispatch_event(&g_window_manager.priority_dialog_window, message);
 			}
-			else if (window_channel_has_screen(&g_window_manager.dialog_windows[index]))
+			else if (channel_window_has_screen(&g_window_manager.dialog_windows[index]))
 			{
-				handled = window_channel_dispatch_event(&g_window_manager.dialog_windows[index], message);
-			}
-			else if (index == k_window_channel_shared_window &&
-				window_channel_has_screen(&g_window_manager.keyboard_window))
-			{
-				handled = window_channel_dispatch_event(&g_window_manager.keyboard_window, message);
-			}
-			else if (window_channel_has_screen(&g_window_manager.submenu_windows[index]))
-			{
-				handled = window_channel_dispatch_event(&g_window_manager.submenu_windows[index], message);
+				handled = channel_window_dispatch_event(&g_window_manager.dialog_windows[index], message);
 			}
 			else if (index == k_window_channel_shared_window &&
-				window_channel_has_screen(&g_window_manager.online_menu_window))
+				channel_window_has_screen(&g_window_manager.keyboard_window))
 			{
-				handled = window_channel_dispatch_event(&g_window_manager.online_menu_window, message);
+				handled = channel_window_dispatch_event(&g_window_manager.keyboard_window, message);
+			}
+			else if (channel_window_has_screen(&g_window_manager.submenu_windows[index]))
+			{
+				handled = channel_window_dispatch_event(&g_window_manager.submenu_windows[index], message);
+			}
+			else if (index == k_window_channel_shared_window &&
+				channel_window_has_screen(&g_window_manager.online_menu_window))
+			{
+				handled = channel_window_dispatch_event(&g_window_manager.online_menu_window, message);
 			}
 			// The submenu is known to be empty here. The second test stands to match the original's code.
-			else if (window_channel_has_screen(&g_window_manager.menu_windows[index]) &&
-				!window_channel_has_screen(&g_window_manager.submenu_windows[index]))
+			else if (channel_window_has_screen(&g_window_manager.menu_windows[index]) &&
+				!channel_window_has_screen(&g_window_manager.submenu_windows[index]))
 			{
-				handled = window_channel_dispatch_event(&g_window_manager.menu_windows[index], message);
+				handled = channel_window_dispatch_event(&g_window_manager.menu_windows[index], message);
 			}
 
 			if (handled)
@@ -1449,8 +1447,9 @@ void window_manager_dispatch_controller_event(s_controller_event *event)
 /* Selecting the legal notice sets this flag so later visits skip it. */
 bool g_window_manager_legal_screen_shown;
 
-/* Opens the initial menu. Reasons 2 through 6 request statistics except 3, which tries to host the campaign lobby.
-   Later reasons sign everyone out. With no players, required online play replaces Press Start with the legal notice once.
+/* Opens the initial menu for an e_menu_open_reason. The campaign lobby reason tries to host that lobby.
+   The other reasons from statistics through match over request the match report. Later reasons sign everyone out.
+   With no players, required online play replaces Press Start with the legal notice once.
    One player gets Main Menu and more get Press Start unless Xbox Live takes precedence. */
 // @retail 0x1483c3 standard
 void __stdcall window_manager_open_initial_screen(long reason)
@@ -1493,7 +1492,7 @@ void __stdcall window_manager_open_initial_screen(long reason)
 		parameters.channel = _window_channel_menu;
 		parameters.open_flags = k_screen_clears_history_flag;
 		parameters.window_slot = k_window_channel_shared_window;
-		memset(parameters.id, NONE, sizeof(parameters.id));
+		memset(&parameters.saved_focus, NONE, sizeof(parameters.saved_focus));
 		parameters.load = press_start_screen_open;
 		if (count == 0)
 		{
@@ -1549,19 +1548,19 @@ void window_manager_initialize()
 	g_window_manager.background_window.clear();
 	for (long i = 0; i < k_windows_per_channel; i++)
 	{
-		((c_window_channel *)&g_window_manager.menu_windows[i])->clear();
+		((c_channel_window *)&g_window_manager.menu_windows[i])->clear();
 		g_window_manager.menu_windows[i].controller_slot_index = i;
-		((c_window_channel *)&g_window_manager.submenu_windows[i])->clear();
+		((c_channel_window *)&g_window_manager.submenu_windows[i])->clear();
 		g_window_manager.submenu_windows[i].controller_slot_index = i;
-		((c_window_channel *)&g_window_manager.dialog_windows[i])->clear();
+		((c_channel_window *)&g_window_manager.dialog_windows[i])->clear();
 		g_window_manager.dialog_windows[i].controller_slot_index = i;
 		if (i == k_window_channel_shared_window)
 		{
-			g_window_manager.priority_dialog_window.c_window_channel::clear();
+			g_window_manager.priority_dialog_window.c_channel_window::clear();
 			g_window_manager.priority_dialog_window.controller_slot_index = i;
-			g_window_manager.online_menu_window.c_window_channel::clear();
+			g_window_manager.online_menu_window.c_channel_window::clear();
 			g_window_manager.online_menu_window.controller_slot_index = i;
-			g_window_manager.keyboard_window.c_window_channel::clear();
+			g_window_manager.keyboard_window.c_channel_window::clear();
 			g_window_manager.keyboard_window.controller_slot_index = i;
 		}
 	}
@@ -1700,7 +1699,7 @@ void __stdcall window_manager_update(real elapsed)
 	/* Reopen the initial screen if the shared menu has no current or queued screen and no movie is open. */
 	if (g_window_manager_shell_mode == _map_type_main_menu && g_scenario && !bink_playback_has_open_movie() &&
 		!g_window_manager.menu_windows[k_window_channel_shared_window].current &&
-			!g_window_manager.menu_windows[k_window_channel_shared_window].next)
+		!g_window_manager.menu_windows[k_window_channel_shared_window].next)
 	{
 		window_manager_open_initial_screen(_menu_open_reason_none);
 	}
@@ -1711,9 +1710,9 @@ void __stdcall window_manager_update(real elapsed)
 	{
 		attract_mode_play_movie();
 	}
-	// s_main_menu_music includes the stop tick after s_window_manager_music.
+	// s_main_menu_music covers this record and the value after it, music_stop_tick.
 	main_menu_music_update((s_main_menu_music *)&g_window_manager.main_menu_music);
-	if (game_loop_running() && g_current_game->game_type == _game_loop_state_main_menu &&
+	if (game_loop_running() && g_current_game->game_mode == _game_mode_main_menu &&
 		window_manager_main_menu_focused())
 	{
 		g_window_manager.last_menu_focus_time = g_window_manager_time_ms;
@@ -1764,7 +1763,7 @@ void window_manager_render(long index, long fallback_index, c_render_window *win
 			}
 			if (index == k_window_channel_shared_window)
 			{
-				g_window_manager.background_window.c_window_channel::render((long)*window_reference);
+				g_window_manager.background_window.c_channel_window::render((long)*window_reference);
 			}
 			g_window_manager.menu_windows[index].render((long)*window_reference);
 			if (index == k_window_channel_shared_window)
@@ -1779,7 +1778,7 @@ void window_manager_render(long index, long fallback_index, c_render_window *win
 			g_window_manager.dialog_windows[index].render((long)*window_reference);
 			if (index == k_window_channel_shared_window)
 			{
-				g_window_manager.priority_dialog_window.c_window_channel::render((long)*window_reference);
+				g_window_manager.priority_dialog_window.c_channel_window::render((long)*window_reference);
 			}
 		}
 		if (index == k_window_channel_shared_window)
@@ -1805,8 +1804,8 @@ void window_manager_render(long index, long fallback_index, c_render_window *win
 			{
 				color = 0;
 			}
-			if (game_loop_running() && (g_current_game->game_type == _game_state_campaign ||
-				g_current_game->game_type == _game_state_multiplayer))
+			if (game_loop_running() && (g_current_game->game_mode == _game_mode_campaign_level ||
+				g_current_game->game_mode == _game_mode_multiplayer))
 			{
 				color = 0;
 			}
@@ -1832,8 +1831,9 @@ void window_manager_render(long index, long fallback_index, c_render_window *win
 	}
 }
 
-// Sets the shell mode from the scenario type, or NONE without a scenario, and prepares the windows.
-// The main menu also loads available built-in files and variant presets.
+// Stores the type of the new map (e_map_type), or NONE without a scenario, and prepares the windows for it.
+// In the main menu, also resets the built-in file list to the default profile and adds the variant presets
+// when available.
 // Tries any pending join and clears the request even if it cannot be sent.
 // @retail 0x14784e
 void window_manager_initialize_for_map()
@@ -1846,12 +1846,12 @@ void window_manager_initialize_for_map()
 	long type = scenario ? scenario->type : NONE;
 	g_window_manager_shell_mode = (char)type;
 	g_window_manager.opening_fade_start_time = g_window_manager_time_ms;
-	g_window_manager.background_window.c_menu_background_channel::prepare_for_map();
+	g_window_manager.background_window.c_menu_background_window::prepare_for_map();
 	for (long i = 0; i < k_windows_per_channel; i++)
 	{
-		((c_window_channel *)&g_window_manager.menu_windows[i])->prepare_for_map();
-		((c_window_channel *)&g_window_manager.submenu_windows[i])->prepare_for_map();
-		((c_window_channel *)&g_window_manager.dialog_windows[i])->prepare_for_map();
+		((c_channel_window *)&g_window_manager.menu_windows[i])->prepare_for_map();
+		((c_channel_window *)&g_window_manager.submenu_windows[i])->prepare_for_map();
+		((c_channel_window *)&g_window_manager.dialog_windows[i])->prepare_for_map();
 	}
 	if (g_window_manager_shell_mode == _map_type_main_menu)
 	{
@@ -1860,7 +1860,7 @@ void window_manager_initialize_for_map()
 		{
 			saved_game_initialize_for_menu(globals->string_list.tag_index);
 		}
-		s_user_interface_shared_globals *shared = (s_user_interface_shared_globals *)ui_mode_definition_get();
+		s_user_interface_shared_globals *shared = (s_user_interface_shared_globals *)ui_shared_globals_get();
 		if (shared && shared->game_variant_settings.tag_index != NONE)
 		{
 			game_variant_settings_add_presets(

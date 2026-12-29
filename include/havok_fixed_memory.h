@@ -10,11 +10,10 @@
 class c_havok_fixed_memory;
 class c_havok_abstract_allocator;
 
-/* Both overflow reports count live blocks and their bytes, excluding gaps and the entry table.
-   The physical pool uses the 20-byte record and the scratch pool uses the 16-byte record.
-   havok_report_statistics uses header_size as the pool total, although both report only the allocator's size.
+/* The report on the physical overflow pool. Sizes are in bytes.
+   havok_report_statistics gives header_size as the pool's total, although it is only the allocator's size.
    The game formats that text without displaying it. */
-struct s_fixed_memory_statistics
+struct s_havok_physical_pool_statistics
 {
 	long header_size;
 	long allocated_size;
@@ -23,7 +22,8 @@ struct s_fixed_memory_statistics
 	long debug_size;
 };
 
-struct s_fixed_memory_statistics_16
+/* The report on the scratch pool or the startup pool. It has the same numbers without the untouched one. */
+struct s_havok_fixed_pool_statistics
 {
 	union
 	{
@@ -37,16 +37,16 @@ struct s_fixed_memory_statistics_16
 
 /* Report the physical overflow pool, leaving the word at offset 8 untouched.
    A null pool clears the whole report. */
-void __fastcall fixed_memory_get_statistics(
-	c_havok_fixed_memory *memory, s_fixed_memory_statistics *statistics);
+void __fastcall havok_physical_pool_get_statistics(
+	c_havok_fixed_memory *memory, s_havok_physical_pool_statistics *statistics);
 
-/* Report the scratch pool in the shorter record. A null pool clears the whole report. */
-void __fastcall fixed_memory_get_statistics_16(
-	c_havok_fixed_memory *memory, s_fixed_memory_statistics_16 *statistics);
+/* Report the scratch overflow pool. A null pool clears the whole report. */
+void __fastcall havok_scratch_pool_get_statistics(
+	c_havok_fixed_memory *memory, s_havok_fixed_pool_statistics *statistics);
 
 /* Report the startup pool's live blocks, allocated bytes and total size.
    The total includes the entire buffer. The startup pool must exist. */
 void __fastcall havok_startup_pool_get_statistics(
-	c_havok_abstract_allocator *memory, s_fixed_memory_statistics_16 *statistics);
+	c_havok_abstract_allocator *memory, s_havok_fixed_pool_statistics *statistics);
 
 #endif

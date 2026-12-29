@@ -16,6 +16,8 @@
 
 enum
 {
+	/* The room of the startup pool in g_havok_memory_block, up to the runtime pool: the allocator of 0x30 bytes,
+	   its buffer of 0x15000 bytes and 16 unused bytes. */
 	k_havok_startup_pool_total_size = 0x15040
 };
 
@@ -102,15 +104,16 @@ void *c_havok_fixed_memory::allocate_block(long size, long memory_class)
 	return allocate_aligned(k_havok_block_alignment, size, memory_class);
 }
 
+/* Releases a block from allocate_block. Its size is not needed. */
 // @retail 0x22c320
 void c_havok_fixed_memory::release_block(void *address, long size, long memory_class)
 {
 	deallocate_aligned(address);
 }
 
-/* Reports the live blocks of the physical overflow pool and their bytes. Without a pool the report is all zero. */
+/* Counts the live blocks of the physical overflow pool and their bytes. Without a pool the report is all zero. */
 // @retail 0x22cbd0
-void fixed_memory_get_statistics(c_havok_fixed_memory *memory, s_fixed_memory_statistics *statistics)
+void havok_physical_pool_get_statistics(c_havok_fixed_memory *memory, s_havok_physical_pool_statistics *statistics)
 {
 	if (memory)
 	{
@@ -131,9 +134,9 @@ void fixed_memory_get_statistics(c_havok_fixed_memory *memory, s_fixed_memory_st
 	}
 }
 
-/* Makes the same report for the scratch pool, in the record of 16 bytes. */
+/* Makes the same report for the scratch overflow pool, in the shorter record. */
 // @retail 0x22cc30
-void fixed_memory_get_statistics_16(c_havok_fixed_memory *memory, s_fixed_memory_statistics_16 *statistics)
+void havok_scratch_pool_get_statistics(c_havok_fixed_memory *memory, s_havok_fixed_pool_statistics *statistics)
 {
 	if (memory)
 	{
@@ -226,7 +229,7 @@ void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long mem
 // Reports on the startup pool. The report includes the full pool size and counts only live blocks toward
 // allocated bytes.
 // @retail 0x22c390
-void havok_startup_pool_get_statistics(c_havok_abstract_allocator *memory, s_fixed_memory_statistics_16 *statistics)
+void havok_startup_pool_get_statistics(c_havok_abstract_allocator *memory, s_havok_fixed_pool_statistics *statistics)
 {
 	c_havok_fixed_memory *storage = (c_havok_fixed_memory *)memory;
 	statistics->total_size = k_havok_startup_pool_total_size;

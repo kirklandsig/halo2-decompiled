@@ -51,7 +51,7 @@ enum
 #define k_nearby_player_delay_seconds 3.0f
 #define k_alert_gunner_delay_seconds 10.0f
 
-CHECK_OFFSET(s_prop_node_view, detection_level, offsetof(s_prop_datum, detection_level));
+CHECK_OFFSET(s_prop_node_view, detection_level, offsetof(s_prop_ref, detection_level));
 
 struct s_vehicle_halt_slot
 {
@@ -336,7 +336,7 @@ short __stdcall actor_behavior_vehicle_combat_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = k_actor_priority_none;
 
-	if (actor->prop_ref_index != NONE && prop_node_get(actor->prop_ref_index)->detection_level >= _detection_clear)
+	if (actor->current_target_prop_ref_index != NONE && prop_node_get(actor->current_target_prop_ref_index)->detection_level >= _detection_clear)
 		result = k_actor_priority_high;
 	return result;
 }
@@ -573,11 +573,11 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 		}
 
 		// A fixed gunner requests exit immediately if the gun cannot face a current or just-lost target.
-		if (fixed_gunner && actor->prop_ref_index != NONE)
+		if (fixed_gunner && actor->current_target_prop_ref_index != NONE)
 		{
-			s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
+			s_prop_node_view *prop = prop_node_get(actor->current_target_prop_ref_index);
 			if (prop->state >= _prop_perceived && prop->state <= _prop_just_lost &&
-				!vehicle_gun_can_face_prop(actor->vehicle_index, actor->prop_ref_index))
+				!vehicle_gun_can_face_prop(actor->vehicle_index, actor->current_target_prop_ref_index))
 			{
 				actor->vehicle_exit_delay_ticks = 0;
 				allow_exit = true;

@@ -57,7 +57,7 @@ static bool aims(byte type, real share, bool other_body)
 	screen.up_pitch_per_frame = 1.0f;
 	screen.up_frame_count = 1;
 	body.node_map = reversed_node_map;
-	body.node_map_flags = every_node;
+	body.node_map_flags = (dword *)every_node;
 	body.root_z_scale = 1.0f;
 	animation.type = type;
 	for (long i = 0; i < NODES; i++)

@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Multiplayer events can play sounds immediately or in order through a five-entry queue.
+/* Plays the sounds of multiplayer events, such as the announcer, immediately or in order through a five-entry queue.
+   Start at game_event_sound_request. game_event_sound_queue_update advances the queue each tick.
    Most events suppress duplicate requests while their hash (a number made from the event fields)
    stays in the four-entry history and requests for that event arrive less than 0.9 seconds apart. */
 
@@ -50,7 +51,7 @@ struct s_event_sound_globals
 {
 	s_queued_event_sound queue[k_event_sound_queue_capacity];
 	s_event_history_entry history[k_event_history_capacity];
-	long count;
+	long queue_count;  /* how many entries of the queue are in use */
 };
 
 CHECK_SIZE(s_queued_event_sound, 0xc);
@@ -85,7 +86,7 @@ void game_event_sound_request(long sound_index, long delay_ticks, s_event *event
 			break;
 		}
 	}
-	if (((key->type == _match_event_group &&
+	if (((key->type == _game_event_group_general &&
 		(key->subtype == _match_event_respawn_countdown || key->subtype == _match_event_respawning))
 		|| added) && sound_index != NONE)
 	{
@@ -106,7 +107,7 @@ void game_event_sounds_initialize(void)
 {
 	memset(&g_game_event_sounds, 0, sizeof(g_game_event_sounds));
 	g_game_event_sounds.queue[0].is_playing = 0;
-	g_game_event_sounds.count = 1;
+	g_game_event_sounds.queue_count = 1;
 	g_game_event_sounds.queue[0].sound_index = NONE;
 
 	g_game_event_sounds.queue[0].delay_ticks = (short)real_to_long(
@@ -116,7 +117,8 @@ void game_event_sounds_initialize(void)
 		g_game_event_sounds.history[i].last_request_tick = k_unused_event_time;
 }
 
-// Let the queue advance on the next tick if its first sound has stopped.
+// Lets the queue advance on the next tick if the sound that stopped is its first one. The sound system calls this
+// when a sound of the queue stops. The object and the reason do not matter.
 // @retail 0x23f120
 void __stdcall game_event_sound_on_stop(long object_index, long playback_index, long reason)
 {
@@ -128,11 +130,11 @@ void __stdcall game_event_sound_on_stop(long object_index, long playback_index, 
 // @retail 0x23f140
 void game_event_sound_enqueue(long sound_index, short recent_entry_value)
 {
-	if (g_game_event_sounds.count < k_event_sound_queue_capacity)
+	if (g_game_event_sounds.queue_count < k_event_sound_queue_capacity)
 	{
-		g_game_event_sounds.queue[g_game_event_sounds.count].sound_index = sound_index;
-		g_game_event_sounds.queue[g_game_event_sounds.count].delay_ticks = recent_entry_value;
-		g_game_event_sounds.count++;
+		g_game_event_sounds.queue[g_game_event_sounds.queue_count].sound_index = sound_index;
+		g_game_event_sounds.queue[g_game_event_sounds.queue_count].delay_ticks = recent_entry_value;
+		g_game_event_sounds.queue_count++;
 	}
 }
 
@@ -187,7 +189,7 @@ s_event_history_entry *game_event_sound_get_history(s_event *key)
 // @retail 0x23f000
 void game_event_sound_queue_update(void)
 {
-	if (g_game_event_sounds.count)
+	if (g_game_event_sounds.queue_count)
 	{
 		if (g_game_event_sounds.queue[0].delay_ticks >= 0)
 		{
@@ -209,11 +211,11 @@ void game_event_sound_queue_update(void)
 		}
 		else if (!g_game_event_sounds.queue[0].is_playing)
 		{
-			for (long i = 1; i < g_game_event_sounds.count; i++)
+			for (long i = 1; i < g_game_event_sounds.queue_count; i++)
 			{
 				g_game_event_sounds.queue[i - 1] = g_game_event_sounds.queue[i];
 			}
-			g_game_event_sounds.count--;
+			g_game_event_sounds.queue_count--;
 		}
 	}
 }

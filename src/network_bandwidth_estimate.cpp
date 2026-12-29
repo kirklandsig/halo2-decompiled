@@ -33,7 +33,7 @@ enum
 long samples_trimmed_mean(const long *samples, long count)
 {
 	long sorted[k_trimmed_mean_maximum_samples];
-	long trim = real_truncate(count * g_transport_and_bandwidth_globals.estimate_configuration->trim);
+	long trim = real_truncate(count * g_transport_and_bandwidth_globals.estimate_configuration->sample_trim_fraction);
 	long used;
 	long total;
 	long i;
@@ -158,7 +158,7 @@ void bandwidth_estimate_end_measurement(void)
 			bool long_enough = now - start_time >=
 				g_transport_and_bandwidth_globals.estimate_configuration->minimum_measurement_time;
 			bool constrained_often_enough = unconstrained_fraction <
-				g_transport_and_bandwidth_globals.estimate_configuration->maximum_over_threshold_fraction;
+				g_transport_and_bandwidth_globals.estimate_configuration->maximum_unconstrained_fraction;
 			if (!g_transport_and_bandwidth_globals.has_loaded_samples)
 			{
 				memcpy(g_transport_and_bandwidth_globals.bandwidth_samples, global_preferences_globals.current.bandwidth_samples,
@@ -278,7 +278,7 @@ void bandwidth_estimate_recalculate(void)
 		long smoothed_rate = 0;
 		long probe_rate = 0;
 		if (g_transport_and_bandwidth_globals.bandwidth_samples[k_measurement_count_slot] >=
-			g_transport_and_bandwidth_globals.estimate_configuration->minimum_samples)
+			g_transport_and_bandwidth_globals.estimate_configuration->minimum_sample_count)
 		{
 			peak_rate = samples_trimmed_mean(g_transport_and_bandwidth_globals.bandwidth_samples + k_peak_rates_slot,
 				g_transport_and_bandwidth_globals.bandwidth_samples[k_measurement_count_slot]);
@@ -291,9 +291,9 @@ void bandwidth_estimate_recalculate(void)
 
 		if (peak_rate > 0)
 		{
-			estimate = peak_rate <= smoothed_rate - g_transport_and_bandwidth_globals.estimate_configuration->reserve ?
-				peak_rate : smoothed_rate - g_transport_and_bandwidth_globals.estimate_configuration->reserve;
-			long minimum = g_transport_and_bandwidth_globals.estimate_configuration->minimum;
+			estimate = peak_rate <= smoothed_rate - g_transport_and_bandwidth_globals.estimate_configuration->bandwidth_reserve ?
+				peak_rate : smoothed_rate - g_transport_and_bandwidth_globals.estimate_configuration->bandwidth_reserve;
+			long minimum = g_transport_and_bandwidth_globals.estimate_configuration->minimum_bandwidth_estimate;
 			if (estimate <= minimum)
 				estimate = minimum;
 			measured = true;
@@ -304,7 +304,7 @@ void bandwidth_estimate_recalculate(void)
 			{
 				long increased_rate = (g_transport_and_bandwidth_globals.bandwidth_samples[k_faster_probe_count_slot] -
 					g_transport_and_bandwidth_globals.estimate_configuration->probe_grace_count) *
-					g_transport_and_bandwidth_globals.estimate_configuration->step + estimate;
+					g_transport_and_bandwidth_globals.estimate_configuration->estimate_growth_step + estimate;
 				if (increased_rate > probe_rate)
 					increased_rate = probe_rate;
 				estimate = increased_rate;
@@ -312,7 +312,7 @@ void bandwidth_estimate_recalculate(void)
 		}
 		else if (probe_rate > 0)
 		{
-			long minimum = g_transport_and_bandwidth_globals.estimate_configuration->minimum;
+			long minimum = g_transport_and_bandwidth_globals.estimate_configuration->minimum_bandwidth_estimate;
 			estimate = probe_rate > minimum ? probe_rate : minimum;
 		}
 

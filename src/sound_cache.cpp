@@ -25,12 +25,13 @@ enum
 	k_sound_cache_unload_wait_milliseconds = 5000
 };
 
-s_record_pool *g_sound_cache_entries;
-dword g_sound_cache_memory;
-s_sound_cache_allocator *g_sound_cache_allocator;
+s_record_pool *g_sound_cache_entries;	/* one entry for each chunk in the cache */
+dword g_sound_cache_memory;	/* address of the sample memory */
+s_sound_cache_allocator *g_sound_cache_allocator;	/* hands out blocks of pages in that memory */
 
 void sound_cache_load_chunk(s_sound_chunk *chunk, long owner);
 
+/* Dates the last use of a chunk, given its cache index, by the allocator's clock. */
 static inline void sound_cache_page_touch(s_sound_cache_allocator *allocator, long index)
 {
 	((s_sound_cache_page *)allocator->pages->data)[index & k_record_pool_index_mask].last_used = allocator->time;
@@ -142,13 +143,14 @@ void sound_cache_load_chunk(s_sound_chunk *chunk, long owner)
 		}
 		// The async queue clears read_finished on submission and sets it when the read task finishes.
 		cache_file_queue_location_read(chunk->file_offset, size, buffer, NULL, (bool *)&entry->read_finished,
-			_async_category_sounds /* _async_category_sounds */, k_sound_cache_read_priority /* priority */);
+			_async_category_sounds, k_sound_cache_read_priority);
 	}
 }
 
 PRIVATE void __stdcall sound_cache_entry_delete(long entry_index);
 PRIVATE bool __stdcall sound_cache_entry_busy(long entry_index);
 
+/* Returns the cache's allocator with its full type. */
 static inline s_page_cache_allocator *sound_cache_pages(void)
 {
 	return (s_page_cache_allocator *)g_sound_cache_allocator;
@@ -196,6 +198,7 @@ PRIVATE inline bool sound_cache_iterator_next(s_data_datum_iterator *iterator, s
 	return element != NULL;
 }
 
+/* Tells whether duration milliseconds have passed since start_time. */
 static inline bool sound_cache_wait_has_expired(dword now, dword start_time, dword duration)
 {
 	return now - start_time >= duration;
@@ -218,6 +221,7 @@ void sound_cache_unload_map(void)
 	{
 		while (sound_cache_entry_busy(iterator.datum_index))
 		{
+			// Recount the pending tasks during the wait, as the main loop does each frame.
 			async_globals.tasks_added = async_count_pending_tasks();
 			dword now = GetTickCount();
 			cache = g_sound_cache_entries;
@@ -237,6 +241,7 @@ void sound_cache_unload_map(void)
 	cache->valid = false;
 }
 
+// Advances the clock that dates each use of a chunk and clears this frame's failed allocation sizes.
 // @retail 0x218810
 void sound_cache_new_frame(void)
 {

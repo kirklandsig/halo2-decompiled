@@ -12,19 +12,21 @@
 
 enum { k_quick_reverts_before_switch = 5 };
 #define k_quick_revert_seconds 8.0f
-/* The save header (s_arena_header). It stands at the start of the game state and is saved with it. */
-#define ARENA (g_game_state_globals.arena)
+/* The save header of the running game (s_saved_state_header). It stands at the start of the game state and is saved
+   with it. */
+#define SAVE_HEADER (g_game_state_globals.header)
 
 extern char const g_game_state_build_version[];
 
+/* Copies up to size - 1 characters of a string and always ends the copy with a zero. */
 PRIVATE void string_copy_bounded(char *destination, char const *source, long size)
 {
 	strncpy(destination, source, size);
 	destination[size - 1] = 0;
 }
 
-/* Makes the memory of the game state writable. Its last 0x40000 bytes, the part for the graphics device, are
-   write-combined. */
+/* Makes the memory of the game state writable. Its last k_game_state_video_bytes, the part for the graphics
+   device, are write-combined, so that the processor can send several writes together. */
 static __forceinline void game_state_protect_memory(byte *base_address)
 {
 	XPhysicalProtect(base_address, k_game_state_cpu_bytes, PAGE_READWRITE);
@@ -43,14 +45,14 @@ void game_state_map_begin(void)
 	g_game_state_globals.has_previous_save = false;
 	memset(g_game_state_globals.saved_headers, 0, sizeof(g_game_state_globals.saved_headers));
 
-	g_game_state_globals.game_time = NONE;
-	memset(ARENA, 0, (long)sizeof(*ARENA));
-	ARENA->checksum = g_game_state_globals.allocation_size_checksum;
-	ARENA->base_address = (long)g_game_state_globals.base_address;
-	string_copy_bounded(ARENA->map_name, cache_file_globals.header.current_map.map_name, sizeof(ARENA->map_name));
-	string_copy_bounded(ARENA->version, g_game_state_build_version, sizeof(ARENA->version));
-	ARENA->map_identifier = cache_file_globals.header.current_map.map_identifier;
-	memcpy(ARENA->session_options, &g_current_game->game_type, sizeof(ARENA->session_options));
+	g_game_state_globals.last_loaded_tick = NONE;
+	memset(SAVE_HEADER, 0, (long)sizeof(*SAVE_HEADER));
+	SAVE_HEADER->checksum = g_game_state_globals.allocation_size_checksum;
+	SAVE_HEADER->base_address = (long)g_game_state_globals.base_address;
+	string_copy_bounded(SAVE_HEADER->map_name, cache_file_globals.header.current_map.map_name, sizeof(SAVE_HEADER->map_name));
+	string_copy_bounded(SAVE_HEADER->version, g_game_state_build_version, sizeof(SAVE_HEADER->version));
+	SAVE_HEADER->map_identifier = cache_file_globals.header.current_map.map_identifier;
+	memcpy(SAVE_HEADER->session_options, &g_current_game->game_mode, sizeof(SAVE_HEADER->session_options));
 	g_game_state_globals.was_loaded_from_profile = false;
 }
 
@@ -58,7 +60,7 @@ void game_state_map_begin(void)
 // @retail 0x123d20
 void game_state_bsp_begin(void)
 {
-	ARENA->loaded_level_part = g_scenario_loaded_structure;
+	SAVE_HEADER->loaded_level_part = g_scenario_loaded_structure;
 }
 
 /* Switches to the older checkpoint after five quick reverts in a row. Runs when the countdown to a return to

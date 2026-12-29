@@ -540,7 +540,9 @@ int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pa
 			break;
 		}
 
-		// Odd iterations test the first shape first. Even iterations start with the second.
+		// Look for one more vertex. Odd iterations test the first shape first. Even iterations start with the second.
+		// A shape at its vertex limit gets none. Neither does the shape that restricted_side names. The reduction
+		// above can set it when it cuts that shape's edge down to the second endpoint against a triangle.
 		// Adding a vertex restarts the reduction immediately.
 		float threshold = length_squared * tolerance;
 		if ((iteration & 1) && features.first_vertex_count != state->first_vertex_limit &&

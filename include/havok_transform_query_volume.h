@@ -20,18 +20,18 @@ class c_havok_transform_volume_base : public c_havok_observed_query_volume
 
 struct hkTransform;
 
-/* This view of c_havok_placed_query_shape in placed_query_shape.h has the listeners as its base to match the
+/* This view of c_havok_placed_query_volume in placed_query_shape.h has the listeners as its base to match the
    original's code. The component moves the shape without reading its pose.
-   The #define gives the class its real name, so callers write c_havok_placed_query_shape.
+   The #define gives the class its real name, so callers write c_havok_placed_query_volume.
    The second view below works the same way. */
-#define c_havok_placed_query_shape_pose_view c_havok_placed_query_shape
-class c_havok_placed_query_shape_pose_view : public c_havok_transform_volume_base
+#define c_havok_placed_query_volume_pose_view c_havok_placed_query_volume
+class c_havok_placed_query_volume_pose_view : public c_havok_transform_volume_base
 {
 public:
-	virtual ~c_havok_placed_query_shape_pose_view();
+	virtual ~c_havok_placed_query_volume_pose_view();
 	void query_shape_set_transform(hkTransform const &transform);
 };
-#undef c_havok_placed_query_shape_pose_view
+#undef c_havok_placed_query_volume_pose_view
 
 /* This view of c_contact_query_transform_volume in placed_query_shape.h has the listeners as its base and
    releases the body array as words to match the original's code. The listeners decide which bodies enter
@@ -48,7 +48,7 @@ public:
 
 	HAVOK_REFERENCED_NEW(k_havok_volume_allocation_tag)
 
-	char placed_shape[0xc0 - 0x54]; // The kind, bounds and transform of c_havok_placed_query_shape.
+	char placed_shape[0xc0 - 0x54]; // The kind, bounds and transform of c_havok_placed_query_volume.
 	havok_volume_words bodies; // Each word holds a body pointer. Queries visit the last entry first.
 	char alignment_padding[0xd0 - 0xcc];
 };

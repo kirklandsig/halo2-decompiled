@@ -92,7 +92,7 @@ void __stdcall actor_behavior_stalk_release(long actor_index, s_slot *slot, long
 short __stdcall actor_behavior_stalk_priority(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	long prop_ref_index = actor->prop_ref_index;
+	long prop_ref_index = actor->current_target_prop_ref_index;
 	s_prop_node_view *node = NULL;
 	if (prop_ref_index != NONE)
 		node = prop_node_get(prop_ref_index);
@@ -141,7 +141,7 @@ short __stdcall actor_behavior_stalk_priority(long actor_index)
 	// Check speed and attention on the proposed target, but reachability on the current one.
 	if (priority > k_actor_priority_none)
 	{
-		s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)target);
+		s_actor_object_observation *state = prop_observation_get_from_ref((s_prop_ref *)target);
 		s_prop_view_fields *view = prop_node_view(target);
 		PORT_RETURN_IF(!view, k_actor_priority_none); // a visible target can still have no attention rating
 		vector3f velocity;
@@ -149,7 +149,7 @@ short __stdcall actor_behavior_stalk_priority(long actor_index)
 		if (!(target->distance > k_stalk_minimum_distance &&
 			(real)sqrt((double)(velocity.i * velocity.i + velocity.j * velocity.j + velocity.k * velocity.k)) < k_stalk_maximum_speed &&
 			view->enemy_attention < k_stalk_attention_limit && target->distance <= k_stalk_maximum_distance &&
-			!state->is_flying && !prop_is_marked_unreachable(actor->prop_ref_index)))
+			!state->is_flying && !prop_is_marked_unreachable(actor->current_target_prop_ref_index)))
 			priority = k_actor_priority_none;
 	}
 	else
@@ -171,9 +171,9 @@ short __stdcall actor_behavior_stalk_evaluate(long actor_index, s_slot *slot, bo
 		long expected_prop_ref_index = state->prop_ref_index;
 		s_actor_view *actor = actor_get(actor_index);
 
-		if (actor->prop_ref_index == expected_prop_ref_index)
+		if (actor->current_target_prop_ref_index == expected_prop_ref_index)
 		{
-			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+			s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 
 			if (k_stalk_melee_distance > node->distance)
 				result = _behavior_melee;
@@ -202,19 +202,19 @@ bool __stdcall actor_behavior_stalk_move(long actor_index, s_slot *slot, long jo
 	long expected_prop_ref_index = ((s_stalk_slot *)slot)->prop_ref_index;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_ref_index != expected_prop_ref_index)
+	if (actor->current_target_prop_ref_index != expected_prop_ref_index)
 		return false;
 
 	bool can_move = actor->can_update_path;
 	if (can_move)
 	{
 		if (((s_stalk_slot *)slot)->joint.is_initiator)
-			can_move = actor_set_prop_goal(actor_index, actor->prop_ref_index, k_stalk_leader_radius, false);
+			can_move = actor_set_prop_goal(actor_index, actor->current_target_prop_ref_index, k_stalk_leader_radius, false);
 		else
-			can_move = actor_set_prop_goal(actor_index, actor->prop_ref_index, k_stalk_follower_radius, false);
+			can_move = actor_set_prop_goal(actor_index, actor->current_target_prop_ref_index, k_stalk_follower_radius, false);
 		if (!can_move)
 		{
-			prop_mark_unreachable(actor->prop_ref_index, actor_index, true);
+			prop_mark_unreachable(actor->current_target_prop_ref_index, actor_index, true);
 			actor_get(actor_index)->can_update_path = can_move;
 		}
 		result = can_move;
@@ -317,8 +317,8 @@ long __stdcall actor_behavior_stalk_join(long actor_index, s_slot *slot)
 		// Share an object index, since prop references belong to individual actors.
 		if (state->joint.is_initiator)
 		{
-			joint->target.object_or_leader_index = prop_node_get(actor->prop_ref_index)->object_index;
-			state->prop_ref_index = actor->prop_ref_index;
+			joint->target.object_or_leader_index = prop_node_get(actor->current_target_prop_ref_index)->object_index;
+			state->prop_ref_index = actor->current_target_prop_ref_index;
 		}
 		else
 		{
@@ -326,7 +326,7 @@ long __stdcall actor_behavior_stalk_join(long actor_index, s_slot *slot)
 			if (prop_ref_index != NONE)
 			{
 				state->prop_ref_index = prop_ref_index;
-				if (prop_ref_index != actor->prop_ref_index)
+				if (prop_ref_index != actor->current_target_prop_ref_index)
 					actor_change_combat_focus(prop_ref_index, actor_index);
 			}
 			else

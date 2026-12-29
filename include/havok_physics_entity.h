@@ -19,7 +19,7 @@ class c_havok_physics_entity
 public:
 	HAVOK_REFERENCED_NEW(k_havok_entity_allocation_tag)
 
-	/* Initializes the entity with the material kind and contact report delay from description.
+	/* Initializes the entity with the response type and contact report delay from description.
 	   The delay counts calls to process contacts to skip between reports.
 	   The entity starts outside any simulation island, a group of bodies simulated together. */
 	c_havok_physics_entity(s_havok_body_description const *description);

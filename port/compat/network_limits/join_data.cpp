@@ -104,7 +104,7 @@ static bool joins_with(long size)
 	static c_simulation_world_state world;
 
 	unloads_the_map = false;
-	world.state = _world_synchronous_client;
+	world.role = _world_synchronous_client;
 	world.connection_state = _world_connection_joining;
 	world.buffer = packed;
 	world.buffer_size = pack_zeros(size);

@@ -56,19 +56,19 @@ enum
 	_input_crouch_bit = 0,
 	_input_jump_bit = 1,
 	_input_light_bit = 2,
-	_input_equipment_bit = 4,
+	_input_equipment_bit = 4, /* uses the carried power-up, from the melee button */
 	_input_melee_bit = 5,
-	_input_fire_bit = 6,
+	_input_fire_bit = 6, /* fire as one press, for melee attacks. player_action_update_latches keeps only its first tick */
 	_input_lean_left_bit = 7,
 	_input_lean_right_bit = 8,
 	_input_boost_bit = 11, /* k_unit_boost_button */
-	_input_primary_fire_held_bit = 16,
-	_input_secondary_fire_held_bit = 17,
+	_input_primary_fire_held_bit = 16, /* fire while held, the main weapon's first trigger */
+	_input_secondary_fire_held_bit = 17, /* the main weapon's second trigger, from the offhand trigger */
 	_input_main_switch_bit = 20, /* turns the main weapon's switch on or off, from the flashlight button */
 	_input_offhand_primary_fire_bit = 21,
 	_input_offhand_switch_bit = 25, /* the same for the offhand weapon */
 	_input_throw_grenade_bit = 26,
-	_input_non_multiplayer_b_button_bit = 29
+	_input_non_multiplayer_b_button_bit = 29 /* pulls the third trigger of the unit's weapons, set only outside multiplayer */
 };
 
 /* Turning speeds up while a stick axis stays at or beyond ramp_threshold.
@@ -82,8 +82,8 @@ struct s_player_turn_ramp
 /* The globals tag sets how players turn, aim, sprint and interact with objects. */
 struct s_player_look_settings
 {
-	real aim_slowdown; /* both assist weights are clamped between 0 and 1 */
-	real aim_tracking;
+	real aim_slowdown; /* share of the player's own turn that full aim assist takes away, clamped between 0 and 1 */
+	real aim_tracking; /* share of the target's motion that full aim assist adds, clamped between 0 and 1 */
 	byte unknown08[0x18 - 8];
 	point2f screen_shift; /* Both camera offsets are fractions of half the view height. */
 	real sprint_delay; /* seconds of forward movement before speed starts to rise */
@@ -98,7 +98,7 @@ struct s_player_look_settings
 	s_player_turn_ramp pitch_ramp;
 	real pitch_recenter_rate; /* radians toward level per unit of travel at 90 degrees of pitch error */
 	byte unknown60[0x6e - 0x60];
-	short recenter_delay_frames; /* pitch can recenter once the frame count exceeds this */
+	short recenter_delay_frames; /* pitch can recenter once recenter_frame_count exceeds this */
 	real minimum_up_angle; /* vehicle up angle above horizontal in radians, below which players can flip it */
 	short response_curve_count;
 	byte unknown76[2];
@@ -119,14 +119,16 @@ CHECK_OFFSET(s_player_look_settings, response_curve_count, 0x74);
 CHECK_OFFSET(s_player_look_settings, response_curve, 0x78);
 CHECK_OFFSET(s_player_look_settings, interaction_hold_seconds, 0x7c);
 
-/* The action builder supplies the settings and starts with a NULL gamepad. Sampling fills it if connected. */
+/* What player_control_build_action shares with player_control_read_gamepad. The builder supplies the
+   settings and a NULL gamepad. The reader fills in the gamepad if one is connected. */
 struct s_player_control_input_context
 {
-	s_input_state *gamepad;
+	s_input_controller_sample *gamepad;
 	s_player_look_settings *control_settings;
 };
 
-/* player_find_aim_target supplies the target copied into the action at target_object_index.
+/* The target that aim assist has chosen for a local player. player_find_aim_target fills it, and the
+   action builder copies it into the action at target_object_index.
    Missing indices are NONE. See s_player_targeting_weights for flags and scores. */
 struct s_aim_target
 {
@@ -179,7 +181,7 @@ struct s_player_control_action_state
 	byte unknown0a[2];
 	union
 	{
-		word blocked_buttons; /* Both masks below use one bit per e_gamepad_action. */
+		word blocked_buttons; /* Both masks use one bit per e_gamepad_action. The game clears them and never sets a bit. */
 		short signed_blocked_buttons;
 	};
 	union
@@ -199,7 +201,8 @@ struct s_player_control_action_state
 	vector2f movement;
 	real main_fire_pressure;
 	real offhand_fire_pressure;
-	/* Weapon slots, grenade type and zoom level follow the action ranges, including NONE.
+	/* Weapon slots run from 0 to 3, the grenade type is 0 or 1 and the zoom level runs from 0 to 3.
+	   Each can be NONE.
 	   The first three fields have the layout of s_unit_weapon_set and are copied as one long. */
 	short weapon_set_identifier; /* the unit's inventory version when the slots were chosen */
 	char main_hand_slot;
@@ -211,7 +214,8 @@ struct s_player_control_action_state
 		bool can_recenter_pitch;
 		byte can_recenter_pitch_byte;
 	};
-	char recenter_frame_count;
+	char recenter_frame_count; /* frames of strong forward or backward movement without looking up, at most 127.
+		player_control_build_action has the full conditions. */
 	byte unknown32[2];
 	/* A biped turns with its carrier, the object it stands on, from the second frame aboard. */
 	vector3f carrier_forward;

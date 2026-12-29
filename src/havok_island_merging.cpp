@@ -2,16 +2,20 @@
 // havok_world_merge_islands at the end of the file joins two islands into one. An island is a group of bodies that the
 // solver advances together.
 // The first island takes over the second one's bodies, actions and constraints. Actions run on bodies each step.
-// Constraints include joints and contacts. It also takes the second one's collision pairs, which
-// havok_island_merge_pairs sorts into its own list by the IDs of the two bodies, its pending overlaps and its
-// totals of solver storage.
-// Two requests pass on as well: to check the island for disconnected groups, and to recover it. The game asks for
-// recovery if the amount of overflow memory in use changes while it finds an island's collisions or merges it. The
-// amount covers both overflow pools, not just what one island uses.
+// Constraints include joints and contacts. It also takes over the second one's pending overlaps and its totals of
+// solver storage. havok_island_merge_pairs sorts the second one's collision pairs into the first one's list, by the
+// IDs of the two bodies.
+// Two requests pass on as well. One is to check the island for disconnected groups. The other is to recover it:
+// havok_recover_pending_islands then requests the deletion of selected objects of the island, or gives them fixed
+// motion if another machine controls them.
+// Overflow memory is extra memory that physics borrows when its main pool runs short. The game asks for recovery if
+// the amount in use changes while it finds an island's collisions or merges it. The amount covers both overflow
+// pools, not just what one island uses.
 #include "havok_growable_array.h"
 #include "havok_stack_arrays.h"
 #include "havok_island_membership.h"
 #include "havok_components.h"
+#include "havok_reference.h"
 
 // One end of a collision pair. These two words lie inside the collision record of a body or query volume: the index
 // of its bounding box in the sweep and the ID that sorts the pairs.
@@ -202,7 +206,7 @@ HAVOK_GROWABLE_ARRAY(s_havok_deferred_pairs, s_havok_deferred_pair);
 class c_havok_body_group_merge_view
 {
 public:
-	// Destroys the island. k_havok_island_destructor_free_flag also frees its storage. Unlike delete, a call has no
+	// Destroys the island. k_havok_destroy_free_storage_flag also frees its storage. Unlike delete, a call has no
 	// null check.
 	virtual void destroy(unsigned int flags) {}
 
@@ -314,7 +318,7 @@ void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *othe
 		{
 			island->needs_recovery = true;
 		}
-		other->destroy(k_havok_island_destructor_free_flag);
+		other->destroy(k_havok_destroy_free_storage_flag);
 	}
 	return island;
 }

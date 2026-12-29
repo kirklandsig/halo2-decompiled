@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // Animation playback looks up clips (single animations) by name or by mode, weapon and action.
-// Modes include stances such as crouching. A graph tag is the record that ties clips to a skeleton.
+// Modes include stances such as crouching. The parameter set names the action, such as moving forward.
+// A graph tag is the record that ties clips to a skeleton.
 // It can inherit clips from other graphs and map their nodes (bones) to its own. A clip ID gives
 // the inheritance index (NONE for this graph) and the clip's index in that graph.
 // Start at s_graph_tag::animation_get near the end for a base animation.
@@ -77,7 +78,9 @@ void animation_graph_request_clip_resource(s_graph_tag *graph, long animation_in
 	graph_animation_request(graph, animation_index);
 }
 
-// Requests urgent reads for streamed resources along a clip's variant list.
+// Requests urgent reads for the streamed resources of a clip and its variants. Variants are clips in
+// a linked list, and animation_graph_choose_variant picks one of them by weight.
+// Other comments in this file call this function the variant walk.
 // The walk needs an initialized, active cache and a nonempty ID (index other than NONE).
 // It visits the selected clip, then every clip after the root (the first variant).
 // Selecting a later variant visits it twice and skips the root. A duplicate queues no extra read.
@@ -94,15 +97,15 @@ void animation_graph_request_variants(s_graph_tag *graph, c_animation_in_graph a
 			clip_graph = animation_graph_lookup_parent(graph, animation_id.graph_index);
 		}
 		animation = graph_animation_get(clip_graph, animation_id.index);
-		if (animation->parent_animation != NONE)
+		if (animation->first_variant_index != NONE)
 		{
-			animation = graph_animation_get(clip_graph, animation->parent_animation);
+			animation = graph_animation_get(clip_graph, animation->first_variant_index);
 		}
 		animation_graph_request_clip_resource(clip_graph, animation_id.index);
-		while (animation->next_animation != NONE)
+		while (animation->next_variant_index != NONE)
 		{
-			graph_animation_request(clip_graph, animation->next_animation);
-			animation = graph_animation_get(clip_graph, animation->next_animation);
+			graph_animation_request(clip_graph, animation->next_variant_index);
+			animation = graph_animation_get(clip_graph, animation->next_variant_index);
 		}
 	}
 }
@@ -317,14 +320,14 @@ c_animation_in_graph *animation_graph_get_variant_root(s_graph_tag *graph, c_ani
 	{
 		s_animation *animation = animation_graph_resolve_and_request(graph, animation_id);
 
-		if (animation->parent_animation != NONE || animation->next_animation != NONE)
+		if (animation->first_variant_index != NONE || animation->next_variant_index != NONE)
 		{
-			// The original resolves the same ID again for its parent index, even at the root.
-			short parent_index = animation_graph_resolve_and_request(graph, animation_id)->parent_animation;
+			// The original resolves the same ID again for its first variant, even at the root.
+			short first_variant_index = animation_graph_resolve_and_request(graph, animation_id)->first_variant_index;
 
-			if (parent_index != NONE)
+			if (first_variant_index != NONE)
 			{
-				result.index = parent_index;
+				result.index = first_variant_index;
 			}
 		}
 	}
@@ -344,7 +347,7 @@ c_animation_in_graph *animation_graph_choose_variant(s_graph_tag *graph, c_anima
 	{
 		s_animation *animation = animation_graph_resolve_and_request(graph, animation_id);
 
-		if (animation->parent_animation != NONE || animation->next_animation != NONE)
+		if (animation->first_variant_index != NONE || animation->next_variant_index != NONE)
 		{
 			s_graph_tag *clip_graph = graph;
 
@@ -364,7 +367,7 @@ c_animation_in_graph *animation_graph_choose_variant(s_graph_tag *graph, c_anima
 					random_next_real(&g_random_seeds->deterministic_seed, NULL, 0) :
 					random_next_real(&g_random_seeds->local_seed, NULL, 0);
 
-				while (animation->next_animation != NONE)
+				while (animation->next_variant_index != NONE)
 				{
 					real weight = animation->weight;
 					short next_index;
@@ -373,7 +376,7 @@ c_animation_in_graph *animation_graph_choose_variant(s_graph_tag *graph, c_anima
 					{
 						break;
 					}
-					next_index = animation->next_animation;
+					next_index = animation->next_variant_index;
 
 					animation_id.index = next_index;
 					animation = graph_animation_get(clip_graph, next_index);
@@ -630,7 +633,8 @@ PRIVATE __forceinline void graph_resources_request(s_graph_tag *graph, long mode
 	}
 }
 
-// Sums consecutive movement values through the first primary event and through the end.
+// Estimates how far a clip carries the body, up to its first primary event (in melee, the strike)
+// and up to its end. Each distance is a sum of one movement value per frame.
 // The clip must be valid. Both sums are zero without movement data. Either output may be null.
 // The original advances one real per frame even for records of 2, 3 or 4 reals, so the sums
 // can mix axes and turns. The event sum stays zero without a primary event.
@@ -720,7 +724,8 @@ c_animation_in_graph s_graph_weapon_type::find_transition(long source_set, char 
 
 // Copies the next suspension entry's clip ID, marker, damage region and travel settings
 // into the iterator and returns true. Returns false after the last entry.
-// With the cache active, a nonempty ID starts the variant walk, which skips an unselected root.
+// With the cache active, a nonempty ID also requests the streamed data of the clip and its variants,
+// except a first variant that is not the clip itself (see animation_graph_request_variants).
 // @retail 0x1dceb0
 bool animation_graph_next_suspension(s_graph_suspension_iterator *iterator, s_graph_tag *graph)
 {
@@ -753,7 +758,8 @@ bool animation_graph_next_suspension(s_graph_suspension_iterator *iterator, s_gr
 
 /* Returns the first clip ID with this name, or an ID with index NONE on failure.
    Searches this graph, then inherited graphs in order, stopping at the first match or null graph.
-   With the cache active, a match starts the variant walk, which skips an unselected root.
+   With the cache active, a match also requests the streamed data of the clip and its variants,
+   except a first variant that is not the clip itself (see animation_graph_request_variants).
    The null check on this matches the original's code. */
 // @retail 0x1dd0b0
 c_animation_in_graph s_graph_tag::animation_by_name(long name)
@@ -1502,7 +1508,8 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 		}
 
 	check_mode_entry:
-		// Skip a wildcard lookup if the requested name was already "any".
+		// With the mode found, look up the class and then the type. Each level skips its fallback
+		// if the requested name was already "any".
 		if (iterator->mode_entry)
 		{
 			if (!iterator->class_entry)

@@ -1,4 +1,5 @@
-/* Each controller keeps a profile and an optional online user for sign-in.
+/* Signs a controller's slot in and out. Each controller has one slot (player_slots.h).
+   s_player_slot_profile is the part of it that keeps a profile and an optional online user for sign-in.
    The slot can remember a sign-in or sign-out even without a running task. */
 
 #ifndef PLAYER_SLOT_SIGN_IN_H
@@ -17,8 +18,9 @@ enum e_player_slot_task
 	_player_slot_task_sign_out
 };
 
-/* True means the change finished immediately. Sign-in reports false if the file index is NONE,
-   even for Guest. All online task completions report false, including a successful logon. */
+/* Called when a sign-in or a sign-out ends. succeeded_immediately is true only for a change that finished at once.
+   Sign-in reports false if the file index is NONE, even for Guest. All online task completions report false,
+   including a successful logon. */
 typedef void (__stdcall *player_sign_in_callback)(long controller_index, bool succeeded_immediately);
 
 /* The controller's pending choice of profile and online user.
@@ -30,25 +32,29 @@ struct s_player_slot_profile
 	/* Clears the pending choice and assigns this record to a controller. */
 	void initialize(long controller_index);
 
-	/* Loads settings without signing in. NONE loads Guest, but sign_in requires a file index.
-	   A failed load leaves the file index alone. */
-	void set_profile_index(long profile_index);
+	/* Loads a saved profile's settings for a later sign_in and leaves the slot as it is. NONE loads Guest, but
+	   sign_in requires a file index. A failed load leaves the file index alone. */
+	void load_profile(long profile_index);
 
-	/* Signs the slot in locally with a saved profile or with Guest for NONE.
+	/* Loads a saved profile, or Guest for NONE, and puts it into the slot at once, without logging on. That
+	   signs in a slot that was signed out. An online slot stays online.
 	   For a non-default profile with a file index, it remembers the online user's gamertag
 	   or clears it if there is no user ID. A failed load leaves the active profile unchanged
 	   but can repair the name, subtitles and appearance in the pending settings. */
-	void set_profile(long profile_index);
+	void apply_profile(long profile_index);
 
-	/* Asks for confirmation before signing out and keeps the callback for the result. */
-	void show_dialog(player_sign_in_callback callback, long dialog_id);
+	/* Asks the player in the dialog dialog_id (dialog_screens.h) whether to sign out, and keeps the callback for
+	   the result. Only a yes signs the slot out. */
+	void confirm_sign_out(player_sign_in_callback callback, long dialog_id);
 
 	/* Signs in locally or requests online sign-in. A missing file index fails immediately.
-	   An open or queued dialog leaves online sign-in pending with the callback saved. */
+	   If a dialog is open or queued, online sign-in does not start and nothing tries again later.
+	   The callback stays saved. */
 	void sign_in(player_sign_in_callback callback);
 
-	/* Tries to add the user to a new or existing online logon. A busy dialog channel leaves
-	   the request pending. Otherwise it stops voice and calls sign_in_failed if it gets no task. */
+	/* Tries to add the user to a new or existing online logon. If the dialog channel is busy, it does
+	   nothing and nothing tries again later. Otherwise it stops voice and calls sign_in_failed if it
+	   gets no task. */
 	void sign_in_live();
 
 	/* Ends sign-in, tries to restart voice and reports false. The online task can stay open. */
@@ -61,8 +67,9 @@ struct s_player_slot_profile
 	   Both removal without a task and full sign-out leave task_type set to sign-out. */
 	void sign_out();
 
-	/* Signs out the slot and its guests, tries to restart voice and reports false,
-	   even on early closure of the waiting screen. */
+	/* Finishes an online sign-out. Signs out the slot and its guests, tries to restart voice and
+	   reports false. A sign-out normally ends here and not in task_succeeded, because the removed user
+	   is absent from the logon results. This also runs on early closure of the waiting screen. */
 	void signed_out();
 
 	/* Completes the pending task: applies the profile and online user, or signs out the slot and
@@ -90,13 +97,13 @@ struct s_player_slot_sign_in_view
 	dword second_memory_unit : 1;
 	dword can_talk : 1;
 	dword signed_in : 1;
-	dword live : 1;
+	dword live : 1;  /* The slot has an online user. */
 	dword : 26;
 	long session_user_index;  /* NONE until a session user is assigned. */
 	byte skipped_session_and_profile_data[0x208 - 0x8];
 	s_player_slot_profile sign_in_profile;
 	// Presence describes the player's activity to friends.
-	byte skipped_online_and_presence_data[sizeof(s_player_slot) - 0x46c];
+	byte skipped_online_and_presence_data[sizeof(s_player_slot) - 0x208 - sizeof(s_player_slot_profile)];
 };
 
 CHECK_SIZE(s_player_slot_sign_in_view, sizeof(s_player_slot));
@@ -121,7 +128,7 @@ inline long next_controller_index(long index)
 	return next;
 }
 
-/* Tells whether two gamertags are the same, including upper and lower case. */
+/* Tells whether two gamertags are exactly the same. A difference in upper or lower case makes them different. */
 bool __fastcall gamertag_is_equal(char const *first_gamertag, char const *second_gamertag);
 
 /* Fails a pending sign-in or finishes a pending sign-out when the waiting screen closes during a change

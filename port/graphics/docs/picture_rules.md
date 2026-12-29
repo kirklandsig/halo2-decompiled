@@ -85,7 +85,7 @@ stencil and counts in no visibility test. The pattern is the one set when the
 draw is made.
 
 The game's code says that words are rows and a 1 is drawn (`stipple_patterns_build`,
-`opacity_mask_for_value`), not which end is column 0: open drivers for related chips
+`stipple_pattern_for_opacity`), not which end is column 0: open drivers for related chips
 put the leftmost column at the highest bit.
 
 ## The visibility tests

@@ -7,7 +7,7 @@
 
 enum
 {
-	k_havok_world_entity_limit = 0x352
+	k_havok_world_entity_limit = 850
 };
 
 extern long g_havok_world_entity_count;

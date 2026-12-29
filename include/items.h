@@ -55,8 +55,8 @@ void __fastcall item_stand_upright(long object_index);
 
 /* Adds impulse directly to linear velocity in world units per second and adds random spin.
    Skips attached items, carried items and items with the ignores_impulses flag.
-   Outside multiplayer, trigger_effect also starts the countdown for items that detonate on impulse. */
-void __fastcall item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_effect);
+   Outside multiplayer, can_start_countdown also lets it start the countdown of an item that detonates on impulse. */
+void __fastcall item_apply_impulse(vector3f const *impulse, long item_index, bool can_start_countdown);
 
 /* Gives an item to a unit, or drops it if owner_index is NONE. Pickup clears support and releases the
    item's simulation entity. A drop restarts its lifetime and requests a new simulation entity. Both changes

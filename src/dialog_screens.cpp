@@ -55,7 +55,7 @@ public:
 	virtual long get_item_count();
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_dialog_choice_count];
 	dialog_choice_callback first_chosen;
@@ -73,7 +73,7 @@ public:
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
-	void handle_button(s_controller_reference **controller, long *item);
+	void handle_button(s_widget_event_header **controller, long *item);
 
 	c_menu_push_button button;
 	c_list_item_handler handler;
@@ -211,9 +211,9 @@ void c_dialog_screen::update_tree()
 
 	((c_widget *)(void *)this)->widget_update_tree();
 	if (title_widget)
-		title_widget->widget_get_text_buffer()->set_text(title);
+		title_widget->widget_get_text()->set_text(title);
 	if (message_widget)
-		message_widget->widget_get_text_buffer()->set_text(message);
+		message_widget->widget_get_text()->set_text(message);
 	if (on_update && on_update(this, dialog_id) && !ANIMATION_FLAG(animation, _animation_closing_bit))
 		start_animation(_widget_animation_close);
 }
@@ -335,7 +335,7 @@ void c_dialog_ok_screen::load(void *parameters)
 
 /* closes the dialog, unless there is a callback and it returns false */
 // @retail 0x19b97a
-void c_dialog_ok_screen::handle_button(s_controller_reference **controller, long *item)
+void c_dialog_ok_screen::handle_button(s_widget_event_header **controller, long *item)
 {
 	bool close;
 
@@ -363,7 +363,7 @@ c_dialog_choice_list::c_dialog_choice_list(word user_flags) :
 	handler(this, (list_item_method)&c_dialog_choice_list::handle_item)
 {
 	// The two record slots identify the choices. The handlers use the low half of the datum index.
-	data = user_interface_data_new("error ok/cancel list", k_dialog_choice_count, (long)sizeof(s_list_item_datum));
+	data = user_interface_data_new("error ok/cancel list", k_dialog_choice_count, (long)sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -391,13 +391,13 @@ void c_dialog_choice_list::bind_item_row(c_ui_widget *item, long unused)
 		{
 		case _dialog_first_choice:
 			if (first && *first)
-				text->widget_get_text_buffer()->set_text(first);
+				text->widget_get_text()->set_text(first);
 			else
 				text->widget_text_set_from_screen(_text_dialog_ok);
 			break;
 		case _dialog_second_choice:
 			if (second && *second)
-				text->widget_get_text_buffer()->set_text(second);
+				text->widget_get_text()->set_text(second);
 			else
 				text->widget_text_set_from_screen(_text_dialog_cancel);
 			break;
@@ -407,7 +407,7 @@ void c_dialog_choice_list::bind_item_row(c_ui_widget *item, long unused)
 
 /* closes the dialog, unless the choice has a callback and it returns false */
 // @retail 0x19bb1e
-void c_dialog_choice_list::handle_item(s_controller_reference **controller, long *item)
+void c_dialog_choice_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	dialog_choice_callback callback;
 
@@ -505,7 +505,7 @@ bool c_dialog_choice_screen::handle_event(s_widget_event *event)
 			long item = _dialog_second_choice;
 
 			// Both event views put the controller index at offset 4.
-			list.handle_item((s_controller_reference **)&event, &item);
+			list.handle_item((s_widget_event_header **)&event, &item);
 			return true;
 		}
 		}

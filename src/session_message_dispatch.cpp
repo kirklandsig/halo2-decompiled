@@ -41,9 +41,6 @@ inline __declspec(noinline) bool link_connection_get_address(s_link_connection *
 /* While a search over System Link, the local network, is active, system_link.search_id holds its random ID. */
 s_network_link_globals g_network_link_globals;
 
-// Endpoint zero carries connections to other machines (e_link_endpoint in link_endpoints_and_routes.cpp).
-enum { _link_endpoint_connection = 0 };
-
 // Looks up a session by ID among the party, the match and the session being joined.
 // Only sessions with a key can match.
 // @retail 0x75800
@@ -97,7 +94,8 @@ void __stdcall network_message_handle_search_reply(const s_network_message_searc
 
 // Answers a System Link search by broadcasting a description of the party that this machine hosts over System Link.
 // The query needs the right version. The description and this machine's own address must be available.
-// The reply repeats the search ID. A host that searches too knows its own query by that ID and ignores it.
+// A query carries the ID of its search in session_id, and the reply repeats it. A host that searches too knows its
+// own query by that ID and ignores it.
 // @retail 0x93fa0
 void __stdcall network_message_answer_search(c_session_message_dispatcher *handler, void const *message)
 {
@@ -107,8 +105,8 @@ void __stdcall network_message_answer_search(c_session_message_dispatcher *handl
 		bool own_query = false;
 		if (g_network_link_globals.system_link.active)
 		{
-			s_session_id active_nonce = g_network_link_globals.system_link.search_id;
-			own_query = memcmp(&query->session_id, &active_nonce, sizeof(active_nonce)) == 0;
+			s_session_id active_search_id = g_network_link_globals.system_link.search_id;
+			own_query = memcmp(&query->session_id, &active_search_id, sizeof(active_search_id)) == 0;
 		}
 		c_network_game_session *hosted_session;
 		if (!own_query && network_session_manager_get_hosted_session(&hosted_session))
@@ -238,6 +236,8 @@ void __stdcall network_message_finish_leaving(c_session_message_dispatcher *hand
 
 // The next handlers find the session that the message names. Most check the sender by its connection or pass its
 // address on for the session to check. Requests to change the session go on only if this machine is its host.
+// A member is a machine in the session. A peer is a member other than the host. The leader is the member that
+// chooses what to play, and it can be a peer.
 // A message declared as an s_session_id is passed by its first field, the ID. handle_election,
 // handle_time_synchronize, handle_membership_update, handle_player_add and handle_parameters_update also need
 // the fields behind it, so their callers must pass the full message. The others read only the ID.
@@ -250,7 +250,7 @@ void __stdcall network_message_finish_leaving(c_session_message_dispatcher *hand
 void c_session_message_dispatcher::handle_host_handoff(const s_network_message_handoff *message, long connection_index)
 {
 	c_network_game_session *session = network_session_manager_find_session(session_list, &message->session_id);
-	if (session && network_session_channel_is_host(session, connection_index))
+	if (session && network_session_connection_is_host(session, connection_index))
 		network_session_handle_host_handoff(session, message);
 }
 
@@ -269,7 +269,7 @@ void c_session_message_dispatcher::handle_host_handoff_acknowledge(const s_netwo
 void c_session_message_dispatcher::handle_host_transition(const s_session_id *message, long connection_index)
 {
 	c_network_game_session *session = network_session_manager_find_session(session_list, message);
-	if (session && network_session_channel_is_host(session, connection_index) &&
+	if (session && network_session_connection_is_host(session, connection_index) &&
 		session->pending_host_index == session->local_member_index)
 		network_session_become_host(session, session->session_mode == _network_session_mode_in_game);
 }
@@ -376,12 +376,12 @@ void c_session_message_dispatcher::handle_time_synchronize(const s_session_id *m
 void c_session_message_dispatcher::handle_membership_update(const s_session_id *message, long connection_index)
 {
 	c_network_game_session *session = network_session_manager_find_session(session_list, message);
-	if (session && network_session_channel_is_host(session, connection_index))
+	if (session && network_session_connection_is_host(session, connection_index))
 		network_session_handle_membership_update(session, message);
 }
 
-// Passes on a machine's settings if this machine is the host. Here and in the next three handlers,
-// the connection identifies the sender.
+// Passes on a machine's report on itself if this machine is the host. The report has its names, map progress
+// and connection quality. Here and in the session handlers below, the connection identifies the sender.
 // @retail 0x94640
 void c_session_message_dispatcher::handle_peer_properties(const s_network_message_peer_properties *message, long connection_index)
 {
@@ -422,7 +422,7 @@ void c_session_message_dispatcher::handle_player_add(const s_session_id *message
 void c_session_message_dispatcher::handle_player_refuse(const s_network_message_player_refuse *message, long connection_index)
 {
 	c_network_game_session *session = network_session_manager_find_session(session_list, &message->session_id);
-	if (session && network_session_channel_is_host(session, connection_index))
+	if (session && network_session_connection_is_host(session, connection_index))
 		network_session_handle_player_refuse(session, message, connection_index);
 }
 
@@ -449,7 +449,7 @@ void c_session_message_dispatcher::handle_player_properties(const s_network_mess
 void c_session_message_dispatcher::handle_parameters_update(const s_session_id *message, long connection_index)
 {
 	c_network_game_session *session = network_session_manager_find_session(session_list, message);
-	if (session && network_session_channel_is_host(session, connection_index))
+	if (session && network_session_connection_is_host(session, connection_index))
 		network_session_handle_parameters_update(session, message);
 }
 
@@ -503,7 +503,7 @@ CHECK_SIZE(s_network_message_game_results, k_game_results_message_size);
 static inline c_simulation_view *simulation_get_view_by_connection(long connection_index)
 {
 	c_simulation_view *view = NULL;
-	if (g_simulation_initialized && SIMULATION_WORLD->state)
+	if (g_simulation_initialized && SIMULATION_WORLD->role)
 		view = simulation_world_find_view_by_connection(SIMULATION_WORLD, connection_index);
 	return view;
 }
@@ -528,7 +528,7 @@ void c_session_message_dispatcher::handle_player_acknowledge(const s_player_ackn
 {
 	c_simulation_view *view = simulation_get_view_by_connection(connection_index);
 	if (view && ((1 << view->type) & (1 << _view_synchronous_client | 1 << _view_distributed_client)))
-		view->update_player_mask(message->player_mask, message->valid_mask, message->keys);
+		view->update_player_mask(message->player_mask, message->in_game_mask, message->keys);
 }
 
 // Offers the synchronous host's tick to the queue when the world allows ticks. The queue ignores an old tick.
@@ -585,7 +585,7 @@ void c_session_message_dispatcher::handle_game_results(const s_network_message_g
 {
 	c_simulation_view *view = simulation_get_view_by_connection(connection_index);
 	if (view && view->type == _view_distributed_authority)
-		view->baseline_update(message->view_id, message->sequence, &message->update);
+		view->apply_results_update(message->view_id, message->sequence, &message->update);
 }
 
 // The connection in this slot of the table, the same lookup as link_connection_get.
@@ -616,6 +616,8 @@ static __forceinline void link_connection_close_refused(s_link_connection *conne
 // Closes a connection being opened if the refusal names its current local sequence and gives a reason
 // that ends the handshake. Other refusal reasons leave the connection open. An established connection
 // ignores refusals even when the sequence number matches.
+// The local sequence is the number this machine gave its latest handshake on the connection. An answer to an
+// earlier handshake names an older number and is ignored. The peer sequence is the other machine's number.
 // @retail 0x94ae0
 void network_message_handle_connect_refuse(long connection_index, const s_network_message_connect_refuse *message)
 {

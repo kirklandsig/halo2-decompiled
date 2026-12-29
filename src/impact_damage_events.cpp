@@ -5,7 +5,8 @@
    Start with havok_component_apply_collision_damage in havok_component_collision_damage.cpp.
    It scans contacts, then applies transferred damage and speed damage to the moving object.
    It tests surfaces for shattering before transferring damage to fixed objects and objects
-   that follow prescribed motion. The object that is hurt sets the damage limits.
+   that follow prescribed motion. The object that is hurt sets the damage limits. An impact of the last 0.35 seconds
+   (havok_component_last_impact_is_recent) counts too: it can stand in for speed and add to the damage.
    The damage owner is whoever gets credit for the harm. For a transfer that is the striker's owner. */
 
 #include "base_definitions.h"
@@ -37,13 +38,6 @@ CHECK_OFFSET(s_collision_bsp_surface_view, breakable_index, 5);
 CHECK_OFFSET(s_collision_damage_entry, instance_index, 0x88);
 CHECK_SIZE(s_collision_damage_entry, 0x94);
 
-// The globals tag points to the damage definition shared by all three kinds of hit.
-struct s_collision_damage_globals
-{
-	byte unknown00[0xbc];
-	s_tag_reference *collision_damage;
-};
-
 // Where a contact lies in the level's geometry. The instance is NONE for a surface of the level itself.
 struct s_collision_damage_location
 {
@@ -58,10 +52,10 @@ PRIVATE __forceinline s_havok_component_contact *collision_damage_contact_get(s_
 	return &component->contacts.data[index];
 }
 
-/* Finds the geometry instance, surface index and breakable index for a contact.
-   When the top three bits of its shape key read 001, the low 16 bits name a level surface
-   and the instance is NONE. Otherwise they name an instance and bits 16 through 28 select its surface.
-   havok_bsp_surface_keys.h describes the key. */
+/* Finds the geometry instance, surface index and breakable index for a contact from its shape key.
+   The key has a kind, a part and an index (havok_bsp_surface_keys.h). For _level_key_kind_structure_surface
+   the index names a surface of the level itself and the instance is NONE. Otherwise it names an instance and
+   the part selects a surface of that. */
 PRIVATE __forceinline void collision_damage_location(dword key, long *instance, long *breakable_index, long *surface)
 {
 	long absolute_index = key & k_level_key_index_mask;
@@ -106,8 +100,7 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 		s_collision_damage_location location;
 		collision_damage_location(contact->shape_key, &location.instance, &location.breakable_index, &location.surface);
 		// The surface entry begins with a complete damage event.
-		damage_event_initialize((s_damage_event *)entry,
-			((s_collision_damage_globals *)g_globals_tag)->collision_damage->tag_index);
+		damage_event_initialize((s_damage_event *)entry, g_globals_tag->collision_damage->tag_index);
 		entry->origin = contact->position;
 		entry->position = contact->position;
 		entry->direction = contact->normal;
@@ -209,7 +202,7 @@ bool havok_collision_apply_speed_damage(long object_index, point3f const *positi
 	(void)&use_striker_owner;
 	(void)&striker_index;
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-	s_object_definition *limits = (s_object_definition *)
+	s_object_definition *definition = (s_object_definition *)
 		g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	bool result = false;
 	real maximum_impulse = object_impulse > world_impulse ? object_impulse : world_impulse;
@@ -219,18 +212,17 @@ bool havok_collision_apply_speed_damage(long object_index, point3f const *positi
 		if (speed > k_speed_damage_minimum_speed || collision_damage_recent_inlined(component))
 		{
 			// The original tests only the low byte of what the eligibility functions return.
-			if (maximum_impulse > limits->contact_impulse_bounds.lo &&
-				limits->contact_impulse_bounds.hi - limits->contact_impulse_bounds.lo >= k_collision_damage_epsilon &&
+			if (maximum_impulse > definition->contact_impulse_bounds.lo &&
+				definition->contact_impulse_bounds.hi - definition->contact_impulse_bounds.lo >= k_collision_damage_epsilon &&
 				(byte)collision_damage_object_is_eligible(object_index))
 			{
 				// Map the stronger impulse to the damage scale in the object's tag.
-				real lower = limits->contact_damage_scale.lo;
-				real upper = limits->contact_damage_scale.hi;
+				real lower = definition->contact_damage_scale.lo;
+				real upper = definition->contact_damage_scale.hi;
 				s_collision_damage_event event;
-				damage_event_initialize((s_damage_event *)&event,
-					((s_collision_damage_globals *)g_globals_tag)->collision_damage->tag_index);
-				real damage_scale = (maximum_impulse - limits->contact_impulse_bounds.lo) * (upper - lower) /
-					(limits->contact_impulse_bounds.hi - limits->contact_impulse_bounds.lo) + lower;
+				damage_event_initialize((s_damage_event *)&event, g_globals_tag->collision_damage->tag_index);
+				real damage_scale = (maximum_impulse - definition->contact_impulse_bounds.lo) * (upper - lower) /
+					(definition->contact_impulse_bounds.hi - definition->contact_impulse_bounds.lo) + lower;
 				event.damage_kind = _damage_collision;
 				event.scale = lower > damage_scale ? lower : damage_scale > upper ? upper : damage_scale;
 				event.origin = *position;
@@ -320,7 +312,7 @@ bool havok_collision_apply_transferred_damage(point3f const *position, long targ
 					real lower = target_definition->transferred_damage_scale.lo;
 					real upper = target_definition->transferred_damage_scale.hi;
 					real scale_span = upper - lower;
-					long damage_index = ((s_collision_damage_globals *)g_globals_tag)->collision_damage->tag_index;
+					long damage_index = g_globals_tag->collision_damage->tag_index;
 					{
 						s_collision_damage_event event;
 						damage_event_initialize((s_damage_event *)&event, damage_index);

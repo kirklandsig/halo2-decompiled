@@ -1,4 +1,7 @@
-/* The level's BSP tree divides space into leaves, which are grouped into clusters, about a room each. Clusters
+/* Answers questions about the clusters of the level: which of them a sphere or a cone reaches, how far away a
+   portal is, which sky a cluster has and which leaf of the BSP tree holds a point. It also has the record of
+   the portals that machines control.
+   The level's BSP tree divides space into leaves, which are grouped into clusters, about a room each. Clusters
    open to each other through portals. Sphere and cone searches, sound and visibility go from cluster to
    cluster through them. A cluster also selects the sky behind the level. */
 
@@ -14,13 +17,13 @@ union vector3f;
 struct s_structure_bsp_tag;
 struct s_structure_portal;
 
-struct s_object_mapping_entry;
+struct s_machine_portal_range;
 
 /* The portals that machines such as doors open and close. Each machine has a run of portal_indices. */
 struct s_machine_portal_references
 {
 	long machine_count;
-	s_object_mapping_entry *machines;  /* the range of portal_indices that each placed machine controls */
+	s_machine_portal_range *machines;  /* the range of portal_indices that each placed machine controls */
 	byte unknown08[4];
 	short *portal_indices;
 };

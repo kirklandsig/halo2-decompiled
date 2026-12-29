@@ -4,7 +4,9 @@
    a range belong to hs_script_execution.h, which declares the remaining signatures.
    Look up an exact index in g_hs_functions_table in hs_evaluation.cpp.
    Below the signatures, hs_thread_return_value begins the interpreter helpers and
-   hs_objects_delete_by_type begins the game operations called by evaluators. */
+   hs_objects_delete_by_type begins the game operations called by evaluators.
+   Most of these functions are defined in the source files of their own subjects,
+   such as trigger_volumes.cpp and cutscene_state.cpp. */
 
 #ifndef HS_GAME_EVALUATORS_H
 #define HS_GAME_EVALUATORS_H
@@ -79,6 +81,7 @@ extern long g_weather_stopped;
 extern s_fade_record *g_weather_fade_record;
 
 /* The console checker looks up these signatures by their linker names in config/globals.csv. */
+#define g_hs_object_phantom_minimum_power_signature g_hs_object_force_open_signature
 #define g_hs_ground_adhesion_delay_signature g_hs_physics_timeout_signature
 #define g_hs_ai_set_blindness_signature g_hs_ai_suppress_perception_signature
 #define g_hs_ai_set_unassigned_actor_flag_signature g_hs_command_318_signature
@@ -91,6 +94,7 @@ extern s_fade_record *g_weather_fade_record;
 #define g_hs_checkpoint_no_projectiles_or_dead_players_signature g_hs_checkpoint_projectile_check_signature
 #define g_hs_vehicle_get_script_value_signature g_hs_command_622_signature
 #define g_hs_constant_false_alias_signature g_hs_command_722_signature
+#define g_hs_campaign_modifier_enable_signature g_hs_hud_message_once_signature
 #define g_hs_constant_55_signature g_hs_command_888_signature
 #define g_hs_bloom_set_brightness_weight_signature g_hs_bloom_set_scale_signature
 #define g_hs_bloom_set_alpha_boost_signature g_hs_bloom_set_offset_signature
@@ -143,7 +147,8 @@ extern s_hs_builtin_signature const g_hs_blend_named_value_signature;
 extern s_hs_builtin_signature const g_hs_clear_named_value_signature;
 extern s_hs_builtin_signature const g_hs_clear_object_values_signature;
 extern s_hs_builtin_signature const g_hs_object_physics_signature;
-extern s_hs_builtin_signature const g_hs_object_force_open_signature;
+/* Set whether a machine's phantoms, volumes that push the objects inside them, keep full force without power. */
+extern s_hs_builtin_signature const g_hs_object_phantom_minimum_power_signature;
 extern s_hs_builtin_signature const g_hs_object_wake_signature;
 extern s_hs_builtin_signature const g_hs_actor_firing_block_signature;
 extern s_hs_builtin_signature const g_hs_actor_melee_restriction_signature;
@@ -732,7 +737,7 @@ extern s_hs_builtin_signature const g_hs_weather_set_strength_signature;
 extern s_hs_builtin_signature const g_hs_attach_player_weapon_signature;
 extern s_hs_builtin_signature const g_hs_object_reattach_children_signature;
 extern s_hs_builtin_signature const g_hs_vehicle_enable_spray_signature;
-extern s_hs_builtin_signature const g_hs_hud_message_once_signature;
+extern s_hs_builtin_signature const g_hs_campaign_modifier_enable_signature;
 extern s_hs_builtin_signature const g_hs_campaign_modifier_is_active_signature;
 extern s_hs_builtin_signature const g_hs_sound_set_volumes_signature;
 extern s_hs_builtin_signature const g_hs_sound_reload_effects_signature;

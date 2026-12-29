@@ -42,7 +42,7 @@ CHECK_OFFSET(s_simulation_controller, action, 0x2c);
 /* Tells whether this machine decides the game: true in every world role but the two of a client. */
 static inline bool controller_world_is_authority(c_simulation_world_state *world)
 {
-	return world->state != _world_synchronous_client && world->state != _world_distributed_client;
+	return world->role != _world_synchronous_client && world->role != _world_distributed_client;
 }
 
 /* Writes the action to apply for a player and returns true, or returns false and leaves output untouched.

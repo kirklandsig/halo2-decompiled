@@ -22,8 +22,9 @@ enum
 	k_message_recipient_limit = 100
 };
 
-/* The friends and clan tabs borrow their lists from g_online_player_data. get_item_data
-   and get_item_count describe row widgets. get_items returns the menu's pending messages. */
+/* The base of the friends list and the clan list. Both borrow their records from the pools of
+   g_online_player_data and do not free them. get_item_data and get_item_count describe row widgets.
+   get_companion_entries returns the menu's pending messages, which the rows count. */
 class c_y_menu_list : public c_list_widget_with_items
 {
 public:
@@ -36,7 +37,7 @@ public:
 	   Hide its groups if the user is signed out or the record cannot be found. */
 	virtual void bind_item_row(c_ui_widget *item, long unused) = 0;
 	/* Return the menu's pending messages and write their number to count. */
-	virtual void *get_items(long *count) = 0;
+	virtual void *get_companion_entries(long *count) = 0;
 
 	long controller_index;
 };
@@ -53,11 +54,11 @@ public:
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 	virtual void *get_item_data();
 	virtual long get_item_count();
-	virtual void *get_items(long *count);
+	virtual void *get_companion_entries(long *count);
 
 	/* Open a message from the selected friend or, if none qualifies, the friend's actions.
 	   Skip clan invitations. The empty row opens the keyboard for a new friend request. */
-	void handle_item(s_controller_reference **controller, long *datum_index);
+	void handle_item(s_widget_event_header **controller, long *datum_index);
 
 	/* the gamertag typed into the virtual keyboard */
 	word name[XONLINE_GAMERTAG_SIZE];
@@ -83,12 +84,12 @@ public:
 	   one copy of functions with the same code. */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return NUMBEROF(items); }
-	virtual void *get_items(long *count);
+	virtual void *get_companion_entries(long *count);
 
 	/* Open a message from the selected player or, if none qualifies, the player's actions.
 	   Skip friend requests. The empty row offers an invitation with permission, or clan
 	   creation for a user without a clan once Xbox Live tasks finish. */
-	void handle_item(s_controller_reference **controller, long *reference_index);
+	void handle_item(s_widget_event_header **controller, long *reference_index);
 
 	/* the gamertag typed into the virtual keyboard */
 	word name[XONLINE_GAMERTAG_SIZE];
@@ -116,7 +117,7 @@ public:
 
 	/* Open messages for a pending game invitation, otherwise the player's actions.
 	   A zero account ID opens neither screen. Messages can include more than the invitation. */
-	void handle_item(s_controller_reference **controller, long *datum_index);
+	void handle_item(s_widget_event_header **controller, long *datum_index);
 
 	long controller_index;
 	c_ui_list_entry items[k_y_menu_row_count];
@@ -202,7 +203,7 @@ class c_y_menu_tab_bar : public c_ui_widget
 public:
 	c_y_menu_tab_bar(word user_flags);
 
-	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
+	virtual c_ui_text_base *widget_get_text() { return 0; }
 	virtual void initialize();
 	/* Move between tabs and return true if the tab bar or the base widget handles the event.
 	   Left and Right skip hidden tabs and wrap at the ends. Both count as handled even if

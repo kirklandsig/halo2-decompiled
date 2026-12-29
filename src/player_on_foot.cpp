@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Tests whether the player's movement can turn the biped to face along or across the direction of travel. */
+/* Tells whether a player goes on foot. Only then does player_align_facing_to_movement (player_interaction.cpp)
+   turn the player to face along or across the direction of travel. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"

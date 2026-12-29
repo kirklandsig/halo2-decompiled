@@ -1,5 +1,9 @@
-/* Physics contacts supply the bodies, materials and contact geometry that the game
-   uses to group impacts and choose their sounds and effects. */
+/* An impact stands for a group of nearby physics contacts, so that they can share sounds and effects.
+   A joint or a vehicle's friction point can have an impact too. This file declares the contact that finds
+   or creates an impact, the record of an impact and the functions that create, match, update and delete impacts.
+   Contacts supply the bodies, materials and contact geometry that the game uses to group impacts
+   and choose their sounds and effects. A physics component holds the bodies of one object.
+   Start at s_impact and impacts_update. */
 
 #ifndef IMPACTS_H
 #define IMPACTS_H
@@ -24,10 +28,9 @@ public:
 	short m_index;
 };
 
-/* The type selects a block in the physics model and the index selects an entry.
-   The same pair can identify a shape such as a sphere or box, or a joint.
-   In an impact the key identifies a joint. Ordinary contacts and vehicle
-   friction points set both parts to NONE. */
+/* Names one entry of a physics model. The type selects a block of the model and the index an entry in it.
+   Some keys name a shape, such as a sphere or box, others a joint. The two number their types separately, so the
+   place of a key tells which it is. In an impact it names a joint. */
 struct s_physics_model_shape_key
 {
 	short type;
@@ -35,7 +38,7 @@ struct s_physics_model_shape_key
 };
 
 /* A physics model's array of shapes, joints or shape data. The block kind sets the element size. */
-struct s_impact_tag_block
+struct s_physics_model_block
 {
 	long count;
 	byte *address;
@@ -62,20 +65,23 @@ struct s_impact_data
 	long friction_point_index; /* NONE for ordinary contacts and joints. */
 	bool is_shared_sound;
 	byte unknown39;
-	s_physics_model_shape_key shape;
+	s_physics_model_shape_key joint; /* Both parts are NONE for ordinary contacts and friction points. */
 };
 
 /* The number of impacts that can exist at once, and of the component lists that hold them. */
 #define k_maximum_impacts 0x20
 
+/* How the two sides of an impact move against each other. */
 enum e_impact_type
 {
 	_impact_hit = 0,
-	_impact_quiet = 1,
+	_impact_quiet = 1, /* They touch without a hit and too slowly to roll or slide. */
 	_impact_rolling = 2,
 	_impact_sliding = 3
 };
 
+// One impact with its sounds and effects. It stands for a group of nearby contacts, a joint, a vehicle's
+// friction point or the sound that several friction points share.
 // Playback can lag behind the contact. The type field records the current motion.
 // playback_mode records the current loop mode or NONE. pending_type keeps the
 // last requested loop mode even after the change takes effect or the loop stops.
@@ -92,8 +98,10 @@ struct s_impact
 			byte : 6;
 		};
 	};
-	char sort_index;
-	real priority; // Capped squared camera distance before merging, scaled by 1.5 for loops or effects
+	char sort_index; // Slot in g_impacts_by_priority, or NONE
+	// A larger value makes the impact easier to drop. It is the capped squared distance to the nearest camera before
+	// merging, times 1.5 while the impact has a loop or effect.
+	real priority;
 	short reference_count; // Contacts, joints and friction points can hold references
 	char inactive_ticks;
 	char sound_size;
@@ -106,7 +114,8 @@ struct s_impact
 	byte unknown12[2];
 	real peak_impulse_strength;
 	real pending_impulse_strength;
-	char impulse_age_ticks; // To space out hits, this counts up to 126 updates starting with the last playback attempt, even without a tag.
+	// Spaces out hits. Counts up to 126 updates from the last attempt to play one, even if no tag was found for it.
+	char impulse_age_ticks;
 	char playback_mode;
 	char active_type_ticks;
 	char pending_type;
@@ -129,7 +138,7 @@ struct s_impact
 	vector3f motion_direction;
 	vector3f normal;
 	point3f position;
-	point3f local_position_a;
+	point3f local_position_a; // The position in the coordinates of A's body, to follow its motion. Then the same for B
 	point3f local_position_b;
 	real peak_speed_squared;
 	char peak_speed_age_ticks;
@@ -137,7 +146,7 @@ struct s_impact
 	byte unknown92[2];
 	long last_impulse_time;
 	real last_impulse_scale;
-	s_physics_model_shape_key shape;
+	s_physics_model_shape_key joint; // Both parts are NONE for ordinary contacts and friction points.
 };
 
 CHECK_SIZE(s_impact, 0xa0);
@@ -146,28 +155,32 @@ CHECK_OFFSET(s_impact, type, 0xc);
 CHECK_OFFSET(s_impact, reference_count, 0x8);
 CHECK_OFFSET(s_impact, friction_point_index, 0xd);
 CHECK_OFFSET(s_impact, material_a, 0x2c);
+
 struct s_impact_sound_location;
 struct s_impact_component_iterator;
 
-extern long g_impact_lowest_sorted_position; /* Last slot to check, or NONE. */
-extern real g_havok_contact_margin; /* Distance along the normal in world units. */
+/* Last slot of the priority order, or NONE. It holds the impact to drop first unless that one was deleted. */
+extern long g_impact_lowest_sorted_position;
+/* The distance within which physics bodies count as touching, in world units. */
+extern real g_havok_contact_margin;
 
 /* A test whether a character's capsule fits takes the contact margin and this extra clearance off its radius,
    in world units. The radius never drops below the margin within which bodies count as touching. */
 #define k_capsule_clearance 0.001f
-/* Resumes assigning contacts across updates. */
+/* The scan of the physics components for contacts without an impact. Each update goes on where the last one stopped. */
 extern s_impact_component_iterator g_impact_component_iterator;
 
-/* Copies the contact and clears sound sharing. A null shape sets both parts of the key to NONE. */
+/* Fills in the description of a contact and clears its sound sharing. A null joint sets both parts of the key to
+   NONE. */
 void impact_data_set(
 	s_impact_data *impact_data, bool from_contact_creation, long component_a, long rigid_body_index_a,
 	c_surface_material_index material_a, long component_b, long rigid_body_index_b,
 	c_surface_material_index material_b, point3f const *position, vector3f const *normal,
-	long friction_point_index, s_physics_model_shape_key const *shape);
+	long friction_point_index, s_physics_model_shape_key const *joint);
 
 /* Returns the joint block and writes its stride in bytes. The caller checks the index.
    Types 0 through 5 are hinge, limited hinge, ragdoll, spring, ball and socket and prismatic. */
-s_impact_tag_block *physics_model_constraint_block_get(
+s_physics_model_block *physics_model_constraint_block_get(
 	byte *physics_model, s_physics_model_shape_key const *key, long *element_size);
 
 /* Allocates the pools for impacts and component lists. A component gets its list with its first impact. */
@@ -199,12 +212,13 @@ void __fastcall impact_set_contact(
 void __fastcall impact_set_contact_from_component(s_impact *impact);
 
 /* Returns true if the contact matches and its components pass impact_components_valid.
-   A match on the other component can prevent creation without attaching the contact.
    Both must have the same sound sharing setting and the same materials in either order.
    Unshared contacts also need the same component pair in either order, the same friction
-   point and the same shape type. The shape index is ignored.
+   point and the same joint type, or no joint on either side. The joint index is ignored.
    With check_position, the distance must be under half a world unit, or under four
-   with a normal dot product above about 0.525. */
+   with a normal dot product above about 0.525.
+   Callers can also test the impacts of the contact's component B. A match there stops them from
+   creating a new impact, but they do not attach the contact to the impact they found. */
 bool __fastcall impact_matches_data(s_impact *impact, s_impact_data const *contact, bool check_position);
 
 /* Drops one reference. Before the count reaches zero, a run of hits gets
@@ -223,7 +237,8 @@ long __fastcall impact_new(s_impact_data const *contact, long initial_type);
 
 /* Tries to bind unassigned joints to impacts. The component must use its physics model
    and have an active rigid body. Each live joint needs a valid definition.
-   A link supplies both materials. A missing link or bit 1 in the joint entry skips the joint. */
+   The link between the joint's two nodes supplies both materials. A joint without a link is skipped, and so is one
+   whose entry in the link has the flag that suppresses impacts. */
 void __fastcall impact_bind_joints(long component_index);
 
 /* Assigns contacts and joints, updates impacts, merges nearby contacts and ranks the survivors.
@@ -232,7 +247,8 @@ void __fastcall impacts_update(void);
 
 /* Positions a looping sound and writes a volume scale from 0 to 1. Shared sounds follow a vehicle
    marker or the vehicle. Other loops use the impact point. While the impact has references,
-   they use the main body's center of mass if component A has that body and a maximum body level of 3 or less. */
+   they use the main body's center of mass if component A has that body and a maximum body level of 3 or less.
+   The physics model gives each body a level, a number that also helps to choose the collision layer of a crate. */
 void __fastcall impact_sound_location_get(
 	s_impact const *impact, s_impact_sound_location *source_location, real *scale);
 

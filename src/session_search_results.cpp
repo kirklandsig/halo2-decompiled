@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* The session browser looks up games by slot in a shared list.
-   Empty slots and unlisted games return null without changing the indices of other games. */
+/* This file prepares a slot for a game found online and looks up a game by its slot. The slots form the session
+   browser's shared list. session_search_lists.cpp runs the searches that fill it.
+   The lookup returns null for empty slots and unlisted games without changing the indices of other games. */
 
 #include "base_definitions.h"
 #include "globals.h"

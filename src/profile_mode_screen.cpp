@@ -1,21 +1,25 @@
 // @flags /O1 /Oi /Gr
 /* The screen on which a controller signs in with one of the saved profiles, four of which show at a time. It
-   opens either for a local sign-in or for one that also signs the profile in online. */
+   opens in one of two modes, for a local sign-in or for one that also signs the profile in online.
+   The screen for editing profiles is another one, c_profile_select_screen in profile_select_screen.cpp. Both are
+   declared in profile_select_screen.h. c_profile_mode_screen::on_loaded, which chooses the heading of this
+   screen, is in profile_select_screen.cpp too. */
 
 #include "profile_select_screen.h"
 #include <new>
 #include "profile_mode_screen.h"
 #include "screen_ids.h"
 
-// Returns the four visible row widgets. The list fills them from the cached profiles returned by get_items.
+// Returns the four visible row widgets. The list fills them from the cached profiles that get_companion_entries returns.
 // @retail 0x18f3ba
 void *c_profile_mode_list::get_item_data()
 {
 	return entries;
 }
 
+// Returns the cached profiles of the visible rows and writes how many there is room for to count.
 // @retail 0x18f3c1
-void *c_profile_mode_list::get_items(long *count)
+void *c_profile_mode_list::get_companion_entries(long *count)
 {
 	*count = k_profile_mode_row_count;
 	return profiles;
@@ -41,11 +45,13 @@ screen_load_proc c_profile_mode_screen::get_load_proc()
 
 // @retail 0x18f3f0 destructor c_profile_selection_list_base
 
+// Makes an empty list. Its base class fills it with the saved profiles.
 // @retail 0x18f372
 c_profile_mode_list::c_profile_mode_list(word user_flags) : c_profile_selection_list_base(user_flags)
 {
 }
 
+// Makes the screen with its list for a local sign-in. profile_mode_screen_load_online changes the mode afterwards.
 // @retail 0x18f4bb
 c_profile_mode_screen::c_profile_mode_screen(long channel, long window_slot, word user_flags) :
 	c_screen_with_menu(_screen_profile_mode, channel, window_slot, user_flags, &menu),
@@ -54,7 +60,7 @@ c_profile_mode_screen::c_profile_mode_screen(long channel, long window_slot, wor
 {
 }
 
-// Queues the screen for local sign-in.
+// Creates the screen for local sign-in, queues it in the requested window and returns it.
 // As in the original, both loaders write through a null screen if allocation fails.
 // @retail 0x18f42d
 c_ui_screen *__stdcall profile_mode_screen_load(s_screen_parameters *parameters)
@@ -72,7 +78,7 @@ c_ui_screen *__stdcall profile_mode_screen_load(s_screen_parameters *parameters)
 	return (c_ui_screen *)screen;
 }
 
-/* Opens the screen for online sign-in. */
+/* Creates the screen for online sign-in, queues it in the requested window and returns it. */
 // @retail 0x18f474
 c_ui_screen *__stdcall profile_mode_screen_load_online(s_screen_parameters *parameters)
 {

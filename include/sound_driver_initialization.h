@@ -6,7 +6,9 @@
 
 #include "sound_definition_records.h"
 
-/* How many channels and voices the driver starts with. Both sets of counts are in mono, stereo, WMA order.
+/* How many channels and voices the sound system starts with. The driver reads channels and voices, its total of
+   standard voices. per_type_voice_count divides the game's own voices (g_sound_voices) among the channel types.
+   Both sets of counts are in mono, stereo, WMA order.
    Playback initializes the voice counts as little-endian bytes and reads them as shorts. */
 struct s_sound_driver_counts
 {

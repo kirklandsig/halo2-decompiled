@@ -10,14 +10,15 @@ struct s_voice_playing_sound;
 /* Return true when the empty voice pool is ready for the requested maximum. Return false if allocation fails. */
 bool __fastcall sound_voices_initialize(s_sound_voice_settings const *settings);
 
-/* Record the currently loaded level section for each voice. Find its leaf and cluster again
-   from its stored position. A leaf is a small convex part of the level's space. A cluster is
+/* Find the leaf and cluster of every voice again from its stored position, and record the currently
+   loaded level section. A leaf is a small convex part of the level's space. A cluster is
    a region connected to other regions by openings called portals.
    Both indices are NONE outside the section or when no section is loaded. */
 void __fastcall sound_voices_update_locations(void);
 
-/* Copy the sound's position, facing, velocity and location and return true only on the first update
-   at each sound system tick. Set first_placement to true if the voice has never been updated, false otherwise. */
+/* Place a shared voice where the sound is, once at each time of the sound system. The first sound to call at a
+   new time copies its position, facing, velocity and location and gets true. The others get false and leave
+   the voice where it is. Set first_placement to true if the voice has never been updated, false otherwise. */
 bool __fastcall sound_voice_update(s_voice_playing_sound const *sound, bool *first_placement, long voice_index);
 
 /* Release one reference and free the voice and its buffer on the last one. Ignore NONE. */

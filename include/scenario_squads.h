@@ -32,7 +32,8 @@ struct s_squad_starting_location
 	short secondary_weapon_index;
 	byte unknown26[2];
 	short vehicle_type_index;
-	/* Seat choice, with 6 for the vehicle alone and 7 for the actor alone. */
+	/* Seat choice, with 6 for the vehicle alone and 7 for the actor alone. unit_seat_filters.h names
+	   all the modes, from k_actor_seat (0) to k_spawn_actor_only (7). */
 	union
 	{
 		word vehicle_seat_mode;
@@ -44,7 +45,7 @@ struct s_squad_starting_location
 	long vehicle_variant; /* Zero uses the squad's vehicle variant. */
 	real movement_distance; /* Initial move along facing in world units, if positive. */
 	short placement_index; /* Scenario vehicle placement, or NONE. */
-	short movement_mode; /* Can start the actor in flight or already climbing. */
+	short movement_mode; /* 1 starts the actor already climbing, 2 in flight if it can fly. */
 	char command_script_name[k_hs_name_capacity];
 	short command_script_index;
 	byte unknown62[0x2];
@@ -70,12 +71,17 @@ CHECK_OFFSET(s_squad_starting_location, placement_index, 0x3c);
 CHECK_OFFSET(s_squad_starting_location, command_script_name, 0x40);
 CHECK_OFFSET(s_squad_starting_location, command_script_index, 0x60);
 
+/* The bit of s_squad_placement_definition::flags that starts the squad's actors inactive */
+enum { k_start_inactive_bit = 10 };
+
 /* A squad as the scenario defines it: its starting locations and the defaults for them. A command script
    needs both a nonempty name and a valid script index. A location's own script comes before the squad's. */
 struct s_squad_placement_definition
 {
 	byte unknown00[0x20];
-	dword flags; /* Includes initial blindness, deafness and whether to spawn at map start. */
+	dword flags; /* Bits 8 and 9 start the squad blind and deaf. Bit 10 starts its actors inactive.
+	                Bit 12 spawns the squad at map start. Bit 13 keeps players out of the vehicles
+	                it spawns. */
 	union
 	{
 		short team; /* Zero lets the character determine the team. */
@@ -85,7 +91,9 @@ struct s_squad_placement_definition
 	byte unknown28[0x4];
 	short normal_count; /* Easy and Normal. Heroic averages this with legendary_count. */
 	short legendary_count;
-	short substitution_mode; /* Controls whether a substitute character can spawn. */
+	short substitution_mode; /* Chooses the chance that a substitute character spawns. 1 and 2 use the mode one and
+	                            mode two chances of the character. 3 disables substitution. 4 forces it if the
+	                            mode two chance is positive. Other values use the default chance. */
 	byte unknown32[0x2];
 	short vehicle_type_index;
 	short character_type_index;
@@ -236,6 +244,7 @@ CHECK_OFFSET(s_order_area_switch, count, 0x4);
 CHECK_OFFSET(s_order_area_switch, short_count, 0x4);
 CHECK_OFFSET(s_order_area_switch, entries, 0x8);
 
+/* Two of the bits in s_scenario_order::flags. */
 enum
 {
 	k_order_target_player_flag = 0x10,
@@ -243,7 +252,9 @@ enum
 };
 
 /* A scenario order sets the squad's style, alertness and areas. Its flags can protect it from group
-   orders, keep the squad awake, target a player or borrow another squad's areas. */
+   orders (bit 0), keep the squad awake (bit 1), target a player (bit 4), borrow another squad's
+   areas (bit 5), turn on the actors' camouflage (bit 6), make them close in on their target (bit 7) or
+   keep them out of vehicles (bit 8). */
 struct s_scenario_order
 {
 	byte unknown00[0x20];
@@ -263,8 +274,8 @@ struct s_scenario_order
 	s_order_area_selection_list alternate_areas;
 	long switch_count;
 	s_order_area_switch *switches;
-	long path_surface_mask_count;
-	long *path_surface_masks; /* The first mask restricts path surfaces in place of the order style. */
+	long path_link_mask_count;
+	long *path_link_masks; /* The first mask restricts path links in place of the order style. */
 	long transition_count;
 	s_ai_order_transition *transitions;
 };
@@ -278,8 +289,8 @@ CHECK_OFFSET(s_scenario_order, area_squad_index, 0x4e);
 CHECK_OFFSET(s_scenario_order, areas, 0x54);
 CHECK_OFFSET(s_scenario_order, alternate_areas, 0x5c);
 CHECK_OFFSET(s_scenario_order, switches, 0x68);
-CHECK_OFFSET(s_scenario_order, path_surface_mask_count, 0x6c);
-CHECK_OFFSET(s_scenario_order, path_surface_masks, 0x70);
+CHECK_OFFSET(s_scenario_order, path_link_mask_count, 0x6c);
+CHECK_OFFSET(s_scenario_order, path_link_masks, 0x70);
 CHECK_OFFSET(s_scenario_order, transition_count, 0x74);
 CHECK_OFFSET(s_scenario_order, transitions, 0x78);
 

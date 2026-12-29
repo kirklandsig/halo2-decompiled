@@ -13,11 +13,11 @@
 char *campaign_get_next_map_path()
 {
 	char *result = NULL;
-	// The game options start at s_current_game::game_type. The campaign ID, map ID and path
+	// The game options start at s_current_game::game_mode. The campaign ID, map ID and path
 	// are the same fields in both records. The campaign test and both filename lookups
 	// use the same game options pointer to match the original's code.
-	s_game_options *options = (s_game_options *)&g_current_game->game_type;
-	if (options && options->game_type == _game_state_campaign)
+	s_game_options *options = (s_game_options *)&g_current_game->game_mode;
+	if (options && options->game_mode == _game_mode_campaign_level)
 	{
 		long campaign_id = options->campaign_id;
 		long map_id = options->map_id;

@@ -130,10 +130,10 @@ short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *
 	bool waiting = false;
 
 	// Without a tracking record, only the target's visual detection level can rule it out here.
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
-		s_prop_tracking_view *view = prop_view_get_from_node((s_prop_datum *)node);
+		s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
+		s_prop_tracking_view *view = prop_view_get_from_ref((s_prop_ref *)node);
 
 		if (node->visual_detection_level < _detection_faint && (!view || !view->is_recent_attacker))
 		{
@@ -238,7 +238,7 @@ short __stdcall actor_behavior_cover_regroup_gather_candidates(long actor_index,
 void __stdcall actor_behavior_cover_regroup_control(long actor_index, s_slot *slot, s_joint_control_view *list)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_prop_view_fields *view = PORT_ONLY(actor->prop_ref_index == NONE ? NULL :) prop_node_view(prop_node_get(actor->prop_ref_index));
+	s_prop_view_fields *view = PORT_ONLY(actor->current_target_prop_ref_index == NONE ? NULL :) prop_node_view(prop_node_get(actor->current_target_prop_ref_index));
 
 	if (PORT_OR_FIRST(!view) view->last_position_visibility <= _perception_full && !view->is_last_position_checked)
 	{

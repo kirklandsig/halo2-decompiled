@@ -141,8 +141,10 @@ void character_physics_set_ground_surface(s_walker_state *walker_state, long com
 		walker_state->material = (short)contact_material.ground_material_index;
 }
 
-// Returns true if the settled carrier supplies a velocity sample at the character's position.
-// This is the last carrier confirmed by ground contact and can differ from the current support.
+// Samples the motion of the platform that carries the character, at the character's position.
+// Returns true if the settled carrier supplies a sample. A carrier is an object that carries riders, such as a
+// moving platform. The settled one is the last carrier confirmed by ground contact and can differ from the
+// current support.
 // Success saves the velocity and transform and reports velocity, its change and identity rotation.
 // @retail 0x1f1e50
 bool character_physics_sample_platform_motion(s_walker_state *walker_state, s_biped_movement_input const *input,
@@ -170,12 +172,12 @@ bool character_physics_sample_platform_motion(s_walker_state *walker_state, s_bi
 }
 
 // Returns true if the contact is close enough to the surface of the sphere at the character's feet,
-// either inside or outside.
-// A moving platform advances the test point one tick and allows deeper penetration.
-// If the center is within the margin above the base, test only the contact's separation.
+// either inside or outside. base is the lowest point of that sphere.
+// With platform_moving, the contact is moved by one tick of platform_velocity and can lie deeper inside.
+// For a sphere with a radius of 0.001 or less, only the contact's separation is tested.
 // @retail 0x1f2e60
 bool character_physics_is_contact_reachable(s_havok_component_contact const *contact, bool platform_moving,
-	vector3f const *velocity, point3f const *base, bool is_airborne, real bottom_sphere_radius)
+	vector3f const *platform_velocity, point3f const *base, bool is_airborne, real bottom_sphere_radius)
 {
 	/* The extra indirection through base matches the original code. */
 	point3f const *const *base_reference = &base;
@@ -192,9 +194,9 @@ bool character_physics_is_contact_reachable(s_havok_component_contact const *con
 		if (platform_moving)
 		{
 			real tick_duration = g_game_time_globals->seconds_per_tick;
-			point.x = velocity->i * tick_duration + point.x;
-			point.y = velocity->j * tick_duration + point.y;
-			point.z = velocity->k * tick_duration + point.z;
+			point.x = platform_velocity->i * tick_duration + point.x;
+			point.y = platform_velocity->j * tick_duration + point.y;
+			point.z = platform_velocity->k * tick_duration + point.z;
 		}
 		center.x = (*base_reference)->x;
 		center.y = (*base_reference)->y;
@@ -298,7 +300,8 @@ PRIVATE inline void contact_cross(vector3f const *a, vector3f const *b, vector3f
 	out->k = a->i * b->j - a->j * b->i;
 }
 
-// Combines up to three contact normals for the slope test. desired is the initial search direction.
+// Writes the ground normal for the slope test to out, combined from up to three contacts. indices selects them in the
+// character's component, and desired is the direction in which the search for them began.
 // With two contacts, project the other normal onto the chosen overhang. Without an overhang,
 // use the normalized sum unless the first normal opposes desired more.
 // With three, use world up projected onto any chosen overhang. World up is also the fallback
@@ -307,7 +310,7 @@ PRIVATE inline void contact_cross(vector3f const *a, vector3f const *b, vector3f
 // TABLE_ENTRY preserves the byte stride where array indexing changes the generated code.
 // @retail 0x1f2a80
 void character_physics_compute_support_normal(byte const *request, bool platform_moving,
-	vector3f const *desired, long const *indices, long count, vector3f *out, vector3f const *velocity)
+	vector3f const *desired, long const *indices, long count, vector3f *out, vector3f const *platform_velocity)
 {
 	real lowest_normal_k = 0.0f;
 	long overhang_index = NONE;
@@ -318,7 +321,7 @@ void character_physics_compute_support_normal(byte const *request, bool platform
 	{
 		s_havok_component_contact *entry = TABLE_ENTRY(s_havok_component_contact, component->contacts.data, indices[i]);
 		if (lowest_normal_k > entry->normal.k && entry->normal.k > k_contact_minimum_overhang_z &&
-			character_physics_is_contact_reachable(entry, platform_moving, velocity,
+			character_physics_is_contact_reachable(entry, platform_moving, platform_velocity,
 				&((s_biped_physics_input const *)request)->character_world_position,
 				((((s_biped_physics_input const *)request)->flags >> k_contact_input_airborne_bit) & 1) != 0,
 				((s_biped_physics_input const *)request)->settings->radius))
@@ -389,7 +392,7 @@ PRIVATE __forceinline byte character_physics_can_follow_surfaces(dword movement_
 	return (movement_flags >> k_character_physics_follows_surfaces_bit) & 1;
 }
 
-PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
+PRIVATE inline real dot3f_kji(vector3f const &a, vector3f const &b);
 
 /* Copies the normal into up and finds the turn axis. Returns false if the directions already agree.
    If the cross product is too short to normalize and the dot product is nonpositive,
@@ -401,7 +404,7 @@ PRIVATE __forceinline bool contact_prepare_turn(vector3f const *old_up, vector3f
 	contact_cross(old_up, up, axis);
 	if (vector3f_normalize_get_length(axis) == 0.0f)
 	{
-		if (shape_dot(*old_up, *up) > 0.0f)
+		if (dot3f_kji(*old_up, *up) > 0.0f)
 			return false;
 		*axis = *old_up;
 	}
@@ -472,16 +475,18 @@ void character_physics_orient_walker(s_walker_state const *walker_state, vector3
 	}
 }
 
-/* Extra allowance for per-tick changes in ground-relative velocity without player speeds. */
+/* Margin in world units per second, added to the limit on a walker's velocity change in one tick. The limit applies
+   only to walkers without the player speeds flag, which move at the speed of their animation. */
 real g_character_walking_accel_margin = 0.5f;
 
-/* Returns the dot product of the two vectors. The parentheses are written this way to match the original's code. */
-PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b)
+/* Returns the dot product, summed in k, j, i order to match the original's code. */
+PRIVATE inline real dot3f_kji(vector3f const &a, vector3f const &b)
 {
 	return (a.k * b.k + a.j * b.j) + a.i * b.i;
 }
 
-// Computes all three components before writing the cross product, so the output can replace either input.
+// Writes the cross product of first and second to product, which can be one of them: all three components are
+// computed before the first is written.
 PRIVATE __forceinline void vector3f_cross_product(vector3f const *first, vector3f const *second, vector3f *product)
 {
 	real cross_i = first->j * second->k - first->k * second->j;
@@ -492,7 +497,10 @@ PRIVATE __forceinline void vector3f_cross_product(vector3f const *first, vector3
 	product->k = cross_k;
 }
 
-// Computes next tick's velocity relative to the support. Also reports whether the walker is slipping.
+// Computes next tick's velocity relative to the support. Also reports whether the walker is still slipping.
+// The input says whether the walker was slipping, and this function only keeps or ends that state. On the ground
+// gravity pulls a slipping walker down. Slipping ends there once the acceleration limit allows the full change to
+// the requested velocity, or at once for a surface follower. It also ends without active physics.
 // The single-use locals and order of flag reads are written this way to match the original's code.
 // @retail 0x1f0870
 void character_physics_compute_walking_velocity(s_walker_state *walker_state, vector3f const *current,
@@ -527,7 +535,7 @@ void character_physics_compute_walking_velocity(s_walker_state *walker_state, ve
 		delta.x = rotated.x - current->i;
 		delta.y = rotated.y - current->j;
 		point2f direction = delta;
-		real step = input->direct_acceleration * component_time_step();
+		real step = input->airborne_acceleration * game_time_step();
 		point2f limited;
 		real length = normalize2d(&direction);
 		if (length > step)
@@ -536,7 +544,7 @@ void character_physics_compute_walking_velocity(s_walker_state *walker_state, ve
 			limited = delta;
 		out->velocity.i = current->i + limited.x;
 		out->velocity.j = current->j + limited.y;
-		out->velocity.k = current->k - input->gravity * component_time_step();
+		out->velocity.k = current->k - input->gravity * game_time_step();
 	}
 	else
 	{
@@ -618,7 +626,7 @@ void character_physics_compute_walking_velocity(s_walker_state *walker_state, ve
 		delta.j -= current->j;
 		delta.k -= current->k;
 		vector3f direction = delta;
-		real step = input->acceleration * component_time_step();
+		real step = input->acceleration * game_time_step();
 		real length = vector3f_normalize_get_length(&direction);
 		bool limited_step = length > step;
 		vector3f limited;
@@ -644,13 +652,14 @@ void character_physics_compute_walking_velocity(s_walker_state *walker_state, ve
 			limited.j *= fraction;
 		}
 		if (is_slipping)
-			limited.k -= input->gravity * component_time_step();
+			limited.k -= input->gravity * game_time_step();
 		vector3f_add(current, &limited, &out->velocity);
 	}
 
-	/* On consecutive grounded ticks without player speeds, the limit is the length of the
-	   requested velocity change plus ground velocity, added as vectors, then a fixed margin.
-	   Ground velocity can come from a conveyor, a platform or a body underfoot. */
+	/* Limit how much the ground-relative velocity can change in this tick. This applies on consecutive grounded
+	   ticks to walkers without the player speeds flag, which move at the speed of their animation.
+	   The limit is the length of the requested velocity change plus ground velocity, added as vectors,
+	   then a fixed margin. Ground velocity can come from a conveyor, a platform or a body underfoot. */
 	if (!(bool)((input->definition->flags >> _biped_movement_player_speeds_bit) & 1) &&
 		!(input->flags & k_movement_input_airborne_flag))
 	{
@@ -680,8 +689,9 @@ void character_physics_compute_walking_velocity(s_walker_state *walker_state, ve
 		out->flags &= ~k_move_slipping;
 }
 
-/* Rotates the vector in place or into out. The sums are written this way to match the original's code. */
-PRIVATE inline void shape_rotate_vector(matrix3x3 const *matrix, vector3f const *input, vector3f *out)
+/* Rotates the vector by the matrix, as vector3f_rotate_into_axes in vector_products.h does. out can be the vector
+   itself. The sums take j, k, i order to match the original's code. */
+PRIVATE inline void vector3f_rotate_into_axes_jki(matrix3x3 const *matrix, vector3f const *input, vector3f *out)
 {
 	vector3f copy;
 	if (input == out)
@@ -698,10 +708,11 @@ PRIVATE inline void shape_rotate_vector(matrix3x3 const *matrix, vector3f const 
 	out->k = k;
 }
 
-/* Computes the step relative to the moving ground, then adds its velocity back. A tracked support body
+/* Computes the walker's motion for this tick in the s_biped_physics_move at out. The step is relative to the
+   moving ground, whose velocity is added back. A tracked support body
    can turn the character's axes. The platform sampler supplies an identity rotation.
    A nonzero surface_velocity_mode takes the reference velocity from the first body's conveyor
-   motion and skips the turn. Keep the separate casts of out, to match the original's code. */
+   motion and skips the turn. The separate casts of out stand to match the original's code. */
 // @retail 0x1f0450
 void __stdcall character_physics_step_walker(s_walker_state *walker_state, byte *out, s_biped_movement_input const *input)
 {
@@ -773,7 +784,7 @@ void __stdcall character_physics_step_walker(s_walker_state *walker_state, byte 
 	{
 		vector3f_add(&velocity, &((s_biped_physics_move *)out)->velocity, &((s_biped_physics_move *)out)->velocity);
 		vector3f_rotate_into_axes(&rotation, &((s_biped_physics_move *)out)->forward, &((s_biped_physics_move *)out)->forward);
-		shape_rotate_vector(&rotation, &((s_biped_physics_move *)out)->up, &((s_biped_physics_move *)out)->up);
+		vector3f_rotate_into_axes_jki(&rotation, &((s_biped_physics_move *)out)->up, &((s_biped_physics_move *)out)->up);
 	}
 	long count = walker_state->walk_ticks + 1;
 	walker_state->walk_ticks = (byte)(count > k_max_walk_ticks ? k_max_walk_ticks : count);
@@ -789,10 +800,10 @@ PRIVATE __forceinline real projection_sum(real i, real j, real k)
 /* Returns the speed toward the contact surface along its normal. Motion away gives a negative speed. */
 PRIVATE __forceinline real approach_speed(s_havok_component_contact const *contact, vector3f const *velocity)
 {
-	return 0.0f - shape_dot(contact->normal, *velocity);
+	return 0.0f - dot3f_kji(contact->normal, *velocity);
 }
 
-// Takes the dot product in the order used for contact projections.
+// Returns the dot product of a and b, summed in the order of projection_sum.
 PRIVATE __forceinline real contact_dot(vector3f const *a, vector3f const *b)
 {
 	real i = a->i * b->i;
@@ -833,7 +844,7 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 }
 
 /* Searches for up to three supporting contacts and returns true if their combined normal passes the slope test.
-   Writes the normal and last selected index even on a steep slope, or world up and NONE without contacts.
+   Writes the normal and last selected index even on a steep slope, or world up and NONE if it selects no contact.
    Also reports a touching object and the landing speed.
    request is cast at each use: with a typed local the original compiler makes other code. */
 // @retail 0x1f2250
@@ -850,7 +861,8 @@ bool character_physics_find_walkable_support(byte const *request, s_walker_state
 	*touching_object_index = NONE;
 	long indices[k_max_support_contacts];
 
-	/* For a zero sample, fall back to the current carrier's linear velocity if listed. */
+	/* Make the velocity relative to the platform. If the saved platform velocity is zero, use the linear velocity
+	   that g_object_carrier_list keeps for the current carrier, if it is listed. */
 	if (!platform_moving)
 	{
 		if (((s_biped_physics_input const *)request)->carrier_object_index != NONE)
@@ -1010,7 +1022,8 @@ bool character_physics_find_walkable_support(byte const *request, s_walker_state
 }
 
 /* Updates the ground normal, material and landing speed after physics.
-   Result bit 0 means airborne. An inactive component clears it. Bit 1 marks a landing
+   Writes contact flags and indices to the s_biped_physics_result at out. An inactive component clears
+   k_contact_airborne. k_contact_landed marks a landing
    only after an indirect support search succeeds with a selected contact and positive speed.
    The caller must set all three result indices to NONE and clear the landing flag.
    The staged sums and named pointers match the original's code. */
@@ -1050,7 +1063,8 @@ void character_physics_update_ground_contact(byte const *request, s_walker_state
 		bool can_follow_surfaces = ((((s_biped_physics_input const *)request)->settings->flags >>
 			k_character_physics_follows_surfaces_bit) & 1) != 0;
 
-		// The loop ranks contacts for direct support and also tracks the most upright one for the slope test.
+		// The loop ranks contacts for direct support. It also tracks the most upward-facing one, which supplies
+		// the material if the slope test below succeeds.
 		bool selected_is_direct_support = false;
 		bool selected_has_surface_priority = false;
 		real selected_normal_z = -k_real_max;

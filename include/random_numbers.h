@@ -8,8 +8,10 @@
 
 union vector3f;
 
-/* Makes the two seeds in the game state. deterministic_seed always starts with the same number, as the
-   machines of a network game must draw the same numbers from it at every tick. */
+/* Makes the two seeds in the game state. deterministic_seed starts with a fixed number. When a map begins,
+   game_options_apply replaces it with the seed in the game options. The machines of a network game share
+   that seed, as they must draw the same numbers from it at every tick. The other seed comes from the time,
+   the system's tick count and a random number. */
 void random_initialize(void);
 
 /* Makes a seed from the time, the system's tick count and a random number. */

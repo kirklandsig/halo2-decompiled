@@ -24,27 +24,18 @@
 #include "projectiles.h"
 #include "path_sector_traces.h"
 
-/* The start animation lookup tries "any" before idle. These flags from animation_state.h are
-   k_animation_set_tries_default_set_flag (2) and k_animation_set_is_unused_flag (1). */
+/* The lookup of a starting animation falls back to idle if the requested one is missing. For each of the two it
+   also tries graph entries named "any" in place of the mode, the weapon class and the weapon type.
+   The flags are in animation_state.h. k_animation_set_tries_default_set_flag (2) allows idle.
+   k_animation_set_is_unused_flag (1) has no effect. */
 enum
 {
 	k_animation_start_lookup_flags = 3
 };
 
-/* An s_pathfinding_surface records a way from one sector to another. These are the types that this file finds
-   endpoints for. A climb plays _animation_climb. A vertical move climbs in _animation_mode_vertical, where the
-   animation carries the unit.
-   Type 6 is a jump onto a perch, a place where an actor takes _unit_pose_perch.
-   actor_path_maneuvers.h has the same names for path.cpp and for the steps of an actor's route. */
-enum
-{
-	_path_surface_jump = 1,
-	_path_surface_vertical = 2,
-	_path_surface_climb = 5,
-	_path_surface_perch_jump = 6
-};
-
-/* String handles for object markers used to vault, leap and climb. */
+/* String handles for object markers used to vault, leap and climb. The number at the end is the type of the move.
+   For vaults and climbs it is also the index into vault_height_bounds and climb_height_bounds of the AI globals.
+   Climb type 0 has no handle here because path_collect_climb_markers never looks for it. */
 enum
 {
 	_marker_vault_0 = 0x0f000526,
@@ -56,16 +47,8 @@ enum
 	_marker_climb_2 = 0x10000530
 };
 
-/* The character can use vault markers selected by bits 0 and 1, leap markers by bits 5 to 7 and climb
-   markers by bits 11 and 12. Only the low word of s_character_movement_view::marker_flags is needed here.
-   path.h names the climb markers. path_collect_outgoing_links allows climb type 0 when bit 10 and the surface
-   both allow it. */
-#define k_vault_marker_0_flag 1
-#define k_vault_marker_1_flag 2
-#define k_vault_marker_flags_mask 3
-#define k_leap_marker_0_flag 0x20
-#define k_leap_marker_1_flag 0x40
-#define k_leap_marker_2_flag 0x80
+/* The marker flags in path.h tell which of these markers a character can use. The flags of the climb types start at
+   k_climb_marker_0_flag, bit 10. Shifted down by that, only types 1 and 2 are kept. */
 #define k_climb_marker_flags_shift 10
 #define k_climb_marker_shifted_mask 6
 
@@ -82,8 +65,9 @@ struct s_transition_collision
 };
 
 // Returns true if the jump type can carry the actor from start to end and between the alternate
-// points if both are supplied. Tests the high arc at the type's launch speed, or straight aim
-// with nonpositive gravity or when horizontal distance and rise are both at most 0.0001 units.
+// points if both are supplied. The only caller supplies none. Tests the high arc, the longer flight
+// to the target, at the type's launch speed. With nonpositive gravity, or when horizontal distance
+// and rise are both at most 0.0001 units, it tests straight aim instead.
 // A drop must also be below the type's limit, if it has one.
 // @retail 0x26f150
 bool path_is_jump_feasible(short jump_type, point3f const *start, point3f const *alternate_start,
@@ -138,7 +122,8 @@ real path_get_jump_speed(short jump_type)
 }
 
 // Returns true if the change in height from start to end is within the range of an allowed climb type.
-// Only types 1 and 2 (bits 11 and 12 of the marker flags) are tested. The mask excludes type 0 (bit 10).
+// Only types 1 and 2 are tested, with k_climb_marker_1_flag and k_climb_marker_2_flag of the marker flags. The mask
+// leaves out type 0.
 // @retail 0x26f2d0
 bool path_can_climb_height(point3f const *start, point3f const *end, s_path_settings const *settings)
 {
@@ -166,12 +151,12 @@ bool path_can_climb_height(point3f const *start, point3f const *end, s_path_sett
 }
 
 // Returns true if the end height minus the start height is within the range of an allowed vault type.
-// Bits 0 and 1 of the marker flags select the types to test.
+// k_vault_marker_0_flag and k_vault_marker_1_flag of the marker flags select the types to test.
 // @retail 0x26f360
 bool path_can_vault_height(point3f const *start, point3f const *end, s_path_settings const *settings)
 {
 	bool result = false;
-	long vault_flags = settings->marker_flags & k_vault_marker_flags_mask;
+	long vault_flags = settings->marker_flags & k_path_marker_vault_mask;
 	s_tag_header_globals *globals = g_globals_tag;
 	for (short vault_type = 0; vault_type < k_vault_type_count; vault_type++)
 	{
@@ -207,7 +192,7 @@ bool path_marker_is_upright(s_object_marker const *marker)
 	return result;
 }
 
-// Collects visible vault markers allowed by bits 0 and 1 and returns their count.
+// Collects the visible vault markers that flags, the character's marker flags, allow and returns their count.
 // object_find_markers can take them from the object's parent or holder instead.
 // A failed lookup writes a fallback marker that does not count, even at zero capacity.
 // @retail 0x26f930
@@ -225,7 +210,7 @@ short path_collect_vault_markers(long object_index, s_object_marker *markers, sh
 	return count;
 }
 
-// Collects visible leap markers allowed by bits 5 to 7 and returns their count.
+// Collects the visible leap markers that flags allow and returns their count.
 // Their source and the fallback are as in path_collect_vault_markers.
 // @retail 0x26fbf0
 short path_collect_leap_markers(long object_index, s_object_marker *markers, short capacity, word flags)
@@ -246,7 +231,7 @@ short path_collect_leap_markers(long object_index, s_object_marker *markers, sho
 	return count;
 }
 
-// Collects visible climb markers allowed by bits 11 and 12 and returns their count.
+// Collects the visible climb markers of types 1 and 2 that flags allow and returns their count.
 // Their source and the fallback are as in path_collect_vault_markers.
 // @retail 0x26fe20
 short path_collect_climb_markers(long object_index, s_object_marker *markers, short capacity, word flags)
@@ -685,30 +670,30 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
 // The starting sector can be NONE even on success, for example after a missed ground probe.
 // @retail 0x26f3f0
 bool path_build_transition_endpoints(long actor_index, s_path_node_position const *entry, s_path_search_state *state,
-	s_pathfinding_data *pathfinding, long surface_index, s_path_node_position const *parent_point, long parent_sector_index,
+	s_pathfinding_data *pathfinding, long link_index, s_path_node_position const *parent_point, long parent_sector_index,
 	long *start_sector_out, s_path_node_position *out, long *end_sector_out)
 {
 	/* The caller passes the entry point of its own search node, which is meant to be changed here. */
 	s_path_node_position *start_out = const_cast<s_path_node_position *>(entry);
-	// The move type determines which vertex indices the surface holds.
-	s_path_surface_link_view *surface = (s_path_surface_link_view *)&pathfinding->surfaces[surface_index];
+	// The type of the move determines which vertex indices the link holds.
+	s_pathfinding_move_link_view *link = (s_pathfinding_move_link_view *)&pathfinding->links[link_index];
 	// Volatile to match the original's code.
 	bool volatile result = false;
-	switch (surface->type)
+	switch (link->type)
 	{
-	case _path_surface_jump:
-	case _path_surface_perch_jump:
+	case _pathfinding_link_jump:
+	case _pathfinding_link_perch_jump:
 		/* Jumps use the same fraction along the takeoff and landing segments. The parent point projects onto
 		   the takeoff segment at least one radius from each end, or halfway if it is too short.
 		   If either segment is shorter than 0.0001 units, each point comes from its segment's first vertex. */
 		/* The vertex words are unsigned. Widening them to long can never give NONE. */
-		if (parent_point && (long)surface->takeoff_start_vertex_index != NONE && (long)surface->takeoff_end_vertex_index != NONE &&
-			(long)surface->landing_start_vertex_index != NONE && (long)surface->landing_end_vertex_index != NONE)
+		if (parent_point && (long)link->takeoff_start_vertex_index != NONE && (long)link->takeoff_end_vertex_index != NONE &&
+			(long)link->landing_start_vertex_index != NONE && (long)link->landing_end_vertex_index != NONE)
 		{
-			point3f const *takeoff_start = &pathfinding->vertices[surface->takeoff_start_vertex_index];
-			point3f const *takeoff_end = &pathfinding->vertices[surface->takeoff_end_vertex_index];
-			point3f const *landing_start = &pathfinding->vertices[surface->landing_start_vertex_index];
-			point3f const *landing_end = &pathfinding->vertices[surface->landing_end_vertex_index];
+			point3f const *takeoff_start = &pathfinding->vertices[link->takeoff_start_vertex_index];
+			point3f const *takeoff_end = &pathfinding->vertices[link->takeoff_end_vertex_index];
+			point3f const *landing_start = &pathfinding->vertices[link->landing_start_vertex_index];
+			point3f const *landing_end = &pathfinding->vertices[link->landing_end_vertex_index];
 			vector3f takeoff_direction;
 			vector3f landing_direction;
 			vector3d_from_points3d(takeoff_start, takeoff_end, &takeoff_direction);
@@ -746,9 +731,9 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
 					point_along_vector(takeoff_start, &takeoff_direction, takeoff_distance, &start_out->point);
 					point_along_vector(landing_start, &landing_direction, landing_distance, &out->point);
 					start_out->binding_index = parent_point->binding_index;
-					out->binding_index = surface->destination_binding_index;
+					out->binding_index = link->destination_binding_index;
 					*start_sector_out = parent_sector_index;
-					*end_sector_out = surface->jump_destination_sector;
+					*end_sector_out = link->jump_destination_sector;
 					result = true;
 					return result;
 				}
@@ -758,26 +743,26 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
 			start_out->binding_index = parent_point->binding_index;
 			*start_sector_out = parent_sector_index;
 			out->point = *landing_start;
-			out->binding_index = surface->destination_binding_index;
-			*end_sector_out = surface->jump_destination_sector;
+			out->binding_index = link->destination_binding_index;
+			*end_sector_out = link->jump_destination_sector;
 			result = true;
 		}
 		return result;
-	case _path_surface_climb:
+	case _pathfinding_link_climb:
 		/* The second vertex places the climb animation or idle, which faces against the stored direction.
 		   The move starts where a downward probe at the animation's start finds ground, or at that start if
 		   the probe misses. Without an actor or either animation it starts at the parent point. */
 		{
-			point3f const *position = &pathfinding->vertices[surface->second_vertex];
+			point3f const *position = &pathfinding->vertices[link->second_vertex];
 			vector3f direction;
-			direction.xyz = pathfinding->vertices[surface->climb_direction_vertex];
+			direction.xyz = pathfinding->vertices[link->climb_direction_vertex];
 			vector3f_scale(&direction, -1.f, &direction);
 			if (actor_index != NONE && path_get_animation_start_location(actor_index, _animation_climb, _animation_enter,
 				position, &direction, NULL, start_out, NULL, start_sector_out))
 			{
 				out->point = *position;
 				out->binding_index = parent_point->binding_index;
-				*end_sector_out = surface->destination_sector;
+				*end_sector_out = link->destination_sector;
 				result = true;
 				return result;
 			}
@@ -785,11 +770,11 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
 			*start_sector_out = parent_sector_index;
 			out->point = *position;
 			out->binding_index = parent_point->binding_index;
-			*end_sector_out = surface->destination_sector;
+			*end_sector_out = link->destination_sector;
 			result = true;
 		}
 		return result;
-	case _path_surface_vertical:
+	case _pathfinding_link_vertical:
 		/* The first vertex places the entry animation or idle, facing along the direction stored in the second
 		   vertex. The move starts where a downward probe at the animation's start finds ground, or at that
 		   start if the probe misses. Without an actor the probe is made at the destination itself. If neither
@@ -797,8 +782,8 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
 		   that direction ends. */
 		{
 			point3f const *vertices = state->pathfinding->vertices;
-			point3f const *direction_point = &vertices[surface->second_vertex];
-			point3f const *position = &vertices[surface->first_vertex];
+			point3f const *direction_point = &vertices[link->second_vertex];
+			point3f const *position = &vertices[link->first_vertex];
 			out->point = *position;
 			out->binding_index = parent_point->binding_index;
 			*end_sector_out = parent_sector_index;

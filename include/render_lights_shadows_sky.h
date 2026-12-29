@@ -1,5 +1,6 @@
 /* Draws a view. Start with render_view_passes for the order of the passes. Other functions draw lights,
-   object shadows, sky, weather, lens flares, small placed models and the screen transition.
+   object shadows, sky, weather, lens flares, small placed models and the screen transition, which is the
+   animated picture of the loading screen.
    This header also covers detail and fades by distance, shader inputs, vertex formats and projection
    onto the screen. */
 
@@ -56,7 +57,7 @@ struct s_light_shape_view;
 struct s_light_frame_view;
 struct s_light_projection_definition;
 struct s_saved_lens_flare_list;
-struct s_octree_output;
+struct s_placement_visible_cell;
 
 extern real g_render_detail_scale;
 extern long g_render_object_detail_level_limit;
@@ -64,7 +65,7 @@ extern byte g_render_placements_enabled;
 extern real g_render_object_screen_size_scale;
 extern byte g_lens_flare_depth_test_enabled;
 extern s_saved_lens_flare_list g_lens_flare_glow_list;
-extern s_octree_output g_placement_visible_cells[k_placement_visible_cell_limit];
+extern s_placement_visible_cell g_placement_visible_cells[k_placement_visible_cell_limit];
 
 /* Sets rendering detail and enables or disables passes according to the number of views.
    Two to four views reduce object detail and disable shadows, the bloom mask, placements and the
@@ -92,7 +93,7 @@ void __fastcall screen_transition_reset(void);
 void __fastcall screen_transition_start(long progress_address);
 
 /* Turns g_camera_tumbling_axes about the camera's forward axis by 0.5 radians and about its up axis by 0.3
-   radians for each unit of step, which is the elapsed time in seconds. */
+   radians for each unit of step, which is the elapsed time in seconds. Nothing else in the game uses the axes. */
 void __stdcall camera_tumbling_axes_update(real step);
 
 /* Resets the current section's weather tags and sets the weather to full strength. */
@@ -123,7 +124,8 @@ bool __fastcall sky_object_transform_nodes(
 	long object_index, long count, transform4x3f const *matrices, transform4x3f *out);
 
 /* Requests flares from the first 64 sky lights, each 1023.875 units from the camera.
-   Requires a sky index, a model and valid cached nodes. Alpha is 1 minus flat_amount.
+   Requires a sky index, a model and valid cached nodes. Alpha is 1 minus the view's flat_amount, the combined
+   opacity of the third fog layer and the plane fog.
    Nonpositive alpha skips the flares. */
 void __fastcall sky_queue_light_flares();
 
@@ -135,8 +137,9 @@ void __fastcall lens_flare_record_unpack(
 	real *alpha, real *amount, real *scale);
 
 /* Queues a flare for the player's view and returns true if it gets the first slot that tracks
-   visibility across frames, even if the second fails. kind and owner_index identify the source
-   (zero for the sky), and flare_index identifies its flare. The view, tag, alpha, camera mode, strength and distance determine eligibility. */
+   visibility across frames, even if the second fails. kind is an e_visibility_slot_kind. owner_index is the
+   place of the object, effect or light in its pool, or zero for the sky. flare_index identifies the flare of
+   that source. The view, tag, alpha, camera mode, strength and distance determine eligibility. */
 bool __fastcall lens_flare_queue_for_view(
 	long tag, bool for_first_person, long kind, long owner_index, long flare_index, point3f const *position,
 	vector3f const *direction, color3f const *color, real alpha, real amount, real scale);
@@ -164,12 +167,15 @@ s_geometry_stream *__fastcall lightmap_get_vertex_color_stream(
    no biped is found. */
 real __fastcall object_get_biped_transparency(long index);
 
-/* Writes the opacity of an object and of its shadow at that distance, each from 0 to 255. */
+/* Writes the opacity of an object and of its shadow, each from 0 to 255. distance is the distance from the
+   camera multiplied by the camera's field of view ratio. */
 void __fastcall object_get_distance_fades(long object_index, real distance, byte *object_opacity, byte *shadow_opacity);
 
 /* Chooses detail from 0 (farthest) to 5 (nearest) using model distances or defaults.
-   The fraction measures progress from far to near in the band selected by distance, even if the previous
-   level wins to prevent flicker. It ranges from 0 to 0.9999 and stays at 0.9999 for a missing or reversed far limit at level 0. */
+   An adjacent previous level wins if it is nearer and the fraction is below 0.8, or if it is farther and the
+   fraction is above 0.2. The fraction measures progress from far to near in the band selected by distance, even
+   if the previous level wins. It ranges from 0 to 0.9999 and stays at 0.9999 for a missing or reversed far
+   limit at level 0. */
 long __fastcall object_choose_detail_level(
 	long object_index, real distance, s_model_distance_settings const *settings, real *fraction);
 
@@ -191,6 +197,7 @@ void __stdcall overlay_object_render(void *payload);
 void __stdcall transparent_objects_render(void *payload);
 
 /* Collects up to 256 octree leaves near the camera that pass the view tests for placed models.
+   Writes them to g_placement_visible_cells and their number to g_placement_visible_node_count.
    Pass the camera position as center. */
 void __stdcall placement_octree_find_visible(s_placement_table_view const *tree, point3f const *center);
 
@@ -213,7 +220,7 @@ vector3f *__fastcall placement_unpack_direction(vector3f *out, dword packed);
    divided by the period, using 1 for a zero period. Missing curves give zero speed. */
 bool __fastcall shader_get_scroll_speeds(long tag, long bitmap_index, real *speed_u, real *speed_v);
 
-/* Returns a shader input by its index in s_render_reset_state.scalars.
+/* Returns a shader input by its index in s_shader_pass_state.scalars.
    The caller must use an index from 0 through 42 except 1, 5 through 9, 11, 14 and 15.
    Inputs come from constants, fog layers and sheets, lighting, fades, screen effects or the local player's interface.
    Input 37 needs g_shader_input_context. It gives the first biped's camouflage strength
@@ -249,7 +256,8 @@ bool __fastcall render_project_sphere_to_screen(point3f const *point, real radiu
 
 /* Computes a sprite's width and height scales from its position and the angle between the beam and the view.
    The first sprite sets the stretch weight and, when possible, the beam's direction on screen for later sprites.
-   Zero stretch count leaves all outputs unchanged. A null curve leaves the size scales unchanged. */
+   Zero stretch count leaves all outputs unchanged. A null curve leaves the size scales unchanged.
+   group_data points to an s_light_beam_group and request to an s_light_beam_request. */
 void __fastcall beam_get_facing_stretch(
 	byte const *group_data, byte const *request, bool is_first_sprite, real position, real absolute_view_cosine,
 	real *stretch_weight, real *rotation_cosine, real *rotation_sine, real *size_scales);

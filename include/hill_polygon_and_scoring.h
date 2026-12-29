@@ -17,6 +17,10 @@ enum
 #define k_hill_first_marker_type 11
 #define k_hill_polygon_vertex_count 32
 
+/* The parts of the hill state that the host marks as changed, to be sent to the clients. */
+#define k_hill_index_update_flag 0x20
+#define k_hill_occupants_update_flag 0x40
+
 /* Pairs of scenario markers define a closed spline, a loop of joined curves. The enclosing circle and height range
    let the game reject distant players before it tests the edges of the polygon. */
 struct s_hill_polygon
@@ -47,7 +51,7 @@ struct s_hill_polygon
 /* The whole state of King of the Hill. After the polygon come the team timers, the hill index,
    the time until the next move, the occupant mask and the colors.
    hill_and_territories.cpp defines it with point3f colors and a signed mask, as in the update for clients.
-   hill_game_engine.cpp reads the same state as s_hill_move_state for unsigned player bits. */
+   hill_game_engine.cpp reads the same state as s_hill_state_unsigned_view for unsigned player bits. */
 struct s_hill_state;
 
 extern s_hill_state *g_hill_game_state;

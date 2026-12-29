@@ -349,11 +349,11 @@ static long own_player(long *local_index = NULL)
 	if (!g_local_player_assignments)
 		return NONE;
 	for (long i = 0; i < 4; i++)
-		if (g_local_player_assignments->entries[i] != NONE)
+		if (g_local_player_assignments->players_by_user[i] != NONE)
 		{
 			if (local_index)
 				*local_index = i;
-			return g_local_player_assignments->entries[i] & 0xffff;
+			return g_local_player_assignments->players_by_user[i] & 0xffff;
 		}
 	return NONE;
 }

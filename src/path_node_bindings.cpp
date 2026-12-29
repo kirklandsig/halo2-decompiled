@@ -1,8 +1,11 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Points of a path that move with a node of an object, such as those on a lift. g_path_node_bindings lists the
-   nodes, and a point names its place in the list or is in world space. path_rebuild_node_bindings fills the
-   list when a part of the level (a structure BSP) starts. path_node_point_to_world shows how a
-   binding turns stored coordinates into a world position for distance and direction calculations. */
+/* Ties points of a path to a node (a moving part) of an object, such as a lift, and converts them to and from
+   world space. The stored coordinates of such a point are relative to its node, with the axes reordered so that
+   the node axis chosen as vertical becomes z. The comments below also call them pathfinding coordinates.
+   g_path_node_bindings lists the nodes. A point holds the index of its node in the list, or NONE if the point is
+   in world space. path_rebuild_node_bindings fills the list when a part of the level (a structure BSP) starts.
+   path_node_point_to_world shows how a binding turns stored coordinates into a world position for distance and
+   direction calculations. */
 
 #include "object_kinds.h"
 #include "object_datum.h"
@@ -22,45 +25,15 @@
 
 enum
 {
-	k_path_object_sector_flag = 4,
+	k_path_object_sector_flag = 4, /* the sector belongs to an object, which can move */
 	k_path_placed_object_limit = 2000
 };
 
+// A sector of the level (s_pathfinding_sector), read only for the low byte of its flags.
 struct s_path_sector_flags
 {
 	byte flags;
 	byte unknown01[7];
-};
-
-// Each node moves the sectors (patches of navigable surface) from lower through upper, inclusive.
-struct s_path_node_sector_range
-{
-	dword unknown00;
-	long lower;
-	long upper;
-	short node_index;
-	short unknown0e;
-};
-
-// The binding specifies how to permute the node coordinates into pathfinding space.
-struct s_path_object_node
-{
-	short binding_index;
-	byte vertical_axis;
-	byte projection_side;
-};
-
-/* A placed object owns sectors lower through upper. Its optional ranges map sectors to nodes. */
-struct s_path_object_sectors
-{
-	dword has_node_bindings : 1;
-	dword unknown : 31;
-	long lower;
-	long upper;
-	long range_count;
-	s_path_node_sector_range *ranges;
-	long node_count;
-	s_path_object_node *nodes;
 };
 
 // The pathfinding data of the loaded part of the level, as far as this file reads it.
@@ -70,7 +43,7 @@ struct s_path_object_sector_table
 	s_path_sector_flags *sectors;
 	byte unknown08[0x28];
 	long object_count;
-	s_path_object_sectors *objects;
+	s_pathfinding_sector_owner *objects;
 };
 
 s_path_node_binding *g_path_node_bindings;
@@ -89,22 +62,22 @@ static s_path_node_binding *path_node_binding_at(short index)
 bool path_bind_object_nodes(s_path_object_sector_table *table, long object_index)
 {
 	s_pathfinding_object *object = (s_pathfinding_object *)OBJECT_DATUM_AT(object_index);
-	short pathfinding_index = NONE;
+	short owner_index = NONE;
 
 	if (object->type == _object_kind_scenery)
 	{
-		pathfinding_index = object->scenery_pathfinding_index;
+		owner_index = object->scenery_pathfinding_owner_index;
 	}
 	else if (object->type == _object_kind_machine)
 	{
-		pathfinding_index = object->machine_pathfinding_index;
+		owner_index = object->machine_pathfinding_owner_index;
 	}
 
-	if (pathfinding_index >= 0)
+	if (owner_index >= 0)
 	{
-		if (pathfinding_index < table->object_count)
+		if (owner_index < table->object_count)
 		{
-			s_path_object_sectors *entry = &table->objects[pathfinding_index];
+			s_pathfinding_sector_owner *entry = &table->objects[owner_index];
 
 			if (TEST_FIELD_BIT(entry->has_node_bindings))
 			{
@@ -138,9 +111,10 @@ bool path_bind_object_nodes(s_path_object_sector_table *table, long object_index
 	return false;
 }
 
-// Returns the level's binding index for an object's node, or NONE on failure.
-// The collision model key's low byte selects the node. NONE skips the lookup.
-// The binding need not be active.
+// Returns the index in g_path_node_bindings that the level gives an object's node, or NONE on failure.
+// The collision model key's low byte selects the node. A key of NONE skips the lookup.
+// The lookup only checks that the object has a model and a collision model. Its contents are not used.
+// The binding need not be active: its object_index can be NONE.
 // @retail 0x210310
 short path_get_object_node_binding_index(long object_index, long bsp_key)
 {
@@ -151,20 +125,20 @@ short path_get_object_node_binding_index(long object_index, long bsp_key)
 	{
 		s_path_object_sector_table *table = (s_path_object_sector_table *)structure->pathfinding;
 		s_pathfinding_object *object = (s_pathfinding_object *)OBJECT_DATUM_AT(object_index);
-		short pathfinding_index = NONE;
+		short owner_index = NONE;
 
 		if (object->type == _object_kind_scenery)
 		{
-			pathfinding_index = object->scenery_pathfinding_index;
+			owner_index = object->scenery_pathfinding_owner_index;
 		}
 		else if (object->type == _object_kind_machine)
 		{
-			pathfinding_index = object->machine_pathfinding_index;
+			owner_index = object->machine_pathfinding_owner_index;
 		}
 
-		if (pathfinding_index >= 0 && pathfinding_index < table->object_count)
+		if (owner_index >= 0 && owner_index < table->object_count)
 		{
-			s_path_object_sectors *entry = &table->objects[pathfinding_index];
+			s_pathfinding_sector_owner *entry = &table->objects[owner_index];
 
 			if (TEST_FIELD_BIT(entry->has_node_bindings) && bsp_key != NONE)
 			{
@@ -207,18 +181,18 @@ inline short path_get_sector_binding_index(long sector_index)
 
 				for (i = 0; i < table->object_count; i++)
 				{
-					s_path_object_sectors *entry = &table->objects[i];
+					s_pathfinding_sector_owner *entry = &table->objects[i];
 
 					if (TEST_FIELD_BIT(entry->has_node_bindings) &&
-						sector_index >= entry->lower && sector_index <= entry->upper)
+						sector_index >= entry->first_sector && sector_index <= entry->last_sector)
 					{
 						short j;
 
 						for (j = 0; j < entry->range_count; j++)
 						{
-							s_path_node_sector_range *range = &entry->ranges[j];
+							s_pathfinding_sector_range *range = &entry->ranges[j];
 
-							if (sector_index >= range->lower && sector_index <= range->upper)
+							if (sector_index >= range->first_sector && sector_index <= range->last_sector)
 							{
 								short node_index = range->node_index;
 
@@ -244,7 +218,9 @@ enum
 	k_projection_side_count = 2
 };
 
-/* This table reverses the coordinate permutations in g_projection_axis_order_table. */
+/* This table reverses the coordinate permutations in g_projection_axis_order_table, row by row.
+   Row 2 * axis + side belongs to that axis and side. Each row tells, for x, y and z in turn,
+   which of the reordered coordinates (0, 1 or 2) to take. */
 extern short const g_projection_inverse_axis_table[k_real_projection_count][k_real_axis_count] =
 {
 	{ 2, 1, 0 }, { 2, 0, 1 }, { 0, 2, 1 },
@@ -281,7 +257,9 @@ inline point3f *path_restore_node_axes(short vertical_axis, byte projection_side
 	return out;
 }
 
-/* The four conversions find the node transforms in a variable-sized block inside the object.
+/* Four functions convert between stored coordinates and world space: path_node_point_to_world,
+   path_node_vector_to_world, path_node_point_from_world and path_node_vector_from_world.
+   They find the node transforms in a variable-sized block inside the object.
    node_matrices_size and node_matrices_offset count bytes. The original reads vertical_axis as
    a signed byte. The port checks the binding index before the lookup. The console uses the
    level's index directly. */

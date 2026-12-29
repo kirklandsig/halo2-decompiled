@@ -30,9 +30,9 @@
 
 /* How a channel plays its sound: the gain in decibels, the pitch in cents (1,200 per octave) relative to the
    recording, and the mix bin, speaker mode and routing flags that tell the driver where to send it.
-   This is the start of s_looping_channel_properties in looping_sounds.cpp, with the gains as s_decibels.
+   This is the start of s_driver_channel_properties in looping_sounds.cpp, with the gains as s_decibels.
    The effect playback that follows it there comes to the driver as a parameter of its own. */
-struct s_looping_channel_properties
+struct s_driver_channel_properties
 {
 	dword unknown00;	/* the callers clear it and nothing reads it */
 	long sample_rate_index;	/* e_sound_sample_rate */
@@ -57,12 +57,12 @@ struct s_looping_channel_properties
 			dword other_flags : 31;
 		};
 	};
-	short speaker_mode;	/* e_sound_speaker_mode in sound_stream_codecs.cpp */
+	short speaker_mode;	/* e_sound_speaker_mode */
 	byte unknown36[2];
 	s_decibels speaker_gains[k_sound_corner_speaker_count];
 };
-CHECK_OFFSET(s_looping_channel_properties, output_voice_index, 0x24);
-CHECK_OFFSET(s_looping_channel_properties, speaker_gains, 0x38);
+CHECK_OFFSET(s_driver_channel_properties, output_voice_index, 0x24);
+CHECK_OFFSET(s_driver_channel_properties, speaker_gains, 0x38);
 
 enum
 {
@@ -106,7 +106,7 @@ struct s_sound_channel
 	s_sound_chunk *chunks[k_maximum_stream_chunks];
 	IDirectSoundStream *stream;
 	long controller_index;
-	long offset;
+	long offset;	/* bytes to skip at the start of the next ADPCM chunk */
 	c_sound_stream_codec *codec;
 };
 
@@ -125,7 +125,7 @@ public:
 	virtual void set_i3dl2(void *parameters, long unused_surround) = 0;
 	virtual void add_effect_sends(s_sound_send_parameters *parameters, bool rear, long channel_type, s_mixbin_settings *mixbins) = 0;
 	virtual void add_send(long mixbin, long channel_type, s_decibels gain, s_mixbin_settings *mixbins) = 0;
-	virtual void add_source_mixbins(s_looping_channel_properties const *source, bool rear, long channel_type, s_mixbin_settings *mixbins) = 0;
+	virtual void add_source_mixbins(s_driver_channel_properties const *source, bool rear, long channel_type, s_mixbin_settings *mixbins) = 0;
 	virtual void add_sends(s_sound_send_parameters *parameters, bool unused_surround, long channel_type, s_mixbin_settings *mixbins) = 0;
 };
 
@@ -195,7 +195,7 @@ PRIVATE inline s_decibels gain_to_decibels(real gain)
    sound and the submix that feeds the effect sends. sound_effects_image.cpp adds one without a 3D buffer, but leaves
    the index by which a sound would ask for it at NONE. */
 // @retail 0x21fa80
-void sound_driver_channel_update(long channel_index, s_looping_channel_properties const *properties,
+void sound_driver_channel_update(long channel_index, s_driver_channel_properties const *properties,
 	s_looping_effect_playback const *effects, bool keep_pitch)
 {
 	s_sound_channel *channel = (s_sound_channel *)&SOUND_DRIVER_GLOBALS->channels[channel_index];
@@ -212,7 +212,8 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 	DSVOICEPROPS buffer_properties;
 	DSVOICEPROPS submix_properties;
 
-	// Extra voices take gain through a mix bin. Other voices use stream volume.
+	// Extra voices take gain through a mix bin, with one entry for each channel of a stereo stream. The stream itself
+	// then stays at full volume. Other voices use stream volume.
 	if (force_update || !(decibels_change(new_gain.value, channel->gain.value) < k_level_change_db))
 	{
 		if (properties->output_voice_index >= SOUND_DRIVER_GLOBALS->standard_voice_count)
@@ -410,7 +411,7 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 // first gain, routing and pitch. NULL effects keep the old settings.
 // A sound with a controller starts paused so the controller's sounds can start together.
 // @retail 0x21f8a0
-void sound_driver_channel_prepare(long channel_index, s_looping_channel_properties const *properties,
+void sound_driver_channel_prepare(long channel_index, s_driver_channel_properties const *properties,
 	s_looping_effect_playback const *effects)
 {
 	s_sound_channel *channel = (s_sound_channel *)&SOUND_DRIVER_GLOBALS->channels[channel_index];

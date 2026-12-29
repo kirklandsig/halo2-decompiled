@@ -1,7 +1,8 @@
-/* Network messages pack numbers, flags and strings into a buffer, low bit first. A saved position lets
-   a sender back out a message that did not fit. stream_set_buffer attaches the buffer, and
-   stream_overflowed reports a failed read or write. event_dequantize_real turns an integer code
-   back into a number in the range the sender used. */
+/* Network messages pack numbers, flags and strings into a buffer, low bit first. stream_set_buffer
+   attaches the buffer. bitstream_write_number and bitstream_read_number, which pack and unpack a number,
+   are in bitstream_reading_and_writing.h. stream_overflowed reports a failed read or write. A saved
+   position lets a sender back out a message that did not fit. event_dequantize_real turns an integer
+   code back into a number in the range the sender used. */
 
 #ifndef BITSTREAM_H
 #define BITSTREAM_H
@@ -94,7 +95,7 @@ inline bool stream_read_bit(s_bitstream *stream)
 	return bit;
 }
 
-/* Writes one bit if it fits and always advances (bitstream_write_flag).
+/* Writes one bit if it fits and always advances, like bitstream_write_flag (bitstream_vectors.h).
    It only sets bits, so the buffer must start out as zeros. */
 inline void stream_write_bit(s_bitstream *stream, bool value)
 {
@@ -124,7 +125,7 @@ inline void stream_save_position(s_bitstream *stream)
 	stream->checkpoints[stream->checkpoint_count++] = stream->bit_position;
 }
 
-/* Writes the low bits that fit and advances by the requested width (bitstream_write_number_checked).
+/* Writes the low bits that fit and advances by the requested width, like bitstream_write_number_checked.
    If the value exceeds that width, formats and discards a warning. */
 inline void stream_write_checked(s_bitstream *stream, dword value, long bits)
 {
@@ -137,8 +138,8 @@ inline void stream_write_checked(s_bitstream *stream, dword value, long bits)
 	bitstream_write_number(stream, value, bits);
 }
 
-/* Returns true if the current position is past the end or the error flag is set
-   (bitstream_has_failed). Forced inline to match the original's code. */
+/* Returns true if the current position is past the end or the error flag is set,
+   like bitstream_has_failed. Forced inline to match the original's code. */
 __forceinline bool stream_overflowed(s_bitstream *stream)
 {
 	bool result = stream->bit_position > (stream->size_in_bytes << k_bits_per_byte_shift);

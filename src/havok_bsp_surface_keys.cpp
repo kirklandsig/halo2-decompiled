@@ -1,9 +1,13 @@
 // @flags /O2 /Gr
-// The level's physics shape uses keys to identify surfaces, geometry instances and scenery.
-// These routines enumerate children, check which are active and walk an object's collision BSPs.
+// This file handles two unrelated kinds of key for collision geometry.
+// A level shape key names a child of the level's physics shape: a surface, a geometry instance or scenery.
+// Start at the key layout above havok_surface_key_is_active, which tests whether a child is active.
+// c_havok_level_surface_collection::next_key steps from child to child. An inactive key gives the empty shape
+// defined below.
+// A collision BSP key names one BSP of an object's collision model by region, permutation, BSP and node.
+// Start at collision_model_bsp_iterator_initialize, which prepares the walk over an object's collision BSPs.
+// s_collision_model_walk::advance takes each step. Only other files use this walk.
 // A BSP divides space with planes for collision tests. A permutation is a choice of geometry for one model region.
-// An inactive key gives the empty shape defined below.
-// Start at havok_surface_key_is_active for the activity test.
 #include "object_kinds.h"
 #include "object_lifecycle.h"
 #include "collision_flags.h"
@@ -291,7 +295,7 @@ struct s_collision_walk_start
 
 // Prepares the collision BSP walk by mapping valid choices for the first 16 model regions.
 // Unmapped regions and choices are skipped. Without model_tag_data, supply all 16 collision
-// choices directly. Without region_permutations, every region starts at permutation zero.
+// choices directly. Without region_permutations, every region uses permutation zero.
 // @retail 0x1efbd0
 void collision_model_bsp_iterator_initialize(dword collision_model, s_collision_walk_start *iterator, s_model_collision_mappings *model_tag_data, signed char *region_permutations)
 {
@@ -456,8 +460,9 @@ PRIVATE inline bool surface_object_has_physics(long object_index)
 
 // Returns the next scenery permutation that can supply a collision shape, visible or not.
 // position and the result encode region and permutation as in a level key. NONE starts and ends the search.
-// The first physics body's obstacle level must exceed k_maximum_low_body_level. Without a physics model,
-// both the region and permutation must map to the collision model.
+// With a physics model, the level of the permutation's first body must exceed k_maximum_low_body_level.
+// The physics model gives each body its level. Actors also ignore a crate whose bodies are all at or below
+// that limit. Without a physics model, both the region and permutation must map to the collision model.
 // @retail 0x1ef500
 long havok_scenery_next_collision_permutation(long object_index, long position)
 {
@@ -474,13 +479,13 @@ long havok_scenery_next_collision_permutation(long object_index, long position)
 		region_index = position & k_scenery_key_region_mask;
 		choice_index = (position >> k_scenery_key_permutation_shift) & k_scenery_key_permutation_mask;
 	}
-	// For a physics model, follow both mappings and check the first body's obstacle level.
+	// For a physics model, follow both mappings and check the level of the first body.
 	if (surface_object_has_physics(object_index))
 	{
 		s_physics_node_matrices transforms;
 		object_model_bind_transforms(&transforms, object_index);
 		s_model_tag_view *model = transforms.model;
-		s_shape_block_table *physics_model = transforms.physics_model_data;
+		s_physics_model_tag *physics_model = transforms.physics_model_data;
 		for (; result == NONE && region_index < model->region_count; ++region_index)
 		{
 			s_model_region_mapping *region = &model->region_mappings[region_index];
@@ -577,8 +582,8 @@ static __forceinline bool surface_object_has_choices(long index, long *objects, 
 		((s_object_header_datum *)pool->data)[objects[index] & k_record_pool_index_mask].cluster_index != NONE;
 }
 
-// Returns the next scenery index with an eligible collision permutation in a cluster.
-// Pass NONE to start at zero. Returns NONE at the end.
+// Returns the next slot of g_havok_scenery_map whose object is in a cluster and has an eligible collision
+// permutation. Pass NONE to start at slot zero. Returns NONE at the end.
 // @retail 0x1ef810
 long havok_bsp_find_next_scenery(long index)
 {
@@ -694,7 +699,7 @@ c_havok_object_base *surface_empty_shape(void *storage)
 
 // Clears the answer byte to report no ray hit. The hit record stays untouched.
 // It uses the code of c_havok_empty_shape::cast_ray to match the original's code.
-void c_shape_contact_listener::clear_hit(byte *answer, long ray, long hit)
+void c_shape_contact_listener::cast_ray(byte *answer, long ray, long hit)
 {
 	((c_havok_empty_shape *)this)->c_havok_empty_shape::cast_ray(answer, ray, hit);
 }

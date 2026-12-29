@@ -77,7 +77,7 @@ bool controller_is_connected(short index);
 // @retail 0x252554
 void c_4way_signin_screen::update_tree()
 {
-	set_user_flags(0xffff); /* The screen takes input from every controller. */
+	set_user_flags(k_any_controller_mask);
 	s_widget_item items[k_player_slot_count];
 	long controller = 0;
 	do
@@ -345,8 +345,8 @@ screen_load_proc c_4way_signin_screen::get_load_proc()
 	return signin_screen_load_join_invite;
 }
 
-/* Builds and initializes the sign-in screen. Opening it clears the window manager's choice
-   of matchmaking playlist, called a hopper. */
+/* Builds and initializes the sign-in screen. Opening it clears the window manager's choice of matchmaking
+   playlist, called a hopper. */
 // @retail 0x2524f8
 void c_4way_signin_screen::load(void *parameters)
 {
@@ -354,10 +354,10 @@ void c_4way_signin_screen::load(void *parameters)
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	s_screen_layout layout =
 	{
-		0,
-		1,
+		0, /* no container */
+		1, /* one pane */
 		{
-			{ 0, 0, 0, 0 }
+			{ 0, 0, 0, 0 } /* without buttons or a list */
 		}
 	};
 
@@ -506,7 +506,7 @@ bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event
 				}
 				else
 				{
-					profile->show_dialog(NULL, _dialog_sign_out);
+					profile->confirm_sign_out(NULL, _dialog_sign_out);
 				}
 			}
 			screen->user_flags |= 1 << event->controller_index;

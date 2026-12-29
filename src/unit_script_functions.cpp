@@ -56,9 +56,9 @@
 #include <string.h>
 
 /* The counter that blends a unit's aim between the raised and the lowered weapon pose.
-   The blend functions read the slot ticks and curve as signed bytes. */
+   The blend functions read the ticks and curve of a fade as signed bytes. */
 #define WEAPON_LOWERING_COUNTER(unit) ((s_blend_counter *)&((s_unit_animation_control *) \
-	((byte *)(unit) + (unit)->animation_control_offset))->slots[_fade_weapon_lowering])
+	((byte *)(unit) + (unit)->animation_control_offset))->fades[_fade_weapon_lowering])
 
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
@@ -97,11 +97,11 @@ inline void object_set_maximum_vitality(long object_index, real maximum_body_vit
 void object_list_set_health_limits(long list_index, real maximum_body_vitality, real maximum_shield_vitality)
 {
 	long reference_index;
-	long object_index = script_list_head_object(list_index, &reference_index);
+	long object_index = object_list_begin_walk(list_index, &reference_index);
 	while (object_index != NONE)
 	{
 		object_set_maximum_vitality(object_index, maximum_body_vitality, maximum_shield_vitality);
-		object_index = script_list_advance_reference(&reference_index);
+		object_index = object_list_advance_reference_inlined(&reference_index);
 	}
 }
 
@@ -150,11 +150,11 @@ void object_set_health_and_shield(long object_index, real body_vitality, real sh
 void object_list_set_health_and_shield(long list_index, real body_vitality, real shield_vitality)
 {
 	long reference_index;
-	long object_index = object_list_get_first_inlined(list_index, &reference_index);
+	long object_index = object_list_begin_walk_inlined(list_index, &reference_index);
 	while (object_index != NONE)
 	{
 		object_set_health_and_shield(object_index, body_vitality, shield_vitality);
-		object_index = script_list_advance_reference(&reference_index);
+		object_index = object_list_advance_reference_inlined(&reference_index);
 	}
 }
 
@@ -169,7 +169,7 @@ bool unit_is_holding_weapon_type(long unit_index, long definition_index)
 	{
 		s_record_pool *headers = g_object_headers;
 		s_unit_record *unit = UNIT_RECORD_AT(unit_index);
-		short weapon_slot = unit->current_weapon_index;
+		short weapon_slot = unit->primary_weapon_slot;
 		if (weapon_slot != NONE)
 		{
 			long weapon_index = unit->weapon_object_indices[weapon_slot];
@@ -177,7 +177,7 @@ bool unit_is_holding_weapon_type(long unit_index, long definition_index)
 				((s_object_header_datum *)headers->data)[weapon_index & k_object_pool_index_mask].object->definition_index == definition_index)
 				result = true;
 		}
-		weapon_slot = unit->secondary_weapon_index;
+		weapon_slot = unit->secondary_weapon_slot;
 		if (weapon_slot != NONE)
 		{
 			long weapon_index = unit->weapon_object_indices[weapon_slot];
@@ -195,7 +195,7 @@ bool unit_is_holding_weapon_type(long unit_index, long definition_index)
 void unit_list_set_hit_reactions_disabled(long list_index, bool disabled)
 {
 	long reference_index;
-	long object_index = script_list_head_object(list_index, &reference_index);
+	long object_index = object_list_begin_walk(list_index, &reference_index);
 	while (object_index != NONE)
 	{
 		s_unit_record *unit = (s_unit_record *)object_try_get(object_index, k_object_unit_mask);
@@ -206,7 +206,7 @@ void unit_list_set_hit_reactions_disabled(long list_index, bool disabled)
 			else
 				unit->hit_reactions_disabled = false;
 		}
-		object_index = script_list_advance_reference(&reference_index);
+		object_index = object_list_advance_reference_inlined(&reference_index);
 	}
 }
 
@@ -216,13 +216,13 @@ void unit_list_set_hit_reactions_disabled(long list_index, bool disabled)
 void unit_list_set_delete_dropped_items(long list_index)
 {
 	long reference_index;
-	long object_index = script_list_head_object(list_index, &reference_index);
+	long object_index = object_list_begin_walk(list_index, &reference_index);
 	while (object_index != NONE)
 	{
 		s_unit_record *unit = (s_unit_record *)object_try_get(object_index, k_object_unit_mask);
 		if (unit)
 			unit->delete_dropped_items = true;
-		object_index = script_list_advance_reference(&reference_index);
+		object_index = object_list_advance_reference_inlined(&reference_index);
 	}
 }
 
@@ -353,8 +353,8 @@ inline s_unit_definition *scripted_unit_get_definition(s_unit_record *unit)
 	return (s_unit_definition *)g_tag_instances[unit->definition_index & k_tag_index_mask].bytes;
 }
 
-// A walk over all units. The cursor holds the current unit's index. The pointer beside it is there to match
-// the original's code.
+// A walk over all units. unit points to the current unit, or is NULL at the end. The cursor holds its index.
+// The pointer stands in this record to match the original's code.
 struct s_scripted_unit_iterator
 {
 	s_unit_record *unit;
@@ -439,9 +439,9 @@ bool vehicle_seat_has_unit_from_list(long vehicle_index, long label, long list_i
 					if (iterator.unit->parent_index == object_index && iterator.unit->parent_seat_index == seat_index)
 					{
 						long reference_index;
-						long list_object_index = script_list_head_object(list_index, &reference_index);
+						long list_object_index = object_list_begin_walk(list_index, &reference_index);
 						while (list_object_index != NONE && iterator.iterator.object_index != list_object_index)
-							list_object_index = script_list_advance_reference(&reference_index);
+							list_object_index = object_list_advance_reference_inlined(&reference_index);
 						if (iterator.iterator.object_index == list_object_index)
 							result = true;
 						break;
@@ -574,9 +574,9 @@ short vehicle_load_units_from_list(long vehicle_index, long filter_range, long l
 		if (seat_count > 0)
 		{
 			long reference_index;
-			// The pragmas prevent inlining of script_list_head_object to match the original's code.
+			// The pragmas prevent inlining of object_list_begin_walk to match the original's code.
 #pragma inline_depth(0)
-			long object_index = script_list_head_object(list_index, &reference_index);
+			long object_index = object_list_begin_walk(list_index, &reference_index);
 #pragma inline_depth()
 
 			// Give each rider the first compatible seat that accepts its entry request.
@@ -609,7 +609,7 @@ short vehicle_load_units_from_list(long vehicle_index, long filter_range, long l
 						}
 					}
 				}
-				object_index = script_list_advance_reference(&reference_index);
+				object_index = object_list_advance_reference_inlined(&reference_index);
 			}
 		}
 	}
@@ -698,7 +698,7 @@ void unit_set_only_hurt_by_player_team(long unit_index, bool only_player_team)
 	if (unit_index != NONE)
 	{
 		dword *flags = &UNIT_RECORD_AT(unit_index)->state_flags;
-		SET_FLAG(*flags, _unit_require_team_one_damage_bit, only_player_team);
+		SET_FLAG(*flags, _unit_only_hurt_by_player_team_bit, only_player_team);
 	}
 }
 
@@ -793,14 +793,14 @@ bool unit_list_play_scripted_animation(long list_index, long animation_graph_ind
 {
 	bool result = true;
 	long reference_index;
-	long object_index = object_list_get_first_inlined(list_index, &reference_index);
+	long object_index = object_list_begin_walk_inlined(list_index, &reference_index);
 
 	while (object_index != NONE)
 	{
 		if (object_try_get(object_index, k_object_unit_mask))
 			result = result && unit_start_scripted_animation(object_index, animation_graph_index,
 				animation_name, interpolate, NONE, false);
-		object_index = script_list_advance_reference(&reference_index);
+		object_index = object_list_advance_reference_inlined(&reference_index);
 	}
 
 	return result;
@@ -883,9 +883,9 @@ void unit_end_scripted_animation(long unit_index, long mode_name)
 			bool dual_wielding = unit_is_dual_wielding(unit_index);
 			long weapon_class = _string_id_current;
 			long weapon_type = _string_id_current;
-			if (unit->current_weapon_index != NONE)
+			if (unit->primary_weapon_slot != NONE)
 			{
-				long weapon_index = unit->weapon_object_indices[unit->current_weapon_index];
+				long weapon_index = unit->weapon_object_indices[unit->primary_weapon_slot];
 				if (weapon_index != NONE)
 				{
 					s_weapon_definition const *definition =
@@ -901,9 +901,9 @@ void unit_end_scripted_animation(long unit_index, long mode_name)
 				k_animation_set_tries_default_set_flag);
 
 			// Request the other hand's weapon animation after the base pose. The graph may not accept it.
-			if (unit->secondary_weapon_index != NONE)
+			if (unit->secondary_weapon_slot != NONE)
 			{
-				long weapon_index = unit->weapon_object_indices[unit->secondary_weapon_index];
+				long weapon_index = unit->weapon_object_indices[unit->secondary_weapon_slot];
 				if (weapon_index != NONE)
 				{
 					s_weapon_definition const *definition =

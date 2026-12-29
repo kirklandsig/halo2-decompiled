@@ -10,16 +10,16 @@
 /* The error of a request for which the console has too little memory (E_OUTOFMEMORY). */
 #define k_online_error_out_of_memory 0x8007000e
 
-/* For a transfer request, _online_storage_done means the task started. The completion callback
-   reports the final status separately. The service's error codes fall into numbered groups, and what
-   each group means is unknown. The message queue translates each group to the e_pending_message_result
-   with the same group name. The two enums have different numeric values. A download that ends with
-   group 5 also sets _pending_request_service_error_5_flag on the request until its owner accepts
-   a successful transfer. */
+/* For a transfer request, _online_storage_done means the task started. When the task ends,
+   online_file_task_finished (online_logon.h) reports the final status. The service's error codes fall
+   into numbered groups, and what each group means is unknown. The message queue translates each group
+   to the e_pending_message_result with the same group name. The two enums have different numeric
+   values. A download that ends with group 5 also sets _pending_request_service_error_5_flag on the
+   request until its owner accepts a successful transfer. */
 enum e_online_storage_status
 {
 	_online_storage_done,
-	_online_storage_failed,                /* with any other error */
+	_online_storage_failed,                /* any failure outside the numbered groups below */
 	_online_storage_service_error_2,       /* Includes running out of memory. */
 	_online_storage_service_error_3,
 	_online_storage_service_error_4,
@@ -37,8 +37,9 @@ enum e_online_storage_owner
 
 struct _XUID;
 
-/* Allocates the buffer for uploading game results. Its capacity is 40 KB through the shared memory
-   stage and 1 KB for either online campaign stage. Neither offline campaign stage gets a buffer. */
+/* Allocates the buffer for uploading game results. stage is an e_game_memory_stage
+   (game_memory_stage_callbacks.h). Stages up to _game_memory_stage_shared get 40 KB and either online
+   campaign stage gets 1 KB. Neither offline campaign stage gets a buffer. */
 void __stdcall online_result_upload_memory_initialize(long stage);
 
 /* Closes the connection and discards the upload buffer and pending data if a buffer exists. */
@@ -46,7 +47,7 @@ void __fastcall online_result_upload_memory_dispose(void);
 
 /* Reads the total and received byte counts of a completed download to memory.
    The task must still be open. Marks the task failed if the counts are unavailable.
-   Always returns zero. */
+   Always returns zero, which the message queue reads as _online_storage_done. */
 long __fastcall online_storage_get_download_sizes(long task_index, dword *total_size, dword *received_size);
 
 /* Finds servers and advances the pending upload. A change in connectivity resets the connection,
@@ -80,7 +81,8 @@ void __stdcall online_result_upload_game_results(byte *results);
 
 /* Returns true if it queues packed campaign or multiplayer results for upload.
    Compresses size_in_bytes into the upload buffer, copies the content type and sets a two-minute
-   deadline. Returns false without a buffer, during another upload, while blocked or if compression fails. */
+   deadline. Returns false without a buffer, during another upload, if compression fails or while
+   g_online_result_upload_blocked is set. Nothing in the game sets it. */
 bool __stdcall online_result_upload_start(byte const *data, long size_in_bytes, char const *content_type);
 
 #endif

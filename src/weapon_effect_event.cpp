@@ -70,7 +70,9 @@ bool c_weapon_effect_event::apply(
 
 			if (effect_index != NONE)
 			{
-				// The bomb has no incoming shot, so the incident direction is world up.
+				// The effect tag lists markers by name, and effect_create_locations looks them up in this array.
+				// At an impact, direction is the way the shot came in and reverse is its opposite.
+				// The bomb has no incoming shot, so world up stands in for that direction.
 				point3f const *source_position = &event->position;
 				vector3f up = *g_real_math_up3d;
 				s_effect_marker markers[k_bomb_marker_count];
@@ -93,7 +95,7 @@ bool c_weapon_effect_event::apply(
 				// The effect starts at the event position without attaching to the weapon.
 				s_effect_parameters parameters;
 				memset(&parameters, 0, sizeof(parameters));
-				parameters.color_b = parameters.color_a = k_default_effect_color;
+				parameters.surface_color = parameters.light_color = k_default_effect_color;
 				parameters.scale_a_function = _string_id_none;
 				parameters.scale_b_function = _string_id_none;
 				parameters.tint_color_index = 0;

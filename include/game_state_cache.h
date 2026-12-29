@@ -1,5 +1,5 @@
-/* The game keeps two checkpoints in separate cache files. A background write uses a copy of the game state
-   in memory borrowed from the texture cache. */
+/* The memory of the running game and the two checkpoints that the game keeps in separate cache files.
+   A background write uses a copy of the game state in memory borrowed from the texture cache. */
 
 #ifndef GAME_STATE_CACHE_H
 #define GAME_STATE_CACHE_H
@@ -13,7 +13,7 @@ struct s_game_state_cache
 {
 	dword memory;                /* the address of the game state */
 	long size;                   /* bytes of CPU and GPU data together */
-	long lock;                   /* address of the borrowed memory with the copy being written, or 0. It does not lock the live state. */
+	long borrowed_memory;        /* address of the block lent by the texture cache, which holds the copy being written, or 0 */
 	bool volatile write_done;    /* set by the thread that does the file work */
 	byte unknown_d[0x3];
 	dword bytes_written;
@@ -38,8 +38,9 @@ void __fastcall game_state_cache_files_open(void);
 void __fastcall game_state_cache_files_close(void);
 
 /* Waits for the pending write, checks the byte count and returns the borrowed memory to the texture
-   cache. Uses g_game_state_cache.lock and ignores both callback arguments. Does nothing without a lock. */
-void __stdcall game_state_cache_lock_release(void *address, long user_data);
+   cache. Uses g_game_state_cache.borrowed_memory and ignores both callback arguments.
+   Does nothing if no memory is borrowed. */
+void __stdcall game_state_cache_borrowed_memory_release(void *address, long user_data);
 
 /* Writes a checkpoint to the selected slot. Pass slot 0 or 1.
    Waits for any previous write first and marks the destination invalid until the whole copy

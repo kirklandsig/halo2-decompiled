@@ -1,6 +1,8 @@
 // @flags /O1 /Oi /Gr
 /* The list of saved profiles, from which a controller signs in or picks a profile to edit, and the screen
    that shows the focused profile's settings, appearance and campaign progress beside that list.
+   That screen, c_profile_select_screen, is for editing. The sign-in screen, c_profile_mode_screen, is in
+   profile_mode_screen.cpp. Only its on_loaded, which chooses the heading, is here.
    Start at profile_list_on_selection for the choice and c_profile_select_screen::update_tree for the display. */
 
 #include "saved_game_variant_types.h"
@@ -50,6 +52,14 @@ enum
 
 	/* How many file indices refresh_cached_records sets aside. The two lists show four and six rows. */
 	k_profile_row_limit = 16,
+
+	/* The heading of c_profile_mode_screen and the two strings it can show */
+	_profile_mode_heading_label = 1,
+	_profile_mode_heading_strings = 0,  /* the block of strings in the screen's tag */
+	_profile_mode_heading_no_party = 0,
+	_profile_mode_heading_in_party = 1,
+
+	/* The labels and the image of c_profile_select_screen that update_tree fills */
 	_profile_hidden_label = 3,
 	_profile_stick_layout_label = 4,
 	_profile_button_layout_label = 5,
@@ -58,7 +68,7 @@ enum
 	_profile_new_image = 6
 };
 
-// Returns true if the keyboard opens to name a new profile. A storage error opens a dialog and returns false.
+// Opens the keyboard to name a new profile and returns true. A storage error opens a dialog and returns false.
 // In edit mode, the controller gets the new profile and its settings open.
 // In sign-in mode, the new profile starts sign-in if nobody is signed in yet.
 // The player may need to choose an online account. If somebody is signed in,
@@ -78,7 +88,7 @@ bool c_profile_selection_list_base::profile_list_prompt_new_name(long controller
 void *c_profile_selection_list_base::profile_list_get_appearance(long file_index)
 {
 	long count;
-	s_profile_list_cached_entry *entries = (s_profile_list_cached_entry *)get_items(&count);
+	s_profile_list_cached_entry *entries = (s_profile_list_cached_entry *)get_companion_entries(&count);
 	void *result = 0;
 	for (long i = 0; i < count; ++i)
 	{
@@ -91,12 +101,13 @@ void *c_profile_selection_list_base::profile_list_get_appearance(long file_index
 	return result;
 }
 
-/* Each row stores a profile's file index or NONE for the row that creates a profile. */
+/* What the list's data pool holds for one row: the file index of a saved profile, or NONE for the row that creates
+   a profile. The cache calls the same number profile_index. */
 struct s_profile_list_datum
 {
 	short salt;
 	byte unknown02[2];
-	long index;
+	long file_index;
 };
 
 // Gets the cached copy of the focused profile, or null on the row for a new profile or without a copy.
@@ -105,13 +116,13 @@ s_profile_list_cached_entry *profile_list_get_focused_entry(c_profile_selection_
 {
 	s_profile_list_cached_entry *result = 0;
 	s_profile_list_datum *datum = (s_profile_list_datum *)record_pool_lookup(list->data, list->get_focused_datum());
-	if (datum && datum->index != NONE)
+	if (datum && datum->file_index != NONE)
 	{
 		long count;
-		s_profile_list_cached_entry *entries = (s_profile_list_cached_entry *)list->get_items(&count);
+		s_profile_list_cached_entry *entries = (s_profile_list_cached_entry *)list->get_companion_entries(&count);
 		for (long i = 0; i < count; ++i)
 		{
-			if (entries[i].profile_index == datum->index)
+			if (entries[i].profile_index == datum->file_index)
 			{
 				result = &entries[i];
 				break;
@@ -121,17 +132,18 @@ s_profile_list_cached_entry *profile_list_get_focused_entry(c_profile_selection_
 	return result;
 }
 
-// Shows the second heading while in a party and the first once the machine starts leaving or has no party.
+// Chooses the heading of the sign-in screen: one text while the machine is in a party, another without a party
+// or once it starts leaving.
 // @retail 0x24a7bf
 void c_profile_mode_screen::on_loaded()
 {
-	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, 1, true);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, _profile_mode_heading_label, true);
 	long index;
 	if (network_session_manager_has_active_party())
-		index = 1;
+		index = _profile_mode_heading_in_party;
 	else
-		index = 0;
-	widget_text_show_block_string(0, index, text);
+		index = _profile_mode_heading_no_party;
+	widget_text_show_block_string(_profile_mode_heading_strings, index, text);
 	c_ui_screen::on_loaded();
 }
 
@@ -142,7 +154,7 @@ bool c_profile_select_screen::profile_select_is_new_entry()
 	s_profile_list_datum *datum = (s_profile_list_datum *)record_pool_lookup(profile_choices.data,
 		profile_choices.get_focused_datum());
 	if (datum)
-		return is_new_entry_focused = datum->index == NONE;
+		return is_new_entry_focused = datum->file_index == NONE;
 	return is_new_entry_focused;
 }
 
@@ -170,28 +182,28 @@ void c_profile_selection_list_base::bind_item_row(c_ui_widget *item, long unused
 		s_profile_list_datum *datum = &((s_profile_list_datum *)data->data)[datum_index & k_record_pool_index_mask];
 		if (text)
 		{
-			s_widget_item layout;
-			if (datum->index == NONE)
+			s_widget_item item_contents;
+			if (datum->file_index == NONE)
 			{
-				layout.shows_placeholder = true;
-				layout.flags = k_widget_item_has_placeholder_flag;
+				item_contents.shows_placeholder = true;
+				item_contents.flags = k_widget_item_has_placeholder_flag;
 				text->widget_text_set_from_screen(_text_new_profile);
 				text->is_visible = true;
 			}
 			else
 			{
-				void const *appearance = profile_list_get_appearance(datum->index);
-				layout.display_text = (long)profile_list_get_display_name(datum->index,
+				void const *appearance = profile_list_get_appearance(datum->file_index);
+				item_contents.display_text = (long)profile_list_get_display_name(datum->file_index,
 					online_can_sign_in_automatically());
-				layout.flags |= k_widget_item_has_text_flag;
+				item_contents.flags |= k_widget_item_has_text_flag;
 				if (appearance)
 				{
-					memcpy(layout.appearance, appearance, sizeof(layout.appearance));
-					layout.flags |= k_widget_item_has_appearance_flag;
+					memcpy(item_contents.appearance, appearance, sizeof(item_contents.appearance));
+					item_contents.flags |= k_widget_item_has_appearance_flag;
 				}
 				text->is_visible = false;
 			}
-			widget_populate_item_groups(&layout, item, 1);
+			widget_populate_item_groups(&item_contents, item, 1);
 		}
 	}
 }
@@ -202,7 +214,7 @@ void c_profile_selection_list_base::bind_item_row(c_ui_widget *item, long unused
 word const *c_profile_selection_list_base::profile_list_get_display_name(long file_index, bool append_gamertag)
 {
 	long count;
-	s_profile_list_cached_entry *entries = (s_profile_list_cached_entry *)get_items(&count);
+	s_profile_list_cached_entry *entries = (s_profile_list_cached_entry *)get_companion_entries(&count);
 	word const *result = (word const *)L"";
 	for (long i = 0; i < count; ++i)
 	{
@@ -237,7 +249,7 @@ bool player_profile_load(long file_index, s_player_profile_settings *settings);
 void c_profile_selection_list_base::refresh_cached_records()
 {
 	long count;
-	s_profile_list_cached_entry *entries = (s_profile_list_cached_entry *)get_items(&count);
+	s_profile_list_cached_entry *entries = (s_profile_list_cached_entry *)get_companion_entries(&count);
 	long capacity = count;
 	long pending_file_indices[k_profile_row_limit];
 	array_fill_sixteen_longs(pending_file_indices, NONE);
@@ -251,7 +263,7 @@ void c_profile_selection_list_base::refresh_cached_records()
 		{
 			s_profile_list_datum *datum = (s_profile_list_datum *)record_pool_lookup(data, datum_index);
 			if (datum)
-				pending_file_indices[i] = datum->index;
+				pending_file_indices[i] = datum->file_index;
 		}
 	}
 
@@ -337,7 +349,7 @@ void profile_list_rebuild(void *profile_list)
 	if (!network_session_manager_has_active_party())
 	{
 		long datum_index = record_pool_allocate(list->data);
-		((s_profile_list_datum *)list->data->data)[datum_index & k_record_pool_index_mask].index = NONE;
+		((s_profile_list_datum *)list->data->data)[datum_index & k_record_pool_index_mask].file_index = NONE;
 		if (item_count > 0)
 			list->add_child(&items[0]);
 		row_index = 1;
@@ -348,7 +360,7 @@ void profile_list_rebuild(void *profile_list)
 		if (list->is_edit_mode || !player_slot_profile_in_use(file_indices[i]))
 		{
 			long datum_index = record_pool_allocate(list->data);
-			((s_profile_list_datum *)list->data->data)[datum_index & k_record_pool_index_mask].index = file_indices[i];
+			((s_profile_list_datum *)list->data->data)[datum_index & k_record_pool_index_mask].file_index = file_indices[i];
 			if (row_index < item_count)
 				list->add_child(&items[row_index]);
 			++row_index;
@@ -356,7 +368,7 @@ void profile_list_rebuild(void *profile_list)
 	}
 	{
 		long entry_count;
-		s_profile_list_cached_entry *entries = (s_profile_list_cached_entry *)list->get_items(&entry_count);
+		s_profile_list_cached_entry *entries = (s_profile_list_cached_entry *)list->get_companion_entries(&entry_count);
 		for (long entry_index = 0; entry_index < entry_count; ++entry_index)
 		{
 			entries[entry_index].profile_index = NONE;
@@ -370,17 +382,17 @@ extern long g_profile_pending_delete_index;
 bool __stdcall online_find_automatic_signin_user(long controller, XONLINE_USER *user, char const *gamertag);
 bool online_user_requires_passcode(XONLINE_USER const *user);
 
-// Prompts for a new name, opens profile actions in edit mode or signs in with the selected profile.
-// Online sign-in may require an account or passcode and stops if the network is down.
-// A profile that cannot be read can be deleted.
+// Acts on the row that the player chose. The row for a new profile asks for a name. A saved profile opens its
+// actions in edit mode and signs in otherwise. Online sign-in may require an account or passcode and stops if the
+// network is down. A profile that cannot be read can be deleted.
 // @retail 0x24a30e
-void c_profile_selection_list_base::profile_list_on_selection(s_controller_reference **controller, long *datum_index)
+void c_profile_selection_list_base::profile_list_on_selection(s_widget_event_header **controller, long *datum_index)
 {
 	s_profile_list_datum *datum = (s_profile_list_datum *)record_pool_lookup(data, *datum_index);
 	if (datum)
 	{
 		/* the row for a new profile */
-		if (datum->index == NONE)
+		if (datum->file_index == NONE)
 		{
 			if (profile_list_prompt_new_name((*controller)->controller_index) && !is_edit_mode)
 				window_manager_go_back(get_screen_channel(), get_screen_window_slot());
@@ -388,14 +400,14 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 		else
 		{
 			s_player_profile_settings settings;
-			if (player_profile_load(datum->index, &settings))
+			if (player_profile_load(datum->file_index, &settings))
 			{
 				// Editing opens the profile actions without signing in.
 				if (is_edit_mode)
 				{
 					s_screen_parameters actions_parameters;
 					actions_parameters.unused0c = 0;
-					profile_edit_begin((*controller)->controller_index, &settings, datum->index);
+					profile_edit_begin((*controller)->controller_index, &settings, datum->file_index);
 					screen_parameters_initialize(&actions_parameters, 0, 0,
 						1 << (*controller)->controller_index, _window_channel_submenu, k_window_channel_shared_window,
 						(long)actions_screen_load_profile);
@@ -411,7 +423,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 					/* Remember the chosen profile before handing sign-in to the account picker or passcode screen. */
 					s_player_slot_profile *player_slot = player_slot_profile_get((*controller)->controller_index);
 					player_slot->initialize((*controller)->controller_index);
-					player_slot->set_profile_index(datum->index);
+					player_slot->load_profile(datum->file_index);
 					global_preferences_set_profile_name((*controller)->controller_index,
 						(wchar_t const *)settings.name);
 					if (requires_online_sign_in)
@@ -464,7 +476,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 			else
 			{
 				// As in the original, cancel has no callback and leaves both deletion markers set.
-				g_profile_pending_delete_index = datum->index;
+				g_profile_pending_delete_index = datum->file_index;
 				is_delete_pending = true;
 				dialog_choice_show(_window_channel_dialog, _dialog_unreadable_profile, k_window_channel_shared_window,
 					1 << (*controller)->controller_index, dialog_callback_delete_unreadable_profile, 0, 0);
@@ -489,7 +501,7 @@ void profile_list_focus_preferred(c_profile_selection_list_base *profile_list)
 		while (list_item_iterator_next(&item_iterator))
 		{
 			byte *datum = item_iterator.item;
-			if (((s_profile_list_datum *)datum)->index == preferred_index)
+			if (((s_profile_list_datum *)datum)->file_index == preferred_index)
 			{
 				list->select_datum(item_iterator.iterator.datum_index);
 				break;
@@ -537,19 +549,19 @@ void c_profile_select_screen::update_tree()
 	dword player_appearance[sizeof(s_player_appearance) / sizeof(dword)];
 	memcpy(player_appearance, (byte *)entry + offsetof(s_profile_list_cached_entry, settings.colors),
 		sizeof(player_appearance));
-	s_widget_item layout;
+	s_widget_item item_contents;
 	if (is_new_entry)
 	{
-		layout.shows_placeholder = true;
-		layout.flags = k_widget_item_has_placeholder_flag;
+		item_contents.shows_placeholder = true;
+		item_contents.flags = k_widget_item_has_placeholder_flag;
 	}
 	else
 	{
-		layout.display_text = (long)entry->settings.name;
-		memcpy(layout.appearance, player_appearance, sizeof(player_appearance));
-		layout.flags = k_widget_item_has_text_flag | k_widget_item_has_appearance_flag;
+		item_contents.display_text = (long)entry->settings.name;
+		memcpy(item_contents.appearance, player_appearance, sizeof(player_appearance));
+		item_contents.flags = k_widget_item_has_text_flag | k_widget_item_has_appearance_flag;
 	}
-	widget_populate_item_groups(&layout, this, 1);
+	widget_populate_item_groups(&item_contents, this, 1);
 	set_child_visible(_ui_widget_label, _profile_hidden_label, false);
 
 	/* the thumbstick layout */
@@ -632,7 +644,7 @@ void c_profile_select_screen::update_tree()
 				if (level)
 				{
 					word *level_name = (word *)level_get_campaign_name(level);
-					text->widget_get_text_buffer()->set_text(level_name);
+					text->widget_get_text()->set_text(level_name);
 					goto level_text_done;
 				}
 			}

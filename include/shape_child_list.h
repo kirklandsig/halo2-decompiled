@@ -49,9 +49,11 @@ struct s_havok_child_bounds_array
 	s_havok_child_bounds_view const &operator[](long index) const { return bounds_entries[index]; }
 };
 
+/* The box that get_bounds writes. */
 typedef s_havok_shape_collection_bounds s_havok_shape_list_bounds;
 
-/* List shapes start with a zero user value. */
+/* The start of a list shape. Its user value, a number for the game's own use (shape_user_value.h),
+   starts at zero. */
 struct s_havok_list_shape_base : c_havok_shape_collection
 {
 	s_havok_list_shape_base() : user_value(0) {}
@@ -123,7 +125,7 @@ public:
 	virtual void const *havok_shape_list_get_child(long index) const;
 
 	/* Does nothing. Nothing in the game shows what its argument is. */
-	virtual void slot_16(long unused) {}
+	virtual void unused_callback(long unused) {}
 
 	/* Returns the next child index, or NONE after the last child. */
 	int next(int index) const;

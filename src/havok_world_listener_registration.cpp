@@ -99,7 +99,7 @@ void c_havok_world_contact_subscription::havok_world_add_contact_listener(void *
 // Adds a listener for the end of the world. Destruction listeners run after the last body leaves and
 // before the world releases its collision system.
 // @retail 0x30cb30
-void c_havok_boundary_world_view::havok_world_add_destruction_listener(void *destruction_listener)
+void c_havok_world_destruction_subscription::havok_world_add_destruction_listener(void *destruction_listener)
 {
 	destruction_listeners.append(destruction_listener);
 }

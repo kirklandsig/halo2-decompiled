@@ -38,7 +38,7 @@ void pause_game_list_choose_revert(c_ui_widget *screen)
 
 // Queues the dialog that asks whether to restart the level and starts closing the pause screen.
 // @retail 0x23217b
-void pause_game_list_choose_restart_level(c_ui_widget *screen, s_controller_reference **controller)
+void pause_game_list_choose_restart_level(c_ui_widget *screen, s_widget_event_header **controller)
 {
 	dialog_choice_show(_window_channel_submenu, _dialog_restart_level, k_window_channel_shared_window,
 		1 << (*controller)->controller_index, pause_game_restart_level_confirmed, 0, 0);
@@ -47,7 +47,7 @@ void pause_game_list_choose_restart_level(c_ui_widget *screen, s_controller_refe
 
 // Starts closing the pause screen and queues controller settings in the same window for the player who chose Settings.
 // @retail 0x2321ab
-void pause_game_list_choose_settings(c_ui_screen *screen, s_controller_reference **controller)
+void pause_game_list_choose_settings(c_ui_screen *screen, s_widget_event_header **controller)
 {
 	s_screen_parameters parameters;
 	long window;
@@ -65,7 +65,7 @@ void pause_game_list_choose_settings(c_ui_screen *screen, s_controller_reference
 // Queues the dialog that asks whether to quit the game and starts closing the pause screen. The dialog has
 // another text if several players are active on this console.
 // @retail 0x2321fc
-void pause_game_list_choose_quit(c_ui_widget *screen, s_controller_reference **controller)
+void pause_game_list_choose_quit(c_ui_widget *screen, s_widget_event_header **controller)
 {
 	long dialog_id = _dialog_quit_campaign;
 
@@ -81,7 +81,7 @@ void pause_game_list_choose_quit(c_ui_widget *screen, s_controller_reference **c
 // Carries out the item that the player chose on the pause screen. The low 16 bits identify the item, an
 // e_pause_game_item. Resume only closes the screen. Any unrecognized item opens the quit dialog.
 // @retail 0x231fe3
-void c_pause_game_list::handle_item(s_controller_reference **controller, long *item)
+void c_pause_game_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	c_ui_screen *screen = get_screen();
 

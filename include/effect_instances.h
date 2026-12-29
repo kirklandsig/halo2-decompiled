@@ -37,9 +37,10 @@ void effects_dispose_from_old_map(void);
 /* Deletes every effect and empties the pools of the particle systems. */
 void __fastcall effects_delete_all(void);
 
-/* Updates clusters for effects and their particle systems. Attached effects follow their object
-   and die with it. For a free effect, the first nonempty marker list must yield a marker outside
-   the first-person weapon view. The first such marker must lie in a cluster. */
+/* Updates the clusters (regions of the level) of effects and their particle systems when a section
+   of the level begins. Attached effects follow their object and die with it. A free effect is deleted
+   unless its first nonempty marker list yields a marker outside the first-person weapon view
+   and the first such marker lies in a cluster. */
 void effects_update_locations(void);
 
 /* Writes k_impact_marker_count markers at point facing the normal, incoming direction, reverse,
@@ -48,9 +49,9 @@ void effects_update_locations(void);
 void __fastcall effect_markers_from_impact(
 	point3f const *point, vector3f const *direction, s_effect_marker *markers, vector3f const *normal);
 
-/* Resets the data for a new effect, then sets its tag and markers. A creation_mode of 1 skips
-   the range test and permits deterministic tags. These use a random seed shared across machines
-   for event delays, durations and skipping. */
+/* Resets the data for a new effect, then sets its tag and markers. A creation_mode of
+   _effect_mode_force_creation skips the range test and permits deterministic tags. These use
+   a random seed shared across machines for event delays, durations and skipping. */
 void __fastcall effect_parameters_set_markers(
 	s_effect_parameters *parameters, long tag_index, long marker_count, s_effect_marker *markers,
 	long creation_mode);
@@ -65,15 +66,15 @@ void __fastcall effect_pause_or_finish(long effect_index, bool finishes_on_resum
    The effect dies with its last system unless restarted. */
 bool __fastcall effect_finish(long effect_index);
 
-/* Tells whether the effect's table of particle systems has a free entry. */
-bool __fastcall effect_has_free_event_slot(long effect_index);
+/* Tells whether the effect's table of particle systems has a free slot. */
+bool __fastcall effect_has_free_particle_system_slot(long effect_index);
 
-/* Enters a particle system in the first free entry of the effect's table. definition_address is that of its
+/* Enters a particle system in the first free slot of the effect's table. definition_address is that of its
    s_effect_particle_system_definition. Does nothing when the table is full. */
 void __fastcall effect_add_event_slot(long effect_index, long definition_address, long particle_system_index);
 
-/* Frees the entry of a particle system in the effect's table. */
-void __fastcall effect_remove_event_slot(long effect_index, long particle_system_index);
+/* Frees the slot of a particle system in the effect's table. */
+void __fastcall effect_remove_particle_system_slot(long effect_index, long particle_system_index);
 
 /* Takes a particle system off an effect's list and out of its table. */
 void __fastcall effect_remove_particle_system(long effect_index, long particle_system_index);
@@ -108,8 +109,9 @@ void __fastcall effect_new_on_object_node(
 	short marker_count, s_effect_marker *markers, real scale_b, point3f const *tint_color,
 	vector3f const *direction, bool follows_functions);
 
-/* Starts a world effect at the supplied markers. The owner is optional. A creation_mode of 1
-   allows deterministic effects. This call supplies no collision source, so neither mode tests range. */
+/* Starts a world effect at the supplied markers. The owner is optional. A creation_mode of
+   _effect_mode_force_creation allows deterministic effects. This call supplies no collision source,
+   so neither mode tests range. */
 void __fastcall effect_new_at_markers(
 	s_effect_owner const *owner, long marker_count, s_effect_marker *markers, long creation_mode, long tag_index);
 
@@ -132,7 +134,9 @@ void __fastcall effects_advance_frame(real dt);
    that user's first person weapon locations. */
 void __fastcall effects_set_first_person_weapon(long user_index, long object_index, bool attach);
 
-/* Renews the effect for one update and returns true if it still exists. Returns false if it is gone.
+/* Sustains the effect for one update and returns true if it still exists. Returns false if it is gone.
+   A sustained effect loops instead of finishing after its last event, and being hidden does not end it.
+   Call this again before each update that should keep the effect sustained.
    Velocity, spawn half-width and half-height, and matrix are optional.
    The matrix replaces every marker transform with its scale reset to 1. */
 bool __fastcall effect_sustain_with_motion(

@@ -13,6 +13,7 @@ class c_havok_overlap_query_volume;
 
 HAVOK_GROWABLE_ARRAY(s_havok_refiltered_islands, s_havok_refiltered_island *);
 
+/* The world's list of query volumes. */
 struct s_havok_refiltered_volumes
 {
 	HAVOK_GROWABLE_ARRAY_MEMBERS(c_havok_overlap_query_volume *)
@@ -34,6 +35,7 @@ public:
 	char unknown20[0x120 - 0x20];
 	s_havok_refiltered_volumes query_volumes;
 
+	/* Rebuilds the collision pairs of all movable bodies and rechecks every query volume against the filter. */
 	void havok_world_refresh_collision_pairs();
 };
 

@@ -64,9 +64,9 @@ void __stdcall actor_behavior_hold_position_control(long actor_index, s_slot *sl
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->alert_state > k_alert_baseline && actor->prop_ref_index != NONE)
+	if (actor->alert_state > k_alert_baseline && actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 
 		if (node->state >= _prop_perceived && node->state <= _prop_just_lost)
 		{

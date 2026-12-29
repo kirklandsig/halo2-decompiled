@@ -55,6 +55,8 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 	if (!REFERENCE_EQUAL(actor->claimed_firing_position, reference))
 	{
 		actor_claim_firing_position(actor_index, reference);
+		// With this flag set, firing_position_search_with_fallback falls back on the claim when a later search
+		// finds no position, unless the scoring rules reject it.
 		actor->can_reuse_firing_position = !has_reusable_path_data;
 		actor->has_evaded = false;
 	}
@@ -91,7 +93,7 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 
 // Records a firing position in the actor's four-slot circular history.
 // A new entry gets the requested mark. A repeat keeps its slot and can only lose its mark.
-// The history test counts both marked and unmarked entries.
+// The history test counts both marked and unmarked entries. No code reads the mark.
 // @retail 0x262800
 void actor_remember_firing_position(long actor_index, s_reference reference, bool is_marked)
 {

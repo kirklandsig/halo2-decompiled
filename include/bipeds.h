@@ -1,4 +1,5 @@
-/* Describes how a biped moves, jumps, lands, fights and falls. The object callbacks also track
+/* Describes how a biped, a character on foot or in flight, moves, jumps, lands, fights and falls.
+   The object callbacks also track
    ground contact, place the biped after a vehicle exit and supply its collision and aiming shapes.
    biped_tick_movement_and_animation prepares the move. biped_late_update handles the results
    after physics. Fallen physics (_biped_physics_fallen) governs a dead biped or one that a stun
@@ -9,6 +10,8 @@
 #define BIPEDS_H
 
 #include "base_definitions.h"
+#include "aim_origin_modes.h"
+#include "material_effect_events.h"
 
 /* k_biped_centered_shape is a mask for biped.physics.flags. _biped_align_to_surface_bit is a bit number.
    A centered shape uses the lower sphere center as its origin. At spawn, a nonflying biped with this
@@ -28,12 +31,9 @@ enum
 	k_biped_force_hard_landing = 1 << _biped_force_hard_landing_bit
 };
 
-/* Turns, skids, jumps and landings share the third contact point with two animation events. */
-enum
-{
-	k_movement_contact_point = 2,
-	_effect_pivot = 3
-};
+/* An index into the definition's contact_points, a list of names of markers on the model. The first two are
+   for footsteps. Turns, skids, jumps and landings share the third contact point with two animation events. */
+enum { k_movement_contact_point = 2 };
 
 union point3f;
 union vector3f;
@@ -62,8 +62,9 @@ void __fastcall biped_set_melee_target(long biped_object_index, long target_inde
 bool __stdcall biped_tick_movement_and_animation(long biped_object_index);
 
 /* Updates crouch, takeoff, ground contact and landing recovery after physics. With a physics
-   component, also checks for long fall dialogue and kill volumes. An awake root allows kill
-   volume damage except on distributed clients. Always clears the external force flag. */
+   component, also checks for long fall dialogue and kill volumes. The root is the topmost parent, or
+   the biped itself if unattached. An awake root allows kill volume damage except on distributed clients,
+   machines in a network game that leave it to the host. Always clears the external force flag. */
 void __stdcall biped_late_update(long biped_object_index);
 
 /* Marks an external force for this tick and returns the address of the biped's state flags. */
@@ -73,10 +74,11 @@ word *__fastcall biped_mark_external_force(long biped_object_index);
    Height follows crouch and is zero for a sphere. */
 void __stdcall biped_get_collision_capsule(long object_index, point3f *center, real *height, real *radius);
 
-/* Writes the point that a biped aims from. Mode 0 uses the current eye, at standing height during a forced
-   lunge crouch. Modes 1 and 2 use standing and crouching eye height at origin. All three adjust for camera
-   pitch and obstructions. Mode 3 adds offsets along forward, horizontal left and world up to origin, in
-   that order. */
+/* Writes the point that a biped aims from. mode is an e_aim_origin_mode (aim_origin_modes.h).
+   _aim_origin_current uses the eye where it is now, at standing height during a forced lunge crouch.
+   _aim_origin_standing and _aim_origin_crouching use standing and crouching eye height at origin. All three
+   adjust for camera pitch and obstructions. _aim_origin_weapon_offset adds the three offsets of
+   e_aim_origin_offset to origin. Only it reads forward and offsets. */
 void __stdcall biped_get_aim_origin(
 	point3f *point, long biped_object_index, short mode, point3f const *origin, vector3f const *forward,
 	real const *offsets);
@@ -135,7 +137,9 @@ bool __stdcall biped_apply_takeoff_velocity(long biped_object_index);
    freezes the pose and blocks ragdoll activation even if the animation is missing. */
 void __stdcall biped_on_death(long biped_object_index, long hit_node_index, point3f const *hit_direction, bool placed_dead);
 
-/* Plays the tag's footstep effect for a step, skid, pivot, jump or landing. scale affects only sound.
+/* Plays the tag's footstep effect for a step, skid, turn, jump or landing. scale affects only sound.
+   effect is one of the footstep events of e_material_effect_event (material_effect_events.h).
+   contact_point_index selects one of the tag's contact_points.
    A walker with active physics uses the contact marker or object position and the ground or water material.
    Otherwise an unattached walker probes down from above its root and plays the effect there on a hit. */
 void __stdcall biped_play_footstep_effect(long biped_object_index, long effect, real scale, long contact_point_index);

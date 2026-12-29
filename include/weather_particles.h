@@ -14,29 +14,32 @@
 
 enum { k_weather_layer_count = 3 };
 
+/* The limits of wind_divisor for a particle if the tag gives none that can be used. */
 #define k_weather_default_minimum_wind_divisor 0.1f
 #define k_weather_default_maximum_wind_divisor 0.8f
 
-/* Each view tracks the positions, fades and drift of three fog layers. */
+/* What one view keeps for the drift of its three fog layers from one update to the next. */
 struct s_weather_layer_motion
 {
-	real fades[k_weather_layer_count];
+	real fades[k_weather_layer_count];  /* how strongly each layer shows at its present depth */
 	byte unknown0c[0xc];
 	real depths[k_weather_layer_count];  /* fractions of the distance from nearest to farthest */
-	point3f camera;
-	point2f offsets[k_weather_layer_count];  /* accumulated displacement in screen space */
-	real sizes[k_weather_layer_count];
+	point3f camera;  /* where the camera stood at the last update */
+	point2f offsets[k_weather_layer_count];  /* accumulated displacement in camera space, in world units with y negated */
+	/* The texture coordinates run from minus this to plus this across the view. A larger value makes the texture look
+	   smaller. */
+	real texture_scales[k_weather_layer_count];
 	real phase;  /* camera travel wrapped to one cycle */
 	byte unknown58[4];
 	real gain;
 	real weather_fade;  /* current weather strength, multiplied by gain when drawn */
-	vector3f jitter[k_weather_layer_count];
+	vector3f jitter[k_weather_layer_count];  /* -1 to 1 along each axis, multiplies jitter_force of the wind */
 	real maximum_speeds[k_weather_layer_count];  /* lengths of the initial velocities */
 };
 CHECK_SIZE(s_weather_layer_motion, 0x94);
 CHECK_OFFSET(s_weather_layer_motion, fades, 0);
 CHECK_OFFSET(s_weather_layer_motion, offsets, 0x30);
-CHECK_OFFSET(s_weather_layer_motion, sizes, 0x48);
+CHECK_OFFSET(s_weather_layer_motion, texture_scales, 0x48);
 CHECK_OFFSET(s_weather_layer_motion, phase, 0x54);
 CHECK_OFFSET(s_weather_layer_motion, gain, 0x5c);
 CHECK_OFFSET(s_weather_layer_motion, weather_fade, 0x60);
@@ -58,29 +61,33 @@ struct s_weather_layers
 	s_tag_reference textures[k_weather_layer_count];
 	real initial_depth_fractions[k_weather_layer_count];  /* 0 at nearest, 1 at farthest */
 	vector3f velocities[k_weather_layer_count];
-	real sizes[k_weather_layer_count];
+	/* Texture coordinates per world unit, for the offsets of a layer. The motion record gets the scales across the view
+	   from them. */
+	real texture_scales[k_weather_layer_count];
 	byte unknown54[0x24];
 	real nearest;  /* near and far distances from the camera in world units */
 	real farthest;
 	real ramp_start;  /* start and end of the fog's fade across scene depth, in world units */
 	real ramp_end;
-	real strengths[k_weather_layer_count];
+	real strengths[k_weather_layer_count];  /* how strongly each layer shows, before the fade of a cycling layer */
 	struct
 	{
 		dword cycle : 1;  /* wrap layers and fade them at both ends */
 		dword reset_depth_fractions : 1;  /* place layers at quarter intervals */
-		dword scale_size : 1;  /* scale by the view radius at the layer */
+		/* multiply texture_scales by the radius of the view at the layer, so that a texture keeps its size in the
+		   world */
+		dword scale_by_view_radius : 1;
 	} flags;
 	color3f final_color;
 	byte unknowna4[0x18];
-	real inertias[k_weather_layer_count];  /* divide wind and gravity by the inertia only when it exceeds 0.0001 */
+	real inertias[k_weather_layer_count];  /* wind and gravity are divided by this if it exceeds 0.0001 */
 	s_weather_layer_view views[k_local_player_limit];
 };
 CHECK_SIZE(s_weather_layers, 0x3a8);
 CHECK_OFFSET(s_weather_layers, textures, 0);
 CHECK_OFFSET(s_weather_layers, initial_depth_fractions, 0x18);
 CHECK_OFFSET(s_weather_layers, velocities, 0x24);
-CHECK_OFFSET(s_weather_layers, sizes, 0x48);
+CHECK_OFFSET(s_weather_layers, texture_scales, 0x48);
 CHECK_OFFSET(s_weather_layers, ramp_start, 0x80);
 CHECK_OFFSET(s_weather_layers, ramp_end, 0x84);
 CHECK_OFFSET(s_weather_layers, final_color, 0x98);
@@ -161,7 +168,8 @@ struct s_weather_particle_volume
 	s_geometry_block_info geometry;
 	long block_count;
 	s_weather_particle_block *blocks;
-	short type;  /* 2 draws lines, other values draw point sprites */
+	/* _weather_particle_line (2) in view_projection_and_weather.cpp draws lines, any other value point sprites. */
+	short type;
 	byte unknown6e[0x2];
 	real first_alpha;  /* trailing end of a line */
 	real second_alpha;  /* current particle position */
@@ -209,62 +217,67 @@ CHECK_OFFSET(s_weather_groups, particle_volumes, 0x4);
 CHECK_OFFSET(s_weather_groups, fog_bank_count, 0x8);
 CHECK_OFFSET(s_weather_groups, fog_banks, 0xc);
 
-/* Wind shared by particles and fog. A random change in speed and a gust along two axes produce velocity. */
-struct s_vector_perturbation
+/* The wind that particles and fog share. velocity is the wind now, a steady wind plus a gust. The steady wind keeps to
+   direction, and its speed varies at random from speed_minimum to speed_maximum. The gust (perturbation) follows
+   base_direction, tilted at random along first_axis and second_axis. Its strength varies at random from zero to
+   magnitude. Each particle and fog layer adds a wind of its own, its jitter.
+   The random values are fractions that wander. The four change rates are the most by which a fraction can change in a
+   second. */
+struct s_weather_wind
 {
 	dword unknown00;
 	vector3f direction;
-	real speed_spread;
+	real speed_change_rate;  /* for speed_fraction */
 	real speed_minimum;
 	real speed_maximum;
 	real speed_fraction;  /* 0 to 1 between minimum and maximum */
 	vector3f velocity;
 	vector3f base_direction;
-	real direction_spread;
-	real magnitude_spread;
+	real direction_change_rate;  /* for first_fraction and second_fraction */
+	real magnitude_change_rate;  /* for magnitude_fraction */
 	dword unknown40;
-	real magnitude;
-	real direction_scale;
+	real magnitude;  /* greatest strength of the gust */
+	real direction_scale;  /* how far the gust can tilt along each axis */
 	real first_fraction;  /* -1 to 1 along first_axis */
 	real second_fraction;  /* -1 to 1 along second_axis */
 	real magnitude_fraction;  /* 0 to 1 of the gust magnitude */
 	vector3f first_axis;
 	vector3f second_axis;
-	vector3f perturbation;
-	real step_scale;
-	vector3f jitter_force;
-	real gravity;
+	vector3f perturbation;  /* the gust now */
+	real jitter_change_rate;  /* for the jitter values of a particle or a fog layer, which run from -1 to 1 */
+	vector3f jitter_force;  /* the wind that a jitter of 1 adds along each axis */
+	real gravity;  /* pulls particles and fog layers down */
 	byte unknown90[8];
-	real step;  /* step_scale times elapsed seconds for this update */
+	real jitter_step;  /* the most by which a jitter value can change in this update, from jitter_change_rate */
 };
-CHECK_SIZE(s_vector_perturbation, 0x9c);
-CHECK_OFFSET(s_vector_perturbation, direction, 0x4);
-CHECK_OFFSET(s_vector_perturbation, speed_spread, 0x10);
-CHECK_OFFSET(s_vector_perturbation, speed_minimum, 0x14);
-CHECK_OFFSET(s_vector_perturbation, speed_maximum, 0x18);
-CHECK_OFFSET(s_vector_perturbation, speed_fraction, 0x1c);
-CHECK_OFFSET(s_vector_perturbation, velocity, 0x20);
-CHECK_OFFSET(s_vector_perturbation, base_direction, 0x2c);
-CHECK_OFFSET(s_vector_perturbation, direction_spread, 0x38);
-CHECK_OFFSET(s_vector_perturbation, magnitude_spread, 0x3c);
-CHECK_OFFSET(s_vector_perturbation, magnitude, 0x44);
-CHECK_OFFSET(s_vector_perturbation, direction_scale, 0x48);
-CHECK_OFFSET(s_vector_perturbation, first_fraction, 0x4c);
-CHECK_OFFSET(s_vector_perturbation, second_fraction, 0x50);
-CHECK_OFFSET(s_vector_perturbation, magnitude_fraction, 0x54);
-CHECK_OFFSET(s_vector_perturbation, first_axis, 0x58);
-CHECK_OFFSET(s_vector_perturbation, second_axis, 0x64);
-CHECK_OFFSET(s_vector_perturbation, perturbation, 0x70);
-CHECK_OFFSET(s_vector_perturbation, step_scale, 0x7c);
-CHECK_OFFSET(s_vector_perturbation, jitter_force, 0x80);
-CHECK_OFFSET(s_vector_perturbation, gravity, 0x8c);
-CHECK_OFFSET(s_vector_perturbation, step, 0x98);
+CHECK_SIZE(s_weather_wind, 0x9c);
+CHECK_OFFSET(s_weather_wind, direction, 0x4);
+CHECK_OFFSET(s_weather_wind, speed_change_rate, 0x10);
+CHECK_OFFSET(s_weather_wind, speed_minimum, 0x14);
+CHECK_OFFSET(s_weather_wind, speed_maximum, 0x18);
+CHECK_OFFSET(s_weather_wind, speed_fraction, 0x1c);
+CHECK_OFFSET(s_weather_wind, velocity, 0x20);
+CHECK_OFFSET(s_weather_wind, base_direction, 0x2c);
+CHECK_OFFSET(s_weather_wind, direction_change_rate, 0x38);
+CHECK_OFFSET(s_weather_wind, magnitude_change_rate, 0x3c);
+CHECK_OFFSET(s_weather_wind, magnitude, 0x44);
+CHECK_OFFSET(s_weather_wind, direction_scale, 0x48);
+CHECK_OFFSET(s_weather_wind, first_fraction, 0x4c);
+CHECK_OFFSET(s_weather_wind, second_fraction, 0x50);
+CHECK_OFFSET(s_weather_wind, magnitude_fraction, 0x54);
+CHECK_OFFSET(s_weather_wind, first_axis, 0x58);
+CHECK_OFFSET(s_weather_wind, second_axis, 0x64);
+CHECK_OFFSET(s_weather_wind, perturbation, 0x70);
+CHECK_OFFSET(s_weather_wind, jitter_change_rate, 0x7c);
+CHECK_OFFSET(s_weather_wind, jitter_force, 0x80);
+CHECK_OFFSET(s_weather_wind, gravity, 0x8c);
+CHECK_OFFSET(s_weather_wind, jitter_step, 0x98);
 
 /* A weather definition groups particle volumes and fog layers with the wind that moves them. */
 struct s_weather_definition
 {
 	s_weather_groups groups;
-	s_vector_perturbation wind;
+	s_weather_wind wind;
 	real fade_distance;  /* portal distance in world units at which nearby, unwrapped points fade out */
 };
 CHECK_SIZE(s_weather_definition, 0xb0);

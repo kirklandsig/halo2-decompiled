@@ -10,7 +10,7 @@
 
 enum { SAVED = 0x07070707, CHANGED = 0x09090909, UNCHANGED_THROUGH_LOAD = 100 };
 
-static s_arena_header header;
+static s_saved_state_header header;
 static long reads, checkpoints, resets;
 static long good_reads;                         /* so many reads bring the saved game, those after it another one */
 static bool is_signed;                          /* whether the saved game has its signature */
@@ -18,12 +18,12 @@ static bool is_signed;                          /* whether the saved game has it
 s_game_state_cache g_game_state_cache;
 s_game_time_globals *g_game_time_globals;
 game_module_proc g_game_state_module_callback_table[k_game_state_module_callback_count];
-s_connection_counter g_main_time_last_frame_vblank_count;
+s_vertical_blank_count g_main_time_last_frame_target_vblank;
 
 static void __stdcall nothing(dword) {}
 void network_session_manager_reset(void) { resets++; }
 void game_state_cache_write(short) { checkpoints++; }
-void game_state_cache_lock_release(void *, long) {}
+void game_state_cache_borrowed_memory_release(void *, long) {}
 void async_wait_until_done(bool volatile *, bool) {}
 
 /* Simulates a read and returns true to say that the task starts. The task finishes here. It succeeds only if the

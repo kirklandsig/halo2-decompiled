@@ -3,8 +3,8 @@
    A change can end an eligible movie once two seconds pass since either the latest reset
    of this timer or the first recorded gamepad insertion.
    The PC version keeps the timer with the gamepads' input, which is cleared as one block.
-   In the matching build it is a variable of its own, because the original's code for
-   player_control_read_gamepad needs it so. */
+   In the matching build, which is compared with the original's code, it is a variable of its own,
+   because player_control_read_gamepad needs it so. */
 
 #ifndef GAMEPAD_CHANGE_GRACE_H
 #define GAMEPAD_CHANGE_GRACE_H

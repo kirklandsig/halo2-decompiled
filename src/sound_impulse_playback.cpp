@@ -16,7 +16,7 @@
 #include "sound_playback_lookup.h"
 
 /* Plays a sound once in an impulse slot, with the slot's permutation (variation) of the sound. If the tag has a slot
-   already, its old sound fades out, unless that slot is active and so holds a unit to animate instead of a sound.
+   already, its old sound fades out, unless that slot holds a unit to animate instead of a sound (tracks_unit_animation).
    scale is limited to 0 through 1. An object supplies its head marker or first node. A placement angle requests
    listener-relative playback. label selects platform playback settings (the filters, oscillators and effects that
    the sound device applies to the sound) or is NONE. A nonzero duration_address receives seconds or 0 on failure. */
@@ -71,22 +71,23 @@ void __stdcall sound_impulse_slot_play_permutation(
 				request.location.gain = 0;
 				request.object_index = NONE;
 				request.platform_playback = sound_platform_playback_from_label(label);
-				request.variant = (char const *)&slot->permutation;
+				request.variant = &slot->permutation;
 				request.marker = NULL;
 				request.source = &g_sound_source_impulse_callback_table;
 				sound_index = sound_play_request(&request, tag_index);
 			}
 			else
 			{
-				// The head marker follows the object. The tag can also place the sound around the listener.
+				// On an object, the sound follows the head marker. The tag can also place the sound around the
+				// listener. The description is an s_sound_marker with its flags as one byte, so the call casts it.
 				s_sound_source_description description;
 				description.flags = 0;
 				if (object_index != NONE)
 				{
-					s_object_marker impulse_attachment;
-					object_find_markers(object_index, _marker_head, &impulse_attachment, 1, false);
-					sound_marker_initialize(impulse_attachment.node_index, &impulse_attachment.node_matrix.position,
-						&impulse_attachment.node_matrix.forward, tag_index, object_index, &description);
+					s_object_marker head_marker;
+					object_find_markers(object_index, _marker_head, &head_marker, 1, false);
+					sound_marker_initialize(head_marker.node_index, &head_marker.node_matrix.position,
+						&head_marker.node_matrix.forward, tag_index, object_index, &description);
 				}
 				if (spatialization)
 					description.flags |= (long)_sound_marker_definition_placement_flag;
@@ -95,13 +96,13 @@ void __stdcall sound_impulse_slot_play_permutation(
 				sound_index = sound_play_from_object(object_index, tag_index,
 					relative_to_listener ? _sound_spatialization_relative_to_listener : _sound_spatialization_in_world,
 					(s_sound_marker *)&description, &g_sound_source_impulse_callback_table, scale,
-					sound_platform_playback_from_label(label), (char const *)&slot->permutation);
+					sound_platform_playback_from_label(label), &slot->permutation);
 				if (sound_index != NONE && object_index != NONE)
 				{
 					object_dispatch_sound_started(object_index, tag_index, sound_index);
 				}
 			}
-			slot->source_index = sound_index;
+			slot->unit_or_sound_index = sound_index;
 			if (sound_index != NONE)
 				return;
 		}

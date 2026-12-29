@@ -5,7 +5,9 @@
 // The actor controls the swarm as a group. A prop is the AI's record of an object or swarm.
 // The creature's goal_prop_ref identifies the actor's reference to a body it can take.
 // The leap solver writes a vector into pending_velocity, stored as a point with the same three components.
-// The orders come from swarm_behaviors.cpp and actor_behavior_command_script.cpp.
+// The orders come from swarm_behaviors.cpp and actor_behavior_command_script.cpp. Neither gives
+// _swarm_order_gather. It is the zero that remains when actor_run_behavior_tick clears the actor's orders
+// each tick and no behavior sets another.
 
 #include "string_handles.h"
 #include "ai_object_iterators.h"
@@ -128,7 +130,7 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 		if (creature && settings)
 		{
 			s_swarm *swarm = swarm_get(actor->swarm_index);
-			swarm_creature_update_countdown(object_index, creature);
+			swarm_creature_update_leap_cooldown(object_index, creature);
 			short order = actor->swarm_order_type;
 			short order_target_type = actor->swarm_target_type;
 			long order_target_index = actor->swarm_target_index;
@@ -207,7 +209,7 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 					real target_distance = vector3f_normalize_get_length(&target_direction);
 					if (target_distance > 0.0f && !creature->velocity_pending && !(bool)object->is_airborne)
 					{
-						if (creature->countdown > 0)
+						if (creature->leap_cooldown_ticks > 0)
 							goto hold_distance;
 						creature->forward = target_direction;
 						creature->throttle = *g_real_math_forward3d;
@@ -219,7 +221,7 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 								real jump_delay = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0,
 									k_swarm_leap_cooldown_minimum_seconds, k_swarm_leap_cooldown_maximum_seconds);
 								creature->velocity_pending = true;
-								creature->countdown = (short)game_time_seconds_to_ticks(jump_delay);
+								creature->leap_cooldown_ticks = (short)game_time_seconds_to_ticks(jump_delay);
 							}
 						}
 					}
@@ -329,7 +331,7 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 				break;
 			case _swarm_order_scatter:
 				// Scatters: runs from the target up to scatter_distance, then stops and turns to it. On the
-				// way it is pushed away from the middle of the swarm. The push fades in 3 seconds and then
+				// way it is pushed away from the middle of the swarm. The push shrinks to zero over 3 seconds and then
 				// becomes a pull, which grows until second 5.
 				if (has_target)
 				{

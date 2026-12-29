@@ -34,9 +34,10 @@ bool __fastcall projectile_aim_straight(
 	real speed, point3f const *origin, point3f const *target, vector3f *direction, real *distance,
 	real *speed_out, real *time);
 
-/* Runs one flight tick as soon as the projectile is fired if its definition has the drifts flag.
+/* Runs one flight tick as soon as the projectile is fired if its definition has flies_at_launch.
+   The shot can then hit at once.
    This can detonate the projectile or request its deletion. */
-void __fastcall projectile_apply_initial_drift(long projectile_index);
+void __fastcall projectile_run_launch_tick(long projectile_index);
 
 /* Adds velocity to a projectile without a parent and adds spin about a random axis by up to a quarter turn
    per second for each unit of the push's strength. Wakes the projectile. A parented shot ignores the push. */
@@ -60,7 +61,8 @@ void __fastcall projectile_spawn_detonation_effect(
    The hit location may be null. If the definition combines attached projectiles, both timers restart on
    the matching shots already on that object, up to maximum_attached_count. The new shot records whether it
    reached this limit. Zero means unlimited. Shots that have combined already do not count.
-   Seat grenades use seat_grenade_fuse_time. Otherwise uses_attachment_timer selects maximum_fuse_time.
+   A seat grenade, which a unit attaches to the vehicle it is boarding, uses seat_grenade_fuse_time.
+   Otherwise uses_attachment_timer selects maximum_fuse_time.
    A fuse of at least one tick changes the timer rate but keeps the elapsed fraction.
    Notifies the unit's actor when AI is active. The host reports the attachment to the other machines. */
 void __fastcall projectile_attach_at_impact(
@@ -88,16 +90,17 @@ bool __fastcall projectile_solve_ballistic_arc(
    direction if the chosen arc fails or the launch velocity cannot be normalized.
    Starts with speed_override or the definition's launch speed, adjusted for difficulty
    if difficulty_scaled is set. The ballistic solver can change this speed.
-   Only direction is required among the outputs. The gravity flag and a positive gravity_scale select
+   Only direction is required among the outputs. aims_with_gravity and a positive gravity_scale select
    the ballistic solver. If supplied, linear is false in that case, even if the solver falls back to
-   straight aim. Otherwise linear is true and minimum_speed is untouched. */
+   straight aim. Otherwise linear is true and minimum_speed is untouched.
+   Flight applies gravity_scale even without aims_with_gravity. */
 bool __fastcall projectile_solve_launch_trajectory(
 	long definition_index, real const *speed_override, point3f const *origin, point3f const *target,
 	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction,
 	real *speed_out, real *time, real *distance, bool *linear);
 
 /* Plays the material's detonation effects and sounds at point within the camera distance limit.
-   Owner is optional. The projectile definition must supply a material effects tag. */
+   Owner is optional. Nothing plays if the projectile definition has no material effects tag. */
 void __fastcall projectile_play_material_effects(
 	long definition_index, point3f const *point, vector3f const *direction, s_effect_owner const *owner,
 	short material_index, vector3f const *normal);

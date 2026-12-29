@@ -3,8 +3,8 @@
    Start at actor_behavior_vehicle_board_priority to see when it tries. The start callback chooses
    a boarding seat and the move callback handles the approach and the attack aboard.
    actor_behavior_vehicle_board_control in actor_behavior.cpp aims the actor during the approach.
-   A prop reference records what the actor knows about the rider. s_prop_node_view and s_prop_datum
-   are two views of this record. The code casts to s_prop_datum for the tracking lookup. */
+   A prop reference records what the actor knows about the rider. s_prop_node_view and s_prop_ref
+   are two views of this record. The code casts to s_prop_ref for the tracking lookup. */
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -85,21 +85,21 @@ short __stdcall actor_behavior_vehicle_board_priority(long actor_index)
 	short result = k_actor_priority_none;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (!actor->avoids_vehicles && actor->prop_ref_index != NONE && actor->vehicle_index == NONE && actor->unit_index != NONE)
+	if (!actor->avoids_vehicles && actor->current_target_prop_ref_index != NONE && actor->vehicle_index == NONE && actor->unit_index != NONE)
 	{
 		s_character_boarding_settings *character =
 			(s_character_boarding_settings *)character_vehicle_settings_get(actor->character_index);
 
 		if (character)
 		{
-			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+			s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 
 			if (node->state >= _prop_perceived && node->state <= _prop_just_lost &&
 				(!actor_can_fire(actor_index) || character->boarding_start_distance > node->distance))
 			{
-				s_prop_state_view *state = prop_node_state(node);
+				s_prop_observation_view *state = prop_node_observation(node);
 
-				if (prop_view_get_from_node((s_prop_datum *)node) && state->vehicle_index != NONE)
+				if (prop_view_get_from_ref((s_prop_ref *)node) && state->vehicle_index != NONE)
 				{
 					s_slot_object_view *vehicle = object_get(state->vehicle_index);
 
@@ -151,9 +151,9 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index,
 	s_vehicle_board_slot_state *state = (s_vehicle_board_slot_state *)slot;
 	short result = g_actor_behavior_result_none;
 
-	if (actor->prop_ref_index == state->boarding.prop_ref_index && state->boarding.vehicle_index != NONE)
+	if (actor->current_target_prop_ref_index == state->boarding.prop_ref_index && state->boarding.vehicle_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 		s_prop_tracking_view *view = vehicle_board_prop_view_get(node->tracking_index);
 
 		if ((node->state >= _prop_perceived && node->state <= _prop_just_lost) ||
@@ -180,9 +180,9 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index,
 
 					if (character && (!actor_can_fire(actor_index) || !(node->distance > character->boarding_abort_distance)))
 					{
-						s_prop_state_view *prop_state = prop_node_state(node);
+						s_prop_observation_view *prop_state = prop_node_observation(node);
 
-						if (prop_view_get_from_node((s_prop_datum *)node) && prop_state->vehicle_index != NONE)
+						if (prop_view_get_from_ref((s_prop_ref *)node) && prop_state->vehicle_index != NONE)
 						{
 							s_slot_object_view *vehicle = object_get(prop_state->vehicle_index);
 							real speed = character->maximum_boarding_speed * k_boarding_abort_speed_scale;
@@ -261,7 +261,7 @@ bool __stdcall actor_behavior_vehicle_board_start(long actor_index, s_slot *slot
 	bool result = false;
 	s_vehicle_board_slot_state *state = (s_vehicle_board_slot_state *)slot_state_get(slot);
 	s_actor_view *actor = actor_get(actor_index);
-	s_slot_object_view *rider = object_get(prop_node_get(actor->prop_ref_index)->object_index);
+	s_slot_object_view *rider = object_get(prop_node_get(actor->current_target_prop_ref_index)->object_index);
 	long vehicle_index = rider->parent_index;
 	if (object_header_get(vehicle_index)->type == _object_kind_vehicle)
 	{
@@ -274,14 +274,14 @@ bool __stdcall actor_behavior_vehicle_board_start(long actor_index, s_slot *slot
 		short seat = vehicle_choose_boarding_seat(actor_index, vehicle_index, rider->seat_index, vertical);
 		if (seat != NONE)
 		{
-			state->boarding.prop_ref_index = actor->prop_ref_index;
+			state->boarding.prop_ref_index = actor->current_target_prop_ref_index;
 			state->boarding.vehicle_index = rider->parent_index;
 			state->boarding.target_seat_index = rider->seat_index;
 			state->boarding.boarding_seat_index = seat;
 			state->boarding.entry_complete = false;
 			state->boarding.requested_boarding_action = false;
 			state->boarding.has_aim_direction = false;
-			state->boarding.can_approach_vertically = vertical;
+			state->boarding.approach_vertically = vertical;
 			result = true;
 		}
 	}
@@ -303,7 +303,7 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 	long own_unit_index = actor->unit_index;
 	s_slot_object_view *unit = object_get(own_unit_index);
 	s_boarding_state *state = &((s_vehicle_board_slot_state *)slot)->boarding;
-	s_slot_object_view *target = object_get(prop_node_get(actor->prop_ref_index)->object_index);
+	s_slot_object_view *target = object_get(prop_node_get(actor->current_target_prop_ref_index)->object_index);
 
 	// Aboard, request the boarding action once and strike on later calls.
 	// Even a refused boarding request counts as the one attempt.
@@ -343,7 +343,7 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 		// Enter only when close enough and facing the seat.
 		s_seat_approach_result approach;
 		if (actor_score_seat_approach(actor_index, state->vehicle_index, state->boarding_seat_index,
-			false, true, state->can_approach_vertically, &approach))
+			false, true, state->approach_vertically, &approach))
 		{
 			if (approach.close && approach.facing)
 			{
@@ -365,10 +365,10 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 					s_path_node_position destination;
 					long sector_index;
 					bool has_approach_goal = vehicle_find_approach_point(actor_index, state->vehicle_index, &approach.point,
-						&destination, &sector_index, state->can_approach_vertically, &is_detour);
+						&destination, &sector_index, state->approach_vertically, &is_detour);
 					if (has_approach_goal)
 					{
-						if (state->can_approach_vertically)
+						if (state->approach_vertically)
 							has_approach_goal = actor_set_direct_point_goal(actor_index, &destination, is_detour ? NONE :
 								state->vehicle_index, false);
 						else

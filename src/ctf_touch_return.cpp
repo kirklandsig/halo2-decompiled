@@ -35,7 +35,7 @@ static __forceinline long event_team(short team)
    Both returns count toward statistics. Only flag returns earn a medal.
    Returning a planted bomb detonates it and can score for the planter. */
 // @retail 0x241620 standard
-void c_game_engine_markers::on_player_at_objective(long player_index, long object_index)
+void c_ctf_assault_engine::on_player_at_objective(long player_index, long object_index)
 {
 	s_player_datum *player = event_player_get(player_index);
 	long absolute_index = player_index & k_record_pool_index_mask;

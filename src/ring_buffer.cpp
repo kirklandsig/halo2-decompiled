@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The ring buffer holds game state waiting to go to a joining machine. */
+/* Writes and reads the ring buffer that holds the saved game, and the ticks after it, for a joining machine. */
 
 #include "base_definitions.h"
 #include "ring_buffer_record.h"

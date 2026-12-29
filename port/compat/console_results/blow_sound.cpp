@@ -47,7 +47,7 @@ static void port_test(void)
 	static s_shape_material_indices material;
 	static s_physics_model_material entries[] = { { 11, 22, 33 }, { 44, 55, 66 } };
 	static s_physics_rigid_body body;
-	static s_shape_block_table definition;
+	static s_physics_model_tag definition;
 	static s_tag_instance tags[1];
 	short index = -7;
 

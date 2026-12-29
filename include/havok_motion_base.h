@@ -10,7 +10,10 @@
 #include "havok_world_object_descriptions.h"
 #include "layout_checks.h"
 
+/* Added to the angular sweep distance when a pose is set directly. A pair of convex shapes subtracts that distance
+   from the gap it remembers, so this uses up the gap and the pair searches again. */
 #define k_havok_direct_sweep_increment 1000000.0f
+/* The allocation tag of a motion, which the allocator gets with each block. */
 #define k_havok_motion_tag 0x29
 
 enum
@@ -51,7 +54,8 @@ struct c_motion_transform
 	void copy_from(c_query_transform const &other);
 };
 
-/* Constructors set the bits of scalar inverse inertia to represent -1.0 for diagonal motion
+/* The inverse moment of inertia that a sphere motion has about every axis, as a float or as its bits.
+   Constructors set the bits to represent -1.0 for diagonal motion
    or zero for keyframed and fixed motion. Sphere motion leaves the word for the float setter. */
 union c_motion_inertia_word
 {
@@ -158,6 +162,8 @@ public:
 			};
 			union
 			{
+				/* All the names in this union are the world center of mass. position is this center too,
+				   not the body origin that store_position sets. */
 				__m128 world_centre_and_fraction;
 				struct
 				{
@@ -209,7 +215,8 @@ public:
 	virtual void *write_state(
 		s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out) = 0;
 
-	/* Return the next solver result. Dynamic bodies advance at accumulated velocities times scale.
+	/* Read the solver's result for this body, move the body by one step and return the next result.
+	   Dynamic bodies move at the mean velocities, which are the accumulated velocities times scale.
 	   Sphere and diagonal inertia motions then take the final velocities. Other dynamic motions keep the means.
 	   Keyframed bodies follow prescribed velocities. Fixed bodies stay put. Both ignore solver velocities. */
 	virtual void const *read_state(
@@ -245,7 +252,8 @@ public:
 	   Preserve inverse mass and the sweep fraction. Add a million to the angular sweep distance. */
 	virtual void set_local_centre(__m128 const *local_centre);
 
-	/* Direct changes to the pose recompute the world centre and reset the sweep fraction. */
+	/* Set the pose directly. A position here is that of the body origin, not of the center of mass.
+	   Each call recomputes the world center and resets the sweep fraction to zero. */
 	virtual void store_position(__m128 const *new_position);
 	virtual void set_rotation(__m128 const *orientation);
 	virtual void set_position_rotation(__m128 const *position, __m128 const *orientation);
@@ -260,14 +268,14 @@ public:
 
 	/* Apply impulses to change a dynamic body's velocity immediately.
 	   The point of application is in world space. Keyframed and fixed motions ignore impulses. */
-	virtual void push_linear_change(__m128 const &impulse);
+	virtual void apply_impulse(__m128 const &impulse);
 	virtual void apply_impulse_at(__m128 const &impulse, __m128 const &point) = 0;
-	virtual void push_angular_change(__m128 const &impulse) = 0;
+	virtual void apply_spin_impulse(__m128 const &impulse) = 0;
 
 	/* Accumulate forces and torques until apply_accumulated or write_state applies them.
-	   push_at also adds the torque about the center of mass from a world point.
+	   add_force_at also adds the torque about the center of mass from a world point.
 	   Keyframed and fixed bodies ignore all three calls. */
-	virtual void push_at(__m128 const &added_force, __m128 const &point) = 0;
+	virtual void add_force_at(__m128 const &added_force, __m128 const &point) = 0;
 	virtual void add_force(__m128 const &added_force) = 0;
 	virtual void add_torque(__m128 const &added_torque) = 0;
 

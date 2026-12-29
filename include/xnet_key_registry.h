@@ -1,4 +1,5 @@
-/* The network transport keeps keys for the party, the game being joined, the match and their listings. */
+/* The network transport keeps keys for the party, the party being joined, the match, and the listings of the
+   party and the match. */
 
 #ifndef XNET_KEY_REGISTRY_H
 #define XNET_KEY_REGISTRY_H

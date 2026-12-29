@@ -33,7 +33,8 @@ enum
 	k_new_profile_flags = 0
 };
 
-// The palette precedes the multiplayer globals reference in the globals tag.
+// The globals tag, read here only for its table of player colors. The table precedes the multiplayer
+// globals reference, among the bytes that s_tag_header_globals in globals.h leaves unknown.
 struct s_color_table_view
 {
 	byte unknown00[0x160];

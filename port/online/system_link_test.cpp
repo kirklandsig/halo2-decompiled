@@ -245,7 +245,7 @@ static void join_look(join_view *view)
 			view[i].requests = session->joining.request_count;
 		}
 		view[i].members = session->member_count;
-		view[i].membership = session->membership_version != NONE && session->update_count != NONE;
+		view[i].membership = session->membership_version != NONE && session->parameters_version != NONE;
 	}
 }
 

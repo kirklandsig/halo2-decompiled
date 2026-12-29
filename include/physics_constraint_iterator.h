@@ -1,5 +1,7 @@
-/* A physics model stores joints in six blocks, one array for each kind of joint.
-   Damage and body assembly walk them in order, skipping empty blocks. */
+/* A walk over the joints of a physics model, which stores them in six blocks, one array for each kind of joint.
+   A joint and a constraint are the same thing: the function names here call a joint a constraint. Damage and the
+   code that builds an object's constraints (havok_component_constraints.cpp) walk the joints in order, skipping
+   empty blocks. Start at physics_model_constraint_iterator_begin. */
 
 #ifndef PHYSICS_CONSTRAINT_ITERATOR_H
 #define PHYSICS_CONSTRAINT_ITERATOR_H
@@ -9,11 +11,11 @@
 #include "layout_checks.h"
 
 /* A walk over all joints of a physics model. The caller sets physics to the model's tag data before
-   beginning. The adjacent type and index form the key for the current joint. */
+   beginning. */
 struct s_physics_constraint_iterator
 {
-	byte *physics;
-	s_physics_model_shape_key joint_key;
+	byte *physics; /* an s_physics_model_tag */
+	s_physics_model_shape_key joint_key; /* the kind of the current joint and its index in the block of that kind */
 };
 CHECK_OFFSET(s_physics_constraint_iterator, joint_key, 4);
 CHECK_SIZE(s_physics_constraint_iterator, 8);
@@ -25,18 +27,17 @@ void physics_model_constraint_iterator_begin(s_physics_constraint_iterator *iter
 void physics_model_constraint_iterator_advance(s_physics_constraint_iterator *iterator);
 
 /* Returns the block that holds the model's joints of one kind and writes its element size in bytes.
-   The key type must be 0 through 5 for hinge, limited hinge, ragdoll, spring, ball and socket
-   or prismatic, in that order. A prismatic joint is a slider that moves along one axis.
-   The index in the key is ignored. */
-s_impact_tag_block *physics_model_constraint_block_get(
+   The type of the key must be an e_physics_joint_kind (havok_components.h). Its index is ignored.
+   The tag calls a slider, which moves along one axis, a prismatic joint. */
+s_physics_model_block *physics_model_constraint_block_get(
 	byte *physics_model, s_physics_model_shape_key const *key, long *element_size);
 
 /* Returns the current joint and writes its size in bytes. At the end the iterator stays
-   on the prismatic block, so this returns NULL and writes the size of a prismatic joint. */
+   on the block of sliders, so this returns NULL and writes the size of a slider. */
 PRIVATE inline byte *physics_model_constraint_iterator_get_element(
 	s_physics_constraint_iterator *iterator, long *element_size)
 {
-	s_impact_tag_block *block = physics_model_constraint_block_get(
+	s_physics_model_block *block = physics_model_constraint_block_get(
 		iterator->physics, &iterator->joint_key, element_size);
 
 	if (iterator->joint_key.index >= block->count)

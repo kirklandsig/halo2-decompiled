@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Chooses which variation (permutation) of a sound plays, tells how long it plays and counts down the timers that
    keep a sound from playing again too soon. Start with sound_choose_permutation, for sounds with one pitch range.
+   A pitch range is the set of permutations for one band of pitch.
    The random draw itself is in sound_permutation_selection.cpp.
    Sounds such as spoken lines use g_sound_permutation_history to avoid repeating a choice too soon.
    Each stored pitch range has one used bit per permutation, the last chosen index in the fewest bits needed (at least
@@ -78,9 +79,11 @@ long sound_random_range(short lower, short upper)
 }
 
 /* Chooses the next permutation of a sound with a single pitch range, otherwise sets both indices to NONE.
-   With several choices it updates the separate history if present, otherwise picks uniformly.
-   all_used reports whether any pick filled the mask or there was only one choice.
-   With 32 choices and separate history, every pick sets all_used. */
+   With several choices it uses and updates the sound's bits in g_sound_permutation_history if it has any there,
+   otherwise picks uniformly.
+   all_used reports whether any pick marked the last unused choice or there was only one choice.
+   With 32 choices and bits in the history, every pick sets all_used. The test for a full mask shifts 1 by 32, which
+   the console treats as a shift by 0, so every mask looks full. */
 // @retail 0x20b140
 void sound_choose_permutation(long definition_index, s_sound_permutation_choice *choice, bool *all_used)
 {
@@ -126,8 +129,9 @@ void sound_choose_permutation(long definition_index, s_sound_permutation_choice 
 					SET_BIT(previous, i, BIT_VECTOR_TEST(g_sound_permutation_history, bit_index + count + i));
 				}
 
-				// The campaign modifier reverses high skip chances for rare sounds.
-				mirror_skip_chance = g_current_game->game_type == _game_state_campaign ?
+				// The skip chance of a permutation is the chance that a draw rejects it. This campaign modifier turns
+				// a skip chance of at least half into one minus that chance, so rare permutations play more often.
+				mirror_skip_chance = g_current_game->game_mode == _game_mode_campaign_level ?
 					g_campaign_modifiers_active[_campaign_modifier_rare_sounds] : false;
 				choice->permutation_index = (char)sound_choose_unused_permutation(definition, 0,
 					&used_mask, (short)previous, &g_random_seeds->local_seed, all_used, mirror_skip_chance);
@@ -242,7 +246,7 @@ bool sound_is_on_cooldown(long definition_index)
 void sound_update_cooldowns(void)
 {
 	long period = real_to_long(g_game_time_globals->ticks_per_second * k_sound_cooldown_step_seconds);
-	if (g_current_game->game_type == _game_state_campaign && g_game_time_globals->game_time % (short)period == 0)
+	if (g_current_game->game_mode == _game_mode_campaign_level && g_game_time_globals->game_time % (short)period == 0)
 	{
 		s_tag_iterator iterator;
 		iterator.next_index = 0;
@@ -252,11 +256,11 @@ void sound_update_cooldowns(void)
 		{
 			s_tag_header_globals *globals = g_globals_tag;
 			s_sound_definition *definition = (s_sound_definition *)g_tag_instances[index & k_tag_index_mask].bytes;
-			// Look up sound_classes->entries[definition->sound_class_index], as in sound_permutation_selection.cpp.
+			// Look up sound->entries[definition->sound_class_index], as in sound_permutation_selection.cpp.
 			// Keep the class lookup here so the original compiler reads the two globals fields in order.
 			// The tag index is read as a long and the entry is found by its bytes to match the original's code.
 			s_sound_globals_head *sound_globals = globals->sound_globals_count ? globals->sound_globals_head : NULL;
-			s_sound_tag_data *classes = g_tag_instances[*(long *)&sound_globals->sound_classes_tag_index & k_tag_index_mask].sound;
+			s_sound_classes_tag *classes = g_tag_instances[*(long *)&sound_globals->sound_classes_tag_index & k_tag_index_mask].sound;
 			s_sound_class_settings *sound_class = (s_sound_class_settings *)(classes->class_definitions + definition->sound_class_index * sizeof(s_sound_class_settings));
 			if (TEST_FIELD_BIT(sound_class->uses_separate_history) && definition->pitch_range_count == 1)
 			{

@@ -1,8 +1,9 @@
-/* The HUD marks players, objectives and scripted waypoints with up to two icons at one world position.
-   It projects the marker onto the screen or places it at the edge of the view. */
+/* A HUD marker shows where a player, an objective or a scripted waypoint is, with a pointer and up to two icons.
+   Game modes and scripted waypoints fill in an s_hud_marker, or player_marker_build does it for a player.
+   hud_marker_draw then draws it at its place on the screen or at the edge of the view. */
 
-#ifndef MAP_MARKER_LISTS_H
-#define MAP_MARKER_LISTS_H
+#ifndef HUD_MARKER_H
+#define HUD_MARKER_H
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -12,7 +13,7 @@ enum
 {
 	k_marker_color_components = 3,
 	k_hud_marker_icon_capacity = 2,
-	k_hud_marker_label_index = 1,
+	k_hud_marker_label_index = 1, /* Every marker uses this label, the art of its pointer and border. */
 	k_hud_marker_style_limit = 2
 };
 
@@ -26,17 +27,17 @@ enum e_hud_marker_style
 
 #define k_marker_default_maximum_lift 0.1f
 
-/* The RGB color of a marker or an icon, without alpha.
-   The marker list copies the bits of the red, green and blue components together. */
+/* The RGB color of a marker or an icon, without alpha. The name comes from the copies, which move the bits of
+   the three components as one record. */
 struct s_color_bits
 {
 	color3f rgb;
 };
 CHECK_SIZE(s_color_bits, k_marker_color_components * sizeof(dword));
 
-/* One image in a HUD marker. kind selects the HUD image. For a flag or bomb, timer_fraction gives the
-   fraction of the return time or fuse left. player_index selects the player's appearance and colors.
-   NONE clears the player selection but leaves the stored appearance and colors in place. */
+/* One icon of a HUD marker. kind is the index of its image in the HUD globals. For a flag or bomb,
+   timer_fraction gives the fraction of the return time or fuse left. player_index selects the player's appearance
+   and colors. NONE clears the player selection but leaves the stored appearance and colors in place. */
 struct s_marker_icon
 {
 	long kind;
@@ -47,10 +48,10 @@ struct s_marker_icon
 };
 
 /* One HUD marker: its place in the world, its colors and up to two icons. The record takes 0x90 bytes.
-   Functions such as player_marker_build and ctf_build_goal_marker fill it for hud_marker_draw_list.
+   Functions such as player_marker_build and ctf_build_goal_marker fill it for hud_marker_draw.
    ctf_marker_add_item_icon can add a flag or bomb with its return or fuse timer.
    hud_marker_draw_pointer reads the color bits as real components when drawing the pointer. */
-struct s_marker_list
+struct s_hud_marker
 {
 	byte never_fades; /* Skip the pointer and border fade. HUD opacity and alpha still apply. */
 	byte has_border;  /* Frame the icons when the marker is onscreen. */
@@ -65,8 +66,8 @@ struct s_marker_list
 	s_color_bits secondary_color;
 	real alpha;
 	real fill_fraction;  /* A death marker fills from 0 to 1 as its timer expires. */
-	long count;
-	s_marker_icon items[k_hud_marker_icon_capacity];
+	long icon_count;
+	s_marker_icon icons[k_hud_marker_icon_capacity];
 };
 
 /* Each HUD style has a marker color with alpha followed by red, green and blue. */
@@ -78,12 +79,12 @@ __declspec(noinline) s_color_bits *player_get_marker_color(long local_player_ind
 /* Builds a player's HUD marker and returns true if the marker has a position.
    Uses the unit's head marker, falling back to its first node. Without a unit, uses the last
    death position only if a death marker is available and its duration is nonzero.
-   Otherwise returns false after filling part of the list. */
-bool player_marker_build(long player_index, s_marker_list *list);
+   Otherwise returns false after filling part of the marker. */
+bool player_marker_build(long player_index, s_hud_marker *hud_marker);
 
-/* Projects the lifted world position and draws the pointer, icons and border.
+/* Draws one marker: its pointer, icons and border at the place on the screen of its lifted world position.
    At the screen edge an icon needs a bitmap sequence for offscreen targets.
    The pointer is visible there only with never_fades. The border is omitted. */
-void __stdcall hud_marker_draw_list(s_marker_list *list);
+void __stdcall hud_marker_draw(s_hud_marker *marker);
 
 #endif

@@ -1,5 +1,6 @@
-/* These records hold snapshots of multiplayer results. The host compares two snapshots
-   and sends the changes so that the other machines can update their copies. */
+/* Snapshots of the results of a multiplayer match. The host compares two of them (s_game_results_snapshot)
+   and sends the changes (s_game_results_update) so that the other machines can update their copies.
+   g_game_results itself is in game_results_object.h. */
 
 #ifndef GAME_RESULTS_SNAPSHOT_H
 #define GAME_RESULTS_SNAPSHOT_H
@@ -11,16 +12,19 @@
 
 enum
 {
+	/* bytes into s_game_results_player_records::match_header */
 	k_results_start_time_offset = 0x20,
 	k_results_end_time_offset = 0x28,
-	k_results_range_count = 86
+
+	/* rows of g_game_results_statistic_table */
+	k_results_range_count = k_first_medal_range + k_game_medal_count
 };
 
 CHECK_LAYOUT(k_results_player_stride == k_results_statistic_count + k_game_medal_count
 	+ k_results_damage_categories * (1 + k_results_category_statistics));
 
-/* Each statistic has a range and a bit count for sending its value above the minimum.
-   Table entries 0 through 44 cover player and team statistics, 45 through 51 cover damage
+/* A row of g_game_results_statistic_table: the range of one statistic and the number of bits that send its value
+   above the minimum. Table entries 0 through 44 cover player and team statistics, 45 through 51 cover damage
    categories, 52 and 53 count kills and deaths between players, and 54 through 85 count medals. */
 struct s_counter_bits
 {
@@ -36,22 +40,24 @@ struct s_counter_bits
    skill level and rating if the matchmaking playlist (hopper) makes each party a team
    and the player has a clan ID. Otherwise it gets a zero identity and NONE for both
    matchmaking values. Teams added during play skip this initialization.
-   s_grs_entry_source copies identity as one record. s_match_rating_entry reads standing as signed. */
+   The upload copies identity as one record (s_grs_entry_source in packed_game_results.cpp). */
 struct s_game_results_team_entry
 {
 	byte active;
-	byte standing;  /* 0 for first, 0xff before the team has a standing. s_match_rating_entry reads 0xff as signed NONE. */
+	/* 0 for first, 0xff before the team has a standing. The ratings read the byte as signed, so 0xff is NONE there
+	   (s_match_rating_entry in online_session_and_ratings.cpp). */
+	byte standing;
 	short score;    /* Round score clamped to 0 through 32767 during play.
 	                   Total score clamped to the signed 16-bit range at the finish. */
 	short matchmaking_level;
 	byte unknown06[2];
 	long matchmaking_rating;
-	byte identity[sizeof(g_network_empty_identifier)];
+	byte identity[sizeof(g_network_empty_identifier)];  /* the clan ID, or zeros */
 };
 
 /* A machine has a six-byte address and five flags. Bytes 6 through 9 mark a used slot,
    a connected machine, the current host and the host at the start of the game.
-   s_grs_mac_source copies hardware_address as a single s_machine_address. */
+   The upload copies hardware_address as a single s_machine_address (s_grs_mac_source in packed_game_results.cpp). */
 struct s_game_results_machine
 {
 	byte hardware_address[sizeof(s_machine_address)];
@@ -66,11 +72,11 @@ struct s_game_results_machine
 CHECK_SIZE(s_game_results_machine, 11);
 CHECK_OFFSET(s_game_results_machine, is_host, 8);
 
-/* Each simulation view keeps the last snapshot sent or received. The player, team and machine
-   arrays each hold 16 slots in four rows. The update functions visit them as one row of 16.
-   Times are in seconds. entries holds the teams and addresses the machines. groups holds the counters of each
-   player and counters the statistics of each team. pairs holds two counts for each ordered pair of players,
-   kills and deaths. The counter layout matches s_game_results_counters. */
+/* The results of a match at one moment. Each simulation view, which stands for one remote machine, keeps the last
+   snapshot sent or received. The player, team and machine arrays each hold 16 slots in four rows. The update
+   functions visit them as one row of 16. Times are in seconds. player_counters holds the statistics, medals and damage counts of each player, and
+   team_counters the statistics of each team. pairs holds two counts for each ordered pair of
+   players, kills and deaths. The three arrays of counters have the layout of s_game_results_counters. */
 struct s_game_results_snapshot
 {
 	/* In each player row, medals follow the ordinary statistics. A flag word precedes
@@ -90,14 +96,15 @@ struct s_game_results_snapshot
 	byte unknown09[3];
 	dword end_time;
 	s_game_results_player_view players[k_results_row_width][k_results_row_width];
-	s_game_results_team_entry entries[k_results_row_width][k_results_row_width];
-	s_game_results_counter groups[k_results_slot_count][k_results_player_stride];
+	s_game_results_team_entry teams[k_results_row_width][k_results_row_width];
+	s_game_results_counter player_counters[k_results_slot_count][k_results_player_stride];
 	s_game_results_counter pairs[k_results_slot_count][k_results_slot_count][k_results_pair_statistics];
-	s_game_results_counter counters[k_results_slot_count][k_results_statistic_count];
-	s_game_results_machine addresses[k_results_row_width][k_results_row_width];
+	s_game_results_counter team_counters[k_results_slot_count][k_results_statistic_count];
+	s_game_results_machine machines[k_results_row_width][k_results_row_width];
 };
 
-/* The host sends just active and standing unless another field changed, including the score. */
+/* The change to one player. changed is set if anything differs. full is set if the host sends the whole view.
+   It sends just active and standing unless another field changed, including the score. */
 struct s_game_results_player_update
 {
 	byte changed;
@@ -106,20 +113,21 @@ struct s_game_results_player_update
 	s_game_results_player_view view;
 };
 
-/* A partial team update carries active, standing and score. Other changes require the full entry. */
-struct s_entry_update
+/* The change to one team. A partial update carries active, standing and score. Other changes require the
+   full entry. */
+struct s_team_update
 {
 	byte changed;
 	byte full;
 	byte unknown02[2];
-	s_game_results_team_entry entry;
+	s_game_results_team_entry team;
 };
 
-/* One team's statistics. If flag is set, the host sends a bit for every counter and the new
-   value for each counter whose bit is set. */
-struct s_counters_update
+/* The changes to one team's statistics. If changed is set, the host sends a bit for every counter and the
+   new value for each counter whose bit is set. */
+struct s_team_counters_update
 {
-	byte flag;
+	byte changed;
 	byte unknown01;
 	s_game_results_counter counters[k_results_statistic_count];
 };
@@ -127,8 +135,8 @@ struct s_counters_update
 /* The changes to the counters of one player.
    Each player has 45 statistics and 32 medal counts. Damage categories start eight counters
    apart in the snapshot. The update skips each category's flag word and carries its seven
-   counters. The flag in entries says whether any of those seven counters changed. */
-struct s_counter_group_update
+   counters. */
+struct s_player_counters_update
 {
 	byte has_statistic_changes;
 	byte unknown01;
@@ -138,25 +146,25 @@ struct s_counter_group_update
 	s_game_results_counter medals[k_game_medal_count];
 	struct
 	{
-		byte flag;
+		byte changed;  /* whether any of the seven counters changed */
 		byte unknown01;
 		s_game_results_counter counters[k_results_category_statistics];
-	} entries[k_results_damage_categories];
+	} damage_categories[k_results_damage_categories];
 };
 
 /* The update for one ordered pair of players contains kills and deaths, in that order. */
 struct s_pair_update
 {
-	byte flag;
+	byte changed;
 	byte unknown01;
 	s_game_results_counter counters[k_results_pair_statistics];
 };
 
-/* The host sends the whole machine entry when any field changes. */
-struct s_address_update
+/* The change to one machine. The host sends the whole entry when any field changes. */
+struct s_results_machine_update
 {
-	byte flag;
-	s_game_results_machine address;
+	byte changed;
+	s_game_results_machine machine;
 };
 
 /* The host sends changes since the previous snapshot. Only final results carry an end time.
@@ -170,17 +178,17 @@ struct s_game_results_update
 	byte unknown09[3];
 	dword end_time;
 	s_game_results_player_update players[k_results_row_width][k_results_row_width];
-	s_entry_update entries[k_results_row_width][k_results_row_width];
-	s_counter_group_update groups[k_results_slot_count];
+	s_team_update teams[k_results_row_width][k_results_row_width];
+	s_player_counters_update player_counters[k_results_slot_count];
 	s_pair_update pairs[k_results_slot_count][k_results_slot_count];
-	s_counters_update counters[k_results_slot_count];
-	s_address_update addresses[k_results_row_width][k_results_row_width];
+	s_team_counters_update team_counters[k_results_slot_count];
+	s_results_machine_update machines[k_results_row_width][k_results_row_width];
 };
 
-/* Each flag marks a recorded start or end time in seconds. */
+/* The start or end time of a match in seconds, and whether it has been recorded. The flag is set once the time is recorded. */
 struct s_flagged_value
 {
-	byte flag;
+	byte is_set;
 	byte unknown01[3];
 	dword value;
 };

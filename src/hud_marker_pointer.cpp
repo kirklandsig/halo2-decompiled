@@ -16,7 +16,7 @@
 /* Draws the pointer of a marker. The result is its scaled height in pixels, or zero if no bitmap is available.
    Even a fully transparent pointer reserves its height. */
 // @retail 0x24e9c7
-real hud_marker_draw_pointer(s_marker_list const *marker, s_hud_marker_icon_placement const *placement)
+real hud_marker_draw_pointer(s_hud_marker const *marker, s_hud_marker_placement const *placement)
 {
 	real result = 0.0f;
 	if (g_hud_tag_settings && marker->label_index >= 0 && marker->label_index < g_hud_tag_settings->label_count)

@@ -71,14 +71,15 @@ void unit_enter_seat_with_label(long unit_index, long vehicle_index, long label)
 void unit_board_seat_of_current_vehicle(long unit_index, long label);
 
 /* Asks a seated unit to leave its seat. mode is an e_seat_exit_mode, and any other number does nothing.
-   Both ejection requests leave eject_immediately uninitialized.
-   Immediate ejection uses the previously saved death request. */
+   Both ejection requests leave the field vehicle_ejection.eject_immediately of the request uninitialized.
+   If it is nonzero, the unit leaves at once and the previously saved death request decides whether it dies. */
 void unit_leave_seat_by_mode(long unit_index, short mode);
 
 /* Requests compatible seats for listed units and returns the number accepted, zero for a dead or missing vehicle.
    Only seats empty at the start qualify. A rider with a parent requests immediate exit before each attempt.
    Load and unload filter the first 64 seats collected from the vehicle and its variant children.
-   The low 16 bits give the first scenario filter index, the high 16 the count. NONE allows all seats. */
+   The low 16 bits of filter_range give the index of the first scenario seat filter, the high 16 the number
+   of filters. A filter_range of NONE allows all seats. */
 short vehicle_load_units_from_list(long vehicle_index, long filter_range, long list_index);
 
 /* Request normal exits from filtered seats and return the number accepted.
@@ -107,7 +108,7 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 	long attached_object_index, bool loop);
 
 /* End scripted playback, if active, restore the model graph and request idle.
-   _string_id_current selects _animation_mode_after_script. */
+   mode_name is the mode, a stance or seat, for idle. _string_id_current selects _animation_mode_after_script. */
 void unit_end_scripted_animation(long unit_index, long mode_name);
 
 /* Returns seconds left in the scripted base clip at 30 frames per second, or zero without one.

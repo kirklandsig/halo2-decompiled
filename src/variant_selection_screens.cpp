@@ -1,7 +1,9 @@
 // @flags /O1 /Oi /Gr
 /* The variant screen lists saved and built-in sets of rules for a game type. The screen has three
    modes: to edit variants, to choose one for the lobby, and to choose one and go on to the maps.
-   Start at c_saved_variant_menu::handle_item for what happens when the player chooses a variant. */
+   Start at c_saved_variant_menu::handle_item for what happens when the player chooses a variant.
+   c_custom_game_profile_screen is the screen around the list. The functions named variant_..._screen_load_... create it,
+   one for each game type and mode. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -40,37 +42,40 @@ long __stdcall global_preferences_get_game_variant(s_game_variant *variant);
 /* The confirmation dialog uses this file index to delete an unreadable variant. */
 long g_saved_variant_delete_index;
 
-/* The texts of the screen. The titles and help texts have those of race and headhunter between them, which no screen
-   shows. */
+/* The list holds every saved and every built-in variant there can be. */
+CHECK_LAYOUT(k_listed_variant_limit == (long)k_saved_game_location_count + (long)k_saved_game_builtin_file_count);
+
+/* The texts of the screen, as string handles (string_handles.h). The numbers left out in the two groups are those of
+   race and headhunter, which this screen does not show. The names are in capital letters. */
 enum
 {
 	_text_new_variant = 0x120001db,
 	_text_new_variant_description = 0x1b000289,
 
-	_text_variants_title_slayer = 0x170001c7,
-	_text_variants_title_king_of_the_hill = 0x210001c8,
-	_text_variants_title_oddball = 0x180001ca,
-	_text_variants_title_juggernaut = 0x1b0001cb,
-	_text_variants_title_capture_the_flag = 0x210001cd,
-	_text_variants_title_assault = 0x180001ce,
-	_text_variants_title_territories = 0x1c0001cf,
+	_text_game_type_description_slayer = 0x170001c7,
+	_text_game_type_description_king_of_the_hill = 0x210001c8,
+	_text_game_type_description_oddball = 0x180001ca,
+	_text_game_type_description_juggernaut = 0x1b0001cb,
+	_text_game_type_description_capture_the_flag = 0x210001cd,
+	_text_game_type_description_assault = 0x180001ce,
+	_text_game_type_description_territories = 0x1c0001cf,
 
-	_text_variants_help_slayer = 0x100001d1,
-	_text_variants_help_king_of_the_hill = 0x1a0001d2,
-	_text_variants_help_oddball = 0x110001d4,
-	_text_variants_help_juggernaut = 0x140001d5,
-	_text_variants_help_capture_the_flag = 0x1a0001d7,
-	_text_variants_help_assault = 0x110001d8,
-	_text_variants_help_territories = 0x150001d9
+	_text_game_type_name_slayer = 0x100001d1,
+	_text_game_type_name_king_of_the_hill = 0x1a0001d2,
+	_text_game_type_name_oddball = 0x110001d4,
+	_text_game_type_name_juggernaut = 0x140001d5,
+	_text_game_type_name_capture_the_flag = 0x1a0001d7,
+	_text_game_type_name_assault = 0x110001d8,
+	_text_game_type_name_territories = 0x150001d9
 };
 
 /* Child indices in the variant screen layout. Labels and images have separate numbering. */
 enum
 {
-	k_variant_title_label = 2,
+	k_variant_game_type_description_label = 2,
 	k_variant_name_label = 3,
 	k_variant_description_label = 4,
-	k_variant_help_label = 5,
+	k_variant_game_type_name_label = 5,
 	k_variant_builtin_label = 6,
 	k_variant_hidden_image = 2,
 	k_variant_game_type_image = 4,
@@ -78,14 +83,15 @@ enum
 	k_variant_row_icon = 2
 };
 
-/* variant is a file index, or NONE for the new variant row. string_handle selects the description
-   in the screen's string list. fill sets load_status to 0 even when it fails to load the variant,
-   so selecting an existing file tries to load it again. */
+/* One row of the list. file_index names the variant's file and is NONE for the new variant row. string_handle selects
+   the description in the screen's string list. A load_status of NONE marks a variant known to be unreadable, which
+   handle_item offers to delete without loading it. fill never stores NONE. It sets load_status to 0 even
+   when it fails to load the variant, so selecting an existing file tries to load it again. */
 struct s_variant_item
 {
 	short salt;
 	short load_status;
-	long variant;
+	long file_index;
 	long string_handle;
 };
 
@@ -93,12 +99,14 @@ bool __stdcall variant_list_on_delete_confirmed(long controller_index);
 c_ui_screen *__stdcall actions_screen_load_game_variant(s_screen_parameters *parameters);
 c_ui_screen *__stdcall custom_game_maps_screen_load_after_variant(s_screen_parameters *parameters);
 
-/* Opens the actions screen, opens map selection or tries to set the lobby variant and closes the screen.
-   An unreadable selection prompts for deletion except when copying a built-in variant.
-   In edit mode, the new item and built-in variants create a file and ask for a name,
-   starting from the game type defaults or a copy of the built-in variant. */
+/* Acts on the row that the player chose. In edit mode, a saved variant opens the actions screen, which offers
+   Edit, Rename and Delete. The new item and built-in variants instead create a file and ask for a name,
+   starting from the game type defaults or a copy of the built-in variant.
+   Outside edit mode, the choice opens map selection if opens_map_selection is set. Otherwise it tries to set
+   the lobby variant and closes the screen.
+   An unreadable selection prompts for deletion except when copying a built-in variant. */
 // @retail 0x2ca284
-void c_saved_variant_menu::handle_item(s_controller_reference **controller, long *item)
+void c_saved_variant_menu::handle_item(s_widget_event_header **controller, long *item)
 {
 	if (*item == NONE)
 	{
@@ -107,10 +115,10 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 
 	s_variant_item *entry = &((s_variant_item *)data->data)[*item & k_record_pool_index_mask];
 	byte name[k_saved_game_full_name_capacity * (long)sizeof(word)];
-	long selected_file_index = entry->variant;
+	long selected_file_index = entry->file_index;
 
 	/* a saved variant, or any variant outside edit mode */
-	if (selected_file_index != NONE && !(is_edit_mode && SAVED_GAME_INDEX_IS_BUILTIN(entry->variant)))
+	if (selected_file_index != NONE && !(is_edit_mode && SAVED_GAME_INDEX_IS_BUILTIN(entry->file_index)))
 	{
 		if (entry->load_status != NONE)
 		{
@@ -120,7 +128,7 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 				s_screen_parameters parameters;
 				if (is_edit_mode)
 				{
-					g_window_manager.edited_variant_file_index = entry->variant;
+					g_window_manager.edited_variant_file_index = entry->file_index;
 					g_window_manager.edited_variant = variant;
 					parameters.unused0c = 0;
 					screen_parameters_initialize(&parameters, 0, 0,
@@ -146,7 +154,7 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 				return;
 			}
 			refreshes_after_deletion = true;
-			g_saved_variant_delete_index = entry->variant;
+			g_saved_variant_delete_index = entry->file_index;
 		}
 		else
 		{
@@ -166,7 +174,7 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 		if (new_file_index != NONE)
 		{
 			s_game_variant variant;
-			selected_file_index = entry->variant;
+			selected_file_index = entry->file_index;
 			if (selected_file_index == NONE)
 			{
 				if (game_variant_load(new_file_index, &variant))
@@ -199,8 +207,9 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 	dialog_show_variant_storage_error(g_saved_game_storage_globals.last_error, user_flags);
 }
 
-/* The screen with the list and the name and description of the focused variant. game_type is an e_saved_game_type.
-   With both flags off the choice goes to the lobby. */
+/* The screen with the list and the name and description of the focused variant. Profile in the class name means
+   a variant, as in the label of the list's pool, "custom game profile list". It is not a player profile.
+   game_type is an e_saved_game_type. With both flags off the choice goes to the lobby. */
 class c_custom_game_profile_screen : public c_screen_with_menu
 {
 public:
@@ -268,6 +277,7 @@ void c_saved_variant_menu::initialize()
 {
 	fill_and_select_first();
 	game_variant_commit_changes();
+	// The base calls go through c_widget, a second view of the same list (ui_widget_base.h).
 	((c_widget *)this)->c_widget::initialize();
 	if (!is_edit_mode && !opens_map_selection)
 	{
@@ -291,7 +301,7 @@ void c_saved_variant_menu::select_last_variant()
 		iterator.iterator.data = data;
 		while (list_item_iterator_next(&iterator))
 		{
-			if (((s_variant_item *)iterator.item)->variant == last_file_index)
+			if (((s_variant_item *)iterator.item)->file_index == last_file_index)
 			{
 				select_datum(iterator.iterator.datum_index);
 				break;
@@ -313,7 +323,7 @@ void c_saved_variant_menu::bind_item_row(c_ui_widget *item, long unused)
 	{
 		s_variant_item *entry = &((s_variant_item *)data->data)[datum & k_record_pool_index_mask];
 
-		if (entry->variant == NONE)
+		if (entry->file_index == NONE)
 		{
 			if (text)
 			{
@@ -330,8 +340,8 @@ void c_saved_variant_menu::bind_item_row(c_ui_widget *item, long unused)
 			{
 				word name[k_saved_game_title_capacity];
 
-				saved_game_copy_file_title(entry->variant, name);
-				text->widget_get_text_buffer()->set_text(name);
+				saved_game_copy_file_title(entry->file_index, name);
+				text->widget_get_text()->set_text(name);
 			}
 			if (icon)
 			{
@@ -825,7 +835,7 @@ void c_saved_variant_menu::fill()
 	{
 		long index = record_pool_allocate(data);
 		s_variant_item *item = &((s_variant_item *)data->data)[index & k_record_pool_index_mask];
-		item->variant = NONE;
+		item->file_index = NONE;
 		item->load_status = 0;
 		item->string_handle = _text_new_variant_description;
 	}
@@ -838,7 +848,7 @@ void c_saved_variant_menu::fill()
 		s_variant_item *item = &((s_variant_item *)data->data)[index & k_record_pool_index_mask];
 		long file_index = indices[i];
 		item->load_status = 0;
-		item->variant = file_index;
+		item->file_index = file_index;
 		item->string_handle = _text_none;
 
 		s_game_variant variant;
@@ -887,7 +897,7 @@ void c_custom_game_profile_screen::update_variant_info()
 			c_ui_widget *name = find_child(_ui_widget_label, k_variant_name_label, false);
 			c_ui_widget *description = find_child(_ui_widget_label, k_variant_description_label, false);
 			bool is_builtin = false;
-			if (entry->variant != NONE && SAVED_GAME_INDEX_IS_BUILTIN(entry->variant))
+			if (entry->file_index != NONE && SAVED_GAME_INDEX_IS_BUILTIN(entry->file_index))
 			{
 				is_builtin = true;
 			}
@@ -901,14 +911,14 @@ void c_custom_game_profile_screen::update_variant_info()
 			}
 			if (name)
 			{
-				if (entry->variant == NONE)
+				if (entry->file_index == NONE)
 				{
 					widget_text_set_if_ready(name, _text_new_variant);
 				}
 				else
 				{
 					word text[k_saved_game_title_capacity];
-					saved_game_copy_file_title(entry->variant, text);
+					saved_game_copy_file_title(entry->file_index, text);
 					widget_text_set_cached_string(name, text);
 				}
 			}
@@ -920,22 +930,22 @@ void c_custom_game_profile_screen::update_variant_info()
 	}
 }
 
-// Updates the screen: the title, the help text and the picture of the game type, and the focused variant.
+// Updates the screen: the name, the description and the picture of the game type, and the focused variant.
 // Race and headhunter show those of juggernaut.
 // @retail 0x2cad45
 void c_custom_game_profile_screen::update_tree()
 {
 	// The game type stays visible as the player browses variants.
-	c_label_widget_base *title = (c_label_widget_base *)find_child(_ui_widget_label, k_variant_title_label, false);
-	c_label_widget_base *help = (c_label_widget_base *)find_child(_ui_widget_label, k_variant_help_label, false);
+	c_label_widget_base *type_description = (c_label_widget_base *)find_child(_ui_widget_label, k_variant_game_type_description_label, false);
+	c_label_widget_base *type_name = (c_label_widget_base *)find_child(_ui_widget_label, k_variant_game_type_name_label, false);
 	c_ui_widget *bitmap = find_child(_ui_widget_image, k_variant_game_type_image, false);
-	if (title)
+	if (type_description)
 	{
-		title->is_visible = true;
+		type_description->is_visible = true;
 	}
-	if (help)
+	if (type_name)
 	{
-		help->is_visible = true;
+		type_name->is_visible = true;
 	}
 	if (bitmap)
 	{
@@ -946,13 +956,13 @@ void c_custom_game_profile_screen::update_tree()
 	switch (game_type)
 	{
 	case _saved_game_type_assault:
-		if (title)
+		if (type_description)
 		{
-			title->widget_text_set_from_screen(_text_variants_title_assault);
+			type_description->widget_text_set_from_screen(_text_game_type_description_assault);
 		}
-		if (help)
+		if (type_name)
 		{
-			help->widget_text_set_from_screen(_text_variants_help_assault);
+			type_name->widget_text_set_from_screen(_text_game_type_name_assault);
 		}
 		if (bitmap)
 		{
@@ -960,13 +970,13 @@ void c_custom_game_profile_screen::update_tree()
 		}
 		break;
 	case _saved_game_type_capture_the_flag:
-		if (title)
+		if (type_description)
 		{
-			title->widget_text_set_from_screen(_text_variants_title_capture_the_flag);
+			type_description->widget_text_set_from_screen(_text_game_type_description_capture_the_flag);
 		}
-		if (help)
+		if (type_name)
 		{
-			help->widget_text_set_from_screen(_text_variants_help_capture_the_flag);
+			type_name->widget_text_set_from_screen(_text_game_type_name_capture_the_flag);
 		}
 		if (bitmap)
 		{
@@ -974,13 +984,13 @@ void c_custom_game_profile_screen::update_tree()
 		}
 		break;
 	case _saved_game_type_slayer:
-		if (title)
+		if (type_description)
 		{
-			title->widget_text_set_from_screen(_text_variants_title_slayer);
+			type_description->widget_text_set_from_screen(_text_game_type_description_slayer);
 		}
-		if (help)
+		if (type_name)
 		{
-			help->widget_text_set_from_screen(_text_variants_help_slayer);
+			type_name->widget_text_set_from_screen(_text_game_type_name_slayer);
 		}
 		if (bitmap)
 		{
@@ -988,13 +998,13 @@ void c_custom_game_profile_screen::update_tree()
 		}
 		break;
 	case _saved_game_type_oddball:
-		if (title)
+		if (type_description)
 		{
-			title->widget_text_set_from_screen(_text_variants_title_oddball);
+			type_description->widget_text_set_from_screen(_text_game_type_description_oddball);
 		}
-		if (help)
+		if (type_name)
 		{
-			help->widget_text_set_from_screen(_text_variants_help_oddball);
+			type_name->widget_text_set_from_screen(_text_game_type_name_oddball);
 		}
 		if (bitmap)
 		{
@@ -1002,13 +1012,13 @@ void c_custom_game_profile_screen::update_tree()
 		}
 		break;
 	case _saved_game_type_king_of_the_hill:
-		if (title)
+		if (type_description)
 		{
-			title->widget_text_set_from_screen(_text_variants_title_king_of_the_hill);
+			type_description->widget_text_set_from_screen(_text_game_type_description_king_of_the_hill);
 		}
-		if (help)
+		if (type_name)
 		{
-			help->widget_text_set_from_screen(_text_variants_help_king_of_the_hill);
+			type_name->widget_text_set_from_screen(_text_game_type_name_king_of_the_hill);
 		}
 		if (bitmap)
 		{
@@ -1018,13 +1028,13 @@ void c_custom_game_profile_screen::update_tree()
 	case _saved_game_type_race:
 	case _saved_game_type_juggernaut:
 	case _saved_game_type_headhunter:
-		if (title)
+		if (type_description)
 		{
-			title->widget_text_set_from_screen(_text_variants_title_juggernaut);
+			type_description->widget_text_set_from_screen(_text_game_type_description_juggernaut);
 		}
-		if (help)
+		if (type_name)
 		{
-			help->widget_text_set_from_screen(_text_variants_help_juggernaut);
+			type_name->widget_text_set_from_screen(_text_game_type_name_juggernaut);
 		}
 		if (bitmap)
 		{
@@ -1032,13 +1042,13 @@ void c_custom_game_profile_screen::update_tree()
 		}
 		break;
 	case _saved_game_type_territories:
-		if (title)
+		if (type_description)
 		{
-			title->widget_text_set_from_screen(_text_variants_title_territories);
+			type_description->widget_text_set_from_screen(_text_game_type_description_territories);
 		}
-		if (help)
+		if (type_name)
 		{
-			help->widget_text_set_from_screen(_text_variants_help_territories);
+			type_name->widget_text_set_from_screen(_text_game_type_name_territories);
 		}
 		if (bitmap)
 		{

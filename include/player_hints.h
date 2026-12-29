@@ -24,7 +24,9 @@ long __fastcall player_hint_get_string_id(long index);
 /* Returns the HUD settings for a hint index or null if the table or entry is missing. */
 s_player_hint_definition *__fastcall player_hint_get_definition(long index);
 
-/* Adds a unit request and its result to the history of the local player who controls the unit. */
+/* Adds a unit request and its result to the history of the local player who controls the unit.
+   A request asks the unit for an action, such as leaving a vehicle. request_type is an e_unit_request_type
+   (unit_request_dispatch.h). The hints for entering, leaving and boarding a vehicle read the history. */
 void __fastcall player_request_record_unit_action(long player_index, long request_type, byte result);
 
 /* Tells whether one of the four recorded requests has the given type and is younger than the limit in

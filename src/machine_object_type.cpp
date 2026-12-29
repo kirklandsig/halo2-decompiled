@@ -47,37 +47,20 @@
 #include "game_loop.h"
 #include "bitstream_vectors.h"
 #include "value_limits.h"
+#include "machine_pathfinding_policy.h"
 
 enum
 {
-	/* Bits of s_machine::object_flags. The first marks a machine with sectors of its own, of which only the
-	   marked parts are obstacles. The second alone leaves the whole machine out of the obstacles. */
-	k_object_has_pathfinding_bit = 22,
-	k_object_skip_pathfinding_obstacle_bit = 23,
-
+	/* The code of a machine's tag, and where in the scenario the placed machines and the list of their tags are. */
 	_tag_code_machine = 'mach',
 	k_machine_scenario_placements_offset = 0xa8,
 	k_machine_scenario_palette_offset = 0xb0,
+
+	/* The string handle (string_handles.h) of the marker whose forward direction is the front of a one-sided door. */
 	_marker_machine_one_sided = 0x7000686,
 };
 
-// A pathfinding policy leaves the machine an obstacle, gives it sectors of its own or does neither.
-// The machine tag and the placement code number the policies in opposite orders.
-enum e_machine_tag_pathfinding_policy
-{
-	_machine_tag_pathfinding_obstacle = 0,
-	_machine_tag_pathfinding_object,
-	_machine_tag_pathfinding_skip_obstacle
-};
-
-enum e_machine_pathfinding_policy
-{
-	_machine_pathfinding_skip_obstacle = 0,
-	_machine_pathfinding_object,
-	_machine_pathfinding_obstacle,
-	_machine_pathfinding_default
-};
-
+// Indices into s_machine::channels. A device animates its position and its power separately.
 enum
 {
 	_device_channel_position = 0,
@@ -85,6 +68,7 @@ enum
 	k_device_channel_count
 };
 
+// s_machine_path_object::flags. Some sectors of the object move with nodes of the machine (path_bind_object_nodes).
 #define k_path_object_has_node_bindings_flag 1
 
 // Bits of s_scenario_machine_placement::flags. machine_place turns them into bits of s_machine::flags.
@@ -101,18 +85,23 @@ enum
 // each move that is not a snap, since such a move can leave velocities on them.
 #define k_machine_clear_keyframed_velocities_flag 0x40
 
-#define k_object_dynamic_lighting_flag 0x800
+#define k_object_dynamic_lighting_flag 0x800 // The dynamic_lighting bit of s_machine::object_flags.
+#define k_machine_door_check_tick_mask 3 // An automatic door looks for units on one tick in four.
+
+// Bits of s_machine::rigid_body_flags. machine_tick says what they stand for.
 #define k_rigid_body_phantom_minimum_power_bit 10
 #define k_rigid_body_phantom_or_replacement_bit 12
-#define k_machine_door_check_tick_mask 3
+
+// What decides whether a unit opens an automatic door: a bit in the flags of a vehicle's tag, one in the unit's
+// vitality flags, set when its body has no health left, and one in the unit flags of its tag.
 #define k_vehicle_opens_automatic_doors_bit 20
 #define k_unit_vitality_body_depleted_bit 2
 #define k_unit_excludes_automatic_doors_bit 14
-#define k_device_moved_bit 2
-#define k_device_moved_flag 4
 
 /* A machine in the level: the object and device fields that this file reads, then the machine's own from
-   flags on. Device position runs from 0 for a closed door to 1 for a fully open door. */
+   flags on. Device position runs from 0 for a closed door to 1 for a fully open door.
+   A device group holds a target value for power or position that several devices can share. power_group_index
+   and position_group_index name the groups that this machine follows, or NONE. */
 struct s_machine
 {
 	long definition_index;
@@ -422,6 +411,7 @@ bool __stdcall machine_tick(long machine_index)
 	bool keep_awake = false;
 
 	// A phantom is a volume that tracks and can push overlapping objects. Machine power scales the force.
+	// The first bit tested also marks replacement bodies, which a component can use while its phantoms are off.
 	// The minimum power bit, which a level script can set, gives the whole component full force even without power.
 	if (TEST_FIELD_BIT((machine->rigid_body_flags >> k_rigid_body_phantom_or_replacement_bit) & 1))
 	{
@@ -671,8 +661,9 @@ bool __stdcall machine_test_cluster_visibility(long machine_index, dword const *
 }
 
 /* Moves the keyframed bodies that the machine's animation drives.
-   Each follows its first model body's node or the root for NONE. Snapping clears both velocities.
-   Otherwise Havok sets velocities for one tick and ignores turns below 0.001 radians. */
+   Each follows its first model body's node or the root for NONE. With snap_immediately a body takes its new
+   place at once and both its velocities are cleared. Otherwise Havok sets velocities that bring it there in
+   one tick and ignores turns below 0.001 radians. */
 // @retail 0x115b10
 PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool snap_immediately)
 {
@@ -692,9 +683,9 @@ PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool snap_immedia
 			byte *physics = (byte *)matrices.physics_model_data;
 			// The component can combine several model bodies. The first supplies the driving node.
 			// This reads rigid_bodies[model_body_indices[0]].node_index from the physics model's
-			// s_shape_block_table. Byte offsets preserve the load order to match the original's code.
+			// s_physics_model_tag. Byte offsets preserve the load order to match the original's code.
 			short const *node_index_address = (short const *)(*(byte **)(physics +
-				(long)offsetof(s_shape_block_table, rigid_bodies)) +
+				(long)offsetof(s_physics_model_tag, rigid_bodies)) +
 				component->rigid_bodies[i].model_body_indices[0] * (long)sizeof(s_physics_rigid_body) +
 				(long)offsetof(s_physics_rigid_body, node_index));
 

@@ -32,9 +32,10 @@ struct s_havok_tree_shape_type;
 struct s_havok_tree_shape_description;
 class c_havok_counted_tree;
 
-/* The cast returns the flag separately by value to match the original's code.
+/* Tells whether any child reported a hit to a ray cast.
    True means the output holds the last hit and its key. This is the closest hit
-   only if each leaf rejects hits beyond the current limit. */
+   only if each leaf rejects hits beyond the current limit.
+   The cast returns the flag separately by value to match the original's code. */
 struct s_havok_tree_cast_answer
 {
 	s_havok_tree_cast_answer() {}
@@ -70,7 +71,11 @@ struct s_havok_filtered_ray
 	}
 };
 
-/* Each cast copies the ray and its filter. The cutoff is a fraction of the original ray. */
+/* The state of one ray's search through a tree. Each cast copies the ray and its filter.
+   The field fraction is the cutoff, the fraction of the original ray where the search ends.
+   inverse_scale is one over the tree's scale. It turns the tree's 24-bit coordinates into distances
+   from the tree origin. hit_output receives a single hit. It is null when callback receives the hits,
+   and only that kind of cast sets body and callback. */
 struct c_havok_tree_ray_cast
 {
 	char bytes_before_tree[0x10];
@@ -91,7 +96,9 @@ struct c_havok_tree_ray_cast
 	c_havok_raycast_collection const *collection;
 
 	c_havok_tree_ray_cast();
-	/* Casts the ray and returns a true flag if any leaf reports a hit.
+	/* Casts the ray and returns a true flag if any leaf reports a hit. A leaf is a child shape.
+	   The cast reads ray as an s_havok_filtered_ray and output as an s_havok_collection_ray_hit
+	   (havok_shape_collection.h).
 	   The walk starts with the full ray. The caller sets the first leaf's limit in output.
 	   Each hit replaces the output and sets the next cutoff. */
 	s_havok_tree_cast_answer havok_tree_cast_ray(void const *collection, void const *tree, void const *ray, void *output);
@@ -99,7 +106,9 @@ struct c_havok_tree_ray_cast
 	   at the start and after each leaf test, even on a miss. */
 	void havok_tree_collect_ray_hits(void const *collection, void const *tree, s_havok_shape_ray const *ray,
 		s_havok_ray_body *body, c_query_callback *callback);
-	/* Clips the grid segment as it visits cells. Leaf tests use the original ray. */
+	/* Follows the commands of one branch and tests the original ray against the leaves it reaches.
+	   state holds the branch's cell and key base. segment is the part of the ray still to follow, in the
+	   coordinates of that cell. The walk clips it in place. */
 	void havok_tree_walk_ray_cells(s_havok_ray_walk_state *state, void const *branch_commands, s_havok_grid_ray *const segment);
 };
 
@@ -153,6 +162,7 @@ struct c_shape_reference : c_shape_reference_base
 	virtual float reach(__m128 const &direction) const;
 
 	/* Casts the ray against the children and returns a true hit flag if any child reports a hit.
+	   The cast reads ray as an s_havok_filtered_ray and output as an s_havok_collection_ray_hit.
 	   The caller sets the initial hit fraction in output. Each hit replaces the previous hit and key.
 	   The result is the closest hit only if each child rejects hits beyond the current limit.
 	   The callback form reports hits as the tree visits them. */
@@ -183,8 +193,9 @@ struct c_shape_reference : c_shape_reference_base
 
 extern s_havok_tree_shape_type g_havok_tree_shape_type;
 
-/* Level surfaces and geometry instances use a tree encoded as commands.
-   The dispatcher uses MOPP (kind 19) with tree (kind 3) as its alternate.
+/* A shape that finds the children of its collection through a MOPP, a collision tree encoded as commands.
+   Level surfaces and geometry instances use it.
+   Its kind is MOPP (19). The collision dispatcher can also use the handlers of the general tree (kind 3) for it.
    The destructor releases the tree before the base releases the collection.
    The factory in havok_tree_shape_creation.cpp uses a different base with the same child and tree_code. */
 struct c_havok_tree_shape : c_shape_reference

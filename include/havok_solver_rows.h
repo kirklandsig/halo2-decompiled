@@ -3,7 +3,8 @@
    The error field holds a correction, a limit measurement or a saved friction error for one iteration.
    A stream of operations tells the solver how to use the rows.
    Start with s_havok_angular_jacobian_row and s_havok_linear_jacobian_row for the two layouts.
-   The functions that write the rows and operations stand at the end. */
+   The functions that write the rows and operations of joints stand at the end. havok_contact_build, declared in
+   havok_constraint_dependencies.h, writes those of contacts. */
 
 #ifndef HAVOK_SOLVER_ROWS_H
 #define HAVOK_SOLVER_ROWS_H
@@ -39,7 +40,7 @@ struct s_havok_constraint_row_input
 	s_havok_jacobian_body_input const *a;
 	s_havok_jacobian_body_input const *b;
 	float substep_time; /* In seconds. It turns the limit of a force into the limit of an impulse. */
-	float error_scale; /* One divided by substep_time. It turns a distance into the velocity that covers it. */
+	float inverse_substep_time; /* It turns a distance into the velocity that covers it in one iteration. */
 };
 
 /* Where the next row and the next operation go. A term is one of the vectors that rows are made of. The source counts
@@ -155,10 +156,10 @@ struct s_havok_friction_limit_operation
 	float value;
 };
 
-/* Limits of an angular row. The builder multiplies both limits and the current value by
-   -s_havok_constraint_row_input::error_scale, the negative reciprocal of the iteration time.
-   This puts minimum at or above maximum.
-   softness replaces s_havok_solver_step::error_scale, the fraction of error to correct per iteration. */
+/* Limits of an angular row. The builder multiplies both limits and the current value by the negative
+   s_havok_constraint_row_input::inverse_substep_time. This puts minimum at or above maximum.
+   softness is the fraction of the error beyond a limit that one iteration corrects, in place of
+   s_havok_solver_step::error_scale. Despite the name, a larger value makes the limit harder. */
 struct s_havok_angular_limit_operation
 {
 	unsigned long opcode;
@@ -232,15 +233,15 @@ struct s_havok_angular_alignment_input
 	__m128 axis;
 };
 
-/* The row limits rotation around axis. error holds the current value in the same measure as minimum
-   and maximum. A hinge uses the angle in radians. A ragdoll uses a cosine for its cone limit,
+/* The row keeps current, which measures the rotation around axis, between minimum and maximum.
+   A hinge measures the angle in radians. A ragdoll uses a cosine for its cone limit,
    a sine for its plane limits and an angle in radians for its twist limits. */
 struct s_havok_angular_limit_input
 {
 	__m128 axis;
 	float minimum;
 	float maximum;
-	float error;
+	float current;
 };
 
 /* The saved solver result of one row, initially zero: the sum of its impulses and the error that is left.

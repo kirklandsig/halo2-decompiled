@@ -1,5 +1,7 @@
-/* A unit can use its own zoom when its weapon has no sight. Player settings also govern crouching, melee,
-   grenade release, stun and the sounds of camouflage and the flashlight. */
+/* Declares unit_zoom_level_scale, the magnification of a unit's zoom level, and s_unit_player_settings,
+   the player settings of the globals tag. A unit can use its own zoom when its weapon has no sight.
+   The player settings supply that zoom. They also govern crouching, melee, grenade release, stun and
+   the sounds of camouflage and the flashlight. */
 
 #ifndef UNIT_VIEW_SCALING_H
 #define UNIT_VIEW_SCALING_H

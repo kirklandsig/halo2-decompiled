@@ -21,10 +21,12 @@
 
 #define k_saved_game_hard_disk_letter 'u'
 
-/* Returns true if it finds a numbered save name that fails to open on the hard disk.
+/* Finds a free name for a new save, from Halo0001 through Halo4096, and returns true if there is one.
+   A name counts as free if opening a save under it fails, for whatever reason.
    Drive U is the hard disk's save drive. The search tries each name with the save type prefix
    if available and writes the first free name into the buffer without the prefix.
    Returns false with an empty buffer if the drive is absent or all the names are taken.
+   If all the names are taken, it also sets last_error to _saved_game_error_too_many_files.
    The buffer must hold k_saved_game_full_name_capacity wide characters. */
 // @retail 0x215f40
 bool __stdcall saved_game_find_free_name(long type, byte *buffer)
@@ -60,9 +62,9 @@ bool __stdcall saved_game_find_free_name(long type, byte *buffer)
 	return name[0] != 0;
 }
 
-// Returns true if it tries to open the formatted save name on the hard disk and the open fails.
-// Any open error counts as a free name. A null or empty name, a missing cache or an unavailable
-// drive returns false without an open attempt.
+// Returns true if the hard disk seems to have no save of this type and name.
+// It tries to open a save under the full name, and any open error counts as a free name.
+// A null or empty name, a missing cache or an unavailable drive returns false without an open attempt.
 // @retail 0x216120
 bool saved_game_name_is_available(word *display_name, long type)
 {
@@ -101,10 +103,13 @@ long saved_game_type_size_bytes(long type)
 	return sizeof(s_player_profile);
 }
 
+/* The text between the type prefix and the display name, and the path of hdmu.map. Startup tries to create the
+   directory of that path (saved_game_storage_initialize). Nothing reads the path itself. */
 word const *g_saved_game_name_separator = g_saved_game_type_separator_literal;
 char const *g_saved_game_hdmu_map_path = g_saved_game_hdmu_path_literal;
 char const *const *g_saved_game_hdmu_map_path_ref = &g_saved_game_hdmu_map_path;
 
+/* The prefix of a save's name: the name of its type in one language. */
 struct s_localized_text
 {
 	word text[k_localized_type_name_capacity];
@@ -144,7 +149,7 @@ bool saved_game_format_display_name(long type, wchar_t *full_name, wchar_t const
 	return true;
 }
 
-// Removes a recognized save type prefix from the display name and records its language.
+// Takes the display name out of a full save name. Removes a recognized save type prefix and records its language.
 // Tries the storage language first. Without a match, copies from the start and leaves the language at NONE.
 // @retail 0x216e50
 void __stdcall saved_game_parse_display_name(word const *full_name, long type, char *language, word *display_name)

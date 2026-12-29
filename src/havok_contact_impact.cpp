@@ -18,7 +18,7 @@ static __forceinline void havok_entity_property_out(hkEntity const *entity, dwor
 	{
 		if (entity->m_properties[i].key == key)
 		{
-			*out = entity->m_properties[i].stored_setting.m_data;
+			*out = entity->m_properties[i].value.m_data;
 			return;
 		}
 	}

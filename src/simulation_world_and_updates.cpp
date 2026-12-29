@@ -1,10 +1,12 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The simulation world (g_simulation_shared_game) keeps the machines of a game in step. It holds the slots
-   of the players and actors, the queue of ticks and one view (c_simulation_view) of each remote machine.
+   of the players and actors, the queue of ticks and the views (c_simulation_view). The host has one view of each
+   client. A client has a single view, that of the host.
    The authority (host) sends ticks to synchronous clients, which run the same game from the same input.
-   Distributed clients get changes to individual entities instead. The watcher (g_simulation_session_tracker)
-   follows the members of the network session. A tick update (s_simulation_block_data, also called a block) holds
-   the input and the changes of players and machines for one tick.
+   Distributed clients get changes to individual entities instead. world->role says which of these this machine is.
+   The watcher (g_simulation_session_tracker, also world->watcher) follows the members of the network session.
+   A tick update (s_simulation_block_data, also called a block) holds the input and the changes of players and
+   machines for one tick.
    The file starts with the scoreboard's connection rating, the player and actor slots, the buffer for a joining
    client's saved game and the tick queue. The world's connection state, the clients' joins and the changes
    of host follow. The ticks come last.
@@ -95,6 +97,7 @@ real g_simulation_connection_rate_scale = 0.1f;
 // The barriers in this file keep the order of the original's code.
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
+
 // Writes the connection rating and returns true if the scoreboard should show it.
 // The worst of the four measurements sets the rating from 1 to quality_level_count.
 // Only an online session with a current member list and more than one machine shows it.
@@ -205,7 +208,7 @@ void simulation_controller_initialize(s_simulation_controller *controller, c_sim
 
 // Returns true if it writes the delay, assigned packet rate, received rate and packet loss of a view's channel,
 // in the units of s_player_connection_statistics. Without a view or an active channel in the observer
-// it returns false and leaves the outputs untouched. The observer needs no loss samples for this.
+// it returns false and leaves the outputs untouched. An active channel counts even before it has loss samples.
 // @retail 0x68800
 bool simulation_view_get_connection_statistics(c_simulation_view *view,
 	long *delay, long *rate, long *received_rate, long *loss_percent)
@@ -254,8 +257,8 @@ bool simulation_view_get_connection_statistics(c_simulation_view *view,
 
 // Sets up the player's slot in the world and selects where the player's actions come from. Also resets the camera
 // of a local player, which has an effect only in the camera mode _camera_control_player.
-// A distributed client applies its local players' actions and also queues their controls for the host while
-// it has a view of the host.
+// On a distributed client a local player gets _control_local_client. simulation_controller_set_action then keeps
+// the action for this machine and also queues the controls for the host while there is a view of the host.
 // Both calls stay out of line here, as in the original's code.
 #pragma inline_depth(0)
 // @retail 0x694c0
@@ -346,7 +349,7 @@ c_simulation_world_state::c_simulation_world_state()
 		actor->world = 0;
 		actor->unused0c[0] = 0;
 	}
-	world->state = _world_unused;
+	world->role = _world_unused;
 }
 
 // Returns true if it stores the next view whose type is in the iterator's mask in out.
@@ -375,7 +378,7 @@ bool world_next_view(c_simulation_world_state *world, s_view_iterator *iterator,
 // @retail 0x67e10
 bool simulation_world_has_authority(c_simulation_world_state *world)
 {
-	return world->state != _world_synchronous_client && world->state != _world_distributed_client;
+	return world->role != _world_synchronous_client && world->role != _world_distributed_client;
 }
 
 // Returns true if the normal tick loop may run. The game needs an active level section (BSP),
@@ -405,7 +408,7 @@ bool simulation_is_waiting_to_run(void)
 	if (g_simulation_initialized && !g_simulation_halted)
 	{
 		c_simulation_world_state *world = SIMULATION_WORLD;
-		if (world->state)
+		if (world->role)
 			result = world->connection_state != _world_connection_running;
 	}
 	return result;
@@ -416,7 +419,7 @@ bool simulation_is_waiting_to_run(void)
 // @retail 0x690d0
 void simulation_world_set_actor_control(c_simulation_world_state *world, long actor_slot_index, const dword *state)
 {
-	if (world->state != _world_synchronous_client && world->state != _world_distributed_client)
+	if (world->role != _world_synchronous_client && world->role != _world_distributed_client)
 	{
 		s_simulation_world_actor *actor = &world->actors[actor_slot_index];
 		if (actor->actor_slot_index != NONE)
@@ -762,7 +765,7 @@ bool simulation_machine_is_ready(const s_machine_address *address)
 	if (g_simulation_initialized)
 	{
 		c_simulation_world_state *world = SIMULATION_WORLD;
-		if (world->state)
+		if (world->role)
 		{
 			s_machine_address local_address = world->local_address;
 			if (!memcmp(address, &local_address, sizeof(s_machine_address)))
@@ -799,10 +802,10 @@ void simulation_world_confirm_players(c_simulation_world_state *world)
 		{
 			t_player_key key;
 			memcpy(key, player->key, sizeof(key));
-			if (world->owner->players.player_mask & (1 << i))
+			if (world->watcher->players.player_mask & (1 << i))
 			{
-				s_simulation_owner_player *owner_player = &world->owner->players.players[i];
-				if (!memcmp(key, owner_player->key, sizeof(key)) && !owner_player->has_left_game &&
+				s_simulation_watcher_player *watcher_player = &world->watcher->players.players[i];
+				if (!memcmp(key, watcher_player->key, sizeof(key)) && !watcher_player->has_left_game &&
 					(shared_player_mask & (1 << i)) && !player->is_invalidated)
 					player->is_confirmed = true;
 			}
@@ -831,7 +834,7 @@ void simulation_world_start_running(c_simulation_world_state *world)
 	else
 	{
 		long next_sequence = world->expected_tick_sequence;
-		if (world->state == _world_synchronous_client)
+		if (world->role == _world_synchronous_client)
 		{
 			simulation_world_update_queue_clear(world);
 			world->last_queued_update = next_sequence - 1;
@@ -903,7 +906,7 @@ s_replication_world_player *__stdcall simulation_world_find_player_by_user(void 
 void simulation_world_store_remote_actions(c_simulation_world_state *world, s_machine_address *address,
 	dword user_mask, const s_simulation_player_state *states)
 {
-	for (long i = 0; i < (long)NUMBEROF(g_local_player_assignments->entries); i++, states++)
+	for (long i = 0; i < (long)NUMBEROF(g_local_player_assignments->players_by_user); i++, states++)
 	{
 		if (user_mask & (1 << i))
 		{
@@ -965,6 +968,7 @@ void world_buffer_dispose(c_simulation_world_state *world)
 // Tries only on a synchronous client that is receiving a save and has exactly size compressed bytes.
 // The decoder looks for the end of the compressed stream and does not check for input after it.
 // Each attempt returns the buffer and requests a map unload on failure.
+// The load callbacks get 0, which means no load flags, so the game stays on the network.
 // The reference to size is there to match the original's code.
 // @retail 0x6aa20
 bool world_buffer_complete(c_simulation_world_state *world, long size)
@@ -1002,7 +1006,7 @@ static __forceinline void world_change_connection_state(c_simulation_world_state
 		if (world->can_run_ticks)
 		{
 			world->can_run_ticks = false;
-			if (world->state == _world_synchronous_client)
+			if (world->role == _world_synchronous_client)
 				simulation_world_update_queue_clear(world);
 		}
 	}
@@ -1048,7 +1052,7 @@ static inline bool world_connection_state_is_active(long connection_state)
 }
 
 // Suspends a departing host, in two calls if it is running. The first call enters the suspending state, in which
-// world updates return every view past establishment that has not failed to the established state.
+// world updates take every view past establishment back to the established state, except views that have failed.
 // The second call completes the suspension. A joining host needs one call. Other states stay unchanged.
 // @retail 0x6b310
 void simulation_world_suspend_authority(c_simulation_world_state *world)
@@ -1073,14 +1077,14 @@ void simulation_world_suspend_client(c_simulation_world_state *world)
 // @retail 0x69c50
 void simulation_world_authority_start_joining(c_simulation_world_state *world)
 {
-	if (world->state == _world_local)
+	if (world->role == _world_local)
 	{
 		world_enter_joining(world, 0);
 		simulation_world_start_running(world);
 	}
 	else
 	{
-		world_enter_joining(world, world->owner->machine_mask);
+		world_enter_joining(world, world->watcher->machine_mask);
 	}
 }
 
@@ -1166,10 +1170,10 @@ void simulation_world_send_player_acknowledge(c_simulation_world_state *world, b
 	c_simulation_view *view = world_get_authority_view(world);
 	if (view && view->established())
 	{
-		dword machine_addresses[NUMBEROF(world->owner->machine_addresses)];
+		dword machine_addresses[NUMBEROF(world->watcher->machine_addresses)];
 		s_player_acknowledge_message message;
 		long machine_mask;
-		if (simulation_watcher_get_players(world->owner, &machine_mask, &message.player_mask, &message.valid_mask,
+		if (simulation_watcher_get_players(world->watcher, &machine_mask, &message.player_mask, &message.in_game_mask,
 			machine_addresses, message.keys, force) && view->channel_index != NONE)
 			network_observer_send_message(view->observer, _simulation_channel_owner, view->channel_index,
 				false, _network_message_type_player_acknowledge, sizeof(message), &message);
@@ -1332,7 +1336,7 @@ inline long simulation_world_get_available_ticks(c_simulation_world_state *world
 	if (world->can_run_ticks)
 	{
 		result = k_unlimited_ticks;
-		switch (world->state)
+		switch (world->role)
 		{
 		case _world_local:
 			break;
@@ -1369,6 +1373,7 @@ void simulation_world_set_catching_up(c_simulation_world_state *world, bool catc
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
+
 // Returns how many ticks may run now, or k_unlimited_ticks without a world in use.
 // Sets *ticks_from_queue if they come from a synchronous client's queue.
 // @retail 0x680c0
@@ -1377,7 +1382,7 @@ long simulation_get_available_ticks(bool *ticks_from_queue)
 	*ticks_from_queue = false;
 	_ReadWriteBarrier();
 	long result = k_unlimited_ticks;
-	if (g_simulation_initialized && SIMULATION_WORLD->state)
+	if (g_simulation_initialized && SIMULATION_WORLD->role)
 		result = simulation_world_get_available_ticks(SIMULATION_WORLD, ticks_from_queue);
 	return result;
 }
@@ -1398,7 +1403,7 @@ static inline void world_give_up(c_simulation_world_state *world)
 // @retail 0x68750
 void simulation_halt(void)
 {
-	if (SIMULATION_WORLD->state && !g_simulation_halted)
+	if (SIMULATION_WORLD->role && !g_simulation_halted)
 	{
 		g_simulation_halted = true;
 		g_simulation_halt_time = world_time_get();
@@ -1435,7 +1440,7 @@ bool simulation_world_player_valid(long player_index, c_simulation_world_state *
 		{
 			t_player_key player_key;
 			memcpy(player_key, player->key, sizeof(player_key));
-			if (!memcmp(key, player_key, sizeof(player_key)) && simulation_watcher_player_valid(index, world->owner, key))
+			if (!memcmp(key, player_key, sizeof(player_key)) && simulation_watcher_player_valid(index, world->watcher, key))
 				result = true;
 		}
 	}
@@ -1618,7 +1623,7 @@ bool simulation_update_player_connection_statistics(long player_index, s_player_
 			if (machine != NONE)
 			{
 				c_simulation_world_state *world = SIMULATION_WORLD;
-				if (world->state != _world_synchronous_client && world->state != _world_distributed_client)
+				if (world->role != _world_synchronous_client && world->role != _world_distributed_client)
 				{
 					// Local players share the trimmed measurements of the remote views.
 					if (machine == world->local_member_index)
@@ -1731,9 +1736,9 @@ bool simulation_update_read_from_buffer(void *block, byte *source, long size)
 // @retail 0x69040
 void simulation_world_submit_local_actions(c_simulation_world_state *world, s_player_action *actions, dword mask)
 {
-	if (world->state != _world_synchronous_client)
+	if (world->role != _world_synchronous_client)
 	{
-		for (long i = 0; i < (long)NUMBEROF(g_local_player_assignments->entries); i++, actions++)
+		for (long i = 0; i < (long)NUMBEROF(g_local_player_assignments->players_by_user); i++, actions++)
 		{
 			if (mask & (1 << i))
 			{
@@ -1911,7 +1916,7 @@ long simulation_world_advance_view_join(c_simulation_world_state *world, c_simul
 // @retail 0x69d50
 void simulation_world_authority_update_late_joins(c_simulation_world_state *world)
 {
-	if (world->state != _world_local)
+	if (world->role != _world_local)
 	{
 		s_view_iterator iterator = { k_client_view_mask, 0 };
 		c_simulation_view *view;
@@ -1928,13 +1933,14 @@ void simulation_world_authority_update_late_joins(c_simulation_world_state *worl
 	}
 }
 
-// Starts the world when all remote slots occupied both at the start and now finish joining,
-// or simulation_join_time expires. Occupants can change. A send failure at the retry limit
-// counts as complete on this pass. A missing or previously failed view does not.
+// Advances the clients' handshakes and joins while the world is joining. Starts the world once every remote machine
+// it waits for has finished, or when simulation_join_time expires. It waits for the machine slots that were occupied
+// when joining began and still are. Only the slots are compared, so a slot can hold another machine by now.
+// A send failure at the retry limit counts as complete on this pass. A missing or previously failed view does not.
 // @retail 0x69c80
 void simulation_world_authority_update_joining(c_simulation_world_state *world)
 {
-	dword machines = world->owner->machine_mask;
+	dword machines = world->watcher->machine_mask;
 	dword remote_machine_mask = 0;
 	dword completed = 0;
 	long elapsed = world_time_since(world->connection_state_time);
@@ -1962,9 +1968,9 @@ void simulation_world_authority_update_joining(c_simulation_world_state *world)
 		simulation_world_start_running(world);
 }
 
-// Sends ticks directly to synchronous views once the host marks them synchronized,
-// even before the client confirms. Until then, views queue ticks behind the saved game
-// or drop them without a buffer. Queue or decode errors fail the view.
+// Passes one tick to the view of every synchronous client. A view sends it directly once the host marks the view
+// synchronized, even before the client confirms. Until then the view queues the tick behind the saved game,
+// or drops it without a buffer. Queue or decode errors fail the view.
 // @retail 0x69880
 void simulation_world_send_update_to_views(c_simulation_world_state *world, void *block)
 {
@@ -1982,11 +1988,11 @@ void simulation_world_send_update_to_views(c_simulation_world_state *world, void
 // @retail 0x68f30
 void simulation_world_update(c_simulation_world_state *world)
 {
-	if (world->state != _world_synchronous_client && world->state != _world_distributed_client)
+	if (world->role != _world_synchronous_client && world->role != _world_distributed_client)
 	{
-		long state = world->connection_state;
-		if (!(state >= _world_connection_running && state <= _world_connection_suspended) &&
-			state != _world_connection_joining && state != _world_connection_gave_up)
+		long connection_state = world->connection_state;
+		if (!(connection_state >= _world_connection_running && connection_state <= _world_connection_suspended) &&
+			connection_state != _world_connection_joining && connection_state != _world_connection_gave_up)
 			simulation_world_authority_start_joining(world);
 		if (world->connection_state == _world_connection_joining)
 			simulation_world_authority_update_joining(world);
@@ -1998,40 +2004,41 @@ void simulation_world_update(c_simulation_world_state *world)
 	}
 	else
 	{
-		long state = world->connection_state;
-		if (!(state >= _world_connection_running && state <= _world_connection_suspended) &&
-			state != _world_connection_joining && state != _world_connection_gave_up)
+		long connection_state = world->connection_state;
+		if (!(connection_state >= _world_connection_running && connection_state <= _world_connection_suspended) &&
+			connection_state != _world_connection_joining && connection_state != _world_connection_gave_up)
 			simulation_world_client_start_joining(world);
 		if (world->connection_state == _world_connection_joining)
 			simulation_world_client_update_joining(world);
 		if (world->connection_state != _world_connection_running && world->connection_state != _world_connection_gave_up)
 			simulation_world_client_check_give_up(world);
-		state = world->connection_state;
-		if ((state >= _world_connection_running &&
-			state <= _world_connection_suspended) || state == _world_connection_joining)
+		connection_state = world->connection_state;
+		if ((connection_state >= _world_connection_running &&
+			connection_state <= _world_connection_suspended) || connection_state == _world_connection_joining)
 			simulation_world_client_check_connection(world);
 		simulation_world_send_player_acknowledge(world, false);
 	}
 	s_view_iterator iterator = { k_all_view_types, 0 };
 	c_simulation_view *view;
 	while (world_next_view(world, &iterator, &view))
-		view->update_baseline();
+		view->check_failures_and_send_results();
 }
 
 // Distributes the update and advances the expected tick sequence on every machine. A synchronous
-// host keeps the running flag and actor controls local. A distributed host queues actor controls for
+// host keeps the running flag and actor controls local. Without that flag a client's ticks do not move its game
+// (docs/notes/original_faults.md, "Game types of your own"). A distributed host queues actor controls for
 // all clients and each player's controls for other machines if the player has a unit. Clients send nothing here.
 // @retail 0x684e0
 void simulation_distribute_tick_update(byte *block)
 {
 	s_simulation_block_data const *input = (s_simulation_block_data const *)block;
-	long state = SIMULATION_WORLD->state;
-	if (state != _world_synchronous_client && state != _world_distributed_client)
+	long role = SIMULATION_WORLD->role;
+	if (role != _world_synchronous_client && role != _world_distributed_client)
 	{
 		c_simulation_world_state *world = SIMULATION_WORLD;
-		if (state == _world_synchronous_authority)
+		if (role == _world_synchronous_authority)
 			simulation_world_send_update_to_views(SIMULATION_WORLD, block);
-		else if (state == _world_distributed_authority)
+		else if (role == _world_distributed_authority)
 		{
 			simulation_world_distribute_player_controls(SIMULATION_WORLD,
 				input->player_mask, (byte const *)input->actions);
@@ -2073,30 +2080,30 @@ void __stdcall simulation_world_dispose(c_simulation_world_state *world)
 	}
 	world->clear_players();
 	world->clear_actors();
-	if (world->state == _world_distributed_authority || world->state == _world_distributed_client)
+	if (world->role == _world_distributed_authority || world->role == _world_distributed_client)
 	{
 		// Break both links to the event queue before clearing the entity database.
 		s_event_distribution *dispatcher = &world->distribution->events;
-		dispatcher->owner->dispatcher = 0;
+		dispatcher->queue->dispatcher = 0;
 		dispatcher->world = 0;
-		dispatcher->owner = 0;
+		dispatcher->queue = 0;
 		dispatcher->definitions = 0;
 		dispatcher->initialized = false;
-		c_simulation_entity_database *entities = &world->distribution->replicated_entries;
+		c_simulation_entity_database *entities = &world->distribution->entity_store;
 		entities->reset_entries();
 		entities->slot_table->owner = 0;
 		entities->initialized = false;
 		entities->world = 0;
 		entities->distribution = 0;
-		entities->handlers = 0;
+		entities->definitions = 0;
 	}
-	world->owner = 0;
+	world->watcher = 0;
 	world->distribution = 0;
-	world->state = _world_unused;
+	world->role = _world_unused;
 }
 
 extern long g_simulation_definition_registry;
-void simulation_world_initialize(s_simulation_world_owner *owner, void *definitions,
+void simulation_world_initialize(s_simulation_world_owner *watcher, void *definitions,
 	s_simulation_distribution *distribution, c_simulation_world_state *world);
 
 // Rebuilds the world as a client after losing host status. Always returns true.
@@ -2106,13 +2113,13 @@ void simulation_world_initialize(s_simulation_world_owner *owner, void *definiti
 // @retail 0x6ae20
 bool simulation_world_become_client(c_simulation_world_state *world)
 {
-	switch (world->state)
+	switch (world->role)
 	{
 	case _world_synchronous_authority:
 	case _world_distributed_authority:
 	{
-		long mode = world->state == _world_synchronous_authority ? _simulation_synchronous_client : _simulation_distributed_client;
-		s_simulation_world_owner *owner = world->owner;
+		long mode = world->role == _world_synchronous_authority ? _simulation_synchronous_client : _simulation_distributed_client;
+		s_simulation_world_owner *watcher = world->watcher;
 		s_simulation_distribution *distribution = world->distribution;
 		long local_member = world->local_member_index;
 		s_machine_address address = world->local_address;
@@ -2122,7 +2129,7 @@ bool simulation_world_become_client(c_simulation_world_state *world)
 			g_game_results.enabled = false;
 		g_current_game->simulation_mode = mode;
 		g_simulation_awaiting_first_authority = false;
-		simulation_world_initialize(owner, (void *)g_simulation_definition_registry, distribution, world);
+		simulation_world_initialize(watcher, (void *)g_simulation_definition_registry, distribution, world);
 		world->local_address = address;
 		world->has_local_address = true;
 		world->local_member_index = local_member;
@@ -2139,20 +2146,22 @@ bool simulation_world_become_client(c_simulation_world_state *world)
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
+
 // Returns true if this client takes over as host. A synchronous client rebuilds the
 // world unless it is receiving join data, when it returns false. A distributed client
-// takes over in place and queues rejected entities or their chains for deletion.
+// takes over in place. It queues for deletion each entity that the entity database does not accept, with its whole
+// chain if it has one. A chain is a set of linked entities that are created and deleted together.
 // @retail 0x6aee0
 bool simulation_world_become_authority(c_simulation_world_state *world)
 {
 	bool result = false;
-	switch (world->state)
+	switch (world->role)
 	{
 	case _world_synchronous_client:
 		if (!world_receiving_join_data(world))
 		{
 			// The local machine keeps its address, slot and permission to open views across the restart.
-			s_simulation_world_owner *owner = world->owner;
+			s_simulation_world_owner *watcher = world->watcher;
 			s_simulation_distribution *distribution = world->distribution;
 			long local_member = world->local_member_index;
 			s_machine_address address = world->local_address;
@@ -2160,7 +2169,7 @@ bool simulation_world_become_authority(c_simulation_world_state *world)
 			simulation_world_dispose(world);
 			g_current_game->simulation_mode = _simulation_synchronous_authority;
 			_ReadWriteBarrier();
-			simulation_world_initialize(owner, (void *)g_simulation_definition_registry, distribution, world);
+			simulation_world_initialize(watcher, (void *)g_simulation_definition_registry, distribution, world);
 			world->local_address = address;
 			world->has_local_address = true;
 			world->local_member_index = local_member;
@@ -2177,12 +2186,12 @@ bool simulation_world_become_authority(c_simulation_world_state *world)
 	{
 		// The new host takes over the existing world in place.
 		simulation_world_disconnect(world);
-		world->state = _world_distributed_authority;
+		world->role = _world_distributed_authority;
 		g_current_game->simulation_mode = _simulation_distributed_authority;
 		// The distribution reserves the table's storage as an array of bytes.
-		// replicated_entries.slot_table points here too. Taking the address directly
+		// entity_store.slot_table points here too. Taking the address directly
 		// avoids loading that pointer, as in the original's code.
-		replication_table_take_ownership((s_replication_entity_table *)world->distribution->entities);
+		replication_table_take_ownership((s_replication_entity_table *)world->distribution->entity_table);
 		simulation_world_rebuild_players(world);
 		// Try to restore missing map and BSP objects, then regroup breakable surfaces.
 		object_placement_spawn_map_objects(true);
@@ -2211,6 +2220,8 @@ bool simulation_world_become_authority(c_simulation_world_state *world)
 }
 #pragma function(_ReadWriteBarrier)
 
+// Set while simulation_restart_game runs. The views of the other machines then outlast the map, and players are not
+// marked for a first spawn.
 byte g_simulation_restarting;
 void simulation_world_reset_replication(c_simulation_world_state *world);
 
@@ -2255,9 +2266,9 @@ void simulation_update(void)
 	if (g_simulation_halted)
 		goto done;
 	{
-		long state = SIMULATION_WORLD->state;
+		long role = SIMULATION_WORLD->role;
 		c_simulation_world_state *world = SIMULATION_WORLD;
-		if ((state == _world_synchronous_client || state == _world_distributed_client) && world->is_out_of_sync)
+		if ((role == _world_synchronous_client || role == _world_distributed_client) && world->is_out_of_sync)
 		{
 			simulation_halt();
 			if (g_simulation_halted)
@@ -2267,7 +2278,7 @@ void simulation_update(void)
 	{
 		bool (*query_decides_own_outcomes)(void) = game_decides_own_outcomes;
 		bool (*query_finish_countdown_done)(void) = game_finish_countdown_done;
-		bool (*query_uses_network)(void) = game_mode_uses_network;
+		bool (*query_uses_network)(void) = game_simulation_uses_network;
 		if (query_decides_own_outcomes() && query_finish_countdown_done() && !query_uses_network())
 			main_menu_request(_menu_open_reason_match_over);
 	}
@@ -2328,8 +2339,8 @@ void __stdcall simulation_world_collect_controls(c_simulation_world_state *world
 	}
 
 	// The host consumes each player's latest motion report once, even if validation fails.
-	// The world address and machine bytes are the world pointer and machine address
-	// of the same slot in s_simulation_controller.
+	// The loop reads each world slot as an s_simulation_controller, the same record with a typed world pointer
+	// and machine address.
 	// Advancing from control_mode preserves the original loads.
 	const long *control_mode_cursor = &world->players[0].control_mode;
 	for (long j = 0; j < k_player_control_count; j++,
@@ -2380,7 +2391,7 @@ void simulation_world_fill_tick_update(c_simulation_world_state *world, s_simula
 	// The watcher supplies the pending list with a signed machine mask.
 	// The byte pointer preserves the argument order to match the original's code.
 	byte *update = (byte *)block;
-	if (world->state != _world_synchronous_client)
+	if (world->role != _world_synchronous_client)
 	{
 		block->tick_sequence = world->expected_tick_sequence;
 		block->game_time = g_game_time_globals->game_time;
@@ -2396,8 +2407,8 @@ void simulation_world_fill_tick_update(c_simulation_world_state *world, s_simula
 		if (active)
 		{
 			simulation_world_collect_controls(world, block);
-			if (world->state != _world_synchronous_client &&
-				world->state != _world_distributed_client && world->save_sync_pending)
+			if (world->role != _world_synchronous_client &&
+				world->role != _world_distributed_client && world->save_sync_pending)
 			{
 				block->run_save_callbacks = true;
 				world->save_sync_pending = false;
@@ -2419,8 +2430,8 @@ void simulation_get_next_tick_update(s_simulation_block_data *block)
 	memset(block, 0, sizeof(*block));
 	simulation_world_fill_tick_update(SIMULATION_WORLD, block);
 	c_simulation_world_state *world = SIMULATION_WORLD;
-	if ((world->state == _world_synchronous_client || world->state == _world_distributed_client) &&
-		!((world->state == _world_synchronous_client || world->state == _world_distributed_client) &&
+	if ((world->role == _world_synchronous_client || world->role == _world_distributed_client) &&
+		!((world->role == _world_synchronous_client || world->role == _world_distributed_client) &&
 			world->is_out_of_sync))
 	{
 		if (block->tick_sequence != world->expected_tick_sequence || block->game_time != g_game_time_globals->game_time ||
@@ -2447,7 +2458,7 @@ void __stdcall simulation_apply_tick_update(byte *block)
 				unit_apply_control_state(input->actor_indices[i], input->actor_states[i]);
 		}
 	}
-	// Active players need a machine in this tick's list.
+	// Players whose machine is missing from the new list leave the game.
 	if (input->has_machine_changes)
 		players_set_machines(input->machine_list.mask, input->machine_list.machines);
 	for (long j = 0; j < input->player_update_count; j++)
@@ -2483,7 +2494,7 @@ void __stdcall simulation_apply_tick_update(byte *block)
 	}
 	// Clients run the save callbacks with default flags without writing a save.
 	if (input->run_save_callbacks &&
-		(SIMULATION_WORLD->state == _world_synchronous_client || SIMULATION_WORLD->state == _world_distributed_client))
+		(SIMULATION_WORLD->role == _world_synchronous_client || SIMULATION_WORLD->role == _world_distributed_client))
 	{
 		for (short k = 0; k < k_before_save_callback_count; k++)
 			g_game_state_module_callback_table[k](k_save_default_flags);

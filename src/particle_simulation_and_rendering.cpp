@@ -31,7 +31,7 @@
 #include "render_queue.h"
 #include "breakable_surface_effects.h"
 #include "render_queue_sources.h"
-#include "render_modes_storage.h"
+#include "render_modes.h"
 #include "render_pass_states.h"
 #include "geometry_materials.h"
 #include "vertex_inputs.h"
@@ -141,7 +141,8 @@ bool __stdcall particle_fill_sort_record(long tag_index, long context, long stag
 #pragma optimize("p", on)
 
 // Draws a location's particles for a shader pass. Planar fog is off for this draw if the
-// system's cluster (a region of the level) lacks the view's fog. A view tag of NONE accepts any fog.
+// system's cluster (a region of the level) lacks the view's fog. If the view has no fog tag (plane_tag_index is
+// NONE), a cluster with any fog passes the test.
 // @retail 0x174f80
 void particle_system_draw_with_cluster_fog(s_particle_system_datum *system, s_particle_location_datum *location,
 	long stage, long shader_pass)
@@ -292,7 +293,8 @@ void particle_systems_update_locations(void)
 }
 
 // Deletes a system with its particles and child systems. If an effect tag defines the system
-// and the system still belongs to an effect, this also frees its event slot.
+// and the system still belongs to an effect, this also frees its slot in s_effect_datum::particle_system_slots,
+// the effect's table of the systems that its own events define.
 // The caller unlinks the system first.
 // @retail 0x174180
 void __stdcall particle_system_destroy_tree(long particle_system_index)
@@ -312,7 +314,7 @@ void __stdcall particle_system_destroy_tree(long particle_system_index)
 		child_index = next_index;
 	}
 	if (particle_system->effect_index != NONE && TAG_GROUP(particle_system->tag_index) == _tag_code_effect)
-		effect_remove_event_slot(particle_system->effect_index, particle_system_index);
+		effect_remove_particle_system_slot(particle_system->effect_index, particle_system_index);
 	record_pool_release(g_particle_system_pool, particle_system_index);
 }
 
@@ -652,7 +654,7 @@ void __stdcall particle_system_emit_particle(s_particle_system_datum *system, po
 }
 
 // Creates a particle system from its definition and returns its index, or NONE on failure.
-// Any system with an effect needs a free event slot, but only systems defined by an effect take one.
+// Any system with an effect needs a free slot in the effect's table, but only systems defined by an effect take one.
 // Particle tags of one kind share one interface object, and the lookup here points it at the definition's tag.
 // @retail 0x173fd0
 long particle_system_create(s_effect_particle_system_definition *definition, long effect_index, long source_tag_index,
@@ -663,7 +665,7 @@ long particle_system_create(s_effect_particle_system_definition *definition, lon
 	if ((bool)((~(definition->flags_low >> _particle_system_is_disabled_bit)) & 1) && definition->tag_index != NONE &&
 		particle_get_tag_interface(definition->tag_index) && definition->emitter_count > 0)
 	{
-		if (effect_index == NONE || effect_has_free_event_slot(effect_index))
+		if (effect_index == NONE || effect_has_free_particle_system_slot(effect_index))
 		{
 			particle_system_index = record_pool_allocate(g_particle_system_pool);
 			if (particle_system_index != NONE)
@@ -745,7 +747,9 @@ s_effect_particle_system_definition *s_particle_system_datum::find_definition()
 	return 0;
 }
 
-// Updates emitters at spawn's location and advances to the next. NONE requests a new location.
+// Makes a system emit for one step at matrix, the place of a marker or of the particle that a child system follows.
+// Moves the location that spawn->location_index selects to that place and updates its emitters. Then sets
+// spawn->location_index to the next location in the system's list. NONE requests a new location.
 // Allocation failure leaves the index at NONE and the emission flags set.
 // step_seconds is the step length and elapsed_seconds the start time, both in seconds.
 // for_first_person marks a weapon location and skips distance fading even with a world matrix.
@@ -788,29 +792,30 @@ void particle_system_emit_at_transform(s_particle_system_datum *particle_system,
 	spawn->location_index = particle_location->next_index;
 }
 
-/* Sets the system's color as the multiplied and tinted flags of its particle tag say. With both flags it is the
-   RGB product of color_a and color_b. Tinted alone gives half of color_b's RGB. Both cases clear alpha.
-   Multiplied alone copies color_a. With neither flag the color stays unchanged. The last test stands apart
+/* Sets the system's color from the two that its particle tag asks for. With both flags it is the RGB product of
+   light_color and surface_color. uses_surface_color alone gives half of surface_color's RGB. Both cases clear alpha.
+   uses_light_color alone copies light_color. With neither flag the color stays unchanged. The last test stands apart
    to match the original's code. */
 // @retail 0x175a80
-void s_particle_system_datum::particle_system_set_tint(dword color_a, dword color_b, bool multiplied, bool tinted)
+void s_particle_system_datum::particle_system_set_tint(dword light_color, dword surface_color, bool uses_light_color,
+	bool uses_surface_color)
 {
 	color3f color;
 	color3f tint_color;
 
-	if (!multiplied)
+	if (!uses_light_color)
 	{
-		if (tinted)
+		if (uses_surface_color)
 		{
-			unpack_color3f(color_b, &color);
+			unpack_color3f(surface_color, &color);
 			// The three color components form a vector for scaling.
 			vector3f_scale((vector3f *)&color, k_particle_tint_scale, (vector3f *)&color);
 		}
 	}
-	else if (tinted)
+	else if (uses_surface_color)
 	{
-		unpack_color3f(color_a, &color);
-		unpack_color3f(color_b, &tint_color);
+		unpack_color3f(light_color, &color);
+		unpack_color3f(surface_color, &tint_color);
 		color.red *= tint_color.red;
 		color.green *= tint_color.green;
 		color.blue *= tint_color.blue;
@@ -818,9 +823,9 @@ void s_particle_system_datum::particle_system_set_tint(dword color_a, dword colo
 	}
 	else
 	{
-		this->color = color_a;
+		this->color = light_color;
 	}
-	if (!multiplied && tinted)
+	if (!uses_light_color && uses_surface_color)
 		this->color = pack_color3f(&color);
 }
 
@@ -851,7 +856,7 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 
 	// Each child follows the particle that spawned it while that particle still exists.
 	c_particle_tag_interface *tag_interface = particle_get_tag_interface(definition->tag_index);
-	long const *marker_names = tag_interface->names();
+	long const *marker_names = tag_interface->marker_names();
 	long child_index = particle_system->first_child_index;
 	while (child_index != NONE)
 	{
@@ -861,7 +866,7 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 		s_particle_datum *particle = (s_particle_datum *)record_pool_lookup_checked(g_particle_pool, child->parent_particle_index);
 		if (particle)
 		{
-			if (child->source_location_index != NONE && child->source_location_index < tag_interface->name_count())
+			if (child->source_location_index != NONE && child->source_location_index < tag_interface->marker_name_count())
 			{
 				// Only the up and down markers override the direction opposite the motion.
 				long marker = marker_names[child->source_location_index];
@@ -906,8 +911,8 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 			spawn.location_index = child->first_location_index;
 			s_effect_particle_system_definition *child_definition = child->find_definition();
 			c_particle_tag_interface *child_tag_interface = particle_object_for_tag(child_definition->tag_index);
-			child->particle_system_set_tint(color, k_opaque_white, child_tag_interface->multiplied(),
-				child_tag_interface->tinted());
+			child->particle_system_set_tint(color, k_opaque_white, child_tag_interface->uses_light_color(),
+				child_tag_interface->uses_surface_color());
 			particle_system_emit_at_transform(child, &spawn, &matrix, false);
 		}
 
@@ -920,7 +925,9 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 		child_index = next_index;
 	}
 
-	// Clear the emission flag used by the recycling test. The test of it below is therefore never true.
+	// Clear is_emitting, so the test of it below is never true. The next emission sets it again
+	// (particle_system_emit_at_transform). While it is set, the particles of a system with recycles_particles
+	// start over at the end of their life instead of dying (particle_emitter_update_particles).
 	// The saved emission flag keeps even an empty system alive for another step. A child also keeps
 	// its parent alive.
 	particle_system->is_emitting = false;
@@ -1001,7 +1008,7 @@ void __stdcall particle_system_queue_tree(long system_index, bool first_person_l
 						long cluster = system->location.cluster_index;
 						bool in_sky = cluster_is_in_current_sky(cluster) ||
 							(bool)(((dword)PARTICLE_SYSTEM_FLAGS(system) >> _particle_system_in_sky_bit) & 1);
-						bool cluster_in_view = (g_visibility_camera_query.flags[cluster >> k_bit_vector_dword_shift] &
+						bool cluster_in_view = (g_visibility_camera_query.found_cluster_bits[cluster >> k_bit_vector_dword_shift] &
 							(1 << (cluster & k_bit_vector_dword_mask))) != 0;
 						if (force_visible || TEST_FIELD_BIT(definition->ignores_cluster_visibility) || cluster_in_view || in_sky)
 						{
@@ -1013,15 +1020,15 @@ void __stdcall particle_system_queue_tree(long system_index, bool first_person_l
 									bool contained = false;
 									// The original sign-extends the one-byte position of the cluster in the visible
 									// cluster list.
-									long cluster_position = ((signed char *)g_visibility_camera_query.indices)[cluster];
-									draw = frustum_set_test_sphere(g_visibility_camera_query.context,
+									long cluster_position = ((signed char *)g_visibility_camera_query.found_cluster_positions)[cluster];
+									draw = frustum_set_test_sphere(g_visibility_camera_query.found_clusters,
 										cluster_position,
 										&request.location->bounds_center, request.location->bounds_radius, &contained);
 								}
 								else
 									// The sphere test uses the bounds and planes of the main camera's volume.
 									draw = frustum_classify_sphere(
-										(s_sphere_frustum const *)&g_visibility_camera_query.context->cameras[0].volume,
+										(s_sphere_frustum const *)&g_visibility_camera_query.found_clusters->cameras[0].volume,
 										&request.location->bounds_center, request.location->bounds_radius) != _frustum_sphere_outside;
 							}
 							if (draw)
@@ -1111,7 +1118,7 @@ void __stdcall particle_systems_queue_for_view(bool first_person_pass)
 		short cluster = system->location.cluster_index;
 		if (cluster != NONE &&
 			(TEST_FIELD_BIT(definition->ignores_cluster_visibility) ||
-			 bit_vector_test(g_visibility_camera_query.flags, cluster) || cluster_is_in_current_sky(cluster)) &&
+			 bit_vector_test(g_visibility_camera_query.found_cluster_bits, cluster) || cluster_is_in_current_sky(cluster)) &&
 			system->parent_particle_index == NONE && system->first_location_index != NONE)
 		{
 			long effect_index = system->effect_index;

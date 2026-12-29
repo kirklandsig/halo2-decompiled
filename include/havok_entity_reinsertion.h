@@ -44,11 +44,11 @@ struct s_havok_entity_constraints;
 class c_havok_entity_inserter
 {
 public:
-	void havok_world_assign_entity_island(s_havok_world_entity *member);
-	void havok_broadphase_insert_entity(s_havok_world_entity *member);
-	void havok_world_reinsert_entity(s_havok_world_entity *member);
+	void havok_world_assign_entity_island(s_havok_world_entity *entity);
+	void havok_broadphase_insert_entity(s_havok_world_entity *entity);
+	void havok_world_reinsert_entity(s_havok_world_entity *entity);
 	void havok_world_reinsert_constrained_entity(
-		s_havok_world_entity *member, s_havok_entity_constraints const *added);
+		s_havok_world_entity *entity, s_havok_entity_constraints const *added);
 };
 
 #endif

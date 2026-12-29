@@ -85,7 +85,7 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
 			"this level has an object with more than 64 solid parts or 256 bones: all of its solid parts are left out");
 		// The list builder writes unsigned indices. Body assembly reads them as signed bytes.
 		havok_component_list_active_model_bodies((s_physics_node_body_lists *)&body_groups, component->object_index);
-		s_shape_block_table *tables = context.physics_model_data;
+		s_physics_model_tag *tables = context.physics_model_data;
 		memset(visited_nodes, 0, sizeof(visited_nodes));
 		for (long definition_index = 0; definition_index < tables->body_count; ++definition_index)
 		{

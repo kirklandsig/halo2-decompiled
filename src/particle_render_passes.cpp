@@ -128,9 +128,9 @@ struct s_particle_shader_pass_lookup
 	s_shader_pass_entry const *pass_entry;
 	s_shader_pass_tag const *pass_tag;
 	s_shader_pass_definition const *pass_definition;
-	s_shader_pass_program_view const *variant;
+	s_shader_pass_variant const *variant;
 	long program;
-	s_shader_tag const *vertex_shader;
+	s_vertex_shader_tag const *vertex_shader;
 	long vertex_layout;
 	long vertex_offset;
 };
@@ -169,7 +169,7 @@ void __stdcall particle_render_model_pass(s_interface_definition *definition, lo
 	lookup.pass_tag = (s_shader_pass_tag const *)g_tag_instances[lookup.pass_entry->pass_tag & k_tag_index_mask].bytes;
 	lookup.pass_definition = lookup.pass_tag->definition;
 	lookup.variant = lookup.pass_definition->variants + _particle_model_pass_variant;
-	lookup.vertex_shader = (s_shader_tag const *)g_tag_instances[lookup.variant->program & k_tag_index_mask].bytes;
+	lookup.vertex_shader = (s_vertex_shader_tag const *)g_tag_instances[lookup.variant->vertex_shader_tag & k_tag_index_mask].bytes;
 	byte const *input_declaration = (byte const *)&lookup.vertex_shader->entries[_vertex_shader_variant_mesh];
 	input_cache.mask = 0;
 	input_cache.system = 0;
@@ -179,7 +179,7 @@ void __stdcall particle_render_model_pass(s_interface_definition *definition, lo
 	// Bind the model's vertex stream once for the whole location.
 	if (geometry_cache_block_acquire(&model->geometry, k_geometry_block_read_and_wait))
 	{
-		lookup.program = lookup.variant->program;
+		lookup.program = lookup.variant->vertex_shader_tag;
 		vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache, lookup.program, _vertex_shader_variant_mesh);
 		s_stream_description const *vertex_stream = model->vertex_stream;
 		lookup.vertex_layout = vertex_stream->format;

@@ -50,7 +50,7 @@ c_menu_push_button::c_menu_push_button(short button_index, word user_flags) :
 
 // Returns the button's own text.
 // @retail 0x237607
-c_ui_text_base *c_menu_push_button::widget_get_text_buffer()
+c_ui_text_base *c_menu_push_button::widget_get_text()
 {
 	return &text;
 }
@@ -68,7 +68,7 @@ void c_menu_push_button::widget_text_set_from_screen(long string_handle)
 
 		buffer.text[0] = 0;
 		buffer.load((c_widget *)screen, string_handle);
-		widget_get_text_buffer()->set_text(buffer.text);
+		widget_get_text()->set_text(buffer.text);
 	}
 }
 
@@ -107,25 +107,25 @@ void widget_text_apply_definition(c_label_widget_base *widget, short definition_
 	color3f color = definition->color.rgb;
 	buffer.load((c_widget *)screen, definition->string_handle);
 	widget->bounds = definition->bounds;
-	widget->widget_get_text_buffer()->setup(buffer.text, font, &color, (short)text_flags, NONE, justification, NONE);
+	widget->widget_get_text()->setup(buffer.text, font, &color, (short)text_flags, NONE, justification, NONE);
 	if (definition->flags & k_text_block_typed_out_flag)
 	{
 		s_ui_globals_definition *globals = ui_definition_get();
-		short typed_flags = widget->widget_get_text_buffer()->flags;
+		short typed_flags = widget->widget_get_text()->flags;
 
 		typed_flags |= k_text_no_shadow_flag;
-		widget->widget_get_text_buffer()->flags = typed_flags;
+		widget->widget_get_text()->flags = typed_flags;
 		if (globals)
 		{
 			real scale = globals->typewriter_text_scale;
 
-			widget->widget_get_text_buffer()->scale = scale;
+			widget->widget_get_text()->scale = scale;
 		}
-		widget->widget_get_text_buffer()->cursor = 0;
+		widget->widget_get_text()->cursor = 0;
 	}
 
 	// Missing characters are requested here and checked again when the text is drawn.
-	text_string_is_ready(widget->widget_get_text_buffer()->widget_get_text_buffer(), font);
+	text_string_is_ready(widget->widget_get_text()->get_characters(), font);
 }
 
 /* Sets the font, color, flags, animation and bounds of a text widget. Applying the style clears the text and copies
@@ -158,7 +158,7 @@ void widget_text_set_subtitle(c_long_label_widget *widget, long subtitle_type)
 
 		buffer[0] = 0;
 		ui_definition_get_subtitle_text(subtitle_type, buffer);
-		widget->widget_get_text_buffer()->set_text(buffer);
+		widget->widget_get_text()->set_text(buffer);
 	}
 }
 
@@ -187,13 +187,13 @@ s_button_block *widget_button_get_definition(c_menu_push_button *button)
 // @retail 0x253ea8
 void c_menu_push_button::render(long screen_rect_address)
 {
-	short_rectangle2d const *screen = (short_rectangle2d const *)screen_rect_address;
+	short_rectangle2d const *screen_rect = (short_rectangle2d const *)screen_rect_address;
 	s_button_block *definition = widget_button_get_definition(this);
 	real alpha = animation.opacity;
 	real depth = get_depth();
-	byte debug = g_window_manager.debug_display_flags[_debug_display_widget_numbers];
+	byte shows_numbers = g_window_manager.debug_display_flags[_debug_display_widget_numbers];
 	short x, y;
-	ui_get_split_screen_offset(screen, &x, &y);
+	ui_get_split_screen_offset(screen_rect, &x, &y);
 	short_rectangle2d rectangle;
 	// The widget and text drawing interfaces use the same four shorts for pixel bounds.
 	get_bounds((s_widget_bounds *)&rectangle);
@@ -226,24 +226,25 @@ void c_menu_push_button::render(long screen_rect_address)
 		to.y0 += offset_y;
 		to.x1 += offset_x;
 		to.y1 += offset_y;
-		ui_project_rectangle(&to, depth, screen);
-		// The sprite interface takes the bitmap prefix. White leaves the bitmap colors unchanged.
+		ui_project_rectangle(&to, depth, screen_rect);
+		// s_sprite_element names the first fields of an s_bitmap_element, so the cast passes the same bitmap.
+		// White leaves the bitmap colors unchanged.
 		ui_draw_sprite((s_sprite_element *)element, &from, &to, ((dword)opacity << k_ui_alpha_shift) | k_pixel32_rgb_mask,
 			k_button_sprite_clamped, _blend_mode_alpha);
 	}
-	if (debug)
+	if (shows_numbers)
 	{
 		c_user_interface_text_buffer_32 label;
 		word buffer[16];
 		unicode_string_snprintf(buffer, (long)NUMBEROF(buffer), (word const *)L"%d", definition_index);
 		c_ui_text_base *label_text = &label;
 		label_text->setup(buffer, k_interface_default_font, g_color_rgb_blue, 0, NONE, _text_justification_left, NONE);
-		widget_text_draw(label_text, &rectangle, &rectangle, depth, alpha, screen);
-		ui_draw_rectangle_outline(&rectangle, depth, screen, g_color_argb_blue);
+		widget_text_draw(label_text, &rectangle, &rectangle, depth, alpha, screen_rect);
+		ui_draw_rectangle_outline(&rectangle, depth, screen_rect, g_color_argb_blue);
 	}
 	else
 	{
-		widget_text_draw(widget_get_text_buffer(), &rectangle, &rectangle, depth, alpha, screen);
+		widget_text_draw(widget_get_text(), &rectangle, &rectangle, depth, alpha, screen_rect);
 	}
 }
 
@@ -361,7 +362,7 @@ void c_menu_push_button::update_tree()
 			color.green = 1.0f;
 		}
 	}
-	widget_get_text_buffer()->color = color;
+	widget_get_text()->color = color;
 	c_ui_widget::update_tree();
 }
 
@@ -451,9 +452,9 @@ long c_menu_push_button::get_image_frame()
 // @retail 0x253af2
 void widget_text_set_cached_string(c_ui_widget *widget, word *string)
 {
-	if (text_string_is_ready(string, widget->widget_get_text_buffer()->font))
+	if (text_string_is_ready(string, widget->widget_get_text()->font))
 	{
-		widget->widget_get_text_buffer()->set_text(string);
+		widget->widget_get_text()->set_text(string);
 	}
 }
 

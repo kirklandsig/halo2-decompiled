@@ -10,10 +10,13 @@
 #include "layout_checks.h"
 #include "map_types.h"
 
-/* Only the first entry supplies the three references to shared globals. */
+enum { k_interface_asset_count = 16 };
+
+/* The tags of the HUD and the menus. Code reads only the first entry of the block. */
 struct s_ui_tag_references
 {
-	byte unknown00[0x80];
+	/* interface_globals_tag_at looks these up by the _interface_tag_ numbers. */
+	s_tag_reference_8 interface_assets[k_interface_asset_count];
 	s_tag_reference_8 main_menu_shared_globals;
 	s_tag_reference_8 campaign_shared_globals;
 	s_tag_reference_8 multiplayer_shared_globals;
@@ -50,8 +53,9 @@ struct s_user_interface_shared_globals
 CHECK_SIZE(s_user_interface_shared_globals, 0x20);
 CHECK_OFFSET(s_user_interface_shared_globals, game_variant_settings.tag_index, 0x14);
 
-/* Return the shared globals, or NULL if no scenario is loaded or the mode has no tag. */
-s_user_interface_shared_globals *ui_mode_definition_get(void);
+/* Returns the shared globals for the type of the loaded scenario. The result is NULL if no scenario is loaded or its
+   type has no such tag. */
+s_user_interface_shared_globals *ui_shared_globals_get(void);
 
 /* Builds the default variant for a saved game type from its preset and the map's overrides. Requires shared UI
    globals and a playable e_saved_game_type. If validation changes any setting, the whole variant reverts to

@@ -66,8 +66,8 @@ CHECK_SIZE(c_saved_game_request_group, 0x24);
 s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_group *group, byte kind);
 
 /* Shows one save in the shared window at the main menu or for controller NONE. During play controllers
-   0 through 3 use their own windows. title is the message identifier. Cleanup waits for the save and
-   frees the request. */
+   0 through 3 use their own windows. title is a string ID that the screen stores but never displays.
+   The poll supplies the message shown. Cleanup waits for the save and frees the request. */
 void __fastcall saved_game_show_progress(long controller, s_storage_request *request, long title);
 
 /* Releases finished requests and returns 1 if the batch is empty and the screen may close.

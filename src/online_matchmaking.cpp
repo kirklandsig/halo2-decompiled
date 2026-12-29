@@ -50,17 +50,17 @@ void online_match_search_get_results(long task_index, s_online_match_session_inf
 				found_session->key = results[i]->KeyExchangeKey;
 				found_session->session_id = results[i]->SessionID;
 				found_session->address = results[i]->HostAddress;
-				found_session->output.public_filled_count = results[i]->dwPublicFilled;
-				found_session->output.public_open_count = results[i]->dwPublicOpen;
-				found_session->output.private_filled_count = results[i]->dwPrivateFilled;
-				found_session->output.private_open_count = results[i]->dwPrivateOpen;
+				found_session->advertised.public_filled_count = results[i]->dwPublicFilled;
+				found_session->advertised.public_open_count = results[i]->dwPublicOpen;
+				found_session->advertised.private_filled_count = results[i]->dwPrivateFilled;
+				found_session->advertised.private_open_count = results[i]->dwPrivateOpen;
 				if (results[i]->dwNumAttributes == k_online_match_property_count)
 				{
 					__int64 properties[k_online_match_property_count];
 					if (SUCCEEDED(XOnlineMatchSearchParse(results[i], results[i]->dwNumAttributes,
 						g_online_match_attribute_spec_table, properties)))
 					{
-						online_match_properties_from_attributes(&found_session->output.received_properties, properties);
+						online_match_properties_from_attributes(&found_session->advertised.received_properties, properties);
 						written++;
 						found_session++;
 					}
@@ -125,10 +125,10 @@ long online_match_session_create(const s_online_match_session_info *session)
 		{
 			s_online_session_attribute attributes[k_online_match_attribute_count];
 			long attribute_count = online_match_session_build_attributes(k_online_match_attribute_count, attributes,
-				&session->output.properties);
-			if (SUCCEEDED(XOnlineMatchSessionCreate(session->output.public_filled_count,
-				session->output.public_open_count, session->output.private_filled_count,
-				session->output.private_open_count,
+				&session->advertised.properties);
+			if (SUCCEEDED(XOnlineMatchSessionCreate(session->advertised.public_filled_count,
+				session->advertised.public_open_count, session->advertised.private_filled_count,
+				session->advertised.private_open_count,
 				attribute_count, (PXONLINE_ATTRIBUTE)attributes, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 			{
 				// The original compiler reloads the task index from the stack after the service call.
@@ -198,10 +198,10 @@ long online_match_session_update(const s_online_match_session_info *session)
 		{
 			s_online_session_attribute attributes[k_online_match_attribute_count];
 			long attribute_count = online_match_session_build_attributes(k_online_match_attribute_count, attributes,
-				&session->output.properties);
-			if (SUCCEEDED(XOnlineMatchSessionUpdate(session->session_id, session->output.public_filled_count,
-				session->output.public_open_count, session->output.private_filled_count,
-				session->output.private_open_count,
+				&session->advertised.properties);
+			if (SUCCEEDED(XOnlineMatchSessionUpdate(session->session_id, session->advertised.public_filled_count,
+				session->advertised.public_open_count, session->advertised.private_filled_count,
+				session->advertised.private_open_count,
 				attribute_count, (PXONLINE_ATTRIBUTE)attributes, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 			{
 				// The original compiler reloads the task index from the stack after the service call.

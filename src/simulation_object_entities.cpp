@@ -6,8 +6,11 @@
    Here are the methods that all types share and those of turrets, crates and scenery, items, projectiles, weapons
    and devices. The short methods of the last four are in simulation_item_events.cpp. Units have theirs in
    simulation_unit_events.cpp and simulation_unit_entity_update.cpp, vehicles in simulation_vehicle_entity.cpp.
+   See c_object_type_definition in simulation_objects.h for what each method does. Many arguments are addresses
+   that travel as longs. The comment at c_item_type in item_and_device_entities.h lists the records they point to.
    This file also reads and writes projectile impacts and plays world impacts, including hits
-   on objects without an entity. See event_definitions.h for the event methods. */
+   on objects without an entity. Hits on objects with an entity are played in projectile_object_impact_event.cpp.
+   See event_definitions.h for the event methods. */
 
 #include "simulation_types.h"
 #include "simulation_event_shots.h"
@@ -51,6 +54,8 @@
 #include "object_base_type.h"
 #include "object_lifecycle.h"
 
+// The estimate for a turret's creation in bits, the number of player slots, and the widths in bits and largest codes of
+// the fields that updates add for devices and weapons.
 enum
 {
 	k_turret_creation_bits = 0x74,
@@ -60,7 +65,7 @@ enum
 	k_weapon_multiplayer_state_bits = 4,
 	k_objective_slot_bits = 5,
 	k_unsigned_objective_slot_none = 0xffff,
-	// Objective weapon status bits 8 to 11 become weapon_flags bits 0 to 3. The code does not show what they mean.
+	// Objective weapon status bits 8 to 11 become multiplayer_flags bits 0 to 3. The code does not show what they mean.
 	k_weapon_multiplayer_shift = 8,
 	k_weapon_status_bit_9 = 0x200,
 	k_weapon_status_bit_10 = 0x400,
@@ -71,10 +76,15 @@ enum
 	k_multiplayer_bit_3 = 8
 };
 
+// A device's position and target are sent as numbers from 0 to 16383, where 16383 stands for 1. The step is 1/16383. Two
+// states with a smaller difference count as equal.
 #define k_device_fraction_scale 16383.0f
 #define k_device_fraction_step 6.103888154029846e-05f
 
-// The device's position moves toward its group's target, from 0 to 1. A script can override the target.
+// The part of a device that an update reads and sets. The position is how far the device has moved through its
+// range, from 0 to 1. It moves toward the target of its position group, which is one or more devices that share
+// a target. The group keeps the target as its value. The group index is NONE for a device without a group.
+// A script can override the target. s_device in devices.cpp describes the whole device.
 struct s_replicated_device
 {
 	byte unknown000[0x13c];
@@ -87,6 +97,7 @@ CHECK_OFFSET(s_replicated_device, position, 0x140);
 CHECK_OFFSET(s_replicated_device, position_velocity, 0x144);
 
 // The part of a weapon that an update reads and sets. Of the magazines it carries only the rounds of the first.
+// s_weapon in weapons.cpp describes the whole weapon.
 struct s_replicated_weapon
 {
 	long definition_index;
@@ -124,11 +135,13 @@ CHECK_OFFSET(s_replicated_weapon, battery_used_fraction, 0x184);
 CHECK_OFFSET(s_replicated_weapon, reserve_round_count, 0x22a);
 CHECK_OFFSET(s_replicated_weapon, loaded_round_count, 0x22c);
 
-// Byte addressing preserves the compiler's reloads in the two parts of a weapon update.
+// The start of a weapon's tag. Byte addressing preserves the reloads in the two parts of a weapon update to match the
+// original's code.
 #define WEAPON_TAG_BYTES(index) (*(byte **)((byte *)g_tag_instances + \
 	((index) & k_tag_index_mask) * (int)sizeof(s_tag_instance) + offsetof(s_tag_instance, bytes)))
 
-// The firing player's unit and team are read twice, for the placement and its owner, to match the original's code.
+// A field of the firing player's record, and a field of the placement that creates the projectile. The player's unit and
+// team are read twice, for the placement and its owner, to match the original's code.
 #define FIRING_PLAYER_FIELD(record, type, field) (*(type *)((record) + offsetof(s_player_datum, field)))
 #define PLACEMENT_FIELD(placement, type, field) (*(type *)((placement) + offsetof(s_object_placement_data, field)))
 
@@ -158,7 +171,7 @@ const char *c_turret_entity_definition::get_name()
 // @retail 0xa06a0
 long c_object_type_definition::get_state_size()
 {
-	return sizeof(s_entity_data);
+	return sizeof(s_simulation_object_entity_state);
 }
 
 // Gives the size of the creation data, which ends with the model variant or the mount's entity identifier.
@@ -338,10 +351,10 @@ void c_object_type_definition::capture_creation_data(s_simulation_entity *entity
 // Builds the initial state from the creation data and returns true if the definition is an object tag.
 // The host compares this shared starting state with the live object to choose the first update.
 // @retail 0xa07b0
-bool c_object_type_definition::initialize_state(long data_size, long info, long state_size, s_entity_data *state)
+bool c_object_type_definition::initialize_state(long data_size, long info, long state_size, s_simulation_object_entity_state *state)
 {
 	bool result = false;
-	memset(state, 0, sizeof(s_entity_data));
+	memset(state, 0, sizeof(s_simulation_object_entity_state));
 	if (simulation_object_build_initial_state((s_entity_info const *)info, (s_simulation_object_state *)state, this))
 	{
 		result = true;
@@ -377,7 +390,7 @@ void c_turret_entity_definition::on_identifier_changed(s_simulation_entity *enti
 	s_entity_info *info = entity->object_creation_data;
 	if (entity->object_index != NONE)
 	{
-		OBJECT(entity->object_index)->network_entity_index = entity->identifier;
+		OBJECT(entity->object_index)->replication_entity_index = entity->identifier;
 	}
 	if (info->mount_entity_index != NONE)
 	{
@@ -519,7 +532,7 @@ long c_turret_entity_definition::place_object(long data_size, s_entity_info *inf
 			do
 			{
 				s_object_view *object = OBJECT(child);
-				if (object->definition_index == definition_index && object->network_entity_index == NONE && result == NONE)
+				if (object->definition_index == definition_index && object->replication_entity_index == NONE && result == NONE)
 				{
 					result = child;
 				}
@@ -542,7 +555,7 @@ bool c_turret_entity_definition::keeps_object(long object_index)
 	if (parent_index != NONE)
 	{
 		object_dispatch_detach_simulation_entity(object_index);
-		object->network_entity_index = NONE;
+		object->replication_entity_index = NONE;
 		object->smoothing_flags = 0;
 		result = true;
 	}
@@ -556,7 +569,7 @@ void c_object_type_definition::apply_fields_to_object(long object_index, long fl
 	long common_flags = flags & k_object_update_mask;
 	if (common_flags)
 	{
-		simulation_object_state_take_over(this, common_flags, object_index, state);
+		simulation_object_apply_state(this, common_flags, object_index, state);
 	}
 }
 
@@ -572,7 +585,7 @@ bool c_object_type_definition::should_keep_position_inside_world()
 // Copies the smoothed motion out of the state and always returns true.
 // This is the motion the machine shows while it hides a correction.
 // @retail 0xa0410
-bool c_object_type_definition::get_smoothing(long state_size, s_entity_data *source, long *block)
+bool c_object_type_definition::get_smoothing(long state_size, s_simulation_object_entity_state *source, long *block)
 {
 	memcpy(block, source->smoothing, sizeof(source->smoothing));
 	return true;
@@ -580,7 +593,7 @@ bool c_object_type_definition::get_smoothing(long state_size, s_entity_data *sou
 
 // Copies the smoothed motion into the entity's state. Each smoothing step can replace the saved pose.
 // @retail 0x9dcd0
-void c_object_type_definition::set_smoothing(long state_size, s_entity_data *state, long *block)
+void c_object_type_definition::set_smoothing(long state_size, s_simulation_object_entity_state *state, long *block)
 {
 	memcpy(state->smoothing, block, sizeof(state->smoothing));
 }
@@ -878,8 +891,8 @@ bool c_projectile_object_impact_effect_event::decode(long data_size, void *paylo
 	return true;
 }
 
-// Applies the position, then the group target. Ignores values outside 0 to 1.
-// A position stops the device and sets any position group's value. An immediate target snaps
+// Sets a device to a position and gives its group a target, each only if the caller asks for it. Values outside 0 to 1
+// are ignored. A position stops the device and sets any position group's value. An immediate target snaps
 // the group into place, overriding the position. Otherwise the group can refuse the move.
 // @retail 0xa3fd0
 void device_apply_network_values(long device_index, bool immediate, bool set_position, real position, bool set_group_target, real group_target)
@@ -917,6 +930,8 @@ bool c_projectile_impact_effect_event::apply(long entity_count, long const *enti
 		!(event->effect_scale < 0.0f || event->effect_scale > 1.0f ||
 		event->remaining_target_vitality < 0.0f || event->remaining_target_vitality > 1.0f))
 	{
+		// The last four arguments leave the effects at the point of impact. They are not attached, there is no object
+		// and no node, and the projectile's attached effect is not requested.
 		projectile_play_impact_effects(event->definition_index, event->effect_scale, event->remaining_target_vitality,
 			&event->direction, &event->position.xyz, &event->normal, event->material_index, false, NONE, NONE, false);
 	}
@@ -959,10 +974,10 @@ long c_weapon_type::collect_object_changes(long object_index, long requested_fla
 				flags |= k_multiplayer_bit_3;
 			else
 				flags &= ~k_multiplayer_bit_3;
-			if (update->weapon_flags != flags)
+			if (update->multiplayer_flags != flags)
 			{
 				// This byte store uses the original state address to match the original's code.
-				*(byte *)(state + offsetof(s_simulation_weapon_state, weapon_flags)) = flags;
+				*(byte *)(state + offsetof(s_simulation_weapon_state, multiplayer_flags)) = flags;
 				result |= k_weapon_multiplayer_state_flag;
 			}
 		}
@@ -1092,7 +1107,7 @@ bool c_weapon_type::read_update(long is_creation, dword *read_flags, long state_
 	bool result = item_type_read_update(this, is_creation, read_flags, state, stream) != false;
 	if (bitstream_read_flag(stream))
 	{
-		update->weapon_flags = (byte)bitstream_read_number(stream, k_weapon_multiplayer_state_bits);
+		update->multiplayer_flags = (byte)bitstream_read_number(stream, k_weapon_multiplayer_state_bits);
 		*read_flags |= k_weapon_multiplayer_state_flag;
 	}
 	if (bitstream_read_flag(stream))
@@ -1123,7 +1138,8 @@ bool item_type_write_update(c_object_type_definition *definition, long is_creati
 {
 	s_simulation_item_state const *update = (s_simulation_item_state const *)state;
 	bool result = false;
-	// The outer writer still needs the original reserve after the item bit.
+	// The common fields must leave room for the rest bit and for reserve. The rest bit must leave only reserve free.
+	// The caller needs that room for what it writes next, such as the presence bits of a weapon's own fields.
 	long const *reserve_reference = &reserve;
 	long total_reserve = reserve + k_item_extra_field_count;
 	if (simulation_object_write_update(is_creation, requested & k_object_update_mask, written,
@@ -1268,7 +1284,7 @@ bool c_weapon_type::write_update(long is_creation, long requested_flags, dword *
 		if (writer.space)
 		{
 			if (flags_writer_begin(&writer, k_weapon_multiplayer_state_field, "multiplayer-state-exists"))
-				stream_write_checked(stream, update->weapon_flags, k_weapon_multiplayer_state_bits);
+				stream_write_checked(stream, update->multiplayer_flags, k_weapon_multiplayer_state_bits);
 			flags_writer_end(&writer);
 			// The label is the original's. The objective slot is a team only for flags and bombs.
 			if (flags_writer_begin(&writer, k_weapon_objective_slot_field, "multiplayer-team-exists"))
@@ -1297,7 +1313,7 @@ void c_item_type::apply_fields_to_object(long object_index, long flags, long sta
 		object_set_physics_at_rest(object_index, update->at_rest);
 	long common_flags = flags & k_object_update_mask;
 	if (common_flags)
-		simulation_object_state_take_over(this, common_flags, object_index, state);
+		simulation_object_apply_state(this, common_flags, object_index, state);
 }
 
 // Applies a received update to a projectile: the common fields first, then the rest state.
@@ -1307,7 +1323,7 @@ void c_projectile_type::apply_fields_to_object(long object_index, long flags, lo
 	s_simulation_item_state const *update = (s_simulation_item_state const *)state;
 	long common_flags = flags & k_object_update_mask;
 	if (common_flags)
-		simulation_object_state_take_over(this, common_flags, object_index, state);
+		simulation_object_apply_state(this, common_flags, object_index, state);
 	if (flags & k_item_rest_flag)
 		object_set_physics_at_rest(object_index, update->at_rest);
 }
@@ -1333,7 +1349,7 @@ void c_device_type::apply_fields_to_object(long object_index, long flags, long s
 	s_simulation_device_state const *update = (s_simulation_device_state const *)state;
 	long common_flags = flags & k_object_update_mask;
 	if (common_flags)
-		simulation_object_state_take_over(this, common_flags, object_index, state);
+		simulation_object_apply_state(this, common_flags, object_index, state);
 	if (flags & k_device_position_fields_mask)
 		device_apply_network_values(object_index, false,
 			(bool)(((dword)flags >> k_device_position_field) & 1), update->position_value,
@@ -1375,7 +1391,7 @@ void c_weapon_type::apply_fields_to_object(long object_index, long flags, long s
 			object_set_physics_at_rest(object_index, update->at_rest);
 		long common_flags = item_flags & k_object_update_mask;
 		if (common_flags)
-			simulation_object_state_take_over(this, common_flags, object_index, state);
+			simulation_object_apply_state(this, common_flags, object_index, state);
 	}
 	// Restore the multiplayer flags only for weapons defined as objectives.
 	long multiplayer_flag = flags & k_weapon_multiplayer_state_flag;
@@ -1386,19 +1402,19 @@ void c_weapon_type::apply_fields_to_object(long object_index, long flags, long s
 		{
 			if (multiplayer_flag)
 			{
-				if (update->weapon_flags & k_multiplayer_bit_0)
+				if (update->multiplayer_flags & k_multiplayer_bit_0)
 					object->multiplayer_bit_0 = true;
 				else
 					object->multiplayer_bit_0 = false;
-				if (update->weapon_flags & k_multiplayer_bit_1)
+				if (update->multiplayer_flags & k_multiplayer_bit_1)
 					object->multiplayer_bit_1 = true;
 				else
 					object->multiplayer_bit_1 = false;
-				if (update->weapon_flags & k_multiplayer_bit_2)
+				if (update->multiplayer_flags & k_multiplayer_bit_2)
 					object->multiplayer_bit_2 = true;
 				else
 					object->multiplayer_bit_2 = false;
-				if (update->weapon_flags & k_multiplayer_bit_3)
+				if (update->multiplayer_flags & k_multiplayer_bit_3)
 					object->multiplayer_bit_3 = true;
 				else
 					object->multiplayer_bit_3 = false;
@@ -1473,7 +1489,7 @@ bool c_projectile_type::read_creation_data(long data_size, s_entity_info *info, 
 // Builds the initial device state and returns true if the definition is an object tag.
 // Both device positions start at zero.
 // @retail 0xa3db0
-bool c_device_type::initialize_state(long data_size, long info, long state_size, s_entity_data *state)
+bool c_device_type::initialize_state(long data_size, long info, long state_size, s_simulation_object_entity_state *state)
 {
 	memset(state, 0, sizeof(s_simulation_device_state));
 	bool result = false;
@@ -1485,7 +1501,7 @@ bool c_device_type::initialize_state(long data_size, long info, long state_size,
 // Builds the initial item state and returns true if the definition is an object tag.
 // New items start with the rest flag clear.
 // @retail 0xa02a0
-bool c_item_type::initialize_state(long data_size, long info, long state_size, s_entity_data *state)
+bool c_item_type::initialize_state(long data_size, long info, long state_size, s_simulation_object_entity_state *state)
 {
 	s_simulation_item_state *update = (s_simulation_item_state *)state;
 	memset(state, 0, sizeof(s_simulation_item_state));
@@ -1502,7 +1518,7 @@ bool c_item_type::initialize_state(long data_size, long info, long state_size, s
 // Clears the item state separately after clearing the whole weapon state.
 // On success the weapon starts with no objective slot.
 // @retail 0xa1f10
-bool c_weapon_type::initialize_state(long data_size, long info, long state_size, s_entity_data *state)
+bool c_weapon_type::initialize_state(long data_size, long info, long state_size, s_simulation_object_entity_state *state)
 {
 	s_simulation_weapon_state *update = (s_simulation_weapon_state *)state;
 	memset(state, 0, sizeof(s_simulation_weapon_state));
@@ -1511,7 +1527,7 @@ bool c_weapon_type::initialize_state(long data_size, long info, long state_size,
 	if (simulation_object_build_initial_state((s_entity_info *)info, (s_simulation_object_state *)state, this))
 	{
 		update->at_rest_byte = 0;
-		update->weapon_flags = 0;
+		update->multiplayer_flags = 0;
 		update->objective_slot = NONE;
 		result = true;
 	}
@@ -1639,8 +1655,8 @@ long c_projectile_type::place_object(long data_size, s_entity_info *info, long *
 		long target_entity = creation->projectile.target_entity_index;
 		if (target_entity != NONE)
 		{
-			s_simulation_world_view *world = (s_simulation_world_view *)g_simulation_shared_game;
-			s_simulation_entity *entity = simulation_entity_try_get(&world->distribution->table, target_entity);
+			c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
+			s_simulation_entity *entity = simulation_entity_try_get(&world->distribution->entity_store, target_entity);
 			if (entity && entity->object_index != NONE)
 			{
 				s_projectile_target target;

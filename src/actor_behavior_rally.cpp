@@ -114,9 +114,9 @@ short __stdcall actor_behavior_rally_range_trigger(long actor_index, s_slot *slo
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
 
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *prop = prop_node_get(actor->current_target_prop_ref_index);
 		if (prop->visual_detection_level >= _detection_clear)
 		{
 			s_character_retreat_settings *retreat = (s_character_retreat_settings *)actor_get_character_retreat_settings(actor_index);
@@ -150,12 +150,12 @@ short __stdcall actor_behavior_rally_attention_trigger(long actor_index, s_slot 
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
 
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
 		s_character_retreat_settings *retreat = (s_character_retreat_settings *)actor_get_character_retreat_settings(actor_index);
 		if (retreat)
 		{
-			s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
+			s_prop_node_view *prop = prop_node_get(actor->current_target_prop_ref_index);
 			s_prop_tracking_view *view = prop_node_find_perception(prop);
 			if (view && prop->visual_detection_level > _detection_none && retreat->attention_threshold > view->enemy_attention)
 				result = _behavior_rally;
@@ -458,11 +458,11 @@ static c_slot_mask_initializer actor_crouch_trigger_initialize_mask(
 short __stdcall actor_behavior_infantry_grenade_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	if (actor->prop_ref_index != NONE && !actor->is_pursuing_aggressively)
+	if (actor->current_target_prop_ref_index != NONE && !actor->is_pursuing_aggressively)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 		if (node->state >= _prop_perceived && node->state <= _prop_just_lost &&
-			prop_node_state(node)->vehicle_index == NONE)
+			prop_node_observation(node)->vehicle_index == NONE)
 		{
 			long unit_index = actor->unit_index;
 			if (!unit_animation_blocks_new_action(unit_index))
@@ -484,9 +484,9 @@ short __stdcall actor_behavior_infantry_grenade_trigger(long actor_index, s_slot
 						if (throw_chance > random_draw_fraction(&g_random_seeds->deterministic_seed) &&
 							actor->clump_index != NONE)
 						{
-							prop_update_path_location(actor->prop_ref_index);
+							prop_update_path_location(actor->current_target_prop_ref_index);
 							// tracks_target updates the aim from the target's position at release.
-							actor_plan_grenade_throw(actor_index, &prop_node_state(node)->path_position, actor->prop_ref_index,
+							actor_plan_grenade_throw(actor_index, &prop_node_observation(node)->path_position, actor->current_target_prop_ref_index,
 								true /* tracks_target */);
 						}
 					}
@@ -516,13 +516,13 @@ static c_slot_mask_initializer actor_infantry_grenade_initialize_mask(
 short __stdcall actor_behavior_vehicle_grenade_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
 		long unit_index = actor->unit_index;
 		if (!unit_animation_blocks_new_action(unit_index) && g_ai_shared_state->grenades_enabled)
 		{
-			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
-			s_prop_state_view *target_state = prop_node_state(node);
+			s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
+			s_prop_observation_view *target_state = prop_node_observation(node);
 			if (node->state >= _prop_perceived && node->state <= _prop_just_lost && target_state->vehicle_index != NONE)
 			{
 				s_character_grenade_settings *settings =
@@ -543,7 +543,7 @@ short __stdcall actor_behavior_vehicle_grenade_trigger(long actor_index, s_slot 
 							actor->clump_index != NONE)
 						{
 							// Lead the vehicle in the path node's frame and aim at that fixed point.
-							prop_update_path_location(actor->prop_ref_index);
+							prop_update_path_location(actor->current_target_prop_ref_index);
 							// Only the full observation names the velocity. The two pointers
 							// to the same target stay separate to match the original code.
 							s_actor_object_observation *target_motion = (s_actor_object_observation *)target_state;
@@ -554,7 +554,7 @@ short __stdcall actor_behavior_vehicle_grenade_trigger(long actor_index, s_slot 
 							predicted_location.point.x += path_velocity.i * k_vehicle_grenade_lead_seconds;
 							predicted_location.point.y += path_velocity.j * k_vehicle_grenade_lead_seconds;
 							predicted_location.point.z += path_velocity.k * k_vehicle_grenade_lead_seconds;
-							if (actor_plan_grenade_throw(actor_index, &predicted_location, actor->prop_ref_index,
+							if (actor_plan_grenade_throw(actor_index, &predicted_location, actor->current_target_prop_ref_index,
 								false /* tracks_target */))
 								ai_dialogue_request_actor_line(_dialogue_vehicle_grenade, actor_index,
 									NULL, node->object_index, NONE);
@@ -614,7 +614,7 @@ short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level
 		s_character_movement_view *movement_settings =
 			(s_character_movement_view *)character_movement_settings_get(actor->character_index);
 		s_prop_node_view *threat_prop = prop_node_get(actor->threat_prop_ref_index);
-		s_prop_state_view *threat_state = prop_node_state(threat_prop);
+		s_prop_observation_view *threat_state = prop_node_observation(threat_prop);
 		wait_state->has_watch_point = false;
 		if (threat_prop->state >= _prop_perceived)
 			prop_update_path_location(actor->threat_prop_ref_index);

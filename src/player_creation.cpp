@@ -54,8 +54,9 @@ void __stdcall player_rejoin(long player_index, s_session_player const *record)
 	game_engine_on_player_rejoined(player_index);
 }
 
-// Returns the new player's handle, or -1 for an occupied or out-of-range slot. A player who has left
-// only reserves a slot. Notify the AI and game engine of active players and the simulation when ready.
+// Puts a new player into a free slot and fills in the player's record. Returns the new player's handle, or NONE
+// for an occupied or out-of-range slot. A player who has left only reserves a slot. For an active player the
+// function also tells the AI, the game engine and, when it is ready, the simulation.
 // @retail 0x14bc00
 long player_create(long slot_index, s_session_player const *record)
 {
@@ -64,7 +65,7 @@ long player_create(long slot_index, s_session_player const *record)
 	{
 		player_initialize_from_record(player_handle, true, record);
 		PLAYER_DATUM_AT(player_handle)->spawn_count = 0;
-		// Test the whole byte supplied with the slot.
+		// Only an active player counts and is announced. Any nonzero byte means that the player has left.
 		if (!record->has_left_game)
 		{
 			++g_local_player_assignments->player_count;
@@ -77,9 +78,9 @@ long player_create(long slot_index, s_session_player const *record)
 	return player_handle;
 }
 
-// Rejoin active players with their submitted settings. Unless the simulation is
-// restarting, every slot goes back to waiting for its first spawn.
-static __forceinline void players_pending_creation_process(s_record_pool_iterator *iterator_reference)
+// Makes every active player leave and rejoin in the same slot, with the settings the player submitted. Unless the
+// simulation is restarting, every occupied slot goes back to waiting for its first spawn.
+static __forceinline void players_rejoin_in_place(s_record_pool_iterator *iterator_reference)
 {
 	long absolute_index;
 	while ((absolute_index = data_next_absolute_index_inlined(iterator_reference->data,
@@ -128,7 +129,7 @@ void players_prepare_for_map_reset()
 
 	// The caller takes the iterator's address for the inlined rejoin loop to match the original's code.
 	s_record_pool_iterator *iterator_reference = &iterator;
-	players_pending_creation_process(iterator_reference);
+	players_rejoin_in_place(iterator_reference);
 }
 
 // Moves the players after a trigger volume has switched the level to another structure BSP. The scenario can
@@ -145,23 +146,24 @@ void players_relocate_after_bsp_load()
 	{
 		long player_index = globals->bsp_switch_player_index;
 		s_loaded_scenario *scenario = g_scenario;
-		s_bsp_switch_trigger *record = (s_bsp_switch_trigger *)(scenario->relocations +
+		// This is &scenario->bsp_switch_triggers[trigger_index]. The byte arithmetic matches the original's code.
+		s_bsp_switch_trigger *trigger = (s_bsp_switch_trigger *)((byte *)scenario->bsp_switch_triggers +
 			trigger_index * (long)sizeof(s_bsp_switch_trigger));
 		s_player_datum *player = PLAYER_DATUM_AT(player_index);
-		if (record->destination_flag_index != NONE)
+		if (trigger->destination_flag_index != NONE)
 		{
 			byte *flags = (byte *)scenario->cutscene_flags;
 			/* The offset runs from the origin cutscene flag or trigger volume to the destination flag. */
-			point3f const *destination = REGROUP_POSITION(flags, record->destination_flag_index);
+			point3f const *destination = REGROUP_POSITION(flags, trigger->destination_flag_index);
 			point3f const *origin;
-			if (record->origin_flag_index != NONE)
-				origin = REGROUP_POSITION(flags, record->origin_flag_index);
+			if (trigger->origin_flag_index != NONE)
+				origin = REGROUP_POSITION(flags, trigger->origin_flag_index);
 			else
 			{
-				// This is scenario->trigger_volume_entries[record->trigger_volume_index].position.
+				// This is scenario->trigger_volume_entries[trigger->trigger_volume_index].position.
 				// Indexing the array directly changes the code that selects the origin.
 				origin = (point3f *)(scenario->trigger_volumes +
-					record->trigger_volume_index * (long)sizeof(s_scenario_trigger_volume) +
+					trigger->trigger_volume_index * (long)sizeof(s_scenario_trigger_volume) +
 					offsetof(s_scenario_trigger_volume, position));
 			}
 			vector3f offset;
@@ -216,7 +218,7 @@ void players_relocate_after_bsp_load()
 			// The console tests a point inside solid ground forever. In the PC version it counts as no flag.
 #define FLAG_IS_IN_SOLID_GROUND(point) \
 	collision_point_is_inside_solid(k_collision_level_geometry_mask, (s_vehicle_ray const *)&(point), NONE, NONE)
-			short regroup_flag = record->regroup_flag_index;
+			short regroup_flag = trigger->regroup_flag_index;
 			if (regroup_flag != NONE)
 			{
 				s_cutscene_flag *flag = &scenario->cutscene_flags[regroup_flag];
@@ -225,7 +227,7 @@ void players_relocate_after_bsp_load()
 				have_on_foot_position = PORT_OR_CONSOLE(!FLAG_IS_IN_SOLID_GROUND(point), true);
 				on_foot_position = point;
 			}
-			short alternate_flag = record->alternate_flag_index;
+			short alternate_flag = trigger->alternate_flag_index;
 			if (alternate_flag != NONE)
 			{
 				s_cutscene_flag *flag = &scenario->cutscene_flags[alternate_flag];

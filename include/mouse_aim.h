@@ -54,7 +54,7 @@ inline bool shot_target_is_sent(long player_index, void const *barrel, s_object_
    an aim strength is positive and the object has a simulation entity. Otherwise it leaves
    the result alone. A tracking-only shot then clears both strengths even if the conversion
    copied nothing. This suppresses aim correction for both hands. */
-inline void send_shot_target(long player_index, s_object_aim_target *source, s_aim_target_result *result)
+inline void send_shot_target(long player_index, s_object_aim_target *source, s_entity_aim_target *result)
 {
 	simulation_aim_target_to_entity(source, result);
 	if (shot_tracks_only(player_index, source->aim_flags))
@@ -63,7 +63,7 @@ inline void send_shot_target(long player_index, s_object_aim_target *source, s_a
 
 /* Returns true if an aim target goes to the other machines. Two zero strengths say that it is only tracked. Weak help
    from a gamepad would round to the same signal, so it is not sent. Each strength is multiplied by steps for sending. */
-inline bool aim_target_is_sent(s_aim_target_result const *target, real steps)
+inline bool aim_target_is_sent(s_entity_aim_target const *target, real steps)
 {
 	bool is_tracked = target->primary_strength == 0.0f && target->secondary_strength == 0.0f;
 	real half_step = 0.5f;

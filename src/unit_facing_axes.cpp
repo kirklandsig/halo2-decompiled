@@ -9,27 +9,17 @@
 #include "unit_facing_axes.h"
 #include "vector_magnitudes.h"
 
-/* These axes describe facing relative to travel. Facing left of the path means walking
-   right relative to the body, so _facing_axis_left has the value of _movement_axis_right. */
-enum
-{
-	_facing_axis_forward = 0,
-	_facing_axis_backward = 1,
-	_facing_axis_left = 2,
-	_facing_axis_right = 3,
-	k_facing_axis_count = 4
-};
-
 #define k_sideways_aim_limit 0.3f
 #define k_hold_sideways_aim_limit 0.4f
 #define k_sideways_facing_limit 0.5f
 #define k_vertical_aim_threshold 0.9f
 
-// Snaps direction to a movement axis of reference (0 forward, 1 back, 2 left, 3 right).
-// Without usable movement, axis 0 keeps direction in 3D. In planar mode it uses the normalized
-// horizontal direction or the current facing if that fails. Either output may be null.
+// Turns the facing of a unit to the axis of its movement that suits its aim. Writes the direction to result and
+// the _facing_axis_ value to axis_index. Either output may be null.
+// Without usable movement the axis is _facing_axis_forward and result is the aim. On the ground the aim is made level
+// first, and the current facing stands in for an aim straight up or down.
 // @retail 0xe64e0
-void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *direction, vector3f const *current_facing,
+void unit_snap_facing_to_axis(vector3f const *movement, vector3f const *aim, vector3f const *current_facing,
 	bool three_dimensional, vector3f *result, short *axis_index)
 {
 	vector3f axes[k_facing_axis_count];
@@ -38,19 +28,19 @@ void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *directi
 	// Use the whole movement vector in 3D and only its horizontal part on the ground.
 	if (three_dimensional)
 	{
-		axes[_facing_axis_forward] = *reference;
+		axes[_facing_axis_forward] = *movement;
 		if (vector3f_normalize_get_length(&axes[_facing_axis_forward]) == 0.0f)
 		{
 			axes[_facing_axis_forward] = *current_facing;
 			has_movement = false;
 		}
-		/* In three dimensions both sideways axes are zero, so a sideways choice returns axis 2
-		   and a zero vector. */
+		/* In three dimensions both sideways axes are zero, so a sideways choice returns
+		   _facing_axis_left and a zero vector. */
 		axes[_facing_axis_left] = *g_real_math_zero_vector3d;
 	}
 	else
 	{
-		axes[_facing_axis_forward] = *reference;
+		axes[_facing_axis_forward] = *movement;
 		axes[_facing_axis_forward].k = 0.0f;
 		if (vector3f_normalize_get_length(&axes[_facing_axis_forward]) == 0.0f)
 		{
@@ -71,11 +61,11 @@ void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *directi
 		{
 			if (three_dimensional)
 			{
-				*result = *direction;
+				*result = *aim;
 			}
 			else
 			{
-				*result = *direction;
+				*result = *aim;
 				result->k = 0.0f;
 				vector3f_normalize_or_default(result, &axes[_facing_axis_forward]);
 			}
@@ -96,20 +86,20 @@ void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *directi
 		if (three_dimensional)
 		{
 			facing_forward_dot = dot3f(current_facing, &axes[_facing_axis_forward]);
-			aim_forward_dot = dot3f(direction, &axes[_facing_axis_forward]);
-			aim_left_dot = dot3f(direction, &axes[_facing_axis_left]);
+			aim_forward_dot = dot3f(aim, &axes[_facing_axis_forward]);
+			aim_left_dot = dot3f(aim, &axes[_facing_axis_left]);
 		}
 		else
 		{
 			facing_forward_dot = current_facing->i * axes[_facing_axis_forward].i + current_facing->j * axes[_facing_axis_forward].j;
-			aim_forward_dot = direction->i * axes[_facing_axis_forward].i + direction->j * axes[_facing_axis_forward].j;
-			aim_left_dot = direction->i * axes[_facing_axis_left].i + direction->j * axes[_facing_axis_left].j;
+			aim_forward_dot = aim->i * axes[_facing_axis_forward].i + aim->j * axes[_facing_axis_forward].j;
+			aim_left_dot = aim->i * axes[_facing_axis_left].i + aim->j * axes[_facing_axis_left].j;
 		}
 
 		/* A sideways choice requires nearly perpendicular aim away from the vertical.
 		   The range widens when the current facing is more than 60 degrees from
 		   both forward and backward along the movement axis. */
-		real up_dot = dot3f(g_real_math_up3d, direction);
+		real up_dot = dot3f(g_real_math_up3d, aim);
 		real threshold = k_sideways_aim_limit;
 
 		if (fabs(facing_forward_dot) < k_sideways_facing_limit)

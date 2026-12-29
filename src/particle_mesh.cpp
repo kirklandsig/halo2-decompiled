@@ -27,7 +27,8 @@ enum { k_model_transform_input = 12 };
 
 /* Builds a rotation matrix in out from a unit axis and the sine and cosine of the angle. It gives the same
    matrix as axis_rotation_from_sine_cosine (axis_rotation_matrix.h) but multiplies in another order. */
-PRIVATE __forceinline void draw_rotation_up(vector3f const *axis, real sine, real cosine, matrix3x3 *out)
+PRIVATE __forceinline void particle_axis_rotation_from_sine_cosine(
+	vector3f const *axis, real sine, real cosine, matrix3x3 *out)
 {
 	vector3f axis_squared, axis_sine;
 	axis_squared.i = axis->i * axis->i;
@@ -81,7 +82,7 @@ void __stdcall particle_on_model_draw(s_particle_datum const *particle, s_partic
 		break;
 	case _particle_model_along_motion_up:
 	case _particle_model_upright_up:
-		draw_rotation_up(g_real_math_up3d, sine, cosine, &rotation);
+		particle_axis_rotation_from_sine_cosine(g_real_math_up3d, sine, cosine, &rotation);
 		break;
 	default: __assume(0);
 	}

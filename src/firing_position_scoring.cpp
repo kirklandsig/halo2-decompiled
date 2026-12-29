@@ -1,12 +1,17 @@
 // @flags /O2 /arch:SSE /Gr
-/* Scores places an AI actor could fight from and supplies the hash and comparison for
-   the table of position owners. The two rule tables near the end show which scores
-   apply to each search type. firing_position_score_candidates applies the first table
-   before sorting. At equal validity, unflagged positions rank first.
+/* Scores places an AI actor could fight from. The two rule tables near the end show which scores
+   apply to each search type.
+   firing_position_score_candidates applies the first table to all candidates before sorting. A rule flags
+   a position that breaks it. The flag also makes the position invalid unless the request allows
+   flagged positions. Valid positions rank first, then unflagged ones, then higher scores.
    firing_position_finalize_candidate applies the second table to test visibility and flight
    access in rank order or on a single fallback. With no candidate, its rules count possible
-   bonuses or forbid an early stop. The request and context share storage. The tables
-   select rules by the low byte of the search type. Cover and visibility use both bytes. */
+   bonuses or forbid an early stop. firing_position_classify_visibility, at the end, traces the view
+   that these rules score.
+   The request and context share storage. The tables select rules by the low byte of the search
+   type. Cover and visibility use both bytes.
+   The first two functions serve g_firing_position_owners, the table of which actor claims which
+   position. They give it a hash and a comparison of its keys. */
 
 #include "angles.h"
 #include "collision_flags.h"
@@ -51,12 +56,14 @@ enum
 	k_pathfinding_edge_none = 0xffff,
 	k_owner_hash_byte_mask = 0xff,
 	k_owner_hash_shift = 2,
+	// A point in clear view counts as 7 sightings. Each sighting short of 4 is worth a bonus.
 	k_search_visible_count = 7,
 	k_search_seen_count_limit = 4,
 	// Eleven rules and a zero-filled entry that ends the walk.
 	k_firing_position_pre_evaluator_count = 12
 };
 
+// The search types that a rule serves, one bit for each e_firing_position_search_type.
 enum e_firing_position_search_flags
 {
 	k_firing_position_search_all_mask = -1,
@@ -71,6 +78,7 @@ enum e_firing_position_search_flags
 	k_firing_position_search_after_search_flag = 1 << _firing_position_search_after_search
 };
 
+// How close a point lies to a line of fire, as ai_rate_firing_line_proximity rates it.
 enum e_firing_line_proximity
 {
 	_firing_line_clear = 0,
@@ -78,20 +86,12 @@ enum e_firing_line_proximity
 	_firing_line_direct = 2
 };
 
-enum e_aim_origin_mode
-{
-	_aim_origin_standing = 1,
-	_aim_origin_crouching = 2,
-	_aim_origin_weapon_offset = 3
-};
-
 #define k_pathfinding_edge_cover_flag 8 // Bit 3 of the high byte of the edge flags.
 #define k_character_movement_stay_near_allies_flag 4
 
 #define k_real_epsilon 0.0001f
 #define k_real_maximum 3.4028235e38f
-#define k_cosine_45_degrees 0.70710677f
-#define k_forward_cone_bonus_scale 7.464101f
+#define k_forward_cone_bonus_scale 7.464101f // 1 / (1 - k_cosine_30_degrees)
 #define k_sqrt_two 1.4142135f
 #define k_forward_scoring_distance_squared 900.f
 #define k_forward_moving_speed_squared 6.25f
@@ -202,9 +202,9 @@ bool __stdcall firing_position_is_same_key(long first_key, long second_key)
 	return first_key == second_key;
 }
 
-// Applies the common scoring rules to valid candidates. Flags remembered positions and,
-// when checking hazards, unsafe positions and approaches. Rewards sphere clearance,
-// preferred uses and positions, areas favored on foot and forward bearings.
+// Applies the scoring rules that every search type shares. Flags remembered positions and,
+// when checking hazards, unsafe positions and approaches. Rewards distance from the request's exclusion
+// spheres, preferred uses and positions, areas favored on foot and forward bearings.
 // @retail 0x25dd50
 void __stdcall firing_position_apply_common_scores(
 	long actor_index,
@@ -396,7 +396,8 @@ void __stdcall firing_position_apply_common_scores(
 
 				vector3d_from_points3d(&origin, &position->position, &delta);
 				distance_squared = delta.j * delta.j + delta.k * delta.k + delta.i * delta.i;
-				// Within 30 units, straight ahead earns the full weight or 10 by default. Within 8 units, flag turns
+				// Within 30 units, straight ahead earns the full weight or 10 by default. From 30 to 90 degrees
+				// off, the bonus is half of that. It falls to zero directly behind. Within 8 units, flag turns
 				// over 45 degrees if the unit or vehicle moves faster than 2.5 units per second or the search requires
 				// a forward approach.
 				if (!(fabs(distance_squared) < k_real_epsilon) && k_forward_scoring_distance_squared > distance_squared)
@@ -449,9 +450,10 @@ void __stdcall firing_position_apply_common_scores(
 	}
 }
 
+// Gets the cover point, normal and side of a dynamic position from its object marker.
 // Returns true if the marker's up axis points less than 45 degrees from the bearing from the target
-// to the position and its point and up axis convert to path coordinates. A failed angle test clears
-// the cover side. On success, the caller gets the existing side, which can be zero.
+// to the position and its point and up axis convert to path coordinates. Returns false without markers.
+// A failed angle test clears the cover side. On success, the caller gets the existing side, which can be zero.
 static __forceinline bool firing_position_cover_side(s_firing_position_search_context *context,
 	s_firing_position_candidate *position,
 	point3f *point, vector3f *normal, char *side)
@@ -483,9 +485,11 @@ static __forceinline bool firing_position_cover_side(s_firing_position_search_co
 	}
 }
 
-// Adds 4 for usable cover with a nonzero side. The 0.35-unit trace from a scenario position toward
-// the target must hit a cover edge. In combat and inspection with a target, the peek point lies
-// 0.15 units back and 0.25 units past a right or left corner. Dynamic positions stay put.
+// Finds the cover at each position. Usable cover with a nonzero side earns 4 points, and the candidate
+// keeps its cover point, normal and side.
+// The 0.35-unit trace from a scenario position toward the target must hit a cover edge.
+// In combat and inspection with a target, a scenario position at a right or left corner moves to
+// a peek point, 0.15 units back from the edge and 0.25 units past the corner. Dynamic positions stay put.
 // @retail 0x25e430
 void __stdcall firing_position_score_cover_edges(
 	long actor_index,
@@ -742,7 +746,8 @@ void __stdcall firing_position_score_search_area(
 				}
 
 				// Each enabled direction earns 15 times the dot product times the square root of 2.
-				// A negative dot product flags the position instead.
+				// A negative dot product flags the position instead. The second test for a negative value
+				// never holds. It stands to match the original's code.
 				if (score_path_direction)
 				{
 					real dot = dot3f(&position->target_path_direction, &context->preferred_direction);
@@ -897,8 +902,8 @@ void __stdcall firing_position_score_reposition_distance(
 	}
 }
 
-// Gives up to 8 for a short approach. The bonus falls to zero at travel_score_range
-// even if the request sets a different travel limit.
+// Scores positions for a search in the squad's area. A short approach earns up to 8 points. The bonus
+// falls to zero at travel_score_range even if the request sets a different travel limit.
 // An area restriction flags dynamic positions and fixed positions outside the area.
 // @retail 0x25ec90
 void __stdcall firing_position_score_area_proximity(
@@ -974,9 +979,10 @@ void __stdcall firing_position_score_target_proximity(
 	}
 }
 
-// Flags approaches with clearance below 40 percent of the actor's distance to the target.
-// Ground routes with no point to avoid report zero. Clearance of 80 percent or more, including
-// FLT_MAX, earns 8 points. Both tests require a target point at a positive distance.
+// Scores how much room the approach leaves to the target or hazard it should avoid.
+// Clearance of at least 80 percent of the actor's distance to the target, or FLT_MAX for none measured,
+// earns 8 points and less earns a share. Below 40 percent the position is flagged.
+// Ground routes with no point to avoid report zero. The rule needs a target point at a positive distance.
 // @retail 0x25edd0
 void __stdcall firing_position_score_threat_clearance(
 	long actor_index,
@@ -1025,7 +1031,8 @@ void __stdcall firing_position_score_threat_clearance(
 	}
 }
 
-/* Scores weapon range, matching path node bindings and line clearance. Requires weapon settings.
+/* Scores how well the distance to the target suits the actor's weapon. Also rewards a position bound to
+   the same object node as the target and one clear of clearance lines. Requires weapon settings.
    With a target, awards 10 through 80 percent of positive maximum firing range, then less
    in inverse proportion to distance, even beyond range. Being 2 units inside the preferred
    limits earns 10 more. Matching bindings earn 20, even when both are NONE.
@@ -1064,7 +1071,7 @@ void __stdcall firing_position_score_weapon_range(
 
 				if (unit_weapon_index != NONE)
 				{
-					long tag_index = unit_weapon_view_get(unit_weapon_index)->tag_index;
+					long tag_index = unit_weapon_view_get(unit_weapon_index)->definition_index;
 					long owner_index = unit->actor_index;
 					s_character_weapon_settings *candidate = (s_character_weapon_settings *)
 						actor_get_character_weapon_settings(owner_index != NONE ? owner_index : actor_index, tag_index);
@@ -1227,11 +1234,13 @@ void __stdcall firing_position_score_squad_spacing(
 	}
 
 	// Scale the approach-distance weight down when the target is beyond maximum firing range.
+	// The formula multiplies the excess distance by the range, so the weight drops fast.
+	// With a range of 5 units it falls from 12 to 4 within 0.07 units.
 	real weight = k_squad_approach_maximum_weight;
 
 	if (context->has_point)
 	{
-		/* Keep this weapon lookup out of line to match the original's code. */
+		/* This weapon lookup stays out of line to match the original's code. */
 #pragma inline_depth(0)
 		s_character_weapon_settings *weapon = (s_character_weapon_settings *)actor_get_current_weapon_settings(actor_index);
 #pragma inline_depth()
@@ -1272,7 +1281,8 @@ void __stdcall firing_position_score_squad_spacing(
 		}
 	}
 
-	// Reward proximity to a nonhostile target on player-follow or borrowed-area orders.
+	// Reward proximity to the leader. The squad's target object counts as the leader if it is not
+	// hostile and the squad's order targets a player or uses the areas of another squad.
 	if (actor->squad_index != NONE)
 	{
 		// This lookup stays written out because inlining squad_get can change register allocation.
@@ -1435,7 +1445,7 @@ PRIVATE __forceinline s_actor_view *firing_position_get_actor(long actor_index)
 
 // Scores flight access and returns true if the candidate remains valid.
 // A required flight check awards 15 for clear flight to the position or to any cached point
-// in a flight group linked to its area. Otherwise the rule flags the position.
+// in a flight group (waypoints in the air) linked to its area. Otherwise the rule flags the position.
 // With no candidate, adds 15 to the remaining possible bonus if flight may apply and returns true.
 // @retail 0x25fb60
 bool __stdcall firing_position_score_access(
@@ -1569,8 +1579,9 @@ use_full:
 }
 
 // Scores concealment from the target point and returns true if the position remains valid.
-// A block near the position earns the most. Off a perch, flag clear views and partial views
-// without the cover flag. The flag suffices even without a usable corner.
+// A block near the position earns the most. A perch is a place where an actor takes _unit_pose_perch.
+// Off a perch, the rule flags positions with a clear view, or with a partial view and no
+// k_firing_position_cover_flag. The cover flag excuses a partial view even without a usable corner.
 // With no candidate, returns true and counts up to 15 more points if there is a target point.
 // @retail 0x25fd50
 bool __stdcall firing_position_score_concealment(
@@ -1698,7 +1709,8 @@ bool __stdcall firing_position_score_reposition_visibility(
 
 // Scores the view of the place to inspect and returns true if the position remains valid.
 // With a target point, gives 20 for clear and 10 for partial. Flags blocked views unless
-// the original position is at least 7.5 units nearer than the actor by the stored distances.
+// the position is at least 7.5 units nearer to the target point than the actor. Its distance
+// was measured before any move to a peek point.
 // With no candidate, returns true and counts up to 20 more points if there is a target point.
 // @retail 0x25fee0
 bool __stdcall firing_position_score_inspection_visibility(
@@ -1806,7 +1818,7 @@ bool __stdcall firing_position_score_combat_visibility(
 	return position->is_valid;
 }
 
-// Applies the first table of rules to the candidate array.
+// Scores all candidates with the rules of the first table that serve the search type.
 // @retail 0x260060
 void firing_position_score_candidates(
 	long actor_index,
@@ -1823,8 +1835,8 @@ void firing_position_score_candidates(
 	}
 }
 
-// Applies the second table to one candidate and returns true if every applicable rule accepts it.
-// Stops at the first rejection.
+// Applies the rules of the second table that serve the search type to one candidate and returns true
+// if all accept it. Stops at the first rejection.
 // @retail 0x2600a0
 bool firing_position_finalize_candidate(
 	long actor_index,
@@ -1859,7 +1871,7 @@ bool __stdcall firing_position_is_ranked_lower(
 
 	if (first_candidate->is_valid != second_candidate->is_valid)
 	{
-		// Keep the signed comparison for both flag keys in the original compiler.
+		// Both flags compare through a signed value to match the original's code.
 		return (first_candidate->is_valid ? -1 : 1) > 0;
 	}
 	if (first_candidate->is_flagged != second_candidate->is_flagged)
@@ -1877,6 +1889,7 @@ bool __stdcall firing_position_is_ranked_lower(
 	return false;
 }
 
+// The first table: the rules that score all candidates before they are ranked.
 firing_position_pre_evaluator g_firing_position_pre_evaluator_table[k_firing_position_pre_evaluator_count] =
 {
 	{k_firing_position_search_all_mask, firing_position_apply_common_scores},
@@ -1895,6 +1908,7 @@ firing_position_pre_evaluator g_firing_position_pre_evaluator_table[k_firing_pos
 		k_firing_position_search_inspection_flag, firing_position_score_cover_edges},
 };
 
+// The second table: the rules for the view and for flight, which test one candidate at a time.
 firing_position_post_evaluator g_firing_position_post_evaluator_table[] =
 {
 	{k_firing_position_search_combat_flag | k_firing_position_search_avoid_hazard_flag, firing_position_score_combat_visibility},
@@ -1906,6 +1920,8 @@ firing_position_post_evaluator g_firing_position_post_evaluator_table[] =
 	{0, NULL},
 };
 
+// Points to the comparison that ranks candidates. Nothing else in src names this pointer.
+// firing_position_select_best_candidate passes the function itself to the sort.
 bool (__stdcall *g_firing_position_candidate_comparator)(long, long, void *) = firing_position_is_ranked_lower;
 
 // Rates the line of sight as clear, blocked near the source or blocked elsewhere.

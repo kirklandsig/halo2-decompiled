@@ -49,7 +49,7 @@ enum
 #define k_threatened_link_penalty 1.0f
 #define k_hazard_avoidance_weight 10.0f
 
-#define OWNER_STATE(index) ((s_slot_owner_entry *)(g_actors->data + ((index) & k_record_pool_index_mask) * sizeof(s_slot_owner_entry)))
+#define OWNER_STATE(index) ((s_behavior_actor_view *)(g_actors->data + ((index) & k_record_pool_index_mask) * sizeof(s_behavior_actor_view)))
 
 // Checks whether the actor has a path, including one just completed.
 // @retail 0x1f8640
@@ -63,7 +63,7 @@ byte actor_has_valid_route(long actor_index)
 bool actor_is_following_path(long actor_index)
 {
 	bool result = false;
-	s_slot_owner_entry *actor = OWNER_STATE(actor_index);
+	s_behavior_actor_view *actor = OWNER_STATE(actor_index);
 	byte has_path = actor->has_valid_path;
 	if (has_path && actor->route_status == k_route_following)
 		result = true;
@@ -74,7 +74,7 @@ bool actor_is_following_path(long actor_index)
 // @retail 0x1f86a0
 void actor_reset_movement_goal(long actor_index)
 {
-	s_slot_owner_entry *actor = OWNER_STATE(actor_index);
+	s_behavior_actor_view *actor = OWNER_STATE(actor_index);
 	actor->has_valid_path = 0;
 	actor->blocking_object_index = NONE;
 	actor->obstacle_action = NONE;
@@ -103,7 +103,7 @@ bool actor_has_failed_to_arrive(long actor_index)
 // @retail 0x1f8750
 void actor_record_path_failure(long actor_index)
 {
-	s_slot_owner_entry *actor = OWNER_STATE(actor_index);
+	s_behavior_actor_view *actor = OWNER_STATE(actor_index);
 	actor->path_failure_count++;
 	actor->has_valid_path = 0;
 	actor->route_status = k_route_failed;
@@ -402,8 +402,8 @@ static __forceinline bool actor_resolve_goal_destination(long actor_index, s_act
 		long prop_ref_index = actor->goal_prop_ref_index;
 		s_prop_node_view *node = prop_node_get(prop_ref_index);
 		prop_update_path_location(prop_ref_index);
-		// prop_node_state returns the behavior view of the same observation.
-		s_actor_object_observation *state = (s_actor_object_observation *)prop_node_state(node);
+		// prop_node_observation returns the behavior view of the same observation.
+		s_actor_object_observation *state = (s_actor_object_observation *)prop_node_observation(node);
 		// Flight needs the torso from the full observation. Sector routes use the path location.
 		if (*route_mode == _route_flight)
 		{
@@ -509,7 +509,7 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 					case _route_direct_perch:
 						// A clear approach needs only the final perch step.
 						route_found = actor_build_direct_perch_path(actor_index, actor->firing_position_reference,
-							(s_actor_move_request *)&actor->has_valid_path);
+							(s_actor_route_view *)&actor->has_valid_path);
 						break;
 					case _route_flight:
 					{
@@ -562,8 +562,8 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 							actor_build_path_settings(actor_index, &settings);
 							byte *buffer = ai_scratch_buffer_get();
 							s_path_search_state *state = (s_path_search_state *)buffer;
-							// The saved path location starts at the link exclusion mask.
-							path_search_initialize(state, (s_path_location *)&actor->path_exclusion_mask,
+							// The actor's s_path_link_exclusions starts at the exclusion mask.
+							path_search_initialize(state, (s_path_link_exclusions *)&actor->path_exclusion_mask,
 								&settings, &source, k_no_avoidance_cache);
 							path_set_destination(state, &actor->destination, actor->destination_sector_index,
 								actor->destination_radius);
@@ -578,7 +578,7 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 									actor_remember_firing_position(actor_index, actor->firing_position_reference, false);
 							}
 							else
-								*(s_path_location *)&actor->path_exclusion_mask = state->location;
+								*(s_path_link_exclusions *)&actor->path_exclusion_mask = state->link_exclusions;
 							ai_scratch_buffer_release(buffer);
 						}
 						break;

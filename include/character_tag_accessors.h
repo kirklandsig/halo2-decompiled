@@ -16,6 +16,9 @@
 /* The general settings can mark a character as flying regardless of its current physics mode. */
 enum { k_character_flying_flag = 2 };
 
+/* From this jump_height_class on, a character may jump to any height. */
+enum { k_first_unrestricted_jump_class = 7 };
+
 /* s_character_weapon_settings::flags: with this weapon the actor crouches at rest, and on foot it fires only when
    fully crouched. */
 enum { k_weapon_crouch_at_rest_flag = 2 };
@@ -381,7 +384,7 @@ struct s_character_definition
 	byte unknown14[0x18 - 0x14];
 	long creature_definition_index;
 	byte unknown1c[4];
-	long style_tag_index; /* The first style mask selects path surfaces. NONE uses the default mask.
+	long style_tag_index; /* The first style mask selects path links. NONE uses the default mask.
 	                         This style can also limit the actor's behaviors (actor_behavior_get_allowed_types).
 	                         It does not pick from style_blocks. The style from actor_get_style does. */
 	byte unknown24[4];
@@ -425,6 +428,13 @@ CHECK_OFFSET(s_character_definition, variants, 0x30);
 CHECK_OFFSET(s_character_definition, style_blocks, 0x64);
 CHECK_OFFSET(s_character_definition, weapons, 0xcc);
 CHECK_SIZE(s_character_definition, 0xec);
+
+/* s_character_tracking_settings::flags */
+enum
+{
+	k_tracking_crouch_flag = 1, /* The actor crouches while it tracks a target. */
+	k_tracking_half_throttle_flag = 2 /* It moves at half throttle up to k_alert_fast_notice, unless it crouches for the first flag. */
+};
 
 /* Settings for tracking and searching for a target. Both behaviors draw their duration in seconds from minimum_time
    to maximum_time. Inspection uses the same block to score distances. The joint search has its own record,

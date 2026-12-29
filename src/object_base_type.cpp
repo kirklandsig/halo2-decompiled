@@ -496,7 +496,7 @@ bool __stdcall object_query_function_value(long object_index, long name, real *o
 		break;
 	// In multiplayer a player may have no shield to deplete.
 	case _object_function_shield_empty:
-		if ((g_current_game->game_type != _game_state_multiplayer || !((1 << object->object_type) & k_object_unit_mask) ||
+		if ((g_current_game->game_mode != _game_mode_multiplayer || !((1 << object->object_type) & k_object_unit_mask) ||
 			((s_unit_record *)object)->controlling_player == NONE ||
 			game_engine_get_maximum_shield(((s_unit_record *)object)->controlling_player, k_player_shield_limit_selector) > 0.0f) &&
 			object->shield_vitality == 0.0f)

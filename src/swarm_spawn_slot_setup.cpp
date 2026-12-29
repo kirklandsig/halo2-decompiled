@@ -37,6 +37,8 @@ static __forceinline real random_real_range(dword *seed, real lower, real upper)
 // Creates a swarm for an effect and records its source and launch settings in the spawn slot.
 // An instant event throws creatures in random directions. A longer event requests one facing forward.
 // The last creature added gets a new forward velocity drawn from the effect's speed range.
+// Nothing reads the spawn interval, so a longer event launches no more creatures later. A slot with a duration
+// above zero stays taken until its source object is deleted (swarm_spawn_slots_clear_object).
 // @retail 0x2902b0
 void __stdcall swarm_initialize_spawn_slot(long character_index, long event_duration_ticks, long source_object_index, long node_index,
 	real minimum_speed, real maximum_speed, transform4x3f const *matrix, short slot_index)

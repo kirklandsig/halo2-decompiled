@@ -70,7 +70,7 @@ void c_havok_tree_penetration_query::havok_reversed_convex_welder_penetrations(
 // body against one tree part. The collector restores the caller's body order, moves
 // the contact point to the convex body and reverses the normal.
 // @retail 0x2f9dc0
-void c_havok_tree_closest_points::havok_reversed_convex_welder_proximity(
+void c_havok_tree_closest_points::havok_reversed_convex_welder_closest_points(
 	void const *wrapper_body, void const *convex_body, void const *input, void *collector)
 {
 	c_havok_reversed_point_collector swapped(collector);

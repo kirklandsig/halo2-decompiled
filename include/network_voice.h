@@ -68,16 +68,18 @@ public:
 	bool chat_data_ready[k_voice_controller_slots];         /* local speech since voice_do_work began */
 };
 
-/* The driver saves the four corner speakers' settings only on the first successful image load.
+/* The sound driver's record of the effects image, the program that the sound processor runs.
+   Voice chat takes only the description from it.
+   The driver saves the four corner speakers' settings only on the first successful image load.
    At frame end it restores speaker effects used last frame but unused this frame. */
 struct s_voice_effects
 {
 	LPDSEFFECTIMAGEDESC description;
-	short indices[k_image_effect_count]; /* requested buffer per effect, initially NONE */
+	short buffer_indices[k_image_effect_count]; /* requested buffer per effect, initially NONE */
 	word used_this_frame;               /* even if settings stayed the same */
 	word used_last_frame;
 	byte unknown26[2];
-	dword effects[k_sound_corner_speaker_count][k_speaker_settings_words];
+	dword speaker_settings[k_sound_corner_speaker_count][k_speaker_settings_words]; /* by e_sound_speaker */
 };
 
 extern s_voice_effects *g_sound_effects_image;
@@ -210,7 +212,8 @@ bool __fastcall voice_players_on_same_side(long local_player, long remote_player
 
 /* Returns true if the member is a direct voice destination, false without a roster.
    A member is one machine. The relay targets every member. Other machines check
-   the routes of local players with voice on and unrestricted, even if they cannot talk. */
+   the routes of local players with voice on and unrestricted. A player who cannot talk has
+   no listeners and adds no target. */
 bool __fastcall voice_member_is_route_target(long member);
 
 /* True when chat is enabled and at least one channel has speech queued for the member with this index. */

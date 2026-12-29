@@ -94,7 +94,7 @@ enum
 // @retail 0x1321f0
 bool visibility_cluster_is_visible(long cluster_index, s_visible_cluster_bits_view const *query)
 {
-	return (query->flags[cluster_index >> k_visibility_word_shift] & (1 << (cluster_index & k_visibility_bit_mask))) != 0;
+	return (query->found_cluster_bits[cluster_index >> k_visibility_word_shift] & (1 << (cluster_index & k_visibility_bit_mask))) != 0;
 }
 
 // Returns true if the first cluster has the higher level index.
@@ -139,22 +139,22 @@ void visibility_find_clusters_in_sphere(s_visibility_query *query)
 	}
 
 	// Keep the order of discovery in clusters and sort a separate array of indices.
-	query->context->cluster_count = count;
-	for (long i = 0; i < query->context->cluster_count; i++)
+	query->found_clusters->cluster_count = count;
+	for (long i = 0; i < query->found_clusters->cluster_count; i++)
 	{
-		s_visible_cluster_volumes *entry = &query->context->clusters[i];
+		s_visible_cluster_volumes *entry = &query->found_clusters->clusters[i];
 		entry->index = clusters[i];
 		entry->counts[0] = 0;
-		query->context->order[i] = i;
+		query->found_clusters->order[i] = i;
 	}
 	c_array_sorter sorter;
-	sorter.sort_4byte(query->context->order, query->context->cluster_count, visibility_cluster_sort_compare, query->context);
+	sorter.sort_4byte(query->found_clusters->order, query->found_clusters->cluster_count, visibility_cluster_sort_compare, query->found_clusters);
 }
 
-// Each overlap reserves space for the unclipped convex hull but uses only the clipped bounds.
-
-/* The projected bounds of a filter volume, clipped to the query volume's rectangle, and the indices of
-   the query volume and its camera. */
+/* An overlap between a view volume of the filter and one of the query. It holds the projected bounds of the
+   filter volume, clipped to the query volume's rectangle, and the indices of the query volume and its camera.
+   Each overlap reserves space for the unclipped convex hull but uses only the clipped bounds.
+   The query only writes these records. No code reads them. */
 struct s_volume_overlap
 {
 	s_projected_frustum projected_frustum;
@@ -188,7 +188,7 @@ void visibility_add_light(s_visibility_query *query, long light_index, long clus
 				real radius = light->radius;
 				char intersects = true;
 				if (query->query_type == _visibility_query_through_portals)
-					intersects = frustum_set_test_sphere(query->context,
+					intersects = frustum_set_test_sphere(query->found_clusters,
 						cluster_slot, &center, radius, &visible);
 				else if (query->query_type == _visibility_query_in_sphere)
 					intersects = (char)points_are_within_distance(&query->center, &center, query->radius + radius);
@@ -216,7 +216,7 @@ PRIVATE __forceinline real point_get_distance_in_doubles(point3f const *first_po
 // Lighting and shadow flags stay true unless a passing sphere misses an enabled filter.
 // @retail 0x132e60
 bool visibility_sphere_check_against_query(s_visibility_query *query, point3f const *center, real radius,
-	c_entry_list *filter_list, long item_index, short cluster_slot, bool skip_frustum_test,
+	c_visible_item_list *filter_list, long item_index, short cluster_slot, bool skip_frustum_test,
 	bool *contained, bool *is_lit, bool *casts_shadow)
 {
 	bool result = true;
@@ -226,7 +226,7 @@ bool visibility_sphere_check_against_query(s_visibility_query *query, point3f co
 	if (query->query_type == _visibility_query_through_portals)
 	{
 		if (!skip_frustum_test)
-			result = frustum_set_test_sphere(query->context,
+			result = frustum_set_test_sphere(query->found_clusters,
 				cluster_slot, center, radius, contained);
 		else
 			result = true;
@@ -280,10 +280,10 @@ long visibility_query_begin(s_visibility_query *query, long mode, s_planar_camer
 		query->plane.d += plane_offset;
 	}
 
-	void *destination = query->context->cameras;
+	void *destination = query->found_clusters->cameras;
 	if (cameras != destination)
 		memcpy(destination, cameras, camera_count * sizeof(s_planar_camera));
-	query->context->camera_count = (short)camera_count;
+	query->found_clusters->camera_count = (short)camera_count;
 	if (cluster == NONE)
 		location_find_for_position(location, center);
 
@@ -333,25 +333,26 @@ dword *visibility_allocate_bit_vector(long bit_count, s_visibility_query *query)
 }
 
 // Claims a cluster mask, sets the bit for the cluster's position in the query results and returns the mask's
-// index. A full pool returns index zero without setting the bit.
+// index. A cluster mask marks the found clusters that one object or instance lies in, one bit per position.
+// A full pool returns index zero without setting the bit.
 // @retail 0x134300
 long visibility_new_cluster_mask(s_visibility_query *query, short cluster_slot)
 {
-	long index = query->entry_count++;
+	long index = query->cluster_mask_count++;
 	if (index >= 0 && index < k_visibility_cluster_mask_limit)
 	{
-		query->entries[index][3] = 0;
-		query->entries[index][2] = 0;
-		query->entries[index][1] = 0;
-		query->entries[index][0] = 0;
-		query->entries[(short)index][cluster_slot >> (long)k_visibility_word_shift] |= 1 << (cluster_slot & k_visibility_bit_mask);
+		query->cluster_masks[index][3] = 0;
+		query->cluster_masks[index][2] = 0;
+		query->cluster_masks[index][1] = 0;
+		query->cluster_masks[index][0] = 0;
+		query->cluster_masks[(short)index][cluster_slot >> (long)k_visibility_word_shift] |= 1 << (cluster_slot & k_visibility_bit_mask);
 		return index;
 	}
-	query->entry_count = k_visibility_cluster_mask_limit;
+	query->cluster_mask_count = k_visibility_cluster_mask_limit;
 	return 0;
 }
 
-// Empties the query's lists and resets its indices, visibility bits and pools.
+// Empties the query's lists and resets its cluster positions, cluster bits and pools.
 // Only the first pool_used words are cleared, even if a reused vector extends farther.
 // Cluster masks are cleared on allocation.
 // @retail 0x1348e0
@@ -361,19 +362,19 @@ void visibility_query_clear(s_visibility_query *query)
 	query->lists[_visibility_list_lights]->count = 0;
 	query->lists[_visibility_list_objects]->count = 0;
 	query->lists[_visibility_list_instances]->count = 0;
-	memset(query->flags, 0, sizeof(query->flags));
+	memset(query->found_cluster_bits, 0, sizeof(query->found_cluster_bits));
 	memset(query->pool, 0, query->pool_used * sizeof(dword));
 	query->pool_used = 0;
-	query->entry_count = 0;
+	query->cluster_mask_count = 0;
 	for (long i = 0; i < k_visible_cluster_limit; i++)
 	{
-		query->indices[i] = NONE;
+		query->found_cluster_positions[i] = NONE;
 	}
 }
 
 // Packs what the query found out about an item into the k_visible_item_ flags of its list entry.
 // @retail 0x132b10
-dword visibility_pack_entry_flags(bool is_lit, bool casts_shadow, bool is_in_planar_fog, bool is_in_sky,
+dword visibility_pack_item_flags(bool is_lit, bool casts_shadow, bool is_in_planar_fog, bool is_in_sky,
 	bool is_contained, bool is_behind, bool is_in_front)
 {
 	return (is_in_front ? k_visible_item_is_in_front_flag : 0) |
@@ -385,6 +386,7 @@ dword visibility_pack_entry_flags(bool is_lit, bool casts_shadow, bool is_in_pla
 		(is_behind ? k_visible_item_is_behind_flag : 0);
 }
 
+// The layout of a 16-bit real in the pixels of a bitmap. real_from_half_float unpacks it for bitmap_decode_pixel.
 // The packed exponent occupies the low five bits, below the mantissa.
 // Move the sign and mantissa into place and change the exponent bias from 15 to 127.
 enum
@@ -422,18 +424,18 @@ inline real real_from_half_float(word packed)
 // @retail 0x134980
 void visibility_query_allocate(s_visibility_query *query, s_visibility_query_sizes const *sizes, s_visible_cluster_collection *context)
 {
-	query->context = context;
+	query->found_clusters = context;
 	query->sizes = *sizes;
-	query->lists[_visibility_list_clusters] = new c_entry_list(query->sizes.list_sizes[_visibility_list_clusters]);
-	query->lists[_visibility_list_objects] = new c_entry_list(query->sizes.list_sizes[_visibility_list_objects]);
-	query->lists[_visibility_list_instances] = new c_entry_list(query->sizes.list_sizes[_visibility_list_instances]);
+	query->lists[_visibility_list_clusters] = new c_visible_item_list(query->sizes.list_sizes[_visibility_list_clusters]);
+	query->lists[_visibility_list_objects] = new c_visible_item_list(query->sizes.list_sizes[_visibility_list_objects]);
+	query->lists[_visibility_list_instances] = new c_visible_item_list(query->sizes.list_sizes[_visibility_list_instances]);
 	query->lists[_visibility_list_lights] = NULL;
 	if (query->sizes.list_sizes[_visibility_list_lights])
 	{
-		query->lists[_visibility_list_lights] = new c_entry_list(query->sizes.list_sizes[_visibility_list_lights]);
+		query->lists[_visibility_list_lights] = new c_visible_item_list(query->sizes.list_sizes[_visibility_list_lights]);
 	}
 	query->pool_used = 0;
-	query->entry_count = 0;
+	query->cluster_mask_count = 0;
 	query->overlaps.records = NULL;
 	if (query->sizes.record_count)
 	{
@@ -512,7 +514,8 @@ void visibility_free_queries(void)
 	}
 }
 
-/* Moves objects with light transfer entries in their render model to the front of the list. */
+/* Moves objects with light transfer entries in their render model to the front of the list.
+   Light transfer works out light at each vertex from weights stored with the model. */
 // @retail 0x134240
 void visibility_move_lit_models_first(s_visibility_query *query)
 {
@@ -580,8 +583,8 @@ real cosine_transition_evaluate(real fraction)
 		(transition_cosine(fraction) > 1.0f ? 1.0f : transition_cosine(fraction));
 }
 
-/* Tells which sides of the query's plane a sphere touches. Both sides count if the sphere touches or crosses
-   the plane or the query has none. */
+/* Tells which sides of the query's plane a sphere touches. The plane splits the view into a near and a far
+   layer for depth blur. Both sides count if the sphere touches or crosses the plane or the query has none. */
 // @retail 0x132fd0
 void visibility_get_plane_sides(s_visibility_query const *query, point3f const *center, bool *behind, bool *in_front, real radius)
 {
@@ -672,7 +675,7 @@ void visibility_add_object(s_visibility_query *query, long object_index, short c
 		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 
 		// Reuse one pointer for the filter query and its object list for the original compiler.
-		c_entry_list *filter = (c_entry_list *)query->filter;
+		c_visible_item_list *filter = (c_visible_item_list *)query->filter;
 		if (filter)
 			filter = ((s_visibility_query *)filter)->lists[_visibility_list_objects];
 
@@ -702,7 +705,7 @@ void visibility_add_object(s_visibility_query *query, long object_index, short c
 			bool in_front;
 			bool behind;
 			visibility_get_plane_sides(query, center, &behind, &in_front, radius);
-			dword flags = visibility_pack_entry_flags(is_lit, casts_shadow, is_in_planar_fog,
+			dword flags = visibility_pack_item_flags(is_lit, casts_shadow, is_in_planar_fog,
 				is_in_sky, contained, behind, in_front);
 			long mask_index = NONE;
 			if (!(flags & k_visible_item_is_contained_flag) && OBJECT_HAS_LIGHTMAP_MODELS(object))
@@ -714,7 +717,7 @@ void visibility_add_object(s_visibility_query *query, long object_index, short c
 	else
 	{
 		// On later visits, update any cluster mask without retesting the sphere.
-		c_entry_list *list = query->lists[_visibility_list_objects];
+		c_visible_item_list *list = query->lists[_visibility_list_objects];
 		short index = NONE;
 		bool found = false;
 		for (long i = 0; i < list->count && !found; i++)
@@ -722,11 +725,11 @@ void visibility_add_object(s_visibility_query *query, long object_index, short c
 			found = list->item_indices[(short)i] == object_index;
 			index = (short)i;
 		}
-		if (!(list->entry_flags[index] & k_visible_item_is_contained_flag))
+		if (!(list->item_flags[index] & k_visible_item_is_contained_flag))
 		{
 			short mask_index = list->cluster_mask_indices[index];
 			if (mask_index != NONE)
-				query->entries[mask_index][cluster_slot >> (long)k_visibility_word_shift] |= 1 << (cluster_slot & k_visibility_bit_mask);
+				query->cluster_masks[mask_index][cluster_slot >> (long)k_visibility_word_shift] |= 1 << (cluster_slot & k_visibility_bit_mask);
 		}
 
 		// Fog and sky membership accumulate across clusters. Keep the separate
@@ -738,7 +741,7 @@ void visibility_add_object(s_visibility_query *query, long object_index, short c
 			{
 				if (list->item_indices[(short)i] == object_index)
 				{
-					short *flags = &list->entry_flags[(short)i];
+					short *flags = &list->item_flags[(short)i];
 					*flags |= k_visible_item_is_in_planar_fog_flag;
 					break;
 				}
@@ -752,7 +755,7 @@ void visibility_add_object(s_visibility_query *query, long object_index, short c
 			{
 				if (list->item_indices[(short)i] == object_index)
 				{
-					short *flags = &list->entry_flags[(short)i];
+					short *flags = &list->item_flags[(short)i];
 					*flags |= k_visible_item_is_in_sky_flag;
 					break;
 				}
@@ -766,13 +769,13 @@ void visibility_add_object(s_visibility_query *query, long object_index, short c
 // @retail 0x133390
 void visibility_submit_clusters(s_visibility_query const *query)
 {
-	c_entry_list *cluster_list = query->lists[_visibility_list_clusters];
+	c_visible_item_list *cluster_list = query->lists[_visibility_list_clusters];
 	for (long list_index = 0; list_index < cluster_list->count; list_index++)
 	{
-		dword geometry_flags = visibility_get_geometry_flags(query, cluster_list->entry_flags[(short)list_index]);
+		dword geometry_flags = visibility_get_geometry_flags(query, cluster_list->item_flags[(short)list_index]);
 		long cluster_index = cluster_list->item_indices[(short)list_index];
 		// A byte of all ones must widen back to NONE.
-		short found_index = ((signed char const *)query->indices)[(short)cluster_index];
+		short found_index = ((signed char const *)query->found_cluster_positions)[(short)cluster_index];
 		s_level_cluster const *cluster = &g_loaded_level_section->clusters[cluster_index];
 		point3f center;
 		real_point3d_set(&center, (cluster->bounds[0][0] + cluster->bounds[0][1]) * 0.5f,
@@ -794,6 +797,7 @@ void visibility_submit_clusters(s_visibility_query const *query)
 		if (!(view_depth > k_visibility_minimum_depth))
 			view_depth = k_visibility_minimum_depth;
 		real screen_size = (g_render_view_storage.projection.scale.y / view_depth) * bounding_radius * 2.0f;
+		// A cluster has no model, transform, override material or depth group. Those arguments stay empty.
 		visible_geometry_add(cluster_index, geometry_flags | VISIBLE_ENTRY_FLAG(_visible_entry_tests_parts_bit),
 			NONE, NONE, 0, NONE, 0, NULL,
 			found_index, k_opaque, NULL, NONE, screen_size, NONE, NONE, false, false,
@@ -814,7 +818,7 @@ void __stdcall visibility_submit_instances(s_visibility_query *query)
 		long instance_index = (short)query->lists[_visibility_list_instances]->item_indices[(short)list_index];
 		s_structure_geometry_instance *instance = &bsp->instances[(short)instance_index];
 		dword geometry_flags = visibility_get_geometry_flags(query,
-			query->lists[_visibility_list_instances]->entry_flags[(short)list_index]);
+			query->lists[_visibility_list_instances]->item_flags[(short)list_index]);
 		point3f const *bounds_center = &instance->center;
 		real view_depth = bounds_center->z * g_render_view_storage.projection.camera.world_z_axis.k +
 			bounds_center->y * g_render_view_storage.projection.camera.world_y_axis.k +
@@ -843,7 +847,7 @@ void __stdcall visibility_submit_instances(s_visibility_query *query)
 
 		// Skip fully faded geometry but leave a flag on the query result.
 		byte opacity_byte = (byte)(long)(opacity * k_opacity_byte_scale);
-		if (!(query->lists[_visibility_list_instances]->entry_flags[(short)list_index] &
+		if (!(query->lists[_visibility_list_instances]->item_flags[(short)list_index] &
 			k_visible_item_is_contained_flag))
 			geometry_flags |= VISIBLE_ENTRY_FLAG(_visible_entry_tests_parts_bit);
 		else
@@ -857,20 +861,20 @@ void __stdcall visibility_submit_instances(s_visibility_query *query)
 				false, false, false, 0.0f, 0.0f, 0.0f, 0, bounds_center, instance->radius);
 		}
 		else
-			query->lists[_visibility_list_instances]->entry_flags[(short)list_index] |= k_visible_item_is_faded_out_flag;
+			query->lists[_visibility_list_instances]->item_flags[(short)list_index] |= k_visible_item_is_faded_out_flag;
 		list_index++;
 	}
 }
 
 // Returns true if it appends the item with its flags and cluster mask index.
 // The last slot stays free. If no other slot is available, the function returns false.
-// Inline c_entry_list::add with a zero unused value to match the original's code.
-__forceinline bool visibility_append(c_entry_list *list, long index, short flags, short cluster_mask_index)
+// Inline c_visible_item_list::add with a zero unused value to match the original's code.
+__forceinline bool visibility_append(c_visible_item_list *list, long index, short flags, short cluster_mask_index)
 {
 	if ((word)list->count < list->maximum_count - 1)
 	{
 		list->item_indices[(word)list->count] = index;
-		list->entry_flags[(word)list->count] = flags;
+		list->item_flags[(word)list->count] = flags;
 		list->unused_values[(word)list->count] = 0;
 		list->cluster_mask_indices[(word)list->count] = cluster_mask_index;
 		list->count++;
@@ -880,7 +884,7 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 }
 
 // Returns the instances that the query's filter has found, or NULL without a filter.
-static inline c_entry_list *visibility_filter_instance_list(s_visibility_query const *query)
+static inline c_visible_item_list *visibility_filter_instance_list(s_visibility_query const *query)
 {
 	if (!query->filter)
 		return NULL;
@@ -888,8 +892,8 @@ static inline c_entry_list *visibility_filter_instance_list(s_visibility_query c
 }
 
 // Builds the cluster and instance lists from the clusters the search reaches.
-// A query that skips geometry leaves both lists empty and records no cluster bits or indices.
-// Otherwise it records every reached cluster in flags and indices. Only clusters with geometry enter
+// A query that skips geometry leaves both lists empty and records no cluster bits or positions.
+// Otherwise it records every reached cluster in found_cluster_bits and found_cluster_positions. Only clusters with geometry enter
 // the cluster list. If the filter misses such a cluster, this pass also skips its instances there.
 // @retail 0x134390
 void __stdcall visibility_gather_clusters_and_instances(s_visibility_query *query)
@@ -898,13 +902,13 @@ void __stdcall visibility_gather_clusters_and_instances(s_visibility_query *quer
 		return;
 
 	// Record every reached cluster before filtering the geometry it contains.
-	for (long i = 0; (short)i < query->context->cluster_count; i++)
+	for (long i = 0; (short)i < query->found_clusters->cluster_count; i++)
 	{
-		s_visible_cluster_volumes *item = &query->context->clusters[(short)i];
+		s_visible_cluster_volumes *item = &query->found_clusters->clusters[(short)i];
 		s_level_cluster *cluster = &g_loaded_level_section->clusters[item->index];
-		query->flags[item->index >> (long)k_visibility_word_shift] |= 1 << (item->index & k_visibility_bit_mask);
+		query->found_cluster_bits[item->index >> (long)k_visibility_word_shift] |= 1 << (item->index & k_visibility_bit_mask);
 		// Each cleared long holds four one-byte positions in the result array.
-		((byte *)query->indices)[item->index] = (byte)i;
+		((byte *)query->found_cluster_positions)[item->index] = (byte)i;
 
 		// Even a cluster without geometry can contain instances. Only its own
 		// geometry needs the bounding sphere and plane test here.
@@ -926,7 +930,7 @@ void __stdcall visibility_gather_clusters_and_instances(s_visibility_query *quer
 			// A missed cluster skips its instances here. Other clusters can still supply them.
 			if (query->filter && (query->query_flags & k_visibility_query_has_filter_flag))
 			{
-				c_entry_list *list = query->filter->lists[_visibility_list_clusters];
+				c_visible_item_list *list = query->filter->lists[_visibility_list_clusters];
 				short index = NONE;
 				for (long j = 0; j < (word)list->count; j++)
 				{
@@ -945,11 +949,11 @@ void __stdcall visibility_gather_clusters_and_instances(s_visibility_query *quer
 				k_visible_item_is_in_planar_fog_flag : 0) |
 				(behind ? k_visible_item_is_behind_flag : 0) |
 				(k_visible_item_is_lit_flag | k_visible_item_casts_shadow_flag);
-			c_entry_list *list = query->lists[_visibility_list_clusters];
+			c_visible_item_list *list = query->lists[_visibility_list_clusters];
 			if ((word)list->count < list->maximum_count - 1)
 			{
 				list->item_indices[(word)list->count] = cluster_index;
-				list->entry_flags[(word)list->count] = (in_front ? k_visible_item_is_in_front_flag : 0) | flags;
+				list->item_flags[(word)list->count] = (in_front ? k_visible_item_is_in_front_flag : 0) | flags;
 				list->unused_values[(word)list->count] = 0;
 				list->cluster_mask_indices[(word)list->count] = NONE;
 				list->count++;
@@ -966,7 +970,7 @@ void __stdcall visibility_gather_clusters_and_instances(s_visibility_query *quer
 				current_bsp->instance_definitions, instance->definition_index);
 			if (g_cluster_marks_storage.instance_visit_stamps[(short)instance_index] != g_cluster_marks_storage.current_instance_stamp)
 			{
-				c_entry_list *filter = visibility_filter_instance_list(query);
+				c_visible_item_list *filter = visibility_filter_instance_list(query);
 				if (definition->section.info.subpart_count > 0)
 				{
 					bool contained, is_lit, casts_shadow;
@@ -997,7 +1001,7 @@ void __stdcall visibility_gather_clusters_and_instances(s_visibility_query *quer
 			else
 			{
 				// A new cluster can add fog even when the whole instance is visible.
-				c_entry_list *list = query->lists[_visibility_list_instances];
+				c_visible_item_list *list = query->lists[_visibility_list_instances];
 				short index = NONE;
 				bool found = false;
 				for (long k = 0; k < list->count && !found; k++)
@@ -1005,13 +1009,13 @@ void __stdcall visibility_gather_clusters_and_instances(s_visibility_query *quer
 					found = list->item_indices[(short)k] == instance_index;
 					index = (short)k;
 				}
-				if (!(list->entry_flags[index] & k_visible_item_is_contained_flag))
+				if (!(list->item_flags[index] & k_visible_item_is_contained_flag))
 				{
 					short mask_index = list->cluster_mask_indices[index];
-					query->entries[mask_index][(short)i >> (long)k_visibility_word_shift] |= 1 << ((short)i & k_visibility_bit_mask);
+					query->cluster_masks[mask_index][(short)i >> (long)k_visibility_word_shift] |= 1 << ((short)i & k_visibility_bit_mask);
 				}
 				if (cluster_contains_fog(item->index, g_render_view_storage.view_context.plane_tag_index))
-					query->lists[_visibility_list_instances]->entry_flags[index] |= k_visible_item_is_in_planar_fog_flag;
+					query->lists[_visibility_list_instances]->item_flags[index] |= k_visible_item_is_in_planar_fog_flag;
 			}
 		}
 	}
@@ -1042,9 +1046,9 @@ __forceinline long visibility_next(s_record_pool *pool, long *next)
 void __stdcall visibility_gather_objects_and_lights(s_visibility_query *query)
 {
 	short sky_cluster = NONE;
-	for (long i = 0; i < query->context->cluster_count; i++)
+	for (long i = 0; i < query->found_clusters->cluster_count; i++)
 	{
-		s_visible_cluster_collection *context = query->context;
+		s_visible_cluster_collection *context = query->found_clusters;
 		s_visible_cluster_volumes *entry = &context->clusters[i];
 		long cluster = entry->index;
 		bool is_in_planar_fog = cluster_contains_fog(cluster, g_render_view_storage.view_context.plane_tag_index);
@@ -1239,15 +1243,15 @@ s_visibility_query *visibility_query_run(long mode, long flags, s_planar_camera 
 	switch (query_type)
 	{
 	case _visibility_query_through_portals:
-		visibility_find_clusters_through_portals(camera_count, cameras, query->location.cluster_index, query->context);
+		visibility_find_clusters_through_portals(camera_count, cameras, query->location.cluster_index, query->found_clusters);
 		if (query->filter)
-			visibility_intersect_queries(query, query->context, query->filter->context);
+			visibility_intersect_queries(query, query->found_clusters, query->filter->found_clusters);
 		break;
 	case _visibility_query_in_sphere:
 		visibility_find_clusters_in_sphere(query);
 		break;
 	case _visibility_query_from_level:
-		visibility_find_potential_clusters(cluster, query->context, cameras);
+		visibility_find_potential_clusters(cluster, query->found_clusters, cameras);
 		break;
 	}
 

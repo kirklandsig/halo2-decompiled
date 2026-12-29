@@ -17,7 +17,8 @@ enum
 	_geometry_block_optional_bit = 2,
 	k_geometry_block_optional_flag = 1 << _geometry_block_optional_bit,
 	/* Requests priority 5 instead of optional (1) or required (2).
-	   An enabled explicit wait takes precedence at 7. A new urgent read starts at 2. */
+	   An enabled explicit wait takes precedence at 7. A new urgent read starts at 2.
+	   The comment on geometry_cache_block_acquire says which reads are urgent. */
 	_geometry_block_raised_priority_bit = 3,
 	k_geometry_block_raised_priority_flag = 1 << _geometry_block_raised_priority_bit,
 	k_geometry_block_read_and_wait = k_geometry_block_read_flag | k_geometry_block_wait_flag,
@@ -25,7 +26,9 @@ enum
 
 /* File location and cache slot for one of a tag's blocks. Each model section has its own record.
    Sizes and offsets are in bytes. The loader reads the start as s_fixup_group for its typed
-   resource array. Each fixup tells the loader where to put an address or vertex buffer. */
+   resource array. Each fixup tells the loader where to put an address or vertex buffer.
+   A loaded block holds an eight-byte header, then the section, then the resource data to which
+   the fixups point. */
 struct s_geometry_block_info
 {
 	long block_offset;  /* The high two bits select the map file. The low 30 give the byte offset. */

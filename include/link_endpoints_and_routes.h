@@ -11,7 +11,20 @@
 /* What the link sends at most in one packet. */
 enum { k_maximum_packet_bytes = 1304 };
 
-/* The wire size estimate rounds the payload up to a multiple of eight bytes and counts voice bytes as they are. */
+/* The endpoints of the link, each a socket with its own port. */
+enum e_link_endpoint
+{
+	_link_endpoint_connection, /* connections to other machines */
+	_link_endpoint_loopback_first, /* the two ends of a connection within this machine */
+	_link_endpoint_loopback_second,
+	_link_endpoint_out_of_band, /* the message gateway's, for packets that belong to no connection */
+
+	k_link_endpoint_count
+};
+
+/* Values for s_bitstream::byte_alignment, in bytes. The size of a written stream is rounded up to a multiple of it.
+   Connection packets are written with the payload alignment. The wire size estimate rounds the payload in the same
+   way and counts voice bytes as they are. An alignment of one leaves the size unchanged. */
 enum
 {
 	k_link_payload_alignment = 8,
@@ -39,8 +52,9 @@ bool __fastcall network_link_open(c_packet_link *link);
 bool __fastcall network_link_initialize(c_packet_link *link);
 
 /* Returns the first matching connection index or NONE. All endpoints compare addresses without ports.
-   Use endpoint 0 for ordinary connections. Loopback endpoints 1 and 2 each select an open connection
-   that sends through the other endpoint. */
+   endpoint_index is the e_link_endpoint on which a packet from the address arrives. Each of the two loopback
+   endpoints selects an open connection that sends through the other one. Any other endpoint accepts the first
+   connection with this address. */
 long __fastcall network_link_find_connection(
 	c_packet_link *link, long endpoint_index, s_network_address_and_port const *address);
 
@@ -57,9 +71,10 @@ bool __fastcall network_link_add_route(
    The loop skips that replacement, so some connections can stay open. */
 void __fastcall network_link_close_connections(c_packet_link *link);
 
-/* Updates connections in route order. If the slot reports an unreachable host after the update,
-   the link closes the original connection if still open. An update or close can move the last route
-   into the slot. The loop skips its update and can clear its host_unreachable flag without closing it. */
+/* Updates the connection of each route, in route order, and closes it if a send has found its host
+   unreachable. The loop reads that flag from the route's slot after the update and closes only the
+   connection it updated, if still open. An update or close can move the last route into the slot. The loop
+   skips the replacement's update and can clear its host_unreachable flag without closing it. */
 void __fastcall network_link_update_connections(c_packet_link *link);
 
 /* Tries to send the gateway's packet without a connection. Optional size_out gives estimated wire bytes
@@ -80,7 +95,7 @@ void __fastcall network_link_send_connection_packet(
 	void const *voice, long *size_out);
 
 /* Receives packets and passes on those with a nonzero sender address and valid format.
-   Any nonempty packet from a nonzero address, ignoring the port, restarts the search at endpoint zero
+   Any nonempty packet from a nonzero address, ignoring the port, restarts the search at the first endpoint
    even if malformed. A full pass without such a packet ends the loop. */
 void __fastcall network_link_receive(c_packet_link *link);
 

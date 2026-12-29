@@ -41,7 +41,7 @@ struct s_deflate_stream
 	dword input_left;
 	dword total_input;
 	byte *output;
-	dword output_size;
+	dword output_left;
 	dword total_output;
 	char const *message;
 	s_deflate_state *state;
@@ -75,7 +75,7 @@ long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, byte 
 	stream.input = source;
 	stream.input_left = source_size;
 	stream.output = destination;
-	stream.output_size = *destination_size;
+	stream.output_left = *destination_size;
 	stream.allocate = allocate;
 	stream.release = release;
 	stream.opaque = opaque;

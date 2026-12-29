@@ -1,4 +1,5 @@
-/* The game packs uploads and the game state for a joining machine into length-prefixed zlib streams. */
+/* The game packs uploads and the game state for a joining machine into zlib streams. A prefix in front of
+   each stream gives its unpacked size. */
 
 #ifndef ZLIB_BLOCK_COMPRESS_H
 #define ZLIB_BLOCK_COMPRESS_H

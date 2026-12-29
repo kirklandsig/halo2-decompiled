@@ -10,7 +10,7 @@ static bool campaign_is_valid(long players)
 {
 	static s_game_options options;
 	memset(&options, 0, sizeof(options));
-	options.game_type = _game_state_campaign;
+	options.game_mode = _game_mode_campaign_level;
 	options.ticks_per_second = TEST_TICKS_PER_SECOND;
 	strcpy(options.map_path, "a");
 	options.is_cooperative = players > 1;

@@ -12,11 +12,12 @@ struct s_path_node_position;
    On the ground, probes below the target or a sideways detour and writes sector_index only if it
    finds a sector. Even if no sector is found, approach_point receives the hit or, on a miss,
    the chosen destination.
+   approach_vertically selects the vertical approach, which boarding uses for actors that fly.
    A vertical approach skips the probe and leaves sector_index untouched. It aims one unit above the
    target until within two horizontal units. is_detour marks either a sideways or an upward offset.
    Both sector_index and is_detour are optional. */
 bool __stdcall vehicle_find_approach_point(
 	long actor_index, long object_index, point3f const *target_point, s_path_node_position *approach_point,
-	long *sector_index, bool can_approach_vertically, bool *is_detour);
+	long *sector_index, bool approach_vertically, bool *is_detour);
 
 #endif

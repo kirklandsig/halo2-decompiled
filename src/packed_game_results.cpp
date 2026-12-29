@@ -27,8 +27,9 @@ enum
 	k_packed_damage_category_copy_count = 45
 };
 
-/* Where layouts differ, the packer reads the game's s_..._source record and writes
-   the corresponding s_packed_... section of the upload. The short names identify the sections.
+/* Where the layout of the upload differs from the game's, two records describe a section.
+   s_..._source is this file's view of a record the game keeps elsewhere, such as s_game_results.
+   s_packed_... is the section of the upload written from it. The short names identify the sections.
      clc  a campaign level completion, with a ppr section for each controller
      grs  the results of a multiplayer game, with all the sections below except ppr
      vr   the rules of the game variant (tags 'bgvr' and 'egvr')
@@ -72,7 +73,8 @@ struct s_vr_source
 	byte secondary_starting_weapon;
 };
 
-// Only the palette indices, model and emblem travel in the appearance section.
+// The part of a player's appearance (s_player_appearance) that the upload keeps: the model, the emblem and
+// four palette indices of one byte each, held together in colors.
 struct s_pap_source
 {
 	long colors;
@@ -101,9 +103,9 @@ struct s_result_campaign_levels
 	dword levels[NUMBEROF(((s_player_profile *)0)->furthest_levels)];
 };
 
-struct s_result_group_name
+struct s_result_clan_name
 {
-	dword words[sizeof(((s_player_properties *)0)->group_title) / sizeof(dword)];
+	dword words[sizeof(((s_player_properties *)0)->clan_name) / sizeof(dword)];
 };
 
 /* The 12 bytes that identify a player (s_message_identity), as shorts because they start at offset 2 of
@@ -120,8 +122,8 @@ struct s_pcn_source
 	s_result_name display_name;
 	s_pap_source appearance;
 	byte remaining_appearance[sizeof(s_player_appearance) - sizeof(s_pap_source)];
-	s_result_group_name group_title;
-	s_message_identity group_identifier;
+	s_result_clan_name clan_name;
+	s_message_identity clan_id;
 	byte team_index;
 	byte handicap;
 	byte lobby_level;
@@ -226,8 +228,8 @@ struct s_packed_pcn
 	dword begin;
 	s_result_name display_name;
 	s_packed_pap appearance;
-	s_result_group_name group_title;
-	s_message_identity group_identifier;
+	s_result_clan_name clan_name;
+	s_message_identity clan_id;
 	byte team_index;
 	byte handicap;
 	byte lobby_level;
@@ -371,8 +373,8 @@ void packed_pcn_write(s_pcn_source const *source, s_packed_pcn *packed)
 	packed->begin = 'bpcn';
 	packed->display_name = source->display_name;
 	packed_pap_write(&source->appearance, &packed->appearance);
-	packed->group_title = source->group_title;
-	packed->group_identifier = source->group_identifier;
+	packed->clan_name = source->clan_name;
+	packed->clan_id = source->clan_id;
 	packed->team_index = source->team_index;
 	packed->handicap = source->handicap;
 	packed->lobby_level = source->lobby_level;
@@ -424,7 +426,7 @@ void packed_ppr_write(s_ppr_source const *source, s_packed_ppr *packed)
 }
 
 // A controller slot (s_player_slot_view) with its profile divided into the blocks the upload copies.
-struct s_result_profile_slot
+struct s_profile_slot_source
 {
 	dword flags;
 	byte skipped_slot_identity[0x14];
@@ -432,14 +434,14 @@ struct s_result_profile_slot
 	long profile_index;
 };
 
-CHECK_OFFSET(s_result_profile_slot, profile, offsetof(s_player_slot_view, profile));
-CHECK_OFFSET(s_result_profile_slot, profile_index, offsetof(s_player_slot_view, profile_index));
+CHECK_OFFSET(s_profile_slot_source, profile, offsetof(s_player_slot_view, profile));
+CHECK_OFFSET(s_profile_slot_source, profile_index, offsetof(s_player_slot_view, profile_index));
 
 // The options of the finished campaign level. campaign_advance_to_next_map passes a copy of s_current_game that
-// starts at game_type.
+// starts at game_mode.
 struct s_clc_source
 {
-	byte skipped_game_type_through_random_state[0x14];
+	byte skipped_game_mode_through_random_state[0x14];
 	long campaign_id;
 	long map_id;
 	s_result_map_path map_path;
@@ -448,7 +450,7 @@ struct s_clc_source
 	byte is_cooperative;
 };
 
-CHECK_OFFSET(s_clc_source, difficulty, offsetof(s_current_game, difficulty) - offsetof(s_current_game, game_type));
+CHECK_OFFSET(s_clc_source, difficulty, offsetof(s_current_game, difficulty) - offsetof(s_current_game, game_mode));
 
 // Returns the next controller slot, or NONE after the last slot or for an invalid index.
 // The caller starts with slot zero. NONE ends the walk and does not restart it.
@@ -475,20 +477,20 @@ static inline void packed_ppr_clear(s_packed_ppr *packed)
 
 // Returns a view of the controller slot with its profile divided into the blocks the upload copies.
 // Returns null for NONE.
-inline s_result_profile_slot *local_profile_slot_get(long index)
+inline s_profile_slot_source *local_profile_slot_get(long index)
 {
-	s_result_profile_slot *slot = NULL;
+	s_profile_slot_source *slot = NULL;
 
 	if (index != NONE)
 	{
-		slot = (s_result_profile_slot *)&g_player_slots[index];
+		slot = (s_profile_slot_source *)&g_player_slots[index];
 	}
 	return slot;
 }
 
 /* Copies a signed-in slot's profile and returns its index, even if NONE.
    A missing or signed-out slot returns NONE without copying. */
-PRIVATE __forceinline long player_slot_copy_active_profile(s_result_profile_slot const *slot, s_ppr_source *destination)
+PRIVATE __forceinline long player_slot_copy_active_profile(s_profile_slot_source const *slot, s_ppr_source *destination)
 {
 	long copied_index = NONE;
 	if (slot && (slot->flags & _player_slot_flag_signed_in))
@@ -520,7 +522,7 @@ void packed_clc_write(s_clc_source const *source, s_packed_clc *packed)
 	// A signed-in slot without a profile index also gets an empty record.
 	for (slot_index = 0; slot_index != NONE; slot_index = local_profile_next(slot_index))
 	{
-		s_result_profile_slot *slot = local_profile_slot_get(slot_index);
+		s_profile_slot_source *slot = local_profile_slot_get(slot_index);
 
 		s_ppr_source profile;
 		long profile_index = player_slot_copy_active_profile(slot, &profile);
@@ -555,7 +557,7 @@ struct s_pst_source
    players, then team statistics. */
 struct s_sta_source
 {
-	s_pst_source entries[k_results_slot_count];
+	s_pst_source player_rows[k_results_slot_count];
 	short pairs[k_results_slot_count][k_results_slot_count][k_results_pair_statistics];
 	short team_statistics[k_results_slot_count][k_results_statistic_count];
 };
@@ -598,7 +600,7 @@ struct s_packed_team_statistics
 struct s_packed_sta
 {
 	dword begin;
-	s_packed_pst entries[k_results_slot_count];
+	s_packed_pst player_rows[k_results_slot_count];
 	s_packed_sta_pair pairs[k_results_slot_count][k_results_slot_count];
 	s_packed_team_statistics team_statistics[k_results_slot_count];
 	dword end;
@@ -620,7 +622,8 @@ static inline void packed_shorts_write(long *packed_count, short *packed, short 
 }
 
 // Packs player statistics and medals, kills and deaths for each pair of players, and team statistics.
-// Copies each counter as a whole short, including its flag bit, and records how many shorts were copied.
+// Copies each counter as a whole short, including its top bit (has_new_value in s_game_results_counter),
+// and records how many shorts were copied.
 // @retail 0x1c6010
 void packed_sta_write(s_sta_source const *source, s_packed_sta *packed)
 {
@@ -632,23 +635,26 @@ void packed_sta_write(s_sta_source const *source, s_packed_sta *packed)
 	// Each player has a row of statistics, medals and damage categories.
 	for (i = 0; i < k_results_slot_count; i++)
 	{
-		packed->entries[i].begin = 'bpst';
-		packed_shorts_write(&packed->entries[i].statistic_count, packed->entries[i].statistics,
-			source->entries[i].statistics, k_results_statistic_count);
-		packed_shorts_write(&packed->entries[i].medal_count, packed->entries[i].medal_counts,
-			source->entries[i].medal_counts, k_game_medal_count);
-		packed->entries[i].damage_category_count = k_results_damage_categories;
+		packed->player_rows[i].begin = 'bpst';
+		packed_shorts_write(&packed->player_rows[i].statistic_count, packed->player_rows[i].statistics,
+			source->player_rows[i].statistics, k_results_statistic_count);
+		packed_shorts_write(&packed->player_rows[i].medal_count, packed->player_rows[i].medal_counts,
+			source->player_rows[i].medal_counts, k_game_medal_count);
+		packed->player_rows[i].damage_category_count = k_results_damage_categories;
 		for (j = 0; j < k_results_damage_categories; j++)
 		{
-			packed->entries[i].damage_categories[j].category_flag =
-				source->entries[i].damage_categories[j].category_flag;
+			packed->player_rows[i].damage_categories[j].category_flag =
+				source->player_rows[i].damage_categories[j].category_flag;
 			/* As in the original, the game copies 45 shorts from a row of seven into space for sixteen.
-			   The last copy reads 38 shorts from the player pairs. */
-			packed_shorts_write(&packed->entries[i].damage_categories[j].count,
-				packed->entries[i].damage_categories[j].statistics,
-				source->entries[i].damage_categories[j].statistics, k_packed_damage_category_copy_count);
+			   The excess runs into the next two packed categories. The next pass writes over it, so each
+			   category ends up with its first sixteen shorts, although its count says 45. The excess of
+			   the last category stays in the two spare slots after it.
+			   For the last category of the last player, 38 of the shorts come from the player pairs. */
+			packed_shorts_write(&packed->player_rows[i].damage_categories[j].count,
+				packed->player_rows[i].damage_categories[j].statistics,
+				source->player_rows[i].damage_categories[j].statistics, k_packed_damage_category_copy_count);
 		}
-		packed->entries[i].end = 'epst';
+		packed->player_rows[i].end = 'epst';
 	}
 
 	// Record kills and deaths in both directions for each pair of players.
@@ -673,7 +679,7 @@ void packed_sta_write(s_sta_source const *source, s_packed_sta *packed)
 /* A team's place, score, level, rating and identity (s_game_results_team_entry). The identity is the clan ID of
    the team's first player if the playlist makes each party a team, otherwise zero. The upload copies it as a
    single s_message_identity. */
-struct s_grs_entry_source
+struct s_grs_team_source
 {
 	byte active;
 	byte standing;
@@ -729,7 +735,7 @@ struct s_grs_source
 	byte first_record_prefix_2;
 	byte first_record_prefix_3;  /* The upload omits this byte. */
 	s_pgd_source players[k_results_slot_count];
-	s_grs_entry_source teams[k_results_slot_count];
+	s_grs_team_source teams[k_results_slot_count];
 	s_sta_source statistics;
 	s_result_event_buffer events;
 	s_grs_mac_source machines[k_results_slot_count];
@@ -737,7 +743,7 @@ struct s_grs_source
 
 #pragma pack(push, 1)
 
-struct s_packed_grs_entry
+struct s_packed_grs_team
 {
 	byte active;
 	byte standing;
@@ -783,7 +789,7 @@ struct s_packed_grs
 	byte first_record_prefix_1;
 	byte first_record_prefix_2;
 	s_packed_pgd players[k_results_slot_count];
-	s_packed_grs_entry teams[k_results_slot_count];
+	s_packed_grs_team teams[k_results_slot_count];
 	s_packed_sta statistics;
 	dword eve_begin;
 	s_result_event_buffer events;
@@ -795,12 +801,12 @@ struct s_packed_grs
 
 #pragma pack(pop)
 
-CHECK_SIZE(s_grs_entry_source, sizeof(s_game_results_team_entry));
+CHECK_SIZE(s_grs_team_source, sizeof(s_game_results_team_entry));
 CHECK_SIZE(s_grs_mac_source, sizeof(s_game_results_machine));
 CHECK_OFFSET(s_grs_source, players, offsetof(s_game_results, players) - offsetof(s_game_results, valid));
 CHECK_OFFSET(s_grs_source, statistics, offsetof(s_game_results, counters) - offsetof(s_game_results, valid));
 CHECK_OFFSET(s_grs_source, events, offsetof(s_game_results, samples) - offsetof(s_game_results, valid));
-CHECK_OFFSET(s_grs_source, machines, offsetof(s_game_results, addresses) - offsetof(s_game_results, valid));
+CHECK_OFFSET(s_grs_source, machines, offsetof(s_game_results, machines) - offsetof(s_game_results, valid));
 CHECK_SIZE(s_packed_grs, k_packed_grs_size);
 
 // Packs the results of a game for upload, including the playlist, rules, players, teams, statistics, events,
@@ -819,7 +825,8 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 	/* end_time is written here and again alongside start_time below to match the original's code. */
 	packed->end_time = source->end_time;
 
-	// Copy the playlist names and the restrictions that applied to the party.
+	// Copy the playlist's index and names, then whether it limits the party size, has teams and makes each
+	// party a team.
 	packed->hopper_index = source->hopper_index;
 	index = 0;
 	do
@@ -858,15 +865,15 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 	}
 	for (index = 0; index < k_results_slot_count; index++)
 	{
-		s_packed_grs_entry *packed_entry = &packed->teams[index];
-		s_grs_entry_source const *entry = &source->teams[index];
+		s_packed_grs_team *packed_team = &packed->teams[index];
+		s_grs_team_source const *team = &source->teams[index];
 
-		packed_entry->active = entry->active;
-		packed_entry->standing = entry->standing;
-		packed_entry->score = entry->score;
-		packed_entry->matchmaking_level = entry->matchmaking_level;
-		packed_entry->matchmaking_rating = entry->matchmaking_rating;
-		packed_entry->identity = entry->identity;
+		packed_team->active = team->active;
+		packed_team->standing = team->standing;
+		packed_team->score = team->score;
+		packed_team->matchmaking_level = team->matchmaking_level;
+		packed_team->matchmaking_rating = team->matchmaking_rating;
+		packed_team->identity = team->identity;
 	}
 
 	// Copy all event slots in storage order, omitting the next event index.
@@ -875,10 +882,12 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 	packed->events = source->events;
 	packed->eve_end = 'eeve';
 
-	// Signed-out slots contribute zeroed controls. Here only the sign-in flag matters.
+	// Pack the controller settings of every controller slot. A signed-out slot gives zeros.
+	// Unlike packed_clc_write, this does not check the profile index. A signed-in slot gives its settings
+	// even if that index is NONE.
 	for (slot_index = 0; slot_index != NONE; slot_index = local_profile_next(slot_index))
 	{
-		s_result_profile_slot *slot = local_profile_slot_get(slot_index);
+		s_profile_slot_source *slot = local_profile_slot_get(slot_index);
 		s_ppr_source profile;
 		s_packed_con *packed_con;
 

@@ -1,5 +1,6 @@
 // @flags /O1 /Ob1 /arch:SSE /Gr
-// Widgets and shaders on the heads-up display (HUD) request values by name as each player's view is drawn.
+// Answers the widgets and shaders of the heads-up display (HUD), which request values by name as each player's
+// view is drawn. Also sets up the shader context through which the HUD's shaders ask.
 
 #include "string_handles.h"
 #include "view_context_storage.h"
@@ -13,11 +14,11 @@
 #include "fullscreen_passes.h"
 #include "object_drawing_state.h"
 
-#define k_hud_quantity_divisor 64.0f
+#define k_hud_level_range_divisor 64.0f
 
 /* Returns the value that a HUD widget or shader asks for by name. The name's string ID selects the local user's
-   HUD style, a draw input, a quantity in 64ths or a player appearance value. With no player index, the HUD uses
-   its stored appearance. Unknown names return 1. The context parameter is unused. */
+   HUD style, a draw input, the player's level range in 64ths or a player appearance value. With no player index,
+   the HUD uses its stored appearance. Unknown names return 1. The context parameter is unused. */
 // @retail 0x22ace7
 real __stdcall new_hud_function_evaluate(long context, long name)
 {
@@ -51,9 +52,9 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 	case _hud_function_marker_fill_fraction:
 		result = g_interface_draw_inputs.marker_fill_fraction;
 		break;
-	// Before it draws, the emblem widget puts the index of the range that contains the player's level in the HUD quantity.
-	case _hud_function_quantity_fraction:
-		result = g_new_hud_state->quantity * (1.0f / k_hud_quantity_divisor);
+	// The emblem widget stores the index of the player's level range in the HUD state just before it draws.
+	case _hud_function_level_range_fraction:
+		result = g_new_hud_state->level_range_index * (1.0f / k_hud_level_range_divisor);
 		break;
 	case _hud_function_appearance_one:
 	case _hud_function_emblem_foreground:

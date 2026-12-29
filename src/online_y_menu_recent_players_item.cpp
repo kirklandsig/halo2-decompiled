@@ -39,7 +39,7 @@ void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long unused)
 	c_ui_widget *invite = item->find_child(_ui_widget_image, _row_image_messages, false);
 	c_ui_widget *session = item->find_child(_ui_widget_image, _row_image_session, false);
 	c_ui_widget *voice = item->find_child(_ui_widget_image, _row_image_voice, false);
-	long datum_index = widget_item(item)->datum_index;
+	long datum_index = widget_as_list_row(item)->datum_index;
 	if (datum_index != NONE)
 	{
 		/* Who the player is, and whether the player is in the user's session and can talk. */
@@ -103,7 +103,7 @@ void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long unused)
 
 		/* The texts and the icons. */
 		if (name)
-			name->widget_get_text_buffer()->set_text(display_name);
+			name->widget_get_text()->set_text(display_name);
 		// An invitation takes precedence over the player's party status.
 		if (status)
 		{
@@ -184,9 +184,8 @@ void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long unused)
 		if (has_identifier)
 		{
 			dword appearance_words[k_ui_appearance_words];
-			// The converter copies colors, model and emblem through its own views of the player and row.
-			player_configuration_get_appearance((s_player_appearance_output *)appearance_words,
-				(s_recent_player_appearance_source const *)&datum->player);
+			// The converter copies colors, model and emblem through its own view of the appearance.
+			player_configuration_get_appearance((s_player_appearance_output *)appearance_words, &datum->player);
 			widget_item_set_value_range(datum->player.highest_level, &layout);
 			word *name_text = datum->player.name;
 			memcpy(layout.appearance, appearance_words, sizeof(appearance_words));

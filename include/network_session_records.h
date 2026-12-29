@@ -26,10 +26,12 @@
 #include "matchmaking_hopper.h"
 #include "online_clan_name_cache.h"
 #include "player_team_colors.h"
-#include "session_property_value.h"
+#include "matchmaking_progress.h"
 
 /* The three sessions of g_network_game_sessions. A session's owner_index is its place there and in the lists of the
-   session interface. When a new party is ready, the session owner swaps its pointers to the first two. */
+   session interface, which keeps this machine's local players (session_interface_globals.h).
+   When a new party is ready, the session manager (s_session_owner in session_states.h) swaps its
+   pointers to the first two. */
 enum e_network_session_slot
 {
 	_network_session_slot_party,
@@ -72,7 +74,7 @@ enum e_network_session_mode
 	_network_session_mode_none,
 	_network_session_mode_lobby,
 	_network_session_mode_start_game,       /* the host builds the roster and may hand over the session */
-	_network_session_mode_start_game_alternate, /* a match can start, a party returns to pregame */
+	_network_session_mode_start_game_alternate, /* No code sets it by name. A match starts as in start_game, a party returns to pregame. */
 	_network_session_mode_in_game,
 	_network_session_mode_post_game,
 
@@ -194,8 +196,8 @@ enum e_join_refusal
 	_join_refusal_not_from_search = 10,
 	_join_refusal_player_not_on_roster = 11,
 	_join_refusal_no_players = 12,
-	_join_refusal_no_common_group = 14,
-	_join_refusal_group_already_listed = 15
+	_join_refusal_no_common_clan = 14,      /* the playlist wants one clan per party, and this party names none */
+	_join_refusal_clan_already_listed = 15  /* a party of the same clan is already on the match roster */
 };
 
 /* Only matchmaking sets a nonzero join type. */
@@ -262,18 +264,20 @@ struct s_message_header
 };
 
 /* The party host publishes the new session's address and key so the other machines can follow.
-   The byte arrays hold the session ID (XNKID), its key (XNKEY) and the host's network address (XNADDR). */
+   The byte arrays hold the session ID (XNKID), its key (XNKEY) and the host's network address (XNADDR).
+   uses_local_addresses is nonzero for a session that uses plain IP addresses and registers no key with XNet. */
 struct s_session_join_destination
 {
 	long uses_local_addresses;
 	byte session_id[sizeof(XNKID)];
 	byte session_key[sizeof(XNKEY)];
 	byte host_address[sizeof(XNADDR)];
-	long network_mode;              /* e_network_session_type */
+	long network_type;              /* e_network_session_type */
 };
 CHECK_SIZE(s_session_join_destination, 0x44);
 
-/* The session stores the whole XNADDR. The election map lists machines by their six-byte addresses. */
+/* Identifies one machine of a session by its whole network address (XNADDR).
+   The election map (s_session_peer_map) lists machines by the six-byte address in the machine field alone. */
 struct s_session_member_identity
 {
 	union
@@ -439,7 +443,7 @@ struct s_player_properties
 {
 	wchar_t name[k_session_player_name_length];
 	long appearance[sizeof(s_player_appearance) / sizeof(long)];
-	byte group_title[k_clan_name_length * sizeof(wchar_t)]; /* wide clan name, read as words in s_y_menu_record_view */
+	byte clan_name[k_clan_name_length * sizeof(wchar_t)]; /* wide clan name, read as words in s_y_menu_record_view */
 	long clan_id[sizeof(XUID) / sizeof(long)]; /* zero without a clan */
 	char team;                      /* NONE if unassigned */
 	byte handicap;                  /* 0 to 3 */
@@ -447,8 +451,10 @@ struct s_player_properties
 	byte highest_level;             /* highest ranked level with maps present, 0 to 127, NONE if absent or lookup fails */
 	byte has_reached_betrayal_limit;
 	byte access_level;              /* playlist access level, 0 to 7 */
-	byte unused_before_matchmaking_list_index[2];
-	long matchmaking_list_index;    /* local requests use NONE without a playlist or if rating or level lookup fails */
+	byte unused_before_hopper_index[2];
+	/* The playlist of hopper_level and hopper_rating. A local request uses NONE without a playlist or if a
+	   lookup of the level or rating fails. */
+	long hopper_index;
 	short adjusted_level;           /* level used for matching, or NONE */
 	short hopper_level;             /* playlist level, or NONE */
 	long hopper_rating;             /* playlist rating, or NONE */
@@ -553,7 +559,7 @@ struct s_matchmaking_join_details
 	long average_level;
 	long maximum_level;
 	long minimum_level;
-	dword common_group_id[sizeof(XUID) / sizeof(dword)]; /* shared clan ID or zero */
+	dword common_clan_id[sizeof(XUID) / sizeof(dword)]; /* shared clan ID or zero */
 };
 CHECK_SIZE(s_matchmaking_join_details, 0x2c);
 CHECK_OFFSET(s_matchmaking_join_details, join_type, 0x0);
@@ -561,7 +567,7 @@ CHECK_OFFSET(s_matchmaking_join_details, search_time, 0xc);
 CHECK_OFFSET(s_matchmaking_join_details, average_level, 0x14);
 CHECK_OFFSET(s_matchmaking_join_details, maximum_level, 0x18);
 CHECK_OFFSET(s_matchmaking_join_details, minimum_level, 0x1c);
-CHECK_OFFSET(s_matchmaking_join_details, common_group_id, 0x20);
+CHECK_OFFSET(s_matchmaking_join_details, common_clan_id, 0x20);
 
 /* A joining machine lists its players and can reserve places for them or its whole party.
    It generates a number called a nonce for each attempt and reuses it for retries and cancellation.
@@ -592,8 +598,9 @@ CHECK_OFFSET(s_session_join_request, details, 0x154);
 CHECK_OFFSET(s_session_join_request, nonce, 0x180);
 CHECK_OFFSET(s_session_join_request, member_identity, 0x188);
 
-/* An election proposal lists the candidate first. Both masks use the proposal's machine order.
-   The first marks machines the candidate can reach, the second those that agree on it. */
+/* One proposal in the election of a new host. The candidate is proposed_host and also machines[0].
+   A bit in either mask stands for the machine at that place in machines. reachable_mask marks the
+   machines the candidate can reach, agreement_mask those that agree on it. */
 struct s_session_peer_map
 {
 	s_session_member_identity previous_host;
@@ -692,7 +699,7 @@ struct s_network_session_election_data
 	long selected_host_index;
 	s_session_peer_map map;
 	/* These masks use roster indices. The masks in map use its own machine order. */
-	dword pending_member_mask;      /* this machine and peers with recent valid proposals */
+	dword participating_member_mask; /* this machine and peers with recent valid proposals */
 	/* The mask marks the former host and peers that drop out. A valid proposal clears the sender's bit. */
 	dword failed_member_mask;
 	union
@@ -703,7 +710,7 @@ struct s_network_session_election_data
 };
 CHECK_SIZE(s_network_session_election_data, 0x118);
 CHECK_OFFSET(s_network_session_election_data, map, 0x10);
-CHECK_OFFSET(s_network_session_election_data, pending_member_mask, 0xd0);
+CHECK_OFFSET(s_network_session_election_data, participating_member_mask, 0xd0);
 
 #pragma pack(push, 1)
 /* The session remembers refusals by local slot and user ID so a replacement player can still join. */
@@ -754,7 +761,7 @@ public:
 	byte session_key[sizeof(XNKEY)];
 	byte padding_before_key_index[3];
 	long key_index;                 /* slot in the transport key registry */
-	long uses_local_addresses;      /* NONE when the session releases its key */
+	long uses_local_addresses;      /* nonzero for plain IP addresses without an XNet key, NONE when the session releases its key */
 	long host_member_index;         /* host, former host during election, or NONE */
 	long pending_host_index;        /* Peers record the successor on proposal, the host on commitment. Otherwise NONE. */
 	bool has_membership_error;      /* roster failure closes the session without a leave request */
@@ -771,11 +778,11 @@ public:
 	s_network_session_player players[MAXIMUM_PLAYERS_PER_SESSION];
 	long baseline_membership_version; /* NONE forces a full roster */
 	byte baseline_membership_data[sizeof(s_network_session_membership) - sizeof(long)];
-	byte padding_before_update_count[4]; /* the settings start at a multiple of eight bytes */
+	byte padding_before_parameters_version[4]; /* the settings start at a multiple of eight bytes */
 
 	/* The host keeps two copies of s_session_parameters_snapshot. The current settings begin
-	   at update_count. Each update pass saves them at baseline_parameters_version, even if nothing was sent. */
-	long update_count;              /* settings version, NONE before the first update */
+	   at parameters_version. Each update pass saves them at baseline_parameters_version, even if nothing was sent. */
+	long parameters_version;        /* settings version, NONE before the first update */
 	long mode_change_count;         /* identifies which change a peer acknowledges */
 	long session_mode;              /* an e_network_session_mode */
 	long mode_start_time;           /* network time in ms when this machine applied the mode */
@@ -792,13 +799,13 @@ public:
 	byte countdown_active_padding[3];
 	long countdown_time;            /* seconds remaining */
 	long countdown_mode;            /* an e_countdown_delay */
-	long delay_start_time;          /* countdown seconds remaining when delayed, or NONE */
+	long countdown_time_at_delay;   /* countdown seconds remaining when delayed, or NONE */
 	byte delaying_player_id[sizeof(XUID)]; /* only for _countdown_delay_by_player */
 	byte is_end_requested;          /* the leader asked to end the game */
 	byte end_requested_padding[3];
 
-	long matchmaking_list_index;    /* playlist index, or NONE */
-	dword matchmaking_progress[sizeof(s_session_property_value) / sizeof(dword)];
+	long hopper_index;              /* the selected playlist, or NONE */
+	s_matchmaking_progress matchmaking_progress; /* how the search or the wait before the match goes */
 	bool has_round_id;              /* the next ID registers this match, an online round, with Xbox Live */
 	byte round_id_padding[7];
 	long round_id_low;
@@ -866,7 +873,7 @@ public:
 
 	long membership_change_count;   /* local count of roster changes */
 	s_session_refused_player refused_players[MAXIMUM_PLAYERS_PER_MACHINE];
-	long user_reset_count;          /* the session interface drops old request timers and refusals */
+	long user_reset_count;          /* Goes up each time refused_players is cleared. The session interface then drops its old request timers and refusals. */
 	long last_sync_reply_time;      /* network time in milliseconds, NONE until a reply arrives */
 	long last_sync_request_time;    /* network time in milliseconds, NONE before the first request */
 	union
@@ -882,8 +889,8 @@ public:
 	/* The optional listener handles screened join requests and notices of departures and closure. */
 	class c_network_session_listener *listener;
 	bool has_clock_offset;
-	byte padding_before_clock_offset_ticks[3];
-	long clock_offset_ticks;        /* add to GetTickCount() for session time in ms */
+	byte padding_before_clock_offset[3];
+	long clock_offset_milliseconds; /* add to GetTickCount() for session time in ms */
 	long creation_time;             /* host creation time in seconds from time(NULL) */
 
 	/* True only for a live session whose leader has requested the end of the game. */
@@ -909,7 +916,7 @@ public:
 
 	/* These four functions change game settings and return true if this machine hosts a live session.
 	   Otherwise they return false and leave the settings alone.
-	   Each change advances update_count. The player limit includes split-screen players. */
+	   Each change advances parameters_version. The player limit includes split-screen players. */
 	bool set_max_player_count(long player_limit);
 	bool set_game_id(long low, long high);
 	bool clear_end_requested();
@@ -926,7 +933,7 @@ public:
 	bool set_listing_id(const s_session_id *new_listing_id);
 
 	/* Set the voice relay on a live host and always return false.
-	   NONE removes the relay. Each change advances update_count. */
+	   NONE removes the relay. Each change advances parameters_version. */
 	bool set_voice_relay_index(long member_index);
 
 	/* Return true if this machine hosts the session.
@@ -943,7 +950,7 @@ public:
 #pragma pack(pop)
 CHECK_SIZE(c_network_game_session, 0x78b8);
 CHECK_OFFSET(c_network_game_session, session_list, 0xc);
-CHECK_OFFSET(c_network_game_session, update_count, 0x4978);
+CHECK_OFFSET(c_network_game_session, parameters_version, 0x4978);
 CHECK_OFFSET(c_network_game_session, baseline_parameters_version, 0x5e28);
 CHECK_OFFSET(c_network_game_session, state_data, 0x7420);
 CHECK_OFFSET(c_network_game_session, membership_change_count, 0x7618);
@@ -966,8 +973,9 @@ inline void network_session_leave(c_network_game_session *session, bool immediat
 	session->leave(immediately);
 }
 
-/* Request a leadership transfer or removal. Return true if this machine leads a live
-   session and names another member, even without a channel to send the request.
+/* The first function asks to make another member the leader, the second to remove another member.
+   Both return true if this machine leads a live session and names another member, even without
+   a channel to send the request.
    Delegation leaves the host in place. Handoff, transition or disbanding can prevent
    peer removal. A peer leader can still boot the host, disconnecting it. */
 bool __stdcall network_session_delegate_leader(

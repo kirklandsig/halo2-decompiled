@@ -28,11 +28,11 @@ long simulation_entity_get_object(long entity_identifier)
 	long object_index = NONE;
 	if (entity_identifier != NONE)
 	{
-		s_simulation_world_view *world = (s_simulation_world_view *)g_simulation_shared_game;
-		s_simulation_entity *entity = entity_try_get(&world->distribution->table, entity_identifier);
+		c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
+		s_simulation_entity *entity = entity_try_get(&world->distribution->entity_store, entity_identifier);
 		if (entity)
 		{
-			long type = entity->handler_index;
+			long type = entity->entity_type;
 			s_entity_definitions *definitions = (s_entity_definitions *)g_simulation_definition_registry;
 			c_object_type_definition *definition = definitions->definitions[type];
 			if (definition->has_live_object(entity) && entity->object_index != NONE)

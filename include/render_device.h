@@ -65,7 +65,7 @@ struct short_rectangle2d;
 struct color4f;
 struct s_bitmap_view;
 struct s_bitmap_element;
-struct s_render_reset_state;
+struct s_shader_pass_state;
 struct s_shader_cache;
 struct s_transparent_queue_item;
 struct s_stream_description;
@@ -183,8 +183,8 @@ void __fastcall render_projection_set_constants(bool scaled, real const *project
 /* Selects a drawing surface and sets its viewport, with a depth buffer if requested and available.
    Supply an e_render_target with a drawing surface. _render_target_current_frame and
    _render_target_exposure_sample supply none here. The viewport setup can read a null surface.
-   element selects a level of _render_target_shader_texture. */
-void __fastcall surface_select_with_viewport(short index, short element, bool use_depth);
+   level chooses a size of _render_target_shader_texture, 0 for the full one. The other targets ignore it. */
+void __fastcall surface_select_with_viewport(short index, short level, bool use_depth);
 
 /* Clears a 640 by 480 area of the current target to black, whatever the viewport is.
    The area starts at the upper left corner. The previous viewport is restored afterward. */
@@ -198,8 +198,9 @@ void __stdcall render_target_clear(dword flags, dword color, real depth, byte st
 /* Sets the device's depth clip planes to the current near and far values, ignoring its arguments. */
 void __stdcall render_depth_planes_apply(real near_depth, real far_depth);
 
-/* Clears the queue's active layer flag and always returns true. A layer mode restores
-   the frame buffer and full depth range but stays set until depth_range_apply_parameters. */
+/* Ends a depth layer and always returns true. It clears the queue's active layer flag.
+   If a layer mode is set, it also restores the frame buffer and the full depth range.
+   The mode itself stays set until depth_range_apply_parameters. */
 bool __fastcall scene_restore_main_target(void);
 
 /* Bitmap storage and texture stages */
@@ -314,7 +315,8 @@ void __fastcall vertex_stream_add(s_shader_cache *state, long buffer, long strid
 /* Adds the buffer at its byte offset with the layout selected by the stream's format. */
 void __fastcall vertex_stream_add_buffer(s_stream_description const *stream);
 
-/* Applies the vertex shader cache and starts the next draw at stream zero.
+/* Sends what changed in the vertex streams, input layouts and vertex program to the device.
+   The next stream added is then stream zero of the next draw.
    Rebuilding the inputs can clear the layout change flag before the device calls.
    A layout change alone can therefore leave the device's stream bindings and program unchanged. */
 void __stdcall vertex_shader_apply(void *shader_cache);
@@ -334,16 +336,17 @@ void __fastcall vertex_constants_set_transform(real const *constants);
    flags, only a pending reset uploads unit scales and zero offsets. */
 void __fastcall vertex_compression_set_constants(real const *bounds, long flags);
 
-/* Uploads the negated distance to the fog plane divided by the fog depth.
+/* Uploads how deep the viewer is in planar fog, from 0 to 1, and both fog intensities.
+   The depth is the negated distance to the fog plane divided by the fog depth.
    The divisor is at least 0.0001 and the result is clamped to [0, 1].
-   Also uploads both fog intensities, suppressing planar fog when disabled. */
+   With enabled clear, the intensity of planar fog is zero. */
 void __fastcall fog_set_vertex_constants(bool enabled);
 
 /* Loads a part's vertex program and sets its streams, returning true if they supply every input it needs.
    info is the s_geometry_part_summary of its section. part_type, an e_geometry_part_type, selects the variant.
-   definition is the s_draw_geometry that holds the part. The last three arguments are extra streams or null. */
+   geometry_data is the s_draw_geometry that holds the part. The last three arguments are extra streams or null. */
 bool __fastcall geometry_part_set_vertex_shader(
-	long tag, byte const *info, word const *part_type, byte const *definition,
+	long tag, byte const *info, word const *part_type, byte const *geometry_data,
 	s_stream_description const *light_transfer, s_stream_description const *directions,
 	s_stream_description const *colors);
 
@@ -353,18 +356,18 @@ bool __fastcall geometry_part_set_vertex_shader(
 void __fastcall shader_state_invalidate(void);
 
 /* Sends the shader state's pixel program to the device and clears its changed mark. */
-void __fastcall shader_state_apply_pixel_program(s_render_reset_state *state);
+void __fastcall shader_state_apply_pixel_program(s_shader_pass_state *state);
 
 /* Sends the shader state's changed vertex attribute values to the device. */
-void __fastcall shader_state_apply_vertex_attributes(s_render_reset_state *state);
+void __fastcall shader_state_apply_vertex_attributes(s_shader_pass_state *state);
 
 /* Sends the shader state's changed vertex constants to the device. */
-void __fastcall shader_state_apply_vertex_constants(s_render_reset_state *state);
+void __fastcall shader_state_apply_vertex_constants(s_shader_pass_state *state);
 
 /* Fills the shader's texture stages from the material and engine textures named by the pass's bindings.
    The low nine bits of *range give the first index in texture_bindings.
    The upper seven bits give the number of bindings to read. */
-void __fastcall shader_load_textures(s_render_reset_state *state, word const *range);
+void __fastcall shader_load_textures(s_shader_pass_state *state, word const *range);
 
 /* Resets stale shader state and applies one material pass.
    Supply a valid material tag. A shader tag supplies four lighting settings.
@@ -437,10 +440,10 @@ bool __fastcall visible_part_get_sort_info(
 /* The queue stores the projected diameter in steps of four pixels. */
 #define k_pixels_per_screen_size_weight 4.0f
 
-/* Applies the shader pass at the part's screen scale. source is the s_geometry_part_range. Shadow casters get
+/* Applies the shader pass at the part's screen scale. part_range is the s_geometry_part_range. Shadow casters get
    a depth offset. */
 void __fastcall visible_part_apply_shader(
-	byte const *source, long stage, byte screen_size_weight, short entry_index, long shader_tag, long group,
+	byte const *part_range, long stage, byte screen_size_weight, short entry_index, long shader_tag, long group,
 	long pass, long variant);
 
 /* Uploads the transform or the node transforms of a visible entry to the vertex constants. */
@@ -457,9 +460,9 @@ void __fastcall visible_entry_end_draw(short index, long mode, bool unused_palet
 
 #define k_stipple_opacity_tolerance 0.0001f
 
-/* Returns a stipple mask that selects which pixels to draw for the requested opacity.
+/* Returns the stipple pattern that selects which pixels to draw for the requested opacity.
    Opacity is clamped to 0 through 1 and rounded to the nearest sixteenth. */
-dword *__fastcall opacity_mask_for_value(real opacity);
+dword *__fastcall stipple_pattern_for_opacity(real opacity);
 
 /* Adds the current level section's sort planes to the table used to order transparent draws. */
 void __fastcall transparent_planes_load(void);
@@ -507,7 +510,9 @@ typedef real t_placement_distance_table[3];
 #define k_placement_z_shift 20
 #define k_placement_four_bit_scale (1.0f / 15.0f)
 
-/* Placement callbacks take the queue's s_sort_record as bytes. material_variant selects the pass variant.
+/* Placement callbacks draw one batch. handle holds the visible cell, the batch and the distance class
+   (PLACEMENT_HANDLE_CELL and its neighbors in placement_table.h). context is unused.
+   The callbacks take the queue's s_sort_record as bytes. material_variant selects the pass variant.
    For the vertex program, quads use vertex_shader_variant, models use _vertex_shader_variant_mesh and flat shapes use 0. */
 
 /* Draws the placed models one at a time, fading them with distance. */
@@ -539,10 +544,10 @@ void __stdcall sprite_draw(point3f const *point, real half_width, real half_heig
    size if either end is behind the camera, at zero depth or off axis by at least twice
    its depth horizontally or vertically. Perspective puts the midpoint halfway across the projection.
    The depth ramp maps sprite depth to [0, 1] for comparison with the scene.
-   Filtered sprites draw only when the ramp changes their depth. */
+   With fades_at_scene set, sprites fade where they meet the scene. They draw only when the ramp changes their depth. */
 bool __stdcall sprite_strip_draw(
 	long tag, s_sprite_strip_point const *points, long count, long bitmap_index, real cosine, real sine,
-	bool segments, bool perspective, bool filtered);
+	bool segments, bool perspective, bool fades_at_scene);
 
 /* Queues a light beam if the transparent queue has room. The callback draws a row of glowing sprites
    per nonempty group unless the tag is NONE or the opacity after fading is zero or less.
@@ -579,13 +584,14 @@ void __fastcall lens_flares_test_visibility();
 void __fastcall screen_effect_draw(
 	long tag, real const *weights, long columns, long rows, s_filter_vector const *grid);
 
-/* Resets exposure when available, then draws optional bloom, scenario effects and lens flares.
+/* Draws bloom, the scenario's screen effects and lens flares over the picture, after resetting the view's exposure.
    Bloom needs positive base strength. Scenario effects need a nonzero weight, a supported
    frame mode and an unscaled full-screen view outside depth layers. */
 void __stdcall screen_effects_draw(bool show_lens_flares, bool draw_bloom);
 
-/* At positive fade strength, captures the screen if requested and blends the saved copy
-   over the frame. An unavailable capture target resets timed effects on a capture request. */
+/* Fades a saved copy of the screen over the frame. It does nothing unless the fade strength is positive.
+   It first captures the screen if requested. An unavailable capture target resets timed effects
+   on a capture request. */
 void __fastcall saved_screen_fade_draw(void);
 
 /* Covers the view with a color in one of the blend modes of e_screen_flash_blend, for a screen flash. */

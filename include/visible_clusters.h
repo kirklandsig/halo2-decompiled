@@ -1,4 +1,6 @@
-/* A camera, light or shadow can find clusters through portals, within a sphere or from the level's
+/* The records of a search for visible clusters: its cameras, the clusters found and the view volumes that reach them.
+   A cluster is a region of the level. A portal is an opening between two regions.
+   A camera, light or shadow can find clusters through portals, within a sphere or from the level's
    visibility bits. A portal search keeps the windows through which each camera sees each cluster. */
 
 #ifndef VISIBLE_CLUSTERS_H
@@ -9,6 +11,7 @@
 #include "projection_outline.h"
 #include "layout_checks.h"
 
+/* The order of the planes in s_view_volume */
 enum
 {
 	_frustum_plane_left = 0,
@@ -29,13 +32,13 @@ enum
 };
 
 /* The space behind a window of the camera's view, or the whole view. The planes face outward.
-   Only the portal search fills in cluster_index, plane_index and distance for each window.
+   Only the portal search fills in cluster_position, plane_index and distance for each window.
    Projection uses s_view_frustum for named bounds and plane normals. The sphere test reads only
    the bounds and planes through s_sphere_frustum. */
 struct s_view_volume
 {
 	long camera_index;
-	long cluster_index;  /* position in the collection */
+	long cluster_position;  /* place of its cluster in the collection's clusters */
 	long plane_index;  /* portal plane in the level, or NONE */
 	byte unknown0c[4];
 	box2f rectangle;  /* on the plane at distance 1 from the camera */
@@ -76,8 +79,8 @@ CHECK_OFFSET(s_planar_camera, near_distance, 0x70);
 CHECK_OFFSET(s_planar_camera, near_plane, 0x74);
 CHECK_OFFSET(s_planar_camera, volume, 0x90);
 
-/* Each camera has a run of view volumes for this cluster. A sphere search supplies no volumes
-   and clears only counts[0]. */
+/* A visible cluster, with the run of view volumes through which each camera sees it. A sphere search supplies no
+   volumes and clears only counts[0]. */
 struct s_visible_cluster_volumes
 {
 	short index;  /* cluster index in the level */
@@ -86,7 +89,8 @@ struct s_visible_cluster_volumes
 };
 CHECK_SIZE(s_visible_cluster_volumes, 0x1a);
 
-/* The query keeps clusters in discovery order and walks them in level-index order through order. */
+/* What one search found: the visible clusters in the order of discovery and all their view volumes. It also holds the
+   cameras of the search. order gives the positions of the clusters sorted by their index in the level. */
 struct s_visible_cluster_collection
 {
 	short camera_count;
@@ -95,7 +99,7 @@ struct s_visible_cluster_collection
 	short cluster_count;
 	s_visible_cluster_volumes clusters[k_visible_cluster_limit];
 	byte unknown176e[2];
-	long order[k_visible_cluster_limit];  /* the places in clusters, sorted by the index of the cluster */
+	long order[k_visible_cluster_limit];  /* positions in clusters */
 	short volume_count;
 	byte unknown1972[2];
 	s_view_volume volumes[k_view_volume_limit];

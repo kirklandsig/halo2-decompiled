@@ -18,16 +18,19 @@
 
 #define k_joining_fade_seconds 1.0f
 
+/* Positions among the screen's labels and among its images. The labels begin with the title, if the screen shows one,
+   and the subtitle. */
 enum
 {
 	k_joining_stage_label = 1,
 	k_joining_progress_image = 0
 };
 
+/* Where a fade of the sound classes ends and how long it takes. */
 struct s_joining_screen_fade
 {
-	long gain_bits;
-	real duration;
+	long decibel_bits; /* The level in decibels, a real passed as its bits. */
+	real duration; /* Seconds. */
 };
 
 class c_session_joining_screen : public c_ui_screen
@@ -47,6 +50,7 @@ public:
 	virtual screen_load_proc get_load_proc();
 };
 
+// Returns the procedure that opens this screen.
 // @retail 0x2521f2
 screen_load_proc c_session_joining_screen::get_load_proc()
 {
@@ -66,35 +70,37 @@ c_ui_screen *__stdcall session_joining_screen_load(s_screen_parameters *paramete
 	return screen;
 }
 
+// Creates the joining screen and, in multiplayer, starts to fade out all named sound classes.
 // @retail 0x252237
 c_session_joining_screen::c_session_joining_screen(long channel, long window_slot, word user_flags) :
 	c_ui_screen(_screen_joining, channel, window_slot, user_flags)
 {
-	if (g_current_game->game_type == _game_state_multiplayer)
+	if (g_current_game->game_mode == _game_mode_multiplayer)
 	{
 		s_joining_screen_fade fade;
-		fade.gain_bits = sound_gain_to_decibels(0.0f);
+		fade.decibel_bits = sound_gain_to_decibels(0.0f);
 		fade.duration = k_joining_fade_seconds;
-		sound_classes_fade_by_name("", fade.gain_bits, fade.duration);
+		sound_classes_fade_by_name("", fade.decibel_bits, fade.duration);
 	}
 }
 
+// Closes the joining screen and, in multiplayer, starts to fade the sound classes back in.
 // @retail 0x25229e
 c_session_joining_screen::~c_session_joining_screen()
 {
-	if (g_current_game->game_type == _game_state_multiplayer)
+	if (g_current_game->game_mode == _game_mode_multiplayer)
 	{
 		s_joining_screen_fade fade;
-		fade.gain_bits = sound_gain_to_decibels(1.0f);
+		fade.decibel_bits = sound_gain_to_decibels(1.0f);
 		fade.duration = k_joining_fade_seconds;
-		sound_classes_fade_by_name("", fade.gain_bits, fade.duration);
+		sound_classes_fade_by_name("", fade.decibel_bits, fade.duration);
 	}
 }
 
 // @retail 0x252280 deleting c_session_joining_screen
 
-/* Builds the joining screen with the single-pane layout shared by the progress, join status,
-   online task and online menu prompt screens. The lookup records a missing screen definition
+/* Builds the joining screen from a layout of one pane with neither buttons nor a list, as the progress, join status,
+   online task and online menu prompt screens do. The lookup records a missing screen definition
    even though the screen ignores the returned index. */
 // @retail 0x2522d7
 void c_session_joining_screen::load(void *parameters)

@@ -24,7 +24,7 @@ void __stdcall player_profile_set_invert_look(bool is_inverted)
 	long user_index = NONE;
 	for (long i = 0; i < k_local_player_limit; i++)
 	{
-		if (g_local_player_assignments->entries[i] != NONE)
+		if (g_local_player_assignments->players_by_user[i] != NONE)
 		{
 			user_index = i;
 			break;
@@ -32,7 +32,7 @@ void __stdcall player_profile_set_invert_look(bool is_inverted)
 	}
 	if (user_index != NONE)
 	{
-		long player_index = g_local_player_assignments->entries[user_index];
+		long player_index = g_local_player_assignments->players_by_user[user_index];
 		long slot_index = PLAYER_DATUM_AT(player_index)->controller_index;
 		if (slot_index != NONE)
 		{

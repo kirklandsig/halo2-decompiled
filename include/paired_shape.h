@@ -1,5 +1,7 @@
-/* The first shape supplies the bounds for the child shape. Havok tests it for overlap before processing contacts
-   with the second shape. Ray queries go straight to the second shape. */
+/* A paired shape joins two Havok shapes into one. The first shape, bounding_volume, supplies the bounds for the
+   second, child. Havok tests the first for overlap before processing contacts with the second shape. Ray queries go
+   straight to the second shape. The phantoms of a physics model are such pairs. Their second shape is a listener
+   that is told what enters and leaves the bounds (physics_model_shapes.cpp). */
 
 #ifndef PAIRED_SHAPE_H
 #define PAIRED_SHAPE_H

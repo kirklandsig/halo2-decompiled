@@ -60,7 +60,7 @@ bool main_load_from_options(s_game_options const *options)
 			return true;
 		}
 		else
-			main_map_release_memory_stage(false);
+			main_map_release_heap(false);
 		g_main_map_load_in_progress = false;
 		break;
 	case _map_location_failed:

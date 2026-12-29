@@ -272,7 +272,8 @@ void __cdecl sound_effect_delete(long effect_index)
 }
 #pragma inline_depth(255)
 
-// Starts a sound with any available effect. Returns the sound index or NONE.
+// Starts a sound, together with an effect if the selected playback settings list companions and the pool has room.
+// Otherwise the sound starts alone. Returns the sound index or NONE.
 // Failure frees the effect but keeps its changes to the source, marker, controller key
 // and audibility in state.
 // @retail 0x21d110
@@ -298,7 +299,7 @@ long sound_play_with_effect(s_sound_play_state *state, long tag_index)
 		}
 		sound_effect_attach(effect_index, state);
 
-		sound_index = sound_playback_start(tag_index, (s_looping_detail_request *)state, NULL);
+		sound_index = sound_playback_start(tag_index, state, NULL);
 		if (sound_index != NONE)
 		{
 			s_sound_effect *effect = sound_effect_get(effect_index);
@@ -314,7 +315,7 @@ long sound_play_with_effect(s_sound_play_state *state, long tag_index)
 	}
 	else
 	{
-		sound_index = sound_playback_start(tag_index, (s_looping_detail_request *)state, NULL);
+		sound_index = sound_playback_start(tag_index, state, NULL);
 	}
 	return sound_index;
 }
@@ -606,7 +607,7 @@ void __stdcall sound_effect_source_on_voice_update(long object_index, long marke
 // Returns false if the original source has no such callback.
 // @retail 0x21da70
 bool __stdcall sound_effect_source_spatialize(long object_index, long tag_index,
-	s_sound_source_view const *marker, s_sound_spatialization_view *spatialization)
+	s_sound_marker_gains_view const *marker, s_sound_spatialization_view *spatialization)
 {
 	s_sound_source_callbacks const *original_source = sound_effect_marker(marker)->link.source;
 	bool result = false;
@@ -698,9 +699,9 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 	s_sound_effect *effect = sound_effect_get(effect_index);
 
 	// Effects without a synchronization group use the fallback controller.
-	c_synchronized_sound_group *controller = (c_synchronized_sound_group *)g_sound_playback_fallback_controller;
+	c_looping_sound_control *controller = (c_looping_sound_control *)g_sound_playback_fallback_controller;
 	if (effect->controller_index != NONE)
-		controller = &((c_synchronized_sound_group *)((s_record_pool *)g_looping_sound_controllers)->data)
+		controller = &((c_looping_sound_control *)((s_record_pool *)g_looping_sound_controllers)->data)
 			[effect->controller_index & k_record_pool_index_mask];
 	long controller_owner_key = controller->owner_handle;
 	s_sound_source_location location;

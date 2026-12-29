@@ -549,7 +549,7 @@ void __stdcall game_engine_send_lead_events(const s_score_display *previous, con
 		if (event_code != NONE)
 		{
 			s_event event;
-			game_engine_event_initialize_inline(&event, _match_event_group, event_code);
+			game_engine_event_initialize_inline(&event, _game_event_group_general, event_code);
 			if (teams)
 				event.cause_team = previous->teams[i];
 			else
@@ -585,7 +585,7 @@ void __stdcall game_engine_send_lead_events(const s_score_display *previous, con
 		if (event_code != NONE)
 		{
 			s_event event;
-			game_engine_event_initialize_inline(&event, _match_event_group, event_code);
+			game_engine_event_initialize_inline(&event, _game_event_group_general, event_code);
 			if (teams)
 				event.cause_team = current->teams[j];
 			else

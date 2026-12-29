@@ -1,5 +1,7 @@
-/* Local players steer their units and aim through a unit or seat camera. Scripts can watch and
-   restrict their input. Here user_index selects a local user slot in g_player_control_globals. */
+/* Reads and changes the control state of the local players: the unit they steer, the unit or seat camera
+   they aim through, their zoom and their aim target. Scripts can watch and restrict their input.
+   Start at player_control_apply_look_delta for the view and player_control_update_action_flags for scripts.
+   Here user_index selects a local user slot in g_player_control_globals. */
 
 #ifndef PLAYER_CONTROL_VIEW_H
 #define PLAYER_CONTROL_VIEW_H
@@ -69,8 +71,8 @@ void __fastcall player_control_on_object_deleted(long object_index);
    When suppression ends, a lock keeps a button that is still held from counting. All local players
    share the locks. The confirm or cancel lock ends with the first sample of any of them in which that
    button is up. The use lock tests the press bit and ends with the first sample.
-   The gamepad reports only whether Use is down and held. player_action_update_latches
-   determines whether the player pressed Use later, on the simulation tick. */
+   The gamepad reports only whether Use is down and held. The press is worked out later, on the
+   simulation tick, by player_action_update_latches. */
 void __fastcall player_control_update_action_flags(
 	s_player_input_sample_view *action, s_player_menu_buttons const *menu_buttons);
 

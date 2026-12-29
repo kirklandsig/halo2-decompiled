@@ -68,14 +68,14 @@ class __single_inheritance c_press_start_screen;
 class c_press_start_handler : public c_list_item_delegate
 {
 public:
-	typedef void (c_press_start_screen::*method_t)(s_controller_reference **controller, long *button_index);
+	typedef void (c_press_start_screen::*method_t)(s_widget_event_header **controller, long *button_index);
 
 	c_press_start_handler(c_press_start_screen *owner, method_t method) :
 		owner(owner),
 		method(method)
 	{
 	}
-	virtual void invoke(s_controller_reference **controller, long *button_index)
+	virtual void invoke(s_widget_event_header **controller, long *button_index)
 	{
 		(owner->*method)(controller, button_index);
 	}
@@ -95,7 +95,7 @@ public:
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
-	void handle_start(s_controller_reference **controller, long *unused_button_index);
+	void handle_start(s_widget_event_header **controller, long *unused_button_index);
 
 	c_menu_push_button button;
 	c_press_start_handler handler;
@@ -144,7 +144,7 @@ bool c_press_start_screen::handle_event(s_widget_event *event)
 }
 
 // Builds the screen from its tag and connects its button to handle_start. It signs everyone out,
-// requests departure from both sessions and restarts the wait for attract mode, the movies that
+// requests departure from the party and the match and restarts the wait for attract mode, the movies that
 // play while nobody touches a controller.
 // @retail 0x22f1f7
 void c_press_start_screen::load(void *parameters)
@@ -184,7 +184,7 @@ void c_press_start_screen::update_tree()
 	s_screen_definition *definition;
 	long bitmap_index;
 
-	if (!window_channel_has_screen(&g_window_manager.submenu_windows[k_window_channel_shared_window]) &&
+	if (!channel_window_has_screen(&g_window_manager.submenu_windows[k_window_channel_shared_window]) &&
 		!widget_is_transitioning((c_widget *)this))
 	{
 		long controller_index = 0;
@@ -245,7 +245,7 @@ bool __stdcall press_start_sign_in(long controller_index)
 // Otherwise, if nobody is signed in, it offers profile selection, warns that a network is required
 // or offers a chance to free space on the drive.
 // @retail 0x22f3b5
-void c_press_start_screen::handle_start(s_controller_reference **controller, long *unused_button_index)
+void c_press_start_screen::handle_start(s_widget_event_header **controller, long *unused_button_index)
 {
 	XONLINE_ACCEPTED_GAMEINVITE invite;
 

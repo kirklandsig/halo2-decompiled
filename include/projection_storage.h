@@ -1,5 +1,6 @@
-/* The current view in g_render_view_storage. The renderer uses these transforms to go between
-   world and camera coordinates and project the result onto the screen. */
+/* The projection record of a camera view. The renderer uses its transforms to go between
+   world and camera coordinates and project the result onto the screen. s_projection_storage is the
+   whole record and s_camera is its first part. g_render_view_storage holds the record of the current view. */
 
 #ifndef PROJECTION_STORAGE_H
 #define PROJECTION_STORAGE_H
@@ -8,7 +9,8 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-/* The first transform takes world points into camera space. The second gives the camera axes and
+/* The first part of the record: two transforms, the edges of the view and the start of the projection matrix.
+   The first transform takes world points into camera space. The second gives the camera axes and
    eye position in world space. The projection matrix starts at projection_scale_x and continues
    past the end of this record. view_compute_projection_matrices uses s_view_projection_matrices
    to write both transforms and the full matrix as three separate fields. */
@@ -36,8 +38,9 @@ struct s_camera
 	real projection_offset_y;
 };
 
-/* s_view_projection_matrices in view_projection_and_weather.cpp writes both transforms and the
-   whole matrix. This view names the individual entries used when projecting points.
+/* The complete projection record of a camera view. It names the individual matrix entries used when
+   projecting points. s_view_projection_matrices in view_projection_and_weather.cpp lays out the same
+   bytes as two transforms and a whole matrix, and writes them.
    The last six entries complete the 4 by 4 matrix. Dividing scale by view depth gives pixels
    per world unit along each screen axis. */
 struct s_projection_storage

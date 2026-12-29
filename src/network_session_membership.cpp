@@ -1,9 +1,14 @@
 // @flags /O2 /Gr
-/* A session gives each machine up to four player slots and reserves places for players still joining.
+/* This file changes a session's roster, expires and cancels reservations, builds proposals for a new host
+   and edits the list of parties for matchmaking.
+   A session gives each machine up to four player slots and reserves places for players still joining.
    The host sends changes to the live roster to peers. For matchmaking it publishes a separate
-   list of parties and their players, including players still joining.
-   If the host disappears, the peers compare proposals, including which machines each candidate can reach.
-   Start at network_session_build_membership_update, at the end. */
+   list of parties and their players, the summary (s_session_summary), including players still joining.
+   If the host disappears, each peer proposes a new one in a peer map (s_session_peer_map). The map marks
+   the machines that the candidate can reach and those that agree on it.
+   network_session_handle_election in network_session_host_and_peers.cpp compares the proposals.
+   For the roster, start at network_session_build_membership_update, at the end.
+   For the choice of a new host, start at network_session_enter_state_election. */
 
 #include "network_membership_update.h"
 #include "network_session_messages.h"
@@ -22,9 +27,9 @@
 #include "matchmaking_hopper_list.h"
 #include "port_differences.h"
 
-/* A hopper is a matchmaking playlist. These constants give the highest player level and rating
-   the summary can store for a playlist. Separate presence bits preserve both ranges.
-   Counts and party indices use five bits. */
+/* The highest player level and rating that the summary can store for a hopper, a matchmaking playlist.
+   In a message, a bit before each value tells whether the value follows. NONE sends only that bit,
+   so both values keep their full range. Counts and party indices use five bits. */
 enum
 {
 	k_summary_level_maximum = (1 << k_hopper_level_bits) - 1,
@@ -140,7 +145,7 @@ void network_session_reset_membership(c_network_game_session *session, bool rese
 	{
 		session->max_member_count = MAXIMUM_PLAYERS_PER_SESSION;
 		session->max_player_count = MAXIMUM_PLAYERS_PER_SESSION;
-		session->update_count++;
+		session->parameters_version++;
 	}
 }
 
@@ -177,8 +182,8 @@ void network_session_reset_refusals_and_clock(c_network_game_session *session)
 	session->last_sync_request_time = NONE;
 }
 
-// Returns a pointer to the machine identity at the start of the member's record.
-static inline s_session_member_identity *session_get_member_header(c_network_game_session *session, long member_index)
+// Returns the machine identity at the start of a member's record.
+static inline s_session_member_identity *session_get_member_identity(c_network_game_session *session, long member_index)
 {
 	return &session->members[member_index].identity;
 }
@@ -202,7 +207,7 @@ long network_session_build_peer_map(c_network_game_session *session, s_session_p
 	map->membership_version = session->membership_version;
 	map->host_member_index = session->local_member_index;
 	map->host_bandwidth_estimate = session->members[session->local_member_index].properties.estimated_bandwidth;
-	session_machine_copy_from_member(&map->machines[0], session_get_member_header(session, session->local_member_index));
+	session_machine_copy_from_member(&map->machines[0], session_get_member_identity(session, session->local_member_index));
 	map->machine_count = 1;
 	map->reachable_mask = 1;
 	map->agreement_mask = 1;
@@ -364,12 +369,12 @@ long session_summary_get_party_highest_level(s_session_summary *summary, long pa
 
 // Returns the index of the first party with this clan ID, or NONE.
 // @retail 0x63280
-long session_summary_find_party_by_clan(s_session_summary *summary, const XUID *group_id)
+long session_summary_find_party_by_clan(s_session_summary *summary, const XUID *clan_id)
 {
 	long result = NONE;
 	for (long i = 0; i < summary->party_count && result == NONE; i++)
 	{
-		if (!memcmp(&summary->party_clan_ids[i], group_id, sizeof(XUID)))
+		if (!memcmp(&summary->party_clan_ids[i], clan_id, sizeof(XUID)))
 			result = i;
 	}
 	return result;
@@ -440,16 +445,16 @@ void network_session_enter_state_hosting(c_network_game_session *session)
 	if (!SESSION_STATE_IS_HOSTING(state))
 	{
 		volatile long unused_state = state;
-		bool any = false;
+		bool has_any_channel = false;
 		network_session_reset_membership(session, true);
 		for (long i = 0; i < session->member_count; i++)
 		{
 			bool has_channel = session->member_states[i].has_channel;
 			session->member_states[i].owes_mode_ack = has_channel;
 			if (has_channel)
-				any = true;
+				has_any_channel = true;
 		}
-		if (any)
+		if (has_any_channel)
 		{
 			session->previous_mode = session->session_mode;
 			session->is_awaiting_mode_acks = true;
@@ -462,7 +467,7 @@ void network_session_enter_state_hosting(c_network_game_session *session)
 }
 
 // Starts an election by proposing this machine as host. The former host counts as failed even if its channel is open.
-// The pending mask tracks this machine and peers with recent valid proposals. Both pending and failed masks
+// participating_member_mask marks this machine and peers with recent valid proposals. It and failed_member_mask
 // use session member indices. The proposal numbers reachable machines and votes in its own machine order.
 // @retail 0x616e0
 void network_session_enter_state_election(c_network_game_session *session)
@@ -472,7 +477,7 @@ void network_session_enter_state_election(c_network_game_session *session)
 	data.start_time = network_clock_now();
 	data.selected_host_index = network_session_build_peer_map(session, &data.map);
 	data.selection_time = network_clock_now();
-	data.pending_member_mask = 1 << session->local_member_index;
+	data.participating_member_mask = 1 << session->local_member_index;
 	data.failed_member_mask = 1 << session->host_member_index;
 	network_session_reset_refusals_and_clock(session);
 	memset(session->state_data, 0, SESSION_STATE_DATA_SIZE);
@@ -480,9 +485,9 @@ void network_session_enter_state_election(c_network_game_session *session)
 	session->state = _network_session_state_election;
 }
 
-// Returns true if it finds the party and removes it and all its players from the summary.
-// Returns false if the party is absent. Later party indices shift down by one.
-// The rebuild preserves the remaining players' IDs, levels and ratings, but clears all clan IDs.
+// Takes a party and all its players out of the summary and returns true. Returns false if the party is absent.
+// Later party indices shift down by one. The rebuild preserves the remaining players' IDs, levels and ratings, but
+// clears all clan IDs.
 // @retail 0x633c0
 bool s_session_summary::remove_party(s_session_id *id)
 {
@@ -521,10 +526,10 @@ bool s_session_summary::remove_party(s_session_id *id)
 }
 
 // Adds a party and its players to the summary and returns true. If they do not all fit or any is
-// already listed, returns false and leaves the summary alone.
+// already listed, returns false and leaves the summary alone. clan_id is the party's shared clan ID, or zero.
 // @retail 0x63550
-bool session_summary_add_party(s_session_summary *summary, s_session_id *id, const XUID *group_id, long player_count, XUID *players,
-	const long *hopper_ratings, const long *hopper_levels)
+bool session_summary_add_party(s_session_summary *summary, s_session_id *id, const XUID *clan_id, long player_count,
+	XUID *players, const long *hopper_ratings, const long *hopper_levels)
 {
 	bool added = false;
 	if (summary->player_count + player_count > MAXIMUM_PLAYERS_PER_SESSION || summary->party_count >= MAXIMUM_PLAYERS_PER_SESSION)
@@ -541,7 +546,7 @@ bool session_summary_add_party(s_session_summary *summary, s_session_id *id, con
 		summary->player_count++;
 	}
 	summary->party_session_ids[summary->party_count] = *id;
-	summary->party_clan_ids[summary->party_count] = *group_id;
+	summary->party_clan_ids[summary->party_count] = *clan_id;
 	summary->party_join_times[summary->party_count] = network_clock_now();
 	summary->party_count++;
 	added = true;
@@ -559,9 +564,9 @@ static inline bool session_peer_map_is_reachable(s_session_peer_map *map, const 
 	return result;
 }
 
-// Returns true if the exchange adds a machine to the set the proposed host can reach.
-// The exchange shows that the two machines can reach each other. It changes the map only
-// if one of them is the proposed host.
+// Records in an election proposal that two machines can reach each other. Returns true if this adds
+// a machine to the set the proposed host can reach. The two are the receiver and the sender of an
+// election message, in either order. The map changes only if one of them is the proposed host.
 // @retail 0x62c20
 bool session_peer_map_update_reachable(s_session_member_identity *first, s_session_peer_map *map, s_session_member_identity *second)
 {
@@ -600,7 +605,8 @@ static inline bool session_peer_map_agrees(s_session_peer_map *map, const s_sess
 
 // Records whether a peer agrees on the proposed host and returns true when its vote changes.
 // A new vote in favor counts as a change even when the machine list is full and cannot record it.
-// A changed vote restarts the wait for stable agreement after a peer drops out.
+// On true the caller restarts the election's stability timer (selection_time). If any member has failed,
+// network_session_update_election lets that timer run out before the chosen host takes over.
 // @retail 0x62ca0
 bool session_peer_map_set_agreement(s_session_peer_map *map, const s_session_member_identity *member, bool agrees)
 {
@@ -684,9 +690,9 @@ void __stdcall session_summary_encode(s_session_summary *summary, s_bitstream *s
 	for (long i = 0; i < summary->party_count; i++)
 	{
 		bitstream_write_buffer(stream, &summary->party_session_ids[i], sizeof(s_session_id) * k_stream_bits_per_byte);
-		bool has_group = memcmp(&summary->party_clan_ids[i], g_network_empty_identifier, sizeof(XUID)) != 0;
-		stream_write_bit(stream, has_group);
-		if (has_group)
+		bool has_clan = memcmp(&summary->party_clan_ids[i], g_network_empty_identifier, sizeof(XUID)) != 0;
+		stream_write_bit(stream, has_clan);
+		if (has_clan)
 			bitstream_write_buffer(stream, &summary->party_clan_ids[i], sizeof(XUID) * k_stream_bits_per_byte);
 		bitstream_write_buffer(stream, &summary->party_join_times[i], sizeof(long) * k_stream_bits_per_byte);
 	}

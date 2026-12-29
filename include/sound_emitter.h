@@ -1,5 +1,5 @@
-/* Sound scenery objects play loops at places chosen by the scenario. Placement can change the
-   sound's height, range and cone of audibility. */
+/* A sound emitter is a sound scenery object. It plays loops at a place chosen by the scenario. Placement can
+   change the sound's height, range and cone of audibility. */
 
 #ifndef SOUND_EMITTER_H
 #define SOUND_EMITTER_H
@@ -9,7 +9,8 @@
 #include "data_array.h"
 #include "layout_checks.h"
 
-/* Placement copies the settings one word at a time, including the padding after distance_mode. */
+/* The entries of sound_overrides, one dword for each setting. The distance mode is the first byte of its dword.
+   The others are the bits of reals. Placement copies whole dwords, including the padding after the distance mode. */
 enum e_sound_override_word
 {
 	_sound_override_distance_mode,
@@ -22,7 +23,8 @@ enum e_sound_override_word
 	k_sound_override_count
 };
 
-/* A scenery loop without explicit controls uses the placed distance mode (e_sound_distance_mode).
+/* A sound scenery object, with the settings from its placement. Its loops use them unless the game starts and stops
+   the loop directly (explicit control). The distance mode is an e_sound_distance_mode.
    A column extends upward from the object by its height. Height and distances are in world units.
    Positive distances and cone angles in radians override the defaults, as does a negative outer gain in dB. */
 struct s_sound_emitter_datum

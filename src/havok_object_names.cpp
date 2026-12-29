@@ -50,7 +50,7 @@ c_reference_name_registry::~c_reference_name_registry()
 		{
 			break;
 		}
-		void *name = (void *)names.word_at(index);
+		void *name = (void *)names.value_at(index);
 		((c_havok_abstract_allocator *)g_havok_memory_allocator)->deallocate(name);
 		index = names.next(index);
 	}
@@ -66,7 +66,7 @@ unsigned int c_reference_name_registry::copy_name(c_havok_object_base const *obj
 	s_havok_hash_index_validity valid = names.is_valid(index);
 	if (valid.value)
 	{
-		char const *name = (char const *)names.word_at(index);
+		char const *name = (char const *)names.value_at(index);
 		havok_string_copy_bounded(buffer, name, size);
 		return havok_string_get_length(name);
 	}
@@ -74,7 +74,7 @@ unsigned int c_reference_name_registry::copy_name(c_havok_object_base const *obj
 }
 
 // Stores a copy of the object's name. Null removes the entry.
-// The registry frees the old string first, so the caller's string must remain valid.
+// The registry frees the old string before it copies the new one, so name must not point into the old string.
 // @retail 0x2d7180
 void c_reference_name_registry::set_name(c_havok_object_base const *object, char const *name)
 {
@@ -82,11 +82,11 @@ void c_reference_name_registry::set_name(c_havok_object_base const *object, char
 	s_havok_hash_index_validity valid = names.is_valid(index);
 	if (valid.value)
 	{
-		void *old_name = (void *)names.word_at(index);
+		void *old_name = (void *)names.value_at(index);
 		((c_havok_abstract_allocator *)g_havok_memory_allocator)->deallocate(old_name);
 		if (name)
 		{
-			names.store_word_at(index, (unsigned long)havok_string_allocate_copy(name));
+			names.store_value_at(index, (unsigned long)havok_string_allocate_copy(name));
 		}
 		else
 		{

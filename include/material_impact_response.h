@@ -1,33 +1,27 @@
-/* Global materials select sounds and effects for surface contacts and supply damage materials. */
+/* Global materials say what surfaces are made of. They select the sounds and effects of a contact, and the damage
+   table looks up their armor. material_effects_play plays a contact. */
 
 #ifndef MATERIAL_IMPACT_RESPONSE_H
 #define MATERIAL_IMPACT_RESPONSE_H
 
 #include "base_definitions.h"
 #include "tag_links.h"
+#include "material_effect_events.h"
 
-/* Five of the events that event_index selects in a material effects tag. The others are in
-   e_material_effect_event in material_impact_response.cpp: 0 to 7 for footsteps, 15 to 20 for
-   detonations and projectile responses.
-   A hit uses the object's impact sound size to select one of the three hit events.
-   When two objects meet, the smaller sound size wins. Sliding and rolling have separate
-   effect events and share the rolling sound. */
-enum
+/* The slots of sound_variants and effect_variants in a global material. A variant is an extra sound or effect that
+   the material supplies when something hits it. Slots 0 to 2 match the impact sound size, and projectiles always
+   use slot 0. */
+enum e_material_variant_slot
 {
-	_material_effect_impact_size_0 = 10,
-	_material_effect_impact_size_1 = 11,
-	_material_effect_impact_size_2 = 12,
-	_material_effect_sliding = 13,
-	_material_effect_rolling = 14
+	_material_sound_variant_continuous = 3,  /* for sliding and rolling */
+	_material_effect_variant_rolling = 3,
+	_material_effect_variant_sliding = 4,
+	_material_sound_variant_melee = 5,
+	k_material_variant_count = 7
 };
 
-enum { _material_sound_variant_melee = 5, k_material_variant_count = 7 };
-
-// Each global material has its own variants and can refer to a table of responses to other materials.
-// A variant is an extra sound or effect that the material supplies when something hits it.
-// Slots 0 to 2 match the impact sound size. Projectiles always use slot 0.
-// Slot 3 holds the sound for sliding and rolling and the effect for rolling.
-// Slot 4 holds the effect for sliding. Slot 5 holds the sound of a melee hit.
+// What a surface is made of. Each global material has its own variants and can refer to a table of responses to
+// other materials.
 // A physics model names the material by its key. The damage table looks up both armor groups.
 struct s_global_material
 {
@@ -36,7 +30,7 @@ struct s_global_material
 	short parent_index;
 	byte unknown0a[6];
 	long armor_group;
-	long armor_group_b;
+	long armor_group_b;  /* a second group, whose factor multiplies the first */
 	byte unknown18[4];
 	real friction;
 	real restitution;
@@ -74,7 +68,7 @@ s_global_material *__fastcall global_material_get_by_index(c_surface_material_in
    Sounds and effects are chosen independently. The search starts with the supplied tag unless it is NONE.
    For each entry still missing, the search tries the source material and then its parents.
    Each lookup tries the hit material and its parents. A sound or effect entry can request an extra
-   tag from the hit material itself. variant selects a slot from 0 to 6, or NONE to skip extra tags.
+   tag from the hit material itself. variant selects its slot (e_material_variant_slot), or NONE to skip extra tags.
    Sliding and rolling use fixed slots when extra tags are enabled. Each output is optional.
    Missing tags give NONE, as do events beyond every local camera's range unless ignore_distance is set. */
 void __fastcall material_effects_select_tags(

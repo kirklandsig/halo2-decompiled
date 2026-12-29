@@ -26,21 +26,22 @@
 #include "simulation_event_dispatch_and_controls.h"
 
 // Creates an entity and returns its identifier, or NONE on failure.
-// Only the distributed host creates one. handler_index is the entity type from e_simulation_entity_type.
-// It selects the definition that handles the entity. object_index is the group number for breakable
-// surfaces and NONE for game engine globals. The two tests of the world's state match the original's code.
+// Only the distributed host creates one. entity_type is an e_simulation_entity_type.
+// It selects the definition that handles the entity. object_index names the object that the entity stands for.
+// It is the group number for breakable surfaces and NONE for game engine globals.
+// The two tests of the world's role match the original's code.
 // @retail 0xb57d0
-long simulation_entity_new(long handler_index, long object_index)
+long simulation_entity_new(long entity_type, long object_index)
 {
 	c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
-	long state = world->state;
+	long role = world->role;
 	long result = NONE;
-	if (state == _world_distributed_authority || state == _world_distributed_client)
+	if (role == _world_distributed_authority || role == _world_distributed_client)
 	{
-		if (state != _world_synchronous_client && state != _world_distributed_client)
+		if (role != _world_synchronous_client && role != _world_distributed_client)
 		{
-			c_simulation_entity_database *pool = &world->distribution->replicated_entries;
-			result = entity_table_new_entity(pool, handler_index);
+			c_simulation_entity_database *pool = &world->distribution->entity_store;
+			result = entity_table_new_entity(pool, entity_type);
 			if (result != NONE)
 				pool->entries[result & k_entity_index_mask].object_index = object_index;
 		}
@@ -49,22 +50,22 @@ long simulation_entity_new(long handler_index, long object_index)
 }
 
 // Returns true if it creates the whole chain of entities and records each object's index in its entry.
-// Each entry in handler_indices gives the entity type for the corresponding object in object_indices.
+// Each entry in entity_type_list gives the entity type for the corresponding object in object_indices.
 // Only the distributed host creates the chain. It holds up to four objects whose entities are created
 // and deleted together. No object gets an entity unless the whole chain succeeds.
 // The caller attaches the returned identifiers to the objects.
 // @retail 0xb5830
-bool simulation_entities_new(long *identifiers, long count, long const *handler_indices, long const *object_indices)
+bool simulation_entities_new(long *identifiers, long count, long const *entity_type_list, long const *object_indices)
 {
 	bool result = false;
 	c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
-	long state = world->state;
-	if (state == _world_distributed_authority || state == _world_distributed_client)
+	long role = world->role;
+	if (role == _world_distributed_authority || role == _world_distributed_client)
 	{
-		if (state != _world_synchronous_client && state != _world_distributed_client)
+		if (role != _world_synchronous_client && role != _world_distributed_client)
 		{
-			c_simulation_entity_database *pool = &world->distribution->replicated_entries;
-			if (entity_table_new_entities(identifiers, pool, count, handler_indices))
+			c_simulation_entity_database *pool = &world->distribution->entity_store;
+			if (entity_table_new_entities(identifiers, pool, count, entity_type_list))
 			{
 				for (long i = 0; i < count; i++)
 					pool->entries[identifiers[i] & k_entity_index_mask].object_index = object_indices[i];
@@ -82,10 +83,10 @@ bool simulation_entities_new(long *identifiers, long count, long const *handler_
 void simulation_entity_delete(long identifier, long object_index)
 {
 	c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
-	long state = world->state;
-	if (state == _world_distributed_authority || state == _world_distributed_client)
+	long role = world->role;
+	if (role == _world_distributed_authority || role == _world_distributed_client)
 	{
-		c_simulation_entity_database *pool = &world->distribution->replicated_entries;
+		c_simulation_entity_database *pool = &world->distribution->entity_store;
 		long index = identifier & k_entity_index_mask;
 		s_replication_entity_table *first_table = pool->slot_table;
 		s_simulation_entity *slot = &pool->entries[index];
@@ -113,13 +114,13 @@ void simulation_entity_mark_changed(long identifier, dword mask)
 	// Taking the address keeps the identifier on the stack.
 	long const *identifier_reference = &identifier;
 	c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
-	long state = world->state;
+	long role = world->role;
 
-	if (state == _world_distributed_authority || state == _world_distributed_client)
+	if (role == _world_distributed_authority || role == _world_distributed_client)
 	{
-		if (state != _world_synchronous_client && state != _world_distributed_client)
+		if (role != _world_synchronous_client && role != _world_distributed_client)
 		{
-			c_simulation_entity_database *pool = &world->distribution->replicated_entries;
+			c_simulation_entity_database *pool = &world->distribution->entity_store;
 
 			if (pool->slot_table->slots[*identifier_reference & k_entity_index_mask].is_locally_owned)
 			{
@@ -256,13 +257,13 @@ void __stdcall simulation_event_send_excluding_player(long player_index, long ty
 {
 	long entities[k_event_entity_limit];
 	c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
-	long state = world->state;
-	if (state == _world_distributed_authority || state == _world_distributed_client)
+	long role = world->role;
+	if (role == _world_distributed_authority || role == _world_distributed_client)
 	{
 		s_event_distribution *distribution = &world->distribution->events;
 		for (long i = 0; i < count; i++)
 		{
-			if (state != _world_synchronous_client && state != _world_distributed_client)
+			if (role != _world_synchronous_client && role != _world_distributed_client)
 				entities[i] = simulation_object_get_owned_entity(((long const *)object_indices)[i]);
 			else
 				entities[i] = simulation_object_get_received_entity(((long const *)object_indices)[i]);
@@ -270,7 +271,7 @@ void __stdcall simulation_event_send_excluding_player(long player_index, long ty
 		if (count <= 0 || entities[0] != NONE)
 		{
 			dword machine_mask = NONE;
-			if (state != _world_synchronous_client && state != _world_distributed_client && player_index != NONE)
+			if (role != _world_synchronous_client && role != _world_distributed_client && player_index != NONE)
 			{
 				s_player_datum *player = PLAYER_DATUM_AT(player_index);
 				if (player->machine_index != NONE)
@@ -278,7 +279,7 @@ void __stdcall simulation_event_send_excluding_player(long player_index, long ty
 					s_machine_address const *address =
 						&((s_players_globals *)g_local_player_assignments)->machine_addresses[player->machine_index];
 					long index = simulation_watcher_find_machine(
-						((c_simulation_world_state *)g_simulation_shared_game)->owner, address);
+						((c_simulation_world_state *)g_simulation_shared_game)->watcher, address);
 					if (index != NONE)
 						machine_mask = ~(1 << index);
 				}
@@ -296,20 +297,20 @@ void __stdcall simulation_event_send_to_player(long player_index, long type, lon
 {
 	long entities[k_event_entity_limit];
 	c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
-	long state = world->state;
-	if (state == _world_distributed_authority || state == _world_distributed_client)
+	long role = world->role;
+	if (role == _world_distributed_authority || role == _world_distributed_client)
 	{
 		s_event_distribution *distribution = &world->distribution->events;
 		for (long i = 0; i < count; i++)
 		{
-			if (state != _world_synchronous_client && state != _world_distributed_client)
+			if (role != _world_synchronous_client && role != _world_distributed_client)
 				entities[i] = simulation_object_get_owned_entity(((long const *)object_indices)[i]);
 			else
 				entities[i] = simulation_object_get_received_entity(((long const *)object_indices)[i]);
 		}
 		if (count <= 0 || entities[0] != NONE)
 		{
-			if (state != _world_synchronous_client && state != _world_distributed_client && player_index != NONE)
+			if (role != _world_synchronous_client && role != _world_distributed_client && player_index != NONE)
 			{
 				s_player_datum *player = PLAYER_DATUM_AT(player_index);
 				if (player->machine_index != NONE)
@@ -317,7 +318,7 @@ void __stdcall simulation_event_send_to_player(long player_index, long type, lon
 					s_machine_address const *address =
 						&((s_players_globals *)g_local_player_assignments)->machine_addresses[player->machine_index];
 					long index = simulation_watcher_find_machine(
-						((c_simulation_world_state *)g_simulation_shared_game)->owner, address);
+						((c_simulation_world_state *)g_simulation_shared_game)->watcher, address);
 					if (index != NONE)
 						simulation_event_send_to_machines(distribution, type, count, count > 0 ? entities : 0,
 							1 << index, size, data, timeout);

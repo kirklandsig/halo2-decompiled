@@ -1,6 +1,9 @@
 // @flags /O1 /Gr
 /* Keeps the visible profile list up to date, handles confirmed deletion of an unreadable profile
-   and checks whether the console may sign in online automatically. */
+   and checks whether the console may sign in online automatically.
+   The player's choice of a row goes to profile_list_on_selection in profile_select_screen.cpp.
+   c_widget is a second view of a menu list (ui_widget_base.h). Its methods must be called by their qualified
+   names, as below. */
 #include "base_definitions.h"
 #include "window_channels.h"
 #include "ui_widget_base.h"

@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* Links game objects to their simulation entities in a network game. The host keeps an entity for each object it
-   replicates. A receiving machine can have the entity before it has the object. Reads and writes object creation and
-   state, smooths motion, assigns players and actor slots to units, and creates entities for game engine globals and
-   breakable surfaces. Start at simulation_object_create_entities for how the host announces an object, at
+/* Links game objects to their simulation entities in a network game. An entity is the network's record of an
+   object or of shared state. It holds the data that creates an object and the state that updates change. The host keeps
+   an entity for each object it replicates. A receiving machine can have the entity before it has the object.
+   This file also reads and writes the creation data and the state of objects, smooths their motion, gives units their
+   players and actor slots, and creates the entities of the game engine's globals and of breakable surfaces.
+   Start at simulation_object_create_entities for how the host announces an object, at
    simulation_object_write_update and simulation_object_read_update for the changes that travel afterwards, and at
    simulation_object_update_smoothing for how a machine hides the jump when a position is corrected. */
 
@@ -60,6 +62,7 @@
 #include "weapons.h"
 #include "player_team_colors.h"
 
+// The widths in bits of the fields of a creation and an update, with the largest codes and values that they may have.
 enum
 {
 	k_scenario_placement_bits = 13,
@@ -84,12 +87,13 @@ enum
 #define k_shield_vitality_limit 3.0f
 #define k_shield_vitality_factor 84.666664f
 
+// Bits of three different fields. The first is in an object's smoothing_flags, the next two are in the flags of
+// s_object_smoothing_state, and the last is in a unit's state_flags.
 enum
 {
 	k_object_smoothing_active = 1,
 	k_smooth_position = 1,
 	k_smooth_orientation = 2,
-	_unit_smooth_acceleration_bit = 28,
 	k_unit_smooth_acceleration = 1 << _unit_smooth_acceleration_bit
 };
 
@@ -104,7 +108,8 @@ enum
 #define k_saved_rotation_weight 0.65f
 
 // Writes what a client needs to create an object: its definition, its placement in the scenario (13 bits),
-// its map item (7 bits, 0 for none) and its emblem settings, which are left out when all three bytes are 0.
+// the index of its map item plus one (7 bits, 0 for none) and its emblem settings, which are left out when all three
+// bytes are 0. A map item is an entry of g_scenario->equipment, where a multiplayer game places items and vehicles.
 // @retail 0xa6660
 void __stdcall simulation_object_write_creation(s_entity_info const *info, s_bitstream *stream, c_object_type_definition const *definition)
 {
@@ -127,8 +132,8 @@ void __stdcall simulation_object_write_creation(s_entity_info const *info, s_bit
 	}
 }
 
-// The simulation needs only the prefix of s_scenario_object_placement through scale.
-// The object type supplies the stride of the full placement.
+// Where the scenario places an object: the start of s_scenario_object_placement, up to its scale. The full record is
+// longer, and the object type gives its size.
 struct s_scenario_placement_transform
 {
 	short palette_index;
@@ -223,7 +228,7 @@ long simulation_object_get_owned_entity(long object_index)
 		if (identifier != NONE)
 		{
 			c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
-			if (world->distribution->replicated_entries.slot_table->slots[identifier & k_entity_index_mask].flags & _replication_slot_locally_owned_flag)
+			if (world->distribution->entity_store.slot_table->slots[identifier & k_entity_index_mask].flags & _replication_slot_locally_owned_flag)
 				result = identifier;
 		}
 	}
@@ -245,7 +250,7 @@ long simulation_object_get_received_entity(long object_index)
 		if (identifier != NONE)
 		{
 			c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
-			if (!(world->distribution->replicated_entries.slot_table->slots[identifier & k_entity_index_mask].flags & _replication_slot_locally_owned_flag))
+			if (!(world->distribution->entity_store.slot_table->slots[identifier & k_entity_index_mask].flags & _replication_slot_locally_owned_flag))
 				result = identifier;
 		}
 	}
@@ -279,17 +284,17 @@ void simulation_object_mark_changed(long object_index, dword mask)
 bool simulation_object_get_smoothing(long *block, long object_index)
 {
 	bool result = false;
-	if (((c_simulation_world_state *)g_simulation_shared_game)->state == _world_distributed_authority ||
-		((c_simulation_world_state *)g_simulation_shared_game)->state == _world_distributed_client)
+	if (((c_simulation_world_state *)g_simulation_shared_game)->role == _world_distributed_authority ||
+		((c_simulation_world_state *)g_simulation_shared_game)->role == _world_distributed_client)
 	{
 		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 		if (object->replication_entity_index != NONE)
 		{
 			s_simulation_entity *entity = &((c_simulation_world_state *)g_simulation_shared_game)->distribution->
-				replicated_entries.entries[object->replication_entity_index & k_entity_index_mask];
+				entity_store.entries[object->replication_entity_index & k_entity_index_mask];
 			if (entity->has_game_entity)
 			{
-				long type = entity->handler_index;
+				long type = entity->entity_type;
 				s_entity_definitions *definitions = (s_entity_definitions *)g_simulation_definition_registry;
 				if (definitions->definitions[type]->get_smoothing(entity->state_size, entity->object_state, block))
 					result = true;
@@ -303,17 +308,17 @@ bool simulation_object_get_smoothing(long *block, long object_index)
 // @retail 0xa99f0
 void simulation_object_set_smoothing(long object_index, long *block)
 {
-	if (((c_simulation_world_state *)g_simulation_shared_game)->state == _world_distributed_authority ||
-		((c_simulation_world_state *)g_simulation_shared_game)->state == _world_distributed_client)
+	if (((c_simulation_world_state *)g_simulation_shared_game)->role == _world_distributed_authority ||
+		((c_simulation_world_state *)g_simulation_shared_game)->role == _world_distributed_client)
 	{
 		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 		if (object->replication_entity_index != NONE)
 		{
 			s_simulation_entity *entity = &((c_simulation_world_state *)g_simulation_shared_game)->distribution->
-				replicated_entries.entries[object->replication_entity_index & k_entity_index_mask];
+				entity_store.entries[object->replication_entity_index & k_entity_index_mask];
 			if (entity->has_game_entity)
 			{
-				long type = entity->handler_index;
+				long type = entity->entity_type;
 				s_entity_definitions *definitions = (s_entity_definitions *)g_simulation_definition_registry;
 				definitions->definitions[type]->set_smoothing(entity->state_size, entity->object_state, block);
 			}
@@ -430,7 +435,9 @@ bool simulation_object_get_smoothed_orientation(long object_index, vector3f *for
 	return result;
 }
 
-// Frees the simulation actor slot of a unit and asks to deactivate it. The host marks the change for sending.
+// Frees the simulation actor slot of a unit and asks to deactivate the unit. An actor slot is one of the 16 entries of
+// world->actors. It holds the unit that a computer-controlled character moves and the last controls for that unit.
+// The host marks the change for sending.
 // @retail 0xa7bc0
 void simulation_unit_release_actor_slot(long unit_index)
 {
@@ -582,7 +589,8 @@ bool simulation_unit_is_local_on_client(long object_index, long fallback_seat)
 	return result;
 }
 
-// Tells whether a motion correction must skip steering a biped. A death animation or a hit on a lethal
+// Tells whether a motion correction must skip steering a biped. Steering corrects an object through its velocities
+// instead of moving it at once. A death animation or a hit on a lethal
 // region rules out steering. Body depletion alone rules it out only when biped_is_airborne returns false.
 // @retail 0xaa970
 bool biped_skips_steering(long object_index)
@@ -599,10 +607,14 @@ bool biped_skips_steering(long object_index)
 	return result;
 }
 
-// Keeps a network correction from counting as vehicle acceleration, which can throw riders out of their seats.
-// Adds the current position minus the incoming position to the vehicle's saved ride position.
-// Adds the incoming velocity minus the current velocity, times one tick, to each rider's saved ride position.
-// Smooths the next rider update.
+// Adjusts the saved ride positions of a vehicle and its riders for a network correction that is about to be applied.
+// unit_update_ride_acceleration measures acceleration from these positions, and too much of it can throw riders out of
+// their seats.
+// Adds the incoming velocity minus the current velocity, times one tick, to each rider's saved ride position, so that
+// the change of velocity does not count as acceleration.
+// Adds the current position minus the incoming position to the vehicle's own saved ride position. This is opposite to
+// the move, so the vehicle's next sample counts the move twice. The riders' saved positions do not take in the move.
+// Gives each rider's next sample less weight in the smoothed acceleration, which the animations use.
 // @retail 0xaa9e0
 void vehicle_discount_correction(long vehicle_index, point3f const *incoming_position, vector3f const *velocity)
 {
@@ -670,6 +682,7 @@ bool simulation_object_can_create_here(s_object_placement_data *placement)
 
 // Detaches an object from its simulation entity and clears its smoothing flags. Only a locally owned
 // entity outside a chain or at its head queues deletion. At the head, deletion covers the whole chain.
+// A chain is the entities of an object and its variant children, which are created and deleted together.
 // @retail 0xa7a60
 void simulation_object_release_entity(long object_index)
 {
@@ -725,7 +738,7 @@ void game_engine_globals_create_entity()
 			if (identifier != NONE)
 			{
 				c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
-				c_simulation_entity_database *table = &world->distribution->replicated_entries;
+				c_simulation_entity_database *table = &world->distribution->entity_store;
 				g_multiplayer_match_state->globals_entity_index = identifier;
 				table->capture_from_game(identifier);
 			}
@@ -745,7 +758,7 @@ void breakable_surface_group_create_entity(long group_index)
 		if (identifier != NONE)
 		{
 			c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
-			world->distribution->replicated_entries.capture_from_game(identifier);
+			world->distribution->entity_store.capture_from_game(identifier);
 			if (group_index >= 0 && group_index < (long)NUMBEROF(g_breakable_surface_slot_tables.group_identifiers))
 				g_breakable_surface_slot_tables.group_identifiers[group_index] = identifier;
 		}
@@ -972,7 +985,7 @@ void __stdcall simulation_object_create_entities(long object_index)
 					if (identifier != NONE)
 					{
 						c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
-						c_simulation_entity_database *table = &world->distribution->replicated_entries;
+						c_simulation_entity_database *table = &world->distribution->entity_store;
 						object_attach_simulation_entity(objects[0], identifier);
 						table->capture_from_game(identifier);
 					}
@@ -980,7 +993,7 @@ void __stdcall simulation_object_create_entities(long object_index)
 				else if (count > 1 && simulation_entities_new(identifiers, count, types, objects))
 				{
 					c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
-					c_simulation_entity_database *table = &world->distribution->replicated_entries;
+					c_simulation_entity_database *table = &world->distribution->entity_store;
 					for (long i = 0; i < count; ++i)
 					{
 						long identifier = identifiers[i];
@@ -1191,9 +1204,9 @@ bool simulation_unit_assign_actor_slot(long unit_index, long actor_slot_index)
 		c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
 		if (world->actors[actor_slot_index].actor_slot_index == NONE)
 		{
-			long mapping = simulation_world_add_actor(actor_slot_index, world, unit_index);
+			long assigned_slot = simulation_world_add_actor(actor_slot_index, world, unit_index);
 			object = (s_unit_record *)OBJECT_DATUM_AT(unit_index);
-			object->actor_slot_index = mapping;
+			object->actor_slot_index = assigned_slot;
 			unit_set_active(unit_index, true);
 			result = true;
 		}
@@ -1241,11 +1254,11 @@ void simulation_object_delete_keep_entity(long object_index)
 		object_dispatch_detach_simulation_entity(object_index);
 		object->replication_entity_index = NONE;
 		object->smoothing_flags = 0;
-		long state = ((c_simulation_world_state *)g_simulation_shared_game)->state;
+		long role = ((c_simulation_world_state *)g_simulation_shared_game)->role;
 		c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
-		if (state == _world_distributed_authority || state == _world_distributed_client)
+		if (role == _world_distributed_authority || role == _world_distributed_client)
 		{
-			s_simulation_entity *entity = &world->distribution->replicated_entries.entries[identifier & k_entity_index_mask];
+			s_simulation_entity *entity = &world->distribution->entity_store.entries[identifier & k_entity_index_mask];
 			entity->has_game_entity = false;
 			entity->object_index = NONE;
 		}

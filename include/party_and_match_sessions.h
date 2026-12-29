@@ -1,7 +1,7 @@
 /* The session manager keeps the party together while players join another game, look for a match
    and return to the lobby. It tracks the party, the session being joined and the match separately.
    Start with s_session_states for the manager's records and network_session_manager_update for each update.
-   The session_property_value_set functions record matchmaking progress. */
+   The matchmaking_progress_set functions record matchmaking progress. */
 
 #ifndef PARTY_AND_MATCH_SESSIONS_H
 #define PARTY_AND_MATCH_SESSIONS_H
@@ -18,13 +18,13 @@ struct s_session_owner_view
 {
 	long state;                     /* an e_session_manager_state */
 	c_session_state *states[k_session_manager_state_count];
-	void *session_list;
+	void *session_list;             /* an s_network_session_list */
 	c_network_game_session *party_session;
 	c_network_game_session *joining_session;
 	c_network_game_session *match_session;
-	void *client;
-	long out_of_band_sender;
-	long observer;
+	void *client;                   /* a c_session_client */
+	long out_of_band_sender;        /* the address of an s_network_message_gateway: messages outside a connection */
+	long observer;                  /* the address of an s_network_observer: a channel to each other machine */
 	bool is_changing_state;
 	bool is_updating_state;
 	bool state_change_pending;
@@ -78,6 +78,9 @@ struct s_session_state_joining_view
 	long join_result; /* e_joining_state_result, zero while pending. */
 };
 
+/* Another name for c_network_game_session, which s_session_states and network_session_manager_get_active use for the
+   three sessions. It has no definition of its own, so their users cast the pointer to c_network_game_session.
+   It has nothing to do with s_session_state_view above, which is a state of the manager. */
 struct s_network_session_state_view;
 
 /* The manager owns all ten states and the client that answers requests to join the match.
@@ -88,13 +91,13 @@ struct s_session_states
 	byte padding_before_state[3];
 	long state;                     /* an e_session_manager_state */
 	c_session_state *states[k_session_manager_state_count];
-	void *session_list;
+	void *session_list;             /* an s_network_session_list */
 	s_network_session_state_view *party_session;
 	s_network_session_state_view *joining_session;
 	s_network_session_state_view *match_session;
 	void *client_pointer; /* Points to client below. */
-	long out_of_band_sender;
-	long observer;
+	long out_of_band_sender;        /* the address of an s_network_message_gateway */
+	long observer;                  /* the address of an s_network_observer */
 	bool is_changing_state;
 	bool is_updating_state;
 	bool state_change_pending;
@@ -122,7 +125,7 @@ CHECK_OFFSET(s_session_states, client_pointer, 0x40);
 CHECK_OFFSET(s_session_states, out_of_band_sender, 0x44);
 CHECK_OFFSET(s_session_states, transition_data, 0x58);
 
-struct s_session_property_value;
+struct s_matchmaking_progress;
 
 extern s_session_states g_session_lifecycle_state;
 
@@ -201,7 +204,8 @@ bool __fastcall network_session_manager_party_is_offline(void);
    it returns the status of the start-match state instead, even if the party goes straight to post-match. */
 long __fastcall network_session_manager_get_matchmaking_status(void);
 
-/* Return the party's e_matchmaking_status or _matchmaking_status_inactive without a live party. */
+/* Returns the e_matchmaking_status that the party's host publishes to the members,
+   or _matchmaking_status_inactive without a live party. */
 long __fastcall network_session_manager_get_lobby_status_code(void);
 
 /* Clears the lobby status if this machine leads and hosts a live party.
@@ -215,8 +219,9 @@ long __fastcall network_session_manager_get_countdown_seconds(void);
    without statistics. Both actions apply only during matchmaking. */
 void __fastcall network_session_manager_request_matchmaking_stop(void);
 
-/* Returns true for anyone in pre-game and false in the no-session state.
-   In other states only the leader of a live party requests lobby mode and gets true.
+/* Asks the party to go back to lobby mode if this machine leads it.
+   Returns true for anyone in pre-game and false in the no-session state, both without a request.
+   In other states only the leader of a live party makes the request and gets true.
    A peer can get true before the host acts or even without a channel to the host. */
 bool __fastcall network_session_manager_return_to_lobby(void);
 
@@ -234,20 +239,23 @@ bool __fastcall network_session_manager_get_hosted_session(c_network_game_sessio
 
 /* Record that matchmaking is gathering players or waiting to start.
    Each update stores 0 to 1023 seconds and clears the other counts and timers. */
-void __fastcall session_property_value_set_gathering(s_session_property_value *value, long remaining_gather_time);
-void __fastcall session_property_value_set_waiting_to_start(s_session_property_value *value, long remaining_start_time);
+void __fastcall matchmaking_progress_set_gathering(s_matchmaking_progress *value, long remaining_gather_time);
+void __fastcall matchmaking_progress_set_waiting_to_start(s_matchmaking_progress *value, long remaining_start_time);
 
 /* Records a search for games. Clamps both search steps to 0 through 15,
    results to 0 through 63 and players to 0 through 1023. */
-void __fastcall session_property_value_set_searching(
-	s_session_property_value *value, long search_step, long maximum_search_step, long valid_result_count,
+void __fastcall matchmaking_progress_set_searching(
+	s_matchmaking_progress *value, long search_step, long maximum_search_step, long valid_result_count,
 	long public_player_count);
 
 /* Records a wait for members to be ready and clears all counts and timers. */
-void __fastcall session_property_value_set_waiting_for_members(s_session_property_value *value);
+void __fastcall matchmaking_progress_set_waiting_for_members(s_matchmaking_progress *value);
 
 /* Initializes the session manager and always returns true.
-   Attaches the client to the match, registers the ten states and initializes the listings. */
+   Attaches the client to the match, registers the ten states and initializes the listings.
+   out_of_band_sender is the address of the s_network_message_gateway, which exchanges messages with machines
+   outside a connection. observer is the address of the s_network_observer, which keeps a channel to each other
+   machine. session_list is the s_network_session_list. */
 bool __fastcall network_session_manager_initialize(
 	long out_of_band_sender, long observer, void *session_list, c_network_game_session *party_session,
 	c_network_game_session *joining_session, c_network_game_session *match_session);

@@ -17,10 +17,7 @@
 enum
 {
 	k_reposition_near_goal_flag = 2,
-	k_reposition_in_flight_flag = 4,
-	_aim_origin_near_ground = 0,
-	_aim_origin_standing = 1,
-	_aim_origin_crouching = 2
+	k_reposition_in_flight_flag = 4
 };
 
 #define k_reposition_path_length 1.0f
@@ -40,7 +37,7 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 	if (actor->can_update_path && !actor->is_passenger)
 	{
 		s_prop_node_view *prop = (s_prop_node_view *)(g_prop_references->data +
-			(actor->prop_ref_index & k_record_pool_index_mask) * sizeof(s_prop_node_view));
+			(actor->current_target_prop_ref_index & k_record_pool_index_mask) * sizeof(s_prop_node_view));
 		bool should_reposition = false;
 		dword *crouch_settings = (dword *)actor_get_character_crouch_settings(actor_index);
 
@@ -72,7 +69,7 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 				real minimum_range;
 				if (actor_lookup_engagement_limits(actor_index, (long *)&minimum_range, (long *)&maximum_range))
 				{
-					s_actor_object_observation *target_state = prop_state_get_from_ref((s_prop_datum *)prop);
+					s_actor_object_observation *target_state = prop_observation_get_from_ref((s_prop_ref *)prop);
 					real destination_distance = 0.0f;
 					bool has_destination = false;
 					/* Allow the actor to close to 66 percent of minimum range. A destination strictly
@@ -99,7 +96,7 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 						else
 						{
 							/* Without a path, search again if the target approaches or tracking is missing. */
-							s_prop_tracking_view *target_view = prop_view_get_from_node((s_prop_datum *)prop);
+							s_prop_tracking_view *target_view = prop_view_get_from_ref((s_prop_ref *)prop);
 							if (!target_view || target_view->is_approaching)
 								should_reposition = true;
 						}
@@ -113,8 +110,8 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 					if (!should_reposition)
 					{
 						actor_update_path_location(actor_index);
-						prop_update_path_location(actor->prop_ref_index);
-						s_actor_object_observation *updated_state = prop_state_get_from_ref((s_prop_datum *)prop);
+						prop_update_path_location(actor->current_target_prop_ref_index);
+						s_actor_object_observation *updated_state = prop_observation_get_from_ref((s_prop_ref *)prop);
 						/* A path node binding ties a point to a moving part of an object, such as a lift.
 						   Search again if the actor and the target have different bindings, even if only one moves with
 						   an object. */
@@ -136,7 +133,7 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 			// A blocked shot from the destination schedules another search for the next path update.
 			point3f destination;
 			path_point_get_world_position(&actor->destination, &destination);
-			if ((short)actor_rate_line_of_fire(actor_index, actor->prop_ref_index, &destination, _aim_origin_standing) > 0)
+			if ((short)actor_rate_line_of_fire(actor_index, actor->current_target_prop_ref_index, &destination, _aim_origin_standing) > 0)
 				attack_state->needs_new_position = true;
 		}
 		else if (!actor_is_following_path(actor_index) && prop->state >= _prop_perceived && prop->state <= _prop_just_lost &&
@@ -148,7 +145,7 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 			if (weapon && (weapon->flags_low & k_weapon_crouch_at_rest_flag))
 				aim_mode = _aim_origin_crouching;
 			attack_state->suppresses_crouch = (short)actor_rate_line_of_fire(
-				actor_index, actor->prop_ref_index, &actor->position, aim_mode) > 0;
+				actor_index, actor->current_target_prop_ref_index, &actor->position, aim_mode) > 0;
 		}
 	}
 	return result;

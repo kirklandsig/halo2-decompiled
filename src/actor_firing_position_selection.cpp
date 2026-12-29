@@ -34,8 +34,8 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
 {
 	s_actor_view *actor = actor_get(actor_index);
 	// The prop reference links the actor to its observations of the target.
-	s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
-	s_actor_object_observation *target_state = prop_state_get_from_ref((s_prop_datum *)prop);
+	s_prop_node_view *prop = prop_node_get(actor->current_target_prop_ref_index);
+	s_actor_object_observation *target_state = prop_observation_get_from_ref((s_prop_ref *)prop);
 	s_reference previous_position = actor->claimed_firing_position;
 	// The first 32 bits of the crouch settings hold the perch permission.
 	dword *crouch_settings = (dword *)actor_get_character_crouch_settings(actor_index);
@@ -141,11 +141,11 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
 				else if (!REFERENCE_EQUAL(chosen_position, g_firing_position_none))
 				{
 					vector3f to_target;
-					vector3d_from_points3d(&candidate.position, &prop_state_get_from_ref((s_prop_datum *)prop)->position, &to_target);
+					vector3d_from_points3d(&candidate.position, &prop_observation_get_from_ref((s_prop_ref *)prop)->position, &to_target);
 					if (length_sq3f(&to_target) < weapon_settings->maximum_firing_range * weapon_settings->maximum_firing_range)
 						is_unreachable = false;
 				}
-				prop_mark_unreachable(actor->prop_ref_index, actor_index, is_unreachable);
+				prop_mark_unreachable(actor->current_target_prop_ref_index, actor_index, is_unreachable);
 			}
 		}
 	}

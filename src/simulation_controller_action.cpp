@@ -12,9 +12,13 @@
 #include "simulation_control_to_action.h"
 #include "player_lifecycle.h"
 
-// Returns true if it writes the player's cached action to output after checking its age and validity.
+// Writes the player's cached action to output and returns true if the action is valid and recent enough.
 // Otherwise it leaves output untouched. A send-only controller never supplies an action.
-// In a distributed game the host takes remote controls from the player's machine. A client takes them from the host.
+// The two remote modes of a distributed game first take new controls into the cache. In such a game the machines
+// exchange entities, events and controls instead of running the same ticks. The host takes remote controls from the
+// player's machine. A client takes them from the host.
+// In the other modes the action is already in the cache. simulation_controller_set_action stores it for a local
+// player, and simulation_world_store_remote_actions for a remote player of a synchronous game.
 // A new packet replaces the cached action before the checks. If it fails them, the old action is gone.
 // A stored action expires after g_network_configuration.control_expiry_time seconds.
 // @retail 0x84990

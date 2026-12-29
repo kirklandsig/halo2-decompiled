@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // havok_world_create creates the physics world for the loaded level section (BSP)
-// before the game adds bodies. It sets up collision groups, contact handling,
+// before the game adds bodies. It chooses which collision layers can touch and sets up contact handling,
 // a world bounds listener and an optional island activity listener.
 // Bodies on a simulation island wake and sleep together.
 
@@ -104,7 +104,7 @@ struct s_havok_world_option_bool_view
 class c_havok_overlap_listener_storage_view
 {
 public:
-	c_havok_overlap_listener_storage_view(c_havok_boundary_world_view *owner_world);
+	c_havok_overlap_listener_storage_view(c_havok_world_destruction_subscription *owner_world);
 
 	byte listener_storage[0x14];
 };
@@ -217,7 +217,7 @@ void havok_world_create()
 
 	g_havok_overlap_listener = (c_havok_reference_counted *)new (
 		havok_allocate_sized_block((long)sizeof(c_havok_overlap_listener), k_havok_reference_memory_class))
-		c_havok_overlap_listener((c_havok_boundary_world_view *)g_physics_simulation_world);
+		c_havok_overlap_listener((c_havok_world_destruction_subscription *)g_physics_simulation_world);
 	if (g_havok_contact_threshold_enabled)
 	{
 		// The component listener's filter decides which body pairs need a search for the time of first contact.
@@ -232,15 +232,20 @@ void havok_world_create()
 	else
 		((c_havok_world *)g_physics_simulation_world)->havok_world_disable_contact_threshold();
 
-	// The low five bits of a body's filter key select its collision layer. NONE enables all 32 layers.
-	// Each exclusion works both ways. havok_component_select_collision_layer chooses the layer of a body
-	// that comes from a physics model. Fixed motion selects layer 1 except for vehicles, which use 12.
-	// A later switch to fixed motion keeps the layer. For movable crates, the highest body level
-	// in the physics model group selects layer 4 for levels up to 1, layer 3 for 2 to 4 and layer 5 above 4.
-	// Machines use 6 to 8, biped models 9 or 11 and vehicles 12 or 14.
-	// Bit 1 on the first model body then replaces any choice with layer 2.
-	// Creatures request 15 unless physics flag bit 6 selects 10.
-	// Unused layer 13 ignores 2, 4 and all three biped layers.
+	// Let all 32 collision layers touch each other, then list the pairs that pass through each other.
+	// NONE stands for all layers. Each exclusion works both ways. The filter's functions call a layer a group.
+	// The low five bits of a body's filter key select its layer.
+	// havok_component_select_collision_layer chooses the layer of a body that comes from a physics model:
+	// - Fixed motion selects fixed (1), except for vehicles, which use vehicle (12). A later switch to fixed
+	//   motion keeps the layer.
+	// - For a crate that is not fixed, the highest body level in the physics model group selects crate_low_level (4)
+	//   for levels up to 1, crate_mid_level (3) for 2 to 4 and crate_high_level (5) above 4.
+	// - Machines use machine (6), machine_no_level (7) or machine_keyframed (8).
+	// - Biped models use biped (9) or biped_depleted (11).
+	// - Vehicles use vehicle (12) or vehicle_no_level (14).
+	// Flag bit 1 of the first model body then replaces any choice with override (2).
+	// Creatures request creature (15) unless physics flag bit 6 selects biped_fallen (10).
+	// The unused layer unassigned (13) ignores override, crate_low_level and all three biped layers.
 	filter->havok_mask_filter_enable_groups(NONE, NONE);
 	filter->havok_mask_filter_disable_pair(_collision_layer_crate_low_level, _collision_layer_creature);
 	filter->havok_mask_filter_disable_pair(_collision_layer_crate_low_level, _collision_layer_biped);
@@ -249,8 +254,8 @@ void havok_world_create()
 	filter->havok_mask_filter_disable_pair(_collision_layer_crate_low_level, _collision_layer_vehicle_no_level);
 	filter->havok_mask_filter_disable_pair(_collision_layer_creature, _collision_layer_creature);
 	filter->havok_mask_filter_disable_pair(_collision_layer_creature, _collision_layer_biped);
-	// A biped's character body normally uses layer 9, 10 in ragdoll physics or 11 when frozen.
-	// An empty physics model or physics flag bit 6 selects layer 10.
+	// A biped's character body normally uses biped (9), biped_fallen (10) in ragdoll physics or
+	// biped_depleted (11) when frozen. An empty physics model or physics flag bit 6 selects biped_fallen.
 	filter->havok_mask_filter_disable_pair(_havok_collision_layer_biped_fallen, _havok_collision_layer_biped_fallen);
 	filter->havok_mask_filter_disable_pair(_havok_collision_layer_biped_fallen, _collision_layer_biped_depleted);
 	filter->havok_mask_filter_disable_pair(_havok_collision_layer_biped_fallen, _collision_layer_biped);
@@ -260,8 +265,8 @@ void havok_world_create()
 	filter->havok_mask_filter_disable_pair(_havok_collision_layer_biped_fallen, _collision_layer_crate_low_level);
 	filter->havok_mask_filter_disable_pair(_havok_collision_layer_biped_fallen, _collision_layer_crate_mid_level);
 	filter->havok_mask_filter_disable_pair(_havok_collision_layer_biped_fallen, _collision_layer_vehicle_no_level);
-	// The repeated exclusion of groups 10 and 11 matches the original's code. The earlier (10, 11) call already cleared
-	// both directions.
+	// The repeated exclusion of biped_fallen (10) and biped_depleted (11) matches the original's code.
+	// The earlier call with the two in the other order already cleared both directions.
 	filter->havok_mask_filter_disable_pair(_collision_layer_biped_depleted, _havok_collision_layer_biped_fallen);
 	filter->havok_mask_filter_disable_pair(_collision_layer_biped_depleted, _collision_layer_biped_depleted);
 	filter->havok_mask_filter_disable_pair(_collision_layer_biped_depleted, _collision_layer_biped);

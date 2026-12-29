@@ -118,9 +118,9 @@ static void messages_are_counted(void)
 	check(table && table->count == number_of_simulation_events, "the game has its 26 kinds of messages");
 	for (long i = 0; table && i < table->count && i < number_of_simulation_events; i++)
 	{
-		counted_events[i].own = table->handlers[i];
+		counted_events[i].own = table->definitions[i];
 		counted_events[i].kind = i;
-		table->handlers[i] = &counted_events[i];
+		table->definitions[i] = &counted_events[i];
 	}
 }
 

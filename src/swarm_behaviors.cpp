@@ -3,7 +3,9 @@
    The actor orders them to attack, hold their distance or scatter after losses. It can also send one of them to
    take over the body of a dead ally.
    Start at g_actor_behavior_swarm_children_table, the list of behaviors, and actor_behavior_swarm_choose.
-   Priority helps select a behavior, evaluate decides whether it continues and update_movement issues orders.
+   A behavior's functions end in what they do: _priority says how much it wants to run, _evaluate whether it goes on,
+   and _control gives the swarm its order for the tick. The one _trigger sends a creature to a body without
+   changing what the swarm does.
    swarm_creature_steering.cpp carries the orders out. A creature follows attachment orders first, while it rides on
    an object, then its assignment to a body and only then the order for the swarm.
    A prop is the actors' shared record of an object or swarm. It notes that a body is claimed. A prop reference
@@ -68,16 +70,17 @@ short g_actor_behavior_swarm_continue = k_actor_result_continue;
 short __stdcall actor_behavior_swarm_scatter_priority(long actor_index);
 short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte);
 void __stdcall actor_behavior_swarm_scatter_stop(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_swarm_scatter_update_movement(long actor_index, s_slot *slot);
+void __stdcall actor_behavior_swarm_scatter_control(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_swarm_attack_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte);
-void __stdcall actor_behavior_swarm_attack_update_movement(long actor_index, s_slot *slot);
+void __stdcall actor_behavior_swarm_attack_control(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_swarm_hold_distance_priority(long actor_index);
 short __stdcall actor_behavior_swarm_hold_distance_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte);
-void __stdcall actor_behavior_swarm_hold_distance_update_movement(long actor_index, s_slot *slot);
+void __stdcall actor_behavior_swarm_hold_distance_control(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_swarm_choose(long actor_index, short level, t_slot_choice_argument candidate_slot);
 
-// The handlers of the behaviors. slot_handler.h names their fields. A zero stands for a callback that a behavior lacks.
+// The handlers of the behaviors. Their values stand in the order of the fields in slot_handler.h. A zero in the place
+// of a callback means that the behavior lacks it.
 // Each mask is copied into its handler at startup, by the initializer below the handler. That matches the original.
 long g_actor_behavior_swarm_scatter_mask = k_swarm_behavior_state_mask;
 
@@ -88,7 +91,7 @@ s_slot_action_handler g_actor_behavior_swarm_scatter =
 		actor_behavior_swarm_scatter_priority, actor_behavior_swarm_scatter_evaluate, 0, actor_behavior_swarm_scatter_stop, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	0, 0, actor_behavior_swarm_scatter_update_movement
+	0, 0, actor_behavior_swarm_scatter_control
 };
 static c_slot_mask_initializer swarm_scatter_initialize_mask(
 	g_actor_behavior_swarm_scatter.head.mask, g_actor_behavior_swarm_scatter_mask);
@@ -102,7 +105,7 @@ s_slot_action_handler g_actor_behavior_swarm_attack =
 		actor_behavior_target_priority, actor_behavior_swarm_attack_evaluate, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	0, 0, actor_behavior_swarm_attack_update_movement
+	0, 0, actor_behavior_swarm_attack_control
 };
 static c_slot_mask_initializer swarm_attack_initialize_mask(
 	g_actor_behavior_swarm_attack.head.mask, g_actor_behavior_swarm_attack_mask);
@@ -116,7 +119,7 @@ s_slot_action_handler g_actor_behavior_swarm_hold_distance =
 		actor_behavior_swarm_hold_distance_priority, actor_behavior_swarm_hold_distance_evaluate, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	0, 0, actor_behavior_swarm_hold_distance_update_movement
+	0, 0, actor_behavior_swarm_hold_distance_control
 };
 static c_slot_mask_initializer swarm_hold_distance_initialize_mask(
 	g_actor_behavior_swarm_hold_distance.head.mask, g_actor_behavior_swarm_hold_distance_mask);
@@ -181,7 +184,7 @@ void __stdcall actor_behavior_swarm_scatter_stop(long actor_index, s_slot *slot)
 	}
 }
 
-// The limits on inlining match the original's code.
+// Nothing is inlined in the next function, to match the original's code.
 #pragma inline_depth(0)
 // Tells whether the swarm goes on scattering. It ends when the timer expires or the target, swarm or settings disappear.
 // Timing starts when no creature checked is within three quarters of the scatter distance
@@ -189,12 +192,12 @@ void __stdcall actor_behavior_swarm_scatter_stop(long actor_index, s_slot *slot)
 // @retail 0x256300
 short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
-	// With inlining disabled, spell out the actor and swarm lookups to avoid extra calls.
+	// The lookups of the actor and the swarm are written out. As inlining is off here, a helper would be a call.
 	s_actor_view *actor = ((s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view)));
 	s_swarm_scatter_slot *state = (s_swarm_scatter_slot *)slot;
 	short result;
 
-	if (actor->prop_ref_index != NONE && actor->swarm_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE && actor->swarm_index != NONE)
 	{
 		s_character_swarm_settings *settings =
 			(s_character_swarm_settings *)actor_get_character_swarm_settings(actor_index);
@@ -212,7 +215,7 @@ short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *
 			}
 			else
 			{
-				s_actor_object_observation *target_observation = prop_state_get_by_index(actor->prop_ref_index);
+				s_actor_object_observation *target_observation = prop_observation_get_by_index(actor->current_target_prop_ref_index);
 				real range = settings->scatter_distance * k_swarm_scatter_completion_fraction;
 				s_swarm_creature_iterator iterator;
 				s_object_controller_view *object;
@@ -261,16 +264,16 @@ short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *
 }
 #pragma inline_depth(255)
 
-// Orders the swarm to scatter from the target.
+// Orders the swarm to run from the target and spread out.
 // After three seconds, steering pulls retreating creatures back toward the swarm's center.
 // @retail 0x256460
-void __stdcall actor_behavior_swarm_scatter_update_movement(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_swarm_scatter_control(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
 	actor->swarm_order_type = _swarm_order_scatter;
 	actor->swarm_target_type = _swarm_target_type_prop;
-	actor->swarm_target_index = actor->prop_ref_index;
+	actor->swarm_target_index = actor->current_target_prop_ref_index;
 }
 
 // Lets the attack go on while the actor has a target.
@@ -279,7 +282,7 @@ short __stdcall actor_behavior_swarm_attack_evaluate(long actor_index, s_slot *s
 {
 	short result = g_actor_behavior_swarm_done;
 
-	if (actor_get(actor_index)->prop_ref_index != NONE)
+	if (actor_get(actor_index)->current_target_prop_ref_index != NONE)
 	{
 		result = g_actor_behavior_swarm_continue;
 	}
@@ -288,13 +291,13 @@ short __stdcall actor_behavior_swarm_attack_evaluate(long actor_index, s_slot *s
 
 // Orders the swarm's creatures to run at the target and try to leap at it.
 // @retail 0x2564e0
-void __stdcall actor_behavior_swarm_attack_update_movement(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_swarm_attack_control(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
 	actor->swarm_order_type = _swarm_order_attack;
 	actor->swarm_target_type = _swarm_target_type_prop;
-	actor->swarm_target_index = actor->prop_ref_index;
+	actor->swarm_target_index = actor->current_target_prop_ref_index;
 }
 
 // A walk over the actors of a clump, a group of nearby actors of one team who share what they observe.
@@ -305,7 +308,7 @@ struct s_swarm_ally_iterator
 	long index;
 };
 
-// Returns the next clump member or NULL at the end of the chain.
+// Steps to the next member of the clump and returns it, or NULL at the end of the chain.
 static inline s_actor_view *swarm_ally_iterator_next(s_swarm_ally_iterator *iterator)
 {
 	s_actor_view *member = 0;
@@ -319,17 +322,17 @@ static inline s_actor_view *swarm_ally_iterator_next(s_swarm_ally_iterator *iter
 	return member;
 }
 
-// Returns true if a non-swarm clumpmate in combat targets the same prop
-// and reports a distance to it below range.
+// Tells whether an ally fights the actor's target from close by: another actor of its clump that leads no swarm, is in
+// combat, has the same target and is less than range away from it.
 // @retail 0x256520
 bool actor_has_ally_fighting_target(long actor_index, real range)
 {
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_ref_index != NONE && actor->clump_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE && actor->clump_index != NONE)
 	{
-		s_prop_datum *target = prop_ref_get(actor->prop_ref_index);
+		s_prop_ref *target = prop_ref_get(actor->current_target_prop_ref_index);
 		s_swarm_ally_iterator iterator;
 		s_actor_view *member;
 
@@ -337,9 +340,9 @@ bool actor_has_ally_fighting_target(long actor_index, real range)
 		iterator.index = NONE;
 		while ((member = swarm_ally_iterator_next(&iterator)) != 0)
 		{
-			if (member != actor && !member->is_swarm && member->prop_ref_index != NONE)
+			if (member != actor && !member->is_swarm && member->current_target_prop_ref_index != NONE)
 			{
-				s_prop_datum *ally_target = prop_ref_get(member->prop_ref_index);
+				s_prop_ref *ally_target = prop_ref_get(member->current_target_prop_ref_index);
 
 				if (ally_target->prop_index == target->prop_index &&
 					actor_behavior_find_level(iterator.index, _behavior_combat) != NONE &&
@@ -385,12 +388,12 @@ short __stdcall actor_behavior_swarm_hold_distance_evaluate(long actor_index, s_
 // Orders the creatures to stay within a range of distances from the target.
 // The character tag, the character definition stored in the map, sets the minimum and maximum distances.
 // @retail 0x256680
-void __stdcall actor_behavior_swarm_hold_distance_update_movement(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_swarm_hold_distance_control(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
 	actor->swarm_target_type = _swarm_target_type_prop;
-	actor->swarm_target_index = actor->prop_ref_index;
+	actor->swarm_target_index = actor->current_target_prop_ref_index;
 	actor->swarm_order_type = _swarm_order_hold_distance;
 }
 
@@ -447,7 +450,7 @@ PRIVATE __forceinline bool object_body_is_depleted(s_object_common_datum *object
 bool prop_ref_is_usable_body(long prop_ref_index)
 {
 	bool result = false;
-	s_prop_datum *prop_ref = prop_ref_get(prop_ref_index);
+	s_prop_ref *prop_ref = prop_ref_get(prop_ref_index);
 
 	if (prop_ref->state >= _prop_perceived && prop_ref->state <= _prop_just_lost && prop_ref->type == _prop_ally_body)
 	{
@@ -476,11 +479,11 @@ short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot
 		s_actor_view *actor = actor_get(actor_index);
 		real best_distance_squared = k_swarm_maximum_distance_squared;
 		s_iterator prop_iterator;
-		s_prop_datum *prop_ref;
+		s_prop_ref *prop_ref;
 
 		// Compare one upward-facing marker per usable, unclaimed body.
 		actor_prop_iterator_begin(actor_index, &prop_iterator);
-		while ((prop_ref = (s_prop_datum *)actor_prop_iterator_step(&prop_iterator)) != NULL)
+		while ((prop_ref = (s_prop_ref *)actor_prop_iterator_step(&prop_iterator)) != NULL)
 		{
 			long index = prop_iterator.index;
 			s_object_marker markers[k_revival_marker_capacity];
@@ -506,7 +509,7 @@ short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot
 		if (best_prop_ref_index != NONE)
 		{
 			// Find the nearest unattached, unassigned creature in the swarm to that body.
-			s_prop_datum *prop_ref = prop_ref_get(best_prop_ref_index);
+			s_prop_ref *prop_ref = prop_ref_get(best_prop_ref_index);
 			s_ai_prop *prop = prop_get(prop_ref->prop_index);
 			s_swarm_creature_iterator iterator;
 			s_object_controller_view *object;

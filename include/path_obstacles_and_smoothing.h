@@ -1,5 +1,7 @@
-/* Actors steer around circles on the ground and shorten a route where they can walk straight
-   to a later step. A marker gives a position and orientation for a move on an object. */
+/* The obstacles that an actor steers around and the smoothing of its route. An obstacle is a circle on the
+   ground around part of a nearby object, or around the repeller, a point to keep away from. Smoothing shortens
+   a route where the actor can walk straight to a later step. A marker gives a position and orientation for a
+   move on an object. */
 
 #ifndef PATH_OBSTACLES_AND_SMOOTHING_H
 #define PATH_OBSTACLES_AND_SMOOTHING_H
@@ -42,8 +44,10 @@ struct s_obstacle
 	real radius;
 };
 
-/* The avoidance search keeps separate lists of ordinary and blocking obstacles. Counts of
-   ignorable and destructible obstacles reflect the original flags, even after a retry. */
+/* A list of obstacles near a position. The avoidance search keeps two of them. The ordinary list guides the
+   detour. The blocking list is for objects that the actor can act on, such as by smashing or vaulting them, and
+   for friendly vehicles driving ahead. Counts of ignorable and destructible obstacles reflect the original
+   flags, even after a retry. */
 struct s_obstacle_list
 {
 	short group_count;
@@ -78,8 +82,8 @@ void __fastcall obstacle_tangent_directions(
 	point2f const *point, s_obstacle_list const *list, short index, real radius, point2f *right_direction,
 	point2f *left_direction, real *tangent_length);
 
-/* Returns true if it adds an ungrouped obstacle and counts its flags at insertion.
-   Returns false if the list is full. */
+/* Adds an obstacle that has no group yet and returns true. Returns false if the list is full.
+   Bit 0 of flags also adds one to ignorable_count, and bit 3 adds one to destructible_count. */
 bool __fastcall obstacle_list_add(
 	s_obstacle_list *list, word flags, point2f const *center, long object_index, real radius);
 
@@ -89,8 +93,9 @@ bool __fastcall obstacle_list_add(
    The other objects in the way go to obstacles. unit_index and ignore_index name two objects
    to leave out. settings must not be NULL.
    direction is the proposed movement. An optional actor_forward limits maneuvers by facing.
-   flags holds k_obstacle_collect_ flags. Bits 0 to 2 enable the priority limits for ignoring, jumping over and smashing
-   objects. Bits 3 to 5 check for vault, leap and climb markers. Bit 6 marks destructible objects
+   flags holds k_obstacle_collect_ flags. Bits 0 to 2 enable the priority limits in settings for ignoring,
+   jumping over and smashing objects. An object's priority comes from its tag, or from its physics body if the
+   tag gives zero. Bits 3 to 5 check for vault, leap and climb markers. Bit 6 marks destructible objects
    in the ordinary obstacle list only. */
 void __stdcall obstacle_list_collect_nearby(
 	long actor_index, byte flags, s_path_settings const *settings, s_obstacle_list *obstacles,

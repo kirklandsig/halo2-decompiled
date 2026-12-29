@@ -84,15 +84,15 @@ CHECK_SIZE(s_havok_mask_filter_settings, 0x84);
 CHECK_SIZE(c_havok_collision_group_filter, 0x9c);
 CHECK_OFFSET(c_havok_collision_group_filter, leading_word, 0x18);
 CHECK_OFFSET(c_havok_collision_group_filter, enabled, 0x1c);
-CHECK_SIZE(c_contact_rule_fallback, 8);
-CHECK_OFFSET(c_contact_rule_fallback, size_and_flags, 4);
-CHECK_OFFSET(c_contact_rule_fallback, reference_count, 6);
+CHECK_SIZE(c_havok_group_filter_reference_base, 8);
+CHECK_OFFSET(c_havok_group_filter_reference_base, size_and_flags, 4);
+CHECK_OFFSET(c_havok_group_filter_reference_base, reference_count, 6);
 
 // Returns whether the two filter keys permit contact. c_contact_rule_filter in havok_world.cpp
 // falls back on this test when its material test does not exclude the pair.
 // This class is the base of the group filter that holds the masks.
 // @retail 0x2df8a0
-hkBool c_contact_rule_fallback::accepts(long first_key, long second_key)
+hkBool c_havok_group_filter_reference_base::accepts(long first_key, long second_key)
 {
 	return static_cast<c_havok_collision_group_filter &>(*this).test(first_key, second_key);
 }

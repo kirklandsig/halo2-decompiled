@@ -1,4 +1,6 @@
-/* How much sample data a sound needs, how long a variation plays and which pitch range to use. */
+/* How much sample data a sound needs, how long a variation (permutation) plays and which pitch range to use.
+   A pitch range is the set of permutations for one band of pitch.
+   Small helpers here also find a sound's definition and its rate limit and add two gains in decibels. */
 
 #ifndef SOUND_PERMUTATION_TIMING_H
 #define SOUND_PERMUTATION_TIMING_H
@@ -51,7 +53,8 @@ real __fastcall sound_definition_permutation_duration(
 short __fastcall sound_definition_rate_limit_pitch_range(
 	long stage_index, s_sound_definition const *definition);
 
-/* Keep the previous range if its inner bounds still contain the pitch in cents. Otherwise use the
+/* Choose a pitch range for a pitch in cents and return its index within the sound.
+   Keep the previous range if its inner bounds still contain the pitch. Otherwise use the
    first inner match. For a pitch above the outer bounds the fallback score is pitch minus upper,
    otherwise lower minus pitch. The lowest score wins, even if negative.
    Pass NONE for no previous range. Skip empty ranges and return NONE if all are empty. */

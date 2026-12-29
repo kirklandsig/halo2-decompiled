@@ -8,10 +8,11 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-/* Sprite tags select parts of images. */
+/* What a whole bitmap tag is for (s_bitmap_tag::kind). The game's code tests only for these two. */
 enum e_bitmap_kind
 {
-	_bitmap_kind_sprites = 3,
+	_bitmap_kind_timed_effect = 2, /* The kind that scripts can select for a screen effect (timed_effect_set_bitmap). */
+	_bitmap_kind_sprites = 3, /* Its sequences select parts of images. */
 };
 
 enum e_bitmap_type

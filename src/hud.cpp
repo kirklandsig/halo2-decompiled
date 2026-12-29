@@ -16,14 +16,12 @@
 #include "interface.h"
 #include "tag_links.h"
 
+// If set, the action prompt and the markers would stay off from the next map on. Nothing sets it.
 bool g_hud_items_disabled;
 bool g_4ee4c1; // HUD allocation clears this flag. Nothing reads it.
 
 /* The place of the HUD's settings in the interface tag list of the globals tag. */
 enum { _interface_tag_hud_globals = 6 };
-
-/* The size of s_motion_sensor_globals, which radar_blips.cpp reserves. */
-enum { k_motion_sensor_globals_size = 0xbc8 };
 
 // Allocates the shared HUD state and the displays for all local players.
 // @retail 0x19170f
@@ -46,7 +44,7 @@ void hud_reset_for_map(void)
 	s_hud_flags *flags = g_hud_visibility_flags;
 
 	memset(flags, 0, sizeof(s_hud_flags));
-	flags->draw_items = !g_hud_items_disabled;
+	flags->draw_prompt_and_markers = !g_hud_items_disabled;
 	flags->tutorials_enabled = false;
 	flags->draw_messages = true;
 
@@ -55,7 +53,7 @@ void hud_reset_for_map(void)
 		g_tag_instances[interface_globals_tag_at(_interface_tag_hud_globals) & k_tag_index_mask].bytes;
 	memset(g_hud_state, 0, sizeof(s_hud_state));
 	memset(g_hud_player_waypoints, NONE, k_hud_user_count * sizeof(s_nav_points));
-	memset(g_motion_sensor_globals, 0, k_motion_sensor_globals_size);
+	memset(g_motion_sensor_globals, 0, sizeof(s_motion_sensor_globals));
 	new_hud_initialize_for_new_map();
 }
 

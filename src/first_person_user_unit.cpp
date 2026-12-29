@@ -10,9 +10,9 @@
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
 // Sets the unit whose first person view the user sees, or clears it for NONE.
-// A change of unit rebuilds both weapon slots. A new character for the same unit has no effect.
+// A change of unit rebuilds both weapon slots. A new representation for the same unit has no effect.
 // @retail 0x1682bf
-inline void first_person_user_set_unit(long unit_index, long user_index, long character_index)
+inline void first_person_user_set_unit(long unit_index, long user_index, long representation_index)
 {
 	s_first_person_user *user = &first_person_users[user_index];
 
@@ -27,7 +27,7 @@ inline void first_person_user_set_unit(long unit_index, long user_index, long ch
 		// A turn between two different units should never contribute to weapon sway.
 		SET_FLAG(user->flags, _first_person_user_has_last_angles_bit, false);
 		user->unit_index = unit_index;
-		user->character_index = character_index;
+		user->representation_index = representation_index;
 
 		for (equipped_slot_index = 0; equipped_slot_index < MAXIMUM_FIRST_PERSON_WEAPONS; equipped_slot_index++)
 		{

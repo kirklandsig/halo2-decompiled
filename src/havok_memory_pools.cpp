@@ -21,7 +21,7 @@
 
 /* havok_physical_pool_get updates the cache inline after each of the first 90 failures at each size. */
 #include "texture_cache_update.h"
-#define PHYSICAL_MEMORY_UPDATE texture_cache_update_inlined
+#define TEXTURE_CACHE_RETRY_UPDATE texture_cache_update_inlined
 #include "texture_cache_allocation_retry.h"
 #include "value_limits.h"
 #include <xtl.h>

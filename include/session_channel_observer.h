@@ -24,7 +24,9 @@
 
 enum
 {
-	k_packet_overhead_bytes = 45,        /* In addition to the voice and stream payload. */
+	/* What each packet of a connection costs on the wire in addition to the voice and stream payload. VDP is the
+	   console's protocol for carrying game data and voice together. */
+	k_vdp_overhead_bytes = 45,
 	k_observer_period_kind_count = 2     /* Constrained and unconstrained. */
 };
 
@@ -65,12 +67,13 @@ enum e_network_observer_probe_state
 	_network_observer_probe_succeeded
 };
 
+struct s_network_message_gateway;
 struct s_network_session_list;
 
 /* The observer keeps one set of session credentials per owner. The watcher shares the sessions' channels. */
 struct s_network_observer_owner
 {
-	c_network_channel_owner *active; /* Session or simulation watcher, null when unregistered. */
+	c_network_channel_owner *channel_owner; /* Session or simulation watcher, null when unregistered. */
 	long key_index;                  /* NONE disables address lookup through this owner. */
 	long uses_local_addresses;       /* NONE until the owner first supplies a key. */
 	s_session_id id;
@@ -93,7 +96,7 @@ struct s_network_observer_channel
 	long connection_index;          /* Slot in g_link_connections, or NONE without a connection. */
 	long local_sequence;            /* Last sequence reported to owners, or NONE after a disconnect. */
 	XNADDR remote_address;          /* The other machine. Owners that give the same address share the channel. */
-	dword owner_flags;              /* Owners to skip after address or connection failures. */
+	dword failed_owner_mask;        /* The owners whose address or connection failed. An address search skips them. */
 	long owner_index;               /* Address supplier, or NONE if none is recorded. */
 	long key_index;
 	s_session_id id;
@@ -106,7 +109,7 @@ struct s_network_observer_channel
 	long activity_start_time;       /* Start of sustained sending, used to detect a silent peer. */
 	long idle_start_time;           /* The wait to retire an unowned channel or one denied a retry starts here. Zero means no wait. */
 	long blocked_start_time;        /* Stays zero while an established connection has queued messages to drain. */
-	s_network_statistics statistics_sent;     /* Reset on connection. packet_sent counts sends on the observer. */
+	s_network_statistics statistics_sent;     /* Reset on connection but counts nothing. packet_sent adds to the observer's own statistics_sent. */
 	s_network_statistics statistics_received; /* Outgoing packets the other machine acknowledged. */
 	s_network_samples loss_samples;
 	s_network_samples congestion_samples;     /* Both late and lost packets count. */
@@ -213,7 +216,7 @@ CHECK_OFFSET(s_network_observer_channel, deferred_message_mask, 0x520);
 struct s_network_observer : public c_connection_owner
 {
 	void *packet_link;              /* Kept but never read, like the registry of message types below. */
-	void *out_of_band_sender;       /* The s_network_message_gateway for messages outside a connection. */
+	s_network_message_gateway *out_of_band_sender; /* For messages outside a connection. */
 	void *protocol_registry;
 	s_network_observer_configuration *configuration;
 	s_network_observer_owner owners[MAXIMUM_OBSERVER_OWNERS];
@@ -295,7 +298,8 @@ struct s_network_observer : public c_connection_owner
 	   Loss can temporarily lower an active channel's send limits. */
 	void packet_retired(long connection_index, bool delivered, bool late);
 
-	/* Returns true if the connection can send now. Clients report ordinary and priority data separately.
+	/* Returns true if the connection can send now. It is defined in network_observer_packet_pacing.cpp.
+	   Clients report ordinary and priority data separately.
 	   On success, writes voice first, reports voice size and remaining stream capacity in bytes,
 	   and says whether to send reliably and whether to pad. Capacity is a multiple of eight. */
 	bool build_packet(long connection_index, bool ordinary, bool priority, bool reliable,
@@ -362,7 +366,7 @@ bool __fastcall network_observer_get_bandwidth(
 /* Returns the address's e_transport_connect_status. An unset address is idle. */
 long __fastcall network_observer_channel_connect_status(s_network_observer *observer, long channel_index);
 
-/* Releases connections and outstanding quality probes, then clears the registered owners. */
+/* Releases connections and quality of service lookups in flight, then clears the registered owners. */
 void __fastcall network_observer_dispose_channels(s_network_observer *observer);
 
 /* Tells whether voice waits to be sent to the channel's machine and writes the number of bytes it needs.
@@ -386,7 +390,7 @@ long __fastcall network_observer_attach_channel(
    Clears owners and channels, disables bandwidth control and returns true. */
 bool __fastcall network_observer_initialize(
 	s_network_observer *observer, void *packet_link, s_network_observer_configuration *configuration,
-	void *protocol_registry, void *out_of_band_sender);
+	void *protocol_registry, s_network_message_gateway *out_of_band_sender);
 
 /* Resets measurements and sets the shared budget to the estimate less a reserve,
    subject to the configured floor. Preserves the bandwidth control setting.
@@ -421,11 +425,12 @@ void __stdcall network_observer_answer_connect_request(
 void __fastcall network_observer_request_channel(s_network_observer *observer, long channel_index);
 
 /* Updates the observer before the frame's sends. Retires unused channels, advances
-   connections, checks for silent peers, probes quality and adjusts send limits and voice routing. */
+   connections, checks for silent peers, measures the quality of service of new channels and adjusts send limits
+   and voice routing. */
 void __fastcall network_observer_update(s_network_observer *observer);
 
 /* Gives each surviving channel a new connection and resumes its retry schedule.
-   If no connection is free, the channel closes and waits. */
+   If no connection is free, the channel closes and cannot retry without a connection slot. */
 void __fastcall network_observer_recreate_connections(s_network_observer *observer);
 
 #endif

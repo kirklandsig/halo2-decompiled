@@ -237,9 +237,9 @@ void hud_update_action_prompt(long user_index)
 		else
 		{
 			long primary = unit_inventory_weapon_index(player->unit_index,
-				((s_unit_record *)hud_prompt_get_object(player->unit_index))->current_weapon_index);
+				((s_unit_record *)hud_prompt_get_object(player->unit_index))->primary_weapon_slot);
 			long secondary = unit_inventory_weapon_index(player->unit_index,
-				((s_unit_record *)hud_prompt_get_object(player->unit_index))->secondary_weapon_index);
+				((s_unit_record *)hud_prompt_get_object(player->unit_index))->secondary_weapon_slot);
 			long message = 0;
 			s_unit_record *unit = (s_unit_record *)hud_prompt_get_object(unit_index);
 			bool allow_weapon_switch = true;
@@ -360,7 +360,7 @@ void hud_update_action_prompt(long user_index)
 		if (object_try_get(candidate->object_index, k_object_unit_mask))
 		{
 			long weapon = unit_inventory_weapon_index(candidate->object_index,
-				((s_unit_record *)hud_prompt_get_object(candidate->object_index))->current_weapon_index);
+				((s_unit_record *)hud_prompt_get_object(candidate->object_index))->primary_weapon_slot);
 			if (weapon != NONE)
 			{
 				long message = ((s_item_definition *)hud_prompt_get_object_definition(weapon))->trade_prompt;
@@ -454,14 +454,15 @@ void hud_draw_teammate_marker(long player_index)
 	// Projection uses the view fields at the start of camera storage.
 	s_view const *view = (s_view const *)&g_render_view_storage.camera;
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
-	point3f position, transformed;
+	point3f position, camera_space_position;
 	point2f projected;
 	unit_locate_head(player->unit_index, &position);
 	position.z += k_teammate_marker_height;
 	// The first transform in the projection takes the head position into camera space.
-	transform4x3f_apply_point((transform4x3f const *)camera, &position, &transformed);
-	if (render_project_point_to_screen(camera, NULL, (vector3f const *)&transformed, &projected, view))
+	transform4x3f_apply_point((transform4x3f const *)camera, &position, &camera_space_position);
+	if (render_project_point_to_screen(camera, NULL, (vector3f const *)&camera_space_position, &projected, view))
 	{
+		// The first frame of the first sequence.
 		s_bitmap_element *bitmap =
 			bitmap_tag_get_sequence_bitmap(interface_globals_tag_at(_interface_tag_teammate_marker), 0, 0);
 		if (bitmap_request_texture((s_bitmap_view *)bitmap, 0.0f))
@@ -469,7 +470,7 @@ void hud_draw_teammate_marker(long player_index)
 			short_point2d screen;
 			screen.x = (short)(real_to_long(projected.x) - g_render_view_storage.camera.left);
 			screen.y = (short)(real_to_long(projected.y) - g_render_view_storage.camera.top);
-			real fraction = 1.0f - ((-transformed.z - g_render_view_storage.camera.near_distance) *
+			real fraction = 1.0f - ((-camera_space_position.z - g_render_view_storage.camera.near_distance) *
 				k_teammate_marker_depth_scale) /
 				(g_render_view_storage.camera.far_distance - g_render_view_storage.camera.near_distance);
 			if (fraction < k_teammate_marker_least_fraction)
@@ -478,6 +479,7 @@ void hud_draw_teammate_marker(long player_index)
 				fraction = 1.0f;
 			{
 				box2f bounds = { 0.0f, 1.0f, (1.0f - fraction) * 0.5f, 1.0f };
+				// At full size, without a turn and opaque.
 				bitmap_draw_about_origin(bitmap, &screen, &bounds, 1.0f, 0.0f, 1.0f);
 			}
 		}
@@ -485,7 +487,8 @@ void hud_draw_teammate_marker(long player_index)
 }
 
 // Draws the HUD for the current local view. Two flags of g_hud_visibility_flags apply to a player with a visible HUD.
-// With draw_items the prompt updates in any view, but only first person or following views with a unit draw markers.
+// With draw_prompt_and_markers the prompt updates in any view, but only first person or following views with a unit
+// draw markers.
 // With draw_messages the prompt is drawn with the messages.
 // The new HUD (the layout widgets for units, seats, weapons and scores) always follows and checks its own visibility.
 // @retail 0x1917eb
@@ -496,7 +499,7 @@ void hud_draw_for_current_player(void)
 	if (player_index != NONE && game_engine_hud_is_visible(player_index))
 	{
 		short view_type = (short)camera_get_view_type(local_player_index);
-		if (g_hud_visibility_flags->draw_items)
+		if (g_hud_visibility_flags->draw_prompt_and_markers)
 		{
 			bool draw_markers = false;
 			if (view_type != _camera_view_other && view_type != _camera_view_scripted &&
@@ -522,7 +525,7 @@ void hud_draw_teammate_markers(long local_player_index)
 {
 	long player_index = player_get_index(local_player_index);
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
-	if (g_current_game->game_type == _game_state_campaign && !cutscene_is_playing())
+	if (g_current_game->game_mode == _game_mode_campaign_level && !cutscene_is_playing())
 	{
 		s_data_datum_iterator iterator;
 		iterator.data = g_player_records;
@@ -533,7 +536,7 @@ void hud_draw_teammate_markers(long local_player_index)
 			s_player_datum *other = (s_player_datum *)iterator.datum;
 			bool is_opponent;
 			// The second campaign check matches the original's code. Campaign compares team bytes directly.
-			if (g_current_game->game_type == _game_state_campaign)
+			if (g_current_game->game_mode == _game_mode_campaign_level)
 				is_opponent = other->team_byte != player->team_byte;
 			else
 				is_opponent = game_engine_is_opposing_team((signed char)other->team_byte,

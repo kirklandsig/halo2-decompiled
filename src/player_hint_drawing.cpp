@@ -76,14 +76,14 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 	// Choose the texture set for this view.
 	if (g_render_view_storage.view_context.local_user != NONE)
 	{
-		long player_index = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];
+		long player_index = g_local_player_assignments->players_by_user[g_render_view_storage.view_context.local_user];
 		if (player_index != NONE)
 		{
 			// As in PLAYER_DATUM_AT, the current handle needs no identifier check.
 			// The written-out product keeps the byte offset signed.
 			s_player_datum *player = (s_player_datum *)(g_player_records->data +
 				(player_index & k_player_slot_mask) * (long)sizeof(s_player_datum));
-			alternate = player->settings.representation_byte == _first_person_character_alternate_hud ||
+			alternate = player->settings.representation_byte == _campaign_representation_alternate_hud ||
 				player->settings.representation_byte == _multiplayer_representation_alternate_hud;
 		}
 	}
@@ -133,16 +133,17 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 
 			// Fill the center with the whole texture.
 			short_rectangle2d piece = inner;
-			// The renderer takes the four points as a quad and the texture limits as a rectangle.
+			// The renderer takes the four points as a quad and the part of the texture as a rectangle, here in the
+			// order of s_float_rect: x0, x1, y0 and y1. From 0 to 1 is the whole texture.
 			// Each draw uses image zero, the first image in its bitmap tag.
-			real coordinates[4];
-			coordinates[0] = 0.0f;
-			coordinates[1] = 1.0f;
-			coordinates[2] = 0.0f;
-			coordinates[3] = 1.0f;
+			real texture_bounds[4];
+			texture_bounds[0] = 0.0f;
+			texture_bounds[1] = 1.0f;
+			texture_bounds[2] = 0.0f;
+			texture_bounds[3] = 1.0f;
 			point2f points[k_quad_corner_count];
 			player_hint_build_quad(&piece, points, _quad_top_left);
-			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
+			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)texture_bounds,
 				center, k_hint_panel_image, shader_index);
 
 			// Rotate the edge texture for each side. For this piece and the seven that follow, the order of
@@ -153,7 +154,7 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 			piece.right = inner.right;
 			piece.bottom = inner.top;
 			player_hint_build_quad(&piece, points, _quad_top_left);
-			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
+			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)texture_bounds,
 				edge, k_hint_panel_image, shader_index);
 			piece.top = inner.bottom;
 			short bottom = inner.bottom + k_hint_edge_width;
@@ -161,7 +162,7 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 			piece.left = inner.left;
 			piece.right = inner.right;
 			player_hint_build_quad(&piece, points, _quad_bottom_right);
-			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
+			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)texture_bounds,
 				edge, k_hint_panel_image, shader_index);
 			short left = inner.left - k_hint_edge_width;
 			piece.left = left;
@@ -169,7 +170,7 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 			piece.top = inner.top;
 			piece.right = inner.left;
 			player_hint_build_quad(&piece, points, _quad_top_right);
-			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
+			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)texture_bounds,
 				edge, k_hint_panel_image, shader_index);
 			short right = inner.right + k_hint_edge_width;
 			piece.right = right;
@@ -177,7 +178,7 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 			piece.left = inner.right;
 			piece.top = inner.top;
 			player_hint_build_quad(&piece, points, _quad_bottom_left);
-			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
+			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)texture_bounds,
 				edge, k_hint_panel_image, shader_index);
 
 			// Opposite corners share a texture, rotated half a turn.
@@ -186,28 +187,28 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 			piece.right = inner.left;
 			piece.bottom = inner.top;
 			player_hint_build_quad(&piece, points, _quad_top_left);
-			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
+			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)texture_bounds,
 				corner, k_hint_panel_image, shader_index);
 			piece.top = inner.bottom;
 			piece.right = right;
 			piece.bottom = bottom;
 			piece.left = inner.right;
 			player_hint_build_quad(&piece, points, _quad_bottom_right);
-			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
+			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)texture_bounds,
 				corner, k_hint_panel_image, shader_index);
 			piece.left = inner.right;
 			piece.top = top;
 			piece.right = right;
 			piece.bottom = inner.top;
 			player_hint_build_quad(&piece, points, _quad_top_left);
-			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
+			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)texture_bounds,
 				diagonal, k_hint_panel_image, shader_index);
 			piece.left = left;
 			piece.top = inner.bottom;
 			piece.bottom = bottom;
 			piece.right = inner.left;
 			player_hint_build_quad(&piece, points, _quad_bottom_right);
-			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
+			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)texture_bounds,
 				diagonal, k_hint_panel_image, shader_index);
 		}
 	}
@@ -232,6 +233,8 @@ PRIVATE inline real player_hint_get_view_alpha(long local_user_index)
 // selected control hint appears in its active and grace periods until its display limit.
 // Only the first that applies is used, so if its text is empty, nothing is drawn.
 // Disabling hints suppresses all three.
+// The caller must pass a local user slot. NONE skips only the betrayal check. The control hint still
+// uses it as an index.
 // @retail 0x1e6fe0
 void player_hint_draw(long local_user_index)
 {
@@ -247,7 +250,7 @@ void player_hint_draw(long local_user_index)
 	if (local_user_index != NONE)
 	{
 		// The lookup is written out to match the original's code.
-		long player_index = g_local_player_assignments->entries[local_user_index];
+		long player_index = g_local_player_assignments->players_by_user[local_user_index];
 		long betrayer_player_index;
 		if (player_index != NONE && game_engine_has_betrayal_prompt(player_index, &betrayer_player_index))
 		{
@@ -352,7 +355,7 @@ void player_hint_draw(long local_user_index)
 		text_draw_string(&limits, text, NULL, NULL, 0, 1.0f, 0, NULL);
 }
 
-/* Builds a rectangle for a piece of the hint panel. first_corner selects where the top left corner
+/* Writes the four corners of a rectangle, for one piece of the hint panel. first_corner selects where the top left corner
    falls in the clockwise sequence of points, rotating the texture in quarter turns.
    The point pointers match the original's code. */
 // @retail 0x1e90b0

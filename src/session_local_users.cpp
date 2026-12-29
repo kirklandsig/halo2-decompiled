@@ -117,7 +117,7 @@ bool network_session_interface_initialize(s_network_session_list *session_list)
 	memset(&g_network_session_interface_globals, 0, sizeof(g_network_session_interface_globals));
 	g_network_session_interface_globals.session_list = session_list;
 	g_network_session_interface_globals.initialized = true;
-	g_network_session_interface_globals.matchmaking_list_index = NONE;
+	g_network_session_interface_globals.hopper_index = NONE;
 	return true;
 }
 
@@ -443,7 +443,8 @@ bool network_session_interface_get_connection_probe(byte *probe, long *nat_type,
 
 /* Finds the active session and returns true if it is open. The caller checks whether it is live.
    The party is active from pre-game through matchmaking, the match from start-match through post-match.
-   The map updater skips joins and switches to the match during matchmaking. */
+   network_session_interface_update_map_status chooses differently. It uses no session while the manager is in its
+   joining state, and it already uses the match during matchmaking. */
 static inline bool session_interface_find_active_session(c_network_game_session **session)
 {
 	return network_session_manager_get_active((s_network_session_state_view **)session);
@@ -587,7 +588,8 @@ long network_session_interface_find_delaying_player(void)
 
 // Copies a session's ID and key and returns true if the session is open and has a key.
 // The caller can omit either or both outputs. Any state except closed counts as open.
-// The lookup stays separate to match the original's code and preserve the layout of the port's jump tables.
+// Nothing in the source calls this function. network_session_interface_get_id below repeats the lookup.
+// It stays separate to match the original's code and preserve the layout of the port's jump tables.
 bool session_get_id(c_network_game_session *session, s_session_id *id, byte *key)
 {
 	bool result = false;
@@ -730,9 +732,10 @@ long network_session_interface_get_map_load_status(long *percent)
 	return g_network_session_interface_globals.map_load_status;
 }
 
-// The loop reads two fields of s_session_member through this pointer. status is properties.map_load_status
-// and percent is properties.map_load_percent. The pointer advances by sizeof(s_session_member)
-// to reach the same fields in the next member, to match the original's code.
+// One member's map load status and percentage, two neighboring fields of s_session_member_properties.
+// status is map_load_status and percent is map_load_percent. network_session_interface_get_members_status
+// points this record at the first member's fields and advances it by sizeof(s_session_member) to reach
+// the same fields in the next member, to match the original's code.
 struct s_member_map_progress
 {
 	long status;
@@ -741,9 +744,10 @@ struct s_member_map_progress
 CHECK_LAYOUT(offsetof(s_session_member_properties, map_load_percent) -
 	offsetof(s_session_member_properties, map_load_status) == offsetof(s_member_map_progress, percent));
 
-// Combines the machines' map load reports. Without a live session it returns none and 0%.
-// A failure sets progress to zero. Otherwise the slowest copy sets progress.
+// Combines the machines' map load reports into one e_map_load_status and an optional percentage.
+// Any failure gives failed and 0%. Otherwise any copy gives copying and the percentage of the slowest copy.
 // With no failures or copies, it returns 100% and either ready if reported or in game.
+// Machines that report none are skipped. Without a live session it returns none and 0%.
 // @retail 0x652a0
 long network_session_interface_get_members_status(long *progress)
 {
@@ -1166,7 +1170,9 @@ void network_session_interface_update_user(long user_index, c_network_game_sessi
 		user->update_request_times[session_index] = session_interface_time_get();
 }
 
-/* The mask includes this machine and peers with probe results. Round-trip times are in milliseconds. */
+/* This machine's report of its latency to the other members. It has the layout of
+   s_session_member_properties::member_latency, whose words e_member_latency_index names.
+   The mask includes this machine and peers with probe results. Round-trip times are in milliseconds. */
 struct s_session_member_latency
 {
 	dword member_mask;
@@ -1257,8 +1263,9 @@ void network_session_get_member_latency(c_network_game_session *session, s_sessi
 	}
 }
 
-/* Returns the status of the game ID saved at round start, or _online_round_status_none
-   if the registration key differs. */
+/* Returns the e_online_round_status of this console's online round, the match it registers with Xbox Live.
+   key is the session's round ID. If this console's round has a different round ID, the result is
+   _online_round_status_none. The status lookup uses the game ID saved at round start. */
 static inline long session_round_get_status(s_session_id key)
 {
 	long result = _online_round_status_none;
@@ -1268,8 +1275,8 @@ static inline long session_round_get_status(s_session_id key)
 	return result;
 }
 
-// Returns the online round status, or _online_round_status_none if the session is inactive,
-// lacks a round ID or has a different registration key.
+// Returns the online round status, or _online_round_status_none if the session is not live,
+// lacks a round ID or has a different round ID from this console's round.
 static inline long session_get_online_round_status(c_network_game_session *session)
 {
 	long result = _online_round_status_none;
@@ -1376,7 +1383,7 @@ void network_session_interface_update_player_properties(c_network_game_session *
 				properties.team = k_first_custom_game_team;
 				properties.displayed_level = (byte)NONE;
 				properties.highest_level = (byte)NONE;
-				properties.matchmaking_list_index = NONE;
+				properties.hopper_index = NONE;
 				properties.hopper_rating = NONE;
 				properties.adjusted_level = NONE;
 				properties.hopper_level = NONE;
@@ -1397,8 +1404,8 @@ void network_session_interface_update_player_properties(c_network_game_session *
 				memcpy(properties.appearance, REQUESTED(session, player_index)->appearance,
 					sizeof(properties.appearance));
 				memcpy(properties.clan_id, REQUESTED(session, player_index)->clan_id, sizeof(properties.clan_id));
-				memcpy(properties.group_title, REQUESTED(session, player_index)->group_title,
-					sizeof(properties.group_title));
+				memcpy(properties.clan_name, REQUESTED(session, player_index)->clan_name,
+					sizeof(properties.clan_name));
 
 				if (session->session_kind == _network_session_kind_party)
 				{
@@ -1422,7 +1429,7 @@ void network_session_interface_update_player_properties(c_network_game_session *
 					}
 					else
 						properties.team = (char)player_index;
-					properties.matchmaking_list_index = REQUESTED(session, player_index)->matchmaking_list_index;
+					properties.hopper_index = REQUESTED(session, player_index)->hopper_index;
 					properties.hopper_rating = REQUESTED(session, player_index)->hopper_rating;
 					properties.hopper_level = REQUESTED(session, player_index)->hopper_level;
 					properties.adjusted_level = REQUESTED(session, player_index)->adjusted_level;
@@ -1431,7 +1438,7 @@ void network_session_interface_update_player_properties(c_network_game_session *
 				{
 					// In a match, preserve the team, playlist and ratings set by matchmaking_assign_teams.
 					properties.team = ASSIGNED(session, player_index)->team;
-					properties.matchmaking_list_index = ASSIGNED(session, player_index)->matchmaking_list_index;
+					properties.hopper_index = ASSIGNED(session, player_index)->hopper_index;
 					properties.hopper_rating = ASSIGNED(session, player_index)->hopper_rating;
 					properties.hopper_level = ASSIGNED(session, player_index)->hopper_level;
 					properties.adjusted_level = ASSIGNED(session, player_index)->adjusted_level;
@@ -1460,8 +1467,10 @@ void network_session_interface_update_player_properties(c_network_game_session *
 	}
 }
 
-/* Updates this machine's properties and four local users until the machine starts leaving.
-   The host then assigns player settings unless a host change is underway. */
+/* Brings one session up to date with this machine while the session is live and the machine has not begun to leave.
+   It reports this machine's properties and requests changes for the four local users. If this machine is the host,
+   it also assigns every player's settings unless a host change is underway.
+   After a session reset it first clears the old request times and refusals, even if the session is not live. */
 // @retail 0x65770
 void network_session_interface_update_session(c_network_game_session *session)
 {
@@ -1570,7 +1579,8 @@ void voice_update_local_properties(long controller_index)
 
 // Updates the local user's highest and displayed levels and the level and rating for the party's playlist.
 // A failed lookup stops the scan of ranked playlists with maps present and clears the highest level.
-// Levels already read remain available for the playlist the map updater selects for display.
+// Levels already read remain available for the displayed level. Its playlist is the hopper_index
+// that network_session_interface_update_map_status saves.
 // @retail 0x65530
 void __stdcall network_session_interface_update_ratings(long user_index)
 {
@@ -1599,10 +1609,10 @@ void __stdcall network_session_interface_update_ratings(long user_index)
 	// Show the level for the playlist saved by network_session_interface_update_map_status, which uses the match's
 	// playlist from matchmaking on.
 	USER_PROPERTY(user_index, byte, highest_level) = (byte)highest_level;
-	if (g_network_session_interface_globals.matchmaking_list_index >= 0 &&
-		g_network_session_interface_globals.matchmaking_list_index < k_matchmaking_hopper_count)
+	if (g_network_session_interface_globals.hopper_index >= 0 &&
+		g_network_session_interface_globals.hopper_index < k_matchmaking_hopper_count)
 		USER_PROPERTY(user_index, byte, displayed_level) =
-			(byte)levels[g_network_session_interface_globals.matchmaking_list_index];
+			(byte)levels[g_network_session_interface_globals.hopper_index];
 	else
 		USER_PROPERTY(user_index, byte, displayed_level) = (byte)NONE;
 
@@ -1613,13 +1623,13 @@ void __stdcall network_session_interface_update_ratings(long user_index)
 		matchmaking_statistics_get_value(hopper_index, user_index, _hopper_statistic_rating, &rating) &&
 		matchmaking_statistics_get_value(hopper_index, user_index, _hopper_statistic_level, &level))
 	{
-		USER_PROPERTY(user_index, long, matchmaking_list_index) = hopper_index;
+		USER_PROPERTY(user_index, long, hopper_index) = hopper_index;
 		USER_PROPERTY(user_index, long, hopper_rating) = rating;
 		USER_PROPERTY(user_index, short, hopper_level) = (short)level;
 	}
 	else
 	{
-		USER_PROPERTY(user_index, long, matchmaking_list_index) = NONE;
+		USER_PROPERTY(user_index, long, hopper_index) = NONE;
 		USER_PROPERTY(user_index, long, hopper_rating) = NONE;
 		USER_PROPERTY(user_index, short, hopper_level) = NONE;
 	}
@@ -1637,8 +1647,9 @@ void __stdcall network_session_interface_update_ratings(long user_index)
 #pragma optimize("t", on)
 #pragma inline_depth(0)
 
-// Returns the first reason the playlist cannot take this party, or _hopper_party_eligible. Clan matches also need
-// a common clan ID and a host whose player limit covers a full game.
+// Returns the first reason the playlist cannot take this party, or _hopper_party_eligible.
+// A clan playlist has the type _matchmaking_hopper_type_teams_party_of_team. It also needs a common clan ID
+// and a host whose player limit covers a full game.
 // @retail 0x66050
 long network_session_check_hopper_eligibility(c_network_game_session *session, long selected_hopper_index)
 {
@@ -1649,10 +1660,10 @@ long network_session_check_hopper_eligibility(c_network_game_session *session, l
 	bool same_clan;
 	bool missing_clan;
 	long host_index_or_capacity = session->host_member_index;
-	// Clan playlists report a missing clan before different clans.
+	// Gather the clan flags for the clan check further down. It reports a missing clan before different clans.
 	missing_clan = false;
 	s_network_session_membership *membership = (s_network_session_membership *)&session->membership_version;
-	same_clan = session_players_share_group(membership, 0, &missing_clan, &different_clans);
+	same_clan = session_players_share_clan(membership, 0, &missing_clan, &different_clans);
 	s_matchmaking_hopper *hopper = matchmaking_hopper_get(hopper_index);
 	result = _hopper_party_eligible;
 	if (!hopper)

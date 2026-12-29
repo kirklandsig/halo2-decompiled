@@ -3,7 +3,7 @@
    Each actor runs the first script in its queue (g_command_scripts). A joint script
    (g_joint_command_scripts) shares one thread among several actors. Each creature in a swarm
    tracks its own progress. The thread issues one order at a time. Settings such as aim and
-   crouch persist across orders.
+   crouch persist across orders. In names, cs stands for command script.
    Start at command_script_update_queue, then command_script_step_behavior and command_script_apply_controls.
    Separately, actor_behavior_tick_requests expires the actor's requests for behaviors. */
 
@@ -42,6 +42,7 @@
 #include "view_projection_and_weather.h"
 #include "actor_unit_availability.h"
 #include "actor_path_maneuvers.h"
+#include "unit_facing_axes.h"
 #include "actor_path_planning.h"
 #include "unit_grenade_state.h"
 #include "unit_request_ticks.h"
@@ -90,14 +91,6 @@ enum
 	_script_thread_no_thread = 3
 };
 
-/* Outcomes returned by participant callbacks and command_script_visit_participants. */
-enum
-{
-	_script_order_ongoing = 0,
-	_script_order_done = 1,
-	_script_order_failed = 2
-};
-
 /* Index in the actor's firing_override_flags for a shot at the script's target. */
 enum
 {
@@ -129,36 +122,15 @@ enum
 	_script_animation_wait_10 = 10
 };
 
-/* Evasion and dive animation string handles (matching g_actor_dive_animation_table). */
-enum
-{
-	_animation_evade_left = 0xa00002d,
-	_animation_evade_right = 0xb00002e,
-	_animation_dive_forward = 0xa000010,
-	_animation_dive_back = 0x9000011,
-	_animation_dive_left = 0x9000012,
-	_animation_dive_right = 0xa000013
-};
-
-#define k_ai_index_actor_flag 0x80000000
-#define k_ai_index_none 0xc3e703e7 /* starting location 999 of squad 999, which stands for no squad */
-
-/* The script marks the wait pending if no signal is present. The first update that sees a signal clears both bits. */
+/* s_cs_state::wait_flags, for an order that waits for a signal (_script_wait_flag). The order marks its wait
+   pending until it sees a signal, which clears both bits and ends the wait. Nothing in the source sends one:
+   no script command issues _script_order_wait_for_condition, and nothing sets k_script_wait_signaled. */
 enum
 {
 	k_script_wait_signaled = 8,
 	k_script_wait_pending = 0x10,
 	k_script_wait_mask = k_script_wait_signaled | k_script_wait_pending
 };
-
-/* Bits of s_cs_state::action_flags. */
-#define k_cs_action_move_direction 1
-#define k_cs_action_update_facing 2 /* Refresh facing from the actor or object. No order here sets this bit. */
-#define k_cs_action_jumping 4
-#define k_cs_action_jump_requested 8
-#define k_cs_action_jump_no_post_run 0x10
-#define k_cs_action_behavior_started 0x20
-#define k_cs_action_swarm_go_to 0x40
 
 #define k_follow_arrival_radius_fraction 0.75f
 #define k_vocalization_silence_seconds 2.f
@@ -186,7 +158,8 @@ struct s_cs_order
 	long second_reference;
 };
 
-/* The queue reads retries_failed_paths as a byte and the order as a whole.
+/* The same record as s_command_script in command_scripts.h. This view names the order as one s_cs_order
+   and reads retries_failed_paths as a byte.
    Reaching or exceeding the first script's enabled alert_limit ends it. */
 struct s_command_script_runtime_view
 {
@@ -280,6 +253,7 @@ struct s_command_script_runtime_view
 CHECK_SIZE(s_command_script_runtime_view, sizeof(s_command_script));
 CHECK_OFFSET(s_command_script_runtime_view, style_tag_index, 0x88);
 
+/* One actor of a joint script, with the copy of the script in that actor's queue. */
 struct s_joint_cs_participant
 {
 	long actor_index;
@@ -304,11 +278,10 @@ struct s_joint_cs_datum
 	byte unknown8b;
 };
 
-/* A step of an order for one participant, called by command_script_visit_participants.
+/* A step of an order for one participant (the actor's unit or one creature of its swarm), called by
+   command_script_visit_participants.
    Returns _script_order_ongoing while running, _script_order_done when finished and _script_order_failed on error. */
 typedef short (__stdcall *cs_iterate_proc)(long actor_index, long object_index, s_cs_state *state, long cs_index);
-
-enum { k_scene_allows_vocalizations_flag = 2 };
 
 /* The AI index of the actor whose script is running, or NONE. */
 long g_ai_script_context_actor;
@@ -325,7 +298,7 @@ void command_script_unlink(long actor_index, long cs_index);
 void joint_command_script_remove_actor(long joint_index, long actor_index);
 void joint_command_script_destroy(long joint_index);
 
-/* Return the command script, joint script or actor at a live pool index.
+/* Returns the command script, joint script or actor at a live pool index.
    The low word selects the slot. The high word distinguishes successive occupants
    of that slot (the salt). The script code skips the salt check. */
 inline s_command_script_runtime_view *cs_get(long cs_index)
@@ -552,7 +525,8 @@ bool joint_command_script_start(short scene_index, short script_index, long *act
 		needs_leader = true;
 		scene = NULL;
 
-		// Scene silence extends a shared timer independently of each actor's speech setting.
+		// A scene can forbid speech. Its scripts then set suppresses_vocalizations, which extends a silence timer
+		// shared by all actors, whatever allows_vocalizations says.
 		if (scene_index != NONE)
 		{
 			scene = &g_scenario->ai_scenes[scene_index];
@@ -561,7 +535,8 @@ bool joint_command_script_start(short scene_index, short script_index, long *act
 		joint->participant_count = count > k_maximum_joint_cs_participants ? (short)k_maximum_joint_cs_participants : count;
 		joint->scene_index = scene_index;
 		joint->unused_startup_flag = false;
-		// A failed push leaves later actors in their original roles.
+		// In a scene, i is also the actor's role (joint_command_script_select_role), so a failed push does not move
+		// the later actors up. It leaves the actor and script of its own entry at zero.
 		for (short i = 0; i < joint->participant_count; i++)
 		{
 			long cs_index = command_script_push(actor_indices[i], script_index, joint->thread_index);
@@ -1127,7 +1102,7 @@ finish:
 	return outcome;
 }
 
-// Computes the cross product used to face sideways relative to the object.
+// Writes the cross product of a and b to result, which must be neither of them.
 static inline void cs_cross_product3d(vector3f const *a, vector3f const *b, vector3f *result)
 {
 	result->i = a->j * b->k - a->k * b->j;
@@ -1135,7 +1110,7 @@ static inline void cs_cross_product3d(vector3f const *a, vector3f const *b, vect
 	result->k = a->i * b->j - a->j * b->i;
 }
 
-// Reverses the forward or sideways direction for the opposite facing.
+// Writes the opposite of source to negated, to turn forward into backward and left into right.
 PRIVATE __forceinline void command_script_negate_vector(vector3f const *source, vector3f *negated)
 {
 	negated->i = 0.f - source->i;
@@ -1156,10 +1131,11 @@ PRIVATE __forceinline void command_script_cross_product(vector3f const *left, ve
 	product->k -= first.j * right->i;
 }
 
-// Sets forward, backward, left or right relative to the actor's heading for its own unit
-// or the object's facing otherwise. Other modes leave the direction alone.
+// Points state->direction, the way a move by heading goes, to the front, back, left or right of the object.
+// state->facing_mode_or_ticks chooses the side, a _facing_axis_ value. Any other value leaves the direction alone.
+// The front is the actor's heading for its own unit and the object's facing for any other object.
 // @retail 0x25a130
-void command_script_update_facing(long actor_index, long object_index, s_cs_state *facing)
+void command_script_update_facing(long actor_index, long object_index, s_cs_state *state)
 {
 	// The actor lookup stays inline here to match the original code.
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
@@ -1175,15 +1151,15 @@ void command_script_update_facing(long actor_index, long object_index, s_cs_stat
 		object_get_facing_vector(object_index, &forward);
 	}
 
-	short mode = facing->facing_mode_or_ticks;
+	short mode = state->facing_mode_or_ticks;
 
 	switch (mode)
 	{
 	case _facing_axis_forward:
-		facing->direction = forward;
+		state->direction = forward;
 		break;
 	case _facing_axis_backward:
-		command_script_negate_vector(&forward, &facing->direction);
+		command_script_negate_vector(&forward, &state->direction);
 		break;
 	case _facing_axis_left:
 	case _facing_axis_right:
@@ -1206,11 +1182,11 @@ void command_script_update_facing(long actor_index, long object_index, s_cs_stat
 			}
 			if (mode == _facing_axis_left)
 			{
-				facing->direction = side;
+				state->direction = side;
 			}
 			else
 			{
-				command_script_negate_vector(&side, &facing->direction);
+				command_script_negate_vector(&side, &state->direction);
 			}
 		}
 		break;
@@ -1654,6 +1630,8 @@ void command_script_apply_controls(long actor_index)
 				}
 			}
 		}
+		// Request the immediate finish behavior for the next decision, after the dive trigger. It has the minimum
+		// priority, so a child of the root group with a higher one still wins.
 		// Even inside the stop radius, the follow cancels any earlier request to stop moving.
 		actor_behavior_queue_request(actor_index, _behavior_immediate_finish, k_follow_request_ticks,
 			k_follow_request_priority, _behavior_top, _behavior_dive_trigger, _insertion_after);
@@ -1955,7 +1933,8 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 				break;
 			}
 		// The script names a recording through the scenario's list.
-		// Zero requests no end action. Reusing a finished slot before cleanup keeps its old end flags.
+		// The flags argument is 0, so the recording asks for no action at its end. If the unit reuses its
+		// finished playback slot before cleanup, the slot keeps its old end flags.
 		case _script_order_play_recording:
 			{
 				long recording_reference = command->reference;
@@ -2026,7 +2005,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 
 // The loop advances a pointer to the timer. Each index counts shorts from that field.
 #define REQUEST_TIMER_INDEX(field) \
-	(((long)offsetof(s_slot_entry, field) - (long)offsetof(s_slot_entry, remaining_ticks)) / (long)sizeof(short))
+	(((long)offsetof(s_behavior_request, field) - (long)offsetof(s_behavior_request, remaining_ticks)) / (long)sizeof(short))
 
 // Clears the pending impulse flag and counts down each active request in the three behavior slots.
 // The caller advances these timers after a behavior decision succeeds. Each expired request is cleared.
@@ -2040,7 +2019,7 @@ void actor_behavior_tick_requests(long actor_index)
 	long requests_left = k_slot_request_count;
 	do
 	{
-		/* request_timer points to s_slot_entry::remaining_ticks at byte 8. In units of short,
+		/* request_timer points to s_behavior_request::remaining_ticks at byte 8. In units of short,
 		   type is four places before it, group_type two before it, reference_behavior_type
 		   one before it and priority one after it. Expiry leaves insertion_mode at [-3] alone.
 		   The indexed accesses match the original's code. */
@@ -2055,7 +2034,7 @@ void actor_behavior_tick_requests(long actor_index)
 				request_timer[REQUEST_TIMER_INDEX(priority)] = 0;
 			}
 		}
-		request_timer += (long)(sizeof(s_slot_entry) / sizeof(short));
+		request_timer += (long)(sizeof(s_behavior_request) / sizeof(short));
 	}
 	while (--requests_left);
 }
@@ -2211,7 +2190,7 @@ short __stdcall command_script_stop_order(long actor_index, long object_index, s
 	return _script_order_done;
 }
 
-// Returns the squared distance to a possible or current follow target.
+// Returns the squared distance between two points: here, from an actor to a target that it could follow.
 static inline real distance_squared(point3f const *a, point3f const *b)
 {
 	real dx = a->x - b->x;
@@ -2395,7 +2374,8 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 			slot->selection.object_index = vehicle_index;
 			slot->selection.near_radius = k_vehicle_enter_script_radius;
 			slot->selection.far_radius = k_vehicle_enter_script_radius;
-			// The scripted order checks range on approach. The vehicle loader skips this check.
+			// The scripted order checks range on approach. The two boarding commands in ai_script_commands.cpp
+			// skip this check.
 			slot->selection.flags |= (long)k_entry_check_range_flag | (long)k_entry_may_switch_flag |
 				(long)k_entry_has_vehicle_flag;
 			// The original reads the global slot pointer again for the second write to flags.

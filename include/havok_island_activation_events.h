@@ -9,10 +9,10 @@ struct s_havok_activation_event_island;
 
 /* Notify the world and all bodies that the island is awake. */
 void __cdecl havok_island_notify_activation(
-	s_havok_activation_event_world *world, s_havok_activation_event_island *group);
+	s_havok_activation_event_world *world, s_havok_activation_event_island *island);
 
 /* Notify the world and all bodies that the island has gone to sleep. */
 void __cdecl havok_island_notify_deactivation(
-	s_havok_activation_event_world *world, s_havok_activation_event_island *group);
+	s_havok_activation_event_world *world, s_havok_activation_event_island *island);
 
 #endif

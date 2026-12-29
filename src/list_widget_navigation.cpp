@@ -100,7 +100,7 @@ long c_ui_item_list::get_skin_index()
 void *c_ui_item_list::get_item_animation(long index)
 {
 	s_list_definition *definition = get_list_definition();
-	s_sprite_placement *skin;
+	s_list_skin *skin;
 
 	if (definition)
 	{
@@ -152,7 +152,7 @@ long c_ui_item_list::count_filled_items()
 /* Returns the record of a datum, or null for NONE or a list without a pool. The low 16 bits select the slot.
    This lookup skips the salt check, so an old datum gives the record that uses the slot now. */
 // @retail 0x24c5f2
-void *c_ui_item_list::list_widget_get_datum(long datum)
+void *c_ui_item_list::get_record(long datum)
 {
 	void *result;
 	if (data && datum != NONE)
@@ -583,7 +583,7 @@ bool list_item_set_table_text(c_ui_item_list *list, c_ui_widget *item, s_list_it
 		c_label_widget_base *text = (c_label_widget_base *)item->find_text(text_index);
 		if (text)
 		{
-			s_list_item_datum *datum = (s_list_item_datum *)record_pool_lookup(
+			s_list_item_record *datum = (s_list_item_record *)record_pool_lookup(
 				list->data, ((c_ui_list_entry *)item)->datum_index);
 			if (datum)
 			{
@@ -652,7 +652,7 @@ void list_layout_items(c_ui_item_list *list, bool remove_extra)
 	{
 		short width = 0;
 		short height = 0;
-		// The skin is one record with two types. s_sprite_placement names its first part, the arrows and row animations.
+		// The skin is one record with two types. s_list_skin names its first part, the arrows and row animations.
 		// s_widget_group_definition names the rest, the contents of a row.
 		s_widget_group_definition *skin = (s_widget_group_definition *)ui_definition_get_skin(definition->skin_index);
 		short_point2d point;

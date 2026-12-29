@@ -43,9 +43,11 @@ byte *__fastcall breakable_surface_intact_mask(long instance_index);
    Beyond the table, the PC assumes intact and the console still reads the bit. */
 long __fastcall breakable_surface_is_intact(long instance_index, long bit);
 
-/* Returns the group's identifier, or NONE if absent. Clients use group numbers during setup.
-   An unmapped surface or breakable_index of NONE leaves the slot byte at 0xff.
-   Its unsigned value is 255, so it differs from NONE (-1) and selects group 7. */
+/* Returns the identifier of the simulation entity for the group that holds this surface, or NONE if
+   the group has none. An instance_index of NONE selects the structure itself. While a client builds
+   its groups, the group number stands in for the identifier.
+   An unmapped surface or breakable_index of NONE gives the identifier of group 7. Its slot number is
+   the byte 0xff, whose unsigned value of 255 differs from NONE (-1) and falls in that group. */
 long __fastcall breakable_surface_get_group_entity(long breakable_index, long instance_index);
 
 /* Assigns network slots to the structure's breakable surfaces, then to instances by cluster.

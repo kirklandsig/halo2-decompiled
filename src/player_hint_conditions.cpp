@@ -47,7 +47,8 @@ enum
 #define k_hint_low_shield 0.25f
 #define k_hint_full_shield 0.9999f
 
-// Take the shorter turn across the yaw wrap.
+// Returns the signed turn from previous to angle, in radians. It takes the shorter way around, so crossing
+// the yaw wrap does not count as almost a full turn.
 PRIVATE __forceinline real player_hint_angle_delta(real angle, real previous)
 {
 	real delta = angle - previous;
@@ -84,7 +85,7 @@ bool player_hint_can_start(long local_index, long type)
 	long player_index = player_get_index(local_index);
 	s_player_hint_definition *entry = player_hint_get_definition(type);
 	if (player_index != NONE && entry &&
-		(!(entry->flags & k_hint_exclude_multiplayer) || g_current_game->game_type != _game_state_multiplayer))
+		(!(entry->flags & k_hint_exclude_multiplayer) || g_current_game->game_mode != _game_mode_multiplayer))
 	{
 		s_player_datum *player = PLAYER_DATUM_AT(player_index);
 		long unit_index = player->unit_index;
@@ -198,7 +199,7 @@ bool player_hint_can_start(long local_index, long type)
 					result = true;
 				break;
 
-			// Scripts can request the two toggle hints independently.
+			// These three hints start only when a script requests them. Each has its own bit in pending_hint_flags.
 			case _hint_toggle:
 				result = (state->pending_hint_flags & k_hint_request_toggle) != 0;
 				break;
@@ -217,7 +218,7 @@ bool player_hint_can_start(long local_index, long type)
 
 			// Team chat needs both a recent talker and a controller that can transmit.
 			case _hint_team_chat:
-				if (g_current_game->game_type == _game_state_multiplayer && game_engine_is_team_game() &&
+				if (g_current_game->game_mode == _game_mode_multiplayer && game_engine_is_team_game() &&
 					voice_get_recent_talker(local_index) != NONE)
 				{
 					long gamepad = player->controller_index;
@@ -226,8 +227,9 @@ bool player_hint_can_start(long local_index, long type)
 				}
 				break;
 
-			// The zoom hint requires a free offhand and a weapon with zoom. Test the step
-			// after level zero, which is NONE for an idle weapon with just one zoom level.
+			// The zoom hint requires a free offhand and a weapon with at least two zoom levels. With just one
+			// level, the step after level zero is NONE for an idle weapon. While a magazine is busy the step
+			// stays at level zero, so a weapon with one level passes then.
 			case _hint_zoom:
 				if (!motion_sensor_enemy_nearby(local_index) &&
 					player_hint_get_weapon(player, false, g_object_headers->data) != NONE &&
@@ -301,7 +303,8 @@ bool player_hint_can_start(long local_index, long type)
 						result = true;
 				break;
 
-			// Repeated releases suggest a missed hold. The second weapon hint counts switch requests.
+			// Three releases of the use button at one target suggest that the player taps it instead of holding it.
+			// The second weapon hint counts weapon switch requests instead.
 			case _hint_use_device:
 				if (HINT_FIELD(word, interaction.type) == _interaction_control &&
 					HINT_FIELD(word, interaction.release_count) >= k_hint_release_threshold)
@@ -341,7 +344,9 @@ bool player_hint_can_start(long local_index, long type)
 	return result;
 }
 
-// Tests whether the local player has met the hint's goal. A kill can satisfy its goal only once.
+// Tests whether the local player has met the hint's goal. A look, movement or zoom hold goal can be met only
+// while its hint is current. The first test of such a goal records its starting values and returns false.
+// Each later zoom hold test counts one tick while zoomed in. A kill can satisfy its goal only once.
 // Meeting a scripted hint clears only its own pending request.
 // @retail 0x1e83c0
 bool player_hint_has_met_goal(long local_index, long type)
@@ -349,7 +354,7 @@ bool player_hint_has_met_goal(long local_index, long type)
 	s_player_hint_state *state = &g_player_hint_globals->players[local_index];
 	byte *hint_bytes = (byte *)state;
 	bool result = false;
-	long player_index = local_index == NONE ? NONE : g_local_player_assignments->entries[local_index];
+	long player_index = local_index == NONE ? NONE : g_local_player_assignments->players_by_user[local_index];
 	if (player_index != NONE)
 	{
 		s_player_datum *player = PLAYER_DATUM_AT(player_index);
@@ -529,12 +534,13 @@ bool player_hint_has_met_goal(long local_index, long type)
 
 			// Check the physical buttons only while team chat applies.
 			case _hint_team_chat:
-				if (g_current_game->game_type == _game_state_multiplayer && game_engine_is_team_game())
+				if (g_current_game->game_mode == _game_mode_multiplayer && game_engine_is_team_game())
 				{
 					if (player->controller_index != NONE)
 					{
 						const s_input_controller_sample *input = input_current_buttons_and_sticks(player->controller_index_low);
-						if (input && (input->values[_gamepad_button_white] > 0 || input->values[_gamepad_button_pad_up] > 0))
+						if (input && (input->all_button_frames_down[_gamepad_button_white] > 0 ||
+							input->all_button_frames_down[_gamepad_button_pad_up] > 0))
 							result = true;
 					}
 				}
@@ -625,8 +631,9 @@ bool player_hint_has_met_goal(long local_index, long type)
 					result = true;
 				break;
 
-			// A recent device use request counts even if denied. A vehicle entry request alone counts.
-			// For weapons, check the appropriate hold bit against the tracked pickup or swap.
+			// A request in the last second to use a device or enter a vehicle counts even if denied.
+			// For weapons, check the hold bit that matches the tracked pickup or swap: the use button for the
+			// main hand, the switch button for the second hand.
 			case _hint_use_device:
 				if (state->device_use_ticks > 0)
 					result = true;

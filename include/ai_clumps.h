@@ -1,7 +1,9 @@
-/* Nearby actors on the same team form a clump and share a list of props, the objects they know about.
+/* Nearby actors on the same team form a clump and share a list of props. A prop is their shared record
+   of one object or swarm (s_ai_prop in props.h).
    Each actor tracks what it has noticed through its own prop references, as space permits.
    The clump also keeps a common alert state and decides when members may announce
-   enemy sightings, searches and renewed contact with a target. */
+   enemy sightings, searches and renewed contact with a target.
+   s_clump is the record of one clump. clump_update_all keeps them all up to date. */
 
 #ifndef AI_CLUMPS_H
 #define AI_CLUMPS_H
@@ -11,14 +13,19 @@
 #include "real_math_types.h"
 #include "globals.h"
 
+/* A cluster is a region of the map. A set of clusters is an array of 32-bit words with one bit per cluster. */
 enum
 {
 	k_cluster_word_shift = 5,
 	k_cluster_bit_mask = 31
 };
 
+/* An actor fits a clump with members up to this many world units from its center. */
 #define k_clump_outer_radius 6.0
 
+/* How alert a clump is (s_clump::state). One member who sees an enemy or has just lost one puts it into combat.
+   One who remembers an enemy and has not finished the search puts it on alert. When no member remembers
+   a living enemy any more, postcombat follows for 30 seconds and then idle. */
 enum e_clump_phase
 {
 	_clump_idle = 0,
@@ -65,6 +72,7 @@ struct s_clump
 	short team;
 	long first_prop; /* Head in g_props, or NONE. */
 	long first_actor_index; /* Head in g_actors, or NONE. */
+	/* True while a member is awake, as of the last check by clump_refresh_activity. */
 	union
 	{
 		bool active;
@@ -72,10 +80,12 @@ struct s_clump
 	};
 	byte unknown1d;
 	short update_wait_count; /* The active clump that waits longest gets the next update. */
-	long active_time; /* This tick ranks inactive clumps for prop removal and identifies the oldest clump for reuse. */
+	long active_time; /* Last game tick counted as active, updated by clump_refresh_activity. It ranks inactive clumps for prop removal and identifies the oldest clump for reuse. */
+	/* The clump's own update drops props below this priority and adds none below it. It rises when g_props is full.
+	   Waking the clump resets it to k_prop_default_priority (props.h). */
 	short minimum_prop_priority;
 	short state; /* e_clump_phase */
-	long state_time; /* Some merges preserve the phase's start tick. Squad orders can reset it to zero for idle. */
+	long state_time; /* Game tick when the state began. A merge that raises the state copies the other clump's tick. Squad orders can reset it to zero for idle. */
 	real prop_priority_range; /* Distance scale for scoring props. At least 50 world units. */
 	bool has_seen_enemy;
 	byte unknown31[3];
@@ -92,7 +102,7 @@ struct s_clump
 	};
 	long last_grenade_throw_time; /* Tick when a unit accepts a grenade throw request. */
 	byte unknown44[8];
-	long last_provocation_time; /* The cooldown starts when actors pair up or leave the encounter. The initial value is NONE. */
+	long last_provocation_time; /* Game tick when a Grunt last paired up with an Elite to provoke it, or when either left the encounter. The initial value is NONE. Grunts in the clump wait 30 seconds after it before they start another (actor_behavior_provoke_ally.cpp). */
 };
 CHECK_SIZE(s_clump, 0x50);
 CHECK_OFFSET(s_clump, salt, 0x0);

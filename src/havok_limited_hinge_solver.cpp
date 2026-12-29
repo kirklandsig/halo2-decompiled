@@ -64,17 +64,17 @@ void c_havok_limited_hinge::build(s_havok_solver_input const *input, s_havok_sol
 		float sine = joint_dot(world_b[_limited_hinge_body_b_reference], world_a[_limited_hinge_body_a_perpendicular]);
 		float cosine = joint_dot(joint_cross(world_b[_limited_hinge_body_b_reference], world_b[_limited_hinge_body_b_axle]),
 			world_a[_limited_hinge_body_a_perpendicular]);
-		range.error = havok_approximate_atan2(sine, cosine);
+		range.current = havok_approximate_atan2(sine, cosine);
 		// Adding or subtracting a full turn keeps the angle continuous at plus or minus pi radians.
-		if (previous_angle - range.error > k_pi)
+		if (previous_angle - range.current > k_pi)
 		{
-			range.error += k_two_pi;
+			range.current += k_two_pi;
 		}
-		else if (range.error - previous_angle > k_pi)
+		else if (range.current - previous_angle > k_pi)
 		{
-			range.error -= k_two_pi;
+			range.current -= k_two_pi;
 		}
-		previous_angle = range.error;
+		previous_angle = range.current;
 		havok_solver_add_angular_limits(&range, (s_havok_constraint_row_input const *)input,
 			(s_havok_solver_output_cursors *)output);
 	}

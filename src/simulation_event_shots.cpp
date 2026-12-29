@@ -26,6 +26,8 @@
 #include "game_loop.h"
 #include "port_differences.h"
 
+// How many entities an event names beside its payload: a shot its weapon or carrier and the object hit, an impact the
+// object hit.
 enum
 {
 	k_shot_object_count = 2,
@@ -45,6 +47,7 @@ PRIVATE inline bool event_mode_sends(long mode)
 	}
 }
 
+// The object with this index, and the same read as a unit.
 #define EVENT_OBJECT(index) OBJECT_DATUM_AT(index)
 #define EVENT_UNIT(index) ((s_unit_record *)EVENT_OBJECT(index))
 
@@ -67,7 +70,7 @@ PRIVATE __forceinline long event_player(s_object_header_datum const *headers, lo
 	return player;
 }
 
-/* The common impact fields. A world impact ends here. The encoder reads both formats as
+/* What a world impact sends, which is also the start of an object impact. The encoder reads both formats as
    s_projectile_impact_payload, with unsigned material and node indices and a position vector.
    The caller starts effect scale at 1 and remaining vitality at 0, then clamps both to 0 through 1.
    The effect scale can depend on impact angle or damage. */
@@ -90,8 +93,10 @@ struct s_collision_event_data
 };
 CHECK_SIZE(s_collision_event_data, 0x34);
 
-/* An object impact adds the struck node and an attached effect flag. Before the fuse starts,
-   attachment or near rest requests that effect. If defined, it replaces material effects and sounds. */
+/* An object impact adds the struck node and a flag that asks for the attached effect, which the projectile's
+   tag can define. The caller sets the flag if the projectile sticks or nearly stops before its fuse starts.
+   If the tag defines the effect, it replaces the material effects and sounds on the receiving machine.
+   The host plays both. */
 struct s_collision_target_event_data : s_collision_event_data
 {
 	bool use_attached_effect;
@@ -118,8 +123,8 @@ void simulation_event_send_weapon_fire(
 		s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
 		s_weapon_firing_view *weapon = (s_weapon_firing_view *)headers[weapon_index & k_object_pool_index_mask].object;
 
-		// Receivers fire _weapon_projectile_local from trigger controls alone. The other local mode also sends a shot
-		// event.
+		// Receivers fire _weapon_projectile_local from trigger controls alone. Every other mode sends a shot event:
+		// _weapon_projectile_local_with_event and the modes in which only the host creates the projectile.
 		s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon->definition_index & k_tag_index_mask].bytes;
 		// barrel points to definition->barrels[barrel_index]. The byte stride preserves
 		// the stack layout to match the original's code.
@@ -221,6 +226,7 @@ void simulation_event_send_weapon_fire(
 							}
 						}
 					}
+					// The senders take the address of the object indices as a long.
 					simulation_event_send_excluding_player(excluded_player, _simulation_event_weapon_fire,
 						k_shot_object_count, (long)object_indices, sizeof(shot), &shot,
 						g_network_configuration.simulation_event_settings[_simulation_event_weapon_fire].send_timeout);
@@ -250,13 +256,14 @@ void simulation_event_send_projectile_impact(long projectile_index, vector3f con
 			if (collision->type == _collision_hit_object && (target_index = collision->struck_object_index) != NONE &&
 				EVENT_OBJECT(target_index)->replication_entity_index != NONE)
 			{
+				// The sender takes the target and the impact as separate arguments. The record is never sent as a whole.
 				struct
 				{
 					long target_index;
 					s_collision_target_event_data impact;
-				} packet;
-				s_collision_target_event_data &impact = packet.impact;
-				packet.target_index = target_index;
+				} event_arguments;
+				s_collision_target_event_data &impact = event_arguments.impact;
+				event_arguments.target_index = target_index;
 				impact.definition_index = projectile->definition_index;
 				impact.direction = *direction;
 				impact.effect_scale = effect_scale;
@@ -267,18 +274,19 @@ void simulation_event_send_projectile_impact(long projectile_index, vector3f con
 				impact.node_index = collision->node_index;
 				impact.use_attached_effect = use_attached_effect;
 				simulation_event_send_excluding_player(NONE, _simulation_event_projectile_object_impact,
-					k_impact_object_count, (long)&packet.target_index, sizeof(impact), &impact,
+					k_impact_object_count, (long)&event_arguments.target_index, sizeof(impact), &impact,
 					g_network_configuration.simulation_event_settings[_simulation_event_projectile_object_impact].send_timeout);
 			}
 			else
 			{
-				// A hit on the level or on an object without an entity travels as a world impact, which names no object.
+				// A hit on the level or on an object without an entity travels as a world impact, which names no object. The
+				// index is never set or sent.
 				struct
 				{
 					long unused_target_index;
 					s_collision_event_data impact;
-				} packet;
-				s_collision_event_data &impact = packet.impact;
+				} event_arguments;
+				s_collision_event_data &impact = event_arguments.impact;
 				impact.definition_index = projectile->definition_index;
 				impact.effect_scale = effect_scale;
 				impact.remaining_target_vitality = remaining_target_vitality;

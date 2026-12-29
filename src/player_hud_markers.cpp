@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Builds the marker that multiplayer games show over a player. Voice chat and activity
-   determine its color at the unit's head. After death it can mark the place where the
-   player died for a while.
+/* Builds the marker that multiplayer games show over a player. At the unit's head it gets a
+   colored border when the player speaks in voice chat, fires, takes a hit or leans. After death
+   it can mark the place where the player died for a while.
    Also defines the shared RGB pointers for gray, red, blue and yellow. */
 
 #include "string_handles.h"
@@ -12,7 +12,7 @@
 #include "player_datum.h"
 #include "first_person_users.h"
 #include "game_engine_shared_rules.h"
-#include "map_marker_lists.h"
+#include "hud_marker.h"
 #include "network_voice_state.h"
 #include "view_context_storage.h"
 #include "player_hud_markers.h"
@@ -23,9 +23,7 @@ enum
 	k_death_marker_icon = 4,
 	k_split_screen_marker_font = 5,
 	k_full_screen_marker_font = 6,
-	k_default_marker_height = 10,
-	k_no_marker_activity = 0,
-	k_marker_activity_white = 2
+	k_default_marker_height = 10
 };
 
 #define k_head_marker_lift 0.05f
@@ -73,12 +71,12 @@ static inline long player_marker_get_font_height(long font)
 	return result;
 }
 
-// Returns true if it builds a player marker for hud_marker_draw_list.
+// Returns true if it builds a player marker for hud_marker_draw.
 // Places the marker at the unit's head or at its first node if the head marker is missing.
 // Without a unit, it uses the last death position if a death marker is available and has
-// a nonzero duration. Otherwise it returns false after filling part of the list.
+// a nonzero duration. Otherwise it returns false after filling part of the marker.
 // @retail 0x162550
-bool player_marker_build(long player_index, s_marker_list *list)
+bool player_marker_build(long player_index, s_hud_marker *hud_marker)
 {
 	// The marker keeps the full player handle. Voice and activity use its low word as a slot.
 	long player_slot = player_index & k_player_slot_mask;
@@ -89,86 +87,86 @@ bool player_marker_build(long player_index, s_marker_list *list)
 		k_split_screen_marker_font : k_full_screen_marker_font);
 
 	// Start with a single icon and shift it up by one line of text.
-	list->base_height = k_head_marker_lift;
-	list->never_fades = false;
-	list->has_border = false;
-	list->label_index = k_hud_marker_label_index;
-	list->maximum_lift = 0.0f;
-	list->screen_height_offset = (real)height;
-	list->ignored_object_index = player->unit_index;
-	list->alpha = 1.0f;
-	list->fill_fraction = 1.0f;
-	list->count = 1;
-	list->items[0].kind = k_player_marker_icon;
+	hud_marker->base_height = k_head_marker_lift;
+	hud_marker->never_fades = false;
+	hud_marker->has_border = false;
+	hud_marker->label_index = k_hud_marker_label_index;
+	hud_marker->maximum_lift = 0.0f;
+	hud_marker->screen_height_offset = (real)height;
+	hud_marker->ignored_object_index = player->unit_index;
+	hud_marker->alpha = 1.0f;
+	hud_marker->fill_fraction = 1.0f;
+	hud_marker->icon_count = 1;
+	hud_marker->icons[0].kind = k_player_marker_icon;
 	// The shared black and white colors are declared as points with one coordinate per channel.
-	list->items[0].primary_color.rgb = *(color3f *)g_color_rgb_black;
-	list->items[0].secondary_color.rgb = *(color3f *)g_color_rgb_black;
-	list->items[0].timer_fraction = 0.0f;
-	list->items[0].player_index = player_index;
+	hud_marker->icons[0].primary_color.rgb = *(color3f *)g_color_rgb_black;
+	hud_marker->icons[0].secondary_color.rgb = *(color3f *)g_color_rgb_black;
+	hud_marker->icons[0].timer_fraction = 0.0f;
+	hud_marker->icons[0].player_index = player_index;
 
 	if (player->unit_index != NONE)
 	{
 		s_object_marker marker;
 
-		list->never_fades = info->waypoint_action != k_no_marker_activity;
+		hud_marker->never_fades = info->marker_activity != k_no_marker_activity;
 		// A missing head marker still gives us the position of the unit's first node.
 		object_find_markers(player->unit_index, _marker_head, &marker, 1, false);
-		list->position = marker.matrix.position;
+		hud_marker->position = marker.matrix.position;
 
 		// The viewer's model selects the heads-up display (HUD) style, even when looking at another player.
 		// This lookup stays inline to match the original code. The marker copies the three RGB words together.
 		color3f *color = &g_hud_marker_style_colors[_hud_marker_style_default].rgb;
 		if (g_render_view_storage.view_context.local_user != NONE)
 		{
-			long local_player_index = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];
+			long local_player_index = g_local_player_assignments->players_by_user[g_render_view_storage.view_context.local_user];
 
 			if (local_player_index != NONE)
 			{
 				s_player_datum *local_player = PLAYER_DATUM_AT(local_player_index);
 
-				if (local_player->settings.representation_byte == _first_person_character_alternate_hud ||
+				if (local_player->settings.representation_byte == _campaign_representation_alternate_hud ||
 					local_player->settings.representation_byte == _multiplayer_representation_alternate_hud)
 					color = &g_hud_marker_style_colors[_hud_marker_style_alternate].rgb;
 			}
 		}
-		list->primary_color.rgb = *color;
+		hud_marker->primary_color.rgb = *color;
 
 		// Speech overrides the border color. Only activity keeps the pointer visible at the screen edge.
 		if (game_voice_is_active() && voice_player_is_speaking(player_slot))
 		{
-			list->has_border = true;
-			list->secondary_color.rgb = *(color3f *)g_color_rgb_white;
+			hud_marker->has_border = true;
+			hud_marker->secondary_color.rgb = *(color3f *)g_color_rgb_white;
 		}
 		else
 		{
-			switch ((char)info->waypoint_action)
+			switch ((char)info->marker_activity)
 			{
 			case k_no_marker_activity:
-				list->secondary_color = *player_get_marker_color(g_render_view_storage.view_context.local_user);
+				hud_marker->secondary_color = *player_get_marker_color(g_render_view_storage.view_context.local_user);
 				break;
 			case k_marker_activity_firing:
-				list->has_border = true;
-				list->secondary_color.rgb = *g_color_rgb_yellow;
+				hud_marker->has_border = true;
+				hud_marker->secondary_color.rgb = *g_color_rgb_yellow;
 				break;
 			case k_marker_activity_white:
-				list->has_border = true;
-				list->secondary_color.rgb = *(color3f *)g_color_rgb_white;
+				hud_marker->has_border = true;
+				hud_marker->secondary_color.rgb = *(color3f *)g_color_rgb_white;
 				break;
 			case k_marker_activity_damaged:
-				list->has_border = true;
-				list->secondary_color.rgb = *g_color_rgb_red;
+				hud_marker->has_border = true;
+				hud_marker->secondary_color.rgb = *g_color_rgb_red;
 				break;
 			case k_marker_activity_lean_right:
-				list->has_border = true;
-				list->secondary_color.rgb = *g_color_rgb_blue;
+				hud_marker->has_border = true;
+				hud_marker->secondary_color.rgb = *g_color_rgb_blue;
 				break;
 			case k_marker_activity_lean_left:
-				list->has_border = true;
-				list->secondary_color.rgb = *g_color_rgb_gray;
+				hud_marker->has_border = true;
+				hud_marker->secondary_color.rgb = *g_color_rgb_gray;
 				break;
 			default:
-				list->has_border = true;
-				list->secondary_color.rgb = *g_color_rgb_red;
+				hud_marker->has_border = true;
+				hud_marker->secondary_color.rgb = *g_color_rgb_red;
 				break;
 			}
 		}
@@ -176,14 +174,14 @@ bool player_marker_build(long player_index, s_marker_list *list)
 	else if (info->has_death_marker && info->death_marker_duration_ticks)
 	{
 		// The red fill shows how much of the respawn delay has elapsed.
-		list->position = info->death_position;
-		list->primary_color.rgb = *g_color_rgb_red;
-		list->secondary_color.rgb = *g_color_rgb_red;
-		list->fill_fraction = 1.0f - (real)(short)info->death_marker_remaining_ticks /
+		hud_marker->position = info->death_position;
+		hud_marker->primary_color.rgb = *g_color_rgb_red;
+		hud_marker->secondary_color.rgb = *g_color_rgb_red;
+		hud_marker->fill_fraction = 1.0f - (real)(short)info->death_marker_remaining_ticks /
 			(real)(short)info->death_marker_duration_ticks;
-		list->items[0].kind = k_death_marker_icon;
-		list->items[0].primary_color.rgb = *g_color_rgb_red;
-		list->items[0].secondary_color.rgb = *g_color_rgb_red;
+		hud_marker->icons[0].kind = k_death_marker_icon;
+		hud_marker->icons[0].primary_color.rgb = *g_color_rgb_red;
+		hud_marker->icons[0].secondary_color.rgb = *g_color_rgb_red;
 	}
 	else
 	{

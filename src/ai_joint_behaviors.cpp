@@ -5,14 +5,19 @@
    manage the places in the joint and the invitations that each actor holds.
    joint_update_participation decides when the joint starts and which actors may continue.
 
-   An actor keeps each of its running behaviors in a slot (slot_owner.h). The slot type selects
-   the callbacks. They read the slot as s_joint_behavior_state. After the header come the
-   joint index and the last joint state this actor saw. */
+   The leader and its guests both enter through joint_initiate, or joint_group_initiate for a group.
+   The behavior's create callback accepts an invitation that the actor holds (joint_accept_invitation)
+   or starts a new joint (joint_create). The first makes the actor a guest, the second the leader.
+
+   An actor keeps each of its running behaviors in a slot (actor_behavior_slots.h). The slot type selects
+   the callbacks. They read the slot as s_joint_behavior_state. After the header come is_initiator,
+   which is true for the leader, the joint index and the last joint state this actor saw.
+   Apart from these, an actor has four invitation slots, where invitations wait for its answer. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
-#include "slot_owner.h"
+#include "actor_behavior_slots.h"
 #include "slot_handler.h"
 #include "ai_joint_behaviors.h"
 #include "record_pool.h"
@@ -20,8 +25,8 @@
 
 enum
 {
-	k_joint_leader_slot = 0,
-	k_first_guest_slot = 1,
+	k_joint_leader_place = 0,
+	k_first_guest_place = 1,
 	k_minimum_invitation_ticks = 2
 };
 
@@ -83,7 +88,7 @@ short g_ai_joint_behavior_done = NONE;
 // Both lookups use the slot number alone. Callers supply a live index.
 #define JOINT_STATE(index) ((joint_state *)(g_joint_states->data + ((index) & k_record_pool_index_mask) * sizeof(joint_state)))
 #define ACTOR_ENTRY(index) \
-	((s_slot_owner_entry *)(g_actors->data + ((index) & k_record_pool_index_mask) * sizeof(s_slot_owner_entry)))
+	((s_behavior_actor_view *)(g_actors->data + ((index) & k_record_pool_index_mask) * sizeof(s_behavior_actor_view)))
 
 // Returns the index of a new joint with the actor as its leader and first participant.
 // Returns NONE when the pool is full or the actor has no clump, a group of nearby teammates.
@@ -100,15 +105,15 @@ long joint_create(long actor_index)
 		{
 			joint_state *joint = JOINT_STATE(joint_index);
 
-			// The pool cleared the state to _joint_inviting. A guest slot counts as invited
+			// The pool cleared the state to _joint_inviting. A guest's place counts as invited
 			// only once joint_add_candidate gives it an actor.
-			for (short i = k_first_guest_slot; i < k_maximum_joint_participants; i++)
+			for (short i = k_first_guest_place; i < k_maximum_joint_participants; i++)
 			{
 				joint->participants[i].actor_index = NONE;
 				joint->participants[i].status = _participant_invited;
 			}
-			joint->participants[k_joint_leader_slot].actor_index = actor_index;
-			joint->participants[k_joint_leader_slot].status = _participant_accepted;
+			joint->participants[k_joint_leader_place].actor_index = actor_index;
+			joint->participants[k_joint_leader_place].status = _participant_accepted;
 			joint->participant_count = 1;
 		}
 	}
@@ -120,7 +125,7 @@ long joint_create(long actor_index)
 short joint_find_invitation(long actor_index, long joint_index)
 {
 	short result = NONE;
-	s_slot_owner_entry *actor = ACTOR_ENTRY(actor_index);
+	s_behavior_actor_view *actor = ACTOR_ENTRY(actor_index);
 
 	for (short i = 0; i < k_maximum_joint_invitations; i++)
 	{
@@ -140,7 +145,7 @@ short joint_find_invitation(long actor_index, long joint_index)
 // @retail 0x26ed40
 bool joint_decline(long actor_index, short invitation_index)
 {
-	s_slot_owner_entry *actor = ACTOR_ENTRY(actor_index);
+	s_behavior_actor_view *actor = ACTOR_ENTRY(actor_index);
 	s_joint_invitation *invitation = &actor->joint_invitations[invitation_index];
 	joint_state *joint = JOINT_STATE(invitation->joint_index);
 
@@ -156,7 +161,7 @@ bool joint_decline(long actor_index, short invitation_index)
 // @retail 0x26ea10
 short joint_choose_invitation_slot(long actor_index, short priority)
 {
-	s_slot_owner_entry *actor = ACTOR_ENTRY(actor_index);
+	s_behavior_actor_view *actor = ACTOR_ENTRY(actor_index);
 	short result = NONE;
 	short lowest_priority = k_joint_invitation_priority_limit;
 	short lowest_invitation = NONE;
@@ -207,7 +212,7 @@ bool joint_add_candidate(long joint_index, long actor_index, short priority, rea
 		joint_state *joint = JOINT_STATE(joint_index);
 		short i = 0;
 
-		// The slot is read before the bounds check to match the original's code.
+		// The place is read before the bounds check to match the original's code.
 		while (joint->participants[i].actor_index != NONE && i < k_maximum_joint_participants)
 			i++;
 		if (i < k_maximum_joint_participants)
@@ -221,11 +226,13 @@ bool joint_add_candidate(long joint_index, long actor_index, short priority, rea
 	return result;
 }
 
-// Stores the incoming invitation if the joint lists the actor and a slot is available.
+// Stores an invitation that reaches the actor as an AI message (ai_event_dispatch.cpp).
+// Does so only if the joint lists the actor and a slot is available.
+// joint_send_invitations stores invitations directly, without a message.
 // @retail 0x26eb70
 void joint_on_invitation_event(long actor_index, s_joint_invitation_message const *invitation)
 {
-	s_slot_owner_entry *actor = ACTOR_ENTRY(actor_index);
+	s_behavior_actor_view *actor = ACTOR_ENTRY(actor_index);
 	joint_state *joint = JOINT_STATE(invitation->joint_index);
 
 	for (short i = 0; i < k_maximum_joint_participants; i++)
@@ -258,7 +265,7 @@ void joint_send_invitations(s_joint_invitation_message const *invitation, long l
 
 		if (actor_index != NONE && actor_index != leader_index)
 		{
-			s_slot_owner_entry *actor = ACTOR_ENTRY(actor_index);
+			s_behavior_actor_view *actor = ACTOR_ENTRY(actor_index);
 			short invitation_index = joint_choose_invitation_slot(actor_index, joint->participants[i].priority);
 
 			if (invitation_index != NONE)
@@ -279,7 +286,7 @@ void joint_send_invitations(s_joint_invitation_message const *invitation, long l
 // @retail 0x26ecc0
 bool joint_accept_invitation(long actor_index, short invitation_index, s_joint_behavior_state *behavior)
 {
-	s_slot_owner_entry *actor = ACTOR_ENTRY(actor_index);
+	s_behavior_actor_view *actor = ACTOR_ENTRY(actor_index);
 	s_joint_invitation *invitation = &actor->joint_invitations[invitation_index];
 	joint_state *joint = JOINT_STATE(invitation->joint_index);
 	short participant_index = invitation->participant_index;
@@ -303,7 +310,7 @@ void joint_reject_participant(long joint_index, short participant_index)
 
 	if (participant->status == _participant_invited)
 	{
-		s_slot_owner_entry *actor = ACTOR_ENTRY(participant->actor_index);
+		s_behavior_actor_view *actor = ACTOR_ENTRY(participant->actor_index);
 
 		for (short i = 0; i < k_maximum_joint_invitations; i++)
 		{
@@ -338,7 +345,7 @@ void joint_remove_participant(s_joint_behavior_state *behavior)
 			{
 				// The actor's pool slot may have been reused. Cleanup checks that the invitee
 				// still exists before clearing its first invitation to this joint.
-				s_slot_owner_entry *actor = (s_slot_owner_entry *)datum_get_inlined(g_actors, participant->actor_index);
+				s_behavior_actor_view *actor = (s_behavior_actor_view *)datum_get_inlined(g_actors, participant->actor_index);
 
 				if (actor)
 				{
@@ -384,7 +391,7 @@ void joint_limit_participants(long joint_index, short maximum_participants)
 
 		if (participant->actor_index != NONE && participant->status == _participant_invited)
 		{
-			s_slot_owner_entry *actor = ACTOR_ENTRY(participant->actor_index);
+			s_behavior_actor_view *actor = ACTOR_ENTRY(participant->actor_index);
 
 			for (short j = 0; j < k_maximum_joint_invitations; j++)
 			{
@@ -407,7 +414,7 @@ void joint_limit_participants(long joint_index, short maximum_participants)
 			real lowest_score = k_initial_lowest_score;
 			short lowest_participant = NONE;
 
-			for (short j = k_first_guest_slot; j < k_maximum_joint_participants; j++)
+			for (short j = k_first_guest_place; j < k_maximum_joint_participants; j++)
 			{
 				if (joint->participants[j].actor_index != NONE && joint->participants[j].status == _participant_accepted &&
 					lowest_score > joint->participants[j].score)
@@ -554,6 +561,9 @@ PRIVATE inline long joint_invitation_ticks(real seconds)
 }
 
 // Returns true if the actor joins a joint or starts one with enough candidates.
+// The create callback decides which. It returns the joint index, or NONE on failure, and must
+// leave is_initiator and joint_index set in the slot. joint_accept_invitation sets both for a guest.
+// After joint_create the callback sets them itself.
 // The leader gathers candidates and invites them for the time set in the definition,
 // at least 2 ticks. Without enough candidates the leader leaves and returns false.
 // @retail 0x26e4b0
@@ -676,7 +686,7 @@ short __stdcall joint_choose_behavior(long actor_index, short slot_index, t_slot
 bool actor_has_joint_invitation(long actor_index, short type)
 {
 	bool result = false;
-	s_slot_owner_entry *actor = ACTOR_ENTRY(actor_index);
+	s_behavior_actor_view *actor = ACTOR_ENTRY(actor_index);
 
 	for (short i = 0; i < k_maximum_joint_invitations; i++)
 	{

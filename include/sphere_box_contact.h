@@ -1,6 +1,8 @@
 /* Finds where a sphere meets a rounded box: a box whose faces, edges and corners are moved out by a
    radius. Start at havok_sphere_box_compute_contact. It works in the box's frame. For a centre outside
-   the box the nearest point of the box gives the normal, for one inside the nearest face does. */
+   the box the nearest point of the box gives the normal, for one inside the nearest face does.
+   The masks at the top pick the sign or the magnitude of a float and the x, y and z lanes of a vector.
+   Many other Havok files include this header only for them. */
 
 #ifndef SPHERE_BOX_CONTACT_H
 #define SPHERE_BOX_CONTACT_H

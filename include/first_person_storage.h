@@ -113,7 +113,7 @@ struct s_first_person_user
 {
 	dword flags;
 	long unit_index; /* NONE when detached */
-	long character_index; /* Player representation for the arms and body models. */
+	long representation_index; /* Player representation for the arms and body models. */
 	s_first_person_weapon weapons[MAXIMUM_FIRST_PERSON_WEAPONS];
 	s_animation_blend_counter overlay_blend; /* Shared fade for movement, charge, aiming and sway. */
 	s_first_person_sway sway;
@@ -129,7 +129,7 @@ CHECK_OFFSET(s_first_person_weapon, nodes, 0x308);
 CHECK_OFFSET(s_first_person_weapon, sound_index, 0x1008);
 CHECK_SIZE(s_first_person_user, 0x20cc);
 CHECK_OFFSET(s_first_person_user, unit_index, 4);
-CHECK_OFFSET(s_first_person_user, character_index, 8);
+CHECK_OFFSET(s_first_person_user, representation_index, 8);
 CHECK_OFFSET(s_first_person_user, weapons, 0xc);
 CHECK_OFFSET(s_first_person_user, overlay_blend, 0x202c);
 CHECK_OFFSET(s_first_person_user, sway, 0x2030);

@@ -18,8 +18,8 @@ void __fastcall network_message_gateway_send_pending_messages_to_address(
 
 /* Returns true once the message is in the outgoing packet for destination.
    destination holds a pointer to an s_network_address_and_port. size is the decoded message size
-   in bytes. A change of address or lack of room for the encoded message and final zero bit sends
-   the earlier messages first. Returns false if even an empty packet is too small. That empty
+   in bytes. A change of address sends the earlier messages first. So does a lack of room for the
+   encoded message and the 0 bit that ends the packet. Returns false if even an empty packet is too small. That empty
    packet then stays pending. */
 bool __stdcall network_message_out_of_band_queue(
 	void *gateway_object, long destination, long type, long size, void *message);

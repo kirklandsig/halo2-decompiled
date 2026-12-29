@@ -9,7 +9,7 @@
 
 struct s_actor_view;
 struct s_iterator;
-struct s_prop_datum; /* One actor's reference to a prop. */
+struct s_prop_ref; /* One actor's reference to a prop. */
 
 /* Returns the next actor of the clump and keeps its index in the iterator, or returns NULL at the end.
    clump_actor_iterator_begin in ai_clumps.h starts the walk. */
@@ -19,7 +19,7 @@ s_actor_view *__fastcall clump_actor_iterator_step(s_iterator *iterator);
 void __fastcall actor_prop_iterator_begin(long actor_index, s_iterator *iterator);
 
 /* Returns the actor's next prop reference and keeps its index in the iterator, or returns NULL at the end. */
-s_prop_datum *__fastcall actor_prop_iterator_step(s_iterator *iterator);
+s_prop_ref *__fastcall actor_prop_iterator_step(s_iterator *iterator);
 
 // Returns the actor whose index is in next and moves both indices on, or returns NULL at the end of the clump.
 // Start with next at the clump's first_actor_index. clump_next_member in slot_handler.h does the same with an

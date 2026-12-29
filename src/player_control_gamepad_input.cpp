@@ -37,7 +37,6 @@ enum
 	_turn_yaw = 0,
 	_turn_pitch = 1,
 	k_turn_axis_count = 2,
-	k_first_button_frame = 1,
 	k_zoom_trigger_limit = 0x7f,
 	_lower_weapon_button = _gamepad_button_pad_down - k_gamepad_analog_button_count
 };
@@ -127,7 +126,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 	player_control_reset_aim_target(aim);
 	if (controller_index != NONE && g_input_globals.gamepads[(short)controller_index])
 	{
-		s_input_state *gamepad = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state :
+		s_input_controller_sample *gamepad = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state :
 			&g_input_globals.gamepad_states[(short)controller_index];
 		input_context->gamepad = gamepad;
 		byte button_frames[k_gamepad_action_count];
@@ -158,7 +157,8 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 				{
 					s_object_common_datum *vehicle = player_control_lookup_object_record(parent_index);
 
-					// The seat interpolates between its slow and fast turn limits.
+					// The seat can replace the player's turn rates. It gives a rate for low and for high vehicle speed
+					// on each axis and blends between them. Without a positive rate the player's own rate stays.
 					s_unit_seat_definition *seat_definition = (s_unit_seat_definition *)((s_unit_definition *)
 						g_tag_instances[vehicle->definition_index & k_tag_index_mask].bytes)->unit.seats.address + unit->parent_seat_index;
 					real minimum_speed = seat_definition->blend_speed_lower;
@@ -330,7 +330,8 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 		}
 
 		/* Several actions can share a button. The masks block them separately.
-		   A blocked action keeps its frame count and hold time at zero. */
+		   A blocked action keeps its frame count and hold time at zero.
+		   The game only clears these masks. No code sets a bit in them. */
 		word actions_awaiting_release = control_state->blocked_until_release & control_state->blocked_buttons;
 		if (actions_awaiting_release)
 		{
@@ -402,8 +403,8 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 		long offhand_fire_frames = button_frames[mapped_input.dual_fire_action_index];
 		byte *trigger_button_frames = &button_frames[mapped_input.dual_fire_action_index];
 		if (control_state->unit_index != NONE &&
-			((s_unit_record *)player_control_lookup_object_record(control_state->unit_index))->current_weapon_index != NONE &&
-			((s_unit_record *)player_control_lookup_object_record(control_state->unit_index))->secondary_weapon_index != NONE)
+			((s_unit_record *)player_control_lookup_object_record(control_state->unit_index))->primary_weapon_slot != NONE &&
+			((s_unit_record *)player_control_lookup_object_record(control_state->unit_index))->secondary_weapon_slot != NONE)
 		{
 			*trigger_button_frames = 0;
 			control_state->is_dual_fire_held = offhand_fire_frames > 0;
@@ -419,12 +420,12 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 				control_state->is_dual_fire_held = 0;
 		}
 
-		// The offhand trigger also supplies boost and the vehicle control on bit 14.
-		// On a biped, bit 14 also requests a lowered weapon.
+		// The offhand trigger also sets the boost bit and bit 14. On a biped, bit 14 requests a lowered weapon.
+		// The training hint _hint_vehicle_1_offhand_trigger tests it too.
 		SET_FLAG(input_sample->action_buttons, _input_primary_fire_held_bit, button_frames[_gamepad_action_fire] != 0);
 		SET_FLAG(input_sample->action_buttons, _input_offhand_primary_fire_bit, offhand_fire_frames != 0);
 		SET_FLAG(input_sample->action_buttons, _input_secondary_fire_held_bit, offhand_fire_frames != 0);
-		if (g_current_game->game_type != _game_state_multiplayer)
+		if (g_current_game->game_mode != _game_mode_multiplayer)
 			SET_FLAG(input_sample->action_buttons, _input_non_multiplayer_b_button_bit,
 				button_frames[mapped_input.b_button_action_index] != 0);
 		SET_FLAG(input_sample->action_buttons, _input_boost_bit, offhand_fire_frames != 0);
@@ -454,7 +455,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 			button_frames[_gamepad_action_accept] == k_first_button_frame);
 
 		// Lowering uses the physical D-pad even if the player remaps other buttons.
-		s_input_state *gamepad_state = NULL;
+		s_input_controller_sample *gamepad_state = NULL;
 		if (g_input_globals.gamepads[(short)controller_index])
 			gamepad_state = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state :
 				&g_input_globals.gamepad_states[(short)controller_index];

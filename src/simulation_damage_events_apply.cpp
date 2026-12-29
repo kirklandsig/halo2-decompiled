@@ -43,6 +43,7 @@ enum
 	k_melee_damage_kind_limit = 0x2a /* A melee hit with a damage kind from here on counts as kind 0. */
 };
 
+// Returns the value, or the nearer end of the range if it lies outside.
 static __forceinline long long_clamp_to_range(long value, long minimum, long maximum)
 {
 	long result;
@@ -55,10 +56,10 @@ static __forceinline long long_clamp_to_range(long value, long minimum, long max
 	return result;
 }
 
-// Returns true if it passes the host's request for destruction or a warning effect to the damage system.
-// A damage region of an object is destroyed in stages. The warning effect plays during
-// the delay before a stage. Ignores stages already destroyed here and delay notifications with
-// no effect to play.
+// Passes the host's request to destroy a stage of an object's damage region, or to play its warning effect, to the
+// damage system. Returns true if it does. A damage region of an object is destroyed in stages, and the warning effect
+// plays during the delay before a stage. Ignores stages already destroyed here and delay notifications with no effect
+// to play.
 // @retail 0x9c910
 bool c_damage_section_response_event_definition::apply(long entity_count, long const *entities, long data_size, void const *event_data)
 {
@@ -73,7 +74,7 @@ bool c_damage_section_response_event_definition::apply(long entity_count, long c
 		{
 			s_object_region_state *states = (s_object_region_state *)((byte *)object + object->region_states_offset);
 			s_damage_section_response_event_data const *event = (s_damage_section_response_event_data const *)event_data;
-			long region_index = event->section_index;
+			long region_index = event->region_index;
 			if (region_index >= 0 && region_index < (long)((dword)object->region_states_size / (long)sizeof(s_object_region_state)))
 			{
 				s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
@@ -81,13 +82,13 @@ bool c_damage_section_response_event_definition::apply(long entity_count, long c
 				{
 					s_damage_info_region *region = &model->damage_info->regions[region_index];
 					/* From here on event_data holds the stage index, to match the original's code. */
-					long stage_index = event->response_index;
+					long stage_index = event->stage_index;
 					event_data = (void const *)stage_index;
 					if (stage_index >= 0 && stage_index < region->stage_count)
 					{
 						if (long_clamp_to_range(event->kind, _damage_section_destroy, _damage_section_delay_effect) == event->kind)
 						{
-							long stage_bit = event->response_index;
+							long stage_bit = event->stage_index;
 							if (!(states[region_index].spent_stages & (1 << stage_bit)))
 							{
 								if (event->kind != _damage_section_delay_effect ||
@@ -216,8 +217,8 @@ bool c_unit_melee_damage_event_definition::apply(long entity_count, long const *
 	return false;
 }
 
-/* Returns true if the target exists and applies the host's damage report if the damage tag is valid.
-   An invalid tag still gives true for an existing target. The local player record supplies the attacker's
+/* Rebuilds the host's damage report from the event and applies it to the target if the damage tag is valid.
+   Returns true if the target exists, even with an invalid tag. The local player record supplies the attacker's
    team and salt, the part of the player index that distinguishes successive players in the same slot.
    A hit on a lethal region of a biped passes the hit node and direction to biped_on_death. */
 // @retail 0x9c610
@@ -283,7 +284,8 @@ bool c_damage_aftermath_event_definition::apply(long entity_count, long const *e
 }
 
 // Shows the pickup or blocked teleporter message to the local user who controls the unit and always returns false.
-// The flash goes to the controlling player. Pickup sounds play without a particular user as the listener.
+// A pickup of a shield overcharge, healing or camouflage also requests a screen flash for the controlling player.
+// Pickup sounds play without a particular user as the listener.
 // @retail 0x9ffa0
 bool c_unit_pickup_event_definition::apply(long entity_count, long const *entities, long data_size, void const *event_data)
 {

@@ -67,7 +67,8 @@ s_postgame_player::s_postgame_player()
 	standing_text[0] = 0;
 }
 
-/* The titles and headings of the tabs. */
+/* The string handles (string_handles.h) of the texts on this screen. The titles and headings of the tabs come
+   first, then the names of the medals, the formats and the button prompts. */
 enum
 {
 	_text_report_players = 0x6000734,
@@ -166,13 +167,16 @@ enum
 	k_named_medal_count = 0x18,
 	k_shown_medal_limit = 8,
 
-	/* the categories of damage that count for the accuracy */
+	/* The categories of damage that count for the accuracy, as game_results_category_from_damage_type numbers
+	   them. Categories 0 to 4, among them falls, collisions and ordinary melee, do not count. Neither do 39
+	   and 40. */
 	k_first_accuracy_category = 5,
 	k_accuracy_category_end = 39,
 
 	k_unused_random_limit = 15000,
 
-	/* the picture of the game's end stays black this long and then fades, in milliseconds */
+	/* When the screen opens after a game, a black overlay hides the statistics for the first time and fades
+	   out during the second. Both are in milliseconds. */
 	k_report_black_time = 2000,
 	k_report_fade_time = 2000
 };
@@ -216,7 +220,7 @@ public:
 	virtual bool focus_is_on_item(c_ui_widget *item);
 	/* writes the row's statistics into the texts of the item */
 	virtual void fill_row(c_ui_widget *item, long row) = 0;
-	virtual void handle_item(s_controller_reference **controller, long *item);
+	virtual void handle_item(s_widget_event_header **controller, long *datum_index);
 
 	void show_row(long row, c_ui_widget *item);
 
@@ -262,7 +266,7 @@ public:
 	c_postgame_versus_list(bool is_lobby_review, word user_flags);
 
 	virtual void fill_row(c_ui_widget *item, long row);
-	virtual void handle_item(s_controller_reference **controller, long *item);
+	virtual void handle_item(s_widget_event_header **controller, long *datum_index);
 
 	/* the lobby opened the screen for the last game */
 	bool is_lobby_review;
@@ -920,7 +924,8 @@ void postgame_update_voice_icon(c_postgame_statistics_list *list, long row, c_ui
 	}
 }
 
-/* Makes one entry for each row; its value is the row's index. */
+/* Makes one entry for each row; its value is the row's index. The new pool gives out its slots in order from 0,
+   so the slot of an entry is the row's index too. The methods of these lists find the row by the slot. */
 // @retail 0x233dcd abstract
 c_postgame_statistics_list::c_postgame_statistics_list(
 	bool selection_disabled, long count, long row_kind, word user_flags) :
@@ -932,7 +937,7 @@ c_postgame_statistics_list::c_postgame_statistics_list(
 {
 	if (count > 0)
 	{
-		data = user_interface_data_new("pcr list", count, sizeof(s_list_item_datum));
+		data = user_interface_data_new("pcr list", count, sizeof(s_list_item_record));
 		if (data)
 		{
 			record_pool_activate(data);
@@ -942,7 +947,7 @@ c_postgame_statistics_list::c_postgame_statistics_list(
 
 				if (index != NONE)
 				{
-					((s_list_item_datum *)data->data)[index & k_record_pool_index_mask].item = (short)i;
+					((s_list_item_record *)data->data)[index & k_record_pool_index_mask].item = (short)i;
 				}
 			}
 		}
@@ -1020,30 +1025,31 @@ c_postgame_accuracy_list::c_postgame_accuracy_list(bool selection_disabled, word
 }
 
 /* Opens the online actions for the chosen player. It does nothing when the user is a guest or the console is
-   not logged on, in the campaign and in an offline lobby, and for the user's own row and the row of a guest. */
+   not logged on, in the campaign and in an offline lobby, and for the user's own row and the row of a guest.
+   datum_index points at the datum index of the chosen entry in the list's pool. */
 // @retail 0x23403c
-void c_postgame_statistics_list::handle_item(s_controller_reference **controller, long *item)
+void c_postgame_statistics_list::handle_item(s_widget_event_header **controller, long *datum_index)
 {
-	long handle = *item;
-	long index = handle & k_record_pool_index_mask;
+	long chosen_datum_index = *datum_index;
+	long row = chosen_datum_index & k_record_pool_index_mask;
 
 	{
 		XONLINE_USER user;
 
 		// The slot getter takes a dword pointer but writes one complete XONLINE_USER.
 		player_slot_get_online_user((*controller)->controller_index, (dword *)&user);
-		if (selection_disabled || handle == NONE || !online_is_logged_on() || session_lobby_is_campaign() ||
+		if (selection_disabled || chosen_datum_index == NONE || !online_is_logged_on() || session_lobby_is_campaign() ||
 			session_lobby_is_offline() || player_slot_is_guest((*controller)->controller_index))
 		{
 			return;
 		}
-		if (xuid_equal((XUID const *)&g_postgame_players[index].id, &user.xuid, false))
+		if (xuid_equal((XUID const *)&g_postgame_players[row].id, &user.xuid, false))
 		{
 			return;
 		}
 	}
-	if (index >= 0 && index < g_postgame_player_count &&
-		!XOnlineUserGuestNumber(g_postgame_players[index].id.xuid_flags))
+	if (row >= 0 && row < g_postgame_player_count &&
+		!XOnlineUserGuestNumber(g_postgame_players[row].id.xuid_flags))
 	{
 		s_target_player_selection request;
 		s_screen_parameters message;
@@ -1051,8 +1057,8 @@ void c_postgame_statistics_list::handle_item(s_controller_reference **controller
 		message.unused0c = 0;
 		memset(&request, 0, sizeof(request));
 		request.type = _target_player_user;
-		request.id = g_postgame_players[index].id;
-		unicode_string_to_ascii(g_postgame_players[index].name, request.player.gamertag, XONLINE_GAMERTAG_SIZE);
+		request.id = g_postgame_players[row].id;
+		unicode_string_to_ascii(g_postgame_players[row].name, request.player.gamertag, XONLINE_GAMERTAG_SIZE);
 		request.player.gamertag[XONLINE_GAMERTAG_SIZE - 1] = 0;
 		window_manager_set_target_player(&request, _target_player_clan_forget);
 		if (request.id.xuid_high | request.id.xuid_low)
@@ -1066,11 +1072,11 @@ void c_postgame_statistics_list::handle_item(s_controller_reference **controller
 
 /* Opens the online actions for the chosen player, except when the lobby opened the screen. */
 // @retail 0x2346c8
-void c_postgame_versus_list::handle_item(s_controller_reference **controller, long *item)
+void c_postgame_versus_list::handle_item(s_widget_event_header **controller, long *datum_index)
 {
 	if (!is_lobby_review)
 	{
-		c_postgame_statistics_list::handle_item(controller, item);
+		c_postgame_statistics_list::handle_item(controller, datum_index);
 	}
 }
 
@@ -1094,17 +1100,17 @@ void c_postgame_team_standings_list::fill_row(c_ui_widget *item, long row)
 	hue_to_red_green_blue(&hsv, &color);
 	if (name)
 	{
-		name->widget_get_text_buffer()->set_text(g_postgame_teams[row].name);
+		name->widget_get_text()->set_text(g_postgame_teams[row].name);
 		name->color = color;
 	}
 	if (place)
 	{
-		place->widget_get_text_buffer()->set_text(g_postgame_teams[row].place);
+		place->widget_get_text()->set_text(g_postgame_teams[row].place);
 		place->color = color;
 	}
 	if (score)
 	{
-		score->widget_get_text_buffer()->set_text(g_postgame_teams[row].score);
+		score->widget_get_text()->set_text(g_postgame_teams[row].score);
 		score->color = color;
 	}
 	if (bitmap)
@@ -1131,15 +1137,15 @@ void c_postgame_player_scores_list::fill_row(c_ui_widget *item, long row)
 	show_row(row, item);
 	if (name)
 	{
-		name->widget_get_text_buffer()->set_text(g_postgame_players[row].name);
+		name->widget_get_text()->set_text(g_postgame_players[row].name);
 	}
 	if (standing_label)
 	{
-		standing_label->widget_get_text_buffer()->set_text(g_postgame_players[row].standing_text);
+		standing_label->widget_get_text()->set_text(g_postgame_players[row].standing_text);
 	}
 	if (score_label)
 	{
-		score_label->widget_get_text_buffer()->set_text(g_postgame_players[row].score_text);
+		score_label->widget_get_text()->set_text(g_postgame_players[row].score_text);
 	}
 	// Unrecognized game types show zeros in both middle columns.
 	if (primary_label && secondary_label)
@@ -1199,8 +1205,8 @@ void c_postgame_player_scores_list::fill_row(c_ui_widget *item, long row)
 			unicode_string_format(primary_text, (const word *)L"%d", primary);
 		}
 		unicode_string_format(secondary_text, (const word *)L"%d", secondary);
-		primary_label->widget_get_text_buffer()->set_text(primary_text);
-		secondary_label->widget_get_text_buffer()->set_text(secondary_text);
+		primary_label->widget_get_text()->set_text(primary_text);
+		secondary_label->widget_get_text()->set_text(secondary_text);
 	}
 }
 
@@ -1226,27 +1232,27 @@ void c_postgame_combat_totals_list::fill_row(c_ui_widget *item, long row)
 	show_row(row, item);
 	if (name)
 	{
-		name->widget_get_text_buffer()->set_text(g_postgame_players[row].name);
+		name->widget_get_text()->set_text(g_postgame_players[row].name);
 	}
 	if (kills)
 	{
 		unicode_string_format(text, (const word *)L"%d", g_postgame_players[row].kills);
-		kills->widget_get_text_buffer()->set_text(text);
+		kills->widget_get_text()->set_text(text);
 	}
 	if (assists)
 	{
 		unicode_string_format(text, (const word *)L"%d", g_postgame_players[row].assisted_kills);
-		assists->widget_get_text_buffer()->set_text(text);
+		assists->widget_get_text()->set_text(text);
 	}
 	if (deaths)
 	{
 		unicode_string_format(text, (const word *)L"%d", g_postgame_players[row].times_killed);
-		deaths->widget_get_text_buffer()->set_text(text);
+		deaths->widget_get_text()->set_text(text);
 	}
 	if (suicides)
 	{
 		unicode_string_format(text, (const word *)L"%d", g_postgame_players[row].self_kills);
-		suicides->widget_get_text_buffer()->set_text(text);
+		suicides->widget_get_text()->set_text(text);
 	}
 }
 
@@ -1278,22 +1284,22 @@ void c_postgame_versus_list::fill_row(c_ui_widget *item, long row)
 	show_row(row, item);
 	if (name)
 	{
-		name->widget_get_text_buffer()->set_text(g_postgame_players[row].name);
+		name->widget_get_text()->set_text(g_postgame_players[row].name);
 	}
 	if (killed)
 	{
 		unicode_string_format(text, (const word *)L"%d", g_postgame_players[selected_player_row].kills_against_player[row]);
-		killed->widget_get_text_buffer()->set_text(text);
+		killed->widget_get_text()->set_text(text);
 	}
 	if (killed_by)
 	{
 		unicode_string_format(text, (const word *)L"%d", g_postgame_players[row].kills_against_player[selected_player_row]);
-		killed_by->widget_get_text_buffer()->set_text(text);
+		killed_by->widget_get_text()->set_text(text);
 	}
 }
 
-/* Shows the player's name, the number of medals and the names of some of them, from the last kind to the first.
-   Not all kinds have a name here. */
+/* Shows the player's name, the number of medals and the names of up to eight kinds, from the last kind to the
+   first. Only the first 24 of the 32 kinds have a name here. Every medal in e_game_medal is among them. */
 // @retail 0x23482c
 void c_postgame_medals_list::fill_row(c_ui_widget *item, long row)
 {
@@ -1306,14 +1312,14 @@ void c_postgame_medals_list::fill_row(c_ui_widget *item, long row)
 	show_row(row, item);
 	if (name)
 	{
-		name->widget_get_text_buffer()->set_text(g_postgame_players[row].name);
+		name->widget_get_text()->set_text(g_postgame_players[row].name);
 	}
 	// Repeat medals count toward the total.
 	if (count_text)
 	{
 		text[0] = 0;
 		unicode_string_format(text, (const word *)L"%d", g_postgame_players[row].medal_count);
-		count_text->widget_get_text_buffer()->set_text(text);
+		count_text->widget_get_text()->set_text(text);
 	}
 	if (medals_text)
 	{
@@ -1372,7 +1378,7 @@ void c_postgame_medals_list::fill_row(c_ui_widget *item, long row)
 			}
 			if (shown > 0)
 			{
-				medals_text->widget_get_text_buffer()->set_text(text);
+				medals_text->widget_get_text()->set_text(text);
 				medals_text->is_visible = true;
 				return;
 			}
@@ -1398,17 +1404,17 @@ void c_postgame_accuracy_list::fill_row(c_ui_widget *item, long row)
 	show_row(row, item);
 	if (name)
 	{
-		name->widget_get_text_buffer()->set_text(g_postgame_players[row].name);
+		name->widget_get_text()->set_text(g_postgame_players[row].name);
 	}
 	if (hits)
 	{
 		unicode_string_format(text.text, (const word *)L"%d", g_postgame_players[row].shots_hit);
-		hits->widget_get_text_buffer()->set_text(text.text);
+		hits->widget_get_text()->set_text(text.text);
 	}
 	if (fired)
 	{
 		unicode_string_format(text.text, (const word *)L"%d", g_postgame_players[row].shots_fired);
-		fired->widget_get_text_buffer()->set_text(text.text);
+		fired->widget_get_text()->set_text(text.text);
 	}
 	if (percent)
 	{
@@ -1423,12 +1429,12 @@ void c_postgame_accuracy_list::fill_row(c_ui_widget *item, long row)
 		}
 		text.load((c_widget *)get_screen(), _text_report_percentage);
 		unicode_string_format(percent_text, text.text, percentage);
-		percent->widget_get_text_buffer()->set_text(percent_text);
+		percent->widget_get_text()->set_text(percent_text);
 	}
 	if (headshots)
 	{
 		unicode_string_format(text.text, (const word *)L"%d", g_postgame_players[row].headshot_kills);
-		headshots->widget_get_text_buffer()->set_text(text.text);
+		headshots->widget_get_text()->set_text(text.text);
 	}
 }
 
@@ -1533,7 +1539,7 @@ void c_postgame_statistics_list::bind_item_row(c_ui_widget *item, long unused)
 
 	if (tab != 0 && tab == screen->tab_bar.focused)
 	{
-		long row = widget_item(item)->datum_index & k_record_pool_index_mask;
+		long row = widget_as_list_row(item)->datum_index & k_record_pool_index_mask;
 
 		if (row >= 0 && row < count)
 		{

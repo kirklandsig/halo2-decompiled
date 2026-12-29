@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 // Builds the matrices that place a model's vertices, one for each node of its skeleton and one for each blend,
 // a weighted mix of up to four nodes. Then gives each visible region, a part of the model such as the head,
-// a range of them. The section that the region draws can have a node map. It then gets copies in the order
-// that its vertices use to index the map. Start at render_model_build_matrix_set, at the end.
+// a range of them. The region draws a section, the piece of geometry for its look and detail level. A section can
+// have a node map, a list of the nodes that it uses. Its vertices index that list, so the region then gets copies
+// of the matrices in the order of the list. Start at render_model_build_matrix_set, at the end.
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -19,7 +20,8 @@
 
 enum
 {
-	k_node_matrix_limit = 255,
+	k_scratch_matrix_limit = 255,  /* room in scratch space for the nodes and blends of one model, unchecked */
+	/* the two numbers in an entry of region_matrix_ranges */
 	_region_first_matrix = 0,
 	_region_matrix_count = 1,
 	k_default_section_node_limit = 40,  /* cap on the model's node count when the section gives no count */
@@ -32,7 +34,7 @@ enum
 PRIVATE __forceinline void node_matrices_build(long render_model_index, transform4x3f const *nodes, byte const *region_sections,
 	s_render_model_matrix_set *matrix_set, s_render_model_tag_view *render_model, long blend_group_index)
 {
-	__declspec(align(16)) s_node_matrix scratch_matrices[k_node_matrix_limit];
+	__declspec(align(16)) s_node_matrix scratch_matrices[k_scratch_matrix_limit];
 	s_node_matrix *matrices = (render_model->flags & k_render_model_has_region_nodes_flag) ? scratch_matrices : matrix_set->transforms;
 	matrix_set->region_count = (short)render_model->region_count;
 	long matrix_count = render_model_build_vertex_matrices(render_model_index, matrices, nodes);
@@ -87,7 +89,8 @@ PRIVATE __forceinline void node_matrices_build(long render_model_index, transfor
 			// A visible section must already be in memory. This lookup starts no read.
 			s_render_model_section_geometry *geometry = NULL;
 			if (!g_geometry_cache_memory || geometry_cache_block_acquire(&section->block, k_geometry_block_resident_only))
-				// The section stores draw geometry. Its render model view also names the node map.
+				// section->geometry is declared as draw geometry. In a render model the node map follows it in the same
+				// record.
 				geometry = (s_render_model_section_geometry *)section->geometry;
 			// render_model_count_matrices reserved section->info.own_node_count copies for this map.
 			if (geometry->node_count > 0)
@@ -120,7 +123,8 @@ PRIVATE __forceinline void node_matrices_build(long render_model_index, transfor
 // Builds the model's node and blend matrices and records the range of matrices each selected section uses.
 // Unless skip_node_completion is set or object_index is NONE, first checks whether the selected sections
 // need nodes that the last pose left out. Completing them can update the supplied node matrices in place.
-// Unit overlays go into a shared copy that the next unit with overlays overwrites.
+// The overlays of a unit, movement such as that of the lips in speech, go into a shared copy of the matrices.
+// The next unit with overlays overwrites that copy.
 // @retail 0x137800
 void render_model_build_matrix_set(long object_index, long render_model_index, transform4x3f const *nodes, byte const *region_sections,
 	long detail_level, bool skip_node_completion, s_render_model_matrix_set *matrix_set)

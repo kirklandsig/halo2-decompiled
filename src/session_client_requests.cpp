@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* The match host checks incoming players against the published roster.
+/* The session client (c_session_client) is the match host's queue of requests to join.
+   The match host checks incoming players against the published roster.
    While gathering players, it ranks parties that want to reserve places in the match. */
 
 #include "base_definitions.h"
@@ -33,7 +34,8 @@ static inline long network_session_time_since(long time)
 	return now - time;
 }
 
-/* Processes queued requests to join the session. An unavailable host refuses the whole queue.
+/* Processes queued requests to join the session. A machine that is not the host, or a host that cannot take
+   joins now, refuses the whole queue.
    Otherwise it handles requests that do not reserve places first. The client mode determines whether
    to hold the rest, refuse them or try to admit the highest-scoring party and score the queue again. */
 // @retail 0x6d4c0
@@ -60,15 +62,15 @@ void __stdcall session_client_update_requests(void *session_client)
 	while (request)
 	{
 		s_session_request *next = request->next;
-		if (!request->remote.reserves_places)
+		if (!request->join_request.reserves_places)
 		{
-			long count = request->remote.player_count;
+			long count = request->join_request.player_count;
 			long reason = _join_refusal_none;
 			if (count > 0)
 			{
 				for (long i = 0; i < count; i++)
 				{
-					if (session_summary_find_player(summary, (long)&request->remote.player_identities[i]) == NONE)
+					if (session_summary_find_player(summary, (long)&request->join_request.player_identities[i]) == NONE)
 					{
 						reason = _join_refusal_player_not_on_roster;
 						break;
@@ -78,9 +80,9 @@ void __stdcall session_client_update_requests(void *session_client)
 			else
 				reason = _join_refusal_no_players;
 			if (!reason)
-				reason = network_session_evaluate_join_request(client->session, &request->remote);
+				reason = network_session_evaluate_join_request(client->session, &request->join_request);
 			network_session_reply_join_request(client->session, (long)request->sender_address,
-				&request->remote, reason);
+				&request->join_request, reason);
 			session_client_remove_request(client, request);
 		}
 		request = next;
@@ -147,26 +149,27 @@ void __stdcall session_client_update_requests(void *session_client)
 				reason = _join_refusal_unavailable;
 			else if (!summary)
 				reason = _join_refusal_unavailable;
-			else if (request->remote.details.join_type != _join_type_matchmaking)
+			else if (request->join_request.details.join_type != _join_type_matchmaking)
 				reason = _join_refusal_not_from_search;
-			else if (request->remote.player_count > matchmaking_hopper_maximum_party_size(hopper))
+			else if (request->join_request.player_count > matchmaking_hopper_maximum_party_size(hopper))
 				reason = _join_refusal_unavailable;
-			else if (!(ratings.add_mask & (1 << (request->remote.player_count - 1))))
+			else if (!(ratings.add_mask & (1 << (request->join_request.player_count - 1))))
 				reason = _join_refusal_full;
 			/* When each team must be one party, each party must supply a clan ID.
 			   No two parties on the roster may represent the same clan. */
 			else if (hopper->type == _matchmaking_hopper_type_teams_party_of_team &&
-				!memcmp(request->remote.details.common_group_id, g_network_empty_identifier, sizeof(request->remote.details.common_group_id)))
-				reason = _join_refusal_no_common_group;
+				!memcmp(request->join_request.details.common_clan_id, g_network_empty_identifier,
+					sizeof(request->join_request.details.common_clan_id)))
+				reason = _join_refusal_no_common_clan;
 			else if (hopper->type == _matchmaking_hopper_type_teams_party_of_team &&
-				session_summary_find_party_by_clan(summary, (XUID *)request->remote.details.common_group_id) != NONE)
-				reason = _join_refusal_group_already_listed;
+				session_summary_find_party_by_clan(summary, (XUID *)request->join_request.details.common_clan_id) != NONE)
+				reason = _join_refusal_clan_already_listed;
 			else
-				reason = network_session_evaluate_join_request(client->session, &request->remote);
+				reason = network_session_evaluate_join_request(client->session, &request->join_request);
 			if (reason)
 			{
 				network_session_reply_join_request(client->session, (long)request->sender_address,
-					&request->remote, reason);
+					&request->join_request, reason);
 				session_client_remove_request(client, request);
 			}
 			else
@@ -175,15 +178,16 @@ void __stdcall session_client_update_requests(void *session_client)
 				   a missing team earns an extra bonus. The score falls as the party's average level
 				   moves away from the match average. */
 				request->score = 0;
-				long wait_bonus = request->remote.details.search_time * g_network_configuration.request_wait_weight;
+				long wait_bonus = request->join_request.details.search_time * g_network_configuration.request_wait_weight;
 				if (wait_bonus < 0)
 					wait_bonus = 0;
 				else if (wait_bonus > g_network_configuration.maximum_wait_bonus)
 					wait_bonus = g_network_configuration.maximum_wait_bonus;
 				request->score = wait_bonus;
-				if (ratings.group_mask & (1 << (request->remote.player_count - 1)))
+				if (ratings.group_mask & (1 << (request->join_request.player_count - 1)))
 					request->score += g_network_configuration.party_team_bonus;
-				request->score -= abs(request->remote.details.average_level - ratings.average) * g_network_configuration.rating_gap_penalty;
+				request->score -= abs(request->join_request.details.average_level - ratings.average) *
+					g_network_configuration.rating_gap_penalty;
 			}
 			request = next;
 		}
@@ -196,18 +200,19 @@ void __stdcall session_client_update_requests(void *session_client)
 		if (!best)
 			break;
 		s_session_summary current = *summary;
-		if (session_summary_add_party(&current, (s_session_id *)best->remote.party_session_id,
-			(XUID *)best->remote.details.common_group_id,
-			best->remote.player_count, best->remote.player_identities, best->remote.hopper_ratings, best->remote.hopper_levels))
+		if (session_summary_add_party(&current, (s_session_id *)best->join_request.party_session_id,
+			(XUID *)best->join_request.details.common_clan_id,
+			best->join_request.player_count, best->join_request.player_identities, best->join_request.hopper_ratings,
+			best->join_request.hopper_levels))
 		{
 			/* The host tries to admit the machine even if publishing the updated roster fails. */
 			network_session_host_set_summary(client->session, &current);
 			network_session_reply_join_request(client->session, (long)best->sender_address,
-				&best->remote, _join_refusal_none);
+				&best->join_request, _join_refusal_none);
 		}
 		else
 			network_session_reply_join_request(client->session, (long)best->sender_address,
-				&best->remote, _join_refusal_unavailable);
+				&best->join_request, _join_refusal_unavailable);
 		session_client_remove_request(client, best);
 	}
 }

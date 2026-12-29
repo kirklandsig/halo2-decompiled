@@ -58,8 +58,9 @@ enum e_simulation_view_failure
 	_view_failure_results_gap              /* a nonzero results sequence number arrived out of order */
 };
 
-/* What this machine does in the world. Synchronous and distributed are the two kinds of network game (see the view
-   types). simulation_world_initialize derives the role from the simulation mode, whose numbers are different. */
+/* The role of this machine in the world (c_simulation_world_state::role). Synchronous and distributed are the two
+   kinds of network game (see the view types). simulation_world_initialize derives the role from the simulation mode,
+   whose numbers are different. */
 enum
 {
 	_world_unused = 0,
@@ -210,7 +211,7 @@ public:
 	bool join_data_is_delivered(void);
 
 	/* Checks distributed views for allocation failures and gaps in results before sending changes. */
-	void update_baseline(void);
+	void check_failures_and_send_results(void);
 
 	/* Updates the player mask and returns true if the view is established and handles the message.
 	   Returns false until established. Keeps slots in both the client's occupied and active masks
@@ -251,7 +252,7 @@ public:
 	   Newer IDs return false. For the current ID, returns false unless receiving results.
 	   Sequence zero restarts numbering. Any other unexpected sequence returns false and
 	   marks the results stale for the next view check. */
-	bool baseline_update(long id, long sequence, const struct s_game_results_update *update);
+	bool apply_results_update(long id, long sequence, const struct s_game_results_update *update);
 
 	bool established(void) const
 	{
@@ -276,7 +277,8 @@ struct s_simulation_world_player
 	byte machine[0x20 - 0x18];  /* Machine address followed by two unused bytes. */
 	long world;  /* Address of the owning world, zero when the slot is vacant. */
 	bool is_invalidated;  /* The watcher prevents confirmation when the player leaves. */
-	bool is_confirmed;
+	bool is_confirmed;  /* On the host, the watcher and each client view counted by
+		simulation_world_get_shared_players know the player. Set from the start on a client. */
 	byte unknown26[2];
 	long state_time;  /* Game tick of the last action, or NONE before any input. */
 	s_simulation_player_state action;
@@ -290,11 +292,11 @@ struct s_simulation_world_actor
 	long world;  /* Address of the owning world, zero when the slot is vacant. */
 	byte unused0c[4];  /* The constructor clears only the first byte. None are read. */
 	long time;  /* Game tick of the last controls, or NONE until set. */
-	dword state[k_actor_state_words];
+	dword state[k_actor_state_words];  /* The controls, an s_unit_control_input. */
 };
 
 /* The watcher keeps a departed player's key and departure tick until the slot is removed. */
-struct s_simulation_owner_player
+struct s_simulation_watcher_player
 {
 	t_player_key key;
 	bool has_left_game;
@@ -311,7 +313,7 @@ struct s_simulation_owner_player
 struct s_simulation_player_collection
 {
 	dword player_mask;
-	s_simulation_owner_player players[k_variant_player_limit];
+	s_simulation_watcher_player players[k_variant_player_limit];
 };
 
 /* The watcher puts one change in the tick for each departure, swap, removal, addition or
@@ -410,7 +412,7 @@ struct s_simulation_world_owner
 	s_network_observer *observer;
 	c_network_game_session *session;
 	long machine_update_number;  /* Session change count last applied to machines, or NONE. */
-	long membership_version;
+	long membership_version;  /* Version of the member list last applied to machines, or NONE. */
 	long player_update_number;  /* Session change count last applied to players, or NONE to check again. */
 	long machine_mask;
 	long local_member_index;  /* NONE until the local address is found. */
@@ -420,7 +422,7 @@ struct s_simulation_world_owner
 	s_simulation_player_collection players;
 	long checked_machine_mask;  /* Machines against which the watcher last checked departures. */
 	dword checked_machine_addresses[k_machine_address_words];
-	bool needs_player_acknowledgment;
+	bool needs_player_acknowledgment;  /* A client still has to tell the host which players it knows. */
 };
 
 struct s_replication_event_queue;
@@ -433,22 +435,24 @@ struct s_event_distribution
 	bool initialized;
 	byte unknown05[3];
 	c_simulation_world_state *world;
-	s_replication_event_queue *owner;
+	s_replication_event_queue *queue;
 	s_simulation_event_definitions *definitions;
-	c_simulation_entity_database *entities;
+	c_simulation_entity_database *entity_store;
 };
 
-/* A distributed world tracks event senders and replicated entities. The entity table records
-   which machines know each entity (replication_entity_channel.h). Initialization constructs the objects
-   in s_simulation_distribution_storage. Disposal uses just their tables in s_simulation_distribution_dispatchers. */
+/* What a distributed world adds for its entities and events. entity_table records which machines know each entity
+   (replication_entity_channel.h). entity_store holds the entities themselves: the type, creation data and state of
+   each (simulation_entity_table.h). event_queue holds the events that wait to be sent, and events is their dispatcher.
+   Initialization constructs the objects in s_simulation_distribution_storage. Disposal uses only their virtual
+   tables, in s_simulation_distribution_dispatchers. */
 struct s_simulation_distribution
 {
-	byte entities[0x2048];            /* an s_replication_entity_table */
+	byte entity_table[0x2048];               /* an s_replication_entity_table */
 	byte event_queue[0x2098 - 0x2048];       /* an s_replication_event_queue */
-	c_simulation_entity_database replicated_entries;
+	c_simulation_entity_database entity_store;
 	s_event_distribution events;
 };
-CHECK_OFFSET(s_simulation_distribution, replicated_entries, 0x2098);
+CHECK_OFFSET(s_simulation_distribution, entity_store, 0x2098);
 CHECK_OFFSET(s_simulation_distribution, events, 0xa0ac);
 
 /* The local simulation world owns the remote views, control slots and queue of incoming ticks. */
@@ -457,9 +461,9 @@ class c_simulation_world_state
 public:
 	c_simulation_world_state();
 
-	s_simulation_world_owner *owner;
-	s_simulation_distribution *distribution;
-	long state;  /* World role, _world_unused through _world_distributed_client. */
+	s_simulation_world_owner *watcher;  /* g_simulation_session_tracker */
+	s_simulation_distribution *distribution;  /* Null unless the game is distributed. */
+	long role;  /* _world_unused through _world_distributed_client */
 	byte has_local_address;  /* The watcher has supplied local_address. */
 	s_machine_address local_address;
 	byte unknown13;
@@ -548,7 +552,7 @@ void simulation_view_baseline_set_active(s_simulation_view_baseline *baseline, b
 void simulation_view_baseline_send(s_simulation_view_baseline *baseline);
 
 /* Checks for results at startup, on final scores and at intervals. A busy channel defers the send. */
-void simulation_view_baseline_update(s_simulation_view_baseline *baseline);
+void simulation_view_baseline_send_if_due(s_simulation_view_baseline *baseline);
 
 /* Releases the synchronous client view's queue if the texture cache reclaimed its buffer. */
 void __stdcall simulation_view_buffer_disposed(byte *buffer, c_simulation_view *view);
@@ -576,9 +580,9 @@ static __forceinline s_simulation_world_player *world_player_get(c_simulation_wo
 inline bool world_receiving_join_data(c_simulation_world_state *world)
 {
 	bool result = false;
-	long state = world->state;
-	if (state && (state == _world_synchronous_client || state == _world_distributed_client) &&
-		state != _world_distributed_authority && state != _world_distributed_client)
+	long role = world->role;
+	if (role && (role == _world_synchronous_client || role == _world_distributed_client) &&
+		role != _world_distributed_authority && role != _world_distributed_client)
 		result = world->buffer_size != NONE;
 	return result;
 }

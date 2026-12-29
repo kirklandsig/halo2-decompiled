@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* Subsystem 57 tracks the previous structure BSP so object placement can detect a change of section. */
+/* Allocates and resets the index of the previous structure BSP, which object placement uses to detect a change
+   of section. g_game_subsystem_callback_table lists both functions in the row for object placement. */
 
 #include "base_definitions.h"
 #include "layout_checks.h"
@@ -8,6 +9,7 @@
 
 s_object_placement_globals *g_object_placement_globals;
 
+/* Reserves the globals of object placement in the game state, the memory that checkpoints save. */
 // @retail 0xd4de0
 void object_placement_allocate_globals(void)
 {

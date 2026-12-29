@@ -140,7 +140,7 @@ struct s_havok_tree_child_source
 // A later filter update passes the tree body in its place.
 __forceinline s_havok_tree_child_agent *havok_tree_create_child_agent(
 	void const *other_body, s_havok_tree_child_source *children, s_havok_tree_filter_context const *context,
-	unsigned long const *key, s_havok_pair_agent_factory factory, long contact_manager)
+	unsigned long const *key, t_havok_pair_agent_factory factory, long contact_manager)
 {
 	unsigned long const child_key = *key;
 	children->child.shape = children->container->child(child_key, &children->buffer);
@@ -269,7 +269,7 @@ __forceinline void havok_child_keys_sort(unsigned long *data, int size)
 // result. It assumes the retained keys appear in the same relative order.
 __forceinline void havok_child_agents_refresh_in_place(s_havok_child_agent_array *elements, s_havok_overlapping_child_keys *keys,
 	void const *other_body, s_havok_tree_child_source *children, s_havok_tree_filter_context const *context,
-	s_havok_pair_agent_factory factory, long contact_manager)
+	t_havok_pair_agent_factory factory, long contact_manager)
 {
 	{
 		s_havok_child_agent_entry *entry = elements->data;
@@ -329,7 +329,7 @@ __forceinline void havok_child_agents_refresh_in_place(s_havok_child_agent_array
 // and releases agents for keys missing from the new search results.
 __forceinline void havok_child_agents_rebuild(c_havok_bounded_pair_agent *self, s_havok_overlapping_child_keys *keys,
 	void const *other_body, s_havok_tree_child_source *children, s_havok_tree_filter_context const *context,
-	s_havok_pair_agent_factory factory, long contact_manager)
+	t_havok_pair_agent_factory factory, long contact_manager)
 {
 	s_havok_child_agent_entry *old = self->elements.data;
 	s_havok_child_agent_entry *const old_end = self->elements.data + self->elements.size;
@@ -437,7 +437,7 @@ __forceinline s_havok_closeness_result havok_corner_is_within_limit(__m128 const
 // and both corners stay within half the tolerance of their cached positions on each axis.
 // @retail 0x2e96a0
 void c_havok_tree_overlap_updater::havok_tree_agent_update_overlaps(
-	void const *other_body, void const *tree_body, void const *input, s_havok_pair_agent_factory factory)
+	void const *other_body, void const *tree_body, void const *input, t_havok_pair_agent_factory factory)
 {
 	c_havok_bounded_pair_agent *self = (c_havok_bounded_pair_agent *)this;
 	s_havok_tree_pair_side const *other_side = (s_havok_tree_pair_side const *)other_body;
@@ -495,7 +495,7 @@ void c_havok_tree_overlap_updater::havok_tree_agent_update_overlaps(
 // During the cast itself, the child bodies use the tree as their parent and take its placement.
 // @retail 0x2e9d90
 void c_havok_tree_swept_updater::havok_tree_agent_update_swept_overlaps(
-	void const *other_body, void const *tree_body, void const *input, s_havok_pair_agent_factory factory)
+	void const *other_body, void const *tree_body, void const *input, t_havok_pair_agent_factory factory)
 {
 	c_havok_bounded_pair_agent *self = (c_havok_bounded_pair_agent *)this;
 	s_havok_relative_bounds bounds;

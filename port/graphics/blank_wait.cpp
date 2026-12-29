@@ -24,7 +24,7 @@ extern __int64 g_main_time_wait_end_vblank_count;
 extern "C" void __cdecl port_blank_wait(__int64 const volatile *count, __int64 until);
 
 #define VBLANK_COUNT (*(__int64 volatile *)&g_vertical_blank_counts.current)
-#define LAST_FRAME_VBLANK_COUNT (*(__int64 *)&g_main_time_last_frame_vblank_count)
+#define LAST_FRAME_VBLANK_COUNT (*(__int64 *)&g_main_time_last_frame_target_vblank)
 
 void main_time_wait_for_vblank(void)
 {

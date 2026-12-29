@@ -69,16 +69,16 @@ enum e_dialog
 	_dialog_no_space_for_campaign = 0x80,
 	_dialog_unreadable_campaign = 0x81,
 
-	/* Virtual keyboard errors. The numbers refer to e_virtual_keyboard_type in screen_text_entry.h.
-	   Types 8 through 11 have no known callers, so the names they edit are unknown. */
+	/* Virtual keyboard errors, by the entry types of e_virtual_keyboard_type in screen_text_entry.h.
+	   Nothing opens the two unused pairs of names, so what they name is unknown. */
 	_dialog_profile_name_taken = 0x46,
 	_dialog_variant_name_taken = 0x47,
-	_dialog_name_taken_keyboard_types_8_and_9 = 0x48,
-	_dialog_name_taken_keyboard_types_10_and_11 = 0x49,
+	_dialog_unused_first_name_pair_taken = 0x48,
+	_dialog_unused_second_name_pair_taken = 0x49,
 	_dialog_bad_profile_name = 0x58,
 	_dialog_bad_variant_name = 0x59,
-	_dialog_bad_name_keyboard_types_8_and_9 = 0x5a,
-	_dialog_bad_name_keyboard_types_10_and_11 = 0x5b,
+	_dialog_bad_unused_first_name_pair = 0x5a,
+	_dialog_bad_unused_second_name_pair = 0x5b,
 	_dialog_bad_clan_name = 0x8e,
 	_dialog_bad_gamertag = 0xa7,
 

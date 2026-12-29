@@ -47,8 +47,8 @@ bool __stdcall actor_behavior_retreat_group_start(long actor_index, s_slot *slot
 	}
 	else
 	{
-		actor->threat_prop_ref_index = actor->prop_ref_index;
-		state->threat_prop_ref_index = actor->prop_ref_index;
+		actor->threat_prop_ref_index = actor->current_target_prop_ref_index;
+		state->threat_prop_ref_index = actor->current_target_prop_ref_index;
 		callout_type = _dialogue_retreat_default;
 	}
 	if (callout_type == NONE)

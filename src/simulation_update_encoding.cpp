@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Machines in a synchronous game exchange tick updates with player actions and changes to the lists of
-   machines and players. This code packs and checks the updates and compares actions at the precision
-   used to send them. Start with simulation_update_encode and simulation_update_decode at the end. */
+/* Packs and checks the tick updates of a synchronous game, in which every machine runs the same ticks.
+   An update carries the player actions and the changes to the lists of machines and players. This code also
+   compares actions at the precision used to send them. Start with simulation_update_encode and simulation_update_decode at the end. */
 
 #include "data_array.h"
 #include "simulation_update_encoding.h"
@@ -22,7 +22,8 @@
 #include <stddef.h>
 #include <string.h>
 
-// The sizes of the fields in the stream.
+// The sizes of the fields in the stream, in bits. Only the last entry, k_range_message_capacity, is something else:
+// the size in characters of the text of a warning.
 enum
 {
 	k_tick_player_change_bits = 3,
@@ -284,7 +285,8 @@ byte player_action_decode(s_bitstream *stream, s_player_action *action)
 				<< k_record_pool_salt_shift) | player_slot;
 		result->aimed_player_index = player_index;
 	}
-	// All 32 bits come from another machine.
+	// The three object indices arrive with all 32 bits from another machine. The PC version rejects the action
+	// if one of them is neither NONE nor a slot within the object table.
 	PORT_RETURN_IF(!object_index_has_place(result->target.reference.index) ||
 		!object_index_has_place(result->target.melee_target_index) || !object_index_has_place(result->target_object_index), false);
 	return player_action_input_has_valid_values(action) != false;

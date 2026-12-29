@@ -20,7 +20,10 @@ enum
 	k_initial_random_seed = 0x78a8
 };
 
-// The six axis directions come first. The same seed must pick the same direction on every machine.
+// The directions that random_unit_vector picks from: 1026 vectors of length 1 over the whole sphere.
+// They are all the triples of whole numbers whose absolute values add up to 16, each scaled to length 1.
+// For example, (1, 0, 15) gives the first entry after the axes. The six axis directions come first.
+// The same seed must pick the same direction on every machine.
 vector3f g_random_unit_vector_table[k_random_unit_vector_count] =
 {
 	{ { 0.0f, 0.0f, 1.0f } },

@@ -149,7 +149,7 @@ bool __stdcall network_session_build_browser_summary(s_session_description *outp
 						output->difficulty = difficulty;
 						output->map_id = map_id;
 						output->teams = variant->teams_enabled != 0;
-						if (g_current_game && g_current_game->is_running && g_current_game->game_type == _game_state_multiplayer &&
+						if (g_current_game && g_current_game->is_running && g_current_game->game_mode == _game_mode_multiplayer &&
 							manager_state == _session_manager_state_in_game)
 						{
 							include_scores = true;

@@ -31,7 +31,7 @@ void program_oscillators(LPDIRECTSOUNDSTREAM stream, bool pitch, bool combined, 
         tremolo.values[_lfo_amplitude].lower = extremes ? 10.f : -3.f;
         parameters.combined_lfo = &tremolo;
         filter.mode = _sound_filter_low_pass;
-        filter.coefficients[0].lower = 1200;
+        filter.frequencies_and_gains[0].lower = 1200;
         parameters.filter = &filter;
     }
     sound_driver_apply_channel_effects(0, &parameters, true);

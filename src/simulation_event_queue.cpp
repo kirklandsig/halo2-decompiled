@@ -1,9 +1,11 @@
 // @flags /O2 /Ob1 /Gr
 /* The event queue tracks which machines still need each event in a distributed game,
    where the host sends changes to the clients. The queue starts at simulation_event_send_to_machines.
-   The rest of the file is about controls. simulation_controller_set_action
-   stores a player's action for the tick, and the two simulation_world_distribute functions send the controls
-   of players and actors from the host to the clients. A view tracks what one other machine receives. */
+   The rest of the file is about players and controls. simulation_controller_initialize sets up the record of a player
+   who joins the world, and simulation_world_get_controlled_unit finds the unit of a control slot.
+   simulation_controller_set_action stores a player's action for the tick, and the two simulation_world_distribute
+   functions send the controls of players and actors (characters run by the AI) from the host to the clients.
+   A view tracks what one other machine receives. */
 
 #include "simulation_control.h"
 #include "base_definitions.h"
@@ -42,11 +44,13 @@ static __forceinline void simulation_controller_clear_action(s_player_action *ac
 }
 #pragma inline_depth(8)
 
-// Sets up the controller of a player who joins the world, with no action yet. control_mode says where the
-// player's actions come from. A client counts its players as confirmed from the start. The host waits until
-// every client view counted by simulation_world_get_shared_players knows the player. The watcher tracks
-// session membership. The player's key must still match the key it keeps for that slot.
-// The player must still be in the game and valid.
+// Sets up the controller of a player who joins the world, with no action yet. The controller is not a gamepad.
+// It is the world's record of the player and of the player's last action. control_mode says where the
+// player's actions come from. A client counts its players as confirmed from the start. On the host the player
+// starts unconfirmed, and simulation_world_confirm_players confirms the player later. Every client view counted
+// by simulation_world_get_shared_players must then know the player. The watcher, which tracks session
+// membership, must still keep the same key for that slot. The player must still be in the game and must not
+// be invalidated.
 // @retail 0x84750
 void simulation_controller_initialize(s_simulation_controller *controller, c_simulation_world_state *world,
 	long player_slot, long player_datum_index, long control_mode, const t_player_key *key, const s_machine_address *machine)
@@ -76,7 +80,7 @@ static __forceinline void release_block(void *block)
 // Starts an event on its way: gives it to the channels of the views in the mask. If none of these views has
 // a channel, the event is taken out of the queue and freed.
 // @retail 0x89f20
-void replication_node_start(s_replication_event_node *node, s_replication_event_queue *owner, dword view_mask)
+void replication_node_start(s_replication_event_node *node, s_replication_event_queue *queue, dword view_mask)
 {
 	bool has_recipient = false;
 	node->has_started = 1;
@@ -86,7 +90,7 @@ void replication_node_start(s_replication_event_node *node, s_replication_event_
 	{
 		if (view_mask & (1 << i))
 		{
-			c_replication_event_channel *sender = owner->senders[i];
+			c_replication_event_channel *sender = queue->senders[i];
 			if (sender)
 			{
 				node->active_mask |= 1 << sender->view_index;
@@ -98,8 +102,8 @@ void replication_node_start(s_replication_event_node *node, s_replication_event_
 	} while (i < k_event_channel_count);
 	if (!has_recipient)
 	{
-		owner->dispatcher->release_entity_holds(node);
-		s_replication_event_node **link = &owner->head;
+		queue->dispatcher->release_entity_holds(node);
+		s_replication_event_node **link = &queue->head;
 		if (*link)
 		{
 			do
@@ -113,7 +117,7 @@ void replication_node_start(s_replication_event_node *node, s_replication_event_
 				link = &current->next;
 			} while (*link);
 		}
-		owner->count--;
+		queue->count--;
 		if (node->data)
 			release_block(node->data);
 		long allocation_info;
@@ -149,9 +153,9 @@ long simulation_world_get_controlled_unit(void *world, long index)
 // A hold adds one to an entity's deletion_hold_count. The game delays sending the entity's
 // deletion until that count reaches zero.
 // @retail 0x89e70
-void replication_node_remove(s_replication_event_queue *owner, s_replication_event_node *node)
+void replication_node_remove(s_replication_event_queue *queue, s_replication_event_node *node)
 {
-	s_replication_event_node **link = &owner->head;
+	s_replication_event_node **link = &queue->head;
 	if (*link != 0)
 	{
 		do
@@ -166,7 +170,7 @@ void replication_node_remove(s_replication_event_queue *owner, s_replication_eve
 		}
 		while (*link != 0);
 	}
-	owner->count--;
+	queue->count--;
 	if (node != 0)
 		replication_node_free(node, k_free_event_node);
 }
@@ -196,9 +200,9 @@ s_replication_event_node *replication_node_free(s_replication_event_node *node, 
    Here and in simulation_event_send_to_machines, indexing from first_entity_handle
    reaches second_entity_handle at index 1. */
 // @retail 0x89df0
-s_replication_event_node *replication_node_new(s_replication_event_queue *owner)
+s_replication_event_node *replication_node_new(s_replication_event_queue *queue)
 {
-	s_replication_event_node *node = (s_replication_event_node *)handle_allocate(sizeof(s_replication_event_node));
+	s_replication_event_node *node = (s_replication_event_node *)network_heap_allocate_inline(sizeof(s_replication_event_node));
 	if (node)
 	{
 		node->has_started = 0;
@@ -210,12 +214,12 @@ s_replication_event_node *replication_node_new(s_replication_event_queue *owner)
 		node->size = 0;
 		node->active_mask = 0;
 		node->in_flight_mask = 0;
-		s_replication_event_node **link = &owner->head;
+		s_replication_event_node **link = &queue->head;
 		while (*link)
 			link = &(*link)->next;
 		*link = node;
 		node->next = 0;
-		owner->count++;
+		queue->count++;
 		return node;
 	}
 	return 0;
@@ -225,7 +229,7 @@ s_replication_event_node *replication_node_new(s_replication_event_queue *owner)
 // @retail 0x8b0a0
 bool replication_node_set_data(s_replication_event_node *node, long size, const void *source)
 {
-	void *block = handle_allocate(size);
+	void *block = network_heap_allocate_inline(size);
 	bool result = false;
 	if (block)
 	{
@@ -257,10 +261,10 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 	// Allocate one shared event for the selected views.
 	if (view_mask)
 	{
-		s_replication_event_node *node = replication_node_new(distribution->owner);
+		s_replication_event_node *node = replication_node_new(distribution->queue);
 		if (node)
 		{
-			c_simulation_event_definition *definition = distribution->definitions->handlers[type];
+			c_simulation_event_definition *definition = distribution->definitions->definitions[type];
 			node->definition_index = type;
 			node->timeout = timeout;
 			if (entity_count > 0 && entities[0] != NONE)
@@ -282,23 +286,23 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 					{
 						if (entities[i] != NONE)
 						{
-							s_simulation_entity *entity = &distribution->entities->entries[entities[i] & k_entity_index_mask];
+							s_simulation_entity *entity = &distribution->entity_store->entries[entities[i] & k_entity_index_mask];
 							entity->deletion_hold_count++;
 						}
 					}
 				}
-				replication_node_start(node, distribution->owner, view_mask);
+				replication_node_start(node, distribution->queue, view_mask);
 			}
 			else
 			{
-				replication_node_remove(distribution->owner, node);
+				replication_node_remove(distribution->queue, node);
 			}
 		}
 	}
 }
 
 // Queues controls for the actors in the mask in every client's view, after the player slots.
-// Preparing controls clears the dry-fire flags it reports.
+// Preparing controls clears the dry-fire flags it reports, the marks left by a pull on an empty weapon.
 // Both distribution loops use byte addresses for unaligned packet copies to match the original's code.
 // destination points to VIEW_STORAGE(view)->control_channel. Each loop copies the packet into
 // controls[index] and sets the corresponding bit in pending_control_mask.

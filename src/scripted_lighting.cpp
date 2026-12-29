@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The two lights of the lighting that a script gives to objects. object_set_uses_scripted_lighting turns it on. */
+/* Sets the two lights that a script gives to objects. All objects with scripted lighting share one lighting record.
+   object_set_uses_scripted_lighting turns it on for an object. */
 
 #include "angles.h"
 #include "base_definitions.h"
@@ -31,6 +32,8 @@ void __stdcall scripted_lighting_set_secondary_light(real pitch, real yaw, real 
 }
 
 // Sets the first light of the scripted lighting in the same way. Shadows fall in its direction.
+// It also stores fixed numbers for two values that object_lighting_build_record works out for other objects:
+// the length of the sampled light direction and the strength of the shadow.
 // @retail 0xbbfc0
 void __stdcall scripted_lighting_set_primary_light(real pitch, real yaw, real red, real green, real blue)
 {

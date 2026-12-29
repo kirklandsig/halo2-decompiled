@@ -7,10 +7,13 @@
 
 #include "base_definitions.h"
 
-/* A door can still close on its timer when automatic opening is off. */
+/* The flags of a machine in the level. machine_place takes them from the machine's placement in the map.
+   The first keeps a door from opening by itself when a unit comes near, the second from closing by itself after
+   a time. Each works without the other. */
 #define k_machine_not_automatic_flag 1
 #define k_machine_disable_automatic_closing_flag 2
-/* While a one-sided door is closed, units in front of it do not trigger automatic opening.
+/* While a one-sided door is closed, units in front of it do not trigger automatic opening. Its front is the side
+   that its one-sided marker faces, or without that marker the side that the door itself faces.
    The second flag applies this only to units that a player controls. */
 #define k_machine_one_sided_flag 4
 #define k_machine_one_sided_for_player_flag 8

@@ -7,7 +7,7 @@
 #include "profile_selection_callbacks.h"
 
 // @retail 0x2154b4
-void __stdcall saved_game_request_free(void *request)
+void __stdcall saved_game_request_free(s_storage_request *request)
 {
 	if (request)
 	{

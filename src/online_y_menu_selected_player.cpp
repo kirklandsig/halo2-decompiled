@@ -4,7 +4,8 @@
    also show their current game, the players in it and the score. A player's presence is the
    activity they report to Xbox Live. Start at y_menu_select_friend or
    y_menu_select_clan_member for the choice of screen and c_y_menu_player_selected_screen::update_tree
-   for the details. */
+   for the details. The list of actions, c_y_menu_player_selected_list, is in
+   settings_and_options_screens.cpp. */
 
 #include "string_handles.h"
 #include "network_session_description.h"
@@ -51,8 +52,8 @@ enum
 };
 
 /* Look up the session more than a minute after the last successful decode.
-   Failed lookups leave the timer running. Scroll overflowing names one at a time
-   when more than a second has passed. */
+   A failed lookup does not reset that time, so another can start at once.
+   Scroll overflowing names one at a time when more than a second has passed. */
 enum
 {
 	k_session_refresh_milliseconds = 60000,
@@ -471,7 +472,7 @@ void y_menu_show_friend_title(XONLINE_FRIEND const *friend_, c_widget *screen)
 	if (label)
 	{
 		label->is_visible = true;
-		label->widget_get_text_buffer()->set_text(message);
+		label->widget_get_text()->set_text(message);
 	}
 }
 
@@ -482,7 +483,8 @@ void y_menu_show_friend_title(XONLINE_FRIEND const *friend_, c_widget *screen)
 
 /* Updates the player's name, clan name and details. For an online contact in this game,
    a lookup by ID finds the session and a probe asks its host for the description, even when
-   presence gives no readable activity. Other games get a title or fallback status. */
+   presence gives no readable activity. Other games get a title or fallback status, and the activity
+   too if their presence is recognized. */
 // @retail 0x2b6e55
 void c_y_menu_player_selected_screen::update_tree()
 {
@@ -510,10 +512,10 @@ void c_y_menu_player_selected_screen::update_tree()
 	{
 		format.load(_player_text_name_and_clan);
 		unicode_string_format(formatted, format.text, name, clan_name);
-		((c_ui_widget *)&screen->title)->widget_get_text_buffer()->set_text(formatted);
+		((c_ui_widget *)&screen->title)->widget_get_text()->set_text(formatted);
 	}
 	else
-		((c_ui_widget *)&screen->title)->widget_get_text_buffer()->set_text(name);
+		((c_ui_widget *)&screen->title)->widget_get_text()->set_text(name);
 
 	/* The lookup of the friend's session, and then the probe of its host. */
 	if (screen->task_index != NONE)
@@ -574,7 +576,7 @@ void c_y_menu_player_selected_screen::update_tree()
 			&presence);
 		if (online_title_is_this_title(friend_selection.friend_record.dwTitleID))
 			screen->update_friend_details(&friend_selection.friend_record, &presence);
-		// As in the original, this branch is unreachable. Recognized presence requires this title.
+		// Recognized presence needs this game's publisher and signature, so another title could get here.
 		else if (presence_recognized)
 			screen->update_friend_status(&friend_selection.friend_record, &presence);
 		else
@@ -715,13 +717,13 @@ void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const 
 	if (status)
 	{
 		status->is_visible = true;
-		status->widget_get_text_buffer()->set_text(message.text);
+		status->widget_get_text()->set_text(message.text);
 	}
 	// A positive duration adds hours and minutes below the status.
 	if (time && y_menu_format_elapsed_time(presence, (c_widget *)this, message.text))
 	{
 		time->is_visible = true;
-		time->widget_get_text_buffer()->set_text(message.text);
+		time->widget_get_text()->set_text(message.text);
 	}
 }
 
@@ -732,7 +734,7 @@ long online_match_session_find(XNKID const *session_id);
 PRIVATE __forceinline void show_friend_detail(c_label_widget_base **labels, unsigned &row, word *text)
 {
 	labels[row]->is_visible = true;
-	labels[row++]->widget_get_text_buffer()->set_text(text);
+	labels[row++]->widget_get_text()->set_text(text);
 }
 
 /* Not an e_party_purpose, and no host sends it, but there is a text for it. */

@@ -68,7 +68,7 @@ bool game_engine_globals_write_update(c_game_engine_entity_definition const *def
 	{
 		if (flags_writer_begin(&writer, _match_teams_bit, "team-mapping-exists"))
 		{
-			stream_write_checked(stream, update->teams_in_play, k_variant_team_limit);
+			stream_write_checked(stream, update->chosen_teams, k_variant_team_limit);
 			stream_write_checked(stream, update->assigned_bases, s_game_engine_globals::k_team_designator_count);
 			stream_write_checked(stream, update->selectable_teams, k_variant_team_limit);
 			stream_write_checked(stream, update->playing_teams, k_variant_team_limit);
@@ -113,15 +113,15 @@ bool game_engine_globals_read_update(c_game_engine_entity_definition const *defi
 
 	// Read the team masks and check them against each other. Every team in playing_teams must also be in
 	// participating_teams, every team in participating_teams also in selectable_teams, and every team in
-	// selectable_teams also in teams_in_play.
+	// selectable_teams also in chosen_teams.
 	if (bitstream_read_flag(stream))
 	{
-		update->teams_in_play = (word)bitstream_read_number(stream, k_variant_team_limit);
+		update->chosen_teams = (word)bitstream_read_number(stream, k_variant_team_limit);
 		update->assigned_bases = (word)bitstream_read_number(stream, s_game_engine_globals::k_team_designator_count);
 		update->selectable_teams = (word)bitstream_read_number(stream, k_variant_team_limit);
 		update->playing_teams = (word)bitstream_read_number(stream, k_variant_team_limit);
 		update->participating_teams = (word)bitstream_read_number(stream, k_variant_team_limit);
-		if (!(update->selectable_teams & ~update->teams_in_play) &&
+		if (!(update->selectable_teams & ~update->chosen_teams) &&
 			!(update->participating_teams & ~update->selectable_teams) &&
 			!(update->playing_teams & ~update->participating_teams))
 		{

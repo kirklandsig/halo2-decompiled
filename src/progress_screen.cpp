@@ -28,14 +28,14 @@ screen_load_proc c_progress_screen::get_load_proc()
 // The screen ignores the poll's error and never displays string_handle.
 // @retail 0x2acab4
 void __stdcall progress_screen_show(long window_slot, long user_flags, long string_handle,
-	progress_screen_poll progress, progress_screen_cleanup cleanup, void *context)
+	progress_screen_poll poll, progress_screen_cleanup cleanup, void *context)
 {
 	s_screen_parameters parameters;
 	parameters.unused0c = 0;
 	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, NULL, (word)user_flags,
 		_window_channel_dialog, window_slot, (long)progress_screen_load);
 	c_progress_screen *screen = (c_progress_screen *)parameters.load(&parameters);
-	screen->configure(string_handle, progress, cleanup, context);
+	screen->configure(string_handle, poll, cleanup, context);
 }
 
 // Initializes the progress screen with the bar hidden until the first nonnegative progress report.

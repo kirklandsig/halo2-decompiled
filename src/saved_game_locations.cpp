@@ -44,13 +44,13 @@ long saved_game_refresh_profile_index(long file_index)
 	if (g_saved_game_storage_globals.has_retained_locations)
 	{
 		// A disk profile must have a retained entry. The directory comparison below assumes we found it.
-		s_saved_game_cached_profile *cached = NULL;
+		s_saved_game_cached_profile *retained = NULL;
 		for (long i = 0; i < g_saved_game_storage_globals.signed_in_profiles.count; i++)
 		{
 			long retained_index = (long)g_saved_game_storage_globals.signed_in_profiles.entries[i].file_index;
 			if (retained_index != NONE && retained_index == file_index)
 			{
-				cached = &g_saved_game_storage_globals.signed_in_profiles.entries[i];
+				retained = &g_saved_game_storage_globals.signed_in_profiles.entries[i];
 				break;
 			}
 		}
@@ -79,7 +79,7 @@ long saved_game_refresh_profile_index(long file_index)
 
 					if (location.type != type)
 						continue;
-					if (strncmp(cached->location.directory, location.directory, sizeof(location.directory)))
+					if (strncmp(retained->location.directory, location.directory, sizeof(location.directory)))
 						continue;
 					result = saved_game_pack_file_index(saved_game_storage_get_cache()->generation, (short)slot,
 						false, type);
@@ -166,7 +166,9 @@ void saved_game_memory_dispose(void)
 
 // Copies the location of a file and returns true, or returns false if it is unknown.
 // The cache looks up a stored file by device and slot, without checking its type or generation.
+// It has a table only for device 0, the hard disk. The step to the table of another device is not checked.
 // Without the cache, an exact retained index can succeed even for a built-in with no saved location.
+// The copy is then whatever the list entry last held.
 // @retail 0x216800
 bool saved_game_file_get_location(long file_index, s_saved_game_file_location *location)
 {
@@ -195,8 +197,8 @@ bool saved_game_file_get_location(long file_index, s_saved_game_file_location *l
 		long count = g_saved_game_storage_globals.signed_in_profiles.count;
 		for (long i = 0; i < count; i++)
 		{
-			long cached_index = (long)g_saved_game_storage_globals.signed_in_profiles.entries[i].file_index;
-			if (cached_index != NONE && cached_index == file_index)
+			long retained_index = (long)g_saved_game_storage_globals.signed_in_profiles.entries[i].file_index;
+			if (retained_index != NONE && retained_index == file_index)
 			{
 				*location = g_saved_game_storage_globals.signed_in_profiles.entries[i].location;
 				result = true;
@@ -209,7 +211,8 @@ bool saved_game_file_get_location(long file_index, s_saved_game_file_location *l
 
 // Updates a file's location and returns true only if it updates the active cache.
 // Without a cache it can update a retained profile location and still return false.
-// While a rename holds the lock, only a different thread can update the locked file. Other files are blocked.
+// While a rename holds the lock, only a thread other than the one that took the lock can update the locked file.
+// That is the worker, which copies the save. Other files are blocked.
 // @retail 0x2168b0
 bool saved_game_file_set_location(long file_index, s_saved_game_file_location *location)
 {
@@ -240,8 +243,8 @@ bool saved_game_file_set_location(long file_index, s_saved_game_file_location *l
 			long count = g_saved_game_storage_globals.signed_in_profiles.count;
 			for (long i = 0; i < count; i++)
 			{
-				long cached_index = (long)g_saved_game_storage_globals.signed_in_profiles.entries[i].file_index;
-				if (cached_index != NONE && cached_index == *index_reference)
+				long retained_index = (long)g_saved_game_storage_globals.signed_in_profiles.entries[i].file_index;
+				if (retained_index != NONE && retained_index == *index_reference)
 				{
 					g_saved_game_storage_globals.signed_in_profiles.entries[i].location = *location;
 					break;

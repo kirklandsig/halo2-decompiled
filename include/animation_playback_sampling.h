@@ -14,7 +14,9 @@ enum e_animation_event_category
 	_animation_event_category_effect = 2,
 };
 
-/* A successful c_animation_channel::set starts playback at frame zero and rate 1.
+/* Playback flags in c_animation_channel.flags. Pass them to c_animation_channel::set or
+   s_animation_state::channel_start.
+   A successful c_animation_channel::set starts playback at frame zero and rate 1.
    s_animation_state::channel_start uses the flags from k_channel_refresh_frame_on_start_flag
    through k_channel_picks_variant_flag. The refresh flag calls set_frame_position at zero
    to update upcoming events and check whether one tick of active playback reaches the end. */
@@ -33,7 +35,8 @@ enum
 	k_channel_without_effects_flag = 0x200,
 	k_channel_right_arm_only_flag = 0x400,
 	k_channel_left_arm_only_flag = 0x800,  /* takes precedence over the right arm */
-	/* The entries of the graph for one of the two weapons (k_graph_entry_plays_for_*_weapon_flag) */
+	/* Allow the graph's entries (sounds and effects) for one of the two weapons. Playback skips an entry
+	   marked k_graph_entry_plays_for_*_weapon_flag unless the channel has the flag for that weapon. */
 	k_channel_plays_primary_weapon_entries_flag = 0x1000,
 	k_channel_plays_offhand_weapon_entries_flag = 0x2000,
 	_channel_scripted_bit = 14,
@@ -42,7 +45,7 @@ enum
 
 	k_channel_without_events_mask = k_channel_without_frame_events_flag |
 		k_channel_without_sounds_flag | k_channel_without_effects_flag,
-	/* how the animations of the base channel usually start */
+	/* the usual flags for starting a clip, both base animations and overlays */
 	k_channel_usual_flags = k_channel_plays_flag | k_channel_loops_flag | k_channel_refresh_frame_on_start_flag |
 		k_channel_resets_rate_flag | k_channel_picks_variant_flag | k_channel_picks_variant_on_loop_flag,
 };
@@ -59,7 +62,10 @@ enum
 	k_channel_is_at_end_mask = k_channel_is_ending_flag | k_channel_has_ended_flag,
 };
 
-/* How the channel found its clip. channel_refresh looks up animations as sets, even named clips,
+/* How the channel found its clip. After a mode or weapon change, s_animation_state::channel_refresh
+   uses this to look the clip up again. A set is the name under which the graph lists a base
+   animation, an overlay or a list of animations.
+   channel_refresh looks up animations as sets, even named clips,
    and retries overlays, suspensions and functions. It clears the channel on failure or for
    indexed clips, transitions or source kind NONE. */
 enum e_channel_source_kind
@@ -76,7 +82,8 @@ struct real_quaternion_transform;
 struct s_animation_state;
 
 /* One event passed to the channel's callback as playback crosses its frame.
-   s_first_person_event reads only the low byte of flags and omits the marker. */
+   The sound callbacks in src/first_person_users.cpp read it as s_first_person_event, a view that
+   has only the low byte of flags and omits the marker. */
 struct s_animation_frame_event
 {
 	short category; /* e_animation_event_category */
@@ -119,7 +126,8 @@ public:
 	void update_events();
 
 	/* Apply the current pose within node_mask (NULL for all nodes) and any arm restriction.
-	   Supply 16-byte-aligned transforms. A delayed clip of nonzero type only requests data.
+	   Supply 16-byte-aligned transforms. During the start delay, a clip that is not a base animation
+	   (_animation_type_base), such as an overlay, leaves the pose alone and only requests data.
 	   The render model, unused and object_index are ignored. */
 	void sample(void const *render_model, real weight, dword const *node_mask, long node_count,
 		real_quaternion_transform *transforms, long unused, long object_index);
@@ -147,11 +155,13 @@ public:
 	bool allows_blend_in() const;
 	bool allows_transition_offset() const;
 
-	/* Return true if the channel has a graph and clip and write the current whole frame's position
-	   and velocity at the playback rate. Velocity is zero on the last frame, even in reverse.
+	/* Return true if the channel has a graph and clip and write the current whole frame's position key
+	   and the velocity per second toward the next key at the playback rate. A position key is one frame's
+	   position relative to the object's origin. Velocity is zero on the last frame, even in reverse.
 	   Without keys both outputs are zero. On failure return false and leave both outputs alone. */
 	bool velocity_get(vector3f *position_out, vector3f *velocity) const;
-	/* Read movement and turn in units and radians per second, both zero without a clip. */
+	/* Read the movement and turn stored for the current whole frame, in units and radians per second
+	   at the playback rate. Both are zero without a clip. Unlike velocity_get, this ignores position keys. */
 	void movement_rate_get(vector3f *velocity, real *turn_rate) const;
 
 	/* Sample the pose at yaw and pitch in radians. An aiming screen arranges the clip's frames

@@ -1,6 +1,7 @@
 /* The renderer queues visible materials and builds sorted draw records for each stage of drawing (e_render_mode).
    Start with render_queue_add_visible_part for what enters a queue and render_mode_draw_queue for how it is drawn.
-   A separate queue sorts transparent items by type, then by a sort plane or, without one, by depth.
+   Transparent items wait in a separate queue in render_device.cpp (transparent_queue_new_item, transparent_queue_draw).
+   It sorts them by type, then by a sort plane or, without one, by depth.
    The file also has the camera of the visibility search, the requests for textures ahead of use, and the water plane,
    which uses the reflection and refraction textures. */
 
@@ -72,7 +73,7 @@ struct s_sort_record
 	union
 	{
 		dword shader_block;
-		s_shader_pass_program_view const *pass;
+		s_shader_pass_variant const *pass;
 	};
 	dword object;
 };
@@ -158,7 +159,8 @@ void __fastcall render_queues_dispose(void);
 
 /* Queues a material with callbacks that build and draw its records. group is the view, lit or shadow caster queue,
    never _render_queue_lit_only, which is no queue. NONE and full queues skip the material.
-   The size on the screen in pixels, scaled by detail_level (e_material_detail_level), selects a group of shader
+   screen_size_or_pass is the size on the screen in pixels, never the number of a pass. Only the function itself reuses
+   the word for that. The size, scaled by detail_level (e_material_detail_level), selects a group of shader
    passes. The queue requests the first pass of each stage in (the pass group's stages & and_mask) | or_mask.
    fill can reject the record. */
 void __fastcall render_queue_add_material(
@@ -184,7 +186,8 @@ void __fastcall render_queue_add_visible_part(
 bool __fastcall transparent_queue_add_callback(
 	long size, point3f const *position, t_transparent_draw_callback callback, void const *data);
 
-/* Returns true if no source in this batch requests the stage. */
+/* Returns true if no source in the current batch requests the stage. A batch is the run of sources from first to the
+   end of the queue (s_record_sources in render_queue_sources.h). */
 bool __fastcall render_queue_stage_is_empty(long stage, s_record_sources const *sources);
 
 /* Resets the shader state and draws the queue if the current mode uses one. The fog stage draws only
@@ -223,7 +226,7 @@ D3DTexture *__fastcall bitmap_predict_texture(s_bitmap_data *bitmap);
    color. */
 void __fastcall water_set_vertex_constants(s_water_plane_view const *state);
 
-/* Rotates bump offsets for stages 1 to 3 by camera heading plus wave angle.
+/* Rotates the bump offsets of texture stages 1 to 3 by camera heading plus wave angle.
    Each stage uses its own ripple_strength. Stage 2 negates it. */
 void __fastcall water_set_ripple_matrices(s_water_plane_view const *state);
 

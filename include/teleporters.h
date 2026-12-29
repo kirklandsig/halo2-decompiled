@@ -16,14 +16,16 @@
 enum e_teleporter_player_flags
 {
 	/* The player stands on an exit that someone tried to use. The host sets this when it finds the player in the
-	   way and clears it every tick, while the player's warning timer grows. A client sets it for as long as the
+	   way and clears it every tick, while the player's warning timer (death_warning_ticks) grows. When the timer
+	   reaches three seconds, the host kills the player's unit. A client sets the flag for as long as the
 	   host reports that timer as running. */
 	_teleporter_player_blocking_teleporter_bit = 2,
 	_teleporter_player_near_entrance_bit = 7,       /* The unit is on foot near a ready entrance this tick. */
 	_teleporter_player_teleported_bit = 8,          /* A tick with a unit but no entrance mark clears this bit. */
 };
 
-/* The fields of a player in g_player_records that a teleporter uses. */
+/* A view of the player record s_player_datum (player_datum.h) with the fields that a teleporter uses.
+   Only this view names the entrance and trip bits of the flags. */
 struct s_teleporter_player
 {
 	short identifier;
@@ -41,12 +43,12 @@ struct s_teleporter_player
 		};
 	};
 	byte unknown04[0x28 - 0x4];
-	short local_index; /* local user index for the HUD and camera, NONE when unassigned */
+	short user_index; /* the local user whose HUD and camera are the player's, NONE when unassigned */
 	byte unknown2a[0x2c - 0x2a];
 	long unit_index; /* NONE until the player has a unit */
 	byte unknown30[0x21c - 0x30];
 };
-CHECK_OFFSET(s_teleporter_player, local_index, 0x28);
+CHECK_OFFSET(s_teleporter_player, user_index, 0x28);
 CHECK_OFFSET(s_teleporter_player, unit_index, 0x2c);
 CHECK_SIZE(s_teleporter_player, 0x21c);
 

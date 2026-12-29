@@ -1,9 +1,10 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The game's side of the world of Havok, the physics library. A physics component links an object to its
-   rigid bodies and joints. This file gives objects their components, sets velocities, pushes bodies, wakes
-   those near a change and evicts objects when the world is too full. It also allocates the simulation's
-   memory and has the filter that decides which shapes touch, the test of a proposed position and a report
-   of memory use whose text goes nowhere.
+   rigid bodies and joints. This file gives objects their components, rebuilds them, sets velocities, pushes
+   bodies, wakes those near a change and evicts objects when the world is too full. It marks the islands of
+   objects that enter or leave the active part of the level. It also allocates the simulation's memory and has
+   the filter that decides which shapes touch, the test of a proposed position and a report of memory use whose
+   text goes nowhere.
    Bodies on an island wake and sleep together. The game sets keyframed motion. Fixed bodies stay in place.
    Start at havok_objects_rebuild for object attachment or havok_enforce_entity_limit for eviction. */
 
@@ -67,15 +68,15 @@
 
 // Called for each box that a search of the world's bounding boxes reaches. The result is the fraction of the
 // sweep still worth searching. A box sweep passes zero for the ray index, which the callback below ignores.
-class c_world_contact_filter
+class c_bounds_search_callback
 {
 public:
-	virtual ~c_world_contact_filter() {}
+	virtual ~c_bounds_search_callback() {}
 	virtual real evaluate(void const *sweep_handle, void const *ray_index) = 0;
 };
 
-// The callback of havok_wake_objects_in_bounds.
-class c_world_contact_update : public c_world_contact_filter
+// The callback of havok_wake_objects_in_bounds. It updates no contacts, only wakes the owner of each box.
+class c_world_contact_update : public c_bounds_search_callback
 {
 public:
 	virtual real evaluate(void const *sweep_handle, void const *ray_index);
@@ -95,7 +96,8 @@ real c_world_contact_update::evaluate(void const *sweep_handle, void const *ray_
 	// The world's collision filter exposes the body test through its second base.
 	// Pointer arithmetic skips a null check on the base cast to match the original's code.
 	pair_object_filter *filter = (pair_object_filter *)(
-		(byte *)((c_havok_world *)g_physics_simulation_world)->collision_filter + (long)sizeof(c_contact_rule_fallback));
+		(byte *)((c_havok_world *)g_physics_simulation_world)->collision_filter +
+		(long)sizeof(c_havok_group_filter_reference_base));
 	s_havok_collidable_body *fixed_collidable =
 		&((c_havok_world_object *)havok_world_get_fixed_body(g_physics_simulation_world))->body;
 	if (filter->havok_mask_filter_test_bodies(root, fixed_collidable).m_bool &&
@@ -134,7 +136,7 @@ void c_contact_presence::hit(void const *query, s_contact_body_view const *body)
 		found = true;
 }
 
-// Sets both flags for hits accepted by c_contact_presence::hit outside the excluded component.
+// Records a hit by the rules of c_contact_presence::hit, unless the body belongs to the excluded component.
 // This lets a shape test a proposed position without hitting its own component. NONE excludes nothing.
 // @retail 0x1c5400
 void c_contact_exclusion::hit(void const *query, s_contact_body_view const *body)
@@ -201,7 +203,8 @@ void havok_object_set_velocity(long object_index, void *linear, void *angular, b
 void *g_havok_memory_block;
 
 // Allocates physics storage and initializes the scratch pool before the first level section.
-// Structure startup creates the startup and runtime pools in the main block.
+// The scratch pool is an overflow pool in a buffer borrowed from the AI. havok_start_structure_simulation creates
+// the startup and runtime pools in the main block (g_havok_memory_block) when physics starts for a level section.
 // @retail 0x1c25a0
 void havok_allocate_simulation_resources(void)
 {
@@ -295,7 +298,8 @@ void havok_object_count(long object_index)
 // A cluster is a part of the level that can become active or inactive. Both walks read and set
 // the two change bits as an unsigned word, though the island declares the field as a short.
 
-// Sets bit 0 on each island for an activation request, even if the object stays inactive.
+// Marks the islands of a component's bodies as entered when its inactive object passes the test for active clusters,
+// even if the object stays inactive. The mark is k_havok_cluster_entered_flag (bit 0) with the current tick.
 // The first change each tick clears the island's old flags.
 // @retail 0x1c4fc0
 void havok_component_mark_islands_cluster_entered(long component_index)
@@ -323,7 +327,8 @@ void havok_component_mark_islands_cluster_entered(long component_index)
 	}
 }
 
-// Sets bit 1 on each island for deactivation. Both bits can be set in one tick.
+// Marks the islands of a component's bodies as exited when its object fails that test and becomes inactive.
+// The mark is k_havok_cluster_exited_flag (bit 1). Both bits can be set in one tick.
 // @retail 0x1c5040
 void havok_component_mark_islands_cluster_exited(long component_index)
 {
@@ -381,19 +386,19 @@ struct s_havok_shape_view
 	dword user_data;
 };
 
-// The start of s_contact_body_view in contact_shape.h.
-struct s_havok_cd_body
+// The start of s_contact_body_view in contact_shape.h: one link of the chain from a child shape up to its body.
+struct s_havok_collision_body
 {
 	s_havok_shape_view *shape;
 	long shape_key;
 	byte *transform;
-	s_havok_cd_body *parent;
+	s_havok_collision_body *parent;
 };
 
 // Returns the key of the child just below the nearest marked ancestor of the hit,
-// or NONE if there is no such ancestor. The value 0xcabcabb0 marks the level shape and its wrapper.
+// or NONE if there is no such ancestor. k_havok_bsp_shape_marker marks the level shape and its wrapper.
 // @retail 0x1c55b0
-long havok_cd_body_shape_key_get(s_havok_cd_body const *body)
+long havok_collision_body_shape_key_get(s_havok_collision_body const *body)
 {
 	long result = NONE;
 
@@ -414,7 +419,7 @@ long havok_cd_body_shape_key_get(s_havok_cd_body const *body)
 
 enum { k_havok_statistics_buffer_bytes = 0x104, k_havok_statistics_text_limit = 0xfe };
 
-// The game formats the statistics into a local buffer and discards the text.
+// Formats one line of the statistics into a local buffer and discards the text.
 // @retail 0x1c4560
 void havok_printf(char const *format, ...)
 {
@@ -922,7 +927,8 @@ struct s_havok_eviction_search
 // Evicts the eligible object whose body has the longest constraint list. The first of equals wins.
 // The object loses its component and receives a deletion request. A client copy is rebuilt with fixed motion instead.
 // Returns true in both cases, even if the entity count stays the same, and false if no candidate qualifies.
-// Cleared slots in a constraint list count until compaction. The inactive pass starts with the fixed island.
+// A constraint, such as a joint or a contact, ties two bodies together. Cleared slots in a constraint list count
+// until compaction. The inactive pass starts with the fixed island.
 // @retail 0x1c4040
 bool havok_evict_object(long attempt, bool search_active_islands, bool include_inactive_objects,
 	bool include_client_copies, long excluded_component_index)
@@ -944,7 +950,7 @@ bool havok_evict_object(long attempt, bool search_active_islands, bool include_i
 		for (i = 0; i < island->m_entity_count; i++)
 		{
 			hkEntity *entity = island->m_entities[i];
-			long constraint_count = ((c_havok_entity_list_compactor *)entity)->constraints.size;
+			long constraint_count = ((c_havok_entity_constraint_list *)entity)->constraints.size;
 
 			if (constraint_count > search.largest_constraint_count)
 			{
@@ -967,7 +973,7 @@ bool havok_evict_object(long attempt, bool search_active_islands, bool include_i
 		for (i = 0; i < island->m_entity_count; i++)
 		{
 			hkEntity *entity = island->m_entities[i];
-			long constraint_count = ((c_havok_entity_list_compactor *)entity)->constraints.size;
+			long constraint_count = ((c_havok_entity_constraint_list *)entity)->constraints.size;
 
 			if (constraint_count > search.largest_constraint_count)
 			{
@@ -1109,7 +1115,7 @@ void havok_trim_crowded_islands()
 						for (long entity_index = 0; entity_index < island->m_entity_count; ++entity_index)
 						{
 							hkEntity *entity = island->m_entities[entity_index];
-							long constraint_count = ((c_havok_entity_list_compactor *)entity)->constraints.size;
+							long constraint_count = ((c_havok_entity_constraint_list *)entity)->constraints.size;
 							if (constraint_count > largest_constraint_count)
 							{
 								long candidate_object_index = havok_entity_get_eviction_candidate(entity, attempt,
@@ -1200,7 +1206,7 @@ public:
 	virtual void cast_rays_slot() = 0;
 	virtual void maximum_endpoint_bytes_slot() = 0;
 	virtual void collect_endpoints_slot() = 0;
-	virtual void search(s_world_bounds_query const *query, c_world_contact_filter *filter) = 0;
+	virtual void search(s_world_bounds_query const *query, c_bounds_search_callback *callback) = 0;
 };
 
 // Wakes eligible objects near a broken surface by sweeping a box the size of its bounds.
@@ -1216,8 +1222,8 @@ void havok_wake_objects_in_bounds(real const *bounds)
 	__m128 half = _mm_set_ss(0.5f);
 	query.half_extent.m_quad = _mm_mul_ps(_mm_shuffle_ps(half, half, k_shuffle_splat_x),
 		_mm_sub_ps(query.upper.m_quad, query.lower.m_quad));
-	c_world_contact_update filter;
-	((c_world_bounds_search *)((c_havok_world *)g_physics_simulation_world)->broadphase)->search(&query, &filter);
+	c_world_contact_update callback;
+	((c_world_bounds_search *)((c_havok_world *)g_physics_simulation_world)->broadphase)->search(&query, &callback);
 }
 
 // A shape made of several children. A key selects the child, which some shapes build in the buffer.
@@ -1309,8 +1315,9 @@ hkBool c_contact_rule_filter::accepts(void const *query, s_contact_body_view con
 	while (root->parent)
 		root = root->parent;
 	// This collection filter follows the reference-counted base and the body filter.
-	return ((c_contact_rule_fallback *)((byte *)this -
-		(long)(sizeof(c_contact_rule_fallback) + sizeof(pair_object_filter))))->accepts(root->filter_key, second_filter_key);
+	return ((c_havok_group_filter_reference_base *)((byte *)this -
+		(long)(sizeof(c_havok_group_filter_reference_base) + sizeof(pair_object_filter))))->accepts(
+		root->filter_key, second_filter_key);
 }
 
 // Returns true if the level collision filter allows the first body to collide with the selected
@@ -1340,10 +1347,11 @@ PRIVATE inline void contact_motion_vector(vector3f *out, hkVector4 const *value)
 
 #define k_havok_minimum_acceleration_scale 0.001f
 
-// Applies a push and spin to the root's movable bodies. Both objects need components.
-// Only a hit on the root can select one body by node. Rotation lock permits only a linear push.
-// Processing the main body returns true and writes the owner and both velocities,
-// even with no changes requested. False leaves outputs alone but other bodies can change.
+// Pushes and spins the movable bodies of an object, or of its root (the outermost parent) if it is attached.
+// Both the object and its root need components. Only a hit on the root itself can select one body by node.
+// Rotation lock permits only a linear push.
+// Returns true if the main body is among the movable bodies hit. It then writes the owner and both velocities,
+// even with no changes requested. False leaves the outputs alone, but other bodies can change.
 // @retail 0x1c4c50
 bool __stdcall havok_object_apply_impulse(long object_index, long node_index, point3f const *point,
 	vector3f const *velocity_change, vector3f const *spin,
@@ -1568,9 +1576,10 @@ static inline void component_matrix_frame(transform4x3f const *matrix, hkTransfo
 	frame->m_translation = position;
 }
 
-// Returns true if the penetration test finds an eligible rigid body at the proposed pose.
-// Touching alone may fail. filter is the shape's own collision filter key. Material filters apply too.
-// NONE excludes no component.
+// Returns true if the shape would penetrate a rigid body at the proposed pose. A mere touch may go unreported.
+// Bodies of excluded_component do not count, and NONE excludes no component. A shape whose material has a contact
+// exclusion code does not count either (see c_contact_exclusion::hit).
+// filter is the shape's own collision filter key.
 // @retail 0x1c5210
 bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excluded_component, long filter)
 {
@@ -1617,7 +1626,7 @@ public:
 };
 
 /* Returns the bytes used for debug storage in the startup pool or the first overflow pool. */
-static inline long fixed_memory_debug_size(s_fixed_memory_statistics_16 const *statistics)
+static inline long fixed_memory_debug_size(s_havok_fixed_pool_statistics const *statistics)
 {
 	return statistics->debug_size;
 }
@@ -1670,12 +1679,12 @@ void __stdcall havok_report_statistics(long flags)
 	struct
 	{
 		s_physics_pool_statistics pool;
-		s_fixed_memory_statistics_16 startup;
-		s_fixed_memory_statistics_16 scratch;
-		s_fixed_memory_statistics physical;
+		s_havok_fixed_pool_statistics startup;
+		s_havok_fixed_pool_statistics scratch;
+		s_havok_physical_pool_statistics physical;
 	} memory;
-	fixed_memory_get_statistics(g_havok_physical_pool, &memory.physical);
-	fixed_memory_get_statistics_16(g_havok_scratch_pool, &memory.scratch);
+	havok_physical_pool_get_statistics(g_havok_physical_pool, &memory.physical);
+	havok_scratch_pool_get_statistics(g_havok_scratch_pool, &memory.scratch);
 	havok_runtime_pool_get_statistics(g_havok_runtime_pool, &memory.pool);
 	havok_startup_pool_get_statistics(g_havok_startup_pool, &memory.startup);
 	// Total KB exclude the alignment page. Percent used covers only the runtime pool.
@@ -1685,7 +1694,8 @@ void __stdcall havok_report_statistics(long flags)
 	havok_printf("Startup pool: mem(%.2f KB/%.2f KB), allocs(%d)",
 		BYTES_TO_KB(memory.startup.allocated_size), BYTES_TO_KB(memory.startup.total_size),
 		memory.startup.allocation_count);
-	// As in the original, each overflow pool reports allocated bytes divided by the size of its header.
+	// Each overflow pool prints its allocated bytes and then, as in the original, the size of its header
+	// in the place where the startup pool prints its total size.
 	havok_printf("Overflow pool: mem(%.2f KB/%.2f KB), allocs(%d))",
 		BYTES_TO_KB(memory.scratch.allocated_size), BYTES_TO_KB(memory.scratch.header_size),
 		memory.scratch.allocation_count);

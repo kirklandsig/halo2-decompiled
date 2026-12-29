@@ -119,12 +119,12 @@ void network_session_interface_update_map_status(void)
 		// The playlist sets the displayed level even without a selected map.
 		long session_hopper_index = NONE;
 		if (SESSION_STATE_IS_LIVE(session->state))
-			session_hopper_index = session->matchmaking_list_index;
+			session_hopper_index = session->hopper_index;
 		hopper_index = session_hopper_index;
 	}
 	g_network_session_interface_globals.map_load_status = status;
 	g_network_session_interface_globals.map_load_percent = (long)(progress * 100.0f);
-	g_network_session_interface_globals.matchmaking_list_index = hopper_index;
+	g_network_session_interface_globals.hopper_index = hopper_index;
 	for (long i = 0; i < MAXIMUM_PLAYERS_PER_MACHINE; i++)
 	{
 		if (g_network_session_interface_globals.users[i].valid)

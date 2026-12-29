@@ -36,6 +36,8 @@
 #define k_facing_snap_cosine_limit 0.5f
 #define k_facing_near_aligned_cosine 0.99f
 
+/* Bits of a number made from the tick count and the character's component. They choose the jitter of a flyer:
+   on each axis none, half or all of the largest offset, toward either side. */
 #define k_flight_jitter_enable_x 1
 #define k_flight_jitter_enable_y 2
 #define k_flight_jitter_enable_z 4
@@ -45,7 +47,7 @@
 #define k_flight_jitter_full_x 64
 #define k_flight_jitter_full_y 128
 #define k_flight_jitter_full_z 256
-#define k_flight_jitter_max_fraction 0.2f
+#define k_flight_jitter_max_fraction 0.2f /* of the speed limit on that axis */
 
 /* What a character remembers for its physics. The state of the current mode follows the header.
    Walking stores the surface underfoot. Ragdoll mode tracks a fallen body. Animation tracking
@@ -72,7 +74,7 @@ CHECK_OFFSET(s_character_physics_component, mode_state.walker.normal, 0x74);
 CHECK_OFFSET(s_character_physics_component, mode_state.recovery_angular_velocity, 0x14);
 
 // Sets the physics mode and resets its state even if the mode stays the same.
-// Entering or leaving ragdoll or animation tracking rebuilds the bodies of any physics component.
+// Entering or leaving ragdoll or animation tracking rebuilds this object's bodies if it has a physics component.
 // @retail 0x1e54d0
 void character_physics_set_mode(void *state, long mode)
 {
@@ -200,7 +202,9 @@ void character_physics_update_contacts(void *physics, s_biped_physics_result *re
 
 /* Standing and crouched walking settings from the globals tag, the game's shared tuning data.
    Its player_information byte pointer also supplies the zoom settings in unit_view_scaling.h.
-   Speeds are in world units per second, accelerations in world units per second squared. */
+   Speeds are in world units per second, accelerations in world units per second squared.
+   airborne_acceleration_bits is a real: the limit of the horizontal acceleration in the air. It is copied as
+   a long to match the original's code. */
 struct s_physics_movement_settings
 {
 	byte unknown00[0x24];
@@ -214,12 +218,12 @@ struct s_physics_movement_settings
 	real crouched_backward;
 	real crouched_sideways;
 	real crouched_acceleration;
-	long direct_acceleration_bits;
+	long airborne_acceleration_bits;
 };
 CHECK_OFFSET(s_physics_movement_settings, limited_speed, 0x24);
 CHECK_OFFSET(s_physics_movement_settings, forward, 0x2c);
 CHECK_OFFSET(s_physics_movement_settings, crouched_forward, 0x3c);
-CHECK_OFFSET(s_physics_movement_settings, direct_acceleration_bits, 0x4c);
+CHECK_OFFSET(s_physics_movement_settings, airborne_acceleration_bits, 0x4c);
 
 // Fills in support and movement input for walking. Outside scripted animation, player speeds blend
 // standing and crouching speeds on the ground and use standing speeds in the air. After a script, the caller
@@ -263,7 +267,7 @@ void character_physics_set_walking_input(s_biped_movement_input *movement_input,
 		input->velocity.j = settings->sideways * remaining + settings->crouched_sideways * blend;
 		input->velocity.k = 0.0f;
 		input->acceleration = settings->acceleration * remaining + settings->crouched_acceleration * blend;
-		input->direct_acceleration_bits = settings->direct_acceleration_bits;
+		input->airborne_acceleration_bits = settings->airborne_acceleration_bits;
 		if (is_limited)
 		{
 			input->velocity.i = control.i > 0.0f ? settings->limited_speed : 0.0f;
@@ -322,8 +326,10 @@ void character_physics_select_animation_direction(const byte *state, s_biped_phy
 
 #include "character_motion_input.h"
 
-// Sets a fallen body's support direction and whether its shape can expand.
-// Contact ticks select the ground normal over world up and can accumulate at rest without support.
+// Fills in the input for a fallen body: its support direction and which collision sphere it can use.
+// The direction is the ground normal, or world up while contact_ticks is zero. At rest, contact_ticks
+// can count up even without support. can_expand_shape allows a later sphere that fits.
+// keeps_small_shape overrides it and selects the first sphere.
 // @retail 0x1e67a0
 void character_physics_set_ragdoll_input(s_character_physics_component *physics_state,
 	s_character_physics_motion_input *movement_input, byte can_expand_shape, byte keeps_small_shape)
@@ -417,6 +423,8 @@ void character_physics_initialize_contact_input(s_character_physics_contact_inpu
 #include <string.h>
 #include <xmmintrin.h>
 
+/* Two switches for character_physics_set_flight_input: whether the animation's own movement drives a flyer, and
+   whether a changing offset makes it waver. Nothing in the source changes either. */
 bool g_character_physics_flight_animation_enabled = true;
 bool g_character_flight_jitter_enabled;
 
@@ -447,7 +455,7 @@ void character_physics_set_flight_input(s_biped_movement_input *movement_input, 
 	input->acceleration = ((1.0f - deceleration_weight) * definition->flying_physics.acceleration +
 		definition->flying_physics.deceleration * deceleration_weight) * input->scale * factor;
 	/* The separate factors and the read back from acceleration match the original's code. */
-	input->direct_acceleration = input->acceleration;
+	input->airborne_acceleration = input->acceleration;
 	input->velocity.i = input->control.i * limits.i;
 	input->velocity.j = input->control.j * limits.j;
 	input->velocity.k = input->control.k * limits.k;
@@ -557,7 +565,7 @@ void character_physics_initialize_movement_input(s_biped_movement_input *input, 
 	input->requested_shape = (c_shape_kind_view *)requested_shape;
 	memcpy(&input->velocity, g_real_math_zero_vector3d, sizeof(vector3f));
 	input->acceleration = k_default_movement_acceleration;
-	input->direct_acceleration = 0.0f;
+	input->airborne_acceleration = 0.0f;
 	input->mode_input_ready = false;
 
 	// A death pose contributes neither speed nor turning.
@@ -580,7 +588,8 @@ void character_physics_initialize_movement_input(s_biped_movement_input *input, 
 			if (snap_to_facing_goal && turning)
 			{
 				real alignment = dot3f(facing_goal, &input->forward);
-				/* Snap on touching or crossing the goal plane, or turning away when nearly aligned. */
+				/* Snap if this tick's turn about the up axis touches or passes the goal direction,
+				   or if it turns away from the goal when nearly aligned. */
 				if (alignment > k_facing_snap_cosine_limit)
 				{
 					vector3f old_cross;

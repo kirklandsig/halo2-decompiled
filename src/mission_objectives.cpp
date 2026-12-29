@@ -25,7 +25,7 @@ extern long *g_mission_objective_states;
 // @retail 0x22c033
 void mission_objectives_init()
 {
-	g_mission_objective_states = (long *)game_state_reserve_block("unknown 22c033", NULL,
+	g_mission_objective_states = (long *)game_state_reserve_block("mission objectives", NULL,
 		k_mission_objective_count * sizeof(long));
 }
 

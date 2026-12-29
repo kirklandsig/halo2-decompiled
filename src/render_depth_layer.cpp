@@ -10,7 +10,7 @@
 #include <xtl.h>
 #include "render_depth_layer.h"
 #include "render_device.h"
-#include "selected_source_pass.h"
+#include "render_mode_pass.h"
 #include "render_filters_and_visibility.h"
 #include "render_state_cache.h"
 

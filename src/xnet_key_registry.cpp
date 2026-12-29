@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// Each session using secure addresses registers a key so the game can translate a console's network
-// address into a secure address for that session.
+// Keeps the keys of the sessions and their listings in a small registry. With a registered key, the game can
+// translate a console's network address into a secure address for that session. Sessions using local addresses
+// work with plain IPv4 addresses instead. They fill an entry too, but register no key with XNet.
 
 #include "network_address_checks.h"
 #include "xnet_key_registry.h"

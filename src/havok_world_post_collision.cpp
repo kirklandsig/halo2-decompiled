@@ -5,12 +5,12 @@
 
 #include "havok_world_post_collision.h"
 
-// This event calls only the second virtual method.
+// An object that hears of the end of collision detection. This event calls only the second virtual method.
 class c_havok_post_collision_listener
 {
 public:
 	virtual void unused_first_method_slot(void *, void *) = 0;
-	virtual void on_post_collision(void *world, void *step_timing) = 0;
+	virtual void on_post_collision(void *world, s_havok_step_timing const *step_timing) = 0;
 };
 
 struct s_havok_post_collision_listeners
@@ -20,7 +20,7 @@ struct s_havok_post_collision_listeners
 	int capacity_and_flags; // A set high bit marks borrowed storage.
 };
 
-// This view of c_havok_world in havok_world.h names only its post_collision_listeners.
+// The physics world. This view of c_havok_world in havok_world.h names only its post_collision_listeners.
 struct s_havok_post_collision_world
 {
 	char unknown0[0x90];
@@ -30,25 +30,26 @@ struct s_havok_post_collision_world
 // Calls each post-collision listener. The last listener in the list runs first. Listeners can clear
 // their slots during a callback, so the world closes the gaps only after all callbacks finish.
 // @retail 0x3187a0
-void __cdecl havok_world_notify_post_collision(s_havok_post_collision_world *world, void *step_timing)
+void __cdecl havok_world_notify_post_collision(
+	s_havok_post_collision_world *world, s_havok_step_timing const *step_timing)
 {
-	s_havok_post_collision_listeners &array = world->post_collision_listeners;
-	for (int i = array.size - 1; i >= 0; i--)
+	s_havok_post_collision_listeners &listeners = world->post_collision_listeners;
+	for (int i = listeners.size - 1; i >= 0; i--)
 	{
-		c_havok_post_collision_listener *listener = array.data[i];
+		c_havok_post_collision_listener *listener = listeners.data[i];
 		if (listener)
 		{
 			listener->on_post_collision(world, step_timing);
 		}
 	}
-	for (int k = array.size - 1; k >= 0; k--)
+	for (int k = listeners.size - 1; k >= 0; k--)
 	{
-		if (array.data[k] == 0)
+		if (listeners.data[k] == 0)
 		{
-			array.size--;
-			for (int j = k; j < array.size; j++)
+			listeners.size--;
+			for (int j = k; j < listeners.size; j++)
 			{
-				array.data[j] = array.data[j + 1];
+				listeners.data[j] = listeners.data[j + 1];
 			}
 		}
 	}

@@ -3,7 +3,7 @@
    Start at matchmaking_update_gathering. It checks the roster against the selected hopper (a matchmaking playlist)
    and publishes the time left to join or start. The other members of the party follow the party host. */
 
-#include "session_property_value.h"
+#include "matchmaking_progress.h"
 #include "base_definitions.h"
 #include "session_states.h"
 #include "network_configuration_records.h"
@@ -63,16 +63,16 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 			bool start_over = false;
 			bool ready_to_start = false;
 			bool can_keep_gathering = false;
-			s_session_property_value property;
+			s_matchmaking_progress progress;
 			s_matchmaking_ratings ratings;
 
-			property.kind = _matchmaking_progress_none;
-			property.search_step = 0;
-			property.maximum_search_step = 0;
-			property.valid_result_count = 0;
-			property.public_player_count = 0;
-			property.remaining_gather_time = 0;
-			property.remaining_start_time = 0;
+			progress.kind = _matchmaking_progress_none;
+			progress.search_step = 0;
+			progress.maximum_search_step = 0;
+			progress.valid_result_count = 0;
+			progress.public_player_count = 0;
+			progress.remaining_gather_time = 0;
+			progress.remaining_start_time = 0;
 			/* Only a new high in player count restarts the gather and start timers. */
 			if (match->player_count > state->peak_player_count)
 			{
@@ -139,11 +139,11 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 						long start_delay_ms = matchmaking_hopper_get_start_delay(hopper, match->player_count);
 
 						// A player count outside the hopper's limits has no start time.
-						// session_property_value_set_waiting_to_start clamps the remaining time to 0 through 1023 seconds.
+						// matchmaking_progress_set_waiting_to_start clamps the remaining time to 0 through 1023 seconds.
 						if (start_delay_ms == k_matchmaking_hopper_no_start || start_delay_ms > since_peak_ms)
 						{
 							ready_to_start = false;
-							session_property_value_set_waiting_to_start(&property, (start_delay_ms - since_peak_ms) / k_milliseconds_per_second);
+							matchmaking_progress_set_waiting_to_start(&progress, (start_delay_ms - since_peak_ms) / k_milliseconds_per_second);
 						}
 						if (ready_to_start && matchmaking_hopper_has_teams(hopper) &&
 							ratings.imbalance > matchmaking_hopper_get_maximum_imbalance(hopper))
@@ -155,13 +155,13 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 							if (!network_session_members_ready(match, &unready))
 							{
 								ready_to_start = false;
-								property.search_step = 0;
-								property.maximum_search_step = 0;
-								property.valid_result_count = 0;
-								property.public_player_count = 0;
-								property.remaining_gather_time = 0;
-								property.remaining_start_time = 0;
-								property.kind = _matchmaking_progress_waiting_for_members;
+								progress.search_step = 0;
+								progress.maximum_search_step = 0;
+								progress.valid_result_count = 0;
+								progress.public_player_count = 0;
+								progress.remaining_gather_time = 0;
+								progress.remaining_start_time = 0;
+								progress.kind = _matchmaking_progress_waiting_for_members;
 							}
 						}
 					}
@@ -247,10 +247,10 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 				else
 				{
 					/* The start delay and the wait for the maps take precedence over the time left to gather. */
-					if (!property.kind)
-						session_property_value_set_gathering(&property,
+					if (!progress.kind)
+						matchmaking_progress_set_gathering(&progress,
 							(hopper->gather_time_limit_milliseconds + state->extra_gather_time - since_peak_ms) / k_milliseconds_per_second);
-					network_session_host_set_matchmaking_progress(match, (dword const *)&property);
+					network_session_host_set_matchmaking_progress(match, &progress);
 				}
 			}
 			if (ready_to_start)

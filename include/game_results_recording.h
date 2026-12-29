@@ -15,15 +15,15 @@ struct s_game_results_appearance;
    The team, appearance and adjusted skill level lookups take a player slot from 0 through 15.
    Before the finish, for NONE or for an inactive slot, they return NONE for the team and level
    and clear the appearance. */
-long __fastcall game_results_get_player_team(long index);
+long __fastcall game_results_get_player_team(long player_slot);
 
 /* Copies the model, colors and emblem of a player from the final results, or clears them. */
-void __fastcall game_results_get_player_appearance(long index, s_game_results_appearance *appearance);
+void __fastcall game_results_get_player_appearance(long player_slot, s_game_results_appearance *appearance);
 
 /* Returns the player's adjusted skill level, the level at which matchmaking matched the player, or NONE.
    It can be higher than hopper_skill_level, the player's own level in the matchmaking playlist (the hopper),
    to suit the highest level in the party. */
-long __fastcall game_results_get_player_level(long index);
+long __fastcall game_results_get_player_level(long player_slot);
 
 /* Adds delta to one damage counter, clamped to its range. statistic_index is an e_game_category_statistic,
    from kills (0) to headshots (6).

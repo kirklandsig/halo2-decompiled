@@ -1,7 +1,8 @@
 // @flags /O1 /Gr
-// Menu lists share methods that return their row widgets, count them and handle events.
+// Small methods that menu lists share. They return a list's row widgets, count them and handle events.
 // A list can hold more entries than it has row widgets. get_item_count counts the widgets.
-// The original shares one copy of each identical method across the lists.
+// The original shares one copy of each identical method across the lists. Each stands here under the name of
+// one of those lists.
 
 #include "screen_widgets.h"
 #include "user_interface_lists.h"

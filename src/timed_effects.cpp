@@ -1,9 +1,12 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
-// Updates the screen effects that scripts and cutscenes start. These include fades, blur in the near and
-// far parts of the view, color changes and a fade from a saved picture of the screen.
+// Updates the screen effects that scripts start: blur in the near and far parts of the view, and a fade
+// from a saved picture of the screen.
 // Start at timed_effect_update, which uses the frame clock to work out how much of each effect shows.
+// It also updates a single view fade, two paired fades and four color scales. No function in src/ sets
+// these up or reads the results, so their strengths and scales stay at zero.
 // Its helpers interpolate values and replace a black tint with green. The remaining functions set up
-// or clear the state. The script functions in hs_game_evaluators.cpp set up the rest.
+// or clear the state, or select a bitmap that nothing draws. In hs_game_evaluators.cpp, timed_effect_start_fade
+// starts the fade of the saved picture, and other script functions set the channel scales, clip distances and gamma.
 #include "base_definitions.h"
 #include <string.h>
 #include "crc.h"
@@ -105,7 +108,8 @@ void timed_effect_finish_screen_capture(void)
 		g_timed_effect_globals->is_capture_requested = 0;
 }
 
-// Selects and enables a bitmap tag of k_timed_effect_bitmap_kind that contains at least one image.
+// Selects and enables a bitmap tag whose kind is _bitmap_kind_timed_effect and that contains at least one image.
+// Nothing in src/ reads the selection or the enable flag.
 // The kind belongs to the whole tag. Each image has its own type.
 // NONE or an unsuitable tag leaves the previous selection and enable flag unchanged.
 // @retail 0x204b0
@@ -115,7 +119,7 @@ void timed_effect_set_bitmap(long tag_index)
 	{
 		s_bitmap_tag *tag = g_tag_instances[tag_index & k_tag_index_mask].bitmap;
 
-		if (tag->kind == k_timed_effect_bitmap_kind && tag->bitmap_count > 0)
+		if (tag->kind == _bitmap_kind_timed_effect && tag->bitmap_count > 0)
 		{
 			g_timed_effect_globals->bitmap_enabled = 1;
 			g_timed_effect_globals->bitmap_tag_index = tag_index;
@@ -136,10 +140,10 @@ PRIVATE inline void timed_effect_interpolate_clamped(real initial, real target, 
 }
 
 // Replaces a black tint with green.
-PRIVATE inline void timed_effect_point_fallback(point3f *point)
+PRIVATE inline void timed_effect_replace_black_tint(point3f *tint)
 {
-	if (memcmp(point, g_color_rgb_black, sizeof(point3f)) == 0)
-		*point = *g_color_rgb_green;
+	if (memcmp(tint, g_color_rgb_black, sizeof(point3f)) == 0)
+		*tint = *g_color_rgb_green;
 }
 
 // Updates fades, blur and colors for this frame and returns the state, or fallback_state if effects are off.
@@ -173,7 +177,7 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *fallback_sta
 		timed_effect_interpolate_clamped(globals->initial_secondary_strength, globals->target_secondary_strength,
 			paired_fade_fraction, &secondary_fade_strength);
 
-		timed_effect_point_fallback(&globals->tint_color);
+		timed_effect_replace_black_tint(&globals->tint_color);
 
 		// Split screen hides the single view fade for this frame.
 		bool faded = globals->single_view_strength <= k_timed_effect_epsilon;

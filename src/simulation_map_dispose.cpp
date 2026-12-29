@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr /GL-
-/* Undo simulation_begin_map when leaving a map or rebuilding the simulation after a load.
-   It is in a file of its own to match the original's code. */
+/* Ends the simulation of a map. This undoes simulation_begin_map when the game leaves a map or rebuilds the simulation
+   after a load. The function is in a file of its own to match the original's code. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -16,7 +16,9 @@ CHECK_SIZE(s_network_observer_owner, 0x24);
 
 // Disconnects the watcher, disposes of the simulation world and closes unfinished results when leaving a map.
 // A map restart keeps all three intact.
-// Reading the watcher twice matches the original's code.
+// The watcher (g_simulation_session_tracker) follows the members of the network session for the world. Disconnecting it
+// clears the pointer to it in the network observer, which keeps the channels to the other machines, and its own links
+// to the observer, the session and the world. Reading the watcher twice matches the original's code.
 // @retail 0x67f60
 void simulation_leave_map(void)
 {
@@ -26,7 +28,7 @@ void simulation_leave_map(void)
 		s_network_observer **observer = &g_simulation_session_tracker->observer;
 		if (*observer)
 		{
-			(*observer)->owners[_simulation_channel_owner].active = 0;
+			(*observer)->owners[_simulation_channel_owner].channel_owner = 0;
 			*observer = 0;
 		}
 		watcher->session = 0;

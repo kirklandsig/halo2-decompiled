@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// During a sweep, the body uses its saved velocities to reconstruct the pose at a requested fraction of the step.
+// Moves a body with diagonal inertia to any fraction of its last step. The body keeps the two velocities of the step
+// for this. The path through the step is called the sweep.
 // The quaternion operations read the same four rotation components through different types.
 // The local centre shares a vector with inverse mass. Only its first three lanes give the position.
 #include "havok_diagonal_motion.h"
@@ -17,6 +18,7 @@
 // @retail 0x31b700
 void c_havok_motion_force_view::interpolate_sweep(float fraction, float delta_time)
 {
+	// Rewind from the stored fraction to the start of the step.
 	{
 		double step = PORT_UNROUNDED(-delta_time) * sweep_fraction;
 		previous_centre_and_sweep = world_centre_and_fraction;
@@ -39,10 +41,10 @@ void c_havok_motion_force_view::interpolate_sweep(float fraction, float delta_ti
 			transform_translation = _mm_sub_ps(world_centre_and_fraction, centre.v);
 		}
 	}
+	// The body stands at the start of the step now, at fraction 0. The 1 is temporary: the last line replaces it.
 	sweep_fraction = 1.0f;
 
 	// Advance from the rewound pose using the same saved velocities.
-	// The 1.0 just stored in sweep_fraction is temporary. The requested fraction replaces it at the end.
 	{
 		double step = PORT_UNROUNDED(fraction) * delta_time;
 		previous_centre_and_sweep = world_centre_and_fraction;
@@ -68,7 +70,8 @@ void c_havok_motion_force_view::interpolate_sweep(float fraction, float delta_ti
 	sweep_fraction = fraction;
 }
 
-// Places the body along its sweep. The force view shares the pose and both saved velocities.
+// Places the body at a fraction of its last step, which took step_length seconds.
+// interpolate_sweep does this on a view of the motion that names the fields it needs.
 void c_havok_diagonal_inertia_motion::interpolate(float fraction, float step_length)
 {
 	((c_havok_motion_force_view *)this)->interpolate_sweep(fraction, step_length);

@@ -2,7 +2,7 @@
    g_actor_behavior_handler_table has one handler for each behavior type, shared by all actors.
    Start at s_slot_handler. A trigger (kind 0) suggests a behavior or acts directly. A group (1)
    chooses a child. An action (2) controls the actor. Joint groups and actions can involve several
-   actors. Each actor stacks one s_slot (slot_owner.h) per running behavior.
+   actors. Each actor stacks one s_slot (actor_behavior_slots.h) per running behavior.
    The records after the handlers are what the code of the behaviors reads: joints, a character's
    vehicle settings, props, objects and a search for nearby actors. A prop is the record of an
    object or swarm that nearby teammates (a clump) share. Each actor keeps its own prop references
@@ -17,7 +17,7 @@
 #include "real_math_types.h"
 #include "matrix_transform.h"
 #include "globals.h"
-#include "slot_owner.h"
+#include "actor_behavior_slots.h"
 #include "unit_requests.h"
 #include "path_point_positions.h"
 #include "ai_dialogue_requests.h"
@@ -43,7 +43,7 @@ enum
 /* Scales a random number of 16 bits to the range from 0 to 1. */
 #define k_slot_random_scale (1.f / 65535.f)
 
-/* A running behavior's s_slot starts with this header. slot_owner.h explains the fields.
+/* A running behavior's s_slot starts with this header. actor_behavior_slots.h explains the fields.
    The behavior's own state follows. */
 struct s_slot_header
 {
@@ -64,8 +64,9 @@ typedef short (__stdcall *t_slot_priority)(long actor_index);
 typedef short (__stdcall *t_slot_evaluate)(long actor_index, s_slot *slot, bool candidate_slot_byte);
 typedef bool (__stdcall *t_slot_start)(long actor_index, s_slot *slot);
 typedef void (__stdcall *t_slot_proc)(long actor_index, s_slot *slot);
-/* With dynamic_only set, the actor gave up only firing positions created around an object while
-   the game runs. */
+/* Tells a behavior that the actor gave up its claim on a firing position, so that the behavior can forget
+   the position in its slot. With dynamic_only set, it forgets only a position created around an object while
+   the game runs. The claim itself is gone in either case. */
 typedef void (__stdcall *t_slot_notify)(long actor_index, s_slot *slot, bool dynamic_only);
 /* Removal callbacks receive the removed index. Joint callbacks use the same word for the joint address. */
 typedef void (__stdcall *t_slot_release)(long actor_index, s_slot *slot, long index_or_joint);
@@ -139,7 +140,9 @@ struct s_slot_handler
 	};
 	t_slot_start start;
 	t_slot_proc stop;
-	short wanted_type; /* group type used to find the insertion level, or NONE */
+	/* The group that must be the parent. The behavior starts right below it or below a command script on the
+	   stack, whichever is deeper, or at level 1 without either. NONE starts it below the group that chose it. */
+	short wanted_type;
 	byte unknown22[2];
 	t_slot_release on_actor_removed; /* Another actor is removed from the game. */
 	t_slot_release on_prop_reference_removed; /* The actor loses or forgets one of its prop references. */
@@ -150,7 +153,7 @@ struct s_slot_handler
 	long is_joint_behavior;
 };
 
-/* One child in a group's list. The chooser reads it as s_action_node (actor_behavior_choice.h) and
+/* One child in a group's list. The chooser reads it as s_child_node (actor_behavior_choice.h) and
    links the actor's requests to run other behaviors to it through next and order. A nonzero low byte
    of flags lets the child interrupt another. */
 struct s_slot_child
@@ -255,8 +258,10 @@ struct s_joint_participant_view
 	short priority;
 };
 
-/* Formations read joint_state through the overlapping entries above. Their steering data
-   starts at 0x80 where s_actor_joint_state reads the shared target. */
+/* A joint as the formation code and the control callbacks read it: the participants, then the mode, the
+   route and the readiness of a formation. It is joint_state (ai_joint_behaviors.h) read through the
+   overlapping entries above. The steering data starts at 0x80 where s_actor_joint_state reads the
+   shared target. */
 struct s_joint_control_view
 {
 	union
@@ -299,25 +304,30 @@ struct s_character_vehicle_entry
 	real waypoint_turn_radius;
 	byte unknown2c[0x30 - 0x2c];
 	real maximum_yaw; /* degrees, also limits pitch in flight */
-	real maximum_yaw_change; /* Steering converts degrees to radians. This also limits pitch changes in flight. */
+	real maximum_yaw_change; /* degrees per tick, also limits pitch changes in flight */
 	real yaw_scale;
 	byte unknown3c[0x44 - 0x3c];
+	/* Closer than this to its waypoint a flyer hovers, and a strafing vehicle keeps the facing its goal asks for. */
 	real goal_facing_distance;
-	real lookahead_distance;
+	real lookahead_distance; /* How far ahead a flyer looks for obstacles. It avoids none if this is not positive. */
 	real minimum_flight_turn_scale;
 	real maximum_throttle;
+	/* The lowest factors for the speed along a path (actor_get_path_speed_scale): at the end of the path, before
+	   a sharp turn, and while the vehicle faces a quarter turn or more away from the facing it wants. */
 	real minimum_approach_scale;
 	real minimum_turn_scale;
 	real minimum_facing_scale;
-	real maximum_throttle_increase;
-	real previous_throttle_weight;
-	real full_throttle_speed;
-	real correction_gain;
+	real maximum_throttle_increase; /* per tick, no limit if not positive */
+	real previous_throttle_weight; /* share of the last tick's throttle that a flyer keeps */
+	real full_throttle_speed; /* the speed that full throttle stands for */
+	real correction_gain; /* how strongly the throttle makes up for a speed that is too low or too high */
 	real aiming_angle; /* radians */
+	/* Within this range a charge needs the target nearly straight ahead. The override replaces it if positive. */
 	real alignment_range;
 	real alignment_range_override;
 	real charge_cooldown_time; /* seconds */
-	real closing_speed_scale;
+	real closing_speed_scale; /* turns the closing speed into the distance by which the gap is about to shrink */
+	/* A charge starts or goes on only within these ranges. Zero sets no limit. */
 	real charge_start_range;
 	real charge_continuation_range;
 	real ram_time; /* seconds */
@@ -362,12 +372,12 @@ CHECK_OFFSET(s_character_vehicle_entry, distance_grace_time, 0x9c);
 CHECK_OFFSET(s_character_vehicle_entry, minimum_boost_distance, 0xa0);
 CHECK_SIZE(s_character_vehicle_entry, 0xb4);
 
-struct s_prop_datum;
+struct s_prop_ref;
 struct s_actor_object_observation;
 
 /* A reference in g_prop_references links an actor to a prop, even an unnoticed one.
-   Either index can be NONE after detachment. s_prop_datum in props.h names every field. To walk
-   a prop's references, start at s_ai_prop::first_node_index and follow s_prop_datum::next_for_prop. */
+   Either index can be NONE after detachment. s_prop_ref in props.h names every field. To walk
+   a prop's references, start at s_ai_prop::first_ref_index and follow s_prop_ref::next_for_prop. */
 struct s_prop_node_view
 {
 	byte salt_and_gap[4];
@@ -438,7 +448,7 @@ CHECK_OFFSET(s_prop_view_fields, last_position_visibility, 0x8c);
    props.h skips the torso, velocity and location in the level partition tree (BSP). A swarm whose
    target is a prop aims at the sight point. For suppressive fire, actors add its height above the
    target's position to the last position they saw. */
-struct s_prop_state_view
+struct s_prop_observation_view
 {
 	long sample_ticks;
 	point3f position;
@@ -453,15 +463,15 @@ struct s_prop_state_view
 		};
 	};
 	long vehicle_index;
-	long excluded_object_index;
+	long excluded_object_index; /* Unit that the object is attached to. The test of the line of fire skips it. NONE for a rider or free object. */
 	long sector_index;
 	s_path_node_position path_position;
 };
-CHECK_OFFSET(s_prop_state_view, sight_point, 0x30);
-CHECK_OFFSET(s_prop_state_view, sight_point_z, 0x38);
-CHECK_OFFSET(s_prop_state_view, excluded_object_index, 0x40);
-CHECK_OFFSET(s_prop_state_view, sector_index, 0x44);
-CHECK_OFFSET(s_prop_state_view, path_position, 0x48);
+CHECK_OFFSET(s_prop_observation_view, sight_point, 0x30);
+CHECK_OFFSET(s_prop_observation_view, sight_point_z, 0x38);
+CHECK_OFFSET(s_prop_observation_view, excluded_object_index, 0x40);
+CHECK_OFFSET(s_prop_observation_view, sector_index, 0x44);
+CHECK_OFFSET(s_prop_observation_view, path_position, 0x48);
 
 struct s_checkpoint_unit_view;
 
@@ -643,7 +653,8 @@ short __stdcall actor_behavior_evaluate_finish(long actor_index, s_slot *slot, b
    An abort ends it immediately. Only earlier requests or interrupting children can
    displace a continuing child or eligible replacement. The first score above 1 wins.
    With no selection, the first 1 is a fallback. A replacement request skips its child
-   and later requests for it. A matching child stops the search even if both types are NONE. */
+   and later requests for it. A child of the continuing or replacement type ends the search.
+   With neither, a child of type NONE ends it. Such a child is an empty place in the list. */
 short __stdcall actor_behavior_choose_prioritized(
 	long actor_index, short level, t_slot_choice_argument candidate_slot);
 
@@ -652,7 +663,7 @@ short __stdcall actor_behavior_priority_high(long actor_index);
 
 /* Returns the observation that this actor goes by. Types observed each tick and untracked props use
    the one the clump shares. Otherwise it is the actor's own. */
-s_actor_object_observation *prop_state_get_from_ref(s_prop_datum *datum);
+s_actor_object_observation *prop_observation_get_from_ref(s_prop_ref *datum);
 
 /* Returns the tracking fields of a reference, found through its tracking_index, or NULL if it is not tracked. */
 inline s_prop_view_fields *prop_view_fields_get(long prop_ref_index)
@@ -660,10 +671,10 @@ inline s_prop_view_fields *prop_view_fields_get(long prop_ref_index)
 	return (s_prop_view_fields *)prop_view_get_by_index(prop_ref_index);
 }
 
-/* Returns prop_state_get_from_ref's observation of the object through the behavior view. */
-inline s_prop_state_view *prop_node_state(s_prop_node_view *node)
+/* Returns prop_observation_get_from_ref's observation of the object through the behavior view. */
+inline s_prop_observation_view *prop_node_observation(s_prop_node_view *node)
 {
-	return (s_prop_state_view *)prop_state_get_from_ref((s_prop_datum *)node);
+	return (s_prop_observation_view *)prop_observation_get_from_ref((s_prop_ref *)node);
 }
 
 /* Return the object's header with object_header_get or the object itself with object_get.
@@ -720,9 +731,9 @@ static inline bool team_is_enemy(short team_a, short team_b)
 	if (team_a == NONE || team_b == NONE)
 		return true;
 
-	long mode = g_current_game->game_type;
+	long mode = g_current_game->game_mode;
 
-	if (mode == _game_state_campaign)
+	if (mode == _game_mode_campaign_level)
 	{
 		if (team_a >= 0 && team_a < k_allegiance_team_count && team_b >= 0 && team_b < k_allegiance_team_count)
 		{
@@ -730,7 +741,7 @@ static inline bool team_is_enemy(short team_a, short team_b)
 			result = !bit_vector_has_bit(g_game_allegiance_globals->peace_bits, bit);
 		}
 	}
-	else if (mode == _game_state_multiplayer)
+	else if (mode == _game_mode_multiplayer)
 	{
 		result = game_engine_is_opposing_team(team_a, team_b);
 	}
@@ -778,7 +789,7 @@ PRIVATE __forceinline s_prop_node_view *actor_next_prop(s_iterator *iterator)
 /* Return the tracking fields for this reference, or NULL if the actor is not tracking it. */
 inline s_prop_view_fields *prop_node_view(s_prop_node_view *node)
 {
-	return (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)node);
+	return (s_prop_view_fields *)prop_view_get_from_ref((s_prop_ref *)node);
 }
 
 /* Compare the two halves of an s_reference as one dword. */

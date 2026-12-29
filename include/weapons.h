@@ -103,7 +103,8 @@ enum
 	k_barrel_dry_fired = 0x40
 };
 
-/* The holder's commands and current zoom state in s_weapon_control_flags. */
+/* The holder's commands and current zoom state in s_weapon_control_flags. A replicated bit is set while another
+   machine reports that trigger as requesting fire or charging. */
 enum
 {
 	_weapon_control_switch_bit = 0,
@@ -143,7 +144,7 @@ enum
 enum
 {
 	_weapon_function_shot_charge_or_heat = 0xc000569,  /* the strongest of the three */
-	_unit_function_barrel_accumulator = 0xb0005a9
+	_unit_function_barrel_cycle = 0xb0005a9
 };
 
 /* The rounds of one magazine and its reload. It counts down separately to the load event, the animation frame
@@ -165,21 +166,23 @@ CHECK_OFFSET(s_weapon_magazine, rounds_unloaded, 6);
 CHECK_OFFSET(s_weapon_magazine, rounds_loaded, 8);
 CHECK_SIZE(s_weapon_magazine, 0x10);
 
-/* Other files read this part of s_weapon_barrel in weapons.cpp. For each trigger's first barrel,
-   the control packet reports and clears a rejected shot attempt (dry fire) separately from k_barrel_dry_fired. */
+/* The state of one barrel, as far as other files read it. s_weapon_barrel in weapons.cpp names the rest. For each
+   trigger's first barrel, the control packet reports and clears a rejected shot attempt (dry fire) separately from
+   k_barrel_dry_fired. */
 struct s_barrel_state_view
 {
-	char timer;  /* This counts ticks between shot attempts in a burst. It starts at 127 and resets to zero. */
+	char timer;  /* ticks spent waiting since the last shot attempt. It starts at 127 and stops there. */
 	char state;  /* e_barrel_states */
 	short ticks;  /* recovery countdown */
-	word flags;
+	word flags;  /* k_barrel_* */
 	byte shot_data[0x34 - 6];  /* burst counters, firing levels, recoil and effects */
 };
 CHECK_OFFSET(s_barrel_state_view, flags, 4);
 CHECK_SIZE(s_barrel_state_view, 0x34);
 
-/* The control packet reports charging or full charge from state, or a fire request from
-   flags_low if the first barrel uses _weapon_projectile_local, according to replication mode. */
+/* The state of one trigger, as far as other files read it. s_weapon_trigger in weapons.cpp names the rest. By the
+   trigger's replication_mode, the control packet reports charging or full charge from state, or a fire request from
+   flags_low if the first barrel uses _weapon_projectile_local. */
 struct s_trigger_state_view
 {
 	byte state;  /* e_trigger_states */
@@ -201,7 +204,7 @@ struct s_weapon_firing_view
 		dword definition_index_bits;
 	};
 	byte remaining_object_data[0x12c - 4];  /* s_object_common_datum after definition_index */
-	byte item_flags;
+	byte item_flags;  /* k_item_ names in items.h */
 	byte item_flags_high;
 	short detonation_ticks;
 	byte rest[0x14c - 0x130];  /* surface and support while at rest, see s_item_rest */
@@ -229,10 +232,12 @@ struct s_weapon_firing_view
 	short input_commands;  /* k_weapon_control_* bits from the holder */
 	byte trigger_pull;  /* 0 to 255 */
 	byte previous_trigger_pull;
-	byte pull_baseline;
-	char pull_direction;
-	char trigger_hold_ticks;
-	byte barrel_accumulator;  /* Both barrels advance the heads-up display (HUD) cycle as their firing levels rise above zero. */
+	byte pull_baseline;  /* pull at which the finger last turned back */
+	char pull_direction;  /* _weapon_pull_ names in weapons.cpp */
+	char trigger_hold_ticks;  /* ticks that a pull has been rising or steady */
+	/* An input of the heads-up display (HUD). It runs from 0 to 255 over and over while a barrel fires and winds down.
+	   Both barrels move it on. */
+	byte barrel_cycle;
 	byte unknown176;
 	union
 	{
@@ -244,7 +249,7 @@ struct s_weapon_firing_view
 	short objective_index;  /* multiplayer objective slot or NONE */
 	real heat;
 	real battery_used_fraction;  /* zero when full, one when depleted */
-	real charged_output_fraction;
+	real charged_output_fraction;  /* strengthens the output of a full charge. The source only ever sets it to zero. */
 	real switch_value;  /* moves toward switch_target at the rates in the tag */
 	real switch_target;
 	long target_object_index;  /* stored target or NONE */
@@ -271,7 +276,7 @@ CHECK_OFFSET(s_weapon_firing_view, ignore_object_index, 0x14c);
 CHECK_OFFSET(s_weapon_firing_view, unit_index, 0x154);
 CHECK_OFFSET(s_weapon_firing_view, status_flags, 0x16c);
 CHECK_OFFSET(s_weapon_firing_view, input_commands, 0x16e);
-CHECK_OFFSET(s_weapon_firing_view, barrel_accumulator, 0x175);
+CHECK_OFFSET(s_weapon_firing_view, barrel_cycle, 0x175);
 CHECK_OFFSET(s_weapon_firing_view, target_marker_index, 0x177);
 CHECK_OFFSET(s_weapon_firing_view, state, 0x178);
 CHECK_OFFSET(s_weapon_firing_view, state_ticks, 0x17c);
@@ -508,7 +513,7 @@ bool __stdcall weapon_take_ammunition_from_object(
 
 /* Accounts for a shot attempt and queues successful shots for weapon_fire_pending_barrels.
    Extra shots cost extra rounds. Each accepted attempt adds heat and requests any firing
-   battery cost once, unless the weapon drains on hits. Only player-held weapons pay ammunition costs.
+   battery cost once, unless the weapon drains on kills. Only player-held weapons pay ammunition costs.
    Battery failure prevents the shots without refunding ammunition or heat. */
 void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index);
 

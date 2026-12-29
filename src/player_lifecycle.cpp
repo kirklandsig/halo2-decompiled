@@ -4,11 +4,15 @@
    players and applies their input, then read players_late_update for timers, the edge of the level and pickups.
    To find a subject, search for one of these functions:
      setup for each map            players_allocate_state, players_reset_on_map_load
-     settings and appearance       player_configuration_verify, player_set_configuration, player_get_representation
+     settings and appearance       player_configuration_verify, player_set_configuration, player_get_representation,
+                                   player_apply_object_appearance
      emblem values for tags        player_appearance_get_function_value
-     machines, users, controllers  players_set_machines, players_set_local_machine, player_set_local_user
+     machines, users, controllers  players_set_machines, players_set_local_machine, players_update_connections,
+                                   player_set_local_user, player_update_controller_binding
+     finding a player              first_user_with_a_player, player_index_from_absolute_index, unit_get_player_index
      a player's slot in the pool   player_initialize_from_record, player_release_slot, players_swap_slots
-     unit and spawning             player_set_unit, player_spawn_unit, player_choose_spawn_location
+     unit and spawning             player_set_unit, player_spawn_unit, player_choose_spawn_location,
+                                   player_predict_spawn_resources
      return beside a teammate      players_start_countdown, players_update_respawn_countdown
      input of one tick             player_action_input_has_valid_values, player_action_update_latches,
                                    player_perform_action_requests
@@ -155,8 +159,6 @@ enum
 enum
 {
 	k_pickup_flash_priority = 2,
-	k_object_hidden_flag = 1 << _object_hidden_bit,
-	k_unit_active_flag = 1,  /* in s_unit_record::state_flags */
 	_initial_profile = 0,  /* a level's starting profile for the first spawn */
 	_respawn_profile = 1,
 	k_use_saved_loadout = 0x20,  /* in s_loaded_scenario::flags */
@@ -315,7 +317,7 @@ void player_configuration_verify(s_player_settings_block *configuration)
 	s_tag_header_globals *globals = g_globals_tag;
 
 	// The first start with a model overrides the campaign default.
-	if (g_current_game->game_type == _game_state_campaign)
+	if (g_current_game->game_mode == _game_mode_campaign_level)
 	{
 		long representation_index = 0;
 
@@ -339,13 +341,13 @@ void player_configuration_verify(s_player_settings_block *configuration)
 	{
 		configuration->representation_index = PIN(configuration->representation_index, 0, globals->player_representation_count - 1);
 	}
-	if (configuration->active_hopper_level != NONE)
+	if (configuration->displayed_level != NONE)
 	{
-		configuration->active_hopper_level = PIN(configuration->active_hopper_level, 0, k_maximum_matchmaking_level);
+		configuration->displayed_level = PIN(configuration->displayed_level, 0, k_maximum_matchmaking_level);
 	}
-	if (configuration->highest_hopper_level != NONE)
+	if (configuration->highest_level != NONE)
 	{
-		configuration->highest_hopper_level = PIN(configuration->highest_hopper_level, 0, k_maximum_matchmaking_level);
+		configuration->highest_level = PIN(configuration->highest_level, 0, k_maximum_matchmaking_level);
 	}
 
 	// Discard the whole rating if its playlist is invalid.
@@ -492,9 +494,7 @@ enum
 	k_lean_right_button = 1 << _input_lean_right_bit,
 	k_drop_unstowable_weapon_buttons = (1 << _input_primary_fire_held_bit) | k_grenade_button,
 	k_latched_buttons = (1 << _input_light_bit) | k_equipment_button | k_melee_button | k_fire_button |
-		(1 << _input_main_switch_bit) | (1 << _input_offhand_switch_bit) | k_grenade_button | k_unit_reload_button,
-	_melee_strike = 1,
-	_melee_lunge = 2
+		(1 << _input_main_switch_bit) | (1 << _input_offhand_switch_bit) | k_grenade_button | k_unit_reload_button
 };
 
 #define k_melee_lunge_distance 0.9f
@@ -637,11 +637,12 @@ bool player_action_input_has_valid_values(s_player_action const *action)
 
 // Requests a connection flag update in a match. Only the distributed host marks
 // a locally owned simulation slot, and only a changed flag goes into the update.
+// Here and below, casting a player index to short leaves the slot.
 static inline void player_connection_changed(long player_index)
 {
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
-		long player_entity_index = g_multiplayer_match_state->slots[(short)player_index];
+		long player_entity_index = g_multiplayer_match_state->player_entity_indices[(short)player_index];
 
 		if (player_entity_index != NONE)
 		{
@@ -698,7 +699,7 @@ long first_user_with_a_player(void)
 
 	for (long i = 0; i < k_local_player_limit; i++)
 	{
-		if (globals->entries[i] != NONE)
+		if (globals->players_by_user[i] != NONE)
 		{
 			result = i;
 			break;
@@ -728,7 +729,7 @@ long next_user_with_a_player(long user_index)
 
 	for (long i = user_index; i < k_local_player_limit; i++)
 	{
-		if (g_local_player_assignments->entries[i] != NONE)
+		if (g_local_player_assignments->players_by_user[i] != NONE)
 		{
 			result = i;
 			break;
@@ -1081,13 +1082,13 @@ void player_get_representation(long player_index, long *unit_tag_index, long *mo
 		}
 	}
 
-	if (g_current_game->game_type == _game_state_multiplayer)
+	if (g_current_game->game_mode == _game_mode_multiplayer)
 	{
-		if (index == _first_person_character_standard_hud)
+		if (index == _campaign_representation_standard_hud)
 		{
 			index = _multiplayer_representation_standard_hud;
 		}
-		else if (index == _first_person_character_alternate_hud)
+		else if (index == _campaign_representation_alternate_hud)
 		{
 			index = _multiplayer_representation_alternate_hud;
 		}
@@ -1124,7 +1125,7 @@ void __stdcall player_set_local_user(long player_index, long user_index)
 		{
 			player_control_set_unit(player->user_index, NONE);
 			first_person_user_set_unit(NONE, player->user_index, NONE);
-			g_local_player_assignments->entries[player->user_index] = NONE;
+			g_local_player_assignments->players_by_user[player->user_index] = NONE;
 			g_local_player_assignments->user_count--;
 			player->user_index = NONE;
 		}
@@ -1132,20 +1133,20 @@ void __stdcall player_set_local_user(long player_index, long user_index)
 		{
 			player_set_local_user(player_index, NONE);
 			player->user_index = (short)user_index;
-			g_local_player_assignments->entries[user_index] = player_index;
+			g_local_player_assignments->players_by_user[user_index] = player_index;
 			g_local_player_assignments->user_count++;
 			player_control_set_unit(player->user_index, player->unit_index);
 
 			long representation_index = player->settings.representation_index;
 
 			// A match has its own versions of the two campaign models.
-			if (g_current_game->game_type == _game_state_multiplayer)
+			if (g_current_game->game_mode == _game_mode_multiplayer)
 			{
-				if (representation_index == _first_person_character_standard_hud)
+				if (representation_index == _campaign_representation_standard_hud)
 				{
 					representation_index = _multiplayer_representation_standard_hud;
 				}
-				else if (representation_index == _first_person_character_alternate_hud)
+				else if (representation_index == _campaign_representation_alternate_hud)
 				{
 					representation_index = _multiplayer_representation_alternate_hud;
 				}
@@ -1201,7 +1202,7 @@ bool __stdcall player_spawn_unit(long player_index)
 
 	// In the campaign a unit kept from before comes back first. A dead one is deleted, a living one becomes active
 	// and visible again. Its attached lights are linked anew only if its root is in a cluster.
-	if (g_current_game->game_type == _game_state_campaign)
+	if (g_current_game->game_mode == _game_mode_campaign_level)
 	{
 		unit_index = player->kept_unit_index;
 		player->kept_unit_index = NONE;
@@ -1309,7 +1310,7 @@ bool __stdcall player_spawn_unit(long player_index)
 					player_set_unit(player_index, unit_index);
 					simulation_object_create_entities(unit_index);
 					simulation_object_mark_changed(unit_index, k_unit_control_flag);
-					if (g_current_game->game_type == _game_state_multiplayer)
+					if (g_current_game->game_mode == _game_mode_multiplayer)
 					{
 						game_engine_give_starting_equipment(unit_index);
 					}
@@ -1550,13 +1551,13 @@ void player_set_unit(long player_index, long unit_index)
 				player_control_set_unit(player->user_index, unit_index);
 				long representation = player->settings.representation_index;
 				// A match has its own versions of the two campaign models.
-				if (g_current_game->game_type == _game_state_multiplayer)
+				if (g_current_game->game_mode == _game_mode_multiplayer)
 				{
-					if (representation == _first_person_character_standard_hud)
+					if (representation == _campaign_representation_standard_hud)
 					{
 						representation = _multiplayer_representation_standard_hud;
 					}
-					else if (representation == _first_person_character_alternate_hud)
+					else if (representation == _campaign_representation_alternate_hud)
 					{
 						representation = _multiplayer_representation_alternate_hud;
 					}
@@ -1578,7 +1579,7 @@ void player_set_unit(long player_index, long unit_index)
 // @retail 0x14c540
 void player_release_slot(long player_index)
 {
-	if (g_current_game->game_type == _game_state_campaign)
+	if (g_current_game->game_mode == _game_mode_campaign_level)
 	{
 		for (long i = 0; i < MAXIMUM_AI_PLAYERS; i++)
 		{
@@ -1595,7 +1596,7 @@ void player_release_slot(long player_index)
 	record_pool_release(g_player_records, player_index);
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
-		long player_entity_index = g_multiplayer_match_state->slots[(short)player_index];
+		long player_entity_index = g_multiplayer_match_state->player_entity_indices[(short)player_index];
 		if (player_entity_index != NONE)
 		{
 			simulation_entity_mark_changed(player_entity_index, k_all_player_updates);
@@ -1701,7 +1702,7 @@ void players_swap_slots(long first_slot_index, long second_slot_index)
 	if (first_old != NONE)
 	{
 		game_engine_on_player_index_changed(first_old, first_new);
-		if (g_current_game->game_type == _game_state_campaign)
+		if (g_current_game->game_mode == _game_mode_campaign_level)
 		{
 			for (long i = 0; i < MAXIMUM_AI_PLAYERS; i++)
 				if (g_ai_player_records[i].player_index == first_old)
@@ -1712,7 +1713,7 @@ void players_swap_slots(long first_slot_index, long second_slot_index)
 	if (second_old != NONE)
 	{
 		game_engine_on_player_index_changed(second_old, second_new);
-		if (g_current_game->game_type == _game_state_campaign)
+		if (g_current_game->game_mode == _game_mode_campaign_level)
 		{
 			for (long i = 0; i < MAXIMUM_AI_PLAYERS; i++)
 				if (g_ai_player_records[i].player_index == second_old)
@@ -2131,8 +2132,8 @@ void __stdcall player_perform_action_requests(long player_index, long unit_index
 
 	// An unused tap can still reload a held weapon.
 	if ((action->flags & k_use_pressed) &&
-		(unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index) != NONE ||
-		 unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->secondary_weapon_index) != NONE))
+		(unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->primary_weapon_slot) != NONE ||
+		 unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->secondary_weapon_slot) != NONE))
 	{
 		action->buttons |= (long)k_unit_reload_button;
 		simulation_event_send_weapon_reload(unit_index);
@@ -2177,7 +2178,7 @@ void __stdcall player_perform_action_requests(long player_index, long unit_index
 	}
 
 	// Ask the multiplayer marker to show the lean direction. Distributed clients ignore the request.
-	if (g_current_game->game_type == _game_state_multiplayer)
+	if (g_current_game->game_mode == _game_mode_multiplayer)
 	{
 		if (action->buttons & k_lean_left_button)
 			player_marker_set_activity(player_index, k_marker_activity_lean_left);
@@ -2196,7 +2197,7 @@ void __stdcall player_perform_action_requests(long player_index, long unit_index
 	// when the aim is strong enough and the target is far enough away.
 	if ((action->buttons & k_melee_button) || (action->buttons & k_fire_button))
 	{
-		long weapon_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index);
+		long weapon_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->primary_weapon_slot);
 		bool lunge = false;
 		bool start_cooldown = false;
 		bool allowed = false;
@@ -2220,7 +2221,7 @@ void __stdcall player_perform_action_requests(long player_index, long unit_index
 						start_cooldown = true;
 					}
 				}
-				allowed = player->melee_ticks <= 0 && unit->current_weapon_index == unit->desired_primary_slot;
+				allowed = player->melee_ticks <= 0 && unit->primary_weapon_slot == unit->desired_primary_slot;
 			}
 			else if (weapon_has_alternate_melee_input(weapon_index))
 				allowed = true;
@@ -2250,9 +2251,9 @@ void __stdcall player_perform_action_requests(long player_index, long unit_index
 	}
 
 	// The main weapon can block this grenade request but cannot cancel the boarding seat's request.
-	if (unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index) != NONE &&
+	if (unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->primary_weapon_slot) != NONE &&
 		TEST_FIELD_BIT(HELD_WEAPON_DEFINITION(object_get_unchecked(
-			unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index)))->blocks_grenade_input))
+			unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->primary_weapon_slot)))->blocks_grenade_input))
 	{
 		action->buttons &= ~(long)k_grenade_button;
 	}
@@ -2271,13 +2272,13 @@ void __stdcall player_perform_action_requests(long player_index, long unit_index
 	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
 	s_unit_record *holder = (s_unit_record *)headers[unit_index & k_object_pool_index_mask].object;
 
-	if (holder->current_weapon_index != NONE && holder->secondary_weapon_index != NONE)
+	if (holder->primary_weapon_slot != NONE && holder->secondary_weapon_slot != NONE)
 	{
 		action->desired_weapons.bits = unit->desired_weapon_set;
 	}
 	else
 	{
-		long weapon_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index);
+		long weapon_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->primary_weapon_slot);
 
 		if (weapon_index != NONE && TEST_FIELD_BIT(HELD_WEAPON_DEFINITION(headers[weapon_index & k_object_pool_index_mask].object)->cannot_be_stowed))
 		{
@@ -2288,14 +2289,14 @@ void __stdcall player_perform_action_requests(long player_index, long unit_index
 	}
 
 	// Outside multiplayer, an unattached unit builds sprint time with forward input and rest time without it.
-	if (unit->parent_index == NONE && g_current_game->game_type != _game_state_multiplayer)
+	if (unit->parent_index == NONE && g_current_game->game_mode != _game_mode_multiplayer)
 	{
 		s_player_look_settings *settings = g_globals_tag->player_control_settings;
 		bool has_forward_sprint_input = false;
 		long sprint_delay_ticks = game_seconds_to_ticks_round(settings->sprint_delay);
 		long sprint_duration_ticks = game_seconds_to_ticks_round(settings->sprint_duration);
 		real rest_scale = settings->sprint_rest_scale;
-		long weapon_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index);
+		long weapon_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->primary_weapon_slot);
 		bool weapon_blocks_sprint = false;
 
 		if (weapon_index != NONE)
@@ -2367,8 +2368,8 @@ void __stdcall player_perform_action_requests(long player_index, long unit_index
 	}
 
 	// Either tracking weapon can keep the last target and marker through a brief loss of aim.
-	long primary_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index);
-	long secondary_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->secondary_weapon_index);
+	long primary_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->primary_weapon_slot);
+	long secondary_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->secondary_weapon_slot);
 
 	if ((primary_index != NONE && weapon_is_tracking_target(primary_index)) || (secondary_index != NONE && weapon_is_tracking_target(secondary_index)))
 	{
@@ -2498,7 +2499,8 @@ void players_update_respawn_countdown(void)
 	}
 
 	// Connected players still in the game without a unit share one target. The port can skip a player
-	// without failing the pass, but waiting for everyone to stop riding restarts the countdown and fails the pass.
+	// without failing the pass. But if the player waits for a ride to end and every player unit still rides,
+	// the skip restarts the countdown and fails the pass.
 	if (last_unit_index != NONE)
 	{
 		bool failed = false;
@@ -2671,7 +2673,7 @@ void players_late_update(void)
 					if (g_current_game->simulation_mode != _simulation_distributed_client)
 					{
 						s_event event;
-						game_engine_event_initialize_inline(&event, _match_event_group, _event_teleporter_blocked);
+						game_engine_event_initialize_inline(&event, _game_event_group_general, _event_teleporter_blocked);
 						event.effect_player_index = index;
 						simulation_event_send_game_engine(&event);
 						game_engine_event_dispatch(&event);
@@ -2681,7 +2683,7 @@ void players_late_update(void)
 							// A blocked teleporter uses the fatal fall effect from the globals tag.
 							damage_event_initialize(&damage, ((s_falling_damage_settings *)g_globals_tag->falling_damage)->fatal_fall_damage_index);
 							// The console declares damage_kind as bool. A byte store preserves its value.
-							*(byte *)&damage.damage_kind = _damage_unannounced;
+							*(byte *)&damage.damage_kind = _damage_blocked_teleporter;
 							damage.flags |= (long)k_damage_kill_outright;
 							object_get_damage_owner(player->unit_index, &damage.owner);
 							damage_apply_to_object(&damage, player->unit_index, NONE, NONE, NONE, NULL);
@@ -2743,9 +2745,9 @@ void players_late_update(void)
 			if (!(bool)((object_get_unchecked(root_index)->object_flags >> (long)_object_outside_structure_bit) & 1))
 			{
 				s_loaded_scenario *scenario = g_scenario;
-				for (short trigger = 0; trigger < scenario->relocation_count; ++trigger)
+				for (short trigger = 0; trigger < scenario->bsp_switch_trigger_count; ++trigger)
 				{
-					s_bsp_switch_trigger *volume = (s_bsp_switch_trigger *)(scenario->relocations + trigger * (long)sizeof(s_bsp_switch_trigger));
+					s_bsp_switch_trigger *volume = &scenario->bsp_switch_triggers[trigger];
 					if (volume->source_bsp_index == g_scenario_loaded_structure)
 					{
 						if (trigger_volume_contains_object(player->unit_index, volume->trigger_volume_index))
@@ -2781,7 +2783,7 @@ __declspec(noinline) bool player_can_boot_betrayer(long player_index);
 
 // Updates connections and spawns, rechecking multiplayer respawns in random order.
 // Applies valid input from the player mask to controllable units. input is the tick's s_simulation_tick_controls.
-// Only a local player without a unit can answer a prompt to boot a betrayer.
+// Only a local player without an active unit can answer a prompt to boot a betrayer.
 // @retail 0x14d3a0
 void __stdcall players_update_spawns_and_actions(byte const *input)
 {
@@ -2803,14 +2805,14 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
 		word flags = player->flags_word;
 		if ((flags & k_player_has_left_flag) || !(flags & k_player_connected_flag) || player->unit_index != NONE)
 			continue;
-		if (g_current_game->game_type == _game_state_multiplayer)
+		if (g_current_game->game_mode == _game_mode_multiplayer)
 		{
 			if (g_current_game->simulation_mode != _simulation_distributed_client && game_engine_update_player_respawn(index))
 				pending[count++] = index;
 			else
 				player_predict_spawn_resources(index);
 		}
-		else if (g_current_game->game_type == _game_state_campaign && g_current_game->simulation_mode != _simulation_distributed_client)
+		else if (g_current_game->game_mode == _game_mode_campaign_level && g_current_game->simulation_mode != _simulation_distributed_client)
 		{
 			// In the port, a first spawn with a kept unit waits until the cutscene ends.
 			PORT_CONTINUE_IF((flags & k_player_initial_spawn_flag) && player->kept_unit_index != NONE && cutscene_is_playing());

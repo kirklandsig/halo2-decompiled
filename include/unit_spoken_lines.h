@@ -35,10 +35,11 @@ void __fastcall unit_dialogue_choose_definition(long unit_index, long variant_na
    Priority 12 can interrupt 10 or 11 only after the game has notified listeners of that line.
    Only 15 can start after death. A supplied sound tag other than NONE skips lookup.
    Otherwise entry_index NONE allows silence. Other entries need a sound, even on cooldown.
-   Both pointers are optional. Even on refusal they receive the stored previous_output
-   (initially NONE) and the sound tag or NONE, respectively. */
+   Both pointers are optional. Even on refusal sound_tag_index receives the sound tag or NONE, and
+   unused_output receives the field of that name in s_unit_dialogue_state, which is always NONE.
+   Both callers pass NULL for it. */
 bool __fastcall unit_dialogue_can_start(
-	long unit_index, short entry_index, short priority, long *previous_output, long *sound_tag_index);
+	long unit_index, short entry_index, short priority, long *unused_output, long *sound_tag_index);
 
 /* Marks the unit silent without stopping the sound. If the request holds a record index other than NONE,
    that record leaves the vocalization queue, where lines wait for their turn. The request keeps the index. */

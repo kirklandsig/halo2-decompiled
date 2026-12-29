@@ -1,5 +1,7 @@
-/* A network game gives each entity a slot and a sequence number. Together they form a handle
-   that distinguishes a new occupant from the old one. Linked entities appear and disappear together. */
+/* Declares the functions that manage the table of slots for the entities that machines in a network game share.
+   The slot index and a sequence number form an entity's handle, which distinguishes a new occupant from the old one.
+   A chain is a set of linked entities that appear and disappear together. A channel tracks what one other machine
+   knows. The table's owner is the simulation entity database, which holds the data of the entities. */
 
 #ifndef REPLICATION_ENTITY_TABLE_H
 #define REPLICATION_ENTITY_TABLE_H
@@ -60,7 +62,7 @@ void __fastcall replication_table_initialize(s_replication_entity_table *entitie
 void __fastcall replication_table_queue_deletion(s_replication_entity_table *entities, long handle);
 
 /* Removes a chain from the game and queues its deletion on every attached channel, from tail to head. handle must
-   name the head. Frees the whole chain immediately if no view needs to send the head's deletion. */
+   name the head. Frees the whole chain immediately if no channel needs to send the head's deletion. */
 void __fastcall replication_table_queue_deletion_chain(s_replication_entity_table *entities, long handle);
 
 /* Marks fields of an entity as changed on every channel. A known entity with no pending deletion counts as a new
@@ -74,13 +76,13 @@ void __fastcall replication_table_take_ownership(s_replication_entity_table *ent
 
 /* Attaches a channel and queues the creation of all local entities on it, except those marked for deletion.
    The initial update covers fields that differ from the state the receiver can build from creation data. */
-void __fastcall replication_table_attach_sender(
-	s_replication_entity_table *entities, long channel_index, c_replication_entity_channel *sender);
+void __fastcall replication_table_attach_channel(
+	s_replication_entity_table *entities, long channel_index, c_replication_entity_channel *channel);
 
 /* Puts a received chain into its slots and has the owner create its members. All links stand before the first member
    is created. */
 void __fastcall replication_table_add_chain(
-	s_replication_entity_table *entities, long count, const long *handles, const long *handler_indices,
+	s_replication_entity_table *entities, long count, const long *handles, const long *entity_type_list,
 	const long *update_masks, s_replication_entity_creation *creations);
 
 #endif

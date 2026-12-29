@@ -3,6 +3,8 @@
    may send on it. The three sessions (party, party being joined, match) and the simulation own the channels.
    Owners that talk to the same machine share one.
    Start at network_observer_update, which runs every frame before the connections send their packets.
+   This file sets the limits. s_network_observer::build_packet in network_observer_packet_pacing.cpp applies them to
+   each packet.
 
    Connections: network_observer_attach_channel gives an owner a channel. channel_advance_connection looks up the
    address and starts the handshake, and network_observer_answer_connect_request takes one from another machine.
@@ -21,7 +23,10 @@
    Voice: network_observer_set_voice_restriction sends voice through one machine, the relay, to save upload.
 
    A callback here is what a simulation view attaches to the connection it uses. It is active on the machine
-   that runs the authoritative simulation. */
+   that runs the authoritative simulation.
+
+   Time: the file begins with the network clock (network_clock_now, network_clock_elapsed) and the time since a
+   session started (network_session_time_since_start). Much other network code reads both. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -84,6 +89,7 @@ enum
 		_link_connection_own_client_flag
 };
 
+// Turns a machine's full address into one to send to, with the session key at key_index (xnet_key_registry.cpp).
 bool transport_security_find_address(long key_index, long uses_local_addresses, word port,
 	const XNADDR *xnaddr, s_network_address_and_port *address);
 
@@ -124,7 +130,7 @@ long network_session_time_since_start(const s_session_id *session_id)
 	{
 		c_network_game_session *session = network_session_manager_find_session(session_list, session_id);
 		if (session && session->has_clock_offset)
-			result = GetTickCount() + session->clock_offset_ticks;
+			result = GetTickCount() + session->clock_offset_milliseconds;
 	}
 	return result;
 }
@@ -240,7 +246,7 @@ bool network_observer_get_owner_address(s_network_observer *observer, long owner
 	s_network_address_and_port *address, long *key_index, s_session_id *id, XNKEY *key)
 {
 	bool result = false;
-	if (observer->owners[owner].active && observer->owners[owner].key_index != NONE)
+	if (observer->owners[owner].channel_owner && observer->owners[owner].key_index != NONE)
 	{
 		s_network_address_and_port secure_address;
 		if (transport_security_find_address(observer->owners[owner].key_index, observer->owners[owner].uses_local_addresses,
@@ -360,7 +366,7 @@ void network_observer_set_channel_state(s_network_observer *observer, long state
 			for (long i = 0; i < MAXIMUM_OBSERVER_OWNERS; i++)
 			{
 				if (channel->owner_mask & (1 << i))
-					observer->owners[i].active->channel_closed(channel_index);
+					observer->owners[i].channel_owner->channel_closed(channel_index);
 			}
 		}
 	}
@@ -469,9 +475,9 @@ static inline long observer_time_since(long time)
    messages, or at once if the channel has no address.
    The jumps stand to match the original's code. */
 // @retail 0x77580
-bool network_observer_channel_stalled(s_network_observer *observer, long channel_index, long reason)
+bool network_observer_channel_wind_down(s_network_observer *observer, long channel_index, long reason)
 {
-	bool stalled = false;
+	bool finished = false;
 	bool blocked = true;
 	s_network_observer_channel *channel = &observer->channels[channel_index];
 	if (channel->connection_index != NONE)
@@ -495,8 +501,8 @@ bool network_observer_channel_stalled(s_network_observer *observer, long channel
 		long blocked_time = observer_time_since(channel->blocked_start_time);
 		if (expired || blocked_time > g_network_configuration.observer.blocked_channel_wait_time)
 		{
-			stalled = true;
-			goto finish_stall_check;
+			finished = true;
+			goto end_wind_down;
 		}
 	}
 	else
@@ -504,17 +510,17 @@ bool network_observer_channel_stalled(s_network_observer *observer, long channel
 		channel->blocked_start_time = 0;
 		if (expired)
 		{
-			stalled = true;
-			goto finish_stall_check;
+			finished = true;
+			goto end_wind_down;
 		}
 	}
 	if (!transport_address_is_set(&channel->address))
 	{
-		stalled = true;
-		goto finish_stall_check;
+		finished = true;
+		goto end_wind_down;
 	}
-finish_stall_check:
-	return stalled;
+end_wind_down:
+	return finished;
 }
 
 // Gets the connection status of the channel's address. A channel without an address reports idle,
@@ -537,13 +543,13 @@ long network_observer_required_bits_per_second(s_network_observer *observer, boo
 {
 	long payload_bytes = has_callback ?
 		observer->configuration->callback_payload_bytes : observer->configuration->standard_payload_bytes;
-	return real_to_long((real)(payload_bytes * k_stream_bits_per_byte + k_packet_overhead_bytes * k_stream_bits_per_byte) *
+	return real_to_long((real)(payload_bytes * k_stream_bits_per_byte + k_vdp_overhead_bytes * k_stream_bits_per_byte) *
 		packets_per_second);
 }
 
 /* Drops a channel's address. The observer first closes the connection and flushes pending out-of-band messages.
    For a secure address it also closes the network library's connection behind it.
-   Marking the owner excludes it from address searches until the channel clears its owner flags.
+   Marking the owner excludes it from address searches until the channel clears failed_owner_mask.
    Out-of-band sends can still use that owner. */
 // @retail 0x784a0
 void network_observer_channel_forget_address(s_network_observer *observer, long channel_index, bool mark_owner, long reason)
@@ -560,10 +566,9 @@ void network_observer_channel_forget_address(s_network_observer *observer, long 
 	s_network_address_and_port *address = &channel->address;
 	if (transport_address_is_set(address))
 	{
-		network_message_gateway_send_pending_messages_to_address(
-			(s_network_message_gateway *)observer->out_of_band_sender, address);
+		network_message_gateway_send_pending_messages_to_address(observer->out_of_band_sender, address);
 		if (mark_owner && channel->owner_index >= 0 && channel->owner_index < MAXIMUM_OBSERVER_OWNERS)
-			channel->owner_flags |= 1 << channel->owner_index;
+			channel->failed_owner_mask |= 1 << channel->owner_index;
 		dword ipv4_address;
 		if (transport_address_to_secure_xnet_ip(address, &ipv4_address))
 			XNetUnregisterInAddr(*(IN_ADDR *)&ipv4_address);
@@ -650,8 +655,8 @@ void network_observer_channel_check_connect(s_network_observer *observer, long c
 
 /* Finds an address for the remote machine and returns whether the channel has one.
    It keeps a pending or connected address. Otherwise it tries the channel's owners in order until the
-   credentials of one start a connection. Only a registered owner with a session key that is not marked in
-   owner_flags as failed can supply an address. */
+   credentials of one start a connection. Only a registered owner with a session key that is not in
+   failed_owner_mask can supply an address. */
 // @retail 0x78330
 bool network_observer_channel_find_address(s_network_observer *observer, long channel_index)
 {
@@ -664,7 +669,7 @@ bool network_observer_channel_find_address(s_network_observer *observer, long ch
 	network_observer_channel_forget_address(observer, channel_index, false, _link_connection_close_reason_none);
 	for (long owner = 0; owner < MAXIMUM_OBSERVER_OWNERS; owner++)
 	{
-		if ((channel->owner_mask & (1 << owner)) && !(channel->owner_flags & (1 << owner)) &&
+		if ((channel->owner_mask & (1 << owner)) && !(channel->failed_owner_mask & (1 << owner)) &&
 			network_observer_get_owner_address(observer, owner, &channel->remote_address,
 				&channel->address, &channel->key_index, &channel->id, &channel->key))
 		{
@@ -822,7 +827,7 @@ bool network_observer_channel_needs_host_keepalive(s_network_observer *observer,
 			{
 				for (long owner = 0; owner < MAXIMUM_OBSERVER_OWNERS; owner++)
 				{
-					if ((channel->owner_mask & (1 << owner)) && observer->owners[owner].active->accepts_channel(channel_index))
+					if ((channel->owner_mask & (1 << owner)) && observer->owners[owner].channel_owner->accepts_channel(channel_index))
 					{
 						result = true;
 						goto finish_host_check;
@@ -937,7 +942,7 @@ void network_observer_update_connection(s_network_observer *observer, long chann
 			{
 				for (long i = 0; i < MAXIMUM_OBSERVER_OWNERS; i++)
 					if (channel->owner_mask & (1 << i))
-						observer->owners[i].active->channel_connection_changed(channel_index, channel->local_sequence, false);
+						observer->owners[i].channel_owner->channel_connection_changed(channel_index, channel->local_sequence, false);
 				channel->flags &= ~_network_observer_channel_connected_flag;
 				channel->local_sequence = NONE;
 			}
@@ -965,14 +970,14 @@ void network_observer_update_connection(s_network_observer *observer, long chann
 			// display's live count. The cast reads the counter's 64-bit value member. Taking the address of
 			// the count matches the original's code here and in the other functions that read it.
 			CHANNEL_MEMBER(__int64, channel, send_clock_vblank_count) =
-				*(__int64 *)&g_main_time_last_frame_vblank_count - refresh;
+				*(__int64 *)&g_main_time_last_frame_target_vblank - refresh;
 
 			// Tell the owners. The kept sequence tells a replacement connection from this one.
 			channel->flags |= _network_observer_channel_connected_flag | _network_observer_channel_was_connected_flag;
 			channel->local_sequence = connection->local_sequence;
 			for (long i = 0; i < MAXIMUM_OBSERVER_OWNERS; i++)
 				if (channel->owner_mask & (1 << i))
-					observer->owners[i].active->channel_connection_changed(channel_index, channel->local_sequence, true);
+					observer->owners[i].channel_owner->channel_connection_changed(channel_index, channel->local_sequence, true);
 		}
 	}
 }
@@ -1097,7 +1102,7 @@ long network_observer_attach_channel(s_network_observer *observer, long owner_in
 				channel->congestion_samples.count = same_observer->configuration->outcome_sample_count;
 				network_samples_reset(&channel->congestion_samples);
 				channel->attempts = 0;
-				channel->owner_flags = 0;
+				channel->failed_owner_mask = 0;
 				channel->owner_index = NONE;
 				network_observer_channel_forget_address(same_observer, index, false, _link_connection_close_reason_none);
 				result = index;
@@ -1112,7 +1117,7 @@ long network_observer_attach_channel(s_network_observer *observer, long owner_in
 		s_network_observer_channel *channel = &same_observer->channels[result];
 		channel->owner_mask |= (byte)(1 << owner_index);
 		if (channel->flags & _network_observer_channel_connected_flag)
-			same_observer->owners[owner_index].active->channel_connection_changed(result, channel->local_sequence, true);
+			same_observer->owners[owner_index].channel_owner->channel_connection_changed(result, channel->local_sequence, true);
 	}
 	return result;
 }
@@ -1137,7 +1142,7 @@ real network_observer_packet_rate_for_budget(s_network_observer *observer, long 
 	long payload_bytes = has_callback ?
 		observer->configuration->callback_payload_bytes : observer->configuration->standard_payload_bytes;
 	real affordable_rate = (real)budget /
-		(real)(payload_bytes * k_stream_bits_per_byte + k_packet_overhead_bytes * k_stream_bits_per_byte);
+		(real)(payload_bytes * k_stream_bits_per_byte + k_vdp_overhead_bytes * k_stream_bits_per_byte);
 	long rate_count = observer->configuration->packet_rate_count;
 	real result = 0.0f;
 	for (long i = 0; i < rate_count - 1; i++)
@@ -1219,7 +1224,8 @@ real network_observer_rate_above(s_network_observer *observer, real minimum, boo
 // measurements and the shared budget.
 // @retail 0x75970
 bool network_observer_initialize(s_network_observer *observer, void *packet_link,
-	s_network_observer_configuration *configuration, void *protocol_registry, void *out_of_band_sender)
+	s_network_observer_configuration *configuration, void *protocol_registry,
+	s_network_message_gateway *out_of_band_sender)
 {
 	observer->packet_link = packet_link;
 	observer->protocol_registry = protocol_registry;
@@ -1587,8 +1593,8 @@ void network_observer_channel_record_outcome(s_network_observer *observer, long 
 
 // Starts measuring a channel, which makes it active, and assigns its budget, burst and packet rate.
 // If the initial budget would take the active channels over their combined limit, the new channel gets an equal
-// share instead and the other budgets and bursts are rescaled to fit. The configured minimums can still put the
-// total over the limit.
+// share instead and the others are scaled to take up the rest, which can also raise them. The configured minimums
+// can still put the total over the limit.
 // @retail 0x78e60
 void network_observer_channel_start_bandwidth(s_network_observer *observer, long index)
 {
@@ -1639,7 +1645,7 @@ void network_observer_channel_start_bandwidth(s_network_observer *observer, long
 	}
 
 	// Share out the limit, or what the other channels already hold if that is more. The new channel gets an equal
-	// share, and one factor for all fits the other budgets and bursts into the rest.
+	// share. One factor for all scales the other budgets and bursts, down or up, to take the rest.
 	if (requested > limit)
 	{
 		long pool = allocated_budget > limit ? allocated_budget : limit;
@@ -2486,7 +2492,7 @@ void network_observer_control_bandwidth(s_network_observer *observer)
 				bool wanted = false;
 				for (long owner = 0; owner < MAXIMUM_OBSERVER_OWNERS; owner++)
 				{
-					if ((base->owner_mask & (1 << owner)) && observer->owners[owner].active->channel_is_trusted(i))
+					if ((base->owner_mask & (1 << owner)) && observer->owners[owner].channel_owner->channel_is_trusted(i))
 					{
 						wanted = true;
 						break;
@@ -2613,7 +2619,7 @@ static __forceinline real observer_budget_rate(s_network_observer *observer, lon
 	real frame_rate = network_frame_rate();
 	long payload_bytes = observer->configuration->callback_payload_bytes;
 	real affordable_rate = (real)budget /
-		(real)(payload_bytes * k_stream_bits_per_byte + k_packet_overhead_bytes * k_stream_bits_per_byte);
+		(real)(payload_bytes * k_stream_bits_per_byte + k_vdp_overhead_bytes * k_stream_bits_per_byte);
 	long rate_count = observer->configuration->packet_rate_count;
 	real result = 0.0f;
 	for (long i = 0; i < rate_count - 1; i++)
@@ -2877,7 +2883,7 @@ void s_network_observer::channel_advance_connection(long channel_index)
 		{
 			network_observer_set_channel_state(observer, _network_observer_channel_state_find_address, channel_index);
 			channel->attempts = 0;
-			channel->owner_flags = 0;
+			channel->failed_owner_mask = 0;
 			channel->owner_index = NONE;
 			network_observer_channel_forget_address(observer, channel_index, false, _link_connection_close_reason_none);
 			network_observer_channel_check_connect(observer, channel_index);
@@ -2922,12 +2928,12 @@ void s_network_observer::channel_advance_connection(long channel_index)
 			// Retries need a willing owner, as does the first attempt after a disconnect.
 			for (long i = 0; i < MAXIMUM_OBSERVER_OWNERS; i++)
 				if ((channel->owner_mask & (1 << i)) &&
-					observer->owners[i].active->channel_may_retry_connection(channel_index,
+					observer->owners[i].channel_owner->channel_may_retry_connection(channel_index,
 						(channel->flags >> (long)_network_observer_channel_was_connected_bit) & 1))
 					owner_allows_retry = true;
 			if (!owner_allows_retry)
 			{
-				if (network_observer_channel_stalled(observer, channel_index, _link_connection_close_reason_none))
+				if (network_observer_channel_wind_down(observer, channel_index, _link_connection_close_reason_none))
 				{
 					network_observer_channel_forget_address(observer, channel_index, false, _link_connection_close_reason_none);
 					network_observer_set_channel_state(observer, _network_observer_channel_state_closed, channel_index);
@@ -2978,6 +2984,7 @@ void s_network_observer::channel_advance_connection(long channel_index)
 	}
 }
 
+// Finds the machine and the session behind a network address (network_session_codecs.cpp).
 bool transport_security_resolve_address(const s_network_address_and_port *address, long uses_local_addresses,
 	long *index_out, XNKID *kid_out, XNKEY *key_out, XNADDR *xnaddr_out);
 
@@ -3146,8 +3153,10 @@ void network_observer_request_channel(s_network_observer *observer, long channel
 	}
 }
 
-// Runs the observer for one frame, before the connections send their packets. It winds down channels without owners,
-// advances the other connections, closes those to silent machines and adjusts the limits for game traffic and voice.
+// Runs the observer for one frame, before the connections send their packets. A channel without owners is wound down.
+// For the others it follows the address and the connection, starts the lookup or handshake that is due, closes the
+// connection if the machine has gone silent and measures the quality of service once. Then it adjusts the limits for
+// game traffic and voice.
 // @retail 0x75da0
 void network_observer_update(s_network_observer *observer)
 {
@@ -3156,7 +3165,8 @@ void network_observer_update(s_network_observer *observer)
 		s_network_observer_channel *channel = &observer->channels[i];
 		if (channel->state)
 		{
-			if (!channel->owner_mask && network_observer_channel_stalled(observer, i, _link_connection_close_reason_channel_unused))
+			if (!channel->owner_mask &&
+				network_observer_channel_wind_down(observer, i, _link_connection_close_reason_channel_unused))
 				network_observer_channel_dispose(observer, i);
 			if (channel->state)
 			{

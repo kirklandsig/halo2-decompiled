@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-// Handles spawning and returning Oddballs, scoring possession and giving carriers bonuses.
-// Also counts kills by and of carriers and lets balls influence where players spawn.
+// The rules of Oddball, with and without teams: spawning and returning balls, scoring possession and giving carriers
+// bonuses.
+// Also counts kills by and of carriers, tells a carrier that they hold a ball and lets balls influence where players
+// spawn.
 // oddball_update_ball is one tick of a ball's life. c_ball_possession_engine::update in game_engine_defaults.cpp
 // calls it for each ball with a home marker, or oddball_spawn_ball if the ball is missing. That file also starts a
 // ball's scoring timer on pickup and stops it on drop. Each ball has its own objective slot.
@@ -39,14 +41,12 @@
 
 enum
 {
-	_notice_ball_carrier = 0xe,
-	// The two entries for a ball in the table of spawn influences (player_spawn_influences.cpp). Each has radii and
-	// a weight of its own. Which of them draws players to the ball or keeps them away is up to the tag and the map.
-	_spawn_ball_first = 5,
-	_spawn_ball_second = 6,
+	_notice_ball_carrier = 0xe, // a status message, with a number beside those in game_engine_shared_rules.cpp
+	// Events of the group _game_event_group_oddball
 	_oddball_event_spawned = 1,
 	_oddball_event_returned = 4,
 	_oddball_event_five_possession_intervals = 5,
+	// The statistic "oddball-time-with-ball" (game_results_record_and_updates.cpp), beside those of e_game_statistic
 	_statistic_ball_time = 0x17
 };
 
@@ -57,8 +57,7 @@ c_ball_possession_engine g_ball_possession_engine_object;
 // The game engine table uses this pointer at startup.
 c_game_engine *g_ball_possession_mode_engine = &g_ball_possession_engine_object;
 
-// Returns true if the ball has a home marker and copies its position if requested.
-// The lookup stays out of line for both spawning and returning the ball to match the original's code.
+// Declared noinline, so that spawning and returning a ball both call it, to match the original's code.
 __declspec(noinline) bool oddball_get_home_position(point3f *position, long ball_index);
 
 // Tells whether a ball has a home marker, and copies the marker's position if position is given.
@@ -187,8 +186,8 @@ void c_ball_possession_engine::add_spawn_influences(long player_index, long list
 			long object_index = entry->object_index;
 			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 
-			spawn_influence_add_by_type(_spawn_ball_second, &object->bounds_center, (s_spawn_influence_list *)list_pointer);
-			spawn_influence_add_by_type(_spawn_ball_first, &object->bounds_center, (s_spawn_influence_list *)list_pointer);
+			spawn_influence_add_by_type(_spawn_ball_added_first, &object->bounds_center, (s_spawn_influence_list *)list_pointer);
+			spawn_influence_add_by_type(_spawn_ball_added_second, &object->bounds_center, (s_spawn_influence_list *)list_pointer);
 		}
 	}
 }
@@ -210,8 +209,7 @@ void __stdcall oddball_update_ball(long ball_index)
 		dword maximum_away_ticks = g_game_time_globals->ticks_per_second * k_ball_return_seconds;
 		point3f position;
 
-		// The return test queries the carried position but checks distance from home separately.
-		// This sample goes unused. The home and kill plane tests each obtain their own position.
+		// The position read here goes unused. The home and kill plane tests each obtain their own position.
 		item_get_position_or_carrier_head(entry->object_index, &position);
 		if (entry->carrier_player_index == NONE && ball_is_away_from_home(ball_index))
 		{
@@ -264,7 +262,8 @@ void __stdcall oddball_update_ball(long ball_index)
 					*restart_timer = (char)g_game_time_globals->ticks_per_second;
 					g_oddball_game_state->possession_intervals[ball_index]++;
 
-					/* A successful award also increments _statistic_ball_time in oddball_award_carrier_point. */
+					/* oddball_award_carrier_point adds one to the same statistic when the carrier gets a point, so such an
+					   interval counts twice. */
 					game_results_add_player_counter(entry->carrier_player_index, game_engine_is_team_game(),
 						_statistic_ball_time, 1);
 

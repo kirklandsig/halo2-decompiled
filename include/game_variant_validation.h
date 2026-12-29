@@ -31,9 +31,9 @@ enum
 	k_variant_hill_mask = 0x1f,
 	k_variant_juggernaut_mask = 0x7f,
 	k_variant_setting_0e_limit = 2,
-	k_variant_setting_0f_limit = 0x10,
+	k_variant_setting_0f_limit = 16,
 	k_variant_max_seconds = 0x7fff,
-	k_variant_max_bomb_seconds = 0xf
+	k_variant_max_bomb_seconds = 15
 };
 
 /* The highest valid values of the other settings. The network codec sends most of them in as few bits as these
@@ -51,8 +51,8 @@ enum
 	k_variant_max_vehicle_choice_1_2 = 7,
 	k_variant_max_vehicle_choice_3_5 = 4,
 	k_variant_max_vehicle_choice_6_7 = 6,
-	k_variant_max_pickup_palette = 0x13,
-	k_variant_max_starting_weapon = 0x14,
+	k_variant_max_pickup_palette = 19,     /* k_random_weapon_set */
+	k_variant_max_starting_weapon = 20,    /* _starting_weapon_for_slot_17 (multiplayer_starting_weapons.cpp) */
 	k_variant_max_speed = 2,
 	k_variant_max_carrier_damage = 1,
 	k_variant_max_marker_mode = 3,
@@ -104,16 +104,21 @@ enum e_variant_engine_bit
 enum
 {
 	k_variant_default_rules = 0xf9a,
-	k_variant_default_slayer_score = 0x19,
-	k_variant_default_juggernaut_score = 0xf,
-	k_variant_default_hill_score = 0x78,
-	k_variant_default_ball_score = 0x78,
-	k_variant_default_territories_score = 0x12c,
+
+	/* score_limit of s_game_variant, the score that wins a round */
+	k_variant_default_slayer_score = 25,
+	k_variant_default_juggernaut_score = 15,
+	k_variant_default_hill_score = 120,
+	k_variant_default_ball_score = 120,
+	k_variant_default_territories_score = 300,
 	k_variant_default_ctf_score = 3,
 	k_variant_default_assault_score = 3,
+
 	k_variant_default_juggernaut_speed = 2,
 	k_variant_default_ball_count = 1,
 	k_variant_default_territory_count = 3,
+
+	/* choices for round_limit */
 	_variant_single_round = 0,
 	_play_two_rounds = 1,
 	_play_four_rounds = 2,
@@ -121,6 +126,8 @@ enum
 	_first_to_two_rounds = 4,
 	_first_to_three_rounds = 5,
 	_first_to_four_rounds = 6,
+
+	/* starting_lives, shield_mode, team_scoring, team_respawn_mode and the respawn rates */
 	_variant_unlimited_lives = 0,
 	_variant_normal_shields = 0,
 	_variant_no_shields = 1,
@@ -132,9 +139,13 @@ enum
 	_variant_respawn_in_waves = 1,
 	_variant_individual_respawn = 2,
 	_variant_normal_respawn_rate = 0,
+
+	/* vehicles, map weapons and starting weapons as the map has them */
 	_variant_map_vehicle = 0,
 	_variant_map_pickups = 0,
 	_variant_map_weapon = 0,
+
+	/* the settings of a flag, bomb or ball: carrier_damage, carrier_speed, objective_mode and marker_mode */
 	_variant_carrier_extra_damage = 0,
 	_variant_carrier_speed_75_percent = 0,
 	_variant_team_objectives = 0,
@@ -143,25 +154,30 @@ enum
 	k_variant_default_ball_marker = 0,     /* Loose balls and enemy carriers. */
 	k_variant_default_assault_marker = 1,  /* Enemy bomb dropped away from home. */
 	k_variant_default_ctf_marker = 0,      /* Own flag dropped away from home. */
-	k_variant_default_round_seconds = 0x1e0,
+
+	k_variant_default_round_seconds = 480,
 	k_variant_default_team_respawn_seconds = 10,
 	k_variant_default_respawn_seconds = 5,
 	k_variant_default_betrayal_seconds = 10,
-	k_variant_default_hill_seconds = 0x3c,
+	k_variant_default_hill_seconds = 60,
 	k_variant_default_arm_seconds = 5,
 	k_variant_default_fuse_seconds = 3,
-	k_variant_default_reset_seconds = 0x1e,
+	k_variant_default_reset_seconds = 30,
 	k_variant_default_capture_seconds = 5,
 	k_variant_default_neutralization_seconds = 5,
-	/* The engine_flags that the defaults of each game type turn off and on. */
+
+	/* The engine_flags that the defaults of each game type turn off and on. Slayer and Juggernaut give the bits
+	   meanings of their own, so their masks stand as numbers. */
 	k_slayer_default_off = 5,         /* Bonus points and the death penalty. */
 	k_slayer_default_on = 2,          /* The suicide penalty. */
 	k_juggernaut_default_off = 0x24,  /* Camouflage and unlimited ammunition. */
 	k_juggernaut_default_on = 0x1b,   /* Motion sensor, extra shields, bystander kill penalty and extra damage. */
-	k_assault_default_off = 0xdc,     /* Bits 2, 3, 4, 6 and 7 of e_variant_engine_bit. */
-	k_assault_default_on = 0x22,      /* Overtime, and a dropped bomb keeps its charge. */
-	k_ctf_default_off = 0xfc,         /* Bits 2 through 7 of e_variant_engine_bit. */
-	k_ctf_default_on = 2              /* Overtime. */
+	k_assault_default_off = (1 << _variant_touch_return_bit) | (1 << _variant_home_flag_bit) |
+		(1 << _variant_carrier_vehicle_bit) | (1 << _variant_carrier_resistance_bit) |
+		(1 << _variant_carrier_camouflage_bit),
+	k_assault_default_on = (1 << _variant_objective_overtime_bit) | (1 << _variant_retained_charge_bit),
+	k_ctf_default_off = k_assault_default_off | (1 << _variant_retained_charge_bit),
+	k_ctf_default_on = 1 << _variant_objective_overtime_bit
 };
 
 /* The weapon sets are the choices for map_pickup_palette. game_engine_apply_weapon_set replaces or removes
@@ -191,13 +207,13 @@ enum e_weapon_set_choice
 	k_random_weapon_set = 19                     /* one of 2 to 18, the same throughout a game */
 };
 
-/* Capture the Flag (engine type 1) and Assault (9) share these settings. Times are in seconds.
+/* Capture the Flag and Assault share these settings. Times are in seconds.
    For the team's own flag, marker modes 0, 1 and 2 mean dropped, always and away from home.
    For an enemy bomb, they mean always, dropped and armed. Mode 3 hides these markers.
    Both games default to the dropped item rule. */
 struct s_game_variant_flag_settings
 {
-	dword flags;                /* 8 bits */
+	dword flags;                /* 8 bits (e_variant_engine_bit) */
 	long reset_time;            /* 0..0x7fff */
 	long carrier_speed;         /* 0..2 for 75%, 100% and 125% of normal speed */
 	long carrier_damage;        /* 0..1, where 0 gives the carrier extra damage */
@@ -207,7 +223,7 @@ struct s_game_variant_flag_settings
 	short bomb_fuse_time;       /* 0..15 (assault) */
 };
 
-/* Oddball (engine type 3) defaults to marker mode 0, which marks loose balls and enemy carriers.
+/* The settings of Oddball. It defaults to marker mode 0, which marks loose balls and enemy carriers.
    Mode 1 marks only loose balls. Modes 2 and 3 suppress these ball markers. */
 struct s_game_variant_ball_settings
 {
@@ -218,16 +234,16 @@ struct s_game_variant_ball_settings
 	short marker_mode;          /* 0..3 */
 };
 
-/* The settings of king of the hill (engine type 4) and juggernaut (7). mode_parameter is the number of
-   seconds between moves of the hill (0..0x7fff), or the speed of the juggernaut (0..2 for 75%, 100% and
-   150% of normal speed). */
+/* King of the Hill and Juggernaut share these settings. mode_parameter is the number of seconds between moves
+   of the hill (0..0x7fff), or the speed of the juggernaut (0..2 for 75%, 100% and 150% of normal speed). */
 struct s_game_variant_king_settings
 {
 	dword flags;                /* 5 bits (king), 7 bits (juggernaut) */
 	short mode_parameter;
 };
 
-/* Territories counts both neutralization and capture times in seconds. */
+/* The settings of Territories: how many there are, and the seconds that it takes to neutralize one held by an
+   enemy and to capture it. */
 struct s_game_variant_territories_settings
 {
 	short territory_count;      /* 1..8 */
@@ -294,7 +310,7 @@ struct s_game_variant
 	char seventh_vehicle_choice;
 	char map_pickup_palette;
 	char weapon_respawn_rate;
-	/* Both starting weapons use the _starting_weapon_* numbers in multiplayer_starting_weapons.cpp. */
+	/* Both starting weapons are an e_starting_weapon_setting, or _variant_map_weapon. */
 	char primary_starting_weapon;
 	char secondary_starting_weapon;
 	byte unknownd8[k_game_variant_engine_settings_offset - 0xd8];

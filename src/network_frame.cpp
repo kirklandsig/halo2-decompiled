@@ -83,12 +83,12 @@ void network_send_frame_updates(void)
 		if (!g_simulation_halted)
 		{
 			c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
-			long state = world->state;
+			long role = world->role;
 			// Keep the overlapping distribution and authority tests to match the original code.
-			if (state != _world_unused && g_current_game && g_current_game->is_running &&
-				(state == _world_distributed_authority || state == _world_distributed_client) &&
-				state != _world_synchronous_client && state != _world_distributed_client)
-				entry_table_flush_updates(&world->distribution->replicated_entries);
+			if (role != _world_unused && g_current_game && g_current_game->is_running &&
+				(role == _world_distributed_authority || role == _world_distributed_client) &&
+				role != _world_synchronous_client && role != _world_distributed_client)
+				entry_table_flush_updates(&world->distribution->entity_store);
 		}
 		network_link_update_connections(g_network_packet_transport);
 		network_message_gateway_send_pending_messages(g_network_out_of_band_sender);

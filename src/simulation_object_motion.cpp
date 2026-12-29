@@ -15,10 +15,14 @@
 #include "simulation_object_correction_choice.h"
 #include "object_kinds.h"
 
-// Byte addressing keeps the pose reads separate to match the original's code.
+// The header of an object and the object itself, both as bytes. Byte addressing keeps the pose reads separate to match
+// the original's code.
 #define OBJECT_HEADER_BYTES(index) (g_object_headers->data + ((index) & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum))
 #define OBJECT_BYTES(index) (*(byte **)(OBJECT_HEADER_BYTES(index) + (long)offsetof(s_object_header_datum, object)))
 
+// Squares of limits. While steering, a velocity reported by the controlling player counts only if it differs from the
+// current one by more than the first limit (linear, world units per second) or the second (angular, radians per
+// second). The third is the longest move in world units that can be smoothed.
 #define k_linear_change_squared 0.06f
 #define k_angular_change_squared 0.01f
 #define k_smoothing_distance_squared 1.0f
@@ -30,7 +34,7 @@ void simulation_object_move_at_once(long index, point3f const *position, vector3
 // steering it or leaving it alone. Steering needs at least one velocity. A biped for which
 // biped_skips_steering returns true skips steering but can move at once.
 // @retail 0xaa260
-void simulation_object_correct_motion(long selection, long object_index, vector3f const *linear, long mode,
+void simulation_object_correct_motion(long selection, long object_index, vector3f const *linear, long motion_source,
 	point3f const *position, vector3f const *forward, vector3f const *up, vector3f const *angular)
 {
 	switch (selection)
@@ -60,7 +64,7 @@ void simulation_object_correct_motion(long selection, long object_index, vector3
 					difference.i = linear->i - desired_linear.i;
 					difference.j = linear->j - desired_linear.j;
 					difference.k = linear->k - desired_linear.k;
-					if (mode == _motion_from_controlling_player && !(difference.j * difference.j +
+					if (motion_source == _motion_from_controlling_player && !(difference.j * difference.j +
 						(difference.i * difference.i + difference.k * difference.k) > k_linear_change_squared))
 						change_linear = false;
 					else
@@ -72,7 +76,7 @@ void simulation_object_correct_motion(long selection, long object_index, vector3
 					difference.i = angular->i - desired_angular.i;
 					difference.j = angular->j - desired_angular.j;
 					difference.k = angular->k - desired_angular.k;
-					if (mode == _motion_from_controlling_player &&
+					if (motion_source == _motion_from_controlling_player &&
 						!(difference.k * difference.k + difference.j * difference.j +
 							difference.i * difference.i > k_angular_change_squared))
 						change_angular = false;
@@ -97,8 +101,10 @@ void simulation_object_correct_motion(long selection, long object_index, vector3
 }
 
 // Applies the supplied motion at once. A supplied forward requires up. A rejected position can mark the
-// object for deletion. A position correction clears smoothing unless an unattached biped outside local
-// client control moves at most one world unit. Without a position, both axes can start smoothing a turn.
+// object for deletion. Smoothing shows the object on its way from the old pose to the new one. A position
+// correction is smoothed only for a biped that has no parent, moves at most one world unit and is not
+// controlled by a local player on a client. Any other position correction clears smoothing.
+// Without a position, both axes can start smoothing a turn.
 // @retail 0xaab40
 void simulation_object_move_at_once(long object_index, point3f const *position, vector3f const *forward,
 	vector3f const *up, vector3f const *linear, vector3f const *angular)

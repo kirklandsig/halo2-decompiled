@@ -1,5 +1,8 @@
-/* The recent players list keeps names, appearances and levels on disk. The online service
-   exchanges the same details as a name and three numbers. */
+/* The records of the player cache. It keeps the names, appearances and highest levels of local players,
+   players met recently and players requested by a screen. The cache is saved as one file, and the
+   recent players list in the menu is read from it. The online service exchanges the same details
+   as a name and three numbers.
+   Start at s_recent_players_file. The functions are in recent_players_cache.cpp. */
 
 #ifndef RECENT_PLAYER_RECORDS_H
 #define RECENT_PLAYER_RECORDS_H
@@ -155,7 +158,8 @@ CHECK_LAYOUT(offsetof(s_recent_players_file, entry_count) == 0x8 &&
 
 extern s_recent_players_file g_recent_players_file;
 
-/* Entries in account order, with the most recent at the head of each linked list. */
+/* The entries of the cache as an array of records. The first entry_count are in use, sorted by the bytes
+   of player.identity. The links in each entry give the two chains. */
 #define RECENT_PLAYER_ENTRIES \
 	(*(s_player_configuration_cache_entry (*)[k_recent_player_limit])g_recent_players_file.entries)
 

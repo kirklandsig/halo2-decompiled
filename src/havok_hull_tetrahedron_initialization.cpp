@@ -1,5 +1,5 @@
 // @flags /O2 /GL- /GX
-// The penetration hull starts as a tetrahedron whose corners are the four input points.
+// The constructor of c_havok_penetration_hull, which starts as a tetrahedron with the four input points as corners.
 // The physics grows this hull to find how deeply two shapes overlap. havok_penetration_hull.h describes it.
 // The hull has room for 100 face pointers, 100 faces and 55 vertices. The search stops if a new point
 // needs more vertices or faces than that.
@@ -17,19 +17,22 @@ enum
 
 struct s_havok_penetration_hull_face;
 
+// s_havok_hull_fan_vertex of havok_penetration_hull.h, with the edge as a plain pointer.
 struct s_havok_hull_seed_vertex
 {
 	__m128 position;
 	void *horizon_edge;
-	char unknown14[0xc];
+	char vertex_padding[0xc];
 };
 
+// The bytes of s_havok_penetration_hull_face from the same header.
 struct s_havok_hull_seed_face
 {
 	__m128 normal;
-	char unknown10[0x40];
+	char distance_edges_and_mark[0x40];
 };
 
+// An array with room for count elements inside itself. It starts empty.
 // The high bit keeps the destructor from freeing the embedded array.
 #define HAVOK_EMBEDDED_ARRAY(name, type, count, tag) \
 	struct name \
@@ -62,8 +65,6 @@ HAVOK_EMBEDDED_ARRAY(s_havok_hull_builder_vertices, s_havok_hull_seed_vertex,
 	k_havok_hull_embedded_vertex_count, k_havok_array_block_tag)
 
 // This view of c_havok_penetration_hull has arrays with constructors to match the original's code.
-// The seed vertex and the seed face stand for s_havok_hull_fan_vertex and s_havok_penetration_hull_face
-// in havok_penetration_hull.h. The unknown bytes of the face hold its distance, edges and mark.
 #define c_havok_penetration_hull_construction_view c_havok_penetration_hull
 class c_havok_penetration_hull_construction_view
 {

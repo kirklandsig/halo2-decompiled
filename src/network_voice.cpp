@@ -8,7 +8,9 @@
      - the players of that session on this machine and their voice state
      - the channels, which queue each player's outgoing speech, and the layout of a voice packet
      - who hears whom: by side, distance, radio and death in a game, all together or by team in the lobby
-     - the routes to other machines, and playback on a headset, on the speakers or not at all
+     - how a voice is played: on a headset, on the speakers or not at all
+     - the routes to other machines
+     - the update of each frame, and the reading of the packets that arrive
 
    Nearby voices can sound as if they come from the talker's position. Chat in a running game is called
    active here and chat in the lobby passive. A session's roster (s_network_session_membership) lists its
@@ -99,7 +101,8 @@ enum
 	k_voice_mixbin_count = 4,
 	k_empty_voice_allocation_size = 0x200,
 	k_voice_menu_pool_size = 0x61800,
-	/* the control words of the processor with all floating point exceptions masked */
+	/* k_voice_fpu_exceptions is a whole x87 control word: 53-bit precision, round to nearest and all exceptions
+	   masked. The two masks after it choose the bits that a call changes: the exception masks or all of them. */
 	k_voice_fpu_exceptions = 0x9001f,
 	k_fpu_control_mask = 0x8001f,
 	k_fpu_all_control_bits = 0xfffff,
@@ -1024,7 +1027,7 @@ void voice_start_engine(void)
 	if (g_voice_globals.initialized)
 	{
 		long mode = g_voice_globals.pool_mode;
-		if (mode == _voice_pool_chat || g_current_game->game_type == _game_state_campaign && mode == _voice_pool_mail)
+		if (mode == _voice_pool_chat || g_current_game->game_mode == _game_mode_campaign_level && mode == _voice_pool_mail)
 		{
 			if (!g_voice_xhv.initialized)
 				voice_xhv_initialize(&g_voice_xhv, mode);
@@ -1482,6 +1485,7 @@ struct s_voice_route
 	word deferred_members;
 };
 
+// One block of speech in a channel's queue. A packet on the wire can hold many of them.
 // The queue keeps the original route while pending_members shrinks with each send.
 #pragma pack(push, 2)
 struct s_voice_packet
@@ -1931,7 +1935,7 @@ void voice_reset_globals(void)
 	g_voice_globals.initialized = true;
 }
 
-// Queues a voice packet and its route on an active channel.
+// Queues a block of compressed voice and its route on an active channel.
 // If the new entry would fill the queue, the channel discards its backlog first.
 // @retail 0x55b40
 void voice_channel_add_packet(s_voice_channel *channel, const s_voice_route *route,
@@ -2177,7 +2181,8 @@ bool voice_player_is_speaking(long player_slot)
 }
 
 // Routes speech from a local port to the destination machines and queues it on the player's channel.
-// A nonempty radio mask marks each block as radio speech even if no radio listener qualifies.
+// Each block counts as radio speech if the player's radio mask names anybody. This holds even if mutes or
+// voice settings have removed all of those players from the listeners.
 // @retail 0x53a20
 void __stdcall voice_send_local_chat_data(DWORD port, VOID *data, DWORD size)
 {
@@ -2210,6 +2215,8 @@ void __stdcall voice_send_local_chat_data(DWORD port, VOID *data, DWORD size)
 		}
 	}
 }
+
+/* ---- sides, the chat mode and the relay ---- */
 
 // Returns a mask of match members who also belong to the party.
 // Returns zero unless voice uses the match and both sessions exist.
@@ -2610,7 +2617,9 @@ void voice_choose_relay_member(void)
 	}
 }
 
-/* How a player hears another. */
+/* ---- how a voice is played, and the dead and nearby listeners ---- */
+
+/* How a player hears another. This is not the route to other machines, which is s_voice_route. */
 enum e_voice_route
 {
 	_voice_route_none,
@@ -2723,7 +2732,8 @@ static __forceinline long voice_route_drop_if_muted(long talker, long playback)
 
 // Chooses how a listener hears a talker from the voice route and the controller's output setting.
 // Either player can mute the conversation. Any local player's mute also blocks speaker playback.
-// The result selects silence, the headset, even speaker playback or sound from the talker's position.
+// The result is an e_voice_playback: silence, the headset, evenly on the speakers, or on the speakers from
+// the talker's position.
 // @retail 0x57d60
 long voice_route_apply_port_output(long route, long listener, long talker)
 {
@@ -2951,7 +2961,9 @@ void __stdcall voice_player_settings_update_proximity(s_voice_player_settings *s
 	}
 }
 
-// Returns whether the route includes the given machine.
+/* ---- the routes to other machines ---- */
+
+// Returns true if a mask of machines includes the given one.
 static __forceinline bool voice_route_contains_member(dword members, long member_index)
 {
 	dword tested_members = members;
@@ -3066,6 +3078,8 @@ finish:
 	output->members = selected;
 	output->deferred_members = deferred;
 }
+
+/* ---- the update of each frame ---- */
 
 // Records the players of the session, and drops the voice waiting in the channels when they have changed
 // since the last call. `reason` says what has changed, but nothing reads it.
@@ -3504,6 +3518,8 @@ void voice_run_frame(void)
 		}
 	}
 }
+
+/* ---- reading a voice packet ---- */
 
 // Returns the packet's count or player index clamped to the caller's range.
 static inline long voice_packet_clamp_value(byte value, long minimum, long maximum)

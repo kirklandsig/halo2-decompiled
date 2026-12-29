@@ -1,5 +1,7 @@
 /* The game's sound, animation, graphics and font caches keep their data in blocks of consecutive
-   pages. Each cache supplies the memory and tells the allocator which blocks it can evict. */
+   pages. Each cache supplies the memory and tells the allocator which blocks it can evict.
+   Start at physical_memory_new, which sets up a cache, and at physical_memory_allocator_reserve, which finds room
+   for a block. */
 
 #ifndef PHYSICAL_MEMORY_H
 #define PHYSICAL_MEMORY_H
@@ -41,15 +43,17 @@ struct s_physical_block
 	long time; /* Last use in cache ticks. The animation cache backdates advance reads by priority. */
 };
 
-/* The cache can reclaim its data before deletion and protect a busy block from eviction.
+/* The functions that a cache supplies. Each receives the handle of a block, its datum index in the block pool
+   (data_array.h): the slot number in the low half and the block's salt in the high half.
+   The cache can reclaim its data before deletion and protect a busy block from eviction.
    The allocator stores the state callback but never calls it. */
-typedef void (__stdcall *physical_block_delete_proc)(long block_index);
-typedef bool (__stdcall *physical_block_busy_proc)(long block_index);
-typedef byte (__stdcall *physical_block_state_proc)(long block_index);
+typedef void (__stdcall *physical_block_delete_proc)(long block_handle);
+typedef bool (__stdcall *physical_block_busy_proc)(long block_handle);
+typedef byte (__stdcall *physical_block_state_proc)(long block_handle);
 
-/* Each cache keeps its block pool immediately after the allocator. A page is 2 to the power
-   page_shift bytes. A new frame advances the cache clock one tick. The animation cache can also
-   advance it between allocation attempts. */
+/* The allocator of one cache: its functions, its clock and its list of blocks, whose pool lies right behind it.
+   A page is 2 to the power page_shift bytes. A new frame advances the clock one tick. The animation cache can
+   also advance it between allocation attempts. */
 struct s_page_cache_allocator
 {
 	char name[k_page_cache_name_size];
@@ -69,72 +73,73 @@ struct s_page_cache_allocator
 	dword signature;
 	c_data_allocator *allocator;
 
-	/* Discards every block that extends past the new end, including busy blocks. */
+	/* Changes how many pages the cache has. Discards every block that extends past the new end, busy ones too. */
 	void set_page_count(long pages);
 
-	/* Calls the owner's delete callback before unlinking the block and releasing its record. */
+	/* Frees a block. Calls the cache's delete function before unlinking the block and releasing its record. */
 	void block_delete(long handle);
 };
 
-/* Starts an empty cache. Storage following manager must hold the pool, maximum_count block
+/* Starts an empty cache. The memory right behind cache must hold the pool, maximum_count block
    records and one bitmap bit per record, rounded up to a whole word. */
-void physical_memory_allocator_setup(s_page_cache_allocator *manager,
+void physical_memory_allocator_setup(s_page_cache_allocator *cache,
 	const char *name, long page_count, long page_shift,
 	long maximum_count, physical_block_delete_proc delete_proc, physical_block_busy_proc busy_proc,
 	physical_block_state_proc state_proc, c_data_allocator *allocator);
 
-/* Allocates and initializes the manager, block pool and bitmap together. */
+/* Allocates a cache's allocator, block pool and bitmap in one piece and starts it empty. The cache supplies the
+   memory for the pages themselves. */
 inline s_page_cache_allocator *physical_memory_new(const char *name, long page_count, long page_shift,
 	long maximum_count, physical_block_delete_proc delete_proc, physical_block_busy_proc busy_proc,
 	physical_block_state_proc state_proc, c_data_allocator *allocator)
 {
-	s_page_cache_allocator *physical = (s_page_cache_allocator *)allocator->allocate(
+	s_page_cache_allocator *cache = (s_page_cache_allocator *)allocator->allocate(
 		sizeof(s_page_cache_allocator) + sizeof(s_record_pool) + maximum_count * sizeof(s_physical_block) +
 		((maximum_count + k_page_cache_bitmap_word_mask) >> k_page_cache_bitmap_word_shift) *
 			(long)sizeof(dword));
 
-	physical_memory_allocator_setup(physical, name, page_count, page_shift, maximum_count,
+	physical_memory_allocator_setup(cache, name, page_count, page_shift, maximum_count,
 		delete_proc, busy_proc, state_proc, allocator);
-	return physical;
+	return cache;
 }
 
-/* Counts pages in busy blocks and blocks at most age ticks old. This function and the reservation
-   function compare the last use plus the age limit with the current tick as unsigned values.
+/* Returns the number of pages in busy blocks and in blocks at most age ticks old. This function and the
+   reservation function compare the last use plus the age limit with the current tick as unsigned values.
    A backdated time that stays negative after the addition also counts as recent. */
-long physical_memory_used_pages(s_page_cache_allocator *physical, long age);
+long physical_memory_used_pages(s_page_cache_allocator *cache, long age);
 
 /* Reserves enough consecutive pages for size bytes and returns the block handle or NONE.
    Busy blocks and blocks that count as recent under the age test above stay in place.
    The age limit is minimum_age ticks. If the record pool is still full after making room
    for the pages, the oldest eligible block is freed for its record. */
-long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *physical, long size, long minimum_age);
+long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *cache, long size, long minimum_age);
 
-/* Advances the clock past its maximum by resetting it to 257. Block ages advance one tick and
-   are capped at 257 ticks. */
-void physical_memory_reset_time(s_page_cache_allocator *physical);
+/* Starts the clock again at 257 when it has reached its maximum, and moves the last use of every block back with
+   it. Each block ages by the one tick that passes. No age exceeds 257 ticks afterwards. */
+void physical_memory_reset_time(s_page_cache_allocator *cache);
 
 /* Frees every block in the cache, including busy blocks. */
-void physical_memory_flush(s_page_cache_allocator *physical);
+void physical_memory_flush(s_page_cache_allocator *cache);
 
 /* Advances the clock and clears all failed request sizes for the new frame. */
-inline void physical_memory_new_frame(s_page_cache_allocator *physical)
+inline void physical_memory_new_frame(s_page_cache_allocator *cache)
 {
-	if (physical->time == k_page_cache_maximum_time)
+	if (cache->time == k_page_cache_maximum_time)
 	{
-		physical_memory_reset_time(physical);
+		physical_memory_reset_time(cache);
 	}
 	else
 	{
-		physical->time++;
+		cache->time++;
 	}
-	physical->limits[0] = k_page_cache_unbounded_limit;
-	physical->limits[1] = k_page_cache_unbounded_limit;
-	physical->limits[2] = k_page_cache_unbounded_limit;
-	physical->limits[3] = k_page_cache_unbounded_limit;
-	physical->limits[4] = k_page_cache_unbounded_limit;
-	physical->limits[5] = k_page_cache_unbounded_limit;
-	physical->limits[6] = k_page_cache_unbounded_limit;
-	physical->limits[7] = k_page_cache_unbounded_limit;
+	cache->limits[0] = k_page_cache_unbounded_limit;
+	cache->limits[1] = k_page_cache_unbounded_limit;
+	cache->limits[2] = k_page_cache_unbounded_limit;
+	cache->limits[3] = k_page_cache_unbounded_limit;
+	cache->limits[4] = k_page_cache_unbounded_limit;
+	cache->limits[5] = k_page_cache_unbounded_limit;
+	cache->limits[6] = k_page_cache_unbounded_limit;
+	cache->limits[7] = k_page_cache_unbounded_limit;
 }
 
 #endif

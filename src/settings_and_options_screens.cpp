@@ -586,7 +586,7 @@ CHECK_OFFSET(s_message_display_screen_view, menu_mode, 0xdb8);
 // Like every request in this file, it passes 0 for no opening flags (e_screen_open_flags) and NULL for the
 // saved focus, so the screen opens without one.
 // @retail 0x2b6068
-void clan_member_privileges_screen_open(s_controller_reference **controller)
+void clan_member_privileges_screen_open(s_widget_event_header **controller)
 {
 	s_screen_parameters parameters;
 
@@ -617,7 +617,7 @@ c_ui_screen *xbox_live_message_display_screen_open(long user_flags, long mode)
 // Opens the squad's map submenu for the controller that made the choice.
 // The next four functions do the same for game types, levels, difficulty and privacy.
 // @retail 0x2bb8ac
-void squad_settings_open_maps(s_controller_reference **controller)
+void squad_settings_open_maps(s_widget_event_header **controller)
 {
 	s_screen_parameters parameters;
 
@@ -628,7 +628,7 @@ void squad_settings_open_maps(s_controller_reference **controller)
 }
 
 // @retail 0x2bb8df
-void squad_settings_open_game_types(s_controller_reference **controller)
+void squad_settings_open_game_types(s_widget_event_header **controller)
 {
 	s_screen_parameters parameters;
 
@@ -639,7 +639,7 @@ void squad_settings_open_game_types(s_controller_reference **controller)
 }
 
 // @retail 0x2bb912
-void squad_settings_open_levels(s_controller_reference **controller)
+void squad_settings_open_levels(s_widget_event_header **controller)
 {
 	s_screen_parameters parameters;
 
@@ -650,7 +650,7 @@ void squad_settings_open_levels(s_controller_reference **controller)
 }
 
 // @retail 0x2bb945
-void squad_settings_open_difficulty(s_controller_reference **controller)
+void squad_settings_open_difficulty(s_widget_event_header **controller)
 {
 	s_screen_parameters parameters;
 
@@ -661,7 +661,7 @@ void squad_settings_open_difficulty(s_controller_reference **controller)
 }
 
 // @retail 0x2bb9ce
-void squad_settings_open_privacy(s_controller_reference **controller)
+void squad_settings_open_privacy(s_widget_event_header **controller)
 {
 	s_screen_parameters parameters;
 
@@ -822,7 +822,7 @@ c_campaign_options_list::c_campaign_options_list(word user_flags) :
 	long index;
 	bool has_saved_campaign_flag;
 
-	data = user_interface_data_new("campaign options list", k_shown_campaign_option_limit, sizeof(s_list_item_datum));
+	data = user_interface_data_new("campaign options list", k_shown_campaign_option_limit, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	index = player_slot_get_single_signed_in_slot();
 	has_saved_campaign_flag = index != NONE && player_slot_has_saved_campaign(index);
@@ -852,9 +852,9 @@ c_campaign_options_list::c_campaign_options_list(word user_flags) :
 // Cooperative play opens sign-in. Solo level selection requires exactly one signed-in player.
 // A player with a built-in profile must name a new one and choose again.
 // @retail 0x2b166d
-void c_campaign_options_list::handle_item(s_controller_reference **controller, long *item)
+void c_campaign_options_list::handle_item(s_widget_event_header **controller, long *item)
 {
-	s_list_item_datum *datum = (s_list_item_datum *)record_pool_lookup(data, *item);
+	s_list_item_record *datum = (s_list_item_record *)record_pool_lookup(data, *item);
 
 	if (datum)
 	{
@@ -1738,6 +1738,7 @@ void __stdcall widget_pause_animation_tree(c_ui_widget *widget)
 }
 
 // Builds the main menu background. It starts with its idle animation paused.
+// The layout asks for one pane without buttons or a list. Other screens below that have neither use the same layout.
 // @retail 0x2b7289
 void c_menu_background_screen::load(void *parameters)
 {
@@ -1887,7 +1888,7 @@ void c_notification_screen::update_tree()
 
 		if (widget)
 		{
-			widget->widget_get_text_buffer()->set_text(text);
+			widget->widget_get_text()->set_text(text);
 		}
 	}
 }
@@ -2049,7 +2050,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long skin_index);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 	void fill();
 
 	c_ui_list_entry items[k_visible_leader_count];
@@ -2157,8 +2158,8 @@ enum e_feedback_mode
 };
 
 /* The choices follow the table in online_feedback_send. The first two are praise.
-   Only the labels on the disc distinguish the last two message complaints.
-   The first complaint about a message uses code 11 and the second uses code 10. */
+   The last two are the complaints about a message. The code does not show how they differ. Only their labels on
+   the disc do. online_feedback_send uses service code 11 for the first and 10 for the second. */
 enum e_feedback_kind
 {
 	_feedback_good_attitude = 0,
@@ -2202,7 +2203,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long skin_index);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_visible_feedback_count];
 	c_list_item_handler handler;
@@ -2274,7 +2275,7 @@ c_feedback_list::c_feedback_list(word user_flags, long mode) :
 	{
 		in_clan = false;
 	}
-	data = user_interface_data_new("feedback list", k_feedback_kind_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("feedback list", k_feedback_kind_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	// Only the player feedback list offers praise.
 	if (this->mode == _feedback_mode_player)
@@ -2313,7 +2314,7 @@ c_feedback_list::~c_feedback_list()
 void c_feedback_list::bind_item_row(c_ui_widget *widget, long skin_index)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
-	s_list_item_datum *datum = (s_list_item_datum *)record_pool_lookup(data, widget_item(widget)->datum_index);
+	s_list_item_record *datum = (s_list_item_record *)record_pool_lookup(data, widget_as_list_row(widget)->datum_index);
 
 	if (text && datum)
 	{
@@ -2384,9 +2385,9 @@ bool __stdcall dialog_callback_send_feedback(long controller)
 // Tries to send praise at once or asks for confirmation of a complaint.
 // A missing or zero target ID closes the list without sending.
 // @retail 0x2b89ee
-void c_feedback_list::handle_item(s_controller_reference **controller, long *item)
+void c_feedback_list::handle_item(s_widget_event_header **controller, long *item)
 {
-	s_list_item_datum *datum = (s_list_item_datum *)record_pool_lookup(data, *item);
+	s_list_item_record *datum = (s_list_item_record *)record_pool_lookup(data, *item);
 
 	if (datum)
 	{
@@ -2490,7 +2491,7 @@ public:
 	virtual long get_item_count();
 	virtual void bind_item_row(c_ui_widget *widget, long skin_index);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 	void set_choices(long count, long *string_ids);
 
 	c_ui_list_entry items[k_multiple_choice_row_count];
@@ -2576,7 +2577,7 @@ c_multiple_choice_list::c_multiple_choice_list(word user_flags) :
 // Passes the choice to the caller's callback if one is set.
 // Only a true result starts the dialog's closing animation.
 // @retail 0x2b8d07
-void c_multiple_choice_list::handle_item(s_controller_reference **controller, long *item)
+void c_multiple_choice_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	if (callback)
 	{
@@ -3058,7 +3059,7 @@ void c_custom_game_maps_screen::update_tree()
 			{
 				wchar_t *description = map->descriptions[language_get_current()];
 
-				text->widget_get_text_buffer()->set_text((word *)description);
+				text->widget_get_text()->set_text((word *)description);
 			}
 		}
 	}
@@ -3087,7 +3088,7 @@ long c_profile_select_list::get_item_count()
 
 // Returns the visible rows' cached profile records and writes their capacity to count.
 // @retail 0x2b198e
-void *c_profile_select_list::get_items(long *count)
+void *c_profile_select_list::get_companion_entries(long *count)
 {
 	*count = k_profile_select_row_count;
 	return items;
@@ -3095,7 +3096,7 @@ void *c_profile_select_list::get_items(long *count)
 
 // Calls the list's own method for the row that the player chose.
 // @retail 0x2b27f9
-void c_list_item_handler::invoke(s_controller_reference **controller, long *item)
+void c_list_item_handler::invoke(s_widget_event_header **controller, long *item)
 {
 	(owner->*method)(controller, item);
 }
@@ -3115,7 +3116,7 @@ c_profile_variant_menu::c_profile_variant_menu(word user_flags) :
 	handler(this, (list_item_method)&c_profile_variant_menu::handle_item)
 {
 	has_third_row = false;
-	data = user_interface_data_new("settings list", k_settings_row_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("settings list", k_settings_row_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -3133,7 +3134,7 @@ enum
 /* Opens the selected editor. The first row asks which profile to edit.
    The second asks which game type to edit before choosing a variant. */
 // @retail 0x2b1da9
-void c_profile_variant_menu::handle_item(s_controller_reference **controller, long *item)
+void c_profile_variant_menu::handle_item(s_widget_event_header **controller, long *item)
 {
 	s_record_pool *items = data;
 
@@ -3192,7 +3193,8 @@ enum
 	k_playlist_name_offset = 0x0c
 };
 
-/* The cached playlist starts after the file key. Its name follows the four-byte playlist_start. */
+/* The cached playlist starts after the file key, which is the type and index of the entry.
+   Nothing reads the four bytes of playlist_start. The playlist's name follows them. */
 struct s_playlist_data
 {
 	long playlist_start;
@@ -3263,7 +3265,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long skin_index);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 	void fill();
 	s_playlist_data *find_playlist(byte type, long index);
 
@@ -3285,7 +3287,7 @@ public:
 	virtual screen_load_proc get_load_proc();
 
 	c_playlist_saved_game_file_list list;
-	byte unknown2e87c[0x2e97c - 0x2e87c];
+	byte unknown2e87c[0x2e97c - 0x2e87c]; // Nothing sets or reads these 256 bytes.
 	long mode;
 };
 
@@ -3453,7 +3455,7 @@ s_playlist_data *c_playlist_saved_game_file_list::find_playlist(byte type, long 
 // @retail 0x2b1f5f
 void c_playlist_saved_game_file_list::bind_item_row(c_ui_widget *widget, long skin_index)
 {
-	long datum = widget_item(widget)->datum_index;
+	long datum = widget_as_list_row(widget)->datum_index;
 
 	if (datum != NONE)
 	{
@@ -3490,7 +3492,7 @@ void c_playlist_saved_game_file_list::bind_item_row(c_ui_widget *widget, long sk
 						name = playlist->name;
 					}
 				}
-				text->widget_get_text_buffer()->set_text(name);
+				text->widget_get_text()->set_text(name);
 			}
 		}
 	}
@@ -3541,7 +3543,7 @@ void playlist_list_choose_playlist(c_playlist_saved_game_file_list *list, long c
 
 // Requests matchmaking for the chosen hopper. Saved files and the create command are ignored.
 // @retail 0x2b2149
-void c_playlist_saved_game_file_list::handle_item(s_controller_reference **controller, long *item)
+void c_playlist_saved_game_file_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	if (*item != NONE)
 	{
@@ -3576,7 +3578,7 @@ void c_playlist_listing_screen::update_tree()
 
 	if (datum != NONE)
 	{
-		s_playlist_item *item = (s_playlist_item *)list.list_widget_get_datum(datum);
+		s_playlist_item *item = (s_playlist_item *)list.get_record(datum);
 
 		if (item)
 		{
@@ -3595,7 +3597,7 @@ void c_playlist_listing_screen::update_tree()
 
 					if (matchmaking_hopper_get_name(hopper_index, name))
 					{
-						name_text->widget_get_text_buffer()->set_text(name);
+						name_text->widget_get_text()->set_text(name);
 					}
 				}
 				if (description_text)
@@ -3604,7 +3606,7 @@ void c_playlist_listing_screen::update_tree()
 
 					if (matchmaking_hopper_get_description(hopper_index, description))
 					{
-						description_text->widget_get_text_buffer()->set_text(description);
+						description_text->widget_get_text()->set_text(description);
 					}
 				}
 			}
@@ -3778,7 +3780,7 @@ c_squad_privacy_setting_list::c_squad_privacy_setting_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_squad_privacy_setting_list::handle_item)
 {
-	data = user_interface_data_new("squad privacy setting list", k_lobby_privacy_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("squad privacy setting list", k_lobby_privacy_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	list_item_add(this, _lobby_privacy_open);
 	if (online_is_logged_on())
@@ -3801,7 +3803,7 @@ void squad_privacy_setting_list_focus_current(c_squad_privacy_setting_list *list
 	iterator.iterator.data = list->data;
 	while (list_item_iterator_next(&iterator))
 	{
-		if (((s_list_item_datum *)iterator.item)->item == privacy)
+		if (((s_list_item_record *)iterator.item)->item == privacy)
 		{
 			list->select_datum(iterator.iterator.datum_index);
 			break;
@@ -3830,11 +3832,11 @@ enum
 /* Opens the chosen setting of this player in the current window. The pause menu first tries to save any profile
    already being edited. */
 // @retail 0x2b50d9
-void c_mp_player_settings_game_list::handle_item(s_controller_reference **controller, long *item)
+void c_mp_player_settings_game_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	if (*item != NONE)
 	{
-		s_list_item_datum *datum = &((s_list_item_datum *)data->data)[*item & k_record_pool_index_mask];
+		s_list_item_record *datum = &((s_list_item_record *)data->data)[*item & k_record_pool_index_mask];
 		s_screen_parameters parameters;
 
 		long window;
@@ -3879,9 +3881,9 @@ void c_mp_player_settings_game_list::handle_item(s_controller_reference **contro
 // Requests the selected privacy setting and goes back even if the request fails.
 // A missing row leaves the menu open.
 // @retail 0x2b5324
-void c_squad_privacy_setting_list::handle_item(s_controller_reference **controller, long *item)
+void c_squad_privacy_setting_list::handle_item(s_widget_event_header **controller, long *item)
 {
-	s_list_item_datum *datum = (s_list_item_datum *)record_pool_lookup(data, *item);
+	s_list_item_record *datum = (s_list_item_record *)record_pool_lookup(data, *item);
 
 	if (datum)
 	{
@@ -3911,7 +3913,7 @@ c_actions_list::c_actions_list(word user_flags) :
 	mode(_actions_screen_profile),
 	handler(this, (list_item_method)&c_actions_list::handle_item)
 {
-	data = user_interface_data_new("actions list", k_actions_row_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("actions list", k_actions_row_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -3933,7 +3935,7 @@ void c_actions_list::bind_item_row(c_ui_widget *widget, long unused)
 	{
 		long string_handle;
 
-		switch ((short)widget_item(widget)->datum_index)
+		switch ((short)widget_as_list_row(widget)->datum_index)
 		{
 		case _actions_row_edit:
 			string_handle = _text_actions_edit;
@@ -4106,7 +4108,7 @@ void actions_list_delete_game_variant(c_actions_list *list, long controller)
 // Starts editing, renaming or confirming deletion of the current profile or variant.
 // The screen starts its exit animation even if the action fails or the item is missing.
 // @retail 0x2ba7e3
-void c_actions_list::handle_item(s_controller_reference **controller, long *item)
+void c_actions_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	if (*item != NONE)
 	{
@@ -4157,7 +4159,7 @@ c_mp_controller_settings_game_list::c_mp_controller_settings_game_list(word user
 	handler(this, (list_item_method)&c_mp_controller_settings_game_list::handle_item)
 {
 	data = user_interface_data_new("mp controller settings game list", k_controller_setting_count,
-		sizeof(s_list_item_datum));
+		sizeof(s_list_item_record));
 	record_pool_activate(data);
 	list_item_add(this, _controller_setting_thumbsticks);
 	list_item_add(this, _controller_setting_buttons);
@@ -4213,7 +4215,7 @@ c_handicap_settings_edit_list::c_handicap_settings_edit_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_handicap_settings_edit_list::handle_item)
 {
-	data = user_interface_data_new("handicap settings edit list", k_player_handicap_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("handicap settings edit list", k_player_handicap_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -4256,7 +4258,7 @@ void c_handicap_settings_edit_list::bind_item_row(c_ui_widget *item, long unused
 
 /* Sets the player's handicap for a recognized row, then sends any local player record to the session and goes back. */
 // @retail 0x2b4c45
-void c_handicap_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
+void c_handicap_settings_edit_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	switch ((short)*item)
 	{
@@ -4280,11 +4282,11 @@ void c_handicap_settings_edit_list::handle_item(s_controller_reference **control
 /* Opens the chosen controller setting in the player's window. The pause menu first ends any
    previous edit even if saving fails. Each new choice triggers an immediate save attempt. */
 // @retail 0x2b4a4d
-void c_mp_controller_settings_game_list::handle_item(s_controller_reference **controller, long *item)
+void c_mp_controller_settings_game_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	if (*item != NONE)
 	{
-		s_list_item_datum *datum = &((s_list_item_datum *)data->data)[*item & k_record_pool_index_mask];
+		s_list_item_record *datum = &((s_list_item_record *)data->data)[*item & k_record_pool_index_mask];
 		s_screen_parameters parameters;
 
 		long window;
@@ -4366,11 +4368,11 @@ c_variant_editing_options_list::c_variant_editing_options_list(word user_flags) 
 	handler(this, (list_item_method)&c_variant_editing_options_list::handle_item)
 {
 	data = user_interface_data_new("variant editing options list", k_variant_editing_row_count,
-		sizeof(s_list_item_datum));
+		sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
-		((s_list_item_datum *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].item = (short)i;
+		((s_list_item_record *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].item = (short)i;
 	}
 	delegate_register(&item_handlers, &handler);
 }
@@ -4400,9 +4402,9 @@ void c_variant_editing_options_list::bind_item_row(c_ui_widget *item, long unuse
    variant's game type. If none exists, the menu stays open. Players, vehicles and weapons have pages
    common to all game types. */
 // @retail 0x2b75e8
-void c_variant_editing_options_list::handle_item(s_controller_reference **controller, long *item)
+void c_variant_editing_options_list::handle_item(s_widget_event_header **controller, long *item)
 {
-	s_list_item_datum *datum = (s_list_item_datum *)record_pool_lookup(data, *item);
+	s_list_item_record *datum = (s_list_item_record *)record_pool_lookup(data, *item);
 
 	if (datum)
 	{
@@ -4535,7 +4537,7 @@ c_player_profile_edit_list::c_player_profile_edit_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_player_profile_edit_list::handle_item)
 {
-	data = user_interface_data_new("player profile edit list", k_profile_edit_row_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("player profile edit list", k_profile_edit_row_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -4586,7 +4588,7 @@ void c_player_profile_edit_list::bind_item_row(c_ui_widget *item, long unused)
    The other settings open as submenus, online visibility in the shared window and voice and subtitles
    in the current window. */
 // @retail 0x2b79f9
-void c_player_profile_edit_list::handle_item(s_controller_reference **controller, long *item)
+void c_player_profile_edit_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	if (record_pool_lookup(data, *item))
 	{
@@ -4664,7 +4666,7 @@ c_friends_options_list::c_friends_options_list(word user_flags) :
 {
 	bool online = session_network_is_xbox_live();
 
-	data = user_interface_data_new("friends options list", k_friends_option_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("friends options list", k_friends_option_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	list_item_add(this, _friends_option_add_friend);
 	list_item_add(this, _friends_option_message_all);
@@ -4709,7 +4711,7 @@ c_mp_player_settings_game_list::c_mp_player_settings_game_list(word user_flags) 
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_mp_player_settings_game_list::handle_item)
 {
-	data = user_interface_data_new("mp player settings game list", k_player_setting_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("mp player settings game list", k_player_setting_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	list_item_add(this, _player_setting_controller);
 	if (!player_slot_is_guest(get_controller_index()))
@@ -4777,7 +4779,7 @@ c_clan_options_list::c_clan_options_list(word user_flags) :
 	bool online = session_network_is_xbox_live();
 	s_clan_membership membership;
 
-	data = user_interface_data_new("clan options list", k_clan_option_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("clan options list", k_clan_option_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	if (player_slot_get_clan_roster_entry(controller, (s_player_clan_roster_entry *)&membership))
 	{
@@ -4860,9 +4862,9 @@ bool __stdcall dialog_callback_leave_clan(long controller_index)
    Unless the member count is one, the menu blocks leaving if the available list shows
    the player as the only leader. The menu closes even if nothing happens. */
 // @retail 0x2b24ff
-void c_clan_options_list::handle_item(s_controller_reference **controller, long *item)
+void c_clan_options_list::handle_item(s_widget_event_header **controller, long *item)
 {
-	s_list_item_datum *datum = (s_list_item_datum *)record_pool_lookup(data, *item);
+	s_list_item_record *datum = (s_list_item_record *)record_pool_lookup(data, *item);
 
 	if (datum)
 	{
@@ -5020,9 +5022,9 @@ void c_clan_options_list::handle_item(s_controller_reference **controller, long 
 // Handles friend requests by gamertag (the player's online name), group messages,
 // voice settings and the option to appear offline. Xbox Live sessions also offer game invitations.
 // @retail 0x2b2b40
-void c_friends_options_list::handle_item(s_controller_reference **controller, long *item)
+void c_friends_options_list::handle_item(s_widget_event_header **controller, long *item)
 {
-	s_list_item_datum *datum = (s_list_item_datum *)record_pool_lookup(data, *item);
+	s_list_item_record *datum = (s_list_item_record *)record_pool_lookup(data, *item);
 
 	if (datum)
 	{
@@ -5219,7 +5221,7 @@ c_mp_change_teams_list::c_mp_change_teams_list(word user_flags) :
 {
 	s_game_variant *variant = (s_game_variant *)network_session_interface_get_game_variant();
 
-	data = user_interface_data_new("mp change teams list", k_variant_team_limit + 1, sizeof(s_list_item_datum));
+	data = user_interface_data_new("mp change teams list", k_variant_team_limit + 1, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	if (variant->rule_flags & k_variant_teams_flag)
 	{
@@ -5231,7 +5233,7 @@ c_mp_change_teams_list::c_mp_change_teams_list(word user_flags) :
 				long datum = record_pool_allocate(data);
 				if (datum != NONE)
 				{
-					((s_list_item_datum *)data->data)[datum & k_record_pool_index_mask].item = (short)team;
+					((s_list_item_record *)data->data)[datum & k_record_pool_index_mask].item = (short)team;
 				}
 			}
 		}
@@ -5241,7 +5243,7 @@ c_mp_change_teams_list::c_mp_change_teams_list(word user_flags) :
 		long datum = record_pool_allocate(data);
 		if (datum != NONE)
 		{
-			((s_list_item_datum *)data->data)[datum & k_record_pool_index_mask].item = NONE;
+			((s_list_item_record *)data->data)[datum & k_record_pool_index_mask].item = NONE;
 		}
 	}
 	delegate_register(&item_handlers, &handler);
@@ -5277,11 +5279,11 @@ void c_mp_change_teams_list::bind_item_row(c_ui_widget *item, long unused)
 /* Handles the team choice and closes the menu. If the party player's team changes,
    it saves the choice in the controller slot and requests a session update. */
 // @retail 0x2b4e5a
-void c_mp_change_teams_list::handle_item(s_controller_reference **controller, long *item)
+void c_mp_change_teams_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	if (*item != NONE)
 	{
-		s_list_item_datum *datum = &((s_list_item_datum *)data->data)[*item & k_record_pool_index_mask];
+		s_list_item_record *datum = &((s_list_item_record *)data->data)[*item & k_record_pool_index_mask];
 		long player_index = session_party_find_controller_player((*controller)->controller_index);
 
 		if (player_index != NONE)
@@ -5307,7 +5309,7 @@ void c_profile_variant_menu::bind_item_row(c_ui_widget *widget, long unused)
 
 	if (text)
 	{
-		switch ((short)widget_item(widget)->datum_index)
+		switch ((short)widget_as_list_row(widget)->datum_index)
 		{
 		case _settings_row_profiles:
 			text->widget_text_set_from_screen(_text_settings_profiles);
@@ -5343,7 +5345,7 @@ void c_multiple_choice_list::bind_item_row(c_ui_widget *widget, long skin_index)
 	if (text)
 	{
 		text->widget_text_set_from_screen(
-			((s_list_item_value *)data->data)[widget_item(widget)->datum_index & k_record_pool_index_mask].value);
+			((s_list_item_value *)data->data)[widget_as_list_row(widget)->datum_index & k_record_pool_index_mask].value);
 	}
 }
 
@@ -5372,19 +5374,19 @@ void c_potential_squad_leader_player_list::bind_item_row(c_ui_widget *widget, lo
 {
 	c_ui_widget *text = widget->find_child(_ui_widget_label, 0, false);
 
-	if (text && widget_item(widget)->datum_index != NONE)
+	if (text && widget_as_list_row(widget)->datum_index != NONE)
 	{
-		s_list_item_value *datum = &((s_list_item_value *)data->data)[widget_item(widget)->datum_index & k_record_pool_index_mask];
+		s_list_item_value *datum = &((s_list_item_value *)data->data)[widget_as_list_row(widget)->datum_index & k_record_pool_index_mask];
 
 		if (session_party_has_player(datum->value))
 		{
 			word *name = (word *)((s_player_properties *)session_party_get_player_properties(datum->value))->name;
 
-			text->widget_get_text_buffer()->set_text(name);
+			text->widget_get_text()->set_text(name);
 		}
 		else
 		{
-			text->widget_get_text_buffer()->set_text((word *)L"");
+			text->widget_get_text()->set_text((word *)L"");
 		}
 	}
 }
@@ -5446,7 +5448,7 @@ bool __stdcall dialog_callback_join_selected_player(long controller_index)
 
 // Opens the selected player's message for the controller that chose it.
 // @retail 0x2b5ecb
-void y_menu_player_show_message(c_ui_widget *list, s_controller_reference **controller)
+void y_menu_player_show_message(c_ui_widget *list, s_widget_event_header **controller)
 {
 	xbox_live_message_display_screen_open(1 << (*controller)->controller_index,
 		((s_player_selected_screen_view *)list->parent)->mode);
@@ -5455,9 +5457,9 @@ void y_menu_player_show_message(c_ui_widget *list, s_controller_reference **cont
 // Requests to join the selected player's game. During a campaign the player must first
 // confirm leaving it. For another title, the attempt can be reported to Xbox Live without joining.
 // @retail 0x2b5ef9
-void y_menu_player_join_game(s_controller_reference **controller)
+void y_menu_player_join_game(s_widget_event_header **controller)
 {
-	if (g_current_game->game_type == _game_state_campaign)
+	if (g_current_game->game_mode == _game_mode_campaign_level)
 	{
 		dialog_choice_show(_window_channel_dialog, _dialog_leave_game_to_join, k_window_channel_shared_window,
 			1 << (*controller)->controller_index, dialog_callback_join_selected_player, 0, 0);
@@ -5488,7 +5490,7 @@ void y_menu_player_promote_to_leader(bool *close)
 
 // Opens feedback for the selected player and leaves the player menu open.
 // @retail 0x2b5f6a
-void y_menu_player_open_feedback(s_controller_reference **controller, bool *close)
+void y_menu_player_open_feedback(s_widget_event_header **controller, bool *close)
 {
 	live_feedback_open_for_player((*controller)->controller_index);
 	*close = false;
@@ -5497,7 +5499,7 @@ void y_menu_player_open_feedback(s_controller_reference **controller, bool *clos
 // Opens the game invitation editor if the squad allows invitations.
 // The check counts free slots out of 16 even when the game sets a lower player limit.
 // @retail 0x2b5f7e
-void y_menu_player_send_squad_invite(s_controller_reference **controller)
+void y_menu_player_send_squad_invite(s_widget_event_header **controller)
 {
 	if (online_squad_can_invite_players((*controller)->controller_index))
 	{
@@ -5507,7 +5509,7 @@ void y_menu_player_send_squad_invite(s_controller_reference **controller)
 
 // Asks for confirmation before removing the selected player from the clan.
 // @retail 0x2b5fab
-void y_menu_player_remove_from_clan(s_controller_reference **controller)
+void y_menu_player_remove_from_clan(s_widget_event_header **controller)
 {
 	dialog_choice_show(_window_channel_submenu, _dialog_remove_clan_member, k_window_channel_shared_window,
 		1 << (*controller)->controller_index, dialog_callback_remove_clan_member, 0, 0);
@@ -5516,7 +5518,7 @@ void y_menu_player_remove_from_clan(s_controller_reference **controller)
 // Requests that Xbox Live mute the selected user or friend and lets the menu close.
 // The latest read of this controller's mute list must have supplied a count.
 // @retail 0x2b5fcb
-void __stdcall y_menu_player_mute(s_controller_reference **controller, bool *close)
+void __stdcall y_menu_player_mute(s_widget_event_header **controller, bool *close)
 {
 	s_target_player_selection selection;
 	s_player_xuid_16 xuid = { 0 };
@@ -5540,7 +5542,7 @@ void __stdcall y_menu_player_mute(s_controller_reference **controller, bool *clo
 // Asks to hear the selected player's voice again and lets the menu close.
 // The records of a user and a friend store the ID at the same offset, so either can be read through xuid.
 // @retail 0x2b6021
-void __stdcall y_menu_player_unmute(s_controller_reference **controller, bool *close)
+void __stdcall y_menu_player_unmute(s_widget_event_header **controller, bool *close)
 {
 	s_target_player_selection selection;
 	s_player_xuid_16 xuid = { 0 };
@@ -5572,7 +5574,7 @@ bool __stdcall dialog_callback_boot_selected_player(long controller_index)
 
 // Asks for confirmation before removing the selected player's machine from the party.
 // @retail 0x2b60e3
-void y_menu_player_boot(s_controller_reference **controller)
+void y_menu_player_boot(s_widget_event_header **controller)
 {
 	dialog_choice_show(_window_channel_submenu, _dialog_boot_player, k_window_channel_shared_window,
 		1 << (*controller)->controller_index, dialog_callback_boot_selected_player, 0, 0);
@@ -5586,7 +5588,7 @@ c_y_menu_player_selected_list::c_y_menu_player_selected_list(word user_flags) :
 	mode(_selected_player_any),
 	has_built_actions(false)
 {
-	data = user_interface_data_new("Y-menu player selected list", k_player_action_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("Y-menu player selected list", k_player_action_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	delegate_register(&item_handlers, &handler);
 }
@@ -5594,13 +5596,13 @@ c_y_menu_player_selected_list::c_y_menu_player_selected_list(word user_flags) :
 /* Carries out the chosen action for the selected player. The player menu stays open under the feedback
    dialog. The other actions close it. */
 // @retail 0x2b5d3b
-void c_y_menu_player_selected_list::handle_item(s_controller_reference **controller, long *datum_index)
+void c_y_menu_player_selected_list::handle_item(s_widget_event_header **controller, long *datum_index)
 {
 	bool close = true;
 
 	if (*datum_index != NONE)
 	{
-		s_list_item_datum *datum = &((s_list_item_datum *)data->data)[*datum_index & k_record_pool_index_mask];
+		s_list_item_record *datum = &((s_list_item_record *)data->data)[*datum_index & k_record_pool_index_mask];
 
 		switch (datum->item)
 		{
@@ -5708,7 +5710,7 @@ void online_logon_finish_qos_probe(void)
 short list_options_focused_option(c_ui_item_list *list)
 {
 	long datum_index = list->get_focused_datum();
-	s_list_item_datum *datum = (s_list_item_datum *)record_pool_lookup(list->data, datum_index);
+	s_list_item_record *datum = (s_list_item_record *)record_pool_lookup(list->data, datum_index);
 	short result;
 
 	if (datum)
@@ -5902,9 +5904,11 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_, long controller_
 
 // Tries to give squad leadership to the chosen player's machine. Even a request to the host counts as success.
 // On success, requests a countdown interruption if the party is counting down, starting or playing.
-// Before joining a friend, the game tries the first remote player on failure. An empty slot skips both attempts.
+// online_player_actions.cpp sets should_join_friend if the leader chooses a successor in order to join a friend.
+// Then a failed transfer is tried again with the first remote player, and the join follows even if both fail.
+// An empty slot skips both attempts, but not the join.
 // @retail 0x2b8497
-void c_potential_squad_leader_player_list::handle_item(s_controller_reference **controller, long *item)
+void c_potential_squad_leader_player_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	s_list_item_value *entry = (s_list_item_value *)record_pool_lookup(data, *item);
 	if (entry && session_party_has_player(entry->value))
@@ -6193,7 +6197,8 @@ PRIVATE void y_menu_player_update_actions(c_y_menu_player_selected_list *list)
 	list->has_built_actions = true;
 }
 
-// Tries once to build the player's actions when the friends list has results or its task ends.
+// Tries once to build the player's actions when the friends list has its first results or its task finishes without
+// an error. A failed task does not count.
 // An open or queued screen on a lower-numbered channel in the same window delays the attempt.
 // @retail 0x2b557a
 void c_y_menu_player_selected_list::update_tree()
@@ -6313,7 +6318,7 @@ void c_campaign_loading_screen::update_tree()
 }
 
 // Draws the emblem with the widget's bitmap and the player's colors.
-// The range index supplies the HUD quantity and the animation supplies the opacity.
+// The HUD state passes the index of the player's level range to the shader. The animation supplies the opacity.
 // A missing required range index prevents drawing.
 // @retail 0x2b11c9
 void c_emblem_widget::render(long screen_rect_address)
@@ -6339,7 +6344,7 @@ void c_emblem_widget::render(long screen_rect_address)
 		quad.corners[_quad_bottom_right].y = rectangle.y1;
 		quad.corners[_quad_bottom_left].x = rectangle.x0;
 		quad.corners[_quad_bottom_left].y = rectangle.y1;
-		state->quantity = range_index;
+		state->level_range_index = range_index;
 		g_interface_draw_inputs.marker_opacity = opacity;
 		interface_render_textured_widget(&quad, &coordinates, definition->tag_index,
 			definition->bitmap_index, definition->shader_tag_index);

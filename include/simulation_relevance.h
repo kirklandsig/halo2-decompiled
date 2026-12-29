@@ -15,10 +15,10 @@ union point3f;
    If any zoomed observer aims close enough to a biped or vehicle, the score has a minimum even beyond
    maximum_distance. Each aim test at the first zoom setting (0) or the second (1) replaces the previous minimum.
    The last such test supplies the minimum even if that observer misses the aim threshold.
-   If supplied, exact reports only an entity match. */
+   If supplied, is_own_entity_out gets true if one of the entities is an observer's own, or false otherwise. */
 real __fastcall simulation_entities_get_relevance(
 	long count, long const *entity_indices, real maximum_distance, s_relevance_observers const *observers,
-	bool *exact);
+	bool *is_own_entity_out);
 
 /* Returns the highest score across observers, or zero with none. A point scores 1 if it is close
    enough to an observer or within a set angle of the observer's aim, even beyond maximum_distance.

@@ -18,7 +18,7 @@
 
 enum { k_minimum_elapsed_seconds = 1 };
 
-CHECK_OFFSET(c_simulation_world_state, state, 8);
+CHECK_OFFSET(c_simulation_world_state, role, 8);
 
 // Returns the simulation world that holds this machine's role and the entity database.
 static inline c_simulation_world_state *simulation_world_view_get(void)
@@ -27,21 +27,21 @@ static inline c_simulation_world_state *simulation_world_view_get(void)
 }
 
 // Returns true if this machine is the host or a client in a distributed simulation.
-// The state comes from the simulation world. World roles and game simulation modes
+// The role comes from the simulation world. World roles and game simulation modes
 // number the client and authority in opposite orders.
 static inline bool simulation_world_is_distributed(void)
 {
-	long state = simulation_world_view_get()->state;
+	long role = simulation_world_view_get()->role;
 
-	return state == _world_distributed_authority || state == _world_distributed_client;
+	return role == _world_distributed_authority || role == _world_distributed_client;
 }
 
 // Returns true if this machine controls the simulation.
 static inline bool simulation_world_has_local_authority(void)
 {
-	long state = simulation_world_view_get()->state;
+	long role = simulation_world_view_get()->role;
 
-	return state != _world_synchronous_client && state != _world_distributed_client;
+	return role != _world_synchronous_client && role != _world_distributed_client;
 }
 
 /* Stores the identifier of a new entity and fills in its state from the game. */
@@ -59,7 +59,7 @@ static inline long simulation_entity_create(c_simulation_world_state *world, lon
 
 	if (simulation_world_is_distributed() && simulation_world_has_local_authority())
 	{
-		c_simulation_entity_database *table = &world->distribution->replicated_entries;
+		c_simulation_entity_database *table = &world->distribution->entity_store;
 
 		identifier = entity_table_new_entity(table, entity_type);
 		if (identifier != NONE)
@@ -135,7 +135,7 @@ void __stdcall game_engine_on_authority_change(void *engine)
 
 			if (identifier != NONE)
 			{
-				simulation_entity_activate(&world->distribution->replicated_entries,
+				simulation_entity_activate(&world->distribution->entity_store,
 					&game_engine_multiplayer_state()->player_entity_indices[(short)slot_index], identifier);
 			}
 		}
@@ -148,7 +148,7 @@ void __stdcall game_engine_on_authority_change(void *engine)
 
 		if (identifier != NONE)
 		{
-			simulation_entity_activate(&simulation_world_view_get()->distribution->replicated_entries,
+			simulation_entity_activate(&simulation_world_view_get()->distribution->entity_store,
 				&game_engine_multiplayer_state()->statborg_entity_index, identifier);
 		}
 	}
@@ -245,6 +245,6 @@ void game_engine_clear_simulation_entities(void)
 	g_multiplayer_match_state->statborg_entity_index = NONE;
 	for (i = 0; i < k_variant_player_limit; i++)
 	{
-		g_multiplayer_match_state->slots[i] = NONE;
+		g_multiplayer_match_state->player_entity_indices[i] = NONE;
 	}
 }

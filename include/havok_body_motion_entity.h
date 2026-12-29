@@ -14,7 +14,7 @@ class c_havok_body_motion_type;
 
 /* The body owns its current motion. A fixed or keyframed motion can retain the dynamic one it replaced.
    c_havok_entity_configuration in havok_world_object_descriptions.h shows the same fields up to
-   contact_report_delay. That header explains the parent, the broad phase types, the material kinds
+   contact_report_delay. That header explains the parent, the broad phase types, the response types
    and the unit of the delay. */
 class c_havok_rigid_body : public c_havok_physics_entity
 {
@@ -48,7 +48,7 @@ public:
 	char unknown41[3];
 	/* The island groups the bodies that sleep and wake together. Null outside an island. */
 	void *simulation_island;
-	unsigned char material_kind;
+	unsigned char response_type;
 	char unknown49[3];
 	/* Friction and restitution hold the bit patterns of floating-point coefficients. */
 	long friction;
@@ -71,7 +71,7 @@ public:
 CHECK_OFFSET(c_havok_rigid_body, properties, 0x30);
 CHECK_OFFSET(c_havok_rigid_body, motion, 0x3c);
 CHECK_OFFSET(c_havok_rigid_body, simulation_island, 0x44);
-CHECK_OFFSET(c_havok_rigid_body, material_kind, 0x48);
+CHECK_OFFSET(c_havok_rigid_body, response_type, 0x48);
 CHECK_OFFSET(c_havok_rigid_body, contact_report_delay, 0x5c);
 CHECK_OFFSET(c_havok_rigid_body, entity_listeners, 0x7c);
 CHECK_SIZE(c_havok_rigid_body, 0xa0);

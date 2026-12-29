@@ -12,6 +12,7 @@
 #include "globals.h"
 #include "command_scripts.h"
 #include "command_script_targeting.h"
+#include "unit_facing_axes.h"
 #include "squads.h"
 #include <math.h>
 #include "ai_script_commands.h"
@@ -28,7 +29,6 @@
 // Animation mode string handles used in g_command_script_animation_mode_table.
 enum
 {
-	_unit_mode_ignores_facing = 0x06000084,
 	_animation_mode_retreat = 0x04000089,
 	_animation_mode_impulse_reaction = 0x070000c9
 };

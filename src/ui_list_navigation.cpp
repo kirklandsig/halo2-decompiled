@@ -1,6 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
 /* How a menu list sets up, updates and draws itself and answers the player's input, and how any widget passes
-   the focus to a child or a sibling. Widgets can also pass an animation down to all their children.
+   the focus to a child or a sibling. Widgets can also pass an animation down to all their children, and tell which
+   window they are in and whether another window in front of it blocks them.
    A list reuses its rows to show different records. Its skin supplies the scroll arrows.
    Moving the selection through a list's records is in
    list_widget_navigation.cpp. Some functions there take the same list as a c_widget (ui_widget_base.h).
@@ -29,16 +30,16 @@ enum
 #define k_idle_arrow_opacity 0.5f
 #define k_arrow_alpha_scale 255.0f
 
+// The UI clock in milliseconds, which drives the widget animations. This file only defines it.
 // In the PC version the clock is a field of the window manager (window_manager_variables.h).
 CONSOLE_ONLY(dword g_window_manager_time_ms;)
 
-/* Gives the list's items the user flags of the list and makes them its children. */
+/* Makes the rows children of the list and gives them the list's user flags, which have one bit for each controller. */
 // @retail 0x24bb60
 void c_ui_item_list::attach_items()
 {
-	c_list_view *list = (c_list_view *)this;
-	c_ui_list_entry *items = (c_ui_list_entry *)list->get_first();
-	long count = list->get_count();
+	c_ui_list_entry *items = (c_ui_list_entry *)get_item_data();
+	long count = get_item_count();
 	word list_user_flags = user_flags;
 
 	for (long i = 0; i < count; i++)
@@ -106,11 +107,11 @@ void c_ui_item_list::update_tree()
 	c_ui_widget::update_tree();
 }
 
-/* Sets the same animation on the widget and everything in it. The caller passes an s_ui_transition_state as an event. */
+/* Sets the same animation on the widget and everything in it. */
 // @retail 0x22e930
-void c_ui_widget::set_subtree_animation(s_widget_event *transition)
+void c_ui_widget::set_subtree_animation(s_ui_transition_state *transition)
 {
-	set_animation((s_ui_transition_state *)transition);
+	set_animation(transition);
 	for (c_ui_widget *widget = child; widget; widget = widget->next)
 	{
 		widget->set_subtree_animation(transition);
@@ -184,6 +185,8 @@ void c_ui_widget::focus_previous_sibling()
 
 /* Returns true if a current or pending screen in front blocks list activation.
    The widget must belong to a screen. Its channel (e_window_channel) determines which screens can block it.
+   From front to back the channels are priority dialog, dialog, keyboard, submenu, online menu, menu and background.
+   A menu does not block a widget in the background.
    Menus, submenus and dialogs have a window for each controller and a shared window.
    Other channels have only a shared window. The function checks dialogs and submenus at the widget's
    window slot. A lookup of a shared-only channel succeeds only at the shared slot. */
@@ -346,12 +349,12 @@ void c_ui_item_list::render(long screen_rect_address)
 	{
 		return;
 	}
-	s_sprite_placement *placement = ui_definition_get_skin(get_skin_index());
-	if (!placement)
+	s_list_skin *skin = ui_definition_get_skin(get_skin_index());
+	if (!skin)
 	{
 		return;
 	}
-	long tag_index = placement->tag_index;
+	long tag_index = skin->tag_index;
 	// The tag lookup precedes the check for NONE, as in the original.
 	s_bitmap_tag *bitmap = g_tag_instances[tag_index & k_tag_index_mask].bitmap;
 	real depth = get_depth();
@@ -362,7 +365,8 @@ void c_ui_item_list::render(long screen_rect_address)
 		return;
 	}
 
-	// The first bitmap points up and the second points down. Drawing uses their sprite prefixes.
+	// The first bitmap points up and the second points down. s_sprite_element is the start of a bitmap's record,
+	// with the width and height. ui_draw_sprite also reads the flags behind it.
 	if (list_has_items_above((c_widget *)(void *)this))
 	{
 		real opacity = 1.0f;
@@ -373,7 +377,7 @@ void c_ui_item_list::render(long screen_rect_address)
 		s_sprite_element *element = (s_sprite_element *)&bitmap->bitmaps[0];
 		if (bitmap->bitmaps)
 		{
-			ui_list_draw_scroll_indicator(element, placement->up_arrow_x + bounds.left, placement->up_arrow_y + bounds.bottom,
+			ui_list_draw_scroll_indicator(element, skin->up_arrow_x + bounds.left, skin->up_arrow_y + bounds.bottom,
 				window_x, window_y, depth, opacity,
 				(short_rectangle2d const *)screen_rect_address);
 		}
@@ -390,8 +394,8 @@ void c_ui_item_list::render(long screen_rect_address)
 		s_sprite_element *element = (s_sprite_element *)&bitmap->bitmaps[1];
 		if (element)
 		{
-			ui_list_draw_scroll_indicator(element, placement->down_arrow_x + bounds.left,
-				placement->down_arrow_y + bounds.bottom, window_x, window_y, depth, opacity,
+			ui_list_draw_scroll_indicator(element, skin->down_arrow_x + bounds.left,
+				skin->down_arrow_y + bounds.bottom, window_x, window_y, depth, opacity,
 				(short_rectangle2d const *)screen_rect_address);
 		}
 	}

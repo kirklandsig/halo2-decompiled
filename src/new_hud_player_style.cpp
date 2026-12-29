@@ -9,7 +9,7 @@
 #include "local_player_lookup.h"
 
 /* Representations 1 and 3 are the same character in the two sets of player models.
-   first_person_character_from_player maps 1 to 3 in multiplayer. */
+   first_person_representation_for_game maps 1 to 3 in multiplayer. */
 enum
 {
 	k_first_alternate_style_model = 1,

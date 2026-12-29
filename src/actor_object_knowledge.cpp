@@ -24,8 +24,8 @@ enum { k_reported_prop_priority = 2 };
 #define k_search_radius_growth 0.5
 
 // Returns the listener's tracking view, or NULL if the listener has no tracking record.
-// This lookup stays inline. The reporting actor uses prop_view_get_from_node.
-PRIVATE __forceinline s_prop_tracking_view *prop_ref_tracking_view(s_prop_datum *prop_ref)
+// This lookup stays inline. The reporting actor uses prop_view_get_from_ref.
+PRIVATE __forceinline s_prop_tracking_view *prop_ref_tracking_view(s_prop_ref *prop_ref)
 {
 	s_prop_tracking_view *result = NULL;
 	if (prop_ref->tracking_index != NONE)
@@ -62,7 +62,7 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 	   listener_prop_ref_index. */
 	long volatile &prop_ref_index = listener_prop_ref_index;
 	bool result = false;
-	s_prop_datum *source = NULL;
+	s_prop_ref *source = NULL;
 	short priority = k_reported_prop_priority;
 	bool is_first_notice = false;
 
@@ -81,8 +81,8 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 	}
 
 	// A current or just-lost sighting takes precedence over a report, sample or heard notice.
-	s_prop_datum *prop_ref = prop_ref_get(listener_prop_ref_index);
-	s_actor_object_observation *state = prop_state_get_from_ref(prop_ref);
+	s_prop_ref *prop_ref = prop_ref_get(listener_prop_ref_index);
+	s_actor_object_observation *state = prop_observation_get_from_ref(prop_ref);
 	s_prop_tracking_view *view = prop_ref_tracking_view(prop_ref);
 	if (!(prop_ref->state >= _prop_perceived && prop_ref->state <= _prop_just_lost))
 	{
@@ -93,7 +93,7 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 			// and move the observation into the actor's own record, so look up both again.
 			actor_notice_prop(actor_index, prop_ref_index, priority);
 			view = prop_ref_tracking_view(prop_ref);
-			state = prop_state_get_from_ref(prop_ref);
+			state = prop_observation_get_from_ref(prop_ref);
 			is_first_notice = true;
 		}
 		if (prop_ref_can_be_remembered(prop_ref))
@@ -104,13 +104,13 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 			// Copy only newer observations. The distance belongs to the listener.
 			if (source_prop_ref_index != NONE)
 			{
-				s_actor_object_observation *source_state = prop_state_get_from_ref(source);
+				s_actor_object_observation *source_state = prop_observation_get_from_ref(source);
 				if (state != source_state && source_state->sample_ticks > state->sample_ticks)
 				{
 					*state = *source_state;
 					if (view)
 					{
-						s_prop_tracking_view *source_view = prop_view_get_from_node(source);
+						s_prop_tracking_view *source_view = prop_view_get_from_ref(source);
 						if (source_view)
 							view->search_direction = source_view->search_direction;
 					}
@@ -125,7 +125,7 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 				s_prop_motion_sample motion;
 				s_actor_perception_origin origin;
 				prop_sample_object_motion(prop_ref->object_index, &motion);
-				if (actor_get_perception_origin(actor_index, &origin, &prop_state_get_from_ref(prop_ref)->position))
+				if (actor_get_perception_origin(actor_index, &origin, &prop_observation_get_from_ref(prop_ref)->position))
 					prop_ref_update_tracking(actor_index, prop_ref_index, &origin, &motion, true);
 			}
 			if (view)

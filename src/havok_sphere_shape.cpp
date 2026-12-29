@@ -22,7 +22,7 @@ public:
 	}
 	virtual float reach(__m128 const *direction) const
 	{
-		return ((c_radius_part const *)this)->c_radius_part::reach(direction);
+		return ((c_radius_tag_shape const *)this)->c_radius_tag_shape::reach(direction);
 	}
 	virtual s_havok_sphere_cast_answer cast_ray(s_havok_segment const *ray, s_havok_sphere_ray_hit *hit) const
 	{
@@ -30,7 +30,7 @@ public:
 	}
 	virtual void collect_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const
 	{
-		((c_radius_part const *)this)->c_radius_part::collect_hit(query, body, collector);
+		((c_radius_tag_shape const *)this)->c_radius_tag_shape::collect_hit(query, body, collector);
 	}
 	virtual s_havok_shape_vertex_layout get_descriptor() const
 	{

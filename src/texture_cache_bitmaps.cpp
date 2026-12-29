@@ -108,7 +108,7 @@ struct s_bitmap_data
 	short registration_point[s_bitmap_element::k_registration_axis_count];
 	short mipmap_count;
 	byte level_bias; /* in hundredths of a level */
-	byte cache_format;
+	byte cache_format; /* not the pixel format, see texture_cache_format_can_use_shared_pixels */
 	byte unknown18[4];
 	// Each location packs the map into the top two bits and the byte offset into the rest. NONE skips a level.
 	long data_locations[s_bitmap_element::k_bitmap_level_count];
@@ -191,31 +191,33 @@ struct s_texture_cache_request
 };
 CHECK_SIZE(s_texture_cache_request, 8);
 
-typedef void (__stdcall *texture_cache_lock_proc)(void *address, long user_data);
+typedef void (__stdcall *texture_cache_loan_proc)(void *address, long user_data);
 
 /* A lent block's signature is its address combined with this number, and zero once it is back. Nothing checks it. */
-#define k_texture_cache_lock_signature 0x2281972
+#define k_texture_cache_loan_signature 0x2281972
 
 /* A block of the cache's memory that is lent out. This header lies just below the memory it describes.
    Each cache update calls update if present. Retrying a loan can update the cache again in the same
    game frame. The cache calls release when it needs all its memory back. */
-struct s_texture_cache_lock
+struct s_texture_cache_loan
 {
 	long block_index;
 	dword signature;
 	void *address;
 	long size;
 	long user_data;
-	texture_cache_lock_proc update;
-	texture_cache_lock_proc release;
-	s_texture_cache_lock *previous;
-	s_texture_cache_lock *next;
+	texture_cache_loan_proc update;
+	texture_cache_loan_proc release;
+	s_texture_cache_loan *previous;
+	s_texture_cache_loan *next;
 };
-CHECK_SIZE(s_texture_cache_lock, 0x24);
+CHECK_SIZE(s_texture_cache_loan, 0x24);
 
 s_record_pool *g_texture_cache_entries;
 s_record_pool *g_texture_cache_requests;
-s_texture_cache_lock *g_texture_cache_first_lock;
+// The list of the blocks that are lent out. The console checker looks it up by its linker name in config/globals.csv.
+#define g_texture_cache_first_loan g_texture_cache_first_lock
+s_texture_cache_loan *g_texture_cache_first_loan;
 long g_texture_cache_shared_data; /* address of the map's shared pixels, or zero */
 dword g_bitmap_pages_address; /* the first byte of the cache's pages */
 s_page_cache_allocator *g_texture_cache_physical_memory;
@@ -351,15 +353,15 @@ void texture_cache_update_scale(void)
 }
 
 /* Tells whether a block is still in the list of those lent out. */
-static inline bool texture_cache_lock_is_listed(s_texture_cache_lock *lock)
+static inline bool texture_cache_loan_is_listed(s_texture_cache_loan *loan)
 {
-	s_texture_cache_lock *other = g_texture_cache_first_lock;
+	s_texture_cache_loan *other = g_texture_cache_first_loan;
 
-	if (g_texture_cache_first_lock)
+	if (g_texture_cache_first_loan)
 	{
 		do
 		{
-			if (other == lock)
+			if (other == loan)
 			{
 				return true;
 			}
@@ -372,27 +374,27 @@ static inline bool texture_cache_lock_is_listed(s_texture_cache_lock *lock)
 // Calls the update callback of each block that is lent out. The callback may give blocks back, and if its own
 // block is gone, the walk starts again at the first one.
 // @retail 0x12c400
-void texture_cache_update_locks(void)
+void texture_cache_update_loans(void)
 {
-	s_texture_cache_lock *lock = g_texture_cache_first_lock;
+	s_texture_cache_loan *loan = g_texture_cache_first_loan;
 
-	if (g_texture_cache_first_lock)
+	if (g_texture_cache_first_loan)
 	{
 		do
 		{
-			if (lock->update)
+			if (loan->update)
 			{
-				lock->update(lock->address, lock->user_data);
+				loan->update(loan->address, loan->user_data);
 			}
-			if (!texture_cache_lock_is_listed(lock))
+			if (!texture_cache_loan_is_listed(loan))
 			{
-				lock = g_texture_cache_first_lock;
+				loan = g_texture_cache_first_loan;
 			}
 			else
 			{
-				lock = lock->next;
+				loan = loan->next;
 			}
-		} while (lock);
+		} while (loan);
 	}
 }
 
@@ -493,14 +495,25 @@ void __stdcall texture_cache_block_delete(long datum_index)
 	record_pool_release(g_texture_cache_entries, datum_index);
 }
 
-// The switch below uses pixel format names for the numbers those formats share with cache formats.
-// Three other cache formats of unknown meaning also allow the cache to prefer shared pixels.
+// The cache format is a number in the bitmap record, separate from the pixel format. It decides whether the
+// cache can prefer shared pixels (the switch below) and whether a wait for the level geometry also covers
+// the bitmap (number 3).
+// All the numbers named here allow the cache to prefer shared pixels. What else they stand for is unknown.
 enum
 {
+	_cache_format_with_shared_pixels_1 = 1,
+	_cache_format_with_shared_pixels_2 = 2,
+	k_cache_format_awaited_with_structure = 3,
 	_cache_format_with_shared_pixels_4 = 4,
 	_cache_format_with_shared_pixels_5 = 5,
+	_cache_format_with_shared_pixels_6 = 6,
 	_cache_format_with_shared_pixels_7 = 7,
-	k_cache_format_awaited_with_structure = 3
+	_cache_format_with_shared_pixels_8 = 8,
+	_cache_format_with_shared_pixels_9 = 9,
+	_cache_format_with_shared_pixels_10 = 10,
+	_cache_format_with_shared_pixels_11 = 11,
+	_cache_format_with_shared_pixels_17 = 17,
+	_cache_format_with_shared_pixels_18 = 18
 };
 
 // Returns true if the cache prefers shared pixels for this format while a friends
@@ -512,19 +525,19 @@ bool texture_cache_format_can_use_shared_pixels(long cache_format)
 
 	switch (cache_format)
 	{
-	case _bitmap_format_gray_8:
-	case _bitmap_format_alpha_gray_8:
-	case _bitmap_format_alpha_8_gray_8:
+	case _cache_format_with_shared_pixels_1:
+	case _cache_format_with_shared_pixels_2:
+	case k_cache_format_awaited_with_structure:
 	case _cache_format_with_shared_pixels_4:
 	case _cache_format_with_shared_pixels_5:
-	case _bitmap_format_red_5_green_6_blue_5:
+	case _cache_format_with_shared_pixels_6:
 	case _cache_format_with_shared_pixels_7:
-	case _bitmap_format_alpha_1_color_5:
-	case _bitmap_format_alpha_4_color_4:
-	case _bitmap_format_color_8:
-	case _bitmap_format_alpha_8_color_8:
-	case _bitmap_format_palette_normals:
-	case _bitmap_format_palette:
+	case _cache_format_with_shared_pixels_8:
+	case _cache_format_with_shared_pixels_9:
+	case _cache_format_with_shared_pixels_10:
+	case _cache_format_with_shared_pixels_11:
+	case _cache_format_with_shared_pixels_17:
+	case _cache_format_with_shared_pixels_18:
 		result = true;
 		break;
 	}
@@ -571,7 +584,8 @@ bool texture_cache_bitmap_request(s_bitmap_data *bitmap)
 	return result;
 }
 
-/* Removes a cached bitmap's request and levels. Ignores uncached bitmaps.
+/* Removes a cached bitmap's request and levels and takes the bitmap out of the cache. Later fetches return
+   its texture field and load nothing. Ignores uncached bitmaps.
    Pinned levels block unloading until the map closes. */
 // @retail 0x12c770
 void texture_cache_bitmap_unload(s_bitmap_data *bitmap)
@@ -617,7 +631,8 @@ void texture_cache_bitmap_unload(s_bitmap_data *bitmap)
 	}
 }
 
-/* Lends size bytes of cached memory and returns a 4 KB aligned address or zero.
+/* Lends size bytes of the cache's memory and returns a 4 KB aligned address or zero.
+   Write combining (the way the memory is cached for textures) is off until the block comes back.
    Blocks used this cache frame or the last are safe from eviction. Retries can advance
    several cache frames per game frame. Without a release callback, return the block
    before texture_cache_empty_everything. */
@@ -625,38 +640,38 @@ void texture_cache_bitmap_unload(s_bitmap_data *bitmap)
 long __stdcall texture_cache_borrow_memory(long size, long user_data, long update, long release)
 {
 	long result = 0;
-	// Reserve space for the lock, alignment padding and an extra page.
+	// Reserve space for the loan's header, alignment padding and an extra page.
 	long block_index = physical_memory_allocator_reserve(g_texture_cache_physical_memory,
-		size + (long)(k_texture_cache_page_size + sizeof(s_texture_cache_lock) + k_texture_cache_page_size - 1),
+		size + (long)(k_texture_cache_page_size + sizeof(s_texture_cache_loan) + k_texture_cache_page_size - 1),
 		k_texture_loan_protected_frames);
 
 	if (block_index != NONE)
 	{
-		/* Round the borrower's address up to a page boundary, leaving room for the lock just below it. */
+		/* Round the borrower's address up to a page boundary, leaving room for the header just below it. */
 		byte *address = (byte *)(((TEXTURE_BLOCK_AT(block_index).offset << g_texture_cache_physical_memory->page_shift)
 			+
-			g_bitmap_pages_address + (sizeof(s_texture_cache_lock) + k_texture_cache_page_size - 1))
+			g_bitmap_pages_address + (sizeof(s_texture_cache_loan) + k_texture_cache_page_size - 1))
 			&
 			k_texture_cache_page_mask);
-		s_texture_cache_lock *lock = (s_texture_cache_lock *)address - 1;
+		s_texture_cache_loan *loan = (s_texture_cache_loan *)address - 1;
 		s_texture_cache_entry *entry = texture_cache_entry_get(
 			datum_new_at_index_with_salt(g_texture_cache_entries, block_index));
 
-		lock->signature = (dword)address ^ k_texture_cache_lock_signature;
-		lock->block_index = block_index;
-		lock->address = address;
-		lock->size = size;
-		lock->update = (texture_cache_lock_proc)update;
-		lock->release = (texture_cache_lock_proc)release;
-		lock->user_data = user_data;
-		lock->previous = NULL;
-		lock->next = g_texture_cache_first_lock;
-		if (g_texture_cache_first_lock)
+		loan->signature = (dword)address ^ k_texture_cache_loan_signature;
+		loan->block_index = block_index;
+		loan->address = address;
+		loan->size = size;
+		loan->update = (texture_cache_loan_proc)update;
+		loan->release = (texture_cache_loan_proc)release;
+		loan->user_data = user_data;
+		loan->previous = NULL;
+		loan->next = g_texture_cache_first_loan;
+		if (g_texture_cache_first_loan)
 		{
-			g_texture_cache_first_lock->previous = lock;
+			g_texture_cache_first_loan->previous = loan;
 		}
-		g_texture_cache_first_lock = lock;
-		XPhysicalProtect(lock->address, lock->size, PAGE_READWRITE);
+		g_texture_cache_first_loan = loan;
+		XPhysicalProtect(loan->address, loan->size, PAGE_READWRITE);
 
 		// Clearing starts at flags because a zero salt would mark the loan's slot as free.
 		memset(&entry->flags, 0, sizeof(s_texture_cache_entry) - offsetof(s_texture_cache_entry, flags));
@@ -673,9 +688,9 @@ long __stdcall texture_cache_borrow_memory(long size, long user_data, long updat
 // @retail 0x12d0a0
 void texture_cache_empty_everything(void)
 {
-	while (g_texture_cache_first_lock)
+	while (g_texture_cache_first_loan)
 	{
-		g_texture_cache_first_lock->release(g_texture_cache_first_lock->address, g_texture_cache_first_lock->user_data);
+		g_texture_cache_first_loan->release(g_texture_cache_first_loan->address, g_texture_cache_first_loan->user_data);
 	}
 	D3DDevice_KickPushBuffer();
 	D3DDevice_IsBusy();
@@ -1033,16 +1048,16 @@ long texture_cache_borrow_memory_with_timeout(long patience, long size, long use
 // @retail 0x12d520
 void texture_cache_take_back_block(long address)
 {
-	s_texture_cache_lock *lock = (s_texture_cache_lock *)address - 1;
-	s_texture_cache_entry *entry = texture_cache_entry_get(lock->block_index);
-	s_texture_cache_lock *next;
-	s_texture_cache_lock *previous;
+	s_texture_cache_loan *loan = (s_texture_cache_loan *)address - 1;
+	s_texture_cache_entry *entry = texture_cache_entry_get(loan->block_index);
+	s_texture_cache_loan *next;
+	s_texture_cache_loan *previous;
 
-	XPhysicalProtect(lock->address, lock->size, PAGE_READWRITE | PAGE_WRITECOMBINE);
+	XPhysicalProtect(loan->address, loan->size, PAGE_READWRITE | PAGE_WRITECOMBINE);
 	entry->flags &= ~k_texture_entry_is_lent_flag;
-	next = lock->next;
-	previous = lock->previous;
-	lock->signature = 0;
+	next = loan->next;
+	previous = loan->previous;
+	loan->signature = 0;
 	if (next)
 	{
 		next->previous = previous;
@@ -1053,9 +1068,9 @@ void texture_cache_take_back_block(long address)
 	}
 	else
 	{
-		g_texture_cache_first_lock = next;
+		g_texture_cache_first_loan = next;
 	}
-	g_texture_cache_physical_memory->block_delete(lock->block_index);
+	g_texture_cache_physical_memory->block_delete(loan->block_index);
 }
 
 // Builds a level's texture header over the cached pixels. Each step halves the dimensions except for linear bitmaps,
@@ -1113,7 +1128,9 @@ void __stdcall texture_cache_level_build_texture(s_bitmap_data const *bitmap, lo
 // earlier failure this frame the allocator can refuse without a search.
 // The read size rounds up to a multiple of 512 bytes. Awaited or urgent loads protect blocks up to two
 // frames old. Other loads protect blocks up to five frames old. Busy blocks stay protected in either case.
-// Waiting without urgent sets the initial read priority to k_texture_read_priority_awaited.
+// Does not wait itself. wait says that the caller will wait for the read. urgent says that the countdown in
+// g_texture_cache_wait_frame_count covers the load.
+// wait without urgent sets the initial read priority to k_texture_read_priority_awaited.
 // All other loads use the supplied priority.
 // @retail 0x12d5a0
 bool texture_cache_level_begin_load(s_bitmap_data *bitmap_data, long level, bool wait, bool urgent, long priority)
@@ -1158,18 +1175,19 @@ bool texture_cache_level_begin_load(s_bitmap_data *bitmap_data, long level, bool
 	return false;
 }
 
-// Returns the level's texture or NULL. A request can start a read or wait for one. Even a short read counts.
-// Over the load limits, ordinary or lower priority requests only check the cache unless asked to wait.
+// Returns the level's texture or NULL. With may_load set, it can start a read or wait for one. Without it, it
+// only checks the cache. Even a short read counts.
+// Over the load limits, a call with the usual priority or a lower one only checks the cache unless it is to wait.
 // Sets *waited when it waits and *failed if allocation fails. Initialize either to false before testing it.
 // @retail 0x12c990
-D3DTexture *texture_cache_level_fetch_texture(s_bitmap_data *bitmap, long level, bool request, bool wait,
+D3DTexture *texture_cache_level_fetch_texture(s_bitmap_data *bitmap, long level, bool may_load, bool wait,
 	bool urgent, long priority, bool *waited, bool *failed)
 {
 	D3DTexture *result = NULL;
 	bool too_many_loads = async_globals.tasks_added > k_texture_cache_tasks_added_limit ||
 		g_texture_cache_frame_load_count >= k_loads_per_frame_limit;
 
-	if (request && (wait || priority > k_texture_read_priority_usual || !too_many_loads))
+	if (may_load && (wait || priority > k_texture_read_priority_usual || !too_many_loads))
 	{
 		if (bitmap->data_locations[level] != NONE && bitmap->level_sizes[level] &&
 			(level == _bitmap_level_full || bitmap->level_sizes[level] > k_reduced_level_size_cutoff))
@@ -1320,7 +1338,7 @@ static inline s_physical_block *texture_cache_block_try_get(s_page_cache_allocat
 D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flags, real bias)
 {
 	bool wait = (flags & k_bitmap_fetch_wait_flag) != 0;
-	bool request = (flags & k_bitmap_fetch_load_flag) != 0;
+	bool may_load = (flags & k_bitmap_fetch_load_flag) != 0;
 	bool unscaled = (flags & k_bitmap_fetch_full_size_flag) != 0;
 	D3DTexture *result = NULL;
 
@@ -1384,7 +1402,7 @@ D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flag
 
 	// Try the chosen level before falling back to any resident size.
 	bool waited;
-	D3DTexture *loaded = texture_cache_level_fetch_texture(bitmap, level, request, wait,
+	D3DTexture *loaded = texture_cache_level_fetch_texture(bitmap, level, may_load, wait,
 		urgent, priority, &waited, &failed);
 	if (loaded)
 		result = loaded;

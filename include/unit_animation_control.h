@@ -100,9 +100,10 @@ enum
 /* A quarter of that, for a weapon's own actions such as chambering and for letting go of a ride or weapon. */
 #define k_animation_quarter_blend_seconds 0.06675f
 
-/* The unit keeps one counter per fade, without the constructor of s_animation_blend_counter.
-   s_blend_counter reads the ticks and curve as signed bytes. */
-struct s_unit_animation_slot
+/* The timer of one fade. The unit keeps one for each of the _fade_ values above.
+   It has the layout of s_animation_blend_counter but no constructor. s_blend_counter reads the ticks and curve
+   as signed bytes. */
+struct s_unit_animation_fade
 {
 	byte progress_ticks; /* current position, from zero to duration_ticks */
 	byte duration_ticks; /* duration rounded to 1 to 127 ticks, minus one. Zero disables the fade. */

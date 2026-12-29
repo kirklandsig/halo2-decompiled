@@ -29,7 +29,8 @@ enum
 
 #define k_all_vector_bits 0xffffffff
 
-// The high byte of the flags at the start of an object definition.
+// The start of s_object_definition, viewed to read one bit: bit 8 of the flags word at offset 2.
+// Objects of a definition with this bit look for an entry in the level's baked lighting.
 struct s_tag_flags
 {
 	byte unknown00[3];
@@ -43,7 +44,8 @@ real g_angle_wrap_period = g_real_math_two_pi;
 // Half a turn in radians. The original sets it at start-up from g_math_real_pi.
 real g_angle_wrap_limit = g_math_real_pi;
 
-// Stores the index of the first matching lighting entry in the loaded structure. The object type,
+// Stores the index of the first matching lighting entry in the loaded structure, the section of the level in
+// memory. object_lighting_for_drawing draws the object with that entry unless a script lights it. The object type,
 // placement source and placement ID must match. For _placement_source_with_origin_bsp, the structure
 // where the object originated must also match. Stores NONE if the definition does not use baked
 // lighting or no entry matches.

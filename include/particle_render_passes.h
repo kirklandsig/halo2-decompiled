@@ -1,5 +1,7 @@
 /* The model and sprite passes draw one location at a time. Both take the addresses
-   of an s_particle_system_datum and an s_particle_location_datum. */
+   of an s_particle_system_datum and an s_particle_location_datum.
+   stage is an e_render_mode (render_modes.h). Its number selects a list of shader passes in the material.
+   pass is the place in that list, from 0. */
 
 #ifndef PARTICLE_RENDER_PASSES_H
 #define PARTICLE_RENDER_PASSES_H

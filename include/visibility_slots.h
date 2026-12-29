@@ -1,4 +1,5 @@
-/* Releases the renderer's pending pixel counts for lens flares and water. */
+/* Releases the slots of the renderer's visibility tests. A slot holds one test, which counts the visible pixels of a
+   lens flare or of the water (visibility_slot.h). */
 
 #ifndef VISIBILITY_SLOTS_H
 #define VISIBILITY_SLOTS_H

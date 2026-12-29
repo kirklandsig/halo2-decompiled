@@ -29,7 +29,7 @@ struct s_inflate_stream {
 	dword input_left;
 	dword total_input;
 	byte *output;
-	dword output_size;
+	dword output_left;
 	dword total_output;
 	const char *message;
 	void *state;
@@ -167,7 +167,7 @@ static inline void advance_output(struct s_block_state *block, struct s_inflate_
 {
 	unsigned window = block->window_end - block->window;
 	stream->output += count;
-	stream->output_size -= count;
+	stream->output_left -= count;
 	stream->total_output += count;
 	block->write += count;
 	if (block->write == block->window_end)
@@ -217,7 +217,7 @@ static int read_stored(struct reader *reader, struct s_block_state *block, struc
 		reader->step = stored_bytes;
 	}
 	while (reader->length) {
-		if (!stream->input_left || !stream->output_size)
+		if (!stream->input_left || !stream->output_left)
 			return 0;
 		/* as far as the input, the output and the window's end allow */
 		unsigned count = block->window_end - block->write;
@@ -225,8 +225,8 @@ static int read_stored(struct reader *reader, struct s_block_state *block, struc
 			count = reader->length;
 		if (count > stream->input_left)
 			count = stream->input_left;
-		if (count > stream->output_size)
-			count = stream->output_size;
+		if (count > stream->output_left)
+			count = stream->output_left;
 		/* byte by byte, as the input and the output may overlap */
 		const byte *from = stream->input;
 		byte *to = stream->output, *history = block->write;
@@ -335,7 +335,7 @@ static int read_codes(struct reader *reader, struct s_block_state *block, struct
 			}
 			break;
 		case literal_byte:
-			if (!stream->output_size)
+			if (!stream->output_left)
 				return 0;
 			emit(block, stream, reader, (byte)reader->value);
 			reader->step = next_symbol;
@@ -367,7 +367,7 @@ static int read_codes(struct reader *reader, struct s_block_state *block, struct
 		case copy_match:
 			/* A match longer than its distance copies bytes that it has just written. */
 			while (reader->length) {
-				if (!stream->output_size)
+				if (!stream->output_left)
 					return 0;
 				unsigned write_offset = block->write - block->window;
 				const byte *source = block->write;
@@ -451,7 +451,7 @@ long __stdcall zlib_block_decoder_run(struct s_block_state *, struct s_inflate_s
 long __stdcall zlib_block_decoder_run(struct s_block_state *block, struct s_inflate_stream *stream, long result)
 {
 	if (!block || !stream || !block->tables || !block->window || block->window_end <= block->window ||
-		(!stream->output && stream->output_size) || (!stream->input && stream->input_left))
+		(!stream->output && stream->output_left) || (!stream->input && stream->input_left))
 		return invalid_stream;
 	struct reader *reader = block->tables;
 	if (block->mode == block_fresh) {
@@ -460,16 +460,16 @@ long __stdcall zlib_block_decoder_run(struct s_block_state *block, struct s_infl
 		reader->step = header;
 	}
 	byte *start = stream->output;
-	dword room = stream->output_size, available = stream->input_left;
+	dword room = stream->output_left, available = stream->input_left;
 	int status = read_blocks(reader, block, stream);
-	if (room != stream->output_size && block->checksum_function)
+	if (room != stream->output_left && block->checksum_function)
 		stream->checksum = block->checksum =
-			block->checksum_function(block->checksum, start, room - stream->output_size);
+			block->checksum_function(block->checksum, start, room - stream->output_left);
 	if (status == invalid_block) {
 		stream->message = "invalid compressed block";
 		reader->step = bad;
 	}
-	if (!status && available == stream->input_left && room == stream->output_size)
+	if (!status && available == stream->input_left && room == stream->output_left)
 		return result;
 	return status;
 }

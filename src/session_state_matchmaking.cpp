@@ -59,7 +59,7 @@ bool c_session_state_matchmaking::update()
 			   qualifies and a nonzero refusal code otherwise. */
 			long hopper_index = NONE;
 			if (SESSION_STATE_IS_LIVE(party->state))
-				hopper_index = party->matchmaking_list_index;
+				hopper_index = party->hopper_index;
 			if (network_session_check_hopper_eligibility(party, hopper_index))
 				status = _matchmaking_status_not_eligible;
 		}
@@ -67,8 +67,9 @@ bool c_session_state_matchmaking::update()
 			matchmaking_check_stop_request(this);
 	}
 
-	/* A search under way and the registration of the round go on even if one of the checks above has just ended
-	   matchmaking. Only the step of the party's mode below needs a status of running. */
+	/* A search under way goes on even if one of the checks above has just ended matchmaking. So does this machine's
+	   registration for the online round, the match registered with the online service.
+	   Only the step of the party's mode below needs a status of running. */
 
 	// is_search_active is the first byte of the embedded s_session_search.
 	if (is_search_active)

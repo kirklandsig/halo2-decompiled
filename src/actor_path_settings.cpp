@@ -15,11 +15,10 @@
 
 enum
 {
-	k_default_path_surface_mask = 0xff,
-	k_edge_path_surface_flag = 1, /* type 0, an edge between two sectors */
-	k_path_surface_mask_shift = 1, /* The masks in styles and orders start at surface type 1. */
-	k_driver_jump_mask = 1,
-	k_first_unrestricted_jump_class = 7
+	k_default_path_link_mask = 0xff,
+	k_edge_path_link_flag = 1, /* type 0, an edge between two sectors */
+	k_path_link_mask_shift = 1, /* The masks in styles and orders start at link type 1. */
+	k_driver_jump_mask = 1
 };
 
 // Returns the scenario's order with this index, or NULL for NONE.
@@ -38,7 +37,7 @@ inline s_scenario_order *path_scenario_order_get(short order_index)
 	return result;
 }
 
-// Set which surfaces the actor may use, which jumps it can make and how it handles obstacles.
+// Set which kinds of links the actor may use, which jumps it can make and how it handles obstacles.
 // Always return true, even when the character has no style or movement settings.
 // @retail 0x1f9240
 bool actor_build_path_settings(long actor_index, s_path_settings *settings)
@@ -50,8 +49,8 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 	s_command_script *script;
 	s_ai_style *script_style;
 
-	// The surface types are 0 edge, 1 jump, 2 vertical move, 5 climb and 6 jump onto a perch.
-	// See s_pathfinding_surface. Style bit zero selects type 1. Type 0 is always enabled at done.
+	// A link leads from one sector to another. Its types are 0 edge, 1 jump, 2 vertical move, 5 climb and 6 jump
+	// onto a perch (e_pathfinding_link_type). Style bit zero selects type 1. Type 0 is always enabled at done.
 	// A missing style allows all eight low bits. A style with no masks allows only edges.
 	if (character->style_tag_index != NONE)
 	{
@@ -59,9 +58,9 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 	}
 	if (style)
 	{
-		if (style->path_surface_mask_count > 0)
+		if (style->path_link_mask_count > 0)
 		{
-			settings->flags = style->path_surface_masks[0] << k_path_surface_mask_shift;
+			settings->flags = style->path_link_masks[0] << k_path_link_mask_shift;
 		}
 		else
 		{
@@ -70,15 +69,15 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 	}
 	else
 	{
-		settings->flags = k_default_path_surface_mask;
+		settings->flags = k_default_path_link_mask;
 	}
 
 	// Narrow the selection with the script override, or with the squad order or its style.
 	if (actor->first_command_script_index != NONE &&
 		(script = command_script_get(actor->first_command_script_index))->has_style_override &&
-		(script_style = (s_ai_style *)g_tag_instances[script->style_tag_index & k_tag_index_mask].bytes)->path_surface_mask_count > 0)
+		(script_style = (s_ai_style *)g_tag_instances[script->style_tag_index & k_tag_index_mask].bytes)->path_link_mask_count > 0)
 	{
-		settings->flags &= script_style->path_surface_masks[0] << k_path_surface_mask_shift;
+		settings->flags &= script_style->path_link_masks[0] << k_path_link_mask_shift;
 	}
 	else if (actor->squad_index != NONE)
 	{
@@ -90,28 +89,28 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 		{
 			long *masks;
 
-			if (order->path_surface_mask_count > 0)
+			if (order->path_link_mask_count > 0)
 			{
-				masks = order->path_surface_masks;
+				masks = order->path_link_masks;
 			}
 			else
 			{
 				s_ai_style *order_style = scenario_order_get_style(order);
 
-				if (!order_style || order_style->path_surface_mask_count <= 0)
+				if (!order_style || order_style->path_link_mask_count <= 0)
 				{
 					goto done;
 				}
-				masks = order_style->path_surface_masks;
+				masks = order_style->path_link_masks;
 			}
 			if (masks)
 			{
-				settings->flags &= masks[0] << k_path_surface_mask_shift;
+				settings->flags &= masks[0] << k_path_link_mask_shift;
 			}
 		}
 	}
 done:
-	settings->flags |= k_edge_path_surface_flag;
+	settings->flags |= k_edge_path_link_flag;
 
 	// Clear the obstacle limits before applying vehicle or character settings.
 	// An obstacle's priority comes from its object definition, or from its physics body if that gives none.

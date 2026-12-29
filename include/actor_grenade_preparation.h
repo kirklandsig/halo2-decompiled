@@ -22,7 +22,8 @@ bool __stdcall actor_prepare_grenade_throw(
 	s_path_node_position const *target_point, long actor_index, long prop_ref_index, long target_vehicle_index,
 	bool tracks_target);
 
-/* Returns true if a nonhostile unit lies inside the larger radius. The thrower can count.
+/* Returns true if a nonhostile unit lies near point. The test uses the larger of enemy_radius and
+   friend_radius, called the larger radius here. The thrower can count.
    A clump groups nearby teammates. The search skips members without units and clumps centered
    at least 6 units beyond the larger radius. Inactive AI skips all clumps. If supplied,
    enemy_count receives the number of hostile clump units inside enemy_radius even when the
@@ -33,8 +34,9 @@ bool __fastcall actor_has_friend_near_point(
 
 /* Returns true if the actor saves a throw and starts a one-second attempt timer. It needs a clump,
    a throw animation, a safe blast area and a trajectory that passes actor_prepare_grenade_throw.
-   The point must lie strictly within range, at least 0.0001 units away horizontally and no farther
-   back than either side. prop_ref_index is NONE or the actor's reference to a live enemy it
+   The point must lie strictly within range and at least 0.0001 units away horizontally.
+   It can be in front of the actor or directly to either side, but not behind.
+   prop_ref_index is NONE or the actor's reference to a live enemy it
    perceives, has just lost or must still check. */
 bool __fastcall actor_plan_grenade_throw(
 	long actor_index, s_path_node_position const *target_point, long prop_ref_index, bool tracks_target);

@@ -35,7 +35,8 @@ void c_game_engine_shared_updates::build_mode_update(dword *flags, long state_si
 }
 
 // Applies shared settings on the client. Returns true if accepted or none are selected.
-// Receiving game_finished starts the countdown if needed, even when the value is false.
+// Receiving game_finished starts the countdown to the end of the match unless it has already started,
+// even when the value is false.
 // @retail 0x2bce40
 bool c_game_engine_shared_updates::apply_mode_update(dword flags, long state_size, long update_address)
 {

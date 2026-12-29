@@ -67,7 +67,7 @@ static long left_of(long count, long crates)
 		components[i].object_index = i;
 		components[i].is_in_world = true;
 		bodies[i].component.key = HAVOK_PROPERTY_COMPONENT_INDEX;
-		bodies[i].component.stored_setting.m_data = i;
+		bodies[i].component.value.m_data = i;
 		bodies[i].entity.m_properties = &bodies[i].component;
 		bodies[i].entity.m_property_count = 1;
 		entities[i] = &bodies[i].entity;

@@ -18,7 +18,7 @@ real unit_zoom_level_scale(long unit_index, short zoom_level)
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	real fraction = 1.0f;
 	real result = fraction;
-	short equipped_slot_index = unit->current_weapon_index;
+	short equipped_slot_index = unit->primary_weapon_slot;
 
 	if (equipped_slot_index != NONE)
 	{

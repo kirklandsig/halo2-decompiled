@@ -64,7 +64,7 @@ __forceinline __m128 havok_box_edge_inverse_sqrt(__m128 const &value)
 // On success it stores the point on the first edge, the separation and the normal from the
 // second box toward the first. second_point stays untouched.
 //
-// On entry feature->kind holds the key of the first edge and feature->second_edge_key that of the second.
+// On entry feature->face_axis_or_first_edge holds the key of the first edge and feature->second_edge_key that of the second.
 // Bits 0 to 3 of a key give the edge's axis and bits 4 to 6 its starting corner.
 // The keys start the first edge at its positive end and the second at its negative end. Each closest
 // point must lie more than g_havok_box_edge_epsilon times its edge length from either end.
@@ -73,8 +73,8 @@ s_havok_box_feature_result c_havok_box_contact_generator::havok_box_find_edge_co
 {
 	// Decode both edges' axes and starting corners, and place the second edge in the first box's frame.
 	// The packed corner bits already give a byte offset into the table of 16-byte sign vectors.
-	int const first_axis = feature->kind & k_havok_box_edge_axis_mask;
-	__m128 const first_signs = *(__m128 const *)((feature->kind & k_havok_box_corner_row_offset_mask)
+	int const first_axis = feature->face_axis_or_first_edge & k_havok_box_edge_axis_mask;
+	__m128 const first_signs = *(__m128 const *)((feature->face_axis_or_first_edge & k_havok_box_corner_row_offset_mask)
 		+ (char const *)g_havok_box_contact_sign_table);
 	int const second_axis = k_havok_box_edge_axis_mask & feature->second_edge_key;
 	__m128 first_edge_point = _mm_mul_ps(first_signs, first_extents);

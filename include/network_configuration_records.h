@@ -151,7 +151,7 @@ struct s_network_configuration
 	   counts the connection as unconstrained must be below this limit.
 	   The observer counts a period as unconstrained when enough active channels meet
 	   their packet rate targets, with a delivery rate test for channels at their budget. */
-	real maximum_over_threshold_fraction;
+	real maximum_unconstrained_fraction;
 	long probe_grace_count; /* number of faster probes to ignore before raising the estimate */
 	long probe_growth_margin;
 	long estimate_growth_step;

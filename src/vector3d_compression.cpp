@@ -35,7 +35,8 @@ static inline long quantize_real(real value, real minimum, real maximum, long ma
 	return float_to_int_current_rounding_mode((value - minimum) * ((real)maximum_value / (maximum - minimum)));
 }
 
-/* Reverses the mapping in quantize_real and recovers both endpoints exactly. */
+/* Reverses the mapping in quantize_real and recovers both endpoints exactly. Nothing calls this function.
+   vector3d_decompress uses vector3d_dequantize_component below, which gives the same result. */
 static inline real dequantize_real(long value, real minimum, real maximum, long maximum_value)
 {
 	if (value == 0)

@@ -32,7 +32,7 @@ inline __m128 havok_sphere_force_cross(__m128 const &a, __m128 const &b)
 // Adds a force that acts at a point of the world. It turns the sphere only if its line of action misses the
 // centre of mass.
 // @retail 0x319c20
-void c_havok_sphere_motion::push_at(const __m128 &applied_force, const __m128 &point)
+void c_havok_sphere_motion::add_force_at(const __m128 &applied_force, const __m128 &point)
 {
 	force = _mm_add_ps(force, applied_force);
 	__m128 const &centre_of_mass = position;
@@ -64,7 +64,7 @@ void c_havok_sphere_motion::apply_accumulated(float const *step, __m128 const *g
 	angular_velocity.scale(havok_sphere_step_splat(havok_sphere_damping_maximum(0.0f, 1.0f - delta_time * angular_damping)));
 }
 
-// Adds the torque that push_at calculates from the force and its point of application.
+// Adds the torque that add_force_at calculates from the force and its point of application.
 inline void c_havok_sphere_motion::add_point_torque(__m128 const &added_torque)
 {
 	c_havok_sphere_motion::add_torque(added_torque);

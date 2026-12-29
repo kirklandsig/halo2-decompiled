@@ -59,8 +59,8 @@ PRIVATE __forceinline bool actor_can_use_delayed_special(s_actor_moving *actor)
 {
 	bool result = false;
 	s_prop_tracking_view *view;
-	result = actor->target_type == _actor_target_none && actor->prop_ref_index != NONE &&
-		(view = prop_view_get_by_index(actor->prop_ref_index)) != NULL && view->threat_level >= _threat_remembered &&
+	result = actor->target_type == _actor_target_none && actor->current_target_prop_ref_index != NONE &&
+		(view = prop_view_get_by_index(actor->current_target_prop_ref_index)) != NULL && view->threat_level >= _threat_remembered &&
 		(real)actor->lost_contact_ticks * g_game_time_globals->seconds_per_tick >= k_delayed_special_seconds;
 	return result;
 }
@@ -79,15 +79,15 @@ bool actor_can_attempt_special_fire(long actor_index, short special_type)
 	switch (special_type)
 	{
 	case _special_fire_at_prop:
-		result = actor->target_type == k_actor_target_prop && actor->prop_ref_index != NONE &&
-			(view = prop_view_get_by_index(actor->prop_ref_index)) != NULL && view->threat_level >= _threat_perceived;
+		result = actor->target_type == k_actor_target_prop && actor->current_target_prop_ref_index != NONE &&
+			(view = prop_view_get_by_index(actor->current_target_prop_ref_index)) != NULL && view->threat_level >= _threat_perceived;
 		break;
 	case _special_fire_delayed:
 		result = actor_can_use_delayed_special(actor);
 		break;
 	case _special_fire_gunner:
-		result = actor->target_type == k_actor_target_prop && actor->prop_ref_index != NONE &&
-			(view = prop_view_get_by_index(actor->prop_ref_index)) != NULL && view->threat_level >= _threat_perceived &&
+		result = actor->target_type == k_actor_target_prop && actor->current_target_prop_ref_index != NONE &&
+			(view = prop_view_get_by_index(actor->current_target_prop_ref_index)) != NULL && view->threat_level >= _threat_perceived &&
 			actor->is_gunner;
 		break;
 	}
@@ -138,7 +138,7 @@ bool actor_start_initial_fire_delay(long actor_index, s_character_weapon_setting
 	{
 		real seconds = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__,
 			weapon_settings->initial_fire_delay_lower, weapon_settings->initial_fire_delay_upper);
-		seconds *= game_lookup_difficulty_modifier(g_current_game->game_type == _game_state_campaign ?
+		seconds *= game_lookup_difficulty_modifier(g_current_game->game_mode == _game_mode_campaign_level ?
 			g_current_game->difficulty : _game_difficulty_normal, k_initial_fire_delay_row);
 		actor->firing_state_ticks = (short)real_to_long(seconds * (real)g_game_time_globals->ticks_per_second);
 	}
@@ -248,8 +248,8 @@ PRIVATE __forceinline bool actor_has_special_fire_target(long actor_index)
 {
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
-	s_prop_datum *node = (s_prop_datum *)prop_node_get(actor->target_prop_ref_index); // Node lookup retained for inlining.
-	s_actor_object_observation *state = prop_state_get_from_ref(node); // Takes the full prop reference.
+	s_prop_ref *node = (s_prop_ref *)prop_node_get(actor->target_prop_ref_index); // Node lookup retained for inlining.
+	s_actor_object_observation *state = prop_observation_get_from_ref(node); // Takes the full prop reference.
 	if (state->vehicle_index != NONE)
 		return true;
 	s_ai_prop *prop = prop_get(node->prop_index);

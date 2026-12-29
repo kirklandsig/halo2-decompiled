@@ -17,7 +17,7 @@
 #include "game_engine_events.h"
 #include "game_results_queries.h"
 #include "game_results_record_and_updates.h"
-#include "map_marker_lists.h"
+#include "hud_marker.h"
 #include <string.h>
 #include "juggernaut.h"
 #include "simulation_entity_create.h"
@@ -363,7 +363,7 @@ real c_juggernaut_engine::get_player_speed_multiplier(long player_index)
 
 	if (g_juggernaut_globals->players & (1 << player_slot))
 	{
-		switch (g_current_game->mode_setting)
+		switch (g_current_game->juggernaut_speed)
 		{
 		case _juggernaut_speed_slow:
 			result = k_juggernaut_speed_slow_multiplier;
@@ -570,7 +570,7 @@ void c_juggernaut_engine::draw_player_hud(long local_index)
 {
 	if (local_index != NONE)
 	{
-		long player_index = g_local_player_assignments->entries[local_index];
+		long player_index = g_local_player_assignments->players_by_user[local_index];
 
 		if (player_index != NONE && !(g_juggernaut_globals->players & (1 << (player_index & k_record_pool_index_mask))))
 		{
@@ -591,10 +591,10 @@ void c_juggernaut_engine::draw_player_hud(long local_index)
 					{
 						if (!game_engine_teams_are_hostile(iterator.player->team, player->team))
 						{
-							s_marker_list list;
+							s_hud_marker hud_marker;
 
-							if (player_marker_build(other_player_index, &list))
-								hud_marker_draw_list(&list);
+							if (player_marker_build(other_player_index, &hud_marker))
+								hud_marker_draw(&hud_marker);
 						}
 					}
 				}

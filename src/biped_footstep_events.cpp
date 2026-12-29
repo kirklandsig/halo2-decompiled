@@ -11,16 +11,6 @@
 #include "animation_graph_lookups.h"
 #include "value_limits.h"
 
-// The effects that this file asks biped_play_footstep_effect for. They number the events of a material effects
-// tag. e_material_effect_event in material_impact_response.cpp has the whole list.
-enum e_footstep_effect
-{
-	_footstep_slow = 0,
-	_footstep_normal = 1,
-	_footstep_boost = 6,
-	_footstep_effect_for_animation_event_10 = 7 // nothing in the source shows what event 10 marks
-};
-
 // The contact points of a biped are markers that its definition lists. The first two are the feet, and the third
 // is k_movement_contact_point.
 enum
@@ -88,11 +78,11 @@ void __stdcall biped_on_footstep_event(long biped_index, s_animation_frame_event
 		if (!slow)
 		{
 			effect = TEST_FIELD_BIT((biped->biped_flags >> _biped_sprinting_bit) & 1)
-				? _footstep_boost : _footstep_normal;
+				? _material_effect_footstep_boost : _material_effect_footstep_normal;
 		}
 		else
 		{
-			effect = _footstep_slow;
+			effect = _material_effect_footstep_slow;
 		}
 
 		// A foot uses the effect chosen above at its own contact point. The other two events have fixed effects.
@@ -105,7 +95,7 @@ void __stdcall biped_on_footstep_event(long biped_index, s_animation_frame_event
 			biped_play_footstep_effect(biped_index, effect, scale, _second_foot_contact_point);
 			break;
 		case _animation_event_pivot:
-			biped_play_footstep_effect(biped_index, _effect_pivot, scale, k_movement_contact_point);
+			biped_play_footstep_effect(biped_index, _material_effect_footstep_turn, scale, k_movement_contact_point);
 			break;
 		case _animation_event_other_step_10:
 			biped_play_footstep_effect(biped_index, _footstep_effect_for_animation_event_10, scale, k_movement_contact_point);

@@ -1,8 +1,8 @@
 /* The party host reports how the search for a match is going.
    The match host reports the wait for players and the delay before starting. */
 
-#ifndef SESSION_PROPERTY_VALUE_H
-#define SESSION_PROPERTY_VALUE_H
+#ifndef MATCHMAKING_PROGRESS_H
+#define MATCHMAKING_PROGRESS_H
 
 #include "layout_checks.h"
 
@@ -18,7 +18,7 @@ enum e_matchmaking_progress
 };
 
 /* The session parameters carry the values for the current stage. Changing stages clears the rest. */
-struct s_session_property_value
+struct s_matchmaking_progress
 {
 	long kind;                      /* an e_matchmaking_progress */
 	/* Each step widens the range of player levels. Both step numbers are clamped to 0 through 15. */
@@ -29,13 +29,13 @@ struct s_session_property_value
 	long remaining_gather_time;     /* Seconds, 0 to 1023. */
 	long remaining_start_time;      /* Seconds left in the playlist's start delay, clamped to 0 through 1023. */
 };
-CHECK_SIZE(s_session_property_value, 0x1c);
-CHECK_OFFSET(s_session_property_value, kind, 0x0);
-CHECK_OFFSET(s_session_property_value, search_step, 0x4);
-CHECK_OFFSET(s_session_property_value, maximum_search_step, 0x8);
-CHECK_OFFSET(s_session_property_value, valid_result_count, 0xc);
-CHECK_OFFSET(s_session_property_value, public_player_count, 0x10);
-CHECK_OFFSET(s_session_property_value, remaining_gather_time, 0x14);
-CHECK_OFFSET(s_session_property_value, remaining_start_time, 0x18);
+CHECK_SIZE(s_matchmaking_progress, 0x1c);
+CHECK_OFFSET(s_matchmaking_progress, kind, 0x0);
+CHECK_OFFSET(s_matchmaking_progress, search_step, 0x4);
+CHECK_OFFSET(s_matchmaking_progress, maximum_search_step, 0x8);
+CHECK_OFFSET(s_matchmaking_progress, valid_result_count, 0xc);
+CHECK_OFFSET(s_matchmaking_progress, public_player_count, 0x10);
+CHECK_OFFSET(s_matchmaking_progress, remaining_gather_time, 0x14);
+CHECK_OFFSET(s_matchmaking_progress, remaining_start_time, 0x18);
 
 #endif

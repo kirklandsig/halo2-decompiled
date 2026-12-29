@@ -18,6 +18,7 @@
 
 enum
 {
+	/* e_game_mode has no names for game modes 4 and 5. They are valid without players or a local machine. */
 	_session_options_no_roster_required_4 = 4,
 	_session_options_no_roster_required_5 = 5,
 	k_session_options_type_count = 6,
@@ -31,6 +32,7 @@ enum
 /* All zeros. The checks compare player IDs and machine addresses with it to find empty ones. */
 byte g_network_empty_identifier[sizeof(s_session_player_id)];
 
+/* Returns the length of a string, or maximum_length if it has no end within that many characters. */
 static inline dword string_length_bounded(const char *string, dword maximum_length)
 {
 	const char *end = string;
@@ -48,14 +50,15 @@ static inline dword string_length_bounded(const char *string, dword maximum_leng
 
 /* Returns true if the map, simulation settings and roster meet the requirements for this type of game.
    Machine addresses and active player IDs must be unique. An active slot still counts toward the player limit
-   after its player leaves and still needs a player index from 0 to 3, but its machine address must then be empty.
+   after its player leaves and still needs a user slot (index) from 0 to 3 on its machine, but its machine address
+   must then be empty.
    All other active players must belong to a machine in the roster. */
 // @retail 0x138180
 bool __stdcall session_options_are_valid(const s_game_options *options)
 {
 	bool result;
 	// Check the map and simulation settings before walking the roster.
-	if (options->game_type >= 0 && options->game_type < k_session_options_type_count &&
+	if (options->game_mode >= 0 && options->game_mode < k_session_options_type_count &&
 		options->simulation_mode >= 0 && options->simulation_mode < k_last_network_simulation_mode + 1 &&
 		options->ticks_per_second > 0 && options->ticks_per_second <= k_maximum_ticks_per_second &&
 		string_length_bounded(options->map_path, sizeof(options->map_path)) > 0 &&
@@ -126,9 +129,9 @@ bool __stdcall session_options_are_valid(const s_game_options *options)
 		}
 
 		// Apply the player limits and local machine requirements for this kind of game.
-		switch (options->game_type)
+		switch (options->game_mode)
 		{
-		case _game_state_campaign:
+		case _game_mode_campaign_level:
 			valid = valid &&
 				options->selected_difficulty >= _game_difficulty_easy &&
 				options->selected_difficulty < _game_difficulty_legendary + 1;
@@ -142,13 +145,13 @@ bool __stdcall session_options_are_valid(const s_game_options *options)
 			}
 			result = valid && options->local_machine_valid;
 			break;
-		case _game_state_multiplayer:
+		case _game_mode_multiplayer:
 			result = valid &&
 				player_count >= 1 &&
 				player_count <= MAXIMUM_PLAYERS_PER_SESSION &&
 				options->local_machine_valid;
 			break;
-		case _game_loop_state_main_menu:
+		case _game_mode_main_menu:
 			result = valid && player_count >= 1 && options->local_machine_valid;
 			break;
 		case _session_options_no_roster_required_4:
@@ -168,13 +171,13 @@ bool __stdcall session_options_are_valid(const s_game_options *options)
 }
 
 // Tells whether two sets of options stand for the same game, such as a saved one and the running one. They must agree
-// on the map, game type, tick rate and occupied local player indices. Campaign games also compare difficulty
-// and co-op play. Multiplayer games compare the rules.
+// on the map, game type, tick rate and occupied user slots on the local machine. Campaign games also compare
+// difficulty and co-op play. Multiplayer games compare the rules.
 // @retail 0x1384a0
 bool __stdcall session_options_match(const s_game_options *first, const s_game_options *second)
 {
 	if (strcmp(first->map_path, second->map_path) == 0 &&
-		first->game_type == second->game_type &&
+		first->game_mode == second->game_mode &&
 		first->ticks_per_second == second->ticks_per_second)
 	{
 		// Each bit identifies a slot on the local machine. Controller numbers, player IDs
@@ -202,13 +205,13 @@ bool __stdcall session_options_match(const s_game_options *first, const s_game_o
 		if (local_player_masks[0] == local_player_masks[1])
 		{
 			bool equal = true;
-			switch (first->game_type)
+			switch (first->game_mode)
 			{
-			case _game_state_campaign:
+			case _game_mode_campaign_level:
 				equal = first->is_cooperative == second->is_cooperative &&
 					first->selected_difficulty == second->selected_difficulty;
 				break;
-			case _game_state_multiplayer:
+			case _game_mode_multiplayer:
 				equal = memcmp(first->multiplayer_rules,
 						second->multiplayer_rules, sizeof(first->multiplayer_rules)) == 0;
 				break;
@@ -320,7 +323,7 @@ void __stdcall session_options_add_local_players(long count, s_game_options *opt
 		wcsncpy(options->players[i].name, L"", k_session_player_name_length - 1);
 		options->players[i].name[k_session_player_name_length - 1] = 0;
 		memset(options->players[i].appearance, 0, sizeof(options->players[i].appearance));
-		if (options->game_type == _game_state_multiplayer)
+		if (options->game_mode == _game_mode_multiplayer)
 		{
 			options->players[i].team_index = (byte)i;
 		}

@@ -74,7 +74,6 @@ enum
 	// The scan includes this count, so it checks up to 33 components per update.
 	k_impact_scan_last_count = 0x20,
 	k_impact_component_b_faster_flag = 2, // s_impact::flags
-	k_joint_suppresses_impact_flag = 2, // s_impact_link_joint::flags
 	k_maximum_sound_center_body_level = 3,
 	k_impact_peak_speed_ticks = 3,
 	k_impact_peak_delay_ticks = 1,
@@ -147,7 +146,7 @@ long g_impacts_by_priority[k_maximum_impacts];
 #define k_impact_matching_cosine 0.52532196f
 real g_impact_matching_normal_cosine = k_impact_matching_cosine;
 
-// Round the tick count with the current x87 rounding mode.
+// Returns a time in seconds as a number of game ticks, rounded with the current x87 rounding mode.
 PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 {
 	real ticks = g_game_time_globals->ticks_per_second * seconds;
@@ -197,8 +196,8 @@ struct s_effect_new_data
 	point3f const *tint_color;
 	vector3f const *direction;
 	long const *spawn_extents;
-	dword color_a;
-	dword color_b;
+	dword light_color;
+	dword surface_color;
 	long source;
 };
 
@@ -212,7 +211,7 @@ CHECK_OFFSET(s_effect_new_data, spawn_extents, offsetof(s_effect_parameters, spa
 CHECK_OFFSET(s_effect_new_data, source, offsetof(s_effect_parameters, source));
 
 // The start of a joint in the physics model, the same for all six types. Each frame places the joint on its node.
-// link_index selects the s_impact_link between the two nodes, or NONE.
+// link_index selects the s_physics_link between the two nodes, or NONE.
 struct s_impact_joint
 {
 	long unknown00;
@@ -225,34 +224,6 @@ struct s_impact_joint
 };
 CHECK_OFFSET(s_impact_joint, link_index, 0x70);
 CHECK_SIZE(s_impact_joint, 0x78);
-
-// One joint of a link, named by its type and its index in that type's block. physics_model_body_assembly.cpp
-// reads the same record as s_physics_entry_section and joint creation as s_component_joint_override.
-struct s_impact_link_joint
-{
-	short type;
-	short index;
-	byte flags;
-	byte unknown05[3];
-	real strength; // Replaces the friction of a limited hinge or ragdoll joint unless zero. Not read here.
-};
-CHECK_SIZE(s_impact_link_joint, 0xc);
-CHECK_OFFSET(s_impact_link_joint, strength, 8);
-
-// A link between two nodes of the physics model. It supplies a material for each side and a list of its joints.
-// Body assembly reads the same record as s_physics_entry.
-struct s_impact_link
-{
-	short material_a;
-	short material_b;
-	short nodes[2]; // NONE for the world. Not read here.
-	long joint_count;
-	s_impact_link_joint *joints;
-	byte unknown10[0x18 - 0x10];
-};
-CHECK_SIZE(s_impact_link, 0x18);
-CHECK_OFFSET(s_impact_link, nodes, 4);
-CHECK_OFFSET(s_impact_link, joints, 0xc);
 
 void impact_update_sounds_and_effects(long impact_index, long rigid_body_index_a,
 	long rigid_body_index_b, s_impact *impact);
@@ -295,6 +266,7 @@ bool g_impact_playback_enabled = true;
 void impacts_initialize(void)
 {
 	g_impacts = data_new_inlined("impacts", k_maximum_impacts, sizeof(s_impact), 0, g_memory_virtual_allocator);
+	// The misspelled name is the original's.
 	g_impact_arrays = data_new_inlined("impact arrarys", k_maximum_impacts, sizeof(s_havok_impact_list),
 		0, g_memory_virtual_allocator);
 }
@@ -518,8 +490,8 @@ void impact_set_contact_from_component(
 // Returns true if the contact matches the impact without testing position or normals.
 // Both must have the same sound sharing setting and the same materials in either order.
 // For shared sounds that is enough. Other impacts also need the same component pair
-// in either order, the same friction point index and the same shape type.
-// The shape index is ignored.
+// in either order, the same friction point index and the same joint type.
+// The joint types are NONE without a joint. The joint index is ignored.
 // @retail 0x227640
 bool impacts_match(
 	long impact_component_a,
@@ -534,8 +506,8 @@ bool impacts_match(
 	long contact_friction_point,
 	bool impact_shares_sound,
 	bool contact_shares_sound,
-	long impact_shape_type,
-	long contact_shape_type)
+	long impact_joint_type,
+	long contact_joint_type)
 {
 	if (impact_shares_sound)
 	{
@@ -552,7 +524,7 @@ bool impacts_match(
 			impact_component_a == contact_component_b && impact_component_b == contact_component_a) &&
 			c_impact_material_comparator::impact_has_same_materials(NONE,
 				impact_material_a, impact_material_b, contact_material_a, contact_material_b) &&
-			impact_shape_type == contact_shape_type &&
+			impact_joint_type == contact_joint_type &&
 			impact_friction_point == contact_friction_point)
 			goto matched;
 	}
@@ -572,11 +544,12 @@ PRIVATE __forceinline real vector3d_length_squared(vector3f const *vector)
 }
 
 // Returns true if the contact matches the impact and its components are valid.
-// A match on the other component can prevent a new impact without attaching the contact.
 // The two must pass impacts_match, and the contact's components must pass impact_components_valid.
 // With position checking off, distance and normals do not matter.
 // With it on, contacts closer than half a world unit need no normal test.
 // From there to just under four units, their normals must also pass the alignment test.
+// Callers can also test the impacts of the contact's component B. A match there stops them from
+// creating a new impact, but they do not attach the contact to the impact they found.
 // @retail 0x2274f0
 bool impact_matches_data(
 	s_impact *impact,
@@ -589,7 +562,7 @@ bool impact_matches_data(
 	if (impacts_match(impact->component_a, impact->component_b, contact->component_a, component_b,
 		impact->material_a, impact->material_b, contact->material_a, contact->material_b,
 		impact->friction_point_index, contact->friction_point_index,
-		impact->is_shared_sound, contact->is_shared_sound, impact->shape.type, contact->shape.type))
+		impact->is_shared_sound, contact->is_shared_sound, impact->joint.type, contact->joint.type))
 	{
 		if (check_position)
 		{
@@ -621,7 +594,7 @@ PRIVATE __forceinline real vector3d_dot_product(vector3f const *first, vector3f 
 	return dot;
 }
 
-/* Subtract the scaled axis from the vector. impact_build_matrix supplies the dot product
+/* Subtracts scale times the axis from the vector. impact_build_matrix supplies the dot product
    of the up and forward axes as the scale. Subtracting the projection leaves a forward
    direction tangent to the contact. */
 PRIVATE __forceinline void vector3d_subtract_scaled(vector3f const *axis, vector3f *vector, real scale)
@@ -636,9 +609,8 @@ PRIVATE __forceinline void vector3d_subtract_scaled(vector3f const *axis, vector
 	vector->k -= projection.k;
 }
 
-/* Choose an object axis from which to build a tangent to the contact.
-   Use the forward axis unless it is nearly parallel to the normal.
-   In that case it gives a poor tangent, so use the up axis. */
+/* Returns the object axis from which to build a tangent to the contact. This is the forward axis unless it is
+   nearly parallel to the normal, where it would give a poor tangent. Then it is the up axis. */
 PRIVATE __forceinline vector3f const *impact_choose_reference_axis(s_object_common_datum *object, vector3f const *normal)
 {
 	vector3f const *axis = &object->forward;
@@ -710,7 +682,7 @@ long impact_get_physics_type(
 	return result;
 }
 
-// Pairs a shape or joint type with its index in that type's table.
+// Makes the key that names a joint by its type and its index in that type's block of the physics model.
 PRIVATE inline s_physics_model_shape_key physics_model_shape_key_make(short type, short index)
 {
 	s_physics_model_shape_key key;
@@ -733,7 +705,7 @@ void impact_rigid_body_indices_get(
 	s_havok_component *component = havok_component_get(impact->component_a);
 	long index;
 
-	if (impact->shape.type != NONE)
+	if (impact->joint.type != NONE)
 	{
 		long constraint_index = NONE;
 
@@ -744,7 +716,7 @@ void impact_rigid_body_indices_get(
 			s_physics_model_shape_key key = physics_model_shape_key_make(constraint->constraint_type,
 				constraint->definition_index);
 
-			if (key.type == impact->shape.type && key.index == impact->shape.index)
+			if (key.type == impact->joint.type && key.index == impact->joint.index)
 			{
 				constraint_index = index;
 			}
@@ -813,7 +785,7 @@ void impact_local_positions_update(
 	transform4x3f inverse;
 
 	havok_component_get(impact->component_a)->rigid_body_matrix_get(rigid_body_index_a, &matrix);
-	if (impact->shape.type != NONE)
+	if (impact->joint.type != NONE)
 	{
 		impact->position = matrix.position;
 	}
@@ -830,8 +802,9 @@ void impact_local_positions_update(
 	}
 }
 
-// The extent of a contact patch, measured from the impact's position in world units. x runs along the forward axis
-// and y along the left axis of the matrix from impact_build_matrix, a for object A's and b for object B's.
+// The extent of a contact patch, measured from the impact's position in world units. a and b name the object whose
+// matrix from impact_build_matrix is used. For a, x runs along the matrix's forward axis and y along its left axis.
+// For b, impact_orientation_get multiplies by the transposed matrix, so x and y do not run along B's axes.
 struct s_impact_contact_bounds
 {
 	real max_x_a;
@@ -844,8 +817,9 @@ struct s_impact_contact_bounds
 	real max_x_b;
 };
 
-/* Finds the center, axes and half extents of the contact patch. A joint uses the rigid body's
-   axes and has zero extent. A single contact has zero extent too and any two axes in the contact plane,
+/* Finds the center, axes and half extents of the contact patch, the rectangle around the impact's contacts.
+   A joint uses the rigid body's axes and has zero extent.
+   A single contact has zero extent too and any two axes in the contact plane,
    unless measure_shared_sound_bounds is set for a shared sound. The parameter order matches the original's code. */
 // @retail 0x227af0
 void impact_orientation_get(
@@ -856,14 +830,14 @@ void impact_orientation_get(
 	vector3f *up,
 	vector3f *forward,
 	vector3f *left,
-	real *half_width,
-	real *half_length,
+	real *half_extent_forward,
+	real *half_extent_left,
 	bool measure_shared_sound_bounds)
 {
 	// A joint takes its orientation directly from its first rigid body.
 	*up = impact->normal;
 	*position = impact->position;
-	if (impact->shape.type != NONE)
+	if (impact->joint.type != NONE)
 	{
 		transform4x3f matrix;
 
@@ -872,13 +846,13 @@ void impact_orientation_get(
 		*forward = matrix.forward;
 		*up = matrix.up;
 		*left = matrix.left;
-		*half_width = 0.0f;
-		*half_length = 0.0f;
+		*half_extent_forward = 0.0f;
+		*half_extent_left = 0.0f;
 	}
 	else if (impact->reference_count <= 1 && !(impact->is_shared_sound && measure_shared_sound_bounds))
 	{
-		*half_width = 0.0f;
-		*half_length = 0.0f;
+		*half_extent_forward = 0.0f;
+		*half_extent_left = 0.0f;
 
 		// For vertical or nearly vertical normals, use world forward to find a tangent.
 		cross3f_staged(up, g_real_math_up3d, forward);
@@ -966,8 +940,8 @@ void impact_orientation_get(
 			real x_center;
 			real y_center;
 
-			*half_width = (bounds.max_x_b - bounds.min_x_b) * 0.5f;
-			*half_length = (bounds.max_y_b - bounds.min_y_b) * 0.5f;
+			*half_extent_forward = (bounds.max_x_b - bounds.min_x_b) * 0.5f;
+			*half_extent_left = (bounds.max_y_b - bounds.min_y_b) * 0.5f;
 			*forward = matrix_b.forward;
 			*left = matrix_b.left;
 			x_center = (bounds.max_x_b + bounds.min_x_b) * 0.5f;
@@ -984,8 +958,8 @@ void impact_orientation_get(
 			real x_center;
 			real y_center;
 
-			*half_width = (bounds.max_x_a - bounds.min_x_a) * 0.5f;
-			*half_length = (bounds.max_y_a - bounds.min_y_a) * 0.5f;
+			*half_extent_forward = (bounds.max_x_a - bounds.min_x_a) * 0.5f;
+			*half_extent_left = (bounds.max_y_a - bounds.min_y_a) * 0.5f;
 			*forward = matrix_a.forward;
 			*left = matrix_a.left;
 			x_center = (bounds.max_x_a + bounds.min_x_a) * 0.5f;
@@ -1436,7 +1410,7 @@ long impact_new(
 	impact->peak_speed_squared = 0.0f;
 	impact->peak_speed_age_ticks = 0;
 	impact->continuous_ticks = 0;
-	impact->shape = contact->shape;
+	impact->joint = contact->joint;
 	impact->last_impulse_time = NONE;
 	impact->last_impulse_scale = 0.0f;
 	if (impact_component_b_is_faster(contact->component_a, contact->component_b))
@@ -1616,8 +1590,8 @@ PRIVATE __forceinline real impact_level_get(s_impact const *impact, char type)
 	return level;
 }
 
-/* Initialize the parameters for a new impact effect.
-   These defaults match effect_parameters_initialize_inline in the effect system. */
+/* Sets the parameters of a new impact effect to their defaults.
+   They match effect_parameters_initialize_inline in the effect system. */
 PRIVATE __forceinline void impact_effect_data_initialize(s_effect_new_data *parameters)
 {
 	memset(parameters, 0, sizeof(*parameters));
@@ -1633,8 +1607,8 @@ PRIVATE __forceinline void impact_effect_data_initialize(s_effect_new_data *para
 	parameters->scale_a = 1.0f;
 	parameters->scale_b = 1.0f;
 	parameters->marker_name = _string_id_none;
-	parameters->color_a = k_default_effect_color;
-	parameters->color_b = k_default_effect_color;
+	parameters->light_color = k_default_effect_color;
+	parameters->surface_color = k_default_effect_color;
 	parameters->source = 0;
 	parameters->flags = 0;
 }
@@ -1727,7 +1701,7 @@ void impact_update_sounds_and_effects(
 		}
 
 		// Joints play sounds only. Other hits can start effects along the contact normal.
-		if (impact->shape.type == NONE)
+		if (impact->joint.type == NONE)
 		{
 			s_effect_new_data parameters;
 
@@ -1819,7 +1793,7 @@ void impact_update_sounds_and_effects(
 					// A joint can play a loop but cannot start an effect.
 					bool start_looping_sounds = impact->friction_point_index == NONE || impact->is_shared_sound;
 					bool start_effects = (impact->friction_point_index == NONE || !impact->is_shared_sound) &&
-						impact->shape.type == NONE;
+						impact->joint.type == NONE;
 					scale = impact_level_get(impact, impact->type);
 					long primary_sound_tag_index = NONE;
 					long material_sound_tag_index = NONE;
@@ -2016,7 +1990,7 @@ void impact_update(
 	impact->tangential_speed = 0.0f;
 	impact->contact_impulse = 0.0f;
 	position = *g_real_math_origin3d;
-	if (impact->shape.type == NONE)
+	if (impact->joint.type == NONE)
 	{
 		real mass_ratio = 1.0f;
 		long contact_index;
@@ -2102,7 +2076,7 @@ void impact_update(
 			havok_component_rigid_body_point_velocity_get(&point_vel_b, rigid_body_index_b,
 				havok_component_get(impact->component_b), &impact->position);
 		}
-		if (impact->shape.type == NONE)
+		if (impact->joint.type == NONE)
 		{
 			vector3f velocity_a;
 			vector3f velocity_b;
@@ -2185,7 +2159,7 @@ void impact_bind_joints(
 				s_havok_component_constraint *constraint = &component->constraints.data[constraint_index];
 				s_physics_model_shape_key joint_key;
 				long element_size;
-				s_impact_tag_block *block;
+				s_physics_model_block *block;
 				s_impact_joint *joint_definition = NULL;
 				short link_index;
 
@@ -2201,19 +2175,18 @@ void impact_bind_joints(
 				if (link_index != NONE)
 				{
 					long joint_count;
-					s_impact_link *link =
-						&((s_impact_link *)((s_shape_block_table *)physics_model)->entries)[link_index];
-					joint_count = link->joint_count;
+					s_physics_link *link = &((s_physics_model_tag *)physics_model)->links[link_index];
+					joint_count = link->constraint_count;
 					long joint_index;
 
 					// Only the entry for this joint can suppress its impact.
 					for (joint_index = 0; joint_index < joint_count; joint_index++)
 					{
-						s_impact_link_joint *joint = &link->joints[joint_index];
+						s_physics_link_constraint *joint = &link->constraints[joint_index];
 
-						if (joint->type == joint_key.type && joint->index == joint_key.index)
+						if (joint->constraint_type == joint_key.type && joint->constraint_index == joint_key.index)
 						{
-							if (joint->flags & k_joint_suppresses_impact_flag)
+							if (joint->flags & k_physics_link_constraint_suppresses_impact_flag)
 							{
 								goto next;
 							}
@@ -2276,7 +2249,7 @@ struct s_impact_iterator
 
 s_impact_component_iterator g_impact_component_iterator;
 
-/* Advance to the next component and return true if one exists.
+/* Advances to the next component and returns true if one exists.
    The iterator keeps that component and clears it when the scan reaches the end.
    The single assignment after the two branches matches the original's code. */
 static __forceinline bool impact_component_iterator_next(s_impact_component_iterator *iterator)
@@ -2555,7 +2528,8 @@ struct s_impact_sound_location
 };
 
 // Returns true if it writes the main rigid body's center of mass to center.
-// A maximum body level above 3 or a missing main body leaves center unchanged.
+// The physics model gives each body a level, a number that also helps to choose the collision layer of a crate.
+// A highest level above 3 among the component's bodies or a missing main body leaves center unchanged.
 // The sound then uses the impact position.
 static __forceinline bool impact_component_center_get(s_havok_component *component, point3f *center)
 {

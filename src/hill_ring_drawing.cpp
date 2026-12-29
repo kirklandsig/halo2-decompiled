@@ -26,6 +26,9 @@
 #define k_ring_fade_width_scale 2.0f
 #define k_ring_texture_aspect 1.2f
 
+// The ring sends its vertices one at a time. The first value is its layout in g_vertex_stream_descriptor_table.
+// The two registers take the position and the color of a vertex. The texture coordinates have no fixed register,
+// so hill_ring_draw looks for it in the inputs of the vertex program.
 enum
 {
 	_ring_vertex_format = 59,
@@ -35,25 +38,25 @@ enum
 	k_ring_scroll_seconds = 2
 };
 
-CHECK_OFFSET(s_shader_entry, input_count, 4);
-CHECK_OFFSET(s_shader_entry, inputs, 8);
+CHECK_OFFSET(s_vertex_shader_entry, input_count, 4);
+CHECK_OFFSET(s_vertex_shader_entry, inputs, 8);
 
 // Returns the map data for a tag index.
-PRIVATE inline byte *polygon_tag(long index)
+PRIVATE inline byte *tag_get_data(long index)
 {
 	return g_tag_instances[index & k_tag_index_mask].bytes;
 }
 
-// Round the number of texture repeats to an integer.
+// Rounds a real to the nearest whole number, as real_to_long in x87_round.h does.
 // The separate force-inline declaration expands the x87 conversion at both calls to match the original's code.
-PRIVATE __forceinline long polygon_round(real repetitions);
+PRIVATE __forceinline long polygon_round(real value);
 
-PRIVATE inline long polygon_round(real repetitions)
+PRIVATE inline long polygon_round(real value)
 {
 	long result;
 	__asm
 	{
-		fld repetitions
+		fld value
 		fistp result
 	}
 	return result;
@@ -63,7 +66,7 @@ PRIVATE inline long polygon_round(real repetitions)
    It stops drawing when the camera reaches 2.5 radii from the center. */
 real g_hill_ring_fade_radius_scale = 1.5f;
 
-// Returns horizontal distance. The fade ignores the height of the camera and the ring.
+// Returns the horizontal distance between two points. The fade ignores the height of the camera and the ring.
 PRIVATE inline real planar_distance(point2f const *first, point2f const *second)
 {
 	double x = (double)first->x - (double)second->x;
@@ -105,8 +108,8 @@ void hill_ring_draw(long material_tag, long group, long stage, long pass, void *
 		if (material_group == _tag_code_particle_model || material_group == _tag_code_particle)
 			reference = (s_material_shader_data const *)particle_get_tag_interface(material)->shader_reference();
 		else
-			reference = ((s_material_shader *)polygon_tag(material))->data;
-		s_shader_pass_tables *tables = ((s_material_shader_template *)polygon_tag(reference->template_index))->tables;
+			reference = ((s_material_shader *)tag_get_data(material))->data;
+		s_shader_pass_tables *tables = ((s_material_shader_template *)tag_get_data(reference->template_index))->tables;
 		long first_stage = tables->groups[group].stage_range & k_shader_range_first_mask;
 
 		// The stage is relative to the group and the pass is relative to that stage.
@@ -116,8 +119,8 @@ void hill_ring_draw(long material_tag, long group, long stage, long pass, void *
 			(first_stage + stage) * (long)sizeof(word)) & k_shader_range_first_mask;
 		long pass_tag = ((s_shader_pass_entry *)((byte *)tables->passes +
 			(first_pass + pass) * (long)sizeof(s_shader_pass_entry)))->pass_tag;
-		s_shader_entry *program = ((s_shader_tag *)polygon_tag(
-			((s_shader_pass_tag *)polygon_tag(pass_tag))->definition->variants[0].program))->entries;
+		s_vertex_shader_entry *program = ((s_vertex_shader_tag *)tag_get_data(
+			((s_shader_pass_tag *)tag_get_data(pass_tag))->definition->variants[0].vertex_shader_tag))->entries;
 
 		// Only shaders with a texture input need scrolling coordinates.
 		long input_count = program->input_count;

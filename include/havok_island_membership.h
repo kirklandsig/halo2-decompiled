@@ -9,9 +9,6 @@
 #include "layout_checks.h"
 #include "havok_overlap_pair.h"
 
-/* The deleting destructor also frees storage for the island or constraint. */
-enum { k_havok_island_destructor_free_flag = 1 };
-
 class c_havok_entity_island;
 class c_havok_indexed_island_entity;
 class c_havok_world_action;

@@ -5,7 +5,8 @@
    and reports the sounds, effects and other events the animation passes. sample applies the pose of the
    current frame to a set of node transforms. sample_aiming blends poses for the direction of aim.
    sample_ratio takes a pose at a fraction of the clip without moving playback.
-   velocity_get and movement_rate_get report motion from the clip. The volatile reads and some
+   A clip can store motion in two forms. velocity_get reads position keys, one position per frame.
+   movement_rate_get reads the movement and turn stored for each frame. The volatile reads and some
    locals here are written that way to match the original's code. */
 
 #include "string_handles.h"
@@ -179,13 +180,13 @@ void c_animation_channel_node_position_get(c_animation_channel const *channel, p
 	long translation_channel_index = *(volatile short const *)&position_index;
 	g_sampling_settings.frame_index = frame_index;
 	g_sampling_settings.next_frame_index = frame_index;
-	// Frame and keyframe tables both start with the codec byte. Sampler set 0 reads whole frames.
+	// Frame and keyframe tables both start with the codec byte. Decoder set 0 reads whole frames.
 	g_sampling_settings.codec_data = (s_animation_frame_table *)animated_data;
 	g_sampling_settings.frame_fraction = 0.0f;
 	// The decoder writes a translation vector into the transform's position.
 	g_animation_decode_output = (s_animation_output *)&transform;
 	g_animation_translation_channel_index = translation_channel_index;
-	g_animation_codec_table[g_sampling_settings.codec_data->codec].samplers[0].translation();
+	g_animation_codec_table[g_sampling_settings.codec_data->codec].decoders[0].translation();
 	*position = transform.position;
 }
 
@@ -469,7 +470,8 @@ bool c_animation_channel::allows_transition_offset() const
 // Applies the pose where node_mask and the channel's arm mask allow it. k_channel_interpolates_flag
 // requests interpolation even for manual advances. Playback at a nonzero rate also requests it
 // unless the rate is 1 at 30 ticks per second.
-// A delayed clip of nonzero type only requests the selected clip and all variants after the root.
+// During the start delay only a base clip (_animation_type_base) is applied. Any other clip, such as
+// an overlay, leaves the pose alone and only requests the selected clip and all variants after the root.
 // The root here is the first clip in a list of alternatives for the same action.
 // @retail 0x1c6f60
 void c_animation_channel::sample(void const *render_model, real weight, dword const *node_mask, long node_count,
@@ -483,7 +485,7 @@ void c_animation_channel::sample(void const *render_model, real weight, dword co
 	s_tag_instance *tags;
 	word channel_flags;
 
-	if (delay_ticks && animation->type)
+	if (delay_ticks && animation->type != _animation_type_base)
 	{
 		c_animation_in_graph id = animation_id;
 		animation_graph_request_variants(graph_tag_get(graph_tag_index), id);
@@ -522,20 +524,19 @@ void c_animation_channel::sample(void const *render_model, real weight, dword co
 		interpolate);
 }
 
-/* Return the graph entry for an event's sound. graph_effect_get does the same for an effect.
-   Both return NULL if the index is NONE. */
+/* Returns the graph entry for an event's sound, or NULL if the index is NONE. */
 inline s_graph_entry *graph_sound_get(s_graph_tag *graph, long index)
 {
 	s_graph_entry *result = NULL;
 
 	if (index != NONE)
 	{
-		result = &graph->entries[index];
+		result = &graph->sounds[index];
 	}
 	return result;
 }
 
-// Looks up an effect by the type stored in a visual trigger. NONE gives no entry.
+// Returns the graph entry for an event's effect, or NULL if the index is NONE.
 inline s_graph_entry *graph_effect_get(s_graph_tag *graph, long index)
 {
 	s_graph_entry *result = NULL;
@@ -547,16 +548,17 @@ inline s_graph_entry *graph_effect_get(s_graph_tag *graph, long index)
 	return result;
 }
 
-// Returns enabled frame event types as bits and sends eligible events to the optional callback.
-// Include the lower frame and exclude the higher in either direction. frame_a above frame_b
-// means backward playback. Channel flags can suppress each event category.
+// Sends the frame events, sounds and effects between two frames to the callback, if there is one.
+// Returns the types of the frame events as bits (1 << type). In either direction the lower frame counts and the
+// higher does not. The clip plays backward if previous_frame is above next_frame.
+// Channel flags can suppress each event category.
 // @retail 0x1c7450
-long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword flags, real frame_a, real frame_b,
+long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword flags, real previous_frame, real next_frame,
 	animation_event_callback callback, long user)
 {
 	long events = 0;
-	real lower = frame_a > frame_b ? frame_b : frame_a;
-	real upper = frame_a > frame_b ? frame_a : frame_b;
+	real lower = previous_frame > next_frame ? next_frame : previous_frame;
+	real upper = previous_frame > next_frame ? previous_frame : next_frame;
 
 	// Record enabled frame events even without a callback.
 	if (!(flags & k_channel_without_frame_events_flag))
@@ -618,11 +620,11 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 						continue;
 					}
 					play = true;
-					if ((sound_flags & k_graph_entry_plays_only_forwards_flag) && frame_a > frame_b)
+					if ((sound_flags & k_graph_entry_plays_only_forwards_flag) && previous_frame > next_frame)
 					{
 						play = false;
 					}
-					if ((sound_flags & k_graph_entry_plays_only_backwards_flag) && frame_b > frame_a)
+					if ((sound_flags & k_graph_entry_plays_only_backwards_flag) && next_frame > previous_frame)
 					{
 						continue;
 					}
@@ -652,7 +654,7 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 
 		for (i = 0; i < count; i++)
 		{
-			s_animation_event *event = &animation->visual_triggers[i];
+			s_animation_event *event = &animation->effect_event_list[i];
 			real frame = (real)event->frame;
 
 			if (frame >= lower && upper > frame && event->type != NONE)
@@ -674,11 +676,11 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 						continue;
 					}
 					play = true;
-					if ((effect_flags & k_graph_entry_plays_only_forwards_flag) && frame_a > frame_b)
+					if ((effect_flags & k_graph_entry_plays_only_forwards_flag) && previous_frame > next_frame)
 					{
 						play = false;
 					}
-					if ((effect_flags & k_graph_entry_plays_only_backwards_flag) && frame_b > frame_a)
+					if ((effect_flags & k_graph_entry_plays_only_backwards_flag) && next_frame > previous_frame)
 					{
 						continue;
 					}
@@ -778,8 +780,9 @@ void __stdcall c_animation_channel_advance(c_animation_channel *channel, real fr
 	}
 }
 
-// Returns true if the channel has a graph and clip and writes the current whole frame's
-// position and velocity per second at the playback rate. Both outputs are zero without keys.
+// Returns true if the channel has a graph and clip and writes the current whole frame's position
+// key and the velocity per second toward the next key at the playback rate. A position key is one
+// frame's position relative to the object's origin. Both outputs are zero without keys.
 // A missing graph or clip returns false and leaves both outputs alone.
 // @retail 0x1c6c00
 bool c_animation_channel::velocity_get(vector3f *position_out, vector3f *velocity) const
@@ -798,7 +801,8 @@ bool c_animation_channel::velocity_get(vector3f *position_out, vector3f *velocit
 	return result;
 }
 
-// Gives the animation's movement and turn per second, or zero without an animation.
+// Gives the movement and turn that the clip stores for the current whole frame, per second at the
+// playback rate. Both are zero without an animation. Position keys play no part here.
 // @retail 0x1c6d00
 void c_animation_channel::movement_rate_get(vector3f *velocity, real *turn_rate) const
 {
@@ -839,7 +843,9 @@ PRIVATE __forceinline dword const *animation_channel_get_node_mask(c_animation_c
 	return graph_mask;
 }
 
-// Samples the aiming screen for a yaw and pitch. Even a missing screen can trigger variant requests.
+// Applies the pose for a yaw and pitch of aim where node_mask and the channel's arm mask allow it.
+// An aiming screen describes a clip whose frames form a grid of yaw columns and pitch rows.
+// A clip without one leaves the pose alone. Even a missing screen can trigger variant requests.
 // @retail 0x1c7100
 void c_animation_channel::sample_aiming(real yaw, real pitch, real weight, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)

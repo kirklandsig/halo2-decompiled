@@ -23,21 +23,10 @@
 enum
 {
 	k_vocalization_candidate_limit = 100,
-	k_reply_uses_listener_event_flag = 2,
 	_vocalization_any = 0 /* A rule accepts any value here. */
 };
 
-#define k_vocalization_reply_gap_seconds 0.2f
-
-// Reply entries and event rules use different numbers for the same speakers.
-enum e_reply_speaker
-{
-	_reply_nearby_nonenemy = 0,
-	_reply_nearby_enemy = 1,
-	_reply_listener = 2,
-	_reply_joint_partner = 3,
-	_reply_nearby_nonenemy_of_same_type = 4
-};
+#define k_vocalization_reply_gap_seconds 0.2f // between the end of a line and the reply to it
 
 // Submits a chosen line and returns true if the unit or its side's queue accepts it.
 // Immediate lines go straight to the unit. Other lines go to the queue.
@@ -98,6 +87,8 @@ bool __stdcall vocalization_submit_selection(s_vocalization_table *table, long s
 
 // Chooses a line for the event and returns true if the unit or the queue accepts it.
 // The choice is random, weighted among the lines that fit the event.
+// The event target is the unit that asks for the line or that the event happens to, such as a unit that dies.
+// The event source is the other object, such as the killer, or NONE.
 // A squad or group may supply the speaker when no unit is given. Immediate lines can succeed without queuing.
 // The copy of event_type and the volatile result are written this way to match the original's code.
 // @retail 0x20ba60
@@ -169,8 +160,9 @@ bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_ind
 
 				// A direct reply supplies a line type and a way to choose the speaker. Build a rule
 				// for it so the usual speaker, voice and sound checks still apply.
-				// No rule test reads unknown00. A style_default_index of zero allows speakers
-				// with other styles at reduced weight.
+				// The event passed below has the detail NONE, which the rule has to match. NONE as a mask sets every
+				// bit, so any behavior state will do. A style_default_index of zero allows speakers with other
+				// styles at reduced weight.
 				if (reply_type != NONE)
 				{
 					rule.unknown00 = NONE;
@@ -214,7 +206,7 @@ bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_ind
 						record_index, NONE, _vocalization_no_teams, NONE, NONE, NONE, candidates,
 						(short *)&candidate_count);
 				}
-				else if ((reply->flags & k_reply_uses_listener_event_flag) && reply->event_type != NONE &&
+				else if ((reply->flags & k_reply_from_event_rules_flag) && reply->event_type != NONE &&
 					listener && ((1 << listener->object_type) & k_object_unit_mask))
 				{
 					// An event reply reverses the roles above. The listener is the event target

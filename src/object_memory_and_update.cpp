@@ -61,7 +61,7 @@
 
 #define OBJECT_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & k_object_pool_index_mask])
 
-// The number of 32-bit words in a mask with one bit for each model node.
+// The number of 32-bit words in a mask with one bit for each node (joint) of a model.
 #define NODE_MASK_WORDS(count) (((count) + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift)
 
 enum
@@ -205,8 +205,8 @@ struct s_garbage_object_list
 	long indices[k_object_capacity];
 };
 
-// Returns true to continue collection. Script requests run to completion. Automatic collection
-// rechecks the active garbage count or the space after the last block and last occupied header.
+// Tells whether a garbage collection still has to go on. One that a script requested runs to completion. An automatic
+// one checks the active garbage count again, or the space after the last block and the last occupied header.
 // Writes true to *critical_out only for a critical shortage during low-memory collection.
 // @retail 0xbf1c0
 bool garbage_collection_must_go_on(long level, bool *critical_out)
@@ -577,10 +577,13 @@ void object_release_scenario_name(long object_index)
 	}
 }
 
+// Builds the matrices of an object's nodes, the joints of its model, from its pose, its placement and its parent.
+// Defined in object_transforms.cpp.
 void __stdcall object_nodes_build_from_pose(long object_index);
 
 // Creates the object's widgets (antennas, cloth and liquids) and the lights, looping sounds, effects and
-// contrails that its tag attaches to it. Whatever fails to start is left out. Projectiles get no widgets.
+// contrails that its tag attaches to it. Projectiles get no widgets. A widget that fails to start is left out.
+// An attachment that fails to start keeps its slot, with an index of NONE.
 // An attached beam, lens flare or liquid gets no instance here.
 // @retail 0xbe690
 void object_widgets_and_attachments_new(long object_index)
@@ -677,13 +680,14 @@ inline s_object_common_datum *object_get_common_datum(long object_index)
 	return OBJECT_DATUM_AT(object_index);
 }
 
-// How an object finds one of the blocks that object_memory_append adds to it.
-struct s_object_data_block
+// Says where one of an object's extra blocks lies. The object has such a pair for each kind of block, such as
+// attachments_size and attachments_offset, and object_memory_append fills it in.
+struct s_object_block_reference
 {
 	short size;  // in bytes
 	short offset;  // from the start of the object, NONE for an empty block
 };
-CHECK_SIZE(s_object_data_block, 4);
+CHECK_SIZE(s_object_block_reference, 4);
 
 // Allocates an object of size bytes, all zero, and returns its index or NONE.
 // If the memory runs out, the new header is released again.
@@ -741,19 +745,21 @@ void __stdcall object_free(long object_index)
 
 // Adds a cleared block to the end of an object's memory and returns true on success.
 // The block starts at a multiple of 1 << alignment_bits bytes from the start of the object.
-// Stores the block's size and offset at block_offset bytes into the object.
+// Stores the block's size and offset in the s_object_block_reference that lies offset_of_block_reference bytes into the
+// object. Callers pass the offsetof of its size field, such as attachments_size.
 // The object may move in memory. A size of 0 succeeds without taking memory and gives offset NONE.
 // @retail 0xbc380
-bool object_memory_append(long object_index, long block_offset, short size, long alignment_bits)
+bool object_memory_append(long object_index, long offset_of_block_reference, short size, long alignment_bits)
 {
 	bool result = false;
 	s_object_allocation_header *header =
 		(s_object_allocation_header *)g_object_headers->data + (object_index & k_object_pool_index_mask);
 	if ((short)size == 0)
 	{
-		s_object_data_block *block = (s_object_data_block *)((byte *)object_get_common_datum(object_index) + (short)block_offset);
-		block->offset = NONE;
-		block->size = 0;
+		s_object_block_reference *reference =
+			(s_object_block_reference *)((byte *)object_get_common_datum(object_index) + (short)offset_of_block_reference);
+		reference->offset = NONE;
+		reference->size = 0;
 		return true;
 	}
 
@@ -765,9 +771,10 @@ bool object_memory_append(long object_index, long block_offset, short size, long
 	{
 		short old_size = header->size;
 		header->size += (short)extra;
-		s_object_data_block *block = (s_object_data_block *)((byte *)object_get_common_datum(object_index) + (short)block_offset);
-		block->offset = (short)((old_size + mask) & ~mask);
-		block->size = (short)size;
+		s_object_block_reference *reference =
+			(s_object_block_reference *)((byte *)object_get_common_datum(object_index) + (short)offset_of_block_reference);
+		reference->offset = (short)((old_size + mask) & ~mask);
+		reference->size = (short)size;
 		memset((byte *)header->object + old_size, 0, extra);
 		result = true;
 	}
@@ -905,7 +912,7 @@ void __stdcall object_relink_attached_lights(long object_index, long remove, lon
 			}
 		}
 		// Lights that effects put on the object's nodes have no attachment slot.
-		if (TEST_FIELD_BIT(object->has_node_lights))
+		if (TEST_FIELD_BIT(object->has_effect_lights))
 			lights_reconnect_on_object(object_index, remove, add);
 		if (object->first_child_index != NONE)
 			object_relink_attached_lights(object->first_child_index, remove, add, 1, !hidden);
@@ -916,9 +923,9 @@ void __stdcall object_relink_attached_lights(long object_index, long remove, lon
 }
 
 // Copies motion from physics when available and updates the object's nodes, bounds, lights and children.
-// A machine (a door or a lift, for example) skips the pose builder. It takes node matrices from its physics bodies
-// if its physics is active and one of them can move. Keyframed bodies (their motion is prescribed) supply none,
-// and neither does a single root body.
+// A machine (a door or a lift, for example) skips object_nodes_build_from_pose. It takes node matrices from its
+// physics bodies if its physics is active and one of them can move. Keyframed bodies (their motion is prescribed)
+// supply none, and neither does a single root body.
 // @retail 0xbc820
 void __stdcall object_update_after_physics(long object_index)
 {

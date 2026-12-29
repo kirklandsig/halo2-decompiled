@@ -4,8 +4,10 @@
 // Synchronous machines run the same ticks. A late joiner gets a saved game and subsequent ticks.
 // Distributed machines exchange entities, events and controls. Each end keeps a snapshot of the
 // last results (the baseline) so the host can send just the changes.
-// Start at simulation_view_open_channel for the connection, handle_establishment for the handshake,
-// simulation_view_start_sending_state for the saved game and simulation_view_baseline_update for the results.
+// Start at simulation_view_open_channel for the connection, handle_establishment for the handshake and
+// simulation_view_start_sending_state for the saved game. The results go out in
+// c_simulation_view::check_failures_and_send_results, which runs on every view and sends something only on the host.
+// The client receives them in c_simulation_view::apply_results_update.
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -111,7 +113,7 @@ static __forceinline void view_clear_control_channel(c_control_replicator *contr
 /* Tells whether this machine is the authority of the world, which it is unless it is a client. */
 static inline bool controller_world_is_authority(c_simulation_world_state *world)
 {
-	return world->state != _world_synchronous_client && world->state != _world_distributed_client;
+	return world->role != _world_synchronous_client && world->role != _world_distributed_client;
 }
 
 // Takes a view off its network channel and out of the replication tables, and resets its state.
@@ -422,8 +424,8 @@ static __forceinline void view_send_establishment(c_simulation_view *view)
 	view_send_message(view, _network_message_type_view_establishment, sizeof(message), &message);
 }
 
-// Records the remote state and ID and returns true if the view has a world and a connection,
-// even if the handshake fails. A failed view still records reports but skips the handshake.
+// Takes the state and ID that the other machine reports and carries the handshake on. Returns true if the view has a
+// world and a connection, even if the handshake fails. A failed view still records reports but skips the handshake.
 // @retail 0x85b20
 bool c_simulation_view::handle_establishment(long new_state, long new_id)
 {
@@ -439,7 +441,11 @@ bool c_simulation_view::handle_establishment(long new_state, long new_id)
 
 		if (failure_reason == _view_failure_none)
 		{
-			// The host leads the handshake and requires each step in order after establishment.
+			// The host leads the handshake. Before it establishes the view, it sends its state again to a client that
+			// still reports an established view or an ID. At establishment it waits for the client to report the same
+			// ID. Until then it sends its state again, or returns to the handshake if the client is inactive. A client
+			// that confirmed the ID and then reports something else fails the view. After establishment the host
+			// requires each step in order.
 			if ((1 << type) & k_client_view_mask)
 			{
 				if (state < _view_established)
@@ -546,7 +552,7 @@ bool c_simulation_view::has_pending_entity(void)
 
 	if (data->can_send_entities)
 	{
-		c_simulation_entity_database *database = &world->distribution->replicated_entries;
+		c_simulation_entity_database *database = &world->distribution->entity_store;
 		long handle = NONE;
 
 		do
@@ -555,7 +561,7 @@ bool c_simulation_view::has_pending_entity(void)
 			if (handle == NONE)
 				break;
 			s_simulation_entity *entity = &database->entries[handle & k_entity_index_mask];
-			if (database->handlers->handlers[entity->handler_index]->required_for_join(entity))
+			if (database->definitions->definitions[entity->entity_type]->required_for_join(entity))
 				result = true;
 		} while (!result);
 	}
@@ -619,7 +625,7 @@ void simulation_view_baseline_send(s_simulation_view_baseline *baseline)
 // await sending or when more than results_update_time milliseconds have passed since the last check.
 // If the channel is busy, marks the message as waiting without restarting the timer.
 // @retail 0x86bc0
-void simulation_view_baseline_update(s_simulation_view_baseline *baseline)
+void simulation_view_baseline_send_if_due(s_simulation_view_baseline *baseline)
 {
 	if ((baseline->view->type == _view_distributed_authority || baseline->view->type == _view_distributed_client) &&
 		simulation_view_is_established(baseline->view) && baseline->active && g_game_results.enabled)
@@ -641,10 +647,11 @@ void simulation_view_baseline_update(s_simulation_view_baseline *baseline)
 	}
 }
 
-// Sends due results unless an entity or event allocation failure or an unexpected
-// nonzero results sequence number fails the distributed view.
+// Fails the view of a distributed game if memory for an entity or event ran out or a results update was missed, and
+// otherwise sends the results that are due. Every machine checks its views. Only the host has results to send. A missed
+// update shows as an unexpected sequence number other than zero.
 // @retail 0x859d0
-void c_simulation_view::update_baseline(void)
+void c_simulation_view::check_failures_and_send_results(void)
 {
 	if (failure_reason == _view_failure_none)
 	{
@@ -659,7 +666,7 @@ void c_simulation_view::update_baseline(void)
 		}
 		if (failure_reason == _view_failure_none &&
 			(type == _view_distributed_authority || type == _view_distributed_client))
-			simulation_view_baseline_update(&data->baseline);
+			simulation_view_baseline_send_if_due(&data->baseline);
 	}
 }
 
@@ -676,7 +683,7 @@ void c_simulation_view::send_player_update(dword user_mask, const s_simulation_p
 		message.action_sequence = next_action_sequence++;
 		message.acknowledged_update = world->expected_tick_sequence - 1;
 		bool is_out_of_sync = false;
-		if (world->state == _world_synchronous_client || world->state == _world_distributed_client)
+		if (world->role == _world_synchronous_client || world->role == _world_distributed_client)
 			is_out_of_sync = world->is_out_of_sync;
 		message.is_out_of_sync = is_out_of_sync;
 		message.user_mask = user_mask;
@@ -690,10 +697,11 @@ void c_simulation_view::send_player_update(dword user_mask, const s_simulation_p
 	}
 }
 
-// Updates the player mask and returns true if established. Occupied slots include departed players.
-// Keep active slots whose keys match the world and the session watcher, which must still list the player as active.
-// Missing confirmed players fail the view but still return true once the host starts transfer or, for a synchronous
-// client, synchronizes.
+// Takes a client's report of the players it knows and returns true if the view is established.
+// The view's player mask keeps the active slots whose keys match the world and the session watcher, which must
+// still list the player as active. Occupied slots include departed players.
+// Once the host starts transfer or, for a synchronous client, synchronizes, a confirmed player missing from the
+// mask fails the view. The function still returns true then.
 // @retail 0x85d00
 bool c_simulation_view::update_player_mask(dword occupied_mask, dword active_mask, const t_player_key *keys)
 {
@@ -731,7 +739,7 @@ bool c_simulation_view::join_data_begin(long starting_update_number)
 			{
 				c_simulation_world_state *world = this->world;
 				world->expected_tick_sequence = starting_update_number;
-				if (world->state == _world_synchronous_client)
+				if (world->role == _world_synchronous_client)
 				{
 					simulation_world_update_queue_clear(world);
 					world->last_queued_update = starting_update_number - 1;
@@ -776,7 +784,7 @@ void game_results_apply_update(s_game_results_snapshot *record, s_game_results_u
    Returns false for a newer ID or if reception is off for the current ID. Sequence zero restarts numbering. Other
    unexpected numbers return false and fail the view at the next baseline check. */
 // @retail 0x85e70
-bool c_simulation_view::baseline_update(long id, long sequence, const s_game_results_update *update)
+bool c_simulation_view::apply_results_update(long id, long sequence, const s_game_results_update *update)
 {
 	bool result = false;
 	if (id == state_id)
@@ -839,7 +847,7 @@ void simulation_view_open_channel(c_simulation_view *view, s_network_observer *o
 	view->failure_reason = _view_failure_none;
 
 	// The three channels share packet space and rank updates by remote players' viewpoints. A view of the host has
-	// none.
+	// the channels too, but no viewpoints.
 	if (view->type == _view_distributed_authority || view->type == _view_distributed_client)
 	{
 		s_view_distribution *distribution = (s_view_distribution *)view->world->distribution;
@@ -867,21 +875,21 @@ void simulation_view_open_channel(c_simulation_view *view, s_network_observer *o
 		sender->pending = 0;
 		sender->delivered_event_count = 0;
 		sender->in_flight_event_count = 0;
-		s_replication_event_queue *owner = &distribution->event_queue;
-		sender->owner = owner;
+		s_replication_event_queue *queue = &distribution->event_queue;
+		sender->queue = queue;
 		view_add_child(&VIEW_STORAGE(view)->packet_client, _packet_channel_events,
 			&VIEW_STORAGE(view)->event_channel);
 		long index = view->world_index;
 		c_replication_event_channel *table_sender = &VIEW_STORAGE(view)->event_channel;
-		owner->sender_mask |= 1 << index;
-		owner->senders[index] = table_sender;
+		queue->sender_mask |= 1 << index;
+		queue->senders[index] = table_sender;
 
 		// Track known entities, exchange controls both ways and allow client motion reports.
 		replication_entity_channel_initialize(&distribution->entities, view->world_index,
 			&VIEW_STORAGE(view)->entity_channel);
 		view_add_child(&VIEW_STORAGE(view)->packet_client, _packet_channel_entities,
 			(c_view_replicator *)&VIEW_STORAGE(view)->entity_channel);
-		replication_table_attach_sender(&distribution->entities, view->world_index,
+		replication_table_attach_channel(&distribution->entities, view->world_index,
 			&VIEW_STORAGE(view)->entity_channel);
 		VIEW_STORAGE(view)->control_channel.reset(
 			(c_control_relevance_source *)&VIEW_STORAGE(view)->relevance_source);

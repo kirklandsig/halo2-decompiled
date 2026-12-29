@@ -23,7 +23,7 @@ enum
 	k_saved_game_full_name_capacity = 128,  /* localized type, separator, display name and terminator */
 	k_saved_game_path_capacity = 256,
 	k_saved_game_directory_capacity = 0x14,  /* a save's directory path from the drive */
-	k_saved_game_copy_chunk_size = 0x20000,  /* bytes of the auxiliary file copied at once in a rename */
+	k_saved_game_copy_chunk_size = 0x20000,  /* bytes that a rename copies at once from the auxiliary file, which holds a profile's saved campaign */
 	k_drive_root_capacity = 8  /* room for the drive letter, colon, backslash and terminator */
 };
 
@@ -42,6 +42,7 @@ enum
 
 /* A file index packs the save type into bits 0 to 3, the storage device into bits 4 to 7 (0 is the hard
    disk), the slot in the device's table into bits 8 to 20 and the cache generation into bits 22 to 30.
+   The generation is a number that changes with each new cache.
    Bit 21 marks a built-in profile or variant, whose slot is its place among the built-in files. */
 enum
 {
@@ -70,15 +71,17 @@ enum e_saved_game_error
 {
 	_saved_game_error_none = 0,
 	/* The cached list or the count of all save directories has reached k_saved_game_location_count,
-	   or every default name is taken. */
+		   or every numbered name that the game proposes, from Halo0001 on, is taken. */
 	_saved_game_error_too_many_files = 1,
 	/* Too few free blocks, or a file that opened could not be written. */
 	_saved_game_error_no_space = 2,
 	/* The file opened, but the game could not read its data, calculate or read its signature,
 	   or match the two signatures. */
 	_saved_game_error_damaged = 3,
-	/* The worker sets this error before it tries to read or write the main save.
-	   It stays if the file does not open. */
+	/* The main save did not open, or a new save could not be created although enough blocks are free.
+	   The worker, the thread that runs file tasks, sets this error before it tries to read or write the
+	   main save. It stays if the file does not open. A failed read or write of the auxiliary file also
+	   gives this error. */
 	_saved_game_error_failed = 4
 };
 
@@ -155,8 +158,9 @@ struct s_saved_game_location_iterator
 	long index;
 };
 
-/* The save cache: every file the menus can offer, and a buffer for renames. Shared memory holds one cache. File
-   indices carry its generation, a number that changes with each new cache, so that an old index can be
+/* The save cache: every file the menus can offer, and a buffer for renames. There is one cache, and only in the
+   shared memory stage, which serves the menus, multiplayer and distributed campaigns (e_game_memory_stage).
+   File indices carry its generation, a number that changes with each new cache, so that an old index can be
    recognized when the cache returns. */
 struct s_saved_game_storage_cache
 {
@@ -203,7 +207,8 @@ CHECK_SIZE(s_saved_game_file_lock, 0xc);
 struct s_saved_game_storage_globals
 {
 	byte reserved[k_saved_game_reserved_bytes];  /* cleared at startup and not used by any code here */
-	/* Shutdown waits for storage to become idle. */
+	/* Shutdown and the functions that find, create or delete a save wait until this is true.
+	   Startup sets it and nothing clears it afterward, so these waits end at once. */
 	bool is_idle;
 	bool is_initialized;
 	/* Memory setup sets this flag and disposal clears it. Nothing reads it. */
@@ -277,7 +282,8 @@ inline s_saved_game_storage_cache *saved_game_storage_get_cache(void)
 }
 
 /* Starts saved game storage in the current language and requests a disk scan.
-   Tries to create the directory for hdmu.map. The saves themselves use the saved game drive. */
+   Tries to create n:\sgf, the directory for hdmu.map, a file that no code here opens.
+   The saves themselves use the saved game drive. */
 void saved_game_storage_initialize(void);
 
 /* Runs a requested disk scan once storage is initialized and the cache is available. */

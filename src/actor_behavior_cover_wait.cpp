@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* An actor can withdraw to a perch when its target gets too close or give covering
-   fire to an ally tracking the same target. A perch is a firing position the actor can land on.
+/* Two behaviors. An actor can withdraw to a perch when its target gets too close (_behavior_cover_wait) or give
+   covering fire to an ally with the same target (_behavior_support_ally). A perch is a firing position the
+   actor can land on.
    Each behavior keeps its state after the header of a slot on the actor's stack.
-   The evaluators ignore the low byte of the proposed slot address.
+   Each evaluator also receives candidate_slot_byte, the low byte of the address of a slot
+   for a replacement behavior. Both evaluators ignore it.
    Start at actor_behavior_cover_wait_evaluate for the wait
    and actor_behavior_support_ally_priority for the decision to help. */
 
@@ -45,6 +47,8 @@ enum
 #define k_perch_minimum_distance 5.0f
 #define k_perch_preferred_target_distance 10.0f
 
+/* What the wait keeps in its slot: the chosen perch, or g_firing_position_none, and two timers. On the perch the
+   actor lets the short delay run out first, then the hold. */
 struct s_perch_wait_state
 {
 	s_reference reference;
@@ -62,6 +66,7 @@ struct s_perch_wait_slot
 CHECK_SIZE(s_perch_wait_slot, sizeof(s_slot));
 CHECK_OFFSET(s_perch_wait_slot, wait, 0xc);
 
+/* What the support keeps in its slot: the ally and the behavior that the ally must keep running. */
 struct s_support_ally_slot
 {
 	s_slot_header header;
@@ -74,9 +79,9 @@ struct s_support_ally_slot
 CHECK_SIZE(s_support_ally_slot, sizeof(s_slot));
 CHECK_OFFSET(s_support_ally_slot, ally_index, 0x10);
 
-// Returns continue while waiting or changing perches and NONE to stop. With no perch the actor
-// clears its goal and continues. At the chosen perch, arrival without the perch pose ends the wait.
-// In that pose, a delay of up to half a second precedes a hold of three to five seconds.
+// Decides whether the wait on a perch goes on. Returns the continue result while the actor waits or changes perches
+// and NONE to stop. With no perch the actor clears its goal and continues. At the chosen perch, arrival without the
+// perch pose ends the wait. In that pose, a delay of up to half a second precedes a hold of three to five seconds.
 // @retail 0x1bf0f0
 short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
@@ -124,22 +129,22 @@ short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slo
 	return result;
 }
 
-// Returns high priority with cover settings and a perceived or just-lost target closer
-// than twice the configured proximity distance. Otherwise returns NONE, not zero.
+// Gives the withdrawal to a perch high priority if the actor has cover settings and perceives, or has just lost, a
+// target closer than twice the configured proximity distance. Otherwise returns NONE, not zero.
 // @retail 0x1bef40
 short __stdcall actor_behavior_cover_wait_priority(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
 
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
-		if (character)
+		s_character_cover_thresholds *thresholds = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
+		if (thresholds)
 		{
-			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+			s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 			if (node->state >= _prop_perceived && node->state <= _prop_just_lost &&
-				character->proximity_distance * k_perch_proximity_scale > node->distance)
+				thresholds->proximity_distance * k_perch_proximity_scale > node->distance)
 				result = k_actor_priority_high;
 		}
 	}
@@ -165,10 +170,11 @@ bool __stdcall actor_behavior_cover_wait_start(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Chooses a perch if needed. Returns true if the actor keeps its claim after setting the goal or must defer the path
-// update. A displaced teammate loses its claim even if the hold request fails. A moving teammate
-// in forward flight gets a point to pass through. Travel and target distance earn no bonus below
-// 5 units. At 10 units the travel bonus peaks and the target bonus levels off.
+// Chooses a perch if needed and sends the actor there. Returns true if the actor keeps its claim
+// after setting the goal or must defer the path update. Returns false if the search finds no perch
+// or the goal fails. A displaced teammate is asked to stop and loses its claim even if that request
+// fails. If it is moving in forward flight, it gets a point to pass through instead of a stop.
+// Travel and target distance earn no bonus below 5 units. At 10 units the travel bonus peaks and the target bonus levels off.
 // Only a search with a target point awards the target bonus.
 // @retail 0x1bf230
 bool __stdcall actor_behavior_cover_wait_move(long actor_index, s_slot *slot)
@@ -177,6 +183,8 @@ bool __stdcall actor_behavior_cover_wait_move(long actor_index, s_slot *slot)
 	s_perch_wait_slot *state = (s_perch_wait_slot *)slot;
 	bool result = true;
 
+	// A failed path search or getting stuck on the route can make this mask positive.
+	// The actor then drops its chosen perch and looks for another.
 	if (!REFERENCE_EQUAL(state->wait.reference, g_firing_position_none) && actor->path_exclusion_mask > 0)
 		state->wait.reference = g_firing_position_none;
 	if (actor->can_update_path)
@@ -213,16 +221,16 @@ done:
 	return result;
 }
 
-// Request aim and fire while the actor perceives the target or has just lost it.
+// Requests aim and fire at the target while the actor perceives it or has just lost it.
 // The test uses the target's perception state, which can also come from shared awareness.
 // @retail 0x1bf360
 void __stdcall actor_behavior_cover_wait_control(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 
 		if (node->state >= _prop_perceived && node->state <= _prop_just_lost)
 		{
@@ -233,8 +241,9 @@ void __stdcall actor_behavior_cover_wait_control(long actor_index, s_slot *slot)
 	}
 }
 
-// Forgets the perch on claim release. dynamic_only preserves the slot's static perch, not the claim.
-// Dynamic positions are created around objects during play.
+// Forgets the chosen perch when the actor gives up its claim on firing positions. With dynamic_only set, it forgets
+// only a dynamic one, created around an object during play. A perch placed in the level then stays in the slot,
+// although the claim is gone.
 // @retail 0x1bf3d0
 void __stdcall actor_behavior_cover_wait_forget(long actor_index, s_slot *slot, bool dynamic_only)
 {
@@ -244,7 +253,8 @@ void __stdcall actor_behavior_cover_wait_forget(long actor_index, s_slot *slot, 
 		state->wait.reference = g_firing_position_none;
 }
 
-// Returns true if the ally's stack contains the behavior in any state and both actors target the same object or swarm.
+// Tells whether the ally still does what the actor was asked to support. Returns true if the ally's stack contains
+// the behavior in any state and both actors target the same object or swarm.
 // Each actor has its own reference. The prop index identifies the shared record for its current target.
 // @retail 0x1bf3f0
 bool actor_ally_shares_target_behavior(long actor_index, long ally_index, short behavior_type)
@@ -256,8 +266,8 @@ bool actor_ally_shares_target_behavior(long actor_index, long ally_index, short 
 	{
 		s_actor_view *ally = actor_get(ally_index);
 
-		if (ally->prop_ref_index != NONE && actor->prop_ref_index != NONE &&
-			prop_node_get(actor->prop_ref_index)->prop_index == prop_node_get(ally->prop_ref_index)->prop_index &&
+		if (ally->current_target_prop_ref_index != NONE && actor->current_target_prop_ref_index != NONE &&
+			prop_node_get(actor->current_target_prop_ref_index)->prop_index == prop_node_get(ally->current_target_prop_ref_index)->prop_index &&
 			actor_behavior_find_level(ally_index, behavior_type) != NONE)
 		{
 			result = true;
@@ -277,27 +287,27 @@ short __stdcall actor_behavior_support_ally_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor_behavior_suppress_priority(actor_index) &&
-		actor_ally_shares_target_behavior(actor_index, actor->support_ally_index, actor->support_behavior_type))
+		actor_ally_shares_target_behavior(actor_index, actor->support_ally_index, actor->support_ally_behavior_type))
 		result = k_actor_priority_high;
 	return result;
 }
 
-// Returns true if the actors share a target and the ally's stack contains the requested behavior.
-// Saves the ally and its behavior in the slot, clears the pending ally index, goal and path,
-// and requests any specified spoken reply. The queued request keeps its timer.
+// Starts supporting the ally that asked for help. Returns true if the actors share a target and the ally's stack
+// contains the behavior to support. Saves the ally and its behavior in the slot, clears the pending ally index, goal
+// and path, and requests any specified spoken reply. The queued request keeps its timer.
 // @retail 0x1bf4e0
 bool __stdcall actor_behavior_support_ally_start(long actor_index, s_slot *slot)
 {
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor_ally_shares_target_behavior(actor_index, actor->support_ally_index, actor->support_behavior_type))
+	if (actor_ally_shares_target_behavior(actor_index, actor->support_ally_index, actor->support_ally_behavior_type))
 	{
 		s_support_ally_slot *state = (s_support_ally_slot *)slot;
 		short dialogue_type;
 
 		state->ally_index = actor->support_ally_index;
-		state->ally_behavior_type = actor->support_behavior_type;
+		state->ally_behavior_type = actor->support_ally_behavior_type;
 		dialogue_type = actor->support_dialogue_type;
 		actor->support_ally_index = NONE;
 		if (dialogue_type != NONE)
@@ -308,8 +318,8 @@ bool __stdcall actor_behavior_support_ally_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Returns continue while the actors share a target and the ally's stack contains the saved
-// behavior, or NONE otherwise. The actors can switch targets together.
+// Decides whether the support goes on. Returns the continue result while the actors share a target and the ally's
+// stack contains the saved behavior, or NONE otherwise. The actors can switch targets together.
 // @retail 0x1bf590
 short __stdcall actor_behavior_support_ally_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
@@ -321,15 +331,15 @@ short __stdcall actor_behavior_support_ally_evaluate(long actor_index, s_slot *s
 	return result;
 }
 
-// Requests fire at a perceived or just-lost target. Otherwise, with a tracking record,
-// requests fire at sight height above the last seen position, even without a clear view.
+// Sets aim and fire while the actor supports an ally. It fires at a perceived or just-lost target. Otherwise, with a
+// tracking record, it fires at sight height above the last seen position, even without a clear view.
 // The caller must supply an actor with a current target reference.
 // @retail 0x1bf5c0
 void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
-	s_prop_state_view *prop_state = prop_node_state(node);
+	s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
+	s_prop_observation_view *prop_state = prop_node_observation(node);
 	s_prop_view_fields *view = prop_node_view(node);
 	long weapon_index = actor_find_active_weapon(actor_index);
 
@@ -367,23 +377,23 @@ void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slo
 
 			if (weapon)
 			{
-				s_combat_ramp *entry;
-				short difficulty_level = g_current_game->game_type == _game_state_campaign ?
+				s_combat_ramp *ramp;
+				short difficulty_level = g_current_game->game_mode == _game_mode_campaign_level ?
 					g_current_game->difficulty : _game_difficulty_normal;
 
 				switch (difficulty_level)
 				{
 				case _game_difficulty_heroic:
-					entry = &weapon->difficulty[_firing_ramp_heroic];
+					ramp = &weapon->difficulty[_firing_ramp_heroic];
 					break;
 				case _game_difficulty_legendary:
-					entry = &weapon->difficulty[_firing_ramp_legendary];
+					ramp = &weapon->difficulty[_firing_ramp_legendary];
 					break;
 				default:
-					entry = &weapon->difficulty[_firing_ramp_easy_or_normal];
+					ramp = &weapon->difficulty[_firing_ramp_easy_or_normal];
 					break;
 				}
-				actor->firing_pattern_blend = entry->final_blend;
+				actor->firing_pattern_blend = ramp->final_blend;
 			}
 		}
 	}

@@ -1,12 +1,17 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The AI tracks campaign players and creates actors from character tags, which supply behavior
-   settings and can inherit them from a parent tag. One actor can control a swarm of creatures.
-   Nearby teammates form a clump and share records of known objects or swarms called props.
-   The AI handles damage, friendly fire, threats to checkpoints and respawns, and map cleanup.
-   It borrows visibility buffers for searches and lists actors and squads
-   the game can remove to free memory. Effects can request a swarm through ai_spawn_swarm_from_effect.
+/* This file sets up the AI for a map, creates its actors and answers the rest of the game's
+   questions about them. An actor is an AI character. It controls a unit (a biped or vehicle)
+   or a swarm of creatures. Its character tag supplies behavior settings and can inherit them
+   from a parent tag. Nearby teammates form a clump and share records of known objects or swarms
+   called props.
+   The AI also keeps a record for each campaign player. It handles damage, friendly fire, threats
+   to checkpoints and respawns, and map cleanup. It borrows visibility buffers for searches and
+   lists actors and squads the game can remove to free memory. Effects can request a swarm
+   through ai_spawn_swarm_from_effect.
    Start at ai_allocate_game_state for storage, ai_reset_map_state for map setup
-   and ai_dispose_from_old_map for cleanup. */
+   and ai_dispose_from_old_map for cleanup. actor_create fills in a new actor.
+   ai_find_actor_threatening_player holds back checkpoints and respawns.
+   ai_firing_line_is_clear keeps actors from shooting friends. */
 
 #include "ai.h"
 #include "visible_clusters.h"
@@ -161,7 +166,7 @@ void ai_globals_clear(void)
 // @retail 0x1c80f0
 void ai_player_add(long player_index)
 {
-	if (g_current_game->game_type == _game_state_campaign)
+	if (g_current_game->game_mode == _game_mode_campaign_level)
 	{
 		bool added = false;
 		long i;
@@ -265,7 +270,8 @@ void ai_players_unit_deleted(long unit_index)
 	while (i < MAXIMUM_AI_PLAYERS);
 }
 
-// Passes the damage impulse to the unit's actor while the AI is active.
+// Passes a damage impulse to the unit's actor, if any, while the AI is active.
+// shake is the strength of the impulse. The actor ignores it up to its character's threshold.
 // @retail 0x1c9e10
 void ai_on_unit_damage_impulse(long unit_index, real shake, vector3f const *direction)
 {
@@ -361,7 +367,9 @@ bool ai_build_actor_cluster_mask(dword *mask, short count)
 	return true;
 }
 
-// Returns the minimum smoothed threat an actor needs to speak the line, or zero if no threshold is set.
+// Returns the minimum smoothed_threat an actor needs to speak a dialogue line of this threat level.
+// threat_level is an e_dialogue_threat_level from the rule that selects the line.
+// Returns zero for _dialogue_threat_none, an unknown level or missing settings.
 // @retail 0x1c9e50
 real ai_get_threat_threshold(short threat_level)
 {
@@ -484,6 +492,7 @@ void actor_storage_initialize(void)
 }
 
 // Allocates everything the AI keeps in the game state.
+// The allocator ignores the names of the blocks, so "ai 5044cc" and the like have no meaning.
 // @retail 0x1c7790
 void ai_allocate_game_state(void)
 {
@@ -728,8 +737,7 @@ PRIVATE inline s_actor_view *ai_importance_actor_iterator_next(s_squad_actor_ite
 	return actor;
 }
 
-// Starts a walk over the squad pool while AI is active.
-// The importance list uses the absolute squad index from the low 16 bits of the pool iterator's full handle.
+// Starts a walk over the squad pool. Leaves the iterator untouched while the AI is inactive.
 PRIVATE inline void ai_importance_squad_iterator_new(s_squad_pool_iterator *iterator)
 {
 	if (g_ai_shared_state->active)
@@ -739,7 +747,10 @@ PRIVATE inline void ai_importance_squad_iterator_new(s_squad_pool_iterator *iter
 	}
 }
 
-// Returns the next squad and saves its slot, or NULL at the end or while the AI is inactive.
+// Returns the next squad, or NULL at the end or while the AI is inactive.
+// squad_index gets the slot number alone, which is the low 16 bits of datum_index.
+// The importance list stores this number. The high bits hold the salt, which distinguishes
+// successive squads in the same slot.
 PRIVATE __forceinline s_squad_datum *ai_importance_squad_iterator_next(s_squad_pool_iterator *iterator)
 {
 	s_squad_datum *squad = NULL;
@@ -898,8 +909,18 @@ static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *itera
 }
 
 // Returns the index of the first awake actor that threatens a player, or NONE.
-// Checks stored distance before current distance. Beyond 15 stored units, a respawn blocker
-// must target that player and have a non-idle firing state. Checkpoints skip this restriction.
+// An actor threatens a hostile player in any of these cases:
+// - The player is less than 4 units away.
+// - The player is less than 12 units away and was seen in the last 3 seconds, but the actor
+//   neither perceives the player now nor has just lost sight.
+// - The player is the actor's target, perceived or just lost, and less than 15 units away.
+//   Some weapons raise this limit to their own range plus 5.
+// - The player is the actor's target, remembered or being reacquired, less than 12 units away
+//   and was seen in the last 5 seconds.
+// Before these tests, the distance stored in the actor's prop reference can rule the actor out.
+// Some units count only up to 4 stored units (is_close_range_threat). Beyond 15 stored units,
+// a respawn blocker must target that player and have a non-idle firing state.
+// Checkpoints skip this last restriction.
 // @retail 0x1ca2d0
 long ai_find_actor_threatening_player(bool is_respawn_check)
 {
@@ -911,7 +932,7 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 	iterator.index = NONE;
 	while (data_datum_iterator_next_inlined(&iterator))
 	{
-		s_prop_datum *node = (s_prop_datum *)iterator.datum;
+		s_prop_ref *node = (s_prop_ref *)iterator.datum;
 		s_ai_prop *target;
 		long actor_index;
 		s_actor_view *actor;
@@ -947,7 +968,7 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 			ignore = true;
 		}
 		if (is_respawn_check && node->distance > k_default_threat_distance &&
-			(actor->firing_state == _actor_firing_idle || actor->prop_ref_index != iterator.datum_index))
+			(actor->firing_state == _actor_firing_idle || actor->current_target_prop_ref_index != iterator.datum_index))
 		{
 			continue;
 		}
@@ -957,13 +978,15 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 		}
 
 		// Recheck distance against the player's current position.
-		view = prop_view_get_from_node(node);
+		view = prop_view_get_from_ref(node);
 		object_get_world_position(node->object_index, &position);
 		distance = (real)sqrt((position.z - actor->position.z) * (position.z - actor->position.z) +
 			(position.y - actor->position.y) * (position.y - actor->position.y) +
 			(position.x - actor->position.x) * (position.x - actor->position.x));
 
-		// A recent sighting or a player less than four units away can count even off target.
+		// The next two tests count even if the player is not the actor's current target.
+		// The first is for a player seen in the last three seconds whom the actor neither
+		// perceives now nor has just lost. The second is for any player less than four units away.
 		if (view && !(node->state >= _prop_perceived && node->state <= _prop_just_lost) && view->last_seen_time != NONE &&
 			game_time - view->last_seen_time < ai_seconds_to_ticks(k_unseen_threat_sighting_seconds) &&
 			k_unseen_threat_distance > distance)
@@ -974,7 +997,7 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 		{
 			return actor_index;
 		}
-		if (actor->prop_ref_index != iterator.datum_index)
+		if (actor->current_target_prop_ref_index != iterator.datum_index)
 		{
 			continue;
 		}
@@ -1009,7 +1032,7 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 		// sighting. This test treats NONE as tick -1, so it can pass near the start of the game.
 		if (node->state >= _prop_remembered)
 		{
-			view = prop_view_get_from_node(node);
+			view = prop_view_get_from_ref(node);
 			if (view && k_unseen_threat_distance > distance &&
 				game_time - view->last_seen_time < ai_seconds_to_ticks(k_target_threat_sighting_seconds))
 			{
@@ -1065,7 +1088,7 @@ PRIVATE inline void ai_pool_reset(s_record_pool *pool)
 // @retail 0x1c79e0
 void ai_reset_map_state(void)
 {
-	if (g_current_game->game_type == _game_state_multiplayer)
+	if (g_current_game->game_mode == _game_mode_multiplayer)
 		g_ai_shared_state->active = false;
 	else
 	{
@@ -1100,7 +1123,8 @@ void ai_reset_map_state(void)
 	}
 }
 
-/* The friendly fire test walks the player records separately from the clump. */
+/* A walk over the players in g_player_records. The friendly fire test makes it separately from
+   the clump. It does not visit the s_ai_player records, and it never sets player. */
 struct s_ai_player_iterator
 {
 	s_player_datum *player;
@@ -1143,8 +1167,9 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
 	prop_iterator.next = actor_get(actor_index)->first_prop_ref_index;
 	while ((node = actor_next_prop(&prop_iterator)) != NULL)
 	{
-		// The node lookup stays in place for inlining. The full observation also names the body flag.
-		s_actor_object_observation *state = (s_actor_object_observation *)prop_node_state(node);
+		// prop_node_observation returns a shorter view of the observation. The cast to the full record
+		// gives access to has_depleted_body. The node lookup stays in place for inlining.
+		s_actor_object_observation *state = (s_actor_object_observation *)prop_node_observation(node);
 		s_ai_prop *target = &((s_ai_prop *)g_props->data)[node->prop_index & k_record_pool_index_mask];
 		if (!target->is_hostile && !state->has_depleted_body &&
 			node->state == _prop_perceived && state->vehicle_index == NONE)
@@ -1192,8 +1217,9 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
 	return (short)count;
 }
 
-// Creates an actor and starts its root behavior. Returns its index or NONE for a missing
-// definition or full pool. The character must supply or inherit general settings,
+// Creates an actor from a character tag, resets its record and starts its root behavior.
+// definition_index is the index of the character tag. Returns the actor's index, or NONE if
+// definition_index is NONE or the pool is full. The character must supply or inherit general settings,
 // which determine whether the actor counts toward the group assault.
 // @retail 0x1dfb90
 long __stdcall actor_create(long definition_index)
@@ -1242,9 +1268,9 @@ long __stdcall actor_create(long definition_index)
 			actor->highest_threat_prop_ref_index = NONE;
 			actor->claimed_firing_position = g_firing_position_none;
 			actor->uses_search_areas = 0;
-			actor->location_record_index = NONE;
-			actor->location_record_owner_index = NONE;
-			actor->location_record_failed_update_ticks = NONE;
+			actor->dynamic_firing_points_index = NONE;
+			actor->dynamic_firing_set_owner_index = NONE;
+			actor->dynamic_firing_set_failed_update_ticks = NONE;
 
 			// The history walk uses a separate base to match the original's code.
 			// The first insertion advances the index to zero.
@@ -1288,7 +1314,7 @@ long __stdcall actor_create(long definition_index)
 				++slot_index;
 			}
 			while (slot_index < (long)NUMBEROF(actor->slots));
-			actor->current = NONE;
+			actor->deepest_slot_index = NONE;
 			if (!actor->is_swarm)
 				actor_behavior_start_at_level(result, _behavior_top, NULL, 0);
 			else
@@ -1387,7 +1413,7 @@ long __stdcall actor_create(long definition_index)
 			actor->turning_in_place_flag = 0;
 
 			// Forget previous threats and vehicle seats.
-			actor->prop_ref_index = NONE;
+			actor->current_target_prop_ref_index = NONE;
 			actor->target_marker = _string_id_none;
 			actor->has_checked_target_marker = 0;
 			actor->lost_contact_ticks = NONE;

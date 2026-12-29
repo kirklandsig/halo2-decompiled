@@ -1,6 +1,9 @@
 // @flags /O2 /GL- /GX
-// The Havok world removes query volumes and bodies through the usual removal paths so their
-// listeners receive events during shutdown. It then releases the collision system and its settings.
+// Takes the physics world down. The world removes its query volumes and bodies through the usual removal paths,
+// so their listeners receive events during shutdown. It then releases the collision system and its settings.
+// A query volume tracks the bodies that overlap a box or shape. An island is a group of bodies simulated together.
+// c_havok_world, hkWorld, c_havok_island_merger, c_contact_query_world and s_havok_contact_event_world are all one
+// object, the physics world. Each declares the part that one group of functions uses.
 #include "havok_components.h"
 #include "havok_world.h"
 #include "havok_island_membership.h"
@@ -9,10 +12,11 @@
 #include "havok_reference.h"
 #include "havok_world_contact_events.h"
 #include "havok_world_object_dispatch.h"
+#include "havok_pair_dispatch.h"
 
 // Releases one reference and destroys the object when its count reaches zero.
 // Objects in the map's tag data keep one reference when their last owner releases them.
-// The flag 1 passed to destroy also frees the object's storage.
+// k_havok_destroy_free_storage_flag makes destroy free the object's storage too.
 inline void havok_world_release_reference(c_havok_referenced_object *counted)
 {
 	counted->reference_count--;
@@ -24,12 +28,10 @@ inline void havok_world_release_reference(c_havok_referenced_object *counted)
 		}
 		else
 		{
-			((c_havok_world_resource_destructor *)counted)->destroy(k_havok_island_destructor_free_flag);
+			((c_havok_world_resource_destructor *)counted)->destroy(k_havok_destroy_free_storage_flag);
 		}
 	}
 }
-
-#include "havok_pair_dispatch.h"
 
 // Removes the world's query volumes and bodies, notifies destruction listeners and releases
 // the collision system and its settings. Pending island merges refer to bodies by pointer,
@@ -77,7 +79,7 @@ c_havok_world::~c_havok_world()
 	}
 	if (fixed_island_bodies != 0)
 	{
-		((c_havok_world_resource_destructor *)fixed_island_bodies)->destroy(k_havok_island_destructor_free_flag);
+		((c_havok_world_resource_destructor *)fixed_island_bodies)->destroy(k_havok_destroy_free_storage_flag);
 	}
 	fixed_island_bodies = 0;
 
@@ -99,7 +101,7 @@ c_havok_world::~c_havok_world()
 	delete pair_dispatch_table;
 	if (volume_pair_listener_destructor != 0)
 	{
-		volume_pair_listener_destructor->destroy(k_havok_island_destructor_free_flag);
+		volume_pair_listener_destructor->destroy(k_havok_destroy_free_storage_flag);
 	}
 	havok_world_release_reference(collision_filter_reference);
 	void *step_settings = collision_input->block;
@@ -109,6 +111,6 @@ c_havok_world::~c_havok_world()
 		query_settings, (long)sizeof(s_havok_world_query_settings), k_havok_world_query_tag);
 	if (contact_threshold_listener_destructor != 0)
 	{
-		contact_threshold_listener_destructor->destroy(k_havok_island_destructor_free_flag);
+		contact_threshold_listener_destructor->destroy(k_havok_destroy_free_storage_flag);
 	}
 }

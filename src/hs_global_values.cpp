@@ -474,9 +474,9 @@ void hs_global_commit_value(short global_index)
 	else if (type == _hs_type_object_list)
 	{
 		long reference_index;
-		for (long object_index = object_list_get_first_inlined(slot_value->value.bits, &reference_index);
+		for (long object_index = object_list_begin_walk_inlined(slot_value->value.bits, &reference_index);
 			object_index != NONE;
-			object_index = script_list_advance_reference(&reference_index))
+			object_index = object_list_advance_reference_inlined(&reference_index))
 		{
 			dword *flags = HS_OBJECT_FLAGS(object_index);
 			*flags |= k_hs_object_referenced_flag;

@@ -1,4 +1,5 @@
-/* Scripts test a unit's gaze and search its inventory for a weapon. */
+/* Tests whether a unit looks toward a point and whether it carries a weapon of a given kind.
+   Scripts ask both questions. The game's own rules also ask the second. */
 
 #ifndef UNIT_SCRIPT_QUERIES_H
 #define UNIT_SCRIPT_QUERIES_H

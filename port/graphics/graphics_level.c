@@ -557,7 +557,7 @@ static int port_level_states(struct port_level_entry const *e, struct D3DBaseTex
 	return 1;
 }
 
-/* Layer indices in the material template follow e_render_mode in render_modes_storage.h. */
+/* Layer indices in the material template follow e_render_mode in render_modes.h. */
 enum
 {
 	PORT_LAYER_OFFSCREEN = 1,

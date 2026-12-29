@@ -1,5 +1,7 @@
-/* Bipeds and vehicles can carry riders. A seat defines how to enter, what the rider can control
-   and where the camera sits. A controller keeps a living unit active. */
+/* Describes the seats of units as the tags define them, finds seats and riders and marks units as active.
+   A unit is a biped or a vehicle, and both can carry riders. A seat defines how to enter, what the
+   rider can control and where the camera sits. A controller (a player, an actor or an actor slot)
+   keeps a living unit active. */
 
 #ifndef UNITS_H
 #define UNITS_H
@@ -8,8 +10,9 @@
 #include "real_math_types.h"
 #include "tag_links.h"
 
-/* The seat scales rider acceleration along forward, left and up. Any axis can trigger a
-   reaction or dislodge the rider. A nonpositive limit disables that test. */
+/* How a rough ride affects the rider. The seat scales rider acceleration along forward, left and up.
+   Above action_limit on any axis, the rider cannot start actions such as a reload. Above attach_limit
+   on any axis, the rider is thrown out of the seat. A nonpositive limit disables that test. */
 struct s_unit_seat_acceleration
 {
 	vector3f axis_scale;
@@ -31,7 +34,7 @@ struct s_unit_definition_camera
 };
 CHECK_SIZE(s_unit_definition_camera, 0x1c);
 
-/* The unit tag assigns controls and entry restrictions per seat. */
+/* What the rider of a seat can control, who may take the seat and which camera it uses. */
 struct s_seat_definition_flags
 {
 	dword hides_rider : 1;
@@ -47,16 +50,28 @@ struct s_seat_definition_flags
 	dword unknown10 : 1;
 	dword is_boarding_seat : 1;
 	dword interrupts_fire_on_acceleration : 1;
-	dword takes_target_seat : 1;
-	dword requires_enemy : 1;
+	dword takes_target_seat : 1; /* When boarding ends, the boarder tries to take boarding_target_seat instead of leaving. */
+	dword requires_enemy : 1; /* A boarding seat without a target seat needs an enemy aboard. */
 	dword opens_and_closes : 1;
 	dword excludes_players : 1;
 	dword excludes_nonplayers : 1;
-	dword player_gunner : 1;
+	dword player_gunner : 1; /* A player in this seat is also the gunner. */
 	dword hides_rider_by_region : 1;
 	dword unknown20 : 12;
 };
 CHECK_SIZE(s_seat_definition_flags, 4);
+
+/* s_unit_seat_definition::squad_seat_type: what a squad may put in the seat. A squad asks for a type by the modes of
+   unit_seat_filters.h. Cargo is a vehicle that a transport carries. */
+enum e_squad_seat_type
+{
+	_squad_seat_none = 0, /* squads never use the seat */
+	_squad_seat_passenger = 1,
+	_squad_seat_gunner = 2,
+	_squad_seat_small_cargo = 3, /* a vehicle whose ai_hazard_rank (vehicle_tag_definition.h) is zero */
+	_squad_seat_large_cargo = 4, /* a vehicle of any other rank */
+	_squad_seat_driver = 5
+};
 
 /* One seat in the unit definition. Its label names the animation mode a rider needs unless
    the rider is a vehicle. */
@@ -78,7 +93,7 @@ struct s_unit_seat_definition
 	real inverted_exit_delay; /* Seconds upside down before forced exit. A nonpositive value uses 0.55 seconds. */
 	s_unit_seat_acceleration acceleration;
 	real combat_strength;
-	short squad_seat_type; /* Matched against the squad placement mode. */
+	short squad_seat_type; /* e_squad_seat_type */
 	short boarding_target_seat; /* Seat to board, or NONE for no specific target. */
 	byte unknown40[4];
 	/* These rates are in degrees per second at full stick deflection. The seated unit's parent
@@ -130,8 +145,8 @@ CHECK_OFFSET(s_unit_seat_definition, maximum_relative_speed, 0xa4);
 CHECK_OFFSET(s_unit_seat_definition, affected_part_index, 0xac);
 CHECK_SIZE(s_unit_seat_definition, 0xb0);
 
-/* A seat in the caller's list. The index is local to its owner. That is the unit asked about or one of its
-   variant children, the units that its model variant attaches to it. */
+/* One seat that unit_collect_seats found. seat_index counts within the owner of the seat, which is object_index.
+   That is the unit asked about or one of its variant children, the units that its model variant attaches to it. */
 struct s_object_seat
 {
 	long object_index;
@@ -157,6 +172,8 @@ long unit_seat_find_seated_child(long unit_index, short seat_index);
 bool __fastcall unit_is_active(long unit_index);
 
 /* Sets the unit's active and controlled flags to the value of active.
+   A player's input reaches only an active unit. Without the controlled flag, a unit's own controls
+   are reset on each update unless it wanders.
    A player, actor or actor slot forces both flags on. Death takes precedence and forces both off.
    The function then updates which weapons count as held by a player and checks the driver and gunner. */
 void __stdcall unit_set_active(long unit_index, bool active);

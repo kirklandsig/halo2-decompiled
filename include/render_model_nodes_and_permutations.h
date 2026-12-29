@@ -38,11 +38,12 @@ void __fastcall render_model_build_node_matrices(
 	s_render_model_tag_view const *definition, transform4x3f *node_matrices,
 	rigid_transform_scaled const *orientations);
 
-/* Clears both arrays and chooses a permutation for each unfixed region. A model variant lists the choices
-   it allows for a region. Each entry has a weight and can offer alternative looks. The function picks
-   among the entries by weight. Without a variant choice, it picks among permutations that allow random
-   selection, falling back to the first. permutation_indices holds the visible permutations.
-   region_choices saves the variant entries and state for later changes. Fixed regions stay at NONE. */
+/* Clears both arrays and chooses a permutation for each region outside fixed_region_mask. Regions in the
+   mask stay at NONE, which hides them. A model variant lists the choices it allows for a region. Each entry
+   has a weight and can offer alternative looks. The function picks among the entries by weight. Without a
+   variant choice, it picks among permutations that allow random selection, falling back to the first.
+   permutation_indices holds the visible permutations. region_choices saves the variant entries and state
+   for later changes. */
 void __fastcall render_model_choose_permutations(
 	long model_index, long variant_index, char *permutation_indices,
 	s_region_permutation_choice *region_choices, dword hidden_region_mask);

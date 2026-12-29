@@ -1,9 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Several loops can play the same looping sound tag. One of them is the active instance, which scripts
-   control by naming the tag. This file marks the active instance, stops it and fades out music.
+/* Marks the active instance of a looping sound tag, stops it and fades out music. Several loops can play the
+   same tag. Scripts control only the active one, by naming the tag.
    Starting a loop can request fades for other tags found on ambient or detached
-   loops with music tracks. The sound mix sets the duration of a timed fade.
-   Without a sound mix the fade lasts four seconds.
+   loops with music tracks. The sound mix, a tag with the levels and fade times of the whole game, sets the
+   duration of a timed fade. Without a sound mix the fade lasts four seconds.
    The stop commands of scripts use a copy of looping_sound_stop_with_mode in
    object_looping_sound_playback.cpp. */
 
@@ -22,7 +22,7 @@ static inline s_looping_sound_datum *looping_sound_get(long index)
 	return (s_looping_sound_datum *)g_object_looping_sounds->data + (index & k_record_pool_index_mask);
 }
 
-// Selects the active looping sound instance for a tag.
+// Makes a loop the active instance of its tag, the one that scripts control.
 // Clears the old selection even if the replacement is NONE or belongs to a different tag.
 // @retail 0x18d290
 void looping_sound_set_active_instance(long tag_index, long looping_sound_index)
@@ -47,7 +47,7 @@ void looping_sound_set_active_instance(long tag_index, long looping_sound_index)
 	}
 }
 
-// Request a stop for the first active instance of this tag. The mode selects an ending
+// Requests a stop for the first active instance of this tag. The mode selects an ending
 // from e_looping_sound_ending. If both fade bits are set, object_looping_sound_update
 // uses the configured duration and ignores the 0.01-second fade.
 // A second search by tag clears one more active mark without stopping that loop.
@@ -114,13 +114,16 @@ void looping_sound_fade_detached_sources(void)
 	}
 }
 
+/* The part of the sound mix tag with the fade time of loops. s_sound_mix_view in sound_playback.cpp has what
+   comes before it. */
 struct s_loop_fade_settings
 {
 	byte unknown00[0x54];
-	real loop_fade_time;
+	real loop_fade_time;  /* seconds */
 };
 
-struct s_loop_sound_mix_reference
+/* The part of the sound globals block that names the sound mix tag. */
+struct s_sound_globals_mix_reference
 {
 	byte unknown00[0x14];
 	long sound_mix_index;
@@ -133,13 +136,13 @@ real looping_sound_get_fade_duration(void)
 {
 	real result = k_looping_sound_default_fade_seconds;
 	s_tag_header_globals *globals = g_globals_tag;
-	s_loop_sound_mix_reference *header =
-		globals->sound_globals_present ? (s_loop_sound_mix_reference *)globals->sound_globals_head : NULL;
-	long tag_index = header->sound_mix_index;
+	s_sound_globals_mix_reference *sound_globals =
+		globals->sound_globals_present ? (s_sound_globals_mix_reference *)globals->sound_globals_head : NULL;
+	long sound_mix_index = sound_globals->sound_mix_index;
 
-	if (tag_index != NONE)
+	if (sound_mix_index != NONE)
 	{
-		result = ((s_loop_fade_settings *)g_tag_instances[tag_index & k_tag_index_mask].bytes)->loop_fade_time;
+		result = ((s_loop_fade_settings *)g_tag_instances[sound_mix_index & k_tag_index_mask].bytes)->loop_fade_time;
 	}
 	return result;
 }

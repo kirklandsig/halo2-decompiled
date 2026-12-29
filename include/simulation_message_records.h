@@ -13,12 +13,12 @@
 // view.
 CHECK_SIZE(s_simulation_view_establishment, 8);
 
-// A client tells the host which players it knows. Only the slots in player_mask have keys. valid_mask marks the players who
+// A client tells the host which players it knows. Only the slots in player_mask have keys. in_game_mask marks the players who
 // have not left the game.
 struct s_player_acknowledge_message
 {
 	dword player_mask;
-	dword valid_mask;
+	dword in_game_mask;
 	t_player_key keys[MAXIMUM_PLAYERS_PER_SESSION];
 };
 CHECK_SIZE(s_player_acknowledge_message, 0xc8);

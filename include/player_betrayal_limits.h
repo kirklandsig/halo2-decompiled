@@ -1,4 +1,6 @@
-/* Local players share a betrayal score and a boot count in saved preferences.
+/* Marks local players who betray teammates too often, so that a victim can boot them (remove them from the
+   game), and limits how often local players may ask for a boot themselves.
+   Local players share a betrayal score and a boot count in saved preferences.
    The network configuration sets the limits and how quickly each falls. */
 
 #ifndef PLAYER_BETRAYAL_LIMITS_H
@@ -8,8 +10,8 @@
 void player_betrayal_timers_initialize(void);
 
 /* Lowers the betrayal score and the boot count with time, each by one when its interval has passed.
-   Needs an active local player with a controller. If the reduced score is below the threshold,
-   clears the betrayal-limit flag on that controller's slot only for the first such player. */
+   Needs an active local player with a controller and uses only the first one. If the reduced score is
+   below the threshold, clears the betrayal-limit flag on that player's slot. Other slots keep theirs. */
 void __fastcall player_betrayal_limits_update(void);
 
 /* Records that a player has killed a teammate. Adds one to the whole part of the betrayal score, restarts

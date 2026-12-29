@@ -13,8 +13,8 @@
 // @retail 0x124360
 bool game_state_profile_begin_header_read(long profile_index, s_saved_game_header *header, s_saved_game_file_task_view *task)
 {
-	return saved_game_auxiliary_read_begin(profile_index, header, (long)sizeof(s_arena_header),
-		NULL, k_game_state_size - (long)sizeof(s_arena_header), task);
+	return saved_game_auxiliary_read_begin(profile_index, header, (long)sizeof(s_saved_state_header),
+		NULL, k_game_state_size - (long)sizeof(s_saved_state_header), task);
 }
 
 // Reads the saved game header, waits and returns true if the read and signature check succeed.
@@ -70,5 +70,5 @@ bool game_state_profile_write(long profile_index, void const *state, long header
 // @retail 0x124770
 bool game_state_profile_reserve_file(long profile_index)
 {
-	return game_state_profile_write(profile_index, NULL, (long)sizeof(s_arena_header), k_game_state_size);
+	return game_state_profile_write(profile_index, NULL, (long)sizeof(s_saved_state_header), k_game_state_size);
 }

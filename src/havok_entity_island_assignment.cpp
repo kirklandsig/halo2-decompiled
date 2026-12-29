@@ -31,7 +31,7 @@ public:
 	char unknown30[0x23c - 0x30];
 	bool uses_separate_islands;
 
-	void havok_world_assign_entity_island(s_havok_world_entity *member);
+	void havok_world_assign_entity_island(s_havok_world_entity *entity);
 };
 #undef c_havok_island_assignment_view
 
@@ -39,19 +39,19 @@ public:
 // A movable one gets a new island of its own if the world uses separate islands. Otherwise it joins the first
 // active island, which the world creates when the first movable entity arrives.
 // @retail 0x30c8e0
-void c_havok_entity_inserter::havok_world_assign_entity_island(s_havok_world_entity *member)
+void c_havok_entity_inserter::havok_world_assign_entity_island(s_havok_world_entity *entity)
 {
-	member->owner = this;
-	if (member->fixed)
+	entity->owner = this;
+	if (entity->fixed)
 	{
-		fixed_island->havok_island_add_entity((s_havok_indexed_island_body *)member);
+		fixed_island->havok_island_add_entity((s_havok_indexed_island_body *)entity);
 		return;
 	}
 	if (uses_separate_islands)
 	{
 		c_havok_simulation_island *island = new c_havok_simulation_island((long)this);
 		island->list_index = active_islands.size;
-		((c_havok_island_membership *)island)->havok_island_add_entity((s_havok_indexed_island_body *)member);
+		((c_havok_island_membership *)island)->havok_island_add_entity((s_havok_indexed_island_body *)entity);
 		active_islands.append(island);
 		return;
 	}
@@ -61,5 +61,5 @@ void c_havok_entity_inserter::havok_world_assign_entity_island(s_havok_world_ent
 		island->list_index = active_islands.size;
 		active_islands.append(island);
 	}
-	((c_havok_island_membership *)active_islands.data[0])->havok_island_add_entity((s_havok_indexed_island_body *)member);
+	((c_havok_island_membership *)active_islands.data[0])->havok_island_add_entity((s_havok_indexed_island_body *)entity);
 }

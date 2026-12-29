@@ -25,13 +25,14 @@ bool __fastcall polygon2d_is_point_within_margin(
 bool __fastcall polygon2d_is_point_inside(
 	point2f const *points, short count, point2f const *point, real epsilon);
 
-/* Clips a nonempty polygon at the line, keeping the side the normal points to. In place, the input
-   limit is 512 vertices. Overflow restores the input and returns NONE. Otherwise the result is zero
+/* Clips a nonempty polygon at the line, keeping the side the normal points to, and returns the number
+   of vertices left. In place, the input limit is 512 vertices. If the result needs more than capacity
+   vertices, the function restores the input and returns NONE. Otherwise the result is zero
    if no vertex is beyond epsilon on the retained side. If at least one is beyond epsilon on that
    side and none is beyond epsilon on the discarded side, the original polygon is restored.
    A split leaving fewer than three vertices gives zero.
-   The output must hold the original points. Only 32 vertices fit in point_mask.
-   It carries old bits forward and marks new intersections.
+   The output must hold the original points. Optional point_mask has one bit per vertex, so only 32 fit.
+   A retained vertex takes its old bit along to its new index. A new intersection sets its bit.
    Optional clipped records a crossing even if the intersection merges with a neighbor within epsilon.
    Restoring the original vertices does not restore the mask. */
 short __fastcall polygon2d_clip_with_vertex_mask(

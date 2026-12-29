@@ -28,7 +28,10 @@ enum e_light_sample_result
 	_light_sample_not_loaded = 1,  /* The lightmap, vertex colors or light transfer could not be sampled.
 	                                  Light transfer is lighting calculated for an object this frame.
 	                                  If transfer fails, mesh colors can still fill the sample. */
-	_light_sample_without_surface = 2,  /* No usable triangle. The ray and collision searches exclude models
+	_light_sample_without_surface = 2,  /* No usable triangle. The ray and collision samplers also return
+	                                      this if baked lighting is missing or does not match the level.
+	                                      The sky sampler returns it without a sky model or tag.
+	                                      The ray and collision searches exclude models
 	                                      that lack the data needed to calculate light transfer. */
 	_light_sample_from_small_bitmap = 3,  /* the lightmap is not loaded in full size yet */
 };

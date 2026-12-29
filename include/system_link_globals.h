@@ -17,7 +17,7 @@ struct s_system_link_globals
 	bool active;
 	bool has_list_changed;          /* Set when a game appears, changes or expires. */
 	byte unknown02[2];
-	long last_query_time;           /* Milliseconds on the search clock. Starts at zero. */
+	long last_query_time;           /* Network time of the last search broadcast, in milliseconds. Starts at zero. */
 	s_session_id search_id;        /* Random ID chosen when the search starts. */
 };
 CHECK_SIZE(s_system_link_globals, 0x10);
@@ -30,7 +30,7 @@ struct s_network_link_globals
 	bool initialized;
 	byte unknown01[3];
 	void *link; // Packet transport.
-	void *gateway; // Out-of-band message sender.
+	void *gateway; // s_network_message_gateway. Sends out-of-band messages, which travel outside any connection.
 	s_system_link_globals system_link;
 	long search_slot_count;
 	s_session_search_result *search_results;

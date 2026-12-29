@@ -9,7 +9,7 @@
 
 // Changes the angular velocity immediately. A sphere has the same inverse inertia about every axis.
 // @retail 0x319bb0
-void c_havok_sphere_motion::push_angular_change(const __m128 &angular_impulse)
+void c_havok_sphere_motion::apply_spin_impulse(const __m128 &angular_impulse)
 {
 	__m128 factor = _mm_set_ss(inverse_inertia);
 	factor = _mm_shuffle_ps(factor, factor, k_havok_splat_x);

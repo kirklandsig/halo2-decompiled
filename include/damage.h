@@ -44,7 +44,7 @@ enum
 	k_damage_collision = 0x100,
 	k_damage_passed_to_rider = 0x200,
 	k_damage_team_change_kill = 0x800, /* Set on a team change. Its effect is unknown. */
-	k_damage_to_projectile_host = 0x1000,
+	k_damage_from_attached_projectile = 0x1000, /* Direct damage by an exploding projectile to the object it is attached to. */
 	k_damage_outside_blast = 0x2000
 };
 
@@ -60,7 +60,9 @@ enum
 /* Some of the damage kinds in the low six bits of a report (k_damage_reporting_mask). Projectile and weapon
    tags supply the kind. Melee defaults to ordinary melee unless the weapon overrides it.
    Codes 0x17, 0x18 and 0x1a count as melee for medals but use statistics categories 25, 26 and 27.
-   Code 0x29 shares category zero and suppresses the general death announcement. */
+   The source does not tell which weapons they are.
+   A death in a blocked teleporter shares category zero. It has an event of its own, so the general death
+   announcement stays silent. */
 enum e_damage_reporting_kind
 {
 	_damage_fatal_fall = 1,  /* a fall to the death or a kill volume */
@@ -74,17 +76,31 @@ enum e_damage_reporting_kind
 	_damage_sticky = 0x16,
 	_damage_melee_17 = 0x17,
 	_damage_melee_18 = 0x18,
-	_damage_unannounced_without_attacker = 0x19,
+	_damage_bomb_blast = 0x19,  /* the blast of the Assault bomb. A death that nobody gets credit for is not announced. */
 	_damage_melee_1a = 0x1a,
-	_damage_unannounced = 0x29
+	/* A vehicle that strikes something reports the kind that its model names (collision_category in
+	   impact_damage_events.cpp). In the game's maps each of these kinds goes with one vehicle and the guns on it. The
+	   names give the physics type of that vehicle (e_vehicle_physics_type in vehicle_tag_definition.h). No model in the
+	   maps names 31 or 32. */
+	_damage_flying_vehicle = 29,
+	_damage_skating_vehicle_30 = 30,
+	_damage_vehicle_31 = 31,
+	_damage_vehicle_32 = 32,
+	_damage_skating_vehicle_33 = 33,
+	_damage_wheeled_vehicle = 35,
+	_damage_skating_vehicle_37 = 37,
+	_damage_differential_drive_vehicle = 38,
+	_damage_blocked_teleporter = 0x29
 };
 
+/* s_damage_definition::area_flags: how a blast works */
 enum
 {
-	k_area_preserve_scale = 0x1,
+	k_area_preserve_scale = 0x1, /* the damage does not fall with distance */
 	k_area_players_only = 0x2
 };
 
+/* s_damage_definition::hit_rules: whom a hit can hurt and what stops it */
 enum
 {
 	k_hit_rule_exclude_owner = 0x1,
@@ -99,6 +115,7 @@ enum
 	k_hit_rule_exclude_campaign_players = 0x8000
 };
 
+/* s_damage_definition::side_effect: what a hit does besides its damage */
 enum
 {
 	_damage_side_effect_kill_from_behind = 2,
@@ -110,13 +127,23 @@ enum
    of the alliance. Categories 3, 4 and 9 cause one only outside combat, and all three choose the same death cry. */
 enum
 {
-	/* Body and shield hits use unadjusted capacities. Campaign enemy damage still scales. */
+	/* Body and shield hits of this category use capacities without the difficulty factor.
+	   Campaign enemy damage still scales. */
 	_damage_category_ignore_capacity_difficulty = 1,
 	_damage_category_single_incident_outside_combat = 3, /* counts once */
 	_damage_category_triple_incident_outside_combat = 4, /* counts three times, as category 9 does */
 	_damage_category_surprise_death_cry = 6, /* low alert or, without an actor, little prior body damage */
 	_damage_category_special_death_cry = 7, /* the same cry as _special_death_cry_bit in the damage tag */
 	_damage_category_driver_credit = 9 /* credits the attacking vehicle's driver, never its gunner */
+};
+
+/* The highest damage_level, and the two parts of pending where code reads the word as a whole */
+enum
+{
+	k_full_damage_level = 255,
+	k_pending_stage_mask = 7,
+	k_pending_ticks_shift = 3,
+	k_pending_ticks_mask = 0xfff8
 };
 
 /* Stores the state of one damage region of an object (8 bytes, from the region damage block).
@@ -155,7 +182,7 @@ struct s_falling_damage_settings
 	byte unknown18[0x28 - 0x18];
 	long fatal_fall_damage_index; /* also used by kill volumes and blocked teleporters */
 	byte unknown2c[0x48 - 0x2c];
-	long delayed_death_damage_index;
+	long delayed_death_damage_index; /* applied to a unit when its death timer runs out */
 	byte unknown4c[0x5c - 0x4c];
 	real fatal_fall_speed; /* downward speed used by both the fall camera and the fatal descent test */
 	byte unknown60[4];
@@ -169,7 +196,7 @@ CHECK_OFFSET(s_falling_damage_settings, jump_speed, 0x64);
 CHECK_SIZE(s_falling_damage_settings, 0x68);
 
 /* damage_event.h defines the full event. Callers use local views to keep the material initializer
-   and the original bool or byte access to the attack category at 0x84. */
+   and the original bool or byte access to damage_kind. */
 struct s_damage_event;
 struct s_damage_owner;
 struct s_damage_report;
@@ -244,7 +271,10 @@ CHECK_SIZE(s_damage_effect_definition, 0x48);
 
 struct s_damage_screen_response;
 
-/* Blast distances use world units and angles use radians. A positive player_radius can extend
+/* Holds the settings of one kind of damage (its tag): the blast, the hit, the feedback to the
+   player and the impact sound. stun_increment, maximum_stun and stun_time slow a player's walk,
+   turn and jump in multiplayer. They are not the shield or body stun that delays recharge.
+   Blast distances use world units and angles use radians. A positive player_radius can extend
    the search. The feedback scale for player rumble, camera kick and shake falls to zero
    at that radius. The screen flash uses the damage scale. After range and cover tests,
    a distributed client uses full scales for local players, even beyond player_radius.
@@ -368,8 +398,9 @@ void __stdcall object_mark_body_depleted(
    A biped can spawn characters. Attached objects pass the notice down until one handles it. */
 void __stdcall damage_destroy_object(long object_index);
 
-/* Marks the event as a blast and searches for up to 64 objects. ignore_object_index skips
-   a list entry (NONE skips none). Hits can still reach it through attachments or seats.
+/* Applies a blast to the objects around the event's position. Marks the event as a blast and searches
+   for up to 64 objects. ignore_object_index skips a list entry (NONE skips none). Hits can still reach it
+   through attachments or seats.
    event->ignored_object_index excludes an object from cover tests and hits passed to riders.
    Returns the last unit with a player after its test, otherwise the first unit tested,
    the last object tested or NONE. Cover does not affect the choice.
@@ -383,8 +414,8 @@ short *__fastcall object_lookup_model_material(long object_index, long model_mat
 
 /* Requests an outright kill with the default kill tag. Protection against death can prevent the kill.
    Does nothing if the body is already depleted or the tag is missing. The owner can be null.
-   The game sets bit 11 for an unscored kill when a player changes teams.
-   This function does not test the bit. Its effect is unknown. */
+   The game passes team_change_kill for an unscored kill when a player changes teams. It only sets
+   k_damage_team_change_kill, whose effect is unknown. */
 void __fastcall damage_apply_default_kill(
 	long object_index, s_damage_owner const *owner, bool suppress_reaction, bool unscored, bool team_change_kill);
 
@@ -428,12 +459,13 @@ bool __fastcall damage_constraint_is_loosened(long object_index, long constraint
    Does nothing on a distributed client. */
 void __fastcall object_restore_damage_state(long object_index);
 
-/* Cancels deferred vehicle death, raises vehicle vitality to at least 0.25 and clears
-   partial damage and its timers in the departing unit's damaged regions. All three require
-   the unit's body to be undepleted and the rider search to find no biped, seated or otherwise.
+/* Lets a vehicle recover once a unit has left it and no biped remains inside. Cancels deferred vehicle
+   death, raises vehicle vitality to at least 0.25 and clears partial damage and its timers in the departing
+   unit's damaged regions. All three require the unit's body to be undepleted and the rider search to find
+   no biped, seated or otherwise.
    The search climbs while the vehicle is a variant child of another unit. It checks that
    root unit's children and the riders of its variant children. A death already requested still takes effect. */
-void __fastcall damage_on_vehicle_exit(long object_index, long vehicle_index);
+void __fastcall damage_on_vehicle_exit(long unit_index, long vehicle_index);
 
 /* Replays a damage stage reported by the host. _damage_section_delay_effect (simulation_unit_events.h)
    plays only the warning effect during the delay. _damage_section_destroy runs the stage's

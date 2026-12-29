@@ -18,7 +18,7 @@ static long seated;                   /* whom the script seated */
 
 short vehicle_load_units_from_list(long, long, long list)
 {
-	long reference, unit = script_list_head_object(list, &reference);
+	long reference, unit = object_list_begin_walk(list, &reference);
 	if (unit == NONE)
 		return 0;
 	long rider = slot_of(unit);

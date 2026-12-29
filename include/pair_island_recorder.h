@@ -20,7 +20,8 @@ enum
 #define k_recorded_island_initial_capacity_and_flags 0x80000004
 CHECK_LAYOUT(k_recorded_island_initial_capacity_and_flags == (k_havok_array_unowned_flag | k_inline_island_count));
 
-/* The handler's interface. It has no data of its own. */
+/* The broad phase dispatcher reports overlaps of bounding boxes through this interface. It calls pair_added
+   when an overlap starts and pair_removed when one ends. The interface has no data of its own. */
 class c_havok_broadphase_pair_listener
 {
 public:
@@ -37,8 +38,9 @@ public:
 	virtual void pair_removed(void const *pair_input) = 0;
 };
 
-/* The callbacks add islands through s_havok_affected_island_list. This view frees the array
-   unless the top bit of capacity_and_flags marks borrowed storage. */
+/* The recorder's list of affected islands. Its destructor frees the array unless the top bit of
+   capacity_and_flags marks borrowed storage. The callbacks add islands through
+   s_havok_affected_island_list, another view of the same list. */
 struct s_havok_recorded_island_array
 {
 	s_havok_island_pair_queue **data;
@@ -63,7 +65,7 @@ class __declspec(novtable) c_havok_island_recorder_storage : public c_havok_broa
 public:
 	void *body;	/* The part of the fixed body that holds its collision shape and pair link.
 	   It can be either end of a pair. */
-	s_havok_recorded_island_array values; /* Islands in order of first encounter, for additions or removals. */
+	s_havok_recorded_island_array islands; /* Islands in order of first encounter, for additions or removals. */
 	s_havok_island_pair_queue *storage[k_inline_island_count];
 
 	virtual ~c_havok_island_recorder_storage();
@@ -76,9 +78,9 @@ class c_havok_pair_island_recorder : public c_havok_island_recorder_storage
 public:
 	c_havok_pair_island_recorder(void *tracked_body)
 	{
-		values.data = storage;
-		values.size = 0;
-		values.capacity_and_flags = k_recorded_island_initial_capacity_and_flags;
+		islands.data = storage;
+		islands.size = 0;
+		islands.capacity_and_flags = k_recorded_island_initial_capacity_and_flags;
 		body = tracked_body;
 	}
 	/* pair_added queues a new overlap on the other body's island, and pair_removed one that ends.

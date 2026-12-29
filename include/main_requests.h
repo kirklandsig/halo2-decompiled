@@ -1,5 +1,5 @@
-/* Requests that the main loop carries out at the start of a frame: map changes, restarts, reverts, checkpoint
-   and profile saves, and switches of the structure BSP, a section of the map that loads as a whole.
+/* Requests that the main loop carries out at the start of a frame: map changes, restarts, reverts to a checkpoint,
+   checkpoint and profile saves, and switches of the structure BSP, a section of the map that loads as a whole.
    Pending requests can cut a frame's game ticks short. This file also declares the opening movie,
    the demo launch check and the cleanup before another program starts. */
 
@@ -13,21 +13,24 @@ enum { k_launch_argument_capacity = 8 };
 extern bool g_main_map_change_pending;  /* A map load or unload waits for the main loop. */
 extern bool g_main_map_unload_requested;  /* The pending change is an unload with no map to follow. */
 extern dword g_main_map_change_request_time;  /* Request time in milliseconds from GetTickCount. Nothing reads it. */
-extern long g_texture_cache_wait_frame_count;  /* Frames left to wait for textures. Nothing sets it above zero. */
+extern long g_texture_cache_wait_frame_count;  /* Frames left to wait for textures. Outside multiplayer, resource_loading_start_requested_waits sets it to 3. */
 extern char g_launch_argument_string[k_launch_argument_capacity];
 
 /* Returns true if game_loop_run_ticks should skip the rest of this frame's ticks. The reason is a pending map
    change, BSP switch, restart, revert, save or quit to the menu, or a wait for textures or geometry. A pending
-   core load, which restores the game's memory from a file, does not give this result by itself. */
+   core load, which restores the game's memory from a file, does not give this result by itself.
+   While the result is true, player_control_build_action also drops player input except a new confirm press. */
 bool __fastcall main_has_pending_request(void);
 
 /* Tries to restart a running game unless its clock is active and paused.
    Only an attempt clears the request, even if it fails. */
 void __fastcall main_perform_level_restart(void);
 
-/* Clears the player's request and returns true if it schedules a revert.
+/* Turns the player's request to go back to a checkpoint into a pending revert if the cutscene allows it.
+   Clears the player's request in any case and returns true if it schedules a revert.
    The cutscene can forbid a revert or block it while the next campaign map is pending.
-   A map with a known path is pending even before queuing, until cached or three copies fail.
+   That map is pending until its copy is in the cache or has failed three times, even before the copy is queued.
+   Without a next map nothing is pending.
    An accepted revert asks the later restore to keep ordinary music and loops with separate front and
    rear effect levels playing and to stop cinematic music. That restore can still reject the checkpoint
    and restart the map. */

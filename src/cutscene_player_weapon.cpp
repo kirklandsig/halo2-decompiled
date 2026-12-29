@@ -79,7 +79,7 @@ void __stdcall object_attach_player_weapon(long object_index, long object_marker
 					long current_weapon = unit_get_current_weapon(player_unit);
 					/* The unit is looked up twice here to match the original's code. */
 					long offhand_weapon = unit_weapon_in_slot(unit_weapon_view_get(player_unit),
-						unit_weapon_view_get(player_unit)->secondary_weapon_index);
+						unit_weapon_view_get(player_unit)->secondary_weapon_slot);
 					long unused_weapon = unit_find_unused_weapon(player_unit);
 					if (current_weapon != NONE)
 					{

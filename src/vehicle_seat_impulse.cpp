@@ -14,21 +14,24 @@
 #include "vector_basis_and_quaternion.h"
 #include "simulation_entity_create.h"
 
-#define BIPED_INTERACTION_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & k_object_pool_index_mask])
-#define BIPED_INTERACTION_OBJECT_GET(index) ((s_unit_record *)BIPED_INTERACTION_HEADER_GET(index)->object)
+// The entry of an object in the object pool, and the record of a unit read through it. The record is the one that
+// UNIT_RECORD_AT (unit_record.h) gives.
+#define OBJECT_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & k_object_pool_index_mask])
+#define UNIT_RECORD_FROM_HEADER(index) ((s_unit_record *)OBJECT_HEADER_GET(index)->object)
 
-// Applies one tick of the rider's weight at the rider's position. The entry, boarding and exit
-// actions call this for the first 0.2 seconds. Boarding uses the entry scale.
-// Only a vehicle with a parent receives the push. The last rigid body with model bodies gets it.
-// The preliminary search can hang if the seat node has a parent and neither node has a body.
+// Pushes the rider's vehicle down for one tick by the rider's weight, at the rider's position. The entry, boarding
+// and exit actions call this for the first 0.2 seconds. Boarding uses the entry scale.
+// Only a vehicle with a parent receives the push. The last rigid body with model bodies (bodies of the
+// physics model) gets it. havok_component_last_mapped_body finds that rigid body. On the console its
+// preliminary search can hang if the seat node has a parent and neither node has a body.
 // @retail 0xe5300
 void biped_apply_vehicle_seat_impulse(long biped_index, long impulse_type)
 {
-	s_unit_record *biped = BIPED_INTERACTION_OBJECT_GET(biped_index);
+	s_unit_record *biped = UNIT_RECORD_FROM_HEADER(biped_index);
 
 	if (biped->parent_index != NONE)
 	{
-		s_object_header_datum *vehicle_header = BIPED_INTERACTION_HEADER_GET(biped->parent_index);
+		s_object_header_datum *vehicle_header = OBJECT_HEADER_GET(biped->parent_index);
 
 		if ((1 << vehicle_header->type) & k_object_vehicle_flag)
 		{

@@ -7,7 +7,14 @@
 #include "layout_checks.h"
 #include "base_definitions.h"
 
-enum { k_physical_memory_stage_count = 5 };
+enum
+{
+	k_physical_memory_stage_count = 5,
+	k_physical_page_size = 4096  /* bytes. Fixed allocations take whole pages. */
+};
+
+/* Set in the address through which the processor reaches a place in physical memory. The bounds below lack it. */
+#define k_physical_address_flag 0x80000000
 
 /* The allocator keeps one pair of free addresses per stage within the reserved physical range. */
 struct s_physical_memory_globals

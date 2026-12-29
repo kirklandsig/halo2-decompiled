@@ -52,7 +52,7 @@ attach:
 	// Clear the newly attached flag so the creature can still update this tick.
 	header->flags &= ~(long)k_object_header_attached_this_tick;
 
-	// swarm_creature_apply_orientation passes this request to the creature once.
+	// swarm_creature_apply_request passes this request to the creature once.
 	if (object->controller_type == _creature_controller_swarm)
 	{
 		s_object_ai_data *creature = (s_object_ai_data *)((byte *)object + object->ai_offset);

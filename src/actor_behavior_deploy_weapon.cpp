@@ -61,10 +61,10 @@ bool actor_choose_deployment_position(long actor_index, long const *excluded_pos
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
 
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
 		s_loaded_scenario *scenario = g_scenario;
-		point3f *target_position = &prop_node_state(prop_node_get(actor->prop_ref_index))->position;
+		point3f *target_position = &prop_node_observation(prop_node_get(actor->current_target_prop_ref_index))->position;
 
 		if (scenario->scripting_data_count > 0)
 		{
@@ -228,7 +228,7 @@ short __stdcall actor_behavior_deploy_weapon_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = k_actor_priority_none;
 
-	if (actor->has_deployable_weapon && !actor->is_close_approach_enabled && actor->prop_ref_index != NONE)
+	if (actor->has_deployable_weapon && !actor->is_close_approach_enabled && actor->current_target_prop_ref_index != NONE)
 	{
 		result = k_actor_priority_high;
 	}

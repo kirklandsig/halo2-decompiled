@@ -245,7 +245,8 @@ short structure_flood_from_cone(short cluster_index, real cosine, point3f const 
 				real axial_distance;
 				real radius = portal->radius;
 
-				// Test the sphere against the ends of the cone, then its sloping wall.
+				// Test the sphere against the ends of the cone, then its sloping wall. The wall test is this one
+				// squared: distance from the axis * cosine <= axial_distance * sine + radius.
 				vector3d_from_points3d(point, &portal->center, &offset);
 				axial_distance = direction->k * offset.k + direction->j * offset.j + direction->i * offset.i;
 				if (axial_distance >= 0.0f - radius && radius + maximum_distance >= axial_distance &&

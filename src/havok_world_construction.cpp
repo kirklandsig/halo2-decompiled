@@ -4,7 +4,7 @@
 // An island groups bodies that wake and sleep together. The fixed island holds stationary bodies.
 // The world starts with a fixed body that other bodies can use to anchor constraints to the world.
 #include "havok_world_factory.h"
-#include "havok_default_filter_construction.cpp"
+#include "havok_default_filter_construction.cpp" // The inline constructor of the default filter.
 #include "havok_world.h"
 #include "havok_world_option.h"
 #include "havok_simulation_island.h"
@@ -199,6 +199,7 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	broadphase_minimum = description.bounds_minimum;
 	broadphase_maximum = description.bounds_maximum;
 	sweep_division_count = description.grid_subdivision_count;
+	// havok_axis_sweep_create takes the addresses of the two corners as words.
 	broadphase = havok_axis_sweep_create((long)&broadphase_minimum, (long)&broadphase_maximum, description.grid_subdivision_count);
 	pair_capacity = description.pair_capacity;
 	update_pair_capacity = pair_capacity / 2;
@@ -232,7 +233,8 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	((c_havok_pair_factory_setup *)this)->havok_world_register_contact_factories();
 
 	// The fixed island stays outside the lists of active and inactive islands.
-	// Motion kind 7 fixes the body in place.
+	// Its first body, fixed_body, never moves. The explicit constructor calls that set the two flags stand
+	// to match the original's code.
 	fixed_island = new c_havok_simulation_island((long)this);
 	fixed_island->list_index = NONE;
 	fixed_island->is_awake.s_havok_island_state_flag::s_havok_island_state_flag(false);
@@ -249,17 +251,17 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	step_collision_input = *(s_havok_collision_input_fields *)collision_input;
 
 	// Each solver iteration takes an equal share of the step.
-	s_havok_solver_step_parameters &steps = solver_parameters;
-	steps.unused_solver_value = 1.0f;
-	steps.error_scale = description.solver_error_scale;
-	steps.velocity_scale = description.solver_velocity_scale;
-	steps.friction_scale = description.solver_error_scale * 0.5f;
-	steps.iteration_count = description.solver_iteration_count;
-	steps.inverse_iteration_count = 1.0f / description.solver_iteration_count;
-	steps.coupling_scale = k_havok_solver_coupling_scale;
-	s_havok_solver_iteration_factors &pair = iteration_factors;
-	pair.inverse_iteration_count = steps.inverse_iteration_count;
-	pair.coupling_scale = steps.coupling_scale;
+	s_havok_solver_step_parameters &parameters = solver_parameters;
+	parameters.unused_solver_value = 1.0f;
+	parameters.error_scale = description.solver_error_scale;
+	parameters.velocity_scale = description.solver_velocity_scale;
+	parameters.friction_scale = description.solver_error_scale * 0.5f;
+	parameters.iteration_count = description.solver_iteration_count;
+	parameters.inverse_iteration_count = 1.0f / description.solver_iteration_count;
+	parameters.coupling_scale = k_havok_solver_coupling_scale;
+	s_havok_solver_iteration_factors &factors = iteration_factors;
+	factors.inverse_iteration_count = parameters.inverse_iteration_count;
+	factors.coupling_scale = parameters.coupling_scale;
 	delta_time = 0;
 
 	// The threshold listener can reject new contacts based on their separation.

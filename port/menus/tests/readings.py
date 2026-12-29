@@ -120,14 +120,14 @@ def window_offsets_in_the_consoles_layout():
     """Each window's place, a screen's and a dialog's number, the gamepads' states, and what the row in focus is read
     from."""
     hold_places(["window_channels.h", "dialog_screens.h", "input_gamepads.h", "data_array.h", "screen_widgets.h"],
-                [("offsetof(c_window_manager, %s) + offsetof(c_window_channel, current)" % MEMBERS[window], off)
+                [("offsetof(c_window_manager, %s) + offsetof(c_channel_window, current)" % MEMBERS[window], off)
                  for window, off in WINDOWS] +
                 [("offsetof(c_ui_screen, screen_id)", SCREEN_ID), ("offsetof(c_dialog_screen, dialog_id)", DIALOG_ID),
                  ("offsetof(s_input_globals, gamepad_states)", INPUT_STATES),
                  ("sizeof(s_input_controller_sample)", INPUT_STATE_SIZE),
                  ("offsetof(s_input_controller_sample, analog_button_frames_down)", ANALOG_FRAMES),
                  ("offsetof(s_input_controller_sample, button_frames_down)", BUTTON_FRAMES),
-                 ("offsetof(c_window_channel, focus) - offsetof(c_window_channel, current)", WINDOW_FOCUS),
+                 ("offsetof(c_channel_window, focus) - offsetof(c_channel_window, current)", WINDOW_FOCUS),
                  ("offsetof(c_ui_widget, type)", WIDGET_TYPE), ("offsetof(c_ui_widget, parent)", WIDGET_PARENT),
                  ("offsetof(c_ui_widget, child)", WIDGET_CHILD), ("offsetof(c_ui_widget, next)", WIDGET_NEXT),
                  ("offsetof(c_ui_item_list, data)", LIST_DATA), ("offsetof(c_ui_list_entry, datum_index)", ITEM_DATUM),

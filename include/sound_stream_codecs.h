@@ -38,7 +38,8 @@ enum e_sound_stream_state
 	k_sound_stream_state_count
 };
 
-/* For each started chunk, the ADPCM codec marks the cache entry and increments its count. */
+/* Which entries of the sound cache the streams play from: one bit per entry, and how many started chunks lie in it.
+   The ADPCM codec adds its started chunks in mark_cache_usage. */
 struct s_sound_cache_usage
 {
 	dword flags[k_sound_cache_usage_words];
@@ -89,8 +90,9 @@ public:
 	virtual bool can_submit(s_sound_stream *stream, bool submitted) { return false; }
 };
 
-/* One stream at a time uses the WMA decoder. The memory manager uses this view of c_wma_codec
-   to supply both packet buffers and set the output limit. */
+/* The first fields of c_wma_codec, for code outside its own file. One stream at a time uses the WMA decoder.
+   sound_wma_memory.cpp supplies and forgets both packet buffers through this view.
+   sound_driver_initialize and sound_system_reset_for_map set the output limit through it. */
 struct s_sound_wma_codec_view
 {
 	void *vtable;

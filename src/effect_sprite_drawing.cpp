@@ -150,7 +150,7 @@ bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, lon
 	// Read tables->passes[first_pass + pass].pass_tag by byte offset to match the original's code.
 	long shader_tag = ((s_shader_pass_entry const *)((byte *)tables->passes +
 		(first_pass + pass) * (long)sizeof(s_shader_pass_entry)))->pass_tag;
-	s_shader_pass_program_view *first_pass_variant =
+	s_shader_pass_variant *first_pass_variant =
 		((s_shader_pass_tag *)g_tag_instances[shader_tag & k_tag_index_mask].bytes)->definition->variants;
 	g_particle_sprite_pass_active = true;
 	g_render_state_cache[_render_state_stipple_enabled] = 0;
@@ -176,10 +176,10 @@ bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, lon
 
 	/* The variant needs a vertex shader with at least one complete instruction. */
 	long entry = variant + _vertex_shader_variant_quad;
-	long vertex_shader_tag = first_pass_variant->program;
+	long vertex_shader_tag = first_pass_variant->vertex_shader_tag;
 	result = vertex_shader_tag != NONE &&
-		(dword)entry < ((s_shader_tag *)g_tag_instances[vertex_shader_tag & k_tag_index_mask].bytes)->entry_count &&
-		(dword)(((s_shader_tag *)g_tag_instances[vertex_shader_tag & k_tag_index_mask].bytes)->entries[entry].byte_count >>
+		(dword)entry < ((s_vertex_shader_tag *)g_tag_instances[vertex_shader_tag & k_tag_index_mask].bytes)->entry_count &&
+		(dword)(((s_vertex_shader_tag *)g_tag_instances[vertex_shader_tag & k_tag_index_mask].bytes)->entries[entry].byte_count >>
 			k_vertex_instruction_size_shift) > 0;
 	if (result)
 	{

@@ -68,15 +68,15 @@ void c_havok_entity_remover::havok_broadphase_remove_entity(c_havok_indexed_isla
 			c_havok_pair_island_recorder recorder(collidable);
 			c_havok_overlap_dispatcher *const active_dispatcher = dispatcher;
 			active_dispatcher->body_pair_listener = (s_havok_pair_callback_interface *)&recorder;
-			dispatcher->havok_broadphase_dispatch_pair_changes(0, 0, removed.data, removed.size, pair_filter);
+			dispatcher->havok_broadphase_dispatch_pair_changes(0, 0, removed.data, removed.size, collision_filter);
 			c_havok_overlap_dispatcher *const restored_dispatcher = dispatcher;
 			s_havok_pair_callback_interface *const default_listener = &restored_dispatcher->default_listener;
 			restored_dispatcher->body_pair_listener = default_listener;
 
 			// The recorder lists each affected island once. Drain its removal queue as one batch.
-			for (int i = 0; i < recorder.values.size; i++)
+			for (int i = 0; i < recorder.islands.size; i++)
 			{
-				s_havok_island_pending_removals *island = (s_havok_island_pending_removals *)recorder.values.data[i];
+				s_havok_island_pending_removals *island = (s_havok_island_pending_removals *)recorder.islands.data[i];
 				long const pending_count = island->pending.size;
 				((c_havok_island_pair_collector *)island)->havok_island_update_pairs(
 					0, 0, (s_havok_overlap_pair *)island->pending.data, pending_count);

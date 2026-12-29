@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* How a state that came over the network is put into an object of this machine. The parts of the state are
+/* Puts a state that came over the network into an object of this machine. The parts of the state are
    those that simulation_object_collect_changes gathers on the other side. */
 
 #include "object_kinds.h"
@@ -34,15 +34,17 @@ CHECK_OFFSET(s_item_flags_view, flags_low, 0x12c);
 
 void object_set_region_states(long index, byte const *states);
 
-// Looks up the live object again when the update reaches vitality or constraints.
+// Returns the live object with this index. The update looks it up again for vitality and for constraints.
 PRIVATE s_object_common_datum *simulation_object_get_update_target(long index)
 {
 	return OBJECT_DATUM_AT(index);
 }
 
-// Apply the fields sent by the host. An attached object follows its parent instead of taking motion updates.
+// Applies the fields sent by the host to the object. mask selects them with the k_object_..._flag bits of
+// simulation_object_state.h, and state_address is the address of an s_simulation_object_state.
+// An attached object follows its parent instead of taking motion updates. The definition parameter is unused.
 // @retail 0xa6430
-void simulation_object_state_take_over(c_object_type_definition const *definition, long mask, long object_index,
+void simulation_object_apply_state(c_object_type_definition const *definition, long mask, long object_index,
 	long state_address)
 {
 	s_simulation_object_state *state = (s_simulation_object_state *)state_address;
@@ -79,10 +81,10 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 			if (mask & k_object_angular_velocity_flag)
 				angular = &state->angular_velocity;
 
-			long mode = simulation_unit_is_local_on_client(object_index, _control_fallback_driver) ?
+			long motion_source = simulation_unit_is_local_on_client(object_index, _control_fallback_driver) ?
 				_motion_for_local_unit : _motion_from_host;
-			long selection = simulation_object_choose_correction(object_index, mode, position);
-			simulation_object_correct_motion(selection, object_index, linear, mode, position, forward, up, angular);
+			long selection = simulation_object_choose_correction(object_index, motion_source, position);
+			simulation_object_correct_motion(selection, object_index, linear, motion_source, position, forward, up, angular);
 		}
 	}
 

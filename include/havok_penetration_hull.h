@@ -18,6 +18,7 @@
 #define k_havok_hull_face_edge_count 3
 
 // What the current horizon search or projection walk has found out about a face.
+// low and high are the bounds of the horizon search, declared in c_havok_penetration_hull_storage below.
 enum
 {
 	_havok_hull_face_mark_unvisited = 0,
@@ -129,8 +130,10 @@ class c_havok_penetration_hull_storage
 {
 public:
 	// The new point replaces a face if it lies farther than low in front of the face's plane.
-	// A horizon search starts with low at 0.00001 and high at FLT_MAX. Each face test can raise low or lower
-	// high, and the search fails if low >= high. A face keeps its mark when a later test raises low.
+	// high is the smallest distance found so far for a face to replace.
+	// A horizon search starts with low at 0.00001 and high at FLT_MAX. A face that stays can raise low to
+	// 0.00001 more than its own distance. The search fails if low >= high, because a face already marked for
+	// replacement would then no longer pass the test. A face keeps its mark when a later test raises low.
 	float low;
 	float high;
 

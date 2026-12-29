@@ -11,10 +11,15 @@
    Each weapon's shot angle and range determine which targets get shot assistance.
    Each weapon definition supplies its zoom magnification, with 1 for an unsupported level.
    The primary shot angle is divided by that scale and its range multiplied by it. Secondary shot
-   limits stay unzoomed. For turning, scaled_angle and scaled_range take the larger zoom-adjusted
-   angle and range independently. Seated shots share the largest zoom-adjusted outer or shot angle.
-   On the primary weapon, an idle lock-on trigger takes precedence and sets 0x20
-   in mode 1 only. Otherwise tracking sets 8 for lock-on (1) or 0x10 for homing (2).
+   limits stay unzoomed. turn_angle and turn_range limit the help in turning the view.
+   Each takes the larger zoom-adjusted value of the two weapons. Seated shots share the largest
+   zoom-adjusted outer or shot angle.
+   flags tells whether the primary weapon is ready to lock on or already tracks a target.
+   The names of the flags are in aim_assist.cpp. The weapon's tracking mode is lock-on (1)
+   or homing (2). An idle lock-on trigger takes precedence. It sets
+   k_aim_limits_ready_to_lock_on_flag (0x20) in lock-on mode and no flag in any other mode.
+   Otherwise a tracking weapon sets k_aim_limits_tracking_lock_on_flag (8) in lock-on mode
+   or k_aim_limits_tracking_homing_flag (0x10) in homing mode.
    A trigger counts as tracking while waiting for a target, locking on, holding a lock
    or searching after losing it. A full charge also counts in either tracking mode.
    Targets with zero tracking range use default_tracking_range, the primary shot
@@ -23,8 +28,8 @@ struct s_aim_assist_weapon_limits
 {
 	real primary_angle;
 	real primary_range;
-	real scaled_angle;
-	real scaled_range;
+	real turn_angle;
+	real turn_range;
 	real outer_angle;
 	dword flags;
 	real secondary_angle;
@@ -52,7 +57,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
    a full-strength shot without seat correction.
    stored_target must point to the unit's full aim_target, including its point, flags and scores.
    In distributed play, where the host sends individual object updates, the point flag alone suffices.
-   The shot goes from its origin (point) toward the stored position without testing the target,
+   The shot goes from shot_origin toward the stored position without testing the target,
    tracing a ray, applying the seat limit or recording the shot.
    Otherwise the function returns false before tracing if weapon limits are unavailable.
    The firing hand's stored score applies only if the game rebuilds a valid, visible hostile target.
@@ -65,7 +70,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
    A seated shot beyond the shared outer angle from the caller's direction stops at
    the limit and returns false. A false result can still change direction. */
 bool __fastcall player_adjust_shot_direction(
-	long player_index, s_unit_aim_target const *stored_target, bool primary, point3f *point, vector3f *direction);
+	long player_index, s_unit_aim_target const *stored_target, bool primary, point3f *shot_origin, vector3f *direction);
 
 /* Returns the product of two weights, one for angle in radians and one for distance in world units.
    Each stays at 1 through half its positive limit, falls linearly to 0 at the limit and stays 0 beyond it.

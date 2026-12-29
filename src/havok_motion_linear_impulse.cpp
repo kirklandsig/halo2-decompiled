@@ -5,7 +5,7 @@
 #include <xmmintrin.h>
 
 // @retail 0x319910
-void c_motion_dispatch::push_linear_change(const __m128 &impulse)
+void c_motion_dispatch::apply_impulse(const __m128 &impulse)
 {
 	__m128 factor = _mm_set_ss(inverse_mass);
 	factor = _mm_shuffle_ps(factor, factor, k_havok_splat_x);

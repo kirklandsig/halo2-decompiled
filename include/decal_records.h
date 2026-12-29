@@ -4,8 +4,9 @@
    A cluster is a region of the level that the renderer can test for visibility. Copies in
    neighboring clusters share the original's vertices and follow its fade one update behind.
    Each view draws the group at most once, in the layer chosen by the decal tag (its settings).
-   decals_update_clusters places the level's marks as regions appear. decals_frame_update
-   fades temporary marks and removes expired groups. */
+   Permanent decals are the marks that the level itself places. They never expire, but
+   decals_update_clusters places them as regions appear and removes them as regions leave view.
+   decals_frame_update fades temporary marks and removes expired groups. */
 
 #ifndef DECAL_RECORDS_H
 #define DECAL_RECORDS_H
@@ -41,8 +42,8 @@ enum
 	k_decal_chain_shares_choices_flag = 1,  /* share angle, sequence and random fractions with the next tag */
 	_decal_color_interpolation_bit = 1,  /* two bits, the flags of color_interpolate */
 	k_decal_color_interpolation_mask = 3,  /* after the shift */
-	k_decal_follows_direction_flag = 8,  /* follow the hit if it points into the surface past the threshold */
-	k_decal_snaps_direction_flag = 0x20,  /* snap the tangent to one of eight directions against the hit */
+	k_decal_follows_direction_flag = 8,  /* take the angle from the hit direction, not at random, if the hit points into the surface */
+	k_decal_snaps_direction_flag = 0x20,  /* only with the flag above: snap the tangent to the one of eight directions most opposed to the hit */
 	/* Height uses the bitmap height to width ratio once for a whole bitmap, twice for a sprite. */
 	k_decal_scale_height_by_aspect_flag = 0x100,
 };
@@ -73,7 +74,8 @@ struct s_decal_tag_settings
 	word nearby_limit;  /* limit on recent nearby attempts with this tag. Zero skips testing and recording. */
 	byte unknown08[4];
 	long next_tag_index;  /* next tag to try on the same hit after creation succeeds, or NONE */
-	real minimum_radius;  /* projection uses the mesh's units, local to an instance or world units for the level */
+	real minimum_radius;  /* in world units for a hit on the level. A hit on an instance, a placed copy of a
+	                        shared mesh, uses the instance's own units. */
 	real maximum_radius;
 	real nearby_scale;  /* multiplies maximum_radius for the nearby test. Zero counts as one. */
 	color3f color_from;
@@ -83,7 +85,7 @@ struct s_decal_tag_settings
 	real fade_time_lower;
 	real fade_time_upper;
 	byte unknown44[0x8c - 0x44];
-	long bitmap_index;  /* bitmap tag */
+	long bitmap_tag_index;
 	byte unknown90[0xa4 - 0x90];
 	real pixels_per_unit;
 };
@@ -103,19 +105,19 @@ CHECK_OFFSET(s_decal_tag_settings, lifetime_lower, 0x34);
 CHECK_OFFSET(s_decal_tag_settings, lifetime_upper, 0x38);
 CHECK_OFFSET(s_decal_tag_settings, fade_time_lower, 0x3c);
 CHECK_OFFSET(s_decal_tag_settings, fade_time_upper, 0x40);
-CHECK_OFFSET(s_decal_tag_settings, bitmap_index, 0x8c);
+CHECK_OFFSET(s_decal_tag_settings, bitmap_tag_index, 0x8c);
 CHECK_OFFSET(s_decal_tag_settings, pixels_per_unit, 0xa4);
 
 /* The draw pass reads this portion of s_decal_tag_settings from k_decal_texture_settings_offset. */
 struct s_decal_texture_settings
 {
 	byte unknown00[0x20];
-	long bitmap_index;  /* bitmap tag */
+	long bitmap_tag_index;
 };
 CHECK_SIZE(s_decal_texture_settings, 0x24);
-CHECK_OFFSET(s_decal_texture_settings, bitmap_index, 0x20);
-CHECK_LAYOUT(k_decal_texture_settings_offset + offsetof(s_decal_texture_settings, bitmap_index) ==
-	offsetof(s_decal_tag_settings, bitmap_index));
+CHECK_OFFSET(s_decal_texture_settings, bitmap_tag_index, 0x20);
+CHECK_LAYOUT(k_decal_texture_settings_offset + offsetof(s_decal_texture_settings, bitmap_tag_index) ==
+	offsetof(s_decal_tag_settings, bitmap_tag_index));
 
 /* A vertex as the vertex cache holds it. vector3d_pack packs texture coordinates u and v
    and the vertex brightness into 32 bits. */
@@ -145,7 +147,7 @@ struct s_decal_datum
 	};
 	char layer;
 	long vertex_block_index;
-	short last_view_index;  /* NONE when linked. Only the group head records the last world view drawn. */
+	short last_view_index;  /* the last world view that drew the group. Only the group head records it. decal_link resets it to NONE. */
 	short cluster_index;  /* NONE on the unassigned list */
 	point3f position;  /* hit point, in instance coordinates for a hit on an instance */
 	long creation_time;  /* game tick */
@@ -189,11 +191,13 @@ CHECK_OFFSET(s_decal_datum, tag_index, 0x2c);
 CHECK_OFFSET(s_decal_datum, next_index, 0x34);
 CHECK_OFFSET(s_decal_datum, first_index, 0x38);
 
-/* Records a nearby attempt, even one that later fails. expires is in game seconds, 0 for never.
-   Only attempts with the same tag and a positive stored radius count, including spheres that just touch.
-   An entry stops counting at expiry but becomes reusable by age only afterward.
-   Take the first empty or expired slot, else the last with the lowest frame number.
-   The next entry always replaces a choice with frame zero. */
+/* One recent attempt to place a decal. decal_prepare_projection uses these entries to limit how many
+   decals of one tag lie close together. It records each attempt that passes the limit, even one that
+   later fails. An entry counts against a new attempt if it has the same tag and a positive radius and
+   the two spheres overlap or just touch. expires is in game seconds, 0 for never. At that exact time
+   the entry stops counting. Its slot counts as expired only after that time.
+   A new attempt takes the first empty or expired slot, else the last with the lowest frame number.
+   In that search the next entry always replaces a choice with frame zero. */
 struct s_decal_recent_placement
 {
 	long tag_index;  /* or 0 for an empty entry */
@@ -242,7 +246,8 @@ void decals_end_map(void);
 long __stdcall decal_copy_to_cluster(long cluster_index, long source_index);
 
 /* Moves unassigned decals into the clusters at their stored positions when a section of the level
-   loads, even for instance coordinates. Decals outside all clusters stay unassigned. */
+   loads. The search takes every stored position as a world position, even one in the coordinates
+   of an instance. Decals outside all clusters stay unassigned. */
 void decals_update_locations(void);
 
 /* Deletes permanent groups whose first decal is in a cluster with level decal placements.
@@ -262,12 +267,12 @@ void __stdcall decals_update_clusters(long previous_mask_address, long current_m
 long __fastcall decal_create(
 	long vertex_block_index, long first_index, short cluster_index, short layer, bool permanent);
 
-/* Starts a cache frame and ages groups in a valid pool.
-   Surviving copies get the head's previous opacity. */
+/* Fades temporary groups and deletes the expired ones. Also starts a new frame in the vertex cache.
+   Does nothing if the pool is invalid. Surviving copies get the head's previous opacity. */
 void __fastcall decals_frame_update(void);
 
-/* Clears cache protection if the pool is valid. Always starts a cache frame
-   and scans for groups with temporary heads to delete. */
+/* Deletes every group with a temporary head and keeps the permanent ones. First clears cache
+   protection if the pool is valid. Always starts a cache frame and scans the pool, valid or not. */
 void __fastcall decals_delete_all_temporary(void);
 
 /* Deletes permanent groups headed in this cluster or, for NONE, on the unassigned list. */

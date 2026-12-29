@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Physics bodies keep separate lists for constraints, activation listeners and contact observers.
-// The entity description also controls the material kind and the delay between contact reports.
+// The entity description also controls the response type and the delay between contact reports.
 #include "havok_growable_array.h"
 #include "havok_world_object_descriptions.h"
 
@@ -28,12 +28,12 @@ void s_havok_body_observer_list::havok_body_add_contact_listener(long listener)
 	contact_listeners.append(listener);
 }
 
-// Applies a description's settings to the entity. The world object's properties come first, then the material
-// kind and the number of contact processing calls to skip between reports.
+// Applies a description's settings to the entity. The world object's properties come first, then the response
+// type and the number of contact processing calls to skip between reports.
 // @retail 0x30be80
 void c_havok_entity_configuration::havok_entity_apply_description(s_havok_entity_description const *description)
 {
 	havok_world_object_apply_properties(description);
-	material_kind = description->material_kind;
+	response_type = description->response_type;
 	contact_report_delay = description->contact_report_delay;
 }

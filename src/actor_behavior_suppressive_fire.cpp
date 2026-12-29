@@ -40,7 +40,7 @@ void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slo
 // Measures how far the target's known location is from where the actor last saw it.
 PRIVATE __forceinline real actor_suppression_target_distance(s_prop_node_view *node, s_prop_view_fields *view)
 {
-	s_prop_state_view *state = prop_node_state(node);
+	s_prop_observation_view *state = prop_node_observation(node);
 	return path_point_distance(&state->path_position, &view->last_seen_position);
 }
 
@@ -52,9 +52,9 @@ short __stdcall actor_behavior_suppress_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = k_actor_priority_none;
 
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
 		if (view && view->visibility == _sight_blocked_near_target &&
@@ -77,8 +77,8 @@ bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 {
 	bool result = false;
 	s_character_search_settings *character = (s_character_search_settings *)actor_get_character_search_settings(actor_index);
-	s_prop_node_view *node = prop_node_get(actor_get(actor_index)->prop_ref_index);
-	s_prop_state_view *prop_state = prop_node_state(node);
+	s_prop_node_view *node = prop_node_get(actor_get(actor_index)->current_target_prop_ref_index);
+	s_prop_observation_view *prop_state = prop_node_observation(node);
 	s_prop_view_fields *view = prop_node_view(node);
 
 	if (view && view->last_seen_time != NONE && character)
@@ -116,7 +116,7 @@ short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot,
 	s_character_search_settings *character = (s_character_search_settings *)actor_get_character_search_settings(actor_index);
 	short result = g_actor_behavior_result_none;
 
-	if (character && actor->prop_ref_index != NONE)
+	if (character && actor->current_target_prop_ref_index != NONE)
 	{
 		s_suppression_slot *state = (s_suppression_slot *)slot;
 
@@ -124,8 +124,8 @@ short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot,
 		if (g_game_time_globals->game_time - state->start_time > state->distance_check_delay_ticks)
 		{
 			s_prop_node_view *node = (s_prop_node_view *)(g_prop_references->data +
-				(actor->prop_ref_index & k_record_pool_index_mask) * sizeof(s_prop_node_view));
-			s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)node);
+				(actor->current_target_prop_ref_index & k_record_pool_index_mask) * sizeof(s_prop_node_view));
+			s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_ref((s_prop_ref *)node);
 
 			if (view)
 			{
@@ -224,7 +224,7 @@ void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slo
 		if (weapon)
 		{
 			s_combat_ramp *entry;
-			short difficulty_level = g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty :
+			short difficulty_level = g_current_game->game_mode == _game_mode_campaign_level ? g_current_game->difficulty :
 				_game_difficulty_normal;
 
 			switch (difficulty_level)

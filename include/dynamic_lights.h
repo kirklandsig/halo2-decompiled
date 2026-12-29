@@ -23,7 +23,7 @@ extern s_record_pool *g_lights;
 /* Empties the light pool and the light partition and sets the light globals back to their start values. */
 void __fastcall lights_reset();
 
-/* Connects to the map every lit light that hangs on no object. */
+/* Connects to the map, by entering it in the light partition, every lit light that hangs on no object. */
 void __fastcall lights_connect_unattached();
 
 /* Keeps only lights created as object attachments. Deletes scenario lights and all effect lights,
@@ -47,7 +47,7 @@ bool __fastcall light_mark_visited(long index);
    and at least one color has a squared RGB length above 0.05. */
 bool __fastcall light_is_bright_enough(long index);
 
-/* Finds the light whose scenario placement has the given name index, or NONE. */
+/* Returns the index of the light whose scenario placement has the given name index, or NONE. */
 long __fastcall light_find_by_scenario_name(short name_index);
 
 /* Lists the lights that follow the camera in first person and are allowed in this view, and returns
@@ -67,8 +67,9 @@ void __fastcall light_shape_compute_extents(
 	s_light_frame const *frame, s_light_shape *shape, s_light_settings const *definition);
 
 /* Fills shape for drawing and returns true if the radius, or both the far distance
-   and far diagonal, exceed 0.0001. Disabled or unlit lights leave shape untouched
-   and return false. With respect_engine, multiplayer games starting with seven
+   and far diagonal, exceed 0.0001. Leaves shape untouched and returns false if the
+   light is not lit, a script has turned off the rendering of lights or the game
+   suppresses the light. With respect_engine, multiplayer games starting with seven
    or more players suppress lights unless marked always enabled. */
 bool __fastcall light_prepare_for_render(long light_index, s_light_shape *shape, bool respect_engine);
 
@@ -78,11 +79,11 @@ bool __fastcall light_prepare_for_render(long light_index, s_light_shape *shape,
 void __stdcall light_submit_lens_flare(long light_index, long unused_requested_flags);
 
 /* Builds cameras to find the clusters visible from the light and writes the camera count to count.
-   Provide space in entries for six cameras for a sphere, one for each face of a cube around it.
+   Provide space in cameras for six of them for a sphere, one for each face of a cube around it.
    Other shapes need one camera looking along the light. For these shapes, a zero origin_offset
    causes a division by zero when computing the camera bounds. */
 void __stdcall light_shape_build_projections(
-	s_light_frame const *frame, s_light_shape const *shape, s_planar_camera *entries,
+	s_light_frame const *frame, s_light_shape const *shape, s_planar_camera *cameras,
 	short *count);
 
 /* Takes a lit light out of the cluster partition. */
@@ -100,21 +101,22 @@ void __stdcall light_disconnect_and_release(long light_index, bool clear_object_
 void __stdcall light_connect_to_map(long light_index);
 
 /* Creates lights with valid scenario placements. A flare-only light needs a lens flare. So does a
-   placement for creation on request, unless game_type is 4 or 5, which have no name in
-   e_game_loop_state. */
-void __fastcall lights_create_from_scenario(long game_type);
+   placement for creation on request, unless game_mode is 4 or 5, which have no name in
+   e_game_mode. */
+void __fastcall lights_create_from_scenario(long game_mode);
 
 /* Allocates the light pool and globals. A successful pool allocation sets up the cluster partition. */
 void __fastcall lights_pool_create();
 
-/* Counts all effect lights on the object, even with both switches off.
-   For lit lights, optionally removes cluster links, reconnects to the map or does both in order. */
-long __stdcall lights_reconnect_on_object(long object_index, byte remove_from_partition, byte update);
+/* Takes the lit effect lights on an object out of the cluster partition, connects them to the map,
+   or does both in that order, as the two switches ask. Returns the number of all effect lights on
+   the object, lit or not, even with both switches off. */
+long __stdcall lights_reconnect_on_object(long object_index, byte remove_from_partition, byte connect);
 
 /* Creates an attachment light and returns its index or NONE. The named object function
-   blends colors and intensity, giving the tint selected by color_index zero weight.
-   Flare-only attachments require a lens flare and start disabled. A game_type_restriction
-   of 2 allows only game types 4 and 5, unnamed in e_game_loop_state. */
+   blends colors and intensity. The object tint selected by color_index has no effect.
+   Flare-only attachments require a lens flare and start disabled. A game_mode_restriction
+   of 2 allows only game modes 4 and 5, unnamed in e_game_mode. */
 long __stdcall light_create_for_attachment(
 	long tag_index, long object_index, short attachment_index, long function_name, short color_index);
 

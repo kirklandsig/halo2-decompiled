@@ -50,13 +50,13 @@ struct s_http_upload
 	char extra_headers[k_http_upload_extra_headers_capacity];
 	byte const *memory;
 	s_file_location *file;
-	long file_length; /* payload bytes from either source, excluding the multipart boundaries */
+	long upload_data_length; /* bytes of data from memory or the file, without the text around them */
 	long position;
 };
 
 CHECK_OFFSET(s_http_upload, content_type, 0x610);
 CHECK_OFFSET(s_http_upload, memory, 0x934);
-CHECK_OFFSET(s_http_upload, file_length, 0x93c);
+CHECK_OFFSET(s_http_upload, upload_data_length, 0x93c);
 CHECK_SIZE(s_http_upload, 0x944);
 
 #endif

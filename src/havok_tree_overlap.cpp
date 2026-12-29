@@ -20,7 +20,7 @@
 #include "havok_default_construction.h"
 
 // The queries use s_node::get_link to read the tree's child collection.
-// The pointer at offset 0xc is next in s_node and child in c_shape_reference in havok_tree_shape.h.
+// The pointer at offset 0xc is parent in s_node and child in c_shape_reference in havok_tree_shape.h.
 // The same instruction reads either pointer. The unoptimized queries call the shared getter.
 #include "query_node.h"
 

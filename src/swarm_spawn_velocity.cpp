@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// The launch of a creature that an effect has spawned.
+// The launch of a creature that an effect has spawned, the last step of swarm_initialize_spawn_slot
+// (swarm_spawn_slot_setup.cpp).
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -14,7 +15,8 @@
 #include "object_memory_and_update.h"
 #include "object_velocity_change.h"
 
-// Turns a direction by the rotation of a matrix, without its scale. Keep the sum in up, left, forward order to match the original's code.
+// Turns a direction by the rotation of a matrix, without its scale. The order of the sum, up, left, forward, matches the
+// original's code.
 __forceinline void swarm_rotate_launch_direction(transform4x3f const *matrix, vector3f const *direction, vector3f *result)
 {
 	real x = direction->i;
@@ -25,8 +27,8 @@ __forceinline void swarm_rotate_launch_direction(transform4x3f const *matrix, ve
 	result->k = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x;
 }
 
-// Launch along the creature's forward axis at a speed drawn from the effect. For an attached
-// creature the parent node supplies the rotation into world space.
+// Launches a creature that an effect has spawned along its forward axis, at a random speed between the two limits of the
+// effect's spawn slot. For an attached creature the parent's node supplies the rotation into world space.
 // @retail 0x2909b0
 void swarm_launch_spawned_creature(short slot_index, long object_index)
 {
@@ -51,7 +53,8 @@ void swarm_launch_spawned_creature(short slot_index, long object_index)
 	object_store_velocities(object_index, &velocity, NULL, false);
 	havok_object_set_velocity(object_index, &velocity, NULL, true);
 
-	// Above 0.01, wake the object and, if it was asleep, its parents.
+	// Above a speed of 0.01 world units per second, wake the object and, if it was asleep, its parents.
+	// Then request a late (post-physics) update for its topmost parent, or for the object itself if unattached.
 	real speed_squared = velocity.k * velocity.k;
 	speed_squared += velocity.j * velocity.j;
 	speed_squared += velocity.i * velocity.i;

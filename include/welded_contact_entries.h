@@ -11,7 +11,7 @@
 #include "layout_checks.h"
 
 enum { k_havok_weld_inline_count = 4 };
-/* The unowned high bit (k_havok_growable_unowned_flag) and k_havok_weld_inline_count share one word. */
+/* The unowned high bit (k_havok_array_unowned_flag) and k_havok_weld_inline_count share one word. */
 #define k_havok_weld_inline_capacity_and_flags 0x80000004
 
 struct s_havok_weld_candidate;

@@ -129,7 +129,7 @@ bool __stdcall actor_behavior_group_pause_start(long actor_index, s_slot *slot)
 			{
 				short slot_index = actor_behavior_find_level(iterator.index, _behavior_group_pause);
 
-				if (slot_index >= 0 && slot_index <= member->current)
+				if (slot_index >= 0 && slot_index <= member->deepest_slot_index)
 				{
 					s_group_pause_slot *other = (s_group_pause_slot *)&member->slots[slot_index];
 					if (other->elapsed_ticks > state->elapsed_ticks)

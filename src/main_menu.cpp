@@ -155,7 +155,7 @@ c_legalese_acceptance_list::c_legalese_acceptance_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_legalese_acceptance_list::handle_item)
 {
-	data = user_interface_data_new("legalese acceptance list", k_legal_notice_row_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("legalese acceptance list", k_legal_notice_row_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -171,7 +171,7 @@ c_main_menu_list::c_main_menu_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_main_menu_list::handle_item)
 {
-	data = user_interface_data_new("main menu list", k_main_menu_row_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("main menu list", k_main_menu_row_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -190,7 +190,7 @@ void c_legalese_acceptance_list::bind_item_row(c_ui_widget *widget, long unused)
 	{
 		long string_handle;
 
-		switch ((short)widget_item(widget)->datum_index)
+		switch ((short)widget_as_list_row(widget)->datum_index)
 		{
 		case _legal_notice_row_decline:
 			string_handle = _text_legal_notice_decline;
@@ -209,7 +209,7 @@ void c_legalese_acceptance_list::bind_item_row(c_ui_widget *widget, long unused)
 /* Handles the player's choice on the legal notice.
    Decline opens the dashboard. Accept opens the initial screen. */
 // @retail 0x2305d0
-void c_legalese_acceptance_list::handle_item(s_controller_reference **controller, long *item)
+void c_legalese_acceptance_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	switch ((short)*item)
 	{
@@ -252,7 +252,7 @@ void c_main_menu_list::bind_item_row(c_ui_widget *widget, long unused)
 	{
 		long string_handle;
 
-		switch ((short)widget_item(widget)->datum_index)
+		switch ((short)widget_as_list_row(widget)->datum_index)
 		{
 		case _main_menu_row_campaign:
 			string_handle = _text_campaign;
@@ -282,7 +282,7 @@ void player_slot_get_profile(long index, s_player_profile *profile, long *profil
 /* Opens the campaign options, or a warning if the game requires online play.
    was_campaign_chosen brings a single online player back to this menu from the campaign options. */
 // @retail 0x230888
-void main_menu_list_choose_campaign(s_controller_reference **controller)
+void main_menu_list_choose_campaign(s_widget_event_header **controller)
 {
 	if (g_window_manager.requires_online_play)
 	{
@@ -305,7 +305,7 @@ void main_menu_list_choose_campaign(s_controller_reference **controller)
    remembers which controller opened the picker. A missing profile signs everyone out.
    Without a connection a dialog offers the dashboard's network settings. */
 // @retail 0x2308e0
-void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_controller_reference **controller)
+void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_widget_event_header **controller)
 {
 	s_player_profile profile;
 	s_screen_parameters parameters;
@@ -320,7 +320,7 @@ void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_control
 	else if (transport_is_started())
 	{
 		c_main_menu_screen *screen = (c_main_menu_screen *)list->get_screen();
-		s_controller_reference *reference = *controller;
+		s_widget_event_header *reference = *controller;
 		s_player_slot_profile *slot_profile = player_slot_profile_get(reference->controller_index);
 		long profile_index;
 
@@ -328,7 +328,7 @@ void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_control
 		if (profile_index != NONE)
 		{
 			slot_profile->initialize(reference->controller_index);
-			slot_profile->set_profile_index(profile_index);
+			slot_profile->load_profile(profile_index);
 			screen_parameters_initialize(&parameters, 0, 0, 1 << (*controller)->controller_index,
 				_window_channel_submenu, k_window_channel_shared_window, (long)online_open_account_picker);
 			parameters.load(&parameters);
@@ -350,7 +350,7 @@ void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_control
 /* Opens split-screen sign-in, or a warning if the game requires online play.
    An online player must first confirm leaving Xbox Live. */
 // @retail 0x2309ec
-void main_menu_list_choose_split_screen(s_controller_reference **controller)
+void main_menu_list_choose_split_screen(s_widget_event_header **controller)
 {
 	if (g_window_manager.requires_online_play)
 	{
@@ -379,7 +379,7 @@ void main_menu_list_choose_split_screen(s_controller_reference **controller)
 /* Opens System Link sign-in, or a warning if the game requires online play. Online players must first
    confirm leaving Xbox Live. If networking is unavailable, the warning goes to all signed-in players. */
 // @retail 0x230a64
-void main_menu_list_choose_system_link(s_controller_reference **controller)
+void main_menu_list_choose_system_link(s_widget_event_header **controller)
 {
 	bool connected = transport_is_started();
 
@@ -414,7 +414,7 @@ void main_menu_list_choose_system_link(s_controller_reference **controller)
 
 // Opens Settings for the controller that selected it.
 // @retail 0x230aff
-void main_menu_list_choose_settings(s_controller_reference **controller)
+void main_menu_list_choose_settings(s_widget_event_header **controller)
 {
 	s_screen_parameters parameters;
 
@@ -427,7 +427,7 @@ void main_menu_list_choose_settings(s_controller_reference **controller)
 /* Opens the screen of the chosen row, whose number is the low word of the item's index.
    The menu remembers the choice even when it leads to a warning. */
 // @retail 0x230827
-void c_main_menu_list::handle_item(s_controller_reference **controller, long *item)
+void c_main_menu_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	long index = *item & k_record_pool_index_mask;
 
@@ -513,20 +513,20 @@ void c_main_menu_screen::update_tree()
 			s_controller_event *reference = &press;
 
 			// The menu handler reads the controller index from this simulated A press.
-			// Its first two fields have the same layout as s_controller_reference.
+			// Its first two fields have the same layout as s_widget_event_header.
 			press.type = _widget_event_button;
 			press.controller_index = controller_index;
 			press.param = _gamepad_button_a;
 			press.amount = (int)k_menu_event_button_amount;
-			main_menu_list_choose_xbox_live(&list, (s_controller_reference **)&reference);
+			main_menu_list_choose_xbox_live(&list, (s_widget_event_header **)&reference);
 			pending_live_controller_index = NONE;
 		}
 	}
-	if (g_window_manager.music_and_content_status[k_content_failed_status])
+	if (g_window_manager.content_failed)
 	{
 		dialog_ok_show(_window_channel_submenu, _dialog_content_search_failed, k_window_channel_shared_window,
 			player_slots_signed_in_mask(), 0, 0);
-		g_window_manager.music_and_content_status[k_content_failed_status] = false;
+		g_window_manager.content_failed = false;
 	}
 }
 
@@ -547,7 +547,7 @@ bool c_main_menu_screen::handle_event(s_widget_event *event)
 		case _gamepad_button_back:
 			// The sign-in view is another layout of the same slot, which names the pending profile.
 			// The lookup is the one in player_slot_profile_get. It stays written out to match the original's code.
-			((s_player_slot_sign_in_view *)g_player_slots)[controller_index].sign_in_profile.show_dialog(
+			((s_player_slot_sign_in_view *)g_player_slots)[controller_index].sign_in_profile.confirm_sign_out(
 				main_menu_screen_sign_out_done, _dialog_sign_out);
 			return true;
 		}

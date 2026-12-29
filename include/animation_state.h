@@ -10,6 +10,7 @@
 
 #include "base_definitions.h"
 #include "animation_playback_sampling.h"
+#include "layout_checks.h"
 
 /* How counter progress sets blend weight in either direction. */
 enum e_animation_blend_curve
@@ -35,6 +36,15 @@ enum
 	_animation_channel_slow_movement = 1,  /* mixed with the base animation by movement_blend */
 	_animation_channel_transition = 2,  /* played before the base animation */
 	k_animation_state_channel_count = 3,
+};
+
+/* The side of the body that a hit reaction is for. The two angles are those from the blow's direction to the facing. */
+enum
+{
+	_unit_hit_front = 0,
+	_unit_hit_positive_angle = 1,
+	_unit_hit_negative_angle = 2,
+	_unit_hit_back = 3
 };
 
 /* s_animation_state.flags */
@@ -78,7 +88,7 @@ struct rigid_transform_scaled;
 struct s_blend_orientation;
 
 /* Call blend_counters_update separately from update each tick. It uses the signed view
-   s_blend_counter. Unit fades in s_unit_animation_slot use the same fields. */
+   s_blend_counter. Unit fades in s_unit_animation_fade use the same fields. */
 struct s_animation_blend_counter
 {
 	byte progress_ticks;
@@ -99,7 +109,9 @@ struct s_animation_names
 	long set;
 };
 
-/* The orientation of one node in a sampled pose.
+/* The orientation of one node in a sampled pose. The methods below take the same record under other names:
+   sample as real_quaternion_transform, update and orientations_blend as s_blend_orientation, and
+   nodes_compute as rigid_transform_scaled.
    s_blend_orientation in animation_blend_counter.cpp indexes translation as an array. */
 struct s_animation_node_orientation
 {
@@ -108,11 +120,15 @@ struct s_animation_node_orientation
 	real scale;
 };
 
+/* Shifting the size of a pose in bytes right by this gives its number of nodes. */
+enum { k_orientation_size_shift = 5 };
+CHECK_SIZE(s_animation_node_orientation, 1 << k_orientation_size_shift);
+
 /* Playback, pose blending and the current graph search for one object or first person weapon. */
 struct s_animation_state
 {
 	c_animation_channel channels[k_animation_state_channel_count];
-	s_animation_blend_counter second_blend; /* advances with pose_blend, but no pose reads its weight here */
+	s_animation_blend_counter second_blend; /* animation_state.cpp only clears it, so it stays idle. No pose reads its weight here. */
 	s_animation_blend_counter pose_blend; /* the blend from the pose an earlier animation left */
 	long graph_tag_index; /* NONE after reset */
 	word flags;
@@ -122,7 +138,7 @@ struct s_animation_state
 		s_animation_names stored_names;
 		struct
 		{
-			long active_stance;
+			long current_mode;
 			long current_weapon_class;
 			long current_weapon_type;
 			long current_set;
@@ -154,7 +170,8 @@ struct s_animation_state
 	/* Measure the gap between root positions, or clear it without both clips or permission to offset. */
 	void transition_offset_compute();
 
-	/* Return true if the base clip starts with channel_flags or k_animation_set_accepts_names_flag
+	/* Switch the base channel to the clip for these names, with its slow stride and transition if any.
+	   Return true if the base clip starts with channel_flags or k_animation_set_accepts_names_flag
 	   is set. On success save the resolved request even on a miss. The other k_animation_set_*
 	   flags control fallback, progress, blending and transitions. */
 	bool animation_set(long mode, long weapon_class, long weapon_type, long set, long state_flags,
@@ -170,7 +187,7 @@ struct s_animation_state
 	/* Return the graph node index for this name, or NONE. */
 	long node_find(long name);
 	/* Return a sound entry, or NULL for NONE. */
-	s_graph_entry *entry_get(long index);
+	s_graph_entry *sound_entry_get(long index);
 	/* Returns the skeleton node count, or zero if the graph pointer is null. */
 	long node_count();
 	/* Returns the graph for the state. Requires a valid graph tag index. */
@@ -202,7 +219,7 @@ struct s_animation_state
 	/* Return the inherited node mapping, or NULL for a local clip or no usable mapping. */
 	s_graph_inheritance *inheritance_get(c_animation_in_graph animation_id);
 	/* Pick a linked variant at random using the state's seed setting. Return the original ID
-	   if none are linked. A root weight of at least 1 always selects the root. */
+	   if none are linked. The first variant in the list always wins if its weight is at least 1. */
 	c_animation_in_graph variant_get(c_animation_in_graph animation_id);
 	/* Return true if the channel starts the clip or a requested variant.
 	   Requires a graph and clip. On success, save the set, indices and source kind.
@@ -256,7 +273,8 @@ struct s_animation_state
 	void sample(long render_model, real weight, dword const *node_mask, real_quaternion_transform *transforms,
 		long unused, long object_index, long node_count);
 	/* Write movement and turn per second to velocity and turn_rate. Both are zero without an active
-	   clip or while awake_ticks is positive. Pass NONE to skip the object check. */
+	   clip or while the object's awake_ticks is positive, the short countdown that keeps a new
+	   animated object awake. Pass NONE to skip the object check. */
 	void movement_rate_get(long object_index, vector3f *velocity, real *turn_rate);
 	/* Read the current position key and velocity per second and return true if all required channels
 	   have clips. Blend both values for movement. A clip without position keys contributes zero
@@ -299,10 +317,10 @@ struct s_animation_state
 	bool channel_refresh(c_animation_channel *channel, long weapon_class, long weapon_type);
 	/* Update active channels and return true with a graph or no active channels. Synchronize
 	   strides when movement blending is enabled. With one tick or less left, clear the transition
-	   and release the base clip. If blending out is allowed, copy the current pose to orientations
-	   and start a 0.267-second blend unless there are no nodes or a longer blend remains. */
-	bool update(animation_event_callback callback, long user, long node_count, s_blend_orientation *orientations,
-		s_blend_orientation const *current_orientations);
+	   and release the base clip. If blending out is allowed, copy the current pose to
+	   previous_orientations and start a 0.267-second blend unless there are no nodes or a longer blend remains. */
+	bool update(animation_event_callback callback, long user, long node_count,
+		s_blend_orientation *previous_orientations, s_blend_orientation const *current_orientations);
 	/* Try the overlay on a temporary channel. Return its ID on success or an ID with index NONE. */
 	c_animation_in_graph overlay_find_for_class(long weapon_class, long weapon_type, long set);
 	c_animation_in_graph overlay_find(long set, long weapon_class,
@@ -315,7 +333,8 @@ struct s_animation_state
 	c_animation_in_graph overlay_or_animation_get(long weapon_class, long set, long weapon_type);
 
 	/* Find a hit reaction and return true if it starts on the channel.
-	   Supply a hit_variant from 0 to 10 and a hit_side from 0 to 3. Use 0 for an unspecified variant.
+	   Supply a hit_side (_unit_hit_front and so on) and a hit_variant from 0 to 10, the number of a reaction on that side.
+	   The struck node supplies the variant. Use 0 for an unspecified variant.
 	   Follow the variant fallback table before changing sides. Start each side at the requested variant.
 	   Optional outputs get the selected side and variant on a match, even if playback fails to start.
 	   Soft flinches start two ticks late. */
@@ -351,7 +370,8 @@ void __fastcall animation_channel_set_time(c_animation_channel *channel, real se
 /* Returns the length of the channel's animation in seconds, or zero if it has none. */
 real __fastcall animation_channel_get_duration(c_animation_channel const *channel);
 
-/* Request urgent resources and return true if the graph lists this mode explicitly. */
+/* Request urgent resources and return true if the graph lists this mode explicitly.
+   animation_state is an s_animation_state, untyped because some callers find it by its byte offset in an object. */
 bool __fastcall animation_can_request_mode(void *animation_state, long mode);
 
 /* Match the strides to the object's speed and return true when both the base rate and slow stride weight are set.

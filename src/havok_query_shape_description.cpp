@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
-// A placed query shape takes its filter, properties and pose from a description.
+// A placed query volume takes its filter, properties and pose from a description.
 // This file also supplies a volume destructor and the type descriptors for overlap volumes and
-// placed shapes.
+// placed volumes.
 
 #include "placed_query_shape.h"
 #include "havok_components.h"
@@ -14,7 +14,7 @@
 // and overlaps. Small changes leave the stored transform intact, so later comparisons use the
 // last accepted pose.
 // @retail 0x312790
-void c_havok_placed_query_shape::havok_query_shape_apply_description(s_havok_placed_shape_description const *description)
+void c_havok_placed_query_volume::havok_query_shape_apply_description(s_havok_placed_shape_description const *description)
 {
 	((c_havok_object_property_view *)this)->havok_world_object_apply_properties(description);
 	if (!description->transform.equal_within(transform, k_havok_query_pose_tolerance).value)
@@ -49,7 +49,7 @@ void *c_havok_overlap_volume::get_type_descriptor()
 	return havok_query_volume_get_class();
 }
 
-void *c_havok_placed_query_shape::get_type_descriptor()
+void *c_havok_placed_query_volume::get_type_descriptor()
 {
 	return havok_placed_shape_get_class();
 }

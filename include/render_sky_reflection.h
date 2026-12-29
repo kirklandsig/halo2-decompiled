@@ -1,4 +1,4 @@
-/* Water reflects a second view of the sky across a horizontal plane. */
+/* Draws the reflection of the sky for the water, into the texture _render_target_sky_reflection. */
 
 #ifndef RENDER_SKY_REFLECTION_H
 #define RENDER_SKY_REFLECTION_H
