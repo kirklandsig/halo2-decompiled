@@ -49,8 +49,10 @@ SMALL = {
 
 
 def start_traced(path):
-    """Starts the program with this one as its tracer, fixed addresses, no output and none of the port's settings.
-    Returns its process number; it stops at its first instruction."""
+    """Start the program under this process's control and return its process number.
+    The child stops at its first instruction. It discards output and removes the port's
+    settings from its environment. It requests fixed addresses without checking
+    whether the request succeeds."""
     process = os.fork()
     if process:
         return process

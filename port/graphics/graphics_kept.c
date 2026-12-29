@@ -483,11 +483,11 @@ static void port_kept_work_out(struct port_kept_level *k)
 			}
 }
 
-/* Fills key with what identifies the level in the table. Returns 1 if the
-   cache can keep the level. Returns 0 if it is neither in blocks nor
-   swizzled, has no bytes, has a side of more than 2048 texels, or is
-   swizzled with a side that is not a power of two. The key has no hash
-   then. */
+/* Builds the lookup key for a texture level. Returns 1 if the cache can
+   keep the level. Returns 0 if it is neither in blocks nor swizzled,
+   has no bytes, has a side of more than 2048 texels, or is swizzled
+   with a side that is not a power of two. On failure the function
+   leaves key->hash untouched. The caller must ignore the key. */
 static int port_kept_key_of(struct port_plan_level const *l, struct port_kept_level *key)
 {
 	int const blocks = l->read == PORT_PLAN_READ_BLOCKS;

@@ -211,7 +211,7 @@ int port_settings_beside(void)
 struct port_setting_value
 {
 	struct port_setting_value *next;
-	char *value; /* NULL: the last line of the name gives none */
+	char *value; /* NULL means this line clears the setting. */
 	char name[1];
 };
 

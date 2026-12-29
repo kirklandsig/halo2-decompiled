@@ -235,7 +235,10 @@ class Checkpoint(Rule):
         return self.keeps(seconds, tick, pos, fw) or super().shield(seconds, tick, pos, fw)
 
     def fight(self, seconds, tick, pos, fw, *more, **named):
-        # (the driver does not ask shield() near the middle of the volume it goes for, where many a request is made)
+        # Check for a checkpoint stop if shield() has not checked this tick.
+        # The driver skips shield() near the center of the target volume, where many requests occur.
+        # If this check starts or continues a stop that takes the turn, end any fight and return True.
+        # Otherwise return False if a stop is still in progress. Let the driver decide whether to fight if none is.
         s = self.s
         if s.get("keeps_asked_at") != tick and self.keeps(seconds, tick, pos, fw):
             leave_fight(self, tick, "the game waits to make a checkpoint")

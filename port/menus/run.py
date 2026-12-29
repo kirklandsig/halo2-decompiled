@@ -102,8 +102,8 @@ class Pass:
         args, paths = self.args, [path for path, _ in self.scripts]
         own = {path: script_settings(path)[0] for path in paths}
         for option, values in (("--tag", listed(args.tags)), ("--cache", listed(args.caches))):
-            whole = len(values) == len(paths) and all(arguments.TAG_RE.match(v) and "." not in v for v in values)
-            if values and not whole:
+            one_each = len(values) == len(paths) and all(arguments.TAG_RE.match(v) and "." not in v for v in values)
+            if values and not one_each:
                 raise Refused("%ss takes a name for each script (letters, digits, '-', '_'): %d for %d" % (
                     option, len(values), len(paths)))
             for path, value in zip(paths, values):

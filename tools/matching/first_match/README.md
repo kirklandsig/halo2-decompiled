@@ -1,17 +1,20 @@
 # The first match
 
-On 1 October 2026 nobody knew whether this build of the game could be matched at all. Its compiler generated the code of
-the whole program at once, when it was linked: functions go inline across files, and calls between them take their
-arguments in whatever registers suit. As far as we know no project had matched such a build before.
-
-These files answered the question. Each group is a small program for the original compiler, whose functions are then
-compared with the game's:
+Each group of files is a small program you can build with the game's compiler to see how a function comes to match
+the original machine code. The compiler generates code at link time. It can put a function's body into a caller in
+another file and choose which registers pass the arguments.
 
 | Files | What they showed |
 | --- | --- |
 | [crc.cpp](crc.cpp), [its callers](crc_callers.cpp) | A function's own register arguments come out as in the original. |
-| [distance_and_random.cpp](distance_and_random.cpp), [its callers](distance_and_random_callers.cpp) | So do arguments that the compiler leaves out, and the order in which a sum is worked out follows the source. |
-| [game_state_memory.cpp](game_state_memory.cpp) and [.h](game_state_memory.h), [callers for speed](game_state_memory_callers_fast.cpp), [callers for size](game_state_memory_callers_small.cpp) | Whether a function goes inline depends on how its caller was compiled, and this can be repeated file by file. |
+| [distance_and_random.cpp](distance_and_random.cpp), [its callers](distance_and_random_callers.cpp) | The compiler drops the unused `file` and `line` arguments of `random_real_between`. In `distance3d` it adds the squares in the order written. |
+| [game_state_memory.cpp](game_state_memory.cpp) and [.h](game_state_memory.h), [callers for speed](game_state_memory_callers_fast.cpp), [callers for size](game_state_memory_callers_small.cpp) | The compiler puts `game_state_reserve_block` inline in the caller built for speed. The callers built for size call it instead. |
 
-The command that builds and compares a group stands at the head of its first file. It needs the console's development kit
-([START_HERE](../../../docs/START_HERE.md)). The names are those of today's source, where all of these functions match.
+1. Follow [Set up](../../../docs/START_HERE.md#1-set-up-once) for the Xbox development kit and the original executable.
+   [match.py](../match.py) also needs Python's `capstone` package.
+2. From the repository root, run the command at the top of the group's first file. The third command also builds
+   [crc.cpp](crc.cpp).
+3. Look for `MATCH` or `DIFF` beside each function and a match count at the end. The first two groups should each
+   print `2/2 match`. In the third, expect `DIFF` for `game_state_malloc_aligned` and exit 1. One instruction adds
+   two registers in the opposite order. [The game's source](../../../src/saves/game_state_memory.cpp) has the version
+   that matches.

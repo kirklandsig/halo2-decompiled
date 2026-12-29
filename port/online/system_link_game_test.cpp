@@ -77,7 +77,6 @@
    The copies share these files in DIR. CLIENT stands for "client",
    "client2" or "client3". Files for the second game end in "-2".
    hosting                 the host has a session
-   joined                  a client's join ends, whether it succeeds or fails
    CLIENT-voice-ready      a client's game has every member's player
    voice-lobby             the host tells everyone to talk
    mute-from               the host says when the mute test in the lobby begins
@@ -89,7 +88,6 @@
    late-now                the host invites the late client
    late-in-map, late-walked   how far the late client gets
    late-samples            the host's samples of that walk
-   ending                  the host ends the game
    CLIENT-done             a client finishes */
 
 #ifdef PORT_ONLINE_NATIVE
@@ -124,7 +122,8 @@ static void menu(void)
 /* Puts this copy's player on the second team, once, as the lobby's screen does
    (set_team_choice_open 0x250cda). Does nothing until the session has teams, and
    nothing at all unless this is the last client of a game with the radio and two
-   or more clients (radio_alone). to_the_map calls it in every frame. */
+   or more clients (radio_alone). play_one_game calls it in each frame
+   while waiting for the map. */
 static void radio_other_team(void)
 {
 	static bool done;
@@ -142,7 +141,7 @@ static void radio_other_team(void)
    how far the session came, and then lets the late client in, a machine vanish
    and the game end, as the settings ask. limit: how many milliseconds the map
    may take to load */
-static void to_the_map(const char *directory, unsigned int limit)
+static void play_one_game(const char *directory, unsigned int limit)
 {
 	unsigned int start = port_link_test_milliseconds(), shown = 0;
 	long last_session_state = -1, last_lifecycle_state = -1;
@@ -182,7 +181,7 @@ static void to_the_map(const char *directory, unsigned int limit)
 		g_session_lifecycle_state.state == _session_manager_state_in_game && map_is_loaded();
 	c_network_game_session *s = session();
 	bool ready = s != NULL && s->member_count > 0;
-	for (long i = 0; s && i < s->member_count && i < 16; i++)
+	for (long i = 0; s && i < s->member_count && i < MAXIMUM_PLAYERS_PER_SESSION; i++)
 		ready = ready && s->members[i].properties.map_load_status >= _map_load_status_ready;
 	long own_progress = 0;
 	long own = network_session_interface_get_map_load_status(&own_progress);
@@ -199,7 +198,7 @@ static void to_the_map(const char *directory, unsigned int limit)
 	if (ending && late_asked && game_number == 1)
 		late_comer_arrives(directory);
 	if (ending && without_the_vanished(directory))
-		end_of_game(directory);
+		end_of_game();
 }
 
 /* the map: "tables" was asked for, or the name that was given */
@@ -240,7 +239,9 @@ static bool host_a_session(const char *directory)
 /* The host's part of the talk in the lobby. Waits ten seconds at most until its
    game counts every member as connected. Then it runs the voice test, the voice
    mail, the mute test and the spoken file. Each of these returns at once when
-   its setting is off. */
+   its setting is off.
+   The host checks connections before voice_wait_in_the_lobby starts its
+   own deadlines for players, connections and the clients' ready files. */
 static void talk_in_the_lobby(const char *directory)
 {
 	/* a second for the others to hear of every member's headset. Then the talk
@@ -306,14 +307,14 @@ static void take_the_variant(void)
 	check(network_session_interface_set_variant(&variant), "the session takes the variant");
 }
 
-/* Starts the host's five-second countdown and plays the game through to its end
-   (to_the_map). The map has 30 seconds to load. announcement is the step that is
+/* Starts the host's five-second countdown and runs play_one_game, which ends
+   the game if requested and possible. The map has 30 seconds to load. announcement is the step that is
    printed, and expected says what the check of the countdown's start wants. */
 static void start_host_countdown(const char *directory, const char *announcement, const char *expected)
 {
 	step(announcement);
 	check(network_session_interface_request_countdown_change(0, true, 5, _countdown_delay_none), expected);
-	to_the_map(directory, 30000);
+	play_one_game(directory, 30000);
 }
 
 /* Signs in the host, gathers the clients in the lobby, selects the map
@@ -340,7 +341,7 @@ static void host(const char *directory, long map_id)
 	session_status("map and variant set");
 	start_host_countdown(directory, "host: the countdown (network_session_interface_request_countdown_change 0x64900, 5 s)",
 		"the countdown starts");
-	if (start_second_game_if_ready())
+	if (return_for_second_game())
 	{
 		/* a second game on the same map, by the same variant */
 		frames(2000, NULL);
@@ -388,8 +389,9 @@ static long find_host_session(void)
 	return index;
 }
 
-/* Attempts the join, closes the list and signals completion even if the join failed. */
-static void join_host_session(const char *directory, long index)
+/* Starts the join and waits up to ten seconds for its result. Closes the list
+   and reports the result even if the join is still pending. */
+static void join_host_session(long index)
 {
 	step("client: joins (session_search_menu_join 0x199c47)");
 	s_session_state_joining_view *joining = (s_session_state_joining_view *)&g_session_lifecycle_state.state_joining;
@@ -404,7 +406,6 @@ static void join_host_session(const char *directory, long index)
 	printf("%sthe join ended with %ld\n", who, joining->join_result);
 	check(joining->join_result == _session_join_result_joined, "the join succeeds (2)");
 	session_status("joined");
-	tell(directory, "joined");
 }
 
 /* Plays from the lobby or enters a game in progress, then plays a second game if requested. */
@@ -413,17 +414,17 @@ static void play_client_games(const char *directory)
 	if (joins_late)
 	{
 		if (arrive_late(directory) && port_link_test_setting_number("PORT_TEST_END_GAME", 1) != 0 && without_the_vanished(directory))
-			end_of_game(directory);
+			end_of_game();
 	}
 	else
 	{
 		voice_in_the_lobby(directory);
 		voice_muting_in_the_lobby(directory);
 		speak_in_the_lobby(directory);
-		to_the_map(directory, 30000);
+		play_one_game(directory, 30000);
 	}
-	if (start_second_game_if_ready())
-		to_the_map(directory, 60000);
+	if (return_for_second_game())
+		play_one_game(directory, 60000);
 }
 
 /* Runs one client and tells the host when it finishes, even if the menu
@@ -442,7 +443,7 @@ static void client(const char *directory)
 		long index = find_host_session();
 		if (index != NONE)
 		{
-			join_host_session(directory, index);
+			join_host_session(index);
 			play_client_games(directory);
 		}
 	}
@@ -499,9 +500,7 @@ extern "C" int __cdecl system_link_game_test_main(int argc, char **argv)
 	if (lag.read)
 		printf("%sthe worse link (PORT_ONLINE_LAG): %u datagrams came, %u of them dropped, %u overtook an earlier one\n", who,
 			lag.read, lag.dropped, lag.overtaking);
-	printf("%s%d of %d checks pass\n", who, checks - failures, checks);
-	fflush(NULL);
-	port_link_test_exit(failures != 0);
+	report_checks_and_exit();
 	return failures != 0;
 }
 

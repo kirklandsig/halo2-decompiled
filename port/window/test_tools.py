@@ -169,6 +169,10 @@ def keys_scripts():
 # number, the digital buttons, the eight analog buttons, the four stick axes
 # (left x, left y, right x, right y). key_states leaves the number out
 STATE_RE = re.compile(r"^STATE (\d+) ([0-9a-f]{4}) ([0-9a-f]{16}) (-?\d+) (-?\d+) (-?\d+) (-?\d+)$", re.M)
+STATE_BUTTONS = slice(0, 2)
+STATE_LEFT_STICK = slice(2, 4)
+STATE_RIGHT_STICK = slice(4, None)
+STATE_STICKS = slice(2, None)
 
 
 def key_states(text):
@@ -187,12 +191,14 @@ def key_states_differ(ours, theirs):
     if len(ours) != len(theirs):
         return "%d reads against %d" % (len(ours), len(theirs))
     for number, (a, b) in enumerate(zip(ours, theirs), 1):
-        if a[:2] != b[:2]:
+        if a[STATE_BUTTONS] != b[STATE_BUTTONS]:
             return "read %d: buttons %s %s against %s %s" % (number, a[0], a[1], b[0], b[1])
-        # (a stick all the way over is a key's, which comes at its read)
-        near = ours[max(number - 2, 0):number + 1] if max(map(abs, a[4:] + b[4:])) < 32767 else [a]
-        if a[2:4] != b[2:4] or b[4:] not in [state[4:] for state in near]:
-            return "read %d: sticks %s against %s" % (number, a[2:], b[2:])
+        # A key pushes the right stick to its limit and must match on this read.
+        allow_shift = max(map(abs, a[STATE_RIGHT_STICK] + b[STATE_RIGHT_STICK])) < 32767
+        near = ours[max(number - 2, 0):number + 1] if allow_shift else [a]
+        if (a[STATE_LEFT_STICK] != b[STATE_LEFT_STICK] or
+                b[STATE_RIGHT_STICK] not in [state[STATE_RIGHT_STICK] for state in near]):
+            return "read %d: sticks %s against %s" % (number, a[STATE_STICKS], b[STATE_STICKS])
     return None
 
 
@@ -361,10 +367,10 @@ def frame_lines(lines):
 
 
 # a window asked for
-ON = {"HALO2_PORT_WINDOW": "1"}
+WINDOW_ON = {"HALO2_PORT_WINDOW": "1"}
 
 
-def driver(name):
+def driver_settings(name):
     """the settings of a run that shows nothing, by the library's driver of this name. Draw on the window's
     surface unless the run asks for another way"""
-    return dict(ON, HALO2_PORT_WINDOW_DRIVER=name, SDL_VIDEODRIVER=name, HALO2_PORT_WINDOW_RENDERER="surface")
+    return dict(WINDOW_ON, HALO2_PORT_WINDOW_DRIVER=name, SDL_VIDEODRIVER=name, HALO2_PORT_WINDOW_RENDERER="surface")

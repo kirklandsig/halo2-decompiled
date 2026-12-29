@@ -55,6 +55,7 @@ it changed. Here are causes of differences to look for.
 
 - Made-up counts and addresses lead a function over the test program's own variables, past
   the end of a table or past its own frame, where each program has something else. That is
+  nearly all of `other`. That is
   nearly all.
 - The physics library's shapes take corners by their offset. At a made-up odd one, 32-bit
   ARM stops: its loads of several words want a multiple of 4. The real offsets are.

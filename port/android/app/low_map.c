@@ -40,7 +40,8 @@ static void set_name(struct low_mapping *mapping, const char *from, size_t lengt
 }
 
 /* Names a mapping after the last column of its line: "[anon:NAME]", "[heap]", a file's path or nothing.
-   Files in memory end in " (deleted)", which says nothing here.
+   Ignore a trailing " (deleted)". Memory files have this suffix in the mapping list.
+   It tells us nothing about the name to show in the report.
    The length of NAME is that of the label less sizeof(anonymous): its closing zero counts for the bracket at the end. */
 static void name_mapping(struct low_mapping *mapping, char *label)
 {

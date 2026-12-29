@@ -141,6 +141,49 @@ class Names:
         return "%s+0x%x" % (self.plain(name), address - base)
 
 
+# nm marks writable data with B or D and read-only data with R.
+WRITABLE_DATA_KINDS = "bBdD"
+ALL_DATA_KINDS = WRITABLE_DATA_KINDS + "rR"
+
+
+def matching_data_symbols(image, wanted, kinds):
+    """Yield plain names and addresses in image order, including duplicate names."""
+    for address, kind, name in image_symbols(image)[0]:
+        if kind in kinds:
+            plain = Names.plain(name)
+            if plain in wanted:
+                yield plain, address
+
+
+def first_data_addresses(image, wanted, kinds):
+    """Return the first matching address for each name the results reader or fighter needs."""
+    addresses = {}
+    for name, address in matching_data_symbols(image, wanted, kinds):
+        addresses.setdefault(name, address)
+    return addresses
+
+
+class ShortRead(Exception):
+    """The copy returned fewer bytes than the field requires."""
+
+
+MEMORY_READ_ERRORS = (OSError, ValueError, OverflowError, ShortRead)
+
+
+def read_exact(mem, address, size):
+    """Read one complete field, distinguishing a short read from an I/O error."""
+    mem.seek(address)
+    data = mem.read(size)
+    if len(data) != size:
+        raise ShortRead
+    return data
+
+
+def read_word(mem, address, fmt="<I"):
+    """Read a 32-bit word, unsigned for pointers and indices or signed with '<i'."""
+    return struct.unpack(fmt, read_exact(mem, address, 4))[0]
+
+
 # ---------------------------------------------------------------- screens
 
 WINDOW_MANAGER = "g_window_manager"         # the game's window manager (include/menus_and_screens/window_channels.h)
@@ -164,7 +207,7 @@ class Screens:
             m = VTABLE_RE.match(name)
             if m and "screen" in m.group(1):
                 self.tables[address] = m.group(1)
-            if Names.plain(name) == WINDOW_MANAGER and kind in "bBdD":
+            if Names.plain(name) == WINDOW_MANAGER and kind in WRITABLE_DATA_KINDS:
                 self.manager = address
         later = [a for a in syms if self.manager is not None and a > self.manager]
         self.size = min(min(later) - self.manager, MANAGER_READ_LIMIT) if later else MANAGER_READ_DEFAULT
@@ -172,27 +215,25 @@ class Screens:
     def objects(self, copy):
         """{class name: the addresses of its screen objects} the copy's
         window manager points at, or None."""
-        where = copy.memory()
-        if self.manager is None or where is None:
+        process = copy.memory()
+        if self.manager is None or process is None:
             return None
-        pid, moved = where
+        pid, load_offset = process
         try:
             with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
-                mem.seek(self.manager + moved)
+                mem.seek(self.manager + load_offset)
                 data = mem.read(self.size)
                 found = {}
                 for (pointer,) in struct.iter_unpack("<I", data[:len(data) // 4 * 4]):
                     if pointer < MIN_POINTER:
                         continue
                     try:
-                        mem.seek(pointer)
-                        word = mem.read(4)
-                    except (OSError, ValueError, OverflowError):
+                        table = read_word(mem, pointer)
+                    except MEMORY_READ_ERRORS:
                         continue
-                    if len(word) == 4:
-                        name = self.tables.get(struct.unpack("<I", word)[0] - moved)
-                        if name:
-                            found.setdefault(name, set()).add(pointer)
+                    name = self.tables.get(table - load_offset)
+                    if name:
+                        found.setdefault(name, set()).add(pointer)
                 return found
         except OSError:
             return None
@@ -211,6 +252,7 @@ class Screens:
 WIDGET_PARENT = 0x10              # c_ui_widget::parent
 WIDGET_CHILD = 0x14               # c_ui_widget::child: the list's first item widget
 WIDGET_NEXT = 0x18                # c_ui_widget::next
+ITEM_WIDGET_SIZE = 0x80           # c_ui_list_entry, shared by the pause list and choice dialog
 ITEM_DATUM = 0x70                 # c_ui_list_entry::datum_index: the item's datum in the list's pool, or NONE
 LIST_POOL = 0x70                  # c_ui_item_list::data: the list's record pool
 POOL_SIZE = 0x24                  # s_record_pool::size: one datum's bytes
@@ -225,10 +267,6 @@ NONE_WORD = 0xffffffff
 WIDGETS_MOST = 32                 # a list has fewer: more of them is a chain that was read while it changed
 
 
-class Unreadable(Exception):
-    """A copy's memory has no whole answer at an address."""
-
-
 def has_focused_item(view):
     """Return True when the list has visible items and one of them has focus."""
     return view is not None and bool(view["items"]) and view["focus"] is not None
@@ -236,7 +274,7 @@ def has_focused_item(view):
 
 class ScreenReader:
     """Read the screen of one class from a copy's memory. A subclass sets SCREEN to
-    the class name and has look(mem, moved, screen). read calls look with the open
+    the class name and has look(mem, load_offset, screen). read calls look with the open
     memory, the number to add to a symbol's address (Copy.memory) and the address of
     the screen object, and returns what look gives.
 
@@ -256,60 +294,46 @@ class ScreenReader:
         """What look gives, or None when the copy does not show the screen or it
         cannot be read."""
         found = self.screens.objects(copy)
-        where = copy.memory()
-        if not found or self.SCREEN not in found or where is None:
+        process = copy.memory()
+        if not found or self.SCREEN not in found or process is None:
             return None
-        pid, moved = where
+        pid, load_offset = process
         try:
             with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
-                return self.look(mem, moved, min(found[self.SCREEN]))
-        except (OSError, Unreadable):
+                return self.look(mem, load_offset, min(found[self.SCREEN]))
+        except MEMORY_READ_ERRORS:
             return None
-
-    @staticmethod
-    def peek(mem, address, size):
-        try:
-            mem.seek(address)
-            data = mem.read(size)
-        except (OSError, ValueError, OverflowError):
-            raise Unreadable from None
-        if len(data) != size:
-            raise Unreadable
-        return data
-
-    def word(self, mem, address):
-        return struct.unpack("<I", self.peek(mem, address, 4))[0]
 
     def pool(self, mem, lst):
         """(the bytes of one datum, how many data are in use, where they are) in
         a list's pool."""
-        pool = self.word(mem, lst + LIST_POOL)
-        return tuple(self.word(mem, pool + o) for o in (POOL_SIZE, POOL_COUNT, POOL_DATA))
+        pool = read_word(mem, lst + LIST_POOL)
+        return tuple(read_word(mem, pool + o) for o in (POOL_SIZE, POOL_COUNT, POOL_DATA))
 
     def widgets(self, mem, lst, own=None):
         """(the widget, its datum's place in the pool) of each item, in order;
         with OWN of those widgets alone."""
-        out, widget = [], self.word(mem, lst + WIDGET_CHILD)
+        out, widget = [], read_word(mem, lst + WIDGET_CHILD)
         for _ in range(WIDGETS_MOST):
             if not widget:
                 break
             if own is None or widget in own:
-                datum = self.word(mem, widget + ITEM_DATUM)
+                datum = read_word(mem, widget + ITEM_DATUM)
                 if datum != NONE_WORD:
                     out.append((widget, datum & 0xffff))
-            widget = self.word(mem, widget + WIDGET_NEXT)
+            widget = read_word(mem, widget + WIDGET_NEXT)
         return out
 
-    def focus_chain(self, mem, moved):
+    def focus_chain(self, mem, load_offset):
         """The widgets that are the focus of one of the window manager's
         windows, or hold it."""
         chain = set()
         for offset in MANAGER_WINDOWS:
-            at = self.screens.manager + moved + offset + WINDOW_FOCUS
+            at = self.screens.manager + load_offset + offset + WINDOW_FOCUS
             for _ in range(WIDGETS_MOST):
                 try:
-                    widget = self.word(mem, at)
-                except Unreadable:
+                    widget = read_word(mem, at)
+                except MEMORY_READ_ERRORS:
                     break
                 if not widget or widget in chain:
                     break
@@ -317,9 +341,9 @@ class ScreenReader:
                 at = widget + WIDGET_PARENT
         return chain
 
-    def view(self, mem, moved, items, **more):
+    def view(self, mem, load_offset, items, **more):
         """The items, the position of the one in focus or None, and MORE."""
-        chain = self.focus_chain(mem, moved)
+        chain = self.focus_chain(mem, load_offset)
         focus = [i for i, item in enumerate(items) if item["widget"] in chain]
         return dict(more, items=items, focus=focus[0] if len(focus) == 1 else None)
 
@@ -396,7 +420,7 @@ class ProfileList(ScreenReader):
 
     SCREEN = PROFILE_LIST
 
-    def look(self, mem, moved, screen):
+    def look(self, mem, load_offset, screen):
         """{"items": [{"index", "name", "account"}...] in the list's order
         ("index" None for "create new profile"), "focus", "data": how many data
         the list's pool holds}."""
@@ -406,19 +430,19 @@ class ProfileList(ScreenReader):
             return None
         profiles, items = self.profiles(mem, lst), []
         for widget, datum in self.widgets(mem, lst):
-            index = self.word(mem, data + datum * size + DATUM_INDEX)
+            index = read_word(mem, data + datum * size + DATUM_INDEX)
             if index == NONE_WORD:
                 index, name, account = None, "create new profile", ""
             else:
                 name, account = profiles.get(index, (None, None))
             items.append({"widget": widget, "index": index, "name": name, "account": account})
-        return self.view(mem, moved, items, data=count)
+        return self.view(mem, load_offset, items, data=count)
 
     def profiles(self, mem, lst):
         """{file index: (name, the account it remembers)} of the list's entries."""
         out = {}
         for k in range(LIST_ENTRY_COUNT):
-            entry = self.peek(mem, lst + LIST_ENTRIES + k * LIST_ENTRY_SIZE, LIST_ENTRY_SIZE)
+            entry = read_exact(mem, lst + LIST_ENTRIES + k * LIST_ENTRY_SIZE, LIST_ENTRY_SIZE)
             index = struct.unpack_from("<I", entry, ENTRY_INDEX)[0]
             if index != NONE_WORD:
                 out[index] = (read_wide_text(entry, ENTRY_NAME, 32), read_gamertag(entry, ENTRY_ACCOUNT))
@@ -442,7 +466,7 @@ class AccountList(ScreenReader):
 
     SCREEN = PROFILE_ACCOUNTS
 
-    def look(self, mem, moved, screen):
+    def look(self, mem, load_offset, screen):
         """{"items": [{"kind": "none" | "account" | "new", "name"}...], "focus",
         "data": how many data the pool holds}."""
         lst = screen + ACCOUNT_SCREEN_LIST
@@ -451,12 +475,12 @@ class AccountList(ScreenReader):
             return None
         items = []
         for widget, datum in self.widgets(mem, lst):
-            raw = self.peek(mem, data + datum * size, size)
+            raw = read_exact(mem, data + datum * size, size)
             kind = {ACCOUNT_NONE: "none", ACCOUNT_NEW: "new"}.get(struct.unpack_from("<H", raw, ACCOUNT_DATUM_KIND)[0], "account")
             tag = read_gamertag(raw, ACCOUNT_DATUM_TAG)
             items.append({"widget": widget, "kind": kind,
                           "name": {"none": "Don't sign in", "new": "the new account item"}.get(kind, tag)})
-        return self.view(mem, moved, items, data=count)
+        return self.view(mem, load_offset, items, data=count)
 
     @classmethod
     def describe(cls, view):
@@ -483,7 +507,6 @@ PAUSE_DATUM_SIZE = 4              # s_list_item_record
 PAUSE_DATUM_ITEM = 2              # s_list_item_record::item
 PAUSE_ITEMS = 0x88                # c_mp_pause_game_list::items: five widgets of 0x80 bytes
 PAUSE_ITEM_COUNT = 5
-PAUSE_ITEM_SIZE = 0x80
 PAUSE_END_GAME = 5                # mp_pause_game_list_choose_end_game
 PAUSE_QUIT = 0                    # mp_pause_game_list_choose_quit
 PAUSE_ITEM_NAMES = {0: "quit", 1: "settings", 2: "handicap", 3: "change teams", 4: "squad privacy", 5: "end game"}
@@ -492,6 +515,7 @@ DIALOG_NUMBER = 0x610             # c_dialog_screen::dialog_id
 DIALOG_DEFAULT = 0xe14            # c_dialog_screen::default_choice, a byte: 1 the first choice starts in focus, 2 the second
 DIALOG_SCREEN_LIST = 0xe1c        # c_dialog_choice_screen::list
 DIALOG_ITEMS = 0x88               # c_dialog_choice_list::items: two widgets of 0x80 bytes
+DIALOG_ITEM_COUNT = 2
 DIALOG_END_GAME = 0xaf            # mp_pause_game_list_choose_end_game's question
 DIALOG_QUIT = (0x07, 0x37, 0xa1, 0xb0, 0xb1, 0xb2, 0xb3, 0xb4, 0xb5, 0xba, 0xbb, 0xbc, 0xbd, 0xbe)
                                   # mp_pause_game_list_choose_quit's questions: which one depends on the game
@@ -510,7 +534,7 @@ class PauseList(ScreenReader):
 
     SCREEN = PAUSE_SCREEN
 
-    def look(self, mem, moved, screen):
+    def look(self, mem, load_offset, screen):
         """{"items": [{"item": the game's item number, "name"}...], "focus",
         "data": how many data the pool holds}."""
         lst = screen + PAUSE_SCREEN_LIST
@@ -518,10 +542,11 @@ class PauseList(ScreenReader):
         if size != PAUSE_DATUM_SIZE:
             return None
         items = []
-        for widget, datum in self.widgets(mem, lst, [lst + PAUSE_ITEMS + k * PAUSE_ITEM_SIZE for k in range(PAUSE_ITEM_COUNT)]):
-            item = struct.unpack_from("<h", self.peek(mem, data + datum * size, size), PAUSE_DATUM_ITEM)[0]
+        own = [lst + PAUSE_ITEMS + k * ITEM_WIDGET_SIZE for k in range(PAUSE_ITEM_COUNT)]
+        for widget, datum in self.widgets(mem, lst, own):
+            item = struct.unpack_from("<h", read_exact(mem, data + datum * size, size), PAUSE_DATUM_ITEM)[0]
             items.append({"widget": widget, "item": item, "name": PAUSE_ITEM_NAMES.get(item, "item %d" % item)})
-        return self.view(mem, moved, items, data=count)
+        return self.view(mem, load_offset, items, data=count)
 
     @classmethod
     def describe(cls, view):
@@ -535,15 +560,15 @@ class ChoiceDialog(ScreenReader):
 
     SCREEN = DIALOG_SCREEN
 
-    def look(self, mem, moved, screen):
+    def look(self, mem, load_offset, screen):
         """{"number", "default", "items": [{"choice", "name"}...], "focus"}."""
         lst = screen + DIALOG_SCREEN_LIST
-        own = [lst + DIALOG_ITEMS + k * PAUSE_ITEM_SIZE for k in range(2)]
+        own = [lst + DIALOG_ITEMS + k * ITEM_WIDGET_SIZE for k in range(DIALOG_ITEM_COUNT)]
         items = [{"widget": widget, "choice": choice,
                   "name": {0: "the first choice", 1: "the second choice"}.get(choice, "choice %d" % choice)}
                  for widget, choice in self.widgets(mem, lst, own)]
-        return self.view(mem, moved, items, number=self.word(mem, screen + DIALOG_NUMBER),
-                         default=self.peek(mem, screen + DIALOG_DEFAULT, 1)[0])
+        return self.view(mem, load_offset, items, number=read_word(mem, screen + DIALOG_NUMBER),
+                         default=read_exact(mem, screen + DIALOG_DEFAULT, 1)[0])
 
     @classmethod
     def describe(cls, view):
@@ -557,8 +582,8 @@ class ResultsScreen(ScreenReader):
 
     SCREEN = RESULTS_SCREEN
 
-    def look(self, mem, moved, screen):
-        return self.peek(mem, screen + RESULTS_REVIEW, 1) != b"\0"
+    def look(self, mem, load_offset, screen):
+        return read_exact(mem, screen + RESULTS_REVIEW, 1) != b"\0"
 
 
 # The session manager's owner state (g_session_lifecycle_state, s_session_states: the
@@ -568,6 +593,7 @@ class ResultsScreen(ScreenReader):
 # to <copy>/session.txt and the summary, and the copy's history gets the
 # mark "=state N" with the time the state was first seen, for the plans' steps.
 SESSION_MANAGER = "g_session_lifecycle_state"
+SESSION_INITIALIZED = 0           # s_session_states::initialized, one byte
 SESSION_STATE = 4                 # s_session_states::state
 # whether the copy leads its session, as network_session_manager_is_leader decides
 # it: the session (s_session_states::party_session) is live (its state over 2,
@@ -597,13 +623,14 @@ SLOT_USER_INDEX = 4
 MAP_OPTIONS = "g_current_game"
 MAP_NAME = 0x24                   # its name
 MAP_NAME_BYTES = 0x100
-SESSION_NAMES = {0: "none", 1: "pre-game (the lobby)", 2: "the game's start", 3: "in the game",
-                 4: "post-game (the results)", 5: "joining", 6: "matchmaking"}
-SESSION_MARK_PREFIX = "=state "
-SESSION_MARK = SESSION_MARK_PREFIX + "%d"
+SESSION_PRE_GAME = 1
 SESSION_IN_GAME = 3
 SESSION_POST_GAME = 4
-SESSION_PRE_GAME = 1
+SESSION_NAMES = {0: "none", SESSION_PRE_GAME: "pre-game (the lobby)", 2: "the game's start",
+                 SESSION_IN_GAME: "in the game", SESSION_POST_GAME: "post-game (the results)",
+                 5: "joining", 6: "matchmaking"}
+SESSION_MARK_PREFIX = "=state "
+SESSION_MARK = SESSION_MARK_PREFIX + "%d"
 
 
 def session_state(seen):
@@ -621,15 +648,12 @@ def append_session_line(copy, t, text):
 
 class Session:
     def __init__(self, image):
-        self.address = self.slots = self.options = None
-        for address, kind, name in image_symbols(image)[0]:
-            plain = Names.plain(name)
-            if kind in "bBdD" and plain == SESSION_MANAGER:
-                self.address = address
-            elif kind in "bBdD" and plain == SLOTS:
-                self.slots = address
-            elif kind in "bBdD" and plain == MAP_OPTIONS:
-                self.options = address
+        # The session manager and its globals use the last writable match.
+        wanted = (SESSION_MANAGER, SLOTS, MAP_OPTIONS)
+        addresses = dict(matching_data_symbols(image, wanted, WRITABLE_DATA_KINDS))
+        self.address = addresses.get(SESSION_MANAGER)
+        self.slots = addresses.get(SLOTS)
+        self.options = addresses.get(MAP_OPTIONS)
 
     def read_session_details(self, copy):
         """Return the session details and the status of the four local controllers.
@@ -640,24 +664,28 @@ class Session:
         Return None if the required addresses or process are unavailable
         or a read raises an error. A read that returns fewer than four
         bytes supplies zero for that word."""
-        where = copy.memory()
-        if self.address is None or self.slots is None or where is None:
+        process = copy.memory()
+        if self.address is None or self.slots is None or process is None:
             return None
-        pid, moved = where
+        pid, load_offset = process
         out = {"members": None, "players": None, "type": None, "teams": None, "local": [False] * 4}
         try:
             with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
                 def word(address):
-                    mem.seek(address)
-                    data = mem.read(4)
-                    return struct.unpack("<i", data)[0] if len(data) == 4 else 0
-                base = self.address + moved
-                session = word(base + SESSION_OBJECT) & 0xffffffff if word(base) & 0xff else 0
+                    """Only the session details treat a short word as zero."""
+                    try:
+                        return read_word(mem, address, "<i")
+                    except ShortRead:
+                        return 0
+
+                base = self.address + load_offset
+                initialized = word(base + SESSION_INITIALIZED) & 0xff
+                session = word(base + SESSION_OBJECT) & 0xffffffff if initialized else 0
                 if session >= MIN_POINTER and word(session + SESSION_LIVE) in SESSION_LIVE_STATES:
                     out.update(members=word(session + SESSION_MEMBERS), players=word(session + SESSION_PLAYERS),
                                type=word(session + SESSION_TYPE), teams=word(session + SESSION_TEAMS) & 1)
                 for i in range(4):
-                    slot = self.slots + moved + i * SLOT_SIZE
+                    slot = self.slots + load_offset + i * SLOT_SIZE
                     out["local"][i] = bool(word(slot) & SLOT_SIGNED_IN) and word(slot + SLOT_USER_INDEX) != -1
         except (OSError, ValueError, OverflowError, struct.error):
             return None
@@ -675,21 +703,20 @@ class Session:
                 "" if details["players"] == 1 else "s", details["type"], " with teams" if details["teams"] else "")
         text += "; this machine's own players: %d" % sum(details["local"])
         if self.options is not None:
-            pid, moved = copy.memory()
+            pid, load_offset = copy.memory()
             try:
                 with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
-                    mem.seek(self.options + moved)
-                    at, = struct.unpack("<I", mem.read(4))
+                    at = read_word(mem, self.options + load_offset)
                     if at >= MIN_POINTER:
                         mem.seek(at + MAP_NAME)
                         name = mem.read(MAP_NAME_BYTES).split(b"\0")[0].decode("latin-1")
                         if name:
                             text += "; the map loaded: %s" % name.replace("/", "\\").split("\\")[-1]
-            except (OSError, struct.error, ValueError, OverflowError):
+            except MEMORY_READ_ERRORS:
                 pass
-        if copy.house_log and copy.house_log[-1][1] == text:
+        if copy.session_details_log and copy.session_details_log[-1][1] == text:
             return
-        copy.house_log.append((t, text))
+        copy.session_details_log.append((t, text))
         append_session_line(copy, t, text)
 
     def look(self, copy, t, history):
@@ -697,14 +724,16 @@ class Session:
         state, each time one of them changes. The copy's entry in history has
         the marks "=leads" and "=state N" while they hold, each with the time
         it was first seen. The changes go to copy.lead_log, copy.state_log and
-        session.txt. Memory that cannot be read changes nothing."""
-        where = copy.memory()
-        if self.address is None or where is None:
+        session.txt. An I/O error while reading memory or an incomplete
+        manager read changes nothing.
+        A short read of a leadership field counts as not leading."""
+        process = copy.memory()
+        if self.address is None or process is None:
             return
-        pid, moved = where
+        pid, load_offset = process
         try:
             with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
-                mem.seek(self.address + moved)
+                mem.seek(self.address + load_offset)
                 data = mem.read(SESSION_OBJECT + 4)
                 leads = self.leads(mem, data)
         except (OSError, ValueError, OverflowError):
@@ -719,7 +748,7 @@ class Session:
             seen.pop(SESSION_LEADS, None)
         elif SESSION_LEADS not in seen:
             seen[SESSION_LEADS] = t
-        state = struct.unpack_from("<i", data, SESSION_STATE)[0] if data[0] else None
+        state = struct.unpack_from("<i", data, SESSION_STATE)[0] if data[SESSION_INITIALIZED] else None
         if copy.state_log and copy.state_log[-1][1] == state:
             return
         if state is None and not copy.state_log:
@@ -740,19 +769,18 @@ class Session:
         local member index with the leader index. Return False if the
         manager is not initialized, the pointer is too small or a read
         gives too few bytes."""
-        if len(data) != SESSION_OBJECT + 4 or not data[0]:
+        if len(data) != SESSION_OBJECT + 4 or not data[SESSION_INITIALIZED]:
             return False
         session, = struct.unpack_from("<I", data, SESSION_OBJECT)
         if session < MIN_POINTER:
             return False
-        values = []
-        for offset in (SESSION_LIVE, SESSION_MEMBER, SESSION_LEADER):
-            mem.seek(session + offset)
-            word = mem.read(4)
-            if len(word) != 4:
-                return False
-            values.append(struct.unpack("<i", word)[0])
-        return values[0] in SESSION_LIVE_STATES and values[1] == values[2]
+        try:
+            state = read_word(mem, session + SESSION_LIVE, "<i")
+            member = read_word(mem, session + SESSION_MEMBER, "<i")
+            leader = read_word(mem, session + SESSION_LEADER, "<i")
+        except ShortRead:
+            return False
+        return state in SESSION_LIVE_STATES and member == leader
 
     @staticmethod
     def describe(state):
@@ -770,6 +798,7 @@ class Session:
 RESULTS_COUNT = "g_postgame_player_count"
 RESULTS_TYPE = "g_postgame_statistics_game_type"
 RESULTS_ROWS = "g_postgame_players"
+RESULTS_SYMBOLS = (RESULTS_COUNT, RESULTS_TYPE, RESULTS_ROWS)
 RESULTS_ROW_SIZE = 0x114
 RESULTS_MAX_PLAYERS = 16
 RESULTS_ROW_NAME = 0
@@ -780,37 +809,30 @@ RESULTS_ROW_PLACE = 0xe0
 
 class Results:
     def __init__(self, image):
-        self.where = {}
-        for address, kind, name in image_symbols(image)[0]:
-            plain = Names.plain(name)
-            if kind in "bBdD" and plain in (RESULTS_COUNT, RESULTS_TYPE, RESULTS_ROWS):
-                self.where.setdefault(plain, address)
+        self.addresses = first_data_addresses(image, RESULTS_SYMBOLS, WRITABLE_DATA_KINDS)
 
     def look(self, copy, t, shown):
-        where = copy.memory()
+        """Log the results on opening the screen and whenever the results text changes.
+        The text includes the player count, game type and each player's name, score, place and standing."""
+        process = copy.memory()
         if RESULTS_SCREEN not in shown:
             copy.results_shown = False
             return
-        if len(self.where) != 3 or where is None:
+        if len(self.addresses) != len(RESULTS_SYMBOLS) or process is None:
             return
-        pid, moved = where
+        pid, load_offset = process
         try:
             with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
-                mem.seek(self.where[RESULTS_COUNT] + moved)
-                count, = struct.unpack("<i", mem.read(4))
-                mem.seek(self.where[RESULTS_TYPE] + moved)
-                kind, = struct.unpack("<i", mem.read(4))
+                count = read_word(mem, self.addresses[RESULTS_COUNT] + load_offset, "<i")
+                kind = read_word(mem, self.addresses[RESULTS_TYPE] + load_offset, "<i")
                 rows = []
                 for k in range(min(count, RESULTS_MAX_PLAYERS)):
-                    mem.seek(self.where[RESULTS_ROWS] + moved + k * RESULTS_ROW_SIZE)
-                    raw = mem.read(RESULTS_ROW_SIZE)
-                    if len(raw) != RESULTS_ROW_SIZE:
-                        return
-
+                    address = self.addresses[RESULTS_ROWS] + load_offset + k * RESULTS_ROW_SIZE
+                    raw = read_exact(mem, address, RESULTS_ROW_SIZE)
                     rows.append("%s (score %s, place %s, standing %d)" % (
                         read_wide_text(raw, RESULTS_ROW_NAME, 32), read_wide_text(raw, RESULTS_ROW_SCORE, 16) or "-",
                         read_wide_text(raw, RESULTS_ROW_PLACE, 16) or "-", struct.unpack_from("<h", raw, RESULTS_ROW_STANDING)[0]))
-        except (OSError, ValueError, OverflowError, struct.error):
+        except (OSError, ValueError, OverflowError, ShortRead, struct.error):
             return
         line = "%d player%s, game type %d: %s" % (count, "" if count == 1 else "s", kind, "; ".join(rows) or "no row")
         if copy.results_shown and copy.results_log and copy.results_log[-1][1] == line:

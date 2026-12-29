@@ -22,6 +22,8 @@ import argparse
 import os
 import re
 import subprocess
+from functools import partial
+from pathlib import Path
 
 from build_test import (
     CARDS_TEST, CARDS_WRAPS, HERE, HOST_SOURCES, NATIVE_FLAG, NATIVE_GAME_SIDE, NATIVE_SOURCES,
@@ -34,13 +36,13 @@ WINDOWS_TEST_SOURCE = "online_windows_test.c"
 # beside the test, and the system's name for each call it exports
 WINDOWS_WAVE_LIBRARY = "port_test_wave.dll"
 WINDOWS_WAVE_EXPORTS = {
-    "waveInOpen": "_port_test_wave_in_open@24", "waveInPrepareHeader": "_port_test_wave_in_prepare@12",
+    "waveInOpen": "_port_test_wave_in_open@24", "waveInPrepareHeader": "_port_test_wave_prepare@12",
     "waveInAddBuffer": "_port_test_wave_in_add@12", "waveInStart": "_port_test_wave_in_start@4",
-    "waveInReset": "_port_test_wave_in_reset@4", "waveInUnprepareHeader": "_port_test_wave_in_unprepare@12",
-    "waveInClose": "_port_test_wave_in_close@4", "waveOutOpen": "_port_test_wave_out_open@24",
-    "waveOutPrepareHeader": "_port_test_wave_out_prepare@12", "waveOutWrite": "_port_test_wave_out_write@12",
-    "waveOutReset": "_port_test_wave_out_reset@4", "waveOutUnprepareHeader": "_port_test_wave_out_unprepare@12",
-    "waveOutClose": "_port_test_wave_out_close@4",
+    "waveInReset": "_port_test_wave_reset@4", "waveInUnprepareHeader": "_port_test_wave_unprepare@12",
+    "waveInClose": "_port_test_wave_close@4", "waveOutOpen": "_port_test_wave_out_open@24",
+    "waveOutPrepareHeader": "_port_test_wave_prepare@12", "waveOutWrite": "_port_test_wave_out_write@12",
+    "waveOutReset": "_port_test_wave_reset@4", "waveOutUnprepareHeader": "_port_test_wave_unprepare@12",
+    "waveOutClose": "_port_test_wave_close@4",
     # the sound device's output's pause and restart
     "waveOutPause": "_port_test_wave_out_pause@4", "waveOutRestart": "_port_test_wave_out_restart@4",
     # the test's own clock for the streams
@@ -52,7 +54,7 @@ WINDOWS_SECONDS = 600
 # Names that missing() checks for in port/probe.py before the build starts.
 FROM_THE_PROBE = ("windows_tools", "windows_dll_dir", "WINDOWS_PORT_CC", "WINDOWS_HOST_HEADERS", "WINDOWS_START",
                   "WINDOWS_START_LIBRARY", "WINDOWS_START_CC", "WINDOWS_ENTRY", "WINDOWS_LINK_FLAGS",
-                  "WINDOWS_DECORATED_LIBRARIES", "wine_ready")
+                  "WINDOWS_DECORATED_LIBRARIES", "exported_names", "import_library", "wine_ready")
 
 
 class WindowsBuild:
@@ -151,16 +153,16 @@ class WindowsBuild:
         """Return True if the objects in HOST_SOURCES, the sound server and the Windows host test
         have no references to stdcall names that the game defines. Save each game name's argument
         byte count and defining object for the link checks."""
-        self.own, self.owner = {}, {}
+        self.argument_bytes, self.defining_object = {}, {}
         for obj in self.game_side:
-            for name in self.names(obj, True):
+            for name in self.names(obj, defined=True):
                 m = re.match(r"^_(\w+)@(\d+)$", name)
                 if m:
-                    self.own[m.group(1)] = int(m.group(2))
-                    self.owner[name] = os.path.basename(obj)
-        refers = {src: sorted(set(self.names(self.built[src], False)))
+                    self.argument_bytes[m.group(1)] = int(m.group(2))
+                    self.defining_object[name] = os.path.basename(obj)
+        refers = {src: sorted(set(self.names(self.built[src], defined=False)))
                   for src in HOST_SOURCES + (SERVER_SOURCE, WINDOWS_TEST_SOURCE)}
-        return name_rule(self.folder, self.own, refers, ("Windows host objects", "windows/host-names.txt"))
+        return name_rule(self.folder, self.argument_bytes, refers, "Windows host objects", "windows/host-names.txt")
 
     # ---- the import libraries
 
@@ -171,22 +173,19 @@ class WindowsBuild:
         dll = os.path.join(self.dll_dir, name + ".dll")
         if not os.path.exists(dll):
             return None, set()
-        listed = subprocess.run([self.tools["readobj"], "--coff-exports", dll], capture_output=True, text=True, env=self.build.env)
-        exports = re.findall(r"^\s*Name: (\S+)$", listed.stdout, re.M)
-        definition, lib = os.path.join(self.folder, name + ".def"), os.path.join(self.folder, name + ".lib")
-        with open(definition, "w") as f:
-            f.write("LIBRARY %s.dll\nEXPORTS\n%s\n" % (name, "\n".join(
-                ("%s@%d" % (e, decorated[e])) if e in decorated else e for e in exports)))
-        p = self.build.quiet([self.tools["dlltool"], "-m", "i386", "-k", "-d", definition, "-l", lib, "-D", name + ".dll"])
-        return (lib if p.returncode == 0 else None), set(exports)
+        read = partial(subprocess.run, capture_output=True, text=True, env=self.build.env)
+        exports = self.probe.exported_names(self.tools, dll, read)
+        symbols = ["%s@%d" % (e, decorated[e]) if e in decorated else e for e in exports]
+        lib = self.probe.import_library(self.tools, Path(self.folder), self.build.quiet, name, symbols, name, "-k")
+        return (str(lib) if lib else None), set(exports)
 
     def make_libraries(self):
         """Build the import libraries. For system DLLs, take argument byte
         counts from game definitions and host imports. Save the names shared
         by the game and system DLLs for check_map()."""
-        decorated = dict(self.own)
+        decorated = dict(self.argument_bytes)
         for obj in self.host_side + self.host_layer + [self.built[SERVER_SOURCE]] + self.start:
-            for name in self.names(obj, False):
+            for name in self.names(obj, defined=False):
                 m = re.match(r"^__imp__(\w+)@(\d+)$", name)
                 if m:
                     decorated[m.group(1)] = int(m.group(2))
@@ -199,7 +198,7 @@ class WindowsBuild:
                 return False
             self.libraries.append(lib)
             if system:
-                self.namesakes |= set(self.own) & exports
+                self.namesakes |= set(self.argument_bytes) & exports
         return True
 
     # ---- the programs
@@ -221,9 +220,9 @@ class WindowsBuild:
                     defined_by.setdefault(parts[1], parts[-1])
                     if parts[1].startswith("__imp__"):
                         imports.add(parts[1])
-        symbol = {n: "_%s@%d" % (n, self.own[n]) for n in self.namesakes}
+        symbol = {n: "_%s@%d" % (n, self.argument_bytes[n]) for n in self.namesakes}
         wrong = sorted(n for n in self.namesakes
-                       if os.path.basename(defined_by.get(symbol[n], "?").split(":")[-1]) != self.owner[symbol[n]])
+                       if os.path.basename(defined_by.get(symbol[n], "?").split(":")[-1]) != self.defining_object[symbol[n]])
         pulled = sorted(n for n in self.namesakes if "__imp_" + symbol[n] in imports)
         print("%s: %d of %d names the game side shares with a system DLL (%s) are defined by the port's own "
               "object%s; imported: %s" % (program, len(self.namesakes) - len(wrong), len(self.namesakes),

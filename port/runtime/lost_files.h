@@ -17,12 +17,14 @@ int port_file_is_dead(const struct port_file *file);
    later whether the file is whole on a disk that is back. Files that need no sum, or can have none as they are written, are
    left without one. */
 void port_file_wrote(struct port_file *file, const void *bytes, DWORD size);
-/* Returns 1 if a read or a write may use the file as it is now. Else returns 0 with errno set: EIO after a flush that failed,
-   or EBADF while what the file holds is in doubt, which is no fault of the disk's. A write at the file's beginning ends the
-   doubt. */
+/* Returns 1 if the requested read or write may use the file now. Otherwise returns 0 and sets errno.
+   A recorded flush failure gives EIO. If the contents are in doubt, the game can still read a map copy.
+   A write at the beginning clears the doubt. Other operations while in doubt give EBADF, which does not
+   indicate a disk fault. */
 int port_file_usable(struct port_file *file, enum port_drive_use use);
-/* A flush of the file failed with this error. If its disk is lost, the last writes may be too: the next read or write
-   tries to open the file anew. */
+/* Marks a file that can be reopened if this flush error indicates a lost disk.
+   The last writes may be lost too. The next read or write that reaches port_file_usable
+   triggers a retry. An unbuffered write first reports any outstanding flush error and fails. */
 void port_file_flush_failed(struct port_file *file, int error);
 /* Opens the file anew if its disk is lost. Call it after a read or a write that failed with errno. For a file of z: or n: it
    waits until the disk is back; on another drive it tries once, after port_copies_waited. Returns 1 when the call may be

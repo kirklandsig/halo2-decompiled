@@ -1,12 +1,19 @@
-/* port/graphics/graphics_lod.h: a cube map's face and place, and the level
-   of detail of the texture reads whose place is worked out at the pixel
-   (a cube map at a direction, a flat texture or a cube map at dot
-   products, a cube map at a reflection). The same steps compile in three forms.
+/* port/graphics/graphics_lod.h: finds a cube map's face and coordinates
+   and measures how far a texture read moves across one screen pixel.
+   The read can use a direction, dot products for a flat texture or cube
+   map, or a reflection for a cube map.
+
+   lookup_rho returns the larger squared distance in the x and y screen
+   directions, measured in level 0 texels. Each caller uses this value
+   to choose the filter and level of detail.
+
+   The same calculations compile in three forms.
    graphics_plan.h uses single-precision C arithmetic for one pixel.
    graphics_pixel_lanes_levels.h uses vectors for several pixels at once.
    graphics_shader_lod.c emits SPIR-V and marks the arithmetic
    NoContraction in the drawing backend's exact fragment shader.
-   Both paths use the same rules to choose the face, filter and level.
+   The software renderer and the exact shader follow the same rules
+   for face selection, filtering and level of detail.
    graphics_plan_levels.c is not one of the three forms. It also works on
    several values at once but uses separate arithmetic for its plane
    calculations (graphics_pixel_lanes_levels.h).

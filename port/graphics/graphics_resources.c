@@ -320,8 +320,10 @@ static unsigned long long port_busy_marks[PORT_BUSY_COUNTS];
    one outside physical memory makes it wait for every queued draw.
 
    A rectangle lock covers the whole texture, including every face and level.
-   On the software path a busy test of a geometry cache block covers only
-   its first page. A queued draw already has its triangles and reads no vertex memory.
+   On the software path a busy test of a geometry cache block asks for
+   its first page. That page suffices because a queued draw already has
+   its triangles and reads no vertex memory. The range and mode rules
+   still apply.
 
    HALO2_PORT_RESOURCE_WAITS selects the wait. Unset or 1 uses the range.
    0 waits for every queued draw. With check, the device waits for the range,
@@ -395,8 +397,10 @@ static void port_busy_memory(struct D3DResource const *resource)
 	high = bytes ? ((unsigned long long)resource->Data + bytes + within) & ~(unsigned long long)within : 0;
 	if (!bytes || high > PORT_VIDEO_PHYSICAL_END)
 	{
-		/* not busy means here that every queued draw is drawn. For the geometry cache's blocks, on the
-		   software path alone, those on the block's first page are enough (port_resource_wait) */
+		/* Wait for every queued draw when the memory range is unknown.
+		   For a geometry cache block on the software path, ask
+		   port_resource_wait for just the first page. Queued draws
+		   already have their triangles and read no vertex memory. */
 		if (resource && type == 0 && !port_vulkan_on())
 			port_resource_wait(PORT_STEP_BUSY_VERTEX, resource->Data & ~within, PORT_VIDEO_PAGE);
 		else

@@ -594,7 +594,8 @@ static void set_speakers(void *movie)
     printf("levels %d\n", film_levels(movie, 0, speakers, gains, count));
 }
 
-/* Allocate the guarded rows and point surface at the first row in display order. */
+/* Allocate the guarded rows and point surface at the first row in display order.
+   Return the start of the allocation for the caller to free, or NULL if allocation fails. */
 static uint8_t *allocate_surface(const struct record *r)
 {
     long span, rows;
@@ -713,12 +714,15 @@ static int play(void)
 
 /* Reads the film's path and the options. Returns 0, or 2 for a missing path or an unknown option.
    Playing: skip=N closes the film once N pictures are shown, and close=S once S seconds have passed.
-   loop=1 goes on past the end and plays the film a second time without closing it. repeat=N opens and plays it N times.
+   loop=1 plays the film again without closing it the first time it reaches the end.
+   repeat=N opens and plays the film N times. Later opens do not restore loop=1.
    pass=MS sleeps that long before each later picture, less than 1000. clock=host uses the host's clock and threads.
    Sound: device=0 gives the player no sound device. front=1 gives it an opener in front of the game's own.
    output=0 turns the sound output off. speed=X plays at X times the rate: 0 stalls, and below 0 a packet ends at once.
    nocreate=1 refuses the stream, and refusefirst=1 refuses the first packet. surround=1 names four speakers.
-   fade=N lowers the front speakers in eight steps from picture N on. behind= and asleep= are explained below.
+   fade=N lowers the front speakers in eight steps starting after picture N.
+   Playback events start after picture 2, so fade=1 skips the first step.
+   behind= and asleep= are explained below.
    Memory: memory=1 gives the player the made-up game memory, and refuse=N then refuses the allocation number N.
    Surface: pitch= is the bytes from one row to the next, rows= the count of rows, x= and y= the picture's place.
    Output: samples=1 prints each picture's checksum and pixels. quiet=1 prints no line for a picture.

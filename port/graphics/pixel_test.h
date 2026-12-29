@@ -301,8 +301,9 @@ static void text_states(void)
 	D3DDevice_SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
 }
 
-/* interface_quad_set_material's sampler states on a stage, with one filter (a D3DTEXF_) and one address mode (a
-   D3DTADDRESS_) for all of them */
+/* Set the sampler states for one stage as interface_quad_set_material does.
+   Use the same filter (D3DTEXF_) for magnification, minification and mip levels.
+   Use the same address mode (D3DTADDRESS_) for U and V. Leave W unchanged. */
 static void sampler_states(DWORD stage, DWORD filter, DWORD address = D3DTADDRESS_CLAMP)
 {
 	set_sampler_states(stage, filter, 0, filter, address, address);

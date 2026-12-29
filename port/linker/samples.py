@@ -59,7 +59,8 @@ class SampleView(object):
     game_time     the game's clock, or None
     scripts       (game time, the script threads) as read_scripts gives them, or None
     threads       a list with one row for each thread:
-                  (thread id, is the main thread, system call or None, stack pointer, place, its callers)
+                  (thread id, is the main thread, system call number, stack pointer, place, its callers)
+                  The call number is None for a running thread and -1 for a thread stopped in its own code.
     picture       (checksum, pixels not black, distinct colours) of the frame file, or None
     output, errors    the lines the run wrote since the last call, on its two streams
     streams       the two StreamLines, whose chunks hold every line so far
@@ -164,7 +165,8 @@ class MemorySampler(WatchList):
 class Sampler(MemorySampler):
     """Sample a Linux process every `every` seconds.
     Each entry in samples is (elapsed seconds, thread rows, scripts, picture).
-    A thread row holds (id, is main, system call or None, stack pointer, instruction pointer, callers).
+    A thread row holds (id, is main, system call number, stack pointer, instruction pointer, callers).
+    The call number is None for a running thread and -1 for a thread stopped in its own code.
     scripts is (game time, script threads) or None. picture is (checksum, nonblack pixels, distinct colours) or None.
     held records each stop's duration in seconds. Set chains to "all", "main" or "none" between samples
     to choose which threads get call chains.

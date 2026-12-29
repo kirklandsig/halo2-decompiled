@@ -20,8 +20,10 @@ static void expect(int ok, const char *what)
 	}
 }
 
-/* Three nonzero coefficients force an update that reads both ends of the
-   previous predictor. The other coefficients leave it alone. */
+/* Checks that the predictor uses the previous coefficients in reverse order
+   before overwriting them. Three nonzero coefficients force an update that
+   reads both ends of the previous predictor. The remaining coefficients
+   leave it unchanged. */
 static void check_predictor(void)
 {
 	float angles[ORDER] = {asinf(0.5f), asinf(-0.5f), asinf(0.25f)};

@@ -276,8 +276,11 @@ static void set_drive_d(struct game_copy *chosen)
 	setenv(DATA_SETTING, chosen->name, 1);
 }
 
-/* Copies an image's files to disc_folder, and says how far it is. Once all are there it notes in copied-from.txt which image
-   they are from. Answers as take. */
+/* Copies an image's files to disc_folder and reports progress.
+   Sets copy->name to the destination folder. On success, records the
+   source image in copied-from.txt if possible and returns 0.
+   Returns -1 on failure or 1 if the player stops the copy.
+   In either case, why gets a message for the player. */
 static int copy_image(const struct port_disc_image *image, const char *name, struct game_copy *copy, char *why, size_t why_size)
 {
 	static char fault[PORT_DISC_WHY], text[2 * NAME + 512];
@@ -626,7 +629,11 @@ static int find_places(void)
 	return 0;
 }
 
-/* the image of last time, as take() answers for a name: the same one, at the same place */
+/* Opens the remembered image at its saved path and checks its length
+   and file list sum against the saved mark. If they match, the game
+   uses the image directly unless the copy setting requests extraction.
+   Returns 0 with the choice in copy, -1 on failure or 1 if the player
+   stops the copy. Both nonzero results put a message in why. */
 static int take_remembered_image(void)
 {
 	static char fault[PORT_DISC_WHY];
@@ -655,7 +662,12 @@ static int take_remembered_image(void)
 	return answer;
 }
 
-/* the copy of last time, as take() answers for a name */
+/* Tries the player's saved choice. A mark identifies an image.
+   For a folder, checks for a maps subfolder. If there is none but
+   the path itself ends in a component named maps, it accepts the
+   parent folder without checking that the path exists.
+   Returns 0 with the choice in copy, -1 on failure or 1 if the player
+   stops copying an image. Both nonzero results put a message in why. */
 static int take_remembered(void)
 {
 	if (*last.mark)

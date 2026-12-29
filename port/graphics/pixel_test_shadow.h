@@ -241,7 +241,9 @@ static void print_locked_words(D3DTexture *texture, char const *name)
 	printf("depth words %s %08lx\n", name, (unsigned long)sum);
 }
 
-/* A corner at a window place, window z and w (the test's window registers: z times 16777215 over w) */
+/* Send a white vertex at window coordinates x and y with window depth z and the given w.
+   The window transform multiplies clip-space z by 16777215 and divides by w.
+   Undo that transform to get the clip-space z that set_colored_window_vertex takes. */
 static void caster_corner(float x, float y, float z, float w)
 {
 	set_colored_window_vertex(x, y, z * w / DEPTH_STEPS, w, 0xffffffffu);

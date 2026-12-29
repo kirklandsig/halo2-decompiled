@@ -50,9 +50,12 @@ static inline __attribute__((always_inline)) void port_raster_prepare_slot(struc
 	q->answered = 0;
 }
 
-/* Moves the epoch that the memory should be at on by one, for a draw, a clear or a copy of the device's own. If the memory's
-   epoch is another one, something else has written: that is noted, and every kept level is compared with the memory before it
-   is read again. */
+/* Advances the queue's expected memory epoch by one for a draw, a clear
+   or a copy back to a swizzled target.
+   If the actual epoch differs before this step, something else may have
+   changed memory. The queue records the difference and requires a check
+   against memory before another draw reuses a cached texture level.
+   A draw that already uses the level keeps it for the rest of the draw. */
 void port_raster_epoch_own(void);
 
 /* what the device's thread waits for */

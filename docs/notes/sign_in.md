@@ -16,9 +16,13 @@ the scan and leaves the remaining flags untouched.
 Once all required services pass, both paths refresh mute lists for signed-in users who
 are not guests. They then report an empty state for these users. The service takes that as hidden, so friends
 see them as offline until the game reports what they really do.
-Next the game calls `voice_start_engine`, finds the first eligible non-guest controller
-and requests user settings. All controllers share one request, so this call starts at most one
-download. Guests get the default access level.
+Next the game calls `voice_start_engine` and finds the first signed-in controller
+whose user is not a guest. It keeps that controller for the three file requests below.
+
+[User settings](../../src/network/online/bungienet_user_settings.cpp) use a separate
+search. `bungienet_user_settings_request_all` checks each signed-in user whose access
+level is unknown. All controllers share one request, so this call starts at most one
+download. Guests get the default access level even while a download is running.
 
 Only type 0 uses the controller lookup for three file requests, in order. It asks for the
 network configuration, matchmaking playlists and message of the day. It then tries to

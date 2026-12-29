@@ -31,7 +31,8 @@ STILL_VIEW, STILL_WALK = 0.5, 0.05                      # degrees between two lo
 
 
 def probe_name(note):
-    """The measurement a step's comment asks for, or None."""
+    """Return the measurement name, "program stops", or None if the comment requests neither.
+    The step driver handles "program stops" without starting a measurement."""
     m = PROBE_RE.search(note or "")
     return m.group(1) or m.group(2) if m else None
 

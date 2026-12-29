@@ -75,7 +75,7 @@ void port_vulkan_memory_compare_counts(unsigned long long counts[PORT_COMPARED_C
 	port_vk_copy_counts(counts, port_vk_memory_compares, sizeof(port_vk_memory_compares));
 }
 
-/* target_copies.h indexes port_vk_depth_reads_of by whether the draw asks for raw depths. */
+
 enum { PORT_VK_PACKED_DEPTH = 0, PORT_VK_RAW_DEPTH = 1 };
 
 /* Depth buffers converted to colour textures on the card, then reads left to video memory. */

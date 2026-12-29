@@ -26,7 +26,8 @@ from tests.made_up import FakeMemory
 
 
 def write_bitmap(path, width, height, data):
-    """Write a 32-bit BMP with the supplied pixel bytes, bottom up for positive heights and top down for negative."""
+    """Write a 32-bit BMP without changing the order of the supplied pixel bytes.
+    Supply rows from bottom to top for a positive height and from top to bottom for a negative height."""
     with open(path, "wb") as f:
         f.write(b"BM" + struct.pack("<IIIIiiHHIIiiII", 54 + len(data), 0, 54, 40, width, height, 1, 32, 0, len(data),
                                     0, 0, 0, 0) + data)
@@ -46,7 +47,9 @@ def draw_picture(path, lines, shift=0, width=160, height=120):
 
 
 class PictureComparison(NamedTuple):
-    """The two fractions of missing writing and the verdict in one row of pictures.py's report."""
+    """Hold the two missing fractions and the verdict from one row of pictures.py's report.
+    Each fraction is the largest share of writing pixels without a nearby match in any sampled
+    band of rows. The two fractions measure opposite directions."""
     missing_from_second: float
     missing_from_first: float
     different: bool

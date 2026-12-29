@@ -63,7 +63,8 @@ union port_library_event
 	uint8_t bytes[56];
 };
 
-/* the kind of the event that tells of a display which came or went */
+/* Display and window events put their subtype at the same offset. When a display
+   goes away, port_library_display_went reads that subtype through window.what. */
 #define PORT_LIBRARY_DISPLAY_EVENT 0x150u /* SDL_DISPLAYEVENT */
 
 /* a rectangle on the desktop, or in the window's inside (SDL_Rect) */
@@ -206,7 +207,7 @@ int port_library_card_draws(void);
 int port_library_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture);
 /* the wait for the display's refresh, where the player asked for one: off for a while, and on again */
-void port_library_refresh_wait(int on);
+void port_library_switch_refresh_wait(int on);
 /* the graphics device was lost, and the textures with it */
 void port_library_device_lost(void);
 

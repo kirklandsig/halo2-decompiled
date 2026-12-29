@@ -126,7 +126,10 @@ static int start_program(const char *path, char const *const *words)
 }
 #endif
 
-/* Runs this program, PATH, once more with the environment as it is now. Returns its status, or 127 when it did not start. */
+/* Run this program again with the current settings. Set PORT_TEST_SECOND_START
+   so the new program does not start another copy. On Windows, run PATH and
+   return its exit status. On Linux, the new program replaces this process.
+   Return 127 if the program fails to start. */
 static int run_again(const char *path)
 {
 	static char const *const words[] = {"settings_file_test", 0};

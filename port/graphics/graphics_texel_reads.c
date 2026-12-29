@@ -246,7 +246,10 @@ static inline __attribute__((always_inline)) unsigned port_texel_sign_bit(int ch
 	return channel == 3 ? 1u : 2u << channel;
 }
 
-/* one texel's bytes at p (a format that is not compressed) */
+/* Decode one uncompressed texel at p into four floats in out, in red,
+   green, blue, alpha order. For a pair of bytes, s->kind includes the
+   sign bits and this function applies them. The caller applies s->signs
+   after this read. */
 void port_texel_bytes(struct port_sampler const *s, BYTE const *p, float out[4])
 {
 	unsigned v;
@@ -471,8 +474,10 @@ void port_sample3(struct port_sampler const *s, float u, float v, float w, int l
 
 /* ---- a whole level's texels ---- */
 
-/* one level of a sampler's texture as a sampler of its own (the level
-   table left out: nothing that reads a texel needs it) */
+/* Set up out to read texels from one level of sampler. Use level zero
+   if the requested level is outside the table. The copy keeps the level
+   count but omits the table because texel reads do not need it.
+   Use the original sampler to select another level. */
 void port_sampler_level_of(struct port_sampler const *sampler, DWORD level, struct port_sampler *out)
 {
 	memcpy(out, sampler, offsetof(struct port_sampler, mips));

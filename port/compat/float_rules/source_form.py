@@ -25,8 +25,9 @@ def named(lines):
 
 
 def bits_as_floats(lines):
-    """The function with each float that is read from memory as a whole number read as a float. clang does so for ARM where a vector
-    call takes the same number's bits, and turns it into a float behind that; the rules ask which floats lie in memory."""
+    """Replace an integer load followed by a conversion of its bits to float with a float load.
+    On ARM, clang loads the bits as an integer when a vector call needs them that way.
+    Keep the integer form for those uses. The rounding rules need to see which floats come from memory."""
     taken = {}                                           # {the whole number: the floats that its bits are taken for}
     for m in filter(None, map(BITS_TAKEN.match, lines)):
         taken.setdefault(m.group(2), []).append(m.group(1))
@@ -260,7 +261,8 @@ def in_floats(lines):
 
 def equal_results(lines, repeated, asked):
     """Reuse the result of a math call or calculation when every path to it passes through
-    the same calculation first. Reuse squares and sums of squares only within one basic block.
+    the same calculation first. Leave functions without math calls unchanged.
+    Reuse squares and sums of squares only within one basic block.
     Clang keeps separate calls because each can report an error of its own.
 
     When two conversions to float become one, add the surviving name to repeated if each

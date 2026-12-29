@@ -67,7 +67,8 @@
      A console write waits up to a minute for port_strict_selecting
      to clear, as if the player has selected text in the window.
      port_strict_lines counts completed writes.
-     port_strict_closed counts how often CloseHandle closes that handle.
+     port_strict_closed counts calls to CloseHandle with the last console
+     handle opened, even if the close fails.
      NtClose does not know a console handle of a Windows before 8.
    - A nonzero port_strict_language overrides the user's UI language.
    - Hide GetSystemTimePreciseAsFileTime to simulate Windows before 8.
@@ -118,7 +119,7 @@ unsigned long *__cdecl __doserrno(void);
 
 /* The test's settings and the counts it reads (host_layer_test.c). The
    first comment of this file explains most of them.
-   port_strict_shared counts the shared locks that the tested code takes.
+   port_strict_shared_locks counts the shared locks that the tested code takes.
    port_strict_box_open is 1 while a message window is open. The test sets
    it to 0 to close the window. port_strict_boxes counts the windows opened,
    port_strict_boxes_most is the most that were open at once, and

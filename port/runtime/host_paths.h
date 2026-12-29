@@ -48,7 +48,8 @@ int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, siz
 
 /* The milliseconds since the last file or folder of a save was done; 0
    while one is being written or made, and -1 where this program has made
-   none. A save is several files, one soon after the other, so the phone app
+   none. The count stops at 0x7fffffff milliseconds (files.c).
+   A save is several files, one soon after the other, so the phone app
    waits for a quarter second of quiet before it pauses the game
    (port/compat/not_x86/app_clock.h). The game's map copies, its lists on
    z: and n: and the settings beside them are no saves. Any thread may call

@@ -7,6 +7,10 @@
    the levels. port_level_chain_of caches their layout. port_sampler_setup_mips
    copies the cached levels when they fit or finds them one at a time.
 
+   The anisotropic filter section gives the settings and tables for taking
+   several texture samples along a slant. Names with "spread" refer to these
+   samples. Start with port_pixel_spreads to see which stages can take them.
+
    What the game's code shows:
    - The loading text (text_draw_characters through interface_quad_set_material) sets its font
      on stage 0: the 256 x 256 bitmap font_render_cache_initialize makes (bitmap format 9,

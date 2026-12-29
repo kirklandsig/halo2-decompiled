@@ -147,8 +147,9 @@ static void hits_plan_file(char *file)
 	path(file, hits_directory, name);
 }
 
-/* whether a shot from one player's eyes to where it would aim at another gets
-   there: no wall, glass or crate is between them. The collision ray needs
+/* Returns true if the line from the shooter's eyes to the victim's chest
+   is clear of walls, glass, crates and other obstacles. This check uses
+   the chest even when the shooter aims elsewhere. The collision ray needs
    the full displacement from the eye position, before normalization. */
 static bool hits_reaches(long shooter, const real *at, long victim, const real *there)
 {
@@ -459,7 +460,11 @@ static void hits_host_frame(void)
 	}
 }
 
-/* every copy: what became of a meeting under way */
+/* Records what this copy sees of one meeting each frame. Before firing
+   is due, it measures the distance and checks the line of fire. From
+   then on it counts shots and signs of damage and records when it first
+   sees a shot, damage or death. hits_attack counts attacks that use
+   button presses instead of rounds. */
 static void hits_look(s_hits_seen *seen, unsigned int now)
 {
 	bool begun = (int)(now - seen->from) >= 0;

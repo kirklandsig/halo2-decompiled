@@ -31,7 +31,8 @@ final class Tilt implements SensorEventListener {
         this.rotation = rotation;
     }
 
-    // Starts or stops the gyroscope as the game wants it. Nobody looks for the sensor before the first time.
+    // Starts or stops the gyroscope as the game requests. Tilt waits until the game asks for turns
+    // before it looks for the sensor.
     void poll() {
         boolean wanted = Bridge.tilt(0, 0);
         if (wanted == listening)

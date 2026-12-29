@@ -128,8 +128,9 @@ extern "C" __declspec(dllimport) void *__stdcall VirtualAllocEx(void *process, v
 enum { HOST_MEM_RESERVE = 0x2000, HOST_PAGE_NOACCESS = 1 };
 enum { HOST_RTLD_NOW = 2, HOST_PROCESS_TERMINATE = 1, HOST_EVENT_CLOSE = 2 };
 
-/* 64 KB of the test's own at an address, or anywhere for a null one, reserved without access; a null pointer where
-   something else is there */
+/* Reserve 64 KB without access and return its address. Pass NULL to let
+   Windows choose the address. Return NULL if the reservation fails,
+   including when something already occupies the requested address. */
 #define OWN_MEMORY "other memory of the program"
 static void *own_memory(void *address)
 {
@@ -263,8 +264,8 @@ static void check_starts(int again, const char *there, int count, char **words)
 	char *rest;
 	if (wanted)
 	{
-		/* "3", or "3+" where the host's own libraries may be in the way once
-		   more */
+		/* "3" requires exactly three restarts. "3+" allows three or more
+		   because the host's libraries may also occupy a required range. */
 		const long least = strtol(wanted, &rest, 10);
 		TEST_CHECK("port_host_places_again", "the program started again as often as it took",
 			again == least || (*rest == '+' && again > least));
@@ -342,8 +343,9 @@ static void check_refused_memory()
 		port_host_map_twin(g_first_view, g_second_view, g_view_length) == -1);
 }
 
-/* what sits in a range, asked of one that only the test's own memory can hold: the system chooses where it lies. (In a
-   fixed place one of the system's libraries may have been first) */
+/* Check that port_host_place_holder identifies the test's own memory.
+   Let the system choose the address so a system library cannot already
+   occupy the range we ask about. */
 static void check_holder()
 {
 	char words[96];

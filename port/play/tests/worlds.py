@@ -1,6 +1,6 @@
 """Simulate parts of the game for the driver's tests without using the game or its data.
 
-Start with ToyWorld.run for the walk through levels two and three, ToyAim.on for a fight
+Start with ToyWorld.run for the walk through levels two and three, ToyAim.fight_shares for a fight
 with a moving target, or ToyRide.run for boarding and driving a vehicle.
 MadeUpMap builds the map that the route planner reads. made_up_level and NoPlanner
 let tests supply a later level or a planner that never answers."""
@@ -15,9 +15,9 @@ from planner.floors import Frame
 from driver import geometry, look, objects, watches
 from driver.enemies import Actor
 from driver.levels import later, level3, level4, level5
-from driver.pace import PaceSample
+from driver.pace import FIGHT_TICKS, PaceSample, TICKS_PER_SECOND
 from driver.watches import Vitality
-from tests.common import box_reads, walk_of
+from tests.common import NO_SEAT, box_reads, pool_handle, walk_of
 
 MADE_UP = 4                 # a made-up later level's count of trigger volumes
 
@@ -84,7 +84,7 @@ class ToyWorld:
 
     RATE = 27
 
-    def __init__(self, drive, path, start=780.0):
+    def __init__(self, path, start=780.0):
         self.path, self.sec, self.T = path, start, 0
         self.start = start
         self.read_to, self.queue = 0, []
@@ -293,29 +293,76 @@ def move_on_foot(position, yaw_degrees, stick, step):
     position[:2] = walked(position, math.radians(yaw_degrees), stick, step)
 
 
-class ToyAim:
+class ScriptedPad:
+    """Read the driver's lines in batches and apply the stick and trigger changes shared by fights and rides.
+    Each simulation supplies step_made to handle what only it needs from a line."""
+
+    READ_INTERVAL = 0.05   # seconds
+
+    def __init__(self, fps):
+        self.fps = fps
+        self.wait, self.steps, self.made = [], [], 0
+        self.stick, self.feet, self.trigger = (0.0, 0.0), (0.0, 0.0), False
+
+    def schedule_lines(self, now):
+        """Count delays from the start of this read, with at most one game tick per frame."""
+        due = now
+        for line in self.wait:
+            delay, *words = line.split()
+            if delay.endswith("t"):
+                due += float(delay[1:-1]) / min(self.fps, TICKS_PER_SECOND)
+            else:
+                due += float(delay[1:])
+            self.made += 1
+            self.steps.append((due, self.made, words))
+        self.wait.clear()
+
+    def apply_due_steps(self, now):
+        """Apply due steps in time order. A drop cancels pending steps from earlier lines, even in this batch."""
+        for step in sorted(self.steps):
+            due, line, words = step
+            if due > now or step not in self.steps:
+                continue
+            self.steps.remove(step)
+            if words[0] == "drop":
+                self.steps = [pending for pending in self.steps if pending[1] > line]
+            elif words[:2] == ["stick", "right"]:
+                self.stick = (float(words[2]), float(words[3]))
+            elif words[:2] == ["stick", "left"]:
+                self.feet = walk_of(*words[2:])
+            elif words[1] == "right-trigger":
+                self.trigger = words[0] == "down"
+            self.step_made(line, words, now)
+
+
+class ToyAim(ScriptedPad):
     """Test the driver's aim against a moving target that changes direction.
     The look stick uses the game's dead zone and stretches, with a made-up turn curve and speeds.
     Read the script every 0.05 seconds and apply each step when due.
 
-    on() returns two fractions of the whole fight's duration. The first counts time on target.
-    The second counts time on target with the trigger held."""
+    fight_shares() returns two fractions of the requested duration. The first counts time on target.
+    The second counts time on target with the trigger held. Both count the whole last frame."""
 
-    IGNORED_TRIGGER_DURATION = "4t"
     CURVE, THRESHOLD, RAMPS, SPEED = [0.0, 0.07, 0.15, 0.35, 1.0], 0.9, ((0.4, 2.0), (0.4, 1.6)), (120.0, 60.0)
 
     def __init__(self, drive, seed, fps=27.0, slow=0.0):
-        self.rnd, self.fps, self.slow = random.Random(seed), fps, slow
-        self.wait, self.steps, self.made, self.sent, self.told = [], [], 0, 0, []
+        super().__init__(fps)
+        self.rnd, self.slow = random.Random(seed), slow
+        self.sent, self.told = 0, []
         self.driver = drive.Driver(self.send, lambda: "", lambda t: None, [], drive.parse_opts([]))
         self.driver.s.update(origin=(0.0, 0.0, 0.0), start_facing=0.0, team=1, vitality=Vitality(1, 1, 1, 0.6), goal=0, passed=[])
         self.yaw, self.pitch, self.held = self.rnd.uniform(-170, 170), self.rnd.uniform(-20, 20), [0.0, 0.0]
-        self.stick, self.feet, self.trigger, self.pos = (0.0, 0.0), (0.0, 0.0), False, [0.0, 0.0, 0.0]
+        self.pos = [0.0, 0.0, 0.0]
 
     def send(self, lines):
+        """Return the last line number so the driver can match a turn with the frame that applied it."""
         self.wait.extend(lines)
         self.sent += len(lines)
         return self.sent
+
+    def step_made(self, line, words, now):
+        """Record the line and time for the driver's next sample."""
+        self.told.append((line, now))
 
     @staticmethod
     def stretched(x, y):
@@ -331,75 +378,62 @@ class ToyAim:
             x, y = (max(-1.0, min(1.0, v * math.sqrt(1.0 + slope * slope))) for v in (x, y))
         return x, y
 
-    def schedule_lines(self, t):
-        """Turn the pending script lines into steps with due times measured from t."""
-        at = t
-        for line in self.wait:
-            w = line.split()
-            at += float(w[0][1:-1]) / min(self.fps, 30.0) if w[0].endswith("t") else float(w[0][1:])
-            self.made += 1
-            self.steps.append((at, self.made, w[1:]))
-        del self.wait[:]
-
-    def apply_due_steps(self, t):
-        """Apply the steps due by t and record their line numbers for the driver."""
-        for step in sorted(self.steps):
-            if step[0] > t or step not in self.steps:
-                continue
-            self.steps.remove(step)
-            w = step[2]
-            self.told.append((step[1], t))
-            if w[0] == "drop":
-                self.steps = [q for q in self.steps if q[1] > step[1] or q[2][0] == "let"]
-            elif w[:2] == ["stick", "right"]:
-                self.stick = (float(w[2]), float(w[3]))
-            elif w[:2] == ["stick", "left"]:
-                self.feet = walk_of(*w[2:])
-            elif w[-1] != self.IGNORED_TRIGGER_DURATION and w[1] == "right-trigger":
-                self.trigger = w[0] in ("down", "press")
-                if w[0] == "press":                 # (its release stays, whatever is dropped)
-                    self.steps.append((step[0] + int(w[2][:-1]) / min(self.fps, 30.0), 0, ["let", "right-trigger"]))
-
     def target_offset(self, target):
         """Return the horizontal angle from the view to the target in degrees."""
         return geometry.half_turn(geometry.bearing(self.pos, target) - self.yaw)
 
-    def on(self, seconds=6.0):
+    def walk_and_turn(self, target, rule, dt, ticks):
+        """Walk for this frame and turn the view. If slowdown is enabled, use the angle before moving
+        to decide whether to slow the turn near the target."""
+        near = abs(self.target_offset(target)) < 8.0
+        move_on_foot(self.pos, self.yaw, self.feet, geometry.SPEED * ticks)
+        for k, v in enumerate(self.stretched(*self.stick)):
+            full = abs(v) >= self.THRESHOLD
+            was = self.held[k] if full else 0.0
+            self.held[k] = was + dt if full else 0.0
+            turn = rule.turn(k, v, dt, was) * (1.0 if v > 0 else -1.0) * (1.0 - self.slow * near)
+            if k == 0:
+                self.yaw -= turn
+            else:
+                self.pitch = max(-85.0, min(85.0, self.pitch + turn))
+
+    def aim_hits(self, target, distance):
+        """Test the new aim against the target's angular size at the distance before the step."""
+        center_height, half_width, half_height = -0.25, 0.22, 0.35
+        high = math.degrees(math.atan2(center_height, distance)) - self.pitch
+        return (abs(self.target_offset(target)) < math.degrees(math.atan2(half_width, distance)) and
+                abs(high) < math.degrees(math.atan2(half_height, distance)))
+
+    def fight_shares(self, seconds=6.0):
         """Run one fight of this many seconds and return the two fractions that the class comment describes.
         Each frame moves the target, makes the script steps that are due, walks the unit, turns the view and scores
         the aim. The aim is on the target within 0.22 to the side and 0.35 up or down of a point 0.25 below the view's
         level, at the target's distance. At each sample the driver gets new readings and goes on with the fight."""
         rnd = self.rnd
         rule = look.Look(self.CURVE, self.THRESHOLD, self.RAMPS, self.SPEED)
+        # When moving, the target covers 1.2 units per real second at 30 fps or more.
+        # Below 30 fps, its speed falls in proportion to the configured frame rate.
+        target_speed = 1.2 * min(1.0, self.fps / TICKS_PER_SECOND)
         far, turned, way, t, tick = rnd.uniform(2.5, 7.0), rnd.uniform(-3, 3), 1, 0.0, 1000.0
         sample, read, good, fired, pace = 0.0, 0.0, 0.0, 0.0, []
         while t < seconds:
             dt = rnd.uniform(0.8, 1.25) / self.fps
-            t, tick = t + dt, tick + min(1.0, dt * 30.0)
+            ticks = min(1.0, dt * TICKS_PER_SECOND)
+            t, tick = t + dt, tick + ticks
             way = rnd.choice((-1, 0, 1)) if rnd.random() < 0.7 * dt else way
-            turned += way * 1.2 * min(1.0, self.fps / 30.0) * dt / far      # (clock time scaled by the expected tick rate)
+            turned += way * target_speed * dt / far
             target = (far * math.cos(turned), far * math.sin(turned), 0.0)
             if t >= read:
-                read = t + 0.05
+                read = t + self.READ_INTERVAL
                 self.schedule_lines(t)
             self.apply_due_steps(t)
-            flat = math.dist(target, self.pos)
-            off = self.target_offset(target)
-            move_on_foot(self.pos, self.yaw, self.feet, geometry.SPEED * min(1.0, dt * 30.0))
-            for k, v in enumerate(self.stretched(*self.stick)):
-                self.held[k], was = (self.held[k] + dt, self.held[k]) if abs(v) >= self.THRESHOLD else (0.0, 0.0)
-                turn = rule.turn(k, v, dt, was) * (1.0 if v > 0 else -1.0) * (1.0 - self.slow * (abs(off) < 8.0))
-                if k == 0:
-                    self.yaw -= turn
-                else:
-                    self.pitch = max(-85.0, min(85.0, self.pitch + turn))
-            off = self.target_offset(target)
-            high = math.degrees(math.atan2(-0.25, flat)) - self.pitch
-            hit = abs(off) < math.degrees(math.atan2(0.22, flat)) and abs(high) < math.degrees(math.atan2(0.35, flat))
+            distance = math.dist(target, self.pos)
+            self.walk_and_turn(target, rule, dt, ticks)
+            hit = self.aim_hits(target, distance)
             good, fired = good + dt * hit, fired + dt * (hit and self.trigger)
             pace.append(PaceSample(t, tick))
             if t >= sample:
-                sample, dr = t + max(0.12, 4.0 / min(self.fps, 30.0)), self.driver
+                sample, dr = t + max(0.12, FIGHT_TICKS / min(self.fps, TICKS_PER_SECOND)), self.driver
                 y, p = math.radians(self.yaw), math.radians(self.pitch)
                 dr.s.update(pace_samples=pace[-150:], hit_at=int(tick), actors=[Actor(0, 60, 3, target, 3, 2.0 - 0.2 * fired)],
                             view=(self.yaw, self.pitch))
@@ -411,7 +445,7 @@ class ToyAim:
         return good / seconds, fired / seconds
 
 
-class ToyRide:
+class ToyRide(ScriptedPad):
     """Test how the driver finds, boards and drives a vehicle. The script works as in ToyAim.
     Hold the action button beside a seat to board. The look stick turns the view at a fraction
     of its speed on foot. The vehicle turns towards the view and the move stick drives it; the
@@ -424,14 +458,14 @@ class ToyRide:
     taken means that somebody already sits in the vehicle.
     flags holds two flag words, for a wreck and for a vehicle closed to players. Nobody can board unless both are 0."""
 
-    # ToyAim.schedule_lines, which run borrows, reads fps. KIND is the vehicle's number in the table of vehicle types.
+    # KIND is the vehicle's number in the table of vehicle types.
     # TAGS is the address of that table in memory().
-    fps, KIND, TAGS = 30.0, 2, 0x100000
+    KIND, TAGS = 2, 0x100000
     POOL, UNIT, CAR, OTHER_CAR = 0x1000, 0x200000, 0x201000, 0x202000
     # Each seat gives the marker's (forward, left) offset in the vehicle, its facing angle,
     # the allowed angle of approach and how far the unit may look away from the marker, in degrees.
     SEATS = {0: (((0.07, 0.26), 80.0, 70.0, 70.0),), 2: (((0.18, 0.0), 180.0, 110.0, 60.0),)}
-    TICK = 1.0 / 30.0
+    TICK = 1.0 / TICKS_PER_SECOND
     # The speeds of the fourth level's vehicle and of the fifth's with the stick at full, in distance a tick. The fifth's
     # goes backward when the stick points at least REVERSES_FROM degrees away from its front.
     FASTEST, FIFTH_FASTEST, REVERSES_FROM = 0.25, 0.16, 110.0
@@ -440,12 +474,13 @@ class ToyRide:
 
     def __init__(self, drive, unit, vehicle, goal=1053, wall=None, share=0.6, taken=False, opts=(),
                  other=None, rock=None, flags=(0, 0)):
+        super().__init__(TICKS_PER_SECOND)
         self.rock, self.up, self.least, self.flags = rock, 1.0, 1.0, flags
         self.other, self.place_no = other, 0                    # (which of the vehicle's seats the button takes)
-        self.t, self.tick, self.wait, self.made, self.steps, self.logs = 10.0, 5000.0, [], 0, [], []
+        self.t, self.tick, self.logs = 10.0, 5000.0, []
         self.pos, self.yaw, self.pitch = list(unit), 90.0, 0.0
         self.at, self.head, self.speed, self.wall, self.share = list(vehicle), -100.0, 0.0, wall, share
-        self.seat, self.taken, self.feet, self.stick, self.trigger, self.hold = None, taken, (0, 0), (0, 0), False, None
+        self.seat, self.taken, self.hold = None, taken, None
         self.boxes, self.fired, self.spot = [], 0, True         # (spot: whether it turns while it stands)
         self.driver = dr = drive.Driver(self.send, lambda: "", self.logs.append, [], drive.parse_opts(list(opts)))
         dr.memory, dr.s["level_seen_at"], dr.s["play"] = self.memory, 0.5, 1.0
@@ -488,7 +523,7 @@ class ToyRide:
         struct.pack_into("<IIIII", unit, 0, 0xabc, 0, 0, none, none)
         struct.pack_into("<h", unit, objects.SEAT, 0 if self.seat or self.taken else -1)
         struct.pack_into("<IIIII", car, 0, 0xe0000 + self.KIND, 0, 0, none,
-                         0x770005 if self.seat or self.taken else none)
+                         pool_handle(0x77, 5) if self.seat or self.taken else none)
         struct.pack_into("<I", car, objects.PARENT, none)
         h = math.radians(self.head)
         struct.pack_into("<12f", car, objects.PLACE, *self.at, math.cos(h), math.sin(h), 0.0, 0.0, 0.0, self.up,
@@ -506,8 +541,9 @@ class ToyRide:
              watches.PLACE: struct.pack("<3f", *(self.pos if not self.seat else (0.0, 0.0, 0.3))),
              watches.FACING: struct.pack("<3f", math.cos(y) * math.cos(p), math.sin(y) * math.cos(p), math.sin(p)),
              watches.VITALITY: struct.pack("<4f", 30.0, 70.0, 1.0, 1.0), look.VIEW: struct.pack("<2f", y, p),
-             watches.POOL: self.POOL, watches.VEHICLE_TYPES: self.TAGS, watches.RIDE: 0x990009
-             if self.seat else 0xffffffff, watches.RIDE_SEAT: self.place_no if self.seat else 0xffff}
+             watches.POOL: self.POOL, watches.VEHICLE_TYPES: self.TAGS,
+             watches.RIDE: pool_handle(0x99, 9) if self.seat else 0xffffffff,
+             watches.RIDE_SEAT: self.place_no if self.seat else NO_SEAT}
         if self.seat:
             r.update(zip(watches.RIDE_READS[2:], (struct.pack("<3f", *v) for v in (
                 self.at, (math.cos(h), math.sin(h), 0.0), (0.0, 0.0, self.up),
@@ -524,12 +560,9 @@ class ToyRide:
         while self.t < end:
             self.t, self.tick = self.t + self.TICK, self.tick + 1.0
             if self.t >= read:
-                read = self.t + 0.05
-                ToyAim.schedule_lines(self, self.t)
-            for step in sorted(self.steps):
-                if step[0] <= self.t and step in self.steps:
-                    self.steps.remove(step)
-                    self.apply_step(step)
+                read = self.t + self.READ_INTERVAL
+                self.schedule_lines(self.t)
+            self.apply_due_steps(self.t)
             self.turn_view()
             if self.hold and self.tick >= self.hold - 10:           # (held long enough: into the seat, or out of it)
                 self.hold = None
@@ -545,19 +578,10 @@ class ToyRide:
                 return True
         return until is None
 
-    def apply_step(self, step):
-        """Apply one vehicle command, including a timed hold to board or leave."""
-        _, line, w = step
-        if w[0] == "drop":
-            self.steps = [q for q in self.steps if q[1] > line]
-        elif w[:2] == ["stick", "right"]:
-            self.stick = (float(w[2]), float(w[3]))
-        elif w[:2] == ["stick", "left"]:
-            self.feet = walk_of(*w[2:])
-        elif w[1] == "right-trigger":
-            self.trigger = w[0] == "down"
-        elif w[1] == "x-button":
-            self.hold = self.tick + int(w[2][:-1])
+    def step_made(self, line, words, now):
+        """Time a hold of the action button to board or leave the vehicle."""
+        if words[1:2] == ["x-button"]:
+            self.hold = self.tick + int(words[2][:-1])
 
     def turn_view(self):
         side, up = (math.copysign(self.look.turn(k, v, self.TICK, 0.0), v) * (self.share if self.seat else 1.0)

@@ -475,7 +475,8 @@ def run_own(exe, job):
 
 def fill_own_list(filler, full):
     """Run three levels of levels_test.cpp to write their shapes to full.
-    The list contains more shapes than some runs can prepare at startup."""
+    In the "behind" run, the saved shapes and the game's own passes together
+    need more pipelines than the device keeps."""
     env = settings_for_shapes()
     env.update(shape_vulkan_settings(), HALO2_PORT_SHAPES=str(full), HALO2_PORT_OWN_SHAPES="0",
                HALO2_PORT_VULKAN_OPEN_SHAPES="0", LP_NUM_THREADS="2")
@@ -518,7 +519,9 @@ def check_own_made(got, check):
     check(got["off"]["own"] == [OWN_PASSES, 0, 0, 0, OWN_PASSES], "off: not every shape made at its draw: %s" % got["off"]["own"])
     check(got["alone"]["own"] == [OWN_PASSES] * 4 + [0], "alone: a pass's shape not made ahead as a level's are off: %s" %
           got["alone"]["own"])
-    # (a file with more shapes than there is room for leaves the game's own their places, and their turn before its own)
+    # "behind" must reserve room for all 220 of the game's passes. That leaves
+    # 36 places for the 147 saved shapes. "turn" checks that the device prepares
+    # the game's passes before it finishes half the saved list.
     check("behind" in got and got["behind"]["own"] == [OWN_PASSES] * 4 + [0],
           "behind: a pass's shape not made ahead with a file that fills the room: %s" % got.get("behind", {}).get("own"))
     turn = numeric_rows(got["turn"]["lines"], "turn") if "turn" in got else []

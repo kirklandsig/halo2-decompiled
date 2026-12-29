@@ -1,5 +1,6 @@
-"""port/window/demo_library.py: find a 32-bit x86 SDL 2 library for the Linux game before the build.
-A 64-bit desktop may have only the 64-bit library (docs/demo.md, "Whether the window opened")."""
+"""Find a 32-bit x86 SDL 2 library for the Linux game before the build.
+A 64-bit desktop may have only the 64-bit library (docs/demo.md, "Whether the window opened").
+On Wayland, also check for 32-bit libEGL. If it is missing, warn about possible mouse trouble under X."""
 
 import os
 import shutil

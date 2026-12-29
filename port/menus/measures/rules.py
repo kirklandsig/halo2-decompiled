@@ -1,15 +1,13 @@
 """{game holds NAME}: whether a running game shows what its variant sets, in one look at its level.
 Start with judge_level. docs/measuring.md names the settings by their numbers ("How a game ends")."""
 from measures.game import (
-    ASSAULT, CARRIED_CAMOUFLAGE, CLOCK_SLACK, CTF, GRENADE_PLACE, JUGGERNAUT, KING, NEUTRAL, NEUTRAL_MODE, ODDBALL,
+    ASSAULT, CLOCK_SLACK, CTF, GRENADE_PLACE, JUGGERNAUT, KING, NEUTRAL, NEUTRAL_MODE, ODDBALL,
     ONE_SIDED, POWER_PLACE, TEAMS_MOST, TERRITORIES, WEAPON_PLACE, Level, has_teams, placed, read_game,
     settings_of, start_choices)
 from measures.layout import TICKS
 from measures.places import COUNTDOWN_TOLERANCE_SECONDS, respawn_seconds
 from runner.memory import read_block
 
-# Fields of Level.carried used here alongside CARRIED_CAMOUFLAGE.
-CARRIED_SHIELD, CARRIED_GRENADES, CARRIED_WEAPONS = 0, 2, 3
 TRIPLE_SHIELDS = 2
 SHIELDS = {0: 1.0, 1: 0.0, TRIPLE_SHIELDS: 3.0}         # game_engine_get_maximum_shield, by setting 0x13
 HANDICAPS = {0: 1.0, 1: 0.75, 2: 0.5, 3: 0.25}           # the same, by the player's handicap
@@ -81,8 +79,8 @@ def judge_type(look):
         return [("the hill", "setting 0x28 at %d s" % values[0x28], "%d ticks left of it" % got["hill"][1],
                  0 < got["hill"][1] <= values[0x28] * TICKS if values[0x28] else True)]
     if engine == ODDBALL:
-        return [("balls", "setting 0x2b at %d" % values[0x2b], "%d in the level" % len(got["things"]),
-                 len(got["things"]) == values[0x2b])]
+        return [("balls", "setting 0x2b at %d" % values[0x2b], "%d in the level" % len(got["objectives"]),
+                 len(got["objectives"]) == values[0x2b])]
     if engine not in (CTF, ASSAULT):
         return []
     # In ONE_SIDED mode, one participating team has a flag in Capture the Flag.
@@ -90,7 +88,7 @@ def judge_type(look):
     what, setting, one_sides = (("flags", 0x32, "one side's") if engine == CTF
                                 else ("bombs", 0x3b, "one for each side but the first"))
     value, sides = values[setting], set(player["team"] for player in look.players.values())
-    there = sorted(got["things"])
+    there = sorted(side for _, side, _ in got["objectives"])
     if value == NEUTRAL_MODE:
         right = there == [NEUTRAL]
     elif value == ONE_SIDED:
@@ -121,7 +119,7 @@ def judge_shields(look):
     shield = SHIELDS[mode]
     want, shields = {}, {}
     for i, unit in look.alive.items():
-        shields[i] = unit[CARRIED_SHIELD]
+        shields[i] = unit.shield
         maximum = shield
         if i in look.juggernauts:
             maximum = SHIELDS[TRIPLE_SHIELDS] if look.values[0x47] else min(shield, 1.0)
@@ -148,9 +146,9 @@ def judge_bodies(look):
                 bool(sensors) and [bool(s and s[0]) for s in sensors] == want))
     want = [bool(look.setting(i, 0x48, 0x15)) for i in alive]
     out.append(("camouflage", " ".join("on" if on else "off" for on in want),
-                " ".join("%.2f" % unit[CARRIED_CAMOUFLAGE] for unit in alive.values()),
-                bool(alive) and [unit[CARRIED_CAMOUFLAGE] > MIN_CAMOUFLAGE for unit in alive.values()] == want))
-    grenades = [unit[CARRIED_GRENADES] for unit in alive.values()]
+                " ".join("%.2f" % unit.camouflage for unit in alive.values()),
+                bool(alive) and [unit.camouflage > MIN_CAMOUFLAGE for unit in alive.values()] == want))
+    grenades = [unit.grenades for unit in alive.values()]
     held, gone = [sum(counts) for counts in grenades], grenades_gone(look)
     out.append(("grenades", "on" if values[0x58] else "off",
                 " ".join("%d+%d" % tuple(counts) for counts in grenades) + (
@@ -167,7 +165,7 @@ def judge_hands(look):
     tags = [(v, listed[starts[v]]) for v in hands if v in starts and starts[v] < len(listed)]
     # (the rules' list has numbers without a weapon: such a hand stays empty)
     want, lacks = set(tag for _, tag in tags if tag != NO_TAG), [v for v, tag in tags if tag == NO_TAG]
-    shown = [unit[CARRIED_WEAPONS] for unit in look.alive.values()]
+    shown = [unit.weapons for unit in look.alive.values()]
     return [("starting weapons", "settings 0x59 at %d, 0x5e at %d%s" % (hands[0], hands[1], "".join(
         " (the map's rules have no weapon %d)" % v for v in lacks)),
              "; ".join(" ".join("number %d" % listed.index(t) if t in listed else "another" for t in held) or "none"
@@ -248,8 +246,8 @@ def is_grown(probe):
     juggernauts = [Level(probe).carried(p["unit"]) for i, p in got["players"].items()
                    if p["unit"] != -1 and got["juggernauts"] >> i & 1]
     return (any(juggernauts)
-            and all(unit[CARRIED_SHIELD] > FULL_JUGGERNAUT_SHIELD or not values[0x47] for unit in juggernauts if unit)
-            and all(unit[CARRIED_CAMOUFLAGE] > MIN_CAMOUFLAGE or not values[0x48] for unit in juggernauts if unit))
+            and all(unit.shield > FULL_JUGGERNAUT_SHIELD or not values[0x47] for unit in juggernauts if unit)
+            and all(unit.camouflage > MIN_CAMOUFLAGE or not values[0x48] for unit in juggernauts if unit))
 
 
 def clock_within(got, seconds):

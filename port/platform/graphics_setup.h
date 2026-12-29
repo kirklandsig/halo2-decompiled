@@ -153,11 +153,13 @@ void WINAPI D3DDevice_Reset(D3DPRESENT_PARAMETERS *parameters);
 void WINAPI D3DDevice_SetViewport(D3DVIEWPORT8 const *viewport);
 struct D3DPalette *WINAPI D3DDevice_CreatePalette2(D3DPALETTESIZE size);
 
-/* The calls below are inline in the game's build.
-   GetBackBuffer and GetBackBuffer2 take 0 for the back buffer and -1 for the
-   front buffer. These two and GetDepthStencilSurface give NULL if there is
-   no such surface. Each adds a reference, which the caller gives back with
-   D3DResource_Release. CreateTexture2 returns NULL on failure. */
+/* GetBackBuffer and GetBackBuffer2 give the caller the back buffer for
+   index 0 and the front buffer for index -1. GetDepthStencilSurface gives
+   the caller the depth surface. All three give NULL if the surface is
+   missing. Each adds a reference to the surface it gives the caller.
+   The caller releases that reference with D3DResource_Release.
+   CreateTexture2 returns NULL on failure.
+   The calls below are inline in the game's build. */
 void WINAPI D3DDevice_Release(void);
 void WINAPI D3DDevice_GetViewport(D3DVIEWPORT8 *viewport);
 void WINAPI D3DDevice_SetGammaRamp(DWORD flags, D3DGAMMARAMP const *ramp);

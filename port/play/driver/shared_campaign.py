@@ -19,9 +19,9 @@ VEHICLE_WAIT = 1500          # and the ticks the wingman has to get into a flyin
 class SharedCampaign:
     """The first player's part in it; the others' own is other_player.py's."""
 
-    followers = ()             # the players after the first, once beside_me has made them
+    followers = ()             # the players after the first, once make_followers has made them
 
-    def beside_me(self):
+    def make_followers(self):
         """Create the followers on first use and keep them across level changes."""
         if not self.followers:
             self.followers = [OtherPlayer(self.send, self.log, pad) for pad in range(2, self.o["players"] + 1)]
@@ -41,7 +41,7 @@ class SharedCampaign:
         waits = self.goal in levels.FOR_BOTH
         needs_room = s.get("search") or s.get("board") or 0 <= (tick or 0) - s.get("needs_room", -1000) < 60
         seat = s["seat"] and dict(s["seat"], seats=self.seats_for_players(reads))
-        others = self.beside_me()
+        others = self.make_followers()
         if self.level == 6:
             s["other_car"] = self.vehicle_for_wingman(tick, reads)
         for other in others:
@@ -54,7 +54,7 @@ class SharedCampaign:
 
     def goes_to_fly(self):
         """Whether the first player is at the boarding goal and the sixth level's flight may begin."""
-        return self.level == 6 and self.goal == "board6" and self.by_road(None)
+        return self.level == 6 and self.goal == "board6" and self.ride_allowed(None)
 
     def vehicle_for_wingman(self, tick, reads):
         """Return the wingman's vehicle for level six, or None. The followers must already exist.
@@ -113,7 +113,7 @@ class SharedCampaign:
             return None
         return "on" if self.s.get("seat") else "over"
 
-    def both(self, seconds, tick, reads, pos):
+    def waits_in_shared_volume(self, seconds, tick, reads, pos):
         """Return True while the leader waits in a shared trigger volume. Wait for all followers to stay
         inside for BOTH_FOR ticks, or until BOTH_MOST ticks have elapsed. Record completed waits by goal."""
         s, others = self.s, self.followers
@@ -125,23 +125,27 @@ class SharedCampaign:
             if goal - volume != levels.thousand(self.level):
                 continue
             b, seen = box(reads, volume), s.setdefault("both_waits", {})
-            w = seen.get(goal)
-            if b is None or not inside(pos, b) or w and w["over"] and w["since"] <= tick:
+            wait = seen.get(goal)
+            if b is None or not inside(pos, b) or wait and wait["over"] and wait["since"] <= tick:
                 continue
-            if not w or w["since"] > tick:
-                w = seen[goal] = {"since": tick, "in": None, "over": False}
+            if not wait or wait["since"] > tick:
+                wait = seen[goal] = {"since": tick, "in": None, "over": False}
                 self.log("%.1f s t%d: in volume %d, where a script waits for both: %s" % (
                     seconds, tick, volume, ", ".join("the %s player is %s" % (
                         other.name, "without a unit" if other.own is None else "%.1f away" % math.dist(other.own, pos))
                                                      for other in others)))
+            all_in_since = wait["in"]
             if any(other.own is None or not inside(other.own, b) for other in others):
-                w["in"] = None
-            elif w["in"] is None or w["in"] > tick:
-                w["in"] = tick
-            w["over"] = w["in"] is not None and tick - w["in"] >= BOTH_FOR or tick - w["since"] >= BOTH_MOST
-            if not w["over"]:
+                all_in_since = None
+            elif all_in_since is None or all_in_since > tick:
+                all_in_since = tick
+            wait["in"] = all_in_since
+            wait["over"] = (all_in_since is not None and tick - all_in_since >= BOTH_FOR
+                            or tick - wait["since"] >= BOTH_MOST)
+            if not wait["over"]:
                 s["both_now"] = b
                 return True
             self.log("%.1f s t%d: volume %d, %s after %d ticks" % (
-                seconds, tick, volume, "all in it" if w["in"] is not None else "not waited in any longer", tick - w["since"]))
+                seconds, tick, volume, "all in it" if all_in_since is not None else "not waited in any longer",
+                tick - wait["since"]))
         return False

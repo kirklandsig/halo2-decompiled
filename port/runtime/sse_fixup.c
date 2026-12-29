@@ -559,7 +559,11 @@ int PORT_HOST_CALL port_sse_fixup_install(void)
 /* the action each signal had before (port_fault_signals): where what the fix-up does not make goes */
 static struct sigaction port_sse_next[PORT_FAULT_SIGNALS];
 
-/* Do the instruction that raised a general protection fault. Return 0 if it is none of ours. */
+/* Run the faulting SSE instruction and advance the saved instruction pointer.
+   Call this only for a general protection fault.
+   Return 1 if the thread can resume after the instruction. Return 0 if the
+   saved register state is missing, the instruction does not qualify for
+   the fix-up, or the memory access fails. */
 static int port_sse_fix(ucontext_t *state)
 {
 	greg_t *r = state->uc_mcontext.gregs;

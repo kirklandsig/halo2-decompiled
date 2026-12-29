@@ -248,7 +248,8 @@ class Commit:
 
 def changed_since(program):
     """Return the relative path of the first build input newer than program, or None.
-    With --built this prevents the folder from claiming a newer source than the program."""
+    With --built this helps avoid naming a newer source than the program uses.
+    The check misses deleted files and changes that keep an older timestamp."""
     linked = program.stat().st_mtime_ns
     for top in BUILT_OF:
         for folder, _, names in os.walk(ROOT / top):
@@ -606,8 +607,9 @@ def read_options(words):
 
 
 def command_again(args, more, systems, settings):
-    """Return the command to make the same player folder again, for built-from.txt.
-    Leave out --built and the folder's location on this machine."""
+    """Return a rebuild command for built-from.txt using the options given here.
+    Leave out --built and the folder's location on this machine.
+    When --built selects an existing program, its original link options are unknown."""
     return " ".join(["python3 port/link/player_folder.py"] +
                     ["--%s FOLDER%s" % (system, "-" + system if len(systems) > 1 else "") for system in systems] +
                     ["--set '%s=%s'" % pair for pair in sorted(settings.items())] + ["--film-decoder DECODER"] * bool(args.film_decoder) +

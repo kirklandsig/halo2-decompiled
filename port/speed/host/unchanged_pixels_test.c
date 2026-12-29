@@ -5,8 +5,9 @@
    the two.
 
    Random draws, each made twice on the same memory: every span worked out,
-   then as the settings ask. A pair whose counts alone differ is made again, eight
-   times at most (test_both says why). A draw is a few triangles weighed through 1/w or
+   then as the settings ask. If the colors match but the counts differ, the test repeats both
+   draws, up to eight pairs in all (test_both says why). It checks depth after the last pair.
+   A draw is a few triangles weighed through 1/w or
    not, of one to four stages that read textures of every kind, half of each
    often black or with an alpha of 0, some of one colour, with borders, several
    levels, up to four reads a pixel and a coordinate that is NaN now and
@@ -69,7 +70,10 @@ void port_pixel_plan_dark(struct port_pixel_plan *plan, struct port_pixel_state 
 				plan->dark_parts[stage] = plan->textures[stage].held & 7;
 }
 
-/* Note that a triangle of a pass qualifies, and put in fault 5. */
+/* Return a mask of the corner color channels and texel tests that can
+   show that a pass leaves pixels unchanged. Zero means none can.
+   Record whether the original mask qualifies the triangle. Fault 5
+   removes green and blue from both corner colors in the returned mask. */
 unsigned port_pixel_plan_dark_by(struct port_pixel_plan const *plan)
 {
 	unsigned const greens_and_blues = 6u | 6u << PORT_DARK_SECOND, by = port_pixel_plan_dark_by_own(plan);

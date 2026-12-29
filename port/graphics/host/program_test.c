@@ -592,10 +592,11 @@ static void test_blocks(void)
 		port_program_block_count() - blocks, different, fours_different);
 }
 
-/* Changes one component of one random constant. Half the time it gets a random value.
-   Otherwise a zero changes its sign and any other value becomes zero.
-   test_rows calls this between two blocks of one program: rows that kept a constant
-   from block to block would show. */
+/* Assigns a value to one component of a random constant. Half the time it draws a random
+   value, which can equal the old one. Otherwise it reverses the sign of a zero or sets
+   any other value to zero.
+   test_rows calls this between two blocks of the same program. If the program uses the
+   new value, the comparison can catch a row that still holds the old one. */
 static void change_random_constant(void)
 {
 	DWORD const which = test_next();
@@ -815,10 +816,12 @@ static int test_block_alone(float const numbers[PORT_PROGRAM_BLOCK])
    and must match the library result for each vertex run alone. The inputs include random numbers
    and numbers near powers of two, where the library's logarithm can round up to an integer.
 
-   The numbers near powers of two come first, NEAR_ALL of them. A float has 256 exponents, from bit 23
-   up. For each one the test takes the TEST_NEAR bit patterns below its first number and TEST_NEAR
-   from that number on. Then come 200000 numbers of random bits. For a power of two, every second
-   number is replaced by a random one from -150 to 150. */
+   The first NEAR_ALL inputs cover all 256 values of the float's exponent field, which starts
+   at bit 23. With the sign and fraction bits clear, values 1 through 254 give powers of two.
+   The endpoints give zero and positive infinity. For each starting pattern the test takes
+   TEST_NEAR patterns before it and TEST_NEAR starting with it. Below zero the unsigned bits
+   wrap around to NaN patterns. Then come 200000 random bit patterns. For the power operation
+   the test replaces every second input in both groups with a random number from -150 to 150. */
 #define TEST_NEAR 300                  /* so many numbers to each side of a power of two */
 static void test_exponents(void)
 {

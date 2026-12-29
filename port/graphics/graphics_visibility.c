@@ -145,7 +145,9 @@ static void port_visibility_late(unsigned long serial, unsigned long pixels, uns
 			test->software += software;
 			if (test->pending == 1)
 				port_visibility_known[entry->index / PORT_VISIBILITY_PER_SLOT] = test->pixels;
-			/* (the pixels before the word that they are all there: port_visibility_counted) */
+			/* Publish the updated pixel count before reducing pending.
+   When port_visibility_counted reads zero with an acquire load,
+   it can safely copy the completed result. */
 			if (test->pending)
 				__atomic_store_n(&test->pending, test->pending - 1, __ATOMIC_RELEASE);
 			return;
@@ -345,8 +347,9 @@ HRESULT WINAPI port_D3DDevice_EndVisibilityTest(DWORD index)
 	if (!port_visibility_now.serial || port_visibility_ended)
 		port_visibility_count[PORT_VIS_UNCLEARED]++;
 	test = &port_visibility_tests[index];
-	/* in a frame left out nothing was drawn for the test: its read gives the slot's last known count, and the index
-	   keeps its earlier test, which may still wait for counts */
+	/* A skipped frame draws nothing for this test. A read uses the
+	   slot's last known count, with a minimum of one pixel for water.
+	   The index keeps its earlier test, which may still await counts. */
 	if (port_frame_left_out)
 	{
 		port_visibility_outcome[index] = port_visibility_now.is_water ? PORT_VIS_SKIPPED_WATER : PORT_VIS_SKIPPED_FLARE;

@@ -28,8 +28,10 @@
    It is built as a game file is built, so every call goes through the
    decorated name a game object uses. online_native_test_host.c plays the far
    end of the TCP connection and sets the port's settings. build_test.py
-   --native builds, links and runs the test. It prints one line per failed
-   check and exits nonzero on any. */
+   --native builds, links and runs the test. The test prints one line per
+   failed check and exits nonzero if any counted check fails. On Windows
+   the client clears its failure count after startup, so failures in that
+   startup appear in the output but do not affect its exit status. */
 
 #ifdef PORT_ONLINE_NATIVE
 
@@ -98,7 +100,8 @@ static test_socket_address test_ipv4(DWORD address, WORD port)
 
 static const DWORD test_loopback = 0x7f000001UL;
 
-/* neither of the two reasons the game tests, and not 0 */
+/* Returns true if the last socket error is nonzero and is neither
+   WSAEWOULDBLOCK nor WSAEHOSTUNREACH, the two errors the game tests. */
 static bool other_reason(void)
 {
 	int reason = WSAGetLastError();
@@ -152,16 +155,16 @@ static long nonblocking_socket(int family, int type, int protocol)
 	return s;
 }
 
-#include "online_native_test_sockets.h"
-
-/* Return true if every byte in the field is zero. */
-static bool all_zero(const void *data, unsigned size)
+/* Returns true if the socket opened and bound to this game port.
+   The caller owns the socket even on bind failure. Some tests keep
+   it until cleanup, while the endpoint helpers close it at once. */
+static bool bind_game_socket(long s, DWORD host, WORD port)
 {
-	BYTE any = 0;
-	for (unsigned i = 0; i < size; i++)
-		any |= ((const BYTE *)data)[i];
-	return any == 0;
+	const test_socket_address address = test_ipv4(host, port);
+	return s != -1 && bind(s, (const sockaddr *)&address, test_ipv4_size) == 0;
 }
+
+#include "online_native_test_sockets.h"
 
 static void keys(void)
 {
@@ -528,8 +531,7 @@ static void client(const XNADDR *host, const XNKID *kid, const XNKEY *key, unsig
 	check(XNetCreateKey(&other, &other_key) == 0 && XNetRegisterKey(&other, &other_key) == 0 &&
 		XNetRegisterKey(kid, key) == 0, "the session's key, and another the host lacks");
 	long c = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
-	test_socket_address any = test_ipv4(0, 1000);
-	check(c != -1 && bind(c, (const sockaddr *)&any, test_ipv4_size) == 0, "port 1000 on any address");
+	check(bind_game_socket(c, 0, 1000), "port 1000 on any address");
 	IN_ADDR to_host, again;
 	check(XNetXnAddrToInAddr(host, &other, &to_host) == 0 && test_secure(to_host), "the host's secure address");
 	test_socket_address to = test_ipv4(byte_swap(to_host.s_addr), 1000);
@@ -692,8 +694,7 @@ static void peers(void)
 		XNetQosListen(&second.kid, (const BYTE *)test_description, sizeof(test_description), 0, qos_with_data) == 0,
 		"the host listens for QoS probes, with its session's data");
 	long s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
-	test_socket_address any = test_ipv4(0, 1000);
-	check(s != -1 && bind(s, (const sockaddr *)&any, test_ipv4_size) == 0, "the host's port 1000");
+	check(bind_game_socket(s, 0, 1000), "the host's port 1000");
 
 	ports_are_taken();
 	stray_datagram(s, (unsigned short)(host_base + 1000u));
@@ -718,6 +719,23 @@ static void peers(void)
 }
 
 #include "online_native_test_strangers.h"
+
+/* Opens a nonblocking broadcast socket on game port 1001 at the current
+   base, or returns -1 on failure. The test enables broadcasts before
+   binding to any address. network_link_open_endpoint 0x92ae0 sets the
+   option after binding. */
+static long broadcast_endpoint(void)
+{
+	long s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+	LONG one = 1;
+	if (s != -1 && (setsockopt(s, SOL_SOCKET, SO_BROADCAST, (const char *)&one, sizeof(one)) != 0 ||
+		!bind_game_socket(s, 0, 1001)))
+	{
+		closesocket(s);
+		s = -1;
+	}
+	return s;
+}
 
 /* a base whose game port 1001 is free on this machine */
 static bool free_link_base(unsigned *base)
@@ -790,14 +808,14 @@ static void broadcasts(void)
 	check(free_link_base(&own) && free_link_base(&listed) && free_link_base(&unlisted) &&
 		own != listed && own != unlisted && listed != unlisted, "broadcasts: three bases with port 1001 free");
 	set_base(listed);
-	long s_listed = broadcast_endpoint(true);
+	long s_listed = broadcast_endpoint();
 	set_base(unlisted);
-	long s_unlisted = broadcast_endpoint(true);
+	long s_unlisted = broadcast_endpoint();
 	char list[64];
 	sprintf(list, "x,%u,70000,%u", listed, listed);
 	port_test_setenv("PORT_ONLINE_LINK_BASES", list);
 	set_base(own);
-	long s_own = broadcast_endpoint(true);
+	long s_own = broadcast_endpoint();
 	check(s_own != -1 && s_listed != -1 && s_unlisted != -1, "broadcasts: three endpoints on port 1001, one per base");
 
 	test_socket_address everyone = test_ipv4(0xffffffffUL, 1001);
@@ -835,8 +853,7 @@ static void broadcasts(void)
 	port_test_setenv("PORT_ONLINE_LINK_BASES", NULL);
 	set_base(own);
 	long quiet = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-	test_socket_address any = test_ipv4(0, 0);
-	check(quiet != -1 && bind(quiet, (const sockaddr *)&any, test_ipv4_size) == 0 &&
+	check(bind_game_socket(quiet, 0, 0) &&
 		send_query(quiet, everyone) == -1 && other_reason(),
 		"without SO_BROADCAST a broadcast fails with the host's own reason");
 	closesocket(quiet);

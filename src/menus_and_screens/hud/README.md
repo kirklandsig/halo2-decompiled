@@ -8,9 +8,9 @@ widgets appear, fills in the numbers and draws them.
 ## How it works
 
 1. **Each tick**, a step of the game's clock, [`hud_tick_all_players`](hud.cpp) runs after the world has moved.
-   [`motion_sensor_sample_players`](radar_blips.cpp) lists the objects near each player. [`new_hud_update`](new_hud_state_and_layouts.cpp)
-   advances the shown shield, the ammunition warnings and the warning sounds. [`hud_messages_update`](hud_message_display.cpp) ages the
-   messages.
+   [`motion_sensor_sample_players`](radar_blips.cpp) checks nearby player units each tick and searches for other objects about
+   every half second. [`new_hud_update`](new_hud_state_and_layouts.cpp) updates the shield reading, ammunition warnings and
+   warning sounds. [`hud_messages_update`](hud_message_display.cpp) ages the messages while the message display is on.
 2. **Each picture**, once the scene is drawn, [`hud_draw_for_current_player`](hud_prompts_and_item_messages.cpp) draws for one view.
    It chooses the prompt for what the player can do here, such as picking up a weapon. Then it draws markers over teammates in the
    campaign, the waypoints that level scripts set ([`hud_nav_points_draw`](hud_scripted_waypoints.cpp)) and the messages.
@@ -19,15 +19,19 @@ widgets appear, fills in the numbers and draws them.
    [`new_hud_status_is_loaded`](new_hud_state_and_layouts.cpp) asks for the images and letters that this needs. If all are in
    memory, [`new_hud_status_draw`](new_hud_state_and_layouts.cpp) draws the widgets whose conditions hold. If not, it draws the last
    complete status again.
-4. **On top of them** come the motion sensor, unless the player looks through a scope, then the markers of the game type, the
-   warning icons and a hint. [`game_engine_render_overlay`](../../game_rules/game_engine_shared_rules.cpp) comes last with players'
-   names, the fade to black and the scoreboard ([`game_engine_scoreboard_draw`](game_engine_scoreboard.cpp)).
+4. **Over the widgets.** The motion sensor comes next if the rules allow it and the player is not zoomed in.
+   Then come the game type's markers, the warning icons and the hint panel.
+   [`game_engine_render_overlay`](../../game_rules/game_engine_shared_rules.cpp) comes last with players' names, the fade to black
+   and the scoreboard ([`game_engine_scoreboard_draw`](game_engine_scoreboard.cpp)). Once the scoreboard is fully open,
+   the game skips the widgets, motion sensor, markers, warnings and hint panel for that player.
 
 A marker belongs to a point in the world. [`hud_marker_draw`](hud_marker_projection.cpp) finds the point on the screen. If the target is
-out of view, the marker moves to an ellipse around the center. Its pointer shows there only if it never fades, and points outward.
+out of view, the marker moves to an ellipse around the center of the view. Only a marker with `never_fades` set shows a pointer
+at the edge. The pointer points outward.
 
-Control hints teach the buttons. [`player_hint_update`](player_hints.cpp) picks one whose conditions hold and drops it when the
-player has done what it asks. In the campaign it stays silent on the two hardest difficulties. Progress is kept with the player's profile.
+Control hints teach the buttons. [`player_hint_update`](player_hints.cpp) picks a hint whose conditions hold and drops it when the
+player has done what the hint asks. The two hardest campaign difficulties disable control hints. Progress is kept with the player's profile.
+[`player_hint_draw`](player_hint_drawing.cpp) gives a betrayal prompt first place on the panel, then a scripted message, then the control hint.
 
 ## Where to start
 

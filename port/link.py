@@ -72,7 +72,7 @@ def link_objects(link):
     # which names are missing.
     host_link.link_plain(link)
     host_link.link_with_libraries(link)
-    undefined.read_symbols_of(link)
+    undefined.index_symbols(link)
     doubled.find_lacking(link)
     undefined.group_missing(link)
     host_link.check_groups(link)

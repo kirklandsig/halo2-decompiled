@@ -12,8 +12,9 @@ The proximity check takes the first player whose unit lies strictly inside the p
 and whose team qualifies. For a flag the player must belong to another team. For a bomb the
 player must belong to the bomb's team. In neutral mode any team qualifies.
 
-A nearby eligible player resets the count. If none was nearby on the previous tick and the
-count exceeds four seconds, the game first sends an event naming that player.
+A nearby eligible player resets the count. Before resetting it, the game sends an event
+naming the first eligible player it found if the item was unattended for more than four
+seconds and no eligible player was nearby on the previous tick.
 `ctf_objective_update` skips the check for a bomb at home. The overtime check can still run
 it there. A planted bomb also counts nearby players even though nobody can pick it up.
 
@@ -37,6 +38,8 @@ timer and the ticks of the bomb's charge. Only if it finds a spawn marker does i
 item home and clear its flags for away, planted and fully charged.
 
 The flag owner's local players see icon 6 when the flag is held or 5 when it is dropped.
-A planted bomb warns local players on the target team with icon 8.
+A planted bomb warns local players on the target team with icon 8. The target is the
+highest-numbered team with players and a goal less than 0.3 units from the bomb.
+If no team qualifies, nobody sees the warning.
 
 [ctf_assault_engine.h](../../include/game_rules/ctf_assault_engine.h) · [ctf_assault.cpp](../../src/game_rules/ctf_assault.cpp)

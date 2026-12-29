@@ -53,7 +53,8 @@ final class ImageChoice {
         throw new FileNotFoundException();
     }
 
-    // Opens the document as a disc image. DiscImage.Unusable says what is wrong with another file.
+    // Opens the document as a disc image. The caller closes the image.
+    // DiscImage.Unusable tells why the game cannot play from this document.
     DiscImage look(Uri document) throws IOException {
         ParcelFileDescriptor file = open(resolver, document);
         FileInputStream stream = new ParcelFileDescriptor.AutoCloseInputStream(file);

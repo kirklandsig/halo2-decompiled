@@ -19,8 +19,6 @@
 #include "online_service_calls.h"
 #include "test_checks.h"
 
-enum { RECORD_CAPACITY = 128 };
-
 /* how often the record says the function was called (0: not in it) */
 static unsigned long recorded(const void *function)
 {
@@ -137,14 +135,17 @@ static void socket_calls(void)
 	check(shutdown(5, SHUTDOWN_BOTH) == -1, "shutdown fails");
 	check(closesocket(5) == -1, "closesocket fails");
 }
+
+/* Check the reason for a failed socket creation before any other socket call. */
+static void check_socket_creation(void)
+{
+	check(socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP) == -1, "socket fails");
+	check(WSAGetLastError() != WSAEWOULDBLOCK, "not would-block");
+}
 #endif
 
 static void byte_order_and_sets(void)
 {
-#ifndef PORT_ONLINE_NATIVE
-	check(socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP) == -1, "socket fails");
-	check(WSAGetLastError() != WSAEWOULDBLOCK, "not would-block");
-#endif
 	check(htonl(0x01020304UL) == 0x04030201UL, "htonl");
 	check(htons(0x1234) == 0x3412, "htons");
 #ifndef PORT_ONLINE_NATIVE
@@ -159,9 +160,10 @@ static void byte_order_and_sets(void)
 	check(write_set.port_count == 1 && FD_ISSET(7, &write_set) && !FD_ISSET(9, &write_set), "console FD_SET");
 	check(select(0, NULL, &write_set, &error_set, &timeout) == -1, "select fails");
 	fd_set full = {};
-	for (long i = 0; i <= 64; ++i)
+	for (long i = 0; i <= PORT_FD_CAPACITY; ++i)
 		FD_SET(i, &full);
-	check(full.port_count == 64 && full.port_sockets[63] == 63, "console FD_SET stops at 64 sockets");
+	const int last = PORT_FD_CAPACITY - 1;
+	check(full.port_count == 64 && full.port_sockets[last] == last, "console FD_SET stops at 64 sockets");
 #endif
 }
 
@@ -546,6 +548,9 @@ int __cdecl main(void)
 	two_callers();
 #endif
 	random_bytes();
+#ifndef PORT_ONLINE_NATIVE
+	check_socket_creation();
+#endif
 	byte_order_and_sets();
 	secure_layer_clears();
 #ifndef PORT_ONLINE_NATIVE

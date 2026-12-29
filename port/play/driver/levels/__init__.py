@@ -35,9 +35,11 @@ def gathered(name):
     return tuple(value for level in WITH_WAYS for value in getattr(level, name, ()))
 
 
-# One table of each name for all of these levels. A comment tells what it holds where a level file first defines it:
-# ARMOURED, RUSH_DRY, TURNED_BACK and FIGHT_FOR in level4.py; SHELTER, CROUCHED and NO_BACK in level5.py; RUN_DRY, ONLY,
-# NO_PASSING_SHOTS, NO_PEN, NO_HOP and HURRY in level7.py; all the others in level3.py.
+# Combine the tables with the same name across levels. Each table has an explanation where it first appears.
+# See level4.py for ARMOURED, RUSH_DRY, TURNED_BACK and FIGHT_FOR.
+# See level5.py for SHELTER, CROUCHED and NO_BACK, and level6.py for RUN_DRY.
+# See level7.py for ONLY, NO_PASSING_SHOTS, NO_PEN, NO_HOP and HURRY.
+# See level3.py for the rest.
 WAYS, LEADS, DWELL = joined("WAYS"), joined("LEADS"), joined("DWELL")
 DOORS, SHELTER, CROUCHED = joined("DOORS"), joined("SHELTER"), gathered("CROUCHED")
 COVER = {**joined("COVER"), **{goal: ways for level in later.LEVELS.values() for goal, ways in level.get("cover", {}).items()}}

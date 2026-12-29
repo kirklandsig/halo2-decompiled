@@ -168,7 +168,8 @@ def summarise_session(copy):
         out.append("  leads its session (network_session_manager_is_leader's test on the copy's memory, each change): %s"
                    % "; ".join("%s from %.1f s" % ("yes" if leads else "no", t)
                                for t, leads in copy.lead_log))
-    out += rows("  the session as the copy has it (each change): %d" % len(copy.house_log), copy.house_log)
+    out += rows("  the session as the copy has it (each change): %d" % len(copy.session_details_log),
+                copy.session_details_log)
     for number, (began, ended, lobby) in enumerate(games_of(copy.state_log), 1):
         how = describe_game_end(began, ended, lobby)
         out.append("  game %d: in the game from %.1f s; %s" % (number, began, how))

@@ -52,8 +52,8 @@ static float test_value(void)
 	}
 }
 
-/* The input registers of a block's vertices. test_fill, the callback of port_program_run_filled, copies them into rows.
-   It counts its calls in filled and the registers they request in asked. */
+/* The input registers of a block's vertices. port_program_run_part calls test_fill to copy them into rows.
+   test_fill counts its calls in filled and the registers they request in asked. */
 struct test_inputs
 {
 	float registers[PORT_PROGRAM_BLOCK][PORT_VERTEX_REGISTERS][4];

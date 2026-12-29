@@ -292,8 +292,9 @@ class Coff:
             i += 1 + more
 
     def references(self, section):
-        """Yield (offset, symbol index, relocation type) for the references in one COFF section.
-        Where there are too many for the header, the first one is none and has their number, itself among them."""
+        """Yield (offset, symbol index, relocation type) for each reference in a COFF section.
+        If the count is too large for the section header, the first record holds the count.
+        The count includes that record. Skip it when yielding references."""
         first, end = 0, section.reference_count
         if section.flags & COFF_MANY_REFERENCES:
             first = 1

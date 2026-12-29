@@ -62,7 +62,9 @@ PORT_VK_INLINE VkMemoryAllocateInfo port_vk_allocation_info(VkDeviceSize bytes)
 static VkDeviceMemory port_vk_room_held;         /* the piece held back for the end */
 static unsigned long port_vk_room_asked[3];      /* questions, those that let something go first, those answered no */
 
-/* a piece of so many megabytes that the processor sees */
+/* Allocates the requested number of megabytes for the processor to access.
+   Returns 1 with the allocation in *memory for the caller to free.
+   Returns 0 with *memory set to VK_NULL_HANDLE on failure. */
 static int port_vk_room_for(unsigned megabytes, VkDeviceMemory *memory)
 {
 	VkMemoryAllocateInfo info = port_vk_allocation_info((VkDeviceSize)megabytes << 20);
@@ -154,8 +156,8 @@ PORT_VK_INLINE int port_vk_memory_eligible(VkMemoryRequirements const *requireme
    0 where there is none to be had (port_vk_short). It is tried in this order:
 
    0. the kinds wanted;
-   1. those again, once the textures are let go that no draw of this frame or of the
-      last one read;
+   1. those again after releasing textures that neither the current frame
+      nor the last frame with draws reads. Skipped frames do not count.
    2. for memory the processor need not see, any kind allowed (slower, the same
       pixels);
    3. the kinds wanted, once every texture but this draw's is let go;
@@ -217,11 +219,15 @@ static int port_vk_allocate_written(VkMemoryRequirements const *requirements, Vk
 	return 0;
 }
 
-/* Memory the processor reads: a kind it reads quickly (cached). On many phones the
-   cached kind is not coherent: the two sides do not see each other's writes by
-   themselves. Their coherent kind is read ten times as slowly, some ms for a frame
-   for the window. So where BY_HAND allows it, the cached kind is taken before that
-   one, and each side is told by hand (port_vk_written, port_vk_to_read) */
+/* Allocates memory for the processor to read. Returns 1 with the allocation
+   in *memory or 0 if no suitable allocation succeeds.
+   Try cached, coherent memory first. If by_hand allows it and the driver
+   supports both operations, try cached memory without requiring coherence.
+   Finally, try coherent memory without requiring a cache.
+   On many phones the processor reads coherent memory ten times as slowly,
+   which costs several milliseconds per frame for the window. Cached memory
+   on those phones lacks coherence. The processor and card need explicit
+   calls to see each other's writes (port_vk_written and port_vk_to_read). */
 static int port_vk_told_by_hand;         /* a piece of that kind was given */
 static int port_vk_allocate_read(VkMemoryRequirements const *requirements, int by_hand, VkDeviceMemory *memory)
 {

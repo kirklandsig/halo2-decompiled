@@ -19,7 +19,7 @@
    beside  as on, and another thread ends the program while this one goes on
            drawing, as a closed window does. The list written then is put
            aside, for test.py to look at (it is whole), and none comes after it
-   full    as on, but after the checks every write to a file fails, as on a
+   full    as on, but after the checks a file cannot grow. This simulates a
            full disk. The list of an earlier run must stay as it was, with no
            half of a new one beside it
 
@@ -436,7 +436,8 @@ static void __cdecl put_aside(void)
 extern "C" int __cdecl pthread_create(unsigned long *thread, void const *attributes,
 	void *(__cdecl *start)(void *), void *argument);
 
-/* In "full" mode the disk takes nothing more: every write to a file fails from here on. */
+/* Simulate a full disk by setting the file size limit to zero.
+   Writes that would grow a file fail. */
 struct file_limit { unsigned long now, most; };
 extern "C" int __cdecl setrlimit(int which, file_limit const *limit);
 typedef void (__cdecl *signal_answer)(int);

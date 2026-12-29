@@ -264,7 +264,7 @@ static unsigned char frame[WIDTH * HEIGHT * 4];
 static int present(void)
 {
 	pass(1.0 / 60);
-	return port_window_present(frame, WIDTH, HEIGHT, WIDTH * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	return port_window_present(frame, WIDTH, HEIGHT, WIDTH * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 }
 
 /* ---- a part in its own process, its lines on the standard error kept ---- */
@@ -371,7 +371,7 @@ static void part_scale_limits(void)
 	struct port_window_picture fit;
 	static unsigned char picture[640 * 480 * 4];
 	setenv("HALO2_PORT_WINDOW_SCALE", "auto", 1);
-	port_window_present(picture, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	port_window_present(picture, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 	port_window_first_size(16000, 16000, &width, &height);
 	check("scale", "auto limits the window to 8192 pixels per axis even on a larger display",
 		width == 12 * 640 && height == 12 * 480);
@@ -404,8 +404,8 @@ int main(int argc, char **argv)
 {
 	static void (*const parts[])(void) = {part_focus, part_pads, part_pads_beside, part_pads_fourth,
 		part_pads_no_focus, part_script, part_held_keys, part_scale_limits, part_read_back,
-		part_notes, part_hours, part_no_size, part_no_size_later, part_no_surface, part_sharp_half, part_needs_another,
-		part_wrong_kind, part_missing, part_system,
+		part_notes, part_hours, part_no_size, part_no_size_later, part_no_surface, part_sharp_texture, part_sharp_half,
+		part_needs_another, part_wrong_kind, part_missing, part_system,
 		part_tap, part_loads, part_disk, part_dark, part_loads_rate, part_loads_without,
 		part_place, part_place_without, part_unplugged, part_unplugged_without, part_desktop_switches,
 		part_display_gone, part_display_gone_without,
@@ -418,7 +418,8 @@ int main(int argc, char **argv)
 		part_follow, part_close_level, part_close_twice, part_close_elsewhere, part_close_shared, part_close_loading,
 		part_close_opening, part_sleep,
 		part_unseen, part_unseen_asked, part_unseen_asked_here, part_unseen_not, part_unseen_none,
-		part_refresh, part_refresh_unknown, part_refresh_unseen, part_refresh_opened_unseen, part_refresh_not_asked,
+		part_refresh, part_refresh_highest, part_refresh_limit, part_refresh_unknown,
+		part_refresh_unseen, part_refresh_opened_unseen, part_refresh_not_asked,
 		part_wayland, part_wayland_not_there, part_wayland_no_opengl, part_wayland_no_opengl_no_x, part_wayland_no_opengl_asked,
 		part_wayland_other, part_wayland_driver, part_no_wayland};
 	unsigned i;

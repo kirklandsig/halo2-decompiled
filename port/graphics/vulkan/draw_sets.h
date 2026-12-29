@@ -1,8 +1,9 @@
-/* port/graphics/vulkan/draw_sets.h: what a draw hands its shaders. Its constants
-   go into a uniform slot; its descriptor set names that slot, the corners'
-   buffer, the textures and the images it draws on. Beside them stand the
-   framebuffer of a colour image with a depth buffer, and a corner's place on the
-   software rasteriser's step.
+/* port/graphics/vulkan/draw_sets.h: prepares the constants and descriptor set for a draw.
+   Start at port_vk_pixel_set to see how the set names the uniform slot, the corner buffer,
+   the textures and the images the draw uses as inputs. port_vk_pixel_uniforms fills the
+   constants for the slot.
+   This file also pairs a color image with a depth buffer in a framebuffer and snaps
+   corner coordinates to the software rasterizer's grid.
    Part of graphics_vulkan.c. */
 
 /* a colour image's framebuffer with the depth buffer's image beside it, made

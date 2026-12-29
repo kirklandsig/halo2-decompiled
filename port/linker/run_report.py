@@ -148,7 +148,8 @@ class Report:
     def say_end(self):
         """Report a missing function, a fault, a signal, the time limit, Ctrl+C or the program's own exit.
         Without a fault report, this method treats a missing status as a timeout or interrupt.
-        A failed start also leaves status unset, but leaves run.ended empty."""
+        A failed start also leaves status unset and run.ended empty. The caller must check for a failed
+        start before writing the log because write_log needs the start time in run.began."""
         run, last = self.run, self.say_missing()
         self.overflows = runtime_overflows(run.err)
         for o in self.overflows:

@@ -2,8 +2,11 @@
 
 Use these screen ids and menu rules to [write a path](writing_a_path.md) or read a run's table.
 For the campaign screens and saves, see [How a game ends](measuring.md#how-a-game-ends).
-The screens, their rows and their order are the same in every language, so a path plays in any of them:
-`run.py settings --play-arg=--env=HALO2_PORT_LANGUAGE=3` does in German.
+The screens, their rows and their order are the same in every language. To play the settings
+path in German, run this from the project root with [your disc image or data folder](../../README.md#run-it)
+in place of `copy`.
+
+    python3 port/menus/run.py settings --data copy --ready 90 --play-arg=--env=HALO2_PORT_LANGUAGE=3
 
 ## The screens and their ids
 
@@ -18,21 +21,30 @@ The screens, their rows and their order are the same in every language, so a pat
 
 ## Profiles and variants
 
-- The settings' profile list has the new-profile entry first and opens on the signed-in profile. It
-  leaves the built-in profiles out. Its third action deletes: a signed-in profile gives dialog 0x57,
-  any other asks (0x70). A profile made in the settings becomes that gamepad's own, and so does an
-  edited one if its controller or multiplayer settings were opened.
+- The settings' profile list puts the new-profile entry first and leaves the built-in profiles out.
+  It opens on the profile remembered for the gamepad if that profile is listed.
+  Choose a saved profile to open its actions (0xc2). The third action asks whether to delete it
+  (0x70). If a player is signed in with it, the game refuses (0x57).
+- When you close the edit menu with B or back, the gamepad switches to the new profile.
+  It also switches to an existing profile if you went into its controller or multiplayer
+  settings and came back to the edit menu.
 - A profile's edit menu (0x26): the controller settings (0x27), the multiplayer settings (0x2f), the
   voice output (0x37), the voice mask (0x36), appearing offline (0x3a), the subtitles (0xf2). The
   controller settings: thumbsticks 0x29, buttons 0x28, look sensitivity 0x2a, look inversion 0x2b,
   auto level 0x2c, vibration 0xb7. The multiplayer settings: the model 0x34, four colours 0x32, two
-  emblem pages 0x31 and 0xe9. A sets a value and closes the page; B puts the profile back as it was.
-- The settings' game variants open the seven game types (0x3c), a type its variants (0xf): "new
-  variant", then the saved ones, then the built-in ones. A new variant is saved at once with the
-  offered name. Its editing screen (0xb2) opens six categories (0xdd), each a list of settings, each
-  setting a list of values (0xdf). A lobby's game options (0xde) are a shorter list for the
-  session's own variant.
-- The game types appear in engine order 2 (slayer), 4 (king of the hill), 3 (oddball), 7 (juggernaut),
+  emblem pages 0x31 and 0xe9. On a page of values, A takes the choice and B cancels it.
+  B on the edit menu saves the profile.
+- A variant is a set of rules for one game type. Game variants in the settings opens the seven
+  game types (0x3c). Pick a type to see its variants (0xf). "New variant" comes first, then the
+  saved variants, then the built-in ones. Choosing "New variant" saves a file at once with the
+  offered name, then opens the keyboard (0xa7) to accept it or type another. Confirming opens the
+  editor (0xb2); the typed name and any edits are saved when you leave the editor (cancelling
+  0xa7 with B deletes the file).
+  The editor has six categories (0xdd). Pick a category to see its settings and a setting to
+  see its values (0xdf). A lobby's game options (0xde) are a shorter list for the session's
+  own variant.
+- The game types appear in this order, with the game's engine id beside each name:
+  2 (slayer), 4 (king of the hill), 3 (oddball), 7 (juggernaut),
   1 (capture the flag), 9 (assault, with a bomb), 8 (territories). In each cell below the number
   before the colon is the page's category id. The numbers after it are setting ids in menu
   order (`src/game_rules/game_variant_fields.cpp`).
@@ -50,7 +62,8 @@ The screens, their rows and their order are the same in every language, so a pat
 - The three pages left out of the table are the same for every type. The second is the player
   page 0x9 (0x5a 0x10 to 0x15 0x68 0x69), the fifth is vehicles 0xb (0x4b to 0x4f 0x51 0x52)
   and the sixth is weapons and equipment 0xc (0x59 0x5e 0x58 0x53 0x57 0x56 0x54 0x55). That is 92
-  settings; ten more in the table are on no page. One of them is 0xd, a team game's "no team"
+  settings. `g_game_variant_fields_table` in `src/game_rules/game_variant_fields.cpp` has ten
+  more that no menu offers. One of them is 0xd, a team game's "no team"
   choice, so no menu can turn that on.
 - The game offers the first free name from `Halo0001` to `Halo4096` for that save type
   (`src/saves/saved_game_file_names.cpp`). Variants of different types can have the same name.
@@ -97,8 +110,9 @@ The screens, their rows and their order are the same in every language, so a pat
 ## Teams
 
 Engines 1 and 9 always have teams, engine 7 never, the others as the variant says
-(`game_variant_validate_or_reset`). Change teams needs setting 0x16 and either teams or the
-"no team" choice (0xd). See `mp_pause_game_can_change_teams`.
+(`game_variant_validate_or_reset`). Change teams is available in a custom game if the variant
+allows team changes (0x16) and has either teams or the "no team" choice (0xd).
+See `mp_pause_game_can_change_teams`.
 
 Players start on team 0 unless they choose another. The game balances teams only in online
 matchmaking. The host keeps a request for no team. For other requests it keeps the requested
@@ -111,7 +125,7 @@ take everybody back to the lobby and hand the lead on. At first they are the sam
 
 - **The lead is handed on** in the lobby: the leader's B, with one player of its own and three or more
   machines in the session, opens the squad leader screen (0xb1), which lists the other copies'
-  players, the last to join first. A makes that player's copy the leader, whether or not the leader
+  players, highest player slot first. A makes that player's copy the leader, whether or not the leader
   hosts. The lead belongs to a machine, not a player. With two machines the leader's B asks whether to
   leave instead (dialog 0x8b, `session_lobby_back_pressed`), and the other machine takes the lobby
   over.

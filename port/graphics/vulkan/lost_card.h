@@ -24,8 +24,10 @@
    the device on the game thread increase the delay to as much as five
    minutes (port_vk_answers_wrong).
 
-   - For the first ten seconds only the card that was lost is taken, so that one
-     whose driver is just being replaced does not lose its place to a slower one.
+   - For the first ten seconds the backend normally tries only the original
+     card. This gives a driver update time to finish before a slower card
+     takes over. If the original card comes back and proves unreliable,
+     the backend tries another card first at the next attempt, even within those ten seconds.
    - After that another card may draw. The backend checks the first card
      every 15 seconds and after five minutes once a minute. If the check
      succeeds, the backend saves the replacement's images to memory and
@@ -71,7 +73,7 @@
    opened (port_vk_milliseconds) */
 static long long port_vk_lost_at, port_vk_again_at, port_vk_opened_at;
 static int port_vk_losses_near;          /* losses in a row, each after the first within a minute of reopening */
-static int port_vk_tries;                /* the tries to open it again since the loss */
+static int port_vk_tries;                /* Attempts since the loss. A hang counts as a skipped first attempt. */
 static unsigned long port_vk_loss_count[3];      /* devices lost, opened again, tries that failed */
 static int port_vk_hangs;                /* devices that hung in this run */
 static int port_vk_on_other_card;        /* another card draws than the one the game began with */
@@ -291,7 +293,9 @@ static void port_vk_release_buffers(void)
 	}
 }
 
-/* what the start made, and the device */
+/* Releases the render passes, fences, reserved memory and device.
+   If the device hangs, the backend drops its handles without freeing
+   the resources or destroying the device. */
 static void port_vk_release_device(void)
 {
 	int i;
@@ -320,11 +324,13 @@ static void port_vk_release_device(void)
 	port_vk_gone = 0;
 }
 
-/* Everything made on the device goes, once it has finished or is lost, and what
-   the backend knows of it is as it was before the start. What stays: the settings
-   read, the counts for the notes, the program's own memory, the loader. The settings
-   for texture images and their blocks are read again for the next device. (Any
-   handle may be 0, as a start that failed half way ends here too) */
+/* Releases the device and its resources once work finishes or the device
+   is lost. If it hangs, the backend clears its handles but leaves the
+   device, its resources and its instance allocated.
+   Resets the backend's device state. The settings, counts for the notes,
+   program memory and loader stay. The next device reads the settings for
+   texture images and their memory blocks again.
+   Any handle may be 0 because a failed startup also ends here. */
 static void port_vk_release(void)
 {
 	if (port_vk_device)
@@ -658,9 +664,13 @@ static void port_vk_open_again(int take)
 	port_stop_end();
 }
 
-/* At the end of each present, on the game's thread (graphics_present.c). It lets
-   go what a backend that is off still has, opens a lost card again when it is time
-   to, puts the question to the asking thread and acts on its answer */
+/* Releases resources when Vulkan shuts down and tries to restore drawing
+   after a device loss. The game thread calls this at the end of each
+   present (graphics_present.c).
+   When a retry is due, the game thread opens the device directly or asks
+   a worker to check which card can open. The game thread acts on the
+   answer at a later present. While a replacement draws, it checks for
+   the original card unless port_vk_first_card_bad is set. */
 void port_vulkan_again(void)
 {
 	long long const now = port_vk_lost || port_vk_on_other_card ? port_vk_milliseconds() : 0;

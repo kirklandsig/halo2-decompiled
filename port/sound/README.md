@@ -7,15 +7,19 @@ one 16-bit sample for each of two or six speakers.
 ## How it works
 
 **The mix.** One counter of output frames follows the PC's clock. With sound going to the speakers, a thread
-wakes every 10 ms, takes the device's lock
-and renders what is due: each voice's samples at its pitch, through its filters and levels, into the speakers and [the
-two rooms](docs/mixing.md#rooms). A call of the game that changes a sound first renders [what is due before
-it](docs/output.md#the-devices-clock). A volume, a filter or an envelope that is set to what it is already, and a place
-that counts only from the game's next commit on, render nothing ([why](docs/mixing.md#what-the-mix-costs)).
+wakes every 10 ms by default, takes the device's lock and renders the frames due. The mixer calls each playing
+sound a *voice*. It plays each voice at its pitch, applies its filters and levels and sends it to the speakers
+and [the two rooms](docs/mixing.md#rooms).
+
+A call that starts, stops or feeds a sound first renders [the frames due](docs/output.md#the-devices-clock).
+A change to one setting can take effect up to 0.7 ms early. Setting a volume, filter or envelope to its present
+value renders nothing. Neither does a change of position that waits for `CommitDeferredSettings`
+([why](docs/mixing.md#what-the-mix-costs)).
 
 **The queue.** The mixer never waits for the sound card. Its frames go into a queue, and one thread hands them to the
-system's sound library in pieces of 10 ms. A sound is heard about 0.1 s after it was mixed, and the mixer or the card
-can be held up that long with no gap ([more](docs/output.md)).
+system's sound library in pieces of up to 10 ms. By default the card plays about 0.1 s behind the mixer.
+[From the mixer to the sound card](docs/output.md) explains how the queue covers short delays and what
+happens when it fills or runs dry.
 
 **When a packet ends.** The mixer records its completion. The game's next call to `DirectSoundDoWork` normally
 delivers the callback. [The device's clock](docs/output.md#the-devices-clock) explains who makes that call
@@ -40,15 +44,16 @@ In the order a sound goes through them:
 | The other players' voices | `voice_source.c`, `voice_source.h` |
 | The sounds kept going while the graphics driver holds the game up | `waits.c`, `waits.h`, `waits_game.cpp` |
 
-The device is C, built with the flags in `test_build.py`, which `port/link.py` reads too. The link takes every `.c` file
-here but the tests'.
+The Linux build takes its C flags from `RUNTIME_CC` in `test_build.py`. The link takes every `.c` file here
+but the tests'. `waits_game.cpp` is built like the game's own code so it can call the game's sound routine.
 
 ## What is surprising here
 
 - **A mix that is too loud is cut flat.** You may hear a rasp where several explosions come together.
   [What is known](docs/mixing.md#what-the-port-knows-and-what-it-chose) explains why the port does this.
-- **While the graphics driver holds the game up, the clock's thread calls the game's own sound routine in its place**,
-  or the music would stop for the seconds that a shader takes ([how](docs/output.md#the-devices-clock)).
+- **The clock thread can keep music playing while the graphics driver makes a shader.** After 60 ms of the
+  same wait it calls the game's own sound routine. It skips this call during campaign cutscenes. The Mac build
+  leaves it out altogether ([how](docs/output.md#the-devices-clock)).
 - **A change of the PC's speakers counts from the next start on.** The game asks for them once.
 
 ## Build and test
@@ -57,19 +62,23 @@ From the repository's root on Linux:
 
     python3 port/sound/test.py
 
-It needs clang for both 32-bit targets, LLVM's symbol reader, GNU objcopy and the 32-bit C library. The Windows part
-also needs Wine and the Windows build's [tools](../docs/building.md); without them it is left out, and a line says so.
+The Linux tests need `clang` for `i686-linux-gnu`, `clang++` for `i686-pc-windows-msvc-elf`, `llvm-nm`,
+GNU `objcopy` and the 32-bit C library. For the Windows tests install the Windows build's
+[tools](../docs/building.md) and [set up Wine](../link/docs/running.md#running-under-wine).
+With the tools but no usable Wine, the Windows tests build and say `not run`.
 No sound card is needed. Stand-ins for the Linux and Windows libraries can play fast or slow, stall, fail or go away.
-Look for `0 failed` on the `Total` line and check which parts say `not run`. The log, summary and wave files are
-in `build/port/sound/`.
+On a full run check that all calls pass on the `calls:` line. Look for `0 failed` on the `Total` line and
+check which parts say `not run`. `build/port/sound/` holds `test.log`, `summary.txt` and the wave files.
 
 `--only WORD...` selects parts whose names contain any of the words, with capitals as shown. For example, `--only music`
-tests the music and `--only Windows` the Windows parts. The tests of the table's first row are then left out. The
-mixer's part runs with the output tests, which play the wave files it makes. `--baseline` counts the game's calls
-without building the device.
+tests the music and `--only Windows` the Windows parts. `--only` skips the individual call checks in the
+first row below. Check that the parts you asked for appear in the summary. A word that matches nothing
+gives `0 checks passed, 0 failed`. Selecting `host outputs` also runs `mixer` to make the wave files the
+outputs use. `--baseline` counts the game's calls without building the device.
 
-The outputs' parts play by the PC's clock. When one failed and the PC had held a sleeping thread up for 30 ms or more, it is
-run again, five times in all at most. A line with `run again` names each check that passed only then.
+Five parts depend on the PC's clock. They are `host outputs`, `device clock`, `device order`, `six speakers`
+and `host speakers`. If one fails and a thread woke up at least 30 ms late, the test repeats that part alone,
+up to five runs in all. A line with `run again` names each check that passed on a later run.
 
 | Part | What it holds the device to | Files |
 | --- | --- | --- |
@@ -105,7 +114,7 @@ The device's settings begin with `HALO2_PORT_SOUND_` and are in [Settings](../do
 
 - Nobody has compared the port with a console, by ear or by a recording. A recording of the opening scene from a console
   would settle the cut at full scale, the lowest tones, the rooms, the rear speakers and what two speakers get of them.
-  One of the third level's lines by radio would settle [their distortion](docs/mixing.md#speech-by-radio).
-- The port supplies [its own echo](docs/mixing.md#rooms).
+  A recording of speech by radio would settle [how much to distort it](docs/mixing.md#speech-by-radio).
+  The port supplies [its own echo](docs/mixing.md#rooms).
 - The outputs were tried with a real sound server and made-up speakers, six too, and the Windows output through Wine. No
   test here has had a real sound card, a wireless headset or a Windows PC.

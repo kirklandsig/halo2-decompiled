@@ -623,6 +623,17 @@ static void port_forget_key(const port_key *key)
 	}
 }
 
+/* Write one IPv4 destination and return true if the game port plus
+   the base fits. As for a single peer, port zero stays zero. */
+static bool port_write_broadcast_way(port_net_address *way, const unsigned char *host, unsigned game_port, unsigned base)
+{
+	memset(way, 0, sizeof(*way));
+	way->family = PORT_NET_FAMILY_IPV4;
+	memcpy(way->address, host, 4);
+	port_write_be16(way->port, game_port);
+	return port_add_base(way, base);
+}
+
 /* Everywhere a datagram for everybody goes: to each address and base of
    port_net_broadcast, and to each copy heard lately where it was heard,
    at the game's port plus the base. How many ways, or -1 without a host
@@ -634,17 +645,15 @@ int port_everybody(unsigned game_port, port_net_address *ways)
 	unsigned now = port_net_milliseconds();
 	if (count < 0)
 		return -1;
-	for (int i = 0; i < count + port_neighbour_room; i++)
+	for (int i = 0; i < count; i++)
+		if (port_write_broadcast_way(&ways[kept], broadcasts[i].address, game_port, broadcasts[i].base))
+			kept++;
+	for (int i = 0; i < port_neighbour_room; i++)
 	{
-		const port_neighbour *entry = i < count ? NULL : &port_neighbours[i - count];
-		if (entry && (!entry->used || now - entry->time >= port_neighbour_time))
+		const port_neighbour *entry = &port_neighbours[i];
+		if (!entry->used || now - entry->time >= port_neighbour_time)
 			continue;
-		port_net_address *way = &ways[kept];
-		memset(way, 0, sizeof(*way));
-		way->family = PORT_NET_FAMILY_IPV4;
-		memcpy(way->address, entry ? entry->source : broadcasts[i].address, 4);
-		port_write_be16(way->port, game_port);
-		if (port_add_base(way, entry ? port_address_base(&entry->address) : broadcasts[i].base))
+		if (port_write_broadcast_way(&ways[kept], entry->source, game_port, port_address_base(&entry->address)))
 			kept++;
 	}
 	return kept;

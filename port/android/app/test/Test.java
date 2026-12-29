@@ -263,7 +263,7 @@ public class Test {
         assert Files.readAllBytes(new File(game, "content/one/patch.lvl").toPath())[0] == 1;
         long modified = new File(game, "maps/level.map").lastModified();
         copy.installPacks(addition, "later", () -> 4, (total, left) -> {
-            assert total == 4;      // the maps are not copied again
+            assert total == 4;      // two bytes in each pack, none from the game itself
         });
         assert new File(game, "maps/level.map").lastModified() == modified;
         assert GameFiles.installed(game).packs().size() == 3 && GameFiles.check(game) == null;
@@ -508,8 +508,10 @@ public class Test {
         Bridge.pad(2, null);
         assert Bridge.rumble(2) == 0 && !Bridge.heapTooNear();
         assert Bridge.pause() == 0 && Bridge.resume() == 0;
-        // The player's own end. After a close the stand-in game stops at the third read of its status (game.c). So a wait of
-        // 0 ms gives up, a wait of 10 seconds sees the end, and a game that is stopping already refuses another close.
+        // Check how the player closes the game. Each successful close restarts the count in game.c.
+        // The third status read after the latest close puts the stand-in game in the stopping state.
+        // A wait of 0 ms gives up. A wait of 10 seconds sees that state.
+        // The game then refuses another close. Bridge.stop() takes it to the ended state.
         assert Bridge.close() == 0 && !Bridge.closeAndWait(0) && Bridge.closeAndWait(10000) && !Bridge.closeAndWait(10000);
         assert Bridge.stop() == 0 && Bridge.stoppingOrEnded() && Bridge.result() == ADDRESS_IN_USE;
         assert !Bridge.tilt(.25f, -.5f) && !Bridge.mayLook();
@@ -518,9 +520,9 @@ public class Test {
     // Two results of the game's end that Report.tail tells apart (docs/app_calls.md, Play.java).
     private static final int ADDRESS_IN_USE = Report.ADDRESS_IN_USE, APP_FAILURE = 125;
 
-    // Check the report's lines on the memory below 4 GB: what held the game's fixed places comes first, and the app's list
-    // of ranges, of any length, comes last. The library's shorter list is left out when a fixed place was taken, and is
-    // there too when room ran out later.
+    // Check how the report lists memory below 4 GB. What occupies the game's fixed places comes first.
+    // The app's list of ranges comes last, however long it is. If a fixed place is taken and the app supplies
+    // its list, the report leaves out the library's shorter list. If room runs out later, it keeps both.
     private static void checkLowMemory() {
         String bridge = new String(Bridge.last(), java.nio.charset.StandardCharsets.UTF_8);
         String[] lines = Report.tail(bridge, ADDRESS_IN_USE).split("\n");
@@ -693,7 +695,8 @@ public class Test {
         System.out.println("PASS saved cut-off, player and game endings, picture times and privacy on write and read");
     }
 
-    // The first word is the folder with the disc images that discs.py made.
+    // Run the host tests of the app and its native bridge.
+    // The first argument names the folder with the disc images that discs.py makes.
     public static void main(String[] args) throws Exception {
         File parent = Files.createTempDirectory("copy").toFile();
         try {
@@ -706,6 +709,7 @@ public class Test {
         reports(parent);
         Files.delete(parent.toPath());
         TouchTest.run();
+        TouchLayoutTest.run();
         ButtonChoiceTest.run();
         int[] snapshot = pads();
         checkGamepads();

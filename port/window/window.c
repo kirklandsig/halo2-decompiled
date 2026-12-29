@@ -140,8 +140,8 @@ static struct
 	/* HALO2_PORT_WINDOW_VSYNC: the wait for the display's refresh asked for; whether the
 	   backend's drawing waits now, and the rate in hertz it told (0: not known) */
 	int refresh_wanted, refresh_wait, refresh_hertz;
-	/* a read took the events since the last frame's (port_window_events); when anybody
-	   last took them */
+	/* Whether a gamepad read handled events since the last frame, and the time of
+	   the last pass through port_window_events, even if it skipped the backend's pump. */
 	int read_took;
 	double pumped_at;
 	/* the close hid the window (the backend said so) */
@@ -437,9 +437,11 @@ static void port_window_limit_scale(unsigned width, unsigned height, unsigned ma
 	}
 }
 
-/* The window's first size: the first frame's size times the scale. With auto that is the
-   largest scale, up to PORT_WINDOW_SCALE_MOST, whose window fits the display's free room
-   (1 when none fits or the room is not known) */
+/* Computes the window's first inside size from the frame height, the scale and
+   the picture's shape. With auto, choose the largest scale up to PORT_WINDOW_SCALE_MOST
+   that fits the available display space. Use 1 if none fits or the space is unknown.
+   For either setting, reduce the scale until both dimensions fit within
+   PORT_WINDOW_LARGEST window units or the scale reaches 1. */
 void port_window_first_size(unsigned free_width, unsigned free_height, unsigned *width, unsigned *height)
 {
 	unsigned frame_width = port_window.opening_width, frame_height = port_window.opening_height;
@@ -698,7 +700,7 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 	int state;
 	if (!port_window_wanted())
 		return 0;
-	if (format != PORT_WINDOW_FORMAT_LINEAR_A && format != PORT_WINDOW_FORMAT_LINEAR_B)
+	if (format != PORT_WINDOW_FORMAT_LINEAR_ARGB8888 && format != PORT_WINDOW_FORMAT_LINEAR_XRGB8888)
 	{
 		port_window_note("a frame of a format the window does not show (only the device's linear 32-bit colour "
 			"formats) was left out");

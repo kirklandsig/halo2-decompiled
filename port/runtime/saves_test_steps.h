@@ -590,7 +590,8 @@ static void new_name_on_a_whole_disk()
 		read_back(g_profile, PROFILE) == 5 && rename_save(g_other_name, g_name, 4));
 }
 
-/* a new save whose file could not be written, and another one deleted to make room */
+/* Check that deleting a save to make room removes its files immediately.
+   An empty profile in a new save beside it represents a write that fails. */
 static void deleted_to_make_room()
 {
 	char folder[1100];

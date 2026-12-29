@@ -105,10 +105,11 @@ static void mouse_look_add_turn(s_player_datum const *player, real right, real d
 	look.uninverted_pitch = -down * scale;
 	look.pitch_delta = inverted ? -look.uninverted_pitch : look.uninverted_pitch;
 
-	/* The scripts' part: a lesson waits until the player has looked up, and a
-	   scene may allow one direction alone. The game's function also lets go of
-	   the buttons that a script waits for, as this input has none: that mask is
-	   put back. */
+	/* Let scripts record the turn and restrict its direction. A lesson waits
+	   until the player looks up, and a scene may allow only one direction.
+	   This sample has no buttons, so the game can mistake it for a release
+	   and clear shared button locks. Restore the mask so this sample
+	   leaves those locks unchanged. */
 	s_player_menu_buttons const no_buttons = {};
 	dword waiting = g_player_control_globals->input_lock_mask;
 	player_control_update_action_flags(&look, &no_buttons);

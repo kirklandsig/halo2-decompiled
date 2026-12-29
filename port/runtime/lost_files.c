@@ -225,8 +225,9 @@ void port_file_wrote(struct port_file *file, const void *bytes, DWORD size)
 	file->summed += size;
 }
 
-/* whether a new opening of the file has what the game wrote to it. Nothing is known of a map's copy in the making, nor of
-   a file that was written in another order than from its beginning on */
+/* Returns 1 if the start of the reopened file matches the checksum of the bytes the game wrote.
+   Bytes beyond that range do not affect the result. Returns 0 for any map copy or a file
+   whose writes left no checksum. */
 static int port_file_is_whole(const struct port_file *file, int descriptor)
 {
 	char block[4096];
@@ -330,7 +331,9 @@ int port_copies_waited(char drive, enum port_drive_use use)
 	return answer == PORT_DISK_BACK;
 }
 
-/* The same wait for host code that reads a file of drive d: itself (host_waits.h). */
+/* Takes one step of the wait after host code fails to open or read a file on d: (host_waits.h).
+   PORT_DISK_WAITS means to call again with the same wait. PORT_DISK_BACK means to reopen the file and try again.
+   PORT_DISK_FAILS means to give up. The call preserves errno. */
 enum port_disk_answer PORT_HOST_CALL port_host_disc_wait(struct port_disk_wait *wait, int error)
 {
 	const int saved = errno, was_away = wait->away_drive != 0;
@@ -377,7 +380,9 @@ void port_name_waits(char drive)
 	errno = error;
 }
 
-/* The same wait for a disk that was lost in the middle of such a call. */
+/* Returns 1 if the game may retry a failed call that names a file, folder or save.
+   Waits for a lost disk as port_name_waits does. Start *tries at zero for each game call.
+   Each check increments it. At most PORT_FOUND_AGAIN_MOST checks can allow a retry. */
 int port_name_again(char drive, int error, int *tries)
 {
 	if ((*tries)++ >= PORT_FOUND_AGAIN_MOST || (!port_drive_lost(drive, error) && port_drive_answers(drive)))
@@ -391,8 +396,10 @@ int port_name_again(char drive, int error, int *tries)
 	return port_copies_waited(drive, PORT_DRIVE_READ);
 }
 
-/* Opens the file at its name and returns its descriptor, or -1. A file of z: or n: is waited for while its disk is away. If
-   the disk is there, two tries in a row show that the file is missing. On any other drive there is one try. */
+/* Opens the file by name and returns its descriptor, or -1 on failure. On drives other than z: and n: it tries once.
+   On z: and n: it waits while the disk is away. Before any wait, two failed attempts with the disk present end the search.
+   After a wait, only ENOENT counts toward those two failures. A scanner may hold the file for a moment as the disk returns,
+   so other errors cause a pause and another try. */
 static int port_open_again(const struct port_file *file, enum port_drive_use use)
 {
 	/* the game does not ask whether a read of a map's copy went well, and crashes without what it was to read */

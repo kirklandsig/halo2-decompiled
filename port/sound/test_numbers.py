@@ -91,7 +91,7 @@ def echo_part(bench, check):
             max(starts) > delay + 240 else []
         check(f"a click's {name} hold no copy of it: the biggest single return has {100 * worst:.1f}% of a speaker's echo",
               problems + ([f"over {100 * ECHO_COPY_PART:g}%"] if worst > ECHO_COPY_PART else []))
-    # The last iteration records the late field alone.
+    # Measure density only in the recording of the late field alone.
     check(*late_field_density(speakers, delay))
 
 
@@ -326,7 +326,10 @@ class SourceLevels(NamedTuple):
 
 
 def source_highs(numbers):
-    """A 3D buffer's room settings, by which the game dulls a source behind a wall"""
+    """Check how obstruction and occlusion dull a 3D source behind a wall.
+    Both reduce the 5 kHz tone by the specified level. At 100 Hz, obstruction leaves the level
+    unchanged and occlusion applies a quarter of the reduction. Skip the deeper cuts at 100 Hz.
+    """
     plain = SourceLevels()
     for name, field, low in (("a blocked source's highs", "obstruction", 0),
                              ("a source's highs through a wall", "occlusion", plain.occlusion_low_ratio_thousandths / 1000)):
@@ -374,7 +377,9 @@ def room(numbers):
 
 
 def radio(numbers):
-    """Speech by radio: a tone through the distortion, with the overtones it gets there"""
+    """Check the radio's distortion by measuring the original tone and its third and fifth harmonics.
+    Also check that the radio leaves every sample unchanged before the game sets the distortion.
+    """
     rows = []
     for settings in RADIOS:
         for hz in (300, 1000):

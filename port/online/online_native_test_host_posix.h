@@ -16,6 +16,15 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+/* Fill an IPv4 socket address from a host and port in host byte order. */
+static void port_test_address(struct sockaddr_in *address, unsigned int host, unsigned short port)
+{
+	memset(address, 0, sizeof(*address));
+	address->sin_family = AF_INET;
+	address->sin_addr.s_addr = htonl(host);
+	address->sin_port = htons(port);
+}
+
 /* a socket bound to a free port on the loopback interface, and that port in host
    order; -1 for none */
 static int port_test_bound(int type, unsigned short *port)
@@ -25,9 +34,7 @@ static int port_test_bound(int type, unsigned short *port)
 	int s = socket(AF_INET, type, 0);
 	if (s < 0)
 		return -1;
-	memset(&address, 0, sizeof(address));
-	address.sin_family = AF_INET;
-	address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+	port_test_address(&address, INADDR_LOOPBACK, 0);
 	if (bind(s, (struct sockaddr *)&address, sizeof(address)) ||
 		getsockname(s, (struct sockaddr *)&address, &length))
 	{
@@ -105,9 +112,7 @@ static int port_test_udp_free(unsigned int port)
 	s = socket(AF_INET, SOCK_DGRAM, 0);
 	if (s < 0)
 		return 0;
-	memset(&address, 0, sizeof(address));
-	address.sin_family = AF_INET;
-	address.sin_port = htons((unsigned short)port);
+	port_test_address(&address, INADDR_ANY, (unsigned short)port);
 	result = bind(s, (struct sockaddr *)&address, sizeof(address)) == 0;
 	close(s);
 	return result;
@@ -123,13 +128,10 @@ int PORT_TEST_CALL port_test_send_from(unsigned int host, unsigned short port, c
 	ssize_t sent = -1;
 	if (s < 0)
 		return -1;
-	memset(&address, 0, sizeof(address));
-	address.sin_family = AF_INET;
-	address.sin_addr.s_addr = htonl(host);
+	port_test_address(&address, host, 0);
 	if (bind(s, (struct sockaddr *)&address, sizeof(address)) == 0)
 	{
-		address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-		address.sin_port = htons(port);
+		port_test_address(&address, INADDR_LOOPBACK, port);
 		do
 			sent = sendto(s, data, (size_t)length, 0, (struct sockaddr *)&address, sizeof(address));
 		while (sent == length && --times > 0);

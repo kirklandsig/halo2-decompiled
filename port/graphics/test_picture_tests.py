@@ -85,7 +85,8 @@ class PictureTests(unittest.TestCase):
 
     @patch.dict(os.environ, HALO2_PORT_ROOT="build")
     def test_depth_loops_keep_their_form(self):
-        """The runs that draw each band both ways do so also where the caller asks for a check that draws one pixel at a time."""
+        """Check that the four- and eight-pixel runs each request a comparison with bands drawn one pixel at a time.
+        They override the caller's checks that force one pixel at a time. The ordinary headless run keeps those checks."""
         environments = {}
 
         def run(test, objs, log, env, tag):

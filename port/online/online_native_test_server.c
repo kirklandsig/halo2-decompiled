@@ -132,12 +132,12 @@ static void stand_in_listed(void *stream, stand_in_waits *waits)
 /* Gives the streams' clock to the test (1) or back to the PC (0). With 1 it stands
    still from now on, for stand_in_go_on to move. With 0 it goes on from there with
    the PC's, so that a stream which is to end does not wait for ever. */
-void stand_in_clock(int tests)
+void stand_in_clock(int own)
 {
 	long long now = stand_in_time();
 	pthread_mutex_lock(&stand_in_clock_lock);
-	stand_in_moment = tests ? now : stand_in_pc_time() - now;
-	stand_in_tests_clock = tests;
+	stand_in_moment = own ? now : stand_in_pc_time() - now;
+	stand_in_tests_clock = own;
 	pthread_mutex_unlock(&stand_in_clock_lock);
 }
 
@@ -163,16 +163,16 @@ static int stand_in_waiting_count_matches(int streams)
    the count never matches. */
 int stand_in_go_on(int milliseconds, int streams)
 {
-	const struct timespec moment = { 0, 300000 };
-	long long most = stand_in_pc_time() + 60000000000LL;
+	const struct timespec pause = { 0, 300000 };       /* 0.3 ms between checks */
+	const long long deadline = stand_in_pc_time() + 60000000000LL;
 	pthread_mutex_lock(&stand_in_clock_lock);
 	stand_in_moment += (long long)milliseconds * 1000000;
 	pthread_mutex_unlock(&stand_in_clock_lock);
 	while (!stand_in_waiting_count_matches(streams))
 	{
-		if (stand_in_pc_time() > most)
+		if (stand_in_pc_time() > deadline)
 			return -1;
-		nanosleep(&moment, NULL);
+		nanosleep(&pause, NULL);
 	}
 	return 0;
 }

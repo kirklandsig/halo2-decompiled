@@ -400,8 +400,11 @@ static void test_dot_product_modes(D3DCubeTexture *cube)
 	D3DResource_Release(grid);
 }
 
-/* Eight directions, one over each quad of a row, read from the cube map on stage 0. The test's own table gives the
-   texel: the direction's largest part chooses the face, the other two over it the place */
+/* Draw a row of eight quads that each sample the cube map on stage 0 in one direction.
+   The table gives the expected texel for each direction. The component with the largest absolute value
+   chooses the axis. Its sign chooses the face. Put the other two components in the order and signs
+   the face uses. Divide them by the largest absolute value and map each result from [-1, 1] to [0, 1]
+   to find the position on the face. */
 static void draw_cube_lookups(long top)
 {
 	static struct { float x, y, z; DWORD face, column, row; } const lookups[8] = {

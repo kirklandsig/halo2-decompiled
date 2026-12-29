@@ -236,7 +236,8 @@ class Level6:
         self.stand_at(goal, lowered((place,))[0], seconds, tick, pos, fw, near, floor)
 
     def press_control(self, tick, pos, what, again):
-        """The action button before a control, again after so many ticks."""
+        """Stop the unit and press the action button at a control.
+        Allow at least again ticks between presses unless the game clock moves back."""
         s = self.s
         if 0 <= tick - s.get("pressed6", -1000) < again:
             return
@@ -279,7 +280,8 @@ class Level6:
             self.stand_in_tower("west6", LIFT_WEST, seconds, tick, pos, fw, 0.7)
 
     def on_lift(self, seconds, tick, pos, fw):
-        """Onto the lift, which goes down by its control; that is used only by a unit that looks at it."""
+        """Guide the unit onto the lift and use its control to descend.
+        The unit must face the control to use it. The ride ends below world height 44."""
         if self.frame(pos)[2] + START[2] < 44.0:
             self.passed(seconds, tick, pos, "the lift is down")
         elif flat(pos, LIFT) > 0.45:
@@ -333,8 +335,9 @@ class Level6:
         self.stand_in_tower("board6", HALL, seconds, tick, pos, fw)
 
     def after_flight(self, seconds, tick, pos, fw):
-        """On foot with the flight as the goal: on the landing, or back in the last room, where
-        another vehicle is taken."""
+        """Check where the unit is on foot while the flight is still the goal.
+        Complete the goal on the landing. Back in the last room, return to the boarding
+        goal so the unit can take another vehicle."""
         here = self.frame(pos)
         if abs(here[0]) <= 15.0 and 129.0 <= here[1] <= 143.0:
             self.passed(seconds, tick, pos, "on the landing")

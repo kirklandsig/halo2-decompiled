@@ -109,7 +109,7 @@ static void frames_now(int n)
 	while (n-- > 0)
 	{
 		pass(1.0 / 60);
-		port_window_present(walk_frame, frame_width, frame_height, frame_width * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+		port_window_present(walk_frame, frame_width, frame_height, frame_width * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 		read_pad();
 	}
 }

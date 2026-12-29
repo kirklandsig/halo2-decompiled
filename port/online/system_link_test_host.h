@@ -1,7 +1,8 @@
-/* port: what the whole-game tests ask of the host (system_link_test_host.c).
-   They are built as game files, and the game's own headers declare no steady clock, no
-   environment and no end without destructors. The convention is written out,
-   since a game file's own is another. */
+/* Declares the host services that the whole-game tests use from system_link_test_host.c.
+   The tests build as game files. The game's GetTickCount counts milliseconds
+   from its first call. The game's headers provide no access to the environment
+   and no way to exit without running destructors.
+   These declarations specify cdecl because the game build can default to fastcall. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_TEST_HOST_H
 #define PORT_ONLINE_SYSTEM_LINK_TEST_HOST_H
 

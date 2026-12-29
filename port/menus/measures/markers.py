@@ -115,10 +115,12 @@ def find_records(probe, records, seconds):
 
 
 def watch_markers(probe, seconds):
-    """Watch the player's objective markers for SECONDS of game time, or longer until there were looks enough, and check
-    them against the variant.
-    A visible marker must appear in more than one sample. A missing marker counts as evidence only
-    once this run has found the drawing thread."""
+    """Check the player's objective markers against the variant for SECONDS of game time.
+    Keep sampling longer if needed to reach a total of SECONDS times LOOKS_LEAST readings,
+    up to LOOKS_WAIT real seconds from the start for the extra readings.
+    Each object must keep the same side and expected visibility throughout the readings.
+    A visible marker must appear in more than one sample. A missing marker counts as evidence
+    only once this run has found the drawing thread."""
     me = player_at(probe)
     seen, looks, reads, asks, start, late = {}, 0, 0, {}, probe.tick, probe.now + LOOKS_WAIT
     while probe.tick < start + seconds * TICKS or looks < seconds * LOOKS_LEAST and probe.now < late:

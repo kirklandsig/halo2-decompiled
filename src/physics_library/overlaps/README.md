@@ -1,6 +1,6 @@
 # The broad phase and the collision filter
 
-An exact test of every two bodies in every step would take too long. The physics world first runs the
+Testing every pair of shapes for contact at every step would take too long. The physics world first runs the
 *broad phase*, a quick search for bodies whose bounding boxes overlap. Only these pairs go on to the exact
 tests, the *narrow phase*. The broad phase here is a *sweep*: it keeps the ends of all boxes in one sorted
 list for each axis. The *collision filter* says which bodies may touch at all. An *island* is a group of
@@ -10,35 +10,43 @@ bodies that wake and sleep together.
 
 ### How does the physics find a contact?
 
-1. **The step.** On each running tick [`physlib_world_step`](../../physics/physlib_world_step.cpp) calls
-   [`physlib_world_simulate_step`](../dynamics/physlib_world_step_sequence.cpp), which looks for contacts before
-   it moves the bodies. [`physlib_world_detect_collisions`](../dynamics/physlib_world_simulation_step.cpp) calls
+1. **The step.** The [world looks for contacts before moving the bodies](../dynamics/README.md#how-it-works).
+   [`physlib_world_detect_collisions`](../dynamics/physlib_world_simulation_step.cpp) calls
    [`physlib_island_detect_collisions`](../dynamics/physlib_island_narrow_phase.cpp) for each active island.
 2. **The boxes.** [`physlib_broad_phase_sweep_island`](../dynamics/physlib_island_broad_phase.cpp) asks the
-   shape of each body for its box in the world, with a margin of half the contact tolerance.
+   shape of each body for its box in world coordinates. Each side grows by half the world's `contact_margin`.
    [`physlib_sweep_move_boxes`](physlib_sweep_move_boxes.cpp) slides the ends of these boxes through the three
    lists. When a lower end passes an upper end and the boxes overlap on the other two axes, an overlap
    begins or ends.
-3. **The pairs.** [`physlib_island_update_pairs`](../dynamics/physlib_island_broad_phase.cpp) sorts the new and
-   the ended pairs. [`physlib_broadphase_dispatch_pair_changes`](physlib_broadphase_pair_dispatch.cpp) skips a
-   pair that is in both lists, asks the filter about each new pair and calls the listener for the two kinds of
-   object. For two bodies the listener is the island.
-4. **The agent.** [`physlib_island_add_pair`](../dynamics/physlib_overlap_pair_merge.cpp) gives the new pair a
-   contact manager and a *collision agent*, the object that keeps the contacts of one pair from step to step.
-   The two shape types choose the agent. When the boxes part,
-   [`physlib_island_remove_pair`](../dynamics/physlib_pair_cache_removal.cpp) ends it.
-5. **The contact.** [`physlib_narrow_phase_search_pairs`](../dynamics/physlib_contact_time_search.cpp) asks each
-   agent for the contacts of its two shapes. For bodies that push each other apart,
-   [`add`](../constraints/physlib_constraint_contact_insertion.cpp) stores a new point and its normal in the
-   pair's contact constraint, which the solver reads. [Where two shapes touch](../contacts/README.md) follows
-   this second half.
+3. **The pairs.** [`physlib_island_update_pairs`](../dynamics/physlib_island_broad_phase.cpp) sorts two lists by
+   object ID, one for overlaps that began and one for overlaps that ended. The first list includes pairs that
+   other islands queued for this sweep. [`physlib_broadphase_dispatch_pair_changes`](physlib_broadphase_pair_dispatch.cpp)
+   skips pairs in both lists. It reports new pairs that pass the filter and all remaining pairs that ended.
+   The two kinds of object determine which listener gets the report. For two bodies the listener is the island.
+4. **The agent.** [`physlib_island_add_pair`](../dynamics/physlib_overlap_pair_merge.cpp) can queue the pair for
+   the other island's next sweep. When the pair is ready, the bodies' response types choose a contact manager
+   and the shape types choose a *collision agent*. The agent tests the shapes and keeps track of their contacts
+   from step to step. When the boxes part, [`physlib_island_remove_pair`](../dynamics/physlib_pair_cache_removal.cpp)
+   ends the agent or cancels the queued pair.
+5. **The contact.** The game normally uses [`physlib_narrow_phase_search_pairs`](../dynamics/physlib_contact_time_search.cpp),
+   which can try earlier moments of the step. With the contact threshold disabled,
+   [`physlib_narrow_phase_collide_pairs`](../dynamics/physlib_island_narrow_phase.cpp) tests only the current poses.
+   [Where two shapes touch](../contacts/README.md) shows how an agent finds a contact and what the manager does with it.
 
 ### Who may touch
 
-Each body has a filter key of 32 bits. [`c_physlib_collision_group_filter`](physlib_mask_filter.cpp) reads one of
-32 groups from the low five bits, and a mask for each group says which groups it may meet. Two keys with
-the same nonzero upper half never meet. The game normally puts the number of the object there, so the bodies of one
-object pass through each other. The same rules decide about parts of shapes and about rays.
+Each body has a 32-bit filter key. [`c_physlib_collision_group_filter`](physlib_mask_filter.cpp) uses the low
+five bits of the first key to select one of 32 masks. The low five bits of the second key select the bit in
+that mask that allows the pair. The game calls these 32 groups *collision layers*.
+
+Matching nonzero upper halves rule out a pair whatever the mask says. The game calls the upper 16 bits the
+*filter group*. [`physlib_component_create_rigid_body`](../../physics/physlib_rigid_body_factory.cpp) normally
+puts the object's slot number plus one there, so the bodies of one object pass through each other. Bodies
+created in the fallen character layer all share one filter group.
+
+The library uses the same key test for rays and parts of shapes. The [game's filter](../../physics/physlib_world.cpp)
+can also exclude a part by its material when testing against the fixed body of the level. Otherwise its test for
+a part uses the keys of the two whole bodies.
 
 ### Bodies that come and go
 
@@ -116,7 +124,7 @@ regions that list the bodies in them, have their boxes in the same sweep.
 | [pair_filter_class.h](../../../include/physics_library/overlaps/pair_filter_class.h) | Group filters deciding which bodies, shape parts and rays may collide |
 | [physlib_mask_filter_groups.cpp](physlib_mask_filter_groups.cpp) | Enables collisions between sets of groups or disables individual group pairs |
 | [physlib_mask_filter_factory.cpp](physlib_mask_filter_factory.cpp) [.h](../../../include/physics_library/overlaps/physlib_mask_filter_factory.h) | Creates a filter from a table of allowed group pairs |
-| [physlib_mask_filter_defaults.cpp](physlib_mask_filter_defaults.cpp) [.h](../../../include/physics_library/overlaps/physlib_mask_filter_defaults.h) | Default settings for a group filter: the first group meets all, the others none |
+| [physlib_mask_filter_defaults.cpp](physlib_mask_filter_defaults.cpp) [.h](../../../include/physics_library/overlaps/physlib_mask_filter_defaults.h) | Default settings enable all bits in mask zero and clear the other 31 masks. The filter's default constructor enables all 32 masks |
 | [physlib_mask_filter_settings.cpp](physlib_mask_filter_settings.cpp) | Copies the 32 group masks between a filter and its settings |
 | [physlib_mask_filter_callbacks.cpp](physlib_mask_filter_callbacks.cpp) [.h](../../../include/physics_library/overlaps/physlib_mask_filter_callbacks.h) | Connects the type system's settings callbacks to the filter's getter and setter |
 | [physlib_mask_filter_descriptor.cpp](physlib_mask_filter_descriptor.cpp) | Shares one type record between the group filter and the level collision filter |
@@ -129,6 +137,6 @@ regions that list the bodies in them, have their boxes in the same sweep.
 | [physlib_default_filter_queries.cpp](physlib_default_filter_queries.cpp) | Allows every collision and ray hit against bodies and children |
 | [physlib_default_filter_deletion.cpp](physlib_default_filter_deletion.cpp) | Destroys the default filter and optionally frees its storage |
 | [physlib_default_filter.h](../../../include/physics_library/overlaps/physlib_default_filter.h) | Default collision filter and tests for bodies, child shapes and rays |
-| [physlib_filter_methods.h](../../../include/physics_library/overlaps/physlib_filter_methods.h) | Name and type methods of the default filter, added for the PC version |
+| [physlib_filter_methods.h](../../../include/physics_library/overlaps/physlib_filter_methods.h) | Name and type methods of the default filter in the port |
 | [physlib_collision_filter_destruction.cpp](physlib_collision_filter_destruction.cpp) [.h](../../../include/physics_library/overlaps/physlib_collision_filter_destruction.h) | Destroys the bases of the default filter |
 | [physlib_filter_destructors.cpp](physlib_filter_destructors.cpp) | Only the addresses of the destructors for the group filter and its bases |

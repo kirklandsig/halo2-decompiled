@@ -232,14 +232,16 @@ FLOAT_UNIT = []
 
 
 def float_unit(args):
-    """Return the words that stand before clang in the command. They start the
-    program that rounds the game's floats where the console does
-    (compat/float_unit.py). The list is empty for a target that is not
-    Microsoft's on x86, without GAME_BUILD=1, and with strip_asm or
-    plain_floats. The program goes to work on an optimized
-    object of a game file only, and runs clang as it is for anything else. A
-    mark of its own text and of the files it reads is part of the command,
-    so that an object it made before a change is not taken for one of today."""
+    """Return the command prefix that starts compat/float_unit.py before clang.
+    It rounds the game's floats where the console does. Return an empty list
+    if the target is outside the Microsoft x86 family, GAME_BUILD=1 is absent,
+    or either strip_asm or plain_floats is set.
+
+    The program applies rounding only to optimized object builds of game files.
+    It also adds -fno-file-reproducible if a macro prefix map is present
+    and the flag is absent. The command includes a hash of
+    the program and the files it reads so the build can tell when an old
+    object needs to be rebuilt."""
     if not args.target.startswith("msvc") or not game_build(args) or getattr(args, "strip_asm", False) or \
             getattr(args, "plain_floats", False):
         return []
@@ -327,7 +329,9 @@ def pc_shifts(code):
 
 
 def pc_numbers(code):
-    """clang's intermediate form with the answers of a PC where C++ has none"""
+    """Rewrite casts from float or double to 8-, 16- or 32-bit integers and
+    32-bit shifts with variable counts in clang's intermediate code to give
+    x86 results where C++ leaves them undefined."""
     return pc_shifts(pc_casts(code))
 
 
@@ -436,7 +440,9 @@ def log_name(src):
 
 
 def compile_file(args, src, out_dir):
-    """Compiles one file as the options say: (the compiler's status, its messages). The log has the command and messages."""
+    """Compile one file and return the compiler's exit status and messages.
+    The log records the starting command and the messages. The ARM object
+    and --strip-asm helpers run additional or modified commands."""
     stem = log_name(src)
     env = dict(os.environ, LC_ALL="C", LANG="C")
     cmd = command(args, src, out_dir)
@@ -463,8 +469,10 @@ def run_compiler(cmd, env):
 
 
 def compile_without_asm(args, cmd, plain, env):
-    """--strip-asm: the file's preprocessed text with its __asm blocks taken out, compiled. plain: the file for it,
-    removed after compilation."""
+    """Preprocess the file, remove Microsoft's assembly statements and check
+    the remaining C++ for syntax. Return the preprocessor result if it fails.
+    Otherwise return the compiler result. The temporary file plain holds the
+    stripped source and is removed after compilation."""
     limits = ("-fmax-errors", "-ferror-limit")
     done = run_compiler([word for word in cmd if word != "-fsyntax-only" and not word.startswith(limits)] + ["-E"], env)
     if done.returncode:

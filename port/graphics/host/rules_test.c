@@ -3,8 +3,9 @@
    test.py can check the report. Others keep every rule and must produce no report. Some test how
    the stand-in counts calls across threads or tracks resources when a device hangs.
 
-   The program draws nothing of the game. It records most commands that break a rule without
-   sending them to the driver.
+   The program draws nothing of the game. Most cases that break a command rule stop before
+   submitting the command buffer. The stand-in can still pass a command to the driver
+   while recording it, even when it reports a fault.
 
        rules_test NAME
 
@@ -766,7 +767,8 @@ static void ahead_of_frame(VkBuffer buffer, VkImage image, int frame_first, int 
 	vkDeviceWaitIdle(device);
 }
 
-/* Return a set with one binding and store its layout in *pipeline_layout.
+/* Return a descriptor set with one binding. Store the pipeline layout that uses
+   this set's descriptor set layout in *pipeline_layout.
    These binding tests create the pipeline layout before asking for the pool. */
 static VkDescriptorSet set_of_one(uint32_t type, VkPipelineLayout *pipeline_layout)
 {

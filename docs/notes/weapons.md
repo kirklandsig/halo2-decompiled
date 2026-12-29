@@ -1,9 +1,12 @@
 # From trigger to projectile
 
+A trigger requests a shot. A barrel decides whether to fire it. The game creates the
+projectiles after the weapon has moved.
+
 `weapon_tick` updates animations, heat and magazines before it reads the triggers. It then
 updates the barrels. A trigger can request a shot during the barrel's late recovery (state 3).
 When recovery ends, `weapon_barrel_reset` clears the request unless `keeps_fire_request` is
-set. The barrel decides whether the shot happens.
+set.
 
 The unit draws a weapon with `weapon_begin_draw(weapon_index, silent, immediate)`. Both flags
 always get the same value. They are set only when a silent switch puts the old weapon away
@@ -13,11 +16,14 @@ at once.
 
 `weapon_barrel_take_shot` starts with `rounds_per_shot` for one shot. Each whole extra
 shot in `shots_due` adds another `rounds_per_shot`. If the magazine can cover one shot
-but not the whole burst, the barrel requests just one. If it cannot cover even one shot,
-`allows_partial_shots` lets the barrel fire with at least `rounds_minimum` rounds loaded.
+but not the whole burst, the barrel requests just one and leaves the extras in `shots_due`.
+With less than one full shot, it keeps the extras in the request. The magazine must
+then have at least `rounds_minimum` rounds and the barrel must allow partial shots
+(`allows_partial_shots`).
 
-Above one shot per tick, `weapon_barrel_shot_is_due` adds the full rate to `shots_due` each
-tick, not just the part above one. The barrel then fires one shot per tick more than its rate.
+Above one shot per tick, `weapon_barrel_shot_is_due` adds the full rate to `shots_due`
+whenever a shot is due. The barrel already counts one shot before adding the extras.
+That explains [the extra shot at high rates of fire](original_faults.md#weapons-and-damage).
 
 A player-held weapon deducts the requested rounds from its magazine and clamps the count
 at zero. The barrel checks for random battery failure only if it has firing effects and
@@ -27,7 +33,8 @@ If the battery fails after payment, the barrel still counts the shots, adds heat
 for the burst and can apply recoil. It refunds no rounds and queues no projectile.
 A rejected shot can still produce a dry fire effect.
 
-A positive `shot_pulse_setting` lets the barrel raise `shot_pulse` to 1. With
+A positive `shot_pulse_setting` lets the barrel raise `shot_pulse`, an input to the
+weapon model, to 1. With
 `pulses_on_chambering` set, it waits for the chambering animation event. Otherwise it
 raises the pulse when it counts the shots.
 
@@ -50,4 +57,4 @@ Only the first muzzle to reach the projectile count calculation gets the extra s
 The barrel can also damage objects around the origin even when there is no projectile.
 Distributed clients skip this area damage.
 
-[object_regions.cpp](../../src/objects/object_regions.cpp) · [weapons.cpp](../../src/weapons/weapons.cpp) · [object_lifecycle.cpp](../../src/objects/object_lifecycle.cpp) · [unit_actions.cpp](../../src/characters/unit_actions.cpp)
+[weapon_holder.cpp](../../src/weapons/weapon_holder.cpp) · [weapons.cpp](../../src/weapons/weapons.cpp) · [object_lifecycle.cpp](../../src/objects/object_lifecycle.cpp) · [unit_actions.cpp](../../src/characters/unit_actions.cpp)

@@ -9,8 +9,8 @@ import re
 import zlib
 
 from measures.campaign import (
-    FURTHEST_LEVEL, LEVELS, LEVEL_ID, LEVEL_SIZE, LINE, LINE_AT, SCENE_AT, TEXT, campaign_state, campaign_step,
-    spoken_lines)
+    CUTSCENE_GLOBALS, FURTHEST_LEVEL, LEVELS, LEVEL_CRC, LEVEL_ID, LEVEL_SIZE, LINE_AT, SCENE_AT,
+    TEXT_DRAW_STATE, campaign_state, campaign_step, spoken_lines)
 from measures.game import CAMPAIGN, SLAYER, STATE_AT
 from measures.layout import (
     DIFFICULTY, LANGUAGE, MAP_GLOBALS, MAP_LANGUAGE, MAP_NAME, PROFILE, STORE, STORE_SAVED, STORE_TIME)
@@ -39,8 +39,8 @@ def make_game_with_profiles():
 def install_scene(game):
     """Point the game's cutscene global at a free part of PlayedGame's memory and return the scene's address."""
     scene = 0x180
-    game.names[LINE] = 0x118
-    game.put(game.names[LINE], "<I", scene)
+    game.names[CUTSCENE_GLOBALS] = 0x118
+    game.put(game.names[CUTSCENE_GLOBALS], "<I", scene)
     return scene
 
 
@@ -83,7 +83,7 @@ def a_scenes_lines_are_held_to_the_profiles():
         slots = game.names[PLAYER_SLOTS]
         # (these addresses are free places in PlayedGame's memory, not the game's own)
         map_globals = 0xd4
-        game.names.update({LANGUAGE: 0x110, MAP_GLOBALS: 0x114, TEXT: 0x120})
+        game.names.update({LANGUAGE: 0x110, MAP_GLOBALS: 0x114, TEXT_DRAW_STATE: 0x120})
         game.put(game.names[LANGUAGE], "<I", language)
         game.put(game.names[MAP_GLOBALS], "<I", map_globals)
         game.put(map_globals + MAP_LANGUAGE, "<I", spoken)
@@ -100,7 +100,7 @@ def a_scenes_lines_are_held_to_the_profiles():
             spoken_now = lines[line_number % len(lines)] if lines and sample >= 6 else 0
             game.put(scene + LINE_AT, "<I", spoken_now)
             record = subtitle if drawn and spoken_now else ordinary
-            game.put(game.names[TEXT], "<4i4f", *record)
+            game.put(game.names[TEXT_DRAW_STATE], "<4i4f", *record)
         return measurement_faults(probe.results)
     # LANGUAGES are the game's and the spoken one. A spoken one that is not in the list counts as 0 (spoken_language).
     for choices, wants, languages in (
@@ -209,7 +209,7 @@ def a_scene_is_skipped_when_the_clock_goes_back_or_the_level_changes():
         skipped = False
         probe = Probe(None, game.names.get, lambda mem: None)
         probe.mem, probe.now, probe.tick, probe.pad_line = game, 0.0, 1100, pressed.append
-        probe.kept["map"] = campaign_state(game, game.names.get)[0]
+        probe.kept["map"] = campaign_state(game, game.names.get)[LEVEL_CRC]
         for wait in campaign_step(probe, "skips"):
             while not wait():
                 advance_campaign_clock(probe)
@@ -255,8 +255,8 @@ def a_checkpoint_is_the_levels_own_new_save():
                     game.put(store + STORE_SAVED, "<B", 1)
                     game.put(store + STORE_TIME, "<i", made[1])
         assert lines[-2:] == ["stick left 0 0", "stick right 0 0"], lines[-2:]
-        assert probe.kept["left"]["save"] == probe.kept["save"]
-        return not measurement_faults(probe.results), probe.kept["save"]
+        assert probe.kept["left"]["save_tick"] == probe.kept["save_tick"]
+        return not measurement_faults(probe.results), probe.kept["save_tick"]
     with replaced(feet=walking_sticks):
         assert walks((1600, 1590)) == (True, 1590) and walks((1600, 1590), before=200) == (True, 1590)
         assert walks() == (False, 0) and walks(before=200) == (False, 200)

@@ -2,16 +2,18 @@
 
 Every game and physics library function in this tree matches. These tools are
 for a fork with work left, or for studying how a match was found. Run them
-from the repository root, for example `python3 tools/matching/near.py --list`.
+from the repository root. For example, `python3 tools/matching/near.py --list`
+prints totals and lists the addresses and sizes of functions marked `near`
+in `config/functions.csv`, grouped by source file. It needs no build.
 [Decompiling a function](../../docs/DECOMPILING.md) explains the workflow.
 
 | Tool | When to use it |
 | --- | --- |
 | [ready.py](ready.py) | Pick a function whose callees are available. Use `--claims FILE` to skip claimed addresses. |
-| [open_work.py](open_work.py) | Find files and functions outside personal claims in a saved claims table. |
+| [open_work.py](open_work.py) | Find files and functions outside personal claims. Pass `--claims FILE` with a Markdown copy of the Active claims table from issue #9. |
 | [drafts.py](drafts.py) | Check which disabled drafts the work queues omit. |
 | [near.py](near.py) | Count near misses by file or list them from the inventory alone. |
-| [ltcg_probe.py](ltcg_probe.py) | Measure register arguments to tell whether a build used link-time code generation. |
+| [ltcg_probe.py](ltcg_probe.py) | Look for signs of link-time code generation by counting functions that read unusual argument registers on entry. |
 | [match.py](match.py) | Compare a small set of sources and symbols in isolation, as in [the first match](first_match/README.md). |
 | [signature_scan.py](signature_scan.py) | Compare stack and register arguments after a full build when a call looks wrong. |
 | [retail_inlines.py](retail_inlines.py) | Look for callees whose bodies might have been inlined into a target. |
@@ -20,7 +22,13 @@ from the repository root, for example `python3 tools/matching/near.py --list`.
 | [permute.py](permute.py) | Search source variants for a closer match. The [package](permute/) implements the mutations, scoring and search. |
 | [steer_lint.py](steer_lint.py) | Review a diff for changes made only to lower the score. See [the review rules](../../docs/MATCHING_WITH_LANES.md). |
 
-The two probes share [probes.py](probes.py). Use `--dry-run` to preview edits.
-Keep a clean file because a hard stop can prevent restoration. The permuter
+`flag_sweep.py` and `frame_probe.py` share [probes.py](probes.py). Both
+refuse to run on a file with uncommitted changes. Use `--dry-run` to list
+the trials. Otherwise they edit the file and restore it after each check.
+A hard stop can leave an edit in place.
+
+The permuter
 works in scratch directories and only edits source with `--write` or
-`--write-only-match`. Review the diff and confirm with `python3 tools/check.py`.
+`--write-only-match`. Review the diff and run `python3 tools/check.py`.
+Check the match counts. [Start here](../../docs/START_HERE.md#1-set-up-once)
+explains why the full check exits 1 even in this tree.

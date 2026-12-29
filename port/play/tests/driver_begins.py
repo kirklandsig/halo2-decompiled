@@ -86,7 +86,7 @@ class ToyPlay:
             with open(followed, "a") as f:
                 f.write("".join(l + "\n" for l in lines))
         self.driver = drive.Driver(send, script, logs.append, self.held, drive.parse_opts(["cell=1.0", "hints=0"]))
-        self.world = ToyWorld(drive, followed)
+        self.world = ToyWorld(followed)
         done = self.world.run(self.driver, 1500)
         self.log = "".join(logs)
         assert done, "the walk did not reach the waits' end:\n" + "\n".join(self.log.splitlines()[-40:])
@@ -146,7 +146,8 @@ def watches_and_options():
 
 
 def in_level2(phase, held=(), **more):
-    """A driver at a phase of the second level, its start's frame the world's, what it sends, and its log."""
+    """Return a driver at the given phase of the second level, its commands and its log.
+    Its starting position is the world origin and its starting direction is zero radians."""
     drive, sent, logs = load_drive(), [], []
     d = drive.Driver(sent.extend, lambda: "", logs.append, list(held), drive.parse_opts([]))
     d.s.update(origin=ORIGIN, start_facing=0.0, l2=dict(more, phase=phase))
@@ -155,9 +156,7 @@ def in_level2(phase, held=(), **more):
 
 def toy_level2():
     """The made-up second level by itself."""
-    toy = ToyWorld(load_drive(), "")
-    toy.level = 2
-    return toy
+    return ToyWorld("")
 
 
 @check
@@ -519,8 +518,10 @@ def third_level_ends():
 
 @check
 def begins_from_a_kept_save():
-    """The start's frame taken from two boxes wherever the level lies, the goals before the option's counted as passed,
-    and no walk before the ticks run on from the save's."""
+    """Check how the driver resumes the third level from a saved game.
+    It finds the starting position and direction from two boxes wherever the level lies.
+    It counts all goals before the one named by resume as passed.
+    It waits to walk until the game clock advances from the saved tick."""
     rs, turn, shift = kept_save_reads()
     fr_o, fr_a = level3.start_frame(rs)
     assert math.dist(fr_o, shift) < 1e-4 and abs(fr_a - turn) < 1e-6, (fr_o, fr_a)
@@ -666,8 +667,9 @@ def set_back_stand():
 
 @check
 def marks_of_the_lost_stretch():
-    """After a set back a weapon that the unit had gone to since that checkpoint is gone to again. One it had before
-    that is not."""
+    """Check which records the driver keeps when it returns to a checkpoint.
+    It remembers weapons it visits before the checkpoint. It forgets later visits so it can try those
+    weapons again. It also forgets where the unit gets stuck on the way to the rim after the checkpoint."""
     d, _, _ = a_driver()
     before, since = (1.0, 0.0, 0.0), (2.0, 0.0, 0.0)
     d.s.update(max_tick=6000, passed=[], goal=0, arms={before: 4900, since: 5040}, rims_held={-0.5: 5050},
@@ -678,8 +680,9 @@ def marks_of_the_lost_stretch():
 
 @check
 def set_back_in_somebodys_view():
-    """After two quick lives at one save, no minimum stand, and a fight from farther off before the first hit.
-    At five quick lives and every fourth thereafter the old rule applies."""
+    """Check how the driver responds to repeated short lives at one checkpoint.
+    After two in a row it skips the minimum wait and fights from farther away before the first hit.
+    On the fifth short life and every fourth one after that, it waits again and uses the usual fighting range."""
     for quick, old_rule in ((0, True), (1, True), (2, False), (3, False), (4, False), (5, True), (6, False)):
         d, _, _ = set_back(9, 1.0, quick=quick, goal=level3.GOALS.index(31), team=1,
                            actors=[Actor(3, 95, 3, (11.0, 0.0, 0.0), 2, 2.0)])
@@ -796,6 +799,34 @@ def sights_are_read():
     assert sights == {0: 2, 1: -1, 2: -1, 5: 0} and d.memory.reads == 1, sights
     assert not d.sights({}) and not d.sights(dict(reads, **{watches.UNIT_INDEX: 0xffffffff}))
     assert all(w in drive.WATCHES for w in reads)
+
+
+@check
+def partial_script_frames():
+    """A bad frame leaves the earlier thread's reading intact. The next sample can still report its end."""
+    d, _, logs = a_driver()
+    first = Thread(0, 0, 337, 0, 0, [("function", 33)])
+    second = Thread(1, 0, 338, 0, 0, [("", 1)])
+    d.threads(100, (100, [first, second]), ORIGIN)
+    assert d.thread(337) == "f33" and d.thread(338) is None, logs
+    d.threads(101, (101, [second._replace(frames=[("value",)])]), ORIGIN)
+    assert d.thread(337) is None and d.thread(338) == "v", logs
+    assert logs[-1] == "drive: t101 script 337 has ended\n", logs
+
+
+@check
+def device_readings():
+    """Keep the position only with a known place. Report position before power, even if one is missing."""
+    d, _, logs = a_driver()
+    specs = watches.device_specs(445)
+    reads = {specs.place: struct.pack("<3f", *ORIGIN), specs.power: 0.25, specs.position: struct.pack("<f", 0.75)}
+    d.devices(100, reads, ORIGIN)
+    assert d.device(445) == 0.75 and logs[-1] == "drive: t100: device 445 position 0.75 power 0.25\n", logs
+    del reads[specs.position]
+    d.devices(101, reads, ORIGIN)
+    assert d.device(445) is None and logs[-1] == "drive: t101: device 445 position - power 0.25\n", logs
+    d.devices(102, {specs.position: 1.0}, ORIGIN)
+    assert d.device(445) is None and len(logs) == 3, logs
 
 
 @check

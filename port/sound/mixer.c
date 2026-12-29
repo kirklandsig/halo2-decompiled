@@ -1,8 +1,9 @@
 /* Mixes all voices into 16-bit samples for the output (output.c).
    Start at sound_mix_update to see how one counter of output frames
    follows the PC's steady clock. Game calls that change a sound first
-   render the frames due. A call that only sets or asks one thing does so
-   only once sound_step_frames of them are due (sound_mix_if_step_due).
+   render the frames due. A call that only sets or asks one thing renders
+   when at least sound_step_frames frames are due or a flush is pending
+   (sound_mix_if_step_due).
    While a host output plays, the device's clock thread also renders
    between calls.
    render mixes one block. For a single voice, see sound_rate for pitch,

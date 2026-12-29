@@ -94,6 +94,24 @@ static void part_no_surface(void)
 	check("picture", "and it shows again when it can", shown_of(30) == 30 && said("has taken no frame") == 1);
 }
 
+/* Fail the first sharp texture after the frame texture has worked once. */
+static void part_sharp_texture(void)
+{
+	setenv("HALO2_PORT_WINDOW_FILTER", "sharp", 1);
+	setenv("HALO2_PORT_WINDOW_SCALE", "1", 1);
+	library.fails = "SDL_CreateTexture";
+	library.fails_after = 1;
+	library.fails_for = 1;
+	check("picture", "the renderer draws at the original size", present() && library.textures == 1);
+	/* At 2.5 times the frame size the sharp filter needs a second texture. */
+	library.width = 160;
+	library.height = 120;
+	check("picture", "a temporary failure to make the sharp texture skips just that frame",
+		!present() && library.handed == 1 && port_window_library_renderer() != NULL);
+	check("picture", "the next frame rebuilds both textures and draws without changing the filter",
+		present() && library.handed == 2 && library.textures == 3 && !said("the sharp filter is linear"));
+}
+
 static void part_sharp_half(void)
 {
 	struct place whole;

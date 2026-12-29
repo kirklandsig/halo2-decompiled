@@ -79,8 +79,8 @@ final class ButtonChoiceTest {
         System.out.println("PASS a broken text gives the buttons of the start");
     }
 
-    // Check that the page's two lists of names in strings.xml have one name for every button.
-    // The page finds a button's name by its place in the list.
+    // Check that strings.xml has one name for each console button and each controller button from A through Mode.
+    // The page finds each name by its position in the list. It shows the other 16 controller buttons by number.
     private static void nameCounts() throws Exception {
         Map<String, Integer> sizes = new HashMap<>();
         NodeList arrays = DocumentBuilderFactory.newInstance().newDocumentBuilder()

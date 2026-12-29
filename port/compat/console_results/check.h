@@ -31,7 +31,7 @@ static bool port_same(float const *ours, float const *console, int const *allowe
 	{
 		long const a = ((long const *)ours)[i], b = ((long const *)console)[i];
 
-		/* Steps are counted between numbers of one sign alone: the bits of the others are too far apart for a long. */
+		/* Count steps only between numbers of the same sign. Subtracting bit patterns of opposite signs can overflow a long. */
 		if ((a ^ b) < 0)
 			printf("number %d is %.9g, and the console's %.9g has the other sign\n", i, (double)ours[i], (double)console[i]);
 		else if ((a > b ? a - b : b - a) > allowed[i])

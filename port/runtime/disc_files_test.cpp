@@ -11,6 +11,7 @@
 
 #include "test.h"
 #include "test_root.h"
+#include "map_pack_layout.h"
 
 /* the host's own calls: on Windows through the runtime's (host_windows.h) */
 #ifndef __ELF__
@@ -187,6 +188,27 @@ static bool same_answers(const sheet *a, const sheet *b)
 	return false;
 }
 
+#ifdef __ELF__
+extern "C" int __cdecl open(const char *path, int flags, ...);
+extern "C" int __cdecl close(int descriptor);
+
+/* Check the same image through an open file descriptor, as the Android app supplies it. */
+static bool same_by_descriptor(const sheet *folder)
+{
+	static sheet image;
+	char setting[32];
+	const int descriptor = open(getenv("HALO2_PORT_DRIVE_D"), 0 /* O_RDONLY */);
+	if (descriptor < 0)
+		return false;
+	snprintf(setting, sizeof(setting), "descriptor:%d", descriptor);
+	const bool set = setenv("HALO2_PORT_DRIVE_D", setting, 1) == 0;
+	if (set)
+		ask_all(&image);
+	close(descriptor);
+	return set && same_answers(folder, &image);
+}
+#endif
+
 static void answers()
 {
 	static sheet folder, image, whole;
@@ -198,7 +220,11 @@ static void answers()
 	ask_all(&whole);
 	TEST_CHECK("CreateFileA", "the questions have answers", folder.length > 4000 && folder.length < SHEET_BYTES - 1);
 	TEST_CHECK("ReadFile", "an image of the game's part gives the folder's answers to every question", same_answers(&folder, &image));
-	TEST_CHECK("ReadFile", "an image of the whole disc does too", same_answers(&folder, &whole));
+	bool same = same_answers(&folder, &whole);
+#ifdef __ELF__
+	same = same && same_by_descriptor(&folder);
+#endif
+	TEST_CHECK("ReadFile", "an image of the whole disc does too", same);
 }
 
 /* ---- what cannot be changed ---- */
@@ -218,6 +244,7 @@ static bool refused(const char *path, DWORD access_mode, DWORD disposition, DWOR
 
 static void refuses_to_write()
 {
+	enum { A_MAP_BYTES = MAP_HEADER_BYTES + 70000 }; /* maps/a.map in test_discs.game_files */
 	static const char *const paths[] = {"d:\\maps\\a.map", "d:\\new.txt", "d:\\", "d:\\maps", "d:"};
 	static const DWORD dispositions[] = {CREATE_NEW, CREATE_ALWAYS, OPEN_EXISTING, OPEN_ALWAYS, TRUNCATE_EXISTING};
 	const DWORD exists = 0x20000000 | 17; /* the runtime's own code for "it is there already" (runtime.h) */
@@ -240,7 +267,7 @@ static void refuses_to_write()
 	SetFilePointer(file, 4, NULL, FILE_BEGIN);
 	const bool cut = SetEndOfFile(file) != 0;
 	TEST_CHECK("WriteFile", "an open file of it takes no bytes and no other length", !written && !cut &&
-		GetFileSize(file, NULL) == 72048);
+		GetFileSize(file, NULL) == A_MAP_BYTES);
 	CloseHandle(file);
 	bool deleted = false, made = false;
 	for (const char *path : paths)

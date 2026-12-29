@@ -319,9 +319,11 @@ static inline uint32_t port_texel_scale(struct port_spirv *s, uint32_t vector, u
    port_root correct the card's results when s->corrects_rounding is set. Otherwise they
    use the card's own division and square root.
    port_over_constant takes one of the PORT_OVER_ pairs (graphics_shader.h).
-   port_to_whole truncates any float. The other two take fewer steps, but only
-   for whole floats: port_to_whole_small from 0 up to but excluding 2^23,
-   port_to_whole_in_range of a magnitude below 2^31. ---- */
+   port_to_whole returns the ID of a float truncated toward zero to an integer.
+   The shader produces 0x80000000 for magnitudes of at least 2^31, infinities and NaNs.
+   The other two take fewer steps and require whole floats.
+   port_to_whole_small accepts values from 0 up to but excluding 2^23.
+   port_to_whole_in_range accepts magnitudes below 2^31. ---- */
 
 uint32_t port_inverse(struct port_spirv *s, uint32_t b);
 uint32_t port_root(struct port_spirv *s, uint32_t x);
@@ -526,7 +528,8 @@ static inline __attribute__((always_inline)) struct port_plan_outputs port_plan_
 
 /* graphics_shader_combine.c */
 
-/* The low byte counts general combiners. Only eight have register settings. */
+/* Return the number of general combiner stages to process.
+   The low byte gives the count. Limit it to the eight stages with register settings. */
 static inline __attribute__((always_inline)) DWORD port_shader_stage_count(struct port_shader_key const *key)
 {
 	DWORD const count = key->combiners & 0xff;

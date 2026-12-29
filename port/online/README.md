@@ -77,10 +77,10 @@ talker's place.
 | `network_cards_test.c` | The system takes three seconds over the list of network cards, or never answers, and the game's frames go on; a PC whose first card comes late. |
 | `voice_speakers_test.h`, `voice_speakers_test_stand_in.c` | Stand in for the sound device's voice source in these programs, which link no sound device. |
 | `online_host_test.py`, `online_host_test.c` | Several copies on one PC choose their ports. |
-| `changing_network_test.py`, `.cpp`, `changing_network_test_host.c` | A network that changes, and one that a stranger fills, on made-up cards. |
-| `headset_server_test.py`, `.c`, `headset_server_test_stand_in.c`, `microphone_test.c` | A sound server that comes, goes and hangs; what the microphone takes for speech. |
+| `changing_network_test.py`, `.cpp`, `changing_network_test_host.h`, `.c` | A network that changes, and one that a stranger fills, on made-up cards. |
+| `headset_server_test.py`, `.c`, `headset_server_test_stand_in.c`, `voice_sound_test.c` | A sound server that comes, goes and hangs. Speech detection, playback delay, lost frames and shutdown. |
 | `menu_pad_test.c` | The scripted gamepads. |
-| `online_windows_parts_test.c` | The Windows route lookup and the state a second process is given, checked on Linux with stand-in calls. |
+| `online_windows_parts_test.c` | Windows route lookup, socket waits and the state passed to a second process, checked on Linux with stand-in calls. |
 | `voice_codec_test.c`, `online_host_parts_test.c` | The speech codec's arithmetic; the POSIX test host's port limits and the packet trace. The first comment of each says how to build it. |
 
 | Tests of the whole game | |

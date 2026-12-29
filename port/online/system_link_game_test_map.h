@@ -437,7 +437,7 @@ static void map_anew(long seconds, long actions)
 	speak_map_begin(seconds, actions);
 	memset(&own_fire, 0, sizeof(own_fire));
 	fire_listed = false;
-	silent_count = 0;
+	harmless_count = 0;
 	for (long k = 0; k < FIRE_CYCLES; k++)
 		own_fire.cycles[k].shooter = NONE;
 	own_samples.count = 0;
@@ -564,9 +564,11 @@ static void check_host_walk(long own, long actions)
    has a seat when the fire begins and for at least one frame of the fire.
    Of those cycles it counts separately how many have a barrel firing and how
    many have another player hurt.
-   If a vehicle was moved to a kill volume's edge, it also checks that the host
-   refused a place there. At the end it writes its cycles to the file host-fire
-   for check_client_fire. */
+   If the host moves a vehicle to a kill volume's edge, it also checks
+   that the host refuses at least one place in a kill volume during the
+   game. A recorded refusal beside or in front of any vehicle counts.
+   The final search for a row without a clear shot records no refusals.
+   At the end it writes its cycles to the file host-fire for check_client_fire. */
 static void check_host_fire(const char *directory)
 {
 	long sat = 0, fired = 0, hurt = 0;

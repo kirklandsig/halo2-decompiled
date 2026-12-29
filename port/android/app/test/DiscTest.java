@@ -78,7 +78,8 @@ final class DiscTest {
 
     private interface DiscSource { DiscImage open() throws IOException; }
 
-    // The words about a file that the game cannot play from are the same as on a PC.
+    // Check that each rejected image's message contains the words that discs.py writes beside the image.
+    // Also check the message for a document that can be read only from beginning to end and check that it closes.
     private static void refuse(File discs, File folder) throws Exception {
         int count = 0;
         for (File image : discs.listFiles()) {

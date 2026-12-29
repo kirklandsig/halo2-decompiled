@@ -191,7 +191,7 @@ static void mode_frames()
 	   format 0x12 */
 	unsigned int pitch = 640 * 4 + 64;
 	make_frame(640, 480, pitch, 0);
-	int shown = port_window_present(g_frame, 640, 480, pitch, PORT_WINDOW_FORMAT_LINEAR_A);
+	int shown = port_window_present(g_frame, 640, 480, pitch, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 	port_window_read_status(&status);
 	TEST_CHECK("port_window_present", "the first frame opens the window and is shown", shown == 1 &&
 		status.state == PORT_WINDOW_OPEN && status.frames == 1);
@@ -203,23 +203,23 @@ static void mode_frames()
 		"library's own default, not turned round)", g_screen_saver_on && g_screen_saver_on() == 0);
 	printf("NOTE backend: %s\n", status.backend);
 	make_frame(640, 480, 640 * 4, 77);
-	shown = port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_B);
+	shown = port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_XRGB8888);
 	TEST_CHECK("port_window_present", "a frame of the other linear format (0x1e), rows end to end, replaces it",
 		shown == 1 && compare_window(640, 480, 640 * 4, 2) == 0);
 	make_frame(320, 240, 320 * 4, 31);
-	shown = port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	shown = port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 	port_window_read_status(&status);
 	TEST_CHECK("port_window_present", "a frame of another size resizes the window (320 x 240 -> 640 x 480)",
 		shown == 1 && status.width == 640 && status.height == 480 && compare_window(320, 240, 320 * 4, 2) == 0);
 	TEST_CHECK("port_window_present", "a format the window does not show is left out (0)",
 		port_window_present(g_frame, 320, 240, 320 * 4, 0x05) == 0);
 	TEST_CHECK("port_window_present", "a pitch shorter than the row is refused (0)",
-		port_window_present(g_frame, 320, 240, 100, PORT_WINDOW_FORMAT_LINEAR_A) == 0);
+		port_window_present(g_frame, 320, 240, 100, PORT_WINDOW_FORMAT_LINEAR_ARGB8888) == 0);
 	port_window_read_status(&status);
 	TEST_CHECK("port_window_read_status", "three frames shown", status.frames == 3);
 	/* 300 frames in a row: the window keeps up */
 	for (int i = 0; i < 300; i++)
-		port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+		port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 	port_window_read_status(&status);
 	TEST_CHECK("port_window_present", "300 more frames shown", status.frames == 303 && status.undrawn == 0);
 	/* hidden (or minimised): nothing drawn, and the window's events still
@@ -233,31 +233,31 @@ static void mode_frames()
 	g_hide(test_window());
 	push_key(KEY_A, true);
 	make_frame(320, 240, 320 * 4, 45);
-	shown = port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	shown = port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 	port_window_read_status(&status);
 	TEST_CHECK("port_window_present", "a hidden window draws nothing: 0, the frame counted as not drawn and not as "
 		"shown, the window's own surface left as it was", shown == 0 && status.frames == 303 &&
 		status.undrawn == 1 && compare_window(320, 240, 320 * 4, 2) > 0);
 	TEST_CHECK("port_window_present", "and answers its events still (a key's press taken)", status.events > events);
 	for (int i = 0; i < 9; i++)
-		port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+		port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 	port_window_read_status(&status);
 	TEST_CHECK("port_window_present", "10 frames while hidden, none drawn", status.frames == 303 &&
 		status.undrawn == 10);
 	g_show(test_window());
 	make_frame(320, 240, 320 * 4, 46);
-	shown = port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	shown = port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 	port_window_read_status(&status);
 	TEST_CHECK("port_window_present", "shown again: the next frame drawn whole and counted", shown == 1 &&
 		status.frames == 304 && status.undrawn == 10 && compare_window(320, 240, 320 * 4, 2) == 0);
 	push_key(KEY_A, false);
-	port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 }
 
 static int present(unsigned int width, unsigned int height, unsigned int seed)
 {
 	make_frame(width, height, width * 4, seed);
-	return port_window_present(g_frame, width, height, width * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	return port_window_present(g_frame, width, height, width * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 }
 
 static bool window_is(unsigned int width, unsigned int height)
@@ -333,7 +333,7 @@ static void renderer_draws_to_the_end(const char *group, bool drew)
    made on version 3 gives way to the surface at the first change of the window's size. */
 static void renderer_at_the_end(const char *group, const char *name)
 {
-	if (name && test_same(name, "software") && made_on_3())
+	if (name && test_same(name, "software") && library_is_layer_over_sdl3())
 		TEST_CHECK(group, "the software renderer gave way to the surface", port_window_library_renderer() == 0);
 	else
 		renderer_draws_to_the_end(group, name != 0);
@@ -348,7 +348,7 @@ static const char *renderer_frames()
 	/* the device's form: rows with room after them, the fourth byte set */
 	unsigned int pitch = 320 * 4 + 64;
 	make_frame(320, 240, pitch, 5);
-	int shown = port_window_present(g_frame, 320, 240, pitch, PORT_WINDOW_FORMAT_LINEAR_A);
+	int shown = port_window_present(g_frame, 320, 240, pitch, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 	port_window_read_status(&status);
 	const char *name = port_window_library_renderer();
 	printf("NOTE renderer: %s; the window: %s\n", name ? name : "none (the window's surface draws)", status.backend);
@@ -366,7 +366,7 @@ static const char *renderer_frames()
 			compare_drawn(320, 240, pitch, 0) >= 0);
 	}
 	make_frame(320, 240, 320 * 4, 6);
-	shown = port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_B);
+	shown = port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_XRGB8888);
 	TEST_CHECK("renderer", "a frame of the other format, rows end to end, replaces it",
 		shown == 1 && shown_right(320, 240, 320 * 4, true));
 	/* a frame of another size: the window follows it (the texture of the
@@ -606,7 +606,7 @@ static bool filtered_right(unsigned int width, unsigned int height, unsigned int
 static void present_noise(unsigned int width, unsigned int height, unsigned int seed)
 {
 	make_noise_frame(g_frame, width, height, width * 4, seed);
-	port_window_present(g_frame, width, height, width * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	port_window_present(g_frame, width, height, width * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 }
 
 /* Check that the renderer recovers after a brief failure and that once it
@@ -691,7 +691,7 @@ static const char *first_noise_frame_opens_window(unsigned int pitch)
 {
 	struct port_window_status status;
 	make_noise_frame(g_frame, 320, 240, pitch, 1);
-	int shown = port_window_present(g_frame, 320, 240, pitch, PORT_WINDOW_FORMAT_LINEAR_A);
+	int shown = port_window_present(g_frame, 320, 240, pitch, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 	port_window_read_status(&status);
 	const char *name = port_window_library_renderer();
 	printf("NOTE filter: %s; the window: %s\n", name ? name : "none (the window's surface draws)", status.backend);
@@ -864,7 +864,7 @@ static void mode_frame_file(const char *path)
 			if ((x & 3) != 3 && b)
 				lit++;
 		}
-	int shown = port_window_present(g_frame, width, height, width * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	int shown = port_window_present(g_frame, width, height, width * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 	struct port_window_status status;
 	port_window_read_status(&status);
 	TEST_CHECK("frame-file", "the game's frame is shown in a window of its size times the scale", shown == 1 &&
@@ -924,7 +924,7 @@ static void identical_step(const char *what, unsigned int width, unsigned int he
 	TEST_CHECK("identical", what, read && wrong == 0 && fourth == 0 && (!whole || near == 0));
 	printf("NOTE identical: %s: %u x %u, rows %u bytes apart, format %s, in %u x %u, picture %u x %u at %u, %u, by %s: "
 		"checksum %08lx (%ld wrong, %ld fourth bytes not opaque, %ld ties the other way)\n", what, width, height, pitch,
-		format == PORT_WINDOW_FORMAT_LINEAR_A ? "A" : "B", status.width, status.height, status.picture_width,
+		format == PORT_WINDOW_FORMAT_LINEAR_ARGB8888 ? "A" : "B", status.width, status.height, status.picture_width,
 		status.picture_height, status.picture_x, status.picture_y, renderer ? renderer : "the surface",
 		read ? identical_checksum(area) : 0ul, wrong, fourth, near);
 }
@@ -941,21 +941,22 @@ static void mode_identical()
 	struct port_window_status status;
 	port_window_library_keep_drawn(1);
 	start_input();
-	identical_step("the first frame, at the window's first size", 320, 240, 320 * 4 + 64, PORT_WINDOW_FORMAT_LINEAR_A, 1,
-		true);
+	identical_step("the first frame, at the window's first size", 320, 240, 320 * 4 + 64,
+		PORT_WINDOW_FORMAT_LINEAR_ARGB8888, 1, true);
 	port_window_read_status(&status);
 	unsigned int width = status.width, height = status.height;
-	identical_step("the next, the other format, rows end to end", 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_B, 2, true);
+	identical_step("the next, the other format, rows end to end", 320, 240, 320 * 4,
+		PORT_WINDOW_FORMAT_LINEAR_XRGB8888, 2, true);
 	g_set_size(test_window(), (int)(width * 7 / 8), (int)height);
 	identical_step("the player's narrower size: bars above and below", 320, 240, 320 * 4 + 64,
-		PORT_WINDOW_FORMAT_LINEAR_A, 3, false);
+		PORT_WINDOW_FORMAT_LINEAR_ARGB8888, 3, false);
 	g_set_size(test_window(), (int)width, (int)(height * 3 / 4));
-	identical_step("the player's lower size: bars at the sides", 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A, 4,
-		false);
+	identical_step("the player's lower size: bars at the sides", 320, 240, 320 * 4,
+		PORT_WINDOW_FORMAT_LINEAR_ARGB8888, 4, false);
 	g_set_size(test_window(), (int)width, (int)height);
 	identical_step("the first size again: no bars, where bars were drawn", 320, 240, 320 * 4 + 64,
-		PORT_WINDOW_FORMAT_LINEAR_B, 5, true);
-	identical_step("a frame of another size: the window follows it", 256, 192, 256 * 4 + 64, PORT_WINDOW_FORMAT_LINEAR_A,
-		6, true);
-	identical_step("the first frame size again", 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A, 7, true);
+		PORT_WINDOW_FORMAT_LINEAR_XRGB8888, 5, true);
+	identical_step("a frame of another size: the window follows it", 256, 192, 256 * 4 + 64,
+		PORT_WINDOW_FORMAT_LINEAR_ARGB8888, 6, true);
+	identical_step("the first frame size again", 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888, 7, true);
 }

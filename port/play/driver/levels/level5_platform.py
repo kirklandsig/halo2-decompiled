@@ -57,7 +57,8 @@ OFF_ROOF = [(-2.4, -0.1, 4.3), (0.2, -0.3, 4.89), (2.2, -0.3, 4.89), (3.1, 0.0, 
 
 
 def push_deadline(push, extra_ticks):
-    """Return the first tick for another push after the stick is released and the extra wait has elapsed."""
+    """Return the start tick plus the recorded push duration and the extra wait.
+    A jump schedules the stick release at the end of the recorded duration."""
     return push["t0"] + push["n"] + extra_ticks
 
 
@@ -319,7 +320,9 @@ class Platform:
 
     def fight_on_board(self, seconds, tick, pos, fw):
         """Recover on the roof if needed, then hold the front and draw enemies up the slope.
-        After QUIET ticks, visit volume 85, return to the front and wait again before hunting survivors.
+        Above HOLD_FRONT_ABOVE, wait for QUIET ticks without a fight or hit before going down.
+        At or below that height the unit can continue down without the wait.
+        Visit volume 85, return to the front and wait again before hunting survivors.
         "fronts" counts completed visits to the front. "fronts_due" is the number required."""
         s, high = self.s, self.world_to_platform(pos)[2]
         if self.burster(tick):

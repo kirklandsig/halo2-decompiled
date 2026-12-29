@@ -44,7 +44,7 @@ void port_test_inside_write()
 	g_port_test_storage.values[1] = 47; g_port_test_storage.last = 1;
 	g_600700.b = 44; g_600700.c = 45; g_600800.handle = 46; g_600800.tail[0] = 1; g_600900.c = 1;
 }
-void *port_test_inside_table() { return &g_600b00; }
+void *port_test_inside_record() { return &g_600b00; }
 long port_test_inside_sum() { return g_600200.a + g_600200.b + g_600200.c + g_600300.table[1] + g_600900.b; }
 """
 
@@ -365,7 +365,7 @@ class InsideCase:
         The smaller table can be joined. The larger one is refused even when listed for joining if an aligned move
         accesses it directly or may access it through a register."""
         failing = self.link.inside_failing
-        self.expect(not failing(self.rows_with("PORT_TEST_WRONG_PLACE")), "a table of 12 bytes is refused for its alignment")
+        self.expect(not failing(self.rows_with("PORT_TEST_SMALL_TABLE")), "a table of 12 bytes is refused for its alignment")
         known = inside.read_known("verdict\trecord\tbytes\tname\tat\twhy\njoined\tg_600300\t24\t*\t-\twhy\n")
         for more, words in (([], None), (["PORT_TEST_TABLE_WHOLE"], "needs its alignment (16: movaps %xmm0,"),
                             (["PORT_TEST_TABLE_THROUGH"], "may need its alignment (16: movaps %xmm0,(%eax), through a")):
@@ -439,7 +439,9 @@ class InsideCase:
     # ---- the same in a Windows program
 
     def windows_build(self, rows, objects, *defines, **how):
-        """The program's objects for Windows, and the rows to join with them in the ELF ones' places."""
+        """Build the Windows objects and return them with the rows to join.
+        Replace the ELF object names in each row with the corresponding COFF object names.
+        Both builds must produce the objects in the same order."""
         cmd = [c for c in self.link.game_command(options_with(self.link, compiler="clang", target="msvc"), self.case.probe)[0]
                if c != "-fsyntax-only"]
         coff = self.build(*defines, cmd=cmd, **how)

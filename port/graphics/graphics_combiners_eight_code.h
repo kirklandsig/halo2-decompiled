@@ -187,7 +187,11 @@ static int port_mix_write_pick(struct port_mix *m, int const of[3])
 	return into;
 }
 
-/* a sum, a difference, a product or a bound */
+/* Emit a sum, difference, product or bound and return its result register.
+   The result can reuse a register that this instruction reads for the
+   last time. Save the second operand's original register in before so
+   port_mix_place can still encode the read. Restore the new assignment
+   from after once the instruction is complete. */
 static int port_mix_write_arithmetic(struct port_mix *m, struct port_mix_step const *step, unsigned op, int const of[3])
 {
 	static unsigned char const codes[] = {
@@ -265,10 +269,11 @@ static void port_mix_write(struct port_mix *m)
 
 /* port_mix_moved updates the address of the number pool after a cached
    program moves to another region. The pool starts at the new region.
-   The first two instructions load the span's registers from [esp + 4]
-   into eax and the output colors from [esp + 8] into edx. The next
-   instruction loads ecx with the pool address. Its address field starts
-   9 bytes from the first instruction. */
+   The first two instructions load pointers from the stack. The pointer
+   at [esp + 4] goes into eax and points to the span's registers.
+   The pointer at [esp + 8] goes into edx and points to the output colors.
+   The next instruction loads ecx with the pool address. Its address
+   field starts 9 bytes from the first instruction. */
 #define PORT_MIX_ECX 9
 
 static void port_mix_moved(unsigned char *region, unsigned start)
@@ -303,9 +308,13 @@ static int port_mix_pool(struct port_mix *m, unsigned char *region)
 	return 1;
 }
 
-/* Write the constants and machine code into region. Set *start to the
-   byte offset of the first instruction. Return the total bytes used,
-   including the constants and padding, or 0 if the program does not fit.
+/* Write the constants and machine code into region. The caller must
+   provide room for PORT_MIX_NUMBERS vectors of eight floats each,
+   rounded up to a multiple of 64 bytes. The writer fills the constant
+   pool and its padding before it checks the space for instructions.
+   Set *start to the byte offset of the first instruction. Return the
+   total bytes used, including the constants and padding, or 0 if the
+   program does not fit.
    When twice is set, emit SSE4.1 code for four pixels. The caller runs
    it on the first half of each register and then on the second half. */
 static unsigned port_mix_write_code(struct port_mix *m, unsigned char *region, size_t bytes, unsigned *start, int twice)

@@ -5,7 +5,7 @@
 
 #include <stddef.h>
 
-/* the longest name of a file in the image, with its folders */
+/* Space in bytes for a file's name, including its folders and the terminating zero. */
 #define PORT_DISC_NAME 128
 /* room for a sentence that says what is wrong, with a file's name in it */
 #define PORT_DISC_WHY 1400

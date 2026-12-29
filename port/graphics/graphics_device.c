@@ -769,8 +769,11 @@ void WINAPI port_D3DDevice_GetBackBuffer(int index, DWORD type, PORT_ADDRESS(str
 	port_give_surface(r, out);
 }
 
-/* D3DDevice_GetBackBuffer2(index): screen_overlay_draw asks for 0, reads its
-   description, finds its pixels, writes the overlay and releases it. */
+/* D3DDevice_GetBackBuffer2 returns the back surface for index 0, the front
+   surface for -1 or NULL if the requested surface is unavailable.
+   The caller must release the reference it receives. screen_overlay_draw
+   asks for 0, reads its description, finds its pixels, writes the overlay
+   and releases it. */
 PORT_GFX_CALL(D3DDevice_GetBackBuffer2);
 struct D3DSurface *WINAPI port_D3DDevice_GetBackBuffer2(int index)
 {
@@ -809,9 +812,14 @@ void WINAPI port_D3DDevice_SetRenderTargetFast(struct D3DSurface *target, struct
 	port_D3DDevice_SetRenderTarget(target, depth);
 }
 
-/* D3DDevice_GetViewport(out) and D3DDevice_SetViewport(viewport): render_target_clear_full_screen saves
-   the viewport, sets its own and sets the saved one back; surface_select_with_viewport sets one from
-   the target's description. Six words each way. */
+/* D3DDevice_GetViewport copies the current viewport to the caller.
+   D3DDevice_SetViewport copies the caller's viewport to the device.
+   Each copy takes six words. Earlier push commands run with the old
+   viewport. The game thread runs them or queues them before the change.
+   render_target_clear_full_screen saves the viewport, sets its own and
+   restores the saved one. surface_select_with_viewport uses a small view,
+   the screen dimensions, the frame bounds with any scaling, or the
+   target's description. */
 PORT_GFX_CALL(D3DDevice_GetViewport);
 void WINAPI port_D3DDevice_GetViewport(D3DVIEWPORT8 *viewport)
 {

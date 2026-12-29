@@ -78,7 +78,9 @@ static uint32_t port_vertex_outputs(struct port_spirv *s, uint32_t outputs[PORT_
 	return n;
 }
 
-/* VertexIndex: it includes the draw's first vertex, so it indexes the corners' buffer directly */
+/* Declare the VertexIndex input and return its variable ID.
+   The value loaded from it includes the draw's first vertex, so it indexes
+   the corners' buffer directly. */
 uint32_t port_vertex_index(struct port_spirv *s)
 {
 	uint32_t const p_in_int = port_new_id(s);

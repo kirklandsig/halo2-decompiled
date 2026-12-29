@@ -291,11 +291,12 @@ part()
 }
 
 # Show one message about problems the player can fix before the next
-# game if nobody reads standard error. Skip it if the caller sets
-# HALO2_PORT_WINDOW itself. HALO2_PORT_FILE_FIRST tells us whether the
-# launcher supplied that setting. The Windows message uses the same
-# log lines (port/runtime/launch_windows.c). Run the viewer in the
-# background so the script can end while the message stays open.
+# game if nobody reads standard error. Skip it unless HALO2_PORT_FILE_FIRST
+# lists HALO2_PORT_WINDOW. The launcher adds that name when it supplies
+# the setting. The caller can also supply the list.
+# The Windows message uses the same log lines (port/runtime/launch_windows.c).
+# Run the viewer in the background so the script can end while the
+# message stays open.
 after_game()
 {
 	read_by_somebody && return

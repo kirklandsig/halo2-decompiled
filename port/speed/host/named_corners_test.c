@@ -16,9 +16,9 @@
    The test varies the cull mode, depth test and depth clipping. Some
    rectangles leave many triangles outside. In one draw in six most
    corners lie before the near plane, as in a large mesh that reaches
-   behind the player. In one draw in forty the test deliberately selects
-   points or lines or supplies fewer than three corners. The call must
-   refuse these draws.
+   behind the player. In one draw in forty the test chooses points, lines
+   or primitive 3, which port_assemble does not recognize, or supplies
+   fewer than three corners. port_assemble_named must refuse these draws.
 
    One draw in two comes as a level's do, its vertices with x, y, z and w alone
    and junk for the rest. The test then stands in for graphics_streams.c and

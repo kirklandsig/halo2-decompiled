@@ -1,7 +1,7 @@
 # Artificial intelligence: what characters notice, decide and do
 
-Every character that the game controls has an actor, the record and the code that think for it. An actor controls a
-unit, the body that walks, drives and shoots, or it leads a swarm of small creatures. Nearby actors of one team form a
+An actor is the mind of a character that the game controls. It controls a unit, the body that walks, drives and shoots,
+or leads a whole swarm of small creatures. Nearby actors of one team form a
 clump and share what they know. A prop is the clump's record of one object or swarm. Each actor has its own reference to
 the prop, which says how much that actor has noticed. This folder holds the life, senses, memory, aim and fire of an
 actor, six subfolders the rest.
@@ -9,24 +9,26 @@ actor, six subfolders the rest.
 ## How it works
 
 1. **The tick.** [`game_loop_tick_update`](../main/game_loop.cpp) calls [`ai_run_tick`](ai_tick.cpp) in each tick, one
-   step of game time. It updates squads, clumps, actors, lines of speech and flocks, in this order. In multiplayer the
-   AI stays off.
+   step of game time. When the AI is active and enabled, it updates squads, clumps, actors, lines of speech and flocks
+   in this order. In multiplayer the AI stays off. A distributed client gets the actors' controls from the host.
 2. **An actor's life.** [`actor_create_from_placement`](actor_lifecycle.cpp) creates a unit with its weapons, or a
    swarm, at a starting location of a squad. [`actor_create`](ai.cpp) makes the actor and starts its root behavior. When
    the unit dies, [`actor_remove_and_adjust_drops`](actor_lifecycle.cpp) frees the actor and settles the drops.
 3. **One turn.** [`actor_update_all`](actor_lifecycle.cpp) first notes where the active actors are and how they move.
    Then [`actor_run_behavior_tick`](actor_lifecycle.cpp) gives each one its turn: sense, judge, decide, act.
 4. **Senses and memory.** [`actor_refresh_sight_and_memory`](prop_tracking_and_hazards.cpp) goes through the actor's
-   props. At most five actors in a tick get a full test of sight and hearing, each for one prop
-   (`prop_ref_update_awareness`). A prop begins unnoticed. Being seen or heard adds up until
-   [`actor_notice_prop`](actor_props.cpp) makes it perceived. Out of sight it is just lost, then remembered. Shots,
+   references to props. At most five actors in a tick get a full test of sight and hearing, each for one prop
+   (`prop_ref_update_awareness`). Each reference begins in the unnoticed state. Sight and sound add up until
+   [`actor_notice_prop`](actor_props.cpp) marks the prop as perceived. A report from the clump can skip the wait.
+   When the actor loses sight of a prop, its state can pass from just lost to remembered. Shots,
    explosions and messages come through [`ai_event_dispatch`](ai_event_dispatch.cpp).
 5. **Threats.** [`actor_assess_combat_situation`](actor_threat_assessment.cpp) finds the greatest threat. It chooses the
    target by a separate score, so the two can differ.
    [`actor_update_threat_and_friendly_fire`](actor_threat_assessment.cpp) turns the threat into a pressure,
    `smoothed_threat`, which rises fast and falls slowly. Triggers for cover and retreat read it.
 6. **The decision.** [`actor_behavior_run_decision_step`](behaviors/actor_behavior_choice.cpp) chooses a behavior. The
-   behavior sends the actor somewhere and says where to aim and whether to fire.
+   behavior sets a movement goal and says where to aim and whether to fire. For a swarm,
+   [`swarm_update`](swarms/swarm_update.cpp) steers the creatures. The next step is for units.
 7. **Aim and fire.** After the steering, [`actor_update_looking`](actor_aim_and_gaze.cpp) turns these wishes into
    directions for body, weapon and eyes. [`actor_update_weapon_fire`](actor_firing_update.cpp) fires in bursts or throws
    a planned grenade. [`actor_apply_unit_controls`](actor_lifecycle.cpp) hands the result to the unit.
@@ -84,7 +86,7 @@ actor, six subfolders the rest.
 | [ai_clumps.cpp](ai_clumps.cpp) [.h](../../include/ai/ai_clumps.h) | Groups nearby allies and shares knowledge of objects, threats and casualties |
 | [ai_clump_iterators.cpp](ai_clump_iterators.cpp) [.h](../../include/ai/ai_clump_iterators.h) | Walks over the actors of a clump and over one actor's references to props |
 | [ai_team_sides.cpp](ai_team_sides.cpp) [.h](../../include/ai/ai_team_sides.h) | Groups teams by player allegiance for shared sightings and dialogue queues |
-| [ai_assault.cpp](ai_assault.cpp) [.h](../../include/ai/ai_assault.h) | Starts the map's group assault after three casualties, ends it and has actors call out both |
+| [ai_assault.cpp](ai_assault.cpp) [.h](../../include/ai/ai_assault.h) | Starts a group assault after three counted losses among actors marked for assault with no gap over ten seconds. Handles its end and both callouts |
 
 ### Senses, memory and threats
 
@@ -140,4 +142,4 @@ actor, six subfolders the rest.
 | [actor_shared_records.h](../../include/ai/actor_shared_records.h) | A search for a firing position, and calls for routes, script points and target scores |
 | [actor_vehicle_slots.h](../../include/ai/actor_vehicle_slots.h) | Records for collecting allies, choosing seats, getting in and righting vehicles |
 | [ai_object_iterators.h](../../include/ai/ai_object_iterators.h) | The record of a swarm and calls to visit its creatures |
-| [campaign_ai_players.h](../../include/ai/campaign_ai_players.h) | The AI's records of campaign players, two in the original and four in the PC version |
+| [campaign_ai_players.h](../../include/ai/campaign_ai_players.h) | The AI's records of campaign players. It checks two slots, or four when the port has more than two campaign players |

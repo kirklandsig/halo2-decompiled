@@ -130,11 +130,14 @@ typedef struct port_d3dstream_input D3DSTREAM_INPUT;
 extern "C" {
 #endif
 
-/* MakeSpace returns room for at least one segment of push buffer words
-   (Direct3D_SetPushBufferSize sets the segment's size).
-   BeginPush returns room for count words. Both return NULL if there is no
-   device or no memory. Write the words there and
-   pass EndPush the pointer just past the last word written.
+/* MakeSpace returns room for at least one segment of push buffer words.
+   Direct3D_SetPushBufferSize sets the segment size. After MakeSpace,
+   immediate_primitive_end and immediate_draw_line_strip write their words
+   and set the device's push pointer to the word just past the last one.
+   BeginPush returns room for count words. Write the words there and pass
+   EndPush the pointer just past the last word written. EndPush runs or
+   queues the completed block.
+   Both MakeSpace and BeginPush return NULL if there is no device or no memory.
    SelectVertexShaderDirect and SetVertexShaderInputDirect keep the address
    of the attribute table. It must stay valid while draws read it.
    The game compiles these four calls out of line with the argument

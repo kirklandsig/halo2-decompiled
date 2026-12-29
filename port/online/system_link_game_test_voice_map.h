@@ -509,8 +509,8 @@ static void voice_report(long own, bool placed)
 	if (voice_radio)
 		voice_check_radio(&turns);
 	else if (placed && turns.other_turns >= 3 * (members_expected - 1) && !(mute_asked && members_expected == 2))
-		/* three rounds: the first moves nobody, the second puts the listeners
-		   inside the reach and the third outside */
+		/* The host moves nobody in the first round. It tries to put listeners
+		   inside voice range in the second round and outside it in the third. */
 		check(turns.inside > 0 && turns.outside > 0, "voice: the turns hold a talker inside its reach and one outside it");
 }
 
@@ -580,8 +580,9 @@ static void speak_map_frame(long own, bool hosting, unsigned int milliseconds)
 	/* the host puts the others in their places */
 	if (hosting && !speak_map.placed && milliseconds >= SPEAK_MAP_PLACE && own != NONE)
 	{
-		/* round its own player, which must be on foot. When it is dead, that has
-		   time until just before 200 ms before the talk */
+		/* The host waits for its player to be on foot so it can place the
+		   listeners around that player. It stops waiting 200 ms before the
+		   talk. If the player is still dead or riding, voice_place moves nobody. */
 		long parent = NONE;
 		if ((player_unit(own, &parent) != NONE && parent == NONE) || milliseconds >= SPEAK_MAP_FROM - 200)
 		{
@@ -668,10 +669,12 @@ static void speak_map_report(long own, bool hosting)
 		return;
 	}
 
-	/* what this copy had of it. With no headset the talk's frames count as changed
-	   ones, since they are not the scripted headset's. The bins are the mix bins
-	   that the game last gave the talker for the speakers, each with a volume in
-	   hundredths of a decibel (port_voice_speakers_bins) */
+	/* Report what this copy hears and how the game routes the talker's voice
+	   to the speakers. With no headset, the frames count as changed because
+	   they do not come from the scripted headset. Each mix bin identifies
+	   an audio destination. The report gives the last set of destinations
+	   the game assigns to the talker and the volume for each in hundredths
+	   of a decibel (port_voice_speakers_bins). */
 	s_voice_heard heard;
 	voice_since(&speak_map.mark, talker, &heard);
 	unsigned int got = speakers_asked ? heard.frames + heard.changed : heard.frames;

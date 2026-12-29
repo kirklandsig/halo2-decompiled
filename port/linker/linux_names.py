@@ -85,10 +85,11 @@ def abi_check_templates():
 
 
 def sig_key(d, ms):
-    """A function's qualified name and parameters, comparable between llvm-undname's form of a Microsoft name and c++filt's of
-    an Itanium one: no return type, access or calling-convention words, no struct or class keywords, no spaces.
-    d is the demangled name. ms tells that it comes from a Microsoft name. Return None if such a name has no
-    parameter list."""
+    """Build a key for comparing a demangled Microsoft function name with a Linux one.
+    When ms is true, use linux_key to remove the return type and access specifier from
+    llvm-undname's output. Return None if it cannot find the parameter list.
+    Otherwise start with c++filt's output, which can include a template function's return type.
+    Remove calling conventions, type keywords such as struct and class, and spaces from both forms."""
     if ms:
         d = linux_key(d)
         if d is None:
@@ -633,7 +634,10 @@ class Bridge:
 
 
 def bridge_names(link):
-    """The bridge of a link with Linux names, which joins the port's objects."""
+    """Connect game objects with Linux names to the port's Microsoft names.
+    Add the bridge object to the link if one is built. Record which data symbols to rename
+    and which port definitions to make local. Report the decisions in the link summary.
+    Skip this step when the game already uses Microsoft names."""
     if link.microsoft:
         return
     bridge = Bridge(link.args, link.compile_cmd, link.out, link.built, link.port_built, link.tables, link.host, link.args.jobs)

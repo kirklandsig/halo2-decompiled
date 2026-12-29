@@ -19,7 +19,6 @@ import subprocess
 import sys
 
 import build_test
-import private_network
 import test_settings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -28,6 +27,7 @@ OUT = os.path.join(ROOT, "build", "port", "online-host")
 PROGRAM = os.path.join(OUT, "online_host_test")
 FIRST_GAME_PORT, LAST_GAME_PORT = 1000, 1006
 HIGHEST_BASE = 65535 - LAST_GAME_PORT
+BASE_SAMPLE_COUNT = 40  # Number of bases printed by bases() in online_host_test.c.
 
 
 @contextlib.contextmanager
@@ -211,7 +211,7 @@ def headset_ends():
 
 
 def free_bases():
-    """Check the 40 bases that online_host_test.c prints for the word "bases".
+    """Check the bases that online_host_test.c prints for the word "bases".
     They come from port_test_free_base, which online_native_test.cpp's checks use.
     Few ports are free here, and another program holds one. No base may include
     that port. Two bases in a row are for two copies, so they may share no port.
@@ -219,11 +219,14 @@ def free_bases():
     subprocess.run(["ip", "link", "set", "lo", "up"], check=True)
     with open("/proc/sys/net/ipv4/ip_local_port_range", "w") as ports:
         ports.write("40000 40030")
-    with holds(40015):
+    held_port = 40015
+    with holds(held_port):
         output = subprocess.run([PROGRAM, "bases"], cwd=OUT, capture_output=True, text=True).stdout
     bases = [int(line) for line in output.split()]
-    good = [len(bases) == 40 and not any(base + FIRST_GAME_PORT <= 40015 <= base + LAST_GAME_PORT for base in bases),
-            all(abs(one - other) > LAST_GAME_PORT - FIRST_GAME_PORT for one, other in zip(bases, bases[1:]))]
+    avoids_held_port = len(bases) == BASE_SAMPLE_COUNT and not any(
+        base + FIRST_GAME_PORT <= held_port <= base + LAST_GAME_PORT for base in bases)
+    separate = all(abs(one - other) > LAST_GAME_PORT - FIRST_GAME_PORT for one, other in zip(bases, bases[1:]))
+    good = [avoids_held_port, separate]
     for name, passed in zip(("a port that another program holds", "two that share a port"), good):
         if not passed:
             print("FAIL: the bases for a test: %s: %s" % (name, bases))
@@ -231,8 +234,6 @@ def free_bases():
 
 
 def main():
-    if not sys.argv[1:]:
-        return private_network.start_again(__file__, ["--alone"])
     if sys.argv[1:] != ["--alone"]:
         # Discard unexpected arguments. Forwarding them would restart the test indefinitely.
         return subprocess.run(["unshare", "-Urn", sys.executable, os.path.abspath(__file__), "--alone"]).returncode

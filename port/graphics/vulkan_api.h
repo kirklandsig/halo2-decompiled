@@ -830,7 +830,9 @@ typedef struct VkSubpassDescription
 	const uint32_t *pPreserveAttachments;
 } VkSubpassDescription;
 
-/* the order between a pass's commands and those before or after it */
+/* A dependency orders a pass's commands relative to commands before or after
+   the pass. A subpass can also depend on itself. The backend uses that case
+   to let a barrier inside the pass make clears visible to later shader reads. */
 typedef struct VkSubpassDependency
 {
 	uint32_t srcSubpass;

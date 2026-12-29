@@ -167,7 +167,7 @@ def look_rule_push():
     where one of its required settings is not read."""
     w = RuleWorld([0.0, 0.0, 1.6], {}, (9,))
     rule = look.read_look(lambda q: RuleWatcher(w).value((q,)))
-    assert rule is not None and rule.near == 0.6 and rule.curve == w.CURVE, rule
+    assert rule is not None and rule.speed_at_target == 0.6 and rule.curve == w.CURVE, rule
     for side, up in ((40.0, 0.0), (-7.0, 3.0), (90.0, -12.0), (2.0, 30.0)):
         v, long = rule.push(side, up, common.LOOK_LEAST)
         got = [math.copysign(rule.turn(k, abs(v[k]), long), v[k]) if v[k] else 0.0 for k in (0, 1)]

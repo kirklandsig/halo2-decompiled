@@ -1,7 +1,8 @@
 # Screen rectangles
 
-`interface_quad_draw` returns immediately outside screen mode (frame mode 0). It takes an
-`s_interface_quad_request` and four vertices. The request occupies `0x98` bytes.
+`interface_quad_draw` draws a rectangle on the screen with up to three bitmaps.
+It returns immediately unless the frame is in screen mode (mode 0). It takes four
+vertices and an `s_interface_quad_request` of `0x98` bytes.
 
 | Offset | Use |
 | --- | --- |
@@ -25,10 +26,11 @@ Without a record the first bitmap selects the textured path. With neither, the d
 the existing pixel shader definition.
 
 The texture cache and texture creation share `g_texture_hardware_format_table`. Row 0 holds
-swizzled formats and row 1 linear formats. Each has 24 entries. A value of -1 marks an
-unsupported combination of format and layout.
+swizzled formats, which interleave the bits of the column and row to locate a pixel.
+Row 1 holds linear formats, which store one row after another. Each row of the table
+has 24 entries. A value of -1 marks an unsupported combination of format and layout.
 
-When building a texture for a cached level, the cache selects row 1 if bitmap flag `0x10`
+When building a texture for a cached bitmap resolution, the cache selects row 1 if bitmap flag `0x10`
 is set and row 0 otherwise. For shared pixel data it always selects row 0. In either case,
 bitmap flag `0x20` overrides entries 10 and 11 with `0x33` in row 0 or `0x36` in row 1.
 

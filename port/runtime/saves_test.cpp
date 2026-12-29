@@ -17,8 +17,11 @@
    The test makes the campaign's save and the player's profile with the
    game's own steps (signed_file_write_work and saved_game_file_write,
    saved_game_file_tasks.cpp).
-   HALO2_PORT_TEST_MODE says what is done; saves_test.py starts the program
-   and reads its lines:
+   Start at main. It selects a test by HALO2_PORT_TEST_MODE. The cut, kill
+   and pair modes call saves_there to report the previous saves or
+   write the first ones. With host "full", port_saves_start runs first
+   to reserve disk space. saves_test.py starts the program and reads its lines.
+   The modes are:
 
    - steps: the checks, one after another in one program;
    - cut: looks at the save there is, as the game does at its start, then
@@ -87,7 +90,8 @@ extern "C" char *__cdecl strstr(const char *text, const char *part);
 extern "C" int __cdecl sprintf(char *text, const char *format, ...);
 extern "C" void __cdecl port_saves_start(void); /* save_folders.c: the game's start */
 
-/* longer than a save without files counts as one that is being made (save_contents.c, PORT_SAVE_MAKING_MS) */
+/* Wait longer than PORT_SAVE_MAKING_MS in save_contents.c so the runtime
+   no longer treats an empty save folder as one another program is filling. */
 enum { PAST_MAKING_MS = 250 };
 
 /* A numbered side file left by another program. */
@@ -125,7 +129,8 @@ static void report_saves()
 
 /* ---- a new name, ended at a call ---- */
 
-/* a file that the player has in the save's folder, which the game does not know: beside the open save's own */
+/* Return the path of a player's extra file beside the open save's profile.
+   The game does not know about this file. The next call overwrites the path. */
 static const char *players_file()
 {
 	static char path[300];
@@ -355,7 +360,7 @@ static int cut_mode(const char *host, int last_call)
 	unwatch();
 	printf("CALLS %d\ndone ok\n", g_calls);
 	if (g_power)
-		power_goes(); /* right after the game was told that its save is done */
+		power_goes(); /* Cut power after the save attempt. If it succeeds, completion is already recorded. */
 	return 0;
 }
 

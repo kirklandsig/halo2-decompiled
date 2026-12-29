@@ -40,7 +40,7 @@ def own_times(report, rows, made):
 
 
 def presses_without_report(steps, watch, reads, made, moves):
-    """Return the presses of a run that left no report, in time order. A run that the guard stops leaves none.
+    """Reconstruct the presses in time order when a run leaves no report. This happens when the guard stops the run.
     MADE maps script lines to the seconds when the runner made the steps. MOVES lists the runner's own taps, each
     in the form [second, button, ...]. If MADE is empty, use the script's times up to the last reading of the run.
     Those count from the game's input start-up, a tenth of a second or so after its start."""
@@ -82,7 +82,9 @@ def screen_verdict(expected, screen):
 
 
 def row_verdict(expected, row):
-    """The same for the row in focus: [row, rows], None in EXPECTED for a number that the script cannot know."""
+    """Return "yes" or "no" according to whether the focused row matches EXPECTED.
+    Each pair gives the row number and the number of rows. Ignore a number that the script leaves as None.
+    Return "-" if EXPECTED is None and "no row read" if a row is expected but ROW is None."""
     if expected is None:
         return "-"
     return "no row read" if row is None else "yes" if all(e is None or e == r for e, r in zip(expected, row)) else "no"
@@ -172,7 +174,8 @@ def press_read_times(rows):
 def answers(rows, turns, pictures):
     """Record when the game read each press, when the screen or focus changed and when its picture appeared.
     TURNS lists screen and focus changes in time order. PICTURES holds (second, frame number) pairs.
-    A press with no change before the next read has no answer."""
+    Look for a change from just before the read until the next read. Skip the frame already underway
+    when the change appears. Leave the answer as None if the read, the change or a later frame is missing."""
     reads = press_read_times(rows)
     for i, r in enumerate(rows):
         r["answer"] = None

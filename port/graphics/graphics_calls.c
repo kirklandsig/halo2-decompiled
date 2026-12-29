@@ -3,8 +3,10 @@
    aside, graphics_push.c, which stay on the game's thread). Each goes on to the device's function at
    once; or, with a second thread for the drawing (graphics_second.h), it is one of these:
 
-   - It is queued, with a copy of what it points to: the game may change its words right after a call, as
-     the console's device had taken them too.
+   - It is queued. The queue copies arguments the game may change right after
+     the call, just as the console's device takes those words at the call.
+     For data the device reads only when it draws, the queue keeps the game's
+     addresses and copies changed pieces before each draw, as described below.
    - It is a question the queue's side can answer: a state read back, a count of pixels that is there.
    - It has to find the device's work done: the game asks for memory it is about to write, creates,
      releases, locks, or shows the picture (graphics_calls_after.c). The queue is emptied first, and the
@@ -158,7 +160,8 @@ static void port_calls_round(void)
 	call->sse = now[0];
 }
 
-/* before a draw is queued: the pieces that changed since they were sent */
+/* Queues changes to the rounding controls and the data the device reads
+   at draw time. Compares each piece with the last copy sent. */
 static void port_calls_look(void)
 {
 	unsigned piece;
@@ -298,8 +301,10 @@ static void *port_call_room(void (*run)(void const *call), size_t bytes)
 /* Reserves room for a draw after queuing changes to the rounding controls
    and the data the device reads at draw time. Returns NULL if the game's
    thread must make the call itself. In that case it has the device back.
-   The caller fills the room and then calls port_second_go, which lets the
-   second thread run the draw. Begin leaves that to port_game_D3DDevice_End. */
+   The caller fills the room and then calls port_second_go. Begin leaves
+   that call to port_game_D3DDevice_End. In late mode the second thread
+   waits until the game needs room or waits for queued calls to finish.
+   In other modes port_second_go lets the second thread run the draw. */
 static void *port_draw_call_room(void (*run)(void const *call), size_t bytes)
 {
 	if (port_calls_queued())
@@ -925,11 +930,14 @@ HRESULT WINAPI port_game_D3DDevice_EndVisibilityTest(DWORD index)
 	return S_OK;
 }
 
-/* Returns the pixel count for a visibility test. The game reads results
-   from earlier pictures. While the second thread owns the device, the
-   game can read an available count directly if it has not ended that
-   test since the handoff. Otherwise it waits for the queued calls and
-   asks the device for the result. */
+/* Gets the result of a visibility test. Returns S_OK on success or
+   E_FAIL for an invalid index. On success it writes the pixel count
+   to PIXELS and the timestamp to TIMESTAMP if those pointers are nonnull.
+   The game reads results from earlier pictures. While the second thread
+   owns the device, the game can read a completed test's count directly
+   if it has not ended that test since the handoff and neither Vulkan
+   checking nor visibility logging is active. Otherwise it waits for
+   the queued calls and asks the device for the result. */
 HRESULT WINAPI port_game_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels, ULONGLONG *timestamp)
 {
 	if (port_calls_away && index < PORT_VISIBILITY_TESTS && !(port_calls_tests[index / 32] >> index % 32 & 1) &&

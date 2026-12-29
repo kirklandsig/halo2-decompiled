@@ -145,7 +145,9 @@ void read_block(const BYTE *data, unsigned channels, uint64_t remaining,
     }
 }
 
-/* Whole samples. Those of 8 bits are unsigned. */
+/* Reads COUNT frames of PCM into OUT as pairs of signed 16-bit samples.
+   The 8-bit samples are unsigned, so subtract their midpoint before
+   scaling them up. For mono, copy the same sample to both sides. */
 static inline void read_pcm(const struct sound_format *format, const BYTE *data, unsigned count, int16_t (*out)[2])
 {
     unsigned align = format->wave.nBlockAlign, last = format->wave.nChannels - 1;

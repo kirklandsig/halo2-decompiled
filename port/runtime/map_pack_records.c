@@ -11,8 +11,9 @@
    3. a record that the port makes, if patch_v3.lvl is in another form or
       damaged: of what the map's own file says for the menu
       (port_record_of_map), or else of the map's part of patch_v3.lvl
-      (port_record_of_entry). No part is taken of a patch_v3.lvl that is
-      damaged or that gave a record in the first step.
+      (port_record_of_entry). The port tries an entry only if the first
+      step finds no record and reports an unknown format. It keeps valid
+      records even if other bytes in the list are damaged.
 
    A valid record can give the game a package even if the map cannot be
    played, as on the console. A missing map file rules out a record in
@@ -211,8 +212,9 @@ static void port_map_file_name(const unsigned char *record, char *name, size_t s
 	snprintf(name, size, "%.*s.map", (int)strcspn(last, "."), last);
 }
 
-/* a package without its map's file gives way to another pack's with the same map: it is out of the counts, and its place
-   in the list is the other's */
+/* Removes a package without its map file from the counts and reuses its
+   place in the list for a record with the same map number and a file.
+   The new record can come from the same pack or another pack. */
 static void port_package_give_way(struct port_packs *found, struct port_package *package, const char *folder)
 {
 	found->maps--;
@@ -303,8 +305,11 @@ static void port_pack_give(struct port_packs *found, struct port_pack *pack, con
 
 /* ---- the records in a list ---- */
 
-/* what is wrong with a list whose BYTES here are no record. It is damaged if they begin as a record of the game's own kind
-   does, or with no type of file at all, and no sum says that they are whole. SUMMED: the bytes whose sum is right */
+/* Decides whether a stretch of bytes that fails the record check is damaged
+   or in an unknown format. SUMMED is the number of bytes whose checksum
+   matches, or zero if none matches. With no match, the stretch counts as
+   damaged if it starts with the game's type and kind or if the file type
+   is zero or above LAST_TYPE. Otherwise its format is unknown. */
 static enum port_pack_fault port_stretch_fault(const unsigned char *bytes, long summed)
 {
 	enum { LAST_TYPE = 15 }; /* (the types are small numbers: 2 is known, and 3 is reported) */
@@ -443,9 +448,12 @@ static void port_pack_make_one(struct port_packs *found, struct port_pack *pack,
 	port_line_end(&found->facts, &line);
 }
 
-/* Makes the records of the maps that still have none. PATCH_V3_RECORDS says how many records the list PATCH_V3 gave, and
-   PATCH_V3_FAULT what is wrong with it. If it gave none, the log first says where the maps' paths stand in it. Of a damaged
-   list no part is taken. */
+/* Makes records for maps that still have none. PATCH_V3_RECORDS and
+   PATCH_V3_FAULT give the record count and fault from the first scan of
+   PATCH_V3. If the list has bytes but no records, the log first says
+   where the maps' paths occur in it. The port tries to build records
+   from entries only if that scan finds no records and reports an unknown
+   format. Each entry must then pass the checks in port_record_of_entry. */
 static void port_pack_make(struct port_packs *found, struct port_pack *pack, const struct port_pack_list *patch_v3,
 	int patch_v3_records, enum port_pack_fault patch_v3_fault)
 {
@@ -469,8 +477,10 @@ static void port_pack_make(struct port_packs *found, struct port_pack *pack, con
 
 /* ---- the whole pack ---- */
 
-/* Reads up to RECORDS records' worth of a list that the pack has, and adds to the log line how long the file is. If that
-   fails, the list's length is -1 and the pack gets the fault PACK_IS_SHUT. The caller frees the list's bytes. */
+/* Reads up to RECORDS records' worth of a list and logs the file's length.
+   If allocation or opening fails, the list's length is -1 and the pack
+   gets the fault PACK_IS_SHUT. A read error gives a length of zero.
+   The caller frees the list's bytes. */
 static void port_list_read(struct port_pack *pack, struct port_pack_list *list, int records, struct port_line *line)
 {
 	struct port_disc_file file;

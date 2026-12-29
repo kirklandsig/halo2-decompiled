@@ -170,9 +170,11 @@ def lines_of_play(word="a run"):
 
 
 def said(call, what, good, run):
-    """Return the check and its run so checks can collect the program's output.
+    """Return the check and its PlayerRun object.
     The check gives PASS or FAIL, the call and what it should do.
-    On failure it also includes the status, logs and message details."""
+    On failure it also includes the status, logs and message details.
+    checks reads the output after all the tests finish. If several checks
+    share a PlayerRun, each gets the output of its last run."""
     return ("PASS" if good else "FAIL", call, what + ("" if good else " (status %s, logs %s, %s; %r; %r)" % (
         run.status, run.logs(), run.lines(), run.written[-300:], run.message(0)))), run
 

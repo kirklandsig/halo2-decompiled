@@ -443,9 +443,12 @@ static int port_system_title(const char *text)
 	return port_system.set_text(port_system_window, text) != 0;
 }
 
-/* the player's close: the window hidden, so it leaves the display at once
-   while the start-up's exit runs the exit-time functions on a thread of
-   its own (the window itself goes with the process) */
+/* Hide the window when shutdown begins. The startup code
+   runs the exit functions on a separate thread if it can start one.
+   Otherwise the calling thread runs them. The window itself goes
+   away when the process ends.
+   Return 1 when the window thread issues the hide request. Return 0
+   if there is no window or the call to its thread fails or times out. */
 static int port_system_hide(void)
 {
 	if (!port_system_window)
@@ -573,8 +576,11 @@ static int port_system_open(char *why, size_t room)
 	return port_system_open_here(why, room);
 }
 
-/* With a thread of the window's own there is nothing to take here: the
-   first call lets that thread begin (window.c has all it needs by then) */
+/* Process waiting messages on the presenting thread unless the window
+   has its own thread. In that case the first call tells the window
+   thread to start taking queued messages. By then window.c has read
+   the key map and tried to connect the window's gamepad. Later calls
+   do nothing. */
 static void port_system_pump(void)
 {
 	if (!port_system_threaded)

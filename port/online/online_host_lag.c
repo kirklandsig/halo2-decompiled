@@ -113,7 +113,7 @@ static void port_net_lag_take(int s, unsigned int now)
 	struct port_net_address from;
 	for (;;)
 	{
-		struct port_net_lag_item *item, **at;
+		struct port_net_lag_item *item, *later, **at;
 		int length;
 		if (port_net_lag_kept >= PORT_NET_LAG_ROOM)
 		{
@@ -148,9 +148,9 @@ static void port_net_lag_take(int s, unsigned int now)
 		port_net_lag_kept++;
 		/* What stands behind it in the list came before it. If one of those is
 		   for the same socket, the new datagram overtakes it. */
-		for (item = item->next; item && item->s != s; item = item->next)
+		for (later = item->next; later && later->s != s; later = later->next)
 			;
-		if (item)
+		if (later)
 			port_net_lag_seen.overtaking++;
 	}
 }

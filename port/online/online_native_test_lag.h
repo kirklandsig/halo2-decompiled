@@ -26,7 +26,7 @@ static int receive_datagram(char *buffer, int size)
    the port reads it again. The setting is "DELAY,JITTER,LOSS": two times in
    milliseconds and the datagrams dropped per thousand. The last one or two may
    be left out, as 0 (online_host.h). */
-static void lag_of(const char *setting)
+static void set_lag(const char *setting)
 {
 	port_test_setenv("PORT_ONLINE_LAG", setting);
 	restart_xnet();
@@ -39,7 +39,7 @@ static void lag_delay(void)
 {
 	port_net_lag before, after;
 	char buffer[64];
-	lag_of("60");
+	set_lag("60");
 	port_net_lag_counts(&before);
 	port_test_clock(1);
 	for (int i = 0; i < 5; i++)
@@ -77,7 +77,7 @@ static void lag_jitter(void)
 	const unsigned int expected_mask = (1u << datagrams) - 1;
 	port_net_lag before, after;
 	char buffer[64];
-	lag_of("5,40");
+	set_lag("5,40");
 	port_net_lag_counts(&before);
 	int seen = 0, behind = 0, last = -1;
 	unsigned int mask = 0;
@@ -118,7 +118,7 @@ static void lag_loss(void)
 {
 	port_net_lag before, after;
 	char buffer[64];
-	lag_of("0,0,300");
+	set_lag("0,0,300");
 	port_net_lag_counts(&before);
 	int seen = 0;
 	for (int i = 0; i < 1000; i++)
@@ -130,7 +130,7 @@ static void lag_loss(void)
 	port_net_lag_counts(&after);
 	check(after.read - before.read == 1000 && seen == (int)(1000 - (after.dropped - before.dropped)) && seen > 600 && seen < 800,
 		"lag: 300 in a thousand are dropped, the rest come");
-	lag_of("20");
+	set_lag("20");
 	send_datagram(buffer, 1);
 	/* nothing is due yet, but the read moves the datagram into the port's own list */
 	receive_datagram(buffer, sizeof(buffer));
@@ -144,7 +144,7 @@ static void lag_queue_capacity(void)
 {
 	port_net_lag before, after;
 	char buffer[64];
-	lag_of("9000");
+	set_lag("9000");
 	port_net_lag_counts(&before);
 	for (int i = 0; i < 5000; i++)
 	{
@@ -157,7 +157,7 @@ static void lag_queue_capacity(void)
 	check(after.read - before.read == 4096 && receive_datagram(buffer, sizeof(buffer)) == -1 && WSAGetLastError() == WSAEWOULDBLOCK,
 		"lag: of 5,000 datagrams it keeps 4,096 (WSAEWOULDBLOCK until one is due)");
 	check(lag_reopen_receiver(), "lag: the socket closed and made anew");
-	lag_of("20");
+	set_lag("20");
 	send_datagram(buffer, 5);
 	check(wait_readable(lag_test.receiver, 2000) && receive_datagram(buffer, sizeof(buffer)) == 5,
 		"lag: and it keeps datagrams again");
@@ -173,7 +173,7 @@ static void lag_not_set(void)
 	bool plain = true;
 	for (unsigned i = 0; i < sizeof(settings) / sizeof(settings[0]); i++)
 	{
-		lag_of(settings[i]);
+		set_lag(settings[i]);
 		port_net_lag_counts(&before);
 		send_datagram(buffer, 3);
 		plain = wait_readable(lag_test.receiver, 2000) && receive_datagram(buffer, sizeof(buffer)) == 3 && plain;

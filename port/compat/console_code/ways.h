@@ -1,7 +1,8 @@
 /* Infer how a console function receives arguments and returns a float.
    Try register and stack assignments against the port's results. Keep the
-   highest-scoring assignment and the score of the runner-up. The search stops
-   once both of these scores are perfect. Start at find_way.
+   assignment with the highest positive score and the next highest positive score.
+   A zero means no positive score for that place. The search stops once both
+   scores are perfect. Start at find_way.
    compare runs both functions on one input and tells how far apart their results are.
    truths.h and test.c use it too.
    Part of test.c. */
@@ -87,7 +88,7 @@ static struct
 {
 	struct way way;
 	int score, variety, far; /* variety counts changes between successive hashes */
-	int next;                /* the score of the runner-up */
+	int next;                /* the runner-up's score, or zero if no other score is positive */
 } best;
 
 /* Locate a trial in the packed array. Each trial stores only the blocks in the learned layout. */

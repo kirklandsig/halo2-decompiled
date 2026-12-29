@@ -3,6 +3,7 @@ Overturn a vehicle and test whether the player can set it upright."""
 
 import math
 import struct
+from functools import partial
 
 from person.body import (
     DRIVEN, FREE_SEAT, PARENT, PLACE, POOL_DATA, TURN_OVER, VEHICLE, VEHICLE_TYPE,
@@ -42,7 +43,7 @@ class Vehicles:
 
         def driven(address, raw):
             return m.word(definition(m, raw) + VEHICLE_TYPE, "<h") in DRIVEN
-        candidates = self.about(VEHICLE, driven, max_height_difference=6)[:4]
+        candidates = self.nearby(VEHICLE, driven, max_height_difference=6)[:4]
         carriers = {handle for _, handle, _ in candidates}
         guns = {}
         for handle, _, raw in self.things(VEHICLE):
@@ -87,19 +88,21 @@ class Vehicles:
 
     def ride(self):
         """Test each seat, then an overturned vehicle. Find vehicles afresh after each test as one may have moved."""
-        for name, wanted, presses in (
-                ("driver's seat", lambda at: seat_drives(at, candidates), DRIVES),
-                ("seat beside the driver", lambda at: at.seat > 0 and target_handle(at) in guns.values(), SITS_BESIDE),
-                ("gun", lambda at: target_handle(at) in guns, AT_THE_GUN)):
+        for name, rule, presses in (
+                ("driver's seat", lambda candidates, guns, at: seat_drives(at, candidates), DRIVES),
+                ("seat beside the driver",
+                 lambda candidates, guns, at: at.seat > 0 and target_handle(at) in guns.values(), SITS_BESIDE),
+                ("gun", lambda candidates, guns, at: target_handle(at) in guns, AT_THE_GUN)):
             candidates, guns = self.vehicles()
             if presses is not DRIVES:
                 candidates = find_armed_vehicles(candidates, guns)
+            wanted = partial(rule, candidates, guns)
             if not (yield from self.sit(candidates, wanted, presses)):
                 self.fault("no vehicle near by offered its %s (%d tried): e held at one was not tried" %
                            (name, len(candidates)))
-        yield from self.lies_on_its_back()
+        yield from self.overturn_and_set_upright()
 
-    def lies_on_its_back(self):
+    def overturn_and_set_upright(self):
         """Overturn a vehicle and test whether the player can set it upright.
         The push is tuned for vehicles with mounted guns. The driver may need to get out after landing."""
         candidates, guns = self.vehicles()
@@ -110,7 +113,7 @@ class Vehicles:
             return
         at = Reading(self.game)
         vehicle, self.game.watched = thing(self.game.memory, at.objects, at.rides), at.rides
-        if not (yield from self.turned_over(vehicle)):
+        if not (yield from self.push_until_overturned(vehicle)):
             self.fault("no push turned the vehicle over")
             return
         at = Reading(self.game)
@@ -119,13 +122,13 @@ class Vehicles:
         yield from self.to_the_overturned(vehicle)
         yield from self.one_by_one(UPRIGHT)
 
-    def turned_over(self, vehicle):
+    def push_until_overturned(self, vehicle):
         """Push the vehicle upward and spin it about its forward axis.
         Wait up to eight seconds for motion before each push. Try the push even if the wait expires.
         A body at rest ignores the push. Return True if the vehicle stays upside down for 1.5 game seconds."""
         m = self.game.memory
 
-        def moving():
+        def moving(velocity):
             """Return whether the vehicle is moving fast enough for the push."""
             horizontal = m.bytes(velocity, HORIZONTAL_VELOCITY.size)
             return math.hypot(*HORIZONTAL_VELOCITY.unpack(horizontal)) > 1
@@ -135,7 +138,7 @@ class Vehicles:
             motion = m.word(m.word(m.word(component + PARTS) + PART_BODY) + MOTION)
             velocity = motion + LINEAR_VELOCITY
             self.say("+0 press w 1.5")
-            yield from self.until(moving, 8)
+            yield from self.until(partial(moving, velocity), 8)
             ahead = VECTOR.unpack(m.bytes(vehicle + FORWARD, VECTOR.size))
             m.poke(velocity + HORIZONTAL_VELOCITY.size, struct.pack("<f", THROW))       # up off the ground
             m.poke(motion + ANGULAR_VELOCITY, VECTOR.pack(*(spin * a for a in ahead)))           # and round the way it looks

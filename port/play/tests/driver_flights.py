@@ -145,7 +145,7 @@ class Air:
         reads.update({SECOND.ride: self.seat(player) or NOBODY, SECOND.seat: NO_SEAT if player.vehicle is None else 0,
                       SECOND.ride_place: reads[SECOND.place],
                       SECOND.offer: AVAILABLE_SEAT if self.offers(player) else 0})
-        self.d.beside_me()[0].look(self.tick / TICKS_PER_SECOND, self.tick, reads, tuple(self.one.at),
+        self.d.make_followers()[0].look(self.tick / TICKS_PER_SECOND, self.tick, reads, tuple(self.one.at),
                                    car=s.get("other_car") or s["seat"], turn=self.d.stick_of_other,
                                    flight=self.d.flight(self.tick))
 
@@ -195,8 +195,9 @@ class Air:
 
 
 def flown_well(w):
-    """Check the first player's flight in w, an Air whose flight is over: along the line, to and fro at its end while
-    it waits, and down and out at the landing, once."""
+    """Check the first player's route, wait and landing in w, an Air whose flight is over.
+    The player stays close to the route, flies back and forth along its last stretch during the wait
+    and gets out once, close to the ground at the landing."""
     assert w.off < 8.0 and len(w.held) > 200 and all(math.dist(p, LINE[-1]) < 60.0 for p in w.held), w.off
     assert len(w.one.landed) == 1, w.one.landed
     x, y, z = w.one.landed[0]
@@ -249,7 +250,7 @@ def flight_for_two():
     assert w.other.landed and w.other.vehicle is None and math.dist(w.other.at[:2], w.one.at[:2]) < 4.0, w.other.at
     for words in ("goes to its own vehicle", "flies after the first"):
         assert any(words in l for l in w.logs), (words, w.logs)
-    assert w.d.beside_me()[0].falls == 0
+    assert w.d.make_followers()[0].falls == 0
 
 
 @check

@@ -643,11 +643,14 @@ def gamepad_line_checks(output, errors, mode):
 
 
 def written_code_report_checks(output, errors, mode):
-    """In the memory test's crash way: the crash report's line (a read of
-    address 0x10) and the block's name, in the same line on Linux, on Windows in
-    the next one, which repeats the address. In its way without addresses above 2 GB: the line
-    that says what the game needs, once; in every other way, no such
-    line."""
+    """Check the memory test's crash reports and memory warnings.
+    In crash mode the instruction reads address 0x10. Linux names the
+    code block on the crash line. Windows names it on the next line,
+    which repeats the instruction's address. The final Windows message
+    also names the block and gives the instruction's offset in it.
+    In low mode the system provides no addresses above 2 GB. Expect one
+    message explaining what the game needs. In all remaining modes,
+    expect no memory warnings."""
     if mode == "low":
         said = [line for line in errors.replace("\r", "").splitlines()
                 if line.startswith(("port runtime: the game", "port runtime: the graphics memory"))]
@@ -833,9 +836,12 @@ def finish_save(path):
 
 
 def finish_file_checks(root, output, mode):
-    """what the player finds after finish_test.cpp has ended: the save under
-    way is whole and the new one, the next has its file if it has its
-    folder, and the end waited as long as it had to and no longer"""
+    """Check the saves and shutdown delay after finish_test.cpp ends.
+    In window, exit and again modes the save in progress must be complete
+    and newer than the original. Window and exit also require exactly one
+    nonempty save folder with a complete copy of save 3. Late mode checks
+    the file written during exit. FINISH_WAITS gives the allowed shutdown
+    times for exit, again, copy and stuck modes."""
     checks = []
     drive = next((d for d in (root / "u", root / "U") if d.is_dir()), root / "u")
     if mode in ("window", "exit", "again"):

@@ -30,10 +30,12 @@
    (port_target_counts.pixels). For a draw whose answer may come later,
    port_raster_list answers 0 and its pixels go there at the next wait for every draw.
 
-   HALO2_PORT_RASTER_QUEUE: unset or 1, draws are queued; notes, and lines of
-   counts on the error output now and then; check, and stages' bytes compared
-   at handover unless an earlier draw may change them; 0, each draw drawn at
-   once by the device's own thread. */
+   HALO2_PORT_RASTER_QUEUE controls the queue. Unset or 1 enables it.
+   With 0 the device thread draws each draw at once. With notes the queue
+   also prints counts to the error output from time to time.
+   With check it also compares texture and palette hashes at handover.
+   It skips a stage if its texture overlaps an earlier queued target or
+   depth buffer. The overlap test does not check the palette. */
 
 #define _GNU_SOURCE
 
@@ -274,10 +276,12 @@ unsigned long port_raster_queued_pixels(void)
 	return written;
 }
 
-/* the memory's epoch (graphics_target.h) as the queue's own draws, clears and
-   copies leave it (the last two are in graphics_queue_rows.c): the device
-   moves it on by one after each. Where it has gone further than that, the
-   memory may have changed */
+/* The memory epoch the queue expects after its own writes.
+   The device advances the epoch after a software draw, a clear
+   or a copy back to a swizzled target. It skips zero on wraparound.
+   The queue expects an increase of one even then. See graphics_target.h
+   and graphics_queue_rows.c. If the actual epoch differs, something else
+   may have changed the memory. */
 static unsigned long port_raster_epoch;
 static int port_raster_moved;   /* it had, at the last draw */
 
@@ -484,8 +488,10 @@ static int port_raster_reads_pushed(struct port_pixel_state const *pixel)
 		pixel->texture_modes[3] == PORT_MODE_BUMP;
 }
 
-/* a small draw put behind the one held, where all but its triangles is the
-   same: 1 when it is */
+/* Tries to append a small draw's triangles to the held draw.
+   The two draws must match in everything except their triangles
+   and the mip levels their stages do not read.
+   Returns 1 if it appends them or 0 if it leaves the held draw intact. */
 static int port_raster_join(struct port_target const *target, struct port_triangle_list const *list, DWORD x0, DWORD y0,
 	DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state const *pixel)
 {

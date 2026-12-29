@@ -2,8 +2,9 @@
 instructions that the rules ask about, the names and numbers in them, and which calls leave a waiting value on the float
 unit (written_in_place).
 
-The other files take the parts of an instruction by the number of the group. Group 1 is the name of the result. Only RETURN
-has no result: its groups are the value and the rest of the line. The groups from 2 on:
+The other files read the parts of an instruction by group number. For the patterns listed below, group 1 is the
+result name. The table gives the remaining groups in order. RETURN has no result. Its two groups are the value
+and the rest of the line.
 
 BINARY, IN_DOUBLE  operation, flags, left side, right side (None for IN_DOUBLE's fneg), rest of the line
 NEGATE             operation, flags, value, rest

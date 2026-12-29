@@ -91,7 +91,9 @@ class Beside:
         return [u for u in f.reads(i) if f.block[u] == f.block[i] + (f.steps[i][0] == "choice")]
 
     def variables_in_memory(self):
-        """the loads that are variables of SSE"""
+        """Return the line numbers of loads that the rules treat as SSE variables.
+        These include loads shared by several uses and loads from a local variable or field
+        after a store to the same address. The two cases have different exceptions below."""
         f, shared = self.f, set()
         for i, line in enumerate(f.lines):
             m = LOADED.match(line)
@@ -154,9 +156,10 @@ class Beside:
 
     def start(self, d, i, root):
         """Return what kind of value line d gives to line i of the expression that ends at root.
-        "fresh" is a result of one of the sources that is used once and is still on the float unit at line i.
-        "float unit" is any other value that the unit has at hand in this block. "sse" is a value that SSE has at hand.
-        None is a value that decides nothing."""
+        "fresh" means a source has one use and its result stays on the float unit until line i.
+        "float unit" covers the other results in self.unit from the same block. This includes a source
+        whose result cannot stay on the unit until line i.
+        "sse" means SSE has the value at hand. None means the value does not affect the choice."""
         f, here = self.f, self.f.block[d] == self.f.block[root]
         if d in self.unit and here:
             return "fresh" if d in self.sources and self.once(d) and reaches(f, d, i) else "float unit"

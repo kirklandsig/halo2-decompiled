@@ -47,8 +47,12 @@ void port_level_counts_of(struct port_level_counts *out);
 
 /* whether a list is wanted at all (HALO2_PORT_SHAPES is not 0) */
 int port_shapes_wanted(void);
-/* Read records of size bytes and open the file for appending. Keep up to room distinct records,
-   favoring the most recent runs. Discard excess records from the file. Return the number kept, or 0 if none. */
+/* Read records of size bytes and try to open the file for appends.
+   Keep up to room distinct records, favoring the most recent runs.
+   Discard excess records from the file when the rewrite succeeds.
+   Return the number available through port_shapes_at, or 0 if none.
+   A new file can accept appends even when the count is zero.
+   If reopening fails, the records already read remain available. */
 int port_shapes_open(size_t size, int room);
 /* Return record i from the last open, counting from zero, or NULL for an invalid index.
    Newest runs come first, in order of use within each run. The pointer stays valid

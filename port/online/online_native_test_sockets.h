@@ -4,6 +4,16 @@
 #ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_SOCKETS_H
 #define PORT_ONLINE_ONLINE_NATIVE_TEST_SOCKETS_H
 
+static const char test_ipv6_text[] = "over ";
+static const int test_ipv6_length = sizeof(test_ipv6_text) - 1;
+
+/* Return true if the whole datagram was sent and the receiver became readable. */
+static bool send_over_ipv6(long sender, long receiver, const test_socket_address &to)
+{
+	return sendto(sender, test_ipv6_text, test_ipv6_length, 0, (const sockaddr *)&to, test_ipv6_size) == test_ipv6_length &&
+		wait_readable(receiver, 2000);
+}
+
 /* Test IPv6 datagrams where the host has an IPv6 loopback address. */
 static void datagrams_on_ipv6(void)
 {
@@ -30,17 +40,17 @@ static void datagrams_on_ipv6(void)
 	check(port_test_free_udp_port(&port_6) == 0, "free port for IPv6");
 	six.port = htons(port_6);
 	check(v6b != -1 && bind(v6b, (const sockaddr *)&six, test_ipv6_size) == 0, "IPv6 bind");
-	check(sendto(v6, "over six", 5, 0, (const sockaddr *)&six, test_ipv6_size) == 5 && wait_readable(v6b, 2000),
-		"IPv6 sendto");
+	check(send_over_ipv6(v6, v6b, six), "IPv6 sendto");
 	char buffer[64];
 	test_socket_address from;
 	memset(&from, 0, sizeof(from));
 	int from_length = sizeof(from);
-	check(recvfrom(v6b, buffer, sizeof(buffer), 0, (sockaddr *)&from, &from_length) == 5 &&
+	check(recvfrom(v6b, buffer, sizeof(buffer), 0, (sockaddr *)&from, &from_length) == test_ipv6_length &&
+		memcmp(buffer, test_ipv6_text, test_ipv6_length) == 0 &&
 		from_length == test_ipv6_size && from.family == test_ipv6_family && from.ipv6_address[7] == htons(1),
 		"IPv6 recvfrom: 0x1c bytes, family 0x17");
 	from_length = test_ipv4_size;
-	check(sendto(v6, "over six", 5, 0, (const sockaddr *)&six, test_ipv6_size) == 5 && wait_readable(v6b, 2000) &&
+	check(send_over_ipv6(v6, v6b, six) &&
 		recvfrom(v6b, buffer, sizeof(buffer), 0, (sockaddr *)&from, &from_length) == -1 && other_reason(),
 		"IPv6 sender in a 0x10-byte buffer fails");
 	closesocket(v6b);

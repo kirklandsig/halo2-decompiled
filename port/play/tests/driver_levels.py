@@ -164,8 +164,9 @@ def stand_at_the_stair_head():
 
 @check
 def fire_from_the_doorway():
-    """At that floor's doorway, before volume 41, one that does not see the unit is fired at from as far as 7.3; not
-    farther off or in, nor before another goal."""
+    """Check that the unit fires from the doorway before volume 41 at an enemy that cannot see it.
+    The range is 7.3 units. The enemy is off units along the x axis and 3 units along the y axis,
+    so an x offset of 7.2 puts it out of range. The same attack fails farther inside or at another goal."""
     doorway, inside = (19.8, -45.1, -4.0), (23.5, -46.7, -4.0)
     for goal, at, off, fights in ((41, doorway, 6.0, True), (41, doorway, 7.2, False), (41, inside, 6.0, False),
                                   (40, doorway, 6.0, False)):
@@ -262,7 +263,8 @@ def driver_shut_in():
     """Check that the driver uses the pause menu to restore an older checkpoint when the unit
     stays in a small area for PEN_TICKS. It allows at most two restores per goal.
     It skips the restore during a fight or a wait, while the unit makes progress, and on level 3.
-    It sends no commands while the pause menu is open."""
+    It holds back commands for up to 15 seconds while it waits for the checkpoint to load.
+    Otherwise the pause menu could take the button presses."""
     drive = load_drive()
 
     def make_driver_with_batches():
@@ -289,7 +291,7 @@ def driver_shut_in():
                       ("a checkpoint made there", {"checkpoint": 1500}), ("none read", {"checkpoint": None}),
                       ("no volume", {"goal_": "waves4"}), ("the way up the core, with its waves", {"goal_": 4035})):
         assert not stay(6000, **more)[0], why
-    # while the pause screen is up nothing is sent, and the walk goes on when no set back comes
+    # If the checkpoint does not load, the driver resumes play after 15 seconds.
     d, sent, logs = make_driver_with_batches()
     place = at4(64.0, 170.0, -5.0)
     d.begin_level(1.0, 5000, place, 1050, "a check")

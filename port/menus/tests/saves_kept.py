@@ -12,12 +12,13 @@ import shutil
 import signal
 import subprocess
 import tempfile
+from unittest.mock import mock_open, patch
 
 from runner.saves_folders import SAVES, ready_saves, saves_env, saves_folder
 from runner.scripts import script_settings
 from saves import (
-    ACTION_MS, HARMS, NAME_FILE, build, harm, main, many, read_log, saves_in, sign, signed, split_name, started,
-    steps_table, watch, watched_table)
+    ACTION_MS, HARMS, NAME_FILE, build, harm, main, many, read_log, running, saves_after_start, saves_in, sign, signed,
+    split_name, steps_table, watch, watched_table)
 from tests.common import Skip, check, scratch_root, scripts, written
 
 
@@ -163,7 +164,7 @@ def every_step_of_a_save_is_judged():
         # Step 22 closes the renamed save's profile. Steps 23 to 25 delete that save and are left out.
         last_snapshot = 22
         states = [saves_in(at("all.keep", "%04d" % n)) for n in range(1, last_snapshot + 1)]
-        looks, times = iter(states), dict((s[0], s[5]) for s in read_log(at("all.log")))
+        looks, times = iter(states), {s.number: s.time_ms for s in read_log(at("all.log"))}
         seen = watch("", lambda: False, lambda: next(looks, states[-1]), 0)
         assert [s for _, s in seen] == [s for s, before in zip(states, [None] + states) if s != before], seen
         table, caught = watched_table([(times[n], s) for n, s in enumerate(states, 1) if n == 1 or s != states[n - 2]])
@@ -179,7 +180,7 @@ def every_step_of_a_save_is_judged():
         # (the length itself takes none: only the room asked for after it is missing)
         status, said = run("room", make("1", "name-a") + ["room 1/profile"], HALO2_MENUS_DISK_FULL=set_profile_length)
         assert status == 0 and said == ["0", "0", "No space left on device"], said
-        assert [(s[1], s[4]) for s in read_log(at("room.log"))[-4:]] == [
+        assert [(s.operation, s.answer) for s in read_log(at("room.log"))[-4:]] == [
             ("open or make", "0"), ("set length", "0"), ("take room", "No space left on device"), ("close", "0")]
         status, said = run("stop", make("1", "name-a") + ["whole 1/profile old"], HALO2_MENUS_DISK_STOP=write_profile)
         stopped = saves_in(at("stop"))
@@ -188,8 +189,9 @@ def every_step_of_a_save_is_judged():
 
 @check
 def the_saves_tool_answers_each_command():
-    """saves.py's commands, by the words a person types: what each says and its status, for whole saves, a damaged one,
-    a folder that is not there and a target that is."""
+    """Check the output and exit status of the judge, many and harm commands in saves.py.
+    Pass the arguments a person types. Try whole saves, a damaged save, a missing source
+    folder and a target folder that already exists."""
     def run(*words):
         said = io.StringIO()
         with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
@@ -257,8 +259,11 @@ def saves_are_copied_and_damaged_for_a_test():
 
 @check
 def the_files_beside_a_save_count_by_their_names():
-    """A save that was cut short can leave its data or its name in a second file beside the first. Which of these count
-    goes by their names. At the end a stand-in for the program mends such a save as it starts."""
+    """Check which files count when an interrupted save leaves extra copies of its data or name.
+    A .port-whole copy takes precedence over the profile. A .new or .port-new copy does not.
+    A name set aside during a rename counts until the replacement is whole. A name set aside
+    for deletion never counts. Finally, a stand-in program repairs a copy at startup and
+    leaves the original snapshot alone."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         whole, found = thirty_saves(d)
         harm(whole, os.path.join(d, "cut"), "cut")
@@ -292,7 +297,7 @@ def the_files_beside_a_save_count_by_their_names():
             os.path.join(d, "begins"),
             "#!/bin/sh\nmv \"$HALO2_PORT_DRIVE_U/%08X/profile.new\" \"$HALO2_PORT_DRIVE_U/%08X/profile\"\n" % (30, 30))
         os.chmod(program, 0o755)
-        assert started(os.path.join(d, "cut"), program) == found
+        assert saves_after_start(os.path.join(d, "cut"), program) == found
         assert os.path.exists(os.path.join(hurt, "profile.new"))
 
 
@@ -360,3 +365,26 @@ def save_reports_split_only_after_the_action_gap():
         written(log, "")
         for report, lost in (steps_table(d, log), watched_table([])):
             assert "in 0 actions" in report[-1] and not lost, report
+
+
+@check
+def save_steps_identify_the_file_with_or_without_the_drive():
+    """Check which part of a save an open operation touches with paths relative to the drive and to its parent."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as folder:
+        log = os.path.join(folder, "steps.log")
+        os.mkdir(os.path.join(folder, "0001"))
+        for prefix in ("", "u/"):
+            for path, part in (("1", "the folder"), ("1/profile", "the file"), ("1/" + NAME_FILE, "the name")):
+                written(log, "1\topen\t%s%s\t0\t0\t1\n" % (prefix, path))
+                lines, lost = steps_table(folder, log)
+                assert not lost and part in lines[1], lines
+
+
+@check
+def a_save_watch_stops_at_a_zombie_or_a_missing_process():
+    """Only the zombie state ends polling while the process record is still readable."""
+    for state in ("S", "Z", "X"):
+        with patch("builtins.open", mock_open(read_data="123 (a)b) %s 1" % state)):
+            assert running(123) == (state != "Z")
+    with patch("builtins.open", side_effect=FileNotFoundError):
+        assert not running(123)

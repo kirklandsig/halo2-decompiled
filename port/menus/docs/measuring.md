@@ -1,18 +1,19 @@
 # What a step can measure
 
 To check what a gamepad press or a setting does, put one measurement in the
-[step's comment](writing_a_path.md), for example `{probe default}`. Run the script with
-`--ready 90`. Before making that step the runner plays the gamepad or waits, reads the game
-and gives the result in the [path's table](paths.md#when-a-path-is-called-good).
+[step's comment](writing_a_path.md). For example, [settings-default.txt](../scripts/settings-default.txt)
+puts `{probe default}` on the press that opens the pause screen. Run the script with
+`--ready 90`. The runner takes the measurement before sending the press and gives the
+result in the [path's table](paths.md#when-a-path-is-called-good).
 
 Use lower-case letters, digits and hyphens for `NAME`. The runner takes only the first
 measurement it recognises in a comment.
 
 ## How the runner reads the game
 
-A program may read the memory of the programs it started, so run.py reads the game at the addresses
-its build gives each global. Offsets are those of the console's layout; the checks hold them to the
-source with clang.
+On Linux, `run.py` reads the running game's memory through `/proc/PID/mem`, even for the
+Windows program under Wine. The build gives the address of each global. The runner uses
+the console's field offsets. `test.py` checks them against the source with Clang.
 
 | What | How often | Where the game keeps it |
 | --- | --- | --- |
@@ -46,7 +47,8 @@ then `variant-kept-a` for variants. The other group of variants has the same pai
 
 For `{probe NAME}` the runner uses the step's gamepad for about twenty seconds. The table gives
 the profile's setting, what the runner saw in the level and a verdict of yes or WRONG.
-The game's own code supplies the expected values.
+The runner works out the expected values from the profile. `test.py` checks its tables
+of look speeds and button layouts against the game's code.
 
 | Setting | Read by | What is measured |
 | --- | --- | --- |
@@ -62,8 +64,9 @@ The game's own code supplies the expected values.
 | voice mask, appearing offline | `voice_apply_player_voice_mask`, `player_slot_update_friends_status` | that they are kept; what they change needs a microphone, or friends online |
 
 The button test tries ten buttons against the sixteen actions. It leaves out the d-pad, start
-and back. The voice output check can pass before voice starts. To check whether the game draws
-subtitles, use `{campaign subtitles}`.
+and back. The voice output check passes if voice has not started. The subtitles line
+always passes. It says what the profile and the languages call for. To check whether the
+game draws subtitles, use `{campaign subtitles}`.
 
 On split screen the runner checks the player whose gamepad makes the step. The other players'
 views, movement and buttons must stay still. The runner measures turning in real seconds.
@@ -72,13 +75,16 @@ views, movement and buttons must stay still. The runner measures turning in real
 
 - Put `{variant begins NAME}` before the first edit.
 - Put `{variant kept NAME}` on the B that saves it. The runner reads the variant before B.
-  Every setting must have changed, except that the three shared pages may be left untouched together.
-- Put `{variant plays NAME}` in the game. The runner compares every value with the earlier
-  reading, using `settings.json` in the kept saves if the reading came from another run.
+  Change every setting the menus offer for that type. You may leave all three
+  [shared pages](screens.md#profiles-and-variants) unchanged together.
+- Put `{variant plays NAME}` in the game. The runner compares the settings the menus
+  offer for that type with the earlier reading. For a reading from another run it uses
+  `settings.json` in the kept saves.
 
 **Vehicles and weapon stations.** `{variant places NAME}` checks the places a map sets aside
 for vehicles (kinds 1 to 5) and weapon stations (6 and 7). Settings 0x4c to 0x52 can override
-the map's choice for each kind (`c_engine_equipment::choose`). The runner checks the overrides.
+the map's choice for each kind (`c_engine_equipment::choose`). No menu offers 0x50,
+the choice for kind 5. The runner checks the overrides.
 Where the variant leaves the choice to the map, the runner reports what it found.
 
 Setting 0x4b controls how long an empty place waits (`game_engine_update_map_items`).
@@ -89,53 +95,89 @@ appeared. Where there is nothing to put there, the countdown starts again. The r
 that too. It watches for at most 220 real seconds. For long countdowns it samples up to 150
 real seconds and checks the time left (`watch_map_places`).
 
-**A value that no menu offers** is put in with `{variant puts SETTING-VALUE}`, both in hexadecimal:
-`{variant puts 4b-2}` in the comment of the B that saves a variant writes 2 into setting 0x4b of the
-variant under edit, right before that press. The game then saves, signs and plays it as any other.
-One value outside its setting's range (`game_variant_validate_or_reset`), and the whole variant is
-saved with Slayer's defaults; the tests hold every script to those ranges.
+**To set a value directly**, put `{variant puts SETTING-VALUE}` on the B that saves the
+variant. Both numbers are hexadecimal. For example, `{variant puts 4b-2}` writes 2 into
+setting 0x4b just before the press. The game then saves, signs and plays the variant.
+
+You can give several pairs separated by spaces. The first pair serves as `NAME` for
+later readings in the same run. For example, [rules-two.txt](../scripts/rules-two.txt)
+uses `{game holds 10-2}` after a write that begins with `10-2`.
+
+One value outside its range makes `game_variant_validate_or_reset` replace the whole
+variant with Slayer's defaults. The tests check the ranges in every script.
 
 **Kept saves.** On the script's `# menus:` line, `--saves-new NAME` deletes the named folder
-and starts with empty `u` and `t` drives. On Linux the folder is `build/menus/saves/NAME`.
-Use `--saves NAME` in the next script to use what the first one left. The runner keeps its
-readings in `settings.json` there. `suite.py` deletes the kept saves at the end.
+and starts with empty `u` and `t` drives. The folder is `build/menus/saves/NAME` for the
+Linux program and `build/menus/windows/saves/NAME-windows` for the Windows program.
+Use `--saves NAME` in the next script to use what the first one left. The runner keeps
+the last profile measured on each gamepad and the `{variant kept NAME}` readings in
+`settings.json` there. `suite.py` deletes the kept saves at the end.
 
 ## How a game ends
 
     python3 port/menus/suite.py 'end-*' 'rules-*' 'campaign-*'
 
-The runner looks at the running game ten times a second and keeps, for each game that is played, its
-rounds, its scores, each death with its wait and the next life, and its end. A step's comment asks
-for a verdict, given before the press is made:
+The command runs the paths that check game endings, game rules and the campaign.
+See [The whole set](paths.md#the-whole-set) for how to read the result.
+
+With `--ready` the runner looks at the game ten times a second. It records the rounds,
+scores, deaths, waits for the next life and how the game ends. Put one of the following
+requests in a step's comment. `N` is a whole number. The runner finishes the check
+before sending the press.
 
 | In the comment | What is said |
 | --- | --- |
-| `{game ends WHY}` | on the results: why the game ended (`time`, `score`, `left`: too few players or teams, `menu`: the pause screen's end game), and whether its rounds, its clock, the waits and the lives went by its variant. A guest's copy shows the host's clock and counts ticks of its own, more or fewer of them as the host or it is the slower one, so there the clock is only held to have run down to 0 |
-| `{game holds NAME}` | in the game: whether it shows what its variant sets; with the name of a variant the path made, whether it is that one, value for value |
+| `{game ends WHY}` | At the results, check the reason for the end, the opening page and the rules below. Use `time` for the clock, `score` for the score limit, `left` for too few players or teams and `menu` for end game on the pause screen. |
+| `{game holds NAME}` | Check the running game against its variant. If this run has a `kept` or `puts` reading for `NAME`, also compare the menu settings with the last such reading. Without a match this second check is skipped. |
 | `{game dies N}` | the runner has the step's player end N of its own lives, with grenades at its feet; where one rolls away down a slope the player walks on and throws the next, and it is given up once they are gone |
 | `{game kills N}` | the runner walks the step's player and the nearest other to each other, straight on and round what is in the way, and the first ends N lives of others (an open map serves best: row 9 of the maps) |
-| `{game strikes N}`, `{game spites N}` | the same with strikes only, at the leader if one player leads: what the player has for those lives; one of the two players who are no juggernaut takes the other's |
+| `{game strikes N}`, `{game spites N}` | Check the points for N kills by strikes alone. `strikes` targets the leader if another player leads alone. For `spites` the runner picks two players who are not the juggernaut and has one kill the other, whoever made the step. |
 | `{game spares N}` | the same with friendly fire off and all players on one team: N seconds of fire do a player of its own team no harm |
-| `{game fires N}` | the step's player fires for N seconds or until its weapon is loaded again: what is left over goes down by that; a juggernaut's with setting 0x46 until it is loaded with nothing left over |
+| `{game fires N}` | Fire for up to N seconds. Normally the runner stops at the first reload and checks that the reserve fell. For a juggernaut with 0x46 on, it waits for a reload from an empty reserve. |
 | `{game runs N}` | the step's player runs for N seconds; the first one asked is the measure for a juggernaut's or a carrier's speed after it |
-| `{game hits N}` | the same until N shots have taken something of the other's shields: how much one takes, against the first shot or strike that was measured; a carrier of a flag, a bomb or a ball strikes instead of firing; a carrier, or a player in the hill, stands still while another fires at it |
+| `{game hits N}` | Measure N hits that reduce the other player's shields without emptying them. Compare the smallest loss with the first complete measurement of the same kind, allowing for the damage settings. A carrier strikes instead of firing. A carrier or a player in the hill stands still when targeted. |
 | `{game stands N}` | the step's player walks into the hill and stands there for N seconds: what every player's score gains meanwhile, by who is in it, and whether this one is hidden |
 | `{game drives N}` | the step's player goes to a vehicle near by that stands at its place, walks up to it from one side after another until the game offers it the driver's seat, drives it N units away and leaves it: when the next one comes, and that the old one goes then or stays, as the map asks |
 | `{game boards N}` | the step's player, a carrier, does the same N times at the most: whether it comes to drive, or is kept out of the driver's and the gunner's seats, as its type's setting says |
-| `{game drops N}`, `{game returns N}` | the step's player takes the flag or the bomb it carries into the open, lets it fall and walks N units away; goes to its own side's flag, or the other side's bomb, where that lies, and stands at it for N seconds: when it goes home |
+| `{game drops N}`, `{game returns N}` | `drops` takes a flag or bomb into the open, drops it and walks N units away. `returns` goes to the player's own fallen flag or the other side's fallen bomb and stands there for up to N seconds. The runner checks when it goes home. |
 | `{game scores N}` | the step's player brings the other side's flag to its own goal: a point, or none in N seconds there |
-| `{game primes N}`, `{game plants N}`, `{game arms N}` | the step's player arms the bomb it carries at the other side's goal: for N seconds, then it lets it fall and walks off, which shows what is left of the charge; or until it is armed and planted, with N seconds or more left of its fuse for the next steps; or until it is gone off as well, for N points |
+| `{game primes N}`, `{game plants N}`, `{game arms N}` | The carrier takes the bomb to the other side's goal. `primes` charges it for N seconds, drops it and checks how much charge remains. `plants` checks that the planted bomb has at least N seconds left on its fuse. `arms` waits for the blast and checks that the planter gained N points. |
 | `{game extends N}` | the step's player keeps its flag or bomb N seconds past the round's time, lets it fall and walks off: when the round is over |
-| `{game marks N}` | for N seconds, or longer until the runner has looked often enough, which flags, bombs and balls have a marker for the step's player: the game builds each marker's record on its stack as it draws it, and the runner looks for one with the thing's number. An earlier step of the run must have found one, else "none" proves nothing |
+| `{game marks N}` | Check which flags, bombs and balls have a marker for the step's player. The runner looks for their numbers on the drawing thread's stack for N game seconds, longer if it needs more readings. A visible marker must turn up at least twice. An absent one counts only if the runner has found a marker in this run, even in this step. |
 | `{game takes N}` | the step's player goes to the nearest flag, bomb or ball it may take, by a way that led a player of this run there or back if one is known, picks it up and keeps it for N seconds: whether it is hidden as its type's setting says; `{game runs N}` and another player's `{game hits N}` after it are held to the carrier's own settings |
 | `{game near N}`, `{game near over}`, `{game round N}` | the step waits until the round has N seconds left or fewer, until the game is over, or until round N or a later one goes on, and says what it read then |
 | `{game places NAME}` | on the results of a game without teams: whether the players' places are those of the game's own order |
 | `{session N}`, `{session N host}`, `{session N guest}` | the step waits until the session has N machines, and this copy is its host, or a guest; the table has the seconds |
 | `{page N}` | the results show their page N |
-| `{film comes}`, `{film ends BUTTON}`, `{film stays away}` | the runner leaves the film alone that the game opens when nobody presses: whether it opens after the game's own wait, with the music over; that it runs to its last picture, or ends at one press of the step's gamepad; that the music comes back and the screen behind it is as it was. `stays away`: that none comes over this screen in that time |
-| `{campaign WHAT}` | `opens N`: makes the list of levels offer the first N, from 2 to all of them: the runner writes the level before the Nth into the player's profile as the last one completed on the first difficulty, which takes hours of play otherwise, and holds what it reads back there to that. The path's next steps show the list itself; `plays N`: a level runs at difficulty N, 0 to 3; `walk`: the player walks for a while, and where the level stands is remembered; `subtitles`: a scene's spoken lines are drawn, or not, as the profiles say; `skips`: A leaves the opening scene out, and the level goes back to where it was as the scene began, or another level runs; `saved`: the step waits until five seconds after the last save the level made by itself, or after its beginning where it has made none; `checkpoint`: the runner walks through the level, by another way after a fall, until the level makes one; `reverted`, `restarted`, `resumed`: the level stands where the pause screen's entry or the main menu's saved game must put it |
+| `{film comes}`, `{film ends BUTTON}`, `{film stays away}` | `comes` lets the [idle film](films.md#the-film-over-an-idle-menu) finish. `ends` stops it with one press, for example `{film ends a-button}`. `stays away` checks that no film opens over this screen. |
+| `{campaign WHAT}` | Choose a step below. See [campaign-later.txt](../scripts/campaign-later.txt) for the order of the steps. |
 
-What these steps read, and what the game's code asks for:
+**Campaign steps**
+
+- `{campaign opens N}` makes the first N levels available, from 2 to all of them.
+  The runner writes the preceding level into the profile as the last one completed
+  on the first difficulty and checks the value it reads back. Check the list itself
+  in the next steps.
+- `{campaign plays N}` checks the difficulty, 0 to 3, and remembers the level.
+  Use it before `{campaign skips}`, which taps A during the opening scene and
+  checks that the clock went back or another level began.
+- `{campaign subtitles}` checks whether the game draws the spoken lines as the
+  signed-in players' profiles and the languages require.
+- `{campaign walk}` walks for 60 ticks. `{campaign saved}` waits until five game
+  seconds past the last save, or past the start if there is none. `{campaign checkpoint}`
+  walks until the game makes a new save. A save since the preceding scene skip counts.
+  Each of these steps remembers the level, difficulty, tick and last save.
+- After going back to the last save, restarting or resuming a saved game, use
+  `{campaign reverted}`, `{campaign restarted}` or `{campaign resumed}` respectively.
+  The runner checks the level, difficulty and time against the earlier reading.
+
+**The round clock.** A guest sees the host's clock but counts ticks on its own machine.
+For a round that ends on time, if the runner recorded the guest's arrival, it checks
+that the clock then showed more than zero and at most the round limit, and ended at
+zero or below. Otherwise it checks elapsed ticks against the limit plus extra time.
+
+The table gives the game's setting numbers and the checks that use them.
+[Profiles and variants](screens.md#profiles-and-variants) shows where to find them in the menus.
 
 | Setting | Asked by | What is read |
 | --- | --- | --- |
@@ -168,7 +210,8 @@ What these steps read, and what the game's code asks for:
 | a juggernaut's speed 0x60 and ammunition 0x46 | the type's `get_player_speed_multiplier`, `game_engine_player_has_infinite_ammunition` | how far it runs in a third of a second; what its weapon has left over once it is loaded again, and that one with 0x46 is loaded with nothing left over |
 | hills 0x28; territories 0x4a 0x62 0x63; a juggernaut's own 0x47 0x48 0x49 | each type's own code | the hill's time and how long each hill stood; the number of territories, and the times to make one neutral and to take it; the juggernaut's shields, camouflage and motion sensor |
 
-- **The results** (0x10) have six pages in a ring; the first, the teams', only in a game with teams.
+- **The results** (0x10) open on page 1 for teams and page 2 otherwise.
+  After page 6 the list wraps to that opening page.
 - **Rounds** (setting 0x0): one, two, four or six, or as many as it takes until a side has won two,
   three or four of them, 32 rounds at most (`game_engine_win_round`). A round that ends with nobody ahead is
   nobody's (`game_engine_get_sole_leader`).
@@ -188,7 +231,9 @@ What these steps read, and what the game's code asks for:
 
 ## From a press to its screen
 
-    python3 port/menus/run.py lobby-settings --ready 90 --pace 0.15 --times
+From the project root, replace `copy` with [your game folder](../../README.md#run-it).
+
+    python3 port/menus/run.py lobby-settings --data copy --ready 90 --pace 0.15 --times
 
 `--times` needs `--ready SECONDS` and every frame drawn. Leave out `--draw-frames`.
 

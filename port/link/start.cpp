@@ -114,7 +114,9 @@ static void look_at_maps(int ends)
 	}
 }
 
-/* called by the map watcher once a second while the program runs */
+/* Check for maps the game gives up copying and pass the renderer's frame counter
+   to the standstill watch. The map watcher waits a second before each call.
+   On a phone it also waits for a paused game to resume. */
 static void __cdecl look_while_it_runs(void)
 {
 	look_at_maps(0);

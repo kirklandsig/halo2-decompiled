@@ -136,8 +136,10 @@ def lack_said(lack, dem, file_of):
 
 
 def find_unfilled(link):
-    """Find weak placeholders in port C files that share an identifier with a strong game definition
-    but have a different mangled name. Both definitions survive, so the port still uses its placeholder.
+    """Find weak placeholders in port C files that may still be in use.
+    For each unqualified identifier, compare the placeholder's mangled name with that of the last
+    strong game definition found. Report a difference even if an earlier definition matches.
+    If both definitions survive the link, the port still uses its placeholder.
     Return (port symbol, game symbol, port source file) tuples."""
     def plain_definitions(obj, kinds):
         """Yield each unqualified identifier and its Microsoft symbol for the requested definition kinds."""
@@ -160,9 +162,9 @@ def find_unfilled(link):
 
 
 def say_unfilled(link, unfilled):
-    """Record unfilled port placeholders and warn about them in the summary.
-    The link continues. The program runs, but the port still uses the empty placeholders
-    in place of the game's definitions."""
+    """Record possible unfilled port placeholders and warn about them in the summary.
+    The link continues. Check whether the program uses an empty placeholder in place of
+    the game's definition."""
     plain = demangle_all(set(name for pair in unfilled for name in pair[:2]))
     link.record["unfilled"] = [list(row) for row in unfilled]
     if unfilled:

@@ -4,9 +4,10 @@
    Also check that Bionic lets only one writer at a time enter the shared log callback.
    port/android/test.py names PICTURE_FRAME, the frame whose picture the first start writes.
    Stand-ins supply the log and window calls without Android services.
-   Run by port/android/test.py: ROOT DRIVE FRAME FILM_DRIVE WAVE. ROOT is the game's private folder
-   and DRIVE an empty disc folder. FRAME is the picture that the game writes. FILM_DRIVE is a disc
-   folder with the film of film_in_app.py, and WAVE gets the film's sound. */
+   port/android/test.py prepares and passes five arguments in this order.
+   ROOT is the game's private folder for saves. DRIVE is an empty disc folder.
+   FRAME is the picture that the game writes. FILM_DRIVE is a disc folder with the film
+   from film_in_app.py. WAVE gets the film's sound. */
 #define _GNU_SOURCE
 #include "app.h"
 #include "screen.h"
@@ -164,8 +165,7 @@ static int play_film(const struct port_setting_pair *settings, size_t count, con
 		strstr(report, "sound at 44100 Hz in 2 channels; it plays\n") && !strstr(report, "the film is silent");
 }
 
-/* The arguments are the folder for saves, the game's drive, the file for its picture, the film's drive and the file for the
-   film's sound. port/android/test.py makes them. */
+
 int main(int argc, char **argv)
 {
 	enum { FRAMES_BEFORE_PAUSE = 150 };

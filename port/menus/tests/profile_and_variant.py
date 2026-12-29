@@ -22,7 +22,7 @@ from measures.layout import (
     MAP_LANGUAGE, OBJECTS, PROFILE_SIZE, RULES_DATA, RULES_OBJECTS, RULES_TAG, SCENARIO, TICKS)
 from measures.places import (
     ANY, CHOICES, NOTHING, PLACES, PLACES_FILLED, PLACE_GROUP, PLACE_KIND, PLACE_SECONDS, PLACE_SIZE, RESPAWN_AT,
-    STATES_AT, STATE_SIZE, SavedPlace, named_things, respawn_seconds, wait_right, watch_map_places)
+    RULES_OBJECT_COUNT, STATES_AT, STATE_SIZE, SavedPlace, named_things, respawn_seconds, wait_right, watch_map_places)
 from measures.probe import Probe, probe_name
 from measures.profile import (
     BUTTONS_AT, FLAGS_AT, KEPT_FILE, LAYOUTS, MASK_AT, OFFLINE_AT, OUTPUT_AT, SPEEDS_ACROSS, SPEEDS_UP, SPEED_AT,
@@ -320,11 +320,8 @@ def a_value_no_menu_offers_is_put_into_the_variant():
     assert game.communicate("\n", timeout=30)[0].strip() == "after!"
 
 
-@check
-def every_value_put_into_a_variant_is_one_the_game_keeps():
-    """Check that each {variant puts} in a script uses a setting for that game type and a value in range.
-    The game calls game_variant_validate_or_reset when it saves and loads a variant.
-    A value outside the allowed range causes the game to replace the variant with its defaults."""
+def read_variant_field_ranges():
+    """Read the limits the game enforces when it validates a variant."""
     text = read_source("game_variant_validation.cpp")
     constants = text + "".join(read_source(header) for header in (
         "saved_game_variant_types.h", "game_variant_validation.h", "globals.h"))
@@ -354,6 +351,16 @@ def every_value_put_into_a_variant_is_one_the_game_keeps():
     for name, least, most in of_flag:
         for engine in (CTF, ASSAULT):
             ranges[engine, places["flag." + name]] = number(least), number(most)
+    return ranges
+
+
+@check
+def every_value_put_into_a_variant_is_one_the_game_keeps():
+    """Check that each {variant puts} in a script uses a setting for that game type and a value in range.
+    The game calls game_variant_validate_or_reset when it saves and loads a variant.
+    An out-of-range value resets the variant to Slayer defaults when the game saves it.
+    When loading, the game checks a copy and reports failure without changing the variant it reads."""
+    ranges = read_variant_field_ranges()
     settings_without_ranges = [
         (engine, hex(i)) for engine, own in OFFERED.items() for i in COMMON + own
         if FIELDS[i][0] != "bit" and (engine, FIELDS[i][1]) not in ranges]
@@ -396,13 +403,16 @@ def choose_object_for_place(kind, choices, faults):
     else:
         if asked == ANY:
             # Any numbered choice is right. Take the first object that CHOICES lists for the kind.
-            asked = {1: 0, 2: 0, 3: 2, 4: 4, 5: 2, 6: 7, 7: 7}[kind]
+            asked = next(iter(CHOICES[kind].values()))
         stands = 0x100 + asked
     if "another" in faults and kind == 1:
         stands = 0x51
     if "there" in faults and kind == 2:
         stands = 0x52
     return stands
+
+
+COLLECTION_SECONDS = 12
 
 
 def fill_places(game, at, choices, respawn, faults):
@@ -418,7 +428,7 @@ def fill_places(game, at, choices, respawn, faults):
         game.put(at["things"] + i * 0x100, "<I", 0xe0000000 | (stands or 0))
         game.put(at["engine"] + STATES_AT + i * STATE_SIZE, "<i", -1 if stands is None else 0x30000 + i)
         if stands is None:
-            wait = respawn_seconds(seconds or 12, respawn)
+            wait = respawn_seconds(seconds or COLLECTION_SECONDS, respawn)
             game.waits.append((at["engine"] + STATES_AT + i * STATE_SIZE + 4,
                                wait * 2 if "wait" in faults and wait > 0 else wait))
 
@@ -434,10 +444,10 @@ def make_level_with_places(choices, respawn, faults):
     game.put(at["globals"] + RULES_TAG, "<I", 0xe0010005)
     game.put(at["tags"] + 5 * TAG_SIZE + TAG_DATA, "<I", at["rules"])
     game.put(at["tags"] + 6 * TAG_SIZE + TAG_DATA, "<I", at["collection"])
-    game.put(at["collection"] + 8, "<h", 12)
+    game.put(at["collection"] + 8, "<h", COLLECTION_SECONDS)
     game.put(at["rules"] + RULES_DATA, "<I", at["data"])
     game.put(at["data"] + RULES_OBJECTS, "<I", at["list"])
-    for i in range(12):
+    for i in range(RULES_OBJECT_COUNT):
         game.put(at["list"] + i * 8 + 4, "<I", 0xe0000100 + i)
     game.put(at["pool"] + POOL_MAXIMUM, "<I", 16)
     game.put(at["pool"] + POOL_DATA, "<I", at["headers"])

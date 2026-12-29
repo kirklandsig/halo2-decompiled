@@ -132,8 +132,9 @@ def few(driver):
 
 
 def scant(driver, tick, pos):
-    """Whether the unit, with a few rounds left, should fetch the weapon it found: with nobody at it, or where one lies so
-    near that it is had before the next blow falls. A checkpoint made with next to no rounds costs every life after it."""
+    """Return True if the unit has a few rounds left and should fetch the weapon it found.
+    It can go when its shield is up and it has taken no recent hit. It can also go if the weapon is close
+    enough to reach by a straight walk before the next blow. A checkpoint with almost no rounds costs every life after it."""
     found = driver.s.get("loose")
     return few(driver) and bool(found) and (
         math.dist(found.place, pos) <= FIRST_NEAR and straight(driver, pos, found.place) or driver.calm(tick))
@@ -251,7 +252,10 @@ class Arms(Rule):
             t["place"] = places[t["handle"]]
 
     def look_for_arms(self, tick, reads, pos, have):
-        """The nearest weapon worth the way becomes the one to go to."""
+        """Choose a nearby weapon worth fetching and record whether the unit can walk straight to it.
+        Favor the previous choice by KEEP_CHOICE. A search with ammunition resets the choice record.
+        With no ammunition left, skip a new weapon if the record already holds VAIN_MOST different weapons.
+        Each choice expires GO_AGAIN ticks after the unit first records it."""
         s, found = self.s, lying(self, reads)
         if held_still(self):
             found = [w for w in found if on_deck(self, w.place, pos)]

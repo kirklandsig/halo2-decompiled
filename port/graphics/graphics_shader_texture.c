@@ -202,9 +202,9 @@ static uint32_t port_shader_fetch(struct port_fragment *f, struct port_shader_re
    Each word holds four bytes, with red in the lowest byte.
 
    One fetch suffices when port_shader_quick_address can handle both axes.
-   Each axis clamps or wraps on a power of two. Packed neighbors wrap, so
-   port_shader_level gives a neighbor zero weight where clamping repeats
-   the first texel. Float and byte images take four fetches.
+   Clamping works at any size. Wrapping requires the power-of-two flag.
+   Packed neighbors wrap, so port_shader_level gives a neighbor zero weight
+   where clamping repeats the first texel. Float and byte images take four fetches.
 
    Each channel's value is its byte k divided by the channel's divisor.
    The software tables (port_over_255 and the others) hold this quotient
@@ -607,7 +607,10 @@ static void port_shader_level_texels(struct port_fragment *f, DWORD stage, struc
 					texel[j][i], border);
 }
 
-/* Can both axes use branch-free addressing? Cube faces clamp, other axes must clamp or wrap on powers of two. */
+/* Return 1 if the shader can address both axes without branches.
+   The draw's key must fix the sampling settings. Cube faces clamp on both axes.
+   Other axes may clamp at any size or wrap when PORT_FIXED_POWERS is set.
+   On success, wraps[k] is 1 for an axis that wraps and 0 for one that clamps. */
 static int port_shader_quick_address(DWORD fixed, int cube, int wraps[2])
 {
 	int k;
@@ -943,13 +946,18 @@ static void port_shader_join_spread(struct port_spirv *s, struct port_shader_spr
 		out[c] = port_add(s, spread->first[c], port_mul(s, spread->sum[0][c], spread->over));
 }
 
-/* the anisotropic filter (graphics_pixel.c's port_spread_of and
-   graphics_texel_reads.c's port_sample_flat, step for step): how many reads, their level and the
-   step they lie along come from the coordinates' changes at the pixel
-   (point, from the triangle's planes), and the mean is the first read plus
-   the others' differences from it over the count. Each read after the first
-   is behind a branch in the one before it, so a pixel that needs one read
-   makes one.
+/* Emit the anisotropic filter and put the average of the reads along the
+   longer texture coordinate step in out. Follow port_spread_of in graphics_pixel.c
+   and port_sample_flat in graphics_texel_reads.c step for step.
+
+   The triangle's planes give the coordinate changes across and down one pixel
+   in f->point. These changes determine the number of reads, their mip level
+   and the direction and spacing of the reads.
+
+   Subtract the first read from each later read. Multiply the sum of those
+   differences by the stored reciprocal of the read count and add the first read back.
+   Each extra read sits inside the preceding read's branch, so a pixel
+   that needs one read makes only one.
 
    Keep the reads unrolled. A shader loop halves compile time but with two such stages
    Mesa 25.2 and LLVM 20 sample only the middle of the strip for 3 to 6 pixels in half

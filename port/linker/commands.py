@@ -14,8 +14,10 @@ from .common import ROOT, load_file, run
 # never had. They change the object code, not what compiles.
 GCC_OBJECT_FLAGS = ["-fcheck-new", "-fno-rtti", "-fno-exceptions", "-fno-stack-protector"]
 
-# --game-opt LEVEL limits optimisations that conflict with the game's use of pointer aliasing, signed wraparound,
-# offsets from null pointers, missing returns, deliberate endless loops and waits that reread shared memory.
+# --game-opt LEVEL limits optimizations that conflict with the game's use of pointer aliasing,
+# signed wraparound, offsets from null pointers and deliberate endless loops.
+# Clang also allows missing returns and keeps repeated reads in waits for another thread.
+# GCC can turn such a wait into an endless loop. See port/linker/tests/code_lists.py.
 # The final flag keeps frame pointers so a fault report can name the callers.
 # See port/link/docs/program.md, "An optimised game build".
 GAME_OPT_FLAGS = {

@@ -31,8 +31,8 @@ void port_copies_start(void);
    Leave the actual length visible if the first three header words cannot
    be read or if the header shows that the map itself is incomplete. */
 void port_copy_promise(struct port_file *file);
-/* Called by SetEndOfFile. Return 1 if the runtime records the requested
-   length without extending the file, 0 if the caller must resize it. */
+/* Returns 1 if the runtime records the requested length without extending
+   the file. Returns 0 if the caller must resize it. SetEndOfFile calls this. */
 int port_copy_length_promised(struct port_file *file, off_t length);
 /* At the physical end of the file, supply zeros up to the promised length.
    Advance the file position and return the number of bytes supplied. */

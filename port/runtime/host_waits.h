@@ -60,10 +60,20 @@ enum port_disk_answer
 	PORT_DISK_BACK   /* open the file anew and try again */
 };
 
-/* What to do after a file of drive d: could not be opened or read, with
-   errno's number ERROR. Only where the disk of the copies of the maps is
-   away too does the wait last until it is back; else it is over at once.
-   On the thread that makes the frames the window answers meanwhile. */
+/* Return the next action after an open or read fails on drive d:.
+   Pass the errno value from the failed operation as ERROR.
+   Start with a zeroed wait record and keep it across retries.
+
+   On PORT_DISK_WAITS, call this function again with the same record
+   and error. On PORT_DISK_BACK, reopen the file and try again.
+   On PORT_DISK_FAILS, give up.
+
+   The call waits if a drive that holds map copies is also missing.
+   If its folder is still visible but the disk fails a trial write,
+   the runtime treats it as missing for up to 12 seconds.
+   Otherwise the call decides at once.
+   On the thread that draws the frames, the window stays responsive
+   during the wait. */
 enum port_disk_answer PORT_HOST_CALL port_host_disc_wait(struct port_disk_wait *wait, int error);
 
 /* Ends a wait early, after the answer PORT_DISK_WAITS. After any other

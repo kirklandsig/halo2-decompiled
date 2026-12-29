@@ -16,13 +16,14 @@ enum { pre_size = 131072, line_size = 4096, diffuser_size = 512, lines = 8, diff
 /* Each row of speakers (front and rear) has a left and a right side. */
 enum { sides = 2, behind = 1, rows = 2, outputs = rows * sides };
 
-/* The delays, in frames, of the four all-passes that the input goes through
-   first when the room has diffusion. They leave its spectrum as it is and
-   at full diffusion make one click a train of some dozens of returns within
-   about 10 ms, none of them more than a quarter of it. Everything the room
-   gives back is made of that. No part of a room may give the sound back as
-   it went in: a lone copy of a footstep or a shot some tens of milliseconds
-   after it is heard as a second one, and not as a room. */
+/* These four delays are in frames. When diffusion is on, four all-pass
+   filters spread the input out in time after the room filters its highs.
+   They leave its spectrum unchanged. At full diffusion they turn one click
+   into dozens of returns within about 10 ms. None exceeds a quarter of
+   the original click. Both the early reflections and the late field use
+   this sound. Neither may return an isolated copy of the input.
+   A lone copy of a footstep or a shot a few tens of milliseconds
+   later sounds like a second footstep or shot. */
 static const unsigned diffuser_delay[diffusers] = {31, 79, 151, 293};
 
 /* Each output gets four early reflections of equal strength. The first
@@ -156,9 +157,12 @@ void sound_room_set(struct sound_image *image, DWORD effect)
         double power = l->gain.low * l->gain.low;
         sum_squared_gains += power;
     }
-    /* Keep the whole late field at the game's level however long it decays.
-       Each line receives the input, with power 1 here, and one eighth of
-       the power from all eight ends. The power in one line therefore obeys
+    /* Set the late field's gain from an estimate of its low-frequency
+       power. This keeps a longer decay from making the echo louder.
+       Count the input power as 1 and assume the returning sounds are
+       unrelated, so their powers add. Each line receives the input and
+       one eighth of the power from all eight ends. Using the gains of
+       the low bands gives
        POWER_PER_LINE = 1 + POWER_PER_LINE * SUM_SQUARED_GAINS / 8.
        Each output takes four lines. Reduce its gain to account for their
        combined power. */

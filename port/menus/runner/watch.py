@@ -314,7 +314,9 @@ class Watch:
                 del self.down[key]
 
     def readings(self, status):
-        """What the watch read, by the names the table's file has for it. STATUS is the run's own."""
+        """Return the watch's readings and the run's exit status, STATUS.
+        The "settings" entry holds the probe results. The table stores them under "settings in the level"
+        and uses "settings" for the run options."""
         driver = self.driver
         return {"status": status, "guard": self.stop, "seen": self.seen.rows, "focus": self.focus.rows,
                 "reads": self.reads, "reads known": self.counts_known, "saves": self.saves.rows,

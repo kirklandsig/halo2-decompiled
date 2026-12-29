@@ -9,7 +9,9 @@ import tempfile
 import textwrap
 
 from harness import outcome, pad_script, script_copy
-from tests.common import HERE, ROOT, Skip, check, scratch, scripts
+from tests.common import ROOT, Skip, check, scratch, scripts
+
+MIN_BUNDLED_SCRIPTS = 13  # A partial set can pass every check on the remaining files.
 
 
 @check
@@ -34,10 +36,15 @@ def scripts_read():
             assert all(ord(c) < 128 for c in first + f.read()), "%s is not plain ASCII" % name
 
 
+def bundled_script(name):
+    """Return the path to the bundled script even if find_script would pick a local file of the same name."""
+    return os.path.join(pad_script.SCRIPTS, name + ".txt")
+
+
 def waiting_steps(name):
     """Check a script of untimed waits and return (wait kind, screen number or player count, row, action, words)
     for each step. A missing row is None. Each focus must be followed by a tap on the chosen row."""
-    steps, problems = pad_script.read_script(os.path.join(pad_script.SCRIPTS, name + ".txt"))
+    steps, problems = pad_script.read_script(bundled_script(name))
     assert not problems, (name, problems)
     out = []
     for s in steps:
@@ -95,7 +102,7 @@ def scripts_campaign_order():
     on the name keyboard, A on every other screen, at least 20 s apart (a menu frame takes up to a second in software
     and a press during a screen's change is lost), and nothing that goes back (B or back)."""
     for name in ("campaign-timed", "campaign-slow"):
-        campaign_order(os.path.join(pad_script.SCRIPTS, name + ".txt"))
+        campaign_order(bundled_script(name))
 
 
 def campaign_order(path):
@@ -128,7 +135,7 @@ def scripts_resume():
     list (its first entry makes a new profile), then A on the profile, the main menu and the campaign screen's
     first entry, each held and apart as the campaign script's presses are, and one A more, for the online sign-in
     that a build with the network offers after the profile (the driver plays on)."""
-    steps, _ = pad_script.read_script(os.path.join(HERE, "scripts", "resume.txt"))
+    steps, _ = pad_script.read_script(bundled_script("resume"))
     assert [(s["action"], s["words"][0]) for s in steps] == \
         [("press", "start-button"), ("tap", "dpad-down")] + [("press", "a-button")] * 4, steps
     held = [s for s in steps if s["action"] == "press"]
@@ -143,9 +150,9 @@ def scripts_level_list():
     """The script for a run from the start of the last level a kept profile has come to: resume.txt's steps
     to the campaign screen, one step down there to the level list (its first entry is the saved game), then A on the
     entry, on the level the list opens on and on the difficulty; run.py's --difficulty finds its line."""
-    path = os.path.join(HERE, "scripts", "level-list.txt")
-    steps, resume = pad_script.read_script(path)[0], \
-            pad_script.read_script(os.path.join(HERE, "scripts", "resume.txt"))[0]
+    path = bundled_script("level-list")
+    steps, _ = pad_script.read_script(path)
+    resume, _ = pad_script.read_script(bundled_script("resume"))
     what = [(s["action"], s["words"][0], s["time"]) for s in steps]
     assert what[:4] == [(s["action"], s["words"][0], s["time"]) for s in resume[:4]], what
     assert [w[:2] for w in what[4:]] == [("tap", "dpad-down")] + [("press", "a-button")] * 3, what
@@ -175,7 +182,7 @@ def scripts_end_the_film():
     assert script_copy.film_files(data), "a name in capitals, as some copies of a disc have them"
     unchanged = ("clock", "pad", "action", "words", "note")
     paths = scripts()
-    assert len(paths) >= 13, [os.path.basename(path) for path in paths]
+    assert len(paths) >= MIN_BUNDLED_SCRIPTS, [os.path.basename(path) for path in paths]
     for path in paths:
         name = os.path.basename(path)
         with open(path, encoding="ascii") as f:
@@ -207,7 +214,7 @@ def scripts_main_menu():
     """The main-menu script presses start on the title, A on the profile choice and start on the name
     keyboard, each held longer than a slow menu frame and 30 s apart or more, and nothing after that: the game
     then waits on the main menu."""
-    path = os.path.join(pad_script.SCRIPTS, "main-menu.txt")
+    path = bundled_script("main-menu")
     steps, problems = pad_script.read_script(path)
     assert not problems, problems
     presses = [s for s in steps if s["action"] == "press"]
@@ -226,9 +233,9 @@ def scripts_lobbies():
     """The split-screen and system-link scripts begin with main-menu.txt's three presses at its times, then move the
     focus with d-pad downs held 3 s or more and press A, 30 s apart or more, and end with A on the pregame lobby's first
     tab; the system-link one answers the native build's sign-in offer before its first d-pad step."""
-    first = pad_script.read_script(os.path.join(pad_script.SCRIPTS, "main-menu.txt"))[0]
+    first, _ = pad_script.read_script(bundled_script("main-menu"))
     for name, downs in (("split-screen", 2), ("system-link", 3)):
-        steps, problems = pad_script.read_script(os.path.join(pad_script.SCRIPTS, name + ".txt"))
+        steps, problems = pad_script.read_script(bundled_script(name))
         assert not problems, (name, problems)
         assert all(s["action"] == "press" for s in steps), name
         head = [(s["time"], s["words"]) for s in steps[:3]]
@@ -254,8 +261,8 @@ def scripts_two_copies_slow():
     a refresh can reset the focus. The host allows time for the other player to join before starting.
     The main menu wraps from the first entry to the last, so two moves up reach system link.
     The joining copy uses the d-pad because a short stick push can fall between two reads of the list."""
-    host = pad_script.read_script(os.path.join(pad_script.SCRIPTS, "system-link-host-slow.txt"))
-    join = pad_script.read_script(os.path.join(pad_script.SCRIPTS, "system-link-join-slow.txt"))
+    host = pad_script.read_script(bundled_script("system-link-host-slow"))
+    join = pad_script.read_script(bundled_script("system-link-join-slow"))
     for steps, problems in (host, join):
         assert not problems, problems
         assert all(s["action"] == "press" for s in steps)
@@ -393,7 +400,7 @@ def reader_refusals():
                                  ("down", "0", True), ("down", "1", True), ("down", "nan", False)):
         steps, problems = pad_script.script_steps(["0 %s a-button %s" % (action, value)])
         assert bool(steps) == valid and bool(problems) != valid, (action, value, problems)
-    assert pad_script.find_script("campaign") == os.path.join(pad_script.SCRIPTS, "campaign.txt")
+    assert pad_script.find_script("campaign") == bundled_script("campaign")
     try:
         pad_script.find_script("no-such-script")
         raise AssertionError("an unknown script was found")
@@ -524,7 +531,7 @@ def reader_pads_and_ticks():
         assert problems[0][1] == problems[1][1] == "pad takes a number from 1 to 4"
         assert "plug takes a time in seconds" in problems[6][1]
         assert pad_script.script_steps(["43t pad 1 plug"])[1] == []
-        assert pad_script.read_script(os.path.join(pad_script.SCRIPTS, "campaign.txt"))[0][0]["pad"] == 1
+        assert pad_script.read_script(bundled_script("campaign"))[0][0]["pad"] == 1
         # 'level' alone as the script's first line: the next level, the first after the start
         with open(path, "w") as f:
             f.write("level mark\n+3t tap a-button\n")

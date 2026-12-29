@@ -1,7 +1,7 @@
 # Player input and unit actions
 
-`players_update_spawns_and_actions` processes valid input for an active unit when control
-is enabled. It calls `player_action_update_latches` to detect presses and releases, records
+A unit is a biped or a vehicle. With control enabled, `players_update_spawns_and_actions`
+processes the player's input for an active unit if the input is valid. It calls `player_action_update_latches` to detect presses and releases, records
 the action for hints and calls `player_perform_action_requests` to handle interactions.
 
 A flip request for a valid vehicle target clears `k_use_pressed` (mask `0x04`) regardless
@@ -13,15 +13,18 @@ returns true, `player_perform_action_requests` sets `0x10` in the player's `flag
 
 A secondary pickup tests `k_switch_held` (mask `0x20`) but clears `k_use_held` on success.
 It sets `0x20` in `flags_word` and cancels the local player's pending weapon switch.
-On a switch release the player drops the secondary weapon. The code tries to put it away
-first, but that check always refuses a second weapon already in the hand. Dropping it sets the
-same flag, cancels the local switch and clears `k_switch_released` (mask `0x80`).
+On a switch release the player tries to put away the secondary weapon. The pickup check
+rejects the weapon already in that hand as a duplicate, so the player tries to drop it.
+If `player_drop_hand_weapon` returns true, the code sets the same flag, cancels the local
+switch and clears `k_switch_released` (mask `0x80`). A distributed client can return true
+without sending a drop request.
 
 On later ticks `player_action_update_latches` uses `0x10` to suppress the use flags
-and `0x20` to suppress the switch flags. It suppresses the release itself before clearing
-the corresponding bit in `flags_word`.
+and `0x20` to suppress the switch flags. It clears the corresponding bit in `flags_word`
+after suppressing the flags on the first tick it finds the button up. If the drop request
+set `0x20` on release, a new press on the very next tick is suppressed too.
 
-If `k_use_pressed` remains set and either hand holds a weapon, the function sets the
+If `k_use_pressed` remains set and either hand holds a weapon, `player_perform_action_requests` sets the
 reload button, calls `simulation_event_send_weapon_reload` and clears `k_use_pressed`.
 
 A unit with a parent and a seat index checks for boarding before checking for exit.
@@ -29,7 +32,7 @@ In a boarding seat after the entry animation, machines other than distributed cl
 try to board. A grenade press requests a throw here if boarding fails or the machine
 is a distributed client.
 
-Either `k_use_pressed` or `k_use_held` (mask `0x06`) requests exit. The first second
+Either use bit still set after the reload check requests exit. The combined mask is `0x06`. The first second
 of the seat entry animation blocks exit. A distributed client (mode 4) treats the
 request as accepted but sends an event only for a locally controlled unit. Other
 machines use request `0x1d` and check its result. Acceptance sets `0x10` in
@@ -37,10 +40,13 @@ machines use request `0x1d` and check its result. Acceptance sets `0x10` in
 
 Outside multiplayer a unit without a parent builds up sprint ticks if the movement
 input exceeds the minimum strength and falls inside the forward angle. Other input
-adds rest ticks, which reduce sprint time. An airborne biped adds neither. Firing, throwing,
-striking or crouching clears both counters. A reload, a zoom change or a hit reaction cuts
-sprint time back to where the speed starts to rise. A unit with a parent or in multiplayer
-resets both counters.
+adds rest ticks, which reduce sprint time. An airborne biped adds neither.
+
+Before adding this tick, the game clears both counters for a hard flinch, a primary weapon
+that prevents sprinting, either fire button held or a request to throw a grenade, strike,
+use equipment or crouch. A reload request, a zoom change or a hit reaction caps sprint
+time at `sprint_delay`. A unit with a parent or in multiplayer resets both counters
+and adds no tick.
 
 If either weapon is tracking, the player stores the target and marker and resets the
 timer when the target exists and `k_aim_requires_target` is clear. Otherwise the

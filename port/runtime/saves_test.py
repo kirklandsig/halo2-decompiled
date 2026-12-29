@@ -323,8 +323,10 @@ def power(host, kind, one_in=1, first=0):
 
 
 def checks(command, env, folder, mark, prefix="", kills=None, every_cut=False):
-    """The checks, each (state, call, what), and the program's lines. mark: puts test.py's mark into a folder made here; prefix: goes
-    before a folder's name for the program (Wine's drive)."""
+    """Run the save tests in parallel and return the checks and the combined program output.
+    Each check is a tuple (state, call, what). The output is one string in test order.
+    mark puts test.py's mark in each new test root. prefix adds Wine's drive to the
+    folder names passed to the program."""
     kills = KILLS if kills is None else kills
     parts = [("steps", steps), ("broken", lambda part: steps(part, "broken")), ("scanner", lambda part: steps(part, "scanner")),
              ("names", lambda part: steps(part, "names")), ("taken", lambda part: steps(part, "taken")),

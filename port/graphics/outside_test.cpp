@@ -11,8 +11,9 @@
    Start at main. It runs scene for the triangles, then test_meshes for the
    vertices. That one draws indexed meshes twice and compares the buffers in the
    same way. In the first run each vertex gets its color together with its place.
-   In the second the places come first, and only the vertices of triangles that
-   are still to be drawn get a color (port_stream_parts_choose).
+   The second run enables port_stream_parts_choose so the device can compute
+   positions first and skip colors for vertices it no longer needs.
+   During Vulkan comparison both runs use whole vertices.
 
    test.py runs this on the software and Vulkan paths. The Vulkan check also
    draws the full triangle list in memory and compares each presented frame. */
@@ -173,8 +174,9 @@ static inline __attribute__((always_inline)) DWORD checksum(D3DSurface *surface,
 	return sum;
 }
 
-/* Draw the meshes with one depth test, first with whole vertices and then with vertices in two parts. Both must give the
-   same picture, and in the second run some vertices never get a color. */
+/* Draw the meshes twice with the same depth setting and check that the pictures match.
+   The first run uses whole vertices. The second must skip some vertex colors unless
+   Vulkan comparison is on. In that case both runs must use whole vertices. */
 static void test_meshes(int z, D3DSurface *depth, char const *setting)
 {
 	static mesh_vertex *const vertices = (mesh_vertex *)port_video_alloc(MESHES * SIDE * SIDE * sizeof(mesh_vertex),

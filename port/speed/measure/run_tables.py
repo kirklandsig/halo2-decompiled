@@ -60,7 +60,8 @@ class MainTable:
 
     def window(self, label, a, b):
         """Return frame counts, rates and processor use for the window from A to B seconds.
-        "main busy" and "others" come from samples. "device" measures device threads separately from host ticks."""
+        "main busy" and "others" come from samples. "device" comes from the host's
+        processor tick counts for device threads. Samples from those threads also count in "others"."""
         frames, draws, triangles = self.run.added(a, b)
         samples = self.run.between(a, b)
         main = [s for s in samples if s[1] == self.run.main_thread]

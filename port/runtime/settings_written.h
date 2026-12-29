@@ -271,9 +271,10 @@ static int port_settings_drop_zeros(struct port_text *text, size_t *length, enum
 	return 1;
 }
 
-/* Appends missing settings when the list of names changes, in the place
-   of the zeros of an addition that a power cut ended. On a write or
-   flush error, port_settings_write tries to restore the original length. */
+/* Appends missing settings when the list of names changes. The new text
+   replaces any trailing zeros left by a power cut during an earlier addition.
+   If a write or flush fails, port_settings_write tries to cut the file
+   back to the end of the text before those zeros. */
 static void port_settings_add(const char *bytes, size_t length)
 {
 	struct port_text text = {NULL, 0, 0, 0}, more = {NULL, 0, 0, 0}, ready = {NULL, 0, 0, 0};

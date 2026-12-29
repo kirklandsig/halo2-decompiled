@@ -144,10 +144,11 @@ void port_shown(const char *folder, char *shown, size_t size);
 
 /* ---- map packs (map_packs.c) ---- */
 
-/* what lies behind a console path in a map pack, which the game has by a name
-   of the port's own ("t:\content\0001117d\x.map"): how many letters of the path
-   HOST_PATH stands for, a folder or a whole file; 0 for any other path
-   or when the host path does not fit */
+/* Write the host path for a map pack folder or file into host_path.
+   Return the number of characters at the start of console_path that
+   this host path replaces. The port gives the game paths such as
+   "t:\content\0001117d\x.map". Return 0 for other paths or if the
+   host path does not fit. */
 size_t port_map_pack_path(const char *console_path, char *host_path, size_t size);
 /* where in that file it begins for the game: a pack can keep the patch.lvl of
    each of its maps in one file. 0 for any other path */
@@ -216,8 +217,12 @@ void port_pack_file_fault(const char *host_path, int e);
 /* Returns 1 if the drive's folder is gone or errno's number e, of a failed call, means that its disk fails.
    With 0 for e it only looks for the folder. */
 int port_drive_lost(char drive, int e);
-/* Returns 1 if the disk of a drive that the game writes on is there, by a small file that is written and removed again. For
-   use after a failure alone: a system may go on answering for the names of a disk that is gone, out of its memory. */
+/* Test a drive the game writes to by writing and removing a small file.
+   Return 0 if the test reports ENOENT or a disk error. Return 1 for
+   other results. Skip the test and return 1 if the folder path cannot
+   be determined or does not match the last folder found for this drive.
+   Use this only after a failure. The system may still answer requests
+   for file names from memory after the disk is gone. */
 int port_drive_answers(char drive);
 /* A drive that had gone is there again: tries to lock the folders for this program once more, and tells the player if
    the player had heard of the loss */
@@ -356,10 +361,12 @@ void port_file_close(void *object);
    unfinished save in a separate file is discarded, and the one before stays */
 void port_file_abort(void *object);
 #endif
-/* around each step the end must not cut; begun before any lock the call
-   takes, since it may not come back. save: 1 for a file or folder of a
-   save, whose next file may follow; the same at both ends. What the port's
-   host code may ask about it: port_host_saves_rest (host_paths.h) */
+/* Mark the start and end of a write that shutdown should wait for.
+   Call port_writing_begin before taking any locks because it may
+   never return. Pass the same save value to both calls. Use 1 for
+   a save file or folder because another file of the save may follow.
+   Host code can check for a pause in saving with port_host_saves_rest
+   (host_paths.h). */
 void port_writing_begin(int save);
 void port_writing_end(int save);
 

@@ -152,7 +152,9 @@ def commit_tree(name, folder):
 def parts(data):
     """Return (name, contents) pairs for one 32-bit ELF object. Two objects agree if their lists are equal.
     Keep sections in object order and append symbols without sections in sorted order.
-    Compare references by their targets and mergeable strings and constants by their contents."""
+    Compare references to named symbols by name and offset. For a reference to a section or an unnamed
+    symbol, use the contents of the target string or mergeable constant when available.
+    Skip the string and mergeable sections themselves."""
     elf = whole.Elf(data)
     symbols_in = collections.defaultdict(list)
     references_in = collections.defaultdict(list)
@@ -254,7 +256,8 @@ def compare(without, with_, builds, out, jobs):
     Objects that differ stay in out. The others are deleted.
     A file is the same in both trees by its name, whatever folder it is in.
     Each Found record lists files recompiled (changed) and files in just one tree (only).
-    differ maps files to object differences. broken gives the first error for files that compile in just one tree."""
+    differ maps files to object differences. broken gives the first error for files that compile in just one tree.
+    A file that fails to compile in both trees appears in neither differ nor broken."""
     both = [(without.files[name], path) for name, path in with_.files.items() if name in without.files]
     only = sorted(path for one, other in ((without, with_), (with_, without)) for name, path in one.files.items()
                   if name not in other.files)

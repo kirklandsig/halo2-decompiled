@@ -26,8 +26,9 @@ TOP_MIN_HEIGHT, TOP_MAX_HEIGHT = 91.0, 95.0
 # mark, objects 93, 92 and 91. Three blades lie there. The floor itself is one object, 392 until the third cut and 393,
 # let down by 2.5, from then on; it swings by a point far over it
 PARTS, BLADES = {378: 93, 379: 92, 380: 91}, ((10.47, 2.66, 93.65), (-4.58, -6.70, 92.1), (-8.36, 5.46, 93.65))
-# how near an enemy gets a blow with the blade, and a part from its stand. An enemy's is by the button: the trigger's is a
-# leap at it, which has carried the unit ten across the floor, over the edge
+# STRIKE is the range for hitting an enemy. ARM is the horizontal reach from a cutting position to a part's mark.
+# Use the melee button against enemies. The trigger makes the unit leap at them and can carry it ten units
+# across the floor and over the edge.
 STRIKE, ARM = 1.0, 1.05
 TOP_FLOOR, HANGS_BY = (392, 393), (0.0, 0.0, 114.8)
 TOP_OBJECTS = tuple(PARTS) + tuple(PARTS.values()) + TOP_FLOOR

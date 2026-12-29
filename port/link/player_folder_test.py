@@ -56,23 +56,25 @@ PARTS = ("folders", "linux", "windows", "update", "shells", "pc", "other")      
 
 
 def main():
+    part_names = ", ".join(PARTS)
+    game_cases = list(LACKS) + list(OTHERS)
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("parts", nargs="*", metavar="PART", help="folders, linux, windows, update, shells, pc, other or game (default: all but game)")
+    ap.add_argument("parts", nargs="*", metavar="PART", help=part_names + " or game (default: all but game)")
     ap.add_argument("--no-wine", action="store_true", help="leave the parts windows and update out, unless they are named")
     ap.add_argument("--keep", action="store_true", help="leave the made-up files there")
     ap.add_argument("--program", metavar="FILE", help="for game: the game's program, as port/link.py made it")
     ap.add_argument("--data", metavar="COPY", help="for game: the folder that holds the game's maps folder")
     ap.add_argument("--xbe", metavar="FILE", help="for game: your copy of the executable, which is only read")
-    ap.add_argument("--only", metavar="NAME,NAME", help="for game: these of " + "; ".join(list(LACKS) + list(OTHERS)))
+    ap.add_argument("--only", metavar="NAME,NAME", help="for game: these of " + "; ".join(game_cases))
     ap.add_argument("--seconds", type=int, default=GAME_SECONDS, help="for game: how long one that plays on is left to (default %(default)s)")
     args = ap.parse_args()
     parts = args.parts or [part for part in PARTS if part not in ("windows", "update") or not args.no_wine]
     # Look for each known name in --only. Some names contain a comma, so the text cannot be split at commas.
     # The comparison of lengths below finds text that is none of these names.
-    only = [name for name in list(LACKS) + list(OTHERS) if args.only and re.search("(^|,)%s(,|$)" % re.escape(name), args.only)]
+    only = [name for name in game_cases if args.only and re.search("(^|,)%s(,|$)" % re.escape(name), args.only)]
     if set(parts) - set(PARTS) - {"game"} or args.only and len(",".join(only)) != len(args.only) or \
             "game" in parts and not (args.program and args.data):
-        ap.error("the parts are %s and game; game goes with --program and --data, and --only with its names" % ", ".join(PARTS))
+        ap.error("the parts are %s and game; game goes with --program and --data, and --only with its names" % part_names)
     # a script that starts this in the background hands on the interrupt signal as ignored, and Ctrl+C would end no game
     signal.signal(signal.SIGINT, signal.default_int_handler)
     first.test_settings.own(OUT.parent / "player-folder-root", rootless=("halo2-port.exe", "halo2-port", "play.cmd"))

@@ -69,7 +69,10 @@ class Runs:
         self.check(*judge(self.run(kind, *arguments, **settings), kind))
 
     def later(self, output, kind, arguments, settings, judge):
-        """A run whose JUDGE looks at it, as the output KIND, once the others are done"""
+        """Start a run with OUTPUT as the game's output setting and save it for finish.
+        finish passes the completed run and KIND to JUDGE. When OUTPUT is "auto",
+        KIND names the host the game should select.
+        """
         self.going.append((self.start(output, arguments, **settings), kind, judge))
 
     def finish(self):
@@ -324,8 +327,10 @@ def six_on_two_speakers(runs, kind):
 
 
 def six_through_the_usual_device(runs):
-    """The same through the installed library's usual device, which takes six channels for a device of two and would leave out
-    all but the front pair. The device here is a file."""
+    """Check that the port mixes all six channels into stereo through the installed ALSA library.
+    Its default device accepts six channels for a two-channel device but would keep only the front pair.
+    A file records what reaches the two-channel device.
+    """
     heard, devices = runs.bench.folder / "usual_device.raw", runs.bench.folder / "usual_device.conf"
     heard.unlink(missing_ok=True)
     devices.write_text('pcm.!default { type plug slave { channels 2 format S16_LE rate 48000 pcm { type file slave.pcm { type null } '

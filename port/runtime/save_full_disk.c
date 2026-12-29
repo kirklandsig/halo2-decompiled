@@ -191,8 +191,11 @@ void port_save_gather(struct port_file *file, const char *host_path)
 	}
 }
 
-/* Writes what was gathered into the file, and keeps it for a disk that is away (save_lost_disk.c). The file's position is as
-   before then, also after a write that failed: the game's next bytes go there once the file is written again. */
+/* Writes the collected bytes to the file and keeps them in memory for recovery
+   if the disk goes away (save_lost_disk.c). Tries to restore the file position
+   even if the write fails, so the game's next write can resume there.
+   Returns 0 on success or the first error number after retrying interrupted
+   writes. A write of zero bytes counts as ENOSPC. */
 int port_save_gathered_out(struct port_file *file)
 {
 	const off_t position = lseek(file->descriptor, 0, SEEK_CUR);

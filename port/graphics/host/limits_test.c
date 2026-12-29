@@ -472,7 +472,8 @@ static void test_set_and_released(void)
 		kept && gone && !port_resource_lookup(next) && video_bytes_used() == before);
 }
 
-/* A refused size must restore all three buffers and select the old drawing targets again. */
+/* Check that a refused reset restores all three buffers and selects the back
+   and depth surfaces as drawing targets even when no targets are selected. */
 static void test_refused_reset(void)
 {
 	D3DPRESENT_PARAMETERS parameters = device_parameters();
@@ -580,8 +581,13 @@ static void test_addresses(void)
 		started && most > 0 && most < 4096 && test_low_most + 64 > most && test_low_most < most + 64);
 }
 
-/* a triangle through the software path's queue where the host gives so many threads to draw with, in a process of its
-   own, as they are started once; what the device said, and whether the triangle was drawn */
+/* Draw a triangle with the software renderer and return the device's messages.
+   If no worker starts, the calling thread draws it directly.
+   Set *drawn to true if the child succeeds and a pixel inside the
+   triangle changes. The messages stay valid until the next finish_capture.
+   Each trial runs in a separate process because the renderer starts its workers
+   only once. The host allows up to threads new workers, or any number if
+   threads is negative. */
 static char const *draw_triangle_with_threads(int threads, int *drawn)
 {
 	static float const places[3][2] = { { 0.0f, 0.0f }, { 200.0f, 0.0f }, { 0.0f, 200.0f } };

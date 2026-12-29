@@ -12,13 +12,14 @@ from runner.path_faults import path_faults
 from runner.presses import press_rows
 from runner.ready import PROGRAM_STOPS
 from runner.run_report import STILL_GOING, pad_presses, reads_of_presses, report_pad, tap_releases
-from runner.screens import GUARD_SCREENS
+from runner.screens import GUARD_SCREENS, MAIN_MENU
+from runner.script_copies import DEFAULT_HOLD_SECONDS
 from runner.scripts import (
     CAMPAIGN, check_script, expected_row, expected_screen, level_offsets, read_steps, script_settings)
 from runner.source_numbers import source_in_numbers
-from runner.step_driver import MAIN_MENU
 import source_tree
 from tests.common import PLAY, check, presses, read_source, run_py, scratch_root, scripts, steps_of, written
+from tests.script_games import CHOICE_DIALOG, SCREEN_CHANGE_SECONDS, SQUAD_PRIVACY, SQUAD_SETTINGS
 
 
 @check
@@ -53,7 +54,7 @@ def scripts_start_with_the_presses_to_the_main_menu():
             own = [own[0], (own[1][0], "a-button")]
         own = own[:need]
         ok = any(len(own) == need and own[1:] == p[1:need] and own[0][1] == p[0][1] and p[0][0] <= own[0][0]
-                 <= second - 25 for p in prefixes)
+                 <= second - SCREEN_CHANGE_SECONDS for p in prefixes)
         assert ok, "%s does not start with port/play's presses to the main menu: %s" % (os.path.basename(path), own)
 
 
@@ -61,9 +62,9 @@ def scripts_start_with_the_presses_to_the_main_menu():
 # what holds the rows below the room it is made with (None: every place is used). A new profile's colours and emblems
 # are picked at random (player_profile_storage.cpp), so no script can name the row those lists open on (RANDOM_ROWS)
 LISTS = {MAIN_MENU: ("main menu list", 5, None),
-         0x7: ("error ok/cancel list", 2, None), 0x13: ("settings list", 2, None),
-         0x17: ("squad setting list", 4, "a custom game's four of the ten"),
-         0x19: ("squad privacy setting list", 2, "two of three with no online service"),
+         CHOICE_DIALOG: ("error ok/cancel list", 2, None), 0x13: ("settings list", 2, None),
+         SQUAD_SETTINGS: ("squad setting list", 4, "a custom game's four of the ten"),
+         SQUAD_PRIVACY: ("squad privacy setting list", 2, "two of three with no online service"),
          0x26: ("player profile edit list", 6, None), 0x27: ("controller settings edit list", 6, None),
          0x28: ("button settings edit list", 4, None), 0x29: ("thumbstick settings edit list", 4, None),
          0x2a: ("look sensitivity settings edit list", 10, None), 0x2b: ("invert look settings edit list", 2, None),
@@ -102,7 +103,7 @@ def rows_named_fit_the_lists():
         before = {}
         lists = dict(LISTS)
         if CAMPAIGN in script_settings(path)[0]:
-            lists[0x17] = (LISTS[0x17][0], 3, "a campaign lobby's three")
+            lists[SQUAD_SETTINGS] = (LISTS[SQUAD_SETTINGS][0], 3, "a campaign lobby's three")
         for s in presses(steps_of(path)):
             where = "%s line %d" % (os.path.basename(path), s["line"])
             screen, row = expected_screen(s["note"]), expected_row(s["note"])
@@ -114,12 +115,13 @@ def rows_named_fit_the_lists():
                 if screen in lists and row[1] is not None:
                     assert row[1] == lists[screen][1], "%s: %s has %d rows, not %d" % (
                         where, lists[screen][0], lists[screen][1], row[1])
-                last = before.get(pad)
-                if last and last[0] == screen and last[1] and None not in last[1] + row and last[1][1] == row[1] and \
-                        last[2] in ("dpad-up", "dpad-down") and screen in LISTS:
-                    want = (last[1][0] - 1 + (1 if last[2] == "dpad-down" else -1)) % row[1] + 1
+                last_screen, last_row, last_button = before.get(pad, (None, None, None))
+                if (last_screen == screen and last_row and None not in last_row + row and last_row[1] == row[1]
+                        and last_button in ("dpad-up", "dpad-down") and screen in LISTS):
+                    move = 1 if last_button == "dpad-down" else -1
+                    want = (last_row[0] - 1 + move) % row[1] + 1
                     assert row[0] == want, "%s: %s from row %d of %d leads to row %d, not %d" % (
-                        where, last[2], last[1][0], row[1], want, row[0])
+                        where, last_button, last_row[0], row[1], want, row[0])
             before[pad] = (screen, row, button)
     assert named, "no script names a row"
 
@@ -232,7 +234,7 @@ def scripts_hold_buttons_past_a_slow_frame():
             if a["action"] == "tap":
                 continue  # one read, made in order (scripts_tap_the_dpad)
             if a["words"][0] in ("a-button", "b-button", "x-button", "y-button", "start-button"):
-                hold = float(a["words"][1]) if len(a["words"]) > 1 else 0.5
+                hold = float(a["words"][1]) if len(a["words"]) > 1 else DEFAULT_HOLD_SECONDS
                 assert hold >= 6, "%s line %d holds %s %g s" % (
                     os.path.basename(path), a["line"], a["words"][0], hold)
                 if b is not None and b["time"] is not None:
@@ -352,18 +354,18 @@ def a_step_names_its_row():
     for note, want in (("a [0x6 4/5]: b", [4, 5]), ("a [0x6 ?/5]", [None, 5]), ("a [0x6 2/?]", [2, None]),
                        ("a [0x6]", None), ("a [any]", None), ("a [0x6 4 of 5]", None), ("none", None)):
         assert expected_row(note) == want, (note, expected_row(note))
-        assert expected_screen(note) == (6 if "[0x6" in note and " of " not in note else
+        assert expected_screen(note) == (MAIN_MENU if "[0x6" in note and " of " not in note else
                                                "any" if "any" in note else None), note
     report = {"summary": {"reached": {"seconds": 30.0}, "gamepad": [
         {"line": 1, "run second": 10.0, "what": "a-button down", "note": ""}]}}
-    watch = [(0.0, {"5.4": 6}, {})]
+    watch = [(0.0, {"5.4": MAIN_MENU}, {})]
     # A focus reading is [second, window, screen ID, row, rows]. Window 5.4 is channel 5's shared one (runner/screens.py).
     # (the press's own reading, at 10.1 s, already shows the row it moved to)
-    reads = [{"button": "a-button", "gamepad": 0, "second": 10.1, "most": 1, "top": 6, "before": 10.05}]
-    focus = [[1.0, "5.4", 6, 1, 5], [9.0, "5.4", 6, 4, 5], [10.1, "5.4", 6, 5, 5]]
+    reads = [{"button": "a-button", "gamepad": 0, "second": 10.1, "most": 1, "top": MAIN_MENU, "before": 10.05}]
+    focus = [[1.0, "5.4", MAIN_MENU, 1, 5], [9.0, "5.4", MAIN_MENU, 4, 5], [10.1, "5.4", MAIN_MENU, 5, 5]]
     for row, readings, want in (("4/5", focus, "yes"), ("?/5", focus, "yes"), ("4/?", focus, "yes"),
                                 ("5/5", focus, "no"), ("4/6", focus, "no"), ("4/5", [], "no row read"),
-                                ("4/5", [[9.0, "5.4", 7, 4, 5]], "no row read")):
+                                ("4/5", [[9.0, "5.4", CHOICE_DIALOG, 4, 5]], "no row read")):
         steps = [{"line": 1, "note": "main menu [0x6 %s]: A" % row}]
         got = press_rows(report, watch, {}, steps, reads, known=True, focus=readings)[0]
         assert got["row as expected"] == want and got["as expected"] == "yes", (row, readings, got)

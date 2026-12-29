@@ -7,7 +7,9 @@
 
 #include "vulkan_watch.h"
 
-/* the accesses that ../vulkan_api.h has no name for, as the port itself never uses them */
+/* These masks help the watch check which accesses a pipeline stage supports.
+   ACCESS_MEMORY covers general memory reads and writes. ACCESS_ALL covers every
+   access the watch recognizes. */
 enum
 {
 	ACCESS_INDIRECT_READ = 0x1, ACCESS_INDEX_READ = 0x2, ACCESS_MEMORY = 0x18000, ACCESS_ALL = 0x1ffff

@@ -88,8 +88,11 @@ def read_saved_places(rows):
 
 
 def judge_choices(places, objects, choices):
-    """Return a verdict on what stands in PLACES for each kind of place. CHOICES holds the variant's value for each
-    kind, and OBJECTS the rules' list that the values choose from."""
+    """Return a verdict on the objects found at each kind of place in PLACES.
+    The choices argument gives the variant's settings in order, starting with kind 1.
+    The CHOICES table translates each setting into a choice from the rules' list OBJECTS,
+    any listed choice for that kind, or an empty place.
+    If the setting leaves the choice to the map, report how many places are empty without checking the objects."""
     out = []
     for kind in sorted(CHOICES):
         those = [p for p in places if p.kind == kind]

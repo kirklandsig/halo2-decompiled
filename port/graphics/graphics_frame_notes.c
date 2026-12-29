@@ -266,7 +266,9 @@ static void port_frame_notes_waits(struct port_notes *file, unsigned long const 
 				used += (size_t)snprintf(steps + used, sizeof(steps) - used, "%s%s %lu (%lu long, %llu ms)",
 					used ? ", " : "", names[i], asked.waits[i], asked.longer[i],
 					asked.ns[i] / 1000000ull);
-		/* The 20 us threshold applies only to the count. The time includes every measured wait. */
+		/* Report all wait requests, the number of measured waits that take
+		   at least 20 microseconds, and the total time of all measured waits.
+		   The word "long" marks the second count. */
 		PORT_NOTE(file, "time: waits for every queued draw by the step that asked (those of 20 us or more, their time)\t%s\n",
 			used ? steps : "none");
 		{
@@ -349,7 +351,9 @@ static void port_frame_notes_vertices(struct port_notes *file)
 			reuse_different);
 		PORT_NOTE(file, "vertices run by the decoded program and by the words' interpreter and compared (the vertex "
 			"plan's check), of them that differed\t%lu, %lu\n", checked, different);
-		/* Both stream and immediate draws contribute to these counts. */
+		/* Count runs of four lanes and the vertices they process.
+		   The label mentions only stream draws. Immediate draws also
+		   reach port_program_block through port_program_run_block. */
 		PORT_NOTE(file, "vertices run four at once (draws from the streams): the runs, and the vertices they ran\t"
 			"%lu, %lu\n", four_runs, four_lanes);
 	}
@@ -462,7 +466,9 @@ static void port_frame_notes_pixels(struct port_notes *file)
 		"a volume is read (read as one slice)\t%lu, %lu\n", port_pixel_counts.volume_as_flat,
 		port_pixel_counts.flat_as_volume);
 	PORT_NOTE(file, "draws with a stage in a texture mode not run yet\t%lu\n", port_pixel_counts.texture_modes_unknown);
-	/* which modes and formats those were (number: stages) */
+	/* Report the number of stages for each unknown mode and format.
+		   The labels say "draws", but several stages of one draw can
+		   contribute to the same count. */
 	port_frame_notes_numbers(file, "of them, by the stage's texture mode (mode: draws)", port_pixel_unread.modes, 32);
 	port_frame_notes_numbers(file, "draws with a texture of a format not read yet, by its format code (code: draws)",
 		port_pixel_unread.formats, 256);

@@ -7,7 +7,7 @@ import struct
 from driver import levels, watches
 from driver.levels import later
 
-MENU_LEVELS = ("easy", "normal", "heroic", "legendary")
+MENU_DIFFICULTIES = ("easy", "normal", "heroic", "legendary")
 # What the menus option asks for: a new profile's first level; the saved game of a kept profile; the level its level
 # list opens on; the campaign for new players on one copy, as many as the players option says; and the same for kept
 # profiles
@@ -63,6 +63,11 @@ def shared_steps(players):
         (SIGN_IN, "a-button", None), (PROFILES, "a-button", 0), (KEYBOARD, "start-button", None),
         (NEW_PROFILE, "b-button", None)))
     return SHARED_TITLE + sign_in + SHARED_LOBBY
+
+
+def difficulty_row(difficulty):
+    """Return the row to select, or None to leave the difficulty unchanged."""
+    return MENU_DIFFICULTIES.index(difficulty) if difficulty else None
 
 
 def shared_row(goal):
@@ -145,8 +150,7 @@ class Menus:
                 screen == TITLE and (tick or 0) < MENU_TITLE or seconds - m["at"] < MENU_AGAIN or \
                 seconds - m["row_at"] < 1.0:
             return
-        want = (MENU_LEVELS.index(difficulty) if difficulty else None) if rows == "difficulty" else rows and \
-                rows[MENU_WAYS.index(way)]
+        want = difficulty_row(difficulty) if rows == "difficulty" else rows and rows[MENU_WAYS.index(way)]
         row, waiting = self.move_menu_row(m, seconds, focus, want)
         if waiting:
             return
@@ -191,8 +195,8 @@ class Menus:
             return
         m["step"] = k
         _, pad, button, want = steps[k]
-        want = {"difficulty 1": 1, "difficulty": MENU_LEVELS.index(difficulty) if difficulty and screen == DIFFICULTIES
-                else None, "level 0": 0, "level": order if screen == LEVEL_LIST else None}.get(want, want)
+        want = {"difficulty 1": 1, "difficulty": difficulty_row(difficulty) if screen == DIFFICULTIES else None,
+                "level 0": 0, "level": order if screen == LEVEL_LIST else None}.get(want, want)
         word = "pad %d " % pad if pad > 1 else ""
         row, waiting = self.move_menu_row(m, seconds, focus, want, word)
         if waiting:

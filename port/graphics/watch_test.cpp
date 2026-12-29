@@ -824,9 +824,12 @@ static int again_count_wrong(int n, int unknown)
 	return 0;
 }
 
-/* Tests drawing and visibility counts through device loss and recovery, skipping picture checks on frames with a loss.
-   Checks the expected losses (LOSSES), reopenings (OPENED) and final backend state (ON) when starting with Vulkan.
-   Waits REST milliseconds per frame while the device is marked lost or another card is in use. */
+/* Tests drawing and visibility counts through device loss and recovery.
+   The test skips readback for frame numbers 3, 7, 11 and so on. It calls Swap on every frame it draws.
+   The test also skips the picture check for any frame that loses a device.
+   When the test starts with Vulkan, it checks the expected number of losses (LOSSES)
+   and reopenings (OPENED) and the final backend state (ON).
+   It waits REST milliseconds per frame while the device is marked lost or another card is in use. */
 static void again_part(int losses, int opened, int on, int rest)
 {
 	enum { FRAMES = 40, MOST = 1200 };
@@ -869,7 +872,8 @@ static void again_part(int losses, int opened, int on, int rest)
 			if (wrong == 1)
 				again_tell(n);
 		}
-		/* the test ends once the device is there again: a few frames more */
+		/* Count picture checks once the expected devices reopen. After 13 checks,
+		   jump to the final frame if the expected number of losses also matches. */
 		if (opened && (int)counts[1] >= opened && ++late > 12 && n < frames - 1 && losses == (int)counts[0])
 			n = frames - 2;
 	}

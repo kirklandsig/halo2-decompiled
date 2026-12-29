@@ -215,7 +215,8 @@ def runtime_cc():
 
 
 def compile_objects(jobs, objdir, label, log):
-    """Compile each (command, source, prefix) in order. Report the first failure and return None."""
+    """Compile each (command, source, prefix) and return the object paths in job order.
+    Stop at the first failure, report it and return None."""
     objects = []
     for cc, src, prefix in jobs:
         name = str(src.relative_to(ROOT))
@@ -367,8 +368,9 @@ def run_built(exe, log, env=None, tag=None, shapes="0", words=()):
 
 
 def run_host_test(test, objs, log, tag=""):
-    """Build, link and run one host C test (HOST_TESTS). Return its record (test_result), or None if it
-    does not build without diagnostics. tag names another build of the device's."""
+    """Build, link and run one host C test (HOST_TESTS) and return its record (test_result).
+    Return None if compilation or linking fails or the compiler writes diagnostics.
+    tag identifies the device build under test."""
     exe = compile_and_link_test(test, objs, log, RUNTIME_CC, tag, require_clean=True)
     if exe is None:
         return None

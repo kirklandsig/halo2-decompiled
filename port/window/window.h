@@ -25,10 +25,10 @@ extern "C" {
 
 /* the device's linear 32-bit color formats (the back buffer's, as
    port/graphics/graphics_target.c works on them): four bytes a pixel,
-   blue, green, red and a fourth byte the window does not show. In format A
-   the fourth byte is alpha. In format B it is unused. */
-#define PORT_WINDOW_FORMAT_LINEAR_A 0x12u
-#define PORT_WINDOW_FORMAT_LINEAR_B 0x1eu
+   blue, green, red and a fourth byte the window does not show. In ARGB8888
+   the fourth byte is alpha. In XRGB8888 it is unused. */
+#define PORT_WINDOW_FORMAT_LINEAR_ARGB8888 0x12u
+#define PORT_WINDOW_FORMAT_LINEAR_XRGB8888 0x1eu
 
 /* Shows a frame and handles the window's events, opening the window on the first valid frame if enabled.
    The presenting thread calls this once per frame it passes to the window. Rows run top first, with pitch

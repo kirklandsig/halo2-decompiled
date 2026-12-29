@@ -70,8 +70,10 @@ void const *port_calls_header_of(void const *header);
 
 /* ---- the check (graphics_calls_check.c) ---- */
 
-/* Compares the memory that the queued draws referred to with its checksums from when they were queued, and
-   reports ranges that changed. Call it only after every queued call has run. */
+/* Checks the recorded memory ranges against their checksums from when the
+   draws were queued. It skips reports for ranges that overlap a recorded
+   render target and reports at most PORT_KEPT_LINES changes per run.
+   Call it only after every queued call has run. */
 void port_calls_check_done(void);
 
 #endif

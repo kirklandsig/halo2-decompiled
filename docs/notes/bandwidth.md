@@ -1,11 +1,15 @@
 # Channel bandwidth
 
+The network observer adjusts how fast the game sends data to each remote machine.
 A channel has three limits. Its budget is in bits per second, its burst in bytes and its packet
-rate in packets per second. The burst limits how many bytes can be in flight at once.
+rate in packets per second. When reliable packets are still in flight, the
+[packet sender](../../src/network/network_observer_packet_pacing.cpp) counts their bytes
+against the burst before deciding whether to shorten or delay the next packet.
 
 The observer measures send and delivery rates in bits per second over a measurement cycle.
 The send rate counts all bytes sent. The delivery rate counts only acknowledged bytes.
 Sending more packets can raise the send rate without improving delivery.
+A measurement cycle normally lasts five seconds. The observer can end it early.
 
 At each budget update, `network_observer_update_channel_budgets` clears the shared limits.
 With bandwidth control enabled, it divides the shared budget equally among established
@@ -20,15 +24,20 @@ still applies.
 
 Once the observer starts measuring a connection, the channel uses its own limits. With
 bandwidth control enabled, that happens in the same update, right after the budgets are shared
-out. The observer can try higher limits in a trial called a probe or cut the limits.
+out. The observer can cut the limits or try higher ones in a trial called a probe.
+By default it judges trials and starts new ones every two seconds. These probe rounds
+and the measurement cycles run on separate clocks.
 
 ## Trying a higher limit
 
 At the end of a cycle, a channel with a positive send rate records which limits held it
-back. A recorded limit counts in subsequent cycles until a trial starts. By default, three
-constrained cycles make an idle channel ready, provided at least eight seconds have passed
-since its last reset or backoff, a temporary reduction in limits after packet loss. A channel
-that has had neither skips the wait.
+back. Once a limit is recorded, every cycle counts as constrained until a trial starts,
+even a cycle with no traffic. By default an idle channel needs three consecutive
+constrained cycles to become ready.
+
+After a probe reset or the start of backoff, the channel must also wait eight seconds
+by default. Backoff temporarily lowers the limits after packet loss. A channel that has
+had neither a reset nor a backoff skips the wait.
 
 The observer tries higher priorities first. A ready channel gets the maximum wait bonus
 until its first chance to probe. After that the bonus grows with time since the last chance,
@@ -40,8 +49,9 @@ failure before a trial can start.
 `network_observer_channel_start_probe` needs a free trial slot and a measurement cycle
 at least `probe_readiness_time` old. It picks the first limit that can rise and is holding
 traffic back, in order of burst, budget and packet rate. The burst and the budget must have
-held traffic back in the current cycle. What earlier cycles recorded does not count. A faster
-packet rate can also require a larger budget, and a larger budget can raise the burst. A false
+held traffic back in the current cycle. For the packet rate, the observer uses the test
+it made when it last set the limits, whether the rate fell short of its target.
+A faster packet rate can also require a larger budget, and a larger budget can raise the burst. A false
 return can mean that the channel must wait or that no limit holds it back now. Only
 `exhausted_out` says none of the three limits can rise.
 
@@ -73,8 +83,9 @@ clears the failure count. A cut during backoff also updates the limits saved for
 so restoring them cannot undo the cut.
 
 The observer skips the delivery sample when a cut requires it to undo outstanding trials.
-Otherwise the cycle must last at least `rate_measurement_time` and no active channel may
-have a loss penalty. The sum of the active channels' delivery rates can then raise the peak.
+Otherwise, if the cycle lasts at least `rate_measurement_time`, it saves each active
+channel's send and delivery rates. The sum of their delivery rates can raise the peak
+only if no active channel has a loss penalty.
 
 The link calls `packet_acknowledged` with the connection index, packet size in bytes and
 round trip time in milliseconds, in that order. The observer adds the size to the receive
@@ -82,4 +93,4 @@ statistics even for an inactive channel. An active channel also gets a sample wi
 packet delay and the acknowledgement stream's average round trip time. The latter is zero
 unless the connection is established and has an acknowledgement stream.
 
-[session_channel_observer.cpp](../../src/network/session_channel_observer.cpp)
+[session_channel_observer.cpp](../../src/network/session_channel_observer.cpp) · [network_tuning_defaults.cpp](../../src/network/network_tuning_defaults.cpp) · [network_observer_configuration.h](../../include/network/network_observer_configuration.h)

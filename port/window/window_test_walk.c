@@ -879,7 +879,7 @@ static void later(void)
 	{
 		if (wine.frame_due && (int32_t)(ticks - wine.frame_at) >= 0)
 			desktop_makes_frame();
-		port_window_present(pixels, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+		port_window_present(pixels, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 		if (before_read)
 			before_read(0);
 		pthread_mutex_lock(&pad_lock);

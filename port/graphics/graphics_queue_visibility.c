@@ -130,8 +130,9 @@ int port_raster_visibility_checks(void)
 	return port_raster_visibility_last && port_raster_visibility_mode == 2;
 }
 
-/* Compares the last draw's count from the queue with NOW, the count of the same draw made at once, and reports a
-   difference. The caller has every queued draw drawn first. */
+/* Compares the last draw's queued pixel count with NOW, the count from
+   drawing it again at once. It counts every difference and prints the
+   first 20. The caller must wait for all queued draws to finish first. */
 void port_raster_visibility_compare(unsigned long now)
 {
 	struct port_raster_visibility const *v =

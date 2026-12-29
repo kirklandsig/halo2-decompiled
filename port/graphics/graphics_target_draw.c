@@ -567,7 +567,8 @@ static int port_places_fit(D3DPRIMITIVETYPE primitive, unsigned count)
 		!D3D__RenderState[D3DRS_ZBIAS] && port_primitive_culled(primitive) && count >= 3;
 }
 
-/* (the check writes the triangles out from the same vertices, so it needs them whole) */
+/* Returns 1 if the caller can supply just x, y, z and w for each vertex. The draw finishes the vertices
+   it needs. The places check needs complete vertices because it also builds full triangles from them. */
 int port_target_takes_unfinished(D3DPRIMITIVETYPE primitive, unsigned count)
 {
 	return port_places_fit(primitive, count) && port_places_mode != PORT_PLACES_CHECK;
@@ -632,7 +633,8 @@ static void port_places_draw(struct port_named_triangles const *named, unsigned 
 		port_places_counts[PORT_PLACES_SOFTWARE]++;
 }
 
-/* the check: what the places say of the draw that is being written out */
+/* The places check keeps the triangles built from vertex indices and the counts from that assembly.
+   It compares these with the result of building full triangles directly. */
 static struct
 {
 	int asked;                            /* 1 where there is something to compare */
@@ -641,8 +643,8 @@ static struct
 	struct port_triangle_counts counts;   /* once they were made */
 } port_places_reference;
 
-/* the check's side of a draw: its places made and written out, and the vertices and all counts put
-   back for the other way */
+/* Builds the reference list for the places check by expanding the vertex indices into full triangles.
+   Restore the original vertices and counts so the other assembly starts with the same inputs. */
 static void port_prepare_places_reference(D3DPRIMITIVETYPE primitive, struct port_target_vertices const *vertices,
 	struct port_pixel_state const *pixel, int pixel_on, DWORD const at[4])
 {
@@ -674,7 +676,9 @@ static void port_prepare_places_reference(D3DPRIMITIVETYPE primitive, struct por
 	memcpy(vertices->at, kept, (size_t)vertices->used * sizeof(*kept));
 }
 
-/* the check: the list written out, as it goes to the backend, against the places' */
+/* Compares the full triangles about to be drawn with the reference list, byte for byte.
+   It also compares the triangle counts from both assemblies. It counts draws that differ
+   and reports the first eight, giving the index where the triangle comparison stops. */
 static void port_places_compare(struct port_triangle const *triangles, unsigned count)
 {
 	struct port_triangle_counts now;

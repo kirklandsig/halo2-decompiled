@@ -164,7 +164,11 @@ static void port_fault_start(void)
 	pthread_atfork(port_fault_before_fork, NULL, port_fault_child);
 }
 
-/* Give the calling thread its alternate stack, or keep the one it has, and note its normal stack (host_faults.h). */
+/* Return 1 if the calling thread has an alternate signal stack, whether
+   it already has one or this call installs one. Return 0 on failure or
+   if HALO2_PORT_FAULT_STACK is "0". Try to record the normal stack's
+   bounds too. Success does not guarantee that they are in the table.
+   See host_faults.h for when to call this function. */
 int PORT_HOST_CALL port_host_fault_stack(void)
 {
 	unsigned long page = port_fault_page(), bytes = port_fault_stack_bytes();

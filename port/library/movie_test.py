@@ -486,7 +486,8 @@ def check_every_picture_keeps_time_with_sound(cases, said):
                  problems)
 
 
-# Run the film and leave resource counts and processor times out of the returned lines.
+# Run the film and return the output lines without resource counts, processor times
+# or the final count of steps that skip pictures.
 def read_playback_lines(cases, plain):
     run = subprocess.run([cases.binary, str(plain), "samples=1", "pass=50"], cwd=cases.out, capture_output=True,
                          text=True, timeout=GUARD, env=test_settings.fresh())
@@ -531,7 +532,8 @@ def check_one_stream_receives_all_stereo_sound(cases, device):
                 device.get("channels") == "2" and device.get("streams") == "1" and device.get("refused") == "0")
 
 
-# Check that the stream starts paused, resumes once and closes with the film.
+# Check that the device pauses, resumes and releases the stream once each.
+# No stream stays open after the film closes.
 def check_stream_waits_for_the_clock_and_closes(cases, device):
     cases.check("the stream waits until the film's clock starts, and is given back with the film",
                 device.get("pauses") == "1" and device.get("resumes") == "1" and device.get("releases") == "1" and
@@ -618,6 +620,8 @@ def check_rear_speakers_play_at_the_lower_level(cases, plain):
 
 
 # Check the level and sound position of each step of the fade.
+# The gain drops by one eighth of full volume at each step.
+# The expected levels are in hundredths of a decibel. Silence is -10000.
 def check_fade_reaches_the_device_in_eight_steps(cases, plain):
     said = cases.play(plain, "fade=10")
     steps = [note for note in said["notes"] if note[0] == "levels"][1:]
@@ -1329,8 +1333,9 @@ def check_film_ends_without_its_disk(cases, plain):
 
 
 def check_other_disk_ends_the_film(cases, plain):
-    """Another disk comes back, with a file of the film's name that is none of its pictures: the film ends early and says so
-    once. The player reads by the first file's list, so every size it finds there is wrong."""
+    """Check that the film ends early and reports it once when another disk takes its place.
+    The player still uses the original frame index. One replacement contains random bytes
+    and has the original length. The other contains only the first eighth of the film."""
     size = plain.stat().st_size
     noise, beginning = random.Random(1).randbytes(size), plain.read_bytes()[:size // 8]
     for label, content in (("of the same length", noise), ("that is shorter", beginning)):
@@ -1409,7 +1414,8 @@ def run_cases(cases, drive, mac):
     return cases.passed, "made-up films written by the test" + real
 
 
-# Run the fixture and remove all films and recordings even if a check raises an exception.
+# Run the film checks and remove the files listed in cases.made, even if a check raises an exception.
+# Leave the game folder's own films in place.
 def measure(binary, mac, shim, out, drive, log):
     cases = Cases(binary, shim, out, log)
     try:

@@ -22,7 +22,7 @@ from unittest.mock import patch
 
 from linker.windows_objects import COFF_I386, PE_HEADER_OFFSET, PE_SIGNATURE
 
-from .case import fresh, options_with, refusals_missed, rel, small_link, verdict
+from .case import failed, fresh, options_with, refusals_missed, rel, small_link, verdict
 
 
 # windrives: the stand-in for the Wine command: "wine IMAGE", with the run's settings in its environment. It says how many
@@ -85,7 +85,9 @@ class DriveRuns:
             if root.exists() else None, frames=sorted(p.name for p in (self.out / "run").glob("frame.bmp*")))
 
     def windows_link(self, port_root, keep):
-        """What run_windows_program takes of a WindowsLink."""
+        """Return a substitute for WindowsLink that lets run_windows_program test the drive folders.
+        The linker writes a dummy executable and an empty map. The compiler reports success
+        without running, and WINDRIVES_WINE takes the place of Wine."""
         options = options_with(self.link, windows_run=5.0, frame=0, port_root=str(port_root) if port_root else None, keep_run_files=keep)
         done = subprocess.CompletedProcess([], 0, "", "")
 
@@ -532,10 +534,11 @@ def request_log(folder):
 
 
 def check_windows_requests(link, out):
-    """The threads' places a Windows run's samples ask its start-up for: a made-up program with real calls in its code
-    (winrequest_image), and a stand-in for the start-up's requests thread that leaves the second request unanswered. Each
-    answered sample has the main thread with its callers: the port function's saved frame pointer starts the chain, the game
-    function between it and the next link is found by its call, and a stale return address is left out."""
+    """Check that each answered request gives the main thread's caller chain and a thread outside the program.
+    The sampler follows the port function's saved frame pointer. It finds the intervening game function
+    by its call instruction and skips a stale return address.
+    winrequest_image supplies real call instructions in a made-up program. A stand-in for the thread
+    that answers requests skips the second request so the test also checks samples without thread locations."""
     folder = fresh(out / "windows-requests")
     process = SampledProcess(link, folder, winrequest_image(), WINREQUEST_CODE)
     errors, request = request_log(folder), folder / "places-request"
@@ -601,7 +604,7 @@ def check_windows_requests_unanswered(link, out):
     sampler.poll(None, True)
     note, _ = link.write_samples(folder, sampler, sampler.where, lambda fn: True)
     head = (folder / "samples.tsv").read_text().splitlines()[0]
-    if sampler.threads or head != "seconds\tgame time\tpicture" or "no thread's place is read" not in note or "no more were made" not in note:
+    if sampler.has_threads or head != "seconds\tgame time\tpicture" or "no thread's place is read" not in note or "no more were made" not in note:
         faults.append("the samples: %r, %s" % (head, note))
     shutil.rmtree(folder)
     return verdict("windows requests unanswered", faults, "none after the first %d, the file taken away each time" % tries)
@@ -617,7 +620,11 @@ def check_windows_requests_late(link, out):
         with open(errors, "a") as f:
             f.write("\n".join(winrequest_lines(number, WINPLACES_BASE)) + "\n")
     requests = link.WindowsPlaceRequests(folder / "request", errors, 0.02)
+    if requests.words() != "0 requests, 0 answered":
+        return failed("windows requests late: " + requests.words())
     early = [requests.ask()]
+    if requests.words() != "1 request, 0 answered":
+        return failed("windows requests late: " + requests.words())
     answer(1)
     early += [requests.ask() for _ in range(link.WINDOWS_REQUEST_TRIES)]
     grown, goes_on = requests.wait, requests.begin()
@@ -714,8 +721,9 @@ def check_windows_places_counted(link, out):
 
 
 def check_windows_places_at_crash(link, out):
-    """The same places written at a crash: the first line is the thread that crashed, as the exception left it, and the words name
-    it, the main thread or another before it."""
+    """Check that the first thread row shows the thread that crashed as the exception left it.
+    If the main thread crashes, the summary identifies it once. If another thread crashes,
+    the summary gives its location first and the main thread's location second."""
     places, faults = PlacesReader(link, out), []
     at_crash = lambda line: line.replace("the threads at the time limit:", "the threads at the crash:")
     limit, (first, *others) = places.read(*WINPLACES_LINES)[0], WINPLACES_LINES[3:6]
@@ -755,13 +763,33 @@ def check_windows_places_after_requests(link, out):
                    "two lists written on request before them are left out of the rows")
 
 
+def desktop_status_faults(link, out):
+    """Leave the status file missing for one poll, then supply an exit status larger than one byte."""
+    args = options_with(link, windows_run=5, windows_desktop="800x600")
+    run = link.WindowsRun(argparse.Namespace(args=args, out=out))
+    folder = fresh(run.folder)
+    run.reader, run.program, run.began = None, out / "image.exe", time.monotonic()
+    run.out_file, run.err_file = folder / "stdout.txt", folder / "stderr.txt"
+    waits = []
+
+    def write_status(seconds):
+        waits.append(seconds)
+        (folder / "status.txt").write_text("status 257")
+
+    with link.replaced(windows_wait=lambda *args: (0, None)), patch("time.sleep", write_status):
+        run.run_on_desktop("wine", {}, None, None)
+    if waits != [0.5, 0] or run.whole_status != 257 or run.status != 1:
+        return ["desktop status: %s, %s, %s" % (waits, run.whole_status, run.status)]
+    return []
+
+
 def check_windows_report(link, out):
     """Check which message and rows each ending produces, then the order of data, log and thread summaries."""
     args = options_with(link, windows_run=5, windows_desktop="800x600")
     run = link.WindowsRun(argparse.Namespace(args=args, out=out))
     run.code = link.WindowsCode([])
     run.took = 6.0
-    faults = []
+    faults = desktop_status_faults(link, fresh(out / "desktop-status"))
     crash = "port windows: crash: exception 0xc00000fd at 0x00412345 (image base 0x00400000)"
     missing = "port link: missing platform: test [_test]\nport link: called from 0x00400010 (image base 0x00400000)"
     for text, first, kind, words in (
@@ -772,6 +800,14 @@ def check_windows_report(link, out):
         run.say_end()
         if [row[0] for row in run.rows] != [first, "status", "ended"] or run.rows[-1][1:3] != (kind, words):
             faults.append("%s: %s" % (kind, run.rows))
+    # A longer stack belongs to the crash only if the printed instruction pointers match exactly.
+    for pc, count in (("10000044", 18), ("010000044", 1)):
+        run.both = ("port windows: crash: exception 0xc0000005 at 0x%s (image base 0x10000000); "
+                    "writing 0x00000000; stack: 0x10000058\n%s" % (pc, WINPLACES_LINES[3]))
+        with patch.object(run.code, "callers_by_frames", return_value=[]) as callers:
+            run.say_end()
+        if len(callers.call_args.args[0]) != count or not run.said.endswith("writing 0x00000000"):
+            faults.append("crash stack for %s: %s" % (pc, run.rows))
     for status, stopped, desktop, kind, words in (
             (0, None, None, "exit", "ended with exit 0"),
             (5, None, None, "time limit", "still going after 5 s (the start-up ended it)"),

@@ -160,7 +160,9 @@ static void *end_in_a_save(void *unused)
 /* Windows asks each window whether the session may end, then tells each that it ends. */
 enum { QUERY_END_SESSION = 0x11, END_SESSION = 0x16 };
 
-/* Gives the message to a window if it is this program's, and waits for the answer as long as Windows does. */
+/* Send the message if the window belongs to this program. Wait for the answer
+   as long as Windows does. Always return 1 so EnumWindows continues to the
+   next window, whatever the answer. */
 static int __stdcall tell_window(void *window, long message)
 {
 	enum { signs_out = -0x7fffffff - 1 /* ENDSESSION_LOGOFF */, answer_ms = 5000 };

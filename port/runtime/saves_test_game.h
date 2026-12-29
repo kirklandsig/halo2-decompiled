@@ -1,6 +1,7 @@
 /* port/runtime/saves_test_game.h makes, reads, lists and renames saves
    for saves_test.cpp using the game's own steps.
    Start with open_save(), then save_campaign() or save_profile().
+   For a new profile, call create_empty_profile() before save_profile().
    read_back() checks the file and its signature. The folder helpers
    list and remove test files. tell() records which saves the test starts
    and finishes. look() compares those numbers with the save on disk.
@@ -180,8 +181,9 @@ static void make_file(const char *path, const void *bytes, unsigned int size)
 	HOST_CLOSE(__real_)(file);
 }
 
-/* Open or create the named save. On success, set the campaign and profile paths
-   in both console and host form. */
+/* Open or create the named save. Return true if the save opens and both
+   the campaign and profile paths are available in console and host form.
+   Keep name valid while the save is current. save_profile() uses it later. */
 static bool open_save(DWORD disposition, const wchar_t *name = g_name)
 {
 	char folder[256];
@@ -264,9 +266,12 @@ static void empty_u()
 	}
 }
 
-/* Gives the folder of the save that is open the name that Windows gives a copy, and opens the save there. An empty folder
-   of such a name goes first: the program can end just before it removes one, and no start takes away a folder that the
-   runtime did not name. */
+/* Give the open save's folder the name Windows gives a copy and reopen the save.
+   Return true if the save is already in a copy folder or if the rename succeeds
+   and the save reopens in a copy folder.
+   Before a rename, try to remove empty copy folders among the first
+   MOST_NAMES matches for "0* - Copy". The program can stop just before it
+   removes one. Startup leaves such empty copy folders alone. */
 static bool copied_by_windows()
 {
 	static t_names copies;

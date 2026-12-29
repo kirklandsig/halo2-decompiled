@@ -53,8 +53,12 @@ def second_numbers(result, start):
 
 
 def run_second_test(objs, log, report):
-    """second_test.cpp in each of SECOND_MODES, and once with a game that breaks its own rule. Returns 0 without
-    Vulkan or when every check passes, the pictures compared match, and the check finds the broken rule alone"""
+    """Run second_test.cpp in each of SECOND_MODES and compare the pictures with the second thread off.
+    An extra run overwrites vertices while a queued draw still needs them. The memory check must
+    report exactly one changed range and identify a vertex buffer.
+    Return 1 if the build fails. Return 0 if the run with the second thread off reports no Vulkan backend.
+    Otherwise return 0 if the regular runs pass, the pictures compared match and the extra run reports
+    the expected change. Return 1 otherwise. Only the output of the extra run is checked."""
     exe = build_test(SECOND_TEST, objs, log)
     if exe is None:
         report.append("%s: did not build" % SECOND_TEST)

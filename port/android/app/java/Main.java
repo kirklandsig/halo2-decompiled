@@ -25,7 +25,7 @@ public final class Main extends Activity {
     private static final int PROGRESS_UPDATE_MS = 200;
     // What a copy leaves free on the phone, for the port's working maps and the saves.
     private static final long BYTES_FOR_WORKING_MAPS_AND_SAVES = 2L << 30;
-    private static final int PICK = 1, PLAY = 2, PICK_PACKS = 3, PICK_IMAGE = 4;
+    private static final int PICK = 1, PLAY = 2, PICK_PACKS = 3, PICK_IMAGE = 4;     // SettingsPage has 5.
     // The unfinished copy: the folder or the image it is from, and which kind it is.
     private static final String COPY_TREE = "tree", COPY_PACKS = "packs", COPY_IMAGE = "image-copy";
     private enum Kind { GAME, PACKS, IMAGE }
@@ -428,7 +428,7 @@ public final class Main extends Activity {
             choices.addAll(Arrays.asList("HALO2_PORT_CONTENT", new File(game, GameFiles.content).getPath()));
         startActivityForResult(new Intent(this, Play.class).putExtra("game", game.getPath()).putExtra("image", playFrom)
                 .putExtra("settings", choices.toArray(new String[0])).putExtra("buttons", settings.buttons())
-                .putExtra("cameraSpeed", settings.cameraSpeed()), PLAY);
+                .putExtra("cameraSpeed", settings.cameraSpeed()).putExtra("touchLayout", settings.touchLayout()), PLAY);
     }
 
     protected void onActivityResult(int request, int result, Intent data) {
@@ -445,6 +445,8 @@ public final class Main extends Activity {
             if (parent != null)
                 takeImage(data.getData());
         }
+        if (request == SettingsPage.ARRANGE)
+            settings.keep(TouchLayout.read(data.getStringExtra(ArrangePage.LAYOUT)));
         if (request == PLAY) {
             lastLog = data.getStringExtra("log");
             int code = data.getIntExtra("result", -1);

@@ -247,8 +247,9 @@ static int port_vk_level_full(void)
 	return port_vk_level_counted() >= port_vk_level_limit;
 }
 
-/* a shape the list does not have yet, after the rest of the level's; 0
-   with no place left */
+/* Appends a new shape to the level's list. Returns 1 on success or 0 if
+   there is no room. With sure set, it gets priority over predicted shapes
+   that are still waiting, even those earlier in the list. */
 static int port_vk_level_append(struct port_vk_shape_record const *record, int sure)
 {
 	int i = port_vk_shapes_count;
@@ -664,8 +665,8 @@ static int port_vk_level_begin(uint64_t from)
 /* Waits for the level's priority pipelines with the backend's lock free.
    The time limit starts at from, before the game builds the list.
    The window keeps showing the last frame and can handle events while
-   the game waits. With any 0 there is nothing to wait for, and the call
-   only takes the counts. */
+   the game waits. When any is 0, the call skips the wait but still
+   signals the workers and records the counts and elapsed time. */
 static void port_vk_level_wait(uint64_t from, int any)
 {
 	uint64_t const end = from + (uint64_t)(port_vk_level_seconds * 1e9);

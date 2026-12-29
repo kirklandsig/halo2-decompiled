@@ -49,8 +49,10 @@ def refused_for_source(codes, logs, root=None):
 
 
 def made_before(text):
-    """Splits a compile log into its text and the digest on its last line (MADE_LINE), which says what the object was
-    made of. Returns (text, digest), or the log as it is and None when it does not end with such a line."""
+    """Split a compile log at the last occurrence of MADE_LINE.
+    The log normally ends with this marker and the digest of the object's inputs.
+    Return the text before the marker and everything after it with surrounding whitespace removed.
+    Return the original log and None if the marker is absent, does not start a line, or the log lacks a final newline."""
     at = text.rfind(MADE_LINE)
     if at < 0 or (at and text[at - 1] != "\n") or not text.endswith("\n"):
         return text, None

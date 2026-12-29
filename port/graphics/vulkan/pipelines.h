@@ -352,9 +352,9 @@ static void port_vk_pipelines_give_back(void)
 	}
 }
 
-/* the driver has no room for a piece that the window's watch asks for
-   (port_vulkan_room): the textures that no draw has read lately go. 0 when
-   nothing went */
+/* Frees textures that no draw has read lately and releases empty memory blocks.
+   The window's watch calls this through port_vulkan_room when the driver
+   cannot allocate memory. Returns nonzero if anything was freed. */
 static int port_vk_room_make(void)
 {
 	int any = 0;
@@ -459,8 +459,9 @@ static int port_vk_open_shape(struct port_shader_key *shape)
 	return open;
 }
 
-/* Returns 1 if this place of the table holds the pipeline of the requested key, a struct port_vulkan_pipeline_key
-   (port_vk_find). */
+/* Returns 1 if the table entry matches the requested pipeline key.
+   An entry can match even if the driver refused to make its pipeline.
+   port_vk_find passes a struct port_vulkan_pipeline_key as key. */
 PORT_VK_INLINE int port_vk_pipeline_matches(int index, void const *key, uint32_t hash)
 {
 	return port_vk_same_hash(port_vk_pipeline_hashes[index], hash) &&
@@ -489,9 +490,10 @@ static int port_vk_pipeline_entry(struct port_vulkan_pipeline_key const *key, ui
 	return i;
 }
 
-/* the place in the table of the pipeline of a record's open shape: one that has
-   drawn, or one made ahead, which is taken (in a thread's hand: waited for);
-   else -1 */
+/* Returns the table index of the record's open pipeline, or -1 if unavailable.
+   Reuses a pipeline already in the table or takes one made ahead.
+   If a worker is making it, the draw waits for the worker only after it
+   gets slots in the shader and pipeline tables. */
 static int port_vk_pipeline_open(struct port_vk_shape_record const *record)
 {
 	struct port_vk_shape_record open = *record;

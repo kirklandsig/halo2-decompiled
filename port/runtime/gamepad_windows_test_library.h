@@ -393,8 +393,11 @@ static void fake_switch_answers(fake_switch_pad &pad, unsigned char order,
 	__atomic_store_n(&pad.answer, 1, __ATOMIC_SEQ_CST);
 }
 
-/* Decodes one motor's strength from its report bytes. Returns -1 if
-   the encoding is invalid or the two pitches disagree in strength. */
+/* Decodes one motor's strength as a step from 0 to 100. Returns -1 if
+   the encoding is invalid or the two pitches disagree in strength.
+   Byte 0 is zero. Byte 1 holds twice the step plus 1. For the other
+   pitch, bytes 2 and 3 start at 0x40 each. The high bit of byte 2
+   holds the low bit of the step. Byte 3 adds half the step, rounded down. */
 static long fake_switch_motor(const unsigned char *side)
 {
 	const long step = (side[1] - 1) / 2, low = (long)side[2] << 8 | side[3];
@@ -680,7 +683,9 @@ void *__stdcall port_fake_open(const unsigned short *path, unsigned long access,
 	return (void *)-1;
 }
 
-/* CloseHandle. (The system may take a while over it, in which the pad must be sent nothing) */
+/* CloseHandle counts the close of a read or write handle and returns 1.
+   The system may take a while to close a handle. The pad must receive
+   nothing during that time. A Switch pad sets closing during the wait. */
 int __stdcall port_fake_close(void *file)
 {
 	fake_switch_pad *const pad = (unsigned long)file >= FAKE_SWITCH ? &port_fake_switch_pads[(unsigned long)file & 15] : 0;
@@ -778,8 +783,10 @@ static unsigned long fake_sum(const unsigned char *report, int length)
 	return ~turned;
 }
 
-/* CancelIoEx: a request to cancel a pending PlayStation write. With busy == 1 the write
-   is canceled (0xc0000120, STATUS_CANCELLED). With busy == 2 it stays pending. */
+/* CancelIoEx returns 1 if the request names a pending PlayStation write
+   and 0 otherwise. With busy == 1 it cancels the write and sets its status
+   to 0xc0000120 (STATUS_CANCELLED). With busy == 2 it returns 1 but leaves
+   the write pending. */
 int __stdcall port_fake_cancel(void *file, void *record)
 {
 	fake_report_pad &pad = port_fake_report_pads[(unsigned long)file & 3];
@@ -901,8 +908,12 @@ static long fake_check_report(int kind, unsigned short page, unsigned short grou
 	return report[0] == 1 ? 0 : FAKE_OTHER_REPORT;
 }
 
-/* HidP_GetUsageValue: one stick, trigger or direction out of a report. 0xc0110004 is
-   HIDP_STATUS_USAGE_NOT_FOUND */
+/* HidP_GetUsageValue reads one stick axis, trigger or direction from a report.
+   The usage numbers in uses select left X, left Y, right X, right Y,
+   left trigger, right trigger and direction, in that order. The first six
+   values occupy bytes 1 through 6. Direction uses the low four bits of
+   byte 8. If the query and report pass their checks, an unknown usage
+   returns 0xc0110004 (HIDP_STATUS_USAGE_NOT_FOUND). */
 long __stdcall port_fake_value(int kind, unsigned short page, unsigned short group, unsigned short use, unsigned long *value,
 	void *preparsed_data, const unsigned char *report, unsigned long length)
 {

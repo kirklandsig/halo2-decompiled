@@ -1,6 +1,7 @@
 // Check which corner the collision test drops when an edge meets a triangle.
-// The last corner takes the place of the one that drops out. If the edge's second end lies outside two sides of the
-// triangle, the choice compares products of the saved and the new dot products, which the console leaves unrounded.
+// The last corner takes the place of the one that drops out. If the edge's second end lies outside two sides
+// of the triangle, the test uses the saved dot products to decide which corner to drop.
+// It compares products of the saved dot products and their changes. The console leaves these products unrounded.
 
 #include "../../../src/physics_library/contacts/physlib_convex_triangle_tests.cpp"
 #include <string.h>

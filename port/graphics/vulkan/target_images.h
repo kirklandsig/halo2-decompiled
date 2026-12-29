@@ -239,9 +239,10 @@ float port_vulkan_depth_over(DWORD depth)
 	return depth == PORT_DEPTH_MAX ? 0.0f : depth ? 1.0f / (float)depth : 1.0f;
 }
 
-/* These two convert between a 24-bit depth, without its stencil, and the image's number for it: a fraction, or
-   one over the depth where over_w is set. port_vk_depth_held gives the image's number. A clear uses it for a
-   fixed-point buffer too. port_vk_depth_word_held gives the depth back, for a floating-point buffer alone */
+/* port_vk_depth_held converts a 24-bit depth without its stencil to the value the image stores.
+   It returns a fraction or, when over_w is set, a reciprocal. A clear also uses it for a fixed-point buffer.
+   port_vk_depth_word_held converts a floating-point buffer's value back to a 24-bit depth.
+   In reciprocal form, depths 0 and 1 both become 1.0. Reading that value back gives depth 1. */
 static float port_vk_depth_held(struct port_vulkan_image const *image, DWORD depth)
 {
 	return image->over_w ? port_vulkan_depth_over(depth) : port_vulkan_depth_fraction(depth, port_vk_depth_float);
@@ -388,8 +389,7 @@ static int port_vk_upload(struct port_vulkan_image *image)
 	uint32_t regions;
 	unsigned char const *memory;
 	port_raster_wait(PORT_STEP_BACKEND);
-	/* over carried bytes: filled from the carry buffer, on the card, where the
-	   image can be; else those bytes come to the memory first */
+
 	if (port_vk_carried.count &&
 		port_vk_ranges_overlap(&port_vk_carried, image->physical, image->physical + image->pitch * image->height))
 	{

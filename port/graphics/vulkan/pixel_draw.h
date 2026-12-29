@@ -329,8 +329,11 @@ static int port_vk_draw_find_room(struct port_vk_draw_room *room)
 	return room->at + most * step <= room->limit;
 }
 
-/* Writes the draw's triangles from number FIRST on in the lighter way, as far as there is room. It takes the room they
-   use and sets place->corners. Returns how many of the draw's triangles it has dealt with. */
+/* Writes triangles in the lighter path, starting at FIRST. Before each
+   input triangle, it needs room for six corners and six indices because
+   clipping can produce two triangles.
+   Advances the vertex and index buffers and sets room->corners to the number
+   of indices written. Returns the number of input triangles consumed. */
 static unsigned port_vk_draw_light(struct port_vk_draw const *draw, unsigned first, struct port_vk_draw_room *room)
 {
 	unsigned char *const buffer = (unsigned char *)port_vk_vertex_floats;
@@ -347,8 +350,10 @@ static unsigned port_vk_draw_light(struct port_vk_draw const *draw, unsigned fir
 	return some;
 }
 
-/* Writes the draw's triangles from number FIRST on in the exact way, a record for each, as far as there is room. It takes
-   the room they use and sets place->corners. Returns how many triangles it has written. */
+/* Writes as many triangles as fit in the exact path, starting at FIRST.
+   Writes one record per triangle, advances the vertex buffer and sets
+   room->corners to the number of corners written. Returns the number
+   of triangles written. */
 static unsigned port_vk_draw_exact(struct port_vk_draw const *draw, struct port_vk_recording *recording, unsigned first,
 	struct port_vk_draw_room *room)
 {

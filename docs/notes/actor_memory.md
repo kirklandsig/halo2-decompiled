@@ -1,19 +1,23 @@
 # What an actor remembers
 
-An actor can learn about an object without seeing it. A group of actors shares a record
-called a prop for each known object or swarm. Each actor has its own reference to the prop.
+An actor can learn about an object without seeing it. Nearby actors on the same team form
+a group called a clump. The clump shares a record called a prop for each known object or
+swarm. Each actor has its own reference to the prop.
 
 Even with a report from another actor, `actor_update_object_knowledge` needs the listener's
 own prop reference. If the caller supplies none, the function tries to find or create one.
 It returns false only if that fails.
 
-The observation holds position and velocity. An actor that tracks a prop also has a
-tracking view. It holds the remembered position, search direction and time left.
+The observation holds position and velocity. For allies, projectiles and untracked props,
+the listener uses the clump's observation. Otherwise it uses its own copy. An actor that
+tracks a prop also has a tracking view. It holds the remembered position, search direction
+and time left.
 
 The actor skips observation and timer updates for a prop it perceives (state 1) or has
 just lost (state 2). For an unnoticed prop (state 0), it first calls `actor_notice_prop`.
-This can allocate a tracking record and samples motion even if there is a report.
-The actor then looks up the observation and tracking view again.
+`actor_notice_prop` sets state 1 and samples motion even if there is a report. It can
+also allocate a tracking record and move the observation into the actor's own record.
+The actor therefore looks up the observation and tracking view again.
 
 The next steps require `prop_ref_can_be_remembered`. A tracked prop qualifies unless
 its actor is a mounted weapon or a passenger who is not a gunner. An untracked prop
@@ -34,8 +38,8 @@ its `location` at `0x28` and its `sight_point` at `0x30`. The tracking view star
 in `s_prop_tracking`. Within `s_prop_tracking_view`, `target_score` starts at `0x3c` and
 `interest` at `0x40`.
 
-If there is a tracking view, the actor refreshes the timer to 30 seconds in game ticks,
-even if the report is stale. Except on first notice, the search resets if there is no
+If the prop qualifies for memory and has a tracking view, the actor refreshes the timer
+to 30 seconds in game ticks, even if the report is stale. Except on first notice, the search resets if there is no
 remembered position or the observed position falls outside a sphere centered on it.
 
 The radius depends on the distance from the actor to the prop. It is 1.5 units for the

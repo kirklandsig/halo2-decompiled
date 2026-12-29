@@ -319,7 +319,10 @@ static __attribute__((noinline)) int PORT_W(cube)(struct port_wide_read const *r
 	return odd;
 }
 
-/* Count minified reads and reads past level 0 as port_lookup_lod does. */
+/* Count live lanes with LOD above 0 and above 0.25, as port_lookup_lod does.
+   The first count measures minification. The second excludes 0.25, which
+   can mean minification at level 0 alone. Linear mip filtering can still
+   blend in level 1 at a positive LOD of 0.25 or less. */
 PORT_W_INLINE void PORT_W(count_lod)(struct port_pixel_state const *state, wide_vec lod, int live)
 {
 	state->counts->lookups_minified += (unsigned long)__builtin_popcount((unsigned)(live &

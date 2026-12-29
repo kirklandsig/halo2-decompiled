@@ -330,9 +330,12 @@ static int reopen_served(struct serving *now)
 /* Waits for a full period and returns 1 when frames are ready to send.
    On close, send even a partial period. Return 0 when the queue drains
    or the game abandons the thread.
-   While pitch or level varies, the mixer supplies as few as 32 frames
-   at a time (modulation.c). The wave output holds ten writes regardless
-   of their length, so full writes give it the most sound to play.
+   The mixer can send less than a full period. Each stream normally
+   splits its own block into oscillator steps. When a packet needs a
+   callback and its pitch varies, the mixer can also end the whole block
+   at a step boundary (sound_stream_interval in stream.c). A step lasts
+   32 frames. The wave output holds ten writes regardless of their
+   length, so full writes give it the most sound to play.
    If the host runs dry during the wait, the queue counts the underrun
    unless the host reports its own underruns. */
 static int wait_for_frames(struct serving *now)
@@ -493,7 +496,8 @@ static void *feed(void *unused)
     return NULL;
 }
 
-/* Started once, at the first call or output (under the lock). */
+/* Starts the writer thread if needed and returns 1 if it is running.
+   The caller holds the lock. The first call or output starts the thread. */
 static int thread_runs(void)
 {
     if (!thread_started && !pthread_create(&thread, NULL, feed, NULL)) {

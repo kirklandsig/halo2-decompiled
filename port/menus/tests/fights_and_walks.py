@@ -6,14 +6,17 @@ import random
 import re
 import types
 from typing import NamedTuple
+from unittest.mock import patch
 
 from measures.carrying import run_ahead
 from measures.fights import (
-    FightForHits, FightForLives, FightForPoints, end_own_lives, fire_rounds, points_of_a_strike, strike_for_spite)
+    Fight, FightForHits, FightForLives, FightForPoints, end_own_lives, fire_rounds, points_of_a_strike,
+    saw_required_reload, strike_for_spite)
 from measures.game import (
     CARRIERS, HILL_HARMS, HILL_HIDES, HILL_RESISTS, JUGGERNAUT, JUGGERNAUT_HARMS, JUGGERNAUT_RESISTS,
     KING, ODDBALL, OWN_AT, PLAYER_INSIDE, REQUESTED_ROUND_STATE, ROUNDS_AT, SCORES, SCORE_SIZE, SLAYER,
-    THINGS, UNIT_PLACE, Level, read_game, trait_of)
+    THINGS, UNIT_PLACE, Carried, Level, read_game, trait_of)
+from measures.gamepad import controlled_unit
 from measures.layout import (
     MAP_NAME, OBJECTS, PLAYER_UNIT, PROBE_MOST, TICKS, UNIT_GRENADES, UNIT_LIFE, UNIT_WEAPONS)
 from measures.level_things import OBJECT_ADDRESS_AT, header_offset, level_census
@@ -35,7 +38,7 @@ SLAYER_LIMIT, SLAYER_BONUS = 0x2, 0x1c
 JUGGERNAUT_PENALTY = 0x44  # Lose a point when neither killer nor victim is the juggernaut.
 JUGGERNAUT_AMMO, JUGGERNAUT_HIDES, JUGGERNAUT_SPEED = 0x46, 0x48, 0x60
 EXTRA_DAMAGE, DAMAGE_RESISTANCE = 0x68, 0x69
-BALL_HARMS, BALL_RESISTS = CARRIERS[ODDBALL][2:]
+BALL_HARMS, BALL_RESISTS = CARRIERS[ODDBALL].damage_dealt, CARRIERS[ODDBALL].damage_taken
 
 RUN_SPEED = 2.25  # Distance per second at normal speed.
 PITCH_PER_TICK = 0.35  # Degrees per tick with the look stick fully pressed.
@@ -60,6 +63,17 @@ def arm_player(game):
     game.put(unit + UNIT_WEAPONS, "<4i", 0x12, -1, -1, -1)
     game.put(game.ENGINE + OWN_AT, "<H", 1)
     return unit, weapon
+
+
+@check
+def the_controlled_unit_can_be_zero():
+    """An unreadable control slot and a player without a unit both give -1. Unit zero is valid."""
+    probe = Probe(None, None, None)
+    probe.control = lambda: None
+    assert controlled_unit(probe) == -1
+    for unit in (-1, 0, 7):
+        probe.control = lambda: ControlState(unit, 0.0, 0.0, 0.0, 0.0, False)
+        assert controlled_unit(probe) == unit
 
 
 @check
@@ -103,7 +117,7 @@ def the_census_and_ammunition_include_the_last_weapon_slot():
         game.put(at + ROUNDS_AT, "<hh", tag, 2)
     census = level_census(probe)
     assert census["life"] == [0.75, 0.25] and census["grenades"] == [2, 1], census
-    assert census["carried"] == level.carried(game.FIRST_UNIT)[3] == [11, 13]
+    assert census["carried"] == level.carried(game.FIRST_UNIT).weapons == [11, 13]
     assert level.rounds(game.FIRST_UNIT) == (24, 4)
     game.put(level.objects + header_offset(game.FIRST_UNIT) + OBJECT_ADDRESS_AT, "<I", game.SIZE - UNIT_GRENADES)
     assert set(level_census(probe)) == {"weapons", "vehicles", "equipment"}
@@ -138,6 +152,16 @@ def faults_of_a_run(verb, engine, variant, player, kept=None):
     assert ((probe.results and "stick left 0 0" in lines)
             or (verb == "fires" and lines[-1].startswith("up"))), lines
     return measurement_faults(probe.results)
+
+
+@check
+def a_reload_needs_two_changes_before_firing_stops():
+    """Check that a reload can stop firing only after at least two changes in ammunition.
+    With unlimited ammunition, the reserve must be empty just before the reload."""
+    seen = [(4, 0), (2, 2), (2, 0), (0, 2), (0, 0), (0, 2)]
+    for n in range(len(seen) + 1):
+        assert saw_required_reload(seen[:n], False) == (n in (4, 6)), n
+        assert saw_required_reload(seen[:n], True) == (n == 6), n
 
 
 def reloads_follow_the_ammunition_setting():
@@ -219,6 +243,21 @@ def faults_of_a_shot(kept, takes, variant={}, carrier=None, wall=False):
 
 
 @check
+def close_range_limits_both_firing_and_the_wait_for_a_hit():
+    """At exactly 2.8 map units, firing stops but the wait for a hit still counts."""
+    lines = []
+    probe = types.SimpleNamespace(tick=0, pad_line=lines.append)
+    with replaced(feet=walking_sticks), patch.object(Fight, "close_in", return_value=0):
+        fight = FightForHits(probe, 1)
+        probe.tick = 1
+        for far, firing, quiet in ((2.8, False, 0), (2.79, True, 0), (2.81, False, 1)):
+            off = fight.close_in(None, 0, None, far)
+            fight.attack(off, far)
+            assert (fight.firing, fight.quiet) == (firing, quiet), far
+        assert lines == ["down " + fight.fire, "up " + fight.fire], lines
+
+
+@check
 def a_shot_takes_what_the_settings_say():
     """Check that {game hits N} measures 1.5 times the damage with extra damage and half with resistance.
     A carrier's strikes and the damage it takes depend on its game type's settings."""
@@ -285,9 +324,11 @@ def propose_step(yaw, at, sticks):
 
 @check
 def a_strike_is_judged_by_who_had_the_role():
-    """{game strikes N} and {game spites N} in a made-up game of three on one screen, whose rules are the source's or
-    give points they should not: the leader is the one a strike goes to; a juggernaut that the game draws only after the
-    step began is not the one who strikes, nor the one who is struck."""
+    """Check who strikes whom and how many points the killer earns in a three-player game on one screen.
+    In Slayer, {game strikes N} targets another player who leads alone. If nobody leads alone or the
+    attacker leads, any eligible opponent can be the target. In Juggernaut, {game spites N} waits for the game to
+    choose the juggernaut and leaves that player out of the fight. The simulated game follows the scoring
+    rules or awards extra points that the runner must report."""
 
     # Import after registration so the checks in things_carried keep their place in the run.
     from tests.things_carried import failed_measurement_names
@@ -319,8 +360,8 @@ def a_strike_is_judged_by_who_had_the_role():
 
         probe.mem, probe.pad_line, probe.control = game, line, lambda pad=None: (
             1, yaw[probe.pad if pad is None else pad], 0.0)
-        level = types.SimpleNamespace(carried=lambda unit: (1.0, 0.0, [0, 0], [],
-                                                            (*at[unit - game.FIRST_UNIT], 0.0)),
+        level = types.SimpleNamespace(carried=lambda unit: Carried(1.0, 0.0, [0, 0], [],
+                                                                   (*at[unit - game.FIRST_UNIT], 0.0)),
                                       harmed=lambda unit: False)
         steps, wait = None, lambda: True
         with replaced(Level=lambda probe: level, player_at=lambda probe, pad=None: probe.pad if pad is None else pad,
@@ -503,9 +544,9 @@ def a_shot_goes_by_who_fires_it_and_who_takes_it():
 
 @check
 def a_kill_that_ends_its_round_is_counted():
-    """{game kills 1} where the kill gives the round to the player who made it: on a slow machine the round is over, and
-    the other alive again in the next, before a look sees the death. The round's score tells it, and the runner goes on
-    into no further round. A round that is over with no point more for the player is no kill."""
+    """Check that {game kills 1} counts a round-winning kill from the player's score and stops before the next round.
+    On a slow machine the victim can be alive again before the runner sees the death.
+    If the round ends without a gain in score, the runner must not count a kill."""
     with replaced(feet=walking_sticks, player_at=lambda probe, pad=None: 0):
         for point, ends, right in ((1, 90, True), (0, 90, False), (1, None, False)):
             game, lines = PlayedGame(SLAYER, {ROUND_FORMAT: FIRST_TO_TWO, SLAYER_LIMIT: 1}), []

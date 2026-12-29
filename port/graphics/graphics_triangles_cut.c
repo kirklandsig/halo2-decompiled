@@ -4,9 +4,12 @@
    Start at port_clip_pieces to see how one plane cuts a triangle.
    port_guard_pieces shows how four lines cut a triangle around the window.
 
-   The device (graphics_target_draw.c) chooses the near plane, the eye's
-   plane or the depth range according to the depth test. After culling,
-   it clips against the four lines far outside the window. A triangle
+   The device (graphics_target_draw.c) clips at the near plane for a
+   depth test on w. With no depth test, it clips at the eye's plane.
+   For a depth test on z, it clips at the eye's plane and then at both
+   ends of the depth range, or skips all three cuts if depth clipping
+   is off. After culling, it clips against the four lines far outside
+   the window. A triangle
    wholly inside passes through unchanged. One wholly outside drops out.
    Where an edge crosses a plane, the new corner gets a weighted average
    of the values at the two ends.
@@ -140,7 +143,9 @@ static unsigned port_clip_pieces(struct port_triangle const *triangle, int const
 	return made;
 }
 
-/* the cut at the plane where w is NEAR, each triangle cut counted in CUTS */
+/* Keep the parts of the triangles where w is at least near. Write them
+   to out and return the number of triangles written. Increment *cuts
+   for each input triangle with any corner outside, even if none survives. */
 static unsigned port_clip_w(struct port_triangle const *triangles, unsigned count, struct port_triangle *out, float near,
 	unsigned long *cuts)
 {
@@ -404,7 +409,12 @@ unsigned port_guard_count(struct port_triangle const *triangles, unsigned count,
 	return cuts;
 }
 
-/* the pieces of a triangle inside the four lines, into OUT; how many */
+/* Clip a triangle to the four guard lines, write the pieces to out
+   and return their count. The two arrays take turns holding the polygon
+   before and after each cut. Each line can add at most one corner, so
+   the three starting corners grow to at most seven. Each array has
+   one spare slot. Joining the first corner to each successive pair
+   of other corners makes at most five triangles. */
 static unsigned port_guard_pieces(struct port_triangle const *triangle, struct port_triangle *out, float guard)
 {
 	struct port_guard_corner a[8], b[8], *in = a, *other = b, *swap;

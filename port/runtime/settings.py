@@ -127,8 +127,9 @@ def parse(data, path, names=None, home=None):
     as names to reuse a settings table.
 
     Return (values, errors), where values maps names to strings and errors
-    contains (line number, message) pairs. An empty or invalid assignment
-    clears any earlier value for that name.
+    contains (line number, message) pairs. An empty or invalid value for
+    a recognized setting clears its earlier value. A malformed line
+    leaves earlier values alone.
     """
     names = known() if names is None else names
     values, wrong = {}, []
@@ -179,7 +180,9 @@ def settings_path(env=None, root=None):
 
 def read(env=None, root=None):
     """Return {name: value} from the settings file of a game started with this environment.
-    The result is empty if the file is turned off, missing, longer than MOST or unreadable.
+    Return an empty dictionary if the file is turned off, missing, longer
+    than MOST or cannot be opened or read. An error while checking the
+    file's size can raise OSError.
     """
     env = os.environ if env is None else env
     path = settings_path(env, root)

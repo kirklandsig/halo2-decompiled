@@ -2,12 +2,12 @@
 
 These are the furthest points reached by two automatic players under Wine. `run.py` uses its own rules
 and way files. `driven.py` uses [the driver from port/play](../../play/docs/driver.md) with the extra rules
-in `driver_rules/`. A *volume* is a box in a level that a script waits for the player to enter. Volumes go by
-number. A *sitting* is one run of the program.
+in `driver_rules/`. A *unit* is the character a player controls. A *volume* is a numbered box that a
+level's script can test for the player's presence. A *sitting* is one run of the program.
 
 Unless said otherwise the campaign runs below used easy difficulty, the software renderer and one frame drawn in 11.
-From the eighth level on the program could start at a chosen level. Neither C library showed a difference
-in play or a crash or hang in these runs.
+From the eighth level on the program could start at a chosen level. The runs with `msvcrt` and `ucrtbase`
+showed no difference in play. Neither crashed or hung.
 
 | Level | `run.py` | The driver | Where lives go |
 | --- | --- | --- | --- |
@@ -41,18 +41,18 @@ points of it at most. If the enemies can still see it there, both fall or the si
 its score, one by its time limit and one from the pause screen. In the network runs, of two programs and of three, all
 showed the results in the same second, then returned to the lobby for the next game.
 
-**The whole campaign in one sitting.** A trial copy of the game, which is not in this folder, ended each level after
-three minutes with the call that a level's own script uses. One player went so through all fifteen levels to the main
-menu, two and four on one screen from the third, in 46 to 54 minutes and with no crash or hang.
+**Changing levels in one sitting.** A test build, which is not in this folder, ended each level after
+three minutes with the call a level's own script uses. One player reached the main menu after all
+fifteen levels, and runs with two and four players on one screen went from the third level to the end,
+in 46 to 54 minutes and with no crash or hang.
 
 **Memory.** In runs of two and a half hours the number of open files and threads stayed steady. With
-`--graphics software` the program holds 390 to 490 MB in every level. With `--graphics vulkan` on a software Vulkan
-driver 1.2 to 1.5 MB stay for every pipeline ever made: after all fifteen levels 2,090 MB, with 124 MB as the largest
-free piece of addresses. A longer sitting there needs `--graphics software`.
+`--graphics software` the program held 390 to 490 MB across the levels. With `--graphics vulkan` on a
+software Vulkan driver, the port [gives back unused pipelines](../../graphics/docs/shapes.md).
 
-**Drawn both ways.** With `--graphics vulkan --env HALO2_PORT_GRAPHICS_CHECK=1` the graphics path and the software path
-draw the same frame and are compared. In play from the third level to the last 1,370 frames were compared, and 114 of
-two players on one screen: none was different.
+**Drawn both ways.** With `--graphics vulkan --env HALO2_PORT_GRAPHICS_CHECK=1` the port compares each
+frame drawn by Vulkan with the same frame drawn by the software renderer. All 1,370 frames compared
+from the third level to the last matched, as did all 114 frames with two players on one screen.
 
 **On normal** the driver plays the first two levels without a life lost. In the third it lost ten on the way to volume 35,
 eight of them from the checkpoint before volume 41. It got past the hall before volume 31, where the game makes a
@@ -70,9 +70,9 @@ runs had no audible output.
 
 ## Open places
 
-1. **The fifth level's road from volume 90 to 24.** A yard's group and two vehicles see most of it, and nothing on it
-   can be driven: the two empty vehicles on the shore before 90 are fixed guns. With the way's two places to rest at it
-   has been walked once, at the first try and with no life lost; without them it cost up to five.
+1. **The fifth level's road from volume 90 to 24.** A group in a yard and two vehicles see most of the
+   road. The two empty vehicles on the shore before 90 are fixed guns. The unit crossed once without
+   losing a life when it stopped at both rest points in the way file. Without them it lost up to five lives.
 2. **The fifth level's crossing from 70 to 0**, at the game's full pace. A unit that begins it with less than a third of
    its shield is mostly lost, so the harness goes back for the shield first where it can.
 3. **The fifth level's last fight.** Two crews one after the other with no checkpoint between them. Won, not safely.
@@ -136,7 +136,8 @@ runs had no audible output.
 
 - A real Windows PC. Everything here is Wine's.
 - A window, sound that is heard, or a real gamepad: the runs have none, by the harness's own rule.
-- A Vulkan driver of a real card. On the software Vulkan driver a run can end by a signal in a thread of the host's
-  graphics driver, which Wine cannot report; the software renderer makes no such thread. The driver's own setting for no
-  drawing threads, given with `--env`, puts such a fault on the game's thread, where the crash report catches it.
+- A Vulkan driver of a real card. On the software Vulkan driver a signal can end a run in one of the
+  host driver's threads, where Wine cannot report it. Passing the driver's own setting for no drawing
+  threads with `--env` puts such a fault on the game's thread, where the crash report catches it;
+  `--graphics software` avoids those driver threads altogether.
 - More than three programs over a network, and programs on two computers.

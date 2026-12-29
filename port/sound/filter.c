@@ -41,13 +41,16 @@ static double peak_gain(DWORD word)
 
      band += step * (x - low - damping * band);  low += step * band
 
-   sound_filter_frequency_coefficient encodes twice the sine of half the cutoff angle on a logarithmic
-   scale of 4,096 steps per octave. SHIFT is in octaves. At 8,000 Hz and above the word is zero,
-   so the step is one unless the cutoff shifts down. Without resonance the output then follows
-   the input frame for frame.
+   sound_filter_frequency_coefficient encodes twice the sine of half the cutoff angle
+   on a logarithmic scale of 4,096 steps per octave. SHIFT is in octaves.
+   The mixer limits the shifted logarithm to the range from -8 to 0, so the
+   step ranges from 1/256 to 1. At 8,000 Hz and above the word is zero,
+   so the step is one unless the cutoff shifts down. Without resonance
+   the output then follows the input frame for frame.
 
-   sound_filter_gain_coefficient gives the inverse resonance. Damping ranges from the value for
-   the game's strongest resonance (22.5 dB) to critical damping (2 - step). */
+   sound_filter_gain_coefficient gives the inverse resonance in units of 1/32768.
+   Damping ranges from the value for the game's strongest resonance (22.5 dB)
+   to critical damping (2 - step). */
 static void design_low_pass(struct sound_biquad *s, const DWORD *pair, double shift)
 {
     int log_word = signed_frequency_word(pair[0]);
@@ -129,9 +132,10 @@ static int prepare(struct sound_filter *f, const DSFILTERDESC *d, unsigned chann
     return f->stages != 0;
 }
 
-/* Keeps the last two samples of a block that an open low-pass leaves as it is
-   (open_low_pass). The filter goes on from them when its corner comes down.
-   Does nothing for a filter that is off. */
+/* Keeps the two most recent outputs of an open low-pass (open_low_pass).
+   The samples pass through unchanged. If the block has only one frame,
+   the older output is the previous output or zero after a reset. The filter resumes
+   from these outputs when its cutoff falls. An off filter keeps nothing. */
 static void pass(struct sound_filter *f, const struct sound_pair *samples, unsigned frames)
 {
     if (!f->channels)

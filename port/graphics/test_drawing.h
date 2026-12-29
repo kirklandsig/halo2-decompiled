@@ -437,9 +437,9 @@ static inline __attribute__((always_inline)) constexpr DWORD combiner_inputs(DWO
 }
 
 /* Sets up and selects a pixel program that shows register `reg` through the final combiner alone.
-   The register can hold a texture sample or the vertex color. dot_mapping is for the modes that take dot products.
-   compare is the word for modes that compare the texture coordinates with 0. The device supports none of these and only
-   counts the draws whose word is not 0, which is what passed_test.cpp gives it for. */
+   The register can hold a texture sample or the vertex color. dot_mapping selects the mapping for dot products.
+   compare specifies how to compare texture coordinates with zero. The device supports no such comparisons.
+   It only counts draws with a nonzero compare word. passed_test.cpp supplies one to test that count. */
 static inline void show_register(D3DPIXELSHADERDEF *program, DWORD modes, DWORD reg, DWORD dot_mapping = 0, DWORD compare = 0)
 {
 	memset(program, 0, sizeof(*program));

@@ -30,7 +30,8 @@ class Link:
                     symbols_of_file maps each compiled game source file to the symbols in its original object.
     what is read    index, a SourceIndex of the source's text; host, a Host of the PC's libraries
     for the linkers tables, {object: its symbols}; paths, the files they take, one for each of keys(); renames, a Renames;
-                    link_names and unlink, {a name: the one the linkers read} and back; runtime_calls and replaced, rows
+                    link_names maps original names to the names the linkers read. unlink reverses that mapping
+                    for reports, except that reports keep Linux data names. runtime_calls and replaced hold rows.
     two definitions from doubled.py: program, a whole.Program; starts, the names the program begins at;
                     doubles, {a name both sides define: (game object, port object, whether the port's is weak)};
                     choices, the rows of whole.choose; taken, {a name: the object whose definition is kept};

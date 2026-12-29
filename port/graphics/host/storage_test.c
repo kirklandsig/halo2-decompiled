@@ -12,7 +12,8 @@
 #define TEST_NAME "storage"
 #include "host_test.h"
 
-/* The first allocation sets the minimum capacity. A rejected request must leave the vertices intact. */
+/* Check the initial vertex capacity, how it grows and whether it stays usable after a rejected request.
+   A rejected request must also preserve the vertices. This test checks capacity only. */
 static void test_vertices(void)
 {
 	test_check("zero vertices need no allocation", port_draw_room_for(0) && !port_draw_room);
@@ -103,7 +104,8 @@ static void test_code_bytes(void)
 	}
 }
 
-/* Whether the key of this plan and FORM has as many words as the original, and other ones. */
+/* Build a key from the plan, texture modes and program form.
+   Return true if it has the same number of words as the original and at least one word differs. */
 static int key_changed(struct port_mix_key const *original, struct port_pixel_plan const *plan, DWORD const *modes, int form)
 {
 	struct port_mix_key changed;

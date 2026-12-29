@@ -182,7 +182,12 @@ def saved(path):
 
 
 def tables(state, base):
-    """[(start, end, name, a record's bytes)] of the state's tables, by the heads they have in it"""
+    """Find the tables in the saved state by their header signatures.
+    Return a list of (start, end, name, record size). The bounds are byte
+    offsets from the start of the state. The end is just past the last byte.
+    Give each header its own entry as a single record. Use base to turn
+    the saved address of the records into an offset. Include the records
+    only if their size is nonzero and their range fits in the state."""
     got = []
     for mark in re.finditer(re.escape(struct.pack("<I", POOL_MARK)), state):
         head = mark.start() - POOL_SIGNATURE_OFFSET

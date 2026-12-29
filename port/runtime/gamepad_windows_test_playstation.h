@@ -131,7 +131,9 @@ static const struct { unsigned short digital; int analog; const char *what; } re
 	{0, -1, "the maker's button is nothing"}, {0, -1, "the touch pad's press is nothing"},
 	{0, -1, "the microphone's button is nothing"}};
 
-/* Press one button and check its digital bit or analog value in the game's state. */
+/* Presses one button and returns true if the game reads exactly the
+   buttons expected for it. All other buttons must be up. If the button
+   has no mapping, all buttons must be up. A failed read returns false. */
 static bool report_button_matches(HANDLE pad, int number, int bit)
 {
 	set_report(number, 128, 128, 128, 128, 0, 0, 8, 1u << bit);
@@ -606,8 +608,9 @@ static bool mixed_report_is_read(HANDLE pad)
 }
 
 /* Checks the maker's long wireless reports. Tests the first 14 buttons,
-   all eight directions and neutral, and every fifth stick and trigger
-   value from 0 through 255. */
+   all eight directions and neutral. For the sticks and triggers, it gives
+   read_report_step every fifth value from 0 through 255. That function
+   derives a different pattern for each stick axis. */
 static void check_own_form(HANDLE pad, int number)
 {
 	bool good = true;

@@ -1,16 +1,18 @@
 # The port's link
 
 `port/link.py` builds a 32-bit Linux program from the game and the port. `--windows` also builds Windows
-programs, one for each of two C libraries by default. The link reports missing names. `--run` runs the Linux
-program, and `--windows-run` beside `--windows` runs a Windows program under Wine. The steps are in `port/linker/`.
+programs, one for each available C library (`msvcrt` and `ucrtbase` by default). The link reports missing names.
+`--run` runs the Linux program. `--windows --windows-run` runs the first Windows program under Wine.
+The steps are in `port/linker/`.
 This folder has the parts of the program that belong to neither the game nor a device (its start, its end, the search
 for the player's copy of the game), the maker of the folder a player gets, the checks the link makes, and their tests.
 Nothing here changes the game's source or is part of the console build.
 
 ## Building and running the port
 
-Run from the repository's root on Linux. The commands are separate choices.
-Add `--windows` to the tool check if you want a Windows build.
+Install [the tools and packages](../docs/building.md) first. Run from the repository's root on Linux.
+The commands are separate choices. Add `--windows` to the tool check for either Windows build.
+`--tag play` names the build folder.
 
     python3 port/link.py --check-tools                                     # checks the tools for this link
     python3 port/link.py --tag play --game-opt 2 --port-opt 3              # the Linux program
@@ -20,18 +22,19 @@ Add `--windows` to the tool check if you want a Windows build.
 
 The tool check should end with `every tool this link needs is installed`. Look in `build/port/play/`
 for `image-run.elf` and `summary.txt`, and in `windows/` below it for `image-msvcrt.exe` and
-`image-ucrtbase.exe`. For [the last command](../window/docs/demo.md) give the folder containing `maps`.
+`image-ucrtbase.exe` if both C libraries are available. For [the last command](../window/docs/demo.md) give
+the path of your disc image or the folder containing `maps` and `default.xbe`. The game opens in a window.
+Press Escape at the title.
 
 `player_folder.py` needs a Git clone. It makes `DIR` and `DIR.zip` for Windows, `OTHER` and
-`OTHER.tar.gz` for Linux. [Building it](../docs/building.md) lists the tools and packages.
+`OTHER.tar.gz` for Linux. The Windows folder leaves out the film decoder unless you add
+[`--film-decoder OUT`](../library/docs/movies.md#the-windows-decoder).
 Each command has `--help`.
 
 ## How it works
 
-1. **Compile.** Each file of `src/` goes through the port's compiler, clang with Microsoft's C++ conventions: names,
-   member calls, class layouts, 4-byte stack alignment. The port's C++ files use the game's command.
-   For a C file the Linux link looks for `RUNTIME_CC` in the folder's Python files. If it finds none it
-   uses the default C command in `port/linker/commands.py`.
+1. **Compile.** By default clang compiles the game and the port's C++ files with Microsoft's C++ conventions.
+   [How the program is put together](docs/program.md) explains the compiler commands for C++ and C.
 2. **Mend copies of the objects.** Linkers read some Microsoft names wrongly, some names exist in the game and in the
    port, and some lie inside another file's record. The links work on copies in which that is [set
    right](docs/names.md).
@@ -41,8 +44,8 @@ Each command has `--help`.
 4. **Link the program.** On Linux the game's objects come first, then the port's, the libraries last. By default
    a full build with the port's compiler refuses an unlisted missing name the game can reach.
    See [the checks](docs/checks.md) and [the rules for missing names](docs/names.md#a-program-with-a-function-missing).
-5. **Run it,** if asked: for so many seconds, with a scripted gamepad, with pictures and samples taken
-   ([more](docs/running.md)).
+5. **Run it,** if asked. `--run` and `--windows-run` each take a time limit in seconds, 30 by default.
+   [Running the program](docs/running.md) explains how to script a gamepad, save a picture and take samples.
 
 ## The files
 
@@ -108,8 +111,8 @@ gives 99, and so does a fault on Linux. On Windows a crash gives 3 after its rep
 
 ## The tests
 
-Run from the repository's root. None opens a window, and none but the one that says so needs the game's data: every disc
-image and every game file in the others is made up by the test itself.
+Run from the repository's root. No window appears on your display. `first_start_test.py` tries the system's
+dialogs on a hidden Wine desktop. Only `player_folder_test.py game` needs your copy of the game.
 
 | Test | What it holds | Time |
 | --- | --- | --- |
@@ -128,12 +131,17 @@ image and every game file in the others is made up by the test itself.
 | `python3 port/link/loops_test.py` | the look for loops that never end by themselves, on a small object with a loop of each kind | seconds |
 | `python3 port/link/two_programs_test.py --tag TAG` | compare the calls and instructions in the Linux and Windows objects of an existing `--windows` build. Only unoptimised builds compare call order. `--plant-only` checks the test itself without a build | seconds |
 
+`player_folder_test.py` also runs `update` by default. It tries `update.cmd` under Wine with made-up downloads.
+`--no-wine` leaves out `windows` and `update` unless you name them explicitly.
+
 `link_test.py --list` names its checks with what each holds, and `--only NAME ...` runs some, by file or by name.
 Several may run at once, each with a `--folder` of its own. `--no-game-reach` leaves out the one that reads every game
 file. The Windows parts need [Wine in a prefix that is up to date](docs/running.md#running-under-wine).
 
 To check a change to the link, keep the earlier build under a separate tag. For example, from the
-repository's root, with `HALO2_PORT_DRIVE_D` set to the folder containing `maps`:
+repository's root, replacing `/path/to/copy` with the absolute path of the folder containing `maps`:
+
+    export HALO2_PORT_DRIVE_D=/path/to/copy
 
     python3 port/link.py --tag before --windows --reach --loops
     # Make the change.
@@ -141,7 +149,9 @@ repository's root, with `HALO2_PORT_DRIVE_D` set to the folder containing `maps`
 
 Look for status 0 and no new findings in `build/port/after/summary.txt`. Check the comparison of the
 two systems there too. `compare.txt` compares the files built, missing names and loops with the earlier
-link. For the picture, look in `run.txt` for the number of pixels not black in frame 200. All should be lit.
+link. In `build/port/after/run.txt`, check the `ended` row and look for `frame 200` with the picture's size
+and pixel counts. `none written` means there is no picture to check. The link can succeed even if the game
+stopped early. See [Reading a run](docs/running.md#reading-a-run).
 
 ## Where the rest is
 

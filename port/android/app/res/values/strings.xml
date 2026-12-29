@@ -114,6 +114,27 @@
         <item>Mode (the button in the middle)</item>
     </string-array>
     <string name="numbered_button">Button %1$d</string>
+    <string name="arrange">Arrange the touch buttons</string>
+    <string name="arrange_about">Drag each button to the place you like, and make it smaller or larger, or all of them together.</string>
+    <string name="arrange_help">Drag a button or the stick to another place. Tap beside them to hide or show these keys.</string>
+    <string name="none_marked">Touch a button to change its size</string>
+    <!-- A control or "All buttons", and its size in percent. -->
+    <string name="size">%1$s\n%2$d %%</string>
+    <string name="all">All buttons</string>
+    <string name="stick">Stick</string>
+    <string name="minus">−</string>
+    <string name="plus">+</string>
+    <string name="smaller">Make the marked one smaller</string>
+    <string name="larger">Make the marked one larger</string>
+    <string name="all_smaller">Make all smaller</string>
+    <string name="all_larger">Make all larger</string>
+    <string name="covered">These lie over each other: %1$s</string>
+    <string name="counter">Counter</string>
+    <string name="arrange_reset">All as at first</string>
+    <string name="arrange_done">Done</string>
+    <string name="arrange_leave">Do you want to keep the buttons as they are now?</string>
+    <string name="arrange_keep">Keep</string>
+    <string name="arrange_drop">Don\'t keep</string>
     <string name="touch">Look around by touch</string>
     <string name="touch_about">How fast the view turns when you drag on the right side of the screen, also while your finger holds Fire or Grenade. Above 1.0 the view keeps turning for a moment after a quick flick, although your finger has left the screen. Touch a free place on the right side to stop it.</string>
     <string name="touch_speed">Speed: %1$s\n(at 2.0 half the drag turns the view as far)</string>

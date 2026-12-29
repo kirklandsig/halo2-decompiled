@@ -378,8 +378,10 @@ EXPORT VkResult vkEnumerateInstanceExtensionProperties(const char *l, uint32_t *
 static char const *const order_newer = "VK_EXT_rasterization_order_attachment_access";
 static char const *const order_older = "VK_ARM_rasterization_order_attachment_access";
 
-/* The name under which the played card has the ordered read of the target, NULL without one: the mali has the older
-   name alone. The small one has both, of which the newer is listed here. */
+/* Return the extension name the watch advertises and accepts for ordered reads of the target.
+   Return NULL if the simulated card lacks the extension or the settings disable it.
+   The Mali has only the older name. The small Mali has both names, but the watch uses
+   only the newer one for that card. */
 static char const *order_name_of_card(void)
 {
 	return option_no_order || option_least ? NULL : card_played == MALI ? order_older :
@@ -656,8 +658,9 @@ EXPORT void vkGetPhysicalDeviceFeatures2(VkPhysicalDevice d, port_vk_physical_de
 	vkGetPhysicalDeviceFeatures(d, &f->features);
 }
 
-/* what an image may be at most: the host's own device's answer, held to what
-   the card played says of the format and of a side and the layers */
+/* Return the host's image limits with width, height and array layers capped at the
+   simulated card's limits. Pass through any error from the host. Return NO_FORMAT
+   if the card lists no features for the format with optimal tiling. */
 EXPORT VkResult vkGetPhysicalDeviceImageFormatProperties(VkPhysicalDevice d, uint32_t f, uint32_t type, uint32_t tiling,
 	VkFlags usage, VkFlags flags, VkImageFormatProperties *most)
 {

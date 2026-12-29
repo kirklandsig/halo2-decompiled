@@ -2,7 +2,7 @@
    Those tests run 64-bit ARM programs in an emulator. No system has the two libraries for such programs,
    and the app's own two need a phone.
    Each picture comes out grey. The sound has the length that its packet names, with a tone of its own on each side:
-   441 Hz on the left, and 220.5 Hz at half the loudness on the right.
+   441 Hz on the left, and 220.5 Hz at half the amplitude on the right.
    port/compat/not_x86/film_in_app.py looks for them.
    Built as two shared libraries it is found by name. Linked into a program with Android's C library,
    which loads none, it answers dlopen and dlsym itself (PORT_TEST_FILM_LINKED). */
@@ -21,9 +21,12 @@
 #include "movie_decoder.h"
 
 enum { picture_codec = 1, cosine_codec, real_codec };
+enum { grey = 128 };
 /* The tones are square waves at 44100 frames a second. A half period is counted in frames.
-   A size is the height of the wave as a 16-bit sample. */
-enum { grey = 128, left_half_period = 50, right_half_period = 100, left_size = 8000, right_size = 4000 };
+   Each amplitude is the peak value of a signed 16-bit sample. */
+enum { film_test_rate = 44100, left_hz = 441 };
+enum { left_half_period = film_test_rate / (2 * left_hz), right_half_period = 2 * left_half_period };
+enum { left_amplitude = 8000, right_amplitude = left_amplitude / 2 };
 
 static const struct library_codec codecs[] = {
 	{film_picture_name, "stand-in", 0, picture_codec},
@@ -87,7 +90,7 @@ int av_opt_set_int(void *context, const char *name, int64_t value, int flags)
 {
 	(void)context;
 	(void)flags;
-	return (!strcmp(name, "threads") && value == 1) || (!strcmp(name, "ar") && value == 44100) ? 0 : -1;
+	return (!strcmp(name, "threads") && value == 1) || (!strcmp(name, "ar") && value == film_test_rate) ? 0 : -1;
 }
 
 /* Takes the picture's size and the sound's channels, which the player gives as text. */
@@ -144,9 +147,9 @@ static void make_tones(struct context *context, const uint8_t *data)
 	context->samples = realloc(context->samples, bytes);
 	for (unsigned i = 0; i < context->frames; i++, context->total_frames++) {
 		int16_t *frame = context->samples + i * context->channels;
-		frame[0] = context->total_frames / left_half_period % 2 ? -left_size : left_size;
+		frame[0] = context->total_frames / left_half_period % 2 ? -left_amplitude : left_amplitude;
 		if (context->channels == 2)
-			frame[1] = context->total_frames / right_half_period % 2 ? -right_size : right_size;
+			frame[1] = context->total_frames / right_half_period % 2 ? -right_amplitude : right_amplitude;
 	}
 }
 

@@ -1,7 +1,9 @@
 # Keeping the machines of one game in step
 
 A tick is one step of the game's clock. The machines of a network game share it in one of two ways.
-In a synchronous game, the host sends the players' input for every tick, and each machine runs the whole game from it.
+In a synchronous game, the host sends the players' input for every tick so that each machine can run the whole game.
+The host leaves out the flag that tells the client to run the tick, so the client's game stands still
+(see "Game types of your own" in [original faults](../../../docs/notes/original_faults.md)).
 In a distributed game, the host decides what happens and sends the others changes.
 All seven types of multiplayer game are distributed ([`game_variant_get_simulation_kind`](../session_states.cpp)).
 An entity is something that the machines of a distributed game keep alike, such as a vehicle or the score.
@@ -16,36 +18,40 @@ An event happens once, such as a shot. A view is the record of one other machine
    under way, it gets a compressed saved game and the ticks after it
    ([`simulation_view_start_sending_state`](simulation_remote_machine_view.cpp)). In a distributed game it gets the entities.
 3. **A tick begins.** [`simulation_get_next_tick_update`](simulation_world_and_updates.cpp) fills an `s_simulation_block_data` with the
-   controls and the players who come or go. A synchronous client takes the block from its queue instead. It compares the number of the tick,
-   the time and the random seed with its own, and halts its game if they differ.
-4. **A tick ends.** [`simulation_distribute_tick_update`](simulation_world_and_updates.cpp) counts the tick and, on the host, sends it.
-   Synchronous clients get the players' input and the changes of players and machines. Distributed clients get the controls of players and AI
-   characters.
+   controls and the changes of players and machines. A synchronous client takes the block from its queue instead.
+   If the tick number, game time or random seed differs from its own, the client marks itself out of sync.
+   `simulation_update` halts its game on the next check.
+   [`simulation_apply_tick_update`](simulation_world_and_updates.cpp) applies the AI controls, machine changes and player changes in that order.
+4. **A tick ends.** [`simulation_distribute_tick_update`](simulation_world_and_updates.cpp) advances the expected tick number.
+   A synchronous host sends the players' input and the changes of players and machines. A distributed host queues AI controls
+   for all clients and each player's controls for the other machines while that player has a unit.
 
 ### In a distributed game
 
-- **Changes.** When an object changes, the host marks fields of its entity. Once a frame
-  [`entry_table_flush_updates`](simulation_entity_table.cpp) collects the marked fields, and
-  [`replication_table_mark`](replication_entity_table.cpp) notes them for every client.
+- **Changes.** The host marks fields of an entity that may have changed. Once a frame
+  [`entry_table_flush_updates`](simulation_entity_table.cpp) asks the entity's type which fields to send.
+  [`replication_table_mark`](replication_entity_table.cpp) marks those fields for every client.
 - **Events.** [`simulation_event_send_to_machines`](simulation_event_queue.cpp) queues one event for several machines.
   A client also asks the host for actions this way, such as turning a vehicle over.
 - **Packets.** [`c_replication_packet_client::write_packet`](replication_entity_channel.cpp) ranks events, entity changes and controls for one
-  machine and takes the most important first until the packet is full. [simulation_relevance.cpp](simulation_relevance.cpp) rates an update by
-  distance and view.
-- **Losses.** If a packet is lost, [`c_replication_entity_channel::packet_retired`](replication_entity_channel.cpp) sends its fields again,
-  unless a later packet has them.
+  machine and tries the most important first. If one is too large, a smaller one can still go in the packet.
+  [simulation_relevance.cpp](simulation_relevance.cpp) rates an update by distance and viewing direction.
+- **Losses.** If a packet is lost, [`c_replication_entity_channel::packet_retired`](replication_entity_channel.cpp) marks its entity fields
+  for sending again, except those already in a later packet still awaiting delivery or loss.
 - **Arrival.** [`c_replication_packet_client::read_packet`](replication_packet_client.cpp) reads the packet. For an object,
-  [`simulation_object_apply_state`](simulation_object_apply.cpp) applies the fields. If its place is wrong,
-  [`simulation_object_choose_correction`](simulation_object_correction_choice.cpp) decides whether it stays, moves at once or is steered
-  there, and [`simulation_object_update_smoothing`](simulation_objects.cpp) hides the jump.
+  [`simulation_object_apply_state`](simulation_object_apply.cpp) applies the fields.
+  [`simulation_object_choose_correction`](simulation_object_correction_choice.cpp) decides whether to ignore a reported position,
+  move the object there at once or steer it there. Before physics, [`simulation_object_update_smoothing`](simulation_objects.cpp)
+  blends the displayed position and orientation toward the object's own when smoothing is on.
 
 ## Where to start
 
 - [simulation_world_and_updates.cpp](simulation_world_and_updates.cpp) shows the ticks. [game_loop.cpp](../../main/game_loop.cpp) in
   [main](../../main/README.md) shows where a tick calls them.
 - [simulation_types.h](../../../include/network/simulation/simulation_types.h) lists every kind of entity and event.
-- [simulation_event_senders.cpp](simulation_event_senders.cpp) shows how the game reports an event. The note on
-  [shattering](../../../docs/notes/shattering.md) follows one.
+- For a surface that breaks, start at [`simulation_event_send_surface_damage`](simulation_event_senders.cpp).
+  [simulation_damage_events_apply.cpp](simulation_damage_events_apply.cpp) receives the event. The note on
+  [shattering](../../../docs/notes/shattering.md) explains how the game plays the effects.
 - [simulation_objects.cpp](simulation_objects.cpp) shows which parts of an object travel, and in how many bits.
 - [simulation_controller_action.cpp](simulation_controller_action.cpp) shows where a remote player's input comes from.
 - [network](../README.md) has the sessions and connections below all this.
@@ -112,7 +118,7 @@ An event happens once, such as a shot. A view is the record of one other machine
 | File | What it holds |
 | --- | --- |
 | [simulation_controller_action.cpp](simulation_controller_action.cpp) [.h](../../../include/network/simulation/simulation_controller_action.h) | Gets fresh remote actions and reuses the last input until it expires |
-| [simulation_control_packets.cpp](simulation_control_packets.cpp) [.h](../../../include/network/simulation/simulation_control_packets.h) | Packs players' controls, rebuilds actors' and collects and applies player motion |
+| [simulation_control_packets.cpp](simulation_control_packets.cpp) [.h](../../../include/network/simulation/simulation_control_packets.h) | Packs player controls, rebuilds AI controls and collects and applies player motion |
 | [simulation_control_from_actor.cpp](simulation_control_from_actor.cpp) [.h](../../../include/network/simulation/simulation_control_from_actor.h) | Packs actor movement, aim, zoom and weapon activity into the player control format |
 | [simulation_control_to_action.cpp](simulation_control_to_action.cpp) [.h](../../../include/network/simulation/simulation_control_to_action.h) | Rebuilds remote player actions including weapon triggers, dry fire and aim targets |
 | [simulation_control_relevance.cpp](simulation_control_relevance.cpp) | Sets how often to send unit controls according to distance and viewing direction |

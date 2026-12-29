@@ -41,7 +41,7 @@ from harness.pictures import FrameKeeper, picture_counts  # noqa: E402
 from harness.report import report_text  # noqa: E402
 # what port/menus, port/longrun and port/winplay use of the harness, through this file
 from harness.folders import CACHE_DRIVES, cache_lock, copy_saves, forget_preferences  # noqa: E402, F401
-from harness.folders import freeze_preferences, lock_holder, release_lock, take_lock  # noqa: E402, F401
+from harness.folders import freeze_preferences, release_lock, take_lock  # noqa: E402, F401
 from harness.network import loopback_env, online_loopback  # noqa: E402, F401
 from harness.pad_script import BUTTONS  # noqa: E402, F401
 from harness.pictures import bmp_pixels, frame_note_number  # noqa: E402, F401
@@ -61,7 +61,7 @@ STOPPED = 130               # run.py's answer when it was stopped from outside
 
 def drive_module():
     """drive.py, loaded for its watches and options."""
-    spec = importlib.util.spec_from_file_location("play_drive", os.path.join(HERE, "drive.py"))
+    spec = importlib.util.spec_from_file_location("play_drive", DRIVE)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod

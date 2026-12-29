@@ -1,6 +1,9 @@
-// Copy a selection into staging. A copy that was stopped goes on with the files
-// that are not finished yet, if the inventory still matches.
-// Keep staging, the installed game and its backup on one volume so a rename
+// Copy and install the player's game files or map packs. Start at installGame
+// or installPacks. installed recovers an installation that stops between renames.
+// Under incoming, parts holds files being copied and ready holds finished files.
+// A stopped copy resumes with the unfinished files if the selection and its
+// inventory still match.
+// Keep incoming, the installed game and its backup on one volume so a rename
 // can put a complete file or folder in place.
 package io.github.kirklandsig.halo2port;
 

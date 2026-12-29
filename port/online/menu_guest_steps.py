@@ -102,13 +102,13 @@ class GuestSteps:
     def guest_waits(self, t, screens, history, settled, make, home):
         """Its profile is taken: it comes into the session, or a new one asks for its name."""
         guest, _, at, _ = self.guest
-        house = self.read_house() if self.read_house else None
+        details = self.read_session_details() if self.read_session_details else None
         if make and PROFILE_NAME in screens:
             if t - self.since >= END_SETTLE:
                 self.guest_tap(t, "start-button", "the name the game offers", "named")
-        elif not make and house is not None and house["local"][guest + 1] and PROFILE_LIST not in screens:
+        elif not make and details is not None and details["local"][guest + 1] and PROFILE_LIST not in screens:
             self.note(t, "guest %d is in: %d machine(s) and %d player(s) in the session, %.0f s after its A" % (
-                guest + 1, house["members"] or 0, house["players"] or 0, t - at))
+                guest + 1, details["members"] or 0, details["players"] or 0, t - at))
             self.guest_done(t, "in")
         elif any(d in screens for d in PROFILE_DIALOGS):
             self.guest_fails(t, "a dialog", "a dialog follows its A")

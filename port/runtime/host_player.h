@@ -37,10 +37,13 @@ void PORT_HOST_CALL port_host_player_say(const char *prefix, const char *text);
    know but need not act on at once. */
 void PORT_HOST_CALL port_host_player_note(const char *prefix, const char *text);
 
-/* 1 where nobody reads the standard error, so that the player has only the
-   message windows and the log (Linux; on Windows 0, where a text window
-   comes with the program). For code that would else go on with nothing to
-   see: it can say why, and end the program. */
+/* On Linux, return 1 if the program keeps standard error in its own
+   log or in memory. The player then relies on the log and message
+   windows. Return 0 otherwise, including when the program cannot
+   redirect unread output to memory.
+   On Windows, return 0 because the program has a text window.
+   A caller that would otherwise leave the player with nothing to
+   see can explain why and end the program. */
 int PORT_HOST_CALL port_host_player_unread(void);
 
 /* Decide whether to end the program when the requested game window

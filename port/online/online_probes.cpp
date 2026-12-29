@@ -83,7 +83,14 @@ static unsigned long port_service_probes;   /* XNetQosServiceLookup's calls, for
    Both send zero in byte 7. A reply adds the rate in bytes 8 through 11
    and the data size in bytes 12 and 13, followed by the data.
    Numbers that span several bytes have the low byte first. */
+const int port_qos_target_index = 4;
+const int port_qos_probe_index = 5;
+const int port_qos_echo_bytes = 6;
+const int port_qos_data_flag = port_qos_echo_bytes;
+const int port_qos_reserved = 7;
 const int port_probe_size = 8;
+const int port_qos_rate_offset = 8;
+const int port_qos_length_offset = 12;
 const int port_reply_size = 14;
 const BYTE port_qos_data_none = 0;             /* the machine has none, or was not asked */
 const BYTE port_qos_data_here = 1;             /* it follows */
@@ -146,12 +153,14 @@ struct port_asker
 {
 	unsigned char address[4];
 	unsigned time;                             /* the host's clock when it asked last */
-	port_allowance data;
+	port_allowance data_allowance;
 };
 
 static port_asker port_askers[port_qos_asker_room];
-static port_allowance port_qos_all;
+static port_allowance port_qos_all_allowance;
 
+/* Returns true if both limits allow a reply with data. Charge the
+   sender first, even when the shared allowance has run out. */
 static bool port_qos_data_allowed(const port_net_address *from)
 {
 	unsigned now = port_net_milliseconds();
@@ -172,8 +181,8 @@ static bool port_qos_data_allowed(const port_net_address *from)
 		memcpy(asker->address, from->address, 4);
 	}
 	asker->time = now;
-	return port_allowed(&asker->data, port_qos_data_most, port_qos_data_time) &&
-		port_allowed(&port_qos_all, port_qos_all_most, port_qos_all_time);
+	return port_allowed(&asker->data_allowance, port_qos_data_most, port_qos_data_time) &&
+		port_allowed(&port_qos_all_allowance, port_qos_all_most, port_qos_all_time);
 }
 
 /* answers a probe when this machine listens under its key */
@@ -186,14 +195,14 @@ static void port_qos_answer(const port_net_frame *probe, const BYTE *body, const
 		return;
 	static BYTE reply[port_reply_size + port_qos_data_room];
 	BYTE data = port_qos_data_none;
-	if (body[6] && listener->size > 0)
+	if (body[port_qos_data_flag] && listener->size > 0)
 		data = port_qos_data_allowed(from) ? port_qos_data_here : port_qos_data_later;
-	memcpy(reply, body, 6);
-	reply[6] = data;
-	reply[7] = 0;
-	port_write_le32(reply + 8, listener->rate);
+	memcpy(reply, body, port_qos_echo_bytes);
+	reply[port_qos_data_flag] = data;
+	reply[port_qos_reserved] = 0;
+	port_write_le32(reply + port_qos_rate_offset, listener->rate);
 	DWORD size = data == port_qos_data_here ? listener->size : 0;
-	port_write_le16(reply + 12, size);
+	port_write_le16(reply + port_qos_length_offset, size);
 	memmove(reply + port_reply_size, listener->data, size);
 	port_net_frame frame;
 	XNADDR sender;
@@ -293,7 +302,7 @@ static void port_qos_finish(port_lookup *lookup, int target)
 static void port_qos_record(const port_net_frame *frame, const BYTE *body, int size, unsigned now)
 {
 	port_lookup *lookup = port_find_lookup(port_read_le32(body));
-	int target = body[4], probe = body[5];
+	int target = body[port_qos_target_index], probe = body[port_qos_probe_index];
 	if (!lookup || target >= lookup->count || probe >= lookup->rounds_started || lookup->done[target] ||
 		lookup->answered[target][probe] || memcmp(&lookup->kids[target], frame->kid, sizeof(XNKID)) != 0)
 		return;
@@ -304,11 +313,11 @@ static void port_qos_record(const port_net_frame *frame, const BYTE *body, int s
 	info->cProbesRecv++;
 	info->bFlags |= XNET_XNQOSINFO_TARGET_CONTACTED | XNET_XNQOSINFO_PARTIAL_COMPLETE;
 	port_qos_measure(lookup, target);
-	DWORD rate = port_read_le32(body + 8);
+	DWORD rate = port_read_le32(body + port_qos_rate_offset);
 	info->dwDnBitsPerSec = rate ? rate : lookup->rate;
-	DWORD data_size = port_read_le16(body + 12);
-	if (body[6] == port_qos_data_here && data_size <= lookup->limit && (int)(port_reply_size + data_size) <= size &&
-		!(info->bFlags & XNET_XNQOSINFO_DATA_RECEIVED))
+	DWORD data_size = port_read_le16(body + port_qos_length_offset);
+	if (body[port_qos_data_flag] == port_qos_data_here && data_size <= lookup->limit &&
+		(int)(port_reply_size + data_size) <= size && !(info->bFlags & XNET_XNQOSINFO_DATA_RECEIVED))
 	{
 		BYTE *slot = lookup->data + (DWORD)target * lookup->limit;
 		memmove(slot, body + port_reply_size, data_size);
@@ -316,7 +325,7 @@ static void port_qos_record(const port_net_frame *frame, const BYTE *body, int s
 		info->cbData = (WORD)data_size;
 		info->bFlags |= XNET_XNQOSINFO_DATA_RECEIVED;
 	}
-	if (lookup->data_only && body[6] != port_qos_data_later)
+	if (lookup->data_only && body[port_qos_data_flag] != port_qos_data_later)
 		port_qos_finish(lookup, target);
 }
 
@@ -343,10 +352,10 @@ static void port_qos_send(port_lookup *lookup)
 		BYTE body[port_probe_size];
 		port_net_frame frame;
 		port_write_le32(body, lookup->id);
-		body[4] = (BYTE)target;
-		body[5] = (BYTE)probe;
-		body[6] = !(info->bFlags & XNET_XNQOSINFO_DATA_RECEIVED);
-		body[7] = 0;
+		body[port_qos_target_index] = (BYTE)target;
+		body[port_qos_probe_index] = (BYTE)probe;
+		body[port_qos_data_flag] = !(info->bFlags & XNET_XNQOSINFO_DATA_RECEIVED);
+		body[port_qos_reserved] = 0;
 		port_net_address ways[port_way_room];
 		int count = port_ways(&lookup->to[target], port_qos_game_port, ways);
 		port_frame_start(&frame, PORT_NET_FRAME_QOS_PROBE, &lookup->kids[target], &lookup->to[target]);
@@ -371,7 +380,7 @@ static void port_qos_send(port_lookup *lookup)
 const unsigned port_hello_time = 5000;            /* milliseconds */
 const BYTE port_hello_asks = 0, port_hello_answers = 1;
 static unsigned port_hello_sent;                         /* the host's clock at the last; 0: none yet */
-static port_allowance port_hello_answered;
+static port_allowance port_hello_answer_allowance;
 
 void port_hello(void)
 {
@@ -391,7 +400,7 @@ static void port_hello_heard(const port_net_frame *frame, const BYTE *body, int 
 	XNADDR sender;
 	memcpy(&sender, frame->sender, sizeof(sender));
 	if (!port_heard(&sender, from) || size < 1 || body[0] != port_hello_asks ||
-		!port_allowed(&port_hello_answered, port_broadcast_most, port_broadcast_time))
+		!port_allowed(&port_hello_answer_allowance, port_broadcast_most, port_broadcast_time))
 		return;
 	port_net_frame answer;
 	port_frame_start(&answer, PORT_NET_FRAME_HELLO, NULL, &sender);

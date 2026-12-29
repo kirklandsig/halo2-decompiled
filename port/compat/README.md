@@ -5,9 +5,9 @@ compile it for x86 and ARM. It also supplies the parts of Microsoft's C library 
 
 It does four things:
 
-1. **It speaks Microsoft's dialect.** The compiler includes `msvc.h` before every game file. It supplies keywords
-   for GCC and defines `__assume`. `xmmintrin.h` supplies the vector type. See [the compiler and its
-   flags](docs/compiler.md).
+1. **It speaks Microsoft's dialect.** The compiler includes `msvc.h` before every game file. It defines `__assume`
+   and supplies Microsoft's keywords for [the probe with GCC](docs/compiler.md#running-the-probe).
+   `xmmintrin.h` and `mmintrin.h` supply the vector types. See [the compiler and its flags](docs/compiler.md).
 2. **It is the C library the game sees.** The small headers here have only the names the game uses.
    [Most calls go to the host's library](docs/c_library.md); where that would answer otherwise, the port has its own.
 3. **It adjusts float rounding in optimised builds.** A compiler step keeps some
@@ -28,9 +28,9 @@ It does four things:
 | `runtime/checks.h`, `runtime/operators.h` | reports from compiler checks and ownership of C++ allocations |
 | `xmmintrin.h`, `mmintrin.h` | the vector type and the calls the game makes on it |
 | `float_unit.py`, `float_rules/` | a compiler pass over LLVM's text form that applies the [float rounding rules](docs/float_rounding.md) |
-| `kept_objects.py` | reuses compiled game objects across builds when you set `HALO2_PORT_KEPT_OBJECTS` to a cache folder |
-| `float_order.py` | the part of that step that adds three and more products in the console's order |
-| `float_returns.txt` | the game's functions that hand a float back rounded, for that step |
+| `float_order.py` | the part of the float rounding step that adds three or more products in the console's order |
+| `float_returns.txt` | the functions whose float results the rounding step must leave rounded |
+| `kept_objects.py` | reuses optimised PC game objects across builds when you set `HALO2_PORT_KEPT_OBJECTS` to a cache folder |
 | `reciprocal.h` | tables of one Intel processor's approximate reciprocals and reciprocal square roots. The console's results are [unknown](docs/c_library.md#host-differences) |
 | `x86_in_c.h` | the game's assembly in plain C++, for a processor that is not an x86 |
 | `not_x86/` | for the same: the script that makes copies of the game's source with those calls in the place of the blocks, and the vector calls of the port's own C files ([not_x86/README.md](not_x86/README.md)) |
@@ -45,13 +45,15 @@ It does four things:
 - **The order of operations matters.** `evaluation_order_test.py` looks for expressions whose result depends on
   which part the compiler evaluates first. `float_order.py` adjusts [the order of adding three and more
   products](docs/float_rounding.md).
-- **Fastcall is the default on x86.** It passes some arguments in registers. The [C library](docs/c_library.md)
+- **Fastcall is the default for the game's x86 files.** It passes some arguments in registers. The [C library](docs/c_library.md)
   expects its arguments on the stack. Game files must use the headers here for those calls.
 
 ## The tests
 
-Run these from the repository's root. For `TAG` use the name of a Linux build under `build/port/`,
-such as `work` from [First steps for work](../README.md#first-steps-for-work).
+Run these from the repository's root on Linux. Many need clang and a 32-bit C library.
+See [the build tools](../docs/building.md#the-tools). For `TAG` use the name of a Linux build under
+`build/port/`, such as `work` from [First steps for work](../README.md#first-steps-for-work).
+Where a command lists another script by name alone, run it with `python3 port/compat/` before its name.
 
 | Command | What it tests |
 |---|---|
@@ -61,26 +63,26 @@ such as `work` from [First steps for work](../README.md#first-steps-for-work).
 | `python3 port/compat/two_forms_test.py` | the functions with a part of their own under `GAME_BUILD`, in `two_forms/`: with it they give the console's numbers, and each file says whether they would without it |
 | `python3 port/compat/evaluation_order_test.py` | looks for parts of an expression that C++ lets the compiler evaluate in either order, where one writes what another reads or writes. It follows function calls and builds nothing. For each new finding, write out the console's order under `GAME_BUILD` or explain in `KNOWN` why the order does not matter |
 | `python3 port/compat/same_code.py COMMIT` | compares the machine code of each game function with that of an earlier Git commit, using the player's build flags. Use it after a clean-up, especially under `GAME_BUILD`, which the console checker skips. It accounts for renames and skips files whose source and headers changed only in comments. `--all` includes them. Exit 1 means there are differences to inspect |
-| `python3 port/compat/float_unit_test.py` | small functions, each for one question of where a float is rounded or in which order products are added, compiled with and without SSE and checked against the console's results for 20,000 inputs. Vector calls, unoptimised code and files outside the game must stay unchanged, and each name in `float_returns.txt` has to be a function of the game that returns a float. `--arm` runs the patterns on both kinds of ARM too, in an emulator |
+| `python3 port/compat/float_unit_test.py` | checks where floats are rounded and in which order products are added. It tries the console's rules for files built with SSE and for files built without it. clang uses SSE in both. Each comparison checks a checksum of the results for 20,000 inputs against the console's expected checksum. Vector calls, unoptimised code and files outside the game must stay unchanged, and each name in `float_returns.txt` has to be a function of the game that returns a float. `--arm` runs the patterns on both kinds of ARM too, in an emulator |
 | `python3 port/compat/float_rules_test.py` | the same step's rules one by one, on a few lines of LLVM's text each |
 | `python3 port/compat/tools_test.py`, `compat_tools_test.py` | the searches and the test programs of this folder themselves, on small made-up sources and answers |
 | `python3 port/compat/kept_objects_test.py` | that an object of an earlier compile (`kept_objects.py`) comes back exactly when nothing that it was made of has changed: a small file with two headers, compiled again after one change at a time |
-| `python3 port/compat/console_code_test.py --tag TAG` | needs a current `build/halo2.exe` from `tools/check.py` and a Linux build with `--game-opt 2`. Compares functions that can run alone, bit for bit, on up to 5,000 made-up inputs each. By default it takes functions with two or more calculations on floats. `--all` includes the others. `--inputs N` changes the count. `--show FUNCTION` runs that function alone and prints its first differences with their inputs. See `console_code/known.txt` for known differences. `console_code_runner_test.py`, `console_code_registers_test.py` and `console_code_helpers_test.py` test the comparison itself |
+| `python3 port/compat/console_code_test.py --tag TAG` | needs a current `build/halo2.exe` from `tools/check.py` and a Linux build with `--game-opt 2`. Compares functions that can run alone, bit for bit, on up to 5,000 made-up inputs each. It skips returned pointers and counts two NaNs as equal. By default it takes functions with two or more calculations on floats. `--all` includes the others. `--inputs N` changes the count. `--show FUNCTION` runs that function alone and prints its first differences with their inputs. See `console_code/known.txt` for known differences. `console_code_runner_test.py`, `console_code_registers_test.py` and `console_code_helpers_test.py` test the comparison itself |
 | `python3 port/compat/x86_in_c_test.py` | the C and C++ replacements for assembly and vector instructions against a million inputs each. `--every` tries every float in the five assembly blocks that take one. `--arm` adds an emulated run on 32-bit ARM |
 | `python3 port/compat/assembly_carry_test.py` | that a value in a register reaches the next assembly block, where the game's source counts on it. clang promises that only within one block |
 | `python3 port/compat/reciprocal_test.py` | the routines called from assembly, and on an Intel processor also the reciprocal tables against every 256th input (`all` for every input). `--windows` runs the same as Windows programs under Wine |
 | `python3 port/compat/campaign_players_test.py` | the game's rules for three and four players in a campaign (`campaign_players.cpp`), on a made-up game. Each rule is a file of `campaign_players/`; with their names it runs those alone |
-| `python3 port/compat/network_limits_test.py` | that the game refuses a network message whose count, size or index goes past the room there is, or that speaks for a machine it does not come from. Each file of `network_limits/` calls one of the game's own functions with such a message and with a right one, as the port is built and without the port's part, where it has to fail; with their names it runs those alone. `--wine` and `--arm` run them as Windows and ARM programs. It also holds `network_limits/decoders.tsv`, which names every function that reads from a message and what bounds the numbers in it, against the source |
+| `python3 port/compat/network_limits_test.py` | checks messages with a count, size or index out of bounds, or sent on another machine's behalf. The game must refuse the message, ignore the request or use a valid value. Each test in `network_limits/` tries a good message and a bad one. On Linux it must pass with the port's checks and fail without them unless the test says why it passes both ways. Give file names without `.cpp` to run those tests alone. `--wine` and `--arm` run only the optimised tests with the checks on, as Windows and ARM programs. The script also checks the list of message readers in `network_limits/decoders.tsv` against the source |
 | `python3 port/compat/file_limits_test.py`, `python3 port/compat/level_limits_test.py` | that the game goes on without the surplus, or leaves the loop, and says so once in the log, or goes back to the menu and says why. The first test has files that cannot be read back or hold more than the game has room for (`file_limits/`). The second has levels as somebody can make them, with more of something than the game has room for or with data on which a loop would never end (`level_limits/`). Both run in the same way as the test above. `limits.py` is what the three share |
 | `python3 port/compat/replaced_names_test.py` | which body survives when the game and the port define the same name |
 | `python3 port/compat/msvc_runtime_test.py` | the compiler layer's runtime as a game file reaches it, and 40,000 random numbers printed through it. `--target msvc --wine` as Windows programs, `--target linux` and `--compiler gcc` with the other layouts |
 | `python3 port/compat/host_differences_test.py` | measures how the Linux C library sorts ties and rounds numbers. [Differences](docs/c_library.md#host-differences) are for inspection and do not fail the test |
 | `python3 port/compat/failures_test.py`, `print_io_test.py` | that the runtime and this folder's test programs notice a full disk, no memory, a thread that does not start and a rounding mode that cannot be set |
-| `python3 port/compat/narrow_parameters.py`, `plain_waits.py`, `type_reports.py` | searches: parameters read in another width than their type's; loops that wait on plain memory; what a game built with the type checks has reported. `components.py` groups the nodes of a graph that can reach one another, for `plain_waits.py` and `evaluation_order_test.py` |
+| `python3 port/compat/narrow_parameters.py`, `plain_waits.py`, `type_reports.py` | the first finds parameters read at a width other than their declared width. The second finds loops that wait on plain memory. The third needs a Linux executable and one or more logs from a game built with [the type checks](docs/source_checks.md#the-type-checks). `components.py` groups the nodes of a graph that can reach one another, for `plain_waits.py` and `evaluation_order_test.py` |
 
-**Values that nobody has set.** A folder's tests can be run with garbage in every variable and block of memory that
-was never written, which otherwise often holds 0 and hides a mistake: clang fills the variables, the C library of
-Linux the blocks. The first `#` keeps clang from saying so in every line.
+**Values that nobody has set.** A test can miss a mistake when memory that nobody has written happens to hold 0.
+To look for such mistakes, have clang fill uninitialised local variables with a pattern and the Linux C library
+fill allocated blocks. The `#` keeps clang from printing the change for every file.
 
     CCC_OVERRIDE_OPTIONS='#+-ftrivial-auto-var-init=pattern' MALLOC_PERTURB_=165 python3 port/library/test.py
 

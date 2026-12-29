@@ -22,8 +22,8 @@ sys.path.append(str(ROOT / "port"))
 import test_settings  # noqa: E402
 from linker.tests.case import Case  # noqa: E402
 
-SUBJECTS = ("faults", "samples", "endings", "linux_names", "agreement", "records",
-            "port_files", "runs", "windows", "windows_run", "reuse", "data_folder")
+SUBJECTS = ("faults", "samples", "endings", "linux_names", "agreement", "code_lists", "link_steps",
+            "records", "port_files", "runs", "windows", "windows_run", "reuse", "data_folder")
 
 
 def checks():
@@ -50,6 +50,9 @@ def main():
         print("\n".join("%-12s %-28s %s" % (subject, name, (check.__doc__ or "").split("\n")[0])
                         for subject, name, check in checks()))
         return 0
+    # --only agreement includes all three groups of checks.
+    if args.only and "agreement" in args.only:
+        args.only.extend(("code_lists", "link_steps"))
     chosen = [c for c in checks() if not args.only or c[0] in args.only or c[1] in args.only]
     if not chosen:
         ap.error("--only: no such module or check")
@@ -58,7 +61,6 @@ def main():
     out = ROOT / "build" / "port" / folder
     out.mkdir(parents=True, exist_ok=True)
     test_settings.own(out / "root")                 # no program of the checks gets the caller's settings
-    args.game_build = args.no_game_build = False
     case = Case(args, out)
     print("compiled as a game file (%s)" % case.command_source)
     failures = sum(case.run(check) for _, _, check in chosen)

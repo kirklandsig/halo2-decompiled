@@ -173,7 +173,9 @@ static int port_evdev_library_text(struct dl_phdr_info *library, size_t size, vo
 	int i;
 	(void)size;
 	(void)unused;
-	for (i = 0; strstr(library->dlpi_name, "libSDL") && i < library->dlpi_phnum; i++)
+	if (!strstr(library->dlpi_name, "libSDL"))
+		return 0;
+	for (i = 0; i < library->dlpi_phnum; i++)
 	{
 		const ElfW(Phdr) *part = &library->dlpi_phdr[i];
 		const char *text = (const char *)(library->dlpi_addr + part->p_vaddr), *end = text + part->p_filesz, *stop;

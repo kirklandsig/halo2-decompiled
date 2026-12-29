@@ -1,5 +1,6 @@
-"""The fight: when one begins, whom it is with, and when it ends. What the hands and feet do in it is in
-shooting.py and steps.py."""
+"""Decide when to fight, which enemy to attack and when to stop.
+Start with Fight.fight. Fight.fight_with lists possible targets. Fight.begins and Fight.fight_done
+decide when the fight starts and ends. shooting.py and steps.py control the hands and feet."""
 import collections
 import math
 
@@ -100,9 +101,11 @@ class Fight:
         return math.dist(a.place, self.s.get("left_alone", {}).get(a.record, (1e9, 0.0, 0.0))) <= 0.5
 
     def fight_with(self, tick, pos, f):
-        """Return the possible targets, those that see the unit, and the number excluded by the sight test.
-        Both lists contain (distance, actor) pairs in order of distance. In the first list, enemies that see
-        the unit come first unless an enemy is within arm's reach. A wall often explains a loss of sight."""
+        """Return the possible targets, those counted as seeing the unit, and the count of enemies that fail
+        the sight test or are unreachable swarm creatures. A wall often explains a loss of sight.
+        The current target counts as seeing the unit for KEEP_SIGHT ticks after it last does.
+        Both lists contain (distance, actor) pairs. Sort by distance. Unless a target is within
+        arm's reach, put the second list first and keep distance order within each group."""
         s, goal, arm = self.s, self.goal, self.o["step_away"]
         reach, high = self.fight_reach(), levels.HIGH.get(goal, 3.0)
         if goal == "aboard5":

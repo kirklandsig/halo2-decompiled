@@ -334,7 +334,8 @@ static long face_nearest_vehicle(long own, long local_index, const long *vehicle
 	return best.vehicle;
 }
 
-/* Turns toward the nearest vehicle eligible for a seat try, or returns NONE. */
+/* Turns the local player toward the nearest vehicle eligible for a seat try.
+   Returns that vehicle's index, or NONE if the player cannot face one. */
 static long face_seat_vehicle(long own, long local_index)
 {
 	long vehicles[MAXIMUM_VEHICLES];

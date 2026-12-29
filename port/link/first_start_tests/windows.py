@@ -123,7 +123,8 @@ class WindowsStarts:
 
 
 def windows_discs(base):
-    """the images and folders that the Windows starts are given; the copy as a folder"""
+    """Create the disc images, a text file and a game folder for the Windows tests.
+    Return the path to the game folder."""
     files = game_files()
     make_image(base / "disc.iso", files)
     make_image(base / "large.iso", files, WHOLE_DISC, far=FAR)

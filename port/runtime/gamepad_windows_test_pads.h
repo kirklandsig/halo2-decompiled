@@ -67,7 +67,7 @@ struct fake_report_pad
 	volatile unsigned char report[64];
 	volatile long opened, closed, reads;
 	volatile long wireless;         /* it has no cable: longer reports, a checksum in the motor reports */
-	volatile long own_form;         /* send long wireless reports, set by a wireless pad's first good motor write */
+	volatile long own_form;         /* send long wireless reports after a wireless motor write completes immediately, even if the report is invalid */
 	volatile long sound_lookups;    /* stick, trigger or direction queries on sound-only reports */
 	volatile long sound_only;       /* mark PlayStation 4 reports as sound only */
 	volatile long refuses;          /* it takes no motor report */
@@ -89,8 +89,9 @@ enum
 	FAKE_SWITCH_PADS
 };
 
-/* The commands in the orders that the backend sends a Switch pad. A test can
-   set reject to one of them. The pad then refuses it once. */
+/* These are the commands the backend sends to a Switch pad. A test can
+   set reject to any of them except FAKE_READ_CALIBRATION. The pad then
+   refuses that command once. Calibration reads have their own handler. */
 enum
 {
 	FAKE_DEVICE_INFO = 0x02, FAKE_INPUT_MODE = 0x03, FAKE_READ_CALIBRATION = 0x10,
@@ -103,7 +104,7 @@ struct fake_switch_pad
 	volatile long here;
 	volatile long wireless;        /* it has no cable: short reports at first, each for a change */
 	volatile long opening;         /* 1 requests a pause, 2 means open for reading waits until 0, then fails */
-	volatile long reject;          /* answer this order once without doing it */
+	volatile long reject;          /* refuse this command once, except for calibration reads */
 	volatile long mute;            /* answer neither greetings nor orders */
 	volatile long leaves;          /* it goes out of the grip, mute and quiet, once it was told to stay on the cable */
 	volatile long out_kept;        /* another program prevents opening the pad for writing */

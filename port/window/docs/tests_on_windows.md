@@ -1,9 +1,10 @@
 # The window's tests with Wine
 
-On Linux, [prepare a Wine prefix](../../link/docs/running.md#running-under-wine).
-From the checkout's root run `python3 port/window/test.py --wine`. Check
-`build/port/window/summary.txt` for `0 failing` and make sure the Windows tests were
-not skipped.
+On Linux, install the [build tools for Linux and Windows](../../docs/building.md#the-tools)
+and [prepare a Wine prefix](../../link/docs/running.md#running-under-wine).
+In the same terminal, from the checkout's root, run `python3 port/window/test.py --wine`.
+In `build/port/window/summary.txt` look for `0 failing` on the `all` line and check
+that `the Windows backend under Wine` is not listed after `skipped`.
 
 The Windows tests that open a window use a Wine desktop that gives pixels back and shows
 nothing. Alongside the [shared modes](../README.md#tests) there are these Windows checks.
@@ -17,12 +18,20 @@ nothing. Alongside the [shared modes](../README.md#tests) there are these Window
 | `held`, `held-pc`, `held-old`, `close-held`, `close-held-old`, `close-stuck` | [Held by its title bar](desktops.md#held-by-its-title-bar), in the system's real loops and in a PC's; its thread held for good: the game ends all the same |
 | `windows-room` | the watch and the closes in a Windows program |
 
-Most run twice, with the window's thread (`+own`), whose messages the test lets it handle at each
-frame and read, and without. While a program starts, Wine cuts the pointer's room to nothing and
-does not give it back, so the tests ask for the window's last call on the pointer. Two such runs in
-one Wine prefix disturb each other, so give concurrent runs separate prefixes. If a check
-fails and the same run logged `MOMENT display` because the display reported no size, the
-test retries that mode. It makes at most three attempts in all. It never stops Wine.
+Most modes run twice. In the first run the game's thread handles messages. In the
+second (`+own`) the test waits at each frame and gamepad read for the window's
+own thread to handle them.
+
+Programs in one Wine prefix share display information. The test makes a prefix of
+its own in `build/port/window/wine/prefix`. Two copies of the test in the same
+checkout would use the same folder.
+
+While another program starts, Wine can briefly report a display of no size.
+The area in which the pointer can move may stay empty even after the window
+releases it. The close test therefore checks the last call to release the pointer too.
+Either a missing display size or an empty pointer area at exit can give a
+`MOMENT display` line. If a check fails in a run with that line, the test retries
+the mode, up to three attempts in all. It never stops Wine.
 
 ## A walk repeated by hand
 
@@ -33,7 +42,8 @@ repeat a walk with the seed, step count and thread or drawing method of the fail
     HALO2_PORT_WINDOW_THREAD=1 build/port/window/made_up_walk 1 1500 v
     build/port/window/made_up_library_walk 1 1500 surface v
 
-The word `wine` before `v` walks as under Wine, on a desktop that makes the window's frame late.
-Use `0` to try the Windows calls without the window's own thread, or `renderer` to try
-SDL's renderer. `v` prints each step. A successful walk ends with `no rule broken`
-and `done 0`.
+For `made_up_walk`, set `HALO2_PORT_WINDOW_THREAD=0` to run without the window's
+own thread. Add `wine` before `v` to imitate Wine on a desktop that adds the window's
+border late. For `made_up_library_walk`, replace `surface` with `renderer` to try
+SDL's renderer. In either command `v` prints each step. A successful walk ends with
+`no rule broken` and `done 0`.

@@ -144,9 +144,10 @@ static void device_failed(struct port_voice_device *device)
 	port_voice_device_tell(device->record, port_voice_device_lost, &device->told);
 }
 
-/* waits for BYTES of what the microphone hears; 0 when the stream is over or the
-   server stands still. A piece without samples is a hole in the recording, and is
-   passed over */
+/* Fills samples with bytes bytes from the microphone. Waits for enough
+   input and returns 1 when the buffer is full. Skips gaps where the
+   server reports a piece with no samples. Returns 0 if the stream ends,
+   the server stops responding or the read fails. */
 static int device_hear(struct port_voice_device *device, void *samples, size_t bytes)
 {
 	struct pa_stream *stream = device->server.stream;
@@ -182,8 +183,10 @@ static int device_hear(struct port_voice_device *device, void *samples, size_t b
 	return 1;
 }
 
-/* plays BYTES once the server has room for them; 0 when the stream is over or the
-   server stands still */
+/* Sends the samples to the sound server for playback. Waits for room
+   and returns 1 when the library accepts all the bytes and finishes
+   processing pending events. Returns 0 if the stream ends, the server
+   stops responding or the write fails. */
 static int device_say(struct port_voice_device *device, const void *samples, size_t bytes)
 {
 	struct pulse_server *server = &device->server;

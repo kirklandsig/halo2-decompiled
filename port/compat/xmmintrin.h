@@ -153,9 +153,9 @@ static inline __m128 _mm_load_ps(float const *p) { return port_m128(*(port_v4sf 
 static inline void _mm_store_ps(float *p, __m128 a) { *(port_v4sf *)p = a.v; }
 static inline void _mm_store_ss(float *p, __m128 a) { *p = a.m128_f32[0]; }
 
-/* Prefetch into every cache level (T0) or without polluting the caches
-   (NTA). The values are what the compilers' __builtin_prefetch takes as its
-   locality: 3 for prefetcht0, 0 for prefetchnta. */
+/* Ask the processor to fetch data before the game reads it.
+   T0 suggests keeping it in every cache level. NTA suggests little or no reuse.
+   The locality argument to __builtin_prefetch is 3 for prefetcht0 and 0 for prefetchnta. */
 #define _MM_HINT_T0 3
 #define _MM_HINT_NTA 0
 #define _mm_prefetch(p, h) __builtin_prefetch((p), 0, (h))

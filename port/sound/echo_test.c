@@ -6,10 +6,10 @@
 
      echo_test KIND DECAY_MS
 
-   KIND is "noise", "rumble" (noise with little left over 35 Hz), "late" or
-   "early" (one click). The room gives back its early reflections alone for
-   "early" and its late field alone for every other KIND. The sound lasts six
-   seconds, the click one.
+   "noise" and "rumble" play six seconds of noise. "rumble" removes most
+   of the sound above 35 Hz. "early" and "late" play a one-sample click
+   at the start of a one-second recording. The room gives back only its
+   early reflections for "early" and only its late field for every other KIND.
    The device is on the test clock with the output and the channels the
    environment names and gets the game's work call every 10 ms. It prints
    ECHO (the sound's frames, the delays of the first reflection and of the

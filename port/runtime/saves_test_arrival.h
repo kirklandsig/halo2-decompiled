@@ -126,7 +126,11 @@ static const struct s_arrival { const char *what; s_namesake own, copy; } g_arri
 		{"u:\\00000002", L"Profile: Other", L"Profile: Other"}}};
 enum { ARRIVALS = sizeof(g_arrivals) / sizeof(g_arrivals[0]) };
 
-/* One run of the mode: NUMBER counts the arrivals, and for each the names that a file has until it is whole. */
+/* Test every file order for one arrival and one naming rule.
+   Try each time the game can look. Skip the startup check once the name
+   and profile are both complete. names() covers that case.
+   NUMBER starts at zero. It runs through all entries in g_arrivals before moving
+   to the next entry in g_names_until_whole. */
 static void arrival(int number)
 {
 	static const int orders[][SAVE_FILES] = {{FILE_NAME, FILE_OWN, FILE_CAMPAIGN}, {FILE_NAME, FILE_CAMPAIGN, FILE_OWN},

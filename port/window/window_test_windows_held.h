@@ -244,7 +244,7 @@ static void held_turn(void)
 	uint32_t now;
 	struct port_window_status status;
 	int shown = show_frame(held_new_frame ? 160 : 320, held_new_frame ? 120 : 240,
-		held_new_frame ? 160 * 4 : 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+		held_new_frame ? 160 * 4 : 320 * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 	read_pad();
 	now = system_ticks();
 	if (shown)

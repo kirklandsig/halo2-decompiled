@@ -145,8 +145,10 @@ static bool next_grounded_way(const point3f *centre, double heading, s_way_searc
 	return false;
 }
 
-/* the first way that has ground, whose places keep the rules and, when it is to
-   be clear, that nothing stands in; false when there is none */
+/* Finds the first row that has ground under its center and meets the
+   placement rules. If clear is true, a shot must reach every place in
+   the row. Returns true and stores the row in found on success.
+   Returns false and leaves found unchanged if no row qualifies. */
 static bool find_way_out(const s_fire_party *party, bool clear, s_place_refusals *refused, s_way_out *found)
 {
 	s_way_search search = {};

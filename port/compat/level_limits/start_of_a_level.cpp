@@ -1,6 +1,9 @@
 // Tests that the game loads a level only if its data goes into the memory that the level asks for. The data is one block at
 // the beginning of that memory and can have a second one at its end. The start of the file gives the sizes. The first block
 // has the list of the level's tags and names the two that the game reads first, the scenario and the common settings.
+// The game rounds each read up to a whole disk sector. At 0xfffffff0 bytes the rounded size wraps to zero,
+// so the game reads no second block. The first block must still hold the tag header.
+// At 0xf0000000 bytes the rounded size stays large, so even a second block cannot fit.
 
 #include "../../../src/maps/map_tags_and_load_progress.cpp"
 #include "made_level.h"

@@ -109,8 +109,11 @@ struct port_own_row
    four bits name the register (PORT_REG_ZERO and the others in
    graphics_plan.h). Bit 0x10 takes its alpha. Without that bit an alpha
    input takes blue. The top three bits choose the mapping of the value.
-   color_out and alpha_out name the registers for the second product, the
-   first product and their sum, four bits each from the lowest.
+   color_out and alpha_out have three destination fields, four bits each
+   starting at the low end. They specify where to write the second product,
+   the first product and their sum. A zero field discards the result.
+   With bit 0x4000 set, the third field directs the product that R0's
+   alpha selects instead of the sum.
    abcd and efg hold the inputs of the final combiner.
    See port_combine in graphics_pixel_colour.c. */
 
@@ -447,9 +450,10 @@ static struct port_own_ramps
 
 #define OWN_RAMP_ROWS (sizeof(port_own_ramps) / sizeof(port_own_ramps[0]))
 
-/* Returns the output word of a combiner stage that does part of the ramp's doublings. The stage
-   doubles twice for more than FROM + 1 doublings, once for FROM + 1 and not at all for fewer.
-   FROM counts the doublings that other stages do first (the game's filter_output_shift). */
+/* Returns the output word that doubles the ramp zero, one or two times at this stage.
+   FROM counts the doublings already accounted for elsewhere, including the one reserved
+   for the final stage. The output doubles once for FROM + 1 doublings and twice for
+   more (the game's filter_output_shift). */
 static DWORD port_own_shift(int doublings, int from)
 {
 	return (doublings > from + 1 ? 0x20000u : doublings > from ? 0x10000u : 0) | 0xd00u;

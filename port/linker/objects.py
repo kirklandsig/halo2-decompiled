@@ -159,7 +159,8 @@ def read_symbols(obj):
 
 
 def own_symbols(obj):
-    """read_symbols by elf_symbols alone: None where it is the tools' to read."""
+    """Read the object's symbols directly from its ELF bytes.
+    Return None if the file cannot be read or elf_symbols cannot handle it. The caller can then try nm and readelf."""
     try:
         return elf_symbols(Path(obj).read_bytes())
     except OSError:
@@ -193,7 +194,8 @@ def symbols_of(objs, jobs):
 
 
 def nm_fields(result, maxsplit=-1):
-    """Yield the fields of each nm line. Split only twice for code names that may contain spaces.
+    """Yield the fields of each nm line. By default, split at every run of whitespace.
+    Pass maxsplit=2 to keep a code name with spaces together in the third field.
     Callers choose the command because object files, linked programs and shared libraries need different nm options."""
     for line in result.stdout.splitlines():
         yield line.split(None, maxsplit)

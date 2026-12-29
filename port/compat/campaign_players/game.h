@@ -71,7 +71,7 @@ void script_calls(s_hs_builtin_signature const &function);
 /* Ask the script to place the unit at a flag and bring its partner along if it has one.
    The flag stands at x = the flag's number. Either unit can fail to find room. */
 void script_places(long number, short flag);
-/* where a unit is */
+/* Return the x coordinate of the unit in this slot. */
 real place_of(long number);
 /* Return the player number at this zero-based position in a fresh script list, or -1 past the end. */
 long script_player(long place);

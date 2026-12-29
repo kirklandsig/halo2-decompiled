@@ -1,15 +1,16 @@
 # The tests
 
-An index of the usual tests, a line for each. The README of each folder has the rest, and what they need. Run them from
-the checkout's root; each script is a separate command. None in the table opens a window on the display. One needs your
-copy of the game and says so, `same_levels.py`.
+Run these tests from the checkout's root with the [Linux build tools](building.md#the-tools).
+Run each script separately with `python3`. Where only a file name is given, use the folder of the
+preceding script in that row. Each folder's README lists further tests and what they need.
+None in the table opens a window on the display. Only `same_levels.py` needs your copy of the game.
 
 - `TAG` is the name of a build under `build/port`, such as `work` from
   [First steps for work](../README.md#first-steps-for-work). `COMMIT` is the Git revision to compare with.
 - [Set up Wine](../link/docs/running.md#running-under-wine) before running Windows tests.
   No test updates your Wine folder or stops a Wine process that it did not start itself.
-- Tests may run beside each other, each in a checkout of its own. A busy PC makes them longer
-  and changes no answer ([below](#a-check-on-a-busy-pc)).
+- Tests may run beside each other, each in a checkout of its own. Run tests that make networks
+  one at a time ([why](#a-check-on-a-busy-pc)).
 
 | Command, from the checkout's root | What it tests |
 | --- | --- |
@@ -27,8 +28,8 @@ copy of the game and says so, `same_levels.py`.
 | `python3 port/compat/two_forms_test.py` | functions with code under `GAME_BUILD`. Each case says which results must agree with that code switched on and off, and which must differ |
 | `python3 port/compat/network_limits_test.py` | network messages that say more than there is room for: the state of a running game, a request to join, a party's list, a game in the list, voices, and what happens in the game; and messages that speak for another machine. The game's own functions refuse each message, or limit a number in it to the room there is. `--wine` and `--arm` run the tests as Windows and ARM programs |
 | `python3 port/compat/file_limits_test.py`, `port/compat/level_limits_test.py` | the same for a file that cannot be read back or holds too much, and for a level that somebody made with more of something than the game has room for: there the game goes on without the surplus; also with `--wine` and `--arm` |
-| `python3 port/compat/same_code.py COMMIT` | no test, a comparison for a clean-up of the game's source: whether every function still makes the same code for the port as COMMIT's source does |
-| `python3 port/compat/evaluation_order_test.py` | that no result of the game's source depends on which part of an expression is worked out first, which C++ leaves to the compiler |
+| `python3 port/compat/same_code.py COMMIT` | after a clean-up, compares the port's machine code with that of `COMMIT` for changed game files and files that include a changed header. `--all` compares every game file |
+| `python3 port/compat/evaluation_order_test.py` | looks for parts of an expression that the compiler may evaluate in either order, where one writes what the other reads or writes. It accepts all such cases in functions listed in `KNOWN` |
 | `python3 port/compat/assembly_carry_test.py` | that a register one of the game's assembly blocks sets reaches the next block, which clang does not promise; run it with a new compiler |
 | `python3 port/compat/campaign_players_test.py` | the campaign for three or four on one screen, on a made-up game: how many players its options may have, beside whom one begins, who goes with whom where a level's script moves two, who rides and who waits where it has machines for two, who counts as fallen, what becomes of a unit that is kept back, and what the computer's soldiers know of each; and that without the setting nothing changes |
 | `python3 port/compat/reciprocal_test.py`, `port/compat/replaced_names_test.py` | the tables of approximate reciprocals, against an Intel processor's own, and the routines the game's assembly blocks call; that the port's function is kept where the game has a body of the same name. `reciprocal_test.py --windows` runs its tests as Windows programs under Wine |
@@ -47,16 +48,17 @@ copy of the game and says so, `same_levels.py`.
 | `port/longrun/test.py`, `port/longrun/evening_test.py` | the first: counters that come round. The second, with no game: the made-up player and its scripts, which play an evening, close the window, pull gamepads out and press every key |
 | `python3 port/checks/test.py` (`--windows`: the race detector in a Windows program too, under Wine) | the checkers' marks on the game's pools, page caches, heaps and level data, the race detector, their reports, the table of values at odd addresses and the list of known places, the comparison of two builds, and each fault mended |
 
-**To play the menus on your own copy**, run `python3 port/menus/run.py --data copy` with the folder
-that holds `maps` in place of `copy`. Status 1 means a path through the menus differed from its script.
-Look in `build/menus/NAME.txt` for the screen and menu entry at each press.
+**To play the menus on your own copy**, run `python3 port/menus/run.py --data copy` with your disc image
+or the folder that holds `maps` in place of `copy`. The last line says how many paths went as written.
+Status 1 means a path differed from its script or the runner could not complete the check.
+Look in `build/menus/NAME.txt` for the screen and menu entry at each press, with the script's name in place of `NAME`.
 
 **Values that nobody has set.** A variable or a block of memory that was never written often holds 0, and a mistake
 stays hidden until it holds something else. [Garbage in all of them](../compat/README.md#the-tests) finds such places.
 
 ## A check on a busy PC
 
-A check may take longer on a busy PC. It may not give another answer. For a new one:
+A busy PC may slow a check down. It should not change the result. When writing a check:
 
 - Wait for what happens and not for a time. A limit is there against standing still for ever, so it is a minute or more.
 - Give the code a clock that the test moves on. The link puts it in front of the system's. `port/runtime/test_clock.h` has
@@ -67,11 +69,12 @@ A check may take longer on a busy PC. It may not give another answer. For a new 
 - Take free ports from the system, and a folder of its own for each run. Wine's programs in one folder share what they know
   of the display: a test that looks at windows makes one of its own with `port/test_wine_folder.py`.
 - Make a disc image, a folder of the game's files or a map with `port/test_discs.py`: they are made up and small. No
-  test needs a real disc.
+  test of the disc reader needs a real disc.
 - Write a stand-in program with `port/test_programs.py` when the test has several threads. The system refuses to start a
   file that somebody has open to write to, and a start on another thread can hold it so for a moment.
 
 The sound outputs play by the PC's clock, and the two whole games of `port/online/home_network_test.py` answer each other
 by it. A part or a layout that failed while the PC held programs up (`port/test_witness.py`) is run again, five times in
-all at most, and the report says so. A fault of the port's fails in every run. The kernel has one lock for all networks
-of a PC: run the tests that make some one after another, or a game waits for seconds until it hears of a card that came.
+all at most, and the report says so. A successful retry can still hide an intermittent fault.
+The kernel uses one lock for all the PC's networks. While one test makes or removes a network,
+another can wait seconds for the list of network cards.

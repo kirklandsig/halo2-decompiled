@@ -38,7 +38,9 @@ class RunnerTest(unittest.TestCase):
             self.assertEqual(runner.processes("test"), [runner.Process(0, "check.exe", {"/a folder/check.exe"})])
 
     def test_launcher_game_and_helpers(self):
-        """A helper may precede the game and may outlive the status file."""
+        """Check that a helper can start before the game and keep running after
+        the game exits and the status file appears.
+        """
         helper = SimpleNamespace(files=set())
         snapshots = [[], [helper], [self.game, helper], [helper], []]
         poll = 0

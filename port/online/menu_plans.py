@@ -382,8 +382,10 @@ def game_plan(name, args, guests):
 
 
 def plan_of(name, script, args, guests, made_guests):
-    """The steps of copy NAME: the plan SCRIPT names, changed by the command
-    line. MADE_GUESTS: how many the copy signs in with new profiles."""
+    """Return the steps for copy NAME using SCRIPT and the command-line options.
+    MADE_GUESTS counts the extra gamepads that try to create profiles
+    on the sign-in screen. GUESTS determines whether game plans include
+    guest sign-in in the lobby."""
     plan = game_plan(name, args, guests) if script in GAME_PLANS else list(PLANS[script])
     if made_guests:
         plan.insert(plan.index(("press", SIGN_IN_SCREEN, "a-button", 2)), ("make-guests",))

@@ -127,7 +127,10 @@ static const own_call g_calls[] = {
 	{"ioctlsocket", (const void *)&ioctlsocket},
 };
 
-/* a handle of the runtime's table: 0x1000 + 4 * index (docs/calls.md, "Handles") */
+/* Returns true if the value has the form of a runtime handle.
+   The value is 0x1000 + 4 * index for one of 4096 slots.
+   This check does not tell whether the slot is in use.
+   See docs/calls.md, "Handles". */
 static bool runtime_handle(HANDLE handle)
 {
 	unsigned long value = (unsigned long)handle;

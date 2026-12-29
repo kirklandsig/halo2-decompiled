@@ -1,7 +1,7 @@
-"""Check how the graphics tools report build failures and test results, and verify the frame checksum.
-The tests cover run_built, for a test built like the game, and run_host_test, for a host C test.
-Nothing is compiled or started. The calls that would do it are replaced, so the tests need no
-compiler and no graphics driver."""
+"""Check how the graphics tools build tests, report results and compute the frame checksum.
+The build checks cover the order of objects, which warnings count as failures and when a failed build stops.
+The result checks cover run_built for a test built like the game and run_host_test for a host C test.
+The tests replace the calls that compile and start programs. They need no compiler or graphics driver."""
 
 import contextlib
 import io

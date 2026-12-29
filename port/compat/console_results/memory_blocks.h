@@ -19,7 +19,9 @@ static int port_block_count;
 static long port_room[0x4000];
 static long port_bytes_used;
 
-/* Fills each block with 0xcd and keeps its requested size and tag outside the block, in port_blocks. */
+/* Fills each block with 0xcd and records its requested size and tag in port_blocks.
+   Tests must leave enough room in port_blocks for every allocation and in port_room for the blocks,
+   including the rounding and the gap after each block. The allocator checks neither limit. */
 class c_port_memory : public c_physlib_memory_allocator
 {
 public:

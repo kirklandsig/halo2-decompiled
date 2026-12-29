@@ -19,9 +19,9 @@
    The incoming arguments stay on the game's stack. The compiler assumes
    they are aligned. With 16 bytes or more of fixed arguments (two doubles
    or four pointers), it can copy them in one move that faults on a
-   misaligned stack. These functions read each fixed argument separately
-   with PORT_GAME_READ. Functions with variable arguments pass those
-   arguments on as a list.
+   misaligned stack. Functions with at least 16 bytes of fixed arguments
+   use PORT_GAME_READ to read each one separately. Functions with
+   variable arguments pass those arguments on as a list.
 
    The comments say what the game relies on. check_runtime in
    port/linker/tests/linux_names.py tests the calls the compiler makes, from a

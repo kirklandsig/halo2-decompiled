@@ -6,10 +6,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* The level is looked at in windows of five seconds, or of four times the queue's lead if that is
-   longer. Two windows in a row far enough to the same side of the level to keep are a drift. A
-   jump in the host alone can be a change to a device with another delay: the
-   level to keep then moves with it. */
+/* Measure the level over five seconds or four times the queue's lead,
+   whichever is longer. Two successive checks beyond the threshold on the
+   same side of the target indicate drift. A sudden change in the host's
+   share alone may mean a new device has a different delay. Skip that check
+   and use the next full window to adjust the target for the change. */
 enum { follow_window_frames = 5 * sound_output_rate };
 /* What the queue holds this soon is its usual part. */
 enum { follow_first_frames = sound_output_rate / 2 };

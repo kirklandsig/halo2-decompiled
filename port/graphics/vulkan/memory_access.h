@@ -12,9 +12,13 @@ char const *port_vulkan_depth_format_name(void)
 	return port_vk_depth_float ? "32-bit float depth and 8-bit stencil" : "24-bit depth and 8-bit stencil";
 }
 
-/* The game is about to read or write at PHYSICAL, and nobody knows how much. The image
-   over it is copied to the memory where it is newer, and the memory counts as newer from
-   here on, as the game may write. why: what asked for the copy, for the notes */
+/* Copies newer pixels and carried bytes back to memory before the game
+   accesses an unknown number of bytes at physical. Use
+   port_vulkan_memory_range when the size is known.
+   If an active image covers the address, the copy covers the whole image.
+   Otherwise, the backend checks for carried bytes in the next 4 MB.
+   Outside check mode, memory then counts as newer because the game may
+   write to it. why identifies what requested the copy for the notes. */
 void port_vulkan_memory_access(DWORD physical, int why)
 {
 	struct port_vulkan_image *image;

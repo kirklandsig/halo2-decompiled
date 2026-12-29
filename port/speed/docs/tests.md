@@ -1,14 +1,16 @@
 # The tests of the drawing
 
-After a change to the software drawing, run these from the repository's root.
+After a change to the drawing on the processor, run these from the repository's
+root on Linux. See [The tests](../README.md#the-tests) for the tools you need.
 Neither suite needs the game's files.
 
     python3 port/speed/test.py
     python3 port/graphics/test.py
 
 The first should end with `0 fail`. The second should exit with status 0.
-Its report is `build/port/graphics/summary.txt`. Check which tests ran.
-A missing Vulkan device can leave some out.
+Its report is `build/port/graphics/summary.txt`. Look for `NOT RUN` to see
+which tests were left out and why. Keep a copy of the report before the
+next run replaces it.
 
 The graphics suite clears the caller's settings. To pass one through, use
 `--graphics` on the speed suite. For example,
@@ -23,11 +25,14 @@ per run. The frame checksums must stay the same in every run.
     HALO2_PORT_RASTER_COARSE=check   HALO2_PORT_RASTER_JOIN=0
     HALO2_PORT_PIXEL_PLAN=check      HALO2_PORT_RASTER_BAND=check
 
-The last two draw a pixel at a time. Two runs of `depth_test.cpp` compare
-that with eight and with four pixels at once. They set
+`HALO2_PORT_PIXEL_PLAN=check` and `HALO2_PORT_RASTER_BAND=check` draw a
+pixel at a time. Two runs of `depth_test.cpp` compare that with the
+[form the processor chooses](how_a_frame_is_drawn.md#a-triangle-in-a-band)
+and with four pixels at once. They set
 `HALO2_PORT_PIXEL_PLAN`, `HALO2_PORT_RASTER_BAND` and `HALO2_PORT_PIXEL_WIDE`
 themselves, so a value you pass for one of these does not reach them.
-`HALO2_PORT_PLACES=check` is not taken here: the graphics suite runs it by
+`--graphics` accepts only names beginning with `HALO2_PORT_PIXEL_` or
+`HALO2_PORT_RASTER_`. The graphics suite runs `HALO2_PORT_PLACES=check`
 itself.
 
 **The host tests** are small C programs in `port/speed/host/`. A test
@@ -41,7 +46,7 @@ finds a difference or had nothing to compare.
 
 | Test | What it proves |
 | --- | --- |
-| `host/level_bound_test.c` | where the bound says "level 0 over the whole triangle", the pixels' own levels are 0: every pixel of a box of fewer than 600, else 600 looks along the edges and across it; each case stands at the bound's very edge; flat textures and cube maps |
+| `host/level_bound_test.c` | where the bound predicts texture level 0 throughout a box of pixels, each pixel tested gives level 0. The test checks every pixel in a box of fewer than 600 pixels. Otherwise it samples 600 along the edges and across the box. It uses the largest scale the bound accepts, for flat textures and cube maps |
 | `host/wide_reads_test.c` | eight reads at once give the bits of the plain reads, for each format they are made for and every address mode; volumes in every address mode, inside and past their borders, against the plain read; a cube map's reads are counted by their levels; a kept level is worked out again when its bytes change and is never stale; a notice that some memory may change marks the kept levels over it and no others |
 | `host/card_bytes_test.c` | a texture's level straight to bytes for the graphics card, each of the 14 kinds, against the decoded values over their divisors, and four neighbours together; with `time` it says how long a texel takes each way |
 | `host/several_reads_test.c` | several reads a pixel, and a texel's alpha that leaves the pixel out, against the rule worked out again in double precision |
@@ -58,7 +63,7 @@ finds a difference or had nothing to compare.
 | `host/hidden_blocks_test.c` | scenes with every depth function and stencil, with and without the hidden blocks left out: the same colours, depths and stencils |
 | `host/queued_corners_test.c` | a queued draw's triangles, kept as vertices and corners' numbers, against the same written out: each vertex that an indexed draw names once, small draws put behind it, the numbering of the vertices begun again before its numbers run out, with no triangle changed, the memory given back at its bound, a draw refused without memory |
 | `host/joined_draws_test.c` | small draws joined, and half of all given by their corners, against the same draws apart and written out, with one thing after another changed or put between them |
-| `host/waiting_bands_test.c` | draws, clears and copies over pictures that overlap in one memory, draws whose pixels are asked for there and then, and a second thread that waits: the same memory and pixels counted at once and through the queue, under sixteen settings of the queue; held to two and to four processors, the last thread draws only while the game's sleeps; with most lists refused memory no draw is lost |
+| `host/waiting_bands_test.c` | draws, clears and copies over pictures that share memory, with some pixel counts needed at once and a second thread waiting for the queue. The memory and pixel counts must be the same with and without the queue, under sixteen settings. On two and on four processors the last drawing thread works only while the graphics device's thread sleeps. No draw is lost when most requests for memory for the lists fail |
 | `host/stipple_test.c` | the stipple pattern's holes keep what was there, in every form of the drawing on the processor, and a queued draw keeps its pattern |
 | `host/half_rows_test.c` | with every second row, or every second row and column, left out, the pixels worked out have their usual bytes and the others copy them, also where a light leaves a color as it was but writes a depth; draws the setting must not reach stay whole |
 
@@ -77,11 +82,14 @@ show up in the picture.
     python3 port/speed/test.py --arm
 
 This builds the drawing tests for 64-bit ARM and runs them under
-`qemu-aarch64`. It needs clang, `ld.lld`, `taskset` and the ARM headers
-under `/usr/aarch64-linux-gnu/include`. Each emulated program runs on
+`qemu-aarch64`. See [The tests](../README.md#the-tests) for the tools
+and headers. Look for `0 fail`. Each emulated program runs on
 one host processor because the emulator can give threads on different
 processors a different order of memory accesses. The PC-only tests
-and the tools' checks are left out.
+and the tools' checks are left out. The comparison of `vector_steps_test.c`
+on the PC and on ARM runs in the ordinary PC suite. Without the ARM tools
+that suite prints `the vector steps: not compared` and can still end with
+`0 fail`.
 
 **In the whole game** a scripted player reaches draws the host tests
 may miss. This run needs [your own game files](../../docs/playing.md#your-copy-of-the-game).

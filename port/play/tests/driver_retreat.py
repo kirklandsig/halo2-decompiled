@@ -354,7 +354,8 @@ def retreat_returns():
 
 
 def ahead(off):
-    """A box so far ahead of the unit."""
+    """Return a unit cube with its lower corner at (off, 0, 0).
+    The driver measures horizontal distance to the center at (off + 0.5, 0.5)."""
     return level_box((off, 0.0, 0.0), (1.0, 1.0, 1.0))
 
 

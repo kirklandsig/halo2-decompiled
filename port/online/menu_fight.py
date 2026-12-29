@@ -108,8 +108,9 @@ AIM_UP = 0.05           # aimed this far above the target's centre
 # lets one pause for HOLD ticks in each cycle of WALK_FIRST + HOLD ticks.
 # The pause comes first if the enemy is visible and last otherwise.
 WALK_FIRST, HOLD = 300, 600
-FEW_ROUNDS = 30         # with no more than these left, the player walks over the place its last enemy fell at
-                        # (the game takes a weapon's rounds when a player with the same one walks over it)
+FEW_ROUNDS = 30         # With this many rounds or fewer, the player may seek ammo at its last enemy's
+                        # last known position. Walking over a matching weapon can refill the player's
+                        # reserve up to its limit.
 AMMO_PICKUP_DISTANCE = 0.4
 AMMO_SEARCH_TICKS = 300
 
@@ -687,10 +688,12 @@ class Fighter:
                       struct.unpack_from("<3f", raw, OBJECT_CENTRE), body)
 
     def look_round(self):
-        """Reads the players, the scores, the view and the local player's rounds.
-        Returns False when there are no players to read, no local player or no
-        view. Returns True even when the local player has no unit or its record
-        is missing."""
+        """Read the players, scores, view and local player's ammunition.
+        Return False if the player pool or its data is missing, the pool's
+        high-water mark exceeds SCORE_PLAYERS, the local player handle is
+        0xffffffff or the view angles are missing or invalid.
+        Otherwise return True, even if no player record is readable or the
+        local player has no unit."""
         m = self.memory
         pool = m.pointer("g_player_records")
         if not pool:
@@ -812,8 +815,10 @@ class Fighter:
         return True
 
     def round_goes_on(self, t, scores):
-        """Whether the round is played now. Keeps the game's record, and notes
-        its end and each score that is not as in SCORES, the last look's."""
+        """Return True while the round is in play. Update the game record
+        and note when the round ends. Compare the current scores with
+        SCORES from the last look. Log changes unless SCORES is empty
+        and all the current scores are zero."""
         m = self.memory
         game = self.games[-1] if self.games else None
         engine = m.pointer("g_multiplayer_match_state")
@@ -973,9 +978,9 @@ class Fighter:
         self.steer(SEARCH_READS, (), self.walk(yaw), self.look(yaw, 0.0))
 
     def next_place(self):
-        """A point ahead on the way for the player to go straight to, and
-        whether it has to jump there. The way is given up when the player has
-        come off it."""
+        """Return the next point to steer toward and whether to jump.
+        If the player is too far off the route, use it for this move
+        and clear the saved route so the next move needs a new one."""
         mine, ways, way = self.players[self.me], self.ways, self.way
         off = None
         for i in range(self.way_at, min(len(way), self.way_at + NEAREST_POINTS)):

@@ -1,13 +1,16 @@
 # How fast it is today
 
-These measurements are for the port's software drawing unless a table
-says otherwise. The host was a server with 56 processors at about 3 GHz.
+These measurements show how many processors the game kept busy and
+where the time of a frame went. The host was a server with 56 processors
+at about 3 GHz. The runs used software drawing unless they say otherwise.
+See [Which setting for which PC](#which-setting-for-which-pc) to choose
+how much of the picture to draw.
 
-**Work a frame** is the processor time of all threads added together. At 30
-frames a second there are 33.3 ms for each frame, so 120 ms of work keep nearly
-four processors busy. The title screen took 99 ms a frame. The levels in
-play took 107 to 131 ms, and one frame in twenty more than 160 to 220
-([the frames a second by processors](#which-setting-for-which-pc)).
+**Work a frame** is the processor time of all threads added together.
+At 30 frames a second there are 33.3 ms of elapsed time for each frame.
+So 120 ms of work a frame keeps nearly four processors busy. The title
+screen took 99 ms of work a frame. In play the averages ranged from
+107 to 131 ms.
 
 **The slowest places** are, in the first level, its opening scenes, the
 scenes of 700 to 750 draws with many lights, and the last one, where glass and
@@ -22,17 +25,17 @@ added to the picture.
 
 **The main thread** took 6 to 12 ms a frame in play for its own work, and 9 to
 18 ms in the busiest tenth of the frames. More drawing threads cannot share that
-work. About two thirds went on turning the game's calls into draws,
-naming their triangles and writing them into the queue. Naming them by their
-corners took 7.6% off this thread in the first level's steady scene (22.3 to
-20.6 ms when that was measured, error 1.8%, both ways by turns in one run).
+work. About two thirds of it went on turning the game's calls into draws,
+[naming their triangles by their corners](how_a_frame_is_drawn.md#from-the-games-call-to-a-draw)
+and writing them into the queue.
 
 **The main thread on the Vulkan path.** [`--graphics quiet`](measuring.md#one-run) puts a
 [stand-in](../host/quiet_card.c) in place of the Vulkan driver. It
 accepts the commands and draws nothing. These times leave out the work
-of a real driver and card. They were measured with ordered attachment
-reads: a pass can read its own colors in the order the pixels are drawn.
-`QUIET_ORDER=1` turns these reads on.
+of a real driver and card. For these runs the stand-in reported that a
+pass could read its own colours and depths in the order the pixels are
+drawn. To ask for this, add `--env QUIET_ORDER=1` to the `run.py`
+command. By default the stand-in reports neither kind of ordered read.
 
 In a player's build the main thread took 12 to 13 ms a frame in the
 first level's steady scene (570 draws) and 15 to 21 ms in the opening
@@ -55,6 +58,8 @@ other files and the clock reads used to measure the run.
 
 These are suggestions for the software path. `HALO2_PORT_RASTER_HALF` trades detail for speed by
 [drawing fewer pixels](how_a_frame_is_drawn.md#fewer-pixels-when-asked).
+The first column suggests a setting for your PC. The last column compares
+all three settings on the same four processors.
 
 | Processors free for the game | Setting | Work a frame, first level in play | On four processors |
 | --- | --- | --- | --- |
@@ -66,7 +71,8 @@ These are suggestions for the software path. `HALO2_PORT_RASTER_HALF` trades det
 or four at a time without it ([the forms](how_a_frame_is_drawn.md#a-triangle-in-a-band)).
 The same recorded frames were drawn repeatedly in each form on the one host,
 which has AVX2, by one thread that nothing disturbed. The figures give the
-drawing alone, without the game's own work: the mean, and the slowest frame.
+drawing alone, without the game's own work. Each entry gives the mean
+time a frame, with the slowest frame in brackets.
 
 | Frames | AVX2 | without it | without SSE4.1 |
 | --- | --- | --- | --- |
@@ -92,13 +98,15 @@ game aims at 30 frames a second:
 | four | 26 to 27 | 30 | 29.6 | 30 |
 | two | 18 | 18 | 20 | 25 |
 
-With eight, the work of all threads was 131 ms a frame in the first level (119 in
-the runs of the table by setting), 126 in
-the third, 115 by the sea and 107 with four players. One frame in twenty took
-more than 160 to 220 ms. Programs that share the processors slow the game more
-than their own work explains, as a thread that loses its processor holds up the
-others: with twice as many programs at work as processors, four of them gave 17
-to 27 frames a second.
+With eight processors, all threads together averaged 131 ms of work a
+frame in the first level (119 in the separate runs by setting), 126 in
+the third, 115 by the sea and 107 with four players. Depending on the run,
+the slowest frame in twenty took more than 160 to 220 ms of work.
+
+Programs that share the processors slow the game more than their own work
+explains. A drawing thread that loses its processor can hold up the others.
+With twice as many programs at work as processors, the game ran at 17 to 27
+frames a second on four processors.
 
 **In play with the stand-in**, two processors nearly kept 30 frames a second:
 29 in the first level, 29.5 by the sea in a late level and 28 with four players.
@@ -115,14 +123,19 @@ the twelve multiplayer maps they were on.
 
 At 36 ms the main thread alone exceeds the 33.3 ms available. With
 software drawing, four players took 107 ms a frame across all
-threads. A slow run also gives each frame more game updates, two at the
-most: below 15 frames a second the game itself slows down.
+threads. In ordinary local play at normal speed the game can run at most
+two updates a frame (`game_time_compute_frame_ticks` in `src/main/game_time.cpp`).
+Below 15 frames a second it falls behind its 30 updates a second.
 
-**Loading a level** goes by frames: while the game copies the map it draws a
-picture, waits for the next vertical blank and lets the copy go on for 12 ms
-before the next picture. The port supplies those
-[clock ticks](../../graphics/docs/device.md#a-frames-way-to-the-screen) at 60 Hz
-or 50 Hz. From the difficulty screen to the first level took 7 to 10 s while the
+**Loading a level.** While the game copies the map piece by piece, the port
+lets the copy advance between pictures of the progress screen. The next
+picture is due 12 ms after the last one finishes. If the copy cannot get
+a buffer, the game draws again at once (`include/maps/map_copy_pace.h`).
+Presenting a picture can also mean waiting for a
+[vertical blank](../../graphics/docs/device.md#a-frames-way-to-the-screen).
+The port supplies 60 blanks a second, or 50 where the settings say so.
+
+From the difficulty screen to the first level took 7 to 10 s while the
 game copied the map to its cache, and 3.6 s on a later load. With software
 drawing such a frame takes about 50 ms of all threads, so a PC whose processors
 cannot do that between two blanks loads more slowly.

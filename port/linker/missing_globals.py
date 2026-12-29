@@ -215,8 +215,9 @@ def declared_at(link, ident, users, measured_in):
 
 def stand_in_size(measured, top, users, tried):
     """Return the stand-in's size in bytes and an explanation of the estimate.
-    measured is the result from global_sizes or (None, None, None). Use the whole
-    variable's size when available. Otherwise cover the element at the highest
+    measured is one entry from global_sizes, (bytes, 'whole' or 'element', game file),
+    or (None, None, None) if the measurement fails. Use the whole variable's size
+    when available. Otherwise cover the element at the highest
     constant offset, or allow UNMEASURED_ACCESS_BYTES there if the element size
     is unknown. Both estimates reserve at least GLOBAL_FLOOR bytes.
     top is the highest constant offset or None. Treat a missing offset as zero.

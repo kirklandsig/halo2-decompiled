@@ -83,7 +83,7 @@ def answers_of_the_process():
     # (between two structures the game has none loaded)
     assert got[6]["end"] == "failed" and got[7]["end"] == "there", got[6:]
     mid = got[1]["way"]
-    assert max(math.dist(q[:2], WORLD((2.0, -0.5, 0.0))[:2]) for q in mid) > 1.5, mid         # (round the wall's end)
+    assert max(math.dist(q[:2], WORLD((2.0, -0.5, 0.0))[:2]) for q in mid) > 1.5, mid         # The route reaches more than 1.5 units from this point. The start alone meets that test.
     path = os.path.join(kept, "3.0.pickle")
     before = os.stat(path).st_mtime_ns
     held = WORLD((1.5, 1.5, 0.0))

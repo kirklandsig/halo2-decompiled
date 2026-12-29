@@ -31,6 +31,7 @@
 
 /* the longest wait for a socket, in milliseconds: it is there for what never comes */
 #define PORT_TEST_WAIT 60000
+#define PORT_TEST_LOOPBACK 0x7f000001u
 
 /* whether a UDP port on any address is free now (each host's part) */
 static int port_test_udp_free(unsigned int port);
@@ -77,7 +78,7 @@ int PORT_TEST_CALL port_test_free_base(unsigned int *base)
    interface; 0 when sent */
 int PORT_TEST_CALL port_test_send_raw(unsigned short port, const void *data, int length)
 {
-	return port_test_send_from(0x7f000001u, port, data, length, 1);
+	return port_test_send_from(PORT_TEST_LOOPBACK, port, data, length, 1);
 }
 
 /* Sum the squared samples in a decoder frame or a stretch of recorded sound. */
@@ -104,7 +105,7 @@ int PORT_TEST_CALL port_test_codec_recovers(void)
 	unsigned char frame[PORT_VOICE_CODEC_BYTES];
 	short speech[PORT_VOICE_CODEC_SAMPLES], heard[PORT_VOICE_CODEC_SAMPLES];
 	const int frames_per_second = PORT_VOICE_CODEC_RATE / PORT_VOICE_CODEC_SAMPLES;
-	double after = 0, alone = 0;
+	double spoiled_energy = 0, fresh_energy = 0;
 	int i, n;
 	port_voice_encoder_start(&encoder);
 	port_voice_decoder_start(&spoiled);
@@ -119,12 +120,12 @@ int PORT_TEST_CALL port_test_codec_recovers(void)
 		port_voice_encode(&encoder, speech, frame);
 		port_voice_decode(&spoiled, frame, heard);
 		if (n >= frames_per_second)
-			after += port_test_energy(heard, PORT_VOICE_CODEC_SAMPLES);
+			spoiled_energy += port_test_energy(heard, PORT_VOICE_CODEC_SAMPLES);
 		port_voice_decode(&fresh, frame, heard);
 		if (n >= frames_per_second)
-			alone += port_test_energy(heard, PORT_VOICE_CODEC_SAMPLES);
+			fresh_energy += port_test_energy(heard, PORT_VOICE_CODEC_SAMPLES);
 	}
-	return alone > 0 && after > alone / 2 && after < alone * 2;
+	return fresh_energy > 0 && spoiled_energy > fresh_energy / 2 && spoiled_energy < fresh_energy * 2;
 }
 
 /* ---- the test's clock ----
@@ -239,13 +240,15 @@ int PORT_TEST_CALL port_test_speech(const char *name, int rate)
 	static double sound[PORT_TEST_SPEECH * PORT_TEST_RATE / 1000];
 	const int samples_per_vowel = PORT_TEST_RATE / 5;
 	const int count = (int)(sizeof(sound) / sizeof(sound[0]));
-	double place[3] = { 730, 1090, 2440 }, memory[3][2], phase = 0, before = 0, most = 1e-9;
+	double resonances[3], memory[3][2];
+	double phase = 0, last_pulse = 0, peak = 1e-9;
 	unsigned char header[PORT_TEST_WAV_HEADER_BYTES] = {
 		'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0, 0, 0, 1, 0, 1, 0,
 		0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 16, 0, 'd', 'a', 't', 'a' };
 	const unsigned int sample_bytes = 2 * (unsigned int)count;
 	FILE *file;
 	int i, j, word;
+	memcpy(resonances, vowels[0], sizeof(resonances));
 	memset(memory, 0, sizeof(memory));
 	for (i = 0; i < count; i++)
 	{
@@ -257,25 +260,26 @@ int PORT_TEST_CALL port_test_speech(const char *name, int rate)
 			if (in > 0 && out > 0)
 				loud = in < 30 ? in / 30 : out < 60 ? out / 60 : 1;
 		}
+		/* The pitch modulation advances one radian every 190 ms. */
 		phase += (120 + 30 * sin(time / 190)) / PORT_TEST_RATE;
 		if (phase >= 1)
 			phase -= 1;
 		pulse = phase < 0.6 ? (phase / 0.6) * (phase / 0.6) * (1 - phase / 0.6) * 6.75 : 0;
-		value = (pulse - before) * loud;
-		before = pulse;
+		value = (pulse - last_pulse) * loud;
+		last_pulse = pulse;
 		for (j = 0; j < 3; j++)
 		{
 			double r = exp(-M_PI * widths[j] / PORT_TEST_RATE), c, next;
-			place[j] += (vowel[j] - place[j]) * 0.004;
-			c = 2 * r * cos(2 * M_PI * place[j] / PORT_TEST_RATE);
+			resonances[j] += (vowel[j] - resonances[j]) * 0.004;
+			c = 2 * r * cos(2 * M_PI * resonances[j] / PORT_TEST_RATE);
 			next = (1 - c + r * r) * value + c * memory[j][0] - r * r * memory[j][1];
 			memory[j][1] = memory[j][0];
 			memory[j][0] = next;
 			value = next;
 		}
 		sound[i] = value;
-		if (fabs(value) > most)
-			most = fabs(value);
+		if (fabs(value) > peak)
+			peak = fabs(value);
 	}
 	file = fopen(name, "wb");
 	if (!file)
@@ -287,7 +291,7 @@ int PORT_TEST_CALL port_test_speech(const char *name, int rate)
 	fwrite(header, 1, sizeof(header), file);
 	for (i = 0; i < count; i++)
 	{
-		int value = (int)floor(sound[i] / most * 12000 + 0.5);
+		int value = (int)floor(sound[i] / peak * 12000 + 0.5);
 		unsigned char bytes[2];
 		port_write_le16(bytes, (unsigned int)value);
 		fwrite(bytes, 1, sizeof(bytes), file);
@@ -378,10 +382,11 @@ int PORT_TEST_CALL port_test_pitch(const char *name, int skip)
 {
 	static short b[PORT_TEST_RATE * 12];
 	int found[PORT_TEST_RATE], count = port_test_sound(name, skip, b, PORT_TEST_RATE * 12), pieces = 0, at, i, j;
-	const int piece = PORT_TEST_RATE * 60 / 1000, shortest = PORT_TEST_RATE / 260, longest = PORT_TEST_RATE / 38;
+	enum { shortest = PORT_TEST_RATE / 260, longest = PORT_TEST_RATE / 38 };
+	const int piece = PORT_TEST_RATE * 60 / 1000;
 	for (at = 0; at + piece + longest <= count && pieces < PORT_TEST_RATE; at += piece)
 	{
-		double alike[PORT_TEST_RATE / 38 + 1], most = 0;
+		double alike[longest + 1], most = 0;
 		double own = port_test_energy(b + at, piece);
 		if (own < 1.0e6 * piece)
 			continue;

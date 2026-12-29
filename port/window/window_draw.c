@@ -69,10 +69,10 @@ void port_window_draw_ask(void)
 
 /* the shape the frame is shown at: its own (square pixels), or a third
    wider, as a wide television stretches it, 16:9 for the game's 640 x 480 */
-static void port_window_shape(unsigned frame_width, unsigned frame_height, unsigned *across, unsigned *down)
+static void port_window_shape(unsigned frame_width, unsigned frame_height, unsigned *ratio_x, unsigned *ratio_y)
 {
-	*across = port_window_view.wide ? 4 * frame_width : frame_width;
-	*down = port_window_view.wide ? 3 * frame_height : frame_height;
+	*ratio_x = port_window_view.wide ? 4 * frame_width : frame_width;
+	*ratio_y = port_window_view.wide ? 3 * frame_height : frame_height;
 }
 
 /* Scale one dimension by the given ratio and round to the nearest pixel. */
@@ -85,7 +85,7 @@ static inline __attribute__((always_inline)) unsigned port_window_scaled_length(
 void port_window_fit(unsigned frame_width, unsigned frame_height, unsigned area_width, unsigned area_height,
 	struct port_window_picture *picture)
 {
-	unsigned across, down, width = 0, height = 0;
+	unsigned ratio_x, ratio_y, width = 0, height = 0;
 	picture->area_width = area_width;
 	picture->area_height = area_height;
 	picture->x = picture->y = picture->width = picture->height = 0;
@@ -97,33 +97,33 @@ void port_window_fit(unsigned frame_width, unsigned frame_height, unsigned area_
 		picture->height = area_height;
 		return;
 	}
-	port_window_shape(frame_width, frame_height, &across, &down);
+	port_window_shape(frame_width, frame_height, &ratio_x, &ratio_y);
 	if (port_window_view.whole)
 	{
 		/* the frame's height times the largest whole factor whose picture
 		   fits. When even the unscaled picture does not fit, any size */
 		unsigned factor = area_height / frame_height;
-		while (factor >= 1 && port_window_scaled_length(frame_height * factor, across, down) > area_width)
+		while (factor >= 1 && port_window_scaled_length(frame_height * factor, ratio_x, ratio_y) > area_width)
 			factor--;
 		if (factor >= 1)
 		{
 			height = frame_height * factor;
-			width = port_window_scaled_length(height, across, down);
+			width = port_window_scaled_length(height, ratio_x, ratio_y);
 		}
 	}
 	if (!height)
 	{
-		if ((unsigned long long)area_width * down <= (unsigned long long)area_height * across)
+		if ((unsigned long long)area_width * ratio_y <= (unsigned long long)area_height * ratio_x)
 		{
 			/* the area is no wider than the shape: any bars above and below */
 			width = area_width;
-			height = port_window_scaled_length(area_width, down, across);
+			height = port_window_scaled_length(area_width, ratio_y, ratio_x);
 		}
 		else
 		{
 			/* wider: bars at the sides */
 			height = area_height;
-			width = port_window_scaled_length(area_height, across, down);
+			width = port_window_scaled_length(area_height, ratio_x, ratio_y);
 		}
 	}
 	if (width < 1)
@@ -143,10 +143,10 @@ void port_window_fit(unsigned frame_width, unsigned frame_height, unsigned area_
 void port_window_natural_size(unsigned frame_width, unsigned frame_height, unsigned scale, unsigned *width,
 	unsigned *height)
 {
-	unsigned across, down;
-	port_window_shape(frame_width, frame_height, &across, &down);
+	unsigned ratio_x, ratio_y;
+	port_window_shape(frame_width, frame_height, &ratio_x, &ratio_y);
 	*height = frame_height * scale;
-	*width = port_window_scaled_length(*height, across, down);
+	*width = port_window_scaled_length(*height, ratio_x, ratio_y);
 }
 
 /* ---- the filter ---- */
@@ -160,7 +160,7 @@ const char *port_window_filter_name(void)
 int port_window_smoothing(unsigned frame_width, unsigned frame_height, unsigned picture_width,
 	unsigned picture_height, unsigned *factor_x, unsigned *factor_y)
 {
-	unsigned across, down;
+	unsigned whole_x, whole_y;
 	*factor_x = *factor_y = 1;
 	if (!frame_width || !frame_height || !picture_width || !picture_height || port_window_view.filter == PORT_WINDOW_NEAREST)
 		return PORT_WINDOW_NEAREST;
@@ -169,18 +169,18 @@ int port_window_smoothing(unsigned frame_width, unsigned frame_height, unsigned 
 			PORT_WINDOW_LINEAR;
 	/* sharp: the largest whole factor each way that the picture holds (1
 	   where the picture is smaller than the frame) */
-	across = picture_width / frame_width;
-	down = picture_height / frame_height;
-	if (!across)
-		across = 1;
-	if (!down)
-		down = 1;
-	if (across * frame_width == picture_width && down * frame_height == picture_height)
+	whole_x = picture_width / frame_width;
+	whole_y = picture_height / frame_height;
+	if (!whole_x)
+		whole_x = 1;
+	if (!whole_y)
+		whole_y = 1;
+	if (whole_x * frame_width == picture_width && whole_y * frame_height == picture_height)
 		return PORT_WINDOW_NEAREST;
-	if (across == 1 && down == 1)
+	if (whole_x == 1 && whole_y == 1)
 		return PORT_WINDOW_LINEAR;
-	*factor_x = across;
-	*factor_y = down;
+	*factor_x = whole_x;
+	*factor_y = whole_y;
 	return PORT_WINDOW_SHARP;
 }
 

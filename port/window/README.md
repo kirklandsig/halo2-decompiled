@@ -2,11 +2,11 @@
 
 `port/window/` shows the game's frames and takes the keyboard and mouse as a gamepad.
 On Linux and Windows a linked program opens no window unless `HALO2_PORT_WINDOW=1`.
-The players' start files and `demo.py` set it for you. On Android the window is on
+The Windows player's program, `play.sh` on Linux and `demo.py` set it for you. On Android the window is on
 by default and the app supplies its own controls.
 
 On Linux, install [the tools and libraries](../docs/building.md#the-tools) first.
-From the repository's root, give `--data` the folder containing `maps` and `default.xbe`.
+From the repository's root, give `--data` your disc image or the folder containing `maps` and `default.xbe`.
 
     python3 port/window/demo.py --data /path/to/copy
 
@@ -43,7 +43,7 @@ checkpoint. In a system link session with other machines it first tells them it 
 | `window_backend.h` | what they and the backends say to each other |
 | `window_library.c`, with `window_library_draw.c`, `window_library_place.c`, `window_library_calls.c`, `window_library.h` | Linux and the Mac: the backend on the SDL library, version 2: the window, its events and its mouse; a frame; size, place, full screen and a display that goes away; the library loaded at run time (`libSDL2-2.0.so.0`) and its calls taken in; what these share |
 | `window_system.c`, with `window_system_input.c`, `window_system_place.c`, `window_system_draw.c`, `window_system_calls.c`, `window_system.h` | Windows: the backend on the system's own window calls: the window, its messages and its thread; the keys, the mouse and the hold on the pointer; size, place and full screen; a frame; the system's calls taken in, with a test's stand-ins; what these share |
-| `window_room.c` | the watch on the addresses and the closes that save a level or leave a session |
+| `window_room.c` | checks for free address space, handles a close that saves a checkpoint or leaves a session, and reads the game's clock |
 | `mouse_look.cpp` | aiming with the mouse itself or by tilting a phone, the half that knows the game; built as a game file is |
 | `demo.py`, with `demo_library.py`, `demo_cards.py`, `demo_sound.py`, `demo_drives.py`, `demo_run.py`, `demo_log.py` | the one command, and the folder for a Windows PC; the window library, the graphics devices, the sound, the kept drives, the link's run, what a run's log tells |
 | `host/vulkan_devices.c` | the list of graphics devices for `demo.py`; no part of the game |
@@ -62,7 +62,9 @@ one `port_system`. `mouse_look.cpp` defines `port_mouse_aims` and `port_mouse_lo
 
 `window.h` uses the C calling convention and no platform types. Both host code and game code can include it.
 Call `port_window_present` on the presenting thread. Its `pitch` is the distance in bytes between the
-starts of two rows. On a long wait the same thread can call `port_window_answer`. It takes events at
+starts of two rows. It must be at least `width * 4` and on Windows a multiple of four.
+Each side of the frame must be between 1 and 8,192 pixels.
+On a long wait the same thread can call `port_window_answer`. It takes events at
 most once every 50 ms and returns 0 on other threads.
 
 | Call | What it does |
@@ -71,7 +73,7 @@ most once every 50 ms and returns 0 on other threads.
 | `port_window_wanted()` | 1 while a window is asked for and has neither failed nor been closed: a device that must copy the picture for it can leave that out otherwise |
 | `port_window_answer()` | the window answered within a long frame; 1 when it took the events |
 | `port_window_mouse_aims(port)`, `port_window_mouse_turn(right, down)` | for `mouse_look.cpp`: whether that port's player aims with the mouse itself; what the motion between the game's last two reads turns the view by, in radians, given once |
-| `port_window_room()`, `port_window_room_refused()`, `port_window_room_driver(call)` | the watch on the addresses: where it stands; an allocation was refused (any thread); the graphics device's own answer whether a piece fits |
+| `port_window_room()`, `port_window_room_refused()`, `port_window_room_driver(call)` | read the state of the [address space check](docs/closing.md#when-the-addresses-run-out), report a failed allocation from any thread, or register the driver's function to test, reserve and release a block |
 | `port_window_read_status(status)` | all of the window's state and counts |
 
 `window_backend.h` has the backends' side, and for the tests the read-back of a drawn frame and
@@ -81,7 +83,7 @@ most once every 50 ms and returns 0 on other threads.
 
 - **A picture can pass without a game update.** The window [keeps short presses for an
   update](docs/controls.md#the-map).
-- **On Windows the window has a thread of its own**, since the system keeps a thread in a loop while its title bar is
+- **On Windows the window normally has a thread of its own**, since the system keeps a thread in a loop while its title bar is
   held ([more](docs/desktops.md#held-by-its-title-bar)).
 - **On Windows** the backend imports the system's window calls and looks up only five by name: four
   display scaling calls that older systems may lack, and one that only Wine has, by which it knows that
@@ -103,12 +105,17 @@ Look for `0 failing` in the last count and check what was skipped.
 On Linux the test takes the system's SDL 2. To test with another one, put its folder in `LD_LIBRARY_PATH`.
 For an SDL 2 made on SDL 3 ([where it differs](docs/desktops.md)) the test says so as it starts.
 
-To check a frame of your own, first keep one from a [run of `link.py`](../link/docs/running.md)
-with `--tag try --run 60 --frame 200 --keep-run-files`. Once that run has reached frame 200, use
+To check a frame of your own, first [run `link.py`](../link/docs/running.md) with `copy`
+the folder containing `maps` and `default.xbe`.
+
+    HALO2_PORT_DRIVE_D="$PWD/copy" python3 port/link.py --tag try --run 60 --frame 200 --keep-run-files
+
+Check `build/port/try/run.txt` to see whether the game reached frame 200. If it did, run
 
     python3 port/window/test.py --only frame-file --frame-file build/port/try/run/frame.bmp --scale 2
 
-The test reads the picture back at twice its size and prints its dimensions and checksum.
+The test checks the window's pixels at twice the frame's width and height.
+It prints the dimensions and checksum of the original frame.
 
 **No window reaches the display.** The tests use off-screen or dummy drivers, or a desktop
 with no display. The ordinary tests need no game data. `--only`
@@ -129,7 +136,7 @@ and `windows-map`. Without the 32-bit window library the modes that need it are 
 | `made-up` | the shared part and the library's backend on a library and a clock of the test's own, where any call can be missing or fail; a display with a scale; Windows's calls on a made-up PC with displays, scales, shortcuts and a message queue; full screen and back and the hold on the pointer under Wine, on a desktop that does what GNOME does; the closes in a level and through a PC's sleep; taps against the game's updates at 20 to 240 pictures a second; the title of a load and of a black picture; the gamepads while another program is in front |
 | `made-up-walk`, `made-up-library-walk` | random walks: 1,500 steps of keys, clicks, holds, displays plugged and unplugged, sleep and frames, from fixed seeds, with the window's state held against a model of it after each step. The Windows ones run with the window's thread and without, and also as under Wine on a slow desktop; the library's with the surface and with the renderer |
 | `made-up-map` | every kind of line and of slip: the map that comes of it and the log's words; with `--wine` in a Windows program too (`windows-map`) |
-| `made-up-room` | `window_room.c` with a made-up game and the program's addresses really used up: every row of the tables in [Closed in a campaign level](docs/closing.md#closed-in-a-campaign-level) and [When the addresses run out](docs/closing.md#when-the-addresses-run-out), the driver asked before the watch gives up, other machines that are told and one that never answers |
+| `made-up-room` | `window_room.c` with a made-up game and the program's address space really used up. It checks the [waits on close](docs/closing.md#closed-in-a-campaign-level), [what happens when addresses run out](docs/closing.md#when-the-addresses-run-out), the driver's chance to free memory, and sessions that end or never answer |
 | `made-up-threads`, `made-up-system-threads` | the library's and the Windows calls' programs of `made-up` under the compiler's race detector, where it has one |
 | `demo` | `demo.py` with a stand-in link: options, refusals, the state file, the kept drives, the graphics devices, the folder for Windows |
 

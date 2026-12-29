@@ -290,8 +290,9 @@ void port_system_place_turn(void);
    Returns 1 if drawn, with the destination rectangle in *picture, otherwise 0. */
 int port_system_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture);
-/* Redraw the last frame on the dedicated window thread if no new frame
-   has arrived recently and the presenting thread is not drawing. */
+/* Redraw the last saved frame on the dedicated window thread if the
+   drawing lock is free and the presenting thread has not tried to draw
+   recently. A failed attempt also restarts the wait. */
 void port_system_draw_last(void);
 
 #endif

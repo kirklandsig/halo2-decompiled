@@ -161,8 +161,10 @@ struct port_raster_carry
 	long left, right, top, bottom;
 };
 
-/* The texture coordinates among the groups of four parts that a pixel's inputs have (port_raster_wide.groups): bits 1 to 4 for
-   the stages 0 to 3. Bit 0 is the second color. */
+/* This mask selects the texture coordinate groups. Each entry in
+   port_raster_wide.groups is a group number and gives a bit position.
+   Bit 0 represents the second color. Bits 1 through 4 represent the
+   coordinates of texture stages 0 through 3. */
 #define PORT_COORDINATE_GROUPS 0x1eu
 
 /* whether a pass's triangle leaves groups of pixels as they are: none, some, by its texels
@@ -233,7 +235,7 @@ struct port_raster_wide
 	int dark_texels;               /* whether the draw's texels can show this */
 	float dark_reach;              /* how far out the triangle's texture coordinates lie (port_raster_dark_reach):
 	                                  PORT_DARK_UNASKED until a group asks, -1 where its corners rule the question out */
-	unsigned dark_wait;            /* how many groups are still to be shaded before one asks again */
+	unsigned dark_wait;            /* how many more calls to PORT_W(dark_end) skip the search for unchanged colors */
 	unsigned dark_pause;           /* the length of that wait: longer after each group that asked in vain, 0 after one
 	                                  that found something */
 	enum port_raster_still still;

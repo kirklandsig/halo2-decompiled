@@ -8,9 +8,10 @@
    port_raster_band sends a whole draw this way when it has no pixel stage or
    no plan, when the plan is not wide (port_pixel_plan_wide), when its stencil
    test waits for the alpha test, while port_close_map is kept, and when
-   HALO2_PORT_RASTER_BAND is not 1. A single triangle comes here when its box
-   reaches past the edge of the depth buffer, or when a texture of one color
-   may not give that color (port_raster_alike_holds).
+   HALO2_PORT_RASTER_BAND is not 1. A single triangle comes here if the
+   depth or stencil test is on and its box extends past the depth buffer.
+   It also comes here if a texture of one color may not give that color
+   (port_raster_alike_holds).
    HALO2_PORT_PIXEL_WIDE=check draws a band this way too and compares the
    wide walk with it.
 
@@ -582,7 +583,9 @@ static inline void port_raster_plain_weigh(struct port_raster_walk const *k, str
 	memcpy(p->value, &value, sizeof(p->value));
 }
 
-/* the span's pixels finished in their turn; how many were written */
+/* Empty the pending span and return the number of pixels written.
+   If the levels of detail are still pending, compute them before shading
+   the span. Finish each shaded pixel in turn. */
 static unsigned long port_raster_plain_span_out(struct port_raster_walk *k, struct port_raster_plain const *p, long row,
 	DWORD *pixels)
 {

@@ -79,7 +79,6 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         # set by Goals.read_view at each sample: the game's rule for the look stick (look.py), the seconds each of its
         # axes has been held, and the sample's second
         self.look, self.look_held, self.now = None, (0.0, 0.0), 0.0
-        self.sent = 0
         self.ways = dict(levels.WAYS)
         if self.o.get("ways"):
             ways, avoid = read_ways(self.o["ways"])
@@ -113,7 +112,6 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
             i = lines.index("+0 drop") + 1
             lines = list(lines[:i]) + ["+0 " + line for _, line in self.let_go()] + list(lines[i:])
         last = self.send_lines(self.from_now(lines) if self.pid is not None else lines)
-        self.sent += len(lines)
         return last if isinstance(last, int) else None
 
     @staticmethod

@@ -1,7 +1,7 @@
-/* port/runtime/host_windows_names.c: how the host layer's files and folders
-   get their names on Windows, and what a failed call on a name means. Start
-   at port_host_wide_name, through which every path of the runtime reaches the
-   system. Built only for Windows. */
+/* port/runtime/host_windows_names.c converts file and folder paths for
+   Windows and interprets errors from operations on those paths.
+   Start at port_host_wide_name to see how a path supplied as bytes becomes
+   a Windows path. Built only for Windows. */
 
 #ifdef _WIN32
 
@@ -17,8 +17,10 @@ PORT_IMPORT int __stdcall IsDBCSLeadByte(unsigned char byte);
 
 /* ---- names ----
 
-   What a Windows PC does with a file's name and Wine does not show (or
-   shows only in part), and what the calls below do about it:
+   Some Windows rules for files are hard to see under Wine. This file
+   handles path conversion, error translation and retries.
+   host_windows_files.c implements the file operations described below.
+   host_windows_folders.c uses the same rules for folders.
 
    - Letters. The runtime's paths are bytes, and the plain calls read them
      in the process's code page. A folder with a letter that page lacks (a
@@ -196,8 +198,10 @@ static int port_name_is_special(const unsigned short *name, int length)
 	return 0;
 }
 
-/* a relative path with a folder in it, made whole: the current folder in
-   front of it, in the same buffer */
+/* Makes a relative path that contains a folder absolute by putting the
+   current folder before it in the same buffer. Updates *length and
+   returns 0 on success. Returns -1 if the current folder cannot be
+   obtained or either path does not fit its buffer. */
 static __attribute__((noinline)) int port_name_from_here(unsigned short *path, int *length, int size)
 {
 	static const unsigned short here[] = {'.', 0};

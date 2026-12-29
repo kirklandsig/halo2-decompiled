@@ -351,8 +351,9 @@ static void port_voice_mail_finish(DWORD port)
    number of complete frames. If the data chunk extends past the buffer,
    only the complete frames in the buffer count. Returns false for
    another format or if it cannot find the data chunk.
-   Each chunk has a head of 8 bytes, its name and its size. The fmt chunk's
-   head is at 12, so its fields begin at 20. */
+   Each chunk starts with 8 bytes for its name and size. The fmt chunk
+   starts at 12, so its fields begin at 20. If a chunk has an odd number
+   of data bytes, skip one padding byte before the next chunk. */
 static bool port_voice_mail_read(const BYTE *data, DWORD size, const BYTE **frames, DWORD *count)
 {
 	if (size < port_voice_mail_header || memcmp(data, "RIFF", 4) || memcmp(data + 8, "WAVE", 4) || memcmp(data + 12, "fmt ", 4))
@@ -671,9 +672,10 @@ HRESULT __stdcall XHVEngine::VoiceMailStop(DWORD port)
 	return S_OK;
 }
 
-/* one frame of the game: what the headsets have goes to the game or into a
-   message, messages are played on or ended, and the talkers' frames that have
-   waited long enough are played */
+/* Processes one network update. Reports headset changes and sends captured
+   frames to the game or records them in a voice message. Advances voice mail
+   playback and ends recordings that reach their limit. Releases remote
+   frames when playback runs low or the wait for missing frames expires. */
 HRESULT __stdcall XHVEngine::DoWork(void)
 {
 	unsigned int now = port_net_milliseconds();

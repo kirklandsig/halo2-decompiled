@@ -1,13 +1,15 @@
 # Compressed blocks
 
 The game packs uploads and the state sent to a joining machine as a four-byte
-unpacked size followed by a zlib stream. The port supplies the writer
-([encode.c](../encode.c)), the deflate block reader ([blocks.c](../blocks.c))
-and the Adler-32 checksum ([checksum.c](../checksum.c)). The game reads the
-size and handles the stream header and trailer.
+unpacked size, high byte first, followed by a zlib stream. The game writes and
+reads the size. The port's [writer](../encode.c) writes the whole zlib stream.
+On reading, the game checks the stream header and trailer. The port supplies
+the [deflate block reader](../blocks.c) and the [Adler-32 checksum](../checksum.c).
 
-The addresses below are those of the console program. The return values are
-defined in [format.h](../format.h).
+The addresses below are those of the console program. [format.h](../format.h)
+defines the return values. Both the game and the port define `zlib_pack_buffer`.
+[Which definition the link keeps](../../link/docs/names.md) explains why the
+port's writer runs.
 
 | Call | Game caller | Native behavior |
 | --- | --- | --- |

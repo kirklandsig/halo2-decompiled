@@ -16,7 +16,7 @@
      record. The link must refuse it, unless its list of known names joins it and no
      instruction needs the alignment. PORT_TEST_TABLE_WHOLE and PORT_TEST_TABLE_THROUGH
      add such an instruction, on the table itself and through a pointer.
-   - PORT_TEST_WRONG_PLACE asks for the same alignment of a table of 12 bytes. The link
+   - PORT_TEST_SMALL_TABLE asks for the same alignment of a table of 12 bytes. The link
      must accept that. */
 long g_600c0c;
 long g_600004;
@@ -51,7 +51,7 @@ long *g_600a04 = g_600520;
 #ifdef PORT_TEST_WRONG_OWN
 static long g_600a08; long port_test_inside_own() { return g_600a08++; }
 #endif
-#ifdef PORT_TEST_WRONG_PLACE
+#ifdef PORT_TEST_SMALL_TABLE
 __attribute__((aligned(16))) long g_600a04[3];
 #endif
 #ifdef PORT_TEST_TABLE_WHOLE
@@ -61,7 +61,7 @@ void port_test_inside_whole() { __asm__("movaps %%xmm0, %0" : "=m"(g_600304)); }
 void port_test_inside_through(long *p) { __asm__("movaps %%xmm0, (%0)" : : "a"(p) : "memory"); }
 #endif
 /* the address of the record g_600b00 (INSIDE_RECORDS) */
-void *port_test_inside_table();
+void *port_test_inside_record();
 /* Return 1 if a name has what the other file wrote, or its own start value, and 0 if not.
    which is the bit that the answer gets in what the program prints (8 is INSIDE_MAIN's own).
    Case 9 asks three things of the record g_600b00: whether the table g_600b04 has what was
@@ -80,8 +80,8 @@ long port_test_inside_read(long which)
 	case 6: return g_600304[1] == 11;
 	case 7: return g_600904 == 6;
 	case 10: return g_600c0c == 47;
-	case 9: return g_600b04[0] == 1 && &g_600b0c == (long *)port_test_inside_table() + 3 &&
-		((long *)port_test_inside_table())[4] == 8;
+	case 9: return g_600b04[0] == 1 && &g_600b0c == (long *)port_test_inside_record() + 3 &&
+		((long *)port_test_inside_record())[4] == 8;
 	}
 	return 0;
 }

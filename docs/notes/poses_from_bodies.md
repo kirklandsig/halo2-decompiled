@@ -1,9 +1,13 @@
 # From bodies to animation nodes
 
-`physlib_component_update_node_matrices` returns immediately for a single root body or an empty
-body list. The caller supplies an `updated` bit set and a height offset.
+`physlib_component_update_node_matrices` copies the poses of rigid bodies to the nodes
+of a model, its moving parts. The caller supplies a mask `updated`, with one bit per node,
+and a height offset. The function returns immediately for a single root body or an empty
+body list.
 
-The function skips links with no node and bodies whose motion follows keyframes. A set bit
+One rigid body can stand for several bodies in the physics model. Each entry in its
+`model_body_indices` links it to one of them. The function skips links with no node
+and rigid bodies whose motion follows keyframes. A set bit
 in `updated` protects a node that already has a transform. For each eligible unmarked node,
 the function copies the body's world transform, adds the offset to its height and marks it.
 

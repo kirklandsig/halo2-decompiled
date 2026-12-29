@@ -47,10 +47,12 @@ static VkInstance port_vk_instance;
    triangle alone. llvmpipe does so: it calls its fragment shader for one triangle's block of pixels at a time. On
    another device a subgroup may hold pixels of several triangles, so it is never set there.
 
-   It also needs Vulkan 1.1 of the instance, which asks for it where the loader has it (port_vk_instance_11), and of
-   the device (SPIR-V 1.3's subgroup reads). The device's subgroup properties must have the reads in the fragment stage.
-   HALO2_PORT_VULKAN_FIRST_LANE: 0 never sets it, with no change to the instance version. Unset or 1, it is set where
-   all of this holds.
+   The full corner record must fit both the vertex output and the fragment input limits. Each must allow at least
+   96 components (port_vk_few_parts). The instance and device must both support Vulkan 1.1 for SPIR-V 1.3 subgroup
+   reads. The instance requests Vulkan 1.1 when the loader supports it (port_vk_instance_11). The device must support
+   basic subgroup operations and ballot operations in the fragment stage.
+   HALO2_PORT_VULKAN_FIRST_LANE=0 disables these reads without changing the instance version.
+   With the setting unset or 1, the backend enables them when all these conditions hold.
    port_vk_subgroup_size: the subgroup's lanes the device gives then (for the notes) */
 static int port_vk_first_lane, port_vk_instance_11;
 static uint32_t port_vk_subgroup_size;

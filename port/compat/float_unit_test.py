@@ -20,8 +20,10 @@ machine code and not_of_the_game to check the names in float_returns.txt.
 
 On ARM the same rules run between other steps (not_x86/console_floats.py). The checksums must be the same.
 
-Needs clang for 32-bit Linux, --arm also what not_x86/README.md names; no game data. The exit status is 0 when everything
-agrees."""
+Needs clang for 32-bit Linux and no game data. With --arm it also needs the tools in not_x86/README.md
+unless --results is set.
+The exit status is 0 when all checks pass. With --results the program prints the checksums and returns 0 without
+running the checks."""
 
 import argparse
 import concurrent.futures

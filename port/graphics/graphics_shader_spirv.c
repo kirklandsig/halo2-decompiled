@@ -201,15 +201,17 @@ void port_shader_divider(int exact)
 	port_shader_divides = exact != 0;
 }
 
-/* HALO2_PORT_VULKAN_DIVISION, for tests: how the exact fragment shaders divide. All but the first take the exact steps,
-   also where the device is known to need none */
+/* HALO2_PORT_VULKAN_DIVISION controls rounding tests in the exact fragment shaders.
+   All three named settings force correction of reciprocals and square roots,
+   even on a device that needs no correction. The simulated error adds one step
+   to the card's result when the input's low bit is set. */
 enum
 {
-	PORT_DIVISION_NEEDED,           /* unset or anything else: as the device needs it */
-	PORT_DIVISION_RECIPROCAL,       /* reciprocal: the first quotient is a card's reciprocal's (port_card_inverse) */
-	PORT_DIVISION_RECIPROCAL_SOME,  /* reciprocal-some: only in the shapes with an alpha test, as two programs of one
-	                                   card may divide in two ways */
-	PORT_DIVISION_CARD              /* card: the first quotient is the device's own */
+	PORT_DIVISION_NEEDED,           /* Unset or any other value uses the device's usual setting. */
+	PORT_DIVISION_RECIPROCAL,       /* reciprocal simulates the error in every shape. */
+	PORT_DIVISION_RECIPROCAL_SOME,  /* reciprocal-some simulates it only in shapes with an alpha test.
+	                                   Two programs on the same card may divide differently. */
+	PORT_DIVISION_CARD              /* card uses the device's result without a simulated error. */
 };
 static int port_division = -1;      /* not read yet */
 

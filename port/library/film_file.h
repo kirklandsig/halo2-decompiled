@@ -37,7 +37,7 @@ enum { film_track_stereo = 0x2000, film_track_cosine = 0x1000 };
 
 struct film_file {
 	struct port_disc_file pictures, sounds; /* the file, open once for each of the player's two threads */
-	uint32_t size;                    /* the file's own length */
+	uint32_t size;                    /* file length in bytes, capped at UINT32_MAX */
 	uint32_t tag;                     /* the four bytes it begins with */
 	uint32_t frames;                  /* as many as the header says */
 	uint32_t complete_frames;         /* as many as the file has whole */

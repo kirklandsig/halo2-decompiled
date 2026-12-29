@@ -80,7 +80,8 @@ static void boot_pad(long local, s_pad_state *pad)
 	if (!normalize_aim(along, &away))
 		return;
 	look_along(local, &along);
-	/* its rounds do not last for three: it goes up to the other as it fires */
+	/* The betrayer moves closer while firing so it can strike with its weapon.
+	   It does not have enough ammunition for three kills. */
 	if (away > BOOT_BLOW)
 		pad->left_y = 32767;
 	if (port_link_test_milliseconds() % BOOT_ATTACK_CYCLE_MS < BOOT_ATTACK_PRESS_MS)

@@ -212,7 +212,9 @@ def split_devices(data):
 
 
 def threads_match(threads, live):
-    """Check that only a live first device starts threads and the third keeps the same count."""
+    """Return true if the first and third devices have the same thread count
+    and the count rises from the initial count exactly when the output is live.
+    Also return true if the host cannot report any of the three counts."""
     before, first, third = threads
     if first != third:
         return False

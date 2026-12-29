@@ -86,7 +86,7 @@ static bool house_turn_known;	/* house_turn is the turn under way */
 static bool house_turn_judged;	/* and this copy judges it */
 static long house_turns_judged;		/* includes turns where no speech arrived */
 static unsigned int house_loss_allowance;	/* so many frames of a turn may be lost (--loss: datagrams get lost) */
-static long house_turns_near;		/* of the turns judged those with the talker surely in reach for half a second and more, */
+static long house_turns_near;		/* judged turns with at least 500 ms of speech counted after the initial wait in reach */
 static long house_turns_far;		/* with the talker never in reach, */
 static long house_turns_radio;		/* and with a talker of the own team heard by radio alone, never near */
 static bool house_radio_down;		/* this copy's first gamepad holds the white button now */

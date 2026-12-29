@@ -124,8 +124,10 @@ static void port_name_flush(const char *host_path)
 #endif
 }
 
-/* Renames a file, and tries again until the given time while another program may be in the way.
-   EPERM is not waited for: a folder on a server gives it that never puts one file in another's place. */
+/* Renames a file and returns 0 on success or the error number on failure.
+   Retry until the given time if another program may be in the way.
+   Do not retry EPERM. A folder on a server can give this error whenever
+   one file would replace another. */
 int port_rename_until(const char *from, const char *to, int64_t until)
 {
 	while (rename(from, to) != 0)
@@ -343,7 +345,11 @@ static int port_side_settle(const char *side, const char *host_path)
 	return -1;
 }
 
-/* Puts what ended programs left in its place, each file on its own: one that cannot go stops no other. */
+/* Recovers saves from numbered side files and .port-whole files in the folder.
+   Skip paths that do not fit the buffers. Try each remaining file even
+   if another one fails. Return -1 if a check finds that a newer file may
+   still be waiting or the folder cannot be read. Return 0 otherwise,
+   including when the folder is missing. */
 int port_save_settle(const char *folder)
 {
 	const size_t end = sizeof(PORT_SAVE_WHOLE) - 1;
@@ -553,8 +559,8 @@ static int port_side_open(struct port_file *file, const char *host_path, const c
 
 /* Tries to replace the game's file with the closed, flushed side file.
    Returns 0 on success or an error number on failure.
-   A virus scanner may block reads and renames for seconds. Retry up to
-   PORT_SAVE_TURNS times while the file still has its numbered name.
+   A virus scanner may block reads and renames for seconds. Make up to
+   PORT_SAVE_TURNS attempts while the file still has its numbered name.
    Once it is named .port-whole, the game can read the new save even if
    the final replacement fails. */
 static int port_side_commit(const char *side, const char *host_path)

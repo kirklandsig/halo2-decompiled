@@ -38,8 +38,8 @@ void c_physlib_entity_view::entity_property_put(dword key, s_physlib_property_wo
 
 /* Each row has 16 input floats and four console results. Each result has three velocity components
    and one word for the velocity mode and property changes. The last input selects the first case.
-   The other three cases use three, two and one moving materials respectively. In the case with two,
-   the component also ignores surface velocity. */
+   The other three cases use three, two and one moving materials respectively. The case with two
+   sets ignores_surface_velocity to disable pushes. The test still checks the computed velocity. */
 static unsigned long const port_bodies[][32] =
 {
 	{ 0x3f8f9001, 0x3ee5d82e, 0x3ef7893d, 0x3e881e1e, 0xbfee2d95, 0x3f7ddd5c, 0x3fae623f, 0x3ee7153e,

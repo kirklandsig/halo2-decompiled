@@ -109,8 +109,11 @@ static void port_save_root_identity(const char *folder, uint64_t identity[2])
 		identity[0] = identity[1] = 0;
 }
 
-/* Keeps the name and the own file of the save in FOLDER as they are on the disk now, if the game has that save.
-   An own file that is not whole leaves the one kept before, unless the save has another name now. */
+/* Keeps a copy of the display name and main file for a save the game knows.
+   A search supplies the folder's modification time in CHANGED. If it matches
+   the stored time, the function skips the read. NULL forces a fresh check.
+   A new display name discards the previous main file. Otherwise the previous
+   file stays until a nonempty file passes the signature check. */
 void port_save_known_keep(const char *folder, const FILETIME *changed)
 {
 	const size_t place = port_save_known_place(strrchr(folder, '/') + 1);
@@ -182,8 +185,9 @@ static int port_save_make_again(const struct port_kept_save *kept, const char *f
 		port_save_name_length(kept->name) * sizeof(WCHAR)) == 0;
 }
 
-/* Makes anew what is gone of the save in FOLDER, if the game has that save and its name and own file were kept. Returns
-   whether it did, and then the log has a line. */
+/* Restores missing parts of the save in FOLDER if the game knows the save
+   and the runtime has kept its display name and main file. Returns 1 and
+   requests a log entry after a successful repair. Otherwise returns 0. */
 int port_save_known_mend(const char *folder)
 {
 	const size_t place = port_save_known_place(strrchr(folder, '/') + 1);
@@ -195,7 +199,9 @@ int port_save_known_mend(const char *folder)
 	return 1;
 }
 
-/* The same for the save to which the file HOST_PATH belongs, for a caller without the lock. */
+/* Restores missing parts of the save that contains HOST_PATH.
+   The caller does not hold the save lock. This function takes and releases
+   it. Returns 1 if the repair succeeds or 0 if no repair takes place. */
 int port_save_bring_back(const char *host_path)
 {
 	char folder[PORT_PATH_SIZE];

@@ -1,9 +1,9 @@
 # Playing the Windows image (`port/winplay/`)
 
-This folder runs the port's Windows program under Wine on a Linux machine, with no window and no sound, and plays it:
-from start-up through the menus and on through the campaign, by a scripted gamepad that a harness steers from outside.
-It shows that the Windows program goes as far as the Linux one does, with either C library, and where and why it stops
-when it does not.
+Use this folder to test the port's Windows program under Wine on Linux, with no window or audible sound.
+A program called the harness plays through the menus and campaign with a scripted gamepad.
+It reports how far the game got and why it stopped. You can compare runs with the two Windows C libraries,
+`msvcrt` and `ucrtbase`, or compare a Windows run with a Linux run from `port/play`.
 
 It drives the program through its settings and its gamepad only. It adds no code to the port, changes no game file and
 writes nothing into the game's memory. What it needs to know (where the player stands, what a script waits for, which
@@ -16,8 +16,12 @@ player](../link/docs/player_folder.md) says what is in it and how to build one.
 ## Running it
 
 On Linux install the [Windows build tools](../docs/building.md#the-tools) and Wine with support for 32-bit
-programs. The harness uses its own Wine prefix. The runs through the menus also need your copy of the game.
-Run these commands from the checkout's root.
+programs. On Debian or Ubuntu with i386 enabled, `sudo apt install wine wine32:i386` installs Wine.
+The harness makes its own Wine prefix.
+
+Run the examples from the checkout's root. For the menu runs replace `DATA` with the path of the folder
+containing `maps` and `FILE` with the path of your `default.xbe`. The port reads the physics library's
+start-up values from that file. It only reads your copy of the game.
 
     # start-up and the frame loop only, with no data
     python3 port/winplay/run.py --no-data --seconds 20
@@ -33,30 +37,37 @@ Run these commands from the checkout's root.
     # the commands and settings, with no run
     python3 port/winplay/run.py --script campaign --dry-run
 
-`DATA` is the folder containing `maps`. `FILE` is your copy of `default.xbe`, needed for the physics library's
-start-up values. Both are only read. If the opening film takes the first press, use a copy without the films or
-set `--script-delay` long enough for the film to finish.
+The dry run prints the build and run commands and settings. For a run through the menus, check
+`the title screen` in the report. If the opening film takes the first press, use a copy without
+the films or add `--script-delay SECONDS` to move every press that many seconds later.
+[Presses](docs/player_rules.md#presses) explains the automatic delay and retries.
 
-Look for `run.py: report in` and read the `stopped` line in `build/winplay/NAME/report.txt`. The default name is
+After a run look for `run.py: report in` and read the `reached` and `stopped` lines in
+`build/winplay/NAME/report.txt`. `still going at the time limit` means the game was still
+running when the time set by `--seconds` was up. The default name is
 `play`. The two-library example writes `both-msvcrt` and `both-ucrtbase`, with `compare.txt` in the first folder.
 Use a new name to keep an earlier run's frames and logs. After changing the source, add `--rebuild`. Otherwise
 the harness can reuse an image made with the same build options.
 
-The menu script stops at the first level. [Running it](docs/running.md) has the command for the whole campaign, runs
-from a save, games of a few people, the campaign by `port/play`'s driver, and every option.
+The menu script starts the campaign. It supplies no controls for playing a level.
+[Running it](docs/running.md) has the command for the whole campaign, runs from a save,
+games of a few people, the campaign by `port/play`'s driver, and every option.
 
 ## How it plays
 
 1. **The menus** go by a timed script of `port/play`. For `--script campaign` the harness uses
    `campaign-timed.txt` because `campaign.txt` waits for screens instead of giving times.
-2. **The first two levels** have an answer for each thing they ask: the look tests, the control, the lift.
-3. **From the third level on** one answer plays every level. It reads which trigger volume the level's scripts wait for
-   and takes the unit there, by a way from a *way file*, by one planned over the level's floors, or by a search.
+2. **The first level** is a scene that ends by itself. In the second the harness answers the look tests,
+   uses a control and takes a lift. Each part of the harness that plays through a test or a wait is an
+   *answer*. The answers need `--pad follow` so they can add presses to the script as the game runs.
+3. **From the third level on** one answer plays every level. It reads which *trigger volume* the level's
+   scripts are waiting for the player to enter. It leads the player's character, the *unit*, into that box.
+   It can follow a route written in a *way file*, plan one over the level's floors or search for one.
 4. **On the way it fights,** backs off when its shield is low, fetches weapons, waits at doors and goes back to a
    checkpoint when it is stuck.
 
-[The rules the harness plays by](docs/player_rules.md) has the numbers of each, and [Way files](docs/way_files.md) the
-format.
+[The rules the harness plays by](docs/player_rules.md) gives the options for each answer and
+the rules for choosing a move. [Way files](docs/way_files.md) explains how to write and check a route.
 
 ## The files
 
@@ -90,14 +101,14 @@ in `build/play/map-letters.tsv`. The same letter can mean different things in tw
 ## What the player reaches
 
 On easy `port/play`'s driver, with the extra rules here, has finished every level of the campaign, the twelfth in three
-parts. `run.py` has finished the first six and most of the seventh. [Level by level](docs/reached.md) gives the results
-for both players, what help was given and where they get stuck.
+parts. `run.py` has finished the first six and reached part of the seventh and part of the last.
+[Level by level](docs/reached.md) gives the results for both players, what help was given and where they get stuck.
 
 ## What is surprising here
 
 - **A save is the game's newest checkpoint,** not the place the unit stands at. A save too early can cost a won room.
-- **Doors are machines and no part of a level's floors,** and so are lifts, ships and loose crates. A planned way does
-  not know them; the harness reads their state.
+- **A route planned over the level's floors misses moving objects.** The harness reads the state of doors,
+  lifts, ships and loose crates separately.
 - **An end by signal 11** needs a look at the report. If the runtime first printed `still running after`,
   the report says the game reached its time limit and gives the signal that ended the process. The time
   alone does not tell you why it ended.

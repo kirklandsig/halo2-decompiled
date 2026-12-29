@@ -59,7 +59,7 @@ static int port_vk_shapes_started;       /* threads begun and not joined yet */
 static int port_vk_shapes_end;           /* they are to end, each after the shape in its hand */
 static int port_vk_shapes_count;         /* entries on the list */
 static int port_vk_shapes_filed;         /* of them the file's, the first */
-static int port_vk_shapes_first;         /* how many of the file's are made at the start */
+static int port_vk_shapes_first;         /* how many shapes from the file start in the waiting state */
 static int port_vk_own_turn;             /* how many of the game's own passes have a turn before the file's */
 static int port_vk_shapes_listed;        /* the file's and the game's own passes' together: the level's begin at this place */
 static int port_vk_own_done;             /* port_vk_own_begin has run for this device */
@@ -123,7 +123,9 @@ static void port_vk_shapes_stay_set(void)
 		PORT_VK_SHAPES_THREADS;
 }
 
-/* the next to be made for a thread, or -1 (the list's lock held) */
+/* Returns the index of the waiting shape with the lowest turn for this worker.
+   Returns -1 if no shape waits or this worker is above the limit outside a level wait.
+   The caller holds the list's lock. */
 static int port_vk_shapes_next(int thread)
 {
 	int i, next = -1;
@@ -435,8 +437,9 @@ static int port_vk_shapes_state(int index)
 	return index < 0 ? PORT_VK_SHAPE_GONE : __atomic_load_n(&port_vk_shapes[index].state, __ATOMIC_ACQUIRE);
 }
 
-/* an entry that is gone or refused is to be made once more. It keeps its place, as a second entry of
-   the same shape would never be found (port_vk_shapes_find gives the first). The list's lock is held */
+/* Puts a gone or refused shape back in the waiting state. Reuse its slot so each shape has only one entry.
+   With duplicates, port_vk_shapes_find can return either the hinted entry or the first match in list order.
+   The caller holds the list's lock. */
 static void port_vk_shapes_once_more(int i)
 {
 	port_vk_shapes[i].state = PORT_VK_SHAPE_WAITS;
@@ -446,9 +449,9 @@ static void port_vk_shapes_once_more(int i)
 	port_vk_shapes[i].asked = 0;
 }
 
-/* a shape that a draw wants and does not wait for: it gets the first turn,
-   beside the game. index: its place on the list, -1 where it is not there yet.
-   0 where it cannot be asked for */
+/* Requests a pipeline without making the draw wait. Returns 1 if the list holds the request
+   and 0 if the request cannot be made. Pass the shape's index or -1 if it is absent.
+   A waiting shape gets first priority. A worker already building it continues. */
 static int port_vk_shapes_ask(struct port_vk_shape_record const *record, int index)
 {
 	if (!port_vk_shapes_started || !port_vk_level_records)

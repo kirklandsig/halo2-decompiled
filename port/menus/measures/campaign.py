@@ -16,7 +16,8 @@ from runner.session import PLAYER_SLOTS, SLOT_COUNT, SLOT_FLAGS, SLOT_SIGNED_IN,
 
 # SCENE_AT and LINE_AT locate the playing flag and subtitle handle in g_cutscene_globals.
 # g_text_draw_state holds the current settings for drawing text.
-LINE, SCENE_AT, LINE_AT, TEXT, TEXT_SIZE = "g_cutscene_globals", 0x5, 0x18, "g_text_draw_state", 0x20
+CUTSCENE_GLOBALS, SCENE_AT, LINE_AT = "g_cutscene_globals", 0x5, 0x18
+TEXT_DRAW_STATE, TEXT_SIZE = "g_text_draw_state", 0x20
 SUBTITLE_FONT, CENTERED = 9, 2
 COLOR_TOLERANCE = 0.02
 # the levels of the campaign in their order (s_level_datum), and the furthest one a profile has finished on the first
@@ -31,11 +32,16 @@ LEVEL_TIMEOUT_SECONDS = 200
 # until the smallest is 0.68.
 LINE_COLOUR = tuple(x * 0.68 / 0.76078433 for x in (0.76078433, 0.92941177, 1.0))
 
+# Fields of the tuple returned by campaign_state.
+LEVEL_CRC, LEVEL_DIFFICULTY, HAS_SAVE, SAVE_TICK = range(4)
+
 
 def campaign_state(mem, address):
-    """Return (CRC32 of up to 64 bytes of the map path, difficulty, has_selected_save, save tick).
+    """Return (level, difficulty, has_save, save_tick) for the current campaign.
+    The level is the CRC32 of up to 64 bytes of the map path.
     Return None outside a campaign or if a required field cannot be read.
-    The save tick is meaningful only when has_selected_save is true."""
+    The save tick is meaningful only when has_save is true.
+    This flag means the game has selected a checkpoint. Its write may still be in progress or may have failed."""
     options, store = read_word(mem, address(GAME_OPTIONS)), address(STORE)
     if not options or read_word(mem, options + STATE_AT) != CAMPAIGN:
         return None
@@ -43,19 +49,19 @@ def campaign_state(mem, address):
     saved, at = read_block(mem, store and store + STORE_SAVED, 1), read_block(mem, store and store + STORE_TIME, 4)
     if None in (name, difficulty, saved, at):
         return None
-    return zlib.crc32(name.split(b"\0")[0]), struct.unpack("<h", difficulty)[0], bool(saved[0]), struct.unpack(
-        "<i", at)[0]
+    level = zlib.crc32(name.split(b"\0")[0])
+    return level, struct.unpack("<h", difficulty)[0], bool(saved[0]), struct.unpack("<i", at)[0]
 
 
 def saved_at(state):
     """The tick of the level's last save, 0 without one."""
-    return state[3] if state[2] else 0
+    return state[SAVE_TICK] if state[HAS_SAVE] else 0
 
 
 def remember(kept, state, tick):
-    """Keep in KEPT where a level stands, for the steps that go back to it. "save" is the tick of its last save or 0,
-    "saved" is whether it has one, and "tick" is the TICK the level is at."""
-    kept.update(map=state[0], difficulty=state[1], save=saved_at(state), tick=tick, saved=state[2])
+    """Keep the level and its current tick for later comparisons. Without a save, save_tick is zero."""
+    kept.update(map=state[LEVEL_CRC], difficulty=state[LEVEL_DIFFICULTY], tick=tick,
+                has_save=state[HAS_SAVE], save_tick=saved_at(state))
 
 
 def remember_left(kept, state, tick):
@@ -74,13 +80,13 @@ def spoken_lines(probe, _):
             asked.append(read_profile(raw[PROFILE:])["subtitles"])
     language = read_word(probe.mem, probe.at(LANGUAGE))
     wanted = want_subtitles(asked, language == spoken_language(probe))
-    lines, drawn, most = {}, 0, probe.now + SUBTITLE_TIMEOUT_SECONDS
-    while probe.now < most and (len(lines) < MIN_SUBTITLE_LINES or sum(lines.values()) < MIN_SUBTITLE_SAMPLES):
+    lines, drawn, deadline = {}, 0, probe.now + SUBTITLE_TIMEOUT_SECONDS
+    while probe.now < deadline and (len(lines) < MIN_SUBTITLE_LINES or sum(lines.values()) < MIN_SUBTITLE_SAMPLES):
         yield lambda: True
-        line = read_word(probe.mem, (read_word(probe.mem, probe.at(LINE)) or 0) + LINE_AT)
+        line = read_word(probe.mem, (read_word(probe.mem, probe.at(CUTSCENE_GLOBALS)) or 0) + LINE_AT)
         if line:
             lines[line] = lines.get(line, 0) + 1
-            raw = read_block(probe.mem, probe.at(TEXT), TEXT_SIZE)
+            raw = read_block(probe.mem, probe.at(TEXT_DRAW_STATE), TEXT_SIZE)
             # Identify a subtitle by its font, centred alignment and colour (cutscene_draw_subtitle).
             font, _, _, alignment = struct.unpack_from("<4i", raw)
             colour = struct.unpack_from("<4f", raw, 16)[1:]
@@ -98,18 +104,18 @@ def scene_skipped(probe, _):
     and turns the game clock back, unlike a scene that runs to its end. The game can refuse the revert while
     the next map is pending (main_start_player_revert)."""
     kept, began, least = probe.kept, probe.tick, probe.tick
-    most, quiet, ran = probe.now + SKIP_TIMEOUT_SECONDS, None, False
+    deadline, quiet, ran = probe.now + SKIP_TIMEOUT_SECONDS, None, False
 
     def another():
         state = campaign_state(probe.mem, probe.at)
-        return state is not None and state[0] != kept.get("map")
+        return state is not None and state[LEVEL_CRC] != kept.get("map")
 
     def scene():
-        raw = read_block(probe.mem, (read_word(probe.mem, probe.at(LINE)) or 0) + SCENE_AT, 1)
+        raw = read_block(probe.mem, (read_word(probe.mem, probe.at(CUTSCENE_GLOBALS)) or 0) + SCENE_AT, 1)
         return bool(raw and raw[0])
 
     # Allow three seconds without a scene before treating it as over. Poll faster during that interval.
-    while not another() and probe.now < most and (quiet is None or probe.now < quiet + 3):
+    while not another() and probe.now < deadline and (quiet is None or probe.now < quiet + 3):
         if scene():
             ran, quiet = True, None
             probe.pad_line("tap a-button")
@@ -119,7 +125,7 @@ def scene_skipped(probe, _):
         least = min(least, probe.tick if probe.tick is not None else least)
     gone, state = another(), campaign_state(probe.mem, probe.at)
     # (the save {campaign checkpoint} counts from)
-    kept["scene"] = (state[0], saved_at(state)) if state else None
+    kept["scene"] = (state[LEVEL_CRC], saved_at(state)) if state else None
     probe.said([("the opening scene", "A goes past it", "asked from tick %s; %s, at tick %s" % (
         began, "another level runs" if gone else "no scene ran" if not ran else "the scene still runs" if quiet is None
         else "the same level goes on without it", probe.tick), gone or ran and quiet is not None and least < began)])
@@ -130,32 +136,33 @@ def checkpoint_made(probe, _):
     A save made between the scene skip and this step also counts."""
     kept, state = probe.kept, campaign_state(probe.mem, probe.at)
     first = saved_at(state) if state else 0
-    most, scene = probe.now + CHECKPOINT_TIMEOUT_SECONDS, kept.pop("scene", None)
-    if state and scene and scene[0] == state[0]:
+    deadline, scene = probe.now + CHECKPOINT_TIMEOUT_SECONDS, kept.pop("scene", None)
+    if state and scene and scene[0] == state[LEVEL_CRC]:
         first = scene[1]                    # (the level may have made its save since its opening scene)
-    kept.update(map=state and state[0], difficulty=state and state[1])
+    kept.update(map=state and state[LEVEL_CRC], difficulty=state and state[LEVEL_DIFFICULTY])
 
     def made():
         now = campaign_state(probe.mem, probe.at)
-        return now is not None and probe.tick is not None and now[2] and now[3] != first and now[3] <= probe.tick
-    yield from explore(probe, made, most)
+        return (now is not None and probe.tick is not None and now[HAS_SAVE]
+                and now[SAVE_TICK] != first and now[SAVE_TICK] <= probe.tick)
+    yield from explore(probe, made, deadline)
     state = campaign_state(probe.mem, probe.at)
     if state is None:
         probe.said([("a checkpoint", "the level saves by itself", "no level runs", False)])
         return
     remember_left(kept, state, probe.tick)
     probe.said([("a checkpoint", "the level saves by itself",
-                 "a save at tick %d, before it %s" % (state[3], "one at %d" % first if first else "none") if made()
-                 else "none in %.0f s" % (CHECKPOINT_TIMEOUT_SECONDS - (most - probe.now)),
+                 "a save at tick %d, before it %s" % (state[SAVE_TICK], "one at %d" % first if first else "none")
+                 if made() else "none in %.0f s" % (CHECKPOINT_TIMEOUT_SECONDS - (deadline - probe.now)),
                  made())])
 
 
 def level_runs(probe):
     """Wait for a readable campaign state and game tick, or time out after 200 seconds.
     Return the deadline so the caller can use the remaining time."""
-    most = probe.now + LEVEL_TIMEOUT_SECONDS
-    yield lambda: campaign_state(probe.mem, probe.at) is not None and probe.tick is not None or probe.now > most
-    return most
+    deadline = probe.now + LEVEL_TIMEOUT_SECONDS
+    yield lambda: campaign_state(probe.mem, probe.at) is not None and probe.tick is not None or probe.now > deadline
+    return deadline
 
 
 def level_plays(probe, difficulty):
@@ -163,7 +170,8 @@ def level_plays(probe, difficulty):
     yield from level_runs(probe)
     state = campaign_state(probe.mem, probe.at)
     remember(probe.kept, state, probe.tick)
-    probe.said([("difficulty", difficulty, str(state[1]), str(state[1]) == difficulty)])
+    played = str(state[LEVEL_DIFFICULTY])
+    probe.said([("difficulty", difficulty, played, played == difficulty)])
 
 
 def level_walked(probe, _):
@@ -182,12 +190,13 @@ def level_past_its_save(probe, _):
     """{campaign saved}: waits until the time has gone on past the level's last save (game_state_write_next_copy made
     it), or without one past the level's beginning, and remembers both."""
     wait_ticks = 5 * TICKS
-    most = yield from level_runs(probe)
-    yield lambda: probe.tick > saved_at(campaign_state(probe.mem, probe.at)) + wait_ticks or probe.now > most
+    deadline = yield from level_runs(probe)
+    yield lambda: probe.tick > saved_at(campaign_state(probe.mem, probe.at)) + wait_ticks or probe.now > deadline
     state = campaign_state(probe.mem, probe.at)
     remember_left(probe.kept, state, probe.tick)
     probe.said([("the time", "five seconds past the last save",
-                 "tick %d, %s" % (probe.tick, "a save at %d" % state[3] if state[2] else "no save yet in this level"),
+                 "tick %d, %s" % (probe.tick, "a save at %d" % state[SAVE_TICK] if state[HAS_SAVE]
+                                  else "no save yet in this level"),
                  probe.tick > saved_at(state) + wait_ticks)])
 
 
@@ -198,10 +207,11 @@ def level_goes_back(probe, what):
     state, tick = campaign_state(probe.mem, probe.at), probe.tick
     # (another game may have been played since)
     kept = probe.kept.get("left", probe.kept) if what == "resumed" else probe.kept
-    same, saved = state[0] == kept.get("map") and state[1] == kept.get("difficulty"), kept.get("saved")
+    same = state[LEVEL_CRC] == kept.get("map") and state[LEVEL_DIFFICULTY] == kept.get("difficulty")
+    had_save = kept.get("has_save")
     shows = "tick %d, %s, %s level and difficulty; before it tick %s and %s" % (
-        tick, "a save at %d" % state[3] if state[2] else "no save", "the same" if same else "ANOTHER", kept.get("tick"),
-        "a save at %s" % kept.get("save") if saved else "no save")
+        tick, "a save at %d" % state[SAVE_TICK] if state[HAS_SAVE] else "no save", "the same" if same else "ANOTHER",
+        kept.get("tick"), "a save at %s" % kept.get("save_tick") if had_save else "no save")
     # A revert without a save restarts the level. A resume uses the last save or, without one,
     # the tick at which the game paused. Loading the profile makes a new save at that point.
     # Allow 30 seconds of play after returning and up to 3 seconds for the pause to take effect.
@@ -209,13 +219,14 @@ def level_goes_back(probe, what):
     if what == "restarted":
         wants, right = "the level from its beginning", tick < room
     elif what == "reverted":
-        wants = "the level as its last save has it" if saved else "no save yet: the level from its beginning"
-        back = kept.get("save", 0) if saved else 0
-        right = back <= tick < back + room and (not saved or state[3] == back)
+        wants = "the level as its last save has it" if had_save else "no save yet: the level from its beginning"
+        back = kept.get("save_tick", 0) if had_save else 0
+        right = back <= tick < back + room and (not had_save or state[SAVE_TICK] == back)
     else:
-        wants = "the level as its last save has it" if saved else "no save yet: the level as it was left"
-        back = kept.get("save", 0) if saved else kept.get("tick", 0)
-        right = state[2] and back <= state[3] <= back + (0 if saved else slack) and state[3] <= tick < state[3] + room
+        wants = "the level as its last save has it" if had_save else "no save yet: the level as it was left"
+        back = kept.get("save_tick", 0) if had_save else kept.get("tick", 0)
+        right = (state[HAS_SAVE] and back <= state[SAVE_TICK] <= back + (0 if had_save else slack)
+                 and state[SAVE_TICK] <= tick < state[SAVE_TICK] + room)
     probe.said([(what, wants, shows, same and right)])
 
 
@@ -225,25 +236,28 @@ def levels_opened(probe, count):
     N goes from 2 to the number of levels. No menu can do that: a player gets there by playing."""
     yield lambda: True
     levels, count = read_word(probe.mem, probe.at(LEVELS)), int(count)
-    data, most = read_word(probe.mem, levels + POOL_DATA), read_word(probe.mem, levels + POOL_HIGH_WATER)
-    ids = [read_word(probe.mem, data + i * LEVEL_SIZE + LEVEL_ID) for i in range(most)]
+    data, level_count = read_word(probe.mem, levels + POOL_DATA), read_word(probe.mem, levels + POOL_HIGH_WATER)
+    ids = [read_word(probe.mem, data + i * LEVEL_SIZE + LEVEL_ID) for i in range(level_count)]
     furthest = probe.at(PLAYER_SLOTS) + probe.pad * SLOT_SIZE + PROFILE + FURTHEST_LEVEL
-    wanted = ids[count - 2] if 2 <= count <= most else None
+    wanted = ids[count - 2] if 2 <= count <= level_count else None
     if wanted is not None:
         probe.put(furthest, struct.pack("<I", wanted))
     now = read_word(probe.mem, furthest)
     probe.said([("the levels", "%d of them open, by the runner's hand" % count,
-                 "%d of %d" % (ids.index(now) + 2 if now in ids else 1, most), wanted is not None and now == wanted)])
+                 "%d of %d" % (ids.index(now) + 2 if now in ids else 1, level_count),
+                 wanted is not None and now == wanted)])
 
 
 # the steps of the campaign, by the word after {campaign
 CAMPAIGN_STEPS = {"opens": levels_opened, "skips": scene_skipped, "subtitles": spoken_lines,
                   "checkpoint": checkpoint_made, "plays": level_plays, "walk": level_walked,
-                  "saved": level_past_its_save, "reverted": level_goes_back, "resumed": level_goes_back,
-                  "restarted": level_goes_back}
+                  "saved": level_past_its_save,
+                  "reverted": lambda probe, _: level_goes_back(probe, "reverted"),
+                  "resumed": lambda probe, _: level_goes_back(probe, "resumed"),
+                  "restarted": lambda probe, _: level_goes_back(probe, "restarted")}
 
 
 def campaign_step(probe, asked):
     """The measurement {campaign ASKED} asks for."""
     what, _, which = asked.partition(" ")
-    yield from CAMPAIGN_STEPS[what](probe, what if CAMPAIGN_STEPS[what] is level_goes_back else which)
+    yield from CAMPAIGN_STEPS[what](probe, which)

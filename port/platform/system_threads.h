@@ -33,7 +33,9 @@ void WINAPI ReleaseMutex(HANDLE mutex);
 HANDLE WINAPI CreateSemaphoreA(void *security, LONG initial_count, LONG maximum_count, const char *name);
 void WINAPI ReleaseSemaphore(HANDLE semaphore, LONG release_count, LONG *previous_count);
 
-/* waits */
+/* Waits to acquire a mutex, take one count from a semaphore or see a
+   thread finish. The game passes INFINITE. A finite wait can time out,
+   and the caller gets no result to tell it whether the wait succeeded. */
 void WINAPI WaitForSingleObject(HANDLE object, DWORD milliseconds);
 
 /* Closes a handle: a thread, a mutex, a semaphore, or a file or file search

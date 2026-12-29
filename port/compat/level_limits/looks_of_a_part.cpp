@@ -36,7 +36,8 @@ static struct s_made_object
 	byte looks[4 * k_region_permutation_bytes];
 } made;
 
-/* Returns the piece that is chosen for the first part, with this many looks and with the given one shown, or NONE. */
+/* Returns the piece for the first part when the choice of loaded pieces agrees with the list of pieces shown.
+   Returns NONE if both find no piece and NOT_SET if they disagree. The part has look_count looks and shows look. */
 static long piece_for(long look_count, signed char look)
 {
 	signed char sections[k_model_region_limit];
@@ -52,7 +53,8 @@ static long piece_for(long look_count, signed char look)
 	return chosen == sections[0] ? chosen : (long)NOT_SET;
 }
 
-/* Returns the number of parts that are drawn of the object. */
+/* Returns the number of object parts the game considers when it chooses a level of detail.
+   The count includes parts that have no piece to show. */
 static long parts_drawn(void)
 {
 	signed char sections[k_model_region_limit];

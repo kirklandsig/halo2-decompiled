@@ -26,7 +26,7 @@ typedef uintptr_t port_test_socket;
 static int (__stdcall *test_startup)(unsigned short version, void *data);
 static port_test_socket (__stdcall *test_socket)(int family, int type, int protocol);
 static int (__stdcall *test_bind)(port_test_socket s, const void *address, int length);
-static int (__stdcall *test_name)(port_test_socket s, void *address, int *length);
+static int (__stdcall *test_own_address)(port_test_socket s, void *address, int *length);
 static int (__stdcall *test_listen)(port_test_socket s, int waiting);
 static port_test_socket (__stdcall *test_accept)(port_test_socket s, void *address, int *length);
 static int (__stdcall *test_receive)(port_test_socket s, char *buffer, int length, int flags);
@@ -55,7 +55,7 @@ static const struct
 	{ &test_startup, "ws2_32.dll", "WSAStartup" },
 	{ &test_socket, "ws2_32.dll", "socket" },
 	{ &test_bind, "ws2_32.dll", "bind" },
-	{ &test_name, "ws2_32.dll", "getsockname" },
+	{ &test_own_address, "ws2_32.dll", "getsockname" },
 	{ &test_listen, "ws2_32.dll", "listen" },
 	{ &test_accept, "ws2_32.dll", "accept" },
 	{ &test_receive, "ws2_32.dll", "recv" },
@@ -127,8 +127,8 @@ static port_test_socket port_test_bound(int type, unsigned short *port)
 	s = test_socket(PORT_TEST_IPV4, type, 0);
 	if (s == PORT_TEST_NONE)
 		return s;
-	port_test_address(address, 0x7f000001u, 0);
-	if (test_bind(s, address, (int)sizeof(address)) || test_name(s, address, &length))
+	port_test_address(address, PORT_TEST_LOOPBACK, 0);
+	if (test_bind(s, address, (int)sizeof(address)) || test_own_address(s, address, &length))
 	{
 		test_close(s);
 		return PORT_TEST_NONE;
@@ -236,7 +236,7 @@ int PORT_TEST_CALL port_test_send_from(unsigned int host, unsigned short port, c
 	port_test_address(address, host, 0);
 	if (test_bind(s, address, (int)sizeof(address)) == 0)
 	{
-		port_test_address(address, 0x7f000001u, port);
+		port_test_address(address, PORT_TEST_LOOPBACK, port);
 		do
 			sent = test_send_to(s, (const char *)data, length, 0, address, (int)sizeof(address));
 		while (sent == length && --times > 0);
@@ -267,10 +267,7 @@ int PORT_TEST_CALL port_test_setenv(const char *name, const char *value)
 	int result;
 	if (!text)
 		return -1;
-	strcpy(text, name);
-	strcpy(text + strlen(text), "=");
-	if (value)
-		strcpy(text + strlen(text), value);
+	snprintf(text, length, "%s=%s", name, value ? value : "");
 	result = _putenv(text);
 	free(text);
 	return result;

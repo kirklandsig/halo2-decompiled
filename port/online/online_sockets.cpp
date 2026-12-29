@@ -283,10 +283,10 @@ static bool port_is_broadcast(const port_net_address *plain)
 }
 
 /* Returns true and uses one unit if the allowance has any left.
-   It holds at most most units and regains one every time milliseconds. */
-bool port_allowed(port_allowance *allowance, unsigned most, unsigned time)
+   Restore one unit every refill_ms milliseconds, up to capacity. */
+bool port_allowed(port_allowance *allowance, unsigned capacity, unsigned refill_ms)
 {
-	unsigned now = port_net_milliseconds(), back = (now - allowance->since) / time;
+	unsigned now = port_net_milliseconds(), back = (now - allowance->since) / refill_ms;
 	if (back >= allowance->used)
 	{
 		allowance->used = 0;
@@ -295,9 +295,9 @@ bool port_allowed(port_allowance *allowance, unsigned most, unsigned time)
 	else
 	{
 		allowance->used -= back;
-		allowance->since += back * time;
+		allowance->since += back * refill_ms;
 	}
-	if (allowance->used >= most)
+	if (allowance->used >= capacity)
 		return false;
 	allowance->used++;
 	return true;
@@ -731,12 +731,10 @@ static int port_milliseconds(long seconds, long microseconds)
 	return (int)(seconds * 1000 + (microseconds + 999) / 1000);
 }
 
-const DWORD port_fd_capacity = sizeof(fd_set().port_sockets) / sizeof(fd_set().port_sockets[0]);
-
 /* Returns the number of members that fit in the console's socket array. */
 static DWORD port_fd_members(const fd_set *set)
 {
-	return set->port_count < port_fd_capacity ? set->port_count : port_fd_capacity;
+	return set->port_count < PORT_FD_CAPACITY ? set->port_count : PORT_FD_CAPACITY;
 }
 
 /* Returns the socket's index in the combined wait list, or count if absent. */
@@ -755,9 +753,9 @@ int __stdcall select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *e
 	(void)ignored;
 	fd_set *sets[3] = { read_set, write_set, error_set };
 	static const BYTE bits[3] = { PORT_NET_READ, PORT_NET_WRITE, PORT_NET_ERROR };
-	int sockets[3 * port_fd_capacity];
-	BYTE wanted[3 * port_fd_capacity];
-	BYTE ready[3 * port_fd_capacity];
+	int sockets[3 * PORT_FD_CAPACITY];
+	BYTE wanted[3 * PORT_FD_CAPACITY];
+	BYTE ready[3 * PORT_FD_CAPACITY];
 	int count = 0;
 	for (int k = 0; k < 3; k++)
 	{

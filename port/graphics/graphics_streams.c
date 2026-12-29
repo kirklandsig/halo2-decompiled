@@ -791,9 +791,11 @@ static UINT port_stream_name(WORD const *indices, UINT count)
 	return used;
 }
 
-/* a vertex of an index that the draw has run already (at *earlier), copied to
-   place I; with the reuse's check run again by itself, and compared. 0 when it
-   cannot be read */
+/* Copy the earlier result for this index to position i in the draw.
+   In check mode, read and run the vertex again before copying.
+   Count differences in the active output bytes and keep the earlier result.
+   The logger prints the warning at most once.
+   Return 1 on success or 0 if the check cannot read the vertex. */
 static int port_stream_again(UINT i, UINT index, struct port_vertex_out const *earlier)
 {
 	port_stream_reused++;
@@ -968,10 +970,13 @@ static inline __attribute__((always_inline)) void port_stream_run_gathered(UINT 
 		port_stream_block(at, count);
 }
 
-/* The draw's vertices, four or more at once: those to run are gathered a block
-   at a time in the draw's order; a reused vertex is copied after all are run,
-   as its earlier run may still be gathered. filled: the block's attributes are
-   read into the rows. 0 when one cannot be read */
+/* Run the vertices in blocks of four or more lanes and put their results in draw order.
+   When filled is set, gather stream indices for direct reads into rows.
+   Otherwise, fill each vertex's registers as it joins the block.
+   Run the last block even if it is short.
+   Copy repeated results after all blocks finish because the first
+   occurrence of an index may still be waiting to run.
+   Return 1 on success or 0 if a vertex cannot be read. */
 static int port_stream_run_blocks(UINT count, UINT start, WORD const *indices, int reuse, int filled, int block)
 {
 	UINT at[PORT_PROGRAM_BLOCK], from[PORT_PROGRAM_BLOCK], later = 0, i, k;
@@ -1162,8 +1167,10 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 	port_stream_parts.used = 0;
 }
 
-/* Draws whose vertices went through the vertex program, those vertices
-   with the reused ones, and draws that failed (port_stream_counts). */
+/* D3DDevice_DrawVertices draws count consecutive vertices from start.
+   D3DDevice_DrawIndexedVertices draws through the caller's 16-bit
+   indices and adds the base set by D3DDevice_SetIndices.
+   A null index pointer counts as a failed indexed draw. */
 PORT_GFX_CALL(D3DDevice_DrawVertices);
 void WINAPI port_D3DDevice_DrawVertices(D3DPRIMITIVETYPE primitive, UINT start, UINT count)
 {
@@ -1181,6 +1188,11 @@ void WINAPI port_D3DDevice_DrawIndexedVertices(D3DPRIMITIVETYPE primitive, UINT 
 	port_stream_draw(primitive, count, 0, (WORD const *)indices);
 }
 
+/* Return the number of draws whose initial vertex processing succeeds,
+   their vertex count including reused vertices, and the number of failed draws.
+   For a named draw, the initial processing may compute only positions.
+   A draw that runs the vertex program but skips drawing still counts
+   in the first two totals. */
 void port_stream_counts(unsigned long *drawn, unsigned long *vertices, unsigned long *undrawn)
 {
 	*drawn = port_stream_draws;

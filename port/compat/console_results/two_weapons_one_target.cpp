@@ -49,7 +49,8 @@ static void port_test(void)
 	static s_weapon_definition definitions[k_unit_hand_count];
 	static s_weapon_trigger_definition trigger;
 	static s_weapon_barrel_definition barrels[k_unit_hand_count];
-	static long world[3]; /* The role of the shared world follows two pointers. */
+	static long world[3]; /* The role follows two pointers. Its initial value of zero is _world_unused,
+	                         so the game looks up the entity the object owns, as it does for any nonclient role. */
 	g_simulation_shared_game = (s_simulation_world *)world;
 	g_tag_instances = tags;
 	g_object_headers = &objects;

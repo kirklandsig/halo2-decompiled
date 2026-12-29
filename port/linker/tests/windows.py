@@ -457,11 +457,11 @@ def check_windows_fields(link, probe, out):
     """Where the port's counters lie in the Windows program (windows_progress_fields), by a made-up map; those whose object the
     map lacks are named as not read."""
     folder = fresh(out / "windows-fields")
-    names = sorted(set("_" + field[5] for field in link.PROGRESS_FIELDS))
+    names = sorted({"_" + field.variable for field in link.PROGRESS_FIELDS})
     bases = dict((name, 0x500000 + 0x100000 * i) for i, name in enumerate(names))
     got, note = link.windows_progress_fields(probe, folder / "all", [(at, name) for name, at in bases.items()])
     part, part_note = link.windows_progress_fields(probe, folder / "one", [(bases[names[0]], names[0])])
-    want, faults = [field[0] for field in link.PROGRESS_FIELDS], []
+    want, faults = [field.label for field in link.PROGRESS_FIELDS], []
     astray = [g for g in got if not any(base <= g[1] < base + 0x100000 for base in bases.values()) or
               g[2] not in ("<I", "<Q") or g[2] == "<Q" and g[1] % 8]
     if [g[0] for g in got] != want or note or astray:
@@ -470,6 +470,13 @@ def check_windows_fields(link, probe, out):
         faults.append("with one object in the map %s (%s)" % (part, part_note))
     if link.coff_section(folder / "all" / "progress" / "graphics-offsets.c", ".data") is not None:
         faults.append("a source file is read as an object")
+    # A short table loses the whole folder. Extra bytes beyond the last complete pair are padding.
+    field = link.PROGRESS_FIELDS[0]
+    pair = struct.pack("<II", 12, 4)
+    for table, expected in ((pair[:-1], []), (pair + b"\0", [(12, 4)])):
+        with link.replaced(run=lambda command: types.SimpleNamespace(returncode=0), coff_section=lambda *args: table):
+            if link.windows_field_offsets(probe, field.folder, [field], folder) != expected:
+                faults.append("wrong offsets for %d bytes" % len(table))
     shutil.rmtree(folder)
     return verdict("windows fields", faults, "%d counters as the Windows build lays them out (%s), the others named as not read "
                    "when the map lacks their object" % (len(got), ", ".join("%s +%#x" % (g[0], g[1] % 0x100000) for g in got)))

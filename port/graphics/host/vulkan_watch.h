@@ -311,7 +311,8 @@ void call_slow(char const *name);
 int device_silent(void);
 void wait_that_hangs(char const *name, uint64_t t);
 long submission_asked(char const *setting);
-/* the driver's own data, which the program's end destroys: made; a call after it is gone reported */
+/* driver_data_make simulates driver data that the program destroys at exit.
+   check_driver_data reports a call that comes after that data is gone. */
 void driver_data_make(void);
 void check_driver_data(char const *call);
 
@@ -359,14 +360,18 @@ void check_in_memory(struct object *o);
 void check_feature(int feature, char const *what);
 void check_accesses(uint32_t stages, uint32_t access, char const *what);
 char const *resource_description(struct object const *o);
-/* a read or write: that it is ordered with those before it */
+/* Check a read or write against earlier accesses and record it for later checks.
+   A buffer range includes start and excludes end. For a whole image, pass 0 and ~0ull. */
 void access_check(struct object *o, uint32_t stage, uint32_t access, int write, uint64_t start, uint64_t end,
 	char const *what);
 /* Record which later stages must wait for earlier accesses to this object.
    If memory is nonzero, also record which writes the barrier makes available
    and which later accesses can see them. */
 void access_order(struct object *o, uint32_t src, uint32_t sa, uint32_t dst, uint32_t da, int memory);
-/* a layout change: a write of its own between the two scopes */
+/* Check that earlier accesses finish before the layout change and that earlier writes
+   are available to it. Replace those accesses with one write for the layout change.
+   The write falls between the barrier's source and destination stages.
+   The destination masks say which stages and accesses can see it. */
 void image_change_layout(struct object *o, uint32_t src, uint32_t sa, uint32_t dst, uint32_t da, uint32_t to,
 	char const *what);
 /* the submissions up to this one are finished (a fence says so): what they

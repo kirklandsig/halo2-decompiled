@@ -16,8 +16,10 @@
                                   level, a buffer's headroom
      filter MODE Q W0 W1 [W2 W3]  a stream's filter, its words in decimal or 0x hex
      bus_filter MODE Q W0 W1      the same on the buffer a stream feeds
-     both DELAY DELTA CUTOFF AMPLITUDE | vibrato DELAY DELTA PITCH
-                                  a stream's two oscillators
+     both DELAY DELTA CUTOFF AMPLITUDE
+                                  the oscillator that changes a stream's
+                                  filter cutoff and amplitude
+     vibrato DELAY DELTA PITCH    the oscillator that changes its pitch
      envelope ATTACK RELEASE AT   the envelope, and the flush after AT ms,
                                   a multiple of 10
      source DIRECT HF ROOM ROOMHF BLOCKED THROUGH THROUGH_LF

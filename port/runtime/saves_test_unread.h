@@ -30,7 +30,8 @@ static void write_waiting_profile(const s_namesake &save, DWORD number)
 	signed_file(save, beside("profile", g_other_suffix), number);
 }
 
-/* a campaign of a few bytes */
+/* Write a signed campaign with the same data length as a profile.
+   This lets describe_u() and longest_path() read both with read_back(path, PROFILE). */
 static void small_campaign(const s_namesake &save, const char *name, DWORD number)
 {
 	fill(number, PROFILE);

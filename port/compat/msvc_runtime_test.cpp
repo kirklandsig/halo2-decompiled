@@ -691,8 +691,10 @@ static void test_mathematics(void)
 #endif
 }
 
-/* seconds since 1970 in 32 bits, as on the console; the game takes
-   differences and seeds from it */
+/* Check that time_t holds 32 bits as on the console and that the clock
+   reads later than January 10, 2004 at 13:37:04 UTC.
+   The game uses seconds since 1970 to measure intervals and seed
+   random numbers. */
 static void test_time(void)
 {
 	time_t now = time(0);

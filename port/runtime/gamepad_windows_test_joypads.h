@@ -326,10 +326,14 @@ static int run_with_forms(const char *, void *library)
 	return test_done();
 }
 
-/* Test joystick 0 with triggers that act as buttons. Each character in
-   the string gives the game control for the next button, starting at 0.
-   A B X Y are the face buttons. W K are white and black, L R the triggers,
-   < > back and start, ( ) the stick presses. A dash means no control. */
+/* Tests joystick 0 with triggers that act as buttons. Returns true if
+   the first port opens and the game reads the buttons, direction pad
+   and both sticks as expected. STICKS gives the joystick axis numbers
+   in the game's stick order.
+   Each character in BUTTONS gives the game control for the next button,
+   starting at 0. A B X Y are the face buttons. W K are white and black,
+   L R the triggers, < > back and start, ( ) the stick presses.
+   A dash means no control. */
 static bool two_sticks_play(const char *buttons, const int sticks[4])
 {
 	static const struct { char letter; unsigned short digital; int analog; } meanings[] = {

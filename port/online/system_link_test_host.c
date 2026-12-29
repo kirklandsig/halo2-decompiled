@@ -50,11 +50,12 @@ unsigned int PORT_LINK_TEST_CALL port_link_test_milliseconds(void)
 	return (unsigned int)now.tv_sec * 1000u + (unsigned int)(now.tv_nsec / 1000000);
 }
 
-/* The wall clock in milliseconds, cut to 32 bits, for times that copies on one
-   machine compare. The steady clock above does not serve for that: under Wine
-   a Windows program's is the raw monotonic one, which drifts from the POSIX
-   programs' (by 67 s on a machine up 64 days). It is the one for waits, since
-   somebody may set the wall clock during a run. */
+/* Returns the low 32 bits of the wall clock in milliseconds so copies on
+   one machine can compare times. Under Wine, a Windows program uses the raw
+   monotonic clock for steady time. It drifts from the steady clock that POSIX
+   programs use, by 67 seconds on one machine after 64 days of uptime.
+   Use port_link_test_milliseconds for waits because someone can change
+   the wall clock during a run. */
 unsigned int PORT_LINK_TEST_CALL port_link_test_shared_milliseconds(void)
 {
 	struct timespec now;

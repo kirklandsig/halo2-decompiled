@@ -6,9 +6,11 @@
    game's threads, while there is still a game to ask. A slow PC may take as long to load a level: then a second line
    says that the game went on.
 
-   On x86 Linux a signal has each thread write its own line. On Windows the start-up holds one thread after the other
-   and writes the lines (port/runtime/windows/start_watch.h). On ARM the log has the two lines about the pictures and
-   no thread's place. A phone's game that is paused is not looked at (data_given_up.c's watch_maps). */
+   On x86 Linux the main thread and the threads the program starts write their own lines when they receive a signal.
+   The watch skips itself and threads that libraries start. On Windows the startup code stops one thread at a time
+   to read its position. It resumes the thread before writing its line (port/runtime/windows/start_watch.h).
+   On ARM the log reports when pictures
+   stop and when they resume, without thread positions. The watch skips a paused phone game (data_given_up.c's watch_maps). */
 
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -49,8 +51,10 @@ static void asked_for_place(int signal_number, siginfo_t *information, void *con
 	port_fault_thread_place(context);
 }
 
-/* Have each of the game's threads write its place, by a signal. The signal is SIGURG: the system ignores it where a
-   program does not ask for it, and hardly any does. A library that has taken it keeps it. */
+/* Ask the main thread and the program's other recorded threads to log where they are.
+   thread_start.c skips the calling thread and threads that libraries start.
+   Use SIGURG because the system ignores it by default and few programs use it.
+   Leave the signal alone if a library already handles it or ignores it explicitly. */
 static void say_places(void)
 {
 	struct sigaction now, ours;

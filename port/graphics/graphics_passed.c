@@ -561,14 +561,17 @@ static void port_passed_draw_kinds(void)
 		port_passed.draws_compare_word++;
 }
 
-/* whether the draw reads a render state: its switch, if it has one, is on */
+/* Returns true if the render state applies to this draw and its switch,
+   if any, is on. The report includes states the drawing code ignores. */
 static int port_passed_state_in_use(unsigned state, D3DPRIMITIVETYPE primitive)
 {
 	DWORD const under = port_passed_switch(state);
 	return (!under || D3D__RenderState[under]) && port_passed_draw_reads(state, primitive);
 }
 
-/* counts the draw for each render state it reads whose value the device passes over, or that the game has not set */
+/* Counts this draw for each applicable render state with an unsupported
+   value. It also counts states the drawing code reads before the game
+   first sets them. */
 static void port_passed_draw_states(D3DPRIMITIVETYPE primitive)
 {
 	unsigned state;

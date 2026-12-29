@@ -60,7 +60,7 @@ struct s_made_data
 	s_actor_creation_definition character_settings;
 	s_weapon_definition weapon;
 	s_weapon_player_animation weapon_in_hand[1];
-	long arms[0xbc / sizeof(long)];	/* what one kind of character looks like. The second number names its arms */
+	long arms[0xbc / sizeof(long)];	/* One player representation takes 0xbc bytes. Its second number names the model of the arms in first person. */
 };
 
 static s_made_data made_data;

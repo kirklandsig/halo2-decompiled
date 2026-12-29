@@ -13,11 +13,13 @@ For build commands see [not_x86/README.md](../not_x86/README.md) and
 | `arm64` | for counting only: with pointers of 8 bytes the game's structures no longer have the sizes that its map files and its own code need |
 
 **The game's assembly.** `not_x86/source.py` recognises each x86 assembly block by its instructions.
-It replaces the block with a call to the corresponding C++ function in `x86_in_c.h`. For ARM targets the probe
+It replaces most blocks with calls to C++ functions in `compat/x86_in_c.h` and the rest with
+statements in `source.py` itself. For ARM targets the probe
 passes clang `-ivfsoverlay` so that it reads the changed copies. `--as-written` skips this step.
 
 `source.py` holds three lists: `CALLS`, `VOLATILE` and `KINDS`. An unknown block stops the build with its
-file and line. Add its replacement to `CALLS`. The build also stops
+file and line. Add its replacement to `CALLS`. Remove a line from `CALLS` if no block matches
+it any more, or the build stops too. The build also stops
 if a pattern in `VOLATILE` or `KINDS` no longer matches exactly once. `VOLATILE` covers access to shared
 memory. `KINDS` corrects [calls that pass arguments or results differently on ARM](../not_x86/docs/finding_faults.md).
 Update the pattern if the source has changed.
@@ -25,8 +27,15 @@ Update the pattern if the source has changed.
 The replacements for `fistp` and `cvttss2si` give `0x80000000` when the result
 does not fit a signed 32-bit integer. `x86_in_c_test.py` compares the replacements
 with the x86 instructions. Its `ELSEWHERE` list explains the exceptions. `--arm`
-also runs the replacements on 32-bit ARM. For a whole-game comparison, use the
-same source copies with `-DPORT_X86_IN_C` on a PC.
+also runs the replacements on 32-bit ARM.
+
+To try the replacements in a PC build, run these commands from the repository's root:
+
+    python3 port/compat/not_x86/source.py build/port/copies --list
+    python3 port/link.py --tag copies-pc --flag=-DPORT_X86_IN_C --flag=-ivfsoverlay --flag=build/port/copies/overlay.yaml
+
+The first lists the replacements and writes the copies and `overlay.yaml`. The second
+builds `build/port/copies-pc/image-run.elf` from those copies.
 
 **The console's roundings.** An optimised ARM build [rounds its floats where the console
 did](float_rounding.md), as a PC's does. `not_x86/console_floats.py` applies the rules between the
@@ -60,10 +69,10 @@ see [the separate steps](../not_x86/docs/arm64.md).
 
 | Flag | Without it |
 | --- | --- |
-| `-fmax-type-align=1` | the program stops where a float is read at an address that is no multiple of 4. The state of every animated object is kept at such addresses, and nearly 500 lines of the game's source read or write it. ARM's loads of one word take any address; its loads of floats and of several words do not |
+| `-fmax-type-align=1` | a float read from an address that is not a multiple of 4 can stop the program. The game keeps the state of animated objects at such addresses. On 32-bit ARM a load of one word can read them, but a load of a float or of several words cannot |
 | `-ffp-contract=off` | a product and a sum are joined into one rounding |
 | `-mfpu=vfpv3`, in the second step | very small numbers become zero, and a vector that does not lie on 16 bytes stops the program: the vector unit of 32-bit ARM is made so. The first step marks each function with a processor that has the unit, and `probe.py` takes the marks out |
-| `-fno-pic` and `-mno-global-merge`, in the second step | a variable that the link joins into another file's record exists twice: the file that defines it goes on writing its own copy, by a local name or as a part of one block, and the others read the record. The screen's rectangle is such a variable: the menus draw nothing |
+| `-fno-pic` and `-mno-global-merge`, in the second step | a variable that the port's link step (`port/link/inside.py`) joins into another file's record exists twice: the file that defines it still writes its own copy, by a local name or as part of a merged block, while other files read the record. When this happens to the screen's rectangle, the menus draw nothing |
 | `-mllvm -enable-load-in-loop-pre=false`, in the second step | in an optimised game a loop that waits for another thread's plain flag reads it once and never ends. A PC's build has the flag from `port/link.py`; for ARM the optimiser runs in this step |
 | `-fms-volatile` | another thread can see a volatile flag before the data that was written ahead of it |
 | `-D__ELF__=1`, in the first step | the headers take the game for a Windows program: its random numbers and its 16-bit text then go to the host's C library, whose characters have 32 bits |
@@ -86,6 +95,6 @@ changes the following accesses in its copies of the game's source.
 | the file thread's completion flags for a map, geometry, animations and textures | the flag is seen before the size or the bytes it announces | `VOLATILE` makes the members volatile |
 | the music decoder's packet status | the decoder writes into a packet that the sound's thread is still reading | `VOLATILE` makes the read of the status volatile |
 
-Settings that each thread reads for itself and counts that only a report prints need
-nothing. The threads of the window and of a real sound output have not been watched for
-this: they do not run without a display and a sound card.
+Settings that each thread reads for itself and counts used only in reports need no change.
+The window and sound output threads have yet to be checked for the order of their memory
+accesses. Testing them needs a display and a sound card.

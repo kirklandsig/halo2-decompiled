@@ -12,38 +12,45 @@ divided. A *tick* is one step of the game's clock.
 1. **The level becomes a body.** When a section of the level starts,
    [`physlib_start_structure_simulation`](physlib_bsp_lifecycle.cpp) starts the library, makes one body that never moves for
    the whole section ([`physlib_bsp_create_fixed_body`](physlib_bsp_rigid_body.cpp)) and creates the world
-   ([`physlib_world_create`](physlib_world_creation.cpp)). The level's shape is a search tree over keys. Only when a test asks
-   for a key does [physlib_bsp_surface_shapes.cpp](physlib_bsp_surface_shapes.cpp) build the polygon, the placed copy of a mesh
-   or the piece of scenery that it names.
+   ([`physlib_world_create`](physlib_world_creation.cpp)). The level's search tree returns *shape keys*, numbers that name
+   parts of the level. [physlib_bsp_surface_shapes.cpp](physlib_bsp_surface_shapes.cpp) builds the shape of a polygon,
+   a placed copy of a mesh or a piece of scenery only when a test asks for that part by key.
 2. **Objects get bodies.** [`physlib_object_attach`](physlib_world.cpp) gives bipeds (characters on two legs), vehicles,
    machines, crates and creatures a component. [`physlib_component_build_for_object`](physlib_components.cpp) picks the
    way to build it. Most follow the object's physics model: model parts that hold together become one body
    ([physlib_component_model_bodies.cpp](physlib_component_model_bodies.cpp)), and joints connect the bodies
-   ([physlib_component_constraints.cpp](physlib_component_constraints.cpp)). A biped on its feet has a single body that does
-   not turn. A fallen one can be rebuilt from its model as a ragdoll.
+   ([physlib_component_constraints.cpp](physlib_component_constraints.cpp)). A biped on its feet normally has a single body
+   that does not turn. A fallen one can be rebuilt from its model as a ragdoll.
 3. **Every tick moves them.** During the objects' own updates,
-   [`physlib_component_step_velocities`](physlib_components.cpp) limits speeds and adds gravity. Then
+   [`physlib_component_step_velocities`](physlib_components.cpp) limits speeds and applies gravity to awake, movable
+   bodies unless the component ignores gravity. The library's own gravity is zero. Then
    [`physlib_world_step`](physlib_world_step.cpp) lets the library take [one step](../physics_library/dynamics/README.md).
-   It asks for a late update of each object whose bodies may have moved. In that update the object takes over place and
-   speed, and [`physlib_component_update_node_matrices`](physlib_components.cpp) moves the parts of its model.
+   For each body still awake or just gone to sleep, the game requests an update after physics for the object or its
+   outermost parent. [`object_update_after_physics`](../objects/object_memory_and_update.cpp) copies motion from the
+   bodies. [`physlib_component_update_node_matrices`](physlib_components.cpp) puts the model parts that follow the
+   bodies in place.
 4. **Collisions have effects.** All objects share one [listener](physlib_collision_listeners.cpp). It keeps each component's
    list of contacts, links them to impacts, the records behind sounds and effects, and wakes objects.
    [`physlib_component_apply_collision_damage`](physlib_component_collision_damage.cpp) turns hard hits into damage.
-5. **Tests against the level.** [`collision_trace_line`](collision_queries.cpp) finds the first thing on a line. It walks the
-   section's BSP first and then tests fog, placed meshes and objects in the clusters that the line crossed, as its flags
-   ask. [`collision_point_is_inside_solid`](collision_queries.cpp) tells whether a point lies in solid space. To find room
-   for an upright capsule, the game grows the level by the capsule's size and then tests a single point
-   ([collision_shape_construction.cpp](collision_shape_construction.cpp)).
-6. **There are limits.** At 850 bodies [`physlib_enforce_entity_limit`](physlib_world.cpp) starts to remove objects: debris
-   first, then crates, then bipeds and vehicles without a player. The game also does so when the library runs short of memory
-   ([physlib_memory_pools.cpp](physlib_memory_pools.cpp)).
+5. **Tests against the level.** [`collision_trace_line`](collision_queries.cpp) finds the nearest hit on a line segment.
+   With `k_collision_any_hit_flag` it can stop at any hit. It walks the section's BSP first and then tests fog, placed
+   meshes and objects in the clusters it crossed, as the flags request.
+   [`collision_point_is_inside_solid`](collision_queries.cpp) tells whether a point lies in solid space. To find room
+   for an upright capsule, the game [grows nearby surfaces and objects](collision_shape_construction.cpp) by the
+   capsule's size. It then [tests the center of the capsule's lower end](collision_shape_tests.cpp).
+6. **There are limits.** If the world already has 850 or more bodies when the game adds another,
+   [`physlib_enforce_entity_limit`](physlib_world.cpp) tries to bring the count down to 846. It searches fixed and
+   sleeping bodies before active ones. In each search it tries debris first, then crates, then bipeds and vehicles
+   without a player. The port can add the new body even if the search fails. The game also removes objects when the
+   library runs short of memory ([physlib_memory_pools.cpp](physlib_memory_pools.cpp)).
 
 ## Where to start
 
 - [physlib_world_step.cpp](physlib_world_step.cpp) shows what the game does around one step of the library.
 - [collision_queries.cpp](collision_queries.cpp) follows a line from the level to single objects.
 - [physlib_world_creation.cpp](physlib_world_creation.cpp) lists which kinds of bodies pass through each other.
-- [physlib_contact_properties.cpp](physlib_contact_properties.cpp) shows where friction and bounce come from.
+- [physlib_contact_properties.cpp](physlib_contact_properties.cpp) looks up friction and bounce for each surface.
+  [physlib_material_pair.cpp](physlib_material_pair.cpp) combines the two values for each property.
 - [Characters](../characters/README.md) walk by their own rules, and [vehicles](../vehicles/README.md) work out their own
   forces.
 - The notes follow [joints](../../docs/notes/joints.md), [impacts](../../docs/notes/impacts.md),
@@ -156,7 +163,7 @@ divided. A *tick* is one step of the game's clock.
 | [physlib_contact_creation.cpp](physlib_contact_creation.cpp) [.h](../../include/physics/physlib_contact_creation.h) | Records contacts and links them to impacts for sounds and effects |
 | [physlib_contact_properties.cpp](physlib_contact_properties.cpp) [.h](../../include/physics/physlib_contact_properties.h) | Finds the friction and bounce of a surface, and the speed of a point on a body |
 | [physlib_material_pair.cpp](physlib_material_pair.cpp) [.h](../../include/physics/physlib_material_pair.h) | Combines two materials. A fast vehicle meets a biped without friction |
-| [physlib_contact_mass_scaling.cpp](physlib_contact_mass_scaling.cpp) [.h](../../include/physics/physlib_contact_mass_scaling.h) | Computes inverse mass and inertia scales for extreme ratios, reducing only the first body's |
+| [physlib_contact_mass_scaling.cpp](physlib_contact_mass_scaling.cpp) [.h](../../include/physics/physlib_contact_mass_scaling.h) | For extreme mass ratios, can reduce the inverse mass and inverse inertia of the first body only |
 | [physlib_contact_impact.cpp](physlib_contact_impact.cpp) [.h](../../include/physics/physlib_contact_impact.h) | Records hard impacts using speed, contact angle and biped movement state |
 | [physlib_component_impacts.cpp](physlib_component_impacts.cpp) [.h](../../include/physics/physlib_component_impacts.h) | Matches contacts to impacts and uses camera distance to choose which impacts to evict |
 | [physlib_component_impact_list.cpp](physlib_component_impact_list.cpp) [.h](../../include/physics/physlib_component_impact_list.h) | Stores impact indices and drops references for individual vehicle friction points |

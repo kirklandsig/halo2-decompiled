@@ -154,7 +154,9 @@ static void *driver_lets_go;
 /* Simulate the driver's response to a request for address space.
    Count each request for a nonzero size. On a fit check, release the
    block in driver_lets_go, if any, because the driver can recreate it.
-   Return driver_fits. A true result tells the caller the space fits. */
+   Return driver_fits. On a fit check, a true result means the block
+   fits. The caller ignores the result when it asks the driver to
+   reserve or release a block. */
 static int PORT_WINDOW_CALL driver(int what, unsigned megabytes)
 {
 	asked[what] += megabytes != 0;
@@ -171,9 +173,10 @@ static int PORT_WINDOW_CALL driver(int what, unsigned megabytes)
 
    Many cases stop before a time limit of window_room.c and then go past it.
    The game has 60 seconds to leave a level when address space is short and
-   30 after the player's close. The menus then stand for 6 seconds while the
-   save is written. A session has 12 seconds to end and 0.5 more for its
-   last message. A second close within 0.5 seconds counts as the first.
+   30 after the player closes the window. The game finishes writing the
+   save before the menus appear. The menus stay open for 6 seconds.
+   A session has 12 seconds to end and 0.5 more for its last message.
+   A second close within 0.5 seconds counts as the first.
    Until a frame has handled the first close, that time is 30 seconds,
    unless the game waits for a disk.
 

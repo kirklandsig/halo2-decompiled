@@ -16,8 +16,9 @@ from tests.common import AHEAD, ORIGIN, a_driver, check, load_drive
 from tests.driver_levels import at4, level_reads
 
 CREW_SQUAD = 84
-# An Actor here is (record, squad, team, place, sight, left). Team 3 is an enemy on this level.
-# An actor with a sight above 0 sees the unit. left is its body and shield together.
+# An Actor is (record, squad, team, place, sight, left, rides). Team 3 is an enemy on this level.
+# An actor with a sight above 0 sees the unit. left is its remaining body and shield combined.
+# rides is True for an actor in a vehicle. It defaults to False.
 EXPLOSIVE, OTHER_GUN = 7, 5  # weapon handles
 LEDGE = at4(*level5.LEDGE)
 FRONT, IN_85, HEAD = DECK_FRONT[-1], DECK_DOWN[-1], SLOPE_HEAD[-1]
@@ -224,6 +225,18 @@ def fifth_level_begins():
 
 
 @check
+def fifth_level_opening_limit():
+    """Check that both routes into the level wait through tick 2400 at the scene position when ticks advance."""
+    pos = at4(*level5.SCENE_PLACE, -5.4)
+    d, _, _ = a_driver(["resume=2003"])
+    d.s.update(origin=level4.START, start_facing=0.0)
+    for tick in (2400, 2401):
+        reason = d.opening5(1.0, tick, level5.VOLUMES, pos, (level5.VOLUMES, tick - 1))
+        d.begin_from_save(1.0, tick, tick - 1, level5.VOLUMES, {}, pos)
+        assert bool(reason) == (d.level == 5) == (tick == 2401), (tick, reason, d.level)
+
+
+@check
 def fifth_level_from_the_list_or_a_save():
     """By the level list its opening scene comes first, whose end is no set back; from a kept save the play begins at
     the goal asked for."""
@@ -296,8 +309,10 @@ def crew_let_pass_the_niche():
 
 @check
 def run_down_to_the_yard():
-    """The way to volume 23, on which marksmen look down, is run with rounds in hand too, but not with the shield low. The
-    run ends there: the yard before volume 24 has cover and a weapon, and is run through with nothing left alone."""
+    """Check when the unit runs to volume 23 and when it starts another run through the yard to volume 24.
+    Marksmen overlook the route to volume 23. The unit runs even with ammunition, unless its shield is low.
+    The first run ends at the yard, which has cover and a weapon. Here the unit runs again with both weapons dry.
+    After three retreats it can also run with ammunition."""
     at, box = at4(825.6, 836.1, -14.5), geometry.level_box(at4(826.5, 783.0, -20.0), (6.0, 8.0, 4.0))
     for shield, begins in ((1.0, True), (0.4, False)):
         d = on_level5(2023, vitality=Vitality(1, 1, 1.0, shield), actors=[], rounds=(150, 150))

@@ -79,7 +79,8 @@ def effect(line):
         reads |= found[0]
     elif found:
         writes |= found[0]
-        # With identical operands, these instructions produce a result independent of the old value.
+        # Treat these instructions as independent of the old value when both operands are the same.
+        # This assumes that a float subtracted from itself gives zero. A NaN or infinity breaks that assumption.
         same = len(operands) == 2 and operands[0] == operands[1] and re.match(r"(p?xor\w*|sub\w*|pcmpeq\w)$", word)
         if same:
             reads.clear()

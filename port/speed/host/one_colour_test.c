@@ -1,6 +1,11 @@
-/* port/speed/host/one_colour_test.c: triangles of one colour, whose colour is
-   worked out once per band (graphics_raster.c), a host C test of port/speed/test.py's.
-   It takes graphics_raster.c in whole.
+/* port/speed/host/one_colour_test.c: checks that computing a triangle's
+   uniform color once per band gives the same colors and depths as computing
+   it at every pixel. This host C test of port/speed/test.py includes
+   graphics_raster.c in full.
+
+   Start at main. It builds each scene and calls test_scene twice.
+   test_scene switches the shortcut off for the first run and on for
+   the second.
 
    Each scene is a row of draws on one memory. A draw is 1 to 12 four-sided
    panels of two triangles each, upright or leaning, some of them slivers. Most

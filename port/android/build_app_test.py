@@ -28,6 +28,9 @@ def check_segments():
     """Check that the library checker accepts separate pages and rejects
     a page shared by code and writable data. The code segment has separate
     R and E flags and occupies more space in memory than in the file.
+    It starts at 0x4000 and occupies 0x5000 bytes in memory. It therefore
+    reaches into the 16 KiB page at 0x8000. Writable data at 0xc000 has
+    a separate page. Moving it to 0x8000 makes it share a page with code.
 
     The texts stand for the output of llvm-readelf. A LOAD line has the offset
     in the file, the virtual and the physical address, the sizes in the file

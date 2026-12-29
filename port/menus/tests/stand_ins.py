@@ -574,10 +574,11 @@ def build_game(d, text, tags=("menus",), defines=()):
 
 # The part that READY_GAME_C and WINDOWS_GAME_C share: a game that follows a script as the runtime does.
 # Each of the two adds its own log_press and main. The game reads times in seconds and accepts "+0" lines
-# added while it runs. It pauses for 2.5 seconds after Start on the title screen and for a second
-# after each other press. It misses a timed hold that begins and ends during a pause. A tap waits
-# until the game reads it once.
-# The game ends after MENUS_TEST_SECONDS. If it reaches MENUS_TEST_DIES, it kills itself at that second.
+# added while it runs. It pauses for 2.5 seconds after any press on the title screen and for one second
+# after a press on any other screen. It misses a timed hold that begins and ends during a pause.
+# A tap waits until the game reads it once.
+# Before reading more input, the game checks whether MENUS_TEST_SECONDS has elapsed and ends if so.
+# Otherwise it kills itself if MENUS_TEST_DIES has elapsed. Neither check runs during a pause.
 # If MENUS_TEST_PICTURES names a file, the game draws into it by its own clock. This keeps a picture
 # ready when the watch looks, however busy the PC is.
 FOLLOW_SCRIPT_C = MENU_C + textwrap.dedent("""\

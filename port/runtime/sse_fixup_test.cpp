@@ -15,9 +15,10 @@
    modes "crash" and "nowhere" (HALO2_PORT_TEST_MODE), end in the start-up's
    crash report, with status 3.
 
-   The checks print as test.h's do. The runtime's own lines on the standard
-   error, one for each place and each stack overflow, are read by
-   output_checks.py. */
+   The checks print as test.h's do. output_checks.py reads the runtime's
+   reports on standard error. The runtime reports each of the first 64
+   distinct instruction addresses once. On Linux it reports each stack
+   overflow except the one tested with the alternate stack disabled. */
 
 #include "test.h"
 #include "test_root.h"
@@ -129,7 +130,8 @@ static int wait_for_child(int child)
 	return child > 0 && waitpid(child, &status, 0) == child ? status : -1;
 }
 
-/* The low seven bits of a Linux wait status give the terminating signal. */
+/* Return true if the given signal ended the child. Return false if the
+   wait failed. The low seven bits of a Linux wait status give the signal. */
 static bool ended_by_signal(int status, int signal_number)
 {
 	return status != -1 && (status & 0x7f) == signal_number;
@@ -1102,7 +1104,8 @@ static void test_game_shapes()
 		test_moves() - moves == 2 * moved && test_places() - places == placed);
 }
 
-/* another thread */
+/* Check that an unaligned load on another thread gives the right bytes
+   and adds one to the count seen by the main thread. */
 static void test_other_thread()
 {
 	unsigned long moves = test_moves();
@@ -1374,7 +1377,9 @@ static __declspec(noinline) void test_thread_place()
 
 #endif
 
-/* the packed instructions */
+/* Check an unaligned multiply against a known product. Then compare each
+   packed instruction's result and MXCSR with what the processor gives
+   for the same inputs at an aligned address. */
 static void test_packed_instructions()
 {
 	static const float one[4] = {1.5f, -2.0f, 3.0f, 0.25f}, two[4] = {2.0f, 4.0f, 0.5f, 8.0f}, product[4] = {3.0f, -8.0f, 1.5f, 2.0f};

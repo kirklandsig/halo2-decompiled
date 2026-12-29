@@ -2,9 +2,8 @@
 
 The game was built with a physics library made by a third party. The library moves solid bodies and finds where they
 touch. It knows nothing of players or weapons. The game's side, which gives an object its body and hears of its
-contacts, is in [physics](../physics/README.md). Names with "physlib" in them, such as `physlib_world_step` or
-`c_physlib_world`, belong to the library or to the game's code that uses it. They were chosen here, from what the code
-does.
+contacts, is in [physics](../physics/README.md). Both folders use [names with `physlib_`](../../docs/READING_THE_SOURCE.md#what-the-names-say),
+chosen here from what the code does. For example, `physlib_world_step` is the game's call to advance the library's world, `c_physlib_world`.
 
 ## From two bodies to a contact
 

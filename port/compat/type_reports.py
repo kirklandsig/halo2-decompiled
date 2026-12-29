@@ -7,8 +7,9 @@
 The runtime (runtime/checks.h) reports failed assumptions and selected compiler checks as the game runs.
 For calls through a pointer of another type, report_calls looks up function names from the logged
 addresses and groups differences in calling convention, parameter count and widths.
-If no difference is found, the types may still differ in more than their names. A type that is not in WIDTHS
-of narrow_parameters.py counts as four bytes, and a result that the caller discards is not compared.
+If no difference is found, the types may still differ in more than their names. The check counts void
+as zero bytes and other types missing from WIDTHS in narrow_parameters.py as four bytes.
+It skips the result comparison when the pointer's return type is void.
 --list shows every call through a pointer of another type, with or without a difference.
 Several logs have to be of one program. It needs nm and llvm-undname."""
 

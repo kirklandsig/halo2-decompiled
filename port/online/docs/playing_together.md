@@ -7,7 +7,8 @@ trust](strangers_and_failures.md#what-a-stranger-on-the-network-can-send).
 
 **1. Get the same build on every PC.** If you have matching player folders,
 go to step 2. To make them, install [the tools](../../docs/building.md#the-tools)
-on Linux. From the root of a Git clone run the command below. Replace `FOLDER`
+on Linux, including `libwine:i386` for the Windows build.
+From the root of a Git clone run the command below. Replace `FOLDER`
 and `OTHER` with two different folder names. It makes `FOLDER.tar.gz` for
 Linux and `OTHER.zip` for Windows. Unpack the right archive on each PC.
 
@@ -18,8 +19,10 @@ on each PC. Choose "Don't Sign In" if asked. You should reach the main menu.
 If Windows asks about the firewall, allow private networks. See step 3 before
 looking for another PC's game.
 
-**3. Check the firewall.** Each PC must let in UDP ports 31000 to 31006.
-A second copy on one PC usually takes 31100 to 31106.
+**3. Check the firewall.** Each PC must let in UDP on the ports the game
+uses. These are usually 31000 to 31006 for the first copy and 31100 to 31106
+for the second. If the game takes other ports, the [log](../../docs/trouble.md)
+says which. Use those numbers in the commands below.
 
 On Windows allow the game on private networks. If you said no, Windows will
 not ask again. In Windows Security choose "Allow an app through firewall" and
@@ -43,15 +46,15 @@ first.
 - Before the host starts, friends sharing a PC press START on their own
   gamepads in the lobby. Each can take an unused saved profile or "Default".
   Several can take "Default". Make any new profiles before entering the lobby.
-- The host chooses the map and kind of game under "Game Setup" and starts the
-  countdown. If anyone lacks the map, the lobby says so and A does nothing.
+- The host chooses the map and kind of game under "Game Setup", returns to
+  the first tab of the lobby and presses A to start the countdown.
+  If anyone lacks the map, the lobby says so and A does nothing.
   Choose another map, or give that PC a complete copy of the game or the same
   [map pack](../../docs/map_packs.md).
 
-**5. Two copies on one PC.** The second needs a place of its own for its files,
-or it says that the game runs already and ends. Unpack the port a second time.
-Make an empty folder `drives` beside the second program and start both. The
-second asks for the game's files again. You can choose the same `default.xbe`.
+**5. Two copies on one PC.** Give each copy [its own saves](../../docs/saves.md)
+as described under "Two games on one PC". Both can use the same disc image
+or `default.xbe`. Follow step 4 in both windows.
 
 The port can find [four sets of ports](strangers_and_failures.md#a-port-the-copy-cannot-bind)
 by itself. With all four taken, a fifth copy reports no network until a set
@@ -67,8 +70,9 @@ look for "heard another copy of the game" in both logs. On Windows `log.txt`
 is beside the program. On Linux it is with the [saves](../../docs/saves.md),
 and a game started in a terminal writes there too.
 
-Change `settings.txt` in the saves folder. Remove the `#` from the line you
-want, save the file and start the game again.
+For the settings below, open `settings.txt` in the [saves folder](../../docs/saves.md).
+Remove the `#` from the line you want, change the value after `=`, save the
+file and restart the game.
 
 - **Neither log has the line.** Check that both PCs are on the same network
   (a guest Wi-Fi may be separate) and check both firewalls. If the router
@@ -85,8 +89,10 @@ want, save the file and start the game again.
 
 **7. A headset.** To use the PC's default microphone and sound output, set
 these lines in [settings.txt](../../README.md#settings) and restart the game.
-The number is the controller port, 0 to 3. Port 0 belongs to whoever pressed
-Start or A first at the title. The other ports go by [the gamepads' order](../../runtime/docs/gamepads.md).
+The setting counts controller ports from 0 to 3. The game counts them
+from 1 to 4, so use 0 for the game's first port. Usually the first person
+to press Start or A at the title gets that port. With four gamepads already
+connected, [the order stays fixed](../../runtime/docs/gamepads.md).
 
     PORT_ONLINE_HEADSET = 0
     PORT_ONLINE_HEADSET_MICROPHONE = host
@@ -99,5 +105,5 @@ set, you hear others on the speakers and cannot talk.
 Try talking in the lobby. With both sound settings on, you should hear each
 other. In play, nearby voices normally come from the speakers, from where
 the players stand. In a team game hold the white button (F or the gamepad's
-left shoulder) to speak to the whole team. The profile's voice mask halves
-the pitch of your voice.
+left shoulder) to speak to the whole team. If you choose the anonymous
+voice mask in your profile, it halves the pitch of your voice.

@@ -55,9 +55,13 @@ static int port_pixel_dark_mode(void)
 	return port_pixel_dark_value;
 }
 
-/* Finds the output channels guaranteed to be zero when the channels
+/* Return a mask of output channels that must be zero if the channels
    marked by first_mask and second_mask in their respective slots are zero.
-   Each mask has a bit for red, green, blue and alpha, in that order. */
+   Each mask has a bit for red, green, blue and alpha, in that order.
+   This assumes that a product with a zero factor is zero. A NaN breaks
+   that rule. PORT_W(textures_dark) uses PORT_W(numbers) to check
+   the inputs before it skips shading. Screen passes use
+   port_raster_even_dark to check their inputs. */
 static unsigned port_plan_dark_of(struct port_pixel_plan const *plan, unsigned first_slot, unsigned first_mask,
 	unsigned second_slot, unsigned second_mask)
 {

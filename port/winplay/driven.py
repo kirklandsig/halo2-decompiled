@@ -341,7 +341,7 @@ class Sitting:
             if not watcher.find(self.proc.pid):
                 time.sleep(0.2)
                 return
-            sampler.at(watcher.base)
+            sampler.move_base(watcher.base)
         if not self.begun:
             self.driver.begin(self.view)
             self.begun = True

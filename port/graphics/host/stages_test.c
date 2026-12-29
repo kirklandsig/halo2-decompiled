@@ -268,8 +268,9 @@ static void vertex_color(void)
 		!memcmp(port_graphics.vertex_registers[9], port_graphics.vertex_registers[10], 4 * sizeof(float)));
 }
 
-/* Check how an alpha of half a byte rounds. Dot mapping 4 packs alpha above red in 16 bits and rounds it up to 1.
-   The alpha test rounds it to even, which is 0. */
+/* Check how alpha rounds halfway between byte values 0 and 1.
+   Dot mapping 4 packs alpha above red in 16 bits and rounds alpha up to 1.
+   The alpha test rounds to the even value, 0. */
 static void channel_rounding(void)
 {
 	struct port_pixel_state state = {0};
@@ -453,7 +454,12 @@ int main(void)
 	picture_headers();
 	port_own_passes(PORT_OWN_LEVELS, 1, check_ramp, &counts);
 	test_check("depth ramp surfaces and mip levels", counts.ramps == 118 && !counts.wrong_stages);
-	/* 68 ramps need more than three doublings. Only eight need none. */
+	/* Count the passes in port_own_ramps in graphics_own.c. Air uses 0 to 6 doublings
+	   and weather uses 0 to 7. Patches use 0 to 7 in the ordinary form and 1 to 7
+	   in the near form, each with and without saved coverage. Sprites use 5 to 9
+	   in the ordinary form and 1 to 9 in the near form.
+	   Each case runs with the depth test on and off. That gives 118 passes.
+	   Of these, 68 need more than three doublings and only eight need none. */
 	test_check("first and final ramp doublings", counts.first_doubled == 68 && counts.last_doubled == 110);
 	/* Stage 5 shifts twice from six doublings on and adds a copy from seven on. */
 	test_check("sprite and patch alpha at stage 5", counts.shifted_twice == 32 && counts.added == 20);

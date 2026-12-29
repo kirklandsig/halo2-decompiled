@@ -92,12 +92,16 @@ unsigned port_vulkan_handed_on(DWORD physical, DWORD length);
 /* the presents whose commands went to the card without a wait (including frames left out),
    the waits for command buffers' fences, and the frames handed to the window from its copies */
 void port_vulkan_submit_counts(unsigned long counts[3]);
-/* the memory compared with the backend's kept copies on the drawing
-   thread: the textures' compares at a draw and the bytes they handed to
-   memcmp; the targets' compares of their memory with the copy kept when
-   the two were last in step (port_vk_upload_changes: at the target's use
-   and at the present), of them the depth buffer's (compared whole), of
-   them with a change found, and their bytes handed to memcmp */
+/* Reports how often the drawing thread compares memory with saved copies.
+   counts[0] counts texture comparisons at a draw.
+   counts[1] counts texture bytes passed to memcmp.
+   counts[2] counts color and depth target comparisons.
+   counts[3] counts just the depth comparisons. Each covers the whole buffer.
+   counts[4] counts color and depth comparisons that find a change.
+   counts[5] counts color and depth bytes passed to memcmp.
+   At target use and at present, port_vk_upload_changes compares memory
+   with its saved copy. Checked draws update that copy from software
+   memory even if the backend's image differs. */
 void port_vulkan_memory_compare_counts(unsigned long long counts[6]);
 /* Marks cached textures for another comparison at their next draw
    (port_memory_changes_of). Returns the number newly marked.
@@ -105,14 +109,15 @@ void port_vulkan_memory_compare_counts(unsigned long long counts[6]);
    overlaps the bytes starting at bits. The saved range runs from the
    first byte of level 0 through the last level of the last face. */
 unsigned port_vulkan_memory_marked(void const *bits, size_t bytes);
-/* Writes triangle records into corners for host/wide_test.c. Each record
-   takes PORT_PIXEL_TRIANGLE_FLOATS floats. The first starts at float
-   number first_float in the buffer. If triangles is NULL, places gives
-   the three vertex numbers for each triangle. With wide set to 0, the
-   function writes one number at a time.
+/* Writes triangle records starting at corners for host/wide_test.c.
+   Each record takes PORT_PIXEL_TRIANGLE_FLOATS floats. first_float
+   gives the offset of corners in floats from the start of this part
+   of the ring buffer. The writer stores offsets relative to that start.
+   If triangles is NULL, places gives the three vertex numbers for each
+   triangle. With wide set to 0, the function always uses port_vk_record_one.
    counts[0] counts triangles past texture level 0.
-   counts[1] counts triangles written with vector operations.
-   counts[2] counts triangles written one number at a time.
+   counts[1] counts triangles written by port_vk_record_wide.
+   counts[2] counts triangles written by port_vk_record_one.
    counts[3] is the mask of active texture stages.
    counts[4] marks the stages whose planes a triangle uses when its
    coordinates are weighted by 1/w. */
@@ -153,11 +158,13 @@ int port_vulkan_clear_some(struct port_target const *target, DWORD x, DWORD y, D
 unsigned long port_vulkan_clear_some_done(void);
 /* Updates the back buffer's image from newer pixels in memory and
    submits the frame's commands without waiting. With the check on,
-   it waits and compares the image with memory as port_vulkan_settle does.
-   Returns 1 if the image exists and both the update and command
-   submission succeed. With copy_frame set, it also tries to record a
-   copy to host memory for the window with the frame's commands.
-   It sets *copied to 1 if it records the copy and to 0 otherwise. */
+   it waits and tries to compare the image with memory as port_vulkan_settle does.
+   Returns 1 if the image exists and the update, submission and any
+   required wait succeed. Otherwise returns 0. The comparison does
+   not affect the result.
+   With copy_frame set, it also tries to record a copy to host memory
+   for the window with the frame's commands. It sets *copied to 1 if
+   it records the copy and to 0 otherwise. */
 int port_vulkan_present(struct port_target const *target, int copy_frame, unsigned long frame, int *copied);
 /* the commands recorded so far go to the host device without a
    wait, at the present of a frame left out. 1 when commands were given */

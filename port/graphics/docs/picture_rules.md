@@ -23,8 +23,9 @@ an edge therefore draw each pixel along it once.
 **Cuts.** Each is made once, before either path draws, with the new corner always worked
 from the same end of an edge, so that triangles that share an edge still meet along it:
 
-- *the near plane*, for draws with the depth on w; a pixel is then tested a 1024th
-  before the plane, since a pixel on the cut can come out a last step short of it;
+- *the near plane*, for draws that use w as depth. The triangle is cut at the
+  near plane. The pixel test uses 1023/1024 of that plane's distance from the
+  eye, since rounding can put a pixel on the cut just short of the plane;
 - *the depth range*, for draws with the depth on z. Without this cut, casters behind a light
   are drawn through infinity and fill the shadow map. It is not made where the game asks to
   hold a depth at the range's end, as it does for the shadow of an object;
@@ -48,12 +49,13 @@ For a w test it adds the offset to each pixel's w, as for a mark on a wall.
 
 **Textures.** The formats of the game's own table, swizzled and in rows, palettes and
 compressed blocks, cube maps, volumes, the depth buffer and the shadow maps read as
-textures, and pairs of signed bytes for the water. The colour sign holds for every
-format but a depth: each part it names is its byte as a signed number, twice the value
-over 255, also a part the format does not hold (which is 255, so -1 over 127.5;
-`port_sampler_signs`), as public tests on the console's hardware read it. The game sets
-it for the water's ripples, a pair, and for the compressed texture in their place while
-a level is new and its picture still black. A texture of the wrong kind for a stage's mode is
+textures, and pairs of signed bytes for the water. The colour sign selects which
+channels to read as signed bytes (`port_sampler_signs`). For each selected channel
+the device divides the signed byte by 127.5, as public tests on the console's
+hardware show. A missing channel has byte value 255, so it gives -1/127.5.
+Depth textures ignore the colour sign. The game sets it for the two channels
+of the water's ripples and for the compressed texture that takes their place
+while a level loads and the picture is still black. A texture of the wrong kind for a stage's mode is
 still read: a cube map where a flat texture is asked for gives its first face, a flat
 one on a cube stage is every face, a volume gives its first slice.
 
@@ -63,7 +65,8 @@ greater shrink, blurs it. For flat textures with its smoothest filter the game a
 up to four reads per pixel. Measure how far the texture coordinates move across one
 pixel horizontally and vertically. If neither distance exceeds one texel, one read
 suffices. Otherwise divide the longer distance by the shorter and round up, stopping
-at the allowed number of reads. Space them evenly along the longer direction and
+at the allowed number of reads. If the shorter distance is zero, use the
+allowed number. Space the reads evenly along the longer direction and
 average the results. The level of detail uses the shorter distance or the longer
 divided by the allowed number of reads, whichever is greater (`port_spread_of`).
 
@@ -104,41 +107,51 @@ draws it. A read normally waits only for that test's work to finish.
 Both paths follow the same choice.
 
 - A quad is two triangles over its first corner's diagonal.
-- A line is a rectangle, its ends square to it, as wide as the width times
-  (long + short / 2) / length, for its extents along its longer and shorter axis:
-  the rule public pictures of the console's lines follow (`port_line_triangles`)
-  but for one or two pixels in a thousand. A width finer than an eighth
-  of a pixel is kept as it is. A point is a square, 63.875 pixels at most, with
-  the pixels whose centres lie on its edges when it is larger than a pixel (one
-  of a pixel: on the top and left ones), as the console's are.
+- `port_line_triangles` rounds each end's coordinates down to a sixteenth of
+  a pixel. If the ends coincide, it draws nothing. Otherwise it draws a
+  rectangle with ends square to the line. Let `long` and `short` be the larger
+  and smaller of the horizontal and vertical distances between the ends.
+  The rectangle's width is the requested width times `(long + short / 2) / length`,
+  where `length` is the distance along the line (a width finer than an eighth of
+  a pixel is kept as it is). A pixel centre on the right edge counts and one on
+  the left does not. The top edge counts as usual. This matches public pictures
+  of the console's lines but for one or two pixels in a thousand.
+- A point is a square at most 63.875 pixels wide. For a square wider than one
+  pixel, a pixel centre on any edge counts. Otherwise only the top and left
+  edges count (`port_point_triangles`), as on the console.
 - A colour byte exactly half-way between two goes to the lower.
 - The depth offset is the offset plus the slope times the depth's largest
   change across a pixel, in steps of the depth word; on w the offset alone.
-- The pass that draws a light's depth map sets the multisample mode to 2
-  (`shadow_map_states_begin`). That mode counts for the back buffer only, and the map is
-  already the target, so the map gets one sample a texel, on the console too.
+- `shadow_map_states_begin` sets the multisample mode to 2 (four samples per
+  pixel) when `g_render_shadow_multisample_enabled` is on, as it is by default.
+  Otherwise it sets 0. The setting affects only the back buffer. The light's
+  depth map is already the target, so it gets one sample per texel either way.
 - The flicker filter and the soft display filter the game sets are taken for the
   television signal's, not the picture's: they are kept and not drawn.
 - Frame buffers of an old size live until the device goes or a buffer of that
   size is made again, as the game keeps views of them.
-- Nothing is ever busy for the game, fences are a growing number, and a
-  callback that the game puts between its draws runs at once.
+- `D3DResource_IsBusy` waits for the resource's memory and returns false.
+  Each fence gets the next number. A callback between draws runs on the
+  calling thread after the [wait for earlier draws](device.md#a-frames-way-to-the-screen).
 - Visibility test indices run from 0 to 2,047. The device refuses 2,048 and above.
 - A shadow map's compare gives 1, lit, where nothing stands before the place.
 - The vector a dot-product mode reads from an earlier stage's texel is taken as
   the same at the pixel's neighbours when the texture's size is chosen
   (`graphics_lod.h`).
-- Texture mode 6 pushes the coordinates by the pair of bytes of an earlier stage, which
-  the program names, through the stage's two by two matrix, a signed byte over 128 as public tests
-  on the console's hardware read it. That the water uses it is taken from the shape
-  of the matrix, not proved. Here the byte is signed only under the colour sign,
-  which the game sets on every such pair; on the console always.
-- The depth bias: the game sets it for what it lays on a surface already
-  drawn (a mark on a wall): 1, and 8 in one place. A step of it moves a
-  triangle towards the eye by one step of the depth word and by the change of
-  its depth across one pixel. The two surfaces are cut into other triangles,
-  and their planes differ by about that much: with less, parts of the mark are
-  hidden by the wall it lies on.
+- In texture mode 6 the program names an earlier stage that supplies two bytes.
+  The device multiplies the pair by the current stage's two by two matrix and
+  adds the result to the texture coordinates. Public tests on the console's
+  hardware give each byte as a signed number divided by 128, always signed.
+  The port treats a byte as signed only when the colour sign selects it, and
+  the game sets that sign for every such pair. The matrix suggests that the
+  water uses this mode, but the game's code does not prove it.
+- The game sets the depth bias to 1, and in one place to 8, for a mark on
+  a surface already drawn. The mark and the surface may be split into
+  different triangles. Small differences between their depth planes can
+  hide parts of the mark. `port_target_bias` moves the mark towards the eye
+  by one depth step plus the largest change in depth across a pixel for
+  each unit of bias. On w it also allows for rounding, limits the move to
+  1/64 of w and leaves a corner alone if the move would cross the near plane.
 - The depth clip control's value 0x10 holds a depth outside the range at the range's end. With
   the depth on w it does so past the far plane alone, since the triangles are cut at the near
   plane. 0, 1 and 0x11 leave such a pixel out. The sky needs 0x10: its model lies far past the

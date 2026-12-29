@@ -138,7 +138,9 @@ def session_facts(mem, manager):
 
 
 def slot_facts(mem, slots):
-    """[team, handicap] of each player slot that is signed in, else None; None when they cannot be read."""
+    """Return a list with [team, handicap] for each signed-in player slot.
+    A slot has None if nobody is signed in or its team or handicap cannot be read.
+    Return None for the whole list if the slot address is missing or any slot's flags cannot be read."""
     players = []
     for slot in range(slots, slots + SLOT_COUNT * SLOT_SIZE, SLOT_SIZE) if slots is not None else ():
         flags = read_word(mem, slot + SLOT_FLAGS)

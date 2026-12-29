@@ -26,13 +26,10 @@
 
 /* the host's own calls */
 extern "C" int __cdecl pipe(int fds[2]);
-extern "C" int __cdecl close(int fd);
 extern "C" int __cdecl dup(int fd);
-extern "C" char *__cdecl getenv(const char *name);
 extern "C" int __cdecl mkdir(const char *path, unsigned int mode);
 extern "C" int __cdecl symlink(const char *target, const char *path);
 extern "C" int __cdecl creat(const char *path, unsigned int mode);
-extern "C" int __cdecl access(const char *path, int mode);
 
 /* The event codes used here come from linux/input-event-codes.h. */
 enum
@@ -46,9 +43,17 @@ enum
 	ABS_HAT0X = 0x10, ABS_HAT0Y = 0x11
 };
 
+/* End the current group of input events so the game sees them together. */
 static void report(int fd)
 {
 	send_event(fd, EV_SYN, SYN_REPORT, 0);
+}
+
+/* Print the completion line test.py expects and return the exit status. */
+static int finish_gamepad_test()
+{
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	return test_failures != 0;
 }
 
 /* ---- a gamepad the user may not read ---- */
@@ -56,7 +61,7 @@ static void report(int fd)
 /* Creates the folders in NAMES (such as "dev/input") under ROOT, each in the
    one before it, and leaves the path of the last one in PATH. They belong to
    a made-up system. */
-static void made_folders(char *path, const char *root, const char *names)
+static void make_device_folders(char *path, const char *root, const char *names)
 {
 	test_copy(path, root);
 	char *end = path + test_length(path);
@@ -73,7 +78,7 @@ static void made_folders(char *path, const char *root, const char *names)
 
 /* Creates a file with TEXT in the folder PATH. NAME starts with a slash. It
    is added to PATH for the call, and PATH names the folder again afterward. */
-static void made_file(char *path, const char *name, const char *text)
+static void make_capability_file(char *path, const char *name, const char *text)
 {
 	char *const end = path + test_length(path);
 	test_copy(end, name);
@@ -99,20 +104,20 @@ static void make_unreadable_device(const char *path, const char *target)
 
 /* Creates an unreadable device named EVENT and writes its KEYS and AXES
    in the folder NAMES. */
-static void made_device(const char *root, const char *names, const char *target, const char *event, const char *keys, const char *axes)
+static void make_input_device(const char *root, const char *names, const char *target, const char *event, const char *keys, const char *axes)
 {
 	char path[1024];
-	made_folders(path, root, "dev/input");
+	make_device_folders(path, root, "dev/input");
 	test_copy(path + test_length(path), event);
 	make_unreadable_device(path, target);
-	made_folders(path, root, names);
-	made_file(path, "/key", keys);
-	made_file(path, "/abs", axes);
+	make_device_folders(path, root, names);
+	make_capability_file(path, "/key", keys);
+	make_capability_file(path, "/abs", axes);
 }
 
 /* Adds forty unreadable devices that are not gamepads. A PC's keyboard,
    lid switch and audio jacks can appear as such devices. */
-static void made_other_devices(const char *input)
+static void make_other_devices(const char *input)
 {
 	char path[1024], target[] = "/dev/tty00";
 	test_copy(path, input);
@@ -129,7 +134,7 @@ static void made_other_devices(const char *input)
 /* Checks that an unreadable gamepad gets no port. The key masks give
    the gamepad its buttons and the keyboard its typing keys and BTN_A.
    The shared button tests whether the backend mistakes a keyboard for
-   a gamepad. The axis masks in made_device give the gamepad six axes
+   a gamepad. The axis masks in make_input_device give the gamepad six axes
    and two direction pad axes. The keyboard has none. */
 static int run_unreadable()
 {
@@ -151,18 +156,17 @@ static int run_unreadable()
 	else
 #endif
 	{
-		made_device(root, "sys/class/input/event7/device/capabilities", "/dev/mem", "/event7", pad, "3003f\n");
-		made_device(root, "sys/class/input/event8/device/capabilities", "/dev/port", "/event8", keyboard, "0\n");
-		made_folders(input, root, "dev/input");
-		made_other_devices(input);
+		make_input_device(root, "sys/class/input/event7/device/capabilities", "/dev/mem", "/event7", pad, "3003f\n");
+		make_input_device(root, "sys/class/input/event8/device/capabilities", "/dev/port", "/event8", keyboard, "0\n");
+		make_device_folders(input, root, "dev/input");
+		make_other_devices(input);
 		setenv("HALO2_PORT_INPUT_DIR", input, 1);
 		XInitDevices(1, device_types);
 		Sleep(6500); /* (the log's line comes after three seconds, and must not come again) */
 		TEST_CHECK("XGetDeviceChanges", "a gamepad that may not be read is in no port",
 			!XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals));
 	}
-	printf("done %s\n", test_failures ? "with failures" : "ok");
-	return test_failures != 0;
+	return finish_gamepad_test();
 }
 
 /* Checks that the backend refuses a gamepad when it cannot open any
@@ -186,8 +190,7 @@ static int run_no_files()
 	XInitDevices(1, device_types);
 	setrlimit(OPEN_FILES, usual);
 	TEST_CHECK("port_evdev_attach", "takes no gamepad when the backend could not start", port_evdev_attach(stream[0]) == -1);
-	printf("done %s\n", test_failures ? "with failures" : "ok");
-	return test_failures != 0;
+	return finish_gamepad_test();
 }
 
 /* the checks of a gamepad's stream, in their order; each goes on from the state
@@ -221,7 +224,7 @@ static void check_attached()
 	int port = port_evdev_attach(fds[0]);
 	TEST_CHECK("port_evdev_attach", "plugs the stream into the lowest free port", port == 0);
 	TEST_CHECK("port_evdev_attach", "the game sees an insertion on port 0 (input_update_device_changes)",
-		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals) && insertions == 1 && removals == 0);
+		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals) && insertions == (1u << 0) && removals == 0);
 	g_pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
 	TEST_CHECK("port_evdev_attach", "the gamepad opens", g_pad != NULL);
 	g_state.port_change_count = 0;
@@ -376,7 +379,7 @@ static int check_more_gamepads()
 	pipe(more[0]);
 	TEST_CHECK("port_evdev_attach", "a second gamepad takes port 1", port_evdev_attach(more[0][0]) == 1);
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
-	TEST_CHECK("port_evdev_attach", "an insertion on port 1", insertions == 2);
+	TEST_CHECK("port_evdev_attach", "an insertion on port 1", insertions == (1u << 1));
 	HANDLE second = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL);
 	DWORD second_counter = 0;
 	XInputGetState(second, &g_state);
@@ -570,6 +573,5 @@ int main()
 	check_end_of_stream();
 	check_rumble(fourth);
 
-	printf("done %s\n", test_failures ? "with failures" : "ok");
-	return test_failures != 0;
+	return finish_gamepad_test();
 }

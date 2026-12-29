@@ -167,11 +167,12 @@ static bool muting_talk(unsigned int from, s_mute_part *heard)
 	return marked_yet;
 }
 
-/* Checks that this copy's game has the marks of the part and no others: one
-   player mutes the host in MUTE_HOST, one has its voice output off in
-   MUTE_OUTPUT_OFF, and the other parts have neither.
-   When the host is muted, it also checks that this copy's
-   player mutes the host if and only if this copy is the first client.
+/* Checks how many players mute the host and how many have voice output
+   off on this copy. Exactly one player mutes the host in MUTE_HOST.
+   Exactly one has voice output off in MUTE_OUTPUT_OFF. Each count
+   must be zero in every other part.
+   In MUTE_HOST it also checks that this copy's player mutes the host
+   if and only if this copy is the first client.
    muter says whether this is the first client. all is the player mask.
    own and host_player identify this copy's player and the host's player. */
 static void check_mute_marks(long part, const char *what, bool muter, dword all, long own, long host_player)

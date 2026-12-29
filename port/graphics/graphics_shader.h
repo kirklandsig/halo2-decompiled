@@ -124,8 +124,11 @@ void port_shader_key_of(struct port_pixel_state const *state, struct port_shader
 
 /* ---- the bits of a stage's fixed ---- */
 
-/* The kind of texture a stage reads. The software path and the exact shaders use these numbers too.
-   In a lighter shape, fixed has the kind of the stage's image in two bits from PORT_FIXED_LIGHT_KIND on. */
+/* These numbers identify the kind of texture a stage reads. The software path
+   and the exact shaders use them too. In the lighter shader, when PORT_FIXED_SET
+   is clear, two bits starting at PORT_FIXED_LIGHT_KIND give the image kind.
+   This includes shadow maps, whose comparisons the shader filters itself.
+   When PORT_FIXED_SET is set, those two bits do not give the image kind. */
 enum { PORT_IMAGE_FLAT, PORT_IMAGE_CUBE, PORT_IMAGE_VOLUME };
 #define PORT_FIXED_LIGHT_KIND 29
 #define PORT_LIGHT_KIND_OF(fixed) ((int)((fixed) >> PORT_FIXED_LIGHT_KIND & 3u))

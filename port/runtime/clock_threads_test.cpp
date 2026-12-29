@@ -67,7 +67,7 @@ static unsigned long __stdcall worker(void *parameter)
 			break;
 	}
 	increment_shared_counter();
-	return 7;
+	return 0;
 }
 
 static unsigned long __stdcall error_thread(void *parameter)
@@ -277,10 +277,10 @@ static void wait_for_queue(long expected)
 
 /* Check the previous count reported for a release when the semaphore is full.
    Check that a thread gets an error if it releases a mutex it does not own. */
-static void test_refused_releases(HANDLE small)
+static void test_refused_releases(HANDLE full_semaphore)
 {
 	LONG previous_count = -1;
-	ReleaseSemaphore(small, 1, &previous_count);
+	ReleaseSemaphore(full_semaphore, 1, &previous_count);
 	TEST_CHECK("ReleaseSemaphore", "a release past the maximum is refused", previous_count == 1);
 
 	SetLastError(0);
@@ -314,11 +314,11 @@ static void test_queue()
 	TEST_CHECK("ReleaseMutex", "the mutex keeps two threads apart", g_shared_counter == 2 * counter_increments);
 	TEST_CHECK("CreateThread", "runs the routine with its parameter", g_done_count == task_count);
 	TEST_CHECK("GetCurrentThreadId", "differs between threads", g_worker_thread_id != 0 && g_worker_thread_id != main_id);
-	HANDLE small = CreateSemaphoreA(NULL, 1, 1, NULL);
-	test_refused_releases(small);
+	HANDLE full_semaphore = CreateSemaphoreA(NULL, 1, 1, NULL);
+	test_refused_releases(full_semaphore);
 	TEST_CHECK("CloseHandle", "closes a thread", CloseHandle(thread) != 0);
 	TEST_CHECK("CloseHandle", "closes mutexes and semaphores",
-		CloseHandle(g_list_mutex) && CloseHandle(g_count_mutex) && CloseHandle(g_work_semaphore) && CloseHandle(small));
+		CloseHandle(g_list_mutex) && CloseHandle(g_count_mutex) && CloseHandle(g_work_semaphore) && CloseHandle(full_semaphore));
 	SetLastError(0);
 	TEST_CHECK("CloseHandle", "fails on a closed handle", !CloseHandle(g_list_mutex));
 	TEST_CHECK("CloseHandle", "fails on NULL (render_device.cpp's unset handles)", !CloseHandle(NULL));

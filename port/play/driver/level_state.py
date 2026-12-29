@@ -14,6 +14,7 @@ from driver.objects import POSITION_SIZE
 from driver.watches import number, triple
 
 VOLUMES_MOST = 512          # more than any level has: a count past this is not one
+SWITCH_LIMIT = 64           # reject structure switch counts at or above this value
 
 
 class LevelState:
@@ -88,7 +89,9 @@ class LevelState:
                 del seen[n]
                 self.log("t%d script %d has ended" % (tick, n))
         except (TypeError, IndexError, KeyError):
-            pass
+            # A malformed frame or an empty call kind can break calls_of or kind[0].
+            # Keep changes already logged and let the rest of this sample proceed.
+            return
 
     def vitality(self, seconds, tick, reads, pos):
         """The unit's body and shield, in s["vitality"] as watches.Vitality."""
@@ -134,8 +137,10 @@ class LevelState:
         """The devices of the goals, in s["devices"] by number."""
         s, seen = self.s, self.s.setdefault("told", {})
         for n in watches.DEVICES_WATCHED:
-            _, at, *numbers = watches.device_specs(n)
-            place, (power, position) = triple(reads.get(at)), (number(reads.get(w)) for w in numbers)
+            specs = watches.device_specs(n)
+            place = triple(reads.get(specs.place))
+            power = number(reads.get(specs.power))
+            position = number(reads.get(specs.position))
             if place and (seen.get("dp%d" % n) is None or math.dist(place, seen["dp%d" % n]) > 0.3):
                 seen["dp%d" % n] = place
                 self.log("t%d: device %d at %s, %.2f from the unit" % (tick, n, self.where(place),
@@ -151,7 +156,7 @@ class LevelState:
         """Tell the log the level's structure switches, when their number changes: the volumes in which the level goes
         over from one structure to another."""
         seen, n = self.s.setdefault("told", {}), reads.get(watches.SWITCHES)
-        if not isinstance(n, int) or not 0 < n < 64 or seen.get("switches") == n:
+        if not isinstance(n, int) or not 0 < n < SWITCH_LIMIT or seen.get("switches") == n:
             return
         seen["switches"] = n
         for i in range(min(n, watches.SWITCH_RECORDS)):

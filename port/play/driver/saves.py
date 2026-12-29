@@ -127,8 +127,9 @@ class Saves:
     def shut_in(self, seconds, tick, pos, goal):
         """Request a checkpoint restore if the unit is trapped. Return True when the request is sent.
         On levels four through seven, the unit counts as trapped if it stays within a square of side PEN
-        for PEN_TICKS at one volume goal. The checkpoint must predate that stay. Skip planned waits,
-        active fights and NO_PEN goals, where a long stay in a small area is expected.
+        for PEN_TICKS at one volume goal. The checkpoint must predate that stay.
+        Clear the record while hold_said marks a door wait and at NO_PEN goals, where a long stay is expected.
+        During a fight, keep measuring the stay but wait until the fight ends to request a restore.
         Request at most two restores per goal."""
         s, pen = self.s, self.s.get("pen")
         if not 4 <= self.level <= 7 or not isinstance(goal, int) or goal in levels.NO_PEN or s.get("hold_said"):

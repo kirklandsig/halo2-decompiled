@@ -83,9 +83,13 @@ static uint32_t word_of_bits(uint32_t bits)
 	return exponent >= 127 ? PORT_DEPTH_MAX : depth;
 }
 
-/* Rounds 1/b to the nearest float from a nearby estimate, following
+/* Round 1/b to the nearest float from a nearby estimate, following
    port_nearest_inverse in graphics_shader_spirv.c step for step.
-   Clamp the estimate's magnitude to the range for the reciprocal's exponent.
+   The bits of 2^127 are 0x7f000000. Subtract the bits of the magnitude
+   of b. If b has biased exponent e, the result has exponent 254 - e
+   for a power of two. Otherwise the fraction borrows one from the
+   exponent and leaves 253 - e. This is the reciprocal's biased exponent.
+   Clamp the estimate's magnitude to the range for that exponent.
    Search from four float steps below that value to three above it.
    Return near unchanged if the biased exponent of b is outside 1 through 252
    or the estimate lies more than eight steps outside the range. */
@@ -96,8 +100,12 @@ static inline float inverse(float b, float near)
 	int32_t const first = (int32_t)(bits_of(near) & 0x7fffffffu), start = (int32_t)((0x7f000000u - size) & 0x7f800000u);
 	int32_t const end = start | 0x7fffff, from = first < start ? start : first > end ? end : first;
 	uint32_t const steps = ((uint32_t)from & 0x7fffffu) | 0x800000u;
-	/* Start four steps low. In the doubled remainder, eight times the significand
-	   accounts for those four steps and one more rounds to the nearest step. */
+	/* The reciprocal's significand is 2^47 divided by b's significand,
+	   or 2^46 divided by it for a power of two. Both dividends have
+	   zeroes in their low 32 bits. The remainder fits in 32 bits, so
+	   subtracting the product from zero gives the same remainder.
+	   Double it. Add eight times the significand to start four steps
+	   low and one more significand to round to the nearest step. */
 	int32_t rest = (int32_t)(9 * significand - steps * (2 * significand)), made = from - 4, k;
 	uint32_t const exponent_span = 252u << 23, max_distance = 8;
 	/* Bias the unsigned difference so distances from -max_distance through +max_distance start at zero. */

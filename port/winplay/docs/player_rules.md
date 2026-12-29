@@ -7,20 +7,21 @@ Distances are in the game's own units. The harness counts a shield of 0.95 or mo
 
 ## Presses
 
-The game reads the gamepad once for each frame it draws, and takes a press as it goes down, by the screen that is up at
-that moment. A press is lost when no frame is drawn while it is down, or when it goes down before its screen is there. A
-busy machine draws a menu frame every few seconds, so:
+The game reads the gamepad once a frame. The screen showing when the game first reads a button down gets the
+press. A press is lost if it falls between two reads or comes before its screen appears. On a busy machine
+menu frames can be several seconds apart. Two options help.
 
 - **`--script-delay auto`**, the default, delays the script only enough to put the first press at least 5 s
   after the slowest of the last 12 starts with the same graphics and file tracing settings. It reads
   `build/winplay/title-times.tsv` and assumes 21.4 s to the title if none match. If the frames show that
   the title could not have taken the first press, the harness starts again up to twice. To measure this,
   ask for frames with `--every`, `--at` or `--frames`.
-- **`--script-hold 8`** extends shorter `press` steps in the first script to 8 s so a slow frame is less
-  likely to miss them.
+- **`--script-hold 8`** extends shorter `press` steps in the first script to 8 s. It applies only where
+  `press` follows the time directly and the hold is in seconds or left out.
 
-The run reads a changed copy of the script; port/play's file stays as it is. `--then` puts a second script after the
-first, `--then-repeat` repeats it to the time limit.
+The run reads a changed copy of the script. The file in `port/play` stays as it is. By default `--then`
+starts a second script 10 s after the first ends. `--then-repeat` repeats it until the time limit or
+2,000 rounds. A script shorter than 1 s runs only once.
 
 **Who plays the pad** (`--pad`): `script`, the program's own script reader, as port/play uses it, is the default;
 `follow` is the same reader on a copy that it goes on reading, to which the harness adds lines while the run goes. The
@@ -30,8 +31,10 @@ the harness allows two ticks per read so the game has time to act on the push.
 
 ## The first two levels
 
-Each answer is an option of its own. [The whole campaign](running.md#the-whole-campaign) has the command with all of
-them together, which needs `--pad follow`. The report gives them in the order they ran.
+Use `--pad follow` and leave out `--then`. Begin with `--answer-view`. Add `--answer-device` for the
+control, then `--answer-volume` for the walk to the lift. `--answer-revert` needs only `--answer-view`
+of those three. [The whole campaign](running.md#the-whole-campaign) has the command with all the answers.
+The report gives them in the order they ran.
 
 - **`--answer-view`**: the second level asks the player to look up, down, up and down. Each answer is a few short taps
   of the look stick, judged by the level's own two counts: once the view is 15 degrees past level
@@ -43,13 +46,14 @@ them together, which needs `--pad follow`. The report gives them in the order th
   and presses the action button. A device group reading of 0.99 or more counts as success.
 - **`--answer-volume`** walks back by the player's own path into the volume the level waits for
   next, is lifted to the next floor, and walks into the volume there. A ride ends the level.
-- **`--answer-revert`**: should the player die there, the look tests come again and are answered again.
+- **`--answer-revert`** starts the answers again from the first look test when the game goes back to a
+  checkpoint in the tutorial, up to eight times in a run.
 
 ## What a level waits for (`--answer-level`)
 
-From the third level on, one answer plays every level. A level's story goes on when its scripts' waits pass, and most
-wait for the player's unit to stand in a box, a *trigger volume*. With `--scripts` the harness reads the script threads
-as they run, and with them the volume each one tests.
+From the third level on, one answer plays every level. `--answer-level` needs `--answer-volume` and
+`--scripts`. Most of the level's scripts wait for the player's unit to stand in a box, a *trigger volume*,
+before the story goes on. The harness reads the running script threads to find which volume each tests.
 
 - The unit enters a volume a script is testing. Three successive readings of the scripts without that test
   tell the harness that the wait has passed.
@@ -76,9 +80,9 @@ as they run, and with them the volume each one tests.
   checkpoint. The harness reads the waits anew and lets the shield recover. A hit ends the rest early.
   A new count of trigger volumes means another level if the clock fell too, or if two reads agree on the
   new count. The clock can also go back when the opening scene ends.
-- **Nothing to go for.** If no goal has been asked for in 6 s, the harness looks for a nearby route marked
-  `onward V W 0`. It tries each such route once between returns to a checkpoint. The unit can still retreat
-  to let its shield recover.
+- **Nothing to go for.** With a `goals` line, if the unit has had no target for 6 s, the harness looks for
+  a nearby route marked `onward V W 0`. It tries each destination once between returns to a checkpoint.
+  The unit can still retreat to let its shield recover.
 
 ## Going there
 
@@ -92,12 +96,13 @@ as they run, and with them the volume each one tests.
    If the unit has moved more than 1.0 horizontally since the request (0.5 near edges), it can discard
    the answer and try again without using up a plan. It does this at most three times in a row and
    never on a moving deck.
-3. **A straight walk**, then **a search** over cells 1.0 wide (`--level-cell`), and a finer one near a box on another
-   floor (`--level-fine`). A step that fails is not tried again, and a cell that cannot be entered from three sides
-   counts as a wall. After 8 s the search ends where the unit comes across the file's way.
+3. **A straight walk**, then **a search** over cells 1.0 wide (`--level-cell`), and a finer one over cells
+   0.5 wide near a box on another floor (`--level-fine`). On the wider grid an unvisited cell that cannot
+   be entered from three sides counts as a wall. If no route remains, the search lets the unit try failed
+   steps again, up to twice per grid. After 8 s it can rejoin a route from the file.
 
 The harness points the move stick at the next place. It estimates how long to hold it from the distance
-earlier pushes moved the unit. It steers by the unit's own record.
+earlier pushes moved the unit.
 
 After three pushes in a row that gain nothing, or eight tries at one place, the harness can skip a place
 almost reached or go back one place. It allows up to three steps back on a route from the file and none
@@ -117,20 +122,22 @@ row. After that this rule no longer sends the unit back.
 
 ## Fights
 
-- **Who is an enemy**: a biped whose team is not at peace with the player's, by the game's own table of teams. On the
-  sixth level the player's allies change. The planner checks lines of sight every 0.4 s. On ordinary
-  ground the unit can fight an enemy until the planner reports it hidden. On a moving deck it needs
-  a recent sighting. An enemy within 1.5 horizontally and 0.6 in height always counts as seen.
+- **Who is an enemy.** A biped whose team is not at peace with the player's, by the game's own table of
+  teams. On the sixth level the player's allies change. With `--plan-ways` the harness asks the planner
+  about lines of sight at most once every 0.4 s. A sighting counts for 1 s and a report that an enemy
+  is hidden expires after 5 s. On a moving deck with the planner working, the unit needs a sighting
+  within the last second. An enemy within 1.5 horizontally and 0.6 in height always counts as seen.
 - **When.** A fight usually begins within 4.0. The range extends to 6.5 for 8 s after a hit, for enemies
   seen with a shield of at least 0.3, on a deck or during a hunt. The unit usually runs past enemies
   on a route marked `run` unless one blocks it.
-- **The aim** is by the game's own rule for the look stick (dead zone, curve, speed, the help near an enemy), read from
-  the running game and worked backward at each pass of the harness, four a second or more, with the enemy's own movement
-  led. The view comes from the player's control record. A push lasts three frames at the least: the game holds the stick
-  for the whole of one, and on a busy machine shorter pushes would swing the view to and fro.
-- **Fire.** The unit holds the trigger for automatic fire. While aiming it pulls every 8 ticks for a weapon that fires
-  once a pull and every 13 for the others. If it cannot read the trigger type, it uses separate pulls when the most
-  rounds it has seen loaded is 1 to 40. It lets go at 60% of the heat that shuts the weapon down, or once it is shut,
+- **The aim.** The harness reads the view from the player's control record and estimates where the enemy
+  will be when the shot is fired. It works backward from the turn needed to the push of the look stick,
+  using the game's own dead zone, curve, speed and help near an enemy. A push lasts at least three frames.
+  The game holds the stick for a whole frame, so shorter pushes can swing the view to and fro.
+- **Fire.** The unit holds the trigger for automatic fire. While aiming it pulls every 8 ticks for a trigger
+  that fires once per pull or tells a press from a hold. Other separate pulls come every 13 ticks. If the
+  harness cannot read the trigger type, it uses separate pulls when the most rounds it has seen loaded is
+  1 to 40. It lets go at 60% of the heat that shuts the weapon down, or once it is shut,
   and fires again at 25%. It tries to finish an enemy whose shield is down. With nothing to fire it throws up to three
   grenades per fight at a shielded enemy or a group, from 2.8 to 7.5 away (4.5 to 7.5 on a deck).
 - **Distance.** The unit backs away while firing at a shielded enemy within 3.5 if it has room behind it.
@@ -150,8 +157,9 @@ row. After that this rule no longer sends the unit back.
 - **Vehicles** that will pass near the unit are stepped aside from.
 - **A door held open.** A door does not shut while a unit that is not marked dead is in its reach, and a script may wait
   for the shut door behind the player. When the unit itself is what holds it, it goes on into the volume, to a place out
-  of reach. With the unit 20 s in a waited volume and an enemy at the open door, the enemy is gone for, 90 s at most,
-  also one with nothing left of its body that only seems dead; then the unit goes back into the volume.
+  of reach. After 20 s inside the volume, if the script is still waiting, the unit hunts enemies holding
+  the door open for up to 90 s. Even an enemy with no health or almost none left counts if the game has
+  not marked it dead. The unit then returns to the volume.
 - **When the walk resumes.** A fight ends when no eligible enemy remains in range. If none is close enough
   to start a fight, the unit moves on once it has gone 8 s without being hit and more than 3 s without
   hurting an enemy. The usual limit is 60 s. While waiting for a script, the unit can fight longer if

@@ -147,8 +147,9 @@ static void port_rc_load(struct port_row_writer *c, unsigned xmm, int k, int i)
 		port_rc_address(c, PORT_RC_XOR, xmm, &port_row_code_sign);
 }
 
-/* operation xmm with an operand's part, through spare where it is not a
-   row as it lies */
+/* Writes an instruction that combines xmm with part i of operand k.
+   The instruction reads an unnegated row directly. For any other source,
+   the code first loads the value into the spare register. */
 static void port_rc_with(struct port_row_writer *c, unsigned op, unsigned xmm, int k, int i, unsigned spare)
 {
 	struct port_rc_source const source = port_rc_operand(c, k, i);
@@ -561,7 +562,11 @@ static int port_rc_straight(struct port_row_writer *c, struct port_rc_rows const
 	return 1;
 }
 
-/* the vector result, to its rows */
+/* Writes instructions to compute the vector result and store its parts in their rows.
+   Store each part immediately if the check finds no possible row conflict anywhere in the vector.
+   A dot product always allows this because the sum is complete before the first store.
+   Otherwise, keep parts x through w in xmm3 through xmm6 until all reads are done.
+   This leaves xmm7 free to hold the scalar result. */
 static void port_rc_vector_result(struct port_row_writer *c)
 {
 	struct port_row_step const *s = c->step;

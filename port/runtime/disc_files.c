@@ -75,6 +75,12 @@ static int begins_with(const char *path, const char *start, size_t length)
 	return i == length;
 }
 
+/* A name with this prefix refers to a descriptor the app has already opened. */
+static int is_handed_over(const char *name)
+{
+	return strncmp(name, PORT_DISC_DESCRIPTOR, sizeof(PORT_DISC_DESCRIPTOR) - 1) == 0;
+}
+
 /* The disc of an image of this name; NULL where it names none. known tells
    whether that will stay so: something that is not there may still come. */
 static struct disc *read_disc(const char *name, int *known)
@@ -82,7 +88,7 @@ static struct disc *read_disc(const char *name, int *known)
 	static char why[PORT_DISC_WHY]; /* (under the lock; port/link/first_start.c tells the player) */
 	struct stat status;
 	struct disc *disc;
-	const int handed_over = strncmp(name, PORT_DISC_DESCRIPTOR, sizeof(PORT_DISC_DESCRIPTOR) - 1) == 0;
+	const int handed_over = is_handed_over(name);
 	*known = 1;
 	if (!handed_over && stat(name, &status) != 0)
 		*known = 0;
@@ -202,6 +208,7 @@ static const char *name_behind(const char *file, const char *folder)
 	return strncasecmp(file, folder, length) == 0 && file[length] == '/' ? file + length + 1 : NULL;
 }
 
+/* A folder is either the root or the start of at least one file's path. */
 static int is_folder_within(const struct port_disc_image *image, const char *name)
 {
 	size_t i;
@@ -210,10 +217,24 @@ static int is_folder_within(const struct port_disc_image *image, const char *nam
 	return i < image->count || !*name;
 }
 
+/* Return the file or NULL and tell the caller whether the path names a folder.
+   Keep the normalized name for directory searches. If it does not fit, leave
+   the caller's folder flag as it was. */
+static const struct port_disc_image_file *find_within(const struct port_disc_image *image,
+	const char *rest, char *name, int *is_folder)
+{
+	const struct port_disc_image_file *file;
+	if (!name_within(rest, name))
+		return NULL;
+	file = port_disc_image_find(image, name);
+	*is_folder = !file && is_folder_within(image, name);
+	return file;
+}
+
 /* the status of the image's own file: 0, or -1 with errno set where it is gone */
 static int image_status(const struct disc *disc, struct stat *status)
 {
-	if (strncmp(disc->name, PORT_DISC_DESCRIPTOR, sizeof(PORT_DISC_DESCRIPTOR) - 1) == 0)
+	if (is_handed_over(disc->name))
 		return fstat(disc->image.descriptor, status);
 	return stat(disc->name, status);
 }
@@ -245,14 +266,15 @@ int port_disc_open(const char *path, struct port_disc_file *file)
 	const char *rest;
 	const struct disc *disc = disc_behind(path, &rest);
 	const struct port_disc_image_file *found;
+	int is_folder = 0;
 	memset(file, 0, sizeof(*file));
 	file->descriptor = -1;
 	if (!disc)
 		return open_plain(path, file);
-	found = name_within(rest, name) ? port_disc_image_find(&disc->image, name) : NULL;
+	found = find_within(&disc->image, rest, name, &is_folder);
 	if (!found)
 	{
-		errno = name_within(rest, name) && is_folder_within(&disc->image, name) ? EISDIR : ENOENT;
+		errno = is_folder ? EISDIR : ENOENT;
 		return -1;
 	}
 	file->descriptor = port_disc_image_again(&disc->image, disc->name);
@@ -294,7 +316,7 @@ int port_disc_look(const char *path, struct port_disc_status *status)
 	char name[PORT_DISC_NAME];
 	const char *rest;
 	const struct disc *disc = disc_behind(path, &rest);
-	const struct port_disc_image_file *found = NULL;
+	const struct port_disc_image_file *found;
 	struct stat host;
 	if ((disc ? image_status(disc, &host) : stat(path, &host)) != 0)
 		return -1;
@@ -306,11 +328,7 @@ int port_disc_look(const char *path, struct port_disc_status *status)
 	status->nanoseconds = host.st_mtim.tv_nsec;
 	if (!disc)
 		return 0;
-	if (name_within(rest, name))
-	{
-		found = port_disc_image_find(&disc->image, name);
-		status->is_folder = !found && is_folder_within(&disc->image, name);
-	}
+	found = find_within(&disc->image, rest, name, &status->is_folder);
 	status->is_file = found != NULL;
 	status->size = found ? (long long)found->size : 0;
 	if (status->is_file || status->is_folder)
@@ -335,11 +353,14 @@ struct port_disc_folder
 static int find_folder(const struct disc *disc, const char *rest, char *inner)
 {
 	struct stat status;
+	const struct port_disc_image_file *file;
+	int is_folder = 0;
 	if (image_status(disc, &status) != 0)
 		return 0;
-	if (name_within(rest, inner) && !port_disc_image_find(&disc->image, inner) && is_folder_within(&disc->image, inner))
+	file = find_within(&disc->image, rest, inner, &is_folder);
+	if (is_folder)
 		return 1;
-	errno = name_within(rest, inner) && port_disc_image_find(&disc->image, inner) ? ENOTDIR : ENOENT;
+	errno = file ? ENOTDIR : ENOENT;
 	return 0;
 }
 

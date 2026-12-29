@@ -1,36 +1,44 @@
 # The online service
 
-The game uses Xbox Live for accounts, friends, clans, messages, matchmaking and ratings.
+This folder contains the console game's Xbox Live code for accounts, friends, clans, messages, matchmaking and ratings.
+The [native port](../../../port/README.md#what-works-today) treats the service as unavailable.
 A task is one request to the service. It runs in the background while play goes on.
 A hopper is a playlist: it says who can play together, on which maps and by which rules.
-A listing advertises a session, a party or a match, to other machines. A round is one game that is registered with the service.
-The sessions themselves are in [network](../README.md).
+A listing advertises a [session](../README.md) to other machines. The session can be a party or a match.
+A round is one game registered with the service.
 
 ## How it works
 
-1. **Tasks.** A function that asks the service for something takes a slot in `g_online_tasks` and returns its index. Once a frame
-   [`online_tasks_update`](online_tasks.cpp) moves the tasks on. The caller polls its own with [`online_task_poll`](online_tasks.cpp).
+1. **Tasks.** [`online_task_new`](online_tasks.cpp) reserves a slot in `g_online_tasks` and returns its index, or `NONE` if it fails.
+   Once a frame [`online_tasks_update`](online_tasks.cpp) advances the tasks. The caller passes the index to
+   [`online_task_poll`](online_tasks.cpp) to check the task's state.
 2. **Sign-in.** [`s_player_slot_profile::sign_in_live`](player_slot_sign_in.cpp) calls [`online_logon_add_user`](online_logon.cpp). All
    four controllers share one logon. When the service has answered, [`online_logon_finish`](online_logon_finish.cpp) checks the accounts
    and the services that the game needs. A new logon then requests three files: the network settings, the hoppers and the message of the
    day. It also starts the friends service and asks for new content.
 3. **Files.** [`pending_message_request_receive`](pending_message_requests.cpp) queues a download, and
    [`pending_messages_start_transfers`](pending_message_queue.cpp) runs one upload and one download at a time.
-   [`pending_message_request_finish`](pending_message_requests.cpp) tells the game code that wanted the file. After a failure this code can
-   supply defaults, such as the built-in hoppers. Otherwise the transfer is tried again.
+   [`pending_message_request_finish`](pending_message_requests.cpp) reports the result to the code that requested the file.
+   After a failure or rejection, the request can use defaults such as the built-in hoppers, or retry if there are no defaults.
+   The flag `_pending_request_no_retry_flag` skips both steps. A separate flag controls an earlier retry for an incomplete transfer.
 4. **Friends.** [`friends_lists_create`](friends_and_clan_lists.cpp) starts the tasks that fill the lists of friends and clan members.
    [`friends_lists_update`](friends_and_clan_lists.cpp) takes the results and keeps up with who is online.
-   [`online_messages_enumerate`](online_messages.cpp) fills the inbox.
+   [`online_messages_enumerate`](online_messages.cpp) lists inbox summaries. [`online_message_details`](online_messages.cpp)
+   starts reading one message.
 5. **Matchmaking.** [`c_session_state_matchmaking::update`](session_state_matchmaking.cpp) runs the step that the party's mode selects.
-   [`matchmaking_update_role_choice`](../session_states.cpp) starts with a search. Later it takes turns between hosting and searching.
+   The party host waits for the levels and ratings of players who are not guests. Then
+   [`matchmaking_update_role_choice`](../session_states.cpp) starts with a search and alternates between hosting and searching
+   when the party can host.
    - To search, [`session_search_update`](online_session_search.cpp) asks the service for matches, measures the connection to their hosts
      and scores them. [`matchmaking_update_search`](matchmaking_search.cpp) asks the host of the chosen match for places, and
      [`matchmaking_update_party_transfer`](matchmaking_join.cpp) brings the rest of the party there.
    - To host, [`matchmaking_update_gathering`](matchmaking_gather.cpp) waits for players, for their maps and for every machine to register
-     for the round. [`balance_teams`](team_balancing.cpp) then makes the teams.
-6. **Results.** [`online_round_update`](online_session_and_ratings.cpp) follows the round from registration to report. At the end of a match
-   each machine sends its own report with [`online_round_report_results`](online_session_and_ratings.cpp). The host also uploads the
-   complete results of a multiplayer game to a results server with [`online_result_upload_game_results`](online_storage.cpp).
+     for the round. If the playlist calls for teams, [`balance_teams`](team_balancing.cpp) then assigns the players.
+6. **Results.** [`online_round_update`](online_session_and_ratings.cpp) follows the round from registration to report.
+   At the end of a multiplayer game, [`game_results_finish`](../../game_rules/game_results_record_and_updates.cpp) checks whether
+   the game belongs to a registered round. If so, each machine starts its own report with [`online_round_report_results`](online_session_and_ratings.cpp).
+   Separately, if the results are complete, the host calls [`online_result_upload_game_results`](online_storage.cpp) to queue them.
+   [`online_result_upload_update`](online_storage.cpp) sends them to a results server.
 
 ## Where to start
 
@@ -40,8 +48,8 @@ The sessions themselves are in [network](../README.md).
 - [matchmaking_hopper_defaults.cpp](matchmaking_hopper_defaults.cpp) shows what a hopper is made of.
 - [online_session_search.cpp](online_session_search.cpp) shows how the game compares matches and widens its search.
 - [online_session_and_ratings.cpp](online_session_and_ratings.cpp) shows how a result changes a rating.
-- The notes on [multiplayer results](../../../docs/notes/multiplayer_results.md) and
-  [results servers](../../../docs/notes/results_servers.md) follow the upload.
+- [Multiplayer results](../../../docs/notes/multiplayer_results.md) describes the record that the host packs for upload.
+  [Results servers](../../../docs/notes/results_servers.md) explains how the game finds a server and gets its address.
 - [online_y_menu_screen.cpp](../../menus_and_screens/online_y_menu_screen.cpp) in [menus_and_screens](../../menus_and_screens/README.md) shows friends and
   messages on screen.
 

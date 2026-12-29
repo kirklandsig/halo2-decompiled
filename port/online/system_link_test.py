@@ -116,12 +116,14 @@ class Copy:
             env["PORT_ONLINE_LINK_BASES"] = str(self.other)
         program = programs[self.on_windows]
         if self.on_windows:
+            wine_command, no_randomisation = wine
             role, exchange, *extra = self.words
-            command = [wine[0], program, role, whole_game.windows_path(exchange), *extra]
+            command = [wine_command, program, role, whole_game.windows_path(exchange), *extra]
             whole_game.settings_for_windows(env, RUN_SECONDS)
         else:
             command = [program, *self.words]
-        self.process = whole_game.start_copy(command, self.folder, env, wine[1] if self.on_windows else None)
+            no_randomisation = None
+        self.process = whole_game.start_copy(command, self.folder, env, no_randomisation)
 
     def end(self, deadline, tell_kind):
         """Waits for the copy, prints the end of its output and returns whether it exited successfully.

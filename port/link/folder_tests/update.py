@@ -295,7 +295,9 @@ def check_stops(player, check):
         return None if right and said and complete == (count == moves - 1) else (count, status, screen)
 
     def back_again(count):
-        """The same where the start that puts the files back is stopped too."""
+        """Return details of a failed recovery check, or None if it passes.
+        Stop the update halfway through. Stop the next run before recovery move count, starting at zero.
+        The game must stay unavailable until a third run restores the old build."""
         folder, _ = stopped("stop twice %d" % count, moves // 2)
         status = player.start(folder, "no", PORT_TEST_MOVES=count)[0]
         runnable = (folder / "halo2-port.exe").exists()

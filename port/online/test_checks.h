@@ -22,4 +22,14 @@ static void check(bool ok, const char *what)
 	fflush(NULL);                      /* a copy that faults or is stopped has said all it found */
 }
 
+/* Returns true if every byte in the output buffer is zero. */
+static inline bool all_zero(const void *data, unsigned size)
+{
+	const unsigned char *bytes = (const unsigned char *)data;
+	for (unsigned i = 0; i < size; i++)
+		if (bytes[i])
+			return false;
+	return true;
+}
+
 #endif

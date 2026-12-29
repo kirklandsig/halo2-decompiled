@@ -108,7 +108,8 @@ static void picture_done(void)
 {
 	unsigned kind = 0, u = updates < UPDATES ? updates : UPDATES - 1;
 	unsigned long options = game ? *(unsigned long *)game : 0;
-	/* s_current_game::game_mode is at byte 8. */
+	/* Read s_current_game::game_mode at byte 8. Modes 1 and 2 are campaign and
+	   multiplayer. The remainder groups mode 4 with no game and mode 5 with campaign. */
 	if (options)
 		kind = *(unsigned long *)(options + 8) % KINDS;
 	pictures[kind][u]++;

@@ -214,9 +214,10 @@ static int port_second_has_run(unsigned to)
 
 /* Make the queued calls visible and wait until the reader reaches byte position TO.
    The game's thread handles window events, so it checks for them each time
-   a timed wait expires. The wait counts as a stop, as a long device call does
-   (port_stop_begin): the device gives the game at most a quarter of a second's
-   worth of vertical blanks per picture and holds back the rest. */
+   a timed wait expires. If the reader still has work after the initial polling,
+   the rest of the wait counts as a stop, like a long device call (port_stop_begin).
+   Between presents, the game receives at most a quarter of a second's worth
+   of vertical blanks during stops. This limit does not apply outside stops. */
 static void port_second_run_to(unsigned to)
 {
 	int look;

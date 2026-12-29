@@ -7,8 +7,10 @@
    test_strict_clock and test_strict_message.
 
    The port_strict_ variables are the stand-in's settings and counts. The first
-   comment of strict_system.c explains most of them. port_strict_shared_locks, which it
-   leaves out, counts the shared takes of a slim lock. */
+   comment of strict_system.c explains most of them. port_strict_shared_locks
+   counts calls to AcquireSRWLockShared, which lets several readers hold a
+   lock at once. test_old_renames uses the count to check that rename takes
+   the names lock on its first try. */
 
 extern const char *port_strict_disk;
 extern int port_strict_shared_locks;
@@ -344,7 +346,10 @@ static void test_full_disk(const char *root)
 	unlink(path);
 }
 
-/* a link, by the file it names */
+/* Check that stat follows a link and lstat reports the link itself.
+   For a file, stat must give its size and write time to 100 ns.
+   For a folder, stat must report a folder. If the path does not exist,
+   stat must fail with ENOENT. */
 static void test_links(const char *root)
 {
 	static char other[1100];
@@ -538,7 +543,10 @@ static void test_marks_put_back(const char *root)
 	unlink(path);
 }
 
-/* a name whose file is deleted and still open somewhere */
+/* Check how the host layer treats a deleted file that is still open.
+   Calls that look for the file must report ENOENT. Calls that create a
+   file or folder must retry until the name is free or they give up.
+   If the name stays taken, open must report EACCES and mkdir EEXIST. */
 static void test_pending_names(const char *root)
 {
 	static char path[1100], other[1100];

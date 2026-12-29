@@ -10,9 +10,9 @@
    The eight-lane helpers at the top read compressed blocks, cached
    levels, swizzled memory and rows of texels when all lanes share one
    level. They mostly serve PORT_W(flat) in graphics_pixel_lanes_flat.h.
-   Two of them also serve the general reader below. PORT_W(level) reaches
-   PORT_W(beside) directly and PORT_W(fetch_swizzled) through the readers
-   that PORT_W(fetch_of) returns. */
+   Two of them also serve the general reader below. PORT_W(level) calls
+   PORT_W(words_of), which calls PORT_W(beside) directly or reaches
+   PORT_W(fetch_swizzled) through a reader that PORT_W(fetch_of) returns. */
 
 #if PORT_WIDE_LANES == 8
 struct PORT_W(block_bounds)
@@ -568,10 +568,11 @@ PORT_W_INLINE void PORT_W(in_texels)(struct port_plan_level const *const levels[
 	}
 }
 
-/* Find each lane's first texel and its weights. A lane that filters (LINEAR, LINEAR_BITS) starts half a texel before
-   its coordinate; any other gives its neighbors no weight. SPOT keeps the coordinates themselves for separate reads,
-   which apply the half texel on their own. Return a bit for each lane that needs such a read: one of its coordinates
-   lies MOST or further from 0, or is NaN. */
+/* Find each lane's first texel and its weights. For lanes marked in LINEAR and LINEAR_BITS,
+   subtract half a texel from each coordinate before finding the first texel and testing the range.
+   Other lanes give their neighbors no weight. Return a bit for each lane where any value tested
+   is NaN or at least MOST away from zero. These lanes need separate reads. SPOT keeps the original
+   coordinates because separate reads apply the half texel themselves. */
 PORT_W_INLINE int PORT_W(first_texels)(struct port_plan_texture const *t, wide_ivec linear, int linear_bits, int volume,
 	struct PORT_W(spots) *spot)
 {
@@ -611,9 +612,9 @@ PORT_W_INLINE void PORT_W(places_held)(struct PORT_W(spots) const *spot, int vol
    a mask of lanes for each corner. The first four masks cover the
    first slice and the next four cover a volume's second slice.
    Return a bit for each lane with any corner past a border.
-   Set a bit in NOTHING for each lane that needs no texel. This holds
-   when all its corners are past a border, or when its first corner
-   is past a border and no lane filters (WEIGHS_ANY is 0). */
+   Set a bit in NOTHING for each lane that needs no texel. When
+   WEIGHS_ANY is zero, only the first corner needs to be past a border.
+   Otherwise all the lane's corners must be past a border. */
 PORT_W_INLINE int PORT_W(places_bordered)(struct PORT_W(spots) const *spot, int edges, int volume, int weighs_any,
 	struct port_wide_places *at, wide_ivec corner_mask[8], int *nothing)
 {
@@ -751,8 +752,9 @@ PORT_W_INLINE void PORT_W(level_alone)(struct port_plan_level const *const level
    W is a fraction of the volume's depth. LINEAR and LINEAR_BITS mark
    the same lanes, as a vector mask and a bit set. These lanes filter
    four texels, or eight across two slices for a volume. The others
-   take the nearest texel. Return a bit for each lane whose coordinates
-   had it read separately. */
+   take the nearest texel. Return a bit for each lane that fails the
+   range test in PORT_W(first_texels). Reading all lanes separately
+   because the texture has no vector reader sets no extra bits. */
 PORT_W_INLINE int PORT_W(level)(struct port_wide_read const *r, struct port_plan_level const *const levels[],
 	wide_vec u, wide_vec v, wide_vec w, wide_ivec linear, int linear_bits, wide_vec out[4], int volume)
 {

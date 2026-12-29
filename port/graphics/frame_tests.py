@@ -110,8 +110,10 @@ def frame_times_fine(path, mode):
     """Check the HALO2_PORT_GRAPHICS_TIMES file. Return (success, report text).
 
     Rows must run from frame 1 through at least FRAME_FILE_NUMBER. Each frame's times
-    must add up to its total, allowing for rounding to whole microseconds; with the
-    second thread on they may be more, as it works beside the game.
+    must add up to its total, allowing for rounding to whole microseconds.
+    The second thread can work alongside the game, so the sum can exceed the total.
+    This check allows that excess whenever HALO2_PORT_SECOND_THREAD has a nonempty
+    value, even "0", which turns the thread off.
     Check drawing time, device waits and render passes against the selected backend.
     The cpu column measures the presenting thread's own processor time in microseconds."""
     try:
@@ -476,7 +478,8 @@ class FrameTest:
             if fine else "FAILS (state %r, %d presented, said %r, answers %r)" % (state, presented, said[:3], answers)))
 
     def times(self, run):
-        """where each frame's time went, and the copies back to the memory: by what asked for them they add up to all"""
+        """Check the timing of each frame. Check that the counts for each cause of a copy
+        from the backend's image to memory add up to the total number of copies."""
         fine, what = frame_times_fine(run.times_file, run.mode)
         total, by = run.note("copies of the backend's image to the memory\t"), run.note("of them, by what asked: a lock,")
         summed = bool(total) and bool(by) and total[0] == sum(by)
@@ -612,9 +615,11 @@ class FrameTest:
             if fine else "FAILS (frame %d of %r: %s, exit %s)" % (number, self.only_drawn, how, run.result["status"])))
 
     def every_file(self, run):
-        """The file left at the end is the frame its notes name (on Vulkan the pixels come a present later than the notes were
-        built), a later frame than the first (which the presenting thread writes), with no temporary file left. The headless
-        runs' frames come from copies made in the software path's queue; the check compares each with the memory after a wait"""
+        """Check that the final picture matches the frame its notes name and no temporary file remains.
+        The presenting thread writes the first frame. The final picture must show a later frame.
+        On Vulkan the pixels can arrive at the same presentation as the notes or at a later one.
+        Headless runs must queue at least one frame copy. EVERY_CHECK_MODE waits for the
+        queued work and compares each queued copy with memory."""
         number, written, left = run.noted_frame(), (run.note("frame files written\t") or [0])[0], run.left_over()
         held = run.holds(number)
         fine = held and number >= 2 and written >= 2 and not left and run.whole
@@ -831,7 +836,8 @@ class FrameTest:
             "left out at the draws (%d times)" % (len(self.window_off), self.answers_left_out)))
 
     def same_files(self):
-        """every run's frame file is the headless device's, byte for byte"""
+        """Compare the available files for FRAME_FILE_NUMBER byte for byte with the plain headless file.
+        The headless file must exist. frame() checks each run for a missing picture."""
         files = {mode: run.frame_file.read_bytes() for mode, run in self.runs.items() if run.frame_file.exists()}
         plain = files.get("headless")
         same = plain is not None and all(data == plain for data in files.values())

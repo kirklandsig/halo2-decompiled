@@ -13,6 +13,7 @@
    order for the first controller (src/menus_and_screens/window_manager.cpp,
    window_manager_dispatch_controller_event): the windows that all players
    share, then the first player's own. */
+/* Bytes from the start of c_window_manager through the end of keyboard_window. */
 #define PORT_GAME_WINDOWS_SIZE 0x648
 #define PORT_GAME_WINDOWS(X) \
 	X(0x404, priority_dialog_window) X(0x3cc, dialog_windows[4]) X(0x610, keyboard_window) X(0x2b4, submenu_windows[4]) X(0x448, online_menu_window) \
@@ -32,9 +33,9 @@
 /* a short: the first bit is set while the screen opens, the second while it
    closes, and it takes no button then (channel_window_can_accept_input) */
 #define PORT_GAME_WIDGET_MOVES 0x42
-#define PORT_GAME_WIDGET_MOVING 3
+#define PORT_GAME_WIDGET_MOVING 3 /* mask of both bits in PORT_GAME_WIDGET_MOVES */
 #define PORT_GAME_SCREEN_ID 0x70
-/* the widgets a focus moves between */
+/* Values of the type field at PORT_GAME_WIDGET_TYPE for the widgets the focus moves between. */
 #define PORT_GAME_TYPE_ITEM 2
 #define PORT_GAME_TYPE_BUTTON 3
 

@@ -106,7 +106,9 @@ static int port_header_read(const struct port_disc_file *file, unsigned char *he
 		memcmp(header + MAP_FOOTER, "toof", 4) == 0;
 }
 
-/* holds a header against LENGTH, the file's own, and against what the game takes, and adds to the log line what it finds */
+/* Checks the header against the file's actual LENGTH and the game's requirements.
+   Adds the results to the log line. Returns PACK_IS_GOOD if all checks pass
+   or the highest-priority fault if any fail. */
 static enum port_pack_fault port_say_header(struct port_packs *found, struct port_line *line, const unsigned char *header,
 	unsigned long long length)
 {

@@ -39,6 +39,7 @@
 #include <unistd.h>
 #endif
 
+#include "data_looks.h"
 #include "disc_copy.h"
 #include "map_file.h"
 
@@ -47,12 +48,14 @@
 #endif
 
 #define GB(bytes) ((double)(bytes) / 1e9)
+#define MAP_SUFFIX ".map"
 
+/* An image lists paths, so check for a leading dot on the last component. */
 static int is_map(const char *name)
 {
-	const size_t length = strlen(name);
+	const size_t length = strlen(name), suffix = sizeof(MAP_SUFFIX) - 1;
 	const char *last = strrchr(name, '/');
-	return length > 4 && strcasecmp(name + length - 4, ".map") == 0 && (last ? last[1] : name[0]) != '.';
+	return length > suffix && strcasecmp(name + length - suffix, MAP_SUFFIX) == 0 && (last ? last[1] : name[0]) != '.';
 }
 
 /* ---- whether all of it is there ---- */
@@ -99,13 +102,13 @@ int port_disc_image_check(const struct port_disc_image *image, char *why, size_t
 	static const char *const needed[] = {"default.xbe", "maps/mainmenu.map", "maps/shared.map",
 		"maps/single_player_shared.map", "maps/fonts/font_table.txt"};
 	long long reach = 0;
-	size_t i, levels = 0;
+	size_t i, maps = 0;
 	for (i = 0; i < image->count; i++)
 	{
 		long long last = port_disc_image_place(image, &image->files[i]) + (long long)image->files[i].size;
 		if (last > reach)
 			reach = last;
-		levels += is_map(image->files[i].name);
+		maps += is_map(image->files[i].name);
 	}
 	for (i = 0; i < sizeof(needed) / sizeof(needed[0]); i++)
 		if (!port_disc_image_find(image, needed[i]))
@@ -113,7 +116,7 @@ int port_disc_image_check(const struct port_disc_image *image, char *why, size_t
 			snprintf(why, size, "it is not the disc of Halo 2 for the Xbox: %s is not in it.", needed[i]);
 			return -1;
 		}
-	if (levels <= 3)
+	if (maps <= PORT_DATA_NEEDED)
 	{
 		snprintf(why, size, "it has no level in it: only the maps of the menu and of what the levels share.");
 		return -1;
@@ -137,14 +140,14 @@ struct copy
 {
 	const struct port_disc_image *image;
 	const char *folder;
-	char *path, *part; /* a file's name there, and the one it has until it is whole: name bytes each */
-	size_t name;
+	char *path, *part; /* the final and temporary paths */
+	size_t path_size;  /* bytes in each path buffer */
 	unsigned char *block, *other; /* PORT_MAP_BLOCK bytes each */
 	port_disc_said said;
 	void *user;
 	long long done; /* the bytes of the files that are there */
-	char *why;      /* size bytes, for what is wrong */
-	size_t size;
+	char *why;      /* what went wrong */
+	size_t why_size;
 };
 
 /* what a step of a copy answers */
@@ -168,10 +171,10 @@ static int say_done(struct copy *copy, unsigned long bytes)
 static int say_unwritten(const struct copy *copy)
 {
 	if (errno == ENOSPC)
-		snprintf(copy->why, copy->size, "The disk of %s is full. Make room on it and start again: what was copied stays.",
+		snprintf(copy->why, copy->why_size, "The disk of %s is full. Make room on it and start again: what was copied stays.",
 			copy->folder);
 	else
-		snprintf(copy->why, copy->size, "%s cannot be written to: %s. Plug its disk in again if it was taken out, and start "
+		snprintf(copy->why, copy->why_size, "%s cannot be written to: %s. Plug its disk in again if it was taken out, and start "
 			"again: what was copied stays.", copy->folder, strerror(errno));
 	return COPY_FAILED;
 }
@@ -258,7 +261,7 @@ static int copy_bytes(struct copy *copy, const struct port_disc_image_file *file
 			most = file->size - at;
 		if (read_image(copy->image, file, at, copy->block, most) != (long)most)
 		{
-			snprintf(copy->why, copy->size, "The disc image cannot be read (%s in it). " PORT_DISC_MAKE_AGAIN, file->name);
+			snprintf(copy->why, copy->why_size, "The disc image cannot be read (%s in it). " PORT_DISC_MAKE_AGAIN, file->name);
 			return COPY_FAILED;
 		}
 		if (map && at == 0)
@@ -274,7 +277,7 @@ static int copy_bytes(struct copy *copy, const struct port_disc_image_file *file
 	}
 	if (sum == wanted)
 		return COPY_GOES_ON;
-	snprintf(copy->why, copy->size, "The disc image is damaged: what is in %s does not agree with that file's own checksum. "
+	snprintf(copy->why, copy->why_size, "The disc image is damaged: what is in %s does not agree with that file's own checksum. "
 		PORT_DISC_MAKE_AGAIN, file->name);
 	return COPY_FAILED;
 }
@@ -324,8 +327,8 @@ static int copy_file(struct copy *copy, const struct port_disc_image_file *file)
 
 static void name_file(struct copy *copy, const struct port_disc_image_file *file)
 {
-	snprintf(copy->path, copy->name, "%s/%s", copy->folder, file->name);
-	snprintf(copy->part, copy->name, "%s.part", copy->path);
+	snprintf(copy->path, copy->path_size, "%s/%s", copy->folder, file->name);
+	snprintf(copy->part, copy->path_size, "%s.part", copy->path);
 }
 
 /* which files are there already and whole (kept, a byte a file), and room on
@@ -347,7 +350,7 @@ static int look_at_kept(struct copy *copy, char *kept)
 	}
 	if (!left || statvfs(copy->folder, &room) != 0 || (long long)(room.f_bavail * room.f_frsize) >= left)
 		return COPY_GOES_ON;
-	snprintf(copy->why, copy->size, "The disk of %s has too little room: the game's files need %.1f GB, and %.1f GB are free. "
+	snprintf(copy->why, copy->why_size, "The disk of %s has too little room: the game's files need %.1f GB, and %.1f GB are free. "
 		"Make room on it.", copy->folder, GB(left), GB(room.f_bavail * room.f_frsize));
 	return COPY_FAILED;
 }
@@ -402,12 +405,12 @@ static void let_go(int lock)
 int port_disc_image_copy(const struct port_disc_image *image, const char *folder, port_disc_said said, void *user, char *why,
 	size_t size)
 {
-	struct copy copy = {.image = image, .folder = folder, .said = said, .user = user, .why = why, .size = size};
+	struct copy copy = {.image = image, .folder = folder, .said = said, .user = user, .why = why, .why_size = size};
 	char *kept = calloc(image->count + 1, 1);
 	int answer = COPY_FAILED, lock = NO_LOCK;
-	copy.name = strlen(folder) + PORT_DISC_NAME + sizeof("/.part");
-	copy.path = malloc(copy.name);
-	copy.part = malloc(copy.name);
+	copy.path_size = strlen(folder) + PORT_DISC_NAME + sizeof("/.part");
+	copy.path = malloc(copy.path_size);
+	copy.part = malloc(copy.path_size);
 	copy.block = malloc(PORT_MAP_BLOCK);
 	copy.other = malloc(PORT_MAP_BLOCK);
 	if (!kept || !copy.path || !copy.part || !copy.block || !copy.other)

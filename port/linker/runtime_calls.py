@@ -34,8 +34,9 @@ def callers_by_name(tables, built, matches=None):
 
 def game_runtime_plan(tables, built, port_built, host):
     """Return (rows, renames) for unresolved game calls supplied by the host or a prefixed port definition.
-    Each RuntimeCall names the port source file or host library that supplies the call.
-    Callers are object names. A missing file or library is "".
+    Each RuntimeCall lists the port source file and the host library or startup object that define the call.
+    Either field is "" if that definition is absent. If both exist, the plan redirects the game to the port's definition.
+    Callers are object names.
     renames maps each game object to {original name: prefixed name} for calls to redirect."""
     defined = defined_names(tables)
     game_callers = callers_by_name(tables, built)

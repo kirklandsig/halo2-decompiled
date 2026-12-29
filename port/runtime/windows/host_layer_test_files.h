@@ -21,7 +21,8 @@ static int is_listed(const char *folder, const char *name)
 	return found == 1;
 }
 
-/* a new file of these bytes; whether it worked */
+/* Create a new file and write the string up to but excluding its first zero byte.
+   Return true if the file is new and the write succeeds in full. */
 static int make_file(const char *path, const char *bytes)
 {
 	int size = (int)strlen(bytes), fd = open(path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0666);

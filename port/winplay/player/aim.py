@@ -138,7 +138,7 @@ class Aim:
             (pitch, yaw), seen = own, now
 
         frame, held = min(0.4, max(view.frame_time, 1.0 / 30.0)), self.look_held()
-        speed, slow = self.enemy_speed(enemy), fight.setdefault("slow", [rule.near, rule.near])
+        speed, slow = self.enemy_speed(enemy), fight.setdefault("slow", [rule.speed_at_target, rule.speed_at_target])
         last = fight.get("aim")
         if last is not None and (now - last["at"] > LOOK_HISTORY_SECONDS or not self.tracked):
             last = None

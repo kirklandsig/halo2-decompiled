@@ -291,7 +291,8 @@ static bool objective_available(long player, const s_game_engine_object_entry *t
 	return thing->carrier_player_index == NONE && object_data(thing->object_index) && objective_may_take(player, thing);
 }
 
-/* Measure the distance to the item after the caller has checked availability and any waiting rules. */
+/* Returns the distance from at to the item. The caller must check
+   availability first. It decides whether waiting rules apply. */
 static real objective_distance(const real *at, const s_game_engine_object_entry *thing)
 {
 	point3f place;

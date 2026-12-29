@@ -26,7 +26,8 @@
                    during the stop and for MUTE milliseconds afterward, as ALSA can
                    when it passes sound to a server
      retry         how long a closed device waits for its next try, by a coarse clock
-     answer        a host that starts just as the game's wait for it ends, by the same clock
+     answer        a host that starts its output before the game's wait runs out
+                   and returns afterward, by the same clock
 
    The queue is built in, and gets a clock that only this program moves on and a card with
    a buffer of the usual reserve. Apart from the PC's sleep, the clock moves on only when
@@ -271,7 +272,8 @@ static int answer(void)
     _Exit(0); /* without an answer the call never ends: the clock stands still */
 }
 
-/* A short final write must keep its correction pending until enough frames arrive. */
+/* Returns 1 if each correction waits until the queue has enough frames
+   and the first write with enough frames applies the whole correction. */
 static int short_writes(void)
 {
     for (int change = -follow_most_per_write; change <= follow_most_per_write; ++change) {

@@ -1,6 +1,7 @@
 """Build ASF files and check the samples that music_test.c reads through the game's decoder interface.
-A stand-in decoder produces known samples one block late (music_test_decoder.h). On Linux the first two blocks of a piece
-are the encoder's lead-in, which must not be heard.
+A stand-in decoder produces known samples, usually one block late (music_test_decoder.h).
+On Linux it produces them immediately if frames cannot cross block boundaries.
+The first two blocks on Linux are the encoder's lead-in, which must not be heard.
 The tests need neither game files nor an installed decoder. Start at music_part, then music_cases.
 """
 import array
@@ -150,9 +151,12 @@ def music_with_wrong_ends(blocks):
 
 
 def music_pairs(numbers, channels=2, lead_in=0):
-    """Return the expected stereo samples as bytes. The decoder holds each block until the next one or the end.
-    None inserts silence for a refused block without releasing the held block. The first LEAD_IN blocks are not heard.
-    The samples are those that known_sample in music_test_decoder.h gives.
+    """Return the expected stereo samples as bytes.
+    Model a decoder that holds each block until the next one or the end. A decoder that produces
+    samples immediately gives the same order when it accepts every block.
+    None inserts silence for a refused block without releasing the held block.
+    Blocks numbered below LEAD_IN are not heard. The samples come from the formula in known_sample
+    in music_test_decoder.h.
     """
     out, held = array.array("h"), None
     for number in list(numbers) + ["end"]:

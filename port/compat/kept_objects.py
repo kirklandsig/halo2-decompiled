@@ -120,7 +120,7 @@ class KeptObject:
         return True
 
     def keep(self, rule):
-        """Cache the new object and the input files listed in clang's make rule.
+        """Cache the new object and record the path and digest of each input in clang's make rule.
         Skip the object if an input is recent enough to have changed after clang read it."""
         files = read_by(rule)
         if any(os.stat(path).st_mtime >= self.began - INPUT_MTIME_MARGIN_SECONDS for path in files):

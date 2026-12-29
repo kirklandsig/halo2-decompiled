@@ -1,9 +1,9 @@
 # Connections, sessions and parties
 
-This folder connects the machines of a network game. A session is a group of up to 16 machines and 16 players. It has a roster of its
-members and settings such as map and rules. One machine is the host, which keeps the roster and the settings. The others are its peers. The
-leader chooses what to play. A party is a session whose players stay together between games. A match is an online game that matchmaking
-fills with parties.
+This folder connects the machines of a network game. A session holds up to 16 machines and 16 players. Each machine is one member
+and can bring up to four players. The host keeps the roster of machines and players and the settings such as map and rules.
+The other machines are its peers. The leader, who chooses what to play, can be the host or a peer.
+A party is a session whose players stay together between games. A match is a session that matchmaking fills with parties.
 
 Two folders inside this one go further:
 
@@ -15,36 +15,44 @@ Two folders inside this one go further:
 1. **Startup.** [`network_create_subsystems`](network_startup.cpp) connects the parts of the network and sets up three sessions: the
    party, the session that it is moving to and the match. [`transport_update`](transport.cpp) starts and stops the console's network
    libraries as the Ethernet link comes and goes.
-2. **Receiving.** Early in each frame [`network_link_receive`](link_endpoints_and_routes.cpp) reads the packets that have arrived. Requests
-   to join and other packets outside a connection come by a way of their own, to [out_of_band_packets.cpp](out_of_band_packets.cpp). For the
-   rest, the sender tells the connection. [`link_connection_read_packet`](link_connection.cpp) takes the game data and
-   [`voice_receive_packet`](../sound/network_voice.cpp) the voice.
-3. **Messages.** The streams in [network_streams.cpp](network_streams.cpp) find out which packets were lost, send lost pieces again and
-   put messages together. [`dispatch_connection_message`](session_message_dispatch.cpp) hands each message to its session or to the
-   simulation.
-4. **The state of the party.** [`network_session_manager_update`](party_and_match_sessions.cpp) runs the session manager through
-   [`session_owner_update`](session_state_machine.cpp). Its states in [session_states.cpp](session_states.cpp), and one in
-   [online](online/README.md), lead from the lobby to a game or a match, to the results and back.
+2. **Receiving.** Early in each frame [`network_link_receive`](link_endpoints_and_routes.cpp) reads the packets that have arrived.
+   A separate socket takes requests to join and other packets sent outside a connection. These go to
+   [out_of_band_packets.cpp](out_of_band_packets.cpp). For other packets the link looks up the connection by the receiving socket
+   and the sender's address. It drops the packet if it finds no route. Otherwise [`link_connection_read_packet`](link_connection.cpp)
+   takes the game data and [`voice_receive_packet`](../sound/network_voice.cpp) takes the voice.
+3. **Messages.** In [network_streams.cpp](network_streams.cpp) the acknowledgement stream tracks which packets arrived.
+   The message stream resends lost fragments and puts messages back together. [`dispatch_connection_message`](session_message_dispatch.cpp)
+   sends each message to the code that sets up the connection, runs the session or keeps the game in step.
+4. **The state of the party.** After receiving packets, the game calls [`network_update_services`](network_frame.cpp) to update
+   the transport, searches, voice and online tasks. Then [`network_session_manager_update`](party_and_match_sessions.cpp) calls
+   [`session_owner_update`](session_state_machine.cpp) to run the current state of the session manager.
+   Follow the states from the lobby to play, the results and back in [session_states.cpp](session_states.cpp).
+   The matchmaking state runs in [session_state_matchmaking.cpp](online/session_state_matchmaking.cpp).
    [`network_session_start_game`](network_session_start_game.cpp) checks the map, the rules and the roster, then loads the map.
 5. **Sending.** After the ticks, the steps of the game's clock, [`network_send_frame_updates`](network_frame.cpp) calls
    [`network_session_run_state`](network_session_host_and_peers.cpp) for each session.
-   [`network_observer_update`](session_channel_observer.cpp) decides how much may go to each machine. Then the host of a distributed game
-   collects its changes, and [`network_link_update_connections`](link_endpoints_and_routes.cpp) lets the connections send.
+   [`network_observer_update`](session_channel_observer.cpp) decides how much may go to each machine. The host of a
+   [distributed game](simulation/README.md#in-a-distributed-game) collects changes to send to the other machines.
+   [`network_link_update_connections`](link_endpoints_and_routes.cpp) lets the connections send. The game then sends the pending
+   messages outside connections.
 
 ### Joining, and a new host
 
-[`network_session_join`](network_session_host_and_peers.cpp) looks up the host's address and opens a channel to it, a connection that all
-sessions share. The request to join is repeated until the first roster and settings arrive. When a party moves, its host first asks for
+[`network_session_join`](network_session_host_and_peers.cpp) looks up the host's address and asks the observer for a channel to it.
+Sessions and the simulation share a channel when they talk to the same machine. Once connected, the joining machine repeats its
+request until the first roster and settings arrive or time runs out. When a party moves, its host first asks for
 places for all its players in [`session_state_joining_reserve_for_party`](network_session_client.cpp). The other machines follow in
 [`session_state_joining_transfer_party`](network_session_client.cpp). The host of a session sends a peer the whole roster or, if the peer
 has the last version, only what has changed.
 
-A host that leaves looks for a successor in [`network_session_update_host_handoff`](network_session_host_and_peers.cpp). If it vanishes, the
-peers agree on a new one in [`network_session_update_election`](network_session_host_and_peers.cpp).
+A departing host can disband the session or look for a successor in [`network_session_update_host_handoff`](network_session_host_and_peers.cpp).
+If the host disappears, the peers try to elect a new one in [`network_session_update_election`](network_session_host_and_peers.cpp).
+If the election times out, the session closes.
 
 ## Where to start
 
-- [network_frame.cpp](network_frame.cpp) shows what the network does in each frame.
+- [main_loop_frame.cpp](../main/main_loop_frame.cpp) shows when packets arrive, sessions advance and the game runs its ticks.
+  [network_frame.cpp](network_frame.cpp) shows how the game updates services and sends packets.
 - [session_states.h](../../include/network/session_states.h) names the states of the session manager and the reasons why matchmaking ends.
 - [network_session_records.h](../../include/network/network_session_records.h) has the record of a session and all that it holds.
 - [network_session_client.cpp](network_session_client.cpp) shows a party on its way into another session. See also [joining a game and

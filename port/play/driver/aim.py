@@ -87,8 +87,9 @@ class Aim:
 
     @staticmethod
     def turning(aim_state, yaw, err, pace):
-        """The view's way under the push that aim() has just worked out: (its yaw as the push begins, after what is left of
-        the push before; its yaw at the end, on the target ERR away; the ticks between)."""
+        """Return the starting yaw, estimated ending yaw and duration in ticks for steering the unit as it walks.
+        The starting yaw includes the remaining turn from the previous push. The ending yaw uses the target's
+        current bearing, even when aim() leads the target."""
         push = aim_state["aim"]
         return yaw + push["more"][0], yaw + err[0], max(1, int(math.ceil(push["long"] * pace)))
 
@@ -126,7 +127,7 @@ class Aim:
         Return the delay in seconds, remaining turn in degrees, hold times and speed fractions under aim help.
         The last three are pairs, horizontal first."""
         was, made = aim_state.get("aim"), self.s.get("made", {})
-        more, held, slow = (0.0, 0.0), tuple(self.look_held), aim_state.get("slow") or (self.look.near,) * 2
+        more, held, slow = (0.0, 0.0), tuple(self.look_held), aim_state.get("slow") or (self.look.speed_at_target,) * 2
         first, last = (made.get(n) for n in was["lines"]) if was and "lines" in was else (None, None)
         if first is not None:
             measured = min(MAX_INPUT_LAG_SECONDS, max(0.0, first - was["at"]))

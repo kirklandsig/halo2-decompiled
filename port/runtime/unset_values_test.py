@@ -40,7 +40,9 @@ def analyze(source, compiler):
 
 
 def function_at(text, line):
-    """The name of the function that LINE of a C file's TEXT lies in."""
+    """Return the last function name the pattern finds at or before LINE in TEXT.
+    Return an empty string if it finds none. This estimates which function
+    contains the line without checking where the function ends."""
     offset = sum(len(row) + 1 for row in text.split("\n")[:line - 1])
     names = [found.group(1) for found in FUNCTION.finditer(text) if found.start() <= offset]
     return names[-1] if names else ""

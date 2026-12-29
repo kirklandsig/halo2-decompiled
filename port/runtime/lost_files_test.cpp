@@ -142,7 +142,8 @@ static bool is_folder(const char *path)
 	return !name[digits] || !name[1];
 }
 
-/* whether the stand-in disk has no such name now */
+/* Returns true if the simulated disk does not have this name. A lookup on the disk counts as a host call and can
+   pull the disk out before the lookup. */
 static bool names_nothing(const char *path)
 {
 	const int place = on_the_disk(path);
@@ -233,7 +234,8 @@ extern "C" void *__cdecl HOST_LIST(__wrap_)(const char *path)
 	return NULL;
 }
 
-/* whether a call on this open file fails */
+/* Returns true if the file is dead or if it is in g_open and g_fails is set.
+   A call on a file in g_open counts as a host call and can pull the disk out before this check. */
 static bool fails(int file)
 {
 	if (file >= 0 && file < FILES && g_open[file])
@@ -579,8 +581,8 @@ static void checkpoint_is_not_trusted()
 	DeleteFileA(g_checkpoint);
 }
 
-/* Waits as host code does that reads a file of d: itself, such as the film player (host_waits.h). *SHOWN tells whether the
-   window heard of the wait. */
+/* Waits for a file on d: as the film player does and returns the final answer from port_host_disc_wait (host_waits.h).
+   *SHOWN tells whether port_host_disk_away reports an active wait during the loop. The window can query that flag. */
 static enum port_disk_answer host_reader_waits(int error, struct port_disk_wait *wait, bool *shown)
 {
 	enum port_disk_answer answer;
@@ -714,7 +716,8 @@ static DWORD WINAPI remember_soon(void *)
 	return 0;
 }
 
-/* the disk goes, and the system still answers for its folders */
+/* Simulates a missing disk whose root folder still appears to exist. Names below it disappear, except for the
+   runtime's trial files. The system accepts a trial file but fails to flush it. */
 static void forget_the_disk()
 {
 	pull_out();
@@ -924,7 +927,8 @@ static const struct
 	{BEFORE_THE_CLOSE, "the same before it is closed"}};
 enum { SAVE_STEPS = sizeof(g_save_steps) / sizeof(g_save_steps[0]) };
 
-/* a disk with no room for a second file: the save is written over the old one, and neither is whole as the disk goes away */
+/* Checks that a save survives disk removal when there is no room for a second file. The new save overwrites the
+   old one, so an interruption during the overwrite can leave neither save whole. */
 static void save_over_the_old_one_waits()
 {
 	g_is_full = true;

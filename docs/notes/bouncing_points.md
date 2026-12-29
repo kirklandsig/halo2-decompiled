@@ -7,13 +7,15 @@ The function takes input flags separately from the flags in the mover settings. 
 selects a wind cell by index and lets mask 2 specify water. Without mask 1 the point's location
 selects the wind and the point stays in air.
 
-Mass scales with the cube of the radius. The drag coefficient scales with its square. The
+The mass is the sum of the point's and the medium's unit masses times the cube of the
+radius. The drag coefficient is the air or water drag setting times the square of the radius. The
 gravity factor is the density of the medium minus the density of the point, divided by their
 sum. Equal densities cancel gravity. Mover flag `0x20` disables gravity and buoyancy.
 
 The function applies any external force first, then gravity, then drag toward the wind
-velocity. Zero mass skips the force. In that case any nonzero drag coefficient makes the
-point take the wind velocity.
+velocity. For nonzero mass the fraction of the difference in velocity made up in one step
+is `dt * drag_coefficient / mass`, limited to the range 0 to 1. Zero mass skips the force.
+In that case any nonzero drag coefficient makes the point take the wind velocity.
 
 Mover flag 2 tests entry into solid level geometry and geometry instances, and crossings of
 their two-sided surfaces. Mover flag 4 tests crossings of fog planes with a material, from

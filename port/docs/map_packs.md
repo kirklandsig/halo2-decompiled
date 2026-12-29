@@ -3,21 +3,24 @@
 The game reads downloaded map packs by itself, and so does the port. The packs are never a part of
 this project: they have to be your own, from your own console.
 
-On the console each pack is a folder. It holds:
+On the console each pack is a folder. Look for the map files and at least one
+of the two lists below, `patch.lvl` or `patch_v3.lvl`.
 
 | Files | What they are |
 | --- | --- |
 | one or more that end in `.map` | the maps, some 50 MB each |
 | `patch.lvl` | what the game's menu shows of one map: its name, its words and its picture |
-| `patch_v3.lvl`, in a pack with several maps | the same for each of its maps, as far as its size tells. The game does not know this file, so the port makes what the menu needs of [the maps' own files](#the-maps-that-patchlvl-does-not-name) |
+| `patch_v3.lvl`, in a pack with several maps | a later list that the game does not read. The port looks for records like `patch.lvl` in it and can also [make records from the maps' own files](#the-maps-that-patchlvl-does-not-name) |
 | `ContentImage.xbx`, `contentmeta.xbx` | for the console's own pages. The game does not need them |
 
 On Android follow [Add map packs](../android/docs/playing.md#add-map-packs). On a PC follow these steps.
 
-1. Make a folder named `content` beside your copy's `maps` folder. If you gave the game a disc image,
-   make it inside `d` in [the folder of your saves](saves.md), and make `d` too if there is none.
-   With a disc image, `HALO2_PORT_CONTENT` in `settings.txt` can name another folder in its place. You can also use
-   `t/content` beside your saves.
+1. Choose one place for the `content` folder.
+   - With a game folder, make `content` beside `maps`.
+   - If you play straight from a disc image, make `d/content` in [the folder of your saves](saves.md).
+     Make `d` too if it is missing. To use another folder, set `HALO2_PORT_CONTENT` to its path
+     in [settings.txt](../README.md#settings).
+   - With either kind of copy you can also use `t/content` in the folder of your saves.
 2. Put each pack into `content` as a folder of its own, with all its files, and not packed
    into one file. Rename no file in it. You can keep the console's folder names or choose
    your own. Names beginning with a dot are skipped. A pack may lie up to four folders deep,
@@ -49,8 +52,8 @@ On Android follow [Add map packs](../android/docs/playing.md#add-map-packs). On 
   other maps can still be played. After the game the text window on Windows and a message on Linux
   say which pack it is, what is wrong with it and what to do. [The PC check](trouble.md) says the
   same before the first game.
-- **You read that one of a pack's maps is not in the menu:** no file of the pack says in a form that the port knows what
-  the menu has to show for this map. Copying the pack again will hardly help. The pack's other maps can be played. Please send
+- **You read that one of a pack's maps is not in the menu:** the port could not read the map's
+  menu entry from any file in the pack. Copying the pack again will hardly help. The pack's other maps can be played. Please send
   [a report](trouble.md): it has the numbers that can help the port to learn the form.
 - **A map is missing from the list** though the log calls it good. Check whether the log says
   the menu has no place left or hides the map until one of the players signed in has finished
@@ -71,7 +74,8 @@ The search downloads nothing and leaves the packs untouched.
 - **A package**, for the game, is one map: a folder with a `patch.lvl` and the map's file. `patch.lvl` has 185,340
   bytes (0x2d3fc): its type (2), its sum, its kind (1), the map's path and number, its words, its flags and a picture.
 - **A pack** is a folder with `patch.lvl`, `patch_v3.lvl` or both. The runtime searches
-  `d:\content` first, then `t:\content`, in name order in each. The files of a single
+  `d:\content` first, then `t:\content`, in name order in each. When playing from an image,
+  it uses `HALO2_PORT_CONTENT` or `d/content` in the saves folder for the first search. The files of a single
   pack may lie in `content` itself. In a folder with neither file it looks deeper, down
   to four folders. Where it finds no pack there, it looks for one up to four folders further
   down and for a ZIP, RAR or 7z file, to tell the player what to do. A packed file beside good
@@ -84,8 +88,8 @@ The search downloads nothing and leaves the packs untouched.
 - **With `patch.lvl` alone**, or where `patch_v3.lvl` gives no map, the runtime reads `patch.lvl` as the original
   game does: only the first record's worth of bytes. A valid record goes to the game even if its map file is
   missing. The menu can list the map, but no match on it can start.
-- **The maps that then have no record** get one that [the runtime makes](#the-maps-that-patchlvl-does-not-name), if
-  `patch_v3.lvl` is in another form or damaged.
+- **For maps still without a record**, the runtime [tries to make one](#the-maps-that-patchlvl-does-not-name)
+  if `patch_v3.lvl` is in another form or damaged. With `patch.lvl` alone it makes none.
 - **A package's name for the game** is made of its map's number, as in `t:\content\0001117d`, whatever the folder is
   called. The game ends a map's path at the first dot, and in a system link match the host sends that path to the
   others, so the same map must have the same path on every machine. If two packs supply
@@ -123,9 +127,9 @@ The search downloads nothing and leaves the packs untouched.
 - **The Android app** copies packs by the same rules (`GameFiles.java`), so what it leaves out has no line in the log.
   Its first page [names those folders](../android/docs/playing.md#add-map-packs). After a game it also shows the
   lines with the word `fault`.
-- **No line on map packs** in a log means that there was no folder `content` in either place. The game then also
-  looks beside the program, in the folder of the saves and in `maps`. A folder `content` there with packs in it has
-  a line with the word `fault`, which names the right place.
+- **If neither search finds a `content` folder**, the runtime looks beside the program, in the folder
+  of the saves and in `maps`. If it finds a `content` folder there with a pack or an archive in it,
+  a `fault` line names the right place. Otherwise it writes no line on map packs.
 - **A report** keeps the pack numbers and diagnostics. It drops the folder name from the
   end of each pack's line. The log itself gives neither the map's name nor the name of
   another build it was made for.
@@ -133,10 +137,10 @@ The search downloads nothing and leaves the packs untouched.
 
 ### The maps that patch.lvl does not name
 
-Players have packs of two and of five maps. Their `patch_v3.lvl` has 370,696 and 926,728 bytes, which is 8 bytes and 185,344 for
-each map, four more than a record has. Its first and its third number are 3, and no record of the game's form begins
-at any of its bytes. Nobody who works on the port has seen such a file, so nothing is taken from a guess about it. For
-each map without a record the runtime tries two ways and takes the first in which every check holds:
+Players report a form of `patch_v3.lvl` with 8 bytes plus 185,344 bytes per map, four more per map
+than a `patch.lvl` record. The first and third numbers are 3. No complete `patch.lvl` record was found
+in these files. The runtime uses the checks below to make a record for each map that lacks one.
+It tries the map's own file first.
 
 1. **The map's own file** (`port_record_of_map`). A map's scenario leads to an entry with the map's number, its names and
    descriptions in nine languages, its place in the list, its flags, its limits of teams and its picture. A record has
@@ -145,11 +149,13 @@ each map without a record the runtime tries two ways and takes the first in whic
    Checked are the header, that each address lies in the map's data, that the scenario is a multiplayer map's and has one
    entry, that the number is there and each name and description has an end, the flags, the teams, and that the picture has
    220 by 207 points of four bytes. The picture may stand in one of the shared map files, if the map goes with it.
-2. **The map's part of `patch_v3.lvl`** (`port_record_of_entry`). A record holds the path to its map's file and right behind
-   it the map's number. The runtime looks for both, by the name of the map file and the number in it. The paths of the
-   pack's maps have to stand at even distances of at least 185,328 bytes, which a record has from its path on, and at most 64
-   more. The file may have up to 64 bytes beside its whole entries, and the words, the flags and the teams have to be as in a
-   record. Of a damaged file nothing is taken.
+2. **The map's part of `patch_v3.lvl`** (`port_record_of_entry`). The runtime tries this only if the
+   first scan of `patch_v3.lvl` found no records and reported an unknown format. It looks for the map's
+   file name and checks that the map's number lies 256 bytes after the start of its path.
+   The distance to the nearest other path gives the entry length. With only one path the runtime
+   measures to the end of the file. The length must be 185,328 to 185,392 bytes. All other paths
+   found must lie a whole number of entries away. The file may have up to 64 bytes left over.
+   The words, flags and team limits must pass the same checks as in a record.
 
 The game gets the record in the place of `patch.lvl`'s bytes (`port_map_pack_made`), with the type, kind and checksum
 that it wants. Nothing is written to the disk. A map that no match can begin on, or for which neither way
@@ -165,8 +171,9 @@ The log also has the numbers that can settle the form of `patch_v3.lvl`:
     port runtime: map packs: pack 1, map file 2: its path begins at byte 185356 of patch_v3.lvl, its number stands 256 bytes behind that.
     port runtime: map packs: pack 1, map file 2: no record names it. Its file has ... What it says of itself makes the record of map 70002. From its name on, 185064 of 185064 bytes are the same in patch_v3.lvl. The menu lists it.
 
-- `sum right for N bytes`, or `for N bytes behind the first 8`, in the first line tells how far the file's own checksum reaches. The
-  runtime tries every length.
+- `sum right for N bytes` gives the first length for which the checksum agrees. If none agrees
+  from the start of the block, the runtime tries again after the first 8 bytes and reports
+  a match as `for N bytes behind the first 8`.
 - The map files have numbers in the order of their names. Four bytes that are letters are called so, and neither a
   word of the file nor a map's name is in the log.
 - The last line tells up to which byte the map's part of `patch_v3.lvl` is what the map says of itself. The number is less than 185064

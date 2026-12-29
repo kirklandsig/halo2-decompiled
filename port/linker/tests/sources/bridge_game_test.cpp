@@ -21,7 +21,7 @@ unsigned long __stdcall port_test_bridge_cpp(unsigned long a, char const *b);
 extern "C" unsigned long __cdecl port_test_bridge_release(void *block);
 extern "C" unsigned long __cdecl port_test_bridge_release_array(void *block);
 extern "C" unsigned long __cdecl port_test_bridge_own_release_array(void *block);
-extern "C" unsigned long __cdecl port_test_bridge_fill(int both);
+extern "C" void __cdecl port_test_bridge_fill(int both);
 long port_test_bridge_level = 3;
 double port_test_bridge_wide = 1.5;
 #define PORT_TEST_SP(v) __asm__ __volatile__("movl %%esp, %0" : "=r"(v))
@@ -81,9 +81,12 @@ extern "C" int __cdecl port_test_bridge_main(int argc, char **argv)
 		port_test_bridge_status(line, "SIDE");
 	// a global of this file that the port fills with 0x29 by its Microsoft name, and one that
 	// the port takes for a number of another size, which is left alone
-	if (PORT_TEST_BRIDGE_CPP && (port_test_bridge_fill(keep_link_only_references) != 1 || port_test_bridge_level != 0x29 ||
-	                             port_test_bridge_wide != 1.5))
-		port_test_bridge_status(line, "DATA");
+	if (PORT_TEST_BRIDGE_CPP)
+	{
+		port_test_bridge_fill(keep_link_only_references);
+		if (port_test_bridge_level != 0x29 || port_test_bridge_wide != 1.5)
+			port_test_bridge_status(line, "DATA");
+	}
 	write(1, line, sizeof(line) - 1);
 	return 0;
 }

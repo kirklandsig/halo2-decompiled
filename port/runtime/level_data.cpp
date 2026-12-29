@@ -266,8 +266,9 @@ static void render_model_fit(s_level_memory const *memory, s_render_model_tag_vi
 	render_model_fit_blends(memory, model);
 }
 
-/* Fits the parts and bones of an object's model. One that loses bones also loses its physics, whose bodies can hang on
-   them. If more is drawn than the object has room for, object_new_from_placement makes the room. */
+/* Fits the parts and bones of an object's model. If the model has more bones than the table holds, it also loses its
+   physics. Its bodies can hang on the bones left out. If more is drawn than the object has room for,
+   object_new_from_placement makes the room. */
 static void model_fit(s_level_memory const *memory, s_model_tag_view *model)
 {
 	if (model->render_model_index != NONE && !memory->find(model->render_model_index, _level_tag_render_model))
@@ -468,8 +469,8 @@ static bool level_tag_fit(s_level_memory const *memory, s_cache_tag_instance *ta
 	return true;
 }
 
-/* Returns true if the level's scenario and the game's common settings, where the game begins to read, lie in the memory.
-   Some files have no scenario. */
+/* Returns true if the file has no scenario or if both the scenario and the game's common settings lie in memory.
+   The game starts reading those two records only when the file names a scenario. */
 static bool level_beginning_is_there(s_level_memory const *memory, s_cache_tags_header const *tags)
 {
 	dword scenario = (dword)(tags->scenario_index & k_tag_index_mask);
@@ -501,10 +502,11 @@ bool __fastcall port_level_blocks_fit(s_cache_header const *header)
 		second_block_size(header) <= size - first) || port_level_tell_why(k_damaged_words);
 }
 
-/* Returns true if the game can start a level whose data was read into the memory. Fits the data to the game's tables.
-   The list of the tags, the scenario and the common settings have to be there. The console goes through the whole list as
-   soon as a level is loaded (texture_cache_load_shared_data) and crashes at an entry that is no tag. Without the other two
-   it has nothing to start. */
+/* Returns true if the game can use the loaded data. Fits the data to the game's tables.
+   The list of tags has to be in memory. The console goes through the whole list as soon as a level loads
+   (texture_cache_load_shared_data). It skips empty entries but can crash if an entry names an unknown group.
+   If the file names a scenario, the game needs both the scenario and the common settings in memory to start it.
+   A file without a scenario can load without either record. */
 bool __fastcall port_level_data_fits(s_cache_tags_header const *tags, void const *memory, dword size)
 {
 	s_level_memory const level = { (dword)memory, size, tags->instances, tags->instance_count };

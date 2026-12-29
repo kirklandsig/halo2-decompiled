@@ -33,9 +33,10 @@ enum
 	port_section_executable = 0x20000000
 };
 
-/* Finds the span of executable sections once for the reporting thread.
-   A crash can overlap a time limit. Each thread's read callback sees its
-   own complete bounds without waiting for the other thread. */
+/* Finds the span of executable sections once for each reporting thread.
+   A crash can overlap a time limit. Each thread keeps its own code
+   bounds so it can read code without waiting for the other thread.
+   The stack bounds that port_program_read uses are shared. */
 static const struct port_program_code *port_program(void)
 {
 	static __thread struct port_program_code program;
@@ -231,11 +232,15 @@ static unsigned long port_copy_stack_words(const struct port_thread_context *pla
 	return count;
 }
 
-/* Holds a thread still, reads its registers and puts its place and its stack's bounds into *PLACE.
-   Returns the thread's handle, which the caller gives to port_thread_go_on. Returns null when it cannot be
-   done, and *WHY is then the rest of the thread's line.
-   The system's calls that may take a lock come before the thread is held. Its information block is read while it is held:
-   before that the thread may end, and its block with it. */
+/* Holds a thread still and copies its instruction and stack pointers into *PLACE.
+   The caller initializes the stack bounds in *PLACE to zero. This function fills
+   them in if it gets the address of the thread's information block.
+   Returns the thread's handle, which the caller gives to port_thread_go_on.
+   On failure it returns null and puts the rest of the thread's line in *WHY.
+
+   System calls that may take a lock come before the thread is held. Read the
+   information block while the thread is held. Until then the thread may end
+   and its information block may disappear. */
 static void *port_thread_hold(unsigned long id, struct port_registers *registers, struct port_thread_context *place,
 	const char **why)
 {

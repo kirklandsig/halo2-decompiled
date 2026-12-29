@@ -41,7 +41,7 @@ static double kept_waiting(int thread)
 int main(int count, char **)
 {
 	enum { STOP = 19 };                /* the signal that stops a program (SIGSTOP) */
-	enum { LONGEST = 4 };              /* blanks: twice the pace */
+	enum { MOST_BLANKS_ALLOWED = 4 };              /* blanks: twice the pace */
 	D3DPRESENT_PARAMETERS parameters;
 	void *device = NULL;
 	memset(&parameters, 0, sizeof(parameters));
@@ -80,10 +80,10 @@ int main(int count, char **)
 		long const before = blanks;
 		D3DDevice_Swap(0);
 		long const took = blanks - before;
-		long const excused = took > LONGEST ? (long)(kept_waiting(gettid()) + kept_waiting(blanks_thread) - waited) : 0;
+		long const excused = took > MOST_BLANKS_ALLOWED ? (long)(kept_waiting(gettid()) + kept_waiting(blanks_thread) - waited) : 0;
 		if (took - excused > longest)
 			longest = took - excused;
 	}
 	printf("60 frames, longest hand-over %ld blanks\n", longest);
-	return longest > LONGEST;
+	return longest > MOST_BLANKS_ALLOWED;
 }

@@ -165,9 +165,9 @@ static double beside_place(const point3f *centre, const real *vehicle_forward, l
 /* Room for the facing description followed by the marker's measurements. */
 typedef char seat_reason_text[512];
 
-/* whether the game's own test would offer a player who stands at a place a seat
-   of the vehicle; why gets the reason in words when it would not
-   (system_link_game_test_seat_entry.h) */
+/* Returns true if the test predicts that the player can enter a seat
+   from this place or cannot judge. Returns false if the test rules out
+   entry and writes the reason in why. See system_link_game_test_seat_entry.h. */
 static bool seat_test_at_place(long vehicle, long unit_index, const real *ground, seat_reason_text &why);
 static void measure_eye_height(void);
 

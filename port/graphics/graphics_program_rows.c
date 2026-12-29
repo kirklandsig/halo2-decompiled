@@ -11,8 +11,9 @@
    per group.
 
    port_program_plan_rows records which rows each operand reads, its sign, which parts of each result
-   are used and where they go. It also records which rows need initial values. The loops reuse this plan
-   until the game loads a program or selects another one.
+   are used and where they go. It also records which rows need initial values.
+   The loops reuse the plan for successive blocks of the same program and part.
+   They need a new plan when the game loads or selects another program or the draw changes parts.
 
    graphics_program_code.c compiles the plan and caches the machine code and row layout. A cache hit
    restores the layout without rebuilding the steps. The loops build the steps if they need them.
@@ -633,7 +634,9 @@ void port_program_rows_forget(void)
 	port_rows_way = PORT_ROWS_UNKNOWN;
 }
 
-/* whether another program has been selected or loaded since the last block */
+/* Returns 1 if the previous preparation no longer applies to the selected program.
+   Loading a program or changing the execution mode clears port_rows_way.
+   Selecting a different start address also requires a fresh lookup. */
 static inline int port_rows_other_program(void)
 {
 	return port_rows_way == PORT_ROWS_UNKNOWN || port_rows_start != port_program_start;

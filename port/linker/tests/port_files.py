@@ -1,9 +1,9 @@
-"""Test how the linker selects and builds port files and handles Ctrl+C.
-Start with check_left_out for file selection and check_interrupt_notes for Ctrl+C.
-See check_twice_named for name conflicts and check_source_pairs for replacement sources.
-The compiler flag checks start at check_nopic.
-Behind them stand the tools (check_find_tool), the exit status (check_status_order) and the files, order
-and headers of the Windows link (check_tool_sources, check_windows_order, check_windows_headers)."""
+"""Test how the linker selects and builds port files.
+Start with check_left_out for file selection, check_twice_named for name conflicts
+and check_source_pairs for replacement sources. The compiler flag checks start at check_nopic.
+See check_find_tool for tools and check_status_order for the exit status.
+For the Windows link, start with check_tool_sources, check_windows_order and check_windows_headers.
+The Ctrl+C checks here start at check_interrupt_notes. See also check_time_end and check_signal_end in endings.py."""
 
 import collections
 import itertools
@@ -17,7 +17,7 @@ import threading
 import time
 from types import SimpleNamespace
 
-from .case import ROOT, build_these, failed, fresh, interrupt_as_before, options_with, passed, plain_c_command, rel, small_link, \
+from .case import ROOT, build_these, default_interrupt, failed, fresh, options_with, passed, plain_c_command, rel, small_link, \
     verdict
 from .endings import press_ctrl_c
 
@@ -94,7 +94,7 @@ def check_interrupt_notes(link):
     """InterruptNotes: a Ctrl+C is noted and not raised, and Python's own handler is back at the end; an interrupt that this
     process ignores is left alone."""
     faults = []
-    with interrupt_as_before():
+    with default_interrupt():
         notes = link.InterruptNotes()
         signal.pthread_kill(threading.main_thread().ident, signal.SIGINT)
         time.sleep(0.05)
@@ -106,7 +106,7 @@ def check_interrupt_notes(link):
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         # A check that raises must still leave the next one with its original handler.
         try:
-            with interrupt_as_before():
+            with default_interrupt():
                 raise KeyboardInterrupt
         except KeyboardInterrupt:
             if signal.getsignal(signal.SIGINT) is not signal.SIG_IGN:
@@ -128,7 +128,7 @@ def check_interrupt_at_end(link, out):
     folder, faults, seen = fresh(out / "interrupt-at-end"), [], collections.Counter()
     program = folder / "ends_at_interrupt.py"
     program.write_text(INTERRUPT_AT_END_PROGRAM)
-    with interrupt_as_before():
+    with default_interrupt():
         for i in range(INTERRUPT_AT_END_TRIES):
             signal.signal(signal.SIGINT, signal.default_int_handler)
             notes = link.InterruptNotes() if i % 2 == 0 else None
@@ -169,8 +169,9 @@ int port_test_source_form(void) { return 324; }
 
 
 def check_twice_named(link, out):
-    """Two port files whose objects would have one name, and two that define one name strongly, each stop the link
-    with a sentence."""
+    """Check that the linker explains why it stops when two port files give their objects the same name
+    or two port objects both define the same symbol strongly in code (T) or data (D).
+    Two weak definitions (W) may share a name. An undefined reference (U) is not a definition."""
     folder, faults = fresh(out / "twice-named"), []
     made_files(folder, "port/a/in.c", "port/a/in.cpp")
     said = link.one_object_twice(link.port_link_files(folder))
@@ -539,6 +540,11 @@ def check_tool_sources(link, out):
     with link.replaced(ROOT=root, folder_c_command=lambda folder: ["cc"]):
         compilers = link.port_c_compilers(windows.args)
         jobs = windows.port_jobs()
+        if plain_c_command(link, "port/a", ["other"]) != ["cc"]:
+            return failed("tool sources: ignored the folder's C command")
+    with link.replaced(folder_c_command=lambda folder: None):
+        if plain_c_command(link, "port/a", ["other"]) != ["other"] + link.PORT_C_FLAGS:
+            return failed("tool sources: ignored the chosen C compiler")
     # Even a rejected unit must still be visible to the next scan after the build records its count.
     unit = root / "keep" / "example.cpp"
     unit.parent.mkdir()

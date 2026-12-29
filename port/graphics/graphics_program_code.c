@@ -11,9 +11,10 @@
    decide the operations, masks, operand locations and signs once per program.
    The values of constants can still change between draws.
 
-   A program is compiled whole or in two parts: where a vertex lies, and all
-   its other results (enum port_program_part). port_row_code_parts_pay tells
-   whether a draw gains by running the two parts in place of the whole program.
+   A program is compiled whole or in two parts (enum port_program_part).
+   The first finds where a vertex lies. The second computes all its other results.
+   port_row_code_parts_pay estimates whether running the two parts saves work.
+   It assumes that two in five vertices need the second part.
 
    The cache's key is the program's instruction words and the part of the
    program that the code works out. The cache keeps the

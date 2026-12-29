@@ -204,9 +204,10 @@ static int port_vk_copy_back(struct port_vulkan_image *image, int why)
 	return 1;
 }
 
-/* An image is parked: TARGET comes over its memory. What it drew goes into the
-   carry buffer, to where the memory has it. That is only recorded, with no
-   wait. An image that cannot be carried is copied back to the memory */
+/* Parks the image so target can use its memory. If the image has newer pixels and the backend is on,
+   record a copy to the same offsets in the carry buffer without waiting for it to finish.
+   If the image cannot be carried, try to copy it back to game memory.
+   Even if that copy fails, the image is parked and its pixels no longer count as newer. */
 static void port_vk_image_park(struct port_vulkan_image *image, struct port_target const *target)
 {
 	DWORD end = port_vk_image_end(image);

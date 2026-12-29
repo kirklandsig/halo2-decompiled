@@ -71,7 +71,8 @@ c_physics_shape_list::c_physics_shape_list(c_physlib_reference_counted **shapes,
 
 /* Counts entries in the new list that point to the shared sweep shape.
    Returns NONE unless that count matches both the number of shapes the game makes
-   and the number of consecutive child keys seen in order starting at zero. */
+   and the number of expected child keys the test sees. The test expects keys in order
+   starting at zero. It ignores other keys while waiting for the next one. */
 static long shapes_of(long count)
 {
 	static c_test_list list;

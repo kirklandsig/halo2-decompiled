@@ -8,10 +8,10 @@
 #include <string.h>
 #include "checks.h"
 
-dword __stdcall zlib_output_checksum_update(dword, const byte *, dword);
-long zlib_inflate_stream_initialize(s_inflate_stream *, long, const char *, long);
-long zlib_inflate_stream_reset(s_inflate_stream *);
-long zlib_inflate_stream_free(s_inflate_stream *);
+dword __stdcall zlib_output_checksum_update(dword checksum, const byte *buffer, dword size);
+long zlib_inflate_stream_initialize(s_inflate_stream *stream, long window_log, const char *version, long stream_size);
+long zlib_inflate_stream_reset(s_inflate_stream *stream);
+long zlib_inflate_stream_free(s_inflate_stream *stream);
 
 // More than one stored block (65,535 bytes) and more than two windows (32 KB).
 static byte source[70001], decoded[sizeof(source) + 1], wire[sizeof(source) + 128];

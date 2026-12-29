@@ -184,9 +184,10 @@ static void port_float_digits(double value, struct port_float *number)
 
 /* Write number to out, rounded to count significant digits and padded with
    zeros as needed, and set *point to its decimal point. A carry can add a digit
-   in front and move the decimal point. A leading zero is reserved for it, so out
-   needs room for two characters more than count. A negative count puts the
-   rounding position before the first digit and leaves out empty. */
+   in front and move the decimal point. Reserve space for a leading zero and
+   a terminator. For a nonnegative count, out needs room for count + 2 characters.
+   A negative count puts the rounding position before the first digit and leaves
+   out empty, but out still needs room for two characters. */
 static void port_round_digits(const struct port_float *number, int count, char *out, int *point)
 {
 	int length = (int)strlen(number->digits);

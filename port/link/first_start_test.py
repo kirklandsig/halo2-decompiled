@@ -28,8 +28,9 @@ Five further starts use the system dialogs on a hidden Wine desktop, with player
     python3 port/link/first_start_test.py --no-wine        # Linux alone
     python3 port/link/first_start_test.py --port FOLDER    # the files from another copy of port/
 
-Products go under build/port/first-start-test/. Exit status 0 when every check passes, 1 when one fails, 2 when a
-program does not build.
+Products go under build/port/first-start-test/. Exit status is 0 when every check passes and 1 when a check fails.
+Compiler and linker errors normally give status 2. Failure to compile a Windows startup file or to build
+the Windows msvcrt import library gives status 1.
 """
 import argparse
 import concurrent.futures

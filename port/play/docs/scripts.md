@@ -1,8 +1,9 @@
 # The scripts
 
-These files play a gamepad through the menus and into a game. Give `run.py`
-a name such as `--script campaign` for `port/play/scripts/campaign.txt`,
-or give it the path to your own file.
+These scripts press the buttons of a gamepad to get through the menus and into a game.
+Give `port/play/run.py` a name such as `--script campaign` for
+`port/play/scripts/campaign.txt`, or give it the path to your own file.
+See [Running it](../README.md#running-it) for the first run.
 
 For each step write when to act and what to do. See
 [A scripted gamepad](../../runtime/docs/gamepad_script.md) for the format.
@@ -21,8 +22,9 @@ its main loop, which in the menus is once a frame.
 - The direction pad moves on the first read. Held down, it repeats after
   250 ms (`controller_button_pressed_or_held` in `src/players/player_slot_state.cpp`).
   Use `tap` for one step or `focus` to move to a particular row.
-- In a level the unit moves by the game's ticks, so a walk timed in ticks goes
-  the same way at any pace; one timed in seconds or reads does not.
+- In a level the player moves with the game's ticks. Time a walk in ticks
+  to hold the stick for the same amount of game time at any frame rate.
+  [Where the walk ends](levels.md#the-first-and-the-second-level) can still vary.
 
 **The way to the first level.** `campaign.txt` presses Start at the title,
 chooses a new profile and accepts the offered name. If the game offers
@@ -31,14 +33,15 @@ campaign, a new game, the first level and the difficulty. Loading follows
 the last press. The timed scripts allow spare A presses in case an earlier
 one came before the screen could take it.
 
-**The films.** With the player's film files beside `maps` the game begins with a film of
-18.6 s. A button ends it, but only once the game has read the menus' map; until then,
-some seconds with a fresh cache, every press is lost. A start pressed in the film never
-reaches the title.
+**The films.** With the films in `bink` beside `maps` and a working decoder,
+the game begins with a film of 18.6 s. A button can end it once the game
+has loaded the menu's map. Earlier presses are lost. A press of Start
+that ends the film never reaches the title.
 
 For scripts in `port/play/scripts/`, `run.py` looks for a `.bik` file one
 folder below the top of your copy. If it finds one and the title press is timed in seconds,
-it moves that press to 30 s or later and adds X taps 20, 14 and 8 s before it.
+it delays that press until at least 30 s and shifts all later absolute times
+in seconds by the same amount. It adds X taps 20, 14 and 8 s before the press.
 It makes these changes in the run's copy. Scripts elsewhere get no such taps.
 A script waiting for the title screen lets the film play. When the driver
 handles the menus it watches for the film and taps X itself.
@@ -48,8 +51,10 @@ A long look at the title or main menu can include
 The film at the campaign's end cannot be skipped. Without the files the game
 passes over all three.
 
-**The menus by their screens.** With `--drive`, `run.py` normally hands the
-menus to the driver for these scripts only. The list gives the value of the
+**The menus by their screens.** With `--drive`, the [driver](driver.md)
+reads the running game's memory to decide what to press next. `run.py`
+normally hands it the menus for the script names below, even for a file
+of the same name in another folder. The list gives the value of the
 driver's `menus` option for each. `new` begins the first level with a new profile,
 `saved` loads a kept profile's saved game, `levels` begins the level its level list
 opens on, and `shared` sets up the campaign for several players on one copy.
@@ -71,26 +76,31 @@ tick or 25 ticks. It gives up waiting for an unreported press after 60 s.
 A screen still up normally gets another press after 15 s. The shared lobby's
 last press gets 45 s.
 
-If choosing an existing profile opens the name keyboard, the driver has
+In solo play, if choosing an existing profile opens the name keyboard, the driver has
 picked a new profile by mistake. It presses B to return to the title and
 allows 8 s on the next visit to the profile list.
 
 ## The other menu paths
 
 The main menu has five entries: the campaign, the online service, split
-screen, system link and the settings. `split-screen.txt` goes from the third
-through the profile choice (four quarters, one a player) to the lobby and
-starts the game there. `system-link.txt` chooses the fourth entry and makes
-a new game. Give it `--online-loopback 47300` for the native network. After
+screen, system link and the settings. `split-screen.txt` chooses the third
+entry, signs in one player and starts a game in the lobby.
+`system-link.txt` chooses the fourth entry and makes a new game.
+Give it `--online-loopback 47300` for the native network. After
 the profile choice the game offers online sign-in. The script declines it
 before going to the main menu. Without the native network the online service
 and system link end at a message that there is no connection.
+Give these timed scripts more than the default 120 s. The last press is at
+280 s for `split-screen.txt` and 410 s for `system-link.txt`, before any
+delay for the film. Allow time for loading too, for example `--seconds 900`.
 See [the paths through the lobbies](../../menus/docs/paths.md).
 
 ## The campaign for two and more players on one copy
 
-Run the examples from the repository's root. `COPY` is your copy of the game and
-`FILE` its executable. See [Running it](../README.md#running-it).
+Run the examples from the repository's root. `COPY` is the disc image or
+the folder containing `maps`. Omit `--xbe FILE` for an image or if
+`default.xbe` is beside `maps`. Otherwise replace `FILE` with the path
+to your `default.xbe`. See [Running it](../README.md#running-it).
 
     python3 port/play/run.py --script split-campaign --drive --difficulty easy \
         --seconds 3600 --every 15 --png --no-trace --data COPY --xbe FILE --name two
@@ -98,8 +108,10 @@ Run the examples from the repository's root. `COPY` is your copy of the game and
 The split screen lobby opens on a custom game; the fourth row of its settings switches
 it to the campaign for two. Expect play to begin in the third level.
 
-To start farther on, use `--saves-from NAME` for existing profiles and
-`--drive-opt resume=GOAL` with the level's first goal. The lobby offers levels
+To keep the profiles, add `--keep-saves NAME` to the first run.
+To start farther on, give the next run `--saves-from NAME` and
+`--drive-opt resume=GOAL`. Replace `GOAL` with the
+[level's first goal](driver.md#the-drivers-options). The lobby offers levels
 up to the furthest reached by any signed-in profile. This starts the chosen
 level from the beginning.
 
@@ -116,11 +128,12 @@ checkpoint when all have fallen. On legendary, or with a modifier that prevents
 players returning, one death is enough. A player far behind can be put beside
 another as the next structure loads.
 
-Some scripts wait for all players in one volume. `FOR_BOTH` in
-`driver/levels/__init__.py` gathers these volumes from the levels' files, with
-those listed under `both` in `driver/levels/later.py`. The driver waits up to 1,800 ticks for the others to
-stand inside together for 45 ticks. At a drop it can wait up to 300 ticks
-for them to come near.
+Some of the game's scripts wait for all players to enter the same box,
+called a trigger volume. `FOR_BOTH` in `driver/levels/__init__.py` gathers
+the goals for these volumes from the levels' files, including those listed
+under `both` in `driver/levels/later.py`. The driver waits up to 1,800 ticks
+for everyone to stand inside together for 45 ticks. At a drop it can wait
+up to 300 ticks for the others to come near.
 
 Pausing on any pad stops the game for all. Quitting returns to the title.
 Changed profiles can be saved, but the shared campaign leaves no checkpoint
@@ -129,8 +142,11 @@ to resume. If a pad is pulled out, the game asks for it by port number.
 ## System link with two copies
 
 Run one command in each of two terminals on the same computer. Start them
-in either order and leave both running. Each gives its own port number first
-and the other copy's second. Give each its own cache and run name.
+in either order and leave both running. Use `COPY` and `FILE` as in
+[the campaign example](#the-campaign-for-two-and-more-players-on-one-copy).
+Each command gives its own port base first and the other copy's second.
+The game uses UDP ports 1000 to 1006 above its base. Give each copy its
+own cache and run name.
 
     python3 port/play/run.py --script system-link-host --online-loopback 47300,47400 \
         --seconds 900 --every 15 --png --no-trace --cache host --name host \
@@ -161,7 +177,8 @@ To keep the copies between runs:
    `z:\preferences.dat`. `run.py` sets `HALO2_PORT_KEEP_COPIES` so the menu's
    map stays too.
 2. On the next run give the same `--cache NAME` and `--freeze-preferences`.
-   The first such run keeps the preferences it finds.
+   Look for `saved for later runs` in the report. If it says `not there to save`,
+   let the game start and repeat this step.
 3. Give both options on later runs to put those preferences back before play.
 
 The game checks the language and version in the preferences before keeping

@@ -27,8 +27,9 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     // game as a precaution, because the Java heap may have come close to the game's memory (Bridge.heapTooNear).
     static final int STOP_FAILED = -1, LOAD_FAILED = -2, IMAGE_LOST = -3, HEAP_TOO_NEAR = -4;
     private static final int POLL_MS = 50;
-    // How long the app waits for the game to end by itself after the player's End game. The game leaves a campaign level
-    // within 30 seconds and shows its menus for 6 more (port/window/window_room.c).
+    // How long the app waits for the game to start shutting down after the player chooses End game.
+    // The game allows 30 seconds to leave a solo campaign level and 6 more seconds in the menus.
+    // If the level does not end in time, the game closes without a save (port/window/window_room.c).
     private static final int CLOSE_MOST_MS = 45000;
 
     // The library belongs to the process. A new activity must queue behind
@@ -56,7 +57,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         getWindow().setDecorFitsSystemWindows(false);
         SurfaceView view = new SurfaceView(this);
         view.getHolder().addCallback(this);
-        Overlay overlay = new Overlay(this, getIntent().getFloatExtra("cameraSpeed", 1));
+        Overlay overlay = new Overlay(this, getIntent().getFloatExtra("cameraSpeed", 1),
+                TouchLayout.read(getIntent().getStringExtra("touchLayout")));
         FrameLayout screen = new FrameLayout(this);
         screen.addView(view);
         screen.addView(overlay);
@@ -307,8 +309,9 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
             LastRun.Ending ending = LastRun.Ending.GAME;
             if (started && !heapTooNear && !Bridge.stoppingOrEnded())
                 ending = playerRequestedExit ? LastRun.Ending.PLAYER : LastRun.Ending.INTERRUPTED;
-            // The player's own end saves a campaign level, as the window's close does on a PC.
-            // The wait also gives up when the Java heap comes too near. stopGame() then returns that as the reason.
+            // When the player ends the game, ask it to save the last solo campaign checkpoint, as closing the PC window does.
+            // The wait also ends if the Java heap comes too near. Check the heap again if the wait fails.
+            // If that check says the heap is too near, stopGame() reports it unless the stop fails.
             if (ending == LastRun.Ending.PLAYER && !Bridge.closeAndWait(CLOSE_MOST_MS))
                 heapTooNear = Bridge.heapTooNear();
             detach();
@@ -334,7 +337,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         return Bridge.result();
     }
 
-    // Closes the disc image once the game has stopped. The control thread calls it.
+    // Closes the disc image after the control thread calls stopGame(), even if the stop fails.
+    // Game threads may still run after a failed stop.
     private void closeImage() {
         try {
             if (image != null)

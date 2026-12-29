@@ -263,8 +263,8 @@ static void tilt_play_test(HANDLE device)
 	assert(port_tilt(.5f, .5f) && !tilt_picture(device, FRAME_MS, 0, 0, &x, &y) && tilt_turns(device, 0, 0, 0));
 	assert(port_tilt(.5f, .5f));
 	assert(!XInputGetState(device, &(XINPUT_STATE){0}) && tilt_turns(device, 0, 0, 0));
-	/* A menu reads the pad without asking for a turn. Step past the
-	   last full frame within app.c's IN_PLAY_NS. */
+	/* In a menu the game reads the pad and tells the app that the player cannot turn.
+	   Step past the last full frame within app.c's IN_PLAY_NS. */
 	for (int i = 0; i < IN_PLAY_MS / FRAME_MS; i++)
 		assert(port_tilt(.5f, .5f) && !tilt_picture(device, FRAME_MS, 0, 0, &x, &y));
 	assert(!tilt_picture(device, FRAME_MS, 0, 0, &x, &y) && !port_tilt(.5f, .5f));
@@ -331,7 +331,8 @@ static void tilt_app_pause_test(HANDLE device)
 	puts("PASS tilting after a pause of the app begins anew");
 }
 
-/* The phone's turn on its way from the app to the picture it is for. */
+/* Test tilt aiming and when the first player can look around.
+   Control the clock so each simulated frame takes the intended time. */
 static void tilt_test(void)
 {
 	HANDLE device = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);

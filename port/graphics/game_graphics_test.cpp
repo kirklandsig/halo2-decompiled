@@ -214,8 +214,10 @@ static void push_buffer_space(void)
 	TEST_CHECK("push_buffer_reserve", "0x2e words at the push pointer", ok && push != NULL && test_writable(push, 0x2f * 4, 1));
 	DWORD *words = (DWORD *)D3D__pDevice;
 	D3DDevice_EndPush((DWORD *)push + 0x2e);
-	/* Put the pointer 0x40 words past the device's limit. The game itself allows 0x80 words past it
-	   (push_buffer_reserve.cpp), so the size of this request is what makes it ask the device for space. */
+	/* Put the pointer 0x40 words past the device's limit. In push_buffer_reserve.cpp the game
+	   adds one word to the requested end and checks that it falls strictly below the limit
+	   plus 0x80 words. A reservation can therefore end up to 126 words past the limit.
+	   The pointer alone still leaves room, but the request for 0x7ff words forces a refill. */
 	words[_device_push_current] = words[_device_push_limit] + 0x40 * 4;
 	ok = push_buffer_reserve(&push, 0x7ff);
 	TEST_CHECK("push_buffer_reserve", "0x7ff words past the limit come from D3D::MakeRequestedSpace",

@@ -201,8 +201,10 @@ static void check_visibility_results(visibility_test const tests[2])
 		"and, with the stencil on, 2,800), read in the other order than they ended; a draw after the end adds none", counted);
 }
 
-/* A card that counts exactly must read every query without loss.
-   With the check enabled the software path also counts and both paths must agree. */
+/* Check that both visibility tests end and both results are read.
+   A card that counts exactly must issue at least two queries and read every one without loss.
+   Without such a card or without the backend, no query should be issued.
+   When port_vulkan_checking() is true, the software path also counts and both paths must agree. */
 static void check_visibility_counts(unsigned long const before[PORT_VISIBILITY_COUNTS])
 {
 	/* In the order returned by port_visibility_counts in graphics_visibility.c. */
@@ -352,9 +354,12 @@ static void select_color_target(void)
 }
 
 /* Check that blue drawn into the depth buffer's memory becomes its stencil byte and changes no depth.
-   The game saves its drifting fog's coverage in the stencil byte while something see-through is in view: over the whole
-   view as it is (fog_sheets_depth_begin), then for each part of a camouflaged figure times what is there, where the depth
-   is the part's own. Then the stencil test, a clear of some of the stencils and another draw meet those bytes */
+   When the view has depth groups and the game draws the fog sheets late, it saves their coverage
+   in the stencil byte.
+   It first writes the coverage across the view (fog_sheets_depth_begin). For each part of a camouflaged
+   figure, it multiplies the new coverage by the stored coverage where the stored depth equals the part's depth.
+   Check that the stencil test reads the resulting bytes and that a partial clear between draws affects
+   only the bytes inside the cleared rectangle. */
 static void test_stencils_drawn_as_colours(void)
 {
 	static D3DSurface colour;

@@ -34,8 +34,10 @@ short __fastcall object_find_markers(long, long, s_object_marker *markers, short
 	return 1;
 }
 
-/* Sets off a blast in front of an object with this many targets. Only one of them belongs to the part of the object that
-   can break. Returns true if its share, half of what breaks the part, reaches it. */
+/* Sets off a blast in front of an object with count targets. Returns true if the damage level of its
+   one damageable part rises. Only the target at index target belongs to that part. NONE leaves it without a target.
+   When all targets share the blast, each gets half the part's vitality.
+   Beyond the limit, the first 256 targets share the whole blast. */
 static bool reaches(long count, long target)
 {
 	s_damage_effect_tag *effect = (s_damage_effect_tag *)g_tag_instances[EFFECT].bytes;

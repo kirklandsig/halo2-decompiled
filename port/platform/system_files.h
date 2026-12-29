@@ -53,9 +53,9 @@ enum port_file_info_level
 typedef struct port_file_attribute_data
 {
 	DWORD dwFileAttributes;
-	BYTE port_unknown04[0x10];
+	BYTE port_unused04[0x10];
 	FILETIME ftLastWriteTime;
-	DWORD port_unknown1c;
+	DWORD port_unused1c;
 	DWORD nFileSizeLow;
 } WIN32_FILE_ATTRIBUTE_DATA;
 
@@ -66,11 +66,11 @@ typedef struct port_file_attribute_data
 typedef struct port_find_data
 {
 	DWORD dwFileAttributes;
-	BYTE port_unknown04[0x10];
+	BYTE port_unused04[0x10];
 	FILETIME ftLastWriteTime;
-	BYTE port_unknown1c[0x10];
+	BYTE port_unused1c[0x10];
 	char cFileName[MAX_PATH];
-	BYTE port_unknown130[0x10];
+	BYTE port_unused130[0x10];
 } WIN32_FIND_DATA;
 
 /* saved games: the search data first, the save's directory at +0x140, its
@@ -87,7 +87,7 @@ typedef struct port_game_find_data
 #define MAX_CONTENT_DISPLAY_NAME 128
 typedef struct port_content_find_data
 {
-	BYTE port_unknown00[0x14c];
+	BYTE port_unused00[0x14c];
 	char szContentDirectory[MAX_PATH];
 	WCHAR szDisplayName[MAX_CONTENT_DISPLAY_NAME];
 } XCONTENT_FIND_DATA;

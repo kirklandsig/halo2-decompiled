@@ -5,7 +5,7 @@
    as a process of its own with its lines in log.txt beside the program, and
    waits for it in the text window:
 
-   1. check_game_files starts the program with HALO2_PORT_DATA_CHECK set.
+   1. look calls run to start the program with HALO2_PORT_DATA_CHECK set.
       The program finds the player's copy or asks for it
       (port/link/first_start.c). It checks the files, prints the folder
       name and exits. The launcher reports problems before the game starts.
@@ -256,8 +256,9 @@ static int log_take(void)
 	{
 		close(log_file);
 		snprintf(before, sizeof(before), "%s", beside("log-before.txt"));
-		/* (a virus scanner or a reader may have one of the two open: that is
-		   waited for, two seconds at most) */
+		/* A virus scanner or a reader may have either file open.
+		   This loop requests up to two seconds of sleep in all.
+		   Each rename can also wait while it retries. */
 		for (tries = 0; tries < 20 && rename(beside("log.txt"), before) != 0; tries++)
 			SleepEx(100, 0);
 		if (!log_open())

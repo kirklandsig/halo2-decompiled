@@ -264,9 +264,13 @@ static struct port_vulkan_texture *port_vk_depth_colour(struct port_sampler cons
 
 static unsigned long port_vk_depth_carried;      /* depth images carried, for the notes */
 
-/* a depth image that is parked: its words go into the carry buffer, to where the memory has them,
-   recorded with no wait. Not with the check (the memory keeps its own copy), nor for an image whose
-   rows do not lie as the memory's. 1 when carried */
+/* Records a copy of a depth image's words into the carry buffer at their game memory offsets
+   as the caller parks the image.
+   Returns 1 if the copy is recorded and 0 otherwise. The caller need not wait for this copy.
+   Growing the conversion buffer can require a wait for earlier commands.
+   Check mode skips this copy because it keeps its own copy in game memory.
+   The copy also requires tightly packed rows
+   in the same order as in game memory. */
 static int port_vk_depth_carry(struct port_vulkan_image *image)
 {
 	if (!image->depth || image->swizzled || !port_vk_carry_fits(image))

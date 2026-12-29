@@ -1,6 +1,7 @@
-/* Check texture cache decisions that a finished picture cannot show. Include the backend
-   to reach its private tables. port/graphics/alone_tests.py builds and runs it, without a driver or a
-   game device. */
+/* Check texture cache decisions that a finished picture cannot show.
+   Also check how the backend counts copies from the card back to the game's memory.
+   Include the backend to reach its private tables. port/graphics/alone_tests.py
+   builds and runs the test without a driver or a game device. */
 #include "../graphics_vulkan.c"
 #define TEST_NAME "texture cache"
 #include "host_test.h"

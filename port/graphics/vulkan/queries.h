@@ -225,10 +225,14 @@ void port_vulkan_queries_look(void)
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
-/* The counts of one test, with no longer a wait than they need. The game reads them two frames after the test
-   (visibility_slots_read_results), when the card has mostly finished its commands: what is finished is read first. If a
-   query of the test is still out, the submission that holds it is waited for alone. Only a query that is still being
-   recorded, for a count asked for in the frame of its test, needs everything given. */
+/* Collects the pixel counts for one visibility test. The game normally reads
+   them two frames later (visibility_slots_read_results), when the card has
+   usually finished most of the work.
+   Read finished queries first. If the test still has outstanding queries,
+   wait for the submission that contains its last one. A request in the
+   same frame can arrive while that query is still being recorded.
+   If the submission has not gone to the card yet or the wait fails,
+   try to submit and wait for all outstanding work. */
 void port_vulkan_queries_settle(unsigned long serial)
 {
 	pthread_mutex_lock(&port_vulkan_lock);

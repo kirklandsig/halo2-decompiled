@@ -68,7 +68,9 @@ static int port_uniform_fixed(struct port_shader_key const *key, int index, int 
 	return 0;
 }
 
-/* a part of the block's vector of this number */
+/* Return the ID of component part of uniform vector index.
+   If the shader key fixes the value, use a constant. Otherwise load the
+   vector from the draw's uniform block and extract the component. */
 uint32_t port_uniform(struct port_fragment *f, int index, int part)
 {
 	struct port_spirv *s = &f->s;

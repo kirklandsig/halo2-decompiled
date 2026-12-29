@@ -248,7 +248,8 @@ static void port_pixel_begin_layer(struct port_pixel_state *state)
 	state->depth_offset_units = -port_pixel_layers_nearer;
 }
 
-/* the depth test, between the device's clip planes */
+/* Set up the draw's depth test, depth writes and clip limits.
+   Use the full depth range if the device supplies no valid pair of planes. */
 static void port_pixel_begin_depth(struct port_pixel_state *state)
 {
 	float near_plane, far_plane;
@@ -784,7 +785,9 @@ static inline __attribute__((always_inline)) int port_pixel_survives_kill(struct
 	return 1;
 }
 
-/* Shade one pixel, leaving OUT untouched if a texture stage kills the pixel. */
+/* Shade one pixel and return 1 with its color in OUT.
+   Without a pixel program, copy the diffuse color to OUT.
+   If a texture stage kills the pixel, return 0 and leave OUT untouched. */
 int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4], float const specular[4],
 	float const texture[4][4], float fog, float out[4])
 {
@@ -918,8 +921,10 @@ void port_stage_lod_numbers(struct port_sampler const *s, float numbers[PORT_LOD
    per pixel for cube maps and dot-product reads.
 
    A result of 0 selects magnification at level 0. A result above 0 selects
-   the minifying filter. 0.25 means level 0 alone under that filter: the stage
-   reads no mip levels, or point mip filtering rounds to level 0.
+   the minifying filter. For a minified stage, return 0.25 if the stage
+   reads no mip levels or point mip filtering rounds to level 0.
+   With linear mip filtering and two available levels, 0.25 instead gives
+   level 1 a quarter of the weight and level 0 the rest.
    A stage that reads mip levels keeps the level between its first allowed
    level and the last level. Linear mip filtering blends adjacent levels.
    Point filtering rounds to the nearest level.
@@ -1128,13 +1133,20 @@ void port_pixel_lods_at(struct port_pixel_state *state, struct port_lod_planes c
 	}
 }
 
-/* Return how many reads the pixel takes of STAGE under the anisotropic filter,
-   from 1 to MOST. *lod gets the level of detail of these reads. STEP gets the
-   change in u and v along which they lie, or 0 for one read.
-   All three come from the coordinates' changes that port_pixel_lods_at left at
-   the pixel. A triangle without planes gets one read at the stage's level.
-   NUMBERS are the stage's own (port_stage_lod_numbers). port_pixel_spreads
-   gives the stages that may take several reads. */
+/* Return the number of texture reads for STAGE under the anisotropic filter,
+   from 1 to MOST. Write their level of detail to *lod and their direction
+   and extent in u and v to STEP. For one read, set STEP to zero.
+   Use the coordinate changes across and down one pixel that
+   port_pixel_lods_at saves. Measure both lengths in level 0 texels.
+   If the longer length exceeds one texel, divide it by the shorter
+   length and round up to get the read count, up to MOST. A zero shorter
+   length gives MOST in this case. Otherwise take one read.
+   Spread multiple reads along the longer change. Choose the level from
+   the shorter length or the longer length divided by MOST, whichever
+   is greater. The code compares squared lengths to avoid square roots.
+   A triangle without planes gets one read at the stage's level.
+   NUMBERS holds the settings from port_stage_lod_numbers.
+   port_pixel_spreads identifies the stages that may take several reads. */
 unsigned port_spread_of(struct port_pixel_state const *state, DWORD stage, float const numbers[PORT_LOD_FIELDS], DWORD most,
 	float *lod, float step[2])
 {

@@ -148,8 +148,8 @@ static void __cdecl port_requests(void *path)
 
 /* ---- the threads of a game that shows no new picture (port/link/standstill.c) ---- */
 
-/* Write a thread's place and its callers. There is no line for one that is in no function of the program, unless it is
-   the main thread. */
+/* Reports where a thread is and which functions called it.
+   If no caller is found, only the main thread gets a line. */
 static void port_standstill_thread(unsigned long id)
 {
 	static struct port_registers registers __attribute__((aligned(16)));
@@ -180,7 +180,8 @@ static void port_standstill_thread(unsigned long id)
 	port_say(text);
 }
 
-/* Write the place of each thread that is in a function of the program (host_faults.h). */
+/* Reports where the threads are when the game stops showing new pictures (host_faults.h).
+   Includes the main thread even if no caller is found. Skips other threads with no known caller. */
 void __cdecl port_windows_threads_places(void)
 {
 	long count, i;

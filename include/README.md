@@ -1,14 +1,15 @@
 # The game's headers
 
-A header lies under the same folder name as its source: `src/weapons/projectiles.cpp` has its header at
-`include/weapons/projectiles.h`. The [map of the folders](../src/README.md) says what each subject is, and the page of
-a folder there lists the headers beside their sources.
+Look under the same folder name as in `src/`. For example, `src/weapons/projectiles.cpp` has its header at
+`include/weapons/projectiles.h`. The [map of the folders](../src/README.md) says what each subject is.
+Each folder's page lists the headers, including those shared by several source files.
 
-An `#include` gives a header's name without a folder, because no two files share a name.
+An `#include` gives a header's name without a folder. No two headers here share a name.
+[Reading the source](../docs/READING_THE_SOURCE.md#where-to-start) shows how to find one by name.
 
 ## The records to know first
 
-A record is a struct or class that groups related fields. Most of the code reads or changes one of these:
+A record groups related fields in a struct, class or union. These are useful places to start:
 
 | Record | What it describes |
 | --- | --- |

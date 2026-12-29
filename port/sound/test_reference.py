@@ -201,8 +201,9 @@ def dulled(signal, levels):
 
 def environment_cases():
     signals = {}
-    # DC plus a tone at Nyquist. The low-pass keeps its history through the
-    # committed setting changes.
+    # The input alternates between 12000 and 0. It combines a constant 6000
+    # with a tone at half the sample rate that alternates between 6000 and -6000.
+    # The low-pass filter keeps its history when the new settings take effect.
     cases = [("open_direct", 64, 1, 0, 0), ("obstructed_direct", 97, 10 ** (-600 / 2000), 0, -2000),
              ("occluded_direct", 95, 10 ** (-600 / 2000), -600, -4700), ("muted_direct", 16, 0, -600, -4700)]
     levels = [(10 ** (low / 2000), 10 ** (high / 2000)) for _, count, _, low, high in cases for _ in range(count)]

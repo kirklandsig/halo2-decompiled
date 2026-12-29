@@ -42,9 +42,11 @@
    Prints "row_reads: <draws> draws, <passes> passes read by rows, <scaled> of
    them larger or smaller, <given> of them off the grid, <moved> with a moved
    read, <alike> with a stage of one colour, <far> with places past 2^23,
-   <pixels> pixels written, <wrong> wrong". Those off the grid are all passes
-   whose places are the longer way's, so also those whose step is no power of
-   two.
+   <pixels> pixels written, <wrong> wrong". The off-grid count includes
+   all passes that use the longer way to find texture coordinates, including
+   passes whose step is not a power of two. The far count includes draws
+   with a NaN or infinite coordinate from test_go_far. The pixel count
+   includes only pixels whose final color differs from the starting color.
 
    Argument 1: how many draws; 2: which of the test's random sequences they come
    from (0, 1, ...). */
@@ -448,7 +450,8 @@ int main(int argc, char **argv)
 		plan = test_latest_plan();
 		alike += plan->alike != 0;
 		far += test_far;
-		/* The diagnostic calls these words. Count a pixel once even if both words differ. */
+		/* Count a pixel once even if both its color and its depth differ.
+		   The diagnostic calls this count "words". */
 		for (k = 0; k < TEST_WORDS; k++)
 		{
 			bad += test_target[k] != test_first[k] || test_depth[k] != test_depth_first[k];

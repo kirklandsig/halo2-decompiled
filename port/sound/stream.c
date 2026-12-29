@@ -139,9 +139,11 @@ static uint64_t first_packet_left(LPDIRECTSOUNDSTREAM s)
     return s->player.phase < end ? 1 + (end - s->player.phase - 1) / s->player.step : 0;
 }
 
-/* The frames until the stream has something to tell the game, FRAMES at most.
-   A block that ends there lets the game's function hand on the next packet
-   without a gap. */
+/* Returns how many frames the mixer can play before it must check this
+   stream again, at most FRAMES. Stop at a packet completion or a flush
+   that needs a callback so the game can supply the next packet without
+   a gap. For a playing stream with a callback, pitch modulation also
+   limits the interval to the end of the current oscillator step. */
 unsigned sound_stream_interval(LPDIRECTSOUNDSTREAM s, unsigned frames)
 {
     if (!s->callback || !s->first)
@@ -320,9 +322,10 @@ static HRESULT METHOD status(LPDIRECTSOUNDSTREAM s, DWORD *out)
 /* Takes a packet into the queue (sound_stream_update). The description is a
    local of the caller's and is copied. The samples and the words for the
    packet's state stay the game's, and are touched only if it is taken.
-   Returns S_OK if the packet is taken. Returns E_FAIL if the queue is full, a
-   flush is under way, the packet holds no whole frame, OUT is not NULL or
-   there is no memory. */
+   Returns S_OK if the packet is taken. Returns E_FAIL if IN or its sample
+   buffer is NULL, OUT is not NULL, or the packet holds no whole frame.
+   It also returns E_FAIL if the stream is closing or flushing, the queue
+   is full or there is no memory. */
 static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACKET *out)
 {
     if (!in || out || !PORT_LOAD(LPVOID, in->pvBuffer) || !in->dwMaxSize)
@@ -524,9 +527,10 @@ void WINAPI IDirectSoundStream_SetVolume(LPDIRECTSOUNDSTREAM s, LONG value)
     sound_set_volume(&s->voice, value);
 }
 
-/* A pitch counts from 48,000 samples a second, not from the format's own rate,
-   with 4,096 steps an octave (sound_driver_channel_update and
-   sound_driver_channel_playback_rate). */
+/* Sets the stream's pitch and the rate at which it reads samples.
+   Pitch zero means 48,000 samples a second regardless of the format's
+   own rate. An octave takes 4,096 steps (sound_driver_channel_update
+   and sound_driver_channel_playback_rate). */
 ENTRY(IDirectSoundStream_SetPitch, 8);
 void WINAPI IDirectSoundStream_SetPitch(LPDIRECTSOUNDSTREAM s, LONG pitch)
 {
@@ -575,9 +579,10 @@ void WINAPI IDirectSoundStream_SetFilter(LPDIRECTSOUNDSTREAM s, const DSFILTERDE
     sound_unlock();
 }
 
-/* Oscillator 0 moves the filter's corner and the level, 1 the pitch
-   (sound_driver_apply_channel_effects). Each starts again here, and the pitch
-   is what the game set until the new one moves it. */
+/* Sets and restarts the selected oscillator (sound_driver_apply_channel_effects).
+   Oscillator 0 changes the filter's cutoff frequency and the level.
+   Oscillator 1 changes the pitch. Restarting oscillator 1 restores the pitch
+   the game set until the oscillator changes it again. */
 ENTRY(IDirectSoundStream_SetLFO, 8);
 void WINAPI IDirectSoundStream_SetLFO(LPDIRECTSOUNDSTREAM s, const DSLFODESC *lfo)
 {

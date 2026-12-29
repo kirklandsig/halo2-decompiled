@@ -34,7 +34,9 @@ VOLUMES = 52
 # 380 places the last group at volume 22 at the bottom of the lift. Defeating it ends the level.
 GOALS = (27, 28, "device", 12, 13, 7, 8, 9, 10, 0, 15, 45, 16, 46, 2, 43, 42, 17, 41, 40, 39, 18, 24, 19, 20,
          32, 34, 35, 4, 29, 21, 31, 26, 22, "last", "end")
-# ticks to stand in each once it is reached
+# Default number of ticks to stand in each volume.
+# Level3.wait_is_over adds script conditions for volumes 13, 21 and 26.
+# For volume 15 it replaces this timer with a script test and a 300-tick limit.
 DWELL = {27: 120, 28: 30, 12: 90, 13: 12, 7: 30, 8: 30, 9: 5, 10: 5, 0: 300, 15: 5, 45: 5, 16: 5, 46: 5, 2: 5,
          43: 5, 42: 5, 17: 5, 41: 5, 40: 5, 39: 5, 18: 5, 24: 5, 19: 5, 20: 5, 32: 5, 34: 5, 35: 5, 4: 5, 29: 5,
          21: 60, 31: 5, 26: 300, 22: 5}
@@ -506,8 +508,9 @@ class Level3:
 
     def head_of_stair(self, tick, pos, fw, goal):
         """Hold the stair before volume 17 and face the nearest enemy from the two undying squads.
-        Entering the volume brings eleven or twelve more enemies to the doorway. Stop waiting after 300 ticks without
-        a fight or 2,500 ticks in all. Return True while holding the stair."""
+        Return True while holding the stair. Entering the volume brings eleven or twelve more enemies
+        to the doorway. Stop when more than 300 ticks pass without a fight or the stand lasts more
+        than 2,500 ticks. A new stand can begin more than 4,000 ticks after the previous one starts."""
         s, at = self.s, self.frame(pos)
         if goal != 17 or not (15.0 <= at[0] <= 17.0 and -48.4 <= at[1] <= -46.4 and at[2] >= -4.4):
             return False

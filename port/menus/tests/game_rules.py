@@ -22,7 +22,8 @@ from measures.game import (
     PLAYER_HANDICAP, PLAYER_INSIDE, PLAYER_LIVES, PLAYER_LOCAL, PLAYER_TEAM, PLAYER_WAIT, REQUESTED_ROUND_STATE,
     ROUNDS_AT, ROUND_BEGAN, ROUND_NUMBER, ROUND_STATE, SCORES, SCORE_SIZE, SCORE_TABLE, SCORE_WORDS, STATE_AT,
     TEAM_SCORES, TEAM_SCORE_SIZE, TERRITORIES_AT, THINGS, THINGS_MOST, THING_SIZE, UNIT_CAMOUFLAGE,
-    WEAPONS_LISTED, WINS, Level, check_camouflage, has_teams, placed, read_game, start_choices, weapon_choices)
+    WEAPONS_LISTED, WINS, Carried, Level, check_camouflage, has_teams, placed, read_game, start_choices,
+    weapon_choices)
 from measures.hill import hill_points, stand_in_hill
 from measures.layout import (
     DIFFICULTY, ENGINE, HEADER_SIZE, MAP_GLOBALS, MAP_NAME, OBJECTS, PLAYER_SIZE, PLAYER_UNIT, SCENARIO,
@@ -81,8 +82,8 @@ def the_games_readings_are_where_the_source_keeps_them():
     shield = shield[shield.index("else\n\t\t{\n\t\t\tswitch (engine_options()->shield_mode)"):]
     scales = [float(x) for x in re.findall(r"result \*?= ([\d.]+)f;", shield)]
     assert scales == [SHIELDS[n] for n in range(3)] + [HANDICAPS[n] for n in range(4)], scales
-    # (what is held below has its names out of the code that reads it: the rules' list of weapons, the variant's two
-    # weapons of a player, the report's tabs in their order)
+    # Find the fields by reading the code that uses them. Check the weapon list, the two starting
+    # weapons and the postgame report tabs in the order the game displays them.
     weapons = read_function_body(text, "\nlong game_engine_find_swappable_weapon(")
     listed = re.search(r"(\w+) \*(\w+) = ", weapons).group(1)
     count, elements = re.search(r"if \(\w+->(\w+) > 0\).*?tag_index == \w+->(\w+)\[i\]", weapons, re.S).groups()
@@ -137,6 +138,19 @@ def the_games_readings_are_where_the_source_keeps_them():
     assert THINGS + 4 + THINGS_MOST * THING_SIZE <= GLOBALS_READ_SIZE
     for name, holds in records.items():
         hold_places([name + ".cpp"], holds)
+
+
+@check
+def game_fields_keep_their_width_and_sign():
+    """Read signed team, clock and wait fields alongside an unsigned round number."""
+    game = PlayedGame(SLAYER, {})
+    game.put(game.ENGINE + ROUND_NUMBER, "<H", 65535)
+    game.put(game.ENGINE + CLOCK, "<h", -32768)
+    game.put(game.player(0) + PLAYER_TEAM, "<b", -1)
+    game.put(game.player(0) + PLAYER_WAIT, "<i", -65537)
+    got = read_game(game, game.names.get)
+    assert (got["round"], got["clock"]) == (65535, -32768)
+    assert (got["players"][0]["team"], got["players"][0]["wait"]) == (-1, -65537)
 
 
 def with_things(*sides):
@@ -311,7 +325,7 @@ def camouflage_has_separate_limits_for_hidden_and_visible_players():
     assert check_camouflage(None, True) == ("no player", False)
     for amount, hidden, visible in ((0.04, False, True), (0.05, False, False),
                                     (0.5, False, False), (0.51, True, False)):
-        body = (1.0, amount, [], [], (0, 0, 0))
+        body = Carried(1.0, amount, [], [], (0, 0, 0))
         assert check_camouflage(body, True) == ("%.2f" % amount, hidden)
         assert check_camouflage(body, False) == ("%.2f" % amount, visible)
 
@@ -333,8 +347,9 @@ def award_hill_points(settings, ticks, scores):
 
 @check
 def the_hills_points_go_to_whom_its_settings_say():
-    """{game stands N}: a player that walks into a made-up hill, in a game that keeps to the hill's settings and in ones
-    that do not. The points are counted once a second, on teams and without."""
+    """Check that {game stands N} detects errors in hill scoring and camouflage.
+    A player walks into a simulated hill. The game checks once a second whether to award points.
+    Try games that follow the settings and games that break them, with and without teams."""
     from tests.things_carried import failed_measurement_names
 
     for teams, inside, uncontested_only, each, wants in (
@@ -360,7 +375,7 @@ def the_hills_points_go_to_whom_its_settings_say():
             self.probe = probe
 
         def carried(self, unit):
-            return (1.0, shows, [0, 0], [], (hill_distance(self.probe.tick), 0.0, 0.0))
+            return Carried(1.0, shows, [0, 0], [], (hill_distance(self.probe.tick), 0.0, 0.0))
 
     with replaced(feet=walking_sticks, player_at=lambda probe, pad=None: 0, Level=LevelWithHill):
         for setting, does, shows, wrong in (
@@ -767,7 +782,10 @@ def check_timed_rounds():
 
 
 def check_deaths_and_respawns():
-    """Check the points, lives and respawn delay after each death."""
+    """Check the points, lives and respawn delay after each death.
+    The game can end before the runner sees the last death. In this single round with two lives
+    and both penalties enabled, the runner sees one self-inflicted death. It accepts a loss of
+    two points for that death or four for two self-inflicted deaths."""
     def fought(wrong=None, own=False, lives=0):
         game = PlayedGame(SLAYER, {SLAYER_LIMIT: 1, LIVES: lives}, wrong=wrong)
         game.run(2)
@@ -822,7 +840,8 @@ def check_team_results():
 
 
 def check_hill_timing():
-    """Compare the observed hill moves with the configured interval."""
+    """Compare the observed hill moves with the configured interval.
+    Each row gives the round number, hill number, tick of the reading and ticks until the next move."""
     hills = {"hills": [[0, 0, 3, 298], [0, 1, 301, 300], [0, 2, 603, 298]]}
     for seconds, right in ((10, True), (15, False), (0, False)):
         (_, _, shown, holds), = judge_hills(types.SimpleNamespace(values={HILL_SECONDS: seconds}, game=hills))

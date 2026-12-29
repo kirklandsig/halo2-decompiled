@@ -89,10 +89,15 @@ class Notes:
     def rate(self):
         """Return ticks per second on the current map over the last 12 seconds.
         Return "-" for less than three seconds of samples or fewer ticks at the end than at the start."""
-        run = [h for h in self.history if h[2] == self.game.map]
-        if len(run) < 2 or run[-1][0] - run[0][0] < 3 or run[-1][1] < run[0][1]:
+        run = [(second, tick) for second, tick, where in self.history if where == self.game.map]
+        if len(run) < 2:
             return "-"
-        return "%.1f" % ((run[-1][1] - run[0][1]) / (run[-1][0] - run[0][0]))
+        start, first_tick = run[0]
+        end, last_tick = run[-1]
+        seconds = end - start
+        if seconds < 3 or last_tick < first_tick:
+            return "-"
+        return "%.1f" % ((last_tick - first_tick) / seconds)
 
     def picture(self, place):
         """The game's newest frame kept as a picture of PLACE, when the run writes one: its name without .bmp, or "-"."""
@@ -111,7 +116,7 @@ class Notes:
         """Format look speed, inversion and vibration settings, or a dash for a signed-out player."""
         return "/".join(str(v) for v in slot) if slot else "-"
 
-    def stop(self, place):
+    def measure_at(self, place):
         """Record the measurements for PLACE in stops.tsv on each lap. Keep a copy of the frame if available."""
         g, pid = self.game, self.game.memory.pid
         settings = " ".join(self.words_of(slot) for slot in g.slots)

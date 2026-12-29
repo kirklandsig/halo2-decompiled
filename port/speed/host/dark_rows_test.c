@@ -2,14 +2,18 @@
    over the texture (graphics_pixel_lanes_dark.h), a host C test of port/speed/test.py's. It takes graphics_raster.c in whole.
    Start at main.
 
-   Each draw is made twice on the same memory: every span worked out, then with the stretches left out. Color, depth, stencil
-   and the counts of pixels must be the same.
+   Each draw runs twice on separate copies of the same starting data. The first run works out every span.
+   The second can skip stretches. Color, depth, stencil and pixel counts must match.
+   The test compares the count of second texture levels blended in only when raster counts are on
+   and the wide pixel check is off. Texels in stretches that the rasterizer skips
+   do not contribute to that count.
 
    A draw is a few triangles, mostly much larger than the target, weighed through 1/w or not, over one or two textures that are
    0 but for dots, from one in sixty texels to a single one. Each level has dots of its own, so that a wrong level shows. The
    program adds the texels, or weighs the first one by its alpha. Texels are from a tenth of a pixel to twenty pixels wide,
-   the rows cross them at any angle, and the textures come round or are held at the edge. One triangle in eight reads its
-   textures so far out that a float has few places left for the texel. Some draws have a depth test, write
+   the rows cross them at any angle, and the textures wrap or stop at the edge. For each texture stage, the triangle has
+   a one-in-eight chance of a starting offset of up to 60 million texels. At large offsets a float has little precision
+   left for the position within a texel. Some draws have a depth test, write
    the depth or mark the stencil, take several reads a pixel, or have corners that may not take part: a number that is NaN or
    infinite, a q other than 1, coordinates millions of texels away.
 
@@ -136,7 +140,8 @@ static void test_depth_and_stencil(void)
 	test_pixel.stencil_pass = test_next(2) ? D3DSTENCILOP_REPLACE : D3DSTENCILOP_KEEP;
 }
 
-/* Make the triangle T: its corners up to REACH targets away, each texture laid over it at an angle of its own. */
+/* Make triangle T with each texture at an angle of its own. From the center of the target,
+   a corner can be up to REACH / 2 target widths across and 10 * REACH target heights up or down. */
 static void test_triangle(struct port_triangle *t, unsigned stages, float reach, int weighed)
 {
 	/* (how many times as far away a corner can be: up to where 1/w is nearly 0) */
@@ -168,8 +173,9 @@ static void test_triangle(struct port_triangle *t, unsigned stages, float reach,
 	}
 }
 
-/* Turn the triangle T to the horizon: its right side is so far away that 1/w is nearly 0 there, and would be below 0 a little
-   further on. It is flat enough for edges in 32 bits, and its texture has one level, as deep ones would hide it. */
+/* Turn triangle T toward the horizon. Its right side is so far away that 1/w is nearly 0 there
+   and would fall below 0 a little farther on. The triangle is flat enough for 32-bit edge calculations.
+   Read only the first texture level because the coarser levels would hide the effect. */
 static void test_horizon(struct port_triangle *t)
 {
 	struct port_sampler *s = &test_pixel.samplers[0];

@@ -156,7 +156,8 @@ static LPDIRECTSOUNDSTREAM stream[streams];
 static int16_t sound[streams][sound_frames];
 static unsigned place[streams]; /* how much of each sound its stream has got */
 
-/* What the last frame of the game's has set, for the calls that set it again */
+/* Saves the first voice's X coordinate and each stream's volume from the
+   latest game frame. set_the_same repeats these settings between frames. */
 static struct {
     float x;
     LONG volume[streams];

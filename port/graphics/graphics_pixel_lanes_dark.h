@@ -53,7 +53,9 @@ PORT_W_INLINE int PORT_W(dark_line_of)(struct PORT_W(dark_line) *line, struct po
 	return (int)(longer / PORT_DARK_STEP) + 1;
 }
 
-/* Work out the texels at both ends of each of the LINE's looks, which are LOOKS in all. */
+/* Find the range of texels the filter can use at each end of a look.
+   Divide LINE into LOOKS equal steps. Store the endpoints for at most
+   the first PORT_DARK_LOOKS steps. */
 PORT_W_INLINE void PORT_W(dark_looks_of)(struct PORT_W(dark_line) *line, int looks)
 {
 	wide_ivec const lanes = { 0, 1, 2, 3, 4, 5, 6, 7 };

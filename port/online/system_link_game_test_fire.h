@@ -18,7 +18,8 @@
      10 to 16 s   the shooter picks the nearest other player and holds the
                   right trigger. It keeps aiming at that player until it
                   loses the player's position, then picks again
-     16 to 17 s   the X button, to leave the seat
+     16 to 17 s   the shooter holds X while seated during the first 700 ms
+                  to leave the seat
      17 to 30 s   all still: a player killed comes back
 
    Every copy keeps what it saw of each cycle (s_fire_cycle). The host hands its
@@ -41,7 +42,7 @@ enum
    A shorter move of a client's player would not hold. See
    docs/system_link_game.md, "The host's moves of a client's player". */
 static const real FIRE_AHEAD[] = {8.0f, 12.0f, 16.0f};
-enum { FIRE_DISTANCES = sizeof(FIRE_AHEAD) / sizeof(FIRE_AHEAD[0]) };
+enum { FIRE_DISTANCES = NUMBEROF(FIRE_AHEAD) };
 static const real FIRE_APART = 2.0f;	/* how far apart the players of a row stand, side by side */
 /* how far above a vehicle's origin its shots begin, about: 0.26 to 0.43 for a
    turret, 0.03 to 0.6 for a vehicle whose driver fires */
@@ -49,14 +50,18 @@ static const real FIRE_MUZZLE = 0.4f;
 /* how far above its target's origin the shooter aims (a unit that stands on
    the ground has its origin there) */
 static const real FIRE_AIM = 0.5f;
-/* the bits of s_fire_cycle's gunner */
-enum { GUNNER_SEAT = 1, GUNNER_OF_VEHICLE = 2 };
+/* What the copy saw at the start of firing. Both bits can be set. */
+enum
+{
+	GUNNER_SEAT = 1,		/* the shooter's seat controls the weapon */
+	GUNNER_OF_VEHICLE = 2	/* the vehicle named the shooter as its gunner */
+};
 
 struct s_fire_cycle
 {
 	long shooter;		/* NONE until the cycle begins on this copy */
 	long vehicle;		/* what the shooter sat in when the fire began, or NONE */
-	long gunner;		/* GUNNER_SEAT: the shooter's seat fires the weapon; GUNNER_OF_VEHICLE: the vehicle had it as its gunner */
+	long gunner_flags;	/* GUNNER_SEAT and GUNNER_OF_VEHICLE */
 	long sat_frames;	/* frames of the fire with the shooter in a seat */
 	long fire_frames;	/* frames of the fire */
 	long objects_start;	/* how many objects the game had when the fire began; -1 until then */
@@ -75,14 +80,14 @@ struct s_fire_cycle
 	long killed[SAMPLED_PLAYERS];	/* the unit was gone or replaced during the fire or the second after it */
 };
 
-struct s_host_fire
+struct s_fire_record
 {
 	long count;
 	s_fire_cycle cycles[FIRE_CYCLES];
 };
 
-static s_host_fire own_fire;
-static s_host_fire host_fire;	/* on a client: the host's */
+static s_fire_record own_fire;
+static s_fire_record host_fire;	/* on a client: the host's */
 static bool fire_listed;	/* list_the_vehicles has been called in this game */
 
 /* what is left of a unit's shield and body, as fractions of the whole; false

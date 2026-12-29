@@ -24,6 +24,8 @@ enum
 {
 	/* the version the game takes, and the header's places */
 	MAP_VERSION = 8,
+	VERSION_PLACE = 4,
+	LENGTH_PLACE = 8,
 	BUILD_PLACE = 0x120,
 	TYPE_PLACE = 0x140,
 	NAME_PLACE = 0x198,
@@ -64,8 +66,8 @@ static int is_other_build(const unsigned char *header)
 static int header_reads(const unsigned char *header)
 {
 	unsigned long type = header[TYPE_PLACE] | (unsigned long)header[TYPE_PLACE + 1] << 8;
-	unsigned long length = port_map_word(header + 8);
-	return port_map_word(header + 4) == MAP_VERSION && type < TYPES && length >= PORT_MAP_HEADER &&
+	unsigned long length = port_map_word(header + LENGTH_PLACE);
+	return port_map_word(header + VERSION_PLACE) == MAP_VERSION && type < TYPES && length >= PORT_MAP_HEADER &&
 		length <= largest[type] && memchr(header + NAME_PLACE, 0, NAME_BYTES) != NULL &&
 		memcmp(header + BUILD_PLACE, port_map_game_build, sizeof(port_map_game_build)) == 0;
 }
@@ -80,7 +82,7 @@ enum port_map_kind port_map_file_kind(const unsigned char *header, unsigned long
 		snprintf(build, PORT_MAP_BUILD, "%.31s", (const char *)header + BUILD_PLACE);
 		return PORT_MAP_OF_OTHER_BUILD;
 	}
-	*length = port_map_word(header + 8);
+	*length = port_map_word(header + LENGTH_PLACE);
 	return header_reads(header) ? PORT_MAP_LOADS : PORT_MAP_DAMAGED;
 }
 

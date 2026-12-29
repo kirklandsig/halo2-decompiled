@@ -88,8 +88,9 @@ def seated_actor_position():
 
 @check
 def later_goals():
-    """Every goal but the last is a volume the level has or a wait that is told, and none is in two levels; the last
-    one is the level's end."""
+    """Check that each goal belongs to just one level.
+    A number identifies a trigger volume in that level. A name identifies a wait defined by the level
+    or marks its end. The last goal marks the end."""
     assert list(BY_NUMBER) == list(range(3, 8))
     for number, level in BY_NUMBER.items():
         assert level.THOUSAND == thousand(number)
@@ -201,13 +202,14 @@ def one_left_alone_is_gone_up_to():
 
 @check
 def first_waits_at_a_hole():
-    """At the edge of a hole the first of two waits for the second, for so long at most; one alone, and one whose
-    second is near, below or without a unit, goes in at once."""
+    """Check that the first player waits up to 300 ticks at a hole for the second player in a shared campaign.
+    The first player goes in immediately when playing alone or when the second player is already near
+    the edge, more than 1.5 units below the first player or without a unit."""
     for way, own, most in (("shared", (6.0, 0.0, 0.0), 300), ("shared", (1.0, 0.0, 0.0), 0),
                            ("shared", (1.0, 0.0, -4.0), 0), ("shared", None, 0), ("new", (6.0, 0.0, 0.0), 0)):
         drive = load_drive()
         d = drive.Driver(lambda lines: None, lambda: "", lambda text: None, opts=drive.parse_opts(["menus=" + way]))
-        d.beside_me()[0].own = own
+        d.make_followers()[0].own = own
         waited = next(t for t in range(0, 900, 4) if not d.waits_at_edge(1000 + t, ORIGIN, ("down10a", 2)))
         assert waited == most, (way, own, waited)
 
@@ -245,8 +247,9 @@ def volume_that_the_unit_stands_too_high_in():
 
 @check
 def volume_whose_scene_was_missed():
-    """One whose scene has put the unit elsewhere between two looks counts as well; a set back, a walk and another goal
-    do not."""
+    """Check that the driver counts a scene volume when the scene moves the unit far away between samples.
+    The driver rejects that explanation if the tick goes backward, the unit moves only a short distance
+    or the goal is an ordinary volume."""
     for goal, back, away, counts in ((8017, 0, 28.0, True), (8017, 900, 28.0, False), (8017, 0, 3.0, False),
                                      (8014, 0, 28.0, False)):
         d, _, _ = begun(79, goal, tick=1000)
@@ -318,8 +321,9 @@ def wait_for_a_checkpoint():
 
 @check
 def carried_over_in_a_fight():
-    """A unit that was still fighting as the fourteenth level's second carrier set off is over there without a look at the
-    ride: on the far bridge its wait ends. The driver once looked for a way back to the carrier. Before it, it goes on."""
+    """Check that reaching the far bridge ends the wait for the second carrier in level 14.
+    A fight can keep the driver from seeing the ride. Once across, the unit has no reason to return
+    to the carrier. The wait continues if the unit is still on the starting side."""
     bridge, before = (398.9, -172.3, 99.7), (425.0, -190.0, 99.7)
     for at, over in ((bridge, True), (before, False)):
         d, _, _ = begun(74, "ring14b", at)

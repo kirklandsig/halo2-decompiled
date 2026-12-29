@@ -8,6 +8,7 @@
 #define PORT_GAMEPAD_MAPS_H
 
 #define PORT_MAP_IDS_MAX 64
+#define PORT_MAP_FILE_MAX_BYTES (16 * 1024 * 1024)
 
 /* The controller identifier (GUID) starts each map line, two hex digits per byte and a comma.
    After the bus and name checksum it holds either a name including its final zero or
@@ -112,7 +113,8 @@ static inline int port_map_condition(const char *value, size_t length)
 static inline size_t port_map_plain(char *text, size_t length)
 {
 	const unsigned char *from = (const unsigned char *)text;
-	size_t i, big;
+	size_t i;
+	int big_endian;
 	if (length >= 3 && from[0] == 0xef && from[1] == 0xbb && from[2] == 0xbf)
 	{
 		memmove(text, text + 3, length - 3);
@@ -120,22 +122,32 @@ static inline size_t port_map_plain(char *text, size_t length)
 	}
 	if (length < 2 || !((from[0] == 0xff && from[1] == 0xfe) || (from[0] == 0xfe && from[1] == 0xff)))
 		return length;
-	big = from[0] == 0xfe;
+	big_endian = from[0] == 0xfe;
 	for (i = 1; 2 * i + 1 < length; i++)
-		text[i - 1] = (char)(from[2 * i + !big] || from[2 * i + big] >= 0x80 ? '?' : from[2 * i + big]);
+	{
+		const unsigned char high = from[2 * i + !big_endian];
+		const unsigned char low = from[2 * i + big_endian];
+		text[i - 1] = (char)(high || low >= 0x80 ? '?' : low);
+	}
 	return i - 1;
 }
 
 /* Reads and closes a controller map file and returns its null-terminated
    text for the caller to free. Returns NULL for an empty or oversized file
-   or a failure before the read. */
+   or a failure before the read. A short read returns the text converted
+   from the bytes it gets. */
 static inline char *port_map_file_text(FILE *file)
 {
 	char *text = NULL;
-	long length;
-	if (fseek(file, 0, SEEK_END) == 0 && (length = ftell(file)) > 0 && length <= 16 * 1024 * 1024 &&
-		fseek(file, 0, SEEK_SET) == 0 && (text = (char *)malloc((size_t)length + 1)) != NULL)
-		text[port_map_plain(text, fread(text, 1, (size_t)length, file))] = 0;
+	const long length = fseek(file, 0, SEEK_END) == 0 ? ftell(file) : -1;
+	if (length > 0 && length <= PORT_MAP_FILE_MAX_BYTES && fseek(file, 0, SEEK_SET) == 0)
+		text = (char *)malloc((size_t)length + 1);
+	if (text)
+	{
+		const size_t count = fread(text, 1, (size_t)length, file);
+		const size_t plain_length = port_map_plain(text, count);
+		text[plain_length] = 0;
+	}
 	fclose(file);
 	return text;
 }

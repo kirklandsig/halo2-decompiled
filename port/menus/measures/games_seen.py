@@ -86,9 +86,11 @@ class GamesSeen:
         return level_tick is None or not 0 <= level_tick - tick <= LOOK_TICKS
 
     def changes_round(self, got):
-        """Whether the game is just changing to its next round, which goes on already by its state and its number: its
-        start is still the one of the round before (game_engine_on_round_state_changed notes it last), and its map can
-        be half cleared (game_engine_prepare_round). Nothing in such a look counts."""
+        """Return True if the reading catches the game partway through a round change.
+        The round number has changed and "going" says play is active, but the start tick still
+        belongs to the previous round. On the host, "going" is the requested state.
+        game_engine_apply_round_state sets the start tick after game_engine_prepare_round,
+        which may have partly cleared the map. Discard the whole reading."""
         before = [r["began"] for r in self.game["rounds"] if r["number"] != got["round"]]
         return got["going"] == 1 and bool(before) and got["began"] == before[-1]
 

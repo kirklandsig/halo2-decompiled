@@ -273,9 +273,11 @@ typedef long(__stdcall *activate_call)(void *self, const struct component_id *wa
                                        void *settings, void **object);
 typedef long(__stdcall *mix_format_call)(void *self, void **format);
 
-/* A mix format names its speakers in the extended format's mask (at byte
-   20, after the 16 valid bits that follow the plain format's 18); a plain
-   format names none and is the pair. */
+/* Returns 6 if the speaker mask includes the front pair, the center,
+   the low-frequency speaker and either the rear pair or the side pair.
+   Otherwise it returns 2. A plain format has no mask.
+   In the extended format the mask starts at byte 20, after the 18-byte
+   plain format and the two bytes that give the valid bit count. */
 static unsigned format_speakers(const unsigned char *format)
 {
     unsigned kind = sound_le16(format), more = sound_le16(format + wave_more_at);

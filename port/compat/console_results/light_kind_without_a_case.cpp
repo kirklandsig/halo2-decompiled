@@ -19,7 +19,8 @@ void render_target_set_size(long, dword, dword) {}
 long real_ceiled_to_long(real value) { return (long)value; }
 extern "C" void __cdecl port_assume_reached(const char *, int, const char *) { port_assume_hits++; }
 
-/* Check the depth row and compare unhandled modes with the constants saved for mode 2. */
+/* Check the depth row and compare unhandled modes with the constants for mode 2.
+   Call this function with mode 2 before any unhandled mode. That call saves the reference constants. */
 static void port_check_mode(short mode)
 {
 	static s_light_frame_view source;

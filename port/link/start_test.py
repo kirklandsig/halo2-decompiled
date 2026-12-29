@@ -17,8 +17,9 @@ Each exit case checks the order of the messages and the final status or signal.
 - An exit handler stalls. A second Ctrl+C must end the process promptly.
 
 The tests also check when the program reports abandoned map copies and whether it flushes buffered output.
-A game whose pictures stop is said to have stopped after 10 looks, with the places of its own threads and not of a
-library's; 20 times in a run at most, and each time it goes on.
+The program reports a stop when 10 consecutive checks see no change in the picture count.
+It reports where the game's threads are, excluding library threads. It reports at most 20 stops per run
+and says when the pictures resume after each reported stop.
 A thread with default attributes gets a 2 MB stack. A thread that requests 512 KB gets that size.
 
 Compile the C files separately with the Windows compiler flags and the stand-in headers in
@@ -360,7 +361,8 @@ def build(port, out):
 
 
 def windows_case(port, out, name):
-    """One of the C files compiled as port/link.py's Windows step does."""
+    """Check that one C file compiles with the base Windows compiler flags and the stand-in headers.
+    Return the case name and a list of errors. An empty list means the file compiles."""
     probe = load_probe()
     p = subprocess.run(probe.WINDOWS_PORT_CC + ["-I" + probe.WINDOWS_HOST_HEADERS, "-c", "-o",
                                                 str(out / (name + ".obj")), str(port / "link" / (name + ".c"))],

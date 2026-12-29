@@ -5,7 +5,7 @@
 #include "../../../src/maps/map_tags_and_load_progress.cpp"
 #include "made_level.h"
 
-static long reached;	/* the number of bones on the last way down from the first bone */
+static long reached;	/* the number of visits from the first bone across all branches, counting repeated visits */
 
 /* Returns true if the game's walks over these bones end and each link on the way leads to a bone that is there. One walk
    goes down from the first bone and has room for 255. The others go up from each bone to one without a parent. */
@@ -136,8 +136,10 @@ static void test_links(void)
 	made_data.bone_names[7].parent_node_index = 6;
 }
 
-/* Tests the blends of bones. They follow the bones in a table of 255, so 235 fit behind 20 bones. Call it after
-   test_what_is_too_much, which leaves 20 bones. */
+/* Tests how many blends of bones the game keeps. A model with k_render_model_has_region_nodes_flag
+   shares a table of 255 places between bones and blends. The bones come first. With 20 bones, 235 blends fit.
+   Other models request space for all their bones and blends. Call this after test_what_is_too_much, which leaves
+   20 bones. */
 static void test_blends(void)
 {
 	made_data.blends[0].blend_count = 236;

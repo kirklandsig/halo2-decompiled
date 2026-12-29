@@ -30,7 +30,7 @@ static void mouse_frame(void)
 	static bool open;
 	if (!port_window_wanted())
 		return;
-	bool shown = port_window_present(black, WIDTH, HEIGHT, WIDTH * sizeof(black[0]), PORT_WINDOW_FORMAT_LINEAR_A) != 0;
+	bool shown = port_window_present(black, WIDTH, HEIGHT, WIDTH * sizeof(black[0]), PORT_WINDOW_FORMAT_LINEAR_ARGB8888) != 0;
 	if (open)
 		return;
 	open = true;

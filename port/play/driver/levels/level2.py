@@ -79,7 +79,8 @@ def look_part(text):
 
 
 def short_push_ticks(distance, most):
-    """Return the ticks to walk 80% of the distance to the control or lift centre, rounded to the nearest tick."""
+    """Return the ticks to walk 80% of the distance to the control or lift center.
+    Round to the nearest tick, cap the result at most and allow at least 2 ticks."""
     return max(2, min(most, int(distance / SPEED * 0.8 + 0.5)))
 
 
@@ -156,10 +157,13 @@ class Level2:
             self.off_lift(seconds, tick, volume, pos, fw)
 
     def look_tests(self, seconds, tick, scripts, pos, fw):
-        """The look tests, answered as they come: the script's own pushes for them, which are timed in seconds, are
-        dropped before the first is made, and each test gets a full push while the level's start-up thread (script 76)
-        waits in it, up in script 61 and down in 62, again after 60 ticks. The rest of the script goes on once the
-        thread waits in script 69, the walk test, or after 6,000 ticks. True while the driver has the view."""
+        """Answer the look tests as the level requests them.
+        Return True if this method handles the sample, including the sample that resumes the gamepad script.
+        Return False to let the caller continue.
+        Drop the script's look commands, timed in seconds, before the first one runs. While the startup thread
+        (script 76) waits in script 61, push the right stick fully up. In script 62, push it fully down.
+        Repeat after 60 ticks if the same test still waits. Resume the rest of the gamepad script when
+        the thread waits in script 69 for the walk test or when more than 6,000 ticks have passed."""
         l2, (_, running) = self.s["l2"], scripts or (None, None)
         if l2["phase"] == "wait":
             line, lines_after, second = look_part(self.script()) or (None, None, None)
@@ -240,7 +244,8 @@ class Level2:
             self.push(pos, fw, to, short_push_ticks(flat(pos, to), 40), tick, "volume 5")
 
     def forget_walk(self):
-        """The walk to a volume begins again."""
+        """Clear WALK_STATE so the unit can start a new walk to a volume.
+        Keep the additional state that reset_walk clears in WALK_MORE."""
         for k in WALK_STATE:
             self.s.pop(k, None)
 

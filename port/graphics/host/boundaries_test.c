@@ -194,7 +194,10 @@ static void queued_ranges(void)
 	port_raster_finish();
 }
 
-/* Check both full waits, then vary which of the two buffers the draw writes. */
+/* Check that BlockOnResource and BlockUntilNotBusy wait for all draws and
+   advance the memory epoch. A null or empty memory range also waits for all
+   draws. Then check that the queue copies a texture from the color or depth
+   buffer only when the draw can write to that buffer. */
 static void queued_inputs(void)
 {
 	DWORD color[4] = {0}, depth[4] = {1, 2, 3, 4};

@@ -102,8 +102,9 @@ static int port_save_over_again(const struct port_file *file)
 	return -1;
 }
 
-/* Whether a save's file could not take its place because the save's folder went, and that is there again now (save_known.c).
-   Keeps errno. */
+/* Tries to restore a missing save folder or its files (save_known.c).
+   Returns 1 only if the file on drive u: is closed, the operation failed
+   with ENOENT and the repair succeeds. Otherwise returns 0. Preserves errno. */
 static int port_save_folder_is_back(const struct port_file *file)
 {
 	const int error = errno;

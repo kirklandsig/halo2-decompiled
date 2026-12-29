@@ -7,8 +7,10 @@
    patterns test.
 
    float_unit_test.py compiles this file as one that the console's compiler built with SSE, and as one that it built without.
-   It runs each pattern on the same 20,000 inputs and compares the checksum with one from the console compiler's code, or
-   with one worked out by hand. It skips the comparison where the game has no matching function.
+   It runs each pattern 20,000 times. Each pattern starts with the same seed and gets the same inputs across builds.
+   Calls to fill draw extra numbers, so different patterns can get different inputs after the first run.
+   The driver compares each checksum with one from the console compiler's code or one worked out by hand.
+   It skips the comparison where the game has no matching function.
 
    The driver finds a pattern by its first line, so keep that in one piece, and picks the arguments by their types. Numbers get
    one of the inputs each. A float const * is an array of 16 more, with 8 zeros behind them for a loop that looks at the

@@ -124,7 +124,8 @@ void target_drawn(struct object *image, VkFlags parts)
 	image->drawn |= parts & bound.pipeline->writes;
 }
 
-/* Returns whether an image is one that the open pass draws into. */
+/* Return 1 if one of the first ATTACHMENTS views in the current framebuffer refers to this image, or 0 otherwise.
+   check_target_read treats a match as a possible target of the current draw. */
 static int is_target(struct object const *image)
 {
 	int k;

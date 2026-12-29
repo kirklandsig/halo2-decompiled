@@ -141,9 +141,10 @@ static void test_streams(const char *folder)
 	TEST_CHECK("fopen", "a file a stream reads can be deleted, and its name is free at once", good && count_names(folder) == 0);
 }
 
-/* two files of one folder, both open, replaced one after the other by one
-   thread; each keeps its bytes for whoever has it open, and once they are
-   closed the folder has the two names and no other */
+/* Replace two open files in one folder, one after the other in one thread.
+   Return true if both names give the new bytes, both open files give the
+   old bytes and the folder lists just two names after the files close.
+   Remove the test files before returning. */
 static int replace_two_open_files(const char *folder)
 {
 	static char names[2][1100], fresh[1100];
@@ -247,9 +248,11 @@ static void race_fault(const char *what)
 	pthread_mutex_unlock(&g_guard);
 }
 
-/* one look at the shared name: by open, by fopen or by stat. A read gives
-   4,096 bytes, all the same. With gone_is_good the file may still be
-   growing or the name may have no file (ENOENT, and nothing else) */
+/* Check the shared name once with open, fopen or stat.
+   During replacement, stat must find a plain file and a read must give
+   4,096 identical bytes. During creation and deletion, the name may be
+   missing (ENOENT only), stat need not check the file type and a read
+   may be short. The bytes read must still all be alike. */
 static void look_once(enum look_method way, int gone_is_good)
 {
 	char bytes[RACE_FILE_BYTES];
@@ -317,7 +320,8 @@ static void *look_at_a_deleted_name(void *argument)
 	return NULL;
 }
 
-/* a file of 4,096 bytes of one letter at a name that has none */
+/* Create a new file containing 4,096 copies of one letter.
+   Return true if creation, the full write and the close all succeed. */
 static int make_whole(const char *path, int letter)
 {
 	char bytes[RACE_FILE_BYTES];

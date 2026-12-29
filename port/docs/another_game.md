@@ -4,11 +4,13 @@
 calls that they make to the console's libraries. It cannot run another game's finished program.
 
 **The answers were written for this game.** `platform/` declares only the calls, fields and numbers that this game uses, and
-each call answers what this game does with it. Another game needs more of both. The compiler names what is not declared
-(`port/probe.py`), and a link lists the calls that nobody answers (`port/link.py`).
+each call handles the uses this game makes of it. Another game may need more declarations or different behaviour.
+[Run the probe](../compat/docs/compiler.md#running-the-probe) to find missing declarations. After a link,
+look in [`undefined.tsv`](../link/docs/program.md#stand-ins-and-missing-names) for names no object defines.
+The list includes names the host's libraries supply.
 
-Most of the port does not know which game it serves. Of 500 files of the program and its headers 19 name the game's own
-headers, functions or variables:
+Start with the files in the middle column. They name the game's own headers, functions or variables.
+The last column lists other places where the port depends on this game.
 
 | Folder | Those that do | What else is about this game |
 | --- | --- | --- |

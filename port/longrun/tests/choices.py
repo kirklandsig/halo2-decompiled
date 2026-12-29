@@ -9,7 +9,8 @@ from tests.checks import ROOT, check
 
 
 def choices(folder):
-    """Fails too when no check ran. The report of a check that fails is printed whole."""
+    """Run the player's choice tests and return 1 if any fail or none run.
+    Print the full report on failure."""
     done = subprocess.run([sys.executable, "-B", "-m", "unittest", "tests.test_actions"], cwd=ROOT / "port" / "longrun",
                           capture_output=True, text=True)
     counted = re.search(r"^Ran ([1-9][0-9]*) tests? in ", done.stderr, re.M)

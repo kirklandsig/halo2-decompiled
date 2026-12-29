@@ -1,9 +1,9 @@
 """port/test_wine_folder.py: a Wine folder (prefix) of a test's own.
 
-Wine's programs in one folder share a server and what it knows of the
-display. As a program starts there, the display reads no size to the
-others for a moment. So a test that looks at windows takes a folder of
-its own, and no other program on the PC changes its answers.
+Programs in the same Wine prefix share a server and its display information.
+When one program starts, the others may briefly get no display size from
+the server. A window test uses its own prefix so programs outside the test
+cannot change its display readings.
 
 It needs nothing else of the port, as test_settings.py beside it.
 Python 3's standard library only.

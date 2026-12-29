@@ -31,8 +31,9 @@ def files_one_folder_deep(copy):
 
 
 def has_maps(copy):
-    """Whether the copy has a maps folder. In a folder on the PC its name has to be exactly maps, in an image any case will
-    do. Also False for a file that is no disc image or cannot be read."""
+    """Return True for a game folder with a directory named maps, or a disc image with a file directly inside maps.
+    The directory name on the PC must be maps. In an image any letter case works.
+    Return False for a file that is not a disc image or cannot be read."""
     if not os.path.isfile(copy):
         return os.path.isdir(os.path.join(copy, "maps"))
     try:

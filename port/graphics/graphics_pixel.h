@@ -147,7 +147,9 @@ struct port_pixel_state
 	   pixel whose texel there has an alpha of 0 is left out */
 	unsigned kill;
 	struct port_sampler samplers[PORT_TEXTURE_STAGES];
-	/* the triangle's level of detail on each stage (port_pixel_lods) */
+	/* port_pixel_triangle sets each stage's level of detail for the triangle.
+	   The rasterizer updates the entries in planes->stages at each pixel.
+	   Cube maps and dot-product lookups calculate their levels separately. */
 	float lods[PORT_TEXTURE_STAGES];
 	/* for a cube map, the dot-product reads and several reads along the
 	   slant: each stage's four coordinates at the pixel
@@ -408,11 +410,12 @@ float port_stage_lod(float rho, float half_log, float const numbers[8]);
    polynomial, with no division), so both paths get the same number;
    exact for a normal power of two */
 float port_log2(float x);
-/* the polynomial's numbers, first to last (single precision; the shader
-   takes the same bits): with x the mantissa less 1, from 0 to 1, x times
-   P(x) is nearest to log2(1 + x) at the place where it is farthest from
-   it, among those that give 1 at 1, so a logarithm that grows past a
-   power of two makes no step there */
+/* These are the coefficients of P(x), starting with the constant term.
+   The shader uses the same single-precision bits.
+   With x equal to the mantissa minus 1, x * P(x) approximates log2(1 + x)
+   from x = 0 to x = 1. The coefficients minimize the largest error over
+   that interval subject to P(1) = 1. This keeps the logarithm from
+   jumping as its input crosses a power of two. */
 #define PORT_LOG2_P0 1.44266641f
 #define PORT_LOG2_P1 -0.720554233f
 #define PORT_LOG2_P2 0.47332418f
@@ -420,10 +423,13 @@ float port_log2(float x);
 #define PORT_LOG2_P4 0.193029657f
 #define PORT_LOG2_P5 -0.0785349682f
 #define PORT_LOG2_P6 0.0152091086f
-/* the level of detail at a pixel (its column and row) on the stages the
-   planes name; the others keep theirs. And the state's point: the
-   coordinates there, with their changes, of the stages the planes name
-   for cube maps, dot products or several reads along the slant. */
+/* Calculate the levels of detail at the pixel in COLUMN and ROW.
+   Update LODS only for stages in planes->stages. Leave the other levels
+   unchanged.
+   For each stage in planes->needs, store the pixel's coordinates and
+   their changes across and down one pixel in state->point. Cube maps,
+   dot products and multiple reads along the slant use these values.
+   Set state->point_set to 1 if planes->needs is nonzero, else 0. */
 void port_pixel_lods_at(struct port_pixel_state *state, struct port_lod_planes const *planes, float column,
 	float row, float lods[PORT_TEXTURE_STAGES]);
 /* a pixel's color (red, green, blue, alpha) from its colors, texture

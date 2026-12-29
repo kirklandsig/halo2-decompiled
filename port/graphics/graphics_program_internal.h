@@ -199,7 +199,8 @@ void port_program_rows_forget(void);
 /* Runs the selected program, or a part of it, on groups of four vertices and writes their results to outs.
    Returns 1 if the whole program writes fog, whichever part ran, 0 otherwise.
    If fill is NULL, the vertices come from inputs. Otherwise fill receives what unchanged,
-   the number of vertices, a mask of the input registers that the program or its part reads, and the rows to fill. */
+   the number of lanes, a mask of the input registers that the program or its part reads,
+   and the rows to fill. Each group has four lanes, including any padding in the last group. */
 int port_program_run_rows(enum port_program_part part, float const (*const inputs[])[4], port_program_fill *fill,
 	void const *what, struct port_vertex_out *const outs[], int groups);
 

@@ -6,8 +6,9 @@
 A family is a test filename without _test.cpp or _test.c, for example clock_threads or program_end.
 msvc_runtime selects port/compat's tests of the console's C runtime.
 
-This script adapts test.py's build commands for ARM Linux. It compiles each test in C++ as game code
+This script adapts test.py's build commands for ARM Linux. It compiles the C++ tests as game code
 to check that the game and the runtime agree on how to pass data and call functions.
+It compiles the C tests as host programs.
 The default target is 32-bit ARM. --arm64 keeps four-byte game addresses on 64-bit ARM.
 The tests run under an emulator unless the host runs the 32-bit programs directly.
 

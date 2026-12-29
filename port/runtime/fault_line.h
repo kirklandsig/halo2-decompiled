@@ -45,7 +45,8 @@ static inline void port_fault_put_number(struct port_fault_line *line, unsigned 
 	port_fault_put(line, text + at);
 }
 
-/* End the line, write it whole and empty it. */
+/* Add a newline, write the line and empty it. Retry short writes.
+   If a write returns zero or fails, discard the rest of the line. */
 static inline void port_fault_write(struct port_fault_line *line)
 {
 	const char *text = line->text;

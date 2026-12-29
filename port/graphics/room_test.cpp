@@ -11,8 +11,11 @@
 
      ahead   twelve of a level's materials drawn, eleven minutes of play, then
              eight more: the shapes made ahead of the level are still there
-     twice   a shape given back and wanted again while its open one stands in:
-             a thread makes it, not the drawing
+     twice   draw with the small bitmap again after its pipeline has gone
+             unused for ten minutes. The device may have released it.
+             Check that the drawing thread builds no pipeline. Report how
+             many shapes start using an open pipeline in the first four
+             frames after the small bitmap returns.
      small   draw 32 textures each frame. When they just exceed card memory,
              check that the backend recreates at most four per frame on average.
      off     the backend turned off for good: its threads stop, and what it
@@ -751,9 +754,11 @@ static void pieces_part(int every)
 	TEST_CHECK("pieces", "every picture is the same", wrong == 0 && port_vulkan_on());
 }
 
-/* textures of many sizes that come and go, with room for some of them: each
-   frame's picture, and how many pieces of memory the driver was asked for
-   (IN_BLOCKS: few, else one a texture and more) */
+/* Check how many allocations the driver needs as textures of different
+   sizes replace one another in limited memory. With IN_BLOCKS set, many
+   textures share a few allocations. Otherwise each needs its own.
+   Print a combined hash of the frames so watch_tests.py can compare
+   the pictures with and without shared blocks. */
 static void blocks_part(int in_blocks)
 {
 	enum { TEXTURES = 32, FRAMES = 60 };
@@ -923,9 +928,12 @@ static void goes_part(int textures)
 		losses[DEVICES_LOST] == 1 && waits.drains[why] > 0);
 }
 
-/* Two targets take turns in the same memory in each frame, so the image of the first holds nothing at the frame's end.
-   It is the first to go for a new target once the table of images is full, and the card has no memory for the commands
-   that wait for the frame. The watch reports an image let go before the frame is done */
+/* Check that the backend waits for the frame to finish before freeing an
+   image even when the card has no memory to submit the wait commands.
+   Two targets take turns in the same memory. At the end of each frame
+   the first image holds no current data, so it is the first to go when
+   a new target needs a slot in the full table. The watch reports any
+   image freed before the frame finishes. */
 static void refused_part(void)
 {
 	enum { TARGETS = 40 };       /* more than the table has room for (PORT_VULKAN_IMAGES) */
@@ -1120,7 +1128,9 @@ static void coverage_part(void)
 		!wrong_card_buffers && port_vulkan_on());
 }
 
-/* the window's question while the program ends: the driver takes long for it */
+/* Check that shutdown waits for the driver to answer the window's request
+   to see whether a memory allocation fits. Slow down the allocation so
+   the request is still in progress when shutdown starts. */
 static void beside_part(void)
 {
 	long answers[2];
@@ -1173,7 +1183,10 @@ extern "C" int __cdecl __wrap_port_window_present(void const *, DWORD, DWORD, DW
 	return 1;
 }
 
-/* Ends the program while the window has a frame: on a thread of its own or, with on_this_thread, on the one that shows it. */
+/* Shut down the Vulkan backend while the window has a frame.
+   With on_this_thread set, the thread showing the frame calls shutdown
+   and must not wait for itself. Otherwise another thread calls shutdown
+   and the frame's memory must stay allocated until the window returns. */
 static void showing_part(int on_this_thread)
 {
 	long answers[2];

@@ -234,8 +234,9 @@ def the_opening_is_read_from_the_games_memory():
 @check
 def a_film_comes_when_nobody_presses():
     """Check the three idle-film steps. {film comes} expects the idle delay, silence before playback,
-    the last picture and a return to the same screen with music. {film ends BUTTON} sends one press
-    and checks that the screen stays put. {film stays away} expects no film.
+    a film that ends on its own and a return to the same screen with music. The last reading can fall
+    up to five pictures short of the end. {film ends BUTTON} sends one press and checks that the screen
+    stays put. {film stays away} expects no film.
     The runner suppresses its usual skip tap during these measurements."""
     assert "idle_time >= g_attract_mode_delay && idle_screen" in read_source("user_interface_attract_mode.cpp")
     at = {FILM: 0x100, MANAGER: 0x200, LAST_FILM: 0x140, IDLE_WAIT: 0x144}

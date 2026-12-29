@@ -231,8 +231,9 @@ class Search:
         return out[::-1]
 
     def safe(self, found, i, k):
-        """Check that a shortcut stays on floors, clears shut doors and never exceeds the original route's
-        highest fall risk between i and k."""
+        """Return True if every interior sample of the shortcut has a floor, clears shut doors
+        and has no greater fall risk than the highest on the route from i through k.
+        The caller uses grid.straight to check that the unit can walk the line."""
         grid = self.grid
         a, b = grid.point(found[i][0]), grid.point(found[k][0])
         most = max(grid.deep(place) for place, _ in found[i:k + 1])

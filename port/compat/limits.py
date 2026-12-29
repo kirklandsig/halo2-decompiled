@@ -52,7 +52,7 @@ def run(command, **more):
 
 
 class Failed(Exception):
-    """A step of a build failed, or something that it needs is missing. The message has the tool's words."""
+    """A build step fails or something it needs is missing. The message may include the end of the tool's output."""
 
 
 def must(command, **more):

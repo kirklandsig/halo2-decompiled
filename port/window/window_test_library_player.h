@@ -37,7 +37,7 @@ static void read_picture(double seconds)
 {
 	pass(seconds);
 	read_pad();
-	port_window_present(frame, WIDTH, HEIGHT, WIDTH * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	port_window_present(frame, WIDTH, HEIGHT, WIDTH * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 }
 
 /* Let the time pass, read the gamepad, present a frame and run the updates

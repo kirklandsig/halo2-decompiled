@@ -1,5 +1,6 @@
-"""The objects of the level that the driver looks up in the game's pool of them: vehicles, weapons that lie about, and
-what stands round a place."""
+"""Find vehicles, weapons on the ground and nearby objects in the game's object pool.
+Start with Objects.pool to see how the driver reads the entries. Objects.make_of reads and
+keeps weapon properties from the game's definitions."""
 import collections
 import math
 import struct
@@ -93,7 +94,9 @@ class Objects:
         return [(salt << 16 | i, flags & 1, sort, address) for i, (salt, flags, sort, _, address) in enumerate(rows)]
 
     def record_address(self, reads, handle):
-        """Where the record of the object with this handle lies in the game's memory, or None."""
+        """Return the record address stored at the pool index in the low half of the handle.
+        Return None if the handle or pool address is unavailable or the entry cannot be read.
+        The lookup does not check whether the high half of the handle still matches the entry."""
         pool = reads.get(watches.POOL)
         if not isinstance(handle, int) or not isinstance(pool, int):
             return None
@@ -166,9 +169,11 @@ class Objects:
         return ammunition_left(raw, make)
 
     def make_of(self, kind, table):
-        """Return a Make from the game's weapon definition, or None if the definition cannot be read.
-        Keep each successful result for the rest of the level. A failed read can be tried again. A result from before the
-        driver's files were loaded again is no Make of theirs, and may lack a field."""
+        """Return a Make from the game's weapon definition. Return None if the counts and pointers
+        for the weapon part lists cannot be read so the next call can try again. Keep each Make for the rest of the level,
+        even if some individual properties could not be read.
+        After the driver reloads its files, replace results of the previous Make type because
+        they may lack a field."""
         makes = self.s.setdefault("makes", {})
         if not isinstance(makes.get(kind), Make):
             entry = self.memory(table + DEFINITION_ENTRY_SIZE * (kind & INDEX_MASK) + DEFINITION_POINTER_OFFSET, 4)

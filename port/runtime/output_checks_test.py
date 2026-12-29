@@ -5,11 +5,13 @@ Run with python3 -B port/runtime/output_checks_test.py from the repository root.
 
 from contextlib import redirect_stdout
 from io import StringIO
+import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+import disc_checks
 import map_pack_checks
 import output_checks as checks
 import pc_check
@@ -70,6 +72,24 @@ class OutputChecks(unittest.TestCase):
                 patch.object(suite, "one", return_value=conflict):
             self.assertIsNone(suite.one_with_the_games_ports("msvcrt", case))
         self.assertEqual(suite.unchecked, ["msvcrt, " + case[0]])
+
+    def test_disc_changes(self):
+        """Detect a replacement of equal size and time, a changed timestamp alone and a missing image."""
+        def result():
+            return disc_checks.image_file_checks(self.root, "", "")[0][0]
+
+        with patch.object(disc_checks, "IMAGES", {"disc.iso": 0, "other.iso": 0}):
+            disc_checks.make_disc_folder(self.root, disc_checks.STEM)
+            self.assertEqual(result(), "PASS")
+            image, other = self.root / "disc.iso", self.root / "other.iso"
+            self.assertEqual(image.stat().st_size, other.stat().st_size)
+            os.utime(image, (disc_checks.WHEN + 1,) * 2)
+            self.assertEqual(result(), "FAIL")
+            image.write_bytes(other.read_bytes())
+            os.utime(image, (disc_checks.WHEN,) * 2)
+            self.assertEqual(result(), "FAIL")
+            image.unlink()
+            self.assertEqual(result(), "FAIL")
 
     def test_missing_pack_line(self):
         first, second = map_pack_checks.PACK_LINES[0][:2]

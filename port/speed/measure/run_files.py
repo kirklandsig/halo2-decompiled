@@ -50,8 +50,10 @@ def read_maps(path):
 
 
 def read_threads(path):
-    """{thread: {"name", "rows"}}, each row (milliseconds, processor ticks, milliseconds the thread waited for a
-    processor). The wait is None where the host keeps no count of it, or the sampler wrote none."""
+    """Return each thread's name and rows in a dictionary keyed by thread ID.
+    Each row gives milliseconds since sampling began, total processor ticks so far
+    and total milliseconds spent waiting for a processor so far.
+    The wait is None if the host keeps no count of it or the sampler writes none."""
     out = {}
     if not os.path.exists(path):
         return out

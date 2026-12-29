@@ -1,9 +1,12 @@
 /* Applies a stream's two oscillators and its envelope. One oscillator moves the
    pitch, the other the filter's corner (its cutoff frequency) and the level. The
    envelope raises the level at the start and lowers it during a release.
-   mixer.c calls sound_modulate before each block to set the pitch, the corner
-   and the level. stream.c then calls sound_shape to apply the level and the
-   envelope to the block's samples.
+   In stream.c, sound_stream_mix calls sound_modulate to set the pitch,
+   the corner and the level and find how many frames they cover. One mixer
+   block can take several such steps. For each step, play_step calls
+   sound_shape to apply the level and the envelope to the samples.
+   sound_stream_interval also calls sound_modulate when varying pitch
+   affects the timing of a packet callback.
 
    The oscillators and the envelope's rise run on the frames that are rendered
    for the stream, so a stream that is paused keeps its place in them. The

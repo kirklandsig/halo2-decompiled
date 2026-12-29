@@ -10,9 +10,9 @@ from runner.screens import MANAGER
 
 
 def previous_settings(got, results):
-    """Return the settings to compare the reading GOT with, or None if there is no earlier reading of its variant.
-    A "kept" reading is compared with "begins", any other with "kept" or "puts". Take the last matching one in this run,
-    falling back to a saved run only for playback."""
+    """Return the settings to compare with GOT, or None if no matching settings are available.
+    Take the last matching reading in RESULTS for the same variant. Match "kept" with "begins"
+    and other readings with "kept" or "puts". Only "plays" can fall back to a saved run."""
     sources = ("begins",) if got["what"] == "kept" else ("kept", "puts")
     matches = [r for r in results if r.get("what") in sources and r.get("variant") == got["variant"]]
     if matches:

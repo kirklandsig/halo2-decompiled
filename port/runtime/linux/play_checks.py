@@ -66,8 +66,10 @@ class Play:
                "env | grep '^HALO2_PORT_' | sort > \"$PORT_TEST_STARTED\"\n%sexit %d\n" % (keeps, status))
 
     def window(self, asked, before="true"):
-        """the stand-in for the message program; asked: its answer when it asks for a file; before: what it does before it
-        shows a message"""
+        """Install a stand-in for zenity that handles file selection and records messages.
+        It runs the command in asked for file selection.
+        It runs the command in before before it records a message.
+        """
         script(self.tools / "zenity", "case $1 in --file-selection) %s ;; esac\n%s\n{ printf '%%s\\n' \"$@\"; cat; } > \"$PORT_TEST_SHOWN\"\n"
                % (asked, before))
 

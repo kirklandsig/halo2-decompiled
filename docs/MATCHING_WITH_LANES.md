@@ -1,81 +1,76 @@
 # Matching near misses with an agent and parallel lanes
 
-This guide supplements [DECOMPILING.md](DECOMPILING.md). It explains how to
-divide up near misses, test variants and recognise compiler behaviour from
-the differences in the listings.
+All game and physics library functions in this tree match. If you have a fork
+with unfinished functions, this guide shows how to divide near misses among
+agents, test variants and read the differences in the instruction listings.
 
-The examples come from the matches of the physics library on 2026-11-16 (#1204
-to #1228). The compiler rules come from measurements on MSVC 7.1 (13.10.3077)
-with this project's flags. The function addresses let you check the examples.
+First follow [Before you start](DECOMPILING.md#before-you-start). Even the
+fast check needs the Xbox Development Kit (XDK) compiler and libraries.
+Run the commands from the repository root. Replace `<va>` with the function's
+retail address in hex.
+
+The examples show what MSVC 7.1 (13.10.3077) did with this project's flags.
+Use the function addresses to [find the source](READING_THE_SOURCE.md#where-to-start).
 
 ## The setup in one paragraph
 
-One Claude Code session coordinates four to eight background subagents,
-called lanes here. The runs for the physics library used Claude Fable 5.2 or,
-when unavailable, Claude Opus 5.5, both with default settings.
+One agent coordinates four to eight background agents, called lanes here.
 
 Each lane gets a short list of functions and a theme. Lanes never edit the
 repository or run git. They write complete variants of a source file in a
 scratch folder, score them and report back. The coordinator merges the best
 variant and runs `python tools/check.py --fast <va> [<va> ...]` with all the
 `// @retail` addresses in the file. After verification the coordinator writes
-the score note, commits and opens the pull request.
+a [score note](DECOMPILING.md#near-misses) for any function
+still unmatched, commits and [finishes the draft pull request](START_HERE.md#4-finish-the-pull-request).
 
 ## Planning sessions: adapting the setup to each chunk of code
 
 Before starting a library, subsystem or family of functions, the coordinator
-plans how the lanes will work. In Fable 5.2's plan mode the model may only
-read until it returns a written plan. The plan answers six questions.
+reads the code and writes a plan that answers six questions.
 
 1. **How is this code built, and how quickly can we score a variant reliably?**
-   Check the file's `@flags`. The physics library uses `/GL-`, so the compiler
-   emits the machine code in the `.obj` file. Read the function from that COFF
-   object and compare it with retail, ignoring the address bytes the linker
-   fills in. This takes about two seconds per variant. Most game files use
-   `/GL`, which leaves code generation to the linker.
-   `python tools/check.py --fast <va>` links a smaller program containing the
-   function and its dependencies. This takes 10 to 40 seconds per variant.
-   The time per variant sets the batch size, about 200 for the physics library
-   and 8 to 12 for game code.
-2. **Does the cheap score agree with the project's check?** Calibrate before
-   any lane starts: score a dozen functions that are already matched (they must
-   come out matched) and a handful of unmatched ones (the number must equal
-   what `tools/check.py` prints). A backend that disagrees is fixed or dropped
-   in the planning session, not discovered by a lane three hours in.
-3. **Which other functions must we check?** For the physics library, check every
-   other marked function in the file. For game code, the linker can change
-   functions in other files too. Save the full check's `build/report.json`
-   before editing. Run the full check again after editing and compare the two
-   reports by address. The target must improve, every previous match must hold
-   and every other score must stay the same.
-4. **Which functions, and grouped by what?** Not by score. The session reads
-   the first divergence of each open function and sorts them by cause: wrong
-   callee-saved register, wrong scratch register, wrong stack slot, operand
-   order, block order, an expression the compiler folded. Functions with the
-   same cause go to the same lane, because one fix usually moves all of them
-   (the four-byte key read below fixed four functions at once).
+   Check the file's `@flags`. With `/GL-`, the compiler emits machine code
+   in the `.obj` file. You can compare the function in that file with retail,
+   ignoring the address bytes the linker fills in. With `/GL`, the default,
+   the linker generates the code. Use
+   [the fast check](DECOMPILING.md#the-fast-check) to link a smaller program
+   containing the function and its dependencies. Time a few variants before
+   choosing how many to try in one batch.
+2. **Does the quicker check agree with the full check?** Before starting
+   any lane, try both checks on a dozen matched functions and a handful of
+   unmatched ones. Both must report the same matches and the same difference
+   scores. If they disagree, fix the quicker check or use the full one.
+3. **Which other functions must we check?** Check every other `@retail`
+   marker in the file. With `/GL`, the linker can change functions in other
+   files too. Before editing, run `python tools/check.py` without addresses
+   and copy `build/report.json` to `build/before.json`. After editing,
+   [compare the full reports](#game-functions).
+4. **Which functions belong together?** Group by cause, not by score. Find
+   the first difference in each unmatched function's listing and sort by cause,
+   such as a wrong callee-saved register, wrong scratch register, wrong stack
+   slot, operand order, block order, or an expression the compiler folded.
+   Functions with the same cause go to the same lane, because one fix usually
+   moves all of them (the four-byte key read below fixed four functions at
+   once).
 5. **What does each lane get?** A list of functions, a theme (fresh rewrite
    from the retail listing; one shared problem as a compiler lab; a sweep of
    one technique over many functions; finishing near misses), the dead ends
-   already known for each function, and a time box. Themed lanes found the
-   matches. Lanes told only "try again" found almost nothing.
-6. **Which functions are others working on?** Check the open pull requests
-   and exclude those functions before starting any lane. The runs for the
-   physics library also checked the issue where contributors claimed
-   unfinished functions.
+   already known for each function, and a time limit. Themed lanes found the
+   matches; lanes told only "try again" found almost nothing.
+6. **Which files are others working on?** Check the open pull requests
+   and leave those files alone. Before starting the lanes,
+   [open a draft pull request](../CONTRIBUTING.md#say-what-you-are-working-on)
+   naming the files you intend to change.
 
-The plan also fixes the stop rule (one round per theme; a second round only
-where a lane reports a new structural lead) so the work ends instead of
-grinding.
+Plan one round per theme. Start a second round only if a lane has found
+a new way to organise the code.
 
 Two habits make the planning sessions pay off:
 
-- **The lane guide is the memory.** Every lane begins by reading one file that
-  holds the hard rules, the command lines, and every technique found so far
-  with the function that proved it. When a lane reports a new rule, the
-  coordinator adds it to the guide before starting the next lane. Seven of the
-  later matches came from a rule that an earlier lane had found the same
-  evening on a different function.
+- **Keep a shared guide.** Before starting the lanes, write down the rules,
+  commands and techniques to try. Give an example function for each technique.
+  Each lane reads the guide first. Add new findings before the next round.
 - **Revisit dead ends when a new technique appears.** Binding a reference
   to a local can stop the compiler from folding its value back into an
   expression. With this technique, new lanes matched two functions that
@@ -83,14 +78,12 @@ Two habits make the planning sessions pay off:
 
 ## Scoring
 
-The lanes use three measures. Lower is better.
+The lanes use three measures. Lower is better. `tools/check.py` gives the
+first as `score`. The other two need a separate comparison of the listings.
 
-- `lock` is the project's difference score. For a listing it counts the `!!`
-  lines and adds the absolute difference in length in bytes. If the bytes
-  match but address targets differ, each differing field costs one point.
+- `lock` is the project's [difference score](DECOMPILING.md#the-score).
   The checker compares instructions in order, so an early insertion can put
-  the rest of the listing out of step. A correct rewrite can score 250 where
-  a wrong body scores 240.
+  the rest of the listing out of step. A better rewrite can score worse.
 - `dist` measures how many edits it takes to align the two listings.
 - `sem` counts the instructions each side has in excess of the other,
   ignoring their order and register choices. Repeated instructions count.
@@ -99,18 +92,16 @@ Use `sem` and `dist` to choose variants, then compare their `lock` scores.
 Run the fast check on the function and the file's other markers. Confirm
 the result with `python tools/check.py <va> [<va> ...]` before keeping it.
 
-Several earlier attempts looked worse by `lock` alone. At `0x2fb150` the
-clean rewrite scored 257 against the old body's 243, but two more changes
-brought it down to 22.
-
-Every scored variant goes into a small database keyed by the hash of its
-source, so no lane compiles the same text twice and the next lane can read
-what was tried.
+Keep a shared record of variants and scores keyed by a hash of the source.
+Check it before compiling a variant. The [h2m workbench](DECOMPILING.md#an-outside-tool-the-h2m-workbench)
+can score whole files in a scratch folder and keep this record.
 
 ## The loop for one function
 
-1. Find the first difference in the listings and the instructions missing
-   from your build. What source would make the compiler emit them?
+1. Run `python tools/disasm.py <va>` for the retail listing and
+   `python tools/check.py --fast <va>` for the comparison. A `DIFF` line
+   gives the offset of the first difference. Which instructions are missing
+   from your build? What source would make the compiler emit them?
 2. Write a script that varies a few independent choices, such as which reads
    become locals, where to declare them and which helper to use. Write one
    complete source file for each combination. Together these form a family.
@@ -119,12 +110,9 @@ what was tried.
 4. Stop after about 30 minutes without movement and report what did not work,
    one line per idea, so nobody repeats it.
 
-When a large function is stuck, do not patch it. Print retail's listing, find
-an already matched function with the same opening or shape, and write the body
-again in that function's style: the same constructors, the same member
-helpers, the same declaration order. That took `0x307840` from 254 to 100,
-`0x301a60` from 806 to 68, `0x2dc220` from 406 to 71 and `0x2fb150` from 244
-to 22.
+When small edits stop helping a large function, find a matched function
+with the same opening or shape in the retail listing. Rewrite the body
+using the same constructors, member helpers and declaration order.
 
 ## Real source or a score steer?
 
@@ -138,27 +126,31 @@ A form is kept only if all of these hold:
 - A change that does not match is submitted only when the score drops by 8 or
   more.
 
-`python tools/matching/steer_lint.py --base upstream/main` is a first pass over a
-change for the author and the reviewer, not the whole rule set. It compares
-the change with the point the branch left `upstream/main` and looks for the
-text patterns it lists in each hunk: orders, moved and one-use locals,
-written-out helpers, `volatile`, dead stores, unused locals and identical arms.
-It classes each hunk as content (fine in a score gain of 8 or more), control:
-check the listing (a new `if` with no new call, such as an early return or a
-skipped store: real only when retail's listing has the test), match only (kept
-only with a byte match, which includes a `volatile` on a parameter, a local or
-data reached through a pointer, still with its comment saying why) or banned
-(never kept, such as a `volatile` on a global). Other forms in this guide, such
-as signature wrappers or a helper's inline twin, are not caught: the reviewer
-still reads for them, and for what only the listing shows.
+Run `python tools/matching/steer_lint.py --base upstream/main` for a first
+review. Replace `upstream/main` with your base branch if it has another name.
+The tool compares the working tree with the point where the branches split.
+It looks in each hunk for orders, moved and one-use locals, written-out
+helpers, `volatile`, dead stores, unused locals and identical arms, giving
+each group of changed lines a verdict and each function its worst verdict.
+
+- `content` allows a score gain of 8 or more.
+- `control: check the listing` means a new `if` with no new call, such as an
+  early return or a skipped store, needs a corresponding test in retail's
+  listing.
+- `match only` requires a byte match. This includes `volatile` on a parameter,
+  a local or data reached through a pointer. Keep a comment saying why.
+- `banned` means never keep the change. One example is `volatile` on a global.
+
+The tool exits 0 only when every verdict is `content`. Read the diff and
+the listing too. The tool can miss a wrapper that changes a function's
+signature or a second copy of a helper written out inline.
 
 ## What the compiler was seen to do
 
 ### A local with a reference bound to it is not folded away
 
-The most useful single fact. If a reference (or pointer) is bound to a local,
-the compiler does not substitute that local back into the expressions that use
-it. Four uses:
+Binding a reference or pointer to a local can stop the compiler from
+substituting the local's value back into the expressions that use it.
 
 - **Keeping two sub-expressions apart.** Retail built a four-byte key as
   `shl edx, 0x10; shl edi, 8; add eax, edx; lea edx, [eax + edi]`; every
@@ -178,12 +170,12 @@ it. Four uses:
 
   ```cpp
   __m128 signs = _mm_add_ps(axis_direction, _mm_mul_ps(physlib_box_face_broadcast_side(side_value), nudge));
-  __m128 &kept = signs;
-  kept = _mm_and_ps(kept, *(__m128 const *)g_physlib_vector_sign_mask);
+  __m128 &signs_ref = signs;
+  signs_ref = _mm_and_ps(signs_ref, *(__m128 const *)g_physlib_vector_sign_mask);
   ```
 
-- **Keeping a pointer chain in one register** (`entity->owner->island` all in
-  eax, `0x316110`), and **keeping a register busy** past a value's last use so
+- **Keeping a pointer chain in one register** (the lookup of `owner` and
+  `held->island` in eax at `0x316110`), and **keeping a register busy** past a value's last use so
   the next value is allocated elsewhere (`0x319230`).
 - **Stopping two inlined lookups from merging** (game function `0xe8c10`).
 
@@ -211,8 +203,9 @@ you which value got priority. Two consequences follow.
 eax, ecx, edx are handed out in turn, skipping busy ones; a fixed-register need
 (ecx for a receiver) does not advance the turn. A trivial accessor or setter
 shifts the rotation without emitting code. `0x3173f0` matched when the
-collision input was read through `world->get_collision_input()` and the handler stored
-through `dispatcher->set_handler(this)`; either alone did not match.
+collision input was read through `world->get_collision_input()` and the
+listener set through `world->dispatcher->set_body_pair_listener(this)`.
+Either change alone left a difference.
 
 ### XMM registers
 
@@ -226,18 +219,17 @@ operation, and its declaration order sets the registers (`0x306b90`,
 In these examples, four-byte cells sit at the bottom and aggregates above
 them. The compiler packs objects in increasing size order. Frames up to
 `0x80` bytes keep the order in which slots were created. Larger frames put
-the slots with the most references per byte lowest. See `C2_ORDER_RULES.md`
-for the packing rules.
+the slots with the most references per byte lowest. See the
+[frame slot rules](C2_ORDER_RULES.md#3-frame-slots).
 
 Reordering uninitialised declarations alone leaves the slots in place.
 The following changes can move them.
 
-- Locals in separate `{}` blocks can share or separate slots. Giving each of
-  three groups its own `edge_separation` and `inverse_lengths` took `0x306580`
-  from 149 to 101.
-- A one-byte struct result read through an inline member (`found.is_set()`)
-  is laid out as an aggregate; read as a field it is a narrow scalar at the
-  bottom, which shifts every four-byte home (`0x307c40`, 24 to 5).
+- Locals in separate `{}` blocks can share or separate slots. At `0x306580`,
+  each of three blocks has its own `edge_separation` and `inverse_lengths`.
+- A one-byte struct result read through an inline member (`found.is_set()`
+  at `0x307c40`) is laid out as an aggregate. Reading the field directly
+  puts a one-byte scalar at the bottom and shifts every four-byte slot.
 - Spills reuse dead parameters' argument homes first.
 
 ### Shapes that point at their source
@@ -257,7 +249,8 @@ The following changes can move them.
 
 ### Things that did not work
 
-- The permuter on these functions: almost nothing in many hours.
+- The [permuter](DECOMPILING.md#near-functions-the-permuter) rarely helped
+  with these functions.
 - Reordering statements did not fix these register differences. The use
   counts and scratch-register rotation mattered here. When priorities tie,
   the order of definitions can decide which value gets a register first.
@@ -267,10 +260,17 @@ The following changes can move them.
 
 ## Game functions
 
-Score game variants on the reduced image. Before proposing a change, compare
-the full reports with
-`python tools/check.py --compare-reports build/before.json build/report.json`.
-Here `build/before.json` is the full report saved before editing.
+Use the fast check while trying variants. Before proposing a change, run
+`python tools/check.py` without addresses to refresh the whole report.
+A check with addresses updates only those entries. Compare the new report
+with the copy saved before editing:
+
+```
+python tools/check.py --compare-reports build/before.json build/report.json
+```
+
+Look for `Lost matches: 0`. Read the changes by address too. The target
+must improve and every other score must stay the same.
 
 At `0xe8c10`, binding `pool` to the local `objects` kept the two inlined
 lookups separate. The function matched and every other score stayed the same.
@@ -279,10 +279,5 @@ lookups separate. The function matched and every other score stayed the same.
 
 - These are observations from about fifty functions. A rule that held ten
   times can still fail on the eleventh; check it against the listing.
-- In these runs, hundreds of variants failed to match `0x2f3030`, `0x300290`
-  and `0x3072f0`. The differences depended on the context in which the
-  compiler inlined a helper. All three functions match in the finished tree.
-- The authors report working without the Xbox Development Kit (XDK) and
-  leaving the full check of the physics library to the maintainers. They used
-  `tools/check.py --fast` for verification. In this tree even the fast check
-  requires the XDK compiler and libraries.
+- A helper can compile differently in different callers. Check where it
+  was inlined if changes to the helper alone stop improving the score.

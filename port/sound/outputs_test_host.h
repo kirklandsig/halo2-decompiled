@@ -27,7 +27,8 @@
    SOUND_STAND_IN_DELAY_MS=N    it says that each sound is heard N ms after it
        has played it, as a wireless headset's is
    SOUND_STAND_IN_SLOW=N        plays N times slower
-   SOUND_STAND_IN_PPM=N         plays N parts in a million fast, below 0 slow
+   SOUND_STAND_IN_PPM=N         plays N parts per million faster. Negative values
+       slow playback. Values outside -99999 through 99999 count as zero.
    SOUND_STAND_IN_REFUSE=alsa, pulse or wave refuses the device; six (alsa and
        wave) only a format of more than two channels
    SOUND_STAND_IN_FAIL_AFTER=N  every write after the first N fails; 0: none;
@@ -36,8 +37,11 @@
    SOUND_STAND_IN_STALL=WHAT:MS a call takes so much longer: the device's open
        (open), and in the Linux libraries the question for the speakers (ask)
        or the last sound's wait (drain); several with commas between
-   SOUND_STAND_IN_LOSE=N:MS:HOW after N writes to the first device it is gone,
-       and none opens for MS milliseconds. HOW is
+   SOUND_STAND_IN_LOSE=N:MS:HOW simulates one device loss lasting MS milliseconds.
+       The write, stuck and shape modes trigger the loss on the write after
+       the first N. The other modes start with the device unavailable.
+       During the loss, attempts to open the device fail except in the
+       shape and halfway modes. HOW selects the behavior.
          write    the next write fails, as on a card that was pulled out;
          stuck    (wave) writes are taken and nothing plays any more. Reset,
                   unprepare and close fail. The device writes a pattern into
@@ -196,7 +200,8 @@ static void held_up(void)
     }
 }
 
-/* SOUND_STAND_IN_STALL: each call named there takes its time. */
+/* Sleeps for the specified number of milliseconds for each entry in
+   SOUND_STAND_IN_STALL whose name matches WHAT. */
 static void stall(const char *what)
 {
     size_t length = strlen(what);

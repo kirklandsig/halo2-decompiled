@@ -1,6 +1,7 @@
 // Show the app's settings over the first page and keep what the player chooses.
-// They count from the next start of the game, which gets most of them itself. The touch controls get the camera speed, and
-// the gamepads get the choice of buttons.
+// The choices take effect the next time the game starts. The game gets most of them directly.
+// The touch controls get the camera speed and their layout. The gamepads get the choice of buttons.
+// Start at show() for the page, forGame() for the settings the game receives and forReport() for the player's report.
 package io.github.kirklandsig.halo2port;
 
 import android.app.Activity;
@@ -21,10 +22,14 @@ final class SettingsPage {
     private static final String SECOND_CORE = "second-core";
     private static final String SLIM_CONTROLLER = "slim-controller";
     private static final String TOUCH_SPEED = "touch-speed";
+    private static final String TOUCH_LAYOUT = "touch-layout";
     private static final String TILT_MODE = "tilt";
     private static final String TILT_SPEED = "tilt-speed";
     private static final String INVERT_HORIZONTAL = "tilt-invert-horizontal";
     private static final String INVERT_VERTICAL = "tilt-invert-vertical";
+
+    // The request with which this page opens ArrangePage. Main gets the answer and has the other requests.
+    static final int ARRANGE = 5;
 
     private final Activity activity;
     private final SharedPreferences preferences;
@@ -55,7 +60,7 @@ final class SettingsPage {
     String forReport() {
         StringBuilder lines = new StringBuilder(tilt().words());
         for (String words : new String[] {picture().words(), language().words(), shading().words(), secondCore().words(),
-                controller().words(), ButtonsPage.saved(preferences).words(), touch().words()})
+                controller().words(), ButtonsPage.saved(preferences).words(), touch().words(), layout().words()})
             if (!words.isEmpty())
                 lines.append('\n').append(words);
         return lines.toString();
@@ -69,6 +74,11 @@ final class SettingsPage {
     // The player's camera speed by touch, as Touch takes it: 1 is the usual one.
     float cameraSpeed() {
         return touch().speed / 10f;
+    }
+
+    // The player's layout of the touch controls, as the game's process reads it. Empty for the usual one.
+    String touchLayout() {
+        return layout().text();
     }
 
     private PictureChoice picture() {
@@ -132,6 +142,15 @@ final class SettingsPage {
         preferences.edit().putInt(TOUCH_SPEED, choice.speed).apply();
     }
 
+    private TouchLayout layout() {
+        return TouchLayout.read(preferences.getString(TOUCH_LAYOUT, null));
+    }
+
+    // Saves the layout that the page "Arrange the touch buttons" gave back.
+    void keep(TouchLayout layout) {
+        preferences.edit().putString(TOUCH_LAYOUT, layout.text()).apply();
+    }
+
     private TiltChoice tilt() {
         TiltChoice choice = new TiltChoice();
         choice.mode = preferences.getInt(TILT_MODE, choice.mode);
@@ -147,7 +166,8 @@ final class SettingsPage {
                 .putBoolean(INVERT_VERTICAL, choice.invertVertical).apply();
     }
 
-    // Opens the page. Only OK keeps the changes. The page of the controller's buttons opens over it and keeps its own.
+    // Opens the page. Only OK keeps the changes. The page of the controller's buttons and the one that arranges the touch
+    // buttons open over it and keep their own.
     void show() {
         View page = activity.getLayoutInflater().inflate(R.layout.settings, null);
         Runnable keepPicture = showPicture(page);
@@ -240,8 +260,15 @@ final class SettingsPage {
         };
     }
 
-    // Fills in the page's part about looking around by touch and returns what keeps the player's speed.
+    // Fills in the page's part about touch: the button that opens the page "Arrange the touch buttons", with the picture that
+    // is ticked at that moment, and how fast a drag looks around. Returns what keeps the player's speed.
     private Runnable showTouch(View page) {
+        page.findViewById(R.id.arrange).setOnClickListener(v -> {
+            PictureChoice shown = new PictureChoice();
+            shown.wide = page.<CheckBox>findViewById(R.id.wide_picture).isChecked();
+            shown.stretched = page.<CheckBox>findViewById(R.id.stretched_picture).isChecked();
+            activity.startActivityForResult(ArrangePage.intent(activity, touchLayout(), shown), ARRANGE);
+        });
         TouchChoice choice = touch();
         TextView number = page.findViewById(R.id.touch_speed_text);
         SeekBar slider = page.findViewById(R.id.touch_speed);

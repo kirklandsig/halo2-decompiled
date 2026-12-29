@@ -1,6 +1,10 @@
-/* port/runtime/fault_report_linux.h: part of sse_fixup.c: writes a crash or a
-   stack overflow on Linux as one line in words. The handler in sse_fixup.c
-   calls port_fault_overflow first and port_fault_crash where that says no.
+/* port/runtime/fault_report_linux.h: Write a one-line report of a crash or
+   stack overflow on Linux. Also report where a thread is when the game
+   stops showing new pictures. Start at port_fault_thread_place for that.
+
+   For a fault on a missing or protected page, the handler in sse_fixup.c
+   calls port_fault_overflow first. If it returns 0, the handler calls
+   port_fault_crash. Other crashes go straight to port_fault_crash.
 
    Without it the kernel ends the process and writes nothing: a terminal says
    one word, and a player who started the game from the file manager has a
@@ -235,8 +239,9 @@ static void port_fault_put_place(struct port_fault_line *line, uint32_t at)
 	port_fault_put_hex(line, at - start);
 }
 
-/* Write what follows a thread's place, AT: where that is in a library, the function of the program that called it, if
-   the stack shows it, and then the callers. */
+/* Append the callers to the report. If AT lies outside the program's own
+   code, first look on the stack for a return address from a call into a
+   library. Append that address if found. */
 static void port_fault_put_called_from(struct port_fault_line *line, uint32_t at, uint32_t stack, uint32_t frame)
 {
 	const struct port_program_code program = port_fault_program();

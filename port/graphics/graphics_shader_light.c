@@ -12,7 +12,10 @@
 
 #include "graphics_shader_internal.h"
 
-/* what a corner hands on: its colours, its four places, and its fog factor */
+/* The vertex shader writes seven outputs besides position for each corner.
+   They are the color, the specular color, four sets of texture coordinates
+   and the fog factor, in that order. The fragment shader skips the texture
+   coordinates of stages whose mode is zero. */
 #define PORT_LIGHT_PARTS 7
 #define PORT_LIGHT_FOG 6
 
@@ -176,10 +179,11 @@ void port_light_flat(struct port_fragment *f, DWORD stage, uint32_t u, uint32_t 
 	port_light_sample(f, stage, coord, PORT_IMAGE_FLAT, out);
 }
 
-/* a shadow map at u, v: the four depths round the place in one read (a gather),
-   each compared with the reference, and the four answers weighed as the filter
-   weighs texels. The gather is made at the corner the four share, so that they
-   are the ones the weights belong to however the card rounds a place */
+/* Put the filtered shadow comparison at u, v in all four channels of out.
+   Read the four surrounding depths in one operation called a gather.
+   Compare each depth with the reference and weight the four results as the
+   filter weights texels. Gather at the corner the four texels share so the
+   card's rounding cannot change which texels the weights apply to. */
 void port_light_shadow(struct port_fragment *f, DWORD stage, uint32_t u, uint32_t v, uint32_t out[4])
 {
 	struct port_spirv *s = &f->s;

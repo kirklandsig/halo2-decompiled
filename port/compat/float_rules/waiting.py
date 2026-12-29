@@ -23,7 +23,8 @@ def find_expression_end(f, i):
 def resolve_stack(f, on, values, across_blocks, memory, whole):
     """Add to memory the values that cannot wait on the stack while other values are used or discarded.
     Pass values in order of increasing line number. across_blocks contains the values that another
-    basic block uses."""
+    basic block uses. whole is true for files without SSE arithmetic. Only those files use the
+    extra rules for variables updated in place and sums stored in fields."""
     last_local_use = {i: max((u for u in f.reads(i) if f.used_in_block(i, u)), default=i) for i in values}
     # a variable that an arm works on in place (t *= x) and that is live behind it lies at the bottom on every path
     carried = carried_on(f, on, memory) if whole else set()
@@ -37,8 +38,9 @@ def resolve_stack(f, on, values, across_blocks, memory, whole):
         use_blocks = {f.block[u] for k in [i] + [k for k in earlier if k in across_blocks]
                       for u in f.reads(k) if not f.used_in_block(k, u)}
         # Another block uses line i, and a value below it has to go first. This matters if more than one other block reads
-        # these values, or if one of those below is used in this block alone. Line i is stored. But if it reads every value
-        # below it and starts with no other value of the unit, those are stored instead.
+        # these values, or if one of those below is used in this block alone. Store the result of line i unless all the
+        # values below it are also used across blocks, line i reads them all, and it starts with no other value on the
+        # float unit. In that case store the values below it instead.
         if (i in across_blocks and any(f.outlives(i, k) for k in earlier)
                 and (len(use_blocks) > 1 or not across_blocks.issuperset(earlier))):
             from_it = [k for k in earlier if k in across_blocks and i in f.reads(k) and

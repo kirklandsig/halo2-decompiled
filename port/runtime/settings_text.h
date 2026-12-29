@@ -69,7 +69,10 @@ static int port_is_name(char letter)
 	return (letter >= 'A' && letter <= 'Z') || (letter >= '0' && letter <= '9') || letter == '_';
 }
 
-/* the line at AT of a text that ends at END */
+/* Classifies the line at AT as blank, a comment, a setting or a bad line.
+   END points just past the text. For a setting, the name and value point
+   into that text. Use their lengths to read them. NEXT points to the
+   following line or is NULL after the last line. */
 static void port_line_read(const char *at, const char *end, struct port_line *line)
 {
 	const char *last, *equals;

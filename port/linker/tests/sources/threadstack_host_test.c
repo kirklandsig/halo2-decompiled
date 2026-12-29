@@ -22,24 +22,13 @@ void port_test_null_write(void)
 	volatile int *volatile nowhere = 0;
 	*nowhere = 1;
 }
-/* Say that the thread runs, then use up its stack. The half second in between gives
-   link.py time to read the thread counters before the fault ends the program.
-   It reads them every 0.1 seconds (port/linker/progress.py). */
-static void *port_test_thread(void *unused)
-{
-	(void)unused;
-	write(2, "port test: thread ready\n", 24);
-	usleep(500000);
-	port_test_consume_stack(1);
-	return 0;
-}
 void port_test_thread_overflow(void)
 {
 	pthread_t thread;
 	pthread_attr_t attributes;
 	pthread_attr_init(&attributes);
-	pthread_attr_setstacksize(&attributes, 256 * 1024);
-	if (pthread_create(&thread, &attributes, port_test_thread, 0) == 0)
+	pthread_attr_setstacksize(&attributes, port_test_stack_bytes);
+	if (pthread_create(&thread, &attributes, port_test_overflow_thread, "port test: thread ready\n") == 0)
 		pthread_join(thread, 0);
 }
 /* Load the library and ask it to start its own stack overflow thread.
@@ -52,14 +41,6 @@ void port_test_library_thread(const char *library)
 		start();
 	else
 		write(2, "port test: no library\n", 22);
-}
-/* Keep the port's thread alive for the census. */
-static void *port_test_idle(void *unused)
-{
-	(void)unused;
-	for (;;)
-		pause();
-	return 0;
 }
 static void port_test_tick(union sigval value)
 {

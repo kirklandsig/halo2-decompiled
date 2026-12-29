@@ -1,10 +1,14 @@
-/* The drawing threads' end, as in an app that stops the game (port/compat/not_x86/app_threads.c): each leaves at its next
-   wait, and its stack goes as soon as it has ended, with the thread's own record on it. The last ones still hand draws
-   over then and look at the processor time of all.
+/* Check that the drawing queue can inspect worker processor time as the drawing threads end.
+   This simulates an app stopping the game (port/compat/not_x86/app_threads.c).
+   During shutdown the remaining threads can still hand over draws and check the time of all workers.
 
-   The test puts its own calls in front of the C library's: a thread gets a stack that the test takes away again, a wait is
-   left once the end has begun, and there are twenty processors, since the look is made only with more than sixteen threads.
-   A read of a thread that is gone ends the program with a fault. */
+   The test replaces several C library calls. It reports twenty processors because the queue
+   checks processor time only with more than sixteen workers. Each worker gets its own stack
+   and exits at its next wait once shutdown begins. The test joins each worker and removes
+   its stack, which holds the thread's own record. Reading that record then causes a fault.
+
+   main asks the queue to check processor time before shutdown, after it removes the first
+   stack and after it removes the last. */
 
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -55,7 +59,8 @@ int pthread_create(pthread_t *thread, pthread_attr_t const *attributes, void *(*
 	return 0;
 }
 
-/* (they are joined, as in the app: only that says that a stack is no longer in use) */
+/* Report success but leave the thread available to join. As in the app, only a join
+   tells us that the thread no longer uses its stack. */
 int pthread_detach(pthread_t thread)
 {
 	(void)thread;
@@ -81,7 +86,8 @@ int pthread_cond_wait(pthread_cond_t *condition, pthread_mutex_t *lock)
 	return 0;
 }
 
-/* Waits longer than PORT_PIPE_FOLLOW_NS, the least time between two looks, then has a look made. */
+/* Ask the queue to check worker processor time. First wait longer than
+   PORT_PIPE_FOLLOW_NS, the minimum interval between checks. */
 static void look_after_a_while(void)
 {
 	struct timespec const wait = { 0, LOOK_EVERY_NS };

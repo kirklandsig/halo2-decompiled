@@ -23,16 +23,16 @@ int __wrap_pthread_join(pthread_t thread, void **result);
 
 enum { most_threads = 8, look_ns = 10000 };
 /* what a thread does; joining: it waits for another's end */
-enum place { unused, running, asleep, joining, ended };
+enum thread_state { unused, running, asleep, joining, ended };
 static struct {
-	enum place place;
+	enum thread_state state;
 	uint64_t wakes;       /* wake time in nanoseconds */
 	uint64_t turn;        /* for equal wake times, the first thread queued runs first */
 	int joined;           /* joining: the thread it waits for */
 	pthread_t thread;
 	void *(*start)(void *);
 	void *given;
-} threads[most_threads] = {{.place = running}}; /* the first is the program's own */
+} threads[most_threads] = {{.state = running}}; /* the first is the program's own */
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t handed = PTHREAD_COND_INITIALIZER;
 static uint64_t now_ns = 1000000000000ull, turns;
@@ -65,7 +65,7 @@ static void hand_on(void)
 {
 	int i, next = -1;
 	for (i = 0; i < most_threads; ++i)
-		if (threads[i].place == asleep &&
+		if (threads[i].state == asleep &&
 			(next < 0 || threads[i].wakes < threads[next].wakes ||
 			(threads[i].wakes == threads[next].wakes && threads[i].turn < threads[next].turn)))
 			next = i;
@@ -75,7 +75,7 @@ static void hand_on(void)
 	}
 	if (threads[next].wakes > now_ns)
 		now_ns = threads[next].wakes;
-	threads[next].place = running;
+	threads[next].state = running;
 	pthread_cond_broadcast(&handed);
 }
 
@@ -83,7 +83,7 @@ static void hand_on(void)
    A wake time of now_ns makes it eligible for the next turn. */
 static void sleeps(int i, uint64_t until)
 {
-	threads[i].place = asleep;
+	threads[i].state = asleep;
 	threads[i].wakes = until;
 	threads[i].turn = ++turns;
 }
@@ -92,7 +92,7 @@ static void sleeps(int i, uint64_t until)
    The caller holds the lock on entry and return. The wait releases it temporarily. */
 static void wait_for_turn(void)
 {
-	while (threads[me].place != running)
+	while (threads[me].state != running)
 		pthread_cond_wait(&handed, &lock);
 }
 
@@ -133,9 +133,9 @@ static void *started(void *given)
 	pthread_mutex_unlock(&lock);
 	result = threads[me].start(threads[me].given);
 	pthread_mutex_lock(&lock);
-	threads[me].place = ended;
+	threads[me].state = ended;
 	for (i = 0; i < most_threads; ++i)
-		if (threads[i].place == joining && threads[i].joined == me)
+		if (threads[i].state == joining && threads[i].joined == me)
 			sleeps(i, now_ns);
 	hand_on();
 	pthread_mutex_unlock(&lock);
@@ -150,7 +150,7 @@ int __wrap_pthread_create(pthread_t *thread, const pthread_attr_t *attributes, v
 	if (host_clock)
 		return __real_pthread_create(thread, attributes, start, given);
 	pthread_mutex_lock(&lock);
-	for (i = 1; i < most_threads && threads[i].place != unused; ++i)
+	for (i = 1; i < most_threads && threads[i].state != unused; ++i)
 		;
 	if (i == most_threads) {
 		fputs("film clock: more threads than it has room for\n", stderr);
@@ -174,10 +174,10 @@ int __wrap_pthread_join(pthread_t thread, void **result)
 		return __real_pthread_join(thread, result);
 	pthread_mutex_lock(&lock);
 	for (i = 1; i < most_threads; ++i)
-		if (threads[i].place != unused && pthread_equal(threads[i].thread, thread))
+		if (threads[i].state != unused && pthread_equal(threads[i].thread, thread))
 			break;
-	if (i < most_threads && threads[i].place != ended) {
-		threads[me].place = joining;
+	if (i < most_threads && threads[i].state != ended) {
+		threads[me].state = joining;
 		threads[me].joined = i;
 		hand_on();
 		wait_for_turn();
@@ -187,7 +187,7 @@ int __wrap_pthread_join(pthread_t thread, void **result)
 	failed = __real_pthread_join(thread, result);
 	pthread_mutex_lock(&lock);
 	if (i < most_threads)
-		threads[i].place = unused;
+		threads[i].state = unused;
 	pthread_mutex_unlock(&lock);
 	return failed;
 }

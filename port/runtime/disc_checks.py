@@ -6,7 +6,7 @@ as images, for lost_files_test.cpp a folder and an image on the stick that it pu
 looks at the images, which nobody may have changed, and player_line_checks at the lines for the player. Each gives a list
 of (PASS or FAIL, the call, what)."""
 
-import hashlib
+import filecmp
 import os
 from pathlib import Path
 import sys
@@ -16,6 +16,7 @@ import map_pack_checks  # noqa: E402
 import test_discs  # noqa: E402  (port/test_discs.py)
 
 STEM, LOST_STEM = "disc_files_test", "lost_files_test"
+# Byte offset of the game partition in each image. Zero means the image contains just that partition.
 IMAGES = {"disc.iso": 0, "whole.iso": test_discs.WHOLE_DISC, "other.iso": 0}
 WHEN = 1_700_000_000        # when every file was changed: an image has one time for all of its files
 
@@ -28,6 +29,12 @@ def make_stick(root):
     test_discs.make_image(root / "stick" / "disc.iso", files)
 
 
+def make_disc_image(folder, name, files):
+    """Write one test image. Putting the folders last moves the root folder of other.iso to another sector
+    without changing the image length. The runtime checks the sector that records the root folder's location."""
+    test_discs.make_image(folder / name, files, IMAGES[name], last=name == "other.iso")
+
+
 def make_disc_folder(root, stem):
     """Make what the test STEM needs in ROOT: for disc_files_test the folder copy, the images, and map packs in the two
     places beside an image; for lost_files_test the stick; for any other test nothing."""
@@ -37,19 +44,12 @@ def make_disc_folder(root, stem):
         return
     files = test_discs.game_files()
     test_discs.make_folder(root / "copy", test_discs.taken(files))
-    for name, base in IMAGES.items():
-        # (the one that stands in for another has the same length and other files: its first folder lies elsewhere)
-        test_discs.make_image(root / name, files, base, last=name == "other.iso")
+    for name in IMAGES:
+        make_disc_image(root, name, files)
     for path in [*(root / "copy").rglob("*"), *(root / name for name in IMAGES)]:
         os.utime(path, (WHEN, WHEN))
     for number, folder in enumerate(("d/content/a pack", "packs/one", "packs/two")):
         map_pack_checks.make_look_pack(root / folder, number)
-
-
-def sum_of(path):
-    with open(path, "rb") as image:
-        return hashlib.file_digest(image, "sha256").hexdigest() if hasattr(hashlib, "file_digest") else \
-            hashlib.sha256(image.read()).hexdigest()
 
 
 def image_file_checks(root, _output, _mode):
@@ -57,10 +57,13 @@ def image_file_checks(root, _output, _mode):
     made = root.with_name(root.name + "-again")
     made.mkdir(exist_ok=True)
     same = True
-    for name, base in IMAGES.items():
-        test_discs.make_image(made / name, test_discs.game_files(), base, last=name == "other.iso")
-        same = same and (root / name).exists() and sum_of(made / name) == sum_of(root / name) and \
-            int((root / name).stat().st_mtime) == WHEN
+    files = test_discs.game_files()
+    # Each run reuses the same paths and timestamps. Compare the bytes again even if the sizes match.
+    filecmp.clear_cache()
+    for name in IMAGES:
+        make_disc_image(made, name, files)
+        image = root / name
+        same = same and image.exists() and filecmp.cmp(made / name, image, shallow=False) and int(image.stat().st_mtime) == WHEN
         (made / name).unlink()
     made.rmdir()
     return [("PASS" if same else "FAIL", "WriteFile", "the images are as they were before the run")]

@@ -7,6 +7,7 @@ import tarfile
 import tempfile
 
 SCRIPT = Path(__file__).with_name("film_decoder_build.sh").resolve()
+LOG_TAIL_LINES = 20
 
 
 def test_make_failures():
@@ -26,8 +27,9 @@ def test_make_failures():
         # A stand-in for make, found first on PATH. It fails in the step that FAIL names.
         # The build must finish before installation can fail. It prints 21 lines, one more
         # than the build script repeats from a log.
+        lines = [str(i + 1) for i in range(LOG_TAIL_LINES + 1)]
         make = root / "make"
-        make.write_text("""#!/bin/sh
+        make.write_text(f"""#!/bin/sh
 set -eu
 [ "$1" = -C ] && [ "$2" = "$WORK/build" ] || exit 2
 case "$3" in
@@ -35,11 +37,7 @@ case "$3" in
     install) [ "$4" = "DESTDIR=$WORK/install" ] || exit 2 ;;
     *) exit 2 ;;
 esac
-i=1
-while [ "$i" -le 21 ]; do
-    echo "$i"
-    i=$((i + 1))
-done
+printf '%s\\n' {' '.join(lines)}
 exit 1
 """)
         make.chmod(0o755)
@@ -49,10 +47,9 @@ exit 1
             result = subprocess.run(["sh", SCRIPT, "linux", "source.tar.xz", work, "out", "--jobs", "3"],
                                     cwd=root, env=env, capture_output=True, text=True)
             log = work / "build" / ("make.out" if step == "build" else "install.out")
-            lines = [str(i) for i in range(1, 22)]
             assert result.returncode == 1 and not result.stdout
             assert log.read_text().splitlines() == lines
-            assert result.stderr.splitlines() == lines[-20:] + [
+            assert result.stderr.splitlines() == lines[-LOG_TAIL_LINES:] + [
                 f"film_decoder_build: the {label} failed (its output: {log})"]
 
 

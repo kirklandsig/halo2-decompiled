@@ -1,10 +1,10 @@
 """Check tutorial.txt from the campaign menus through the tutorial and lift ride to the third level's first steps.
 The script uses seconds to start the look tests and game ticks to time most movement."""
 import math
-import os
 
 from harness import pad_script
 from tests.common import check
+from tests.pad_scripts import bundled_script
 
 BACK, FORWARD, LEFT, RIGHT = ["0", "-1"], ["0", "1"], ["-1", "0"], ["1", "0"]
 
@@ -22,7 +22,7 @@ def pushed(s):
     return way(s) != ["0", "0"]
 
 
-def at(s):
+def line_of(s):
     return "line %d" % s["line"]
 
 
@@ -31,7 +31,7 @@ class Tutorial:
     and the first entry in marks starts play in the next level."""
 
     def __init__(self):
-        path = os.path.join(pad_script.SCRIPTS, "tutorial.txt")
+        path = bundled_script("tutorial")
         with open(path) as f:
             self.lines = f.readlines()
         steps, problems = pad_script.script_steps(self.lines)
@@ -57,12 +57,12 @@ class Tutorial:
         For a stop right after a push, that is how long the push lasts. The number comes from the step's own +Nt token,
         because its absolute time may be unknown."""
         text = self.lines[s["line"] - 1].split()[0]
-        assert s["clock"] == "ticks" and text.startswith("+") and text.endswith("t"), (at(s), text)
+        assert s["clock"] == "ticks" and text.startswith("+") and text.endswith("t"), (line_of(s), text)
         return int(text[1:-1])
 
 
 def menu_steps():
-    return pad_script.read_script(os.path.join(pad_script.SCRIPTS, "campaign-timed.txt"))[0]
+    return pad_script.read_script(bundled_script("campaign-timed"))[0]
 
 
 def full_push(to):
@@ -96,8 +96,8 @@ def tutorial_look_tests():
     assert all(b["time"] - a["time"] >= 15 for a, b in zip(pushes, pushes[1:])), "look pushes too close"
     ends = [next(s for s in t.looks if s["line"] > p["line"]) for p in pushes]
     for p, end in zip(pushes[:-1], ends):
-        assert end["line"] == p["line"] + 1 and 8 <= t.ticks(end) <= 12, at(end)
-    assert ends[-1]["clock"] == "seconds" and ends[-1]["time"] - pushes[-1]["time"] >= 3, at(ends[-1])
+        assert end["line"] == p["line"] + 1 and 8 <= t.ticks(end) <= 12, line_of(end)
+    assert ends[-1]["clock"] == "seconds" and ends[-1]["time"] - pushes[-1]["time"] >= 3, line_of(ends[-1])
 
 
 @check
@@ -127,17 +127,17 @@ def tutorial_device_test():
     deflection, and adjustments before the first press use seconds. Each press lasts long enough for the game
     to see it across several reads."""
     t = Tutorial()
-    assert not pushed(t.wait) and t.ticks(t.wait) >= 200, at(t.wait)
+    assert not pushed(t.wait) and t.ticks(t.wait) >= 200, line_of(t.wait)
     assert t.presses and all(s["line"] > t.wait["line"] for s in t.presses), "X before the route's end"
     for s in t.looks_later:
-        assert all(abs(float(v)) <= 0.5 for v in way(s)), at(s) + ": the look past half"
-        assert s["clock"] == "seconds" or not t.wait["line"] < s["line"] < t.presses[0]["line"], at(s)
+        assert all(abs(float(v)) <= 0.5 for v in way(s)), line_of(s) + ": the look past half"
+        assert s["clock"] == "seconds" or not t.wait["line"] < s["line"] < t.presses[0]["line"], line_of(s)
     assert not pushed(t.looks_end), "the look stick left pushed"
     still = [p for p in t.presses if p["line"] < t.console[0]["line"]]
     assert len(still) == 14 and all(16 <= t.ticks(p) <= 23 for p in still[1:]), still
     for p in t.presses:
         held = p["words"][1]
-        assert p["clock"] == "ticks" and held.endswith("t") and int(held[:-1]) >= 4, at(p)
+        assert p["clock"] == "ticks" and held.endswith("t") and int(held[:-1]) >= 4, line_of(p)
 
 
 @check
@@ -171,8 +171,8 @@ def tutorial_off_the_lift():
     The next trigger volume needs both the player and the second character inside."""
     t = Tutorial()
     right, stop, back, last = t.to_lift[-4:]
-    assert [way(right), way(back)] == [RIGHT, BACK] and t.ticks(right) >= 2500, at(right)
-    assert 4 <= t.ticks(stop) <= 12 and 45 <= t.ticks(last) <= 70, at(stop)
+    assert [way(right), way(back)] == [RIGHT, BACK] and t.ticks(right) >= 2500, line_of(right)
+    assert 4 <= t.ticks(stop) <= 12 and 45 <= t.ticks(last) <= 70, line_of(stop)
 
 
 @check
@@ -185,7 +185,7 @@ def tutorial_next_level():
     mark, steps = t.marks[0]["line"], t.next_level
     assert t.looks_end["line"] < mark and t.presses[-1]["line"] < mark, "a press or a look push after the mark"
     assert steps and all(s["clock"] == "ticks" for s in steps), "a step of the next level not timed in ticks"
-    assert steps[0]["line"] == mark + 1 and 250 <= t.ticks(steps[0]) <= 450, at(steps[0])
+    assert steps[0]["line"] == mark + 1 and 250 <= t.ticks(steps[0]) <= 450, line_of(steps[0])
 
 
 @check
@@ -194,11 +194,11 @@ def tutorial_two_volumes():
     The first reaches an edge. The second clears it and stops inside both trigger volumes 27 and 28."""
     t = Tutorial()
     first, stop, second, last = t.next_level[:4]
-    assert [pushed(s) for s in (first, stop, second, last)] == [True, False, True, False], at(first)
+    assert [pushed(s) for s in (first, stop, second, last)] == [True, False, True, False], line_of(first)
     for s in (first, second):
         x, y = (float(v) for v in way(s))
-        assert full_push(way(s)) and 20 <= math.degrees(math.atan2(-x, y)) <= 40, at(s)
-    assert 70 <= t.ticks(stop) <= 140 and t.ticks(second) >= 60 and 80 <= t.ticks(last) <= 140, at(stop)
+        assert full_push(way(s)) and 20 <= math.degrees(math.atan2(-x, y)) <= 40, line_of(s)
+    assert 70 <= t.ticks(stop) <= 140 and t.ticks(second) >= 60 and 80 <= t.ticks(last) <= 140, line_of(stop)
 
 
 @check

@@ -258,7 +258,10 @@ static int play_pacing(LPDIRECTSOUND device)
     return 1;
 }
 
-/* Plays "inherited": both sounds are one steady value, whose lows pass the wall. */
+/* Plays two streams in succession through the same voice, first at +X
+   and then at -X. Both sounds have one steady value so their low
+   frequencies pass through the wall. Returns 1 on success or 0 if the voice
+   or a stream cannot be created or a packet cannot be submitted. */
 static int play_inherited(LPDIRECTSOUND device)
 {
     static const DSI3DL2BUFFER behind_a_wall = {.Occlusion = {.lHFLevel = -6400}};

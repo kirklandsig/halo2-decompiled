@@ -363,8 +363,11 @@ static int film_feeder_waits(struct film *film, int error)
     return !given_up;
 }
 
-/* Reads a frame's sound packet, as film_file_sound does. If the disk is lost, waits for it. Opens the file anew once the
-   game thread has done so. */
+/* Reads the first sound track's packet for this frame into sound_buffer.
+   Returns 1 with the packet length in *bytes. A packet too short to hold
+   its decoded size gives zero bytes. Returns 0 if the feeder must stop.
+   If the disk goes away, waits for the game thread to reopen the file
+   before reopening it for sound. */
 static int film_feeder_read(struct film *film, uint32_t frame, uint32_t *bytes)
 {
     do {
@@ -1057,8 +1060,9 @@ void __stdcall bink_advance_movie_frame(void *movie)
 /* Copies the decoded picture to the destination as 32-bit pixels,
    with blue, green, red and 255 in that order.
    Clips the picture to the destination rows and pitch.
-   If decoding fails, leaves the last picture on screen or fills with
-   black if no picture has been copied.
+   If decoding fails after an earlier copy, leaves the destination
+   untouched. Otherwise fills the clipped area with black if there
+   is no decoded picture.
    Returns 1 for a decoded picture even if entirely clipped, 0 otherwise. */
 int __stdcall bink_copy_decoded_frame(void *movie, void *destination, LONG pitch, LONG height,
                                         LONG x, LONG y, DWORD flags)
@@ -1084,9 +1088,9 @@ int __stdcall bink_copy_decoded_frame(void *movie, void *destination, LONG pitch
                 out[3] = 255;
             }
         } else {
-            const uint8_t *luma = film->picture.plane[0] + (ptrdiff_t)row * film->picture.row[0];
-            const uint8_t *u = film->picture.plane[1] + (ptrdiff_t)(row / 2) * film->picture.row[1];
-            const uint8_t *v = film->picture.plane[2] + (ptrdiff_t)(row / 2) * film->picture.row[2];
+            const uint8_t *luma = film->picture.plane[0] + (ptrdiff_t)row * film->picture.stored_row_length[0];
+            const uint8_t *u = film->picture.plane[1] + (ptrdiff_t)(row / 2) * film->picture.stored_row_length[1];
+            const uint8_t *v = film->picture.plane[2] + (ptrdiff_t)(row / 2) * film->picture.stored_row_length[2];
             for (column = first; column < last; ++column, out += 4) {
                 int light = film->luma[luma[column]], cu = u[column / 2], cv = v[column / 2];
                 out[0] = film_byte(light + film->blue[cu]);

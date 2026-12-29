@@ -43,10 +43,14 @@ def forms():
     return out
 
 
+def run(command):
+    """Run the compiler from the repository root and capture its output and diagnostics."""
+    return subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=120)
+
+
 def checks_of(command):
     """How many of layout_test.c's checks are in this form of it: each declares a type with a name of its own."""
-    p = subprocess.run([word for word in command if word != "-fsyntax-only"] + ["-E", "-P"], cwd=ROOT, capture_output=True,
-                       text=True, timeout=120)
+    p = run([word for word in command if word != "-fsyntax-only"] + ["-E", "-P"])
     return len(re.findall(r"\btypedef char (?:size|place)_line_\d+\[", p.stdout))
 
 
@@ -54,7 +58,7 @@ def main():
     failed = 0
     layouts = forms()
     for name, command in layouts:
-        p = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=120)
+        p = run(command)
         print("%-7s %s: %d sizes and places" % ("ok" if p.returncode == 0 else "FAILED", name, checks_of(command)))
         if p.returncode:
             failed += 1

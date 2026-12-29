@@ -40,6 +40,10 @@
             android:layout_height="wrap_content" android:text="@string/slim_controller" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:paddingBottom="16dp" android:text="@string/slim_controller_about" />
+        <Button android:id="@+id/arrange" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="@string/arrange" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingBottom="16dp" android:text="@string/arrange_about" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/touch" android:textSize="18sp" android:textColor="#7DE0CE" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"

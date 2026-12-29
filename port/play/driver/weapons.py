@@ -286,7 +286,10 @@ class Weapons:
         return [self.world(q) for q in rest]
 
     def back_from(self, way):
-        """The places of a way to a weapon turned round, as far as the first that is on the goal's own way."""
+        """Return the way back from a weapon in world coordinates.
+        Start at the waypoint before the weapon. Walk backward until a waypoint matches the goal's main
+        route or an alternative approach. Include that waypoint. A match requires a horizontal distance
+        under 1 and a height difference under 0.6. If nothing matches, return the whole way back."""
         goal, back = self.goal, []
         ways = [levels.WAYS.get(goal, ())] + [lead for lead, _ in levels.LEADS.get(goal, ())]
         for q in way[-2::-1]:
@@ -324,9 +327,11 @@ class Weapons:
         return bool(t) and self.go_and_take(t, tick, pos, fw)
 
     def begin_take(self, tick, pos):
-        """A trip to a weapon that the level keeps, to one that lies within 7 on this floor, or to a second one for the
-        left hand; None where there is no need, or none is near, or the unit runs along an edge and fires at nobody.
-        May change weapons even then."""
+        """Start a trip to a known weapon, a weapon within 7 on this floor or a second weapon for the left hand.
+        Return the trip or None if no suitable weapon is needed or available.
+        If pickups are disabled or the goal is in NO_PASSING_SHOTS, return None immediately.
+        Those routes run beside an edge, where the unit also avoids firing in passing.
+        Otherwise the unit may switch away from an empty weapon even if it starts no trip."""
         s, calm = self.s, self.calm(tick)
         now, other = s.get("rounds") or (None, None)
         if not self.o["take"] or self.goal in levels.NO_PASSING_SHOTS:
@@ -401,9 +406,11 @@ class Weapons:
         return True
 
     def walled_off(self, t, tick, pos):
-        """Judge the last push of a trip to a weapon: two in a row that hardly moved the unit mean a wall. The next place
-        of a known way has a turn then, once; after that, or on a straight walk, the trip ends. Return True if it does.
-        The walk to the goal knows ways round, and a kept weapon may be gone to again WALLED_AGAIN ticks later."""
+        """Return True if a wall ends the trip to a weapon.
+        Two pushes in a row with little movement indicate a wall. With no intermediate waypoint left,
+        ignore this check within 1.5 of the weapon. If an intermediate waypoint remains, skip one
+        and try again once. Otherwise end the trip. The walk to the goal can find a way around the wall.
+        The unit can try a kept weapon again after more than WALLED_AGAIN ticks."""
         s, via = self.s, t.get("via")
         if not via and flat(pos, t["place"]) <= 1.5:
             return False

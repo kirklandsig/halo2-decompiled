@@ -41,7 +41,7 @@ class Plans(Plugs, Player):
             yield from steps
             self.note("DONE %s in %.0f s, %d presses lost" % (name, self.now - began, self.lost - lost))
         except GaveUp as e:
-            self.stop("gave up " + name)
+            self.measure_at("gave up " + name)
             self.fault("gave up %s: %s" % (name, e))
         try:
             yield from self.to_menu()
@@ -49,7 +49,10 @@ class Plans(Plugs, Player):
             pass
 
     def evening(self, kept):
-        """Rest, change settings, play split screen, play the campaign, leave it and go on with it, round after round."""
+        """Rest, change settings, play split screen, play the campaign, leave it and go on with it, round after round.
+        In each group of four laps, move the look speed down the list twice and up twice.
+        For the first campaign session of each lap, start a new campaign on the first lap of the group
+        and resume it on the next three. Resume it again in the second session of every lap."""
         while self.another_round():
             self.lap += 1
             lap = self.lap
@@ -68,9 +71,9 @@ class Plans(Plugs, Player):
         """Play two games with player one. Switch the other player, map and game type between them."""
         first, second = (2, 3) if lap % 2 else (3, 2)
         yield from self.to_lobby(first)
-        self.stop("lobby")
+        self.measure_at("lobby")
         yield from self.shared_game([1, first], seconds, "split screen one")
-        self.stop("lobby after")
+        self.measure_at("lobby after")
         yield from self.leave_lobby(first)
         yield from self.join(second, screens.LOBBY) if second in self.known else self.join_new(second)
         yield from self.pick(0, screens.MAPS, 1)
@@ -87,16 +90,16 @@ class Plans(Plugs, Player):
         yield from self.played()
         yield from self.wait(8)
         self.check_settings("in the campaign")
-        self.stop("campaign start" if new else "campaign continued")
+        self.measure_at("campaign start" if new else "campaign continued")
         yield from self.walk(seconds, [1])
-        self.stop("campaign end")
+        self.measure_at("campaign end")
         yield from self.leave_level(kept)
 
     def next_day(self, kept):
         """Check that a start on an evening's drives finds the player, the settings and the campaign as they were left."""
         yield from self.begin(kept)
         yield from self.wait(3)
-        self.stop("main menu, started again")
+        self.measure_at("main menu, started again")
         yield from self.campaign(kept, False, 16)
         self.note("END")
         yield from self.close_the_window()
@@ -109,7 +112,7 @@ class Plans(Plugs, Player):
         while self.another_round():
             self.lap += 1
             yield from self.shared_game([1, 2], 12, "map %d" % self.lap)
-            self.stop("lobby after")
+            self.measure_at("lobby after")
             yield from self.pick(0, screens.MAPS, 1)
         self.note("END %d games" % self.lap)
 
@@ -124,14 +127,14 @@ class Plans(Plugs, Player):
         skip_pull = games is not None
         while self.lap != games and self.another_round():
             self.lap += 1
-            self.stop("lobby")
+            self.measure_at("lobby")
             skip_pull = yield from self.party_game(pads, 60 * minutes, skip_pull)
             for pad in pads:
                 if self.game.slots[pad - 1] is None:
                     self.fault("player %d is gone from the lobby after the game" % pad)
             if games is None:
                 yield from self.pick(0, screens.MAPS, 1)
-        self.stop("lobby")
+        self.measure_at("lobby")
         self.note("END %d games, %d presses, %d lost" % (self.lap, self.presses, self.lost))
 
     def party_game(self, pads, seconds, skip_pull):
@@ -150,14 +153,14 @@ class Plans(Plugs, Player):
         while self.now < end and self.game.state == state:
             yield from self.walk(50, pads)
             self.check_settings("in the game of %d" % len(pads))
-            self.stop(place + " going")
+            self.measure_at(place + " going")
             if pull_at is not None and not pulled and self.now > pull_at and end - self.now > 90:
                 pulled = True
                 yield from self.until(lambda: not self.game.scene, 120)     # (in a scene the game asks for no gamepad)
                 yield from self.pull(pads[-2], "game of %d" % len(pads), True, held=30, pauses=state == CAMPAIGN)
-                self.stop(place + " after the pull")
+                self.measure_at(place + " after the pull")
                 self.note("the sticks after it: %s" % [self.game.sticks(pad - 1) for pad in pads])
-        self.stop(place + " end")
+        self.measure_at(place + " end")
         return pulled
 
     def levels_together(self, kept, players, minutes=6):
@@ -177,7 +180,7 @@ class Plans(Plugs, Player):
         yield from self.to_level_together(kept, *pads[1:])
         yield from self.in_level()
         yield from self.played()
-        self.stop(place + " start")
+        self.measure_at(place + " start")
         yield from self.play_together(pads, seconds, place, self.now + seconds / 2.0)
         yield from self.quit_campaign(screens.TITLE)
         yield from self.begin(kept)

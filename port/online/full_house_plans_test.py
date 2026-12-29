@@ -32,13 +32,14 @@ def main():
     # Build from a copy in the output folder. The compiler looks for a header beside the source file first,
     # so the headers of this folder would hide those of --online DIR.
     source = shutil.copy(os.path.join(HERE, NAME + ".cpp"), out)
-    like = argparse.Namespace(compiler="clang", target="msvc-elf", std="gnu++11", cc="fastcall", host_headers=False)
-    command = build_test.compile_command(build_test.load_probe(ROOT), like, source)
-    made, program = os.path.join(out, NAME + ".o"), os.path.join(out, NAME)
+    options = argparse.Namespace(compiler="clang", target="msvc-elf", std="gnu++11", cc="fastcall", host_headers=False)
+    command = build_test.compile_command(build_test.load_probe(ROOT), options, source)
+    object_file = os.path.join(out, NAME + ".o")
+    program = os.path.join(out, NAME)
     # Search DIR first, then this folder for missing headers.
     # Suppress warnings because the test headers define more than these checks use.
-    for step in (command[:-1] + ["-iquote", os.path.abspath(args.online), "-iquote", HERE, "-w", command[-1], "-o", made],
-                 ["clang++", "--target=i686-linux-gnu", "-fuse-ld=bfd", "-no-pie", made, "-o", program, "-lm"]):
+    for step in (command[:-1] + ["-iquote", os.path.abspath(args.online), "-iquote", HERE, "-w", command[-1], "-o", object_file],
+                 ["clang++", "--target=i686-linux-gnu", "-fuse-ld=bfd", "-no-pie", object_file, "-o", program, "-lm"]):
         p = subprocess.run(step, cwd=ROOT, capture_output=True, text=True)
         if p.returncode:
             print(p.stderr[-3000:])

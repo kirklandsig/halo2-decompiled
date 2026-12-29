@@ -118,7 +118,8 @@ static void port_test(void)
 		/* Which corner does the actor go to? First try five arbitrary points.
 		   Then use end and its reflection across the x axis as the two corners.
 		   The other three points lie on that axis, so the paths have equal lengths before
-		   rounding. Only the right path keeps its coordinate differences unrounded. */
+		   rounding. The console and the optimized port keep the coordinate differences
+		   unrounded only for the right path. The unoptimized port rounds them for both paths. */
 		result.preferred = path_is_right_corner_preferred(&start, &end, &path.center, &path.previous,
 			&path.current) ? k_right_corner : k_left_corner;
 		point2f origin = { start.x, 0.0f }, endpoint = { start.y, 0.0f };

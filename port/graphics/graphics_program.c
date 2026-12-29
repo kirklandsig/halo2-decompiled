@@ -30,28 +30,54 @@
      read back by the program as one input (g_vertex_shader_builtin_code moves input 9 to the
      first colour output).
 
-   The instructions' fields follow the public, open-source descriptions of
-   the graphics unit's vertex programs, said here in the port's own words
-   (and they decode g_vertex_shader_builtin_code into a program that does exactly what
-   interface_quad_set_material's and render_view_set_constants's constants are made for): in the
-   second word, the scalar operation (bits 25 to 27), the vector operation
-   (21 to 24), the constant (13 to 20, 96 being the game's address 0), the
-   input register (9 to 12), then operand A's negation and swizzle (8, and
-   two bits each from 6 down to 0); in the third word, A's temporary
-   register (28 to 31) and source kind (26, 27: 1 a temporary, 2 an
-   input, 3 a constant), B's negation (25), swizzle (17 to 24), temporary
-   (13 to 16) and kind (11, 12), C's negation (10), swizzle (2 to 9) and
-   the high two bits of its temporary (0, 1); in the fourth word, the low
-   two bits of C's temporary (30, 31), C's kind (28, 29), the vector
-   result's mask for a temporary (24 to 27), that temporary (20 to 23), the
-   scalar result's mask for a temporary (16 to 19), the mask for an output
-   (12 to 15), whether that output is an output register or a constant
-   (11), its address (3 to 10), whether it takes the scalar result (2),
-   whether the constant is indexed by the address register (1) and the
-   last instruction (0). A mask's bits are x (8), y, z and w (1). Temporary
-   12 is the position output itself. If an instruction has a vector
-   operation, its scalar result uses temporary 1 for any temporary write.
-   This holds even when the vector operation writes only an output.
+   The field layout follows the public, open-source descriptions of the
+   graphics unit's vertex programs. The port describes it here in its own
+   words. With this layout, g_vertex_shader_builtin_code does exactly what
+   the constants from interface_quad_set_material and render_view_set_constants
+   call for.
+
+   Each operand has a source kind. 1 selects a temporary register,
+   2 an input register and 3 a constant. A swizzle selects which source
+   component supplies each of x, y, z and w. Each selection takes two
+   bits, with x in the highest pair.
+
+   Second word
+     25 to 27  scalar operation
+     21 to 24  vector operation
+     13 to 20  constant index (96 is the game's address 0)
+      9 to 12  input register
+      8        negate A
+      0 to 7   A's swizzle
+
+   Third word
+     28 to 31  A's temporary register
+     26 to 27  A's source kind
+     25        negate B
+     17 to 24  B's swizzle
+     13 to 16  B's temporary register
+     11 to 12  B's source kind
+     10        negate C
+      2 to 9   C's swizzle
+      0 to 1   high two bits of C's temporary register number
+
+   Fourth word
+     30 to 31  low two bits of C's temporary register number
+     28 to 29  C's source kind
+     24 to 27  mask for writing the vector result to a temporary
+     20 to 23  result temporary register
+     16 to 19  mask for writing the scalar result to a temporary
+     12 to 15  output mask
+     11        1 for an output register, 0 for a constant
+      3 to 10  output address
+      2        1 for the scalar result, 0 for the vector result
+      1        add the offset from port_address_step to the constant index
+      0        last instruction
+
+   A mask selects x with 8, y with 4, z with 2 and w with 1.
+   Temporary 12 is the position output itself. If an instruction has
+   a vector operation, its scalar result uses temporary 1 for any
+   temporary write. This holds even when the vector operation writes
+   only an output.
 
    An instruction's fields are taken out of its words once,
    the first time its decoded fields are needed after loading (port_program_decode), and
@@ -625,8 +651,8 @@ static int port_program_blocks_on(void)
 
 /* Returns 1 if the selected vertex program can run in blocks. Returns 0 if its vertices must run one at
    a time: the program writes constants or uses an unknown operation, or a setting turns blocks off.
-   The first call for a program also stores its step count and the input registers it reads in
-   port_program_blocks, so call this before running a block.
+   Call this before running a block. When it returns 1, port_program_blocks
+   holds the program's step count and a mask of the input registers it reads.
 
    Each lane of a block matches port_program_run_steps bit for bit. HALO2_PORT_VERTEX_PLAN=check compares
    each lane with the words' interpreter (port_program_check). The reuse check in graphics_streams.c also

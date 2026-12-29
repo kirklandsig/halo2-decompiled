@@ -556,7 +556,8 @@ static bool six_frames_take(DWORD interval, long least, long most)
 	return false;
 }
 
-/* whether a frame that comes late, after six blanks and more, takes one more at most */
+/* Returns true if any try presents a frame in at most one vertical blank
+   after a 100 ms delay. At 60 Hz the delay spans about six blanks. */
 static bool late_frame_goes_on(void)
 {
 	for (int i = 0; i < PACE_TRIES; i++)

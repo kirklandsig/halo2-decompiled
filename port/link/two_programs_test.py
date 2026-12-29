@@ -80,7 +80,9 @@ void plant_copy_in_steps(void *a, size_t size) { void *from = plant_from(a); mem
 
 
 def plain(name):
-    """a COFF name as ELF has it: without the underscore the format puts before a C name"""
+    """Return the Windows symbol name in the form used for comparison with Linux.
+    Remove the import prefix __imp_ first. Then remove one leading underscore unless
+    the name ends in @ followed by a decimal byte count."""
     if name.startswith("__imp_"):
         name = name[6:]
     if name.startswith("_") and not ("@" in name and name.rsplit("@", 1)[1].isdigit()):

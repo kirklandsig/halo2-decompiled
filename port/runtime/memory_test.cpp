@@ -423,9 +423,10 @@ static void test_virtual_memory()
 	TEST_CHECK("VirtualFree", "frees each", VirtualFree(small, 0, MEM_RELEASE) && VirtualFree(pool, 0, MEM_RELEASE));
 }
 
-/* the physical memory's range (0x80061000 to 0x83145000, physical_memory_reserve_game_range) is held from the start:
-   the host cannot map there, and the game's other allocations never land there, even when they fill the address
-   space before XPhysicalAlloc */
+/* Checks that the runtime holds the game's physical memory range from startup.
+   physical_memory_reserve_game_range uses 0x80061000 up to but excluding 0x83145000.
+   The host cannot map pages there. Before XPhysicalAlloc, the test requests up
+   to 48 blocks of 64 MB and checks that none overlaps the range. */
 static void test_range_held()
 {
 	TEST_CHECK("XPhysicalAlloc", "the range is held before the call (start, middle, last page)",

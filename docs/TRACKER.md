@@ -1,9 +1,9 @@
 # Where the work stands
 
-Every function of the game matches since 24 December 2026, and
-[PROGRESS.md](PROGRESS.md) is the log of how that went. This page follows what
-came after it: making the source and the port easy to read, and making the
-port play well. Each batch of work that changes a number updates it here.
+Every function of the game and the physics library matches.
+[PROGRESS.md](PROGRESS.md) records that work. This page tracks how easy
+the code is to read, [what you can play](#the-port) on each system and
+[where to help](#pick-a-file).
 
 ## At a glance
 
@@ -20,15 +20,17 @@ port play well. Each batch of work that changes a number updates it here.
 
 ## What the percentage means, and what it does not
 
-It is the share of files in which a strict reader, who had never seen the
-project, **would not change a single thing**. One name that made the reader
-stop for a moment is enough to miss it.
+The percentages for full marks count files in which the reader
+**would not change a single thing**. One unclear name can cost a file
+full marks. The percentage of [finished files](#when-a-file-is-finished)
+counts files whose review and corrections are complete.
 
 - **It does not say how much of the port works.** The port plays the game from
   its first level to its end; [the table below](#the-port) has the systems.
-- **It does not say that the other files cannot be read.** A 4 means clear, with
-  one obstacle, and no file has less than a 3. In the source the obstacles behind
-  these marks are mended by now; the marks were given before that.
+- **A file can be clear without full marks.** A 4 means clear, with one
+  obstacle. No file in the table below scored less than 3. The table shows
+  the first reader's marks; in the game's source, the obstacles behind the
+  marks below 5 are already mended, and those marks were given before that.
 
 | Mark | The game's source | The port |
 | --- | ---: | ---: |
@@ -38,9 +40,6 @@ stop for a moment is enough to miss it.
 | 2 or 1 | 0 | 0 |
 | **Average** | **4.81 of 5** | **4.04 of 5** |
 
-We set the bar there on purpose. This is meant to be the lasting record of the
-game, so "good enough" is not the goal: no remark that holds stays open, in any
-file ([when a file is finished](#when-a-file-is-finished)).
 
 ## How a file is marked
 
@@ -66,72 +65,28 @@ files of the port are not in the counts yet.
 **Eleven files of the source stand apart.** Four hold stand-ins for library
 functions, and seven belong to the start of the physics solver. Only Anthropic's
 models have read them, and three of the seven stay word for word as they are, on
-purpose. Until 29 December 2026 this page did not count 28 files, mostly small
-headers that had just come from splitting larger ones.
+purpose. These eleven count towards the 3,762 source files, but the tables
+of marks cover the other 3,751.
 
 ### When a file is finished
 
-**Two different readers have gone through it from the first line to the last,
-every reason they gave has been checked against the code, and every reason that
-holds has been mended.**
+A file is finished when two different readers have read it in full, somebody
+has checked each proposed change against the code and all the changes that
+proved necessary have been made. Neither reader has to give it a 5.
 
-Until 28 December 2026 the rule was a 5 from both, so a file was read anew until
-it got one. That had no end: a strict reader nearly always finds one more thing
-to say, and in the last two rounds only about one open file in six reached its
-5. So the marks are still counted and shown here, but a file no longer waits for
-one. To see that the new rule keeps what it promises, a fresh reader looks at a
-sample of the finished files, and a reason that holds there opens the file
-again.
-
-**The first sample, 28 December 2026:** one finished file in twenty, 134 in all,
-drawn by lot, went to a reader who had not seen them.
-
-| Mark | Files |
-| --- | ---: |
-| 5, nothing to change | 42 (31%) |
-| 4, one obstacle | 84 (63%) |
-| 3, some work to understand | 8 (6%) |
-| 2 or 1 | 0 |
-
-Most reasons were a sentence that could say a little more. But about one file in
-twenty still had something that made the reader work. So all finished files got
-one more reading. It made 3,288 proposals, a second reader held each one against
-the code, and the 1,509 that it confirmed are in since 29 December 2026. That
-reading was the last one: the source is as clear as we know how to make it.
+A fresh reader checks a sample of finished files. If the code bears out a
+new objection, the file opens again.
 
 ## The game's source
 
-| Date (UTC) | Files | 5 from the first reader | 5 from both |
-| --- | ---: | ---: | ---: |
-| 2026-12-26, 23:00 | 3,721 | 1,616 (43%) | 1,085 (29%) |
-| 2026-12-27, 08:00 | 3,721 | 2,489 (67%) | 1,082 (29%) |
-| 2026-12-27, 11:30 | 3,744 | 2,910 (78%) | 1,070 (29%) |
-| 2026-12-27, 15:30 | 3,744 | 3,132 (84%) | 1,070 (29%) |
-| 2026-12-27, 17:30 | 3,744 | 3,241 (87%) | 1,070 (29%) |
-| 2026-12-27, 20:33 | 3,744 | 3,324 (89%) | 1,069 (29%) |
-| 2026-12-27, 22:08 | 3,744 | 3,391 (91%) | 1,068 (29%) |
-| 2026-12-28, 15:43 | 3,744 | 3,389 (91%) | 1,067 (28%) |
-| 2026-12-28, 20:41 | 3,737 | 3,382 (91%) | 1,524 (41%) |
-| 2026-12-29, 07:05 | 3,729 | 3,374 (90%) | 1,651 (44%) |
-| 2026-12-29, 09:23 | 3,751 | 3,374 (90%) | 1,333 (36%) |
-
-The second reader starts when the first one is through, so its number follows
-later. A file that is changed loses its marks until somebody reads it again. The
-last corrections touched over a thousand files, and so the number for both fell
-on 29 December. Every change on the way has to leave each function's bytes as they are.
+[At a glance](#at-a-glance) gives the current counts. The second reader
+starts after the first has finished. A change can cost a file its marks
+until it is read again. Every change must preserve each function's bytes.
 
 ## The port
 
-The port's own code is marked by the same rule. It began later:
-
-| Date (UTC) | Files | 5 from the first reader | Average mark |
-| --- | ---: | ---: | ---: |
-| 2026-12-27, 01:00 | 1,647 | 243 (15%) | 3.73 |
-| 2026-12-27, 12:30 | 1,720 | 342 (20%) | 3.87 |
-| 2026-12-27, 17:30 | 1,738 | 522 (30%) | 4.04 |
-| 2026-12-29, 11:18 | 1,730 | 517 (30%) | 4.04 |
-
-What a player gets on each system:
+The port's code gets [the same marks](#how-a-file-is-marked) as the
+game's source. The table below shows what you can play on each system.
 
 | | Windows | Linux | Android | Mac |
 | --- | --- | --- | --- | --- |
@@ -142,10 +97,11 @@ What a player gets on each system:
 | Map packs you own | yes | yes | yes | early |
 | Films and music | yes | needs decoders | yes | early |
 
-In work now:
+Android's **Settings** include [Wide picture](../port/android/docs/playing.md#the-wide-picture)
+and [Controller buttons](../port/android/docs/playing.md#the-controllers-buttons).
 
-- a switch for the wide picture and a page for the controller's buttons in the
-  Android app
+Work still in progress:
+
 - fewer short stops on slow phones
 - what testers write in
   [the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316)
@@ -156,9 +112,8 @@ says which settings change the game and why each is off until you ask.
 
 ## Pick a file
 
-[tracker/open_files.tsv](tracker/open_files.tsv) lists every file that is not
-finished, with its mark and what stopped the reader: a name, a comment, a
-number without a meaning, one thing written twice, a function that does too
-much. Take any of them.
+[tracker/open_files.tsv](tracker/open_files.tsv) lists files that scored
+below 5 on the first reading. Most rows say what stopped the reader.
+Check the file before taking it. The source may already have been corrected.
 [How to help](../README.md#how-to-help) says how to go on, for the source, the
 port and everything else.

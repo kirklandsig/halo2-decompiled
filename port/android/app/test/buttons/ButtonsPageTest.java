@@ -37,7 +37,7 @@ public class ButtonsPageTest {
         return line(wanted).text.contains("text " + R.string.press_button);
     }
 
-    // Whether a line shows this button of the controller. The stand-in texts have the place of each name in it.
+    // Returns true if the line shows this controller button. The stand-in numbers the names from A, starting at zero.
     private boolean shows(ConsoleButton wanted, int button) {
         return line(wanted).text.endsWith("name " + (button - BUTTON_A) + "]");
     }
@@ -143,7 +143,8 @@ public class ButtonsPageTest {
         // The page passes direction keys and the phone's own buttons to Android.
         // Neither answers the waiting line.
         assert !press(CONTROLLER, KEYCODE_DPAD_DOWN) && !press(PHONE, BUTTON_A) && waits(ConsoleButton.B);
-        // The controller's Back is the answer of a line that waits, and the page stays open.
+        // The controller's Back answers the waiting line and leaves the page open.
+        // Pads.button treats it as Select, so the saved code is 109.
         assert press(CONTROLLER, KEYCODE_BACK) && page.isShowing() && !waits(ConsoleButton.B);
         saved("B=109 BACK=97");
         // A second tap ends the waiting, and then the same button leaves.

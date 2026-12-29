@@ -3,8 +3,9 @@
 
    A level is read in parts, and each has its own rooms, walls and sounds. The
    game calls a part a structure (BSP). It is cut into clusters, about a room each,
-   and the openings between them are portals. What a part has too many of is left
-   out, as level_data.cpp does it for the rest of the level. The log says so once.
+   and the openings between them are portals. The game rejects a part with more
+   than 512 clusters. For the other lists checked here, the port leaves out what
+   does not fit and logs it once, as level_data.cpp does for the rest of the level.
 
    src/maps/map_tags_and_load_progress.cpp calls port_level_part_fits before it reads a
    part and port_level_part_data_fits after that (include/maps/level_limits.h).

@@ -85,12 +85,15 @@ static DWORD port_language_wanted(const char *list)
 	return 0;
 }
 
-/* The language: $HALO2_PORT_LANGUAGE (1-9), else the host's locale, else English
-   (1). Where no variable names a locale, on Windows and on a Mac's desktop, it is
-   the language the system itself is set to. Except on Windows $LANGUAGE goes
-   before the locale, as for the desktop's own programs: the list of the languages
-   the player wants, for a locale that only says how dates and numbers look.
-   Beside the C locale it says nothing */
+/* Return the game's language number. Use $HALO2_PORT_LANGUAGE if it is
+   between 1 and 9. Otherwise take the first nonempty locale from LC_ALL,
+   LC_MESSAGES and LANG. On Windows and Mac, use the system language if
+   none of these names a locale.
+   Outside Windows, try the player's LANGUAGE list before the locale.
+   Desktop programs do this because the locale may only describe how to
+   display dates and numbers. Ignore LANGUAGE if the locale is missing,
+   is POSIX or C, or starts with "C.".
+   Fall back to English (1) if no language is recognized. */
 PORT_EXPORT(XGetLanguage, "_XGetLanguage@0");
 DWORD WINAPI port_XGetLanguage(void)
 {
