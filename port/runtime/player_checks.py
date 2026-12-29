@@ -132,14 +132,14 @@ class PlayerRun:
     def full_log(self):
         """Return the current log including runtime lines, or an empty string if no log was written."""
         path = self.root / "log.txt"
-        return path.read_text(errors="replace") if path.exists() else ""
+        return path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
 
     def lines(self, name="log.txt"):
         """the program's own lines of a log, or None where there is none"""
         path = self.root / name
         if not path.exists():
             return None
-        return [line[len("port test: "):] for line in path.read_text(errors="replace").splitlines()
+        return [line[len("port test: "):] for line in path.read_text(encoding="utf-8", errors="replace").splitlines()
                 if line.startswith("port test: ")]
 
     def last(self):
