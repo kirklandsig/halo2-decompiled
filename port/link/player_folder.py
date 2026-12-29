@@ -457,10 +457,11 @@ the first start copies them. Or move that drives folder here, beside
 halo2-port.exe: then they are used where they are.
 """,
     "UPDATE": """
-Double-click update.cmd. It says which build this folder has and which one is the
-newest, and asks. If you type yes, it fetches the newest and puts it in this folder,
-where your saves, settings and map packs stay as they are. When it was stopped in the
-middle, start it again: it first puts the build from before back, without a question.
+Double-click update.cmd. If Windows says that it cannot verify the publisher, choose
+"Run". The file says which build this folder has and which one is the newest, and
+asks. If you type yes, it fetches the newest and puts it in this folder, where your
+saves, settings and map packs stay as they are. When it was stopped in the middle,
+start it again: it first puts the build from before back, without a question.
 The game itself never looks for a newer build. You can do it by hand too:
 """,
     "FIREWALL": """\
