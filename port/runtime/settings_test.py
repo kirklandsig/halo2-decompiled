@@ -570,6 +570,11 @@ def wanted(case, root):
                  for name, value in case.want.items()}, **case.seen)
 
 
+def paths_alike(values):
+    """the values with every path in the host's own spelling: Windows takes both kinds of slash"""
+    return {name: os.path.normpath(value) if os.path.isabs(value) else value for name, value in values.items()}
+
+
 def python_faults():
     """what settings.py gets wrong, a line each: the values and unusable lines of every case, its answer for one setting,
     and ranges of two numbers"""
@@ -580,6 +585,9 @@ def python_faults():
             if settings.takes(form, value) != (value in accepted):
                 found.append("settings.takes(%r, %r) disagrees with the range" % (form, value))
     for case in cases():
+        # (Windows has no file that its owner may not read by chmod)
+        if os.name == "nt" and case.shut == "file":
+            continue
         with tempfile.TemporaryDirectory(prefix="settings-") as root:
             path = make_file(case, root)
             env = dict(case.given, HALO2_PORT_ROOT=root, HOME=root, **({settings.FILE_SETTING: str(path)} if case.named else {}))
@@ -588,8 +596,8 @@ def python_faults():
             for name in case.seen:
                 if settings.get(name, env) != case.seen[name]:
                     found.append("%s: settings.get(%s) gives %r" % (case.what, name, settings.get(name, env)))
-            if {name: value for name, value in values.items() if name not in case.given} != {
-                    name: value for name, value in want.items() if name not in case.given}:
+            if paths_alike({name: value for name, value in values.items() if name not in case.given}) != paths_alike({
+                    name: value for name, value in want.items() if name not in case.given}):
                 found.append("%s: settings.py reads %r, not %r" % (case.what, values, want))
             if case.data is not None and case.wrong != [None] and not case.shut and env.get(settings.FILE_SETTING) != "0":
                 wrong = [number for number, _ in settings.parse(path.read_bytes(), str(path))[1]]
@@ -607,6 +615,9 @@ def shell_part(name):
 def shell_faults():
     """what the scripts' reader gets wrong, a line each: every case in dash and bash, for each name the case is about,
     and ~ for the home folder"""
+    # (the scripts are Linux's, and the bash on a Windows path may be WSL's, which gets none of env)
+    if os.name == "nt":
+        return []
     parts, found = {shell_part("play.sh"), shell_part("check-pc.sh")}, []
     if len(parts) != 1:
         return ["play.sh and check-pc.sh read the settings file in two ways"]
