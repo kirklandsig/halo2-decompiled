@@ -32,8 +32,7 @@ static void port_test(void)
 					long const blocks = (long)(samples / formats[format].samples_per_block);
 
 					expected_bytes = blocks * formats[format].bytes_per_block * channels[type];
-					/* The port's sound_voice_restart_stream passes channel type first and format second. */
-					bytes = sound_format_duration_to_bytes(type, format, rate, durations[i]);
+					bytes = sound_format_duration_to_bytes(format, type, rate, durations[i]);
 					mismatches += bytes != expected_bytes;
 				}
 			if (mismatches)
