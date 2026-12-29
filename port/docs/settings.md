@@ -241,11 +241,14 @@ These have no line in `settings_table.h`, so the log does not name them.
 
 ## More on some of them
 
-**Missing layers on a surface.** With floating-point depth, Vulkan checks the first time it draws on w
-outside a visibility test or a stipple pattern with holes. Look for `graphics: layer depth` in the log.
+**Missing layers on a surface.** With floating-point depth, and on Intel's cards with either depth format,
+Vulkan checks the first time it draws on w outside a visibility test or a stipple pattern with holes.
+Look for `graphics: layer depth` in the log.
 It gives the number of pixels missed by two passes over the same triangles, one testing equal depth and
 one testing less or equal. A pass with no misses needs no adjustment. If the fault repeats, the port tries
 the smallest offset it can verify, up to 200 steps. An incomplete or inconclusive check leaves the offset at zero.
+Intel's cards get one step even where the check finds nothing: on an Arc the missing parts come and go from picture to
+picture, and the check at the start does not see them.
 
 An explicit `HALO2_PORT_LAYERS_NEARER=0` skips the check and keeps the game's comparisons.
 A positive number moves later layers that test w for equality or less or equal, write no depth and have no

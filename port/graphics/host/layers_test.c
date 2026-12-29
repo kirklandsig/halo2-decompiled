@@ -42,7 +42,7 @@ int main(void)
 {
 	unsetenv("HALO2_PORT_LAYERS_NEARER");
 	port_pixel_layers_device(device_on, NULL);
-	test_check("fixed depth needs no trial", chosen(3) == 0 && !reads);
+	test_check("a device without the check gets no offset", chosen(3) == 0 && !reads);
 	port_pixel_layers_device(device_on, misses);
 	port_pixel_ahead = 1;
 	test_check("no draw while preparing shapes", chosen(3) == 0 && !reads);
@@ -105,8 +105,28 @@ int main(void)
 	transient = 1;
 	test_check("a miss that does not repeat gets no offset", chosen(3) == 0 && reads == bad_read + 3);
 	transient = 0;
+	/* a card whose misses come and go */
+	port_pixel_layers_device(device_on, misses);
+	port_pixel_layers_least(1);
+	port_pixel_ahead = 1;
+	test_check("the least counts for shapes made ahead of the check", chosen(0) == 1);
+	port_pixel_ahead = 0;
+	test_check("a clean check keeps the least", chosen(0) == 1);
+	D3D__RenderState[D3DRS_ZBIAS] = 1;
+	test_check("nor does the least move corners twice", chosen(0) == 0);
+	D3D__RenderState[D3DRS_ZBIAS] = 0;
+	port_pixel_layers_device(device_on, misses);
+	test_check("the check can ask for more than the least", chosen(3) == 3);
+	port_pixel_layers_device(device_on, misses);
+	missing_base = 1;
+	test_check("an inconclusive check keeps the least", chosen(3) == 1);
+	missing_base = 0;
+	on = 0;
+	test_check("a lost card leaves software alone with a least too", chosen(3) == 0);
+	on = 1;
+	int const before = reads;
 	port_pixel_layers_device(device_on, misses);
 	port_pixel_layers_nearer_choose(0);
-	test_check("explicit zero disables the check", chosen(3) == 0 && reads == bad_read + 3);
+	test_check("explicit zero disables the check and the least", chosen(3) == 0 && reads == before);
 	return test_done();
 }

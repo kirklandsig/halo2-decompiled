@@ -186,12 +186,14 @@ void __cdecl port_raster_lists_bytes(unsigned long bytes[2]);
    [5] Stages set up with a depth texture.
    [6] Pixels read through the shadow comparison. */
 void __cdecl port_pixel_kind_counts(unsigned long counts[7]);
-/* The floating-point depth check draws a square twice over a base layer.
+/* The depth check draws a square twice over a base layer.
    misses returns the total missed by the two tests, or -1 on an incomplete draw.
    A negative offset requests the control with both comparisons set to always.
-   Pass NULL for misses to disable the check on a device with fixed-point depth. */
+   Pass NULL for misses to disable the check on a device that needs none. */
 enum { PORT_LAYER_SIDE = 64, PORT_LAYER_SAMPLES = PORT_LAYER_SIDE * PORT_LAYER_SIDE };
 void __cdecl port_pixel_layers_device(int (*on)(void), int (*misses)(int steps, int *equal, int *less_equal));
+/* the steps that later layers get on that device even if the check finds that none are needed */
+void __cdecl port_pixel_layers_least(int steps);
 /* Override the number of steps for later layers. Restore the returned value after the test,
    including a negative value (unread setting or automatic choice). */
 float __cdecl port_pixel_layers_nearer_choose(float steps);

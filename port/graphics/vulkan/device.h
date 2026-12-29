@@ -131,13 +131,15 @@ static VkResult port_vk_instance_make(VkInstance *instance, int *version_11)
 #endif
 #endif
 
-/* Returns 1 if the chosen card is one of Qualcomm's, the Adreno chips of many phones. */
-static int port_vk_is_qualcomm(void)
+/* the makers' numbers in every driver's answer. Qualcomm makes the Adreno chips of many phones */
+enum { PORT_VK_QUALCOMM = 0x5143, PORT_VK_INTEL = 0x8086 };
+
+/* Returns 1 if the chosen card is one of this maker's. */
+static int port_vk_is_made_by(uint32_t maker)
 {
-	enum { QUALCOMM = 0x5143 }; /* the maker's number in every driver's answer */
 	port_vk_physical_device_properties card;
 	vkGetPhysicalDeviceProperties(port_vk_physical, &card);
-	return card.vendorID == QUALCOMM;
+	return card.vendorID == maker;
 }
 
 /* Chooses whether the triangles of the lighter way share their corners through an index buffer. Since they did, the menus
@@ -166,7 +168,7 @@ static void port_vk_light_choose(port_vk_physical_device_features const *has)
 {
 	char const *asked = getenv("HALO2_PORT_VULKAN_LIGHT");
 	int const chosen = asked && (*asked == '0' || *asked == '1') && !asked[1];
-	int const qualcomm = port_vk_is_qualcomm();
+	int const qualcomm = port_vk_is_made_by(PORT_VK_QUALCOMM);
 	VkPhysicalDeviceSubgroupProperties subgroups;
 	int const says = port_vk_subgroups_of(&subgroups) && subgroups.subgroupSize;
 	int const wide = says && subgroups.subgroupSize >= 64;
@@ -291,6 +293,7 @@ static void port_vk_depth_choose(void)
 	static uint32_t const formats[2] = { VK_FORMAT_D24_UNORM_S8_UINT, VK_FORMAT_D32_SFLOAT_S8_UINT };
 	char const *asked = getenv("HALO2_PORT_VULKAN_DEPTH_FLOAT");
 	int const first = (asked && !strcmp(asked, "1")) || port_vk_light;
+	int const intel = port_vk_is_made_by(PORT_VK_INTEL);
 	int k;
 	port_vk_depth_format = 0;
 	port_vk_depth_float = 0;
@@ -300,7 +303,11 @@ static void port_vk_depth_choose(void)
 			port_vk_depth_format = formats[k ^ first];
 			port_vk_depth_float = (k ^ first) == 1;
 		}
-	port_pixel_layers_device(port_vulkan_on, port_vk_depth_float ? port_vk_layer_misses : NULL);
+	/* An Intel Arc loses blocks of a surface's later layers with either depth format, others in each picture while the view
+	   stands still. The check at the start finds nothing there. One step nearer mends it, so Intel's cards get that step
+	   whatever the check finds. */
+	port_pixel_layers_device(port_vulkan_on, port_vk_depth_float || intel ? port_vk_layer_misses : NULL);
+	port_pixel_layers_least(intel ? 1 : 0);
 	port_shader_depth_float(port_vk_depth_float);
 	port_shader_nearest_told(port_vk_early_asked());
 }

@@ -228,10 +228,11 @@ static void port_pixel_begin_offset(struct port_pixel_state *state)
 
    The exact path writes whole depth steps even to a float buffer. The
    lighter path can keep fractions of a step. Check both on devices with
-   float depth before the first ordinary draw on w. By then the device
-   is open and its lock released.
+   float depth, and on Intel's with either format, before the first ordinary
+   draw on w. By then the device is open and its lock released.
    The drawing thread runs the check once, also after a change of card. */
 static int port_layer_steps;   /* -1 while the check is pending */
+static int port_layer_least;   /* the steps that the device takes whatever the check finds */
 static float port_pixel_layers_nearer = -1.0f;   /* -1 unread, -2 use the device's result */
 
 /* The software rasterizer also builds on its own. Only an open Vulkan device
@@ -244,6 +245,11 @@ void port_pixel_layers_device(int (*on)(void), int (*misses)(int, int *, int *))
 	port_layer_device_on = on;
 	port_layer_misses = misses;
 	port_layer_steps = misses ? -1 : 0;
+}
+
+void port_pixel_layers_least(int steps)
+{
+	port_layer_least = steps;
 }
 
 /* Override the setting for a test. The caller restores the returned value. */
@@ -293,6 +299,9 @@ static int port_layer_check(void)
 		fprintf(stderr, "graphics: layer depth: missed equal %d, less or equal %d of %d, nearer by %d step%s%s\n",
 			equal, less_equal, PORT_LAYER_SAMPLES, steps > 0 ? steps : 0, steps == 1 ? "" : "s",
 			steps < 0 ? " (check inconclusive)" : "");
+	if (port_layer_least > (steps > 0 ? steps : 0))
+		fprintf(stderr, "graphics: layer depth: this card takes at least %d step%s\n", port_layer_least,
+			port_layer_least == 1 ? "" : "s");
 	return steps > 0 ? steps : 0;
 }
 
@@ -319,10 +328,11 @@ static void port_pixel_begin_layer(struct port_pixel_state *state)
 			if (!port_stipple_rows(rows))
 				port_layer_steps = port_layer_check();
 		}
+		/* (the least counts while the check is pending too, so that shapes made ahead are those that the draws need) */
+		steps = (float)(port_layer_steps > port_layer_least ? port_layer_steps : port_layer_least);
 		/* A separate ZBIAS already moves the corners in port_target_bias. */
-		if (port_layer_steps <= 0 || D3D__RenderState[D3DRS_ZBIAS] || !port_layer_device_on())
+		if (steps <= 0.0f || D3D__RenderState[D3DRS_ZBIAS] || !port_layer_device_on())
 			return;
-		steps = (float)port_layer_steps;
 	}
 	if (steps == 0.0f || state->writes_depth || state->depth_offset ||
 		(state->depth_function != D3DCMP_LESSEQUAL && state->depth_function != D3DCMP_EQUAL))

@@ -72,9 +72,13 @@ CARDLESS_FOLDERS = ("/usr/share/vulkan/icd.d", "/etc/vulkan/icd.d", "/usr/local/
 CARDLESS_TESTS = {"pixel_test.cpp": 100, "draw_test.cpp": 5, "water_test.cpp": 200}    # shapes at least
 
 # made-up cards that answer as the usual ones of the three big makers do (host/vulkan_watch.c's WATCH_CARD), and
-# one whose first kind of memory the processor sees is not coherent (WATCH_STALE): the same tests, the same pictures
-MADE_CARDS = {"green": {"WATCH_CARD": "green"}, "red": {"WATCH_CARD": "red"}, "blue": {"WATCH_CARD": "blue"},
-              "stale": {"WATCH_CARD": "blue", "WATCH_STALE": "1"},
+# one whose first kind of memory the processor sees is not coherent (WATCH_STALE): the same tests, the same pictures.
+# Intel's cards draw a surface's later layers a step nearer (port_vk_depth_choose), and pixel_test.cpp holds the equal
+# test to the very step: LAYERS_AS_LAID leaves the layers where the game laid them. layers_test.c checks the step
+LAYERS_AS_LAID = {"HALO2_PORT_LAYERS_NEARER": "0"}
+MADE_CARDS = {"green": {"WATCH_CARD": "green"}, "red": {"WATCH_CARD": "red"},
+              "blue": dict(LAYERS_AS_LAID, WATCH_CARD="blue"),
+              "stale": dict(LAYERS_AS_LAID, WATCH_CARD="blue", WATCH_STALE="1"),
               # and four phones' chips
               "power": {"WATCH_CARD": "power"}, "adreno": {"WATCH_CARD": "adreno"}, "mali": {"WATCH_CARD": "mali"},
               "mali-small": {"WATCH_CARD": "mali-small"}}
