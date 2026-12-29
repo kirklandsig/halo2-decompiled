@@ -6,7 +6,7 @@
    Vulkan 1.0 is enough. "What it asks of the card" in ../docs/vulkan.md covers optional features and fallbacks.
    Part of graphics_vulkan.c. */
 
-#define PORT_VK_COLOUR_USES (VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | \
+#define PORT_VK_COLOR_USES (VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | \
 	VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT)
 #define PORT_VK_DEPTH_USES (VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | \
 	VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)
@@ -198,14 +198,19 @@ static int port_vk_early_asked(void)
 
 static VkExtent3D const port_vk_largest_target = { PORT_HOST_VIEWPORT_HALF, PORT_HOST_VIEWPORT_HALF, 1 };
 
-/* Two sloping triangles cover the square. Give each pass its own channel so one
-   read tells us whether the base covered every pixel and which tests missed.
-   The second program passes the vertex color through its final combiner and
-   has an alpha test that every pixel passes. Negative steps select a control
-   draw with the depth comparison set to always. */
+/* Counts pixels missed by the equal and less-or-equal passes and returns their sum.
+   Returns -1 if a clear, draw or read fails or the base misses any pixel.
+   Positive steps move both passes nearer and use less or equal for both.
+   Negative steps run the control with both depth comparisons set to always.
+
+   Two sloping triangles cover the square. One read gives all three results
+   because the base writes red, the first test green and the second blue.
+   Both tests pass the vertex color through the final combiner and use an
+   alpha test that every pixel should pass. */
 static int port_vk_layer_draw(struct port_target const *color, struct port_target const *depth, int steps,
 	int *equal, int *less_equal)
 {
+	enum { WRITE_RED = 0x10000, WRITE_GREEN = 0x100, WRITE_BLUE = 1 };
 	static struct port_triangle const triangles[] = {
 		{ .x = { 0, PORT_LAYER_SIDE, PORT_LAYER_SIDE }, .y = { 0, 0, PORT_LAYER_SIDE },
 		  .w = { 13000000, 4200000, 120000 }, .color = { { 1, 1, 1, 1 }, { 1, 1, 1, 1 }, { 1, 1, 1, 1 } } },
@@ -219,7 +224,8 @@ static int port_vk_layer_draw(struct port_target const *color, struct port_targe
 	memset(depth->bits, 0xff, PORT_LAYER_SAMPLES * sizeof(DWORD));
 	memset(color->bits, 0, PORT_LAYER_SAMPLES * sizeof(DWORD));
 	if (!port_vulkan_clear(color, 0, 0, color->width, color->height, 0) ||
-		!port_vulkan_clear_depth(depth, 0, 0, depth->width, depth->height, 3, 0xffffffffu))
+		!port_vulkan_clear_depth(depth, 0, 0, depth->width, depth->height,
+			PORT_VK_CLEAR_DEPTH | PORT_VK_CLEAR_STENCIL, 0xffffffffu))
 		return -1;
 	pixel.on = pixel.writes_depth = 1;
 	pixel.depth = D3DZB_USEW;
@@ -230,7 +236,7 @@ static int port_vk_layer_draw(struct port_target const *color, struct port_targe
 	pixel.depth_pitch = depth->pitch;
 	pixel.depth_width = depth->width;
 	pixel.depth_height = depth->height;
-	if (!port_vulkan_pixel_draw(color, triangles, 2, 0, 0, color->width, color->height, 0x10000, &pixel))
+	if (!port_vulkan_pixel_draw(color, triangles, 2, 0, 0, color->width, color->height, WRITE_RED, &pixel))
 		return -1;
 	pixel.writes_depth = 0;
 	pixel.program = pixel.alpha_test = 1;
@@ -240,29 +246,28 @@ static int port_vk_layer_draw(struct port_target const *color, struct port_targe
 	pixel.alpha_reference = 16;
 	pixel.depth_offset = steps > 0;
 	pixel.depth_offset_units = -(float)steps;
-	/* The existing layer workaround uses less or equal for both tests. */
 	pixel.depth_function = steps < 0 ? D3DCMP_ALWAYS : steps > 0 ? D3DCMP_LESSEQUAL : D3DCMP_EQUAL;
-	if (!port_vulkan_pixel_draw(color, triangles, 2, 0, 0, color->width, color->height, 0x100, &pixel))
+	if (!port_vulkan_pixel_draw(color, triangles, 2, 0, 0, color->width, color->height, WRITE_GREEN, &pixel))
 		return -1;
 	pixel.depth_function = steps < 0 ? D3DCMP_ALWAYS : D3DCMP_LESSEQUAL;
-	if (!port_vulkan_pixel_draw(color, triangles, 2, 0, 0, color->width, color->height, 1, &pixel) ||
+	if (!port_vulkan_pixel_draw(color, triangles, 2, 0, 0, color->width, color->height, WRITE_BLUE, &pixel) ||
 		!port_vulkan_read(color, color->bits))
 		return -1;
 	int green = 0, blue = 0;
 	for (i = 0; i < PORT_LAYER_SAMPLES; i++)
 	{
-		if (!(pixels[i] & 0x800000))
+		if (!(pixels[i] & (WRITE_RED << 7)))
 			return -1;
-		green += !(pixels[i] & 0x8000);
-		blue += !(pixels[i] & 0x80);
+		green += !(pixels[i] & (WRITE_GREEN << 7));
+		blue += !(pixels[i] & (WRITE_BLUE << 7));
 	}
 	*equal = green;
 	*less_equal = blue;
 	return green + blue;
 }
 
-/* Use private targets, never the game's current images. Release both images
-   before returning the block to the video allocator, including on a short draw. */
+/* Runs the layer trial on private targets and returns the total misses or -1 on failure.
+   Release both images before freeing their shared block, even if the trial failed. */
 static int port_vk_layer_misses(int steps, int *equal, int *less_equal)
 {
 	int misses = -1;
@@ -270,7 +275,7 @@ static int port_vk_layer_misses(int steps, int *equal, int *less_equal)
 	if (bits)
 	{
 		struct port_target color = { port_video_physical(bits), bits, PORT_LAYER_SIDE, PORT_LAYER_SIDE,
-			PORT_LAYER_SIDE * sizeof(DWORD), 0x12, 0, 0 };
+			PORT_LAYER_SIDE * sizeof(DWORD), PORT_VK_LINEAR_ARGB8888, 0, 0 };
 		BYTE *words = bits + PORT_LAYER_SAMPLES * sizeof(DWORD);
 		struct port_target depth = { port_video_physical(words), words, PORT_LAYER_SIDE, PORT_LAYER_SIDE,
 			PORT_LAYER_SIDE * sizeof(DWORD), PORT_DEPTH_FORMAT, 1, 0 };
@@ -336,7 +341,7 @@ static char const *port_vk_ordered_ask(VkPhysicalDeviceRasterizationOrderAttachm
 	reads->sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_FEATURES_EXT;
 	features_of(port_vk_physical, &features);
 	port_vk_blend_reads = reads->rasterizationOrderColorAttachmentAccess &&
-		port_vk_image_fits(VK_FORMAT_B8G8R8A8_UNORM, PORT_VK_COLOUR_USES | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT,
+		port_vk_image_fits(VK_FORMAT_B8G8R8A8_UNORM, PORT_VK_COLOR_USES | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT,
 			&port_vk_largest_target, 1, 1);
 	port_vk_depth_reads = port_vk_blend_reads && reads->rasterizationOrderDepthAttachmentAccess &&
 		port_vk_early_asked() && port_vk_depth_format &&
@@ -457,11 +462,11 @@ static int port_vk_submits_make(void)
 }
 
 /* Add the color attachment and allow ordered reads when the shader blends the target. */
-static void port_vk_add_colour(VkSubpassDescription *subpass, VkAttachmentDescription *part,
-	VkAttachmentReference *ref, uint32_t format, int colour)
+static void port_vk_add_color(VkSubpassDescription *subpass, VkAttachmentDescription *part,
+	VkAttachmentReference *ref, uint32_t format, int color_start)
 {
 	part->format = format;
-	part->loadOp = colour == PORT_VK_CLEARED ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
+	part->loadOp = color_start == PORT_VK_CLEARED ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
 	part->stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
 	part->stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
 	part->initialLayout = part->finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -535,7 +540,7 @@ static void port_vk_set_pass_dependencies(VkSubpassDependency order[3])
 /* Creates a render pass and returns 1 on success. On failure, sets *pass to VK_NULL_HANDLE and returns 0.
    Each color or depth attachment is absent, loaded or cleared at the start (state.h).
    format gives the color image's format. Attachments the shader reads use the general layout during the subpass. */
-static int port_vk_pass_make(uint32_t format, int colour, int depth, VkRenderPass *pass)
+static int port_vk_pass_make(uint32_t format, int color_start, int depth, VkRenderPass *pass)
 {
 	VkAttachmentDescription parts[2] = { 0 };
 	VkAttachmentReference attachment_refs[2];
@@ -544,14 +549,14 @@ static int port_vk_pass_make(uint32_t format, int colour, int depth, VkRenderPas
 	VkRenderPassCreateInfo info = { 0 };
 	uint32_t count = 0, i;
 	subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-	if (colour)
+	if (color_start)
 	{
-		port_vk_add_colour(&subpass, &parts[count], &attachment_refs[count], format, colour);
+		port_vk_add_color(&subpass, &parts[count], &attachment_refs[count], format, color_start);
 		count++;
 	}
 	if (depth)
 	{
-		port_vk_add_depth(&subpass, &parts[count], &attachment_refs[count], depth, colour && port_vk_depth_reads);
+		port_vk_add_depth(&subpass, &parts[count], &attachment_refs[count], depth, color_start && port_vk_depth_reads);
 		count++;
 	}
 	for (i = 0; i < count; i++)
@@ -582,11 +587,11 @@ static int port_vk_pass_make(uint32_t format, int colour, int depth, VkRenderPas
    Returns 1 if all the required passes are ready. */
 static int port_vk_passes_make(void)
 {
-	int colour, depth;
-	for (colour = PORT_VK_ABSENT; colour < PORT_VK_STARTS; colour++)
+	int color_start, depth;
+	for (color_start = PORT_VK_ABSENT; color_start < PORT_VK_STARTS; color_start++)
 		for (depth = PORT_VK_ABSENT; depth < (port_vk_depth_format ? PORT_VK_STARTS : PORT_VK_KEPT); depth++)
-			if ((colour || depth) &&
-				!port_vk_pass_make(VK_FORMAT_B8G8R8A8_UNORM, colour, depth, &port_vk_passes[colour][depth]))
+			if ((color_start || depth) &&
+				!port_vk_pass_make(VK_FORMAT_B8G8R8A8_UNORM, color_start, depth, &port_vk_passes[color_start][depth]))
 				return 0;
 	return !port_vk_depth_format || port_vk_pass_make(VK_FORMAT_R8_UNORM, PORT_VK_KEPT, PORT_VK_KEPT, &port_vk_stencil_pass);
 }
@@ -607,7 +612,7 @@ static int port_vulkan_start_one(void)
 		return port_vulkan_fail(port_vk_refused("no Vulkan instance", made));
 	if (!port_vulkan_pick())
 		return 0;
-	if (!port_vk_image_fits(VK_FORMAT_B8G8R8A8_UNORM, PORT_VK_COLOUR_USES, &port_vk_largest_target, 1, 1))
+	if (!port_vk_image_fits(VK_FORMAT_B8G8R8A8_UNORM, PORT_VK_COLOR_USES, &port_vk_largest_target, 1, 1))
 		return port_vulkan_fail("the card draws on no image of the game's pixels, blue first");
 	if (!port_vk_prepare_device() || !port_vk_submits_make())
 		return 0;

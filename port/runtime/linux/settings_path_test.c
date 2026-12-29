@@ -7,7 +7,9 @@
 /* Keep the test independent of the user's home folder. */
 int port_home_path(char *folder, size_t size) { return -1; }
 
-/* Check that only whole alternatives match, including in the description of a bad value. */
+/* Return zero if both the value check and the error description use whole
+   alternatives. In "host|file", "hos" misses "host" but qualifies as a file
+   path. Only "address" and "addresses" should expand in the description. */
 static int test_alternatives(void)
 {
 	struct port_text words = {0};

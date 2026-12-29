@@ -117,7 +117,7 @@ static int marks_of(struct port_shader_key const *key)
 
    An input word has one byte for each of A, B, C and D, from the top. The byte's low four bits are the register
    (PORT_REG_ in graphics_plan.h), 0x10 takes the register's alpha, and the top three bits are the mapping (the table
-   at the head of graphics_plan_colour.c).
+   at the head of graphics_plan_color.c).
    In the final stage, E, F and G occupy the top three bytes of final_efg, so 0x1c00 reads R0's alpha for G.
    An output word has the registers that receive C * D, A * B and their sum, four bits each from the lowest.
    Bits 12 and 13 turn the respective RGB products into dot products. Bit 14 selects one product by R0's

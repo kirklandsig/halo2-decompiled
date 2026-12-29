@@ -5,7 +5,12 @@
    game's reads and updates. part_late_mouse() begins the mouse capture
    tests. part_focus() checks input as focus changes. part_pads() begins
    the tests of gamepads sharing a port with the keyboard. part_script()
-   checks scripted input without focus. */
+   checks scripted input without focus.
+
+   part_menus() follows the keyboard across menus and player seats.
+   part_actions() checks action bindings through weapon and vehicle
+   changes. part_crouch() and part_mouse_crouch() compare movement
+   from keys and the mouse on the first read of a crouch. */
 
 #include "../../include/players/gamepad_buttons.h"
 
@@ -78,7 +83,12 @@ static void updated_picture(double seconds, int analog, unsigned button)
 	}
 }
 
-#define KEY_LCTRL 224
+/* USB key numbers used by the simulated library. */
+enum
+{
+	KEY_A = 4, KEY_C = 6, KEY_F = 9, KEY_G = 10, KEY_Q = 20, KEY_R = 21, KEY_V = 25, KEY_W = 26,
+	KEY_ESCAPE = 41, KEY_LCTRL = 224, KEY_LSHIFT = 225
+};
 #define LEFT_STICK_IN 0x40u
 
 /* Check that the game sees each tap once at every tested frame rate. */
@@ -194,6 +204,232 @@ static void part_tap(void)
 	check_wheel_notches();
 	check_held_key();
 	check_tap_without_updates();
+}
+
+/* Follow the keyboard after the title has exchanged two players' seats.
+   A menu for one player need not stop play for the other. */
+static void part_menus(void)
+{
+	enum { start = 0x10, up = 1 };
+	const double play_report_timeout = 0.5, ten_milliseconds = 0.01;
+	reported_screen = PORT_WINDOW_TITLE_SCREEN;
+	present();
+	tap(KEY_ESCAPE);
+	read_pad();
+	check("menus", "Escape still starts at the title", pad.buttons == start && !pad.analog[_gamepad_button_b]);
+	reported_screen = PORT_WINDOW_TYPING;
+	read_pad();
+	tap(KEY_ESCAPE);
+	port_window_report_input_mode(0, 1);
+	push_button(1, 1);
+	read_pad();
+	check("menus", "the name editor keeps Start for Done and the trigger for the cursor",
+		pad.buttons == start && pad.analog[_gamepad_button_right_trigger] == 255);
+	push_button(1, 0);
+	reported_screen = PORT_WINDOW_MENU;
+	read_pad();
+	keyboard_seat = 1;
+	port_window_report_input_mode(0, 0);
+	push_key(KEY_W, 1);
+	read_pad();
+	check("menus", "another player's return to play leaves W on the direction pad", pad.buttons == up && !pad.left_y);
+	port_window_report_input_mode(1, 0);
+	read_pad();
+	check("menus", "holding W as play begins does not move the player", nothing_held());
+	push_key(KEY_W, 0);
+	push_key(KEY_W, 1);
+	push_key(KEY_ESCAPE, 1);
+	push_button(1, 1);
+	port_window_report_input_mode(0, 1);
+	read_pad();
+	check("menus", "the other player's menu leaves W running, Escape on Start and a click on fire",
+		pad.left_y == 32767 && pad.buttons == start && pad.analog[_gamepad_button_right_trigger] == 255);
+	port_window_report_input_mode(1, 1);
+	read_pad();
+	check("menus", "opening pause releases W, Escape and the mouse button", nothing_held());
+	push_key(KEY_W, 1);
+	read_pad();
+	check("menus", "a repeated key down cannot move the menu", nothing_held());
+	push_key(KEY_W, 0);
+	push_key(KEY_ESCAPE, 0);
+	push_button(1, 0);
+	read_pad();
+	push_key(KEY_ESCAPE, 1);
+	read_pad();
+	check("menus", "a fresh Escape goes back", pad.analog[_gamepad_button_b] == 255 && !pad.buttons);
+	port_window_report_input_mode(1, 0);
+	read_pad();
+	check("menus", "holding Escape on return does not reopen pause", nothing_held());
+	push_key(KEY_ESCAPE, 0);
+	push_key(KEY_W, 1);
+	read_pad();
+	advance_test_clock(play_report_timeout + ten_milliseconds);
+	read_pad();
+	check("menus", "loading without a report lets go of the running key", nothing_held());
+	push_key(KEY_W, 0);
+	tap(KEY_W);
+	read_pad();
+	check("menus", "a fresh W moves through the menu after loading", pad.buttons == up && !pad.left_y);
+}
+
+/* Keep the right button down while picking up the second weapon. */
+static void check_weapon_changes(const struct port_window_actions *foot)
+{
+	enum { right = 3, zoom = 0x80, lt = _gamepad_button_left_trigger };
+	struct port_window_actions dual;
+	memset(&dual, -1, sizeof(dual));
+	dual.button[PORT_WINDOW_LEFT_WEAPON] = lt;
+
+	push_button(right, 1);
+	read_pad();
+	check("actions", "a right click zooms without firing or throwing", pad.buttons == zoom && !pad.analog[lt]);
+	port_window_set_actions(&dual);
+	read_pad();
+	check("actions", "picking up a weapon releases zoom and W stays down",
+		!pad.buttons && !pad.analog[lt] && pad.left_y == 32767);
+	push_button(right, 0);
+	push_button(right, 1);
+	push_key(KEY_G, 1);
+	read_pad();
+	check("actions", "a fresh click fires the left weapon without zoom", !pad.buttons && pad.analog[lt] == 255);
+	push_wheel(3);
+	read_pad();
+	port_window_set_actions(foot);
+	read_pad();
+	check("actions", "dropping the weapon releases the trigger, including G held while inactive",
+		!pad.buttons && !pad.analog[lt] && pad.left_y == 32767);
+	port_window_set_actions(&dual);
+	read_pad();
+	check("actions", "neither the held click nor the rest of the wheel fires on return", !pad.analog[lt]);
+	push_button(right, 0);
+	push_key(KEY_G, 0);
+	port_window_set_actions(foot);
+	read_pad();
+	push_key(KEY_G, 1);
+	read_pad();
+	check("actions", "G alone throws", pad.analog[lt] == 255 && !pad.buttons);
+}
+
+/* F can boost or do a trick. The first available action on F wins. */
+static void check_vehicle_priority(void)
+{
+	enum { lt = _gamepad_button_left_trigger, rt = _gamepad_button_right_trigger };
+	struct port_window_actions flight;
+	memset(&flight, -1, sizeof(flight));
+	flight.seat = 0;
+	flight.button[PORT_WINDOW_BOOST] = rt;
+	flight.button[PORT_WINDOW_TRICK] = _gamepad_button_a;
+
+	port_window_set_actions(&flight);
+	read_pad();
+	check("actions", "entering the seat stops the grenade and keeps movement", !pad.analog[lt] && pad.left_y == 32767);
+	tap(KEY_F);
+	tap(KEY_R);
+	tap(KEY_V);
+	read_pad();
+	check("actions", "boost before trick takes the swapped trigger, brake and secondary do nothing",
+		pad.analog[rt] == 255 && !pad.analog[lt] && !pad.analog[_gamepad_button_a]);
+	tap(KEY_Q);
+	read_pad();
+	check("actions", "trick presses jump alone", pad.analog[_gamepad_button_a] == 255 && !pad.analog[rt]);
+}
+
+/* Move between two seats with identical controls, then get out. */
+static void check_seat_changes(const struct port_window_actions *foot)
+{
+	enum { lt = _gamepad_button_left_trigger };
+	struct port_window_actions driver;
+	memset(&driver, -1, sizeof(driver));
+	driver.seat = 0;
+	driver.button[PORT_WINDOW_BRAKE] = _gamepad_button_a;
+	driver.button[PORT_WINDOW_HANDBRAKE] = lt;
+	driver.button[PORT_WINDOW_SECONDARY] = _gamepad_button_b;
+	port_window_set_actions(&driver);
+	push_key(KEY_R, 1);
+	tap(KEY_V);
+	push_wheel(1);
+	read_pad();
+	check("actions", "brake, handbrake and secondary reach their own buttons",
+		pad.analog[_gamepad_button_a] && pad.analog[lt] && pad.analog[_gamepad_button_b]);
+	driver.seat++;
+	port_window_set_actions(&driver);
+	read_pad();
+	check("actions", "changing seats releases the actions but keeps W down",
+		!pad.analog[_gamepad_button_a] && !pad.analog[lt] && !pad.analog[_gamepad_button_b] && pad.left_y == 32767);
+	push_wheel(-1);
+	read_pad();
+	port_window_set_actions(foot);
+	read_pad();
+	check("actions", "a weapon switch on the other wheel direction finishes", pad.analog[_gamepad_button_y] == 255);
+}
+
+/* Start on foot and keep W down throughout the changes. */
+static void part_actions(void)
+{
+	struct port_window_actions foot;
+	memset(&foot, -1, sizeof(foot));
+	foot.button[PORT_WINDOW_ZOOM] = _gamepad_button_right_stick;
+	foot.button[PORT_WINDOW_GRENADE] = _gamepad_button_left_trigger;
+
+	setenv("HALO2_PORT_WINDOW_MAP", "leftweapon:mouseright, zoom:mouseright, grenade:g,"
+		"boost:f,trick:f,trick:q,brake:r,secondary:v,handbrake:wheelup,leftweapon:wheelup", 1);
+	present();
+	check("actions", "only the keyboard player reports actions in play",
+		!port_window_report_input_mode(1, 0) && port_window_report_input_mode(0, 0));
+	port_window_set_actions(&foot);
+	push_key(KEY_W, 1);
+	check_weapon_changes(&foot);
+	check_vehicle_priority();
+	check_seat_changes(&foot);
+}
+
+static void part_crouch(void)
+{
+	setenv("HALO2_PORT_WINDOW_PLAYER", "first", 1);
+	setenv("HALO2_PORT_WINDOW_WALK", "0.2", 1);
+	setenv("HALO2_PORT_WINDOW_MAP", "leftstick:c,leftstick:v", 1);
+	present();
+	push_key(KEY_W, 1);
+	read_pad();
+	push_key(KEY_C, 1);
+	advance_test_clock(.6);
+	present();
+	read_pad();
+	check("crouch", "a frame without a read leaves the first push for the game",
+		pad.buttons == LEFT_STICK_IN && pad.left_y == 20883);
+	read_pad();
+	check("crouch", "the next read has a full run", pad.buttons == LEFT_STICK_IN && pad.left_y == 32767);
+	push_key(KEY_V, 1); /* The second key for the same button. */
+	push_key(KEY_C, 0);
+	read_pad();
+	check("crouch", "the other key keeps the button down without a second dip", pad.left_y == 32767);
+	push_key(KEY_V, 0);
+	read_pad();
+	push_key(KEY_A, 1);
+	push_key(KEY_V, 1);
+	read_pad();
+	check("crouch", "both diagonal axes ease on a new press of the remapped button",
+		pad.buttons == LEFT_STICK_IN && pad.left_x == -14941 && pad.left_y == 14941);
+	read_pad();
+	check("crouch", "both ends return while held", pad.left_x == -32768 && pad.left_y == 32767);
+	push_key(KEY_V, 0);
+	read_pad();
+	push_key(KEY_LSHIFT, 1);
+	tap(KEY_C);
+	read_pad();
+	check("crouch", "a slow walk stays slow", pad.buttons == LEFT_STICK_IN && pad.left_x == -13753 && pad.left_y == 13753);
+}
+
+static void part_mouse_crouch(void)
+{
+	setenv("HALO2_PORT_WINDOW_MAP", "leftx:mousex", 1);
+	present();
+	push_motion(100, 0);
+	tap(KEY_C);
+	present();
+	read_pad();
+	check("crouch", "a mouse alone on the left stick keeps its speed",
+		pad.buttons == LEFT_STICK_IN && pad.left_x == 32767);
 }
 
 /* ---- the mouse's capture, the pointer's place and the click that returns ---- */

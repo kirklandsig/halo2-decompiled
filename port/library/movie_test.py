@@ -40,8 +40,8 @@ import test_settings  # noqa: E402  (port/test_settings.py)
 SKIP, FILL, RAW = 0, 6, 9
 COUNT_BIAS = 511
 # Each plane starts with 23 four-bit code selectors. Seven select the block and sub-block
-# types, low colour nibble, pattern, two motion components and run length. Each previous
-# high colour nibble selects one of 16 more tables for the next high nibble.
+# types, low color nibble, pattern, two motion components and run length. Each previous
+# high color nibble selects one of 16 more tables for the next high nibble.
 CODE_TABLE_BITS = (7 + 16) * 4
 # Ten little-endian words follow the four-byte signature and revision.
 HEADER_WORD_COUNT = 10
@@ -107,7 +107,7 @@ def plane(bits, rows, width):
     across = len(rows[0])
     wide = (max(width, 8) + 7) & ~7
     count_bits = count_width(wide >> 3)
-    colour_bits = count_width(across * 64)
+    color_bits = count_width(across * 64)
     bits.put(0, CODE_TABLE_BITS)  # select the plain code for every table
     need = [sum(1 if kind == FILL else 64 if kind == RAW else 0 for kind, _ in row) for row in rows]
     waiting, finished = 0, False
@@ -124,16 +124,16 @@ def plane(bits, rows, width):
         if r == 0:
             bits.put(0, count_width(wide >> 4))    # no kinds of smaller blocks
         if not finished and not waiting:
-            # When the decoder runs out of colours, supply the next row that needs any.
+            # When the decoder runs out of colors, supply the next row that needs any.
             # Rows of SKIP blocks consume none.
             ahead = next((q for q in range(r, len(rows)) if need[q]), None)
             if ahead is None:
-                bits.put(0, colour_bits)
+                bits.put(0, color_bits)
                 finished = True
             else:
                 values = [v for kind, data in rows[ahead]
                           for v in ([data] if kind == FILL else data if kind == RAW else [])]
-                bits.put(len(values), colour_bits)
+                bits.put(len(values), color_bits)
                 alike = len(set(values)) == 1
                 bits.put(1 if alike else 0, 1)
                 for v in values[:1] if alike else values:
@@ -153,12 +153,12 @@ def picture(luma, u, v, width):
     bits = Bits()
     bits.put(0, 32)
     plane(bits, luma, width)
-    plane(bits, v, width >> 1)   # the second colour plane comes first
+    plane(bits, v, width >> 1)   # the second color plane comes first
     plane(bits, u, width >> 1)
     return bits.bytes()
 
 
-def one_colour(y, u, v):
+def one_color(y, u, v):
     """a picture of the newest revision: each plane one value"""
     bits = Bits()
     bits.put(0, 32)
@@ -244,7 +244,7 @@ def film(pictures, packets=None, width=64, height=48, rate=RATE, revision=b"i", 
 # ---- the made-up film: twelve squares of 16 by 16 ----
 
 def scene(i):
-    """picture i: for each square its brightness blocks and its two colour blocks"""
+    """picture i: for each square its brightness blocks and its two color blocks"""
     squares = []
     for index in range(12):
         across = index % 4
@@ -267,7 +267,7 @@ def given_luma(x, y):
     return 16 + (x * 13 + y * 7) % 200
 
 
-def given_colour(x, y):
+def given_color(x, y):
     return 64 + 8 * x + 4 * y
 
 
@@ -281,13 +281,13 @@ def scene_picture(i):
             for bx in range(2):
                 luma[down * 2 + by][across * 2 + bx] = light if light[0] != RAW else (
                     RAW, [given_luma(8 * bx + x, 8 * by + y) for y in range(8) for x in range(8)])
-        u[down][across] = first if first[0] != RAW else (RAW, [given_colour(x, y) for y in range(8) for x in range(8)])
+        u[down][across] = first if first[0] != RAW else (RAW, [given_color(x, y) for y in range(8) for x in range(8)])
         v[down][across] = second
     return picture(luma, u, v, 64)
 
 
 def rgb(y, u, v):
-    """Convert the plain film's limited-range brightness and colour differences to red, green and blue."""
+    """Convert the plain film's limited-range brightness and color differences to red, green and blue."""
     light = 298 * (y - 16) + 128
     r, b = 409 * (v - 128), 516 * (u - 128)
     gu, gv = -100 * (u - 128), -208 * (v - 128)
@@ -303,7 +303,7 @@ def scene_pixels(i):
         elif index == 5:
             y, u, v = 16 + 4 * (i % 50), 128, 128
         elif index == 6:
-            y, u, v = given_luma(8, 8), given_colour(4, 4), 128
+            y, u, v = given_luma(8, 8), given_color(4, 4), 128
         elif index == 7:
             y, u, v = 60 + 4 * (i // 4), 100 + 4 * (i // 4), 128
         else:
@@ -585,14 +585,14 @@ def check_stereo_recording(cases, sound_file):
 
 
 # Compare the first five squares with pure white, black, red, green and blue.
-def check_colour_bars_are_pure(cases, said):
+def check_color_bars_are_pure(cases, said):
     bars = [tuple(int(p[k:k + 2], 16) for k in (0, 2, 4)) for p in said["pictures"][0]["pixels"][:5]] \
         if said["pictures"] else []
     cases.check("white, black, red, green and blue of the films' range come out pure (%s)" % bars,
                 len(bars) == 5 and all(abs(a - b) <= 3 for got, want in zip(bars, PURE) for a, b in zip(got, want)))
 
 
-# Use the first run for the record, stream, recorded samples and colour bars.
+# Use the first run for the record, stream, recorded samples and color bars.
 def check_plain_film(cases, plain, sound_file):
     said = cases.play(plain, "samples=1", "played=%s" % sound_file)
     check_every_picture_keeps_time_with_sound(cases, said)
@@ -605,7 +605,7 @@ def check_plain_film(cases, plain, sound_file):
     check_stream_waits_for_the_clock_and_closes(cases, device)
     check_stereo_levels_reach_the_device(cases, said)
     check_stereo_recording(cases, sound_file)
-    check_colour_bars_are_pure(cases, said)
+    check_color_bars_are_pure(cases, said)
 
 
 # ---- the game's levels ----
@@ -934,7 +934,7 @@ def check_picture_placement(cases, plain):
 
 # ---- other shapes of film ----
 
-# Check the colours and rate of a silent 40 by 24 film.
+# Check the colors and rate of a silent 40 by 24 film.
 def check_silent_film_plays_at_twelve_pictures_a_second(cases):
     luma = [[(FILL, 50 + 10 * bx + 30 * by) for bx in range(5)] for by in range(3)]
     u = [[(FILL, 100 + 10 * bx) for bx in range(3)] for _ in range(2)]
@@ -949,12 +949,12 @@ def check_silent_film_plays_at_twelve_pictures_a_second(cases):
                 not within("its length", [float(said["end"]["seconds"])], 2 / 12, 2 / 12 + WAIT))
 
 
-# Check grey and red in a film that uses the whole byte for brightness.
+# Check gray and red in a film that uses the whole byte for brightness.
 def check_newest_revision_uses_full_brightness_range(cases):
-    newest = cases.write("newest.film", film([one_colour(128, 128, 128), one_colour(76, 85, 255)] * 2, width=16,
+    newest = cases.write("newest.film", film([one_color(128, 128, 128), one_color(76, 85, 255)] * 2, width=16,
                                              height=16, rate=(30, 1), revision=b"k"))
     said = cases.play(newest, "samples=1")
-    cases.check("the newest revision's film uses all of a byte for brightness: grey stays 128, red is pure",
+    cases.check("the newest revision's film uses all of a byte for brightness: gray stays 128, red is pure",
                 said["done"] and [p["pixels"] for p in said["pictures"][:2]] == [["808080"], ["fe0000"]])
 
 
@@ -1088,12 +1088,12 @@ def check_refused_packet_plays_as_silence(cases, frames, packets, sound_file):
 
 
 # Check that an impossible decoded length leaves the total number of sound frames intact.
-def check_bad_packet_length_preserves_later_sound(cases, frames, packets):
+def check_bad_packet_length_preserves_frame_count(cases, frames, packets):
     # Claim 1 GB of decoded sound but keep the packet data intact.
     # The player uses the previous packet's decoded length when the claim exceeds two seconds.
     endless = packets[:20] + [struct.pack("<I", 1 << 30) + packets[20][4:]] + packets[21:]
     said = cases.play(cases.write("bad.film", film(frames, endless, channels=2)))
-    cases.check("a sound packet with a damaged length: the film plays on, and no sound behind it is lost",
+    cases.check("an invalid sound packet length leaves playback and the total sound frame count intact",
                 not find_playback_problems(said, PLAIN_COUNT, squares=False) and
                 said["device"]["frames"] == str(PLAIN_COUNT * BLOCK))
 
@@ -1118,7 +1118,7 @@ def check_damaged_frames(cases, whole_bytes, sound_file):
                                       film([stub] + frames[1:], packets, channels=2), 0, damaged)
     check_broken_first_picture_leaves_black(cases, said)
     check_refused_packet_plays_as_silence(cases, frames, packets, sound_file)
-    check_bad_packet_length_preserves_later_sound(cases, frames, packets)
+    check_bad_packet_length_preserves_frame_count(cases, frames, packets)
 
 
 # ---- the buttons that end a film ----

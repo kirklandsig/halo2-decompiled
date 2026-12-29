@@ -60,7 +60,8 @@ enum
 	/* the window's own, which no gamepad has: while it is held, the left
 	   stick's keys push that part of the way */
 	PORT_WINDOW_WALK = PORT_WINDOW_AXES + 4,
-	PORT_WINDOW_ELEMENTS
+	PORT_WINDOW_FIRST_ACTION,
+	PORT_WINDOW_ELEMENTS = PORT_WINDOW_FIRST_ACTION + PORT_WINDOW_ACTION_COUNT
 };
 
 enum { PORT_WINDOW_KEY, PORT_WINDOW_BUTTON, PORT_WINDOW_WHEEL, PORT_WINDOW_MOTION };
@@ -76,6 +77,8 @@ struct port_window_input
 struct port_window_binding
 {
 	unsigned char element;
+	unsigned char by_player; /* explicitly assigned, even if it repeats a default */
+	signed char action_button; /* for action bindings only, -1 when inactive or superseded */
 	struct port_window_input input;
 };
 
@@ -90,16 +93,20 @@ struct port_window_map
 
 /* Builds the player's map from the default map, HALO2_PORT_WINDOW_MAP_FILE
    and HALO2_PORT_WINDOW_MAP, in that order. Each can change or replace the
-   map before it (docs/controls.md, "Your own keys").
+   map before it. The menu has its own defaults and takes the player's
+   button bindings unless HALO2_PORT_WINDOW_MENU_MAP gives it its own line.
    own_key is the full-screen key, or PORT_WINDOW_KEYS if none is set.
    The player's lines cannot bind that key. A default binding can remain
    in the map, but the window takes the key before it reaches the gamepad.
    The log reports what the map reader cannot use. */
-void port_window_map_read(struct port_window_map *map, unsigned own_key);
+void port_window_map_read(struct port_window_map *map, struct port_window_map *menu, unsigned own_key);
+
+/* Choose the current gamepad button for each action in the play map. */
+void port_window_map_actions(struct port_window_map *map, const struct port_window_actions *actions);
 
 /* Finds a key, a mouse button, a notch of the wheel or the mouse's motion by its
-   name in a map. Returns 1, or 0 when it is no such name. A ~ behind mousex or
-   mousey sets reversed. Behind any other name it makes the name a wrong one. */
+   name in a map. Returns 1, or 0 when it is no such name. A trailing ~ sets
+   reversed for mousex and mousey. It makes any other name invalid. */
 int port_window_input_named(const char *text, size_t length, struct port_window_input *input);
 
 /* whether a text in small or capital letters is NAME, given in small letters */

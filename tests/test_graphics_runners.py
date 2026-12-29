@@ -206,14 +206,14 @@ def test_the_guide_names_as_many_runs_of_the_levels_as_the_report_counts(tmp_pat
 
 def test_missing_kept_and_reference_picture_are_reported():
     wrong, check = shapes.check_runs({})
-    names = ("ahead", "off", "young", "open", "short", "settled", "listed", "halved", "behind",
+    names = ("ahead", "off", "young", "open", "short", "settled", "listed", "halved", "past_startup_limit",
              "known", "unknown", "kept", "stayed", "filed")
     got = {name: {"level": [], "kept": [], "hash": [], "lines": []} for name in names}
     got["off"]["level"] = [[0] * 12]
     shapes.check_levels_made(got, check)
     shapes.check_levels_listed(got, [], check)
     assert "off: something made ahead or given back" in wrong
-    assert "behind: not the headless device's pictures" in wrong
+    assert "past_startup_limit: not the headless device's pictures" in wrong
 
 
 @pytest.fixture
@@ -306,10 +306,12 @@ def test_cache_folder_compares_paths_and_picture(runners, tmp_path, monkeypatch,
 
     monkeypatch.setattr(runs, "go", start)
     assert runs.store() == 1
-    if change == "none":
-        assert not runs.wrong
+    if change == "paths":
+        assert runs.wrong == ["store: the cache file paths changed on the second start (before 1, after 1)"]
+    elif change == "picture":
+        assert runs.wrong == ["store: the picture hashes changed on the second start"]
     else:
-        assert len(runs.wrong) == 1 and runs.wrong[0].startswith("store:")
+        assert not runs.wrong
 
 
 def test_cache_worker_failure_survives_a_skipped_store(runners, monkeypatch):

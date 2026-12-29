@@ -48,18 +48,18 @@ static void port_test(void)
 	{
 		s_light_shape_view source;
 		s_light_frame_view light_frame;
-		vector3f colour[2];
+		vector3f color[2];
 		s_port_view view, from_light;
 		short const mode = modes[i % NUMBEROF(modes)];
 		bool const widening = (i / NUMBEROF(modes)) % 2 != 0;
 
 		port_fill_reals((real *)&source, sizeof(source) / sizeof(real), 0.5f, 4.0f);
 		port_fill_reals((real *)&light_frame, sizeof(light_frame) / sizeof(real), -1.0f, 1.0f);
-		port_fill_reals((real *)colour, sizeof(colour) / (sizeof(real)), 0.0f, 2.0f);
+		port_fill_reals((real *)color, sizeof(color) / (sizeof(real)), 0.0f, 2.0f);
 		source.kind = mode == _light_depth_from_near_plane || widening ? _light_kind_widening : _light_kind_sphere;
 
-		port_view(&view, &source, &light_frame, mode, &colour[0], &colour[1]);
-		port_view(&from_light, &source, &light_frame, _light_depth_from_light, &colour[0], &colour[1]);
+		port_view(&view, &source, &light_frame, mode, &color[0], &color[1]);
+		port_view(&from_light, &source, &light_frame, _light_depth_from_light, &color[0], &color[1]);
 
 		for (unsigned int j = 0; j < sizeof(view) / sizeof(long); j++)
 			port_put(mode == _light_depth_from_near_plane || mode == _light_depth_from_light ? 'a' : 'b',

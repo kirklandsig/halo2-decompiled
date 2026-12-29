@@ -22,7 +22,7 @@ enum
 	DRAWS = 40               /* per kind, with another 40 behind the blended draws */
 };
 
-/* a corner at a window place with its w, its colour and its four texture
+/* a corner at a window place with its w, its color and its four texture
    coordinates */
 struct corner_of
 {
@@ -32,7 +32,7 @@ struct corner_of
 };
 
 /* FLAT through PUSHED use nearest-texel sampling. Aim at texel boundaries
-   so a rounding error can pick a neighbour with a different colour or depth. */
+   so a rounding error can pick a neighbor with a different color or depth. */
 enum kind
 {
 	FLAT, VOLUME, CUBE,
@@ -63,8 +63,8 @@ static D3DCubeTexture *cube;
 static D3DTexture target, map;      /* the same memory as a texture to read, */
 static D3DSurface target_surface;   /* and as a target to clear */
 
-/* Give the colour target and shadow map a linear texture each for storage.
-   draw_target fills the colour squares. fill_shadow_map writes the depths. */
+/* Give the color target and shadow map a linear texture each for storage.
+   draw_target fills the color squares. fill_shadow_map writes the depths. */
 static void make_linear_textures(void)
 {
 	target_memory = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
@@ -214,7 +214,7 @@ static void use_kind(DWORD kind, DWORD mapping, bool tests_mip_level)
 	static D3DPIXELSHADERDEF program;
 	D3DBaseTexture *read[PORT_TEXTURE_STAGES] = {};
 	set_draw_samplers(kind, tests_mip_level);
-	/* the texel added to the target's colour, or taken from it (0x800b), both whole */
+	/* the texel added to the target's color, or taken from it (0x800b), both whole */
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, kind == BLENDED);
 	D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
 	D3DDevice_SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);

@@ -161,12 +161,12 @@ def demo_builds(log, dry, dummy, env, p):
     command = said_line(played, "  command: ")
     checks.append(("PASS" if played.returncode == 0 and "--run 86400" in command else "FAIL", "demo",
                    "with a display and no --seconds the run goes on until the player ends it (a day at most)"))
-    # the game's files and the port's own optimised, by the link's two options, and neither of
-    # them with --unoptimised
-    plain = run(dummy + ["--unoptimised"], log, env=env)
+    # the game's files and the port's own optimized, by the link's two options, and neither of
+    # them with --unoptimized
+    plain = run(dummy + ["--unoptimized"], log, env=env)
     plain_command = said_line(plain, "  command: ")
     folders = [run([sys.executable, "port/window/demo.py", "--dry-run", "--windows-folder",
-                    str(OUT / "demo-no-such-folder")] + words, log, env=env) for words in ([], ["--unoptimised"])]
+                    str(OUT / "demo-no-such-folder")] + words, log, env=env) for words in ([], ["--unoptimized"])]
     folder_commands = [said_line(made, "  command: ") for made in folders]
     checks.append(("PASS" if " --game-opt 2 --port-opt 3 " in command and plain.returncode == 0 and
                    "port/link.py" in plain_command and "-opt" not in plain_command and
@@ -174,8 +174,8 @@ def demo_builds(log, dry, dummy, env, p):
                    " --game-opt 2 --port-opt 3 " in folder_commands[0] and
                    "port/link.py" in folder_commands[1] and "-opt" not in folder_commands[1] and
                    not (OUT / "demo-no-such-folder").exists() else "FAIL", "demo",
-                   "demo.py's dry run asks the link for the optimised build (--game-opt 2 --port-opt 3), and for "
-                   "neither with --unoptimised; --windows-folder's dry run the same"))
+                   "demo.py's dry run asks the link for the optimized build (--game-opt 2 --port-opt 3), and for "
+                   "neither with --unoptimized; --windows-folder's dry run the same"))
     checks.append(("PASS" if command and "--flag" not in command else "FAIL", "demo",
                    "demo.py's link command adds no compile flag of its own (port/compat gives the game's min and max)"))
     return checks
@@ -850,7 +850,7 @@ def check_queue_source():
     return checks
 
 
-def recognises_measured_queue():
+def recognizes_measured_queue():
     """Return True if demo.py recognizes the whole_game_queue_ms declaration correctly.
     With that name present, it returns the value of default_queue_ms or 0 if the
     number is missing. A similar name or a missing source file gives None."""
@@ -879,7 +879,7 @@ def check_queue_choices():
     checks = []
     limits = (40, 10000)
     defaults = [("auto", True, 250), ("pulse", False, 0), ("windows", True, 250), ("windows", False, 0)]
-    checks.append(("PASS" if recognises_measured_queue() and
+    checks.append(("PASS" if recognizes_measured_queue() and
                    all(demo_sound.sound_settings(output, None, {}, limits, clock, measured) ==
                        {"HALO2_PORT_SOUND_OUTPUT": output} for output, clock, measured in defaults) and
                    demo_queue("windows", None, {}, limits, True, None) == "1000" and

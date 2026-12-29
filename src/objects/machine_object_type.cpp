@@ -5,7 +5,8 @@
    (patches of navigable surface), move rigid bodies and update portals for visibility and sound.
    They also report the activity of phantom shapes, volumes that can push overlapping bodies.
    A portal connects two clusters, the regions the game tests for visibility.
-   Start at machine_tick. object_play_animation_event handles animation events for objects. */
+   Start at machine_tick. For the pose of each part see device_adjust_node_orientations in devices.cpp.
+   object_play_animation_event handles animation events for objects. */
 
 #include "object_kinds.h"
 #include "string_handles.h"

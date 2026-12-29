@@ -230,7 +230,7 @@ static void check_attached()
 	g_state.port_change_count = 0;
 	XInputGetState(g_pad, &g_state);
 	g_counter = g_state.port_change_count;
-	TEST_CHECK("port_evdev_attach", "a new gamepad reads centred, nothing pressed",
+	TEST_CHECK("port_evdev_attach", "a new gamepad reads centered, nothing pressed",
 		g_state.Gamepad.wButtons == 0 && analog_only(0, 0, 0, 0, 0, 0, 0, 0) &&
 		g_state.Gamepad.sThumbLX == 0 && g_state.Gamepad.sThumbLY == 0 && g_state.Gamepad.sThumbRX == 0 && g_state.Gamepad.sThumbRY == 0);
 }
@@ -300,7 +300,8 @@ static void check_releases()
 		analog_only(0, 0, 0, 0xff, 0xff, 0, 0, 0));
 	TEST_CHECK("port_evdev_attach", "back, the thumbs, the pad down and right are bits 0x20, 0x40, 0x80, 0x02, 0x08",
 		g_state.Gamepad.wButtons == (0x20 | 0x40 | 0x80 | 0x02 | 0x08));
-	TEST_CHECK("port_evdev_attach", "a centred stick reads 0 (the Xbox pads' driver turns every bit of y over, so 0 comes as -1)", g_state.Gamepad.sThumbLX == 0 && g_state.Gamepad.sThumbLY == 0);
+	TEST_CHECK("port_evdev_attach", "a centered stick reads 0 (the Xbox pads' driver turns every bit of y over, so 0 comes as -1)",
+		g_state.Gamepad.sThumbLX == 0 && g_state.Gamepad.sThumbLY == 0);
 }
 
 /* the pad as buttons, and triggers as buttons or as the other axes */

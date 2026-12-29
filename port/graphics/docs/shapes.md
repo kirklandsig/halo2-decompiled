@@ -28,7 +28,7 @@ ahead of time from three sources.
    `graphics_level.c` tries the states the game would set for each pass,
    including the stipple pattern of a fading object. It gets the shape's key
    and restores the states. It tries likely values for what the materials
-   leave open. It reads nothing behind an address outside the allowed memory.
+   leave open. It reads a block only if it fits entirely in the allowed range.
    `HALO2_PORT_LEVEL_SHAPES` limits the wait behind the loading screen to
    four seconds by default, including the time to build the list. Zero skips
    the level's list. The game's own passes have their own setting.

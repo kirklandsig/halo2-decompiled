@@ -52,11 +52,13 @@ port_link_hex8:
 	port_link_write port_link_from
 	.endm
 
-# The stand-in jumps here with its caller's return address on top of the stack.
+# Report the missing function and stop the program. The stand-in jumps here
+# with its caller's return address on top of the stack.
 port_link_stop:
 	port_link_report_missing 0
 	jmp	port_link_end
 
+# Report the missing function and return to the stand-in, preserving %ebx and %edi.
 # With --run-through the stand-in calls here on its first call. Its own return
 # address and the two saved registers put the caller's address 12 bytes up.
 port_link_note:

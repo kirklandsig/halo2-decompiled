@@ -35,7 +35,7 @@ def full_scale_part(bench, check):
               f"the right)", problems)
 
 
-# echo_test.c sends noise to the room and, on six speakers, the original sound to the centre for comparison.
+# echo_test.c sends noise to the room and, on six speakers, the original sound to the center for comparison.
 # The front and rear pairs must each return the set level at every decay time.
 # Their echoes differ, so mixing them to stereo adds about 1.8 dB over the front pair alone.
 # A click must produce many small returns. A strong delayed copy would sound like a second click.
@@ -44,12 +44,12 @@ ECHO_LEVEL_DB = 0.4             # the most the echo may be off its level (left a
 ECHO_FOLDED_DB = (1.4, 2.2)
 ECHO_RUMBLE_DB = 4.0            # maximum gain below 35 Hz with the decay time set to 3 s
 ECHO_COPY_PART = 0.05           # maximum fraction of one speaker's echo energy in a single frame
-ECHO_STANDS_OUT_DB = 6.0        # maximum rise of the loudest millisecond over its neighbours' mean energy
+ECHO_STANDS_OUT_DB = 6.0        # maximum rise of the loudest millisecond over its neighbors' mean energy
 ECHO_LIKENESS = .2              # maximum absolute correlation between two speakers' late echoes
 NEIGHBOR_MS = 10                # compare the peak with this much sound on each side
 ECHO_FIRST_MS = 20              # interval measured from the start of the late field
 ECHO_RETURNS = 150              # minimum frames per speaker within 20 dB of that interval's peak
-FRONT, CENTRE, REAR = (0, 1), (2,), (4, 5)
+FRONT, CENTER, REAR = (0, 1), (2,), (4, 5)
 
 
 def level_db(power, beside):
@@ -71,7 +71,7 @@ def echo_part(bench, check):
 
     for decay_ms in ECHO_DECAYS_MS:
         six, two = echo(6, "noise", decay_ms), echo(2, "noise", decay_ms)
-        given, front, rear = (echo_power(six, speakers) for speakers in (CENTRE, FRONT, REAR))
+        given, front, rear = (echo_power(six, speakers) for speakers in (CENTER, FRONT, REAR))
         in_front, behind = level_db(front, given), level_db(rear, given)
         folded = level_db(echo_power(two, FRONT), front)
         problems = [f"it is {level:+.2f} dB off its level" for level in (in_front, behind) if abs(level) > ECHO_LEVEL_DB]
@@ -80,7 +80,7 @@ def echo_part(bench, check):
         check(f"a decay of {decay_ms / 1000:g} s: noise comes back at {in_front:+.2f} dB of the level set in front and "
               f"{behind:+.2f} behind, both on two speakers {folded:+.2f} dB over the front alone", problems)
     six = echo(6, "rumble", 3000)
-    level = level_db(echo_power(six, FRONT), echo_power(six, CENTRE))
+    level = level_db(echo_power(six, FRONT), echo_power(six, CENTER))
     check(f"a decay of 3 s: a rumble under 35 Hz comes back at {level:+.2f} dB",
           [f"over {ECHO_RUMBLE_DB} dB"] if level > ECHO_RUMBLE_DB else [])
     for place, kind, name in ((1, "early", "early reflections"), (2, "late", "late field")):
@@ -298,7 +298,7 @@ def levels(numbers):
     numbers.compare("full level", "dB", WITHIN_DB, [(0, 0, tone_db(whole, TONE_AMPLITUDE))])
     for what, name, more, lost in (("volume", "a stream's volume", (), 0), ("bus", "a buffer's volume", (), 0),
                                    ("send", "a send to one side", (6,), 0),
-                                   ("send", "a send to the centre, on two speakers", (2,), 10 * math.log10(.5))):
+                                   ("send", "a send to the center, on two speakers", (2,), 10 * math.log10(.5))):
         numbers.compare(name, "dB", WITHIN_DB, [
             (level, level / 100 + lost, tone_db(numbers.tone(what, 1000, *more, level), whole)) for level in LEVELS[:-1]])
         if any(numbers.heard(what, 48000, 1000, *more, LEVELS[-1])):
@@ -307,9 +307,9 @@ def levels(numbers):
 
 def filters(numbers):
     """Check a stream's low-pass at four frequencies, and that two filters which change nothing leave every sample as it is.
-    The numbers behind "filter" and "bus_filter" are the mode (1 low-pass, 3 parametric), the quality code and two words.
+    For "filter" and "bus_filter", pass the mode (1 low-pass, 3 parametric), then the quality code and two words.
     The low-pass ignores the quality code. Its words give the cutoff and inverse resonance (0x8000 means 1).
-    For the parametric filter, code 0 gives a quality factor of 1. Its words give the band centre and gain (0 means no change).
+    For the parametric filter, code 0 gives a quality factor of 1. Its words give the band center and gain (0 means no change).
     """
     rows = []
     for hz in (500, 4000, 12000, 18000):

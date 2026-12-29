@@ -40,7 +40,7 @@ class Compiler:
 
     def command(self, source, folder, **settings):
         """Return probe.py's compiler command with the source last.
-        The caller supplies the optimisation level and output options."""
+        The caller supplies the optimization level and output options."""
         return [c for c in self.probe.command(self.probe.settings(**settings), source, Path(folder))
                 if c != "-fsyntax-only"]
 

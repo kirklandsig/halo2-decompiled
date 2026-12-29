@@ -28,7 +28,7 @@
 
    Steps from 1/8 to 8 texels per pixel that are powers of two allow
    exact calculation on a finer grid. For other steps or off-grid
-   coordinates, PLACES supplies the rasteriser's own rounded values.
+   coordinates, PLACES supplies the rasterizer's own rounded values.
    The horizontal coordinate depends only on the column and the vertical
    coordinate only on the row, so both can still be reused.
 
@@ -123,7 +123,7 @@ PORT_W_INLINE long PORT_W(even_count_groups)(struct port_even_across const *acro
 /* Prepare a stage's cache for the columns in ACROSS and the rows in DOWN.
    Reuse the cached columns if ACROSS matches. Reuse the filtered rows
    only if DOWN also matches. Return 1 if PORT_W(even_give) still has
-   to supply the columns from the rasteriser. */
+   to supply the columns from the rasterizer. */
 static __attribute__((noinline)) int PORT_W(even_stage_of)(struct port_even_stage *stage,
 	struct port_even_across const *across,
 	struct port_even_down const *down)
@@ -160,7 +160,7 @@ static inline __attribute__((always_inline)) wide_vec PORT_W(even_texels)(wide_v
 	return coordinate;
 }
 
-/* Fill the columns for the stages marked in WHICH from the rasteriser's
+/* Fill the columns for the stages marked in WHICH from the rasterizer's
    coordinates. Return 0 if any texel coordinate is infinite or NaN.
    Mark the columns reusable only after every group succeeds. */
 static __attribute__((noinline)) int PORT_W(even_give)(struct port_wide_even *e,
@@ -189,7 +189,7 @@ static __attribute__((noinline)) int PORT_W(even_give)(struct port_wide_even *e,
 	return 1;
 }
 
-/* Bound the inputs to the rasteriser's coordinate calculation so its
+/* Bound the inputs to the rasterizer's coordinate calculation so its
    intermediate values stay finite. STEP is the change per screen pixel. */
 static inline int PORT_W(even_in_range)(float c, float step, float scale, float f)
 {
@@ -213,7 +213,7 @@ static int PORT_W(even_moved)(struct port_pixel_plan const *plan, struct port_pi
 		DWORD from = state->input_textures[stage];
 		struct port_plan_texture const *source = &plan->textures[from];
 		if (from >= stage || state->texture_modes[from] != PORT_MODE_FLAT || (plan->alike & (1u << from)) ||
-			!state->samplers[from].on || source->grey ||
+			!state->samplers[from].on || source->gray ||
 			(source->alpha_one && port_dot_mapping_takes_alpha(state->dot_mappings[stage])))
 			return 0;
 	}
@@ -354,7 +354,7 @@ int PORT_W(even_begin)(struct port_pixel_plan const *plan, unsigned band, struct
 	struct port_lod_planes const *planes, float const (*corner)[4], float const (*across)[4], float const (*down)[4],
 	float fx, float fy, long left, long right, long *least, long *most, port_even_places places, void const *triangle_data)
 {
-	/* Start beyond every target column. The rasteriser adds seven to find the last pixel. */
+	/* Start beyond every target column. The rasterizer adds seven to find the last pixel. */
 	long const initial_last_start = 1L << 20;
 	struct port_even_triangle const triangle = { corner, across, down, fx, fy, left, right };
 	struct port_wide_even *e = &port_wide_evens[band];
@@ -394,7 +394,7 @@ int PORT_W(even_begin)(struct port_pixel_plan const *plan, unsigned band, struct
 			return 0;
 		e->stage[e->stages].slot = PORT_REG_T0 + (int)stage;
 		e->stage[e->stages].own = t->own;
-		e->stage[e->stages].grey = t->grey;
+		e->stage[e->stages].gray = t->gray;
 		e->stage[e->stages].dark = port_even_dark_bits(plan, stage);
 		e->stages++;
 	}
@@ -402,7 +402,7 @@ int PORT_W(even_begin)(struct port_pixel_plan const *plan, unsigned band, struct
 		return 0;
 	e->plain = 1;
 	for (k = 0; k < e->stages; k++)
-		e->plain &= e->stage[k].own == PORT_PARTS_RGBA && e->stage[k].grey <= 1;
+		e->plain &= e->stage[k].own == PORT_PARTS_RGBA && e->stage[k].gray <= 1;
 	return *least > *most ? 0 : e->moved ? 1 | 1 << 2 | 1 << 3 : 1;
 }
 
@@ -583,7 +583,7 @@ static inline __attribute__((always_inline)) int PORT_W(even_rows_have)(struct p
 
 /* Filter between the cached rows of each stage into its register in S. First fill any columns that the rows still lack.
    SMALL is 2^-24 in every lane and takes off the scale of the cached values.
-   For grey textures the program reads the first channel. */
+   For gray textures the program reads the first channel. */
 static inline __attribute__((always_inline)) void PORT_W(even_filter_rows)(struct port_wide_even const *e,
 	long column, wide_vec (*s)[4], __m256 small)
 {
@@ -613,7 +613,7 @@ PORT_W_INLINE wide_vec PORT_W(even_channel)(wide_vec c0, wide_vec c1, wide_vec c
 }
 
 /* Load shared texels once for stages that filter them. Other stages load their texels directly.
-   With ALL_CHANNELS set, every stage needs RGBA and none copies grey. */
+   With ALL_CHANNELS set, every stage needs RGBA and none copies gray. */
 PORT_W_INLINE void PORT_W(even_read_texels)(struct port_wide_even const *e, long column,
 	wide_vec (*s)[4], __m256 small, int all_channels)
 {
@@ -653,7 +653,7 @@ PORT_W_INLINE void PORT_W(even_read_texels)(struct port_wide_even const *e, long
 					out[part] = PORT_W(even_channel)(c0[part], c1[part], c2[part], c3[part], a, b);
 		}
 		if (!all_channels)
-			for (part = 1; part < e->stage[k].grey; part++)
+			for (part = 1; part < e->stage[k].gray; part++)
 				out[part] = out[0];
 	}
 }
@@ -664,7 +664,7 @@ PORT_W_INLINE void PORT_W(even_read_rgba)(struct port_wide_even const *e, long c
 	PORT_W(even_read_texels)(e, column, s, small, 1);
 }
 
-/* Read only the channels each stage needs and copy grey values to the other colour channels. */
+/* Read only the channels each stage needs and copy gray values to the other color channels. */
 PORT_W_INLINE void PORT_W(even_read_channels)(struct port_wide_even const *e, long column, wide_vec (*s)[4], __m256 small)
 {
 	PORT_W(even_read_texels)(e, column, s, small, 0);
@@ -679,7 +679,7 @@ static inline __attribute__((always_inline)) void PORT_W(even_complete_registers
 	for (k = 0; k < e->stages; k++)
 	{
 		wide_vec *out = s[e->stage[k].slot];
-		for (part = 1; part < e->stage[k].grey; part++)
+		for (part = 1; part < e->stage[k].gray; part++)
 			out[part] = out[0];
 		if (plan->textures[e->stage[k].slot - PORT_REG_T0].alpha_one)
 			out[3] = port_w_splat(1.0f);
@@ -728,12 +728,12 @@ unsigned PORT_W(even_unchanged)(unsigned band, long column, long row, unsigned c
 }
 
 /* Shade eight pixels starting at COLUMN on ROW. INPUTS uses PORT_W(span)'s
-   layout for the colours, fog and any coordinates requested by even_begin.
+   layout for the colors, fog and any coordinates requested by even_begin.
    TEXELS_TELL allows the texels to say that the group stays as it is, for a
-   draw that writes nothing but color. The result is in COLOURS if the pass
+   draw that writes nothing but color. The result is in COLORS if the pass
    shades the group. If it refuses, the whole group takes the ordinary path. */
 enum port_even_end PORT_W(even_shade)(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state *state,
-	long column, long row, int texels_tell, void const *inputs, void *colours)
+	long column, long row, int texels_tell, void const *inputs, void *colors)
 {
 	struct port_wide_even *e = &port_wide_evens[band];
 	wide_vec (*s)[4] = (wide_vec (*)[4])(void *)port_wide_registers[band].s;
@@ -757,11 +757,11 @@ enum port_even_end PORT_W(even_shade)(struct port_pixel_plan *plan, unsigned ban
 	state->counts->shaded += PORT_WIDE_LANES;
 	if (PORT_W(has_program)(plan))
 	{
-		PORT_W(program)(plan, s, colours);
+		PORT_W(program)(plan, s, colors);
 		return PORT_EVEN_SHADED;
 	}
 	PORT_W(even_complete_registers)(e, plan, s);
-	PORT_W(combine)(plan, band, s, (wide_vec *)colours);
+	PORT_W(combine)(plan, band, s, (wide_vec *)colors);
 	return PORT_EVEN_SHADED;
 }
 #endif

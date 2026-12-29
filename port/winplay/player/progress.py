@@ -55,7 +55,7 @@ class Progress:
         A change in the tracked script's activity does too.
         While the unit is busy, restart the timer without clearing that record. Otherwise count a new place
         or fewer places left on a route to the same volume as progress."""
-        u = r.get("unit centre")
+        u = r.get("unit center")
         script, _ = self.stand_for or self.target or (None, None)
         doing = repr(sorted((t.function, repr(t.expression)) for t in threads or [] if script is not None and t.script == script))
         mark = (len(self.passed), len(self.went), len(self.levels), len(self.backs), doing)
@@ -87,7 +87,7 @@ class Progress:
             drop = self.dropped = None          # (a wait has passed since: the drop led on)
         if drop is not None and self.current_way is None and self.planned is None and \
                 second - drop["second"] >= STUCK_DROPPED:
-            below = drop["height"] - r["unit centre"][2]
+            below = drop["height"] - r["unit center"][2]
             if below > STUCK_DROP:
                 return "it dropped %.1f off the way to %s and no way leads up again" % (below, way_name(drop["volume"]))
             self.dropped = None

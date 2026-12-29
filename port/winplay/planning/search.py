@@ -11,7 +11,7 @@ import heapq
 import math
 import time
 
-from winplay.geometry import flat, rotate_from_node, volume_centre, volume_inside
+from winplay.geometry import flat, rotate_from_node, volume_center, volume_inside
 from winplay.planning.surfaces import Surfaces, bounds
 
 UNIT_UP = 0.35          # the unit's center over its floor when the height found is outside the limits
@@ -26,7 +26,7 @@ BLOCKED_COST = 6.0      # and one at a place that held the player
 EDGE_COST = 0.12        # extra fraction of step cost per neighboring column without a matching floor
 MARGINS = (10.0, 28.0)  # how far beyond the unit and the goal the laid out part reaches, flat
 MARGIN_UP = 6.0         # and up and down
-VIA_HIGH = 0.5          # maximum height difference between a saved point and the unit's centre on the chosen floor
+VIA_HIGH = 0.5          # maximum height difference between a saved point and the unit's center on the chosen floor
 CARRIED_LAID = 0.1      # rebuild the grid if a node's position or forward vector changes by more than this
 
 
@@ -56,7 +56,7 @@ class Planner(Surfaces):
         self.ways, self.corners, self.laid = None, None, 0      # the part laid out, its corners, how many surfaces it has
         self.held = []                          # the places that held the player
         self.riding, self.riding_at = [], None  # the objects among what is laid out, and where they were then
-        self.up = UNIT_UP                       # the unit's centre over its floor, as the last search found it
+        self.up = UNIT_UP                       # the unit's center over its floor, as the last search found it
 
     def ride(self, on):
         """Include the moving surfaces of ON in the route search. Use none when ON is None.
@@ -110,9 +110,9 @@ class Planner(Surfaces):
             place = w.place([req["to"][0], req["to"][1], req["to"][2] - up + GOAL_FLOOR_OFFSET])
             return ([place] if place else []), req["to"]
         where = [box[k] for k in ("position", "forward", "up")]
-        centre, cell = volume_centre(*where, box["extents"]), self.source.CELL
+        center, cell = volume_center(*where, box["extents"]), self.source.CELL
         n = int(0.5 * math.hypot(box["extents"][0], box["extents"][1]) / cell) + 2
-        cx, cy = int(math.floor(centre[0] / cell)), int(math.floor(centre[1] / cell))
+        cx, cy = int(math.floor(center[0] / cell)), int(math.floor(center[1] / cell))
         deep, some = [], []
         for x in range(cx - n, cx + n + 1):
             for y in range(cy - n, cy + n + 1):
@@ -123,17 +123,17 @@ class Planner(Surfaces):
                         some.append((x, y, i))
                         if all(INSIDE <= local[k] <= box["extents"][k] - INSIDE for k in (0, 1)):
                             deep.append((x, y, i))
-        return deep or some, centre
+        return deep or some, center
 
-    def search(self, start, goals, centre, avoid):
+    def search(self, start, goals, center, avoid):
         """Searches for the cheapest route from START to any of GOALS and returns ([(place, how)], reached a goal).
         If no goal is reached, the route ends at the visited place with the smallest horizontal distance
-        to CENTRE plus twice the height difference."""
+        to CENTER plus twice the height difference."""
         w, goals = self.ways, set(goals)
         point = w.point
 
         def away(q):
-            return math.hypot(q[0] - centre[0], q[1] - centre[1])
+            return math.hypot(q[0] - center[0], q[1] - center[1])
 
         # The search estimates distance to the circle enclosing all goals, so every goal has estimate zero.
         reach = max((away(point(g)) for g in goals), default=0.0)
@@ -148,7 +148,7 @@ class Planner(Surfaces):
                 end = place
                 break
             q = point(place)
-            near = away(q) + 2.0 * abs(q[2] - centre[2])
+            near = away(q) + 2.0 * abs(q[2] - center[2])
             if best is None or near < best[0]:
                 best = (near, place)
             for other, length, how in w.steps(place):
@@ -200,7 +200,7 @@ class Planner(Surfaces):
         if got["why"] is None:
             self.ride(req.get("on"))
         unit_at, box = req["from"], req.get("box")
-        aim = req["to"] if not box else volume_centre(*[box[k] for k in ("position", "forward", "up", "extents")])
+        aim = req["to"] if not box else volume_center(*[box[k] for k in ("position", "forward", "up", "extents")])
         for margin in (req.get("margins") or MARGINS) if got["why"] is None else ():
             self.around([unit_at, aim], margin)
             self.plan(req, got, unit_at)
@@ -218,10 +218,10 @@ class Planner(Surfaces):
         w, up = self.ways, self.up
         start = w.place(unit_at)
         for k in range(len(req["via"]) - 1, -1, -1):
-            goals, centre = self.goals({"to": req["via"][k]}, up)
+            goals, center = self.goals({"to": req["via"][k]}, up)
             if not goals or abs(w.point(goals[0])[2] + up - req["via"][k][2]) > VIA_HIGH:
                 continue
-            way, whole = self.search(start, goals, centre, req.get("avoid") or [])
+            way, whole = self.search(start, goals, center, req.get("avoid") or [])
             if whole:
                 got.update(via=k, whole=True, why=None, left=0.0)
                 self.store_route(got, way, up)
@@ -229,7 +229,7 @@ class Planner(Surfaces):
 
     def store_route(self, got, way, up):
         """Store the full route's horizontal length in GOT, then convert the shortened route's floor cells
-        to world coordinates at the unit's centre height."""
+        to world coordinates at the unit's center height."""
         w = self.ways
         points = [w.point(p) for p, _ in way]
         got["length"] = round(sum(flat(p, q) for p, q in zip(points, points[1:])), 2)
@@ -249,14 +249,14 @@ class Planner(Surfaces):
             if b not in self.held:
                 self.held.append(b)
                 w.blocked(b, BLOCKED_COST)
-        goals, centre = self.goals(req, up)
+        goals, center = self.goals(req, up)
         if start is None:
             got["why"] = "no floor under the unit"
             return
         if not goals and not req.get("box") and not req.get("near"):
             got["why"] = "no floor at the place"
             return
-        way, got["whole"] = self.search(start, goals, centre, req.get("avoid") or [])
+        way, got["whole"] = self.search(start, goals, center, req.get("avoid") or [])
         self.store_route(got, way, up)
-        got["left"] = round(flat(w.point(way[-1][0]), centre), 2)
+        got["left"] = round(flat(w.point(way[-1][0]), center), 2)
         got["why"] = None if got["whole"] else "no way all the way there" if goals else "no floor at the place"

@@ -1,4 +1,5 @@
-"""Compare insertion through the constraint and through its manager.
+"""Check how the add methods on a contact constraint and its manager assign
+an ID and store a new collision point.
 
 Pytest supplies both images through the solver_images fixture from test_solver_rows.
 
@@ -13,14 +14,9 @@ import struct
 import pytest
 
 pytest.importorskip('unicorn')
-from unicorn import UC_HOOK_CODE
-from unicorn.x86_const import (
-    UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX,
-    UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP,
-    UC_X86_REG_EIP, UC_X86_REG_EFLAGS, UC_X86_REG_FPCW, UC_X86_REG_FPTAG,
-    UC_X86_REG_FPSW, UC_X86_REG_MXCSR,
-)
-from test_solver_rows import HEAP, STACK, STOP, solver_images  # noqa: F401
+from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EIP, UC_X86_REG_ESP
+from test_constraint_families import put, words
+from test_solver_rows import HEAP, STACK, STOP, code_hooks, prepare_call, symbol, solver_images  # noqa: F401
 
 MANAGER, WORLD, OWNER = HEAP + 0x1000, HEAP + 0x2000, HEAP + 0x2100
 CONSTRAINT = MANAGER + 0x10
@@ -38,14 +34,6 @@ NAMES = {
     0x30d2b0: 's_physlib_world_constraint_view::physlib_world_add_constraint',
     0x318320: 'physlib_world_notify_contact_created', 0x315d20: 'physlib_entity_body_report_new_contact',
 }
-
-
-def put(data, address, fmt, *values):
-    struct.pack_into('<' + fmt, data, address - HEAP, *values)
-
-
-def words(uc, address, count):
-    return struct.unpack('<' + 'I' * count, uc.mem_read(address, count * 4))
 
 
 def contact_case(seed):
@@ -108,27 +96,26 @@ def contact_case(seed):
     return data
 
 
-def run_contact(uc, addresses, va, data, seed, precision):
-    """Run add at the image address corresponding to retail address va.
+def notify_contact(machine, kind, recipient, event_address, seed, events):
+    machine.mem_write(event_address + 0x10, struct.pack('<I', 0 if kind == 0x318320 else recipient))
+    # Skip the two padding bytes between the contact ID and manager pointer.
+    event = bytes(machine.mem_read(event_address, 2)) + bytes(machine.mem_read(event_address + 4, 32))
+    events.append((kind, recipient, event))
+    property_address = words(machine, event_address + 0x18, 1)[0]
+    # The manager reads restitution, separation and inverse mass after notification.
+    if seed % 4 == 0:
+        machine.mem_write(property_address + 12, struct.pack('<f', 0.25))
+        machine.mem_write(POINT + 12, struct.pack('<f', 0.125))
+        machine.mem_write(MOTIONS[0] + 0x2c, struct.pack('<f', 1.5))
+    # Only a rejection value of 1 removes the contact. Also try 2.
+    if seed % 5 == 0:
+        machine.mem_write(event_address + 0x20, struct.pack('<I', 1))
+    elif seed % 11 == 0:
+        machine.mem_write(event_address + 0x20, struct.pack('<I', 2))
 
-    seed controls the hooks and precision sets the x87 control word.
-    Return the final heap and a tuple containing the return value and call logs.
-    """
-    uc.mem_write(HEAP, bytes(data))
-    uc.mem_write(STACK, b'\xcd' * 65536)
-    args = [OUTPUT, OUTPUT + 4] if va == 0x31be80 else [*BODIES, INPUT, POINT]
-    sp = STACK + 32768
-    uc.mem_write(sp, struct.pack('<' + 'I' * (len(args) + 1), STOP, *args))
-    saved = [UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP]
-    for reg in saved + [UC_X86_REG_EAX, UC_X86_REG_EDX]:
-        uc.reg_write(reg, 0x12345678)
-    uc.reg_write(UC_X86_REG_ECX, CONSTRAINT if va == 0x31be80 else MANAGER)
-    uc.reg_write(UC_X86_REG_ESP, sp)
-    uc.reg_write(UC_X86_REG_EFLAGS, 2)
-    uc.reg_write(UC_X86_REG_FPCW, precision)
-    uc.reg_write(UC_X86_REG_FPTAG, 0xffff)
-    uc.reg_write(UC_X86_REG_FPSW, 0)
-    uc.reg_write(UC_X86_REG_MXCSR, 0x1f80)
+
+def insertion_hook(uc, addresses, seed):
+    """Return a callback and six lists it fills during insertion, one per kind of call."""
     events, grows, velocities, sizes, removals, registrations = [], [], [], [], [], []
     remap = {address: retail for retail, address in addresses.items()}
 
@@ -170,21 +157,7 @@ def run_contact(uc, addresses, va, data, seed, precision):
                 machine.mem_write(BODIES[0] + 12, struct.pack('<I', HEAP + 0x3a00))
             cleanup = 12
         elif kind in (0x318320, 0x315d20):
-            machine.mem_write(second + 0x10, struct.pack('<I', 0 if kind == 0x318320 else first))
-            # Skip the two padding bytes between the contact ID and manager pointer.
-            event = bytes(machine.mem_read(second, 2)) + bytes(machine.mem_read(second + 4, 32))
-            events.append((kind, first, event))
-            property_address = words(machine, second + 0x18, 1)[0]
-            # The manager reads restitution, separation and inverse mass after notification.
-            if seed % 4 == 0:
-                machine.mem_write(property_address + 12, struct.pack('<f', 0.25))
-                machine.mem_write(POINT + 12, struct.pack('<f', 0.125))
-                machine.mem_write(MOTIONS[0] + 0x2c, struct.pack('<f', 1.5))
-            # Only a rejection value of 1 removes the contact. Also try 2.
-            if seed % 5 == 0:
-                machine.mem_write(second + 0x20, struct.pack('<I', 1))
-            elif seed % 11 == 0:
-                machine.mem_write(second + 0x20, struct.pack('<I', 2))
+            notify_contact(machine, kind, first, second, seed, events)
         elif kind == REMOVE:
             assert machine.reg_read(UC_X86_REG_ECX) == MANAGER
             removals.append(first & 0xffff)
@@ -194,30 +167,37 @@ def run_contact(uc, addresses, va, data, seed, precision):
         machine.reg_write(UC_X86_REG_ESP, call_sp + cleanup)
         machine.reg_write(UC_X86_REG_EIP, ret)
 
-    hooks = [*list(addresses[v] for v in NAMES if v not in (0x31be80, 0x318c10)),
-             VELOCITY, ADD_SIZES, REMOVE]
-    handles = [uc.hook_add(UC_HOOK_CODE, hook, begin=entry, end=entry) for entry in hooks]
-    try:
+    return hook, (events, grows, velocities, sizes, removals, registrations)
+
+
+def run_contact(uc, addresses, va, data, seed, precision):
+    """Run add at the image address corresponding to retail address va.
+
+    seed controls the hooks and precision sets the x87 control word.
+    Return the final heap and a tuple containing the return value and call logs.
+    """
+    uc.mem_write(HEAP, bytes(data))
+    uc.mem_write(STACK, b'\xcd' * 65536)
+    args = [OUTPUT, OUTPUT + 4] if va == 0x31be80 else [*BODIES, INPUT, POINT]
+    receiver = CONSTRAINT if va == 0x31be80 else MANAGER
+    sp, saved = prepare_call(uc, receiver, args, precision)
+    hook, logs = insertion_hook(uc, addresses, seed)
+    targets = [addresses[v] for v in NAMES if v not in (0x31be80, 0x318c10)]
+    targets.extend((VELOCITY, ADD_SIZES, REMOVE))
+    with code_hooks(uc, [(target, hook) for target in targets]):
         uc.emu_start(addresses[va], STOP, count=100000)
-    finally:
-        for handle in handles:
-            uc.hook_del(handle)
     assert uc.reg_read(UC_X86_REG_EIP) == STOP
     assert uc.reg_read(UC_X86_REG_ESP) == sp + 4 + 4 * len(args)
     assert all(uc.reg_read(reg) == 0x12345678 for reg in saved)
     result = uc.reg_read(UC_X86_REG_EAX) & (0xffff if va == 0x318c10 else 0xffffffff)
-    return bytes(uc.mem_read(HEAP, 65536)), (result, events, grows, velocities, sizes, removals, registrations)
+    return bytes(uc.mem_read(HEAP, 65536)), (result, *logs)
 
 
 @pytest.mark.parametrize('va', [0x31be80, 0x318c10], ids=hex)
 @pytest.mark.parametrize('precision', [0x7f, 0x27f, 0x37f])
 def test_contact_insertion_against_retail(solver_images, va, precision):
     retail, compiled, symbols = solver_images
-    addresses = {}
-    for original, name in NAMES.items():
-        hits = {symbol.va for symbol in symbols.find(name)}
-        assert len(hits) == 1, ('rebuild the checker image', name, hits)
-        addresses[original] = hits.pop()
+    addresses = {va: symbol(symbols, name, hint='rebuild the checker image') for va, name in NAMES.items()}
     for seed in range(128):
         data = contact_case(seed)
         expected, expected_calls = run_contact(retail, {v: v for v in NAMES}, va, data, seed, precision)

@@ -91,15 +91,19 @@ static int next_font(char **place, char *font)
 	return length != 0;
 }
 
-/* Looks at the first 11 names in a table, skipping fonts in SEEN.
-   Returns the number of names it reads, including repeats. */
-static int look_at_table(const char *fonts, const char *table, struct fonts_seen *seen)
+enum table_state { TABLE_MISSING, TABLE_UNREADABLE, TABLE_EMPTY, TABLE_HAS_FONTS };
+
+/* Checks the first 11 font names and returns the state of the table.
+   Repeated names count, but each font in seen is checked only once. */
+static enum table_state look_at_table(const char *fonts, const char *table, struct fonts_seen *seen)
 {
 	char text[TABLE_BYTES], font[PORT_DATA_FONT_NAME], *place = text, *path = port_data_joined(fonts, table);
-	long used = path ? port_data_read(path, 0, text, sizeof(text) - 1) : 0;
+	long used = path ? port_data_read(path, 0, text, sizeof(text) - 1) : -1;
 	int count, i;
 	free(path);
-	text[used > 0 ? used : 0] = 0;
+	if (used < 0)
+		return TABLE_UNREADABLE;
+	text[used] = 0;
 	for (count = 0; count < TABLE_FONTS && next_font(&place, font); count++)
 	{
 		for (i = 0; i < seen->count && strcasecmp(seen->names[i], font) != 0; i++)
@@ -110,38 +114,41 @@ static int look_at_table(const char *fonts, const char *table, struct fonts_seen
 			strcpy(seen->names[seen->count++], font);
 		seen->wrong += look_at_font(fonts, font, table, seen->wrong < PORT_DATA_NAMED_FILES);
 	}
-	return count;
+	return count ? TABLE_HAS_FONTS : TABLE_EMPTY;
 }
 
-/* Looks at the tables of the fonts folder, which is open as DIRECTORY, and at
-   the fonts that they name. Returns how many things are wrong. main_table is 0
-   until font_table.txt is found, then 1 if it names a font and -1 if it names none. */
+/* Returns the number of problems found in the font tables and the fonts
+   they name. Only font_table.txt must be present and yield a name. */
 static int look_into_fonts(const char *fonts, struct port_disc_folder *directory)
 {
 	struct fonts_seen seen = {.count = 0};
-	int files = 0, main_table = 0;
+	enum table_state main_table = TABLE_MISSING;
+	int files = 0;
 	const char *entry;
 	while ((entry = port_disc_folder_next(directory)) != NULL)
 	{
-		int named;
+		enum table_state state;
 		if (entry[0] == '.')
 			continue;
 		files++;
 		if (!is_table_name(entry))
 			continue;
-		named = look_at_table(fonts, entry, &seen);
+		state = look_at_table(fonts, entry, &seen);
 		if (strcasecmp(entry, "font_table.txt") == 0)
-			main_table = named > 0 ? 1 : -1;
+			main_table = state;
 	}
 	if (seen.wrong > PORT_DATA_NAMED_FILES)
 		SAY("and %d more fonts like these.\n", seen.wrong - PORT_DATA_NAMED_FILES);
-	if (main_table > 0)
+	if (main_table == TABLE_HAS_FONTS)
 		return seen.wrong;
 	if (!files)
 		SAY("%s is empty: the game has no text without its fonts. Copy the whole fonts folder there.\n", fonts);
+	else if (main_table == TABLE_UNREADABLE)
+		SAY("font_table.txt cannot be read in %s. Check that it is a file your account can read, "
+			"or copy the whole fonts folder again.\n", fonts);
 	else
 		SAY("font_table.txt %s %s: the game has no text without it. Copy the whole fonts folder there.\n",
-			main_table ? "names no font in" : "is missing from", fonts);
+			main_table == TABLE_EMPTY ? "names no font in" : "is missing from", fonts);
 	return seen.wrong + 1;
 }
 

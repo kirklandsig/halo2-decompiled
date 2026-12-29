@@ -7,13 +7,13 @@ the same floor or, at extra cost, one floor up or down. This lets the search try
 import heapq
 import math
 
-from winplay.geometry import BoxParts, cross, flat, volume_centre, volume_local
+from winplay.geometry import BoxParts, cross, flat, volume_center, volume_local
 from winplay.player.common import LEVEL_CELL
 
 SEARCH_REACH = 48               # the grid reaches so many cells each way from the first
 SEARCH_DOUBT = 2.0              # extra cost per failed approach on the wide grid, or of a diagonal one on the fine grid
 SEARCH_SIDES = 3                # failed approaches needed to mark an unvisited place solid on the wide grid
-SEARCH_MARGIN = 0.5             # inset for goal cell centres, capped at a quarter of each box dimension
+SEARCH_MARGIN = 0.5             # inset for goal cell centers, capped at a quarter of each box dimension
 GOAL_HEIGHT_MARGIN = 0.1        # vertical inset from the bottom and top of the box
 FLOOR_HIGH = 1.0                # default distance between floors
 SEARCH_FLOORS = 12              # floors to check above and below the origin for the goal
@@ -36,7 +36,7 @@ class WaySearch:
         self.origin, self.height = (origin[0], origin[1]), origin[2] if len(origin) > 2 else 0.0
         self.cell, self.reach, self.floor, self.climb = float(cell), int(reach), float(floor), float(climb)
         self.box = BoxParts(list(position), list(forward), list(up), list(extents))
-        self.middle = volume_centre(position, forward, up, extents)
+        self.middle = volume_center(position, forward, up, extents)
         self.near, self.every_side = near, bool(every_side)
         self.radius = None if near is None else near + 0.5 * math.hypot(extents[0], extents[1])
         self.avoid = [tuple(c) for c in avoid]
@@ -77,8 +77,8 @@ class WaySearch:
         return self.cells[cell]
 
     def goal_cells(self):
-        """Find cells whose centres lie inside the footprint by the required margin.
-        If none qualify, use the cell containing the box's centre if it belongs to the grid."""
+        """Find cells whose centers lie inside the footprint by the required margin.
+        If none qualify, use the cell containing the box's center if it belongs to the grid."""
         position, forward, up, extents = self.box
         left = cross(up, forward)
         corners = [[position[k] + a * extents[0] * forward[k] + b * extents[1] * left[k] for k in (0, 1)]
@@ -95,7 +95,7 @@ class WaySearch:
         return got or ({own} if self.within(own) else got)
 
     def goal_floors(self):
-        """Find floors whose height intervals overlap the interior of the box at its centre.
+        """Find floors whose height intervals overlap the interior of the box at its center.
         Use floor 0 alone when the box's up axis is nearly horizontal."""
         position, forward, up, extents = self.box
         if abs(up[2]) < 0.5:
@@ -160,7 +160,7 @@ class WaySearch:
 
     def doubt(self, place, straight=False):
         """Return the cost adjustment for failed approaches to PLACE.
-        On the fine grid, favour a straight approach to check whether the place is passable. Penalise a diagonal one."""
+        On the fine grid, favor a straight approach to check whether the place is passable. Penalize a diagonal one."""
         n = len(self.fails.get(place, ()))
         if self.every_side and n:
             return -FINE_SETTLE if straight else SEARCH_DOUBT

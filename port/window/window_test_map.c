@@ -1,5 +1,5 @@
 /* port/window/window_test_map.c tests how window_map.c reads a player's
-   key map. The test supplies both settings and checks the resulting map
+   key map. The test supplies the settings and checks the resulting map
    and log messages. It also checks which input names the reader accepts
    and which input each name selects.
 
@@ -25,10 +25,10 @@
 #define F11 68
 
 static int failed;
-static const char *setting, *file_setting;
+static const char *setting, *file_setting, *menu_setting;
 static char said[8000];
 static int notes;
-static struct port_window_map default_map, map;
+static struct port_window_map default_map, map, menu;
 
 static void check(int good, const char *what)
 {
@@ -38,7 +38,8 @@ static void check(int good, const char *what)
 
 const char *port_window_setting(const char *name)
 {
-	return strcmp(name, "HALO2_PORT_WINDOW_MAP") == 0 ? setting :
+	return strcmp(name, "HALO2_PORT_WINDOW_MENU_MAP") == 0 ? menu_setting :
+		strcmp(name, "HALO2_PORT_WINDOW_MAP") == 0 ? setting :
 		strcmp(name, "HALO2_PORT_WINDOW_MAP_FILE") == 0 ? file_setting : NULL;
 }
 
@@ -63,7 +64,7 @@ static void start(const char *file, const char *line)
 	notes = 0;
 	said[0] = 0;
 	memset(&map, 0, sizeof(map));
-	port_window_map_read(&map, F11);
+	port_window_map_read(&map, &menu, F11);
 }
 
 static int keys(const struct port_window_map *of, int element)
@@ -85,19 +86,24 @@ static int has(const struct port_window_map *of, int element, const struct port_
 
 /* Return true if the button has exactly the listed inputs. Separate the
    names with spaces. Each name must select a different input. */
-static int just(int element, const char *names)
+static int just_in(const struct port_window_map *of, int element, const char *names)
 {
 	int count = 0;
 	while (*names)
 	{
 		struct port_window_input input = {0};
 		const size_t length = strcspn(names, " ");
-		if (!port_window_input_named(names, length, &input) || !has(&map, element, &input))
+		if (!port_window_input_named(names, length, &input) || !has(of, element, &input))
 			return 0;
 		names += length + (names[length] == ' ');
 		count++;
 	}
-	return keys(&map, element) == count;
+	return keys(of, element) == count;
+}
+
+static int just(int element, const char *names)
+{
+	return just_in(&map, element, names);
 }
 
 /* whether every button but these (-1 for none) has the keys of the port's own map */
@@ -282,11 +288,14 @@ static void slip(const char *part, const char *right)
 static void slips(void)
 {
 	slip("lefttriger:f", "is no button of the gamepad. The buttons are a, b, x, y, black, white, lefttrigger, ");
-	slip("white:mousright", "is no key. The keys are a to z, 0 to 9, f1 to f12, mouseleft, ");
+	slip("leftwepon:f", "leftweapon");
+	slip("zoom:mousey", "the mouse's motion moves a stick alone");
+	slip("white:mousright", "The name after the colon is not a valid key. "
+		"The keys are a to z, 0 to 9, f1 to f12, mouseleft, ");
 	slip("white:shift", "lshift, rshift, ");
 	slip("white:nokey", "and none for no key\n");
 	slip("none:v", "is no button of the gamepad. ");
-	slip("white:", "is no key. ");
+	slip("white:", "The name after the colon is not a valid key. ");
 	slip("white", "it has no colon. Write button:key, as in a:space");
 	slip(":v", "is no button of the gamepad. ");
 	slip("f:lefttrigger", "write lefttrigger:f\n");
@@ -350,11 +359,11 @@ static void lines(const char *file)
 
 /* Request the given number of distinct keys for A in one line. The keys count
    up from key300, so the 129th is key428, one more than a map holds. */
-static void start_with_numbered_keys(int count)
+static void start_with_numbered_keys(const char *prefix, int count)
 {
 	static char line[4000];
 	int i;
-	line[0] = 0;
+	snprintf(line, sizeof(line), "%s", prefix);
 	for (i = 0; i < count; i++)
 		snprintf(line + strlen(line), sizeof(line) - strlen(line), "a:key%d,", 300 + i);
 	start(NULL, line);
@@ -363,14 +372,85 @@ static void start_with_numbered_keys(int count)
 /* more pairs than a map has room for, in one line and beside the keys that stay */
 static void full(void)
 {
-	start_with_numbered_keys(PORT_WINDOW_BINDINGS + 1);
+	start_with_numbered_keys("", PORT_WINDOW_BINDINGS + 1);
 	check(notes == 2 && strstr(said, "map: \"a:key428\" is left out: a map holds 128 pairs at most") &&
 		map.count == PORT_WINDOW_BINDINGS, "a line of more pairs than a map holds: the last one is told");
 
-	start_with_numbered_keys(100);
+	start_with_numbered_keys("", 100);
 	check(notes == 1 && strstr(said, "map: \"a\" is left out in part: a map holds 128 pairs at most") &&
 		map.count == PORT_WINDOW_BINDINGS,
 		"a hundred keys for one button beside the port's own map: the log names the button that did not get them all");
+
+	start_with_numbered_keys("keyboard,full,", PORT_WINDOW_BINDINGS);
+	check(keys(&menu, PORT_WINDOW_A) == PORT_WINDOW_BINDINGS && notes == 1 &&
+		strstr(said, "no room for all the usual menu keys"),
+		"a full play map keeps every assigned key and warns once about missing menu defaults");
+}
+
+static int default_menu_matches(void)
+{
+	return menu.count == 19 &&
+		just_in(&menu, PORT_WINDOW_DPAD_UP, "w up") && just_in(&menu, PORT_WINDOW_DPAD_DOWN, "s down") &&
+		just_in(&menu, PORT_WINDOW_DPAD_LEFT, "a left") && just_in(&menu, PORT_WINDOW_DPAD_RIGHT, "d right") &&
+		just_in(&menu, PORT_WINDOW_A, "space enter mouseleft") && just_in(&menu, PORT_WINDOW_B, "escape backspace b") &&
+		just_in(&menu, PORT_WINDOW_Y, "tab y") && just_in(&menu, PORT_WINDOW_X, "x") &&
+		just_in(&menu, PORT_WINDOW_WHITE, "q") && just_in(&menu, PORT_WINDOW_BLACK, "e");
+}
+
+static void menus(const char *file)
+{
+	start(NULL, NULL);
+	check(default_menu_matches() && !notes, "every menu key and no play bindings");
+
+	start(NULL, "a:none");
+	check(!keys(&map, PORT_WINDOW_A) && default_menu_matches() && !notes,
+		"removing a play button leaves its menu defaults available");
+
+	start(NULL, "a:f");
+	check(just(PORT_WINDOW_A, "f"), "only F jumps");
+	check(just_in(&menu, PORT_WINDOW_A, "space enter mouseleft f"), "F still chooses beside the three menu keys");
+
+	write_file(file, "keyboard,old,a:k,b:e\n");
+	start(file, "a:q");
+	remove(file);
+	check(just_in(&menu, PORT_WINDOW_A, "space enter mouseleft q") && just_in(&menu, PORT_WINDOW_B, "escape backspace b e") &&
+		!keys(&menu, PORT_WINDOW_WHITE) && !keys(&menu, PORT_WINDOW_BLACK), "the player's last use of each key wins");
+
+	menu_setting = "a:k, white:shift, b:f";
+	start(NULL, "a:f, y:r");
+	check(just(PORT_WINDOW_A, "f") && just(PORT_WINDOW_Y, "r"), "the menu line leaves play alone");
+	check(just_in(&menu, PORT_WINDOW_A, "k") && just_in(&menu, PORT_WINDOW_B, "f") &&
+		just_in(&menu, PORT_WINDOW_Y, "tab y") && just_in(&menu, PORT_WINDOW_WHITE, "q"),
+		"a separate menu line changes just its own buttons");
+	check(strstr(said, "map: \"white:shift\" is left out: ") && strstr(said, "lshift, rshift"),
+		"a bad menu key is named with the keys that work");
+
+	menu_setting = "keyboard,short,a:j,b:none";
+	start(NULL, NULL);
+	check(menu.count == 1 && just_in(&menu, PORT_WINDOW_A, "j") && !notes,
+		"a whole menu map replaces all the menu keys");
+	menu_setting = NULL;
+}
+
+static void actions(void)
+{
+	static const char line[] = "zoom:w,grenade:g,leftweapon:w,boost:f,brake:q,handbrake:j,secondary:r,trick:wheelup";
+	start(NULL, line);
+	check(just(PORT_WINDOW_FIRST_ACTION + PORT_WINDOW_ZOOM, "w") &&
+		just(PORT_WINDOW_FIRST_ACTION + PORT_WINDOW_LEFT_WEAPON, "w") && !keys(&map, PORT_WINDOW_LEFT_STICK_UP),
+		"two actions share W and take it from the stick");
+	check(default_menu_matches(), "actions leave the usual menu keys alone");
+	menu_setting = "zoon:w";
+	start(NULL, NULL);
+	check(notes == 1 && strstr(said, "zoon:w") && !strstr(said, "zoom"),
+		"a misspelt menu button gets only names valid in menus");
+	menu_setting = line;
+	start(NULL, NULL);
+	check(default_menu_matches(), "rejected actions leave every menu binding in place");
+	check(notes == PORT_WINDOW_ACTION_COUNT &&
+		strstr(said, "map: \"zoom:w\" is left out: ") && strstr(said, "HALO2_PORT_WINDOW_MENU_MAP"),
+		"the menu line refuses and names each action");
+	menu_setting = NULL;
 }
 
 int main(int argc, char **argv)
@@ -382,6 +462,8 @@ int main(int argc, char **argv)
 	slips();
 	lines(file);
 	full();
+	menus(file);
+	actions();
 	printf("done %d\n", failed);
 	return failed != 0;
 }

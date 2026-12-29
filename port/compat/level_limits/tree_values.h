@@ -61,9 +61,11 @@ static bool finds_leaves(void (*walk)(void), unsigned char const *values, long s
 static void check_walk(void (*walk)(void), long room)
 {
 	limit_check(finds_leaves(walk, first_value, 0), "the walk finds what is in the tree");
-	limit_check(finds_leaves(walk, first_value, sizeof(first_value)), "also behind commands that set the first value");
+	limit_check(finds_leaves(walk, first_value, sizeof(first_value)),
+		"the walk finds both leaves after commands that set the first value");
 	limit_check(room == VALUE_SLOTS, "it has room for each value that a command can name");
-	limit_check(finds_leaves(walk, other_values, sizeof(other_values)), "and finds the same behind those for the others");
+	limit_check(finds_leaves(walk, other_values, sizeof(other_values)),
+		"the walk finds both leaves after commands that set the other values");
 }
 
 /* how many values a record has */

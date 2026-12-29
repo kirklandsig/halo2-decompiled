@@ -186,11 +186,13 @@ void __cdecl port_raster_lists_bytes(unsigned long bytes[2]);
    [5] Stages set up with a depth texture.
    [6] Pixels read through the shadow comparison. */
 void __cdecl port_pixel_kind_counts(unsigned long counts[7]);
-/* The floating-point depth check draws a square twice over a base layer.
+enum { PORT_LAYER_SIDE = 64, PORT_LAYER_SAMPLES = PORT_LAYER_SIDE * PORT_LAYER_SIDE };
+/* Install the device callbacks and reset the automatic layer offset.
+   on returns true while the device is available. For floating-point depth,
+   misses draws a square twice over a base layer and counts misses for each pass.
    misses returns the total missed by the two tests, or -1 on an incomplete draw.
    A negative offset requests the control with both comparisons set to always.
    Pass NULL for misses to disable the check on a device with fixed-point depth. */
-enum { PORT_LAYER_SIDE = 64, PORT_LAYER_SAMPLES = PORT_LAYER_SIDE * PORT_LAYER_SIDE };
 void __cdecl port_pixel_layers_device(int (*on)(void), int (*misses)(int steps, int *equal, int *less_equal));
 /* Override the number of steps for later layers. Restore the returned value after the test,
    including a negative value (unread setting or automatic choice). */
@@ -427,8 +429,8 @@ void __cdecl port_vulkan_carry_counts(unsigned long counts[CARRY_COUNTS]);
    of the largest piece in bytes. Counts from skipped frames carry over to
    the next drawn frame. With a shared ring, only a flush counts the bytes. */
 void __cdecl port_vulkan_corner_pieces(unsigned long counts[2]);
-/* depth buffers made colour bytes on the host device for a draw that reads the
-   depth buffer's memory as a colour texture, and such reads left to the way
+/* depth buffers made color bytes on the host device for a draw that reads the
+   depth buffer's memory as a color texture, and such reads left to the way
    through the memory */
 void __cdecl port_vulkan_depth_colour_counts(unsigned long counts[2]);
 /* shadow maps' raw depths made on the host device for a draw that reads a depth
@@ -523,8 +525,8 @@ struct port_vulkan_level_counts
 	unsigned long own_for_level; /* of those, the ones included in in_time */
 };
 void __cdecl port_vulkan_level_counts(struct port_vulkan_level_counts *out);
-/* pipelines made ahead of a level and undrawn when the next one
-   came: taken by that one, kept behind it for a later one */
+/* For pipelines prepared but unused at the end of a level, report how many
+   the next level takes and how many remain available for later levels. */
 void __cdecl port_vulkan_level_handed(unsigned long counts[2]);
 /* port_vulkan_room handles the window's requests for host device memory.
    The window's address space monitor selects an operation from port/window/window.h.

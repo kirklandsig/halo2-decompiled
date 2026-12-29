@@ -34,13 +34,17 @@ static int check_meets(struct port_pipe_draw const *later, struct port_pipe_draw
 #define port_pipe_meets check_meets
 #include "../graphics_bands.c"
 
-/* This test has just one flat texture with one level. */
+static unsigned size_queries;
+
+/* Return the full texture size. This flat texture has one level and no other faces or slices. */
 size_t port_raster_stage_bytes(struct port_sampler const *sampler)
 {
+	size_queries++;
 	return sampler->size;
 }
 
-/* Only the last palette entry overlaps the write. The texture itself is separate. */
+/* Check that the queue skips palettes an earlier draw may write and the bands
+   skip palettes their own draw may write. Only the last entry overlaps. */
 static void check_palette(void)
 {
 	DWORD colors[PORT_PALETTE_ENTRIES + 1] = { 0 };
@@ -57,27 +61,29 @@ static void check_palette(void)
 	writer->target.height = 1;
 	port_raster_queued_count = 1;
 	port_raster_hashes(reader, &reader->pixel);
-	test_check("the queue skips a palette an earlier draw writes", reader->hashes[0] == 1);
+	test_check("the queue skips a palette an earlier draw writes", reader->hashes[0] == PORT_STAGE_HASH_SKIPPED);
 
 	port_raster_drawn_count = 1;
+	size_queries = 0;
 	port_raster_hashes(reader, &reader->pixel);
+	test_check("the queue measures the active texture once", size_queries == 1);
 	colors[index]++;
 	test_check("after retirement the queue detects a palette change",
-		reader->hashes[0] > 1 && reader->hashes[0] != port_raster_stage_hash(&reader->pixel, 0));
+		reader->hashes[0] > PORT_STAGE_HASH_SKIPPED && reader->hashes[0] != port_raster_sampler_hash(s, s->size));
 
 	draw->q = reader;
 	draw->bands = 1;
 	reader->pixel.depth_bits = (BYTE *)&colors[index];
 	reader->pixel.depth_pitch = sizeof(DWORD);
 	reader->pixel.depth_height = 1;
-	port_pipe_ranges_of(draw);
 	port_pipe_hashes(draw);
-	test_check("the bands skip a palette that overlaps the depth buffer", draw->hashes[0] == 1);
+	test_check("the bands skip a palette that overlaps the depth buffer", draw->hashes[0] == PORT_STAGE_HASH_SKIPPED);
 	reader->pixel.depth_bits = (BYTE *)&colors[index + 1];
-	port_pipe_ranges_of(draw);
+	size_queries = 0;
 	port_pipe_hashes(draw);
+	test_check("the bands measure the active texture once", size_queries == 1);
 	test_check("the bands hash a palette ending just before the depth buffer",
-		draw->hashes[0] == port_raster_stage_hash(&reader->pixel, 0));
+		draw->hashes[0] == port_raster_sampler_hash(s, s->size));
 }
 
 int main(void)

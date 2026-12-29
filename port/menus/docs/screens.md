@@ -31,14 +31,14 @@ in place of `copy`.
 - A profile's edit menu (0x26): the controller settings (0x27), the multiplayer settings (0x2f), the
   voice output (0x37), the voice mask (0x36), appearing offline (0x3a), the subtitles (0xf2). The
   controller settings: thumbsticks 0x29, buttons 0x28, look sensitivity 0x2a, look inversion 0x2b,
-  auto level 0x2c, vibration 0xb7. The multiplayer settings: the model 0x34, four colours 0x32, two
+  auto level 0x2c, vibration 0xb7. The multiplayer settings: the model 0x34, four colors 0x32, two
   emblem pages 0x31 and 0xe9. On a page of values, A takes the choice and B cancels it.
   B on the edit menu saves the profile.
 - A variant is a set of rules for one game type. Game variants in the settings opens the seven
   game types (0x3c). Pick a type to see its variants (0xf). "New variant" comes first, then the
   saved variants, then the built-in ones. Choosing "New variant" saves a file at once with the
   offered name, then opens the keyboard (0xa7) to accept it or type another. Confirming opens the
-  editor (0xb2); the typed name and any edits are saved when you leave the editor (cancelling
+  editor (0xb2); the typed name and any edits are saved when you leave the editor (canceling
   0xa7 with B deletes the file).
   The editor has six categories (0xdd). Pick a category to see its settings and a setting to
   see its values (0xdf). A lobby's game options (0xde) are a shorter list for the session's

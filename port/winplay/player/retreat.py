@@ -70,7 +70,7 @@ class Retreat:
         if self.running() and self.cover_near(u) is None and not self.current_way.get("gives way") or v is None or \
                 v["max shield"] <= 0.0 or v["shield"] >= LEVEL_SHIELD_LOW or second - v["second"] > FRESH:
             return False
-        if self.centre is not None and flat(u, self.centre) <= RETREAT_NEAR:
+        if self.center is not None and flat(u, self.center) <= RETREAT_NEAR:
             if self.target is None:
                 self.no_back = second
             return False
@@ -79,7 +79,7 @@ class Retreat:
 
     def retreat_step(self, view, pad, now, second, r):
         """Whether a retreat has the unit, which it then moves or lets stand."""
-        u = r.get("unit centre")
+        u = r.get("unit center")
         if not self.retreat_on or u is None:
             return False
         if self.retreat is None:
@@ -128,7 +128,7 @@ class Retreat:
 
     def sally_step(self, view, pad, now, second, r):
         """One push of the way out from a place out of sight, in a stand; False once it is walked."""
-        s, u = self.sally, r.get("unit centre")
+        s, u = self.sally, r.get("unit center")
         if s is None or u is None:
             return False
         while s["at"] < len(s["places"]) and (
@@ -196,7 +196,8 @@ class Retreat:
             k -= 1
 
     def way_back(self, u):
-        """The current way's places behind the unit, from the one nearest it back, for RETREAT_WAY: (places, length)."""
+        """Return (places, length) for a retreat along the current route. Start at the nearest earlier waypoint
+        and work back until the path reaches RETREAT_WAY or runs out of waypoints."""
         path, length, before, k = [], 0.0, u, self.current_way
         been = k["places"][:k["at"]] if k is not None else []
         near = min(range(len(been)), key=lambda j: math.dist(been[j], u)) if been else -1
@@ -229,7 +230,7 @@ class Retreat:
         """Start a retreat or extend one farther back. Return False if there is nowhere to go.
         A new retreat uses a nearby cover route if available. Otherwise the search starts at
         track index LAST. Pass the existing NOTE to extend a retreat without trying cover again."""
-        u, v = r["unit centre"], self.vital or {}
+        u, v = r["unit center"], self.vital or {}
         cover = self.cover_near(u) if note is None else None
         got = self.back_path(u, last, cover)
         if got is None:
@@ -288,8 +289,8 @@ class Retreat:
         elif len(rt["walked"]) > 1 and (
                 k["at"] >= len(k["places"]) or flat(rt["walked"][0], k["places"][k["at"]]) <= LEVEL_TRACK_GAP):
             self.forward_again(k, [list(q) for q in reversed(rt["walked"][:-1])])
-        elif r is not None and r.get("unit centre") is not None:
-            self.join_nearest(k, r["unit centre"])
+        elif r is not None and r.get("unit center") is not None:
+            self.join_nearest(k, r["unit center"])
 
     @staticmethod
     def forward_again(k, places):

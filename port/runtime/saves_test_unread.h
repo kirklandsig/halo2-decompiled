@@ -155,11 +155,11 @@ static void a_save_never_written()
    old: the folders are to look as if they had been left days ago */
 static const struct s_state { const char *what; void (*make)(); const char *outcome; bool old; } g_states[] = {
 	{"two saves of one name", make_matching_saves,
-		"Copy is Profile: Halo0001 2, inside too", false},
+		"Twin is Profile: Halo0001 2, inside too", false},
 	{"two saves of one name, whose number is taken", a_number_that_is_taken,
 		"00000003 is Profile: Halo0001 2, inside too", false},
 	{"a save whose two names differ", two_names_that_differ,
-		"Copy is Profile: Halo0001 2, inside too", false},
+		"Twin is Profile: Halo0001 2, inside too", false},
 	{"a newer file that waits for its name", a_newer_file_waits,
 		"/profile=2", false},
 	{"two newer files that wait", two_newer_files_wait,

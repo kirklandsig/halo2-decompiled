@@ -3,7 +3,7 @@
    port_plan_eight_of, at the end: it looks for a kept program, and
    port_mix_make builds one where there is none. A draw that gets no
    program is colored four pixels at a time if it uses spans, or one
-   pixel at a time otherwise. graphics_plan_colour.c
+   pixel at a time otherwise. graphics_plan_color.c
    describes the register combiners. The prefix port_mix_ marks the names
    of this compiler. The parts it includes:
 
@@ -31,8 +31,8 @@
    port_mix_write_list writes steps for PORT_W(steps) in graphics_pixel_lanes.h.
    The list keeps intermediate results between steps beside the span's registers.
 
-   port_mix_reads records which texture parts and vertex colours the
-   program needs so the sampler and rasteriser can skip unused inputs. */
+   port_mix_reads records which texture parts and vertex colors the
+   program needs so the sampler and rasterizer can skip unused inputs. */
 
 #define _GNU_SOURCE
 #include <math.h>
@@ -87,7 +87,7 @@ struct port_mix_value
 
 struct port_mix_step
 {
-	short value, part;     /* the value to make, or (part 0 to 3) the colour's part to store */
+	short value, part;     /* the value to make, or (part 0 to 3) the color's part to store */
 	int after[3];          /* the step that reads each operand after this one */
 };
 
@@ -394,7 +394,7 @@ static inline __attribute__((always_inline)) int port_mix_alpha_mask(struct port
 	return port_mix_value_of(m, PORT_MIX_BIT, alpha >> 1, mask >> 1, 0, 0.0f, 0.0f, 0.0f);
 }
 
-/* Select one product for a colour or alpha component, resolving constant alpha immediately. */
+/* Select one product for a color or alpha component, resolving constant alpha immediately. */
 static inline __attribute__((always_inline)) int port_mix_choose(struct port_mix_program *p, int alpha, int ab, int cd)
 {
 	struct port_mix *m = p->m;
@@ -664,7 +664,7 @@ static void port_mix_inputs(struct port_mix_program *p, DWORD const *modes)
 		for (part = 0; part < 4; part++)
 		{
 			int const texel = modes[stage] != PORT_MODE_COORDINATES;
-			int read = texel && part && part < t->grey ? 0 : part;
+			int read = texel && part && part < t->gray ? 0 : part;
 			float const low = texel && (t->signs >> read & 1) ? PORT_MIX_LEAST_SIGNED : 0.0f;
 			slot = PORT_REG_T0 + (int)stage;
 			if (plan->alike & (1u << stage))
@@ -711,10 +711,10 @@ static int port_mix_put_down(struct port_mix *m, struct port_pixel_plan const *p
 
 /* what a program is besides its bytes: how many there are from the region's
    start, where machine code starts among them, the parts of the textures and
-   the colours it reads. BYTES 0: the draw is left to the four-pixel way */
+   the colors it reads. BYTES 0: the draw is left to the four-pixel way */
 struct port_mix_made
 {
-	unsigned bytes, start, reads[PORT_TEXTURE_STAGES], colours;
+	unsigned bytes, start, reads[PORT_TEXTURE_STAGES], vertex_color_mask;
 };
 
 /* Record when each value is read so the writers can reuse registers
@@ -742,7 +742,7 @@ static void port_mix_lives(struct port_mix *m, struct port_mix_made *made)
 			if (slot >= PORT_REG_T0 && slot < PORT_REG_T0 + PORT_TEXTURE_STAGES)
 				made->reads[slot - PORT_REG_T0] |= 1u << (v->a & 3);
 			else
-				made->colours |= 1u << slot;
+				made->vertex_color_mask |= 1u << slot;
 		}
 	}
 }
@@ -785,12 +785,12 @@ static void port_mix_reads(struct port_pixel_plan *plan, struct port_mix_made co
 		struct port_plan_texture *t = &plan->textures[stage];
 		t->parts = (int)made->reads[stage] | t->fed;
 		t->held = t->parts | (t->alpha_one ? PORT_MIX_ALPHA : 0) |
-			(t->grey == 4 ? PORT_MIX_RGBA : t->grey == 3 ? PORT_MIX_RGB : 0);
+			(t->gray == 4 ? PORT_MIX_RGBA : t->gray == 3 ? PORT_MIX_RGB : 0);
 		t->own = port_wide_own(t);
 	}
-	if (!(made->colours & (1u << PORT_REG_V0)))
+	if (!(made->vertex_color_mask & (1u << PORT_REG_V0)))
 		plan->wide_reads &= ~PORT_WIDE_READS_V0;
-	if (!(made->colours & (1u << PORT_REG_V1)))
+	if (!(made->vertex_color_mask & (1u << PORT_REG_V1)))
 		plan->wide_reads &= ~PORT_WIDE_READS_V1;
 }
 

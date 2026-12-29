@@ -120,7 +120,7 @@ static pthread_mutex_t port_window_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct
 {
 	/* the settings are read; a window is wanted; what became of it (PORT_WINDOW_OFF and
-	   its neighbours, window.h) */
+	   its neighbors, window.h) */
 	int asked, wanted, state;
 	const struct port_window_backend *backend;
 	port_window_thread thread; /* the one that presents */
@@ -200,7 +200,7 @@ static void port_window_fullscreen(int on)
 	const int done = port_window.backend->fullscreen(on);
 	if (!done)
 	{
-		port_window_note(on ? "full screen cannot be had here; the window stays as it is. Maximise it instead" :
+		port_window_note(on ? "full screen cannot be had here; the window stays as it is. Maximize it instead" :
 			"full screen cannot be left here");
 		return;
 	}
@@ -705,7 +705,7 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 		return 0;
 	if (format != PORT_WINDOW_FORMAT_LINEAR_ARGB8888 && format != PORT_WINDOW_FORMAT_LINEAR_XRGB8888)
 	{
-		port_window_note("a frame of a format the window does not show (only the device's linear 32-bit colour "
+		port_window_note("a frame of a format the window does not show (only the device's linear 32-bit color "
 			"formats) was left out");
 		return 0;
 	}

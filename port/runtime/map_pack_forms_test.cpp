@@ -11,7 +11,8 @@
 
    HALO2_PORT_TEST_MODE picks the packs of a run:
    - without it, own_words: maps whose own files say enough for their records;
-   - "entries": maps without a picture, whose records come from their entries in patch_v3.lvl;
+   - "entries": maps without a picture. Records come from patch_v3.lvl entries except for the first map
+     in the "pe" case, which gets its record from patch.lvl;
    - "left out": packs with maps that get no record;
    - "wrong maps": one pack, most of whose maps have one wrong value in their own file (wrong_maps, test_wrong_maps).
    Each group is a run of its own, as the log has no room for all.
@@ -55,7 +56,7 @@ enum
 	BITMAPS = 0x1030,
 	BITMAP = 0x1080,
 	IN_MENUS_FILE = 0x40000000, /* a picture's place in mainmenu.map */
-	MENUS_PICTURE_AT = MAP_BYTES, /* make_shared_maps adds it behind such a file as make_map makes */
+	MENUS_PICTURE_AT = MAP_BYTES, /* make_shared_maps appends the picture to the file made by make_map */
 	/* the name that the map has for a tag; the lower half is the tag's place in the list: the scenario, and the picture */
 	FIRST_TAG = 0xe1740000
 };
@@ -181,7 +182,7 @@ enum list_form
 {
 	MORE_IN_FRONT,
 	MORE_AT_THE_END,
-	MORE_BEHIND_THE_HEADER, /* the entry's own: its type and its sum */
+	MORE_AFTER_HEADER, /* the entry's own: its type and its sum */
 	ONE_HEADER_FOR_ALL,     /* no entry has a header, and twelve bytes more stand at its end */
 	OF_THE_GAME,            /* no other form: records as the game has them, but with a wrong sum */
 	NO_BYTES
@@ -218,7 +219,7 @@ static void add_entry(list_form form, made_patch made)
 		write_list_part(more, MORE_BYTES);
 	if (form != ONE_HEADER_FOR_ALL)
 		write_list_part(g_record, PATCH_KIND);
-	if (form == MORE_BEHIND_THE_HEADER)
+	if (form == MORE_AFTER_HEADER)
 		write_list_part(more, MORE_BYTES);
 	write_list_part(g_record + PATCH_KIND, PATCH_BYTES - PATCH_KIND);
 	if (form == MORE_AT_THE_END || form == ONE_HEADER_FOR_ALL)
@@ -240,7 +241,7 @@ enum list_change
 	LONGER_ENTRIES,
 	NUMBERS_CHANGED_OVER,
 	CUT_SHORT,
-	NAME_AT_THE_END, /* The file's header and the number 3 behind it stay. Zeros follow, up to the last map's name at the end. */
+	NAME_AT_THE_END, /* Keep the file header and the number 3 that follows it. Zeros follow, up to the last map's name at the end. */
 	NAME_WITHOUT_END
 };
 
@@ -263,8 +264,8 @@ static const pack_case own_words[] = {
 		"two maps, four bytes in front of each entry: one from patch.lvl, one from its own file"},
 	{"d:\\content\\b at the end", MORE_AT_THE_END, EVERYTHING, OF_THE_FIRST_MAP, NO_CHANGE, "pmmmm",
 		"five maps, four bytes at the end of each entry: one from patch.lvl, four from their own files"},
-	{"d:\\content\\c behind the header", MORE_BEHIND_THE_HEADER, EVERYTHING, WITH_WRONG_SUM, WORDS_OF_THE_MAPS, "mm",
-		"four bytes behind each header and patch.lvl damaged: both from their own files"},
+	{"d:\\content\\c after the header", MORE_AFTER_HEADER, EVERYTHING, WITH_WRONG_SUM, WORDS_OF_THE_MAPS, "mm",
+		"four bytes after each header and patch.lvl damaged: both from their own files"},
 	{"d:\\content\\d one header", ONE_HEADER_FOR_ALL, EVERYTHING, NO_PATCH, NO_CHANGE, "mm",
 		"one header for all and no patch.lvl: both from their own files"},
 	{"d:\\content\\e damaged", OF_THE_GAME, EVERYTHING, OF_THE_FIRST_MAP, NO_CHANGE, "pm",
@@ -277,8 +278,8 @@ static const pack_case entries[] = {
 		"five maps without a picture, four bytes in front of each entry: from the entries"},
 	{"d:\\content\\b at the end", MORE_AT_THE_END, NO_PICTURE, OF_THE_FIRST_MAP, NO_CHANGE, "pe",
 		"four bytes at the end of each entry: the second from its entry"},
-	{"d:\\content\\c behind the header", MORE_BEHIND_THE_HEADER, NO_PICTURE, WITH_WRONG_SUM, NO_CHANGE, "ee",
-		"four bytes behind each header: from the entries"},
+	{"d:\\content\\c after the header", MORE_AFTER_HEADER, NO_PICTURE, WITH_WRONG_SUM, NO_CHANGE, "ee",
+		"four bytes after each header: from the entries"},
 	{"d:\\content\\d one header", ONE_HEADER_FOR_ALL, NO_PICTURE, NO_PATCH, NO_CHANGE, "ee",
 		"one header for all: from the entries"},
 	{"d:\\content\\e one map", MORE_AT_THE_END, NO_PICTURE, NO_PATCH, NO_CHANGE, "e",
@@ -295,7 +296,7 @@ static const pack_case left_out[] = {
 		"nor is a file that is cut short"},
 	{"d:\\content\\e name at the end", MORE_AT_THE_END, NO_PICTURE, OF_THE_FIRST_MAP, NAME_AT_THE_END, "p-",
 		"a map's name as the last bytes of the file is no entry"},
-	{"d:\\content\\f words", MORE_BEHIND_THE_HEADER, NO_PICTURE, OF_THE_FIRST_MAP, NAME_WITHOUT_END, "p-",
+	{"d:\\content\\f words", MORE_AFTER_HEADER, NO_PICTURE, OF_THE_FIRST_MAP, NAME_WITHOUT_END, "p-",
 		"nor is one whose name has no end"},
 	{"d:\\content\\g damaged", OF_THE_GAME, NO_PICTURE, OF_THE_FIRST_MAP, NO_CHANGE, "p-",
 		"of a damaged patch_v3.lvl no entry is used"},
@@ -355,9 +356,10 @@ static void make_map_files(const pack_case &pack, int number)
 	}
 }
 
-/* Changes the list as a case wants, right after the entry of a map was added: in the entry itself, or with more bytes
-   behind it. WORDS_OF_THE_MAPS and NAME_WITHOUT_END take the last PATCH_BYTES of the list for the record, so they need a
-   form that has nothing behind it. */
+/* After adding each map, apply the change for this test by editing the entry or appending bytes.
+   WORDS_OF_THE_MAPS and NAME_WITHOUT_END locate the name and description fields
+   relative to the end of the entry. Extra bytes before those fields do not
+   change their distance from the end. */
 static void change_list(list_change change, int map, int maps)
 {
 	static const BYTE zeros[0x100] = {0};
@@ -461,15 +463,15 @@ static bool reads_in_parts(const char *directory)
 {
 	enum { FIRST_PART = 1000 };
 	char path[MAX_PATH];
-	DWORD first = 0, second = 0, behind = 1;
+	DWORD first = 0, second = 0, extra_bytes_read = 1;
 	BYTE byte;
 	patch_path(path, directory);
 	HANDLE file = open_pack_file(path);
 	ReadFile(file, g_read, FIRST_PART, &first, NULL);
 	ReadFile(file, g_read + FIRST_PART, PATCH_BYTES - FIRST_PART, &second, NULL);
-	ReadFile(file, &byte, 1, &behind, NULL);
+	ReadFile(file, &byte, 1, &extra_bytes_read, NULL);
 	CloseHandle(file);
-	bool same = first == FIRST_PART && second == PATCH_BYTES - FIRST_PART && !behind;
+	bool same = first == FIRST_PART && second == PATCH_BYTES - FIRST_PART && !extra_bytes_read;
 	for (long i = 0; i < PATCH_BYTES && same; i++)
 		same = g_read[i] == g_record[i];
 	return same;
@@ -510,18 +512,18 @@ struct wrong_map
 };
 
 static const wrong_map wrong_maps[] = {
-	{MAP_DATA_AT, 0x7ffffff0, "data behind the end of the file"},
+	{MAP_DATA_AT, 0x7ffffff0, "data past the end of the file"},
 	{MAP_DATA_FIRST, 0xffffffff, "a first block longer than the memory for it"},
 	{MAP_DATA_MEMORY, 0, "no memory for its data"},
 	{FIRST_AT + TAGS_LIST, 0xfffffff8, "a list of tags at the end of all addresses"},
 	{FIRST_AT + TAGS_COUNT, 0, "a list with no tag"},
 	{FIRST_AT + TAGS_SCENARIO, 0xffffffff, "no scenario"},
-	{FIRST_AT + TAGS_AT + TAG_ADDRESS, TAG_MEMORY + MEMORY_BYTES - 4, "a scenario that ends behind the memory"},
+	{FIRST_AT + TAGS_AT + TAG_ADDRESS, TAG_MEMORY + MEMORY_BYTES - 4, "the scenario extends past allocated memory"},
 	{FIRST_AT + TAGS_AT + TAG_ADDRESS, TAG_MEMORY + FIRST_BYTES + 0x10, "a scenario between the two blocks"},
 	{SECOND_AT + SCENARIO + SCENARIO_TYPE, 0, "a scenario of the campaign"},
 	{SECOND_AT + SCENARIO + SCENARIO_MENU, 2, "two entries for the menu"},
 	{SECOND_AT + MENU + MENU_MAPS + 4, 0x7fffffff, "an entry outside the memory"},
-	{SECOND_AT + MENU + MENU_MAPS + 4, TAG_MEMORY + MEMORY_BYTES - 0x100, "an entry that ends behind the memory"},
+	{SECOND_AT + MENU + MENU_MAPS + 4, TAG_MEMORY + MEMORY_BYTES - 0x100, "the entry extends past allocated memory"},
 	{SECOND_AT + ENTRY + ENTRY_MAP_ID, 0xffffffff, "no number"},
 	{SECOND_AT + ENTRY + ENTRY_NAMES, 0, "no name"},
 	{SECOND_AT + ENTRY + ENTRY_ORDER + 4, 0x82, "flags that the game does not have"},
@@ -530,7 +532,7 @@ static const wrong_map wrong_maps[] = {
 	{SECOND_AT + BITMAPS + BITMAP_LIST, 0, "an empty picture"},
 	{SECOND_AT + BITMAP + BITMAP_WIDTH, 64 | 64 << 16, "a small picture"},
 	{SECOND_AT + BITMAP + BITMAP_LENGTH, PATCH_ROWS * 0x100, "too few points"},
-	{SECOND_AT + BITMAP + BITMAP_PLACE, PICTURE_AT + 0x400, "a picture that goes on behind the end of the file"},
+	{SECOND_AT + BITMAP + BITMAP_PLACE, PICTURE_AT + 0x400, "the picture extends past the end of the file"},
 	{SECOND_AT + BITMAP + BITMAP_PLACE, 0xc0000800, "a picture in a shared file that is not there"},
 	{SECOND_AT + BITMAP + BITMAP_PLACE, IN_MENUS_FILE + MENUS_PICTURE_AT, "a picture in the menu's file, which the map does not name"}};
 

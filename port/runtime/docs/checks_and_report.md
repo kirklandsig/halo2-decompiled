@@ -24,7 +24,7 @@ their defaults. Of a long log it keeps the first 96 KB and the last 384 KB.
 
 The Windows rules for paths are beside `may_follow` in `windows/report_lines.h`. Below a known folder the filter allows
 only the port's own folders and at most one plain file name. If the path fails this check, the filter drops the
-rest of the line too. It does the same for a path under the player's home folder that it does not recognise. `report_cases.py` tests what both systems keep and leave out. Before adding a log line that quotes a name
+rest of the line too. It does the same for a path under the player's home folder that it does not recognize. `report_cases.py` tests what both systems keep and leave out. Before adding a log line that quotes a name
 or path, add a case there.
 
 **`linux/check-pc.sh`** is a script, since a program of the port's own would not start just where it is needed. It looks

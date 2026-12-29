@@ -1,13 +1,13 @@
 """Blades.cut_step() directs the player to strike down targets named by a way file's "cut" lines.
 
-They stand in no volume and shoot at nobody, and only a blade does anything to them. The kinds of blade are learnt from the
+They stand in no volume and shoot at nobody, and only a blade does anything to them. The player learns blade types from the
 weapons that lie where the "blade" lines say. The unit takes one up, walks to the nearest of the things and strikes at it
 until it is gone or no longer eligible. It can leave the target alone for a time if it makes no progress."""
 
 import math
 
 from winplay.geometry import angle_change, angles, bearing, flat, frame_to_world
-from winplay.memory import UNIT_CENTRE
+from winplay.memory import UNIT_CENTER
 from winplay.player.arms import rounds_of
 from winplay.player.common import (
     LEVEL_ARMS_AT, LEVEL_ARMS_HOLD, LEVEL_SEARCH_READS, OBJECT_WEAPON_TYPES, USE_PITCH)
@@ -71,7 +71,7 @@ class Blades:
                 continue
             for thing, mark in rule["things"]:
                 at = w.named_object(mark)
-                health, place = self.thing_health(thing), w.read_at(at + UNIT_CENTRE, VECTOR3.size) if at else None
+                health, place = self.thing_health(thing), w.read_at(at + UNIT_CENTER, VECTOR3.size) if at else None
                 if place is None or not health > 0.0:
                     continue
                 place = list(VECTOR3.unpack(place))
@@ -81,11 +81,11 @@ class Blades:
         return sorted(got, key=lambda c: c["away"])
 
     def lying_blades(self, vol, u):
-        """The blades that lie about: [(distance, index, place)], the nearest first; their kinds are learnt from those that
+        """The blades that lie about: [(distance, index, place)], nearest first. Their types come from those that
         lie where volume VOL's "blade" line says."""
         w, seen = self.watcher, []
         for index, _, obj in w.objects(OBJECT_WEAPON_TYPES):
-            raw = w.read_at(obj + UNIT_CENTRE, VECTOR3.size)
+            raw = w.read_at(obj + UNIT_CENTER, VECTOR3.size)
             if raw is not None and lies_free(w, obj):
                 seen.append((weapon_kind(w, obj), index, list(VECTOR3.unpack(raw))))
         places = [frame_to_world(self.frame, q) for q in self.ways["blades"][vol]] if self.frame is not None else []
@@ -99,7 +99,7 @@ class Blades:
         """Take one step toward destroying an object named by a "cut" line.
         Return True if this task takes the step, including a retreat or a wait.
         Return False if there is no eligible target or another task can take the step."""
-        u, push = r["unit centre"], (view, pad, now, second, r)
+        u, push = r["unit center"], (view, pad, now, second, r)
         if self.arms is None or self.seat_now() is not None or self.riding(u, second):
             return False
         left = self.cuts_left(u)
@@ -213,7 +213,7 @@ class Blades:
         Return False when the unit is within NEAR horizontally and CUT_HIGH vertically,
         when a newly accepted route ends without another step, when a request cannot be sent
         or when the unit has used all its straight pushes."""
-        u, c, push = r["unit centre"], self.cut, (view, pad, now, second, r)
+        u, c, push = r["unit center"], self.cut, (view, pad, now, second, r)
         go = c["goes"].setdefault(key, {"plans": 0, "pushes": 0})
         away, short = flat(u, place), CUT_SHORT if key == "thing" else CUT_LYING
         walks = c["walk"] is not None and self.current_way is c["walk"]

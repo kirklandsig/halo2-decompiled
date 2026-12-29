@@ -3,6 +3,10 @@
 Start at main(). It calls this_host() for the local build or
 build_test_windows.windows() for a Windows build.
 
+full_house_plans_test.py and system_link_game_parts_test.py also build
+their C++ tests here. Each calls parts_test_options() to select the headers
+and output folder, then run_parts_test() to compile, link and run its test.
+
 The default build compiles online_offline.cpp and online_offline_test.cpp
 as game files. It links them with the host's C library, runs the test and
 lists the names the stand-ins define.
@@ -128,6 +132,13 @@ RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-mstackrea
               "-msse2", "-mfpmath=sse", "-Wall", "-Wextra"]
 GCC_HOST_CC = ["gcc", "-m32"] + RUNTIME_CC[2:]
 
+# The parts tests and changing_network_test.py use the same game compiler options.
+CLANG_TEST_OPTIONS = argparse.Namespace(compiler="clang", target="msvc-elf", std="gnu++11",
+                                       cc="fastcall", host_headers=False)
+# GNU ld keeps Microsoft's decorated names whole. The msvc targets generate
+# code that needs a fixed load address.
+CLANG_LINK = ["clang++", "--target=i686-linux-gnu", "-fuse-ld=bfd", "-no-pie"]
+
 # A GCC command like the probe's, for a tree without port/probe.py.
 FALLBACK_GCC = ["g++", "-m32", "-msse", "-msse2", "-std=gnu++98", "-fsyntax-only",
                 "-fms-extensions", "-fshort-wchar", "-malign-double", "-fpermissive",
@@ -178,9 +189,9 @@ def parts_test_options(description, tag):
 
 
 def run_parts_test(name, online, out, flags=()):
-    """Build and run a C++ test of the system link or full house headers. Return its exit status."""
+    """Build and run a C++ test of the system link or full house headers.
+    Return 1 if compilation or linking fails, otherwise the test's exit status."""
     out.mkdir(parents=True, exist_ok=True)
-    options = argparse.Namespace(compiler="clang", target="msvc-elf", std="gnu++11", cc="fastcall", host_headers=False)
     obj, program = str(out / (name + ".o")), str(out / name)
     # Quoted includes look beside the including file first. Put the test and only
     # the missing headers together so a fallback header cannot hide a nested override.
@@ -190,10 +201,10 @@ def run_parts_test(name, online, out, flags=()):
             if not (online / header.name).is_file():
                 (Path(fallback) / header.name).symlink_to(header)
         # The headers define more than either test uses.
-        command = compile_command(load_probe(ROOT), options, source)
+        command = compile_command(load_probe(ROOT), CLANG_TEST_OPTIONS, source)
         compile_flags = [*flags, "-iquote", str(online), "-iquote", fallback, "-iquote", HERE, "-w"]
         for step in (command[:-1] + compile_flags + [source, "-o", obj],
-                     ["clang++", "--target=i686-linux-gnu", "-fuse-ld=bfd", "-no-pie", obj, "-o", program, "-lm"]):
+                     CLANG_LINK + [obj, "-o", program, "-lm"]):
             p = subprocess.run(step, cwd=ROOT, capture_output=True, text=True)
             if p.returncode:
                 print(p.stderr[-3000:])
@@ -328,12 +339,7 @@ def build_sound_server(build, host_cc):
 
 def link_and_run(build, built, env):
     """Links the test programs and runs each: true when all of it succeeds."""
-    if build.args.compiler == "gcc":
-        link = ["g++", "-m32", "-pthread"]
-    else:
-        # GNU ld keeps Microsoft's decorated names whole; the msvc targets'
-        # code is not position-independent
-        link = ["clang++", "--target=i686-linux-gnu", "-fuse-ld=bfd", "-no-pie", "-pthread"]
+    link = (["g++", "-m32"] if build.args.compiler == "gcc" else CLANG_LINK) + ["-pthread"]
     port, good = [built["online_offline.cpp"]], True
     if build.args.native:
         port += [built[src] for src in NATIVE_GAME_SIDE + PORT_HOST_SOURCES] + [built[RUNTIME_FAULTS]]

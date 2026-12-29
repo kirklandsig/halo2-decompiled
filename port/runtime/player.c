@@ -46,9 +46,9 @@ static void port_player_capitalize(char *message)
 
 #define PORT_PLAYER_PATH 1024
 #define PORT_LOG_WAIT_MS 2000 /* Same wait as port_log_settle in log_limit.c. */
-/* the name of the memory the lines are kept in at first, with the system's
-   log's descriptor behind it (-1: none): a program that starts itself again
-   (places_linux.c) knows both by it */
+/* The name of the initial log buffer includes the system log descriptor
+   after this prefix (-1 if absent). When the program restarts itself, it
+   can recognize the buffer and recover the descriptor (places_linux.c). */
 #define PORT_PLAYER_MEMORY "halo2-port-log"
 
 enum port_player_lines
@@ -258,8 +258,8 @@ void port_player_keep(void)
 	errno = saved;
 }
 
-/* Opens the log again behind the lines it has, for a disk that was away. Does nothing where somebody reads
-   the lines or the log was never made. */
+/* When the disk returns, reopen the log and seek to its end. Do nothing if another program reads the lines
+   or the log was never created. */
 void port_player_log_back(void)
 {
 	int file, taken;

@@ -1,7 +1,7 @@
 /* port/runtime/lost_files_test_saves.h: the player's saves on a stick that
-   goes away between two of the game's calls or in the middle of one. A part of
-   lost_files_test.cpp, which includes it behind what it uses from there:
-   pull_out_for_a_moment, back_again, reads, writes, g_page, PIECE and g_answers.
+   goes away between two of the game's calls or in the middle of one.
+   lost_files_test.cpp includes this file after defining the helpers and data it uses,
+   including pull_out_for_a_moment, back_again, reads, writes, g_page, PIECE and g_answers.
 
    Start with played_through. A play is what the game does for one wish of the
    player's, call by call: a new profile, another name for it, a look at the
@@ -58,7 +58,7 @@ static HANDLE new_file(const char *path)
 	return test_open(path, GENERIC_WRITE, OPEN_EXISTING);
 }
 
-/* Writes a page of VALUE to the profile's file, which has to be there already, and its signature behind it.
+/* Writes a page filled with VALUE followed by its signature to the existing profile file.
    Returns whether both were written. */
 static bool profile_is_written(const char *folder, char value)
 {

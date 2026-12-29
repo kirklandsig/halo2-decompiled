@@ -395,12 +395,12 @@ void port_sent_to(port_association *entry)
    goes to each of them as well, on its own, since many a home's router, a
    wireless one above all, hands a broadcast on one way only, or not at
    all, and a second copy on one PC has ports of its own that a broadcast
-   does not reach. They get broadcasts for port_neighbour_time after they
+   does not reach. They get broadcasts for port_neighbor_time after they
    are last heard. The oldest gives way to a new one.
    Nothing proves who sent such a datagram. So a machine heard from a second
    address is one more entry and leaves the first as it is: a stranger that
    says hello in another's name takes nothing from it. */
-struct port_neighbour
+struct port_neighbor
 {
 	bool used;
 	XNADDR address;
@@ -408,8 +408,8 @@ struct port_neighbour
 	unsigned time;                         /* the host's clock at the last datagram */
 };
 
-const unsigned port_neighbour_time = 600000;      /* milliseconds */
-static port_neighbour port_neighbours[port_neighbour_room];
+const unsigned port_neighbor_time = 600000;       /* milliseconds */
+static port_neighbor port_neighbors[port_neighbor_room];
 
 bool port_same_machine(const XNADDR *a, const XNADDR *b)
 {
@@ -417,12 +417,12 @@ bool port_same_machine(const XNADDR *a, const XNADDR *b)
 }
 
 /* the machine as it is heard from this host address */
-static port_neighbour *port_find_neighbour(const XNADDR *address, const unsigned char *source)
+static port_neighbor *port_find_neighbor(const XNADDR *address, const unsigned char *source)
 {
-	for (int i = 0; i < port_neighbour_room; i++)
-		if (port_neighbours[i].used && port_same_machine(&port_neighbours[i].address, address) &&
-			memcmp(port_neighbours[i].source, source, 4) == 0)
-			return &port_neighbours[i];
+	for (int i = 0; i < port_neighbor_room; i++)
+		if (port_neighbors[i].used && port_same_machine(&port_neighbors[i].address, address) &&
+			memcmp(port_neighbors[i].source, source, 4) == 0)
+			return &port_neighbors[i];
 	return NULL;
 }
 
@@ -447,18 +447,18 @@ bool port_heard(const XNADDR *sender, const port_net_address *from)
 		port_same_machine(sender, &own) || !port_is_here(port_net_place(from->address)))
 		return false;
 	unsigned now = port_net_milliseconds();
-	port_neighbour *entry = port_find_neighbour(sender, from->address);
+	port_neighbor *entry = port_find_neighbor(sender, from->address);
 	bool is_new = !entry;
 	if (is_new)
 	{
 		/* a free place, or that of the copy silent for longest: among those
 		   heard from this address when it has all its places */
-		port_neighbour *oldest = NULL;
+		port_neighbor *oldest = NULL;
 		int there = 0;
-		entry = &port_neighbours[0];
-		for (int i = 0; i < port_neighbour_room; i++)
+		entry = &port_neighbors[0];
+		for (int i = 0; i < port_neighbor_room; i++)
 		{
-			port_neighbour *other = &port_neighbours[i];
+			port_neighbor *other = &port_neighbors[i];
 			if (entry->used && (!other->used || now - other->time > now - entry->time))
 				entry = other;
 			if (!other->used || memcmp(other->source, from->address, 4) != 0)
@@ -496,7 +496,7 @@ static bool port_is_there(const port_association *entry)
 		return true;
 	if (!entry->asked || port_does_not_answer(entry))
 		return false;
-	const port_neighbour *copy = port_find_neighbour(&entry->address, entry->source);
+	const port_neighbor *copy = port_find_neighbor(&entry->address, entry->source);
 	return copy && now - copy->time < port_association_hello;
 }
 
@@ -581,9 +581,9 @@ int port_ways(const XNADDR *address, unsigned game_port, port_net_address *ways)
 	for (int i = 0; !sure && (named = port_address_at(address, i)) != NULL; i++)
 		if (port_may_be_at(address, named))
 			count = port_add_way(ways, count, named);
-	for (int i = 0; !sure && i < port_neighbour_room; i++)
-		if (port_neighbours[i].used && port_same_machine(&port_neighbours[i].address, address))
-			count = port_add_way(ways, count, port_neighbours[i].source);
+	for (int i = 0; !sure && i < port_neighbor_room; i++)
+		if (port_neighbors[i].used && port_same_machine(&port_neighbors[i].address, address))
+			count = port_add_way(ways, count, port_neighbors[i].source);
 	if (!count && port_net_place((const BYTE *)address) == PORT_NET_PLACE_FAR)
 		count = port_add_way(ways, count, address);
 	for (int i = 0; i < count; i++)
@@ -650,10 +650,10 @@ int port_everybody(unsigned game_port, port_net_address *ways)
 	for (int i = 0; i < count; i++)
 		if (port_write_broadcast_way(&ways[kept], broadcasts[i].address, game_port, broadcasts[i].base))
 			kept++;
-	for (int i = 0; i < port_neighbour_room; i++)
+	for (int i = 0; i < port_neighbor_room; i++)
 	{
-		const port_neighbour *entry = &port_neighbours[i];
-		if (!entry->used || now - entry->time >= port_neighbour_time)
+		const port_neighbor *entry = &port_neighbors[i];
+		if (!entry->used || now - entry->time >= port_neighbor_time)
 			continue;
 		if (port_write_broadcast_way(&ways[kept], entry->source, game_port, port_address_base(&entry->address)))
 			kept++;
@@ -681,7 +681,7 @@ void port_machines_end(void)
 	port_net_keep(0);
 	memset(port_associations, 0, sizeof(port_associations));
 	memset(port_partings, 0, sizeof(port_partings));
-	memset(port_neighbours, 0, sizeof(port_neighbours));
+	memset(port_neighbors, 0, sizeof(port_neighbors));
 }
 
 /* ---- keys ---------------------------------------------------------------

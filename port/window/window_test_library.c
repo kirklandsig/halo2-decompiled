@@ -36,6 +36,7 @@
 
 #include "window.h"
 #include "window_backend.h"
+#include "window_test_screen.h"
 #include "../runtime/host_input.h"
 #include "../runtime/host_faults.h"
 #include "../runtime/host_player.h"
@@ -93,6 +94,13 @@ static struct
 	int unread;
 } pad;
 static unsigned long interrupts;
+
+static int keyboard_seat;
+
+int PORT_HOST_CALL port_gamepad_seat(int port)
+{
+	return keyboard_seat;
+}
 
 int PORT_HOST_CALL port_gamepad_claim(void)
 {
@@ -343,7 +351,7 @@ static void part_held_keys(void)
 	const char *name = file_of("0 press space 6r\n0 press q 3r\n0 press space 8r\n"
 		"1r up space\n2r down space\n10r up space\n");
 	setenv("HALO2_PORT_WINDOW_KEY_SCRIPT", name, 1);
-	check("keys", "a new press survives both cancelled releases and the other key expires once",
+	check("keys", "a new press survives both canceled releases and the other key expires once",
 		play_on(1) == 9 && said("space up") == 2 && said("q up") == 1 && nothing_held());
 	unlink(name);
 }
@@ -390,12 +398,12 @@ int main(int argc, char **argv)
 		part_pads_no_focus, part_script, part_held_keys, part_scale_limits, part_read_back,
 		part_notes, part_hours, part_no_size, part_no_size_later, part_no_surface, part_sharp_texture, part_sharp_half,
 		part_needs_another, part_wrong_kind, part_missing, part_system,
-		part_tap, part_loads, part_disk, part_dark, part_loads_rate, part_loads_without,
+		part_tap, part_menus, part_actions, part_crouch, part_mouse_crouch, part_loads, part_disk, part_dark, part_loads_rate, part_loads_without,
 		part_place, part_place_without, part_unplugged, part_unplugged_without, part_desktop_switches,
 		part_display_gone, part_display_gone_without,
 		part_late_mouse, part_mouse_plugged_in, part_mouse_plugged_in_fails_once, part_placed_pointer, part_pointer_back,
 		part_freed_pointer, part_freed_pointer_not, part_freed_pointer_without, part_capture_fails_once,
-		part_minimised_rest, part_minimised_rest_wayland, part_minimised_rest_asked, part_size_while_minimised,
+		part_minimized_rest, part_minimized_rest_wayland, part_minimized_rest_asked, part_size_while_minimized,
 		part_scaled, part_scaled_card, part_scaled_processor, part_scaled_surface,
 		part_software_only, part_software_only_asked, part_missed_size, part_renderer_long_reason,
 		part_return_click,

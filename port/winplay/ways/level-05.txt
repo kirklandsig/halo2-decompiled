@@ -3,7 +3,7 @@
 
 level 117
 
-# Walking points give the centre of the player's character (the unit) in world coordinates.
+# Walking points give the center of the player's character (the unit) in world coordinates.
 # The deck lines at the end use coordinates on the moving platform.
 start 0 0 0 0
 
@@ -169,7 +169,7 @@ jump 85  483.9 1.9 -6.9
 stand 85  480.6 2.2 -9.0
 
 # the fight on the object once the unit is on it, in the frame of
-# what carries 85, the unit's centre 0.35 over the floor: its upper floor is at
+# what carries 85, the unit's center 0.35 over the floor: its upper floor is at
 # 2.96, the lower one at the back at 1.2, a slope between walls 0.8 apart leads
 # from the one to the other, a lane goes by on either side of it and a roof lies
 # over it. The post is at the upper floor's front, 4 to 6 in line with the

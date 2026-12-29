@@ -30,7 +30,7 @@ import threading
 
 sys.dont_write_bytecode = True              # (no compiled copies left in port/window)
 from demo_test import demo_checks  # noqa: E402
-from test_tools import (ABSENT_LIBRARY, asked_for, CHANGES, changes_check, driver_settings, environment, EVENTS_RE,
+from test_tools import (ABSENT_LIBRARY, asked_for, CHANGES, MENU_CHANGES, changes_check, driver_settings, environment, EVENTS_RE,
     frame_lines, FRAME_RE, frame_summary, key_states_differ, KEYS_ALONE, KEYS_REFUSED, keys_scripts, KEYS_TWINS, literal,
     ONLY, ONLY_USED, OUT, PARTS, RATE_RE, REFRESH_HANDOVER, ROOM_CASES, ROOT, run, SAFE_DRIVERS, SCRIPT_FOUR_PADS,
     SCRIPT_LINES, state_said, STATE_SETTING, symbols, TEST_MAP, TEST_ROOM, walk_value, WINDOW, WINDOW_ON,
@@ -263,7 +263,7 @@ def windows_build(probe, log):
 
 def names_check():
     """Checks that the player's texts name the buttons and keys that window_map.c knows. Returns one check.
-    The two tables of docs/controls.md must have every name and no other. The player's page
+    The action, button and key tables of docs/controls.md must have every name and no other. The player's page
     (port/link/player_page.py) may leave names out but must have no other. Single letters, digits and
     numbered keys are not compared, as the texts give them as ranges."""
     code = (WINDOW / "window_map.c").read_text()
@@ -271,7 +271,7 @@ def names_check():
         set(re.findall(r'\{"(\w+)", PORT_WINDOW_\w+, \w+\}', code)) | set(re.findall(r'\(key\.at, key\.length, "(\w+)"\)', code))
     numbered = re.compile(r"[a-z0-9]|f\d+|kp\d|key(N|\d+)")      # (told as "a to z" and the like)
     guide = (WINDOW / "docs" / "controls.md").read_text()
-    guide = guide[guide.index("| Button | The game's |"):guide.index("The key for the full screen can be no button's")]
+    guide = guide[guide.index("| Name | What the key does |"):guide.index("The key for the full screen can be no button's")]
     told = {name.rstrip("~") for name in re.findall(r"`([^` :]+)`", guide) if not name.startswith("HALO2_")}      # (back:none is a pair)
     told |= {name.replace("leftstick", "rightstick") for name in told if name.startswith("leftstick")}      # ("the same with rightstick")
     page = (ROOT / "port" / "link" / "player_page.py").read_text()
@@ -492,11 +492,11 @@ def summary_checks(out, err):
     checks.append(("PASS" if [line[4] for line in said] == [lit for lit, _ in mine] and
                    [lit for lit, _ in mine][:2] == [0, 1] and mine[-1][0] == 3 else "FAIL", "summary",
                    "each line's pixels not black are the frame's: none of a black frame, one of a frame with one "
-                   "colour byte at 1, three of a frame with three pixels lit in one colour byte each (the blue, "
+                   "color byte at 1, three of a frame with three pixels lit in one color byte each (the blue, "
                    "the green, the red), and this script's own count of a pattern's (%s against %s)" % (
                        ", ".join(str(line[4]) for line in said), ", ".join(str(lit) for lit, _ in mine))))
     checks.append(("PASS" if [line[6] for line in said] == [total for _, total in mine] else "FAIL", "summary",
-                   "each line's checksum is this script's own for the frame's colours (%s against %s)" % (
+                   "each line's checksum is this script's own for the frame's colors (%s against %s)" % (
                        ", ".join("%08x" % line[6] for line in said), ", ".join("%08x" % total for _, total in mine))))
     same = [i for i, (_, rule, w, h, _) in enumerate(made) if (rule, w, h) == (2, 64, 48)]
     kinds = set((rule, w, h) for _, rule, w, h, _ in made)
@@ -883,7 +883,8 @@ def map_runs(exe, log, checks):
                    "script-missing: the script cannot be read, and the window's line names port 1 and no "
                    "script"))
     c, out, err = run_mode(exe, "changes", ["changes"], dict(driver_settings("offscreen"),
-                                                            HALO2_PORT_WINDOW_MAP=CHANGES), log)
+                                                            HALO2_PORT_WINDOW_MAP=CHANGES,
+                                                            HALO2_PORT_WINDOW_MENU_MAP=MENU_CHANGES), log)
     checks += c
     checks.append(changes_check(err.splitlines(), "map"))
     c, out, err = run_mode(exe, "map", ["map"], dict(driver_settings("offscreen"), HALO2_PORT_WINDOW_MAP=MAP_LINES), log)
@@ -926,7 +927,8 @@ def aim_runs(exe, log, checks):
     for label, words, extra in (("aim", ["aim", "1"], aims),
                                 ("aim-map", ["aim-map"], dict(aims, HALO2_PORT_WINDOW_MOUSE="2.5",
                                                               HALO2_PORT_WINDOW_MAP="keyboard,round,"
-                                                              "rightx:mousex,righty:mousey~,")),
+                                                              "rightx:mousex,righty:mousey~,"
+                                                              "leftweapon:mouseright,zoom:mouseright,grenade:g")),
                                 ("aim-off", ["aim", "0"], driver_settings("offscreen")),
                                 ("aim-unknown", ["aim", "0"], dict(aims, HALO2_PORT_WINDOW_MOUSE_AIM="yes"))):
         c, out, err = run_mode(exe, label, words, extra, log)

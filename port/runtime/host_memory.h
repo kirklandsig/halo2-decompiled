@@ -147,7 +147,7 @@ void PORT_HOST_CALL port_host_physical_protect_call(port_host_physical_protected
 
 /* ---- memory for instructions written at run time ----
 
-   The graphics folder writes the steps of a draw's colours and of a vertex
+   The graphics folder writes the steps of a draw's colors and of a vertex
    program as the processor's own instructions. There are 32 blocks at most, of
    both kinds together. The host picks a block's address, never one in the
    game's memory. Each block starts on a page boundary, on Windows a 64 KB

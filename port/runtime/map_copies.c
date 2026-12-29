@@ -180,9 +180,11 @@ void port_copies_start(void)
      free than all six may take, the last ones get no file, and the game
      calls the disc dirty.
 
-   There the file stays as long as what was written to it, and the runtime
-   keeps the length that the game gave it: as its size, and as zeros for a
-   read behind its end. */
+   The runtime defers allocation only when a short copy is extended to its
+   expected length and port_length_costs says that extension is costly.
+   On Windows this means FAT or too little space for all six copies. Elsewhere
+   the runtime tries a small extension first. When allocation is deferred,
+   reads between the actual and reported lengths return zeros. */
 
 /* longer than a cluster of any stick, which is given to a file whole */
 #define PORT_ROOM_TRIAL 0x100000
@@ -263,7 +265,7 @@ DWORD port_promised_read(struct port_file *file, char *buffer, DWORD size)
    thread would be unable to read textures, sounds or checkpoints meanwhile.
 
    A background thread flushes the copy in batches. Bytes written during a
-   flush count towards the next batch. The further the writer gets ahead of
+   flush count toward the next batch. The further the writer gets ahead of
    the disk, the longer it waits for the current flush.
 
    If the game itself is waiting, let the file thread resume work while the

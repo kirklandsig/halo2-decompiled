@@ -132,14 +132,14 @@ def levels_asked(line):
 
 
 def check_player_levels(out):
-    """The player's one command, and the folder it makes for a Windows PC, ask the link for the optimised build, and for the
-    plain one with --unoptimised; an option given after -- counts."""
+    """The player's one command, and the folder it makes for a Windows PC, ask the link for the optimized build, and for the
+    plain one with --unoptimized; an option given after -- counts."""
     folder, faults = fresh(out / "player-levels"), []
     (folder / "data" / "maps").mkdir(parents=True)
     kinds = (["--data", str(folder / "data"), "--driver", "dummy", "--graphics", "software"], ["--windows-folder", str(folder / "made")])
     asked = [(kind, words, levels) for kind in kinds
-             for words, levels in (([], ("2", "3")), (["--unoptimised"], (None, None)), (["--", "--game-opt", "1"], ("1", "3")),
-                                   (["--unoptimised", "--", "--port-opt=2"], (None, "2")))]
+             for words, levels in (([], ("2", "3")), (["--unoptimized"], (None, None)), (["--", "--game-opt", "1"], ("1", "3")),
+                                   (["--unoptimized", "--", "--port-opt=2"], (None, "2")))]
 
     def dry_run(case):
         return subprocess.run([sys.executable, "-B", DEMO, "--dry-run"] + case[0] + case[1], capture_output=True, text=True,
@@ -154,7 +154,7 @@ def check_player_levels(out):
     if (folder / "made").exists():
         faults.append("the dry run made the folder")
     shutil.rmtree(folder)
-    return verdict("player levels", faults, "%s and its folder for a Windows PC ask for the optimised build, --unoptimised for the "
+    return verdict("player levels", faults, "%s and its folder for a Windows PC ask for the optimized build, --unoptimized for the "
                    "plain one, an option after -- counts" % DEMO)
 
 

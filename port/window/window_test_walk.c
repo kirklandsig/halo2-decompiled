@@ -7,6 +7,8 @@
    Start at main. Each turn, step chooses a player action, run_frames presents
    eleven frames, and rules checks the result. The first part of the file
    supplies the simulated PC and the gamepad that the game reads.
+   The walk links without the game's menu code, so the window always
+   uses the play map, just as in the standalone graphics tests.
 
    The game should see the keys the player presses while the window has focus.
    Losing focus or starting a move or resize clears the expected input, even
@@ -23,7 +25,7 @@
    With wine the test simulates Wine on a desktop that takes its time to make
    the window's frame after full screen, as GNOME does (desktop_makes_frame). The
    player goes on meanwhile. Once the desktop is done, the keyboard's focus is
-   where the player is, and the window is maximised if the player made it so. */
+   where the player is, and the window is maximized if the player made it so. */
 
 #define _GNU_SOURCE
 #include <pthread.h>
@@ -77,8 +79,8 @@ typedef struct port_system_rect rect_t;
 
 /* ---- the made-up PC ---- */
 
-/* The simulated PC puts a minimised window off screen. */
-static const rect_t minimised_rect = {-32000, -32000, -31840, -31972};
+/* The simulated PC puts a minimized window off screen. */
+static const rect_t minimized_rect = {-32000, -32000, -31840, -31972};
 
 static struct display
 {
@@ -94,7 +96,7 @@ static struct
 	rect_t at, normal; /* the window, and where its restore button puts it */
 	rect_t room;       /* the clipping rectangle in which the pointer can move */
 	int room_was_none; /* it had none at all once */
-	int minimised;
+	int minimized;
 	int cursor;        /* the count of the pointer's showings (0: shown, -1: hidden) */
 	int focus;
 	int looping;       /* held by its title bar or a border */
@@ -106,7 +108,7 @@ static struct
 } pc;
 /* the program under Wine: the window that Wine takes for the one in front, and the one that the desktop gives the
    keyboard's focus to; whether the focus keeper is shown; whether the desktop has the window's frame to make, and when
-   it comes to it; whether the player made the window maximised */
+   it comes to it; whether the player made the window maximized */
 #define THE_FOCUS_KEEPER ((void *)(uintptr_t)0x40)
 #define ANOTHER_PROGRAM ((void *)(uintptr_t)0x50)
 static uint32_t ticks; /* the system's clock */
@@ -116,7 +118,7 @@ static struct
 {
 	int on;
 	void *front, *focused;
-	int keeper_shown, frame_due, maximised;
+	int keeper_shown, frame_due, maximized;
 	uint32_t frame_at;
 } wine;
 /* guards pc between the player's thread and the window's */
@@ -270,12 +272,12 @@ static void placed(int size_too)
 	int now, kind;
 	lock_pc();
 	now = display_of(&pc.at, 1);
-	kind = pc.minimised ? SIZE_MINIMISED : pc.style & MAXIMISED ? SIZE_MAXIMISED : SIZE_RESTORED;
-	if (displays[now].density != pc.density && !pc.minimised && pc.density_depth < 3)
+	kind = pc.minimized ? SIZE_MINIMIZED : pc.style & MAXIMIZED ? SIZE_MAXIMIZED : SIZE_RESTORED;
+	if (displays[now].density != pc.density && !pc.minimized && pc.density_depth < 3)
 	{
 		const unsigned density = displays[now].density;
 		rect_t suggested = pc.at;
-		if (!(pc.style & MAXIMISED))
+		if (!(pc.style & MAXIMIZED))
 			resize_for_density(&suggested, density, pc.density);
 		pc.density = density;
 		pc.density_depth++;
@@ -308,14 +310,14 @@ static void apply_restore_rect(void)
 	pc.at = pc.normal;
 }
 
-static void maximise(void)
+static void maximize(void)
 {
 	const struct display *display;
 	int side, top;
 	lock_pc();
 	display = &displays[display_of(&pc.at, 1)];
 	frame_of(display->density, &side, &top);
-	pc.style |= MAXIMISED;
+	pc.style |= MAXIMIZED;
 	pc.at.left = display->work.left - side;
 	pc.at.top = display->work.top - side;
 	pc.at.right = display->work.right + side;
@@ -327,7 +329,7 @@ static void maximise(void)
 static void restore(void)
 {
 	lock_pc();
-	pc.style &= ~MAXIMISED;
+	pc.style &= ~MAXIMIZED;
 	apply_restore_rect();
 	unlock_pc();
 	placed(1);
@@ -439,14 +441,14 @@ static int PORT_SYSTEM_CALL my_place(void *window, void *after, int x, int y, in
 	}
 	now.right = now.left + (flags & KEEP_SIZE ? old.right - old.left : width);
 	now.bottom = now.top + (flags & KEEP_SIZE ? old.bottom - old.top : height);
-	if (pc.minimised)
+	if (pc.minimized)
 	{
 		pc.normal = now;
 		unlock_pc();
 		return 1;
 	}
 	pc.at = now;
-	if (!(pc.style & MAXIMISED) && titled())
+	if (!(pc.style & MAXIMIZED) && titled())
 		pc.normal = now;
 	size = now.right - now.left != old.right - old.left || now.bottom - now.top != old.bottom - old.top ||
 		(flags & FRAME_CHANGED);
@@ -476,7 +478,7 @@ static int PORT_SYSTEM_CALL my_client(void *window, rect_t *rect)
 	memset(rect, 0, sizeof(*rect));
 	lock_pc();
 	frame_of(pc.density, &side, &top);
-	if (!pc.minimised)
+	if (!pc.minimized)
 	{
 		rect->right = pc.at.right - pc.at.left - (titled() ? 2 * side : 0);
 		rect->bottom = pc.at.bottom - pc.at.top - (titled() ? top + side : 0);
@@ -491,8 +493,8 @@ static int PORT_SYSTEM_CALL my_to_screen(void *window, struct port_system_point 
 	int side, top;
 	lock_pc();
 	frame_of(pc.density, &side, &top);
-	point->x += pc.minimised ? minimised_rect.left : pc.at.left + (titled() ? side : 0);
-	point->y += pc.minimised ? minimised_rect.top : pc.at.top + (titled() ? top : 0);
+	point->x += pc.minimized ? minimized_rect.left : pc.at.left + (titled() ? side : 0);
+	point->y += pc.minimized ? minimized_rect.top : pc.at.top + (titled() ? top : 0);
 	unlock_pc();
 	return 1;
 }
@@ -530,7 +532,7 @@ static int32_t PORT_SYSTEM_CALL my_set_long(void *window, int index, int32_t val
 static int PORT_SYSTEM_CALL my_window_rect(void *window, rect_t *rect)
 {
 	lock_pc();
-	*rect = window != THE_WINDOW ? displays[0].whole : pc.minimised ? minimised_rect : pc.at;
+	*rect = window != THE_WINDOW ? displays[0].whole : pc.minimized ? minimized_rect : pc.at;
 	unlock_pc();
 	return 1;
 }
@@ -538,7 +540,7 @@ static void *PORT_SYSTEM_CALL my_monitor_of(void *window, uint32_t flags)
 {
 	int display;
 	lock_pc();
-	display = display_of(pc.minimised ? &pc.normal : &pc.at, flags != 0);
+	display = display_of(pc.minimized ? &pc.normal : &pc.at, flags != 0);
 	unlock_pc();
 	return display < 0 ? NULL : (void *)(uintptr_t)(THE_DISPLAYS + display);
 }
@@ -580,7 +582,7 @@ static int PORT_SYSTEM_CALL my_parameter(uint32_t what, uint32_t number, void *v
 }
 static int PORT_SYSTEM_CALL my_iconic(void *window)
 {
-	return pc.minimised;
+	return pc.minimized;
 }
 static uint32_t PORT_SYSTEM_CALL my_raw_data(void *input, uint32_t command, void *data, uint32_t *size, uint32_t header)
 {
@@ -618,8 +620,8 @@ static uint32_t PORT_SYSTEM_CALL my_first_density(void)
 static int PORT_SYSTEM_CALL my_get_placement(void *window, struct port_system_placement *placement)
 {
 	lock_pc();
-	placement->show = pc.minimised ? SHOWN_MINIMISED : pc.style & MAXIMISED ? SHOWN_MAXIMISED : SHOWN_NORMAL;
-	placement->flags = pc.minimised && pc.style & MAXIMISED ? 2 : 0; /* 2: maximised when it is shown again */
+	placement->show = pc.minimized ? SHOWN_MINIMIZED : pc.style & MAXIMIZED ? SHOWN_MAXIMIZED : SHOWN_NORMAL;
+	placement->flags = pc.minimized && pc.style & MAXIMIZED ? 2 : 0; /* 2: maximized when it is shown again */
 	placement->normal = pc.normal;
 	unlock_pc();
 	return 1;
@@ -630,8 +632,8 @@ static int PORT_SYSTEM_CALL my_set_placement(void *window, const struct port_sys
 	pc.normal = placement->normal;
 	apply_restore_rect();
 	unlock_pc();
-	if (placement->show == SHOWN_MAXIMISED)
-		maximise();
+	if (placement->show == SHOWN_MAXIMIZED)
+		maximize();
 	else
 		restore();
 	return 1;
@@ -817,12 +819,12 @@ static void press(int which, int on)
 }
 
 /* What GNOME does when it comes to a frame that it was asked for: it hides the window until the frame is there, gives the
-   focus to the window that was used last before it, and forgets that the window was maximised. Wine takes the hidden
+   focus to the window that was used last before it, and forgets that the window was maximized. Wine takes the hidden
    window for minimized. If the desktop gives another program focus, Wine puts that program in front.
    Showing the game's window again leaves the foreground window unchanged. */
 static void desktop_makes_frame(void)
 {
-	if (pc.minimised)
+	if (pc.minimized)
 		return;
 	wine.frame_due = 0;
 	if (wine.focused != ANOTHER_PROGRAM)
@@ -831,10 +833,10 @@ static void desktop_makes_frame(void)
 		if (!wine.keeper_shown)
 			make_front(ANOTHER_PROGRAM);
 	}
-	pc.minimised = 1;
-	tell(PORT_SYSTEM_SIZE, SIZE_MINIMISED, 0);
-	pc.minimised = 0;
-	if (pc.style & MAXIMISED)
+	pc.minimized = 1;
+	tell(PORT_SYSTEM_SIZE, SIZE_MINIMIZED, 0);
+	pc.minimized = 0;
+	if (pc.style & MAXIMIZED)
 		restore();
 	else
 		placed(1);
@@ -872,8 +874,8 @@ static void run_frames(void)
 /* Print the broken rule, the PC state and the last steps. Return 0 so the check fails. */
 static int broken(const char *rule)
 {
-	printf("step %d: %s\n  focus %d minimised %d held %d full screen %d style %08x at %d,%d-%d,%d density %u pointer in "
-		"%d,%d-%d,%d shown %d\n", step_number, rule, pc.focus, pc.minimised, pc.looping, port_window.fullscreen, pc.style,
+	printf("step %d: %s\n  focus %d minimized %d held %d full screen %d style %08x at %d,%d-%d,%d density %u pointer in "
+		"%d,%d-%d,%d shown %d\n", step_number, rule, pc.focus, pc.minimized, pc.looping, port_window.fullscreen, pc.style,
 		pc.at.left, pc.at.top, pc.at.right, pc.at.bottom, pc.density, pc.room.left, pc.room.top, pc.room.right,
 		pc.room.bottom, pc.cursor);
 	print_trail();
@@ -910,7 +912,7 @@ static int pointer_rules(void)
 		return broken("the pointer is held without the focus");
 	if (pc.looping && !port_system_same(&pc.room, &all))
 		return broken("the window is held by its title bar and the pointer is not free");
-	if (pc.focus && !pc.looping && !pc.left && has_inside && !pc.minimised)
+	if (pc.focus && !pc.looping && !pc.left && has_inside && !pc.minimized)
 	{
 		if (!port_system_same(&pc.room, &inside))
 			return broken("the pointer is not held in the window's inside with the focus");
@@ -922,14 +924,14 @@ static int pointer_rules(void)
 
 /* Return 1 if the window keeps its rules, or report the first broken one and return 0.
    The window lies on a display and has the size that the player gave it, and full screen covers
-   its display. A minimised window is not looked at. The size is not looked at while the window is
-   maximised or held by its title bar or a border. The size is counted to the eye: a way to another
+   its display. A minimized window is not looked at. The size is not looked at while the window is
+   maximized or held by its title bar or a border. The size is counted to the eye: a way to another
    density and back cuts it to whole pixels, so it may be off by a few. */
 #define SIZE_SLACK 8
 static int window_rules(void)
 {
 	rect_t inside;
-	if (pc.minimised)
+	if (pc.minimized)
 		return 1;
 	if (port_window.fullscreen)
 		return port_system_same(&pc.at, &displays[display_of(&pc.at, 1)].whole) ||
@@ -938,7 +940,7 @@ static int window_rules(void)
 		return broken("the window has no frame");
 	if (display_of(&pc.at, 0) < 0)
 		return broken("the window is on no display");
-	if (pc.style & MAXIMISED || pc.looping)
+	if (pc.style & MAXIMIZED || pc.looping)
 		return 1;
 	my_client(THE_WINDOW, &inside);
 	if (abs(inside.right - pixels_at_density(wide, pc.density, USUAL)) > SIZE_SLACK ||
@@ -955,15 +957,15 @@ static int window_rules(void)
 /* The desktop is done with the frame, and the window with what it does because of that. */
 static int wine_is_done(void)
 {
-	return !wine.frame_due && !wine.keeper_shown && !port_system_maximise.wanted;
+	return !wine.frame_due && !wine.keeper_shown && !port_system_maximize.wanted;
 }
 
 static int wine_rules(void)
 {
 	if (wine.focused != (pc.focus ? THE_WINDOW : ANOTHER_PROGRAM))
 		return broken("the desktop's focus is not where the player is");
-	if (!pc.minimised && titled() && ((pc.style & MAXIMISED) != 0) != wine.maximised)
-		return broken(wine.maximised ? "the window is not maximised any more" : "the window is maximised");
+	if (!pc.minimized && titled() && ((pc.style & MAXIMIZED) != 0) != wine.maximized)
+		return broken(wine.maximized ? "the window is not maximized any more" : "the window is maximized");
 	return 1;
 }
 
@@ -1050,20 +1052,20 @@ static void size_by_border(void)
    Give the pointer the whole first display if its room extends past that display's right edge. */
 static void unplug(void)
 {
-	/* A maximised frame on the second display can extend onto the first.
-	   This cutoff lies between the two maximised windows' left edges. */
-	enum { MAXIMISED_LEFT_CUTOFF = 1000 };
+	/* A maximized frame on the second display can extend onto the first.
+	   This cutoff lies between the two maximized windows' left edges. */
+	enum { MAXIMIZED_LEFT_CUTOFF = 1000 };
 	int moved;
 	lock_pc();
 	displays[1].there = 0;
-	moved = display_of(&pc.at, 0) < 0 || (pc.style & MAXIMISED && pc.at.left > MAXIMISED_LEFT_CUTOFF);
-	if (moved && titled() && pc.style & MAXIMISED)
+	moved = display_of(&pc.at, 0) < 0 || (pc.style & MAXIMIZED && pc.at.left > MAXIMIZED_LEFT_CUTOFF);
+	if (moved && titled() && pc.style & MAXIMIZED)
 	{
 		resize_for_density(&pc.normal, USUAL, pc.density);
 		pc.at = displays[0].work;
 		on_a_display(&pc.normal);
 		unlock_pc();
-		maximise();
+		maximize();
 		lock_pc();
 	}
 	else if (moved)
@@ -1089,24 +1091,24 @@ static void plug_in(void)
 	unlock_pc();
 }
 
-/* Minimise the window and move the focus away. */
-static void minimise_window(void)
+/* Minimize the window and move the focus away. */
+static void minimize_window(void)
 {
-	did("minimised");
-	pc.minimised = 1;
-	tell(PORT_SYSTEM_SIZE, SIZE_MINIMISED, 0);
+	did("minimized");
+	pc.minimized = 1;
+	tell(PORT_SYSTEM_SIZE, SIZE_MINIMIZED, 0);
 	set_focus(0);
 }
 
-/* Show the minimised window on an available display and give it the focus. */
-static void show_minimised_window(void)
+/* Show the minimized window on an available display and give it the focus. */
+static void show_minimized_window(void)
 {
 	did("shown again");
-	if (!pc.minimised)
+	if (!pc.minimized)
 		return;
 	lock_pc();
-	pc.minimised = 0;
-	if (titled() && !(pc.style & MAXIMISED))
+	pc.minimized = 0;
+	if (titled() && !(pc.style & MAXIMIZED))
 		apply_restore_rect();
 	unlock_pc();
 	placed(1);
@@ -1117,21 +1119,21 @@ static void show_minimised_window(void)
 static void press_fullscreen_key(void)
 {
 	did("the full-screen key");
-	if (!pc.focus || pc.minimised)
+	if (!pc.focus || pc.minimized)
 		return;
 	tell(PORT_SYSTEM_KEY_DOWN, F11, key_message_parameter(F11_SCAN, 1));
 	tell(PORT_SYSTEM_KEY_UP, F11, key_message_parameter(F11_SCAN, 0));
 }
 
-/* Maximise or restore the window when its title bar is available. */
-static void click_maximise_button(void)
+/* Maximize or restore the window when its title bar is available. */
+static void click_maximize_button(void)
 {
-	did("the maximise button");
-	if (pc.minimised || !titled() || !wine_is_done())
+	did("the maximize button");
+	if (pc.minimized || !titled() || !wine_is_done())
 		return;
-	wine.maximised = !(pc.style & MAXIMISED);
-	if (wine.maximised)
-		maximise();
+	wine.maximized = !(pc.style & MAXIMIZED);
+	if (wine.maximized)
+		maximize();
 	else
 		restore();
 }
@@ -1149,7 +1151,7 @@ static void try_display_change(void)
 		unplug();
 	else
 		plug_in();
-	if (!pc.minimised)
+	if (!pc.minimized)
 		placed(0); /* perhaps on the other display now, with its density */
 	tell(PORT_SYSTEM_DISPLAY_CHANGE, TEST_BITS_PER_PIXEL, 0);
 }
@@ -1157,7 +1159,7 @@ static void try_display_change(void)
 /* Press or release the left mouse button if the window can take the click. */
 static void toggle_left_button(void)
 {
-	if (pc.minimised || !pc.focus)
+	if (pc.minimized || !pc.focus)
 	{
 		did("no click");
 		return;
@@ -1178,7 +1180,7 @@ static void toggle_random_key(void)
 /* Pick one action for the player and release the mouse button if the window lacks focus. */
 static void step(void)
 {
-	const int cannot_drag_or_size = pc.minimised || pc.style & MAXIMISED || !titled();
+	const int cannot_drag_or_size = pc.minimized || pc.style & MAXIMIZED || !titled();
 	switch (pick(24))
 	{
 	case 0:
@@ -1188,22 +1190,22 @@ static void step(void)
 	case 1:
 	case 2:
 		did("back to the window");
-		if (!pc.minimised)
+		if (!pc.minimized)
 			set_focus(1);
 		break;
 	case 3:
-		minimise_window();
+		minimize_window();
 		break;
 	case 4:
 	case 5:
-		show_minimised_window();
+		show_minimized_window();
 		break;
 	case 6:
 	case 7:
 		press_fullscreen_key();
 		break;
 	case 8:
-		click_maximise_button();
+		click_maximize_button();
 		break;
 	case 9:
 		if (cannot_drag_or_size)

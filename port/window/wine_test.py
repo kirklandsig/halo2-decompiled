@@ -20,7 +20,7 @@ import subprocess
 import sys
 import time
 
-from test_tools import (asked_for, CHANGES, changes_check, CLEARED, EVENTS_RE, frame_lines, frame_summary,
+from test_tools import (asked_for, CHANGES, MENU_CHANGES, changes_check, CLEARED, EVENTS_RE, frame_lines, frame_summary,
     key_states, key_states_differ, KEYS_ALONE, KEYS_REFUSED, keys_scripts, KEYS_TWINS, literal, OUT, RATE_RE,
     REFRESH_HANDOVER, ROOM_CASES, ROOT, run, SCRIPT_LINES, state_said, STATE_SETTING, symbols, TEST_MAP, TEST_ROOM, walk_value,
     windows_cc)
@@ -524,9 +524,9 @@ class WineModes:
         elif mode == "script":
             more = {"HALO2_PORT_GAMEPAD_SCRIPT": script("gamepad-script.txt", SCRIPT_LINES)}
         elif mode in ("pc", "pc-old", "pc-refused"):
-            more = {"HALO2_PORT_WINDOW_MAP": PC_MAP}
+            more = {"HALO2_PORT_WINDOW_MAP": PC_MAP, "HALO2_PORT_WINDOW_MENU_MAP": "a:w"}
         elif mode == "changes":
-            more = {"HALO2_PORT_WINDOW_MAP": CHANGES}
+            more = {"HALO2_PORT_WINDOW_MAP": CHANGES, "HALO2_PORT_WINDOW_MENU_MAP": MENU_CHANGES}
         elif mode == "walk-quarter":
             more = {"HALO2_PORT_WINDOW_WALK": "0.25"}
         elif mode == "keys":

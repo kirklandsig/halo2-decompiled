@@ -82,7 +82,7 @@ PORT_VK_INLINE int port_vk_texture_divisors(DWORD format, float d[4])
 		d[0] = d[2] = 31.0f;
 		d[1] = 63.0f;
 		break;
-	case 0x06: case PORT_VK_LINEAR_ARGB8888:      /* 8-8-8-8 words, the greys, alpha alone, the palette and */
+	case 0x06: case PORT_VK_LINEAR_ARGB8888:      /* 8-8-8-8 words, the grays, alpha alone, the palette and */
 	case 0x07: case PORT_VK_LINEAR_XRGB8888:      /* the blocks: port_over_255 */
 	case 0x00: case 0x13: case 0x01: case 0x1b:
 	case 0x19: case 0x1f: case 0x1a: case 0x20:

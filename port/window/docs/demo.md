@@ -29,7 +29,7 @@ the game (a map file missing or cut short) is said at once and again after the r
 | `--windows-folder DIR`, `--film-decoder DIR` | the game for a Windows PC in a folder ([On a Windows PC](#on-a-windows-pc)); with the films' decoder beside the program, from the folder `port/library/film_decoder_build.sh` made |
 | `--build-name TEXT` | with `--windows-folder`: this build's name, such as "test build 5". The window's title, the first line of `log.txt` and the program's details say it, and `play.cmd` does not start a program that is another build's |
 | `--driver dummy` | a check that shows nothing anywhere |
-| `--unoptimised`, `--tag TAG`, and more for `port/link.py` after `--` | for work on the port |
+| `--unoptimized`, `--tag TAG`, and more for `port/link.py` after `--` | for work on the port |
 
 - It opens a real window on the display it finds and refuses to start where there is none.
 - Ctrl+C ends the game at once. Closing the window [saves the checkpoint and leaves the
@@ -39,7 +39,7 @@ the game (a map file missing or cut short) is said at once and again after the r
   `HALO2_PORT_GRAPHICS` do not count either: `--scale`, `--driver` and `--graphics` set those.
 
 After the run comes a table with a row for every 100 frames (when, the frames a
-second, the share of pixels that are not black, a checksum of the colours) and the
+second, the share of pixels that are not black, a checksum of the colors) and the
 stretches of black, still and moving pictures it makes, so that the log alone
 shows where the game was. The whole table is in `frames.tsv` beside the log.
 

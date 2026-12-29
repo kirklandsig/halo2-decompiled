@@ -13,12 +13,12 @@ struct port_sse_move
 	unsigned int xmm;      /* the XMM register, 0 to 7 */
 	int store;             /* 1: register to memory; 0: memory to register */
 	unsigned int packed;   /* 0: a move; else the PORT_SSE_KEY of one that computes */
-	unsigned int number;   /* the byte behind the operand, where it has one */
+	unsigned int number;   /* the immediate byte following the operand, if present */
 	const char *name;      /* the instruction, for the report */
 };
 
-/* an instruction by its prefix (0, or the byte 0x66, 0xf3 or 0xf2) and the
-   byte behind its 0f */
+/* Identify the instruction by its prefix (0, 0x66, 0xf3 or 0xf2) and
+   the opcode byte following 0x0f. */
 #define PORT_SSE_KEY(prefix, code) ((prefix) << 8 | (code))
 
 /* Packed SSE and SSE2 instructions that take an XMM register and a 16-byte
@@ -61,7 +61,7 @@ struct port_sse_move
 
 /* Run the packed instruction KEY (a PORT_SSE_KEY) and store the result in
    the thread's saved register TO. FROM holds the 16 bytes read from memory.
-   NUMBER is the byte behind the operand. It selects the compare, or the
+   NUMBER is the immediate byte following the operand. It selects the compare, or the
    parts that a shuffle takes. Other instructions ignore it. Use the thread's
    rounding mode in *MXCSR and add any new exception flags to those already
    set there. Restore the handler's own MXCSR before returning. */

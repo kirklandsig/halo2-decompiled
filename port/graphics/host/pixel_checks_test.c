@@ -200,7 +200,7 @@ static void test_reports(void)
 {
 	static char const format[] =
 		"graphics: pixel plan check: %s%lu draws, 30 pixels shaded both ways, 6 different "
-		"(colour 1, level of detail 2, alpha test and blend 3); 20 pixels' bytes compared, 4 different\n"
+		"(color 1, level of detail 2, alpha test and blend 3); 20 pixels' bytes compared, 4 different\n"
 		"graphics: pixel span levels: %s15 spans worked out at once, 5 of them redone pixel by pixel\n"
 		"graphics: pixel code check: %s8 draws with code (7 left to the combiners), 11 spans run both ways, 9 different\n";
 	char expected[1024], *got = NULL;
@@ -216,7 +216,7 @@ static void test_reports(void)
 	port_code_draws_all = 8;
 	port_code_refused_all = 7;
 	port_plan_bands[0].compared = 30;
-	port_plan_bands[0].colour_different = 1;
+	port_plan_bands[0].color_different = 1;
 	port_plan_bands[1].lod_different = 2;
 	port_plan_bands[1].finish_different = 3;
 	port_plan_bands[0].bytes_compared = 20;

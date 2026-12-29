@@ -32,9 +32,10 @@ Keep the same shell open for the checks below.
 | `app/AndroidManifest.xml`, `app/res/` | the app's three activities and what it asks of the phone; its pages, texts and icon |
 | `app/java/Main.java`, `Copy.java`, `Documents.java`, `GameFiles.java` | the first page: choosing and copying the player's files |
 | `app/java/ImageChoice.java`, `DiscImage.java` | the disc image that the player chose: the right to read it, and what is on it |
-| `app/java/Play.java`, `Bridge.java`, `app/bridge.c` | the game's process: its surface, its life, the calls into the library |
+| `app/java/Play.java`, `Bridge.java`, `app/bridge.c` | surface, lifetime and calls into the library. [Play.java](app/java/Play.java) gives [Bridge.java](app/java/Bridge.java) the [save root](../docs/saves.md) |
 | `app/heap_loan.c`, `low_map.c` and their headers | the game's fixed addresses on loan from the Java heap, and what the report says of the memory below 4 GB ([how](docs/java_heap.md)) |
 | `app/java/Overlay.java`, `Touch.java`, `Pad.java`, `Pads.java` | the touch controls, [the hints where to drag](docs/app_calls.md#whether-the-player-can-look-around) and the gamepads |
+| A finger presses a button | [`Overlay.onTouchEvent`](app/java/Overlay.java) calls [`Touch.down`](app/java/Touch.java). `Touch.snapshot` sets the button with [`Pad.key`](app/java/Pad.java). `Overlay.send` hands the first player's state to `Bridge.pad`. [bridge.c](app/bridge.c) calls [`port_pad`](../compat/not_x86/app.c) to store it. [`update_pad`](host/pads.c) reads it for the game. |
 | `app/java/TouchLayout.java`, `TouchPicture.java` | where each touch control lies and how large it is, also after the player's changes; how it is drawn |
 | `app/java/ArrangePage.java`, `ArrangeView.java` | the page on which the player moves and resizes the touch buttons |
 | `app/res/values/styles.xml` | the theme of the game's window, black where no picture is |

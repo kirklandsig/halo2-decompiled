@@ -1,9 +1,9 @@
-/* port/graphics/combine_test.cpp: check that random colour programs produce
+/* port/graphics/combine_test.cpp: check that random color programs produce
    identical pixels on the software path and Vulkan. picture_tests.py compares
    frame checksums and runs the backend's pixel-by-pixel check.
 
    Each draw uses one to four combiner stages and a final combiner. Random
-   colours and enlarged textures give nearly every pixel different inputs.
+   colors and enlarged textures give nearly every pixel different inputs.
    About half the draws blend and a quarter test alpha. Combining or reordering
    shader operations can change a last bit and, rarely, a pixel. */
 
@@ -34,8 +34,8 @@ static void fill_textures(void)
 	}
 }
 
-/* the registers a program reads: the two constants, the fog colour, the
-   corners' two colours, the four texels and the two it keeps numbers in */
+/* the registers a program reads: the two constants, the fog color, the
+   corners' two colors, the four texels and the two it keeps numbers in */
 static DWORD readable(void)
 {
 	static DWORD const registers[] = { C0, C1, FOG_REGISTER, V0, V1, T0, T1, T2, T3, R0, R1 };
@@ -115,7 +115,7 @@ static void random_program(void)
 
 static void random_draw(void)
 {
-	/* Zero, one, then each of source colour, source alpha and target colour followed by its complement. */
+	/* Zero, one, then each of source color, source alpha and target color followed by its complement. */
 	static DWORD const factors[8] = { PORT_BLEND_ZERO, D3DBLEND_ONE, PORT_BLEND_SRC_COLOR, PORT_BLEND_INV_SRC_COLOR,
 		D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, PORT_BLEND_DEST_COLOR, PORT_BLEND_INV_DEST_COLOR };
 	/* Sample addition three times as often as either subtraction. */

@@ -7,7 +7,7 @@
    triangles, over two targets, two textures and one depth buffer. Between two
    draws, now and then, one thing changes: the target, the rectangle, the
    mask, a texture or its filter, the blend, the depth test, the fog or its
-   colour, the stipple pattern, the alpha test, alpha kill, a constant,
+   color, the stipple pattern, the alpha test, alpha kill, a constant,
    the processor's rounding; or something comes
    between: a clear, a copy, a wait for the texture's memory and new texels in
    it, a wait for other memory, a large draw, a draw that reads the other
@@ -107,8 +107,8 @@ static struct port_triangle_list test_by_corners(struct port_triangle const *lis
 	return out;
 }
 
-/* a program: the first colour times stage 0's texel, and a constant; or,
-   with fog, the texel weighed against the fog's colour. test_weighing_program
+/* a program: the first color times stage 0's texel, and a constant; or,
+   with fog, the texel weighed against the fog's color. test_weighing_program
    in test_twice.h explains the words of a color program. */
 static void test_program(struct port_pixel_state *p)
 {
@@ -150,7 +150,7 @@ static DWORD test_stipple[32];
 enum test_event
 {
 	TEST_TARGET, TEST_TEXTURE, TEST_BOX, TEST_MASK, TEST_FILTER, TEST_DESTINATION_FACTOR,
-	TEST_BLEND, TEST_DEPTH, TEST_FOG, TEST_FOG_COLOUR, TEST_STIPPLE, TEST_STIPPLE_ROW,
+	TEST_BLEND, TEST_DEPTH, TEST_FOG, TEST_FOG_COLOR, TEST_STIPPLE, TEST_STIPPLE_ROW,
 	TEST_ALPHA_TEST, TEST_CONSTANT, TEST_ROUNDING, TEST_ALPHA_KILL,
 	TEST_CLEAR, TEST_CLEAR_AGAIN, TEST_COPY, TEST_WRITE_TEXELS, TEST_WRITE_TEXELS_AGAIN,
 	TEST_WAIT_OTHER, TEST_LARGE_DRAW, TEST_FINISH, TEST_WRITE_TARGET,
@@ -243,7 +243,7 @@ static void test_change(struct test_common *c, enum test_event what, DWORD numbe
 		p->fog = number & 1;
 		test_program(p);
 		break;
-	case TEST_FOG_COLOUR: D3D__RenderState[D3DRS_FOGCOLOR] = number; break;
+	case TEST_FOG_COLOR: D3D__RenderState[D3DRS_FOGCOLOR] = number; break;
 	case TEST_STIPPLE:
 		D3D__RenderState[D3DRS_STIPPLEENABLE] = number & 1;
 		port_graphics.stipple = test_stipple;

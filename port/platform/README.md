@@ -7,13 +7,13 @@ to find the implementations of the library calls.
 | Header | What it declares | Where the calls are implemented |
 | --- | --- | --- |
 | `xtl.h` | the system services: it brings in the `system_` headers, the sound, the graphics and the network below | |
-| `xonline.h` | the online service: users, sign-in, friends, messages, clans, matchmaking, statistics | `port/online` |
-| `xhv.h` | the voice engine and what the game answers it | `port/online` |
-| `xtl_net.h` | sockets, the secure network layer, the measuring of a connection | `port/online` |
+| `xonline.h` | the online service: users, sign-in, friends, messages, clans, matchmaking, statistics | [online](../online/README.md) |
+| `xhv.h` | the voice engine and what the game answers it | [online](../online/README.md) |
+| `xtl_net.h` | sockets, the secure network layer, the measuring of a connection | [online](../online/README.md) |
 | `system_types.h` | the words the others are made of: integers, handles, times, error codes | |
-| `system_files.h`, `system_input.h`, `system_memory.h`, `system_settings.h`, `system_threads.h` | files and saves, gamepads, memory, the console's settings, threads and the clock | `port/runtime` |
-| `sound_device.h` | the sound device, its buffers, streams and effects | `port/sound` |
-| `graphics_device.h`, with `graphics_setup.h` and `graphics_push.h` | the graphics device: states, textures, drawing; making and showing it; the buffer that the game writes its orders into | `port/graphics` |
+| `system_files.h`, `system_input.h`, `system_memory.h`, `system_settings.h`, `system_threads.h` | files and saves, gamepads, memory, the console's settings, threads and the clock | [runtime](../runtime/README.md) |
+| `sound_device.h` | the sound device, its buffers, streams and effects | [Game packets](../../src/sound/README.md#how-it-works) reach [the sound device](../sound/README.md#how-it-works) |
+| `graphics_device.h`, with `graphics_setup.h` and `graphics_push.h` | the graphics device: states, textures, drawing; making and showing it; the buffer that the game writes its orders into | [Game passes](../../src/rendering/README.md#how-it-works) reach [the graphics device](../graphics/README.md#how-a-frame-is-drawn) |
 | `d3d8.h` | `graphics_device.h` under the name that a few game files ask for | |
 | `game_address.h` | how to store and read the game's 4-byte pointers, including on hosts with 8-byte pointers | |
 

@@ -71,7 +71,7 @@ unsigned port_memory_changes_of(void const *bits, size_t bytes);
    (graphics_target.c). It is asked in a drawn frame too while port_frames_fewer is set. The answer is 0.
    It records requests for supported color targets except the linear front and back buffers. */
 int port_target_passed(int clear);
-/* a target the device can work on: a colour target with 32 bits a pixel, or the depth and stencil buffer */
+/* a target the device can work on: a color target with 32 bits a pixel, or the depth and stencil buffer */
 struct port_target
 {
 	DWORD physical;    /* the surface's data word: where its pixels are */
@@ -97,7 +97,7 @@ struct port_target
 #define PORT_DEPTH_WORD(depth, stencil) (((DWORD)(depth) << 8) | ((DWORD)(stencil) & 0xffu))
 /* the 24-bit depth of a clear's depth value (0 to 1, the nearest step) */
 DWORD port_depth_of(float z);
-/* the colour target in rows that a surface's header describes; 0 when the device cannot work on it (another format, or
+/* the color target in rows that a surface's header describes; 0 when the device cannot work on it (another format, or
    memory where no target may be) */
 int port_target_describe(struct D3DPixelContainer const *surface, struct port_target *out);
 /* the same for a depth and stencil buffer: that format, or the game's shadow map (PORT_SHADOW_FORMAT) */
@@ -114,7 +114,7 @@ int port_target_places_on(void);
    The vertices may otherwise come with x, y, z and w alone when this returns 1 (port_vertices_unfinished).
    port_target_draw itself works out the other results of those that it needs. */
 int port_target_takes_unfinished(D3DPRIMITIVETYPE primitive, unsigned count);
-/* D3DDevice_Clear on the render target and the depth target, within the viewport: the colour part (flags 0xf0, or some
+/* D3DDevice_Clear on the render target and the depth target, within the viewport: the color part (flags 0xf0, or some
    of its bits), the depth (flag 1) and the stencil (flag 2) */
 void port_target_clear(DWORD flags, D3DCOLOR color, float z, DWORD stencil);
 /* Bring the drawing backend's newer pixels of a resource to its memory. Call it when the game is about to read or write
@@ -182,7 +182,7 @@ struct port_target_counts
 	unsigned long memory_handed_on;        /* its page-protection calls that the backend heard */
 	unsigned long images_dropped;          /* the backend's active images dropped then, not copied back */
 	unsigned long images_dropped_newer;    /* of them, those whose pixels were newer than the memory */
-	/* swizzled colour targets */
+	/* swizzled color targets */
 	unsigned long swizzled_draws, swizzled_clears;       /* draws requested and clears done on one */
 	unsigned long swizzled_backend_draws, swizzled_backend_clears;   /* of them, by the backend on its image */
 	/* the check (port_vulkan_check_swizzled): the backend's images of them compared with the memory at a presented

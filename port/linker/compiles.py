@@ -7,7 +7,7 @@ import threading
 
 class Compiles:
     """Share a limit of jobs concurrent compilations across the game and port thread pools.
-    A queue grants slots in arrival order. If an exception leaves the context, queued builds are cancelled
+    A queue grants slots in arrival order. If an exception leaves the context, queued builds are canceled
     when they get a slot."""
 
     def __init__(self, jobs):

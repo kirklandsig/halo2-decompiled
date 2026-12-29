@@ -37,9 +37,8 @@ everyone who did it.
 - **It proves the original by running it.** The [native port](port/README.md)
   builds the game from this source for Windows, Linux, the Mac and Android, and
   puts native code in the place of the console's libraries (the Xbox SDK's, the
-  movie player and so on, which are [a project of their own](https://github.com/andrewnakas/halo2-xbox-libs)). The port is the original
-  game only, as it was on the console: campaign, split screen, system link and
-  films. [Five settings](port/README.md#how-it-differs-from-the-original-and-why)
+  movie player and so on, which are [a project of their own](https://github.com/andrewnakas/halo2-xbox-libs)). See [what works on each system](docs/TRACKER.md#the-port) for
+  campaign, split screen, system link and films. [Five settings](port/README.md#how-it-differs-from-the-original-and-why)
   change the game itself, and each is off until you ask.
 - **It is for you to build on.** Better graphics, new platforms, mods, online
   play, tools, research: all of that belongs in projects of your own. Fork the
@@ -125,7 +124,7 @@ files in it. These are test builds, so expect faults.
 | --- | --- | --- |
 | Windows | the newest Windows build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases) | The most tested. Two testers have played the campaign from its first level to its end. On testers' own PCs it runs at a steady 30 pictures a second, as many as the console draws, and split screen and system link between two PCs work |
 | Mac with Apple Silicon | [Scarlet-Noble's releases](https://github.com/Scarlet-Noble/halo2-decompiled/releases) | Very early. Scarlet-Noble made the [Mac port](port/macos/README.md) and publishes its builds. It has been played past the first level on one Mac, with sound and a gamepad, and system link between two copies on one Mac works |
-| Android | the newest Android build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases) | Early. Touch controls or a gamepad. On a Retroid Pocket 6 it runs at the console's speed, on a slower phone it runs slowly. We would love to hear from yours |
+| Android | the newest Android build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases) | Early. Touch controls or a gamepad. No system link yet. On a Retroid Pocket 6 it runs at the console's speed, on a slower phone it runs slowly. We would love to hear from yours |
 | Linux | build it yourself: [On Linux](port/README.md#on-linux) has the commands | What the port is developed on |
 
 Each release page says what the build needs and how to start it, and
@@ -187,6 +186,9 @@ under the terms of the [license](#license).
 
 ## What this repository does not contain
 
+[Status](#status) explains why the console libraries live in a separate repository
+and what the native port uses in their place.
+
 - Halo 2 game assets: maps, textures, models, audio or cinematics.
 - The game executable (XBE) or a disc image.
 - Microsoft Xbox SDK/XDK files: the compiler, libraries or headers.
@@ -225,21 +227,16 @@ matched 1436 of 1436 physics library functions (290362 of 290362 bytes, 100.00%)
 matched 12797 of 17654 functions in scope (3081202 of 3904218 bytes, 78.92%)
 ```
 
-**The missing 21% of the third line are library code, and they match too,** in a
-project of its own: [@andrewnakas](https://github.com/andrewnakas) decompiled all
-5,687 library functions of the program (929,424 bytes) in
-**[halo2-xbox-libs](https://github.com/andrewnakas/halo2-xbox-libs)**, with the
-same byte-for-byte check. They are the C runtime, the console's graphics, sound
-and network libraries and the Bink movie player. They have a repository of their
-own on purpose: this one is about the game, and the native port puts code of its
-own in their place. So the third line, which counts everything in the
-executable, stays below 100% here.
+**The percentages measure bytes.** The [checker](tools/check.py) counts the game first,
+then the physics library. The third line includes both and other libraries.
+Of 18,525 entries in the [inventory](config/functions.csv), the [scope rule](tools/inventory.py)
+keeps 17,654, excluding 586 exception-handling stubs and 285 Bink functions.
+Here 35 other library functions match and 4,857 (823,016 bytes) remain unmatched.
 
-The matched code is the whole game: the script engine, AI and actor behaviours,
-objects, vehicles, weapons and damage, the network sessions and their messages,
-menus and the game engines of multiplayer, rendering, sound, films, saves, input
-and the maths under all of it; and the whole of the physics library, from
-collision agents and constraints to ragdolls and file streams.
+The separate **[halo2-xbox-libs](https://github.com/andrewnakas/halo2-xbox-libs)**
+project by [@andrewnakas](https://github.com/andrewnakas) reports 5,687 library
+functions matched byte for byte (929,424 bytes), including Bink.
+The native port supplies replacements for the console libraries.
 
 Every function is checked again before anything lands, so a match stays a match.
 [docs/PROGRESS.md](docs/PROGRESS.md) is the record of how it went.
@@ -250,9 +247,9 @@ Matching is done. What goes on is making it all easy to read, and the port:
 
 | | Where it stands |
 | --- | --- |
-| The game's source, easy to read | Every file has been read whole by strict readers, 3,751 of 3,762 by two of different companies, and what held of their remarks is mended. The first reader gave full marks to 3,374 (90%). The average is 4.81 of 5 |
+| The game's source, easy to read | Review and corrections are complete for 3,751 of 3,762 files. The [marks table](docs/TRACKER.md#how-a-file-is-marked) covers 3,751 files. Of those, 3,374 (90%) earned full marks from the first reader. The average was 4.81 out of 5. |
 | The port's code, easy to read | 517 of 1,730 (30%) files have full marks from a first reader. The average is 4.04 of 5 |
-| The port, playable | campaign, split screen, system link and your own map packs, on Windows, Linux, Android and the Mac ([what works where](docs/TRACKER.md#the-port)) |
+| The port, playable | Campaign, split screen and map packs on Windows, Linux, Android and the Mac. System link works on Windows and Linux. Testers tried two copies on one Mac. Android has no system link yet. [What works where](docs/TRACKER.md#the-port) |
 
 **Full marks is a high bar:** a strict reader who has never seen the project
 would not change a single thing in the file. The percentage says how many files
@@ -264,7 +261,9 @@ holds is mended ([the rule](docs/TRACKER.md#when-a-file-is-finished)).
 **[docs/TRACKER.md](docs/TRACKER.md) follows this from batch to batch,** and
 [How to help](#how-to-help) has what is left to do.
 
-## Recompiling
+## Recompiling for the original Xbox
+
+For Windows, Linux, Android or Mac, see [Building the native port](port/docs/building.md).
 
 With the Xbox SDK, `python tools/game_build.py` lists unresolved symbols.
 Add `--stubs` to link the game. Add `--data` as well to compare starting
@@ -363,6 +362,9 @@ So the work runs in stages:
 
 ## Build and check
 
+For a contribution, start with [which checks to run](CONTRIBUTING.md#working).
+The steps here set up the comparison with the original Xbox executable.
+
 1. Run `python -m pip install -r requirements-dev.txt` with Python 3.
    If your system calls it `python3`, use that throughout.
 2. Point the tools at your local files. The retail XBE from your own copy
@@ -419,15 +421,8 @@ So the work runs in stages:
    relies on OS file locks that survive the process that started the build.
    Use separate checkouts for simultaneous checking or permutation runs:
    each check updates the checkout's reports and function inventory.
-6. Before editing, rename the new `build/report.json` to `build/before.json`.
-   After editing, run the full check again, without addresses. When it writes
-   a fresh report, run
-
-   ```
-   python tools/check.py --compare-reports build/before.json build/report.json --exit-on-loss
-   ```
-
-   Exit 0 means you kept every match. Exit 1 means you lost at least one.
+6. To check an edit, follow [Working](CONTRIBUTING.md#working) from the first full check
+   through the comparison of the two reports.
 
 For forks with unfinished functions, the [matching tools](tools/matching/README.md)
 list work, investigate differences and search for matches.
@@ -442,7 +437,7 @@ list work, investigate differences and search for matches.
 | `tools/library_code.py` | Tells `check.py` whether a call into a library reaches the function that retail calls, by comparing the two functions' code. |
 | `tools/build.py` | Builds the whole game as one LTCG image, with each source file's flags. |
 | `tools/check.py` | Compares our functions with retail and records progress. Needs the SDK and capstone. |
-| `tools/game_build.py` | [Whole-game build](#recompiling). With `--stubs --data` it writes `build/game/data.tsv`. |
+| `tools/game_build.py` | [Whole-game build](#recompiling-for-the-original-xbox). With `--stubs --data` it writes `build/game/data.tsv`. |
 | `tools/masked.py` | Lists what `check.py` cannot see because it masks address fields: float constants one step away from the source's literals, strings, and script function definitions that differ from retail. Needs the retail XBE and capstone. |
 | `tools/disasm.py` | Disassembles retail code. |
 | `tools/address_fields.py` | Infers retail addresses for named globals from matched functions. |
@@ -476,16 +471,13 @@ who don't.
 
 **To make a file clearer:**
 
-1. Pick one from [the list of open files](docs/tracker/open_files.tsv). It says
-   what stopped the reader.
+1. Pick one from [the list of open files](docs/tracker/open_files.tsv). Some entries say
+   what stopped the reader. Check whether the problem remains.
 2. Open a draft pull request that names the file, so that nobody else takes it.
    Our automated lanes leave it alone then.
-3. For the game's source the rule is simple: **the bytes stay the same.** With
-   the [original compiler](#requirements) you can [check that
-   yourself](#build-and-check). For a change in comments you don't need it.
-   [docs/DECOMPILING.md](docs/DECOMPILING.md) explains the conventions and the
-   compiler's quirks.
-4. For the port the rule is: it does the same as before, and its tests pass.
+3. The game's compiled bytes must stay the same. See [what to run for comments
+   or code](CONTRIBUTING.md#working) and [how to rename a function](docs/DECOMPILING.md#naming-and-readability).
+4. For the port, keep the same behavior and follow [First steps for work](port/README.md#first-steps-for-work).
 
 Every change is read and checked before it lands, and everyone who helps is
 named in [The community](#the-community).
@@ -541,8 +533,7 @@ maintainers' lanes.
 - [@andrewnakas](https://github.com/andrewnakas): about 330 matches, more than
   90 of them in the physics library, among them most of the hardest functions
   in the game.
-  - **The console's libraries.** All 5,687 library functions of the program,
-    in [halo2-xbox-libs](https://github.com/andrewnakas/halo2-xbox-libs).
+  - **The console's libraries.** 5,687 functions matched in [halo2-xbox-libs](https://github.com/andrewnakas/halo2-xbox-libs).
   - **The parts of the physics library that nobody sees.** With every function
     matched, the code that cleans up when a constructor fails still differed in
     71 of them. #2502 made 70 match, and the source simpler.

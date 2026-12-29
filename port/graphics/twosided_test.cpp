@@ -5,7 +5,7 @@
    a corner behind the eye. It checks culling separately on indexed triangles.
 
    The game turns the state on for one kind of draw, the small plants (placement_draw_models),
-   whose vertex program writes a colour for each side of a leaf: output 3 the front's, output 7 the
+   whose vertex program writes a color for each side of a leaf: output 3 the front's, output 7 the
    back's. With D3DRS_FRONTFACE 0x900 (the value shader_pass_set keeps) a triangle that turns
    clockwise on the screen is a front, with 0x901 one that turns the other way. The plants'
    triangles turn with their normals, so the side a normal faces shows counter-clockwise, and
@@ -18,7 +18,7 @@
 enum { WIDTH = 640, HEIGHT = 480 };
 static DWORD const FRONT = 0xff20c040, BACK = 0xffc04020, CLEARED = 0xff101010;
 
-/* v10 passed on as the back's colour (output 7) */
+/* v10 passed on as the back's color (output 7) */
 static own_move const sides_program[1] = { { 10, 7 } };
 
 /* Set the front and back color inputs for both immediate and indexed draws. */
@@ -115,7 +115,7 @@ static void shape_drawn(int kind, float left, bool turned)
 }
 
 /* Compare RGB at the left (clockwise) and right (counter-clockwise) sample points.
-   A culled side must still have the clear colour. */
+   A culled side must still have the clear color. */
 static void check(char const *what, D3DSurface *back, DWORD clockwise, DWORD counterclockwise)
 {
 	DWORD const left = surface_word_at(back, 200, 130) | 0xff000000;

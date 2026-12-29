@@ -2,7 +2,7 @@
    through Vulkan. It is on with HALO2_PORT_GRAPHICS=vulkan, and on Android where that is not set;
    docs/vulkan.md, "The Vulkan backend", has the rules it draws by.
 
-   For each colour target and depth buffer the device works on, the backend keeps an image on the
+   For each color target and depth buffer the device works on, the backend keeps an image on the
    card. The game reads and writes its targets' memory itself, so each image notes which of the two
    is newer: the memory's pixels go to the image before the backend works on it, and the image's
    come back before the game gets to the memory. A color image keeps a pixel's four bytes in the
@@ -19,7 +19,8 @@
    This file finds the loader, chooses the card and opens it. Start at port_vulkan_on.
    On the first call it checks the settings. If Vulkan is requested, port_vulkan_start
    tries the available cards. Follow port_vulkan_start_one in vulkan/device.h back
-   here to port_vulkan_load and port_vulkan_pick.
+   here to port_vulkan_pick. Its call to port_vk_choose ranks the cards
+   and checks the name in HALO2_PORT_VULKAN_DEVICE.
 
    The files in vulkan/ divide the rest of the backend by subject. They form one
    translation unit with this file. Each is included once in the order below and
@@ -530,7 +531,7 @@ static void port_vk_code_open(void);
 static void PORT_HOST_CALL port_vk_memory_handed_on(void *address, size_t length, unsigned long protection);
 
 /* set when the host device was opened with its rasterization order
-   attachment access extension: the colour passes have their colour
+   attachment access extension: the color passes have their color
    attachment as an input attachment too, read in the order the pixels
    are drawn, and the pixel stage's shaders that blend do the blend
    themselves in the software path's steps (graphics_shader_combine.c); else the
@@ -550,8 +551,8 @@ static int port_vk_light;
 /* set where the lighter way writes a vertex once and an index buffer names it for each of its triangles. Clear: each
    triangle has three corners of its own, and the card gets no index buffer (port_vk_share_choose) */
 static int port_vk_shares_corners;
-/* where a part of the corners' buffer starts, in bytes: each has its corners and, in the lighter way, the index buffer
-   behind them */
+/* Byte offset of this part in the corner buffer. In the lighter way, each
+   part stores its index buffer immediately after the space for corners. */
 static size_t port_vk_corners_at(size_t part)
 {
 	return part * (PORT_VULKAN_VERTEX_BYTES + (port_vk_light ? PORT_VULKAN_INDEX_BYTES : 0));

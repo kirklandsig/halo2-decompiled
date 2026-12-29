@@ -36,7 +36,7 @@ static uint32_t port_vk_address_mode(DWORD mode)
 /* Maps the game's border color to transparent black, opaque black or opaque white.
    The objects' shadows on the ground ask for a white border with a different
    alpha, which they never use. */
-static uint32_t port_vk_border_colour(DWORD word)
+static uint32_t port_vk_border_color(DWORD word)
 {
 	if (word & 0xffffffu)
 		return VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
@@ -81,7 +81,7 @@ static void port_vk_sampler_state_of(struct port_sampler const *s, DWORD mode, s
 	state->address[0] = cube ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : port_vk_address_mode(s->address_u);
 	state->address[1] = cube ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : port_vk_address_mode(s->address_v);
 	state->address[2] = s->volume ? port_vk_address_mode(s->address_w) : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-	state->border = port_vk_border_colour(s->border);
+	state->border = port_vk_border_color(s->border);
 	state->reads = port_vk_slants ? port_vk_spread_of(s, mode) : 1;
 	/* Clamp the bias to the range every card supports. */
 	state->bias = numbers[PORT_LOD_BIAS] < -2.0f ? -2.0f :

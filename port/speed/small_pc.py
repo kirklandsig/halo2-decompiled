@@ -3,8 +3,8 @@
 
     python3 port/speed/small_pc.py --image IMAGE --processors 4 --script campaign --seconds 300 --name four
     python3 port/speed/small_pc.py --image IMAGE.exe --processors 2 --graphics quiet --script campaign --name two
-    python3 port/speed/small_pc.py --analyse four --window opening:100-150 --window steady:697
-    python3 port/speed/small_pc.py --analyse four --by 10
+    python3 port/speed/small_pc.py --analyze four --window opening:100-150 --window steady:697
+    python3 port/speed/small_pc.py --analyze four --by 10
     python3 port/speed/small_pc.py --image IMAGE.exe --plain --processors 2 --graphics quiet --name bare --by 10
 
 Runs a kept program of the whole game, Linux's or Windows's (by Wine, when its name ends in .exe), held to a number of
@@ -19,7 +19,8 @@ Writing the times costs time itself, on Windows most, where each look at the clo
 more under Wine), several a draw. --plain asks the device for no times and counts the frames in the program's memory,
 once a second: the table then has the frames a second and the processor time a frame alone.
 
-The processors are the ones least at work when the run begins, all beside one memory. Other programs still get their
+The processors are the ones least at work when the run begins. They are all of one memory node (the processors nearest
+to one part of the host's memory) if any node has enough of them. Other programs still get their
 share of them, and the table says how much that was: a run that lost a third of its processors to others says nothing
 about a PC of its own. Writes under build/speed/NAME/ and deletes the run's drives at its end.
 """
@@ -61,6 +62,8 @@ def environment(args, folder, windows, base=None):
     if not args.plain:
         env["HALO2_PORT_GRAPHICS_TIMES"] = spelled(os.path.join(folder, TIMES))
     if windows:
+        # WINEDLLOVERRIDES turns off Wine's first-run downloads (mscoree, mshtml) and its menu entries (winemenubuilder).
+        # For the quiet card, vulkan-1=n takes the vulkan-1.dll beside the program instead of Wine's own.
         env.update({"WINEPREFIX": os.path.abspath(args.wine_prefix), "WINEDEBUG": "-all", "LC_ALL": "C",
                     "WINEDLLOVERRIDES": "mscoree,mshtml=;winemenubuilder.exe=d" +
                     (";vulkan-1=n" if args.graphics == "quiet" else ""),
@@ -102,7 +105,8 @@ class Watch:
         return (whole[0] + whole[1]).count(b"\n")
 
     def look(self, started, seconds):
-        """A look, SECONDS into the run of the process STARTED."""
+        """Writes one row of looks.tsv, SECONDS into the run. It writes none until the game's process is found.
+        STARTED: the id of the process that launch.start gave, which may only have started the game, as Wine does."""
         self.pid = processes.game_process(started, self.program) or self.pid
         if self.counter is None:
             self.frames += self.new_lines()
@@ -199,31 +203,31 @@ def arguments(argv):
     ap.add_argument("--wine", default="wine")
     ap.add_argument("--wine-prefix", default=os.environ.get("HALO2_PORT_WINPLAY_PREFIX") or WINE_FOLDER,
                     help="a Wine folder that is ready (port/winplay's own unless told otherwise)")
-    ap.add_argument("--sample", action="store_true", help="Linux: the sampler too, for run.py --analyse")
+    ap.add_argument("--sample", action="store_true", help="Linux: the sampler too, for run.py --analyze")
     ap.add_argument("--keep-image", action="store_true", help="leave the program beside its times")
     ap.add_argument("--plain", action="store_true", help="no times from the device, which cost time themselves: the frames "
                     "are counted in the program's memory")
     ap.add_argument("--map", help="--plain with a Windows program: its link map (default: its name with .map)")
-    ap.add_argument("--analyse", metavar="NAME", help="write the table of a run again")
+    ap.add_argument("--analyze", metavar="NAME", help="write the table of a run again")
     ap.add_argument("--window", action="append", default=[], type=scenes.parse_window, help="a line for these seconds of "
                     "the run, NAME:FROM-TO, or for the frames of a scene, NAME:DRAWS (repeatable)")
     ap.add_argument("--by", type=float, help="a line for every so many seconds")
     ap.add_argument("--quiet", type=float, metavar="MOST", help="only the frames of the seconds in which other programs "
                     "had at most so many of the run's processors (0.2)")
     args = ap.parse_args(argv)
-    if not re.match(r"^[\w.-]+$", args.analyse or args.name):
+    if not re.match(r"^[\w.-]+$", args.analyze or args.name):
         raise SystemExit("speed: a run's name is letters, digits, '.', '_' and '-'")
-    if not args.analyse and not (args.image and os.path.isfile(args.image)):
+    if not args.analyze and not (args.image and os.path.isfile(args.image)):
         raise SystemExit("speed: --image names no program")
-    if not args.analyse and is_windows(args.image) and not os.path.isdir(os.path.join(args.wine_prefix, "drive_c")):
+    if not args.analyze and is_windows(args.image) and not os.path.isdir(os.path.join(args.wine_prefix, "drive_c")):
         raise SystemExit("speed: %s is no Wine folder that is ready (--wine-prefix)" % args.wine_prefix)
     return args
 
 
 def main(argv=None):
     args = arguments(argv)
-    folder = os.path.join(folders.OUT, args.analyse or args.name)
-    if not args.analyse:
+    folder = os.path.join(folders.OUT, args.analyze or args.name)
+    if not args.analyze:
         print("speed: the program %s" % play(args, folder))
     text = frame_table(folder, args.window, args.by, args.quiet)
     folders.write(os.path.join(folder, "frames.md"), text)

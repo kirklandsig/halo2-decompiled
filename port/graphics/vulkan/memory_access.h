@@ -87,9 +87,9 @@ void port_vulkan_back_kinds_text(char *text, size_t room)
 			n = snprintf(text + used, room - used, "%s%lu: a %lu x %lu %s image (pitch %lu%s), newer than the memory, "
 				"parked or retired for a %lu x %lu %s target (pitch %lu%s) at +0x%lx",
 				used ? "; " : "", k->count, (unsigned long)k->target_width, (unsigned long)k->target_height,
-				k->target_depth ? "depth" : "colour", (unsigned long)k->target_pitch,
+				k->target_depth ? "depth" : "color", (unsigned long)k->target_pitch,
 				k->target_swizzled ? ", swizzled" : "", (unsigned long)k->width, (unsigned long)k->height,
-				k->other_depth ? "depth" : "colour", (unsigned long)k->pitch, k->other_swizzled ? ", swizzled" : "",
+				k->other_depth ? "depth" : "color", (unsigned long)k->pitch, k->other_swizzled ? ", swizzled" : "",
 				(unsigned long)k->offset);
 		else if (k->what == PORT_DOWNLOAD_CLEAR)
 			n = snprintf(text + used, room - used, "%s%lu: a clear of the bytes %08lx of a %lu x %lu target (pitch %lu%s)",
@@ -99,7 +99,7 @@ void port_vulkan_back_kinds_text(char *text, size_t room)
 			n = snprintf(text + used, room - used, "%s%lu: a texture read of a %lu x %lu %s target (pitch %lu%s) at "
 				"+0x%lx, format 0x%02lx, %lu x %lu, pitch %lu, %s%s%s%s%s, %lu level%s",
 				used ? "; " : "", k->count, (unsigned long)k->target_width, (unsigned long)k->target_height,
-				k->target_depth ? "depth" : "colour", (unsigned long)k->target_pitch,
+				k->target_depth ? "depth" : "color", (unsigned long)k->target_pitch,
 				k->target_swizzled ? ", swizzled" : "", (unsigned long)k->offset, (unsigned long)k->format,
 				(unsigned long)k->width, (unsigned long)k->height, (unsigned long)k->pitch,
 				k->swizzled ? "swizzled" : "in rows", k->linear ? ", linear coordinates" : "", k->cube ? ", cube" : "",
@@ -116,7 +116,7 @@ void port_vulkan_back_kinds_text(char *text, size_t room)
 		snprintf(text, room, "none");
 }
 
-/* How many partial colour clears the backend has drawn. */
+/* How many partial color clears the backend has drawn. */
 unsigned long port_vulkan_clear_some_done(void)
 {
 	unsigned long n;

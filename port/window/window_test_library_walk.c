@@ -26,11 +26,13 @@ static const struct
 {
 	unsigned position; /* the library's number for the key */
 	const char *name;
-} key[KEYS] = {{26, "W"}, {KEY_SPACE, "space"}, {225, "left shift"}, {KEY_LCTRL, "left control"}, {41, "escape"}};
+} key[KEYS] = {
+	{KEY_W, "W"}, {KEY_SPACE, "space"}, {KEY_LSHIFT, "left shift"}, {KEY_LCTRL, "left control"}, {KEY_ESCAPE, "escape"}
+};
 static int down[KEYS]; /* keys held even while another window has focus */
 static int want[KEYS]; /* keys the game should see */
 static int left_is_pressed;
-static int focus = 1, minimised, full, settle_mouse;
+static int focus = 1, minimized, full, settle_mouse;
 static int wide, high, sized; /* the window as the player made it, once they did */
 static unsigned frame_width = 640, frame_height = 480;
 static unsigned char *walk_frame;
@@ -62,7 +64,8 @@ static void walk_fullscreen(int on)
 		tell_size(old_width, old_height);
 }
 
-/* the window's surface with a page nobody may touch right behind it */
+/* Return a 32-bit surface the size of the simulated window. An inaccessible
+   page immediately after the pixels makes a write past the end fail. */
 static struct surface *walk_surface(void)
 {
 	static struct format format = {XRGB32, NULL, 32, 4};
@@ -99,8 +102,8 @@ static void frames_now(int n)
 
 static int broken(const char *rule)
 {
-	printf("step %d: %s\n  focus %d minimised %d full screen %d window %d x %d, the player's %d x %d; the mouse taken %d "
-		"frame %u x %u\n", step_number, rule, focus, minimised, full, library.width, library.height, wide, high,
+	printf("step %d: %s\n  focus %d minimized %d full screen %d window %d x %d, the player's %d x %d; the mouse taken %d "
+		"frame %u x %u\n", step_number, rule, focus, minimized, full, library.width, library.height, wide, high,
 		library.captured, frame_width, frame_height);
 	print_trail();
 	return 0;
@@ -125,9 +128,9 @@ static int library_rules(void)
 		return broken("events are left in the library's list");
 	if (library.captured != focus)
 		return broken(focus ? "the mouse is not the window's with the focus" : "the mouse is held without the focus");
-	if (sized && !full && !minimised && (library.width != wide || library.height != high))
+	if (sized && !full && !minimized && (library.width != wide || library.height != high))
 		return broken("the window has not the size the player gave it");
-	if (!minimised && !library.no_renderer && (library.drawn.x < 0 || library.drawn.y < 0 ||
+	if (!minimized && !library.no_renderer && (library.drawn.x < 0 || library.drawn.y < 0 ||
 		library.drawn.x + library.drawn.width > library.width || library.drawn.y + library.drawn.height > library.height))
 		return broken("the picture reaches out of the window");
 	return 1;
@@ -171,30 +174,30 @@ static void set_focus(int on, int tells)
 static void switch_away_and_back(void)
 {
 	did("away and back at once");
-	if (minimised || !focus)
+	if (minimized || !focus)
 		return;
 	set_focus(0, 0);
 	set_focus(1, 0);
 }
 
-/* Give up the focus before telling the window it was minimised. */
-static void minimise_window(void)
+/* Give up the focus before telling the window it was minimized. */
+static void minimize_window(void)
 {
-	did("minimised");
-	if (minimised)
+	did("minimized");
+	if (minimized)
 		return;
 	set_focus(0, 1);
-	minimised = 1;
-	push_window(MINIMISED);
+	minimized = 1;
+	push_window(MINIMIZED);
 }
 
-/* Restore and expose a minimised window before giving it the focus. */
+/* Restore and expose a minimized window before giving it the focus. */
 static void restore_window(void)
 {
 	did("shown again");
-	if (!minimised)
+	if (!minimized)
 		return;
-	minimised = 0;
+	minimized = 0;
 	push_window(RESTORED);
 	push_window(EXPOSED);
 	set_focus(1, 1);
@@ -213,7 +216,7 @@ static void toggle_fullscreen(void)
 /* Choose a new window size when the player can drag the border. */
 static void resize_by_border(void)
 {
-	if (full || minimised)
+	if (full || minimized)
 	{
 		did("no sizing");
 		return;
@@ -238,7 +241,7 @@ static void move_mouse(void)
 /* Press or release the left button while the window can take the click. */
 static void toggle_left_button(void)
 {
-	if (!focus || minimised)
+	if (!focus || minimized)
 	{
 		did("no click");
 		return;
@@ -300,14 +303,14 @@ static void step(void)
 	case 1:
 	case 2:
 		did("back to the window");
-		if (!minimised)
+		if (!minimized)
 			set_focus(1, pick(2));
 		break;
 	case 3:
 		switch_away_and_back();
 		break;
 	case 4:
-		minimise_window();
+		minimize_window();
 		break;
 	case 5:
 	case 6:

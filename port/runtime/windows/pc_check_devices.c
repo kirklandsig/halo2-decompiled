@@ -478,13 +478,13 @@ void part_keyboards(void)
 	for (i = 0; i < count && i < MOST_LAYOUTS; i++)
 	{
 		unsigned int language = (unsigned int)(uintptr_t)layouts[i] & LANGUAGE_BITS;
-		int behind = 0;
+		int uses_altgr = 0;
 		for (k = 0; signs[k]; k++)
 		{
 			short key = key_of(signs[k], layouts[i]);
-			behind |= key != -1 && (key & WITH_CTRL_AND_ALT) == WITH_CTRL_AND_ALT;
+			uses_altgr |= key != -1 && (key & WITH_CTRL_AND_ALT) == WITH_CTRL_AND_ALT;
 		}
-		layouts_with_signs += behind;
+		layouts_with_signs += uses_altgr;
 		layouts_with_input_window += language == CHINESE || language == JAPANESE || language == KOREAN;
 	}
 	if (stands_in("german"))
@@ -494,7 +494,7 @@ void part_keyboards(void)
 	if (count <= 0 && !layouts_with_signs && !layouts_with_input_window)
 		return;
 	if (layouts_with_signs)
-		result(TO_KNOW, "A keyboard layout of this PC has signs behind the right alt key: please try item 22 of the list for you.");
+		result(TO_KNOW, "One keyboard layout uses Right Alt to type some characters. Please try item 22 on the checklist.");
 	if (layouts_with_input_window)
 		result(TO_KNOW, "A keyboard layout of this PC writes in a window of its own (Chinese, Japanese or Korean): please try item 22 "
 			"of the list for you.");

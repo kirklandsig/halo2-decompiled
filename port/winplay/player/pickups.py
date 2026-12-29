@@ -6,7 +6,7 @@ for a better supply and return to the interrupted way afterward."""
 import collections
 
 from winplay.geometry import flat
-from winplay.memory import UNIT_CENTRE
+from winplay.memory import UNIT_CENTER
 from winplay.player.arms import ROUND_COUNTS, WEAPON_ROUNDS, rounds_of
 from winplay.player.common import (
     LEVEL_ARMS_AT, LEVEL_ARMS_HOLD, LEVEL_ARMS_PUSHES, LEVEL_FIGHT_RANGE, LEVEL_SHIELD_FULL, OBJECT_WEAPON_TYPES,
@@ -68,7 +68,7 @@ class Pickups:
         got, w = [], self.watcher
         for index, _, obj in w.objects(OBJECT_WEAPON_TYPES):
             raw = w.read_at(obj + WEAPON_ROUNDS, ROUND_COUNTS.size)
-            at = w.read_at(obj + UNIT_CENTRE, VECTOR3.size)
+            at = w.read_at(obj + UNIT_CENTER, VECTOR3.size)
             if raw is None or at is None or not lies_free(w, obj) or index in mine:
                 continue
             at = VECTOR3.unpack(at)
@@ -115,7 +115,7 @@ class Pickups:
         Ammunition is low enough if the unit has at most ARMS_FEW rounds in all or at most
         ARMS_LEAST in any one weapon. A retreat or a planned walk to a weapon takes priority."""
         held = self.held_arms()
-        if not self.fight_on or not held or r.get("unit centre") is None or self.vital is None or not self.playing() or \
+        if not self.fight_on or not held or r.get("unit center") is None or self.vital is None or not self.playing() or \
                 self.retreat is not None or self.going_back(second):
             return False
         if self.fetch is not None and self.fetch.get("walk"):
@@ -144,7 +144,7 @@ class Pickups:
             a["note"]["taken"] = round(second, 1)
             self._row(second, "the weapon is taken: %s rounds" % rounds_of(mine[a["index"]]), r)
             a = self.arm = None
-        found = self.arm_near(second, r["unit centre"]) if self.arm_wanted(second, r) else None
+        found = self.arm_near(second, r["unit center"]) if self.arm_wanted(second, r) else None
         if found is None:
             self.arm = None
             return False
@@ -196,7 +196,7 @@ class Pickups:
     def may_fetch(self, second, r):
         """Whether the unit is short of rounds, and free to go for a weapon."""
         held, k = self.held_arms(), self.current_way
-        if self.planner is None or not self.fight_on or r.get("unit centre") is None or self.vital is None or not held or \
+        if self.planner is None or not self.fight_on or r.get("unit center") is None or self.vital is None or not held or \
                 self.retreat is not None or self.going_back(second) or not self.playing() or self.search is not None or \
                 self.arm is not None or sum(rounds_of(x) for x in held) > FETCH_UNDER:
             return False
@@ -224,7 +224,7 @@ class Pickups:
     def ask_fetch(self, second, r):
         """Chooses a weapon worth fetching and asks the planner for a way to it.
         Returns True if the request succeeds. The weapon counts as tried even if the request fails."""
-        u = r["unit centre"]
+        u = r["unit center"]
         found = self.fetch_choice(u)
         if found is None:
             return False
@@ -268,7 +268,7 @@ class Pickups:
         old = self.current_way
         self.current_way = self.planned_way(way, second, aim="a weapon")
         f.update(walk=self.current_way, way=[list(q[:4]) for q in way], old=old, came=0, pushes=0,
-                 **{"from": list(r["unit centre"])})
+                 **{"from": list(r["unit center"])})
         self._row(second, "%d rounds left: a planned way to a weapon with %d, %.2f away: %d places, %.1f long" % (
             note["had"], note["rounds"], note["away"], len(way), a["length"]), r)
         return True
@@ -277,7 +277,7 @@ class Pickups:
         """Follow the planned route, close the remaining distance and try to take the weapon.
         Return True when the fetch uses this turn, including time spent waiting for a fresh
         ammunition reading. Return False when the fetch pauses or ends."""
-        u, f, held = r["unit centre"], self.fetch, self.held_arms()
+        u, f, held = r["unit center"], self.fetch, self.held_arms()
         taken = any(x["index"] == f["index"] for x in held)
         if not taken and (self.retreat is not None or self.going_back(second)):
             return False
@@ -309,7 +309,7 @@ class Pickups:
         """Try to pick up the weapon. First switch to the held weapon with the fewest rounds if needed.
         Return True when requesting a switch or pressing the action button. Return False when the
         weapon is gone, too far away or out of tries."""
-        u, f, held = r["unit centre"], self.fetch, self.held_arms()
+        u, f, held = r["unit center"], self.fetch, self.held_arms()
         lies = [x for x in self.lying_arms(u, ()) if x.index == f["index"]]
         if away > 2.0 * LEVEL_ARMS_AT or f["tries"] >= ARMS_TRIES or not lies:
             if f["tries"] and lies:

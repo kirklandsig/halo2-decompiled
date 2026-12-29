@@ -43,7 +43,7 @@ def a_press_with_no_picture_of_its_own_is_counted():
                 "screen before": "", "screen after": "", "read": None if read is None else {
                     "second": read, "frame": 1, "on": 6, "most": 1, "moves": 1},
                 "frame": None if picture is None else {"number": 1, "second": picture, "lit": 1, "pixels": 1,
-                                                       "colours": 1, "crc": "0"}}
+                                                       "colors": 1, "crc": "0"}}
     rows = [row(10, 10.4, 12.0), row(20, 20.4, 20.2), row(30, None, 31.0), row(40, None, 39.0), row(50, 50.1, None)]
     with_own_frame, with_any_frame = 2, 4
     counts = own_pictures(rows)

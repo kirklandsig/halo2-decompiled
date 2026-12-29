@@ -8,7 +8,7 @@ import os
 import pickle
 
 import menu_fight
-from driver.geometry import Box, box, centre
+from driver.geometry import Box, box, center
 from driver.levels.later import LEVELS
 from planner.map_file import level_file
 from planner.search import Grid, Search, off_box, off_point
@@ -168,14 +168,14 @@ class Floors:
 
     def region(self, st, extent=None):
         """Bound the grid around trigger volumes unattached to objects. Use the level's "near" list if given.
-        Otherwise start with all such volumes. If at least three have centres inside the structure's
+        Otherwise start with all such volumes. If at least three have centers inside the structure's
         extent, use their bounds when that gives a smaller grid."""
         free = [i for i, b in self.boxes.items() if b and self.memory.carrier(i) < 0]
         own = self.level.get("near", {}).get(st)
         whole = self.box_round(free if own is None else [i for i in free if i in own])
         if own is None and extent:
             there = [i for i in free if all(extent[2 * k] <= v <= extent[2 * k + 1]
-                                            for k, v in enumerate(centre(self.boxes[i])))]
+                                            for k, v in enumerate(center(self.boxes[i])))]
             if len(there) > 2:
                 return min(whole, self.box_round(there), key=self.content)
         return whole

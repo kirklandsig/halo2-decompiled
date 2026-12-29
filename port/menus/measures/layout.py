@@ -12,7 +12,7 @@ LANGUAGE, MAP_GLOBALS, SCENARIO = "g_game_language", "g_globals_tag", "g_scenari
 ENGINE = "g_multiplayer_match_state"
 # PROFILE is relative to the player slot (s_player_slot_view). LOOKS_AT is relative to the profile.
 PROFILE, PROFILE_SIZE = 0x18, 0x1e0
-LOOKS_AT, LOOKS_SIZE = 0x118, 8                         # four colours, model, two emblem parts, emblem flag
+LOOKS_AT, LOOKS_SIZE = 0x118, 8                         # four colors, model, two emblem parts, emblem flag
 # the gamepad preferences (s_gamepad_preferences) and the mapped input after the four of them (s_player_control_gamepad_state)
 PREFERENCES_SIZE, MAPPED, MAPPED_SIZE = 0x1c, 0x70, 0x50
 # The player control globals (s_player_control_globals_view) have one entry for each local player, from CONTROL_FIRST.

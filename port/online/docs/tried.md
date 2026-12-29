@@ -43,7 +43,7 @@ up to 2.3 units a second.
   showed the same results. The tests covered every kind of game, the menu's
   39 presets, every map on the disc, radio, headsets, vehicles, a Windows
   host and four homes joined by a VPN.
-- **What a player looks like.** Name, colours, emblem, the weapon in each hand,
+- **What a player looks like.** Name, colors, emblem, the weapon in each hand,
   camouflage and an overshield were the same on every copy, on all 12 maps. An
   overshield shows two seconds late on the others, since the game's host tells of
   it only when it is full.

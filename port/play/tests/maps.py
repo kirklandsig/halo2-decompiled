@@ -88,7 +88,7 @@ def lists_of_made_up_map():
 @check
 def ways_over_a_map_in_a_disc_image():
     """ways.py prints the same route and lists for a map in a disc image as for the same map in a folder, and
-    leaves the image as it is. In the image another file begins behind the map, and nothing of it is read as the map's."""
+    leaves the image as it is. The reader must stop at the end of the map without reading into the next file."""
     folder, _, data = write_made_up_map("ways-image")
     image = os.path.join(scratch(), "ways.iso")
     test_discs.make_image(image, {"maps/a-short-one": b"no map", "maps/made-up": data, "maps/next": b"\xff" * 5000})

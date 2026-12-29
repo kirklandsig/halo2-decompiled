@@ -2,12 +2,13 @@
 // Touch takes the places from here in play, and the page "Arrange the touch buttons" (ArrangeView) shows and changes them.
 // Lengths are in pixels or in layout units. A layout unit is about a millimeter on a phone, and less where the usual layout
 // would not fit otherwise (wantedUnit() and Area.unit).
-// Start at arrange() for the places on a screen, at moveTo(), resize() and resizeAll() for the player's changes, and at
-// text() and read() for how a layout is saved.
+// Start at arrange() for positions, moveTo(), resize() and resizeAll() for changes, and toggle() for visibility.
+// text() and read() send the layout between pages. The copy for Play also carries the double tap choices.
 package io.github.kirklandsig.halo2port;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.StringJoiner;
 import java.util.function.BooleanSupplier;
 
 import static io.github.kirklandsig.halo2port.Touch.*;
@@ -60,7 +61,8 @@ final class TouchLayout {
         final float top;            // The usual layout starts below the game's counters (countersEnd).
         final float wantedUnit;     // the size of a layout unit where the layout has room enough (wantedUnit())
         final float unit;           // the size that it has here
-        final float pixelsPerMm;    // What the phone says of its screen. It moves no control. Touch measures drags by it.
+        // Touch measures drags at the reported density. Margins and layout use the limits in wantedUnit().
+        final float pixelsPerMm;
 
         Area(Bounds margins, Bounds screen, Bounds drags, float screenMiddle, float top, float wantedUnit, float pixelsPerMm) {
             super(margins.left, margins.highest, margins.right, margins.bottom);
@@ -110,9 +112,9 @@ final class TouchLayout {
     private enum Frame { SCREEN, EDGES, VISIBLE }
     private Frame frame;
     private final boolean[] hidden = new boolean[MOVE];
+    private final boolean[] hold = new boolean[MOVE];
 
-    // Main sends the touch choices to Play with the layout. Arranging buttons leaves them alone.
-    boolean tapToCrouch;
+    // Main sends the double tap choices to Play with the layout. Arranging buttons leaves them alone.
     Action doubleTapLeft = Action.NOTHING, doubleTapRight = Action.NOTHING;
 
     TouchLayout() { reset(); }
@@ -126,7 +128,17 @@ final class TouchLayout {
             hidden[button] = !hidden[button];
     }
 
-    // Bring every control back to its usual place and size.
+    // The arrows, Start and Back come before Crouch. The stick and Look follow Fire.
+    static boolean canHold(int button) { return button >= CROUCH && button <= FIRE; }
+
+    boolean tapToHold(int button) { return canHold(button) && hold[button]; }
+
+    void setTapToHold(int button, boolean on) {
+        if (canHold(button))
+            hold[button] = on;
+    }
+
+    // As before, resetting the layout leaves the Settings choice for Crouch alone.
     void reset() {
         all = USUAL_SIZE;
         Arrays.fill(sizes, USUAL_SIZE);
@@ -135,6 +147,7 @@ final class TouchLayout {
         madeWidth = madeHeight = 0;
         frame = Frame.SCREEN;
         Arrays.fill(hidden, false);
+        Arrays.fill(hold, CROUCH + 1, MOVE, false);
     }
 
     // Return how far down the picture's counters reach, on a surface of this size, whichever picture the player chose.
@@ -265,7 +278,7 @@ final class TouchLayout {
 
     // Return true if the middle of this button is so close to that of another that one of them is hard to press.
     // Keep the centers of faint buttons reachable too, so the player can bring each one back.
-    // The stick is exempt because a drag can start anywhere in the left half that a button leaves free.
+    // The stick is exempt because movement can start at any free point in the drag area left of the layout's middle.
     private static boolean meetsAnother(int control, Spot[] spots, Area area) {
         if (control == MOVE)
             return false;
@@ -360,8 +373,8 @@ final class TouchLayout {
     // The layout as the app saves it, such as "ALL=110 SCREEN=1389,535 START=100,-400,-300 FIRE=120". Empty for the usual one.
     // A control has its size in percent and, if the player has moved it, its place. The frame gives the size of
     // the area in which controls were moved. OFF lists the buttons left out.
-    // Only the copy sent to Play carries the crouch and double tap choices.
-    String text() {
+    // Older versions reject the whole layout for one unknown word, so keep new choices in a separate preference.
+    String arrangement() {
         StringBuilder text = new StringBuilder();
         if (all != USUAL_SIZE)
             text.append(" ALL=").append(all);
@@ -374,13 +387,44 @@ final class TouchLayout {
             else if (sizes[i] != USUAL_SIZE)
                 text.append(' ').append(NAMES.get(i)).append('=').append(sizes[i]);
         }
-        String separator = " OFF=";
-        for (int i = 0; i < MOVE; i++)
-            if (hidden[i]) {
-                text.append(separator).append(NAMES.get(i));
-                separator = ",";
-            }
-        if (tapToCrouch)
+        String off = names(hidden, 0);
+        if (!off.isEmpty())
+            text.append(" OFF=").append(off);
+        return text.toString().trim();
+    }
+
+    private static String names(boolean[] chosen, int first) {
+        StringJoiner names = new StringJoiner(",");
+        for (int i = first; i < MOVE; i++)
+            if (chosen[i])
+                names.add(NAMES.get(i));
+        return names.toString();
+    }
+
+    // Crouch keeps its own preference and its old spelling on the way to Play.
+    String holds() { return names(hold, CROUCH + 1); }
+
+    // Reject a broken list without losing the player's positions or the separate Crouch choice.
+    void readHolds(String names) {
+        Arrays.fill(hold, CROUCH + 1, MOVE, false);
+        if (names.isEmpty())
+            return;
+        for (String name : names.split(",")) {
+            int button = NAMES.indexOf(name);
+            if (button != CROUCH)
+                setTapToHold(button, true);
+        }
+        if (!holds().equals(names))
+            Arrays.fill(hold, CROUCH + 1, MOVE, false);
+    }
+
+    // The copy sent to Arrange or Play carries all the choices together.
+    String text() {
+        StringBuilder text = new StringBuilder(arrangement());
+        String holds = holds();
+        if (!holds.isEmpty())
+            text.append(" HOLD=").append(holds);
+        if (tapToHold(CROUCH))
             text.append(" TAP_CROUCH=1");
         if (doubleTapLeft != Action.NOTHING || doubleTapRight != Action.NOTHING)
             text.append(" TAPS=").append(doubleTapLeft).append(',').append(doubleTapRight);
@@ -404,6 +448,10 @@ final class TouchLayout {
     // Take one word of a saved layout. read() rejects unknown names and checks the values and their order.
     private void take(String word) {
         String[] sides = word.split("=");
+        if (sides[0].equals("HOLD")) {
+            readHolds(sides[1]);
+            return;
+        }
         String[] parts = sides[1].split(",");
         if (sides[0].equals("OFF")) {
             for (String name : parts)
@@ -411,7 +459,7 @@ final class TouchLayout {
             return;
         }
         if (word.equals("TAP_CROUCH=1")) {
-            tapToCrouch = true;
+            setTapToHold(CROUCH, true);
             return;
         }
         if (sides[0].equals("TAPS")) {
@@ -422,14 +470,14 @@ final class TouchLayout {
         int[] numbers = new int[parts.length];
         for (int i = 0; i < parts.length; i++)
             numbers[i] = Integer.parseInt(parts[i]);
+        int control = NAMES.indexOf(sides[0]);
         if (sides[0].equals("ALL")) {
             all = numbers[0];
-        } else if (sides[0].equals("SCREEN") || sides[0].equals("EDGES") || sides[0].equals("VISIBLE")) {
+        } else if (control < 0) {
             frame = Frame.valueOf(sides[0]);
             madeWidth = numbers[0];
             madeHeight = numbers[1];
         } else {
-            int control = NAMES.indexOf(sides[0]);
             sizes[control] = numbers[0];
             if (numbers.length > 1) {
                 across[control] = numbers[1];
@@ -461,6 +509,8 @@ final class TouchLayout {
         for (int i = 0; i < sizes.length; i++) {
             if (hidden(i))
                 words.append(", ").append(NAMES.get(i)).append(" off");
+            if (i != CROUCH && tapToHold(i))
+                words.append(", ").append(NAMES.get(i)).append(" tap to hold");
             if (moved(i))
                 words.append(", ").append(NAMES.get(i)).append(" moved");
             if (sizes[i] != USUAL_SIZE)

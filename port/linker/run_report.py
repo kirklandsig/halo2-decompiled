@@ -322,10 +322,10 @@ class Report:
         if numbers is None:
             words = "%s: none written" % which
         else:
-            width, height, lit, colours = numbers
+            width, height, lit, colors = numbers
             percent = 100.0 * lit / (width * height)
-            words = "%s: %d x %d, %d pixels not black (%.1f%%), %d distinct colours" % (
-                which, width, height, lit, percent, colours)
+            words = "%s: %d x %d, %d pixels not black (%.1f%%), %d distinct colors" % (
+                which, width, height, lit, percent, colors)
         self.notes.append("the frame file: " + words)
         self.row("frame", "", words, "run/frame.bmp" if numbers else "")
         counts = companion_file(file)

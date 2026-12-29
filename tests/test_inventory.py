@@ -10,7 +10,7 @@ import pytest
 from capstone import CS_ARCH_X86, CS_MODE_32, Cs
 
 from inventory import COLUMNS, apply_owners, load_owners, check_retail, function_name, check_unique, \
-    fill_from_neighbours, is_eh_stub, library_hits, merge, owner, read_rows, write_rows
+    fill_from_neighbors, is_eh_stub, library_hits, merge, owner, read_rows, write_rows
 from inventory import DATA_RANGES, KNOWN_STARTS, NOT_STARTS, OWNERS_JSON, in_data
 from xbe import FUNCTIONS_CSV
 
@@ -52,11 +52,11 @@ def test_owner_rules():
 def _fill(*owners):
     """Return the owners after filling gaps in a sequence of inventory rows."""
     rows = [dict(va=f'{0x1000 + i * 16:08x}', owner=o) for i, o in enumerate(owners)]
-    fill_from_neighbours(rows)
+    fill_from_neighbors(rows)
     return [r['owner'] for r in rows]
 
 
-def test_fill_from_neighbours():
+def test_fill_from_neighbors():
     assert _fill('third:physics_library', None, 'third:physics_library') == ['third:physics_library'] * 3
     assert _fill('xdk:xvoice', None, None, 'xdk:xvoice') == ['xdk:xvoice'] * 4
 

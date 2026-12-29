@@ -20,7 +20,7 @@ ENUMERATOR_RE = re.compile(r"\s*(\w+)\s*(?:=(.*))?", re.S)
 
 
 def write_out(text, numbers):
-    """Remove comments, substitute known numeric names and write recognised integer literals in decimal.
+    """Remove comments, substitute known numeric names and write recognized integer literals in decimal.
     Leave string and character literals intact."""
     def written(match):
         piece = match.group()
@@ -63,7 +63,7 @@ def read_definitions(path):
         next_words = "0"
         for entry in enumerators.split(","):
             one = ENUMERATOR_RE.fullmatch(entry)
-            # An unrecognised entry makes subsequent implicit values unknown until an explicit value resets the count.
+            # An unrecognized entry makes subsequent implicit values unknown until an explicit value resets the count.
             name = one.group(1) if one else "unknown"
             if one:
                 found.append((name, one.group(2) or next_words))

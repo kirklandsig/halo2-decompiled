@@ -33,7 +33,7 @@ and writing them into the queue.
 [stand-in](../host/quiet_card.c) in place of the Vulkan driver. It
 accepts the commands and draws nothing. These times leave out the work
 of a real driver and card. For these runs the stand-in reported that a
-pass could read its own colours and depths in the order the pixels are
+pass could read its own colors and depths in the order the pixels are
 drawn. To ask for this, add `--env QUIET_ORDER=1` to the `run.py`
 command. By default the stand-in reports neither kind of ordered read.
 

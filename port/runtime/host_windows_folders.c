@@ -141,8 +141,8 @@ int port_host_user_folder(char *folder, size_t size)
 
 /* Cuts the program's name off its path. Returns the length of the folder
    that is left, including the final backslash, or zero if there is none.
-   length is the path's length. The buffer must have room for a zero
-   behind it. */
+   length is the path's length. The buffer must have room for one more
+   character, the terminating zero. */
 static unsigned long port_strip_program_name(unsigned short *path, unsigned long length)
 {
 	while (length && path[length - 1] != '\\')

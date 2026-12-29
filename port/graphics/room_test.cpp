@@ -642,7 +642,7 @@ static void between_part(int most_pipelines)
 	port_vulkan_pipeline_counts(counts);
 	port_vulkan_level_handed(handed);
 	DWORD const hash = frame(1, 0);
-	printf("note pipelines made after each of four levels, two in turn: %ld %ld %ld %ld; %lu taken by the next level, %lu kept behind it; "
+	printf("note pipelines made after each of four levels, two in turn: %ld %ld %ld %ld; %lu taken by the next level, %lu kept for later levels; "
 		"%lu there drawn, %lu undrawn\nhash between %08lx\n", made[0], made[1], made[2], made[3], handed[0], handed[1],
 		counts[HELD_USED], counts[HELD_UNUSED], hash);
 	if (most_pipelines)
@@ -812,7 +812,7 @@ static void blocks_part(int in_blocks)
 
 /* Fills plain[] with gray textures. Each texel takes one byte in the game's
    texture and four bytes in the card's image. */
-static void grey_textures(int count, int width, int height)
+static void gray_textures(int count, int width, int height)
 {
 	static D3DFORMAT const GRAY8 = (D3DFORMAT)0;
 	for (int i = 0; i < count; i++)
@@ -837,11 +837,11 @@ static void emptied_part(void)
 	enum { TEXTURES = 8, SIDE = 1024 };
 	unsigned long counts[BLOCK_COUNTS];
 	unsigned long long before[4], after[4];
-	grey_textures(TEXTURES, SIDE / 2, SIDE / 2);
+	gray_textures(TEXTURES, SIDE / 2, SIDE / 2);
 	plain_frame(0, TEXTURES);
 	for (int i = 0; i < TEXTURES; i++)
 		D3DResource_Release(plain[i]);
-	grey_textures(TEXTURES, SIDE, SIDE / 2);
+	gray_textures(TEXTURES, SIDE, SIDE / 2);
 	DWORD const hash = plain_frame(0, TEXTURES);
 	port_vulkan_block_counts(counts);
 	TEST_CHECK("emptied", "one block is left besides the first", counts[BLOCKS_ALLOCATED] == 3 && counts[BLOCKS_HELD] == 2);

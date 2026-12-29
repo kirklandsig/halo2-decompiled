@@ -197,7 +197,7 @@ COVER = {3014: COVER_LIFT, "lift6": COVER_LIFT,
 # ends a unit with a full shield, so those are fired at from afar
 AMBUSH = {"arena6": (130.0, 149.0, -6.2, 6.2, 39.0, 39.6)}
 # two in the last room whom nothing from the front harms: the way out goes by them
-ARMOURED = dict.fromkeys(("halls6", 3074, "board6"), (100,))
+ARMORED = dict.fromkeys(("halls6", 3074, "board6"), (100,))
 FOR_BOTH = (3005, 3006)
 # Run across the landing to volume 121 without fighting or retreating. The pair is as in the third level's DASH: the
 # height is so low that no enemy is fought, and a shield of 0.0 rules out a retreat.

@@ -39,8 +39,8 @@ static const int switch_common[4][3] = {{500, 2000, 3500}, {500, 2000, 3500}, {5
 static void put_measures(volatile unsigned char *left, volatile unsigned char *right, const int ends[4][3])
 {
 	/* Each pair gives X and Y. The left stick stores the distance to
-	   maximum, the centre and the distance to minimum. The right stick
-	   stores the same pairs starting with the centre. */
+	   maximum, the center and the distance to minimum. The right stick
+	   stores the same pairs starting with the center. */
 	put_measure(left,
 		ends[0][2] - ends[0][1], ends[1][2] - ends[1][1],
 		ends[0][1], ends[1][1],
@@ -301,7 +301,7 @@ static void check_switch_motors(HANDLE pad)
 	port_gamepad_away(ALL_FOUR_PORTS);
 	TEST_CHECK("port_gamepad_away", "with another program in front the motors stand still", switch_motors_reach(0, 0, 0));
 	port_gamepad_away(0);
-	TEST_CHECK("port_gamepad_away", "and run again behind it", switch_motors_reach(0, 0, 100));
+	TEST_CHECK("port_gamepad_away", "the motors restart when the game regains focus", switch_motors_reach(0, 0, 100));
 	port_gamepad_stop_rumble();
 	TEST_CHECK("port_gamepad_stop_rumble", "stops both motors", switch_motors_reach(0, 0, 0) && one.wrong == 0);
 	/* Wait for 700 milliseconds with no new motor reports. Stop waiting
@@ -592,21 +592,13 @@ static int switch_readers()
 	return readers;
 }
 
-/* Gives the test's clock to the backend's search, to its reader of the library's pads and to the readers of these pads,
-   for a check that goes by milliseconds. Call it before XInitDevices. */
-static void take_clock_of_switch_pads()
-{
-	test_clock_take(2);
-	g_test_clock_others = switch_readers;
-}
-
 /* Run the "switch-silent" checks for pads that ignore commands or lack usable stick measures. What the backend sends goes
    by how many milliseconds a pad has been silent. */
 static int run_switch_silent(const char *, void *library)
 {
 	if (!switch_pads_there(library))
 		return 1;
-	take_clock_of_switch_pads();
+	take_gamepad_clock(switch_readers);
 	check_silent_pad_waits_for_a_port();
 	check_answering_pad_gets_a_port();
 	check_wireless_without_replies();

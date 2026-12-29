@@ -1,18 +1,11 @@
 /* port/runtime/map_pack_maps.c checks a map pack's map file and builds a menu record from it (port/docs/map_packs.md).
 
-   Start at port_say_map for the header checks. It checks the map's length and header against the game and the
-   player's own
-   copy. A map that passes these checks can still fail to load.
+   Start at port_say_map for the length and header checks. A map can pass them and still fail to load.
 
-   Start at port_record_of_map near the end to build a whole patch.lvl record when a pack has none that the game can
-   read.
-   port_map_number beside it reads only the map's number from the scenario entry. A map's scenario has an entry with
-   the map's
-   number, its names and descriptions, its flags, its team limits and its picture. A record has the same, and so does
-   the main
-   menu for each map on the disc. The record is made only if every check holds. Nothing in the file is trusted: each
-   address
-   and length is checked against what is there.
+   When a map lacks a usable record, port_record_of_map builds one from that map's scenario entry.
+   Other maps in the same pack may still have readable records. port_map_number reads just the map
+   number. The full record also needs the names, descriptions, flags, team limits and picture.
+   The runtime checks each address and length against the available data.
 
    The offsets and layout numbers are in map_pack_layout.h. */
 
@@ -178,8 +171,8 @@ enum port_pack_fault port_say_map(struct port_packs *found, struct port_line *li
 
 /* ---- the map's data ---- */
 
-/* An open map file, and where the data lies in it that the game loads. The data has two blocks, one right behind the
-   other. In the memory for them the first stands at the start and the second at the end. */
+/* An open map file and the data the game loads from it. The two blocks are consecutive in the file.
+   The game loads the first at the start of the allocated memory and the second at the end. */
 struct port_map_data
 {
 	struct port_disc_file file;

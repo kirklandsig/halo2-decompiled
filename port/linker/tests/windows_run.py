@@ -97,7 +97,7 @@ class DriveRuns:
             return done
         return argparse.Namespace(
             args=options, out=self.out, link=small_link(self.folder, args=options), libraries=["msvcrt"], plain={}, rows=[],
-            runtime=argparse.Namespace(no_randomisation=None), run_linker=linked,
+            runtime=argparse.Namespace(no_randomization=None), run_linker=linked,
             files=argparse.Namespace(run=lambda command: done),
             probe=argparse.Namespace(wine_ready=lambda: (str(self.wine), None), WINDOWS_PORT_CC=self.probe.WINDOWS_PORT_CC,
                                      WINDOWS_HOST_HEADERS=self.probe.WINDOWS_HOST_HEADERS))
@@ -225,7 +225,7 @@ def winsample_map(base, code=None):
 
 # winsample's threads' places on request: a made-up Windows image whose one code section holds the file's first 0x200 bytes,
 # with five functions that call one another by displacement, each call's return address 8 bytes into its function: main calls
-# a game function, that one another, that one a port function (built with optimisation: no frame pointer of its own), which
+# a game function, that one another, that one a port function (built with optimization: no frame pointer of its own), which
 # calls a second port function, where the main thread is; and a sixth that calls main (a stale return address's call)
 WINREQUEST_CODE = [(0x40, "_port_test_wait", "port__test.obj"), (0x50, "_port_test_present", "port__test.obj"),
                    (0x60, "?port_test_frame@@YAXXZ", "unknown_test.obj"),
@@ -461,7 +461,7 @@ def check_windows_picture(link, out):
     folder = fresh(out / "windows-picture")
     frame = folder / "frame.bmp"
     sampler = link.WindowsSampler(folder / "empty.map", 0.2, frame)
-    # A black pixel followed by two of the same colour.
+    # A black pixel followed by two of the same color.
     pixels = bytes(4) + b"\x01\x02\x03\0" * 2
     # The file header gives the pixel offset. The 40-byte information header describes one row of 32-bit pixels.
     info = struct.pack("<IiiHHIIiiII", 40, 3, 1, 1, 32, 0, len(pixels), 0, 0, 0, 0)

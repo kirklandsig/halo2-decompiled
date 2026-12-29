@@ -191,7 +191,7 @@ PORT_W_INLINE void PORT_W(weigh)(struct port_plan_texture const *t, wide_vec con
 			out[3] = port_w_splat(1.0f);
 			break;
 		}
-		if (part && part < t->grey)
+		if (part && part < t->gray)
 		{
 			out[part] = out[0];
 			continue;
@@ -573,7 +573,7 @@ static __attribute__((noinline)) void PORT_W(alone)(struct port_pixel_plan *plan
 			own[lane] = columns[which];
 			for (i = 0; i < 25; i++)
 				((float *)&part[i])[lane] = ((float const *)&in[i])[which];
-			/* A stage of one colour needs no coordinates here. Any place gives its colour. */
+			/* A stage of one color needs no coordinates here. Any place gives its color. */
 			for (i = 0; plan->alike >> i; i++)
 				if (plan->alike & (1u << i))
 				{
@@ -752,7 +752,7 @@ PORT_W_INLINE void PORT_W(combine)(struct port_pixel_plan *plan, unsigned band, 
 #endif
 }
 
-/* Clamp the vertex colours and fog factor that the pixel program reads. */
+/* Clamp the vertex colors and fog factor that the pixel program reads. */
 PORT_W_INLINE void PORT_W(load_inputs)(struct port_pixel_plan const *plan,
 	wide_vec const *in, wide_vec (*s)[4])
 {
@@ -830,13 +830,13 @@ PORT_W_INLINE int PORT_W(shade_of)(struct port_pixel_plan *plan, unsigned band, 
 /* Compute a span's colors from INPUTS, laid out as for port_wideN_span, and
    LEVELS, as port_wideN_levels gives them. Its pixels may be of several
    triangles. Killed pixels have PORT_PIXEL_LEFT_OUT for alpha.
-   Return 1 if the zero tests show that every pixel keeps its color. COLOURS is then all 0.
+   Return 1 if the zero tests show that every pixel keeps its color. COLORS is then all 0.
    Otherwise return 0. */
 int PORT_W(shade)(struct port_pixel_plan *plan, unsigned band, unsigned lanes, struct port_pixel_state *state,
-	void const *inputs, void const *levels, void *colours)
+	void const *inputs, void const *levels, void *colors)
 {
 	return PORT_W(shade_of)(plan, band, lanes, state, (wide_vec const *)inputs, (wide_vec const *)levels, NULL, 0,
-		(wide_vec *)colours);
+		(wide_vec *)colors);
 }
 
 /* the span of a draw with stages that look at an earlier one's texel */
@@ -857,20 +857,20 @@ static __attribute__((noinline)) void PORT_W(span_dots)(struct port_pixel_plan *
    four parts, the second's, the four stages' coordinates, the fog factor;
    those port_pixel_plan_wide leaves out may hold anything.
    COLUMNS and ROWS: the pixels' places in the triangle begun
-   (port_wide_triangle_begin). COLOURS: red, green, blue, alpha
+   (port_wide_triangle_begin). COLORS: red, green, blue, alpha
    (PORT_PIXEL_LEFT_OUT for a killed pixel's alpha).
-   Return 1 if the zero tests show that every pixel keeps its color. COLOURS is then all 0.
+   Return 1 if the zero tests show that every pixel keeps its color. COLORS is then all 0.
    Otherwise return 0. */
 int PORT_W(span)(struct port_pixel_plan *plan, unsigned band, unsigned lanes, struct port_pixel_state *state,
-	int const *columns, int const *rows, void const *inputs, void *colours)
+	int const *columns, int const *rows, void const *inputs, void *colors)
 {
 	wide_vec const *lods = PORT_W(levels_of)(plan, band, columns, rows);
 	if (lods && plan->wide == PORT_WIDE_PLAIN)
-		return PORT_W(shade)(plan, band, lanes, state, inputs, lods, colours);
+		return PORT_W(shade)(plan, band, lanes, state, inputs, lods, colors);
 	if (lods)
-		PORT_W(span_dots)(plan, band, lanes, state, columns, rows, (wide_vec const *)inputs, lods, (wide_vec *)colours);
+		PORT_W(span_dots)(plan, band, lanes, state, columns, rows, (wide_vec const *)inputs, lods, (wide_vec *)colors);
 	else
-		PORT_W(alone)(plan, band, lanes, state, columns, rows, (wide_vec const *)inputs, (wide_vec *)colours);
+		PORT_W(alone)(plan, band, lanes, state, columns, rows, (wide_vec const *)inputs, (wide_vec *)colors);
 	return 0;
 }
 

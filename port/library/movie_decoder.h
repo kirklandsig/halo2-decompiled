@@ -6,7 +6,8 @@
 #define PORT_LIBRARY_MOVIE_DECODER_H
 
 /* The first fields of AVCodec, AVCodecParameters, AVPacket and AVFrame, which are
-   the same in every version below. What lies behind them is set by option names. */
+   the same in every version below. The decoder sets options by name on
+   a separate object, the codec context (decoder->context). */
 struct library_codec { const char *name, *full_name; int type, id; };
 struct library_parameters { int type, id; uint32_t tag; uint8_t *settings; int settings_bytes; };
 struct library_packet { void *owner; int64_t shown, decoded; uint8_t *data; int size; };

@@ -67,7 +67,7 @@ ENTRY(IDirectSound_Release, 4);
 
 enum { step_ms = 10, loud = 8000, most_arguments = 11, bin_first_return = 15 /* of the first room (bus.c) */ };
 
-/* the numbers behind WHAT, RATE, HZ and MS on the command line */
+/* Numeric arguments that follow WHAT RATE HZ MS on the command line. */
 static long arguments[most_arguments];
 static int arguments_given; /* of ARGUMENTS */
 

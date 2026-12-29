@@ -1,4 +1,4 @@
-// Tests that a character sees the friends in its line of fire, even the players behind 32 others. The game collects up
+// Check that a character sees players in its line of fire even when 32 friends come first in the list. The game collects up
 // to 32 friends that the character must not hit, and a level can put more of them together. The players come on top,
 // and the console has no places left for them.
 // @with src/base/math/quaternion_and_segment_math.cpp src/base/record_pool.cpp
@@ -84,6 +84,6 @@ static void port_test(void)
 	for (long i = INITIAL_PLAYERS; i < PLAYERS; i++)
 		players[i]->unit_index = FRIENDS + i;
 	limit_check(hit_by_shot_at((real)(UNITS - 1), FRIENDS, NONE) == UNITS - 1,
-		"the last of four players behind 32 friends is seen");
+		"the last of four players is seen even with 32 friends listed first");
 	limit_check(hit_by_shot_at(-1.0f, FRIENDS, NONE) == NONE, "and a line past all of them is free");
 }

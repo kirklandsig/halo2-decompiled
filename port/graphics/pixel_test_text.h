@@ -11,8 +11,8 @@
 
 static DWORD const FLAT_BACKGROUND = 0x80102030u;
 
-/* Draw the framed glyph at (left, 100) with vertex colour color. Its opaque texels should give the RGB of expected
-   after the material colour is applied. Transparent texels and all destination alpha bytes stay unchanged. */
+/* Draw the framed glyph at (left, 100) with vertex color color. Its opaque texels should give the RGB of expected
+   after the material color is applied. Transparent texels and all destination alpha bytes stay unchanged. */
 static void draw_glyph_on_the_grid(long left, DWORD color, DWORD expected)
 {
 	glyph((float)left, 100, 10, 12, 1, 1, color);
@@ -30,18 +30,18 @@ static void test_text_on_the_grid(void)
 	sampler_states(0, D3DTEXF_LINEAR);
 	text_program(0xffffffffu);
 	draw_glyph_on_the_grid(100, 0xff3080c0, 0xff3080c0);
-	TEST_CHECK("pixel", "interface_quad_set_material's text: the font's opaque texels in the glyph's colour, the "
+	TEST_CHECK("pixel", "interface_quad_set_material's text: the font's opaque texels in the glyph's color, the "
 		"transparent border and inside leave the frame, the alpha byte not written (write mask 0x10101)",
 		drawn_as_expected("text, linear"));
 	/* the point filter (material +0x96) */
 	sampler_states(0, D3DTEXF_POINT);
 	draw_glyph_on_the_grid(120, 0xffc08030, 0xffc08030);
 	TEST_CHECK("pixel", "the same glyph through the point filter: the same texels", drawn_as_expected("text, point"));
-	/* the material's colour (C0, pack_color4f's word) multiplies */
+	/* the material's color (C0, pack_color4f's word) multiplies */
 	sampler_states(0, D3DTEXF_LINEAR);
 	text_program(0xff000000u);
 	draw_glyph_on_the_grid(140, 0xffffffff, 0xff000000);
-	TEST_CHECK("pixel", "the material's colour (the program's first constant) multiplies the texel: black gives black",
+	TEST_CHECK("pixel", "the material's color (the program's first constant) multiplies the texel: black gives black",
 		drawn_as_expected("text, the material black"));
 	/* the copy: the caller's words change after the call */
 	text_program(0xffffffffu);
@@ -193,7 +193,7 @@ static inline __attribute__((always_inline)) BYTE palette_index(DWORD x, DWORD y
 	return (BYTE)(y * 60 + x * 13);
 }
 
-/* the palette's colour of an index below */
+/* the palette's color of an index below */
 static DWORD palette_color(DWORD index)
 {
 	return 0xff000000u | (index << 16) | ((255 - index) << 8) | (index ^ 0x5a);
@@ -225,7 +225,7 @@ static void test_palette_and_block(void)
 	for (DWORD y = 0; y < 4; y++)
 		for (DWORD x = 0; x < 4; x++)
 			expect_pixel(250 + x, 100 + y, 0xffffffffu, palette_color(palette_index(x, y)));
-	TEST_CHECK("pixel", "a palette texture's index reads the colour from the stage's palette",
+	TEST_CHECK("pixel", "a palette texture's index reads the color from the stage's palette",
 		drawn_as_expected("palette"));
 	D3DTexture *block = D3DDevice_CreateTexture2(4, 4, 1, 1, 0, (D3DFORMAT)FORMAT_DXT1, D3DRTYPE_TEXTURE);
 	D3DTexture_LockRect(block, 0, &locked, NULL, 0);
@@ -244,7 +244,7 @@ static void test_palette_and_block(void)
 	for (DWORD y = 0; y < 4; y++)
 		for (DWORD x = 0; x < 4; x++)
 			expect_pixel(260 + x, 100 + y, 0xffffffffu, wanted[x]);
-	TEST_CHECK("pixel", "a compressed block: its two ends and the two colours a third and two thirds between",
+	TEST_CHECK("pixel", "a compressed block: its two ends and the two colors a third and two thirds between",
 		drawn_as_expected("block"));
 	D3DDevice_SetTexture(0, NULL);
 	D3DDevice_SetPalette(0, NULL);
@@ -254,7 +254,7 @@ static void test_palette_and_block(void)
 }
 
 /* render_state_set_blend_mode's modes 1, 3, 4, 5 and 6 over a known ground, one square each. Modes 3 to 6 give whole
-   bytes; mode 1 multiplies the two colours, where a byte that is not whole may be rounded either way */
+   bytes; mode 1 multiplies the two colors, where a byte that is not whole may be rounded either way */
 static void test_blend_modes(void)
 {
 	static struct { int mode; DWORD source, destination, operation; } const blends[5] = {
@@ -282,12 +282,12 @@ static void test_blend_modes(void)
 		if (mode == 1)
 		{
 			/* Check one pixel, allowing one step of rounding in red and green. Blue must match the ground
-			   exactly because the source blue is 0xff. Use this pixel as the expected colour of the square. */
+			   exactly because the source blue is 0xff. Use this pixel as the expected color of the square. */
 			port_backend_read_back_buffer(g_read, g_width * g_height * 4);
 			result = read_pixel((long)x + 2, 102);
 			long r = (long)((result >> 16) & 0xff), g = (long)((result >> 8) & 0xff);
 			long want_r = (long)(0x60 * 0x30 / 255.0f + 0.5f), want_g = (long)(0x40 * 0xc0 / 255.0f + 0.5f);
-			TEST_CHECK("pixel", "blend mode 1 (the destination's colour, zero): the two colours multiplied",
+			TEST_CHECK("pixel", "blend mode 1 (the destination's color, zero): the two colors multiplied",
 				r >= want_r - 1 && r <= want_r + 1 && g >= want_g - 1 && g <= want_g + 1 && (result & 0xff) == 0xa0);
 		}
 		else
@@ -344,7 +344,7 @@ static void test_cull_mode(void)
 	}
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, D3DCULL_CCW);
 	TEST_CHECK("pixel", "the cull mode 0x901 keeps text_draw_glyph_quad's clockwise corners and drops the "
-		"anticlockwise; 0x900 the reverse; 0 keeps both", drawn_as_expected("cull"));
+		"counterclockwise; 0x900 the reverse; 0 keeps both", drawn_as_expected("cull"));
 }
 
 /* Pass R0's alpha through stage 1 and select the program with R0 as the final color and alpha. */
@@ -524,7 +524,7 @@ static void draw_text_off_the_grid(void)
 	for (long x = 0; x < (long)g_width; x++)
 		if (read_pixel(x, 150) != 0xff202020 || read_pixel(x, 400) != 0xff202020)
 			untouched = false;
-	TEST_CHECK("pixel", "text among glyphs off the grid: a glyph on the grid keeps its exact colour", exact);
+	TEST_CHECK("pixel", "text among glyphs off the grid: a glyph on the grid keeps its exact color", exact);
 	TEST_CHECK("pixel", "rows no glyph covers keep the clear", untouched);
 	/* With checking on, the lock reads the software frame. Allow one step per byte when the card blends.
 	   All other comparisons must match exactly. */

@@ -191,7 +191,7 @@ functions have source, but nothing in the build points at them yet:
 | only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 | 21 | 21 | 9 | 6 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
 | called only by other unreachable functions | 811 | 384 | 27 | 18 | 8 | 7 | 7 | 5 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 0 | 0 |
 | inlined into every caller we have | 55 | 46 | 5 | 5 | 3 | 3 | 3 | 3 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
-| referenced from initialised data | 10 | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| referenced from initialized data | 10 | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | no caller found yet | 30 | 16 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 ### The globals
@@ -296,7 +296,7 @@ After #1981 and #1990 the counts were 2679, 93, 4 and 7 of 2783: #1990
 stores the network configuration and the sound emitter type
 definition at retail's addresses with the descriptive names kept as aliases,
 and gives three constant tables public linkage, so the pointers to them
-verify. After #1988, which stores five actor behaviour handlers and two of
+verify. After #1988, which stores five actor behavior handlers and two of
 their child tables at retail's addresses with the descriptive names kept as
 aliases, so the pointers to them in `g_actor_behavior_handler_table`, `g_actor_behavior_root`, `g_actor_behavior_default` and
 `g_actor_behavior_wait` are verified, the counts were 2669, 98, 4 and 7 of 2778 (#1986
@@ -376,7 +376,7 @@ after #1983):
   `g_virtual_memory_allocator` and `g_null_memory_allocator` (a constant table in `src/animation/animation_cache.cpp`),
   `g_object_type_definition_table` (the sound emitter type definition), `g_network_configuration_online_file` (the network
   configuration) and `g_render_builtin_vertex_shader_table` (an unnamed constant table) point where
-  retail's do since #1990, and the behaviour handler objects `g_actor_behavior_handler_table` and
+  retail's do since #1990, and the behavior handler objects `g_actor_behavior_handler_table` and
   `g_actor_behavior_root` since #1988.
 - **`g_physlib_shared_deactivator`** is no longer on this list: it used to point at a virtual
   table where retail's value is zero, and since #1992 it is zero in the image
@@ -530,18 +530,18 @@ pointers are right (see
     in the game build (#1871), and UI lists phase 3 (#1823, #1832, #1859:
     differing slots in the UI tables 92 to 24), and the five service
     registrations of the physics library that retail keeps at `0x461de4` to
-    `0x461ee0`, linked into the startup list the way retail's initialisers do
+    `0x461ee0`, linked into the startup list the way retail's initializers do
     (#1909), which brought those five functions into the image along with their
-    three tables and the eight functions they call (16 in all). The 41 behaviour
+    three tables and the eight functions they call (16 in all). The 41 behavior
     slot handlers in `actor_behavior_evasion.cpp` to
     `actor_behavior_vehicle_board.cpp` now start with mask 0 and copy it at
-    startup from a constant at its retail address, as retail's initialisers at
+    startup from a constant at its retail address, as retail's initializers at
     `0x3779a0` to `0x377de0` do (#1929), and the last four handlers in
     `src/ai/swarms/swarm_behaviors.cpp` and
     `src/ai/behaviors/actor_behavior_provoke_ally.cpp` the same way (#1932):
     globals that differ from retail 74 to 29, then 25.
     `g_impact_matching_normal_cosine` is computed at startup the way retail's
-    initialiser at `0x378170` does, and `g_hs_running_thread_index` starts at
+    initializer at `0x378170` does, and `g_hs_running_thread_index` starts at
     zero as in retail (#1936). The physics library's table at `0x414fd0` comes
     from its class `c_physlib_simulation_island`, which has retail's six
     virtuals in order and its five slot bodies as members, with the code
@@ -606,7 +606,7 @@ pointers are right (see
     its call cycle there.
   - @Scarlet-Noble: retail's virtual tables for the game engine event
     (#1983), `c_match_listing` (#1986) and the juggernaut engine (#1985), the
-    actor behaviour handler objects at retail's addresses (#1988), the
+    actor behavior handler objects at retail's addresses (#1988), the
     postgame results object at `0x510cb0` as one object in both builds
     (#2018), the render-state cache at `0x4b81fc` with its 20 entries in its
     one array (#2020), the window manager at `0x54d598` with its nine
@@ -649,9 +649,9 @@ Roughly in order of how much of the game each item brings into the image:
    now zero in the image and built at startup (#1992), the
    six pointers to the animation table,
    the sound emitter type definition, the network configuration and a
-   constant table (#1990), the behaviour handler objects (#1988), the table
+   constant table (#1990), the behavior handler objects (#1988), the table
    at `g_session_listings + 0x4` (#1986), `g_simulation_event_game_engine`, the game engine event's virtual
-   table (#1983), the 45 behaviour slot handler masks (#1929, #1932),
+   table (#1983), the 45 behavior slot handler masks (#1929, #1932),
    their seven `+0x4c` fields, which turned out to be padding (#1936), and
    `g_object_widget_dispose_table`, `g_actor_behavior_root` and `g_sound_driver_default_reverb`, which hold retail's tables (#1924).
 3. **Shared objects.** Some globals that retail keeps as fields of one object
@@ -663,7 +663,7 @@ Roughly in order of how much of the game each item brings into the image:
    and the window manager at `0x54d598` (#2024) are one object each in the
    game build.
 4. **Functions with no known caller.** None are left. The five referenced
-   from initialised data are in the image since #1909, and `0x2c55c4` came in
+   from initialized data are in the image since #1909, and `0x2c55c4` came in
    with @Roasted-Codes' F2 work (#1966). Every function still left out is
    held out by a read-only table or by other functions left out.
 5. **Globals without an address.** Run `python tools/address_fields.py --found`
@@ -771,7 +771,7 @@ functions have source, but nothing in the build points at them:
 | 811 | called only by other unreachable functions |
 | 55 | inlined into every caller (no standalone copy needed) |
 | 30 | no caller found yet |
-| 10 | referenced from initialised data |
+| 10 | referenced from initialized data |
 
 Building the tables is the biggest single step. It brings back the 1451, and
 most of the 811 with them.

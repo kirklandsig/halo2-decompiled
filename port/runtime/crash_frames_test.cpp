@@ -41,11 +41,11 @@ static int made_read(uint32_t address, void *bytes, size_t length)
 
 static const struct port_program_code program = {CODE, CODE + sizeof(code), made_read};
 
-/* Writes a direct call of the function TO at the offset BEHIND in the function FROM. Gives the address it returns to. */
-static uint32_t calls(int from, int behind, int to)
+/* Writes a direct call of the function TO at byte OFFSET in the function FROM. Gives the address it returns to. */
+static uint32_t calls(int from, int offset, int to)
 {
-	unsigned char *at = code + from * FUNCTION_SIZE + behind;
-	const uint32_t back = function(from) + behind + 5, distance = function(to) - back;
+	unsigned char *at = code + from * FUNCTION_SIZE + offset;
+	const uint32_t back = function(from) + offset + 5, distance = function(to) - back;
 	at[0] = 0xe8;
 	at[1] = (unsigned char)distance;
 	at[2] = (unsigned char)(distance >> 8);
@@ -55,12 +55,12 @@ static uint32_t calls(int from, int behind, int to)
 }
 
 /* the same for a call through a register */
-static uint32_t calls_by_pointer(int from, int behind)
+static uint32_t calls_by_pointer(int from, int offset)
 {
-	unsigned char *at = code + from * FUNCTION_SIZE + behind;
+	unsigned char *at = code + from * FUNCTION_SIZE + offset;
 	at[0] = 0xff;
 	at[1] = 0xd0;
-	return function(from) + behind + 2;
+	return function(from) + offset + 2;
 }
 
 /* writes a frame to the stack's word AT: the address of the frame above it, and the return address */
@@ -114,7 +114,7 @@ static void test_callers()
 	frame(6, word(20), LIBRARY);
 	TEST_CHECK("port_crash_callers", "a library's own frames are passed over", found_all(word(0), word(4)));
 	frame(4, word(40), shows_draws); /* one frame alone, by accident */
-	TEST_CHECK("port_crash_callers", "the frames with most behind them", found_all(word(0), 0x10));
+	TEST_CHECK("port_crash_callers", "the longest chain of frames", found_all(word(0), 0x10));
 	lay_out();
 	frame(28, 0, 0);
 	frame(36, 0, 0);
@@ -123,7 +123,7 @@ static void test_callers()
 		port_crash_callers(&program, word(0), word(20), callers, 8) == 1);
 	lay_out();
 	frame(20, 0x10, shows_draws);
-	TEST_CHECK("port_crash_callers", "on behind a frame that leads nowhere, with the stack pointer", found_all(word(0), word(20)) &&
+	TEST_CHECK("port_crash_callers", "resume the search after a dead end using the stack pointer", found_all(word(0), word(20)) &&
 		port_crash_callers(&program, 0, word(20), callers, 8) == 1);
 	lay_out();
 	frame(36, word(WORDS), starts_plays);

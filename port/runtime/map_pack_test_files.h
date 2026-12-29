@@ -1,8 +1,8 @@
 /* port/runtime/map_pack_test_files.h: the made-up map packs of map_packs_test.cpp and map_pack_forms_test.cpp, and the
    game's own reading of them. A record normally has the words, the picture and the checksum that the game wants.
-   Some tests give it a wrong checksum. A map has a header
-   and nothing behind it that could be used; map_pack_forms_test.cpp makes others, which say of themselves what the menu
-   shows. Include after test.h. */
+   Some tests give it a wrong checksum. These maps have no usable data after the header.
+   map_pack_forms_test.cpp makes other maps that supply the information the menu displays.
+   Include after test.h. */
 #ifndef PORT_RUNTIME_MAP_PACK_TEST_FILES_H
 #define PORT_RUNTIME_MAP_PACK_TEST_FILES_H
 
@@ -29,7 +29,7 @@ static void put_word(BYTE *bytes, DWORD value)
 		bytes[i] = (BYTE)(value >> i * 8);
 }
 
-/* writes behind what the file has, if anything */
+/* Append to the file, creating it if necessary. */
 static void add_to_file(const char *folder, const char *name, const void *bytes, DWORD size)
 {
 	char path[MAX_PATH];
@@ -74,8 +74,8 @@ static DWORD sum_of(const BYTE *bytes, DWORD size)
 }
 
 /* Writes the menu fields of RECORD: in each language a short 16-bit name and description starting with LETTER,
-   the display order and the team limits. The name and description bytes in RECORD must already be zeroed because
-   this writes only the low byte of each 16-bit character. */
+   the display order and the team limits. Only the bytes left untouched in each name and description
+   need to be zero, including the high bytes of the characters written here. */
 static void put_words(BYTE *record, char letter)
 {
 	for (int language = 0; language < PATCH_LANGUAGES; language++)

@@ -61,7 +61,7 @@ def check_what_is_in(check, made):
         check("%s: the files' dates and marks" % system, all(
             os.stat(folder / n).st_mtime == COMMIT.time and
             bool(os.stat(folder / n).st_mode & 0o111) == n.endswith((".exe", ".sh", "-port")) for n in names))
-        check("%s: the licence" % system, listing["LICENSE.txt"].replace(b"\r\n", b"\n") == (ROOT / "LICENSE").read_bytes() and
+        check("%s: the license" % system, listing["LICENSE.txt"].replace(b"\r\n", b"\n") == (ROOT / "LICENSE").read_bytes() and
               b"GNU GENERAL PUBLIC LICENSE" in listing["LICENSE.txt"][:200])
         check("%s: what it was built from" % system, COMMIT.name.encode() in listing["built-from.txt"] and
               maker.SOURCE.encode() in listing["built-from.txt"] and b"no commit" not in listing["built-from.txt"],

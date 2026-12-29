@@ -25,6 +25,9 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef __ANDROID__
+#include <sys/syscall.h>
+#endif
 #endif
 
 #include "runtime.h"
@@ -172,6 +175,70 @@ int port_save_directory(const char *root, const char *folder_name, char *path, s
 
 /* ---- a new save ---- */
 
+/* Move a copy only if the destination is free. Another program can
+   claim even an empty folder between the lookup and the move. */
+static int port_save_move_copy(const char *from, const char *to)
+{
+#ifdef _WIN32
+	return port_host_move_folder(from, to);
+#elif defined(__APPLE__)
+	return renamex_np(from, to, RENAME_EXCL);
+#elif defined(__ANDROID__)
+	enum { no_replace = 1 }; /* RENAME_NOREPLACE */
+	return (int)syscall(SYS_renameat2, AT_FDCWD, from, AT_FDCWD, to, no_replace);
+#else
+	return renameat2(AT_FDCWD, from, AT_FDCWD, to, RENAME_NOREPLACE);
+#endif
+}
+
+/* Make a new folder or move COPY to the first free number. Neither
+   operation may replace a name claimed by another program in the meantime. */
+static int port_save_take_number(const char *host_root, const char *copy, char *folder_name, size_t size,
+	char folder[PORT_PATH_SIZE + 64])
+{
+	unsigned int number;
+	for (number = 1; number != 0; number++)
+	{
+		snprintf(folder_name, size, "%08X", number);
+		if (port_save_known(folder_name))
+			continue; /* The game may still write to a save that disappeared. */
+		snprintf(folder, PORT_PATH_SIZE + 64, "%s/%s", host_root, folder_name);
+		if (copy)
+		{
+			struct stat status;
+			if (lstat(folder, &status) == 0)
+				continue;
+			if (errno != ENOENT)
+				return -1;
+		}
+		if ((copy ? port_save_move_copy(copy, folder) : mkdir(folder, 0777)) == 0)
+			return 0;
+		if (errno != EEXIST)
+			return -1;
+	}
+	errno = EEXIST;
+	return -1;
+}
+
+/* Move a newly found copy with a signed main file under the root lock.
+   Keep any path the game already knows, since it can still write there. */
+int port_save_number_copy(const char *root, const char *host_root, XGAME_FIND_DATA *save)
+{
+	char number[9], copy[PORT_PATH_SIZE + 64], folder[PORT_PATH_SIZE + 64];
+	const char *name = save->wfd.cFileName;
+	struct stat status;
+	if (port_save_folder == -1 || port_save_known(name))
+		return 0;
+	snprintf(copy, sizeof(copy), "%s/%s", host_root, name);
+	if (lstat(copy, &status) != 0 || !S_ISDIR(status.st_mode) || port_save_state(copy) != PORT_SAVE_MAIN_SIGNED ||
+		port_save_take_number(host_root, copy, number, sizeof(number), folder) != 0)
+		return 0;
+	port_save_folder_flush(host_root);
+	strcpy(save->wfd.cFileName, number);
+	port_save_directory(root, number, save->szSaveGameDirectory, sizeof(save->szSaveGameDirectory));
+	return 1;
+}
+
 /* Makes the folder of a new save, named by the first free number, and writes the display name into it. The folder's name goes
    to FOLDER_NAME. If the display name cannot be written and the folder cannot be removed either, UNFINISHED gets the folder's
    path. Returns ERROR_SUCCESS or the error for the game. */
@@ -179,18 +246,8 @@ static DWORD port_save_make(const char *host_root, const WCHAR *name, char *fold
 	char unfinished[PORT_PATH_SIZE + 64])
 {
 	char folder[PORT_PATH_SIZE + 64];
-	unsigned int number;
-	for (number = 1; number != 0; number++)
-	{
-		snprintf(folder_name, folder_name_size, "%08X", number);
-		if (port_save_known(folder_name))
-			continue; /* (one that went meanwhile: the game may still write there) */
-		snprintf(folder, sizeof(folder), "%s/%s", host_root, folder_name);
-		if (mkdir(folder, 0777) == 0)
-			break;
-		if (errno != EEXIST)
-			return port_error_from_errno(errno, 1);
-	}
+	if (port_save_take_number(host_root, NULL, folder_name, folder_name_size, folder) != 0)
+		return port_error_from_errno(errno, 1);
 	port_save_known_note(folder_name);
 	if (port_save_file_make(folder, PORT_SAVE_NAME_FILE, name, port_save_name_length(name) * sizeof(WCHAR)) != 0)
 	{
@@ -325,7 +382,7 @@ static int port_save_delete_is_sure(const char *root, const char *host_root, con
 		snprintf(line, sizeof(line), "%s", not_made ? "the game could not give a save its new name and asked to delete what has "
 			"that name. That is another save, so it stays, and the change is not saved. The next start of the game puts the "
 			"names right." : "the game asked to delete a save by its name, and another save has the same one. So both stay. The "
-			"next start of the game gives the second a number behind its name.");
+			"game will try to add a number to the second save's name at the next start.");
 	port_host_player_note("port runtime: saves: ", line);
 	return 0;
 }

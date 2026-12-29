@@ -89,7 +89,7 @@ static void port_shader_dot_vector(struct port_spirv *s, uint32_t const texel[4]
 	}
 }
 
-/* Emit a combiner input after its mapping, as port_map in graphics_pixel_colour.c does. The mappings are
+/* Emit a combiner input after its mapping, as port_map in graphics_pixel_colors.c does. The mappings are
    unsigned (0), unsigned inverted (1), expanded (2), expanded negated (3), half bias (4), half bias
    negated (5), signed (6) and signed negated (7). */
 static uint32_t port_shader_map_input(struct port_spirv *s, uint32_t value, unsigned mapping)
@@ -128,7 +128,7 @@ static uint32_t port_shader_scale_output(struct port_spirv *s, uint32_t value, u
 }
 
 /* Decode one combiner input byte into three color values or one alpha value.
-   The software path uses port_vinput and port_alpha_input in graphics_pixel_colour.c. */
+   The software path uses port_vinput and port_alpha_input in graphics_pixel_colors.c. */
 static void port_shader_combiner_input(struct port_fragment *f, unsigned byte, int alpha_portion, uint32_t out[3])
 {
 	unsigned reg = byte & 15, use_alpha = (byte >> 4) & 1, mapping = byte >> 5;
@@ -163,7 +163,7 @@ static inline void port_shader_product(struct port_spirv *s, uint32_t const a[3]
 }
 
 /* Emit the color or alpha half of a general combiner stage.
-   The software path uses port_combiner_rgb and port_combiner_alpha in graphics_pixel_colour.c.
+   The software path uses port_combiner_rgb and port_combiner_alpha in graphics_pixel_colors.c.
    Form the products AB and CD. Each color product can be a dot product.
    The third result is their sum or one product chosen by a bit of R0's alpha.
    Apply the output mapping to all three results and write the selected registers
@@ -221,11 +221,11 @@ static void port_shader_combiner_half(struct port_fragment *f, uint32_t next[16]
 }
 
 /* the most the final combiner's V1 + R0 comes to where the program does not hold it at 1 (flag
-   0x80): 2, as in the software path (graphics_pixel_colour.c) */
+   0x80): 2, as in the software path (graphics_pixel_colors.c) */
 #define PORT_FINAL_SUM_MOST 2.0f
 
 /* Decode one final combiner input, as port_vfinal_input and port_final_alpha
-   do in graphics_pixel_colour.c. Only color inputs can use the computed
+   do in graphics_pixel_colors.c. Only color inputs can use the computed
    values of V1 + R0 and E * F. The alpha input reads the register itself. */
 static void port_shader_final_input(struct port_fragment *f, unsigned byte, uint32_t const sum[3], uint32_t const ef[3],
 	int alpha_portion, uint32_t out[3])
@@ -431,7 +431,7 @@ static void port_fragment_combine(struct port_fragment *f, uint32_t out[4])
 	int unique_c0 = (key->combiners & 0x1000) != 0, unique_c1 = (key->combiners & 0x10000) != 0;
 	uint32_t next[16][4], e[3], ff[3], ef[3], sum[3], a[3], b[3], cc[3], d[3], g[3];
 	unsigned flags = key->final_efg & 0xff;
-	s->relaxed = f->colours_relaxed;
+	s->relaxed = f->colors_relaxed;
 	for (k = 0; k < stages; k++)
 	{
 		for (c = 0; c < 4; c++)
@@ -543,8 +543,8 @@ void port_fragment_alpha_test(struct port_fragment *f, uint32_t alpha)
 /* ---- the blend (graphics_pixel.c's port_factor and port_pixel_finish,
    step for step, each step kept apart) ---- */
 
-/* a blend factor's part c, from the source colour, the destination's and
-   the blend colour */
+/* a blend factor's part c, from the source color, the destination's and
+   the blend color */
 static uint32_t port_shader_blend_factor(struct port_spirv *s, DWORD factor, uint32_t const source[4],
 	uint32_t const destination[4], uint32_t const blend_color[4], int c)
 {

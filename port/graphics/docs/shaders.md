@@ -1,18 +1,42 @@
 # Shaders and pipelines
 
 The Vulkan backend builds shaders from the states the game sets for a draw.
+
+## From the console's programs to Vulkan
+
+1. [graphics_program.c](../graphics_program.c) runs the game's vertex program on the host processor.
+   Vulkan uses a separate vertex shader shared by draws on the same shading path.
+2. [graphics_state.c](../graphics_state.c) saves the pixel program. [`port_pixel_begin`](../graphics_pixel.c)
+   gathers the state for a draw.
+3. [`port_vk_key_of`](../vulkan/shaders.h) calls [`port_shader_key_of`](../graphics_shader_fragment.c)
+   to collect the settings that distinguish one pixel shader from another.
+4. [`port_vk_draw_pipeline`](../vulkan/pixel_draw.h) can reuse the last pipeline when the keys
+   match. Otherwise [`port_vk_pixel_pipeline`](../vulkan/pipelines.h) searches the table. An open
+   pipeline can stand in while a worker builds the requested one. When the draw needs its
+   own pipeline, `port_vk_pipeline_make` first tries to take one prepared by a worker.
+5. If the draw must build its own pipeline, [`port_vk_shader_module`](../vulkan/shaders.h)
+   looks for an existing module. On first use it calls [`port_shader_fragment`](../graphics_shader_fragment.c)
+   to build the shader. For the exact path, [graphics_shader_combine.c](../graphics_shader_combine.c)
+   generates the color calculations and [graphics_shader_spirv.c](../graphics_shader_spirv.c) writes
+   the SPIR-V instructions. [`port_vk_shader`](../vulkan/flat_shaders.h) gives them to the driver
+   to create the module.
+6. [`port_vk_make_key_pipeline`](../vulkan/draw_states.h) combines the module with the draw's
+   pipeline state. [make_pipeline.h](../vulkan/make_pipeline.h) asks the driver to build the pipeline.
+
+## What determines a shader
+
 The states that determine the shader and pipeline make up the draw's **shape**: the
 texture modes and kinds, the combiner words, the alpha test, the blend, the
 depth and stencil tests, the write mask. `graphics_shader_*.c` write the Vulkan
 shaders as SPIR-V instructions. There are two ways of shading, the exact one and
 [the lighter one](#the-lighter-way). Each has one vertex shader for all
 shapes. Draws of one shape share a pixel shader and a pipeline. What differs
-from draw to draw (constants, fog colour, texture sizes, clip planes) lies in
+from draw to draw (constants, fog color, texture sizes, clip planes) lies in
 a uniform slot of 1,024 bytes.
 
 - **The exact shader follows the software path.** It weighs the pixel from
   the triangle's corners, fetches texels whole and filters them, and runs the
-  game's colour program. It blends with the pixel underneath where the card
+  game's color program. It blends with the pixel underneath where the card
   allows [reads in drawing order](vulkan.md). Else the card blends.
   A difference of one step can change an alpha test and hence the depth written.
   Each sum and product is marked as a separate step so the driver's compiler

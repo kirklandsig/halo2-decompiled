@@ -216,12 +216,12 @@ def check_records(link, out):
     obj.with_suffix(".cmd").write_text(link.reuse_record(unit_command(one), one, "the kind", "digest", "texts"))
     for file in (obj, obj.with_suffix(".cmd")):
         shutil.copy2(file, copy.with_name(file.name))
-    same, optimised = (unit_command(two), "digest"), (unit_command(two, "-O2"), "digest")
+    same, optimized = (unit_command(two), "digest"), (unit_command(two, "-O2"), "digest")
     for what, commands, made, kept in (("the same", [same], "texts", True), ("made of other texts", [same], "other texts", False),
                                        ("made of a file that cannot be read", [same], None, False),
                                        ("of another unit", [(unit_command(two), "other")], "texts", False),
-                                       ("built by another command", [optimised], "texts", False),
-                                       ("built by the second of two commands", [optimised, same], "texts", True)):
+                                       ("built by another command", [optimized], "texts", False),
+                                       ("built by the second of two commands", [optimized, same], "texts", True)):
         got = link.reusable(copy, commands, made, two)
         if (got is not None) != kept or kept and got.get("kind") != "the kind":
             faults.append("an object %s: %s" % (what, "kept (%s)" % got if got else "not kept"))
@@ -459,14 +459,14 @@ def check_many_symbols(link, out):
     """symbols_of: many objects read at once, each one's own symbols in their order.
     An object is read again if its path, size and modification time have no matching cache entry."""
     folder, faults = fresh(out / "many-symbols"), []
-    gcc, optimised, clang, coff = symbol_objects(link, folder, SYMBOL_BUILDS[:3] + [COFF_BUILD])
+    gcc, optimized, clang, coff = symbol_objects(link, folder, SYMBOL_BUILDS[:3] + [COFF_BUILD])
     many = [gcc, coff, clang]
     want = [link.tool_symbols(obj) for obj in many]
     link.symbols_of(many, 2)[0].clear()                  # a caller's list is its own
     if link.symbols_of(many, 2) != want or link.symbols_of(many[::-1], 1) != want[::-1]:
         faults.append("not each object's own symbols in their order")
     again = folder / "again.o"
-    shutil.copyfile(optimised, again)
+    shutil.copyfile(optimized, again)
     before = link.symbols_of([again], 1)[0]
     shutil.copyfile(gcc, again)
     if link.symbols_of([again], 1)[0] != want[0] or before == want[0]:

@@ -79,4 +79,4 @@ The checks above cover a program that ends during a write. They do not simulate 
 | the disk fills up during a rename | nothing: the save keeps its old name; asked again, dialog 0x4e (a profile) or 0x4f (a variant) says that there is no room, instead of the keyboard; an edit is still kept | whole |
 | a file cut in half or with one wrong bit | listed; picking it opens dialog 0x77 (a profile) or 0x79 (a variant), whose first choice deletes it | the others whole |
 | the file gone, emptied or all zeros, the name left | not in the list. With a campaign of its own a profile whose file is emptied or all zeros is listed, as in the row above | the others whole |
-| two saves of one name, as a copied folder makes them | the second has a number behind its name; each signs in, is changed and deleted by itself | whole |
+| two saves of one name, as a copied folder makes them | the port appends a number to the second name. You can sign in with either profile, edit it or delete it independently | whole |

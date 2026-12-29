@@ -197,7 +197,7 @@ static void try_bsf_bsr(result *r, long i)
 	SAME_BITS(highest_bit, (mask));
 }
 
-static void try_colours(result *r, long i)
+static void try_colors(result *r, long i)
 {
 	ALIGNED real a[16];
 	numbers(a, 4, i % 2);
@@ -387,7 +387,7 @@ static const struct { const char *name; void (*try_one)(result *r, long i); } su
 	{"rsqrtss", try_rsqrtss},
 	{"rcpss", try_rcpss},
 	{"bsf, bsr", try_bsf_bsr},
-	{"colours", try_colours},
+	{"colors", try_colors},
 	{"pixel32_interpolate", try_pixel32_interpolate},
 	{"checksum", try_checksum},
 	{"dot9", try_dot9},

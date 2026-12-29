@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-// Defines the garbage object type for temporary debris. It uses the ordinary item callbacks and adds a
-// creation callback that puts the debris on the garbage list, whose members cleanup can delete.
+// Creates temporary debris and requests a place for it on the garbage list.
+// object_garbage_update in object_base_type.cpp keeps the list.
+// For the collector see objects_collect_garbage in object_memory_and_update.cpp.
 
 #include "base_definitions.h"
 #include "globals.h"

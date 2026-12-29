@@ -84,12 +84,12 @@ static void start_up_palette(void)
 	for (int i = 0; filled && i < 256; i++)
 		destination[i] = 0xff000000 | i;
 	D3DPalette_Unlock(palette);
-	TEST_CHECK("device_palette_new", "its 256 colours (g_palette_color_count_table[3]) take palette_create_from_colors's copy", filled);
+	TEST_CHECK("device_palette_new", "its 256 colors (g_palette_color_count_table[3]) take palette_create_from_colors's copy", filled);
 	g_default_palette.palette = palette;
 	for (int stage = 0; stage < k_texture_stage_count; stage++)
 		D3DDevice_SetPalette(stage, g_default_palette.palette);
 	D3DPalette *small = NULL;
-	TEST_CHECK("device_palette_new", "index 0 gives the 32-colour palette",
+	TEST_CHECK("device_palette_new", "index 0 gives the 32-color palette",
 		device_palette_new(0, &small) && small != NULL);
 	D3DResource_Release(small);
 }
@@ -122,7 +122,7 @@ static void small_render_targets(void)
 	D3DResource_Release(linear);
 }
 
-/* Alternate the two placeholder colours across the entire locked region. */
+/* Alternate the two placeholder colors across the entire locked region. */
 static void fill_placeholder(void *bits, long texels)
 {
 	word const colors[2] = { 0x0f00, 0xf0f0 };

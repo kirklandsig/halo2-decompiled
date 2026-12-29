@@ -83,7 +83,7 @@ static int port_vk_make_pipeline_with(VkShaderModule vertex, VkShaderModule frag
 	static uint32_t const dynamic_states[] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR,
 		VK_DYNAMIC_STATE_BLEND_CONSTANTS, VK_DYNAMIC_STATE_STENCIL_COMPARE_MASK, VK_DYNAMIC_STATE_STENCIL_WRITE_MASK,
 		VK_DYNAMIC_STATE_STENCIL_REFERENCE };
-	/* the depth buffer's pass has no colour image (the draws that write no colour) */
+	/* the depth buffer's pass has no color image (the draws that write no color) */
 	int const depth_alone = pass == port_vk_passes[PORT_VK_ABSENT][PORT_VK_KEPT];
 	VkPipelineShaderStageCreateInfo const stages[2] = {
 		{ .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT,

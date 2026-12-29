@@ -21,7 +21,7 @@ public class LanguageChoiceTest {
             assert choice.words().equals("chosen: the game in " + languages[number - 1]);
         }
         for (int number : new int[] {0, -1, 9, 100}) {
-            choice.choose(5);
+            choice.choose(LanguageChoice.ENGLISH);
             choice.choose(number);
             followsPhone(choice);
         }

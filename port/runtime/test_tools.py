@@ -100,7 +100,7 @@ class Part:
         self.failed = self.failed or wrong
 
     def count(self, results, wrong, name):
-        """a run with these results"""
+        """Adds one run to the counts. wrong: whether the run failed. name: what wrong_runs calls it then."""
         self.runs += 1
         self.wrong_runs += [name] * bool(wrong)
         self.checks += results.count
@@ -200,9 +200,11 @@ class StandIns:
 
 
 def refusal_checks(start, prefix=""):
-    """a test program given a folder that is not its own: it has to end at
-    once with TEST_ROOT_STATUS and leave that folder as it is. start: runs
-    the program with settings, (its output, its status)"""
+    """Checks that a test program refuses a folder that is not its own, given
+    as the root and then as a drive. It has to end at once with
+    TEST_ROOT_STATUS and leave that folder as it is. start(settings) runs the
+    program and returns (its output, its status). prefix is what the program
+    needs before a host path. Returns the checks as Results.add takes them."""
     checks = []
     with tempfile.TemporaryDirectory(prefix="refused-", dir=OUT) as top:
         own, other = pathlib.Path(top) / "own", pathlib.Path(top) / "own of the player"
@@ -238,7 +240,9 @@ def small_disk():
 
 
 def small_folder():
-    """a folder of a test's own on the small disk"""
+    """Makes a marked folder of a test's own on the small disk and returns its
+    path. Ask small_disk first: without a small disk the folder is made in
+    the system's temporary folder. The caller removes it."""
     folder = tempfile.mkdtemp(prefix="port-runtime-test-", dir=small_disk())
     mark_test_root(folder)
     return folder
@@ -256,9 +260,10 @@ KEPT_TIMES_FOLDER = {"files_test": "y/times", "host_layer_test": "times"}
 
 
 def make_kept_times(root, stem):
-    """the mark of a test's fresh root; and the files of KEPT_TIMES for the
-    two tests that read them (KEPT_TIMES_FOLDER), and for the file test a
-    folder with a link whose file is gone"""
+    """Prepares a test's fresh root. Every test's root gets the mark that lets
+    the test write there. The two tests in KEPT_TIMES_FOLDER also get the
+    files of KEPT_TIMES, and the file test a folder with a link whose file is
+    gone."""
     mark_test_root(root)
     if stem not in KEPT_TIMES_FOLDER:
         return
@@ -279,7 +284,7 @@ def make_kept_times(root, stem):
 # ---------------------------------------------------------------------------
 # How a test's program is started
 
-# Windows tests that run with the host's address randomisation off. With it
+# Windows tests that run with the host's address randomization off. With it
 # on something of the host's sits in one of the program's fixed places
 # (host_memory.h) in about 1 start in 11 under Wine, whose own host side
 # shares the program's 32-bit space, and in 1 in 14 on Linux.
@@ -290,9 +295,10 @@ FIXED_LAYOUT = {"places_test.cpp"}
 ADDR_NO_RANDOMIZE = 0x0040000
 
 
-def no_randomisation():
-    """in the test's process, before it starts: the host's address
-    randomisation off (personality(2), Linux)"""
+def no_randomization():
+    """Turns the host's address randomization off (personality(2), Linux).
+    Call it in the test's process before the program starts. The value
+    0xffffffff changes nothing and only asks for the present setting."""
     import ctypes
     libc = ctypes.CDLL(None, use_errno=True)
     persona = libc.personality(0xffffffff)
@@ -301,10 +307,11 @@ def no_randomisation():
 
 
 def stack_limit(room):
-    """in the test's process, before it starts: the stack's soft limit, and
-    the randomisation off"""
+    """Sets the stack's soft limit to room bytes and turns the address
+    randomization off. Call it in the test's process before the program
+    starts. A hard limit below room leaves the stack's limit as it is."""
     import resource
-    no_randomisation()
+    no_randomization()
     hard = resource.getrlimit(resource.RLIMIT_STACK)[1]
     if hard == resource.RLIM_INFINITY or hard >= room:
         resource.setrlimit(resource.RLIMIT_STACK, (room, hard))
@@ -347,18 +354,21 @@ def run_under_wine(cmd, log, out_path, **kw):
 
 def run_under_wine_terminal(cmd, log, out_path, wait_line, presses, timeout=120, delay=0.3, before_start=None,
                             key=b"\x03", then=(), **kw):
-    """As run_under_wine, for a run in which Ctrl+C is typed. The program's
-    standard input is a terminal of its own (a pseudo-terminal, in a session
-    of its own), which makes Wine give the program a console; its output
-    still goes to the two files. When wait_line shows in the output (either
-    file), the byte 03 is written to the terminal, as a keyboard's Ctrl+C:
-    presses times, delay seconds after the line and then 1 s apart. Only
-    that terminal's own program gets the key (key: another one than Ctrl+C,
-    typed once Wine's console has the terminal, which it takes from line
-    mode as it begins to read: a key typed before that is thrown away).
-    then: more of the kind, (line, key), each typed once after the ones before.
+    """Runs a Windows program as run_under_wine does, and types keys while it
+    runs. The program's standard input is a terminal of its own (a
+    pseudo-terminal, in a session of its own), which makes Wine give the
+    program a console. Its output still goes to the two files.
+    When wait_line shows in either file, key is typed presses times: first
+    delay seconds after the line, then 1 s apart. Only that terminal's own
+    program gets it. The default key is the byte 03, a keyboard's Ctrl+C.
+    Any other key also waits until Wine's console has taken the terminal from
+    line mode, which it does as it begins to read: a key typed before that is
+    thrown away.
+    then: more keys, (line, key), each typed once after the ones before.
+    timeout: the seconds after which the program is killed.
     before_start, if given, runs in the program's process before it starts.
-    Returns the output, the exit status and the number of presses typed."""
+    Returns the output, the exit status ("timeout" when it did not end in
+    time) and the number of keys typed."""
     import fcntl
     import pty
     import termios
@@ -452,7 +462,8 @@ GAME_SOURCES = {
 
 
 def game_units(test, folder):
-    """(a game file a test is linked with, the file to compile for it) for each"""
+    """Yields (the game file, the file to compile for it) for each game file a test is linked with. The two are the same
+    unless GAME_SOURCES gives names: then a file that takes the addresses of those functions is written into folder."""
     for file in GAME_SOURCES.get(test, ()):
         file, names = (file, ()) if isinstance(file, str) else file
         source = file if file.startswith("port/") else source_tree.path_of(file)
@@ -475,7 +486,8 @@ def nm_tool():
 
 
 def symbols(obj, defined):
-    """the names an object defines, or the ones it needs"""
+    """the names an object defines, or the ones it needs when defined is false. nm's letters: T, D, B and R are code, data,
+    zeroed data and read-only data that other objects can use, and U is a name the object needs"""
     names = []
     for line in subprocess.run([nm_tool(), obj], capture_output=True, text=True).stdout.splitlines():
         parts = line.split()

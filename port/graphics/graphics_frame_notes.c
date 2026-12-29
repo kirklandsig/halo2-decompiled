@@ -96,15 +96,15 @@ static void port_frame_notes_carried(struct port_notes *notes)
 		carry[CARRY_TURNS]);
 }
 
-/* Report reads of depth buffers as colour textures and shadow maps. */
+/* Report reads of depth buffers as color textures and shadow maps. */
 static void port_frame_notes_depth_reads(struct port_notes *notes)
 {
 	{
-		unsigned long depth_colour[2] = {0, 0};
+		unsigned long depth_color[2] = {0, 0};
 		if (port_vulkan_on())
-			port_vulkan_depth_colour_counts(depth_colour);
-		PORT_NOTE(notes, "depth buffers made colour bytes on the host device for a draw that reads them as a texture, "
-			"such reads left to the way through the memory\t%lu, %lu\n", depth_colour[0], depth_colour[1]);
+			port_vulkan_depth_colour_counts(depth_color);
+		PORT_NOTE(notes, "depth buffers made color bytes on the host device for a draw that reads them as a texture, "
+			"such reads left to the way through the memory\t%lu, %lu\n", depth_color[0], depth_color[1]);
 	}
 	{
 		unsigned long raw[4] = {0, 0, 0, 0};
@@ -486,7 +486,7 @@ static void port_frame_notes_pixels(struct port_notes *notes)
 		"they are)\t%lu\n", port_pixel_counts.behind_eye_z);
 	PORT_NOTE(notes, "draws with the stencil test on\t%lu\n", port_pixel_counts.stencil_draws);
 	PORT_NOTE(notes, "pixels the stencil test kept out\t%lu\n", port_pixel_counts.stencil_tested_out);
-	PORT_NOTE(notes, "triangles weighed through 1/w (colours and texture coordinates)\t%lu\n",
+	PORT_NOTE(notes, "triangles weighed through 1/w (colors and texture coordinates)\t%lu\n",
 		port_pixel_counts.perspective);
 	PORT_NOTE(notes, "pixels read from a cube map\t%lu\n", port_pixel_counts.cube_lookups);
 	PORT_NOTE(notes, "pixels read through a dot-product texture mode\t%lu\n", port_pixel_counts.dot_lookups);
@@ -524,13 +524,13 @@ static void port_frame_notes_backend_pixels(struct port_notes *notes, unsigned l
 		"\t%lu (%lu)\n", shaders[0], shaders[2]);
 	PORT_NOTE(notes, "of them, shapes that blend a pixel with the target's in the software path's steps"
 		"\t%lu\n", port_vulkan_blending_shapes());
-	PORT_NOTE(notes, "of them, shapes that test the depth early, before the pixel's colours"
+	PORT_NOTE(notes, "of them, shapes that test the depth early, before the pixel's colors"
 		"\t%lu\n", port_vulkan_depth_reading_shapes());
 	PORT_NOTE(notes, "shaders written for a draw that made its pipeline itself (refused)\t%lu (%lu)\n",
 		port_vulkan_shaders_written(), shaders[1]);
 
 	PORT_NOTE(notes, "draws through the drawing backend's pixel stage\t%lu\n", c[PORT_VKP_DRAWN]);
-	PORT_NOTE(notes, "of them, drawn in the depth buffer's pass alone (no colour written)\t%lu\n", c[PORT_VKP_DEPTH_ONLY]);
+	PORT_NOTE(notes, "of them, drawn in the depth buffer's pass alone (no color written)\t%lu\n", c[PORT_VKP_DEPTH_ONLY]);
 	PORT_NOTE(notes, "of them left to the software path: shader refused, texture, depth buffer, "
 		"other\t%lu, %lu, %lu, %lu\n", c[PORT_VKP_SHADER], c[PORT_VKP_TEXTURE], c[PORT_VKP_DEPTH], c[PORT_VKP_OTHER]);
 	PORT_NOTE(notes, "the backend's texture images made, texture uploads\t%lu, %lu\n", c[PORT_VKP_TEXTURES_MADE], c[PORT_VKP_UPLOADS]);
@@ -594,7 +594,7 @@ static void port_frame_notes_checked_pixels(struct port_notes *notes, unsigned l
 		c[PORT_VKP_NEAR], c[PORT_VKP_SMALL], c[PORT_VKP_FAR]);
 	PORT_NOTE(notes, "of the checked pixels one step apart and two to four, where the software path blended the "
 		"pixel with the target's\t%lu, %lu\n", c[PORT_VKP_NEAR_BLENDED], c[PORT_VKP_SMALL_BLENDED]);
-	PORT_NOTE(notes, "frames one step apart at most in more than a few pixels (filtered and weighed colours)\t%lu\n",
+	PORT_NOTE(notes, "frames one step apart at most in more than a few pixels (filtered and weighed colors)\t%lu\n",
 		c[PORT_VKP_FRAMES_ONE_STEP]);
 	PORT_NOTE(notes, "depth buffers one depth step apart at most, the stencils the same (the depth from 1/w)\t%lu\n",
 		c[PORT_VKP_DEPTH_ONE_STEP]);

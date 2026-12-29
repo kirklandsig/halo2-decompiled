@@ -123,7 +123,7 @@ def start_up_lines():
 
 
 def dry_run_fields(out):
-    """Read the labelled lines of a single dry run, keeping any further colons in each value."""
+    """Read the labeled lines of a single dry run, keeping any further colons in each value."""
     return dict(line.split(": ", 1) for line in out.splitlines() if ": " in line)
 
 
@@ -322,7 +322,7 @@ def check_wine_environment(stage, script):
 
 def check_kept_frames(frames):
     """The frame asked for by its number is there with its picture, and each frame is held against the one before: the
-    stand-in's pictures are 8 x 4 of one colour each."""
+    stand-in's pictures are 8 x 4 of one color each."""
     numbers = [f["number"] for f in frames]
     assert 5 in numbers and numbers == sorted(numbers) and len(numbers) >= 2, numbers
     assert frames[0]["changed"] is None and frames[0]["far"] is None, frames[0]
@@ -330,13 +330,13 @@ def check_kept_frames(frames):
         differ = 0 if f["crc"] == before["crc"] else 32
         assert f["changed"] == differ and f["far"] == differ, (before, f)
     five = frames[numbers.index(5)]
-    assert five["size"] == "8 x 4" and five["lit"] == 32 and five["colours"] == 1 and "frame 5 asked" in five["why"], five
+    assert five["size"] == "8 x 4" and five["lit"] == 32 and five["colors"] == 1 and "frame 5 asked" in five["why"], five
     assert os.path.exists(os.path.join(ROOT, five["file"])) and os.path.exists(os.path.join(ROOT, five["file"][:-4] + ".png"))
 
 
 @check
 def pictures_compared():
-    """Two pictures' counts: the pixels that differ at all, and the colour values that are far apart, 16 levels or more always,
+    """Two pictures' counts: the pixels that differ at all, and the color values that are far apart, 16 levels or more always,
     8 or fewer never. The fourth byte of a pixel never counts, and pictures of two sizes have none."""
     changed, far = frame_compare.pixels_changed, frame_compare.values_far
     row, other = bytes([1, 2, 3, 255] * 4), bytes([1, 2, 3, 0, 9, 2, 3, 255, 1, 2, 3, 255, 1, 2, 4, 255])
@@ -526,7 +526,7 @@ def comparison():
     """Two runs' frames side by side, a port/play run's report among them: the same number and the same picture, and a
     picture both saw under different numbers; a run's stop line at the time limit, its own end and a signal's."""
     def frame(number, crc, lit=10):
-        return {"number": number, "second": 1.0, "size": "8 x 4", "lit": lit, "pixels": 32, "colours": 2,
+        return {"number": number, "second": 1.0, "size": "8 x 4", "lit": lit, "pixels": 32, "colors": 2,
                 "crc": crc, "why": "test"}
     windows = {"settings": {"name": "w"}, "frames": [frame(1, "aa"), frame(5, "bb"), frame(9, "cc")],
                "summary": {"reached": {"frames": 9, "frames_last_changed": 2.0},
@@ -541,7 +541,7 @@ def comparison():
     assert "pictures both runs kept, under any number: 2" in text and "frame 9 of w is frame 12 of l" in text
     assert "screens by their count of pixels not black: 1 counts in w, 2 in l, 1 in both; of those, 1 with a " \
         "picture of the same checksum in both" in text, text
-    assert "     10 pixels: frames 1,5,9 | 1,12: the same picture (colours 2,2,2 | 2,2)" in text, text
+    assert "     10 pixels: frames 1,5,9 | 1,12: the same picture (colors 2,2,2 | 2,2)" in text, text
     assert "l: frame 12 (last change at 3.0 s); stopped: signal 11 at function_example+0x63" in text
     assert "w: frame 9 (last change at 2.0 s); stopped: still going at the time limit of 2 s" in text
     # After the runtime reports the time limit, the program either exits on its own or ends on a signal.

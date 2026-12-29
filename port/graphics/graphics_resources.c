@@ -466,7 +466,7 @@ static void port_lock(struct D3DPixelContainer const *container, DWORD face, UIN
 	locked->Pitch = 0;
 	if (!port_container_level(container, face, level, &l))
 		return;
-	/* a colour target the drawing backend drew on gets its pixels first */
+	/* a color target the drawing backend drew on gets its pixels first */
 	port_target_memory_access(container, PORT_DOWNLOAD_LOCK);
 	locked->pBits = PORT_STORE(port_container_bits(container, l.offset));
 	locked->Pitch = (int)l.pitch;
@@ -554,7 +554,7 @@ PORT_GFX_CALL(D3DPalette_Lock2);
 D3DCOLOR *WINAPI port_D3DPalette_Lock2(struct D3DPalette *palette, DWORD flags)
 {
 	(void)flags;
-	/* a queued draw may still read the colours */
+	/* a queued draw may still read the colors */
 	port_raster_wait(PORT_STEP_PALETTE);
 	port_memory_changes();
 	if (!palette || !palette->Data)
@@ -670,7 +670,7 @@ void __stdcall port_FindSurfaceWithinTexture(struct D3DPixelContainer *container
 {
 	struct port_level l;
 	int known = port_container_level(container, face, level, &l);
-	/* a colour target the drawing backend drew on gets its pixels first
+	/* a color target the drawing backend drew on gets its pixels first
 	   (screen_overlay_draw writes into the back buffer through these bits) */
 	if (known)
 		port_target_memory_access(container, PORT_DOWNLOAD_FIND);

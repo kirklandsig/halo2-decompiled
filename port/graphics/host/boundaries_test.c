@@ -104,7 +104,7 @@ static void dimensions(void)
 		!port_D3DDevice_CreateTexture2(3, 1, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE));
 }
 
-/* Move the same packed 4 by 4 texture towards the end of memory. A cached
+/* Move the same packed 4 by 4 texture toward the end of memory. A cached
    layout must still drop any level whose last byte no longer fits. */
 static void packed_levels(void)
 {
@@ -251,8 +251,8 @@ static void queued_inputs(void)
 	pixel.samplers[0].on = 1;
 	pixel.samplers[0].size = sizeof(color);
 	pixel.samplers[0].bits = (BYTE *)color;
-	test_check("masked colour stays in place", saved_input(&target, &pixel, 0, 0));
-	test_check("colour to be written is copied", saved_input(&target, &pixel, ~0u, 1));
+	test_check("masked color stays in place", saved_input(&target, &pixel, 0, 0));
+	test_check("color to be written is copied", saved_input(&target, &pixel, ~0u, 1));
 	pixel.samplers[0].bits = (BYTE *)depth;
 	test_check("read-only depth stays in place", saved_input(&target, &pixel, ~0u, 0));
 	pixel.writes_depth = 1;
@@ -422,7 +422,7 @@ static void final_sum(void)
 	};
 	struct port_pixel_state state = {0};
 	port_vec pixel[PORT_PLAN_SLOTS] = {0}, span[PORT_PLAN_SLOTS][4] = {0}, out[4];
-	float colour[4];
+	float combined[4];
 	unsigned flags;
 	int good = 1;
 	state.definition.PSFinalCombinerInputsABCD = (DWORD)A << 24 | B << 16 | C << 8 | D;
@@ -433,10 +433,10 @@ static void final_sum(void)
 		float expected = (flags & PORT_FINAL_INVERT_V1 ? 0.25f : 0.75f) + (flags & PORT_FINAL_INVERT_R0 ? 0.625f : 0.375f);
 		state.definition.PSFinalCombinerInputsEFG = flags;
 		port_plan_program_of(&plan, &state);
-		port_plan_combine(&plan, pixel, colour);
+		port_plan_combine(&plan, pixel, combined);
 		port_span_combine(&plan, span, out);
 		good &= plan.final_known[PORT_FINAL_A] && plan.final_known[PORT_FINAL_D] && plan.needs_sum &&
-			colour[0] == (expected > 1 ? 1 : expected) && out[0][0] == colour[0];
+			combined[0] == (expected > 1 ? 1 : expected) && out[0][0] == combined[0];
 	}
 	test_check("both layouts invert each source before adding and precompute the two zero alphas", good);
 }

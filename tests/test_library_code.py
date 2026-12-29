@@ -228,7 +228,7 @@ def test_a_label_in_assembly_is_compared_with_the_code_behind_it(first, label):
 
 
 def test_code_behind_the_end_of_a_function_does_not_count():
-    # the map leaves out a static function right behind CNet::Close, with a call of its own
+    # The map omits a static function immediately after CNet::Close. The extra call belongs to that function.
     hidden = OUR_BASE + CLOSE_BODY + 21
     ours = our_image(relative=[CLOSE_BODY + 22])
     ours.image.code[hidden] = call(hidden, OUR_BASE + CONNECT_BODY) + b'\xc3'

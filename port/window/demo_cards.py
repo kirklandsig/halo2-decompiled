@@ -132,7 +132,7 @@ def device_words(device):
 
 def host_cards(folder=PCI_DEVICES):
     """Return (maker, kernel driver) pairs for PCI display controllers.
-    An unrecognised vendor ID gives None. A missing driver link gives ""."""
+    An unrecognized vendor ID gives None. A missing driver link gives ""."""
     cards = []
     try:
         entries = sorted(pathlib.Path(folder).iterdir())

@@ -36,8 +36,8 @@
      never count as a failure of the socket. The port asks to turn both kinds
      off for each datagram socket it hands out. One that comes at a read is passed
      over, and a send that got one in place of its own answer is made again.
-     At the 65th in a row a read says that nothing is there now (a blocking
-     read goes on reading), and a send that it would have to wait;
+     On the 65th consecutive notice, a nonblocking read or a send reports
+     that it would block. A blocking read pauses and tries again.
    - a send for which the system has no room for the moment has an error of
      its own. Here it is a call that would have to wait.
      A cable pulled out, a network adapter that is off after a sleep

@@ -98,7 +98,7 @@ public class ButtonsPageTest {
         assert !pull(CONTROLLER, .3f, 0) && waits(ConsoleButton.BLACK);
         assert pull(CONTROLLER, .7f, 0);
         saved("BLACK=104 LEFT_TRIGGER=103");
-        // Some controllers send the trigger's key behind the axis. It finds no line that waits.
+        // Some controllers send a key event after the trigger axis event, when no row is waiting for a key.
         assert !press(CONTROLLER, BUTTON_L2);
         line(ConsoleButton.X).tap();
         assert press(CONTROLLER, BUTTON_R2);

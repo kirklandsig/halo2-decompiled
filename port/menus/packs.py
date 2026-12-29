@@ -44,7 +44,7 @@ FIRST_ID = 70001                        # made-up maps' numbers, which no map of
 NO_NUMBER = 0xffffffff
 LISTED, FREE = 11, 38                   # the disc's maps that a new player's list shows, and the free places after them
 PORT_BASES = 52100, 52200               # the two copies of a system link game (port/play/harness/network.py)
-PICTURE_COLOUR = 0x30, 0x60, 0xc0       # the one colour of a made pack's picture
+PICTURE_COLOR = 0x30, 0x60, 0xc0        # the one color of a made pack's picture
 ROWS = " of %d: dpad-"                  # how the script's log tells the length of a list, as the focus moves in it
 # a step that was made, and not one that still waits for its screen
 STEP_RE = re.compile(r"^port runtime: gamepad script: [\d.]+ s \(line (\d+)\b(?!.*\bstill waits\b)")
@@ -231,7 +231,7 @@ class Packs:
         those with a wrong sum; SILENT: those whose own files do not say their number; FILE: as write_several's."""
         made_packs.write_several(folder, [
             patch(FIRST_ID + number, several_name(number), "Pack map %d" % number, number - 100,
-                  colour=0xff000000 | several_colour(number), good_sum=number not in bad) for number in numbers], **file)
+                  color=0xff000000 | several_color(number), good_sum=number not in bad) for number in numbers], **file)
         for number in numbers:
             if number in silent:
                 self.put_renumbered(folder, number, NO_NUMBER)
@@ -266,8 +266,8 @@ def several_name(number):
     return "%s_%d" % (FILE_NAME, number)
 
 
-def several_colour(number):
-    """The one colour of the picture of such a pack's map, which nothing in the menus has: red, green and blue in one
+def several_color(number):
+    """The one color of the picture of such a pack's map, which nothing in the menus has: red, green and blue in one
     number."""
     return 0xc02010 + 0x1800 * number
 
@@ -415,15 +415,15 @@ def play(args, copies):
     return faults
 
 
-def shows(picture, colour):
-    """Whether a good part of a picture, a 32-bit bitmap's bytes, has COLOUR or one very near it: more than 5000 points
+def shows(picture, color):
+    """Whether a good part of a picture, a 32-bit bitmap's bytes, has COLOR or one very near it: more than 5000 points
     that are less than 12 away from it in red, in green and in blue. A bitmap's headers have 54 bytes, and the number at
     byte 10 says where its points begin."""
     if len(picture) < 54:
         return False
     pixels = picture[struct.unpack_from("<I", picture, 10)[0]:]
     near = sum(1 for at in range(0, len(pixels) - 3, 4)
-               if all(abs(pixels[at + 2 - i] - colour[i]) < 12 for i in range(3)))
+               if all(abs(pixels[at + 2 - i] - color[i]) < 12 for i in range(3)))
     return near > 5000
 
 
@@ -483,7 +483,7 @@ def whole(args, packs):
                 picture_at="the list's picture")
     found = play(args, [copy]) + played(copy, 2, pack_path(0))
     found += says(copy, "1 found with 1 map, 1 of them good.", ROWS % (LISTED + 1))
-    return found + wrong_unless(shows(copy.picture, PICTURE_COLOUR), "whole: the list lacks the pack's own picture")
+    return found + wrong_unless(shows(copy.picture, PICTURE_COLOR), "whole: the list lacks the pack's own picture")
 
 
 def several(args, packs):
@@ -497,8 +497,8 @@ def several(args, packs):
     found = play(args, [copy]) + played_several(copy, packs, 1, 4)
     found += says(copy, "2 found with 7 maps, 7 of them good.", "(5 records and 0 bytes)", "(2 records and 0 bytes)",
                   ROWS % (LISTED + 7))
-    colour = several_colour(4)
-    return found + wrong_unless(shows(copy.picture, (colour >> 16, colour >> 8 & 255, colour & 255)),
+    color = several_color(4)
+    return found + wrong_unless(shows(copy.picture, (color >> 16, color >> 8 & 255, color & 255)),
                                 "several: the list lacks the fifth map's own picture")
 
 

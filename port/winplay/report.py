@@ -285,10 +285,10 @@ def frames_text(frames):
     """The kept frames."""
     if not frames:
         return []
-    return ["", "frames kept (number, run second, size, pixels not black, colours, checksum, pixels that differ from the kept "
-            "frame before, colour values (three a pixel) far apart from it, why):"] + [
+    return ["", "frames kept (number, run second, size, pixels not black, colors, checksum, pixels that differ from the kept "
+            "frame before, color values (three a pixel) far apart from it, why):"] + [
         "  %6d  %7.1f s  %s  %d of %d  %d  %s  %s  %s  %s" % (
-            f["number"], f["second"], f["size"], f["lit"], f["pixels"], f["colours"], f["crc"],
+            f["number"], f["second"], f["size"], f["lit"], f["pixels"], f["colors"], f["crc"],
             shown(f.get("changed"), "%7d", "      -"), shown(f.get("far"), "%7d", "      -"), f["why"]) for f in frames]
 
 

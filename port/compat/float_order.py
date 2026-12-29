@@ -48,7 +48,7 @@ import re
 import sys
 from typing import NamedTuple, Optional
 
-# A pointer or a value is followed back through at most so many steps. Behind that it counts as a value of its own.
+# Trace a pointer or value back this many steps at most. At the limit, use its name or number.
 MAX_LOOKUP_DEPTH = 20
 
 # clang's flags on a float instruction. OWN is on the arithmetic of the game's own lines (compat/msvc.h). The other two mean
@@ -111,7 +111,7 @@ class Types:
             return self.known[word], at
         if word == "[":
             count = PIECE.match(text, at)
-            element, at = self.read(text, PIECE.match(text, count.end()).end())      # (behind the count stands an x)
+            element, at = self.read(text, PIECE.match(text, count.end()).end())      # skip the x after the count
             size = element.size * int(count.group(1))
             return Layout(size, element.alignment, element=element), PIECE.match(text, at).end()
         if word in ("{", "<{"):                 # (<{ is a struct without gaps)
@@ -257,7 +257,7 @@ class Body:
             self.at_changed(first.group(4)) or self.at_changed(first.group(5))
 
     def behind_one_pointer(self, a, b):
-        """Whether the first factors of two products lie behind one pointer, that of a further on."""
+        """Are both first factors read through the same pointer, with a at a higher offset than b?"""
         return self.reads_field(a.group(4)) and bool(self.higher(a.group(4), b.group(4)))
 
     def at_changed(self, value):

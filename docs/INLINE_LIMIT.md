@@ -1,7 +1,7 @@
 # When the linker expands a call, and what `inline` changes at the call
 
 These are measurements of the project's compiler (VC 7.1, c2 13.10.3077) and of retail's listing, made on
-2026-12-22. These are observations of compiler behaviour. Counter-examples are welcome.
+2026-12-22. These are observations of compiler behavior. Counter-examples are welcome.
 Addresses of compiler routines are offsets into `c2.dll`. Game functions use their retail virtual addresses.
 
 Builds: main r1606 with a stand-in for the SDK's libraries, so the counts are ours and not those of `tools/check.py`
@@ -124,7 +124,7 @@ function, including operations from calls expanded into it, advances the numberi
 
 Try both repeating lookups and naming their results. Measure the difference score each time.
 
-- At `0xcd7b0`, repeating the lookups at each use, as neighbouring functions do, brings the score from 5 to 0.
+- At `0xcd7b0`, repeating the lookups at each use, as neighboring functions do, brings the score from 5 to 0.
   Naming values has no effect.
 - At `0xdc5c0`, adding 83 symbols, about 40 of them named values, brings the score from 1 to 0.
   Repeating the lookups changes the generated code.

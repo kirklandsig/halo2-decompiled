@@ -66,7 +66,7 @@ class Host:
         for library, kind, name in host_symbols(self.STATIC):
             if kind in HOST_DEFINITION_TYPES:
                 self.add_definition(self.helper, library, kind, name)
-        # undefined.Grouping uses C names to recognise declarations with C++ linkage.
+        # undefined.Grouping uses C names to recognize declarations with C++ linkage.
         self.runtime_names = {name for name in self.runtime if not name.startswith("_Z")}
 
     def add_definition(self, definitions, library, kind, name):

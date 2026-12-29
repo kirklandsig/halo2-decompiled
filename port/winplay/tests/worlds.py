@@ -17,7 +17,7 @@ from winplay.player.structures import LEVEL_EQUAL
 
 TICKS_PER_SECOND = 30
 COUNTDOWN_SECONDS = 300
-EYE_ABOVE_CENTRE = 0.6         # height of the simulated camera above the unit's centre
+EYE_ABOVE_CENTER = 0.6         # height of the simulated camera above the unit's center
 # The types of a short and a long integer constant in a script expression.
 SHORT_INTEGER, LONG_INTEGER = 7, 8
 
@@ -89,12 +89,12 @@ class DeviceWorld:
 
     def __init__(self, start, turn=-6.0, pitch=4.0, kind=DEVICE_TYPE, walk=0.06, yaw=0.0, power_group=1.0,
                  switched_at=None, flag_side=0.0, forward=True, switch_within=None):
-        self.centre, self.radius = [10.0, 5.0, 1.0], 0.3
+        self.center, self.radius = [10.0, 5.0, 1.0], 0.3
         self.front = 200.0      # the control's front faces this turn angle; the flag is 0.49 from it, FLAG_SIDE
                                 # degrees round from the front
         self.forward = forward  # the control's forward vector is read
         a = math.radians(self.front + flag_side)
-        self.flag = [self.centre[0] + 0.49 * math.cos(a), self.centre[1] + 0.49 * math.sin(a), 0.4]
+        self.flag = [self.center[0] + 0.49 * math.cos(a), self.center[1] + 0.49 * math.sin(a), 0.4]
         self.eye, self.yaw, self.pitch = list(start), yaw, 0.0
         self.turn, self.pitch_read, self.kind, self.walk = turn, pitch, kind, walk
         self.sticks = {"left": (0.0, 0.0), "right": (0.0, 0.0)}
@@ -106,7 +106,7 @@ class DeviceWorld:
         self.group, self.uses = 0.0, 0
         self.power_group = power_group  # the control's power group's value: usable only at 1.0
         self.switched_at = switched_at  # and set to 1.0 at this second (the level's script switches it on)
-        self.switch_within = switch_within  # or once the player stands this near its centre, on its front
+        self.switch_within = switch_within  # or once the player stands this near its center, on its front
         self.reads, self.t = 0, 0.0
 
     def second(self, now=None):
@@ -147,7 +147,7 @@ class DeviceWorld:
         segment_intersects_sphere. It checks the view against the control's front with
         control_is_usable_from_direction. read checks the object type and power separately."""
         d = self.direction()
-        delta = [e - c for e, c in zip(self.eye, self.centre)]
+        delta = [e - c for e, c in zip(self.eye, self.center)]
         c = sum(x * x for x in delta) - self.radius ** 2
         if c >= 0:
             b = sum(x * y for x, y in zip(delta, d))
@@ -191,8 +191,8 @@ class DeviceWorld:
         y = math.radians(self.yaw)
         step = [ly * math.cos(y) + lx * math.sin(y), ly * math.sin(y) - lx * math.cos(y)]
         moved = [self.eye[0] + step[0] * self.walk, self.eye[1] + step[1] * self.walk]
-        # the control's body stops the player 0.4 from its centre
-        if geometry.flat(moved, self.centre) >= 0.4:
+        # the control's body stops the player 0.4 from its center
+        if geometry.flat(moved, self.center) >= 0.4:
             self.eye[0], self.eye[1] = moved
 
     def read(self):
@@ -202,7 +202,7 @@ class DeviceWorld:
         if self.switched_at is not None and self.t >= self.switched_at:
             self.power_group = 1.0
         if self.switch_within is not None:
-            dx, dy = self.eye[0] - self.centre[0], self.eye[1] - self.centre[1]
+            dx, dy = self.eye[0] - self.center[0], self.eye[1] - self.center[1]
             side = geometry.angle_change(self.front, math.degrees(math.atan2(dy, dx)))
             if math.hypot(dx, dy) <= self.switch_within and abs(side) <= 30.0:
                 self.power_group = 1.0
@@ -223,42 +223,42 @@ class DeviceWorld:
         a = math.radians(self.front)
         # (the level's control's forward tilts down: laid flat it is 0.71 long)
         forward = [0.71 * math.cos(a), 0.71 * math.sin(a), -0.71] if self.forward else None
-        return [list(self.eye), self.direction(), list(self.flag), self.kind, list(self.centre), self.radius,
-                [self.centre[0], self.centre[1], 0.4], forward, 0,
+        return [list(self.eye), self.direction(), list(self.flag), self.kind, list(self.center), self.radius,
+                [self.center[0], self.center[1], 0.4], forward, 0,
                 0x5a5a0000 + self.POWER_GROUP_INDEX, 0x5a5b0000 + DEVICE_GROUP, 0, 0, self.group]
 
 
-DEVICE_ROLES = ("point", "direction", "flag", "type", "centre", "radius", "place", "forward",
+DEVICE_ROLES = ("point", "direction", "flag", "type", "center", "radius", "place", "forward",
                 "device flags", "power group", "position group", "control flags", "group flags", "group")
 DEVICE_COLS = {role: index for index, role in enumerate(DEVICE_ROLES)}
 
 
-def volume_box(centre, turn, extents):
-    """A trigger volume's position, forward and up for a box of EXTENTS whose middle is CENTRE, its forward turned TURN
+def volume_box(center, turn, extents):
+    """A trigger volume's position, forward and up for a box of EXTENTS whose middle is CENTER, its forward turned TURN
     degrees (flat, up the world's up)."""
     a = math.radians(turn)
     forward, up = [math.cos(a), math.sin(a), 0.0], [0.0, 0.0, 1.0]
     left = geometry.cross(up, forward)
-    position = [centre[i] - 0.5 * (extents[0] * forward[i] + extents[1] * left[i] + extents[2] * up[i])
+    position = [center[i] - 0.5 * (extents[0] * forward[i] + extents[1] * left[i] + extents[2] * up[i])
                 for i in range(3)]
     return position, forward, up
 
 
 class VolumeWorld(DeviceWorld):
-    """DeviceWorld with one of the level's trigger volumes (a box turned BOX_TURN degrees, its middle at CENTRE) and the script
-    global that begins the walk (0 until CHANGES_AT, then a countdown). The unit's centre is 0.6 below the eyes. COUNT
+    """DeviceWorld with one of the level's trigger volumes (a box turned BOX_TURN degrees, its middle at CENTER) and the script
+    global that begins the walk (0 until CHANGES_AT, then a countdown). The unit's center is 0.6 below the eyes. COUNT
     volumes in the level. The volume is on an object when OBJECT_NAME is not 0xffff. BOX: [x0, y0, x1, y1], a block the
     player cannot walk into."""
 
-    def __init__(self, start, centre=(0.3, 0.0, 0.8), box_turn=45.0, extents=(0.8, 0.8, 2.0), changes_at=None,
+    def __init__(self, start, center=(0.3, 0.0, 0.8), box_turn=45.0, extents=(0.8, 0.8, 2.0), changes_at=None,
                  count=6, object_name=VOLUME_NONE, lift_after=None, carry_after=None, more=(), box=None, **world):
         DeviceWorld.__init__(self, start, **world)
         self.box = box
         self.extents = list(extents)
-        self.position, self.vforward, self.vup = volume_box(list(centre), box_turn, self.extents)
+        self.position, self.vforward, self.vup = volume_box(list(center), box_turn, self.extents)
         self.changes_at, self.count, self.object_name = changes_at, count, object_name
         # LIFT_AFTER: this long after the unit first enters, the floor under the box rises 4.0 at 0.4 a second, the player
-        # on it; MORE: the level's other volumes, (centre, turn, extents, object)
+        # on it; MORE: the level's other volumes, (center, turn, extents, object)
         self.lift_after, self.inside_since, self.lifted = lift_after, None, 0.0
         # CARRY_AFTER: this long after the unit first enters, the floor carries the player 20.0 along x at 0.4 a second (a
         # ride)
@@ -286,7 +286,7 @@ class VolumeWorld(DeviceWorld):
             self.eye[0] += step
 
     def unit(self):
-        return [self.eye[0], self.eye[1], self.eye[2] - EYE_ABOVE_CENTRE]
+        return [self.eye[0], self.eye[1], self.eye[2] - EYE_ABOVE_CENTER]
 
     def inside(self):
         return geometry.volume_inside(self.unit(), self.position, self.vforward, self.vup, self.extents)[0]
@@ -304,12 +304,12 @@ class VolumeWorld(DeviceWorld):
 
 
 VOLUME_ROLES = ("volume count", "volume object", "volume forward", "volume up", "volume position",
-                "volume extents", "unit centre", "hint global")
+                "volume extents", "unit center", "hint global")
 VOLUME_COLS = {role: DEVICE_COLS[role] for role in ("point", "direction", "flag")}
 VOLUME_COLS.update({role: index for index, role in enumerate(VOLUME_ROLES, start=len(DEVICE_ROLES))})
 
 
-# The two trigger boxes used by default in level_world_run, in (centre, turn, extents, object) order.
+# The two trigger boxes used by default in level_world_run, in (center, turn, extents, object) order.
 DEFAULT_BOXES = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), VOLUME_NONE),
                  12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), VOLUME_NONE)}
 

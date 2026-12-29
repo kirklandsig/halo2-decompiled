@@ -7,7 +7,7 @@ From the repository's root, with `copy` the folder containing `maps` and `defaul
     HALO2_PORT_DRIVE_D="$PWD/copy" python3 port/link.py --tag try --run 60 --frame 200
 
 In `build/port/try/run.txt`, look for `ended` and the line for `frame 200`. It gives the picture's
-size and colours or says `none written`. The run normally ends with `time limit` and the game with
+size and colors or says `none written`. The run normally ends with `time limit` and the game with
 status 5. [The exit status of `link.py`](../README.md#exit-status) is separate.
 
 - **The drives.** Each Linux run replaces `build/port/TAG/run/` and everything in it. By default
@@ -24,7 +24,7 @@ status 5. [The exit status of `link.py`](../README.md#exit-status) is separate.
   conditions](../../runtime/docs/gamepad_script.md).
 - **Pictures.** `--frame N` writes frame N to `run/frame.bmp`, counting from 1. `--frame` alone writes the
   first frame and then updates the picture at most once a second by default. `run.txt` gives the number of
-  pixels that are not black and the number of colours. `--keep-run-files` keeps the picture until the next
+  pixels that are not black and the number of colors. `--keep-run-files` keeps the picture until the next
   run in that folder. No picture of a game frame belongs in the repository.
 - **Samples.** Every `--sample SECONDS`, `link.py` reads each thread's place and callers, the game's script
   threads, the game time and the values named by `--watch` and `--watch-file`. On Linux the brief stops
@@ -110,8 +110,8 @@ The address alone cannot tell you what caused the crash. The other threads of a 
 Threads with the same place and callers share a line.
 
 A game whose pictures stopped has its threads in the report too, on both systems
-([more](../../runtime/docs/crashes.md#a-game-that-shows-no-new-picture)). They come behind the crashes, the main thread
-first. Where a line says "and then a new picture again" the game went on by itself.
+([more](../../runtime/docs/crashes.md#a-game-that-shows-no-new-picture)). The report lists these threads after the crashes,
+with the main thread first when present. Where a line says "and then a new picture again" the game went on by itself.
 
 ## Running under Wine
 

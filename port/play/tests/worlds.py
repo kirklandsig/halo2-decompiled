@@ -448,7 +448,7 @@ class ToyAim(ScriptedPad):
 class ToyRide(ScriptedPad):
     """Test how the driver finds, boards and drives a vehicle. The script works as in ToyAim.
     Hold the action button beside a seat to board. The look stick turns the view at a fraction
-    of its speed on foot. The vehicle turns towards the view and the move stick drives it; the
+    of its speed on foot. The vehicle turns toward the view and the move stick drives it; the
     fifth level's goes where the stick points, counted from the view.
 
     wall((x, y)) blocks a move. other is another vehicle's (kind, position).

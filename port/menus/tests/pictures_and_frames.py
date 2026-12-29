@@ -353,7 +353,7 @@ def runs_side_by_side_find_the_frame_count_apart():
 
 
 @check
-def bitmap_rows_keep_their_order_and_colours():
+def bitmap_rows_keep_their_order_and_colors():
     """Both row orders give the same brightness and half-size RGB, including the last of three rows.
     Also check which strokes tall keeps: those three rows high, with a pixel of sideways movement allowed."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
@@ -366,7 +366,7 @@ def bitmap_rows_keep_their_order_and_colours():
                 for offset in (2, 34):  # file size and pixel data size
                     f.seek(offset)
                     f.write(bytes(4))
-            assert pictures.read_grey(path) == (2, 3, [[3, 0], [6, 0], [9, 0]])
+            assert pictures.read_gray(path) == (2, 3, [[3, 0], [6, 0], [9, 0]])
             assert pictures.read_rows(path) == [bytes((1, 2, 3)), bytes((9, 8, 7))]
     assert pictures.tall([]) == []
     assert pictures.tall([1, 2, 1]) == [1, 2, 1]

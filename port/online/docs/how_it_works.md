@@ -116,17 +116,28 @@ the request.
 
 [The probes, call by call](#the-probes-call-by-call) has more, for work on the code.
 
-**Broadcasts.** The game broadcasts on its port 1001: the search for games, and
-a host's answer. By default the port sends both on every card that can
+### Broadcasts
+
+The game broadcasts a search on port 1001 in [`system_link_search_update`](../../../src/network/session_search_lists.cpp).
+The host replies in [`network_message_answer_search`](../../../src/network/session_message_dispatch.cpp).
+[network_messages_connection.cpp](../../../src/network/network_messages_connection.cpp) shows both messages.
+
+[`port_send_broadcast`](../online_sockets.cpp) sends them. [`port_net_broadcast`](../online_host.c)
+chooses the addresses and port bases. By default the port sends both on every card that can
 broadcast. `PORT_ONLINE_ADDRESS` selects one card. `PORT_ONLINE_BROADCAST`
 gives a list of destinations in place of the broadcast addresses.
 
-The port also sends directly to copies heard in the last ten minutes, each
-at its own address and ports. So a search can work even when broadcasts go
-only one way. A copy in a session, or one that chose a different base because
-the usual ports were taken, sends a hello every 5 seconds on game port 1002.
+In [online_machines.cpp](../online_machines.cpp), `port_heard` remembers other copies.
+`port_everybody` adds the addresses and ports of those heard in the last ten minutes.
+So a search can work even when broadcasts go only one way.
+
+A copy in a session, or one that chose a different base because the usual ports
+were taken, sends a hello every 5 seconds on game port 1002.
 Two clients of one host say nothing else to each other during a game, so the
-hello also shows that a member is still at its address.
+hello also shows that a member is still at its address. In [online_probes.cpp](../online_probes.cpp),
+`port_hello` sends this separate message and `port_hello_heard` can answer it.
+
+### Accounts
 
 **The online service.** Its start-up and clean-up succeed. Its probe
 (`qos_service_lookup`, 0x7b5e0) ends at once with a target that nobody reached:

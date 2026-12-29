@@ -1,11 +1,11 @@
-/* port/graphics/gamma_test.cpp: check that the gamma ramp changes the displayed colours
+/* port/graphics/gamma_test.cpp: check that the gamma ramp changes the displayed colors
    while the front buffer after Swap still holds the four bands as drawn.
 
    Frame 1 has no ramp. Frames 2 and 64 use gamma 0.9, and frames 3 through 63 use 1.0.
    The table of ramps has 64 places. Frame 64 is the first to go into place 0 (graphics_present.c).
 
    picture_tests.py selects a frame with HALO2_PORT_FRAME_NUMBER and compares its
-   "shown" colours with both the frame file and the picture sent to the window. */
+   "shown" colors with both the frame file and the picture sent to the window. */
 #include "test_drawing.h"
 #include <math.h>
 
@@ -35,7 +35,7 @@ int main()
 		bool const report_frame = frame <= 3 || frame == FRAMES;
 		for (long i = 0; i < 256; i++)
 			ramp.red[i] = ramp.green[i] = ramp.blue[i] = (BYTE)(long)(pow(i * (1.0f / 255.0f), gamma) * 255.0f);
-		/* (no ramp was sent before the first frame: the colours as they are) */
+		/* (no ramp was sent before the first frame: the colors as they are) */
 		if (frame > 1)
 			D3DDevice_SetGammaRamp(D3DSGR_IMMEDIATE, &ramp);
 		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);

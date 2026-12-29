@@ -420,7 +420,7 @@ static void copies_on_each_disk()
 	TEST_CHECK("WriteFile", "a quick disk: the write that begins a flush returns when that is done", g_begun_by_a_write >= 5 && 2 * g_done_with_it > g_begun_by_a_write);
 	TEST_CHECK("WriteFile", "no write waits for a slow disk's flush, also when the calendar's clock is set back, nor for one that never ends",
 		slow.longest < WRITE_WAIT_THRESHOLD_MS && stopped.longest < WRITE_WAIT_THRESHOLD_MS);
-	TEST_CHECK("FlushFileBuffers", "the game's own flush: once more, and nothing is behind the disk after it",
+	TEST_CHECK("FlushFileBuffers", "no writes remain pending after the game flushes",
 		quick.final_flushes == 1 && slow.final_flushes == 1 && stopped.final_flushes == 1 &&
 			!quick.unflushed_mb && !slow.unflushed_mb && !stopped.unflushed_mb);
 	TEST_CHECK("WriteFile", "30 MB into any other file: flushed when the game asks alone",
@@ -590,7 +590,7 @@ static void game_waits()
 	port_host_game_waits(&before);
 	TEST_CHECK("SwitchToThread", "a wait for the checkpoint is counted as one", waited_for_kind(read_for_a_while, checkpoint, PORT_WORK_CHECKPOINT, &whole[0]));
 	g_flush_ms = 100;
-	TEST_CHECK("SwitchToThread", "a wait behind a map's copy that goes to the disk", waited_for_kind(write_a_copy_that_flushes, copy, PORT_WORK_COPY, &whole[1]));
+	TEST_CHECK("SwitchToThread", "waiting for a map copy to reach disk", waited_for_kind(write_a_copy_that_flushes, copy, PORT_WORK_COPY, &whole[1]));
 	g_flush_ms = -1;
 	TEST_CHECK("SwitchToThread", "a wait for a map's data", waited_for_kind(read_for_a_while, copy, PORT_WORK_LEVEL, &whole[2]));
 	TEST_CHECK("SwitchToThread", "a wait with no file in anybody's hand", waited_for_kind(no_file_work, NULL, PORT_WORK_NONE, &whole[3]));

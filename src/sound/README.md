@@ -19,7 +19,8 @@ that play at the same time. The listeners are the cameras of the local players. 
 
 3. **Voices.** After each picture [`main_loop_run_frame`](../main/main_loop_frame.cpp) calls
    [`sound_system_update`](sound_playback.cpp), also while game time stands still.
-   `sound_playbacks_assign_voices` gives voices to the sounds whose samples are ready. A sound that gets none stops.
+   `sound_system_initialize` requests 36 mono voices, 36 stereo and one WMA. For a loaded sound due to play,
+   `sound_playbacks_assign_voices` calls `sound_voice_acquire` and stops the sound if no voice is available.
 
 4. **What the listener hears.** `sound_source_find_listener` takes the nearest active listener for a sound in the world.
    [`sound_listener_test_voice_obstruction`](sound_transmission_and_effects.cpp) works out what walls, doors and the
@@ -27,7 +28,8 @@ that play at the same time. The listeners are the cameras of the local players. 
 
 5. **Output.** [`sound_voices_update_output`](sound_playback.cpp) puts together fades, the loss with distance
    (`sound_get_distance_gain`) and the master volume. [`sound_stream_update`](sound_stream_codecs.cpp) feeds the sound
-   device with chunks from the [sound cache](sound_cache.cpp), which reads them from the map file.
+   device with chunks from the [sound cache](sound_cache.cpp), read from the map or its dependencies.
+   In the port, `Process` sends each packet to [`submit`](../../port/sound/stream.c). Follow [the mixer to the speakers](../../port/sound/README.md#how-it-works).
 
 6. **Voice chat.** [`voice_run_frame`](network_voice.cpp) runs with the network, before the game's ticks.
    It decides who hears whom, by team, distance, radio and death, and which machine relays speech to others.
@@ -56,7 +58,7 @@ controllers, transitions and detail sounds. The sounds of footsteps and hits are
 | --- | --- |
 | [sound_play_requests.cpp](sound_play_requests.cpp) [.h](../../include/sound/sound_play_requests.h) | Starts sounds at world positions, on moving objects or relative to cameras |
 | [sound_sources.h](../../include/sound/sound_sources.h) | Sound markers, locations, playback requests and source callbacks |
-| [sound_script_playback.cpp](sound_script_playback.cpp) [.h](../../include/sound/sound_script_playback.h) | Plays scripted sounds around the camera or starts several copies together |
+| [sound_script_playback.cpp](sound_script_playback.cpp) [.h](../../include/sound/sound_script_playback.h) | Plays sounds around the camera or starts several copies together. For [music changes](../../docs/notes/sound_tracks.md) see the level scripts |
 | [sound_impulse_playback.cpp](sound_impulse_playback.cpp) [.h](../../include/sound/sound_impulse_playback.h) | Plays and tracks one-shot script sounds and dialogue, optionally at an object's head |
 | [game_event_sounds.cpp](game_event_sounds.cpp) [.h](../../include/sound/game_event_sounds.h) | Queues up to five announcements or plays them immediately, allowing repeated respawn cues |
 | [sound_frame_sources.cpp](sound_frame_sources.cpp) [.h](../../include/sound/sound_frame_sources.h) | Updates listeners, ambience, effects and object loops as game time advances |

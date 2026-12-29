@@ -307,7 +307,7 @@ static const char *port_joy_map(unsigned long model, size_t *length, int *skip_r
 		if (!port_joy_kept_elsewhere(model))
 		{
 			fields = port_joy_find(model, length, skip_reports);
-			/* Leave an unrecognised model out of the cache. A later search
+			/* Leave an unrecognized model out of the cache. A later search
 			   may identify its layout once the player lets go. */
 			known = fields != NULL || port_host_report_pad(model);
 		}

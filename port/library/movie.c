@@ -724,7 +724,7 @@ static int film_decode_next(struct film *film)
 /* Fills the tables that turn a pixel's luma and two chroma values into red, green and blue.
    The entries are scaled by 256 so conversion needs only adds and a shift per pixel.
    The 128 added to luma rounds the result. Only revision k uses the full luma range. */
-static void film_colours(struct film *film, int full_range)
+static void film_colors(struct film *film, int full_range)
 {
     int i;
     for (i = 0; i < 256; ++i) {
@@ -867,7 +867,7 @@ static const char *film_prepare(struct film *film)
     film->record.rate = file->rate;
     film->record.rate_divisor = file->rate_divisor;
     film->period = (double)file->rate_divisor / (double)file->rate;
-    film_colours(film, (file->tag >> 24) == 'k');
+    film_colors(film, (file->tag >> 24) == 'k');
     return NULL;
 }
 

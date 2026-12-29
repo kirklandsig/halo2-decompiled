@@ -45,7 +45,7 @@ Each command has `--help`.
    a full build with the port's compiler refuses an unlisted missing name the game can reach.
    See [the checks](docs/checks.md) and [the rules for missing names](docs/names.md#a-program-with-a-function-missing).
 5. **Run it,** if asked. `--run` and `--windows-run` each take a time limit in seconds, 30 by default.
-   [Running the program](docs/running.md) explains how to script a gamepad, save a picture and take samples.
+   [Test runs](docs/running.md) can script input and save pictures. For the player's copy, follow [`first_start`](first_start.c) to the [image checks](disc_copy.c).
 
 ## The files
 
@@ -59,11 +59,11 @@ Each command has `--help`.
 | `standstill.c` | writes into the log where the game's threads are when no new picture has come for 10 seconds |
 | `first_start.c` | finds the player's copy of the game, a folder or a disc image, and remembers the choice |
 | `ask_player.c` | what the first start asks the player, in windows or a terminal, and shows while files are copied |
-| `disc_copy.c` | the look at a disc image before the game plays from it, and the copy of its files for a player who wants one |
+| [disc_copy.c](disc_copy.c) | checks map headers, lengths and endings in a new image, then checks map contents against their checksums when copying |
 | `map_file.c` | what the head of a map file says: its kind, its build and the sum of its contents |
 | `version_resource.py` | makes the build and program details shown in the Windows file's properties |
 | `data_folder.c`, `data_fonts.c` | the look at the game's data at the start; the fonts' part of it |
-| `data_given_up.c` | the look at a map that the game gives up |
+| [data_given_up.c](data_given_up.c) | `say_contents` reports a bad checksum when the game gives up on a map |
 | `data_looks.c`, `data_maps.c` | what those two looks share: the lines for the player, the look at one map |
 | `game_runtime.c` | on Linux the calls of the game's code that go to the PC's C library |
 | `member_tables.cpp` | the game's hand-built objects in a Linux-named link |
@@ -84,7 +84,7 @@ Each command has `--help`.
   [The rule](docs/names.md#a-name-the-port-and-the-game-both-have) covers missing functions and the
   exceptions in `doubled_known.tsv`.
 - **Plain `-O2` hangs before the title.** The game waits for memory that another thread writes, and a compiler may read
-  it once. `link.py` adds [flags against that](docs/program.md#an-optimised-game-build).
+  it once. `link.py` adds [flags against that](docs/program.md#an-optimized-game-build).
 - **The program ends itself** before the game's own destructors run. The console never ran them, and some fault.
 
 ## Exit status
@@ -129,7 +129,7 @@ dialogs on a hidden Wine desktop. Only `player_folder_test.py game` needs your c
 | `python3 port/link/saved_state_test.py` | the look at a saved campaign, on made-up saves of made-up programs for both systems | a second |
 | `python3 port/link/name_report_test.py` | the functions in a player's report, on made-up reports of a small program for both systems | seconds |
 | `python3 port/link/loops_test.py` | the look for loops that never end by themselves, on a small object with a loop of each kind | seconds |
-| `python3 port/link/two_programs_test.py --tag TAG` | compare the calls and instructions in the Linux and Windows objects of an existing `--windows` build. Only unoptimised builds compare call order. `--plant-only` checks the test itself without a build | seconds |
+| `python3 port/link/two_programs_test.py --tag TAG` | compare the calls and instructions in the Linux and Windows objects of an existing `--windows` build. Only unoptimized builds compare call order. `--plant-only` checks the test itself without a build | seconds |
 
 `player_folder_test.py` also runs `update` by default. It tries `update.cmd` under Wine with made-up downloads.
 `--no-wine` leaves out `windows` and `update` unless you name them explicitly.
@@ -159,7 +159,7 @@ stopped early. See [Reading a run](docs/running.md#reading-a-run).
 | --- | --- |
 | [A folder for a player, on Windows and on Linux](docs/player_folder.md) | the one command that makes it, what is in it, [What the folders need](docs/player_folder.md#what-the-folders-need) of each system, where it has run |
 | [The first start: the player's copy of the game](docs/first_start.md) | what the player is asked, disc images and what may be wrong with one; [What the program says of the game's data](docs/first_start.md#what-the-program-says-of-the-games-data) |
-| [How the program is put together](docs/program.md) | the steps of a link, its lists; [How the link program is laid out](docs/program.md#how-the-link-program-is-laid-out), [The order at the linker, and three things arranged as it runs](docs/program.md#the-order-at-the-linker-and-three-things-arranged-as-it-runs), [An optimised game build](docs/program.md#an-optimised-game-build), [The port's C files in SSE2](docs/program.md#the-ports-c-files-in-sse2), [The program's size and its start](docs/program.md#the-programs-size-and-its-start), [Stand-ins and missing names](docs/program.md#stand-ins-and-missing-names), [The Windows image](docs/program.md#the-windows-image) |
+| [How the program is put together](docs/program.md) | the steps of a link, its lists; [How the link program is laid out](docs/program.md#how-the-link-program-is-laid-out), [The order at the linker, and three things arranged as it runs](docs/program.md#the-order-at-the-linker-and-three-things-arranged-as-it-runs), [An optimized game build](docs/program.md#an-optimized-game-build), [The port's C files in SSE2](docs/program.md#the-ports-c-files-in-sse2), [The program's size and its start](docs/program.md#the-programs-size-and-its-start), [Stand-ins and missing names](docs/program.md#stand-ins-and-missing-names), [The Windows image](docs/program.md#the-windows-image) |
 | [Names, in two compilers' ways](docs/names.md) | what is changed in the copies that the linkers take; [Microsoft names and the linkers](docs/names.md#microsoft-names-and-the-linkers), [A name the port and the game both have](docs/names.md#a-name-the-port-and-the-game-both-have), [A program with a function missing](docs/names.md#a-program-with-a-function-missing), [The game's C runtime calls](docs/names.md#the-games-c-runtime-calls), [Inline-only functions](docs/names.md#inline-only-functions), [Names inside another object](docs/names.md#names-inside-another-object), [Linux names (the bridge)](docs/names.md#linux-names-the-bridge) |
 | [What the link checks](docs/checks.md) | faults no compiler tells; [Variables shorter than their use](docs/checks.md#variables-shorter-than-their-use), [One name, two meanings](docs/checks.md#one-name-two-meanings), [Past a variable's end](docs/checks.md#past-a-variables-end), [A campaign saved by another build](docs/checks.md#a-campaign-saved-by-another-build), [A change that must change nothing](docs/checks.md#a-change-that-must-change-nothing), [The compiler's own checkers](docs/checks.md#the-compilers-own-checkers) |
 | [Running the program from link.py](docs/running.md) | timed runs, pictures, samples, [a program of yours beside a run](docs/running.md#a-program-of-yours-beside-a-run); [Reading a run](docs/running.md#reading-a-run), [Reading a player's report](docs/running.md#reading-a-players-report), [Running under Wine](docs/running.md#running-under-wine), [link.py's options](docs/running.md#linkpys-options) |
@@ -169,6 +169,6 @@ stopped early. See [Reading a run](docs/running.md#reading-a-run).
 1. **More Windows PCs.** Players use Windows 10 and 11. Try the [Windows checklist](../docs/windows_by_hand.md).
    A build under Windows Subsystem for Linux with `--windows-dlls` is still untried.
 2. **Speed** is in the port's graphics: with the processor drawing, the game's own code is a small part of a frame. What
-   the link can give is in place (the optimised build, SSE2, code at a fixed address).
+   the link can give is in place (the optimized build, SSE2, code at a fixed address).
 3. **The Linux-named link** still fails checks of class sizes and member offsets.
    [Linux names](docs/names.md#linux-names-the-bridge) explains why. The player's build needs no change.

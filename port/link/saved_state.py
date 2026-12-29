@@ -59,7 +59,7 @@ POOL_NAME_CAPACITY = 32
 POOL_MAXIMUM_COUNT_OFFSET = 0x20
 POOL_SIGNATURE_OFFSET = 0x2c
 POOL_DATA_OFFSET = 0x44
-# the state's first object, behind its header (game_state_allocate_storage), and its class table
+# The first object after the state header (game_state_allocate_storage) and its class table
 FIRST, FIRST_TABLE = 0x1288, "??_7c_game_state_allocator@@6B@"
 MOVE_STEP = 0x10000                 # Windows moves a program by whole pieces of this size
 SET_AGAIN, UNUSED = "set again", "not used"

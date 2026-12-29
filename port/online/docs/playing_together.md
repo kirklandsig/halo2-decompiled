@@ -4,6 +4,7 @@ System Link lets up to 16 people play together on Linux and Windows PCs on
 one home network. Up to four can share a PC. Each PC needs the game's files.
 No account or internet connection is needed. Use a [network you
 trust](strangers_and_failures.md#what-a-stranger-on-the-network-can-send).
+[How the PCs find each other](how_it_works.md#broadcasts) follows a search through the code.
 
 **1. Get the same build on every PC.** If you have matching player folders,
 go to step 2. To make them, install [the tools](../../docs/building.md#the-tools)

@@ -186,7 +186,7 @@ void WINAPI port_D3DDevice_SetPixelShader(DWORD handle)
    and other callers supply a 0xf0-byte definition. They often use the stack
    or reuse g_render_pixel_shader_definition for the next draw. The copy
    keeps later changes from affecting earlier draws.
-   In software, graphics_pixel_colour.c interprets the combiners for each pixel
+   In software, graphics_pixel_colors.c interprets the combiners for each pixel
    or the rasterizer uses a plan built once per draw. Vulkan generates a fragment shader. */
 PORT_GFX_CALL(D3DDevice_SetPixelShaderProgram);
 void WINAPI port_D3DDevice_SetPixelShaderProgram(D3DPIXELSHADERDEF const *program)

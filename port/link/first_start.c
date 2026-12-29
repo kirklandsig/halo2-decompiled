@@ -703,8 +703,9 @@ static void ask_for_copy(void)
 			no_copy(NULL);
 			break;
 		case PORT_ANSWER_NO_WAY:
-			snprintf(text, sizeof(text), "%s Start it with your copy's name behind the start file's: the image of your disc (a file that "
-				"mostly ends in .iso), or the folder that holds the maps folder. It is remembered.", why);
+			snprintf(text, sizeof(text), "%s Put the name of your disc image or game folder after the start file's name. "
+				"The image usually ends in .iso. The game folder contains the maps folder. "
+				"The game remembers your choice.", why);
 			no_copy(text);
 		}
 	}

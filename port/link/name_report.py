@@ -18,8 +18,8 @@ may be a possible call into a library found on the stack.
 The other Windows threads follow, those in the same place on one line.
 
 When the game shows no new picture for 10 seconds, the log can include its threads too. The game reports
-up to 20 such stops per run. The script shows only stops with thread records. They come behind the crashes
-in the same form, the main thread first when present.
+up to 20 such stops per run. The script shows only stops with thread records. It lists them after the crashes
+in the same format, with the main thread first when present.
 
 To read the code, start at report_lines. windows_crashes, linux_crashes and standstills read the report.
 Program names the addresses, and crash_lines makes the lines for one crash.
@@ -50,9 +50,9 @@ LINUX_LINE_RE = re.compile(
     r"(?:(?:, called from|: at|, at) 0x(?P<at>[0-9a-f]{8})(?: in .*?, called from 0x(?P<library_caller>[0-9a-f]{8}))?.*?)?)"
     r"; callers(?P<callers>(?: 0x[0-9a-f]{8})*).*$"
     r"|^port link: (?:signal|frame) 0x.*$", re.M)
-# what the report's maker writes behind a thread's words, or in the place of them all (port/runtime/windows/report.c)
+# port/runtime/windows/report.c adds this note after the thread's stack words or in place of all of them.
 LEFT_OUT_RE = re.compile(r"(?:; stack words:)? \(\d+ that are no place in the program are left out\)$", re.M)
-# the crash in words, behind the threads (port/runtime/windows/start_crash.h): it names the library that a place lies in
+# After the threads, the crash description says where the address lies when known (port/runtime/windows/start_crash.h).
 WINDOWS_WORDS_RE = re.compile(r"^port windows: the program crashed: .*?, exception 0x[0-9a-f]{8} at 0x([0-9a-f]{8})", re.M)
 # a game that shows no new picture any more, and one that does again (port/link/standstill.c); between them a line a thread
 # (port/runtime/fault_report_linux.h, port/runtime/windows/start_watch.h)
@@ -114,7 +114,7 @@ def windows_crashes(text):
 def linux_crashes(text):
     """Read crashes from either the runtime or the link's signal handler.
     Merge a signal line with the preceding crash at the same address.
-    Keep the longer of the two caller lists, behind the runtime's word on who called the library that a crash is in."""
+    Keep the longer caller list. For a crash in a library, put the caller reported by the runtime first if known."""
     crashes = []
     for line in LINUX_LINE_RE.finditer(text):
         fault, frame = FAULT_RE.match(line.group()), FRAME_RE.match(line.group())
@@ -137,8 +137,8 @@ def linux_crashes(text):
 
 def standstills(text, system):
     """A Crash for each time that the game's pictures stopped, with the threads that SYSTEM's program wrote, up to the next
-    such line: the main thread's place, and the others'. system is the word behind "port" in a thread's line: "windows",
-    or "runtime" for Linux."""
+    such line: the main thread's place, and the others'. In a thread's line, system is the word after "port",
+    either "windows" or "runtime" (Linux)."""
     found, heads = [], list(STANDSTILL_RE.finditer(text))
     for head, following in zip(heads, heads[1:] + [None]):
         if not head.group(1):

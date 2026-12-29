@@ -28,8 +28,9 @@ and check-pc.sh are held against them here; port/runtime/test.py has the game's
 own (settings.c) read the same files, on Linux and as a Windows program, and
 holds the file it writes against file_text below.
 
-Begin at check(), which runs all of this. runs() and run_checks() are for the
-game's own runs, which port/runtime/test.py starts.
+Begin at check(), which runs all of this but the game's own runs. Those are
+started by port/runtime/test.py and windows_tests.py. For them output_checks.py
+calls runs(), put_file(), program_for() and run_checks().
 
 Exit status 0 when all of that holds, 1 when not, 2 for an option it does not
 know."""
@@ -62,11 +63,12 @@ TESTS_OWN = ("HALO2_PORT_TEST_",)
 PLAYERS = {"HALO2_PORT_" + name for name in (
     "DRIVE_D COPY_IMAGE CONTENT XBE ROOT DRIVE_U DRIVE_Z WINDOW_FULLSCREEN WIDESCREEN WINDOW_FIT SPLIT_SCREEN_DETAIL "
     "GRAPHICS VULKAN_DEVICE VULKAN_LIGHT SOUND_OUTPUT SOUND_ALSA_DEVICE WINDOW_MOUSE WINDOW_MOUSE_AIM WINDOW_FULLSCREEN_KEY WINDOW_MAP "
-    "WINDOW_MAP_FILE WINDOW_PLAYER GAMEPADS GAMEPAD_SWAP_XY GAMEPAD_KIND GAMEPAD_MAP GAMEPAD_MAP_FILE TILT_AIM "
+    "WINDOW_MAP_FILE WINDOW_MENU_MAP WINDOW_PLAYER GAMEPADS GAMEPAD_SWAP_XY GAMEPAD_KIND GAMEPAD_MAP GAMEPAD_MAP_FILE TILT_AIM "
     "TILT_AIM_SPEED TILT_AIM_INVERT_HORIZONTAL TILT_AIM_INVERT_VERTICAL CAMPAIGN_PLAYERS LOG LOG_MB").split()} | {
         "PORT_ONLINE_HEADSET", "PORT_ONLINE_HEADSET_MICROPHONE", "PORT_ONLINE_HEADSET_EARPIECE", "PORT_ONLINE_ADDRESS",
         "PORT_ONLINE_BROADCAST"}
-# the page with every setting, below port/, and its parts with a table made from settings_table.h: whether those are the player's
+# PAGE: the page with every setting, as a path below port/. TABLES: the headings on it that have a table made from
+# settings_table.h, each with True for the player's settings and False for the variables
 PAGE = pathlib.PurePath("docs/settings.md")
 TABLES = (("## The player's settings", True), ("## Variables for work on the port", False))
 GROUP = re.compile(r"\| \*\*.*\(((?:`\w+/`(?:, )?)+)\)\*\* \|")      # (a table's row that names the folders of those below it)
@@ -162,7 +164,8 @@ def said_by_folder(page):
 
 
 def list_mark(groups):
-    """the mark for the settings a file has, as port_settings_list (settings_written.h) makes it"""
+    """the line that marks the list of settings a file may have. Its number is the 32-bit FNV-1a hash of their names, as
+    port_settings_list (settings_written.h) makes it"""
     number = 2166136261
     for name, setting in settings.known(groups).items():
         for letter in (name + " ").encode() if setting.in_file else b"":
@@ -252,9 +255,10 @@ def range_lines(groups):
 
 
 def own_check():
-    """the names of the made-up trees on which faults() answers wrong; [] when
-    it finds each fault put into one, by its line, and nothing else: whether
-    the check still looks"""
+    """tries faults() on small made-up trees, one in order and the others with
+    a fault put in, to see that the check still looks. Gives the names of the
+    trees on which it answers wrong; [] when it finds each fault, by its line,
+    and nothing else"""
     path = pathlib.PurePath
     code = '/* "HALO2_PORT_COMMENT" */ a = port_setting("HALO2_PORT_A"); b = "HALO2_PORT_DRIVE_%%c"; c = getenv("HALO2_PORT_%s"); // "HALO2_PORT_C"'
     more = [(path("x/y_test.c"), 'getenv("HALO2_PORT_OF_A_TEST")'), (path("x/z.c"), 'getenv("HALO2_PORT_TEST_MODE")'),
@@ -266,6 +270,9 @@ def own_check():
                               '%s("h", "x")\nROW("words")\nSETTING("HALO2_PORT_%s", "%s", "%s")\n' % (kind, row, takes, usual))
 
     def of(row, name, readme="", other=None, **more_of):
+        """the first five words of each line that faults() gives for a made-up tree. ROW: the name in its table; NAME: the
+        one its code reads, both without HALO2_PORT_; README: what the page has behind its two tables; OTHER: the groups
+        the page's tables are made from, where they are not the tree's own; MORE_OF goes to groups_of"""
         groups = groups_of(row, **more_of)
         text = "".join("%s\nwords\n\n%s\nmore\n" % (heading, readme_table(other or groups, own)) for heading, own in TABLES) + "## Next\n"
         return [" ".join(line.split()[:5]) for line in faults([(PAGE, text + readme), (path("x/a.c"), code % name),
@@ -292,14 +299,24 @@ def own_check():
 # ---- the settings file ----
 
 class Case:
-    """a settings file and what a program has to make of it. WANT: the values that come from it (ROOT: the folder it is in);
-    WRONG: the lines it cannot use, by number, or [None] where they are more than the 20 that the game says; GIVEN: the
-    environment, SEEN: values from there; NAMED: the file's own name where it is not the usual one; MODE and AFTER: for a
-    run of the game alone, how it writes the file (settings_file_test.cpp), and the file it leaves, "same" for the one it
-    was given. TELLS: words of the one line about the whole file, "" for any words; SHUT: what nobody may open, the "file" or its "folder", or a "folder
-    in its place"; ROOM: how long a file may grow (for a full disk); SAID: its lines have been said; BESIDE: what a settings
-    file beside the program has, which then lies in a folder of its own; MOVES: the folder in the case's own that the file
-    moves the saves to, where no second settings file may appear"""
+    """a settings file and what a program has to make of it. Each case has a folder of its own.
+
+    WHAT    the case in words, for the messages
+    DATA    the file's bytes; None: there is no file
+    WANT    the values that come from the file; ROOT/ at the start of one is explained at wanted()
+    WRONG   the numbers of the lines it cannot use, or [None] where they are more than the 20 that the game says
+    GIVEN   the environment
+    SEEN    the values that come from the environment
+    NAMED   the file's path in the case's folder, where it is not the usual one
+    MODE    for a run of the game alone: how it writes the file (settings_file_test.cpp has the modes)
+    AFTER   for a run of the game alone: the file it leaves; "same" or None: the one it was given
+    TELLS   words of the one line about the whole file, "" for any words; None: there is no such line
+    SHUT    "file": nobody may read the file; "folder": nobody may write into its folder; "folder in its place": a folder
+            lies where the file should be
+    ROOM    how many bytes long a file may grow (for a full disk)
+    SAID    true where an earlier start has said the lines that cannot be used, so that this one says none
+    BESIDE  the bytes of a settings file beside the program, which then lies in a folder of its own
+    MOVES   the folder in the case's own that the file moves the saves to, where no second settings file may appear"""
 
     def __init__(self, what, data=None, want=None, wrong=(), given=None, seen=None, named=None, mode=None, after=None,
                  tells=None, shut=None, room=None, said=False, beside=None, moves=None):
@@ -316,6 +333,7 @@ MIXED = """\
 HALO2_PORT_LOG_MB = 3
   HALO2_PORT_WINDOW_FULLSCREEN=1 \t
 \tHALO2_PORT_WINDOW_PLAYER\t=\tfirst
+HALO2_PORT_WINDOW_MENU_MAP = a:f, b:q
 HALO2_PORT_WINDOW_MAP =   two  words = and a # sign  \t
 HALO2_PORT_VULKAN_DEVICE = " my card "
 HALO2_PORT_SOUND_ALSA_DEVICE = 'plug:"x"'
@@ -332,6 +350,7 @@ PORT_ONLINE_HEADSET_MICROPHONE = host
 PORT_ONLINE_ADDRESS = 192.0.2.7
 PORT_ONLINE_BROADCAST = 192.0.2.11 ,192.0.2.12,\t203.0.113.11"""
 MIXED_WANT = {"HALO2_PORT_LOG_MB": "3", "HALO2_PORT_WINDOW_FULLSCREEN": "1", "HALO2_PORT_WINDOW_PLAYER": "first",
+              "HALO2_PORT_WINDOW_MENU_MAP": "a:f, b:q",
               "HALO2_PORT_WINDOW_MAP": "two  words = and a # sign", "HALO2_PORT_VULKAN_DEVICE": " my card ",
               "HALO2_PORT_SOUND_ALSA_DEVICE": 'plug:"x"', "HALO2_PORT_WINDOW_FULLSCREEN_KEY": '"f10', "HALO2_PORT_GRAPHICS": "software",
               "PORT_ONLINE_HEADSET": "0,1", "PORT_ONLINE_HEADSET_MICROPHONE": "host", "PORT_ONLINE_ADDRESS": "192.0.2.7",
@@ -387,7 +406,8 @@ HALO2_PORT_GAMEPAD_MAP_FILE = "pads.txt"
 """ % (LETTERS, LETTERS)
 PATHS_WANT = {"HALO2_PORT_DRIVE_U": "ROOT/" + LETTERS, "HALO2_PORT_DRIVE_N": "ROOT/the maps",
               "HALO2_PORT_WINDOW_MAP_FILE": "ROOT/my keys/%s.txt" % LETTERS, "HALO2_PORT_GAMEPAD_MAP_FILE": "ROOT/pads.txt"}
-# a file that moves the saves; the folder it lies in is the choice of a start file, as a folder drives beside the program is
+# a file that moves the saves. MOVES_GIVEN says that a start file chose HALO2_PORT_ROOT, the folder the file lies in, as
+# play.sh does where a folder named drives is beside it. So the file's line goes before that choice
 MOVES = "HALO2_PORT_ROOT = elsewhere\nHALO2_PORT_LOG_MB = 3\n"
 MOVES_WANT = {"HALO2_PORT_ROOT": "ROOT/elsewhere", "HALO2_PORT_LOG_MB": "3"}
 MOVES_GIVEN = {"HALO2_PORT_FILE_FIRST": "HALO2_PORT_ROOT"}
@@ -514,7 +534,8 @@ def file_path(case, root):
 
 
 def make_file(case, root, prefix=""):
-    """the case's file under a folder; ROOT in its text stands for that folder, by the name it has for the program"""
+    """writes the case's file, if it has one, under the folder ROOT and gives its path. @ROOT@ in its text becomes that
+    folder, by the name it has for the program: PREFIX and ROOT. Also makes the folder of MOVES, and does what SHUT says"""
     path = file_path(case, root)
     if case.data is not None or case.shut == "folder":
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -531,7 +552,8 @@ def make_file(case, root, prefix=""):
 
 
 def put_file(extra, root, prefix):
-    """a run's file, and what its process does before it starts (None: nothing)"""
+    """writes the settings file of a run under ROOT. EXTRA: the run's environment, from runs(); PREFIX: as for make_file.
+    Gives a function that the run's process has to call before the program starts, or None where there is nothing to do"""
     case = cases()[int(extra["HALO2_PORT_TEST_CASE"])]
     make_file(case, root, prefix)
 
@@ -564,14 +586,18 @@ def file_data(case, root):
 
 
 def wanted(case, root):
-    """the values a program has with this file; ROOT: how the program is told the folder"""
+    """the values a program has with this file; ROOT: how the program is told the folder. ROOT/ at the start of a wanted
+    value becomes that folder for a drive, since PATHS names the drives by whole paths. For any other name it becomes the
+    folder the file is in, which NAMED may put further down"""
     beside = str(pathlib.PurePosixPath(case.named).parent) + "/" if case.named else ""
     return dict({name: (root + "/" + ("" if name.startswith("HALO2_PORT_DRIVE_") else beside) + value[5:]) if value.startswith("ROOT/") else value
                  for name, value in case.want.items()}, **case.seen)
 
 
 def paths_alike(values):
-    """the values with every path in the host's own spelling: Windows takes both kinds of slash"""
+    """The values as they are. On Windows, which takes both kinds of slash, every path in its own spelling."""
+    if os.name != "nt":
+        return values
     return {name: os.path.normpath(value) if os.path.isabs(value) else value for name, value in values.items()}
 
 
@@ -585,7 +611,7 @@ def python_faults():
             if settings.takes(form, value) != (value in accepted):
                 found.append("settings.takes(%r, %r) disagrees with the range" % (form, value))
     for case in cases():
-        # (Windows has no file that its owner may not read by chmod)
+        # Windows has no file that its owner may not read by chmod.
         if os.name == "nt" and case.shut == "file":
             continue
         with tempfile.TemporaryDirectory(prefix="settings-") as root:
@@ -613,9 +639,9 @@ def shell_part(name):
 
 
 def shell_faults():
-    """what the scripts' reader gets wrong, a line each: every case in dash and bash, for each name the case is about,
-    and ~ for the home folder"""
-    # (the scripts are Linux's, and the bash on a Windows path may be WSL's, which gets none of env)
+    """what the scripts' reader gets wrong, a line each: every case, for each name the case is about, and ~ for the home
+    folder, in dash and in bash. A shell that is not installed is left out, and nothing says so"""
+    # The scripts are Linux's, and the bash on a Windows path may be WSL's, which gets none of env.
     if os.name == "nt":
         return []
     parts, found = {shell_part("play.sh"), shell_part("check-pc.sh")}, []
@@ -628,7 +654,8 @@ def shell_faults():
             with tempfile.TemporaryDirectory(prefix="settings-") as root:
                 path = make_file(case, root)
                 want = {name: value for name, value in wanted(case, root).items() if name not in case.given}
-                # its callers ask it for folders and files alone; any other line is only found
+                # the scripts ask place for folders and files alone, and it makes whole paths of them. in_file gives any
+                # other value as the file has it
                 for ask, names in (("place", [n for n in want if settings.lookup(n, known).takes in ("file", "folder")]),
                                    ("in_file", [n for n in want if settings.lookup(n, known).takes not in ("file", "folder")])):
                     # (a folder for the saves in the environment would go before the one in the file)
@@ -729,8 +756,9 @@ def check():
     files, groups = list(tree_files()), settings.table()
     found = ["the check itself no longer sees %s" % what for what in own_check()] + faults(files, groups) + python_faults() + shell_faults()
     known = settings.known(groups)
-    return found, "settings: %d are read, %d have a line in settings_table.h, %d of them in the player's file, %d files read by three readers: %s" % (
-        len(read_names(files)), len(known), sum(setting.in_file for setting in known.values()), len(cases()),
+    readers = "two readers (the scripts' own needs Linux)" if os.name == "nt" else "three readers"
+    return found, "settings: %d are read, %d have a line in settings_table.h, %d of them in the player's file, %d files read by %s: %s" % (
+        len(read_names(files)), len(known), sum(setting.in_file for setting in known.values()), len(cases()), readers,
         "%d faults" % len(found) if found else "all in order")
 
 

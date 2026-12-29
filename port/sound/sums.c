@@ -45,8 +45,8 @@ static struct lane_gain lane_gain_of(const struct side_gain side[2])
 }
 
 /* Returns the gain at this frame, as glide_back and glide_gain give it for each
-   side, and moves GAIN on to the next frame. TO_GO goes on below zero behind the
-   glide's end, where it counts as zero. */
+   side, and moves GAIN on to the next frame. After the glide ends, TO_GO keeps
+   decreasing, but the gain calculation treats negative values as zero. */
 SUMS_INLINE lanes gliding_gain(struct lane_gain *gain)
 {
     typedef long long bits __attribute__((vector_size(16)));

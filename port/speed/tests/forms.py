@@ -60,7 +60,7 @@ def turn_means_and_summary():
     # (the load doubles in the second round)
     turns = [{"form": form, "round": number, "work": work, "fps": 10.0, "got": 2.0, "draws": 697.0}
              for form, number, work in ((0, 0, 100.0), (1, 0, 80.0), (1, 1, 160.0), (0, 1, 200.0))]
-    rows = first, second = turn_tables.summarise(["start", "end"], turns, 4)
+    rows = first, second = turn_tables.summarize(["start", "end"], turns, 4)
     check("turns: a form against the first of the same round, whatever the load between rounds",
           first["turns"] == second["turns"] == 2 and first["less"] is None and close(second["less"], 0.2) and
           close(second["less_error"], 0) and second["work"] == 120.0 and close(second["most"], 4000 / 120.0), rows)

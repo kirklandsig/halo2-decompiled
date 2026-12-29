@@ -119,7 +119,7 @@ extern "C" int __cdecl __wrap_memfd_create(const char *name, unsigned int flags)
 	return -1;
 }
 extern "C" int __cdecl prctl(int option, ...);
-static bool randomised() { return !(__real_personality(HOST_PERSONALITY_QUERY) & HOST_ADDR_NO_RANDOMIZE); }
+static bool randomized() { return !(__real_personality(HOST_PERSONALITY_QUERY) & HOST_ADDR_NO_RANDOMIZE); }
 #else
 extern "C" __declspec(dllimport) void *__stdcall GetCurrentProcess(void);
 extern "C" __declspec(dllimport) void *__stdcall VirtualAllocEx(void *process, void *address, unsigned long size,
@@ -307,7 +307,7 @@ static void check_layout(int again, const char *mode)
 
 	if (test_same(mode, "stack"))
 		TEST_CHECK("port_host_places_again", "with the stack's size lowered, not by a layout of another kind",
-			!randomised());
+			!randomized());
 	else if (test_same(mode, "no-start"))
 	{
 		host_limit stack[2] = {0, 0};
@@ -316,14 +316,14 @@ static void check_layout(int again, const char *mode)
 			stack[0] == 200 << 20 /* output_checks.py, PLACES_STACK */);
 	}
 	else if (again == 1 && !getenv("PORT_TEST_NO_PERSONALITY"))
-		TEST_CHECK("port_host_places_again", "first by a start with a fixed layout", !randomised());
+		TEST_CHECK("port_host_places_again", "first by a start with a fixed layout", !randomized());
 	else if (again > 1 && !getenv("PORT_TEST_FIXED_LAYOUT"))
 		TEST_CHECK("port_host_places_again", "by starts laid out anew where one with a fixed layout did not help",
-			randomised());
+			randomized());
 
 	if (getenv("PORT_TEST_NO_PERSONALITY"))
 		TEST_CHECK("port_host_places_again", "without leave to choose the layout, by starts laid out anew",
-			randomised());
+			randomized());
 }
 #endif
 

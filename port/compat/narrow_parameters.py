@@ -45,7 +45,7 @@ READ_AS_NARROW = re.compile(READ_AS % NARROW)
 # Match the function name and parameters at the end of the declaration that functions_of joins into one line.
 # The parameters can contain parentheses of their own.
 SIGNATURE = re.compile(r"([~\w:]+)\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)\s*(?:const\s*)?$")
-# clang's warning of a cast: the file, the line, the old type and the new one, each with the type behind its name if it has one
+# clang reports the file, line and both types in a cast warning. An alias may be followed by its underlying type.
 CAST = re.compile(r"^(\S+?):(\d+):\d+: warning: cast from '([^']*)'(?: \(aka '([^']*)'\))? to '([^']*)'"
                   r"(?: \(aka '([^']*)'\))? converts to incompatible function type", re.M)
 

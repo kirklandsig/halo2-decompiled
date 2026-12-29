@@ -7,7 +7,7 @@ struct frame_answers
 	unsigned long count, microseconds;
 };
 
-/* Both counters include answers from earlier frames. */
+/* Return the number of answers and the microseconds spent on them between snapshots. */
 static struct frame_answers answers_between(const struct port_window_status *before,
 	const struct port_window_status *after)
 {

@@ -191,7 +191,7 @@ static void plain_states(void)
 		D3DDevice_SetTexture(s, NULL);
 }
 
-static void colours(float x, float y, float width, float height, DWORD turn)
+static void draw_gradient(float x, float y, float width, float height, DWORD turn)
 {
 	static float const none[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 	DWORD const colors[4] = { 0xff4060a0 ^ turn, 0x80e0c020 ^ turn, 0x20109060 ^ turn, 0xc0f0f0f0 ^ turn };
@@ -264,7 +264,7 @@ static void pictures(void)
 		D3DDevice_SetRenderTarget(i == SURFACE_SWIZZLED ? level : &targets[i], NULL);
 		set_viewport(0, 0, side, side);
 		D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff102030, 1.0f, 0);
-		colours(0.0f, 0.0f, (float)side, (float)side, i * 0x00301020);
+		draw_gradient(0.0f, 0.0f, (float)side, (float)side, i * 0x00301020);
 	}
 	D3DDevice_SetRenderTarget(back, depth);
 	set_viewport(0, 0, WIDTH, HEIGHT);
@@ -311,7 +311,7 @@ static void pass_draw(kept const &k, float x, float y)
 			which == SURFACE || which == WORDS ? (float)SIDE : 64.0f;
 	}
 
-	/* The pass leaves the combiner constants to the draw. Choose values that give visible colours. */
+	/* The pass leaves the combiner constants to the draw. Choose values that give visible colors. */
 	for (int i = 0; i < 8; i++)
 	{
 		program.PSConstant0[i] = 0x90a0b0c0u - i * 0x08102018u;
@@ -355,7 +355,7 @@ static unsigned long draw_all(DWORD sums[MOST], unsigned long made[MOST])
 	{
 		int const last = first + CELLS < pass_count ? first + CELLS : pass_count;
 		D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff203040, 1.0f, 0);
-		colours(0.0f, 0.0f, (float)WIDTH, (float)HEIGHT, 0);
+		draw_gradient(0.0f, 0.0f, (float)WIDTH, (float)HEIGHT, 0);
 		for (int i = first; i < last; i++)
 		{
 			unsigned long const before = made_at_draws();
@@ -578,8 +578,8 @@ int main(int count, char **words)
 	int const rank = count > 1 ? atoi(words[1]) : 1;
 	if (!prepare_device(count > 2))
 		return 1;
-	/* Before the first depth layer the port draws a test of its own on some cards (depth_test.cpp checks it).
-	   Its shapes are made at their draws. Leave it out, so that only the game's passes are counted. */
+	/* Exclude the automatic depth check so its pipelines do not count toward the game's passes.
+	   host/layers_test.c checks the automatic choice. */
 	port_pixel_layers_nearer_choose(0.0f);
 
 	int const told = collect_passes(rank, before);

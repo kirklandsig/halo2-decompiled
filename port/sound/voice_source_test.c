@@ -27,7 +27,7 @@ enum {
     batches_per_second = 12, frames_per_batch = sound_output_rate / batches_per_second
 };
 
-static const DWORD front_left = 0, front_right = 1, centre = 2;
+static const DWORD front_left = 0, front_right = 1, center = 2;
 static int failures;
 static double left[most_frames], right[most_frames];
 static struct sound_mix mix;
@@ -156,8 +156,8 @@ static void verdict(const char *name, long at_left, long at_right)
 }
 
 /* What two speakers get of a list with both front bins, one rear bin (REAR)
-   and the centre: the root of the squares of a side's front and rear, and
-   1/sqrt(2) of the centre on each side. */
+   and the center: the root of the squares of a side's front and rear, and
+   1/sqrt(2) of the center on each side. */
 static void placed_levels(const LONG *volumes, unsigned rear, double out[2])
 {
     double level[4];
@@ -466,7 +466,7 @@ static void speakers_and_levels(void)
     verdict("two_talkers_bins_0_and_1", differs(left, 6000, want_a, close), differs(right, 6000, want_b, close));
     check("talkers_dry_after_playing", sound_voice_held(0) == 0 && sound_voice_held(1) == 0, NULL);
 
-    /* bins 0, 1 and 2: each side gets the front and 1/sqrt(2) of the centre */
+    /* bins 0, 1 and 2: each side gets the front and 1/sqrt(2) of the center */
     route(2, 3, all, NULL);
     sound_voice_enable(2, 1);
     talk(2, sound_a, lead_samples);
@@ -474,9 +474,9 @@ static void speakers_and_levels(void)
     expect_a(sound_a, lead_samples, 0, 1 + 0.7071067811865475);
     verdict("bins_0_1_2", differs(left, 6000, want_a, close), differs(right, 6000, want_a, close));
 
-    /* a pair's volume (hundredths of a decibel), and the centre alone */
+    /* a pair's volume (hundredths of a decibel), and the center alone */
     route(3, 1, &front_left, &quieter);
-    route(4, 1, &centre, NULL);
+    route(4, 1, &center, NULL);
     sound_voice_enable(3, 1);
     sound_voice_enable(4, 1);
     talk(3, sound_a, lead_samples);
@@ -486,7 +486,7 @@ static void speakers_and_levels(void)
     talk(4, sound_a, lead_samples);
     mix_frames(lead_frames);
     expect_a(sound_a, lead_samples, 0, 0.7071067811865475);
-    verdict("centre_bin_both_sides", differs(left, lead_frames, want_a, close), differs(right, lead_frames, want_a, close));
+    verdict("center_bin_both_sides", differs(left, lead_frames, want_a, close), differs(right, lead_frames, want_a, close));
 
     /* no bins given: front left and right at full volume */
     sound_voice_route(5, NULL);

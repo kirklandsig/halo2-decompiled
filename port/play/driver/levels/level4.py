@@ -182,7 +182,7 @@ SLOW_STICK = 0.5
 # Vehicle type 0 has four wheels. Type 2 is small and carries a gun.
 # Each entry gives (distance to stand from the seat, seat offset (forward, left), approach angles in degrees).
 # Angles are relative to the vehicle's heading. To enter, face the seat marker from its approach side
-# with the unit's centre within 1.25 of it.
+# with the unit's center within 1.25 of it.
 RIDES = {0: (0.85, (0.07, 0.26), (80, 45, 115, 25, 135)), 2: (0.7, (0.18, 0.0), (180, 125, -125, 95, -95, 150, -150))}
 # Each vehicle kind's radius. The base clearance is 1.1 plus 0.55 times this radius.
 # The driver can increase the steering offset by up to 40 percent.
@@ -210,7 +210,7 @@ ARMS = {"waves4": ARMS_YARD, "gate4": ARMS_YARD, 1016: ARMS_YARD,
         1023: ARMS_19 + ((((63.85, 8.85, -1.57),), (62.6, 64.2, 7.2, 9.2)),),
         1021: ARMS_27, 1029: ARMS_27, 1034: ARMS_31, 1031: ARMS_31, 1037: ARMS_31}
 # Run toward these volumes when both weapons are dry. The last volume goal, 1065, allows a run with rounds left too.
-# RUSH gives the horizontal distance from each volume's centre at which the run can begin.
+# RUSH gives the horizontal distance from each volume's center at which the run can begin.
 RUSH_DRY = GOALS[GOALS.index(1052):GOALS.index("end4")]
 RUSH = dict.fromkeys(RUSH_DRY[1:], 60.0)
 # (from 1019 to 1029 marksmen stand round a crossing and in the passage behind it: a unit that stops there to fight loses
@@ -224,7 +224,7 @@ LAST_RUN = 905.0
 FIGHT_FOR = (1041,)
 # the two strong ones out of the yard's gate: nothing from the front harms them and no script waits for them, so they
 # are left alone unless one stands in the way
-ARMOURED = {1016: (31,), 1017: (31,), 1018: (31,)}
+ARMORED = {1016: (31,), 1017: (31,), 1018: (31,)}
 # In volume 87 the driver waits up to 1,800 ticks for all players, including the third and fourth in a shared campaign.
 # It skips the wait if any follower is seated.
 FOR_BOTH = (1087,)

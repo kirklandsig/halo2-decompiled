@@ -1,6 +1,27 @@
 # The controls
 
-What each key and the mouse do, and how to give a button another key.
+## In menus
+
+| Press | What it does |
+| --- | --- |
+| W, A, S, D or the arrow keys | Move or change a choice |
+| Space, Enter or a left click | Choose (A) |
+| Escape, Backspace or B | Go back (B) |
+| Tab or Y | Y |
+| X | X |
+| Q | White |
+| E | Black |
+
+Press Escape at the title to start. In play it opens the pause menu.
+Release it and press it again to go back. A key or mouse button held
+as the controls change does nothing until you release it.
+
+**Entering a name** keeps the play bindings for the game's on-screen
+keyboard. Use the arrows to move, Enter to pick a letter and Escape to
+accept the name. E or R erases a letter, F inserts a space, and C or Z
+switches case. The mouse buttons move the cursor.
+
+## In play
 
 | Press | The gamepad's | In the game's own layout |
 | --- | --- | --- |
@@ -9,15 +30,15 @@ What each key and the mouse do, and how to give a button another key.
 | mouse; I, J, K, L | right stick | look |
 | left mouse button | right trigger | fire |
 | right mouse button | left trigger | throw a grenade; with a weapon in each hand, fire the left one |
-| space, Enter | A | jump; choose in a menu |
-| Q, Backspace | B | strike; go back in a menu |
+| space, Enter | A | jump |
+| Q, Backspace | B | strike |
 | E, R | X | reload; held (from about a fifth of a second on), change the weapon in the hand for the one on the ground, get in or out, use |
 | 1, a notch of the mouse wheel | Y | the other weapon carried; 1 held, take the one on the ground into the left hand |
 | G | black | the other kind of grenade |
 | F | white | in the campaign the light, or the camouflage for a player who has that instead |
-| left Control, C | left stick pressed | hold to crouch. On the ground, let go of the movement keys before pressing it |
+| left Control, C | left stick pressed | hold to crouch, even at a full run |
 | middle mouse button, Z | right stick pressed | zoom, and back |
-| arrow keys | the pad's directions | move through a menu; held, another step every quarter of a second (in a menu of two choices the second step leads back to the first) |
+| arrow keys | the pad's directions | direction pad |
 | Escape | start | the pause screen |
 | Tab | back | the scores of a shared game, while held |
 | F11, Alt+Enter | none: the window's own | full screen on and off |
@@ -41,7 +62,7 @@ applies. With
 By default the keyboard takes the lowest free gamepad port. While it has
 a port of its own, whoever presses Start or A first at the title becomes
 [player one](../../runtime/docs/gamepads.md).
-On the keyboard that means Escape, Enter or Space. A press that skips
+On the keyboard that means Escape, Enter, Space or a left click. A press that skips
 the opening film does not count.
 
 With `HALO2_PORT_WINDOW_PLAYER=first` the keyboard shares the first
@@ -49,6 +70,12 @@ gamepad's port. The Mac app starts this way. Otherwise, with four
 gamepads plugged in, the keyboard shares the fourth. The game reads
 both devices as one player. While they share a port, a press at the
 title does not change the order of the players.
+
+In split screen the keys follow the player at the keyboard, even as
+player two. You get the menu keys when the game pauses or a menu takes
+your controller's buttons. You keep the play keys when a script holds
+the view still, during a scene or when another player alone opens a menu.
+With `HALO2_PORT_WINDOW_PLAYER=first` they follow player one.
 
 If the shared gamepad is unplugged and the game asks for it, press
 a key or mouse button that works a gamepad button or pushes a stick,
@@ -90,9 +117,55 @@ button zooms. The middle mouse button and Z no longer zoom.
   `map: "white:shift" is left out: ...`, with the names there are. `check-pc` tells the player
   that the log has such a line, or that a file of keys could not be used.
 
-Use the name of the gamepad button, such as `a`, even if you only want to change
-the key for jumping. `a:f` makes F both jump and choose in a menu. Space and Enter
-lose both jobs. The game's settings screen can change what a button does.
+### Keys for single actions
+
+To zoom with a right click on foot, fire the left weapon with the same
+click when carrying two, and throw a grenade with G, write
+
+    HALO2_PORT_WINDOW_MAP = leftweapon:mouseright, zoom:mouseright, grenade:g
+
+With the default map this takes G from Black and the right click from
+the left trigger. The log names both buttons. Add `black:h` to the same
+line to switch grenade types with H. You can add vehicle actions too.
+
+| Name | What the key does | When it works |
+| --- | --- | --- |
+| `zoom` | Zoom in or out | On foot without a second weapon in hand |
+| `grenade` | Throw the selected grenade | On foot without a second weapon in hand |
+| `leftweapon` | Fire the left weapon | On foot with a weapon in each hand |
+| `boost` | Boost | Driving a vehicle with boost |
+| `brake` | Brake | Driving on wheels, tracks or skids |
+| `handbrake` | Hold the handbrake | Driving a vehicle with a handbrake |
+| `secondary` | Use the vehicle's secondary fire | Controlling a gun with a secondary input or a second gun with a primary input, even from the driver's seat. If neither applies, a third input on B works outside multiplayer |
+| `trick` | Request a roll or loop | Flying a vehicle that can do tricks, while steering sideways or back without boost |
+
+The first action on a key that fits the situation presses its button in
+your gamepad layout, so the game's usual limits and any other effects
+of that button still apply. When you gain or lose a second weapon,
+change seats, enter or leave a vehicle, release the action key and press
+it again.
+
+### Menu keys
+
+Actions work only in play. The log points out any you put in
+`HALO2_PORT_WINDOW_MENU_MAP`. Unless you set that line, a key you assign
+to a gamepad button in the play map or its file keeps that job in menus
+and the other keys keep their menu defaults. For example, `a:f` makes F
+jump and also choose, alongside Space, Enter and a left click.
+Removing a play binding with `none` leaves the menu defaults in place.
+To remove a menu binding too, use `none` on the menu line.
+At the title, Escape starts the game by default. A button you assign
+to Escape in the menu map takes precedence.
+
+A menu line starts from the menu defaults alone and uses the same rules.
+With these two lines F jumps in play and goes back in menus.
+
+    HALO2_PORT_WINDOW_MAP = a:f
+    HALO2_PORT_WINDOW_MENU_MAP = b:f, b:escape, b:backspace
+
+### Button and key names
+
+The game's settings screen can change what a gamepad button does.
 
 | Button | The game's |
 | --- | --- |
@@ -164,3 +237,11 @@ mouse puts the stick just past the game's own dead zone, which the game takes of
 so the slowest motion turns the view and the game sees the speed in a straight line. The
 walk key's part is placed the same way: 0.5 is half of the stick's way as the game sees
 it.
+
+**Starting a crouch.** On the first read of the left stick button the game
+requires less than half strength to crouch on the ground. The window eases
+a full push to 20,883 counts straight ahead or 14,941 on each axis of a
+diagonal. The game removes 9,000 counts per axis and scales a diagonal by
+the square root of two. Those are the largest whole pushes below the limit.
+The next read has the full push again. A real gamepad keeps its own
+stick position, even when it shares the keyboard's port.

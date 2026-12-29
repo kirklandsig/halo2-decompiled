@@ -5,7 +5,7 @@
     python3 port/compat/same_code.py COMMIT --files src/weapons/weapons.cpp
     python3 port/compat/same_code.py COMMIT --this-port --name g_old=g_new
 
-For work that is meant to change no behaviour: new names, a macro written out, a `volatile` or an assembly block taken
+For work that is meant to change no behavior: new names, a macro written out, a `volatile` or an assembly block taken
 out. The console's checker shows that such work kept the console's code, but it never sees what the source has under
 GAME_BUILD, and another compiler may take a line differently that made no difference to the console's.
 
@@ -24,7 +24,7 @@ It clears build/port/same-code/ before putting its files there.
 
 A small program of its own comes first: two renamed ones must come out the same, and nine changed ones must not. The exit
 status is 0 when nothing differs, 1 when something does: read each function named, since other code need not be other
-behaviour.
+behavior.
 
 --this-port builds COMMIT's source with this checkout's port/ too, so that only the game's source is compared, where the
 port's own headers have changed as well. If a file of COMMIT uses a library name that port/platform no longer has, it does

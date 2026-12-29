@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* Tracks gamepads and memory units and looks up the drive letters of mounted units.
+/* Tracks gamepads and memory units. For missing controllers see player_slots_update.cpp.
    Start with input_update_all. It checks for device changes, reads buttons and sticks,
    measures how long buttons stay down and sends rumble settings to connected gamepads. */
 
@@ -88,7 +88,8 @@ void input_close_all(void)
 }
 
 // Opens the gamepads that were plugged in, closes those that were pulled out and passes the changes on.
-// A gamepad change can end a movie. Memory units only leave the time of their last change.
+// input_on_gamepad_change can end a movie. For the reconnect prompt, player_slots_update
+// in player_slots_update.cpp checks the open gamepad handles separately.
 // @retail 0x124aa0
 void input_update_device_changes(void)
 {

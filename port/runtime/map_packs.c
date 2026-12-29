@@ -519,15 +519,15 @@ static int port_is_patch(const char *rest)
 size_t port_map_pack_path(const char *console_path, char *host_path, size_t size)
 {
 	struct port_package package;
-	const char *rest, *behind = package.folder;
+	const char *rest, *source_path = package.folder;
 	if (!port_package_behind(console_path, &package, &rest, NULL))
 		return 0;
 	if (port_is_patch(rest))
 	{
-		behind = package.patch;
+		source_path = package.patch;
 		rest += strlen(rest);
 	}
-	return snprintf(host_path, size, "%s", behind) < (int)size ? (size_t)(rest - console_path) : 0;
+	return snprintf(host_path, size, "%s", source_path) < (int)size ? (size_t)(rest - console_path) : 0;
 }
 
 long port_map_pack_start(const char *console_path)

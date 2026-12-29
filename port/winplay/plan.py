@@ -24,7 +24,7 @@ Each subsequent request gets one JSON line in reply.
     "margins" [m, ...]                  in place of planning/search.py's MARGINS
 
 The reply repeats "id". "way" is null or a list of [x, y, z, how] points after the start.
-Each point gives the unit's centre in world coordinates and how to reach it (walk, drop or jump).
+Each point gives the unit's center in world coordinates and how to reach it (walk, drop or jump).
 "whole" means the route reaches a goal or joins the saved route. The caller supplies the rest after a join.
 "left" is the horizontal distance to the target or box center, set to zero on a join.
 "length" is the horizontal distance along the route before shortening it.

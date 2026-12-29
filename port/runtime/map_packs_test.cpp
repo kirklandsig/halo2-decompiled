@@ -338,8 +338,8 @@ static void test_later_packs()
 	TEST_CHECK("ReadFile", "the first map's patch.lvl is the first record", gives_record("t:\\content\\000115b9", map_of('a')));
 	TEST_CHECK("ReadFile", "the second map's is the second", gives_record("t:\\content\\000115ba", map_of('b')));
 	TEST_CHECK("ReadFile", "the fifth map's is the fifth", gives_record("t:\\content\\000115bd", map_of('e')));
-	TEST_CHECK("ReadFile", "a record behind a bad one is found", gives_record("t:\\content\\000115c0", map_of('h')));
-	TEST_CHECK("ReadFile", "and one behind bytes that are no record", gives_record("t:\\content\\000115c1", map_of('i')));
+	TEST_CHECK("ReadFile", "find a record after a bad one", gives_record("t:\\content\\000115c0", map_of('h')));
+	TEST_CHECK("ReadFile", "find a record after unrelated bytes", gives_record("t:\\content\\000115c1", map_of('i')));
 	TEST_CHECK("ReadFile", "where patch_v3.lvl has no record that can be used, patch.lvl counts",
 		gives_record("t:\\content\\000115c7", map_of('o')));
 	TEST_CHECK("CreateFileA", "the fifth map opens", opens("t:\\content\\000115bd\\map_e.map"));

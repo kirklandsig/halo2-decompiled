@@ -55,7 +55,7 @@ def dead_probes(text, va, decls=DEFAULT_DECLS):
 def width_probes(text, va, lines=30):
     """Return (label, source text) pairs with one local narrowed or widened.
     Consider declarations up to lines newlines after the opening brace.
-    Changing a type can change the function's behaviour."""
+    Changing a type can change the function's behavior."""
     start, end = find_body(text, va)
     body = text[start:end]
     out = []
@@ -126,7 +126,7 @@ def main():
 
     def key(row):
         """Put the baseline first (-1) and failures last (one million).
-        Rank the rest by score, favouring MATCH on ties."""
+        Rank the rest by score, favoring MATCH on ties."""
         label, result = row
         if label == 'baseline':
             return (-1, 0)

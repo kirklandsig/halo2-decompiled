@@ -27,7 +27,7 @@ def answer_columns():
 def tutorial_report_tables():
     """Check column order and the device report when group readings are absent or zero."""
     walk = player_report.walk_table([{"run second": 0, "what": "walk", "inside": False}], "volume.tsv")
-    assert walk[0] == "| Run second | What | Turned | Moved | To the way point | To the centre | Way point | Inside |"
+    assert walk[0] == "| Run second | What | Turned | Moved | To the way point | To the center | Way point | Inside |"
     assert walk[2] == "| 0 | walk | - | - | - | - | - | False |"
 
     control = device.DeviceAnswer({})
@@ -90,7 +90,7 @@ def timed_steps_made(world, answer, prefix):
 def device_answer():
     """The device answer (--answer-device) against a stand-in level: the spiral stops near the flag, the player walks to the
     control's front, turns the view onto it and presses the action button until the group reads 1.0; the stick's turn way and
-    the reads' sizes are learnt (a turn stick that turns the other way, a look inverted, a slower walk). The pushes are timed
+    the reads' sizes are learned (a reversed turn stick, inverted look, slower walk). The pushes are timed
     in reads ("+Nr"), each with a note."""
     # The first frame must supply a sample even when the run lasts less than half a second.
     first, answer = device_answer_world(limit=DeviceWorld.FRAME)
@@ -105,7 +105,7 @@ def device_answer():
         d = a.device
         assert d.state == "done" and w.group == 1.0 and w.uses >= 1, (name, d.state, d.rows[-6:])
         assert a.phase == "device" and d.set_at is not None and d.presses >= 1, (name, d.summary())
-        assert math.hypot(w.eye[0] - w.centre[0], w.eye[1] - w.centre[1]) < 1.3, name
+        assert math.hypot(w.eye[0] - w.center[0], w.eye[1] - w.center[1]) < 1.3, name
         assert any(r["what"].startswith("forward") for r in d.rows) and all(r["phase"] == "device" for r in d.rows), name
         assert timed_steps_made(w, a, "the device:"), (name, "a step not made")
         notes.append("%s: set at %.0f s, %d pushes" % (name, d.set_at, len(d.rows)))
@@ -172,7 +172,7 @@ def device_watches():
     """The watches the answer adds: the chains for object 79, group 6 and flag 1."""
     specs = device.device_specs()
     for role, spec in (("flag", "g_scenario->0x1e4->0x5c:f32x3"), ("group", "g_device_groups->0x44->0x4c:f32"),
-                       ("centre", "g_object_headers->0x44->0x3bc->0x30:f32x3"), ("type", "g_object_headers->0x44->0x3b7:u8")):
+                       ("center", "g_object_headers->0x44->0x3bc->0x30:f32x3"), ("type", "g_object_headers->0x44->0x3b7:u8")):
         assert specs[role] == spec, (role, specs[role])
     assert specs["group flags"] == device.group_spec(0x10006, 2, "u16") == "g_device_groups->0x44->0x4a:u16"
     assert device.device_specs(group=0x10006)["group"] != device.group_spec(0x10006)
@@ -187,7 +187,7 @@ def device_round_step():
     d, turns = device.DeviceAnswer(dict(DEVICE_COLS)), []
     d.place_to_stand = lambda r: [-1, 0, 0]
     d._turn = lambda view, pad, now, second, r, want, why: turns.append(want)
-    r = {"centre": [0, 0, 0], "point": [1, 0, 0], "direction": [1, 0, 0]}
+    r = {"center": [0, 0, 0], "point": [1, 0, 0], "direction": [1, 0, 0]}
     assert d.go(None, None, 0.0, 0.0, r)
     assert len(turns) == 1 and abs(turns[0] + 120.0) < 1e-6, turns
 
@@ -281,7 +281,7 @@ def volume_box_test():
     inside = lambda p: geometry.volume_inside(p, position, forward, up, [0.8, 0.8, 2.0])[0]
     assert inside([0.3, 0.0, 0.8]) and inside([0.3 + 0.35 * 0.7071, 0.35 * 0.7071, 0.8])
     assert not inside([0.9, 0.0, 0.8]) and not inside([0.3, 0.0, 1.9]), "the box test"
-    c = geometry.volume_centre(position, forward, up, [0.8, 0.8, 2.0])
+    c = geometry.volume_center(position, forward, up, [0.8, 0.8, 2.0])
     assert max(abs(x - y) for x, y in zip(c, [0.3, 0.0, 0.8])) < 1e-9, c
 
 
@@ -450,7 +450,7 @@ def volume_next():
 @check
 def volume_option():
     """--answer-volume needs --answer-device, adds the volume's watches (the scenario's trigger
-    volumes, 0x44 bytes each, at +0x10c, their count at +0x108; the unit's centre; the global) and is kept in the settings."""
+    volumes, 0x44 bytes each, at +0x10c, their count at +0x108; the unit's center; the global) and is kept in the settings."""
     # Importing test_view at module load would register its checks ahead of this file's checks.
     from winplay.tests.test_view import read_settings
 
@@ -459,7 +459,7 @@ def volume_option():
                      "volume forward": "g_scenario->0x10c->0xc:f32x3", "volume up": "g_scenario->0x10c->0x18:f32x3",
                      "volume position": "g_scenario->0x10c->0x24:f32x3",
                      "volume extents": "g_scenario->0x10c->0x30:f32x3",
-                     "unit centre": "g_object_headers->0x44->0x7d0->0x30:f32x3",
+                     "unit center": "g_object_headers->0x44->0x7d0->0x30:f32x3",
                      "hint global": "g_hs_global_values->0x44->0x2244:i32"}, specs
     assert volume.volume_specs(5, 166, -1)["volume extents"] == "g_scenario->0x10c->0x184:f32x3" and \
         "hint global" not in volume.volume_specs(5, 166, -1)

@@ -186,7 +186,7 @@ bool cache_files_load_map(char const *map_name)
 	// Fit the level's data to the game's tables, or release a level that the game cannot start.
 	PORT_ONLY(result = result && level_data_fits_or_dispose(&scenario_index);)
 
-	// Release the cache slot on failure. The caller releases the memory stage.
+	// Release the cache slot on failure. main_load_from_options in map_resource_startup.cpp frees the map heap.
 	if (!result)
 	{
 		if (cache_file_globals.tag_memory)
@@ -214,7 +214,7 @@ bool cache_files_load_map(char const *map_name)
 }
 
 // Waits for pending reads, releases the map's cache slot and clears the cache's tag pointers.
-// The caller owns the map's memory stage and clears the scenario and globals pointers.
+// The caller manages the map heap and clears the scenario and globals pointers.
 // @retail 0x122af0
 void cache_files_dispose_map(void)
 {

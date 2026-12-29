@@ -4,8 +4,8 @@
    record was found at any offset. The layout is unconfirmed, so the search uses each map's file name and
    the number in its own file.
 
-   A record holds the path to its map's file and right behind it the map's number. port_entries_find looks for both and
-   says in the log where they stand, so that a report can settle the file's form. port_record_of_entry makes a record of
+   The map number immediately follows the path field in a record. port_entries_find looks for both and
+   logs their offsets so a report can confirm the layout. port_record_of_entry makes a record of
    what stands from there on, if every check holds: the entries lie evenly, each is at least as long as a record from its
    path on and at most MORE_BYTES longer, and the words, the flags and the limits of teams are as a record has them. */
 
@@ -26,7 +26,7 @@ enum
 {
 	FIRST_NUMBERS = 4,                            /* of the list, for the log */
 	FROM_PATH = PATCH_BYTES - PATCH_MAP_PATH,     /* a record from its map's path on */
-	NUMBER_PLACE = PATCH_MAP_ID - PATCH_MAP_PATH, /* how far behind the path the number stands in a record */
+	NUMBER_PLACE = PATCH_MAP_ID - PATCH_MAP_PATH, /* byte offset of the map number from the start of the path */
 	NUMBER_FARTHEST = 0x200,                      /* and how far it is looked for, for the log */
 	/* the most bytes that an entry may have beyond FROM_PATH, and that the file may have besides its whole entries */
 	MORE_BYTES = 64
@@ -39,14 +39,15 @@ static int port_is_printable(unsigned char byte)
 	return byte >= ' ' && byte <= '~';
 }
 
-/* Returns how many bytes behind START the map's number stands, or 0 if it is not within NUMBER_FARTHEST bytes. The number has
-   four bytes and may begin at any byte. If it is there more than once, the nearest counts. */
-static long port_number_behind(const struct port_pack_list *list, long start, unsigned long number)
+/* Return the byte offset of the first match for the map number after START, or 0 if none begins within NUMBER_FARTHEST
+   bytes. Zero means the map number is unavailable and is never searched for.
+   A four-byte number can start at any byte. */
+static long port_number_offset(const struct port_pack_list *list, long start, unsigned long number)
 {
-	long behind;
-	for (behind = 1; number && behind <= NUMBER_FARTHEST && start + behind + 4 <= list->length; behind++)
-		if (port_word_at(list->bytes + start + behind) == number)
-			return behind;
+	long offset;
+	for (offset = 1; number && offset <= NUMBER_FARTHEST && start + offset + 4 <= list->length; offset++)
+		if (port_word_at(list->bytes + start + offset) == number)
+			return offset;
 	return 0;
 }
 
@@ -73,18 +74,18 @@ static void port_entry_find(const struct port_pack_list *list, struct port_pack_
 	const int first = map->name[0] | 0x20; /* (as a small letter. This one byte is compared first, as most places fail by it) */
 	long at;
 	map->place = -1;
-	map->number_behind = 0;
-	for (at = 0; at + letters < list->length && map->number_behind != NUMBER_PLACE; at++)
+	map->number_offset = 0;
+	for (at = 0; at + letters < list->length && map->number_offset != NUMBER_PLACE; at++)
 	{
-		long start, behind;
+		long start, offset;
 		if ((list->bytes[at] | 0x20) != first || strncasecmp((const char *)list->bytes + at, map->name, (size_t)letters) != 0 ||
 			(start = port_path_begin(list, at, letters)) < 0)
 			continue;
-		behind = port_number_behind(list, start, map->number);
-		if (map->place >= 0 && behind != NUMBER_PLACE)
+		offset = port_number_offset(list, start, map->number);
+		if (map->place >= 0 && offset != NUMBER_PLACE)
 			continue;
 		map->place = start;
-		map->number_behind = behind;
+		map->number_offset = offset;
 	}
 }
 
@@ -116,7 +117,7 @@ int port_entries_find(struct port_packs *found, const struct port_pack_list *lis
 	{
 		struct port_line line = {"", 0};
 		port_entry_find(list, &maps[i]);
-		is_cut |= maps[i].number_behind == NUMBER_PLACE && list->length - maps[i].place < FROM_PATH;
+		is_cut |= maps[i].number_offset == NUMBER_PLACE && list->length - maps[i].place < FROM_PATH;
 		LINE_ADD(&line, "pack %d, map file %d: ", found->packs, i + 1);
 		if (maps[i].place < 0)
 			LINE_ADD(&line, "no path in " PORT_PATCHES_NAME " leads to it");
@@ -124,8 +125,8 @@ int port_entries_find(struct port_packs *found, const struct port_pack_list *lis
 			LINE_ADD(&line, "its path begins at byte %ld of " PORT_PATCHES_NAME, maps[i].place);
 		if (!maps[i].number)
 			LINE_ADD(&line, ", and its own file does not say its number");
-		else if (maps[i].number_behind)
-			LINE_ADD(&line, ", its number stands %ld bytes behind that", maps[i].number_behind);
+		else if (maps[i].number_offset)
+			LINE_ADD(&line, ", its number stands %ld bytes behind that", maps[i].number_offset);
 		else if (maps[i].place >= 0)
 			LINE_ADD(&line, ", its number is not near it");
 		LINE_ADD(&line, ".");
@@ -138,7 +139,7 @@ long port_entry_same(const struct port_pack_list *list, const struct port_pack_m
 {
 	const long from = map->place + PATCH_NAMES - PATCH_MAP_PATH, most = PATCH_BYTES - PATCH_NAMES;
 	long same = 0;
-	if (map->place < 0 || !map->number_behind)
+	if (map->place < 0 || !map->number_offset)
 		return -1;
 	while (same < most && from + same < list->length && list->bytes[from + same] == record[PATCH_NAMES + same])
 		same++;
@@ -161,7 +162,7 @@ static long port_entry_length(const struct port_pack_list *list, const struct po
 		if (i == map_index || maps[i].place < 0)
 			continue;
 		if (!apart)
-			return 0; /* (two files whose names differ behind the first dot alone) */
+			return 0; /* two maps matched the same path */
 		if (!nearest || apart < nearest)
 			nearest = apart;
 	}
@@ -183,8 +184,8 @@ const char *port_record_of_entry(const struct port_pack_list *list, const struct
 		return "no path there leads to the map's file";
 	if (!maps[map_index].number)
 		return "the map's file does not say its number";
-	if (maps[map_index].number_behind != NUMBER_PLACE)
-		return "the map's own number does not stand right behind its path";
+	if (maps[map_index].number_offset != NUMBER_PLACE)
+		return "the map number does not immediately follow the path field";
 	length = port_entry_length(list, maps, count, map_index);
 	if (length < FROM_PATH || length > FROM_PATH + MORE_BYTES)
 		return "its paths do not stand as far apart as records are long";

@@ -35,7 +35,7 @@ def player_level_columns():
     watcher = SimpleNamespace(specs=[(spec,) for spec in (direction, unit, point, unit)])
     args = SimpleNamespace(level_cell=0, level_fine=0, ways=None, plan_ways=False, save_at=[], keep_saves=False)
     level = setup.make_level(args, setup.Columns(watcher), watcher, None, None, "", None)
-    assert level.cols == {"point": 2, "direction": 0, "unit centre": 1}
+    assert level.cols == {"point": 2, "direction": 0, "unit center": 1}
 
 
 @check
@@ -79,7 +79,7 @@ def player_vertical_hunt():
         enemy["at"][2] += height
         player.sight[enemy["index"]] = {"at": player.last_second, "seen": -10, "sees": False}
         here = at_east(0)
-        player.begin_hunt(0, here["unit centre"])
+        player.begin_hunt(0, here["unit center"])
         assert not player.hunt_step(None, None, 0, common.LEVEL_HUNT_AFTER, here)
         assert not player.hunts and not player.hunt_left
         player.planner = Mock()
@@ -370,7 +370,7 @@ def player_volume_time():
         assert answer.summary()["seconds inside"] == 3.2
         answer.state, answer.extents = "inside", [1, 1, 1]
         answer.came_out = Mock()
-        answer.note_place(6.23, {"second": 6.23, "unit centre": [2, 0, 0], "volume position": [0, 0, 0],
+        answer.note_place(6.23, {"second": 6.23, "unit center": [2, 0, 0], "volume position": [0, 0, 0],
                                  "volume forward": [1, 0, 0], "volume up": [0, 0, 1], "volume extents": answer.extents})
         assert answer.inside_since is None and answer.summary()["seconds inside"] == 3.2
 
@@ -476,7 +476,7 @@ def player_charge_progress():
     """A charge teaches the walking rate even when it takes the unit farther from the volume."""
     player = fight_answer()
     player._row = Mock(return_value={})
-    player.centre, player.no_gain = [-5, 0, 1], 2
+    player.center, player.no_gain = [-5, 0, 1], 2
     player.fight = {"charges": 0, "note": {"charges": 0}}
     shot = SimpleNamespace(enemy={"index": 4, "distance": 3, "at": [3, 0, 1]})
     answer = view.ViewAnswer(0)
@@ -503,7 +503,7 @@ def player_way_selection():
 def player_way_target():
     """Start the way with the volume count in the current box, even when the count is zero or absent."""
     player, r = quiet_answer(), at_east(0)
-    player.index, player.centre, player.begin_way = 9, [4, 0, 1], Mock()
+    player.index, player.center, player.begin_way = 9, [4, 0, 1], Mock()
     for box, count in ((None, None), ({}, None), ({"volume count": 0}, 0), ({"volume count": 30}, 30)):
         player.box, player.trip = box, {"view at": None}
         player.begin_walk(5, r)
@@ -544,7 +544,7 @@ def player_dodge_velocity():
     player.vital_recent = []
     assert player.own_velocity() == [0, 0]
     for gap in (0.39, 0.4, 1.5, 1.51, math.nan):
-        player.vital_recent = [{"second": 0, "centre": [0, 0, 0]}, {"second": gap, "centre": [gap, -gap, 1]}]
+        player.vital_recent = [{"second": 0, "center": [0, 0, 0]}, {"second": gap, "center": [gap, -gap, 1]}]
         expected = [1, -1] if gap in (0.4, 1.5) else [0, 0]
         assert player.own_velocity() == expected, gap
 

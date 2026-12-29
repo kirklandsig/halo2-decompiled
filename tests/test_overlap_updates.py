@@ -1,8 +1,10 @@
-"""Compare how the retail and rebuilt game update a query volume's overlaps.
+"""Check which objects physlib_world_refilter_volume_overlaps adds or removes when
+the collision filter changes.
 
-Pytest supplies both images through solver_images. Unicorn runs the overlap
-and array code in each image. The test supplies the broad phase, filter,
-volume and allocator callbacks and compares their order and arguments.
+test_overlap_updates compares the heap and callback logs from both images.
+Run.hook supplies the broad phase, filter, volume and allocator callbacks.
+WorldCall sets up Unicorn memory, the stack and callback returns for this
+test and the other world tests.
 """
 import struct
 
@@ -10,7 +12,7 @@ import pytest
 pytest.importorskip('unicorn')
 from unicorn import UC_HOOK_CODE
 from unicorn import x86_const as r
-from test_solver_rows import HEAP, STACK, STOP, solver_images  # noqa: F401
+from test_solver_rows import HEAP, STACK, STOP, symbol, solver_images  # noqa: F401
 
 WORLD, OBJECT, BROAD, FILTER_OWNER = [HEAP + n for n in (0, 0x300, 0x400, 0x500)]
 OBJECT_TABLE, BROAD_TABLE, FILTER_TABLE = [HEAP + n for n in (0x600, 0x700, 0x800)]
@@ -18,12 +20,6 @@ OTHERS = [HEAP + 0x1000 + 0x100 * i for i in range(12)]
 LISTENERS = [HEAP + 0x2000 + 0x100 * i for i in range(12)]
 MEMORY, MEMORY_TABLE, STACK_BLOCK = [HEAP + n for n in (0x3000, 0x3100, 0x4000)]
 ALLOCATE, RELEASE, OVERFLOW, FREE_OVERFLOW, BOX, QUERY, ACCEPT, ADD, REMOVE, CHANGED = [STOP + 16 * i for i in range(1, 11)]
-
-
-def symbol(mapping, name):
-    values = {s.va for s in mapping.find(name)}
-    assert len(values) == 1, (name, values)
-    return values.pop()
 
 
 def initial(seed, overflow):
@@ -59,15 +55,12 @@ def initial(seed, overflow):
     return bytes(data)
 
 
-class Run:
-    def __init__(self, uc, entry, allocator, helpers, seed, overflow, mutate, precision):
-        self.uc, self.entry, self.helpers = uc, entry, helpers
-        self.seed, self.overflow, self.mutate, self.precision = seed, overflow, mutate, precision
-        self.events, self.calls, self.live = [], {name: 0 for name in helpers.values()}, {}
-        self.next_block, self.filters, self.pairs = HEAP + 0x6000, 0, None
-        self.count = [-2, 0, 1, 2, 3, 5, 7, 9][seed % 8]
-        self.notify = [0, 1, 0x80, 0xff][seed % 4]
-        uc.mem_write(HEAP, initial(seed, overflow))
+class WorldCall:
+    """Set up the world tests' emulated memory, stack and callback returns."""
+
+    def load_world(self, data, allocator, memory):
+        uc = self.uc
+        uc.mem_write(HEAP, data)
         uc.mem_write(STOP, b'\xc3' * 4096)
         try:
             uc.mem_map(0, 4096)
@@ -75,7 +68,7 @@ class Run:
             pass
         # Unicorn maps fs:[0] to address zero. Check that the exception chain is restored.
         self.put(0, 'I', 0x12345678)
-        self.put(allocator, 'I', MEMORY)
+        self.put(allocator, 'I', memory)
         self.hook_id = uc.hook_add(UC_HOOK_CODE, self.hook)
 
     def words(self, at, count=1):
@@ -95,6 +88,94 @@ class Run:
         self.uc.reg_write(r.UC_X86_REG_EIP, self.words(sp)[0])
         self.uc.reg_write(r.UC_X86_REG_ESP, sp + 4 + cleanup)
 
+    def prepare_call(self, receiver, *args):
+        uc, sp = self.uc, STACK + 0x8000 + self.seed % 4 * 4
+        uc.mem_write(STACK, b'\xcc' * 65536)
+        self.put(sp, 'I' * (1 + len(args)), STOP, *args)
+        saved = {r.UC_X86_REG_EBX: 0x11223344, r.UC_X86_REG_ESI: 0x22334455,
+                 r.UC_X86_REG_EDI: 0x33445566, r.UC_X86_REG_EBP: 0x44556677}
+        for reg, value in {**saved, r.UC_X86_REG_ESP: sp, r.UC_X86_REG_ECX: receiver,
+                           r.UC_X86_REG_EAX: 0, r.UC_X86_REG_EDX: 0,
+                           r.UC_X86_REG_EFLAGS: 2, r.UC_X86_REG_FPCW: self.precision,
+                           r.UC_X86_REG_FPTAG: 0xffff, r.UC_X86_REG_FPSW: 0,
+                           r.UC_X86_REG_MXCSR: 0x1f80}.items():
+            uc.reg_write(reg, value)
+        return sp, saved
+
+
+class Run(WorldCall):
+    def __init__(self, uc, entry, allocator, helpers, seed, overflow, mutate, precision):
+        self.uc, self.entry, self.helpers = uc, entry, helpers
+        self.seed, self.overflow, self.mutate, self.precision = seed, overflow, mutate, precision
+        self.events, self.calls, self.live = [], {name: 0 for name in helpers.values()}, {}
+        self.next_block, self.filters, self.pairs = HEAP + 0x6000, 0, None
+        self.count = [-2, 0, 1, 2, 3, 5, 7, 9][seed % 8]
+        self.notify = [0, 1, 0x80, 0xff][seed % 4]
+        self.load_world(initial(seed, overflow), allocator, MEMORY)
+
+    def write_bounds(self, sp, receiver):
+        assert receiver == OBJECT
+        box = self.words(sp + 4)[0]
+        # The query must receive both four-float bounds bit for bit,
+        # including signed zeros, infinities and the NaN payload.
+        bits = [0x3f800000, 0xbf800000, 0, 0x80000000,
+                0x7f800000, 0xff800000, 0x7fc12345, self.seed]
+        self.put(box, '8I', *bits)
+        self.events.append(('box', tuple(bits)))
+        self.done(sp, 4)
+
+    def query_overlaps(self, sp, receiver):
+        assert receiver == BROAD
+        box, self.pairs = self.words(sp + 4, 2)
+        assert tuple(self.words(box, 8)) == self.events[-1][1]
+        data, count, flags, block, capacity = self.words(self.pairs, 5)
+        # The high bit marks borrowed storage. The low bits hold the capacity in pairs.
+        assert (data, count, flags, block, capacity) == (STACK_BLOCK, 0, 0x80000010, STACK_BLOCK, 16)
+        self.put(self.pairs + 4, 'i', self.count)
+        for index in range(max(0, self.count)):
+            other = OBJECT + 12 if (index + self.seed) % 5 == 0 else OTHERS[(index + self.seed) % 12]
+            self.put(data + index * 8, '2I', 0x12340000 + index, other + 16)
+        self.events.append(('query', self.count))
+        self.done(sp, 8)
+
+    def filter_pair(self, uc, sp, receiver):
+        assert receiver == FILTER_OWNER + 8
+        result, own, other = self.words(sp + 4, 3)
+        assert own == OBJECT + 12 and other in OTHERS
+        accepted = [0, 1, 0x80, 0xff][(self.seed + self.filters) % 4]
+        self.events.append(('filter', own, other, accepted))
+        self.put(result, 'B', accepted)
+        self.filters += 1
+        if self.mutate:
+            data, count = self.words(self.pairs, 2)
+            if self.mutate == 'relocate' and self.filters == 1:
+                replacement = HEAP + 0x4500
+                uc.mem_write(replacement, bytes(uc.mem_read(data, 128)))
+                self.put(self.pairs, 'I', replacement)
+                data = replacement
+            # Rewrite every pair, including the one being filtered. The
+            # caller reads its handle again when appending the candidate.
+            for index in range(count):
+                self.put(data + index * 8 + 4, 'I', OTHERS[11] + 16)
+            if self.filters == 1 and count > 3:
+                self.put(self.pairs + 4, 'I', 3)
+        self.done(sp, 12, result)
+
+    def notify_pair(self, uc, pc, sp, receiver):
+        other = self.words(sp + 4)[0]
+        assert receiver == OBJECT or receiver in LISTENERS
+        assert other in OTHERS or other == OBJECT + 12
+        flag = uc.mem_read(sp + 8, 1)[0] if pc == ADD else None
+        if pc == ADD:
+            assert flag == 1
+        self.events.append(('add' if pc == ADD else 'remove', receiver, other, flag))
+        if self.mutate and receiver == OBJECT:
+            # Only kind 2 receives a matching callback on the other volume.
+            # Change the kind before the caller decides whether to send it.
+            self.put(other + 24, 'I', 0 if self.words(other + 24)[0] == 2 else 2)
+            self.put(other + 32, 'I', LISTENERS[11])
+        self.done(sp, 8 if pc == ADD else 4)
+
     def hook(self, uc, pc, size, unused):
         """Count calls to the image's array helpers and simulate the virtual calls at STOP + 16*i."""
         if pc in self.helpers:
@@ -103,64 +184,13 @@ class Run:
             return
         sp, receiver = uc.reg_read(r.UC_X86_REG_ESP), uc.reg_read(r.UC_X86_REG_ECX)
         if pc == BOX:
-            assert receiver == OBJECT
-            box = self.words(sp + 4)[0]
-            # The query must receive both four-float bounds bit for bit,
-            # including signed zeros, infinities and the NaN payload.
-            bits = [0x3f800000, 0xbf800000, 0, 0x80000000,
-                    0x7f800000, 0xff800000, 0x7fc12345, self.seed]
-            self.put(box, '8I', *bits)
-            self.events.append(('box', tuple(bits)))
-            self.done(sp, 4)
+            self.write_bounds(sp, receiver)
         elif pc == QUERY:
-            assert receiver == BROAD
-            box, self.pairs = self.words(sp + 4, 2)
-            assert tuple(self.words(box, 8)) == self.events[-1][1]
-            data, count, flags, block, capacity = self.words(self.pairs, 5)
-            # The high bit marks borrowed storage. The low bits hold the capacity in pairs.
-            assert (data, count, flags, block, capacity) == (STACK_BLOCK, 0, 0x80000010, STACK_BLOCK, 16)
-            self.put(self.pairs + 4, 'i', self.count)
-            for index in range(max(0, self.count)):
-                other = OBJECT + 12 if (index + self.seed) % 5 == 0 else OTHERS[(index + self.seed) % 12]
-                self.put(data + index * 8, '2I', 0x12340000 + index, other + 16)
-            self.events.append(('query', self.count))
-            self.done(sp, 8)
+            self.query_overlaps(sp, receiver)
         elif pc == ACCEPT:
-            assert receiver == FILTER_OWNER + 8
-            result, own, other = self.words(sp + 4, 3)
-            assert own == OBJECT + 12 and other in OTHERS
-            accepted = [0, 1, 0x80, 0xff][(self.seed + self.filters) % 4]
-            self.events.append(('filter', own, other, accepted))
-            self.put(result, 'B', accepted)
-            self.filters += 1
-            if self.mutate:
-                data, count = self.words(self.pairs, 2)
-                if self.mutate == 'relocate' and self.filters == 1:
-                    replacement = HEAP + 0x4500
-                    uc.mem_write(replacement, bytes(uc.mem_read(data, 128)))
-                    self.put(self.pairs, 'I', replacement)
-                    data = replacement
-                # Rewrite every pair, including the one being filtered. The
-                # caller reads its handle again when appending the candidate.
-                for index in range(count):
-                    self.put(data + index * 8 + 4, 'I', OTHERS[11] + 16)
-                if self.filters == 1 and count > 3:
-                    self.put(self.pairs + 4, 'I', 3)
-            self.done(sp, 12, result)
+            self.filter_pair(uc, sp, receiver)
         elif pc in (ADD, REMOVE):
-            other = self.words(sp + 4)[0]
-            assert receiver == OBJECT or receiver in LISTENERS
-            assert other in OTHERS or other == OBJECT + 12
-            flag = uc.mem_read(sp + 8, 1)[0] if pc == ADD else None
-            if pc == ADD:
-                assert flag == 1
-            self.events.append(('add' if pc == ADD else 'remove', receiver, other, flag))
-            if self.mutate and receiver == OBJECT:
-                # Only kind 2 receives a matching callback on the other volume.
-                # Change the kind before the caller decides whether to send it.
-                self.put(other + 24, 'I', 0 if self.words(other + 24)[0] == 2 else 2)
-                self.put(other + 32, 'I', LISTENERS[11])
-            self.done(sp, 8 if pc == ADD else 4)
+            self.notify_pair(uc, pc, sp, receiver)
         elif pc == CHANGED:
             assert receiver == OBJECT and self.notify
             self.events.append(('changed',))
@@ -192,17 +222,8 @@ class Run:
 
     def run(self):
         """Run one refilter call and return the heap, callback events and helper call counts."""
-        uc, sp = self.uc, STACK + 0x8000 + self.seed % 4 * 4
-        uc.mem_write(STACK, b'\xcc' * 65536)
-        self.put(sp, '3I', STOP, OBJECT, self.notify)
-        saved = {r.UC_X86_REG_EBX: 0x11223344, r.UC_X86_REG_ESI: 0x22334455,
-                 r.UC_X86_REG_EDI: 0x33445566, r.UC_X86_REG_EBP: 0x44556677}
-        for reg, value in {**saved, r.UC_X86_REG_ESP: sp, r.UC_X86_REG_ECX: WORLD,
-                           r.UC_X86_REG_EAX: 0, r.UC_X86_REG_EDX: 0,
-                           r.UC_X86_REG_EFLAGS: 2, r.UC_X86_REG_FPCW: self.precision,
-                           r.UC_X86_REG_FPTAG: 0xffff, r.UC_X86_REG_FPSW: 0,
-                           r.UC_X86_REG_MXCSR: 0x1f80}.items():
-            uc.reg_write(reg, value)
+        uc = self.uc
+        sp, saved = self.prepare_call(WORLD, OBJECT, self.notify)
         try:
             uc.emu_start(self.entry, STOP, count=150000)
             assert uc.reg_read(r.UC_X86_REG_EIP) == STOP

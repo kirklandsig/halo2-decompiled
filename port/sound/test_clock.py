@@ -207,7 +207,9 @@ def device_problems(data, number, sound):
         return [] if whole else [f"device 2: {same} frames of its sound, then others"], same
     minimum = LEAST_CUT_S[number] * FRAMES_PER_SECOND
     valid_cut = same == stereo_frames(rest) and minimum <= same < stereo_frames(sound)
-    return [] if valid_cut else [f"device {number}: {same} frames of its sound, {stereo_frames(rest)} behind the silence"], same
+    if valid_cut:
+        return [], same
+    return [f"device {number}: {same} matching frames out of {stereo_frames(rest)} frames after the silence"], same
 
 
 def split_devices(data):
@@ -319,4 +321,4 @@ def order_wave_part(bench, check):
     problems = [] if opened == ["1", "0", "1"] else [f"opened {opened}"]
     problems += [] if frames == [(1, 1)] * 256 + [(3, 3)] * 256 else [f"{len(frames)} frames, {frames[:1]} to {frames[-1:]}"]
     problems += [] if run.stderr == ["sound: could not open wave output, using silence"] else [f"said {run.stderr}"]
-    check("a device that could not open the file takes nothing from it: the next goes on behind the first", problems)
+    check("after a failed open, the next device appends to the first block in the wave file", problems)

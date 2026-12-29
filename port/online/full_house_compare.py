@@ -670,7 +670,7 @@ def same_jumps(exchange, names, later=""):
 
 
 # what a line of a copy's NAME-looks is about (full_house_test_looks.h's LOOK_ numbers)
-LOOKS = ("name, colours, emblem or team", "emblem on the body", "first weapon", "second weapon", "camouflage", "overshield")
+LOOKS = ("name, colors, emblem or team", "emblem on the body", "first weapon", "second weapon", "camouflage", "overshield")
 NAME, EMBLEM, WEAPON, SECOND_WEAPON, CAMOUFLAGE, OVERSHIELD = range(len(LOOKS))
 
 
@@ -711,7 +711,7 @@ def same_looks(exchange, names, later="", finds=False):
 
     faces = len({value for player in players for _, value in host.get(player * len(LOOKS) + NAME, [])})
     pairs = times(SECOND_WEAPON, lambda weapon: weapon != -1)
-    print("  %d players with %d names, colours and emblems; a weapon came to a first hand %d times and to a second %d times; "
+    print("  %d players with %d names, colors and emblems; a weapon came to a first hand %d times and to a second %d times; "
           "camouflaged %d times, an overshield %d times: they look %s on all %d copies" % (
               len(players), faces, times(WEAPON, lambda weapon: weapon != -1), pairs, times(CAMOUFLAGE, lambda on: on == 1),
               times(OVERSHIELD, lambda on: on == 1), "NOT the same" if different else "the same", len(lists)))

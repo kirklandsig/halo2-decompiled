@@ -154,16 +154,16 @@ static real ground_or_height(real x, real y, real height)
 	return ground_at(x, y, height, &z) ? z : height;
 }
 
-/* place n of the table beside a vehicle whose origin is centre. It is on the
+/* place n of the table beside a vehicle whose origin is center. It is on the
    ground, which is looked for from 1 above the origin to 4 below, or else at
    the origin's height. Returns the angle of its side */
-static double beside_place(const point3f *centre, const real *vehicle_forward, long n, real *ground)
+static double beside_place(const point3f *center, const real *vehicle_forward, long n, real *ground)
 {
 	double angle = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]) + QUARTER_TURN +
 		(double)BESIDE_PLACES[n].side * EIGHTH_TURN;
-	ground[0] = centre->x + BESIDE_PLACES[n].distance * (real)cos(angle);
-	ground[1] = centre->y + BESIDE_PLACES[n].distance * (real)sin(angle);
-	ground[2] = ground_or_height(ground[0], ground[1], centre->z);
+	ground[0] = center->x + BESIDE_PLACES[n].distance * (real)cos(angle);
+	ground[1] = center->y + BESIDE_PLACES[n].distance * (real)sin(angle);
+	ground[2] = ground_or_height(ground[0], ground[1], center->z);
 	return angle;
 }
 
@@ -192,7 +192,7 @@ struct s_beside_search
 };
 
 /* Search from first_entry until a place passes and count refusals in the game totals too. */
-static void search_beside(long unit_index, long vehicle, const point3f *centre, const real *vehicle_forward, long first_entry,
+static void search_beside(long unit_index, long vehicle, const point3f *center, const real *vehicle_forward, long first_entry,
 	const bool *moving, real given[][3], long given_count, bool seat_test, s_beside_search *search)
 {
 	memset(search, 0, sizeof(*search));
@@ -203,7 +203,7 @@ static void search_beside(long unit_index, long vehicle, const point3f *centre, 
 		seat_reason_text why = "";
 		search->side = BESIDE_PLACES[at].side;
 		search->distance = BESIDE_PLACES[at].distance;
-		search->angle = beside_place(centre, vehicle_forward, at, search->ground);
+		search->angle = beside_place(center, vehicle_forward, at, search->ground);
 		int reason = place_refused(search->ground, moving, given, given_count, &volume);
 		if (reason == PLACE_ACCEPTED && seat_test && !seat_test_at_place(vehicle, unit_index, search->ground, why))
 			reason = PLACE_SEAT_TEST;
@@ -280,10 +280,10 @@ static bool put_beside_vehicle(long i, long unit_index, long vehicle, long first
 	if (placed_count[i] && placed_try[i] == this_try - 1 && player_unit_position(i, now))
 		off = horizontal_step(now, placed_where[i]);
 	placed_try[i] = this_try;
-	point3f centre;
+	point3f center;
 	s_beside_search search;
-	object_get_world_position(vehicle, &centre);
-	search_beside(unit_index, vehicle, &centre, (const real *)&((s_object_common_datum *)object)->forward, first_entry,
+	object_get_world_position(vehicle, &center);
+	search_beside(unit_index, vehicle, &center, (const real *)&((s_object_common_datum *)object)->forward, first_entry,
 		moving, given, *given_count, seat_test, &search);
 	tell_beside_search(i, vehicle, this_try, &search);
 	if (!search.found)
@@ -292,12 +292,12 @@ static bool put_beside_vehicle(long i, long unit_index, long vehicle, long first
 		return false;
 	}
 	memcpy(given[(*given_count)++], search.ground, sizeof(search.ground));
-	point3f place = {{search.ground[0], search.ground[1], centre.z + UNIT_CLEARANCE}};
+	point3f place = {{search.ground[0], search.ground[1], center.z + UNIT_CLEARANCE}};
 	vector3f forward = {{-(real)cos(search.angle), -(real)sin(search.angle), 0.0f}};
 	put_upright(unit_index, place, forward);
 	if (placing_is_told(i))
 		printf("%splayer %ld is put beside vehicle 0x%lx (%ld of %ld here, at %.3f %.3f %.3f): side %ld, %.1f away, at game time %ld (try %ld; "
-			"it stood %.2f from its last place)\n", who, i, (unsigned long)vehicle, slot, count, centre.x, centre.y, centre.z, search.side,
+			"it stood %.2f from its last place)\n", who, i, (unsigned long)vehicle, slot, count, center.x, center.y, center.z, search.side,
 			search.distance, game_ticks(), this_try, off);
 	placed_where[i][0] = place.x;
 	placed_where[i][1] = place.y;

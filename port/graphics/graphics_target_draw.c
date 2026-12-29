@@ -27,8 +27,8 @@
 
 /* ---- drawing in the memory ---- */
 
-/* the bytes of the colour word a draw may write: D3DRS_COLORWRITEENABLE has a bit for each (the game sets 0x1010101
-   for all four, and 0x10101 for the colours without the alpha, which is the top byte) */
+/* the bytes of the color word a draw may write: D3DRS_COLORWRITEENABLE has a bit for each (the game sets 0x1010101
+   for all four, and 0x10101 for the colors without the alpha, which is the top byte) */
 static DWORD port_write_mask(void)
 {
 	return (D3D__RenderState[D3DRS_COLORWRITEENABLE] & PORT_WRITE_RGBA) * 0xffu;
@@ -342,8 +342,8 @@ static unsigned port_target_inside(struct port_triangle *triangles, unsigned cou
 
 /* ---- the corners as both paths take them ---- */
 
-/* each corner moved to the 1/256 step that both rasterisers cover pixels by (port_raster_snap_corners; a place too far
-   out stays as it is). So the planes of the depth, the colours and the coordinates go through the same corners the
+/* each corner moved to the 1/256 step that both rasterizers cover pixels by (port_raster_snap_corners; a place too far
+   out stays as it is). So the planes of the depth, the colors and the coordinates go through the same corners the
    pixels are chosen by. Otherwise a thin triangle's pixels would lie outside its planes' corners, with a depth up to a
    tenth of the range off */
 static void port_target_step_corners(struct port_triangle *triangles, unsigned count)
@@ -362,7 +362,7 @@ static void port_target_step_corners(struct port_triangle *triangles, unsigned c
 }
 
 /* the depth bias (D3DRS_ZBIAS), which the game sets to 1 or 8 for what it lays on a surface already drawn
-   (render_device.cpp). Each step of it, 16 at most, brings a triangle towards the eye by one step of the depth word and by the
+   (render_device.cpp). Each step of it, 16 at most, brings a triangle toward the eye by one step of the depth word and by the
    change of its depth across one pixel, so that no pixel of it lies behind the surface's, whose triangles are cut
    another way. The console's own step is not known: this one is a choice (docs/picture_rules.md). On z the corners'
    depths move; on w their w does, by a 64th at most and never past the near plane */

@@ -203,8 +203,8 @@ DWORD sound_cursor(const struct sound_format *format, uint64_t phase, const stru
     return bytes < span->bytes ? (DWORD)bytes : span->bytes;
 }
 
-/* How many source frames are read at a time. One more is read behind them,
-   for the line from the last of them to the next. A fast voice needs more
+/* How many source frames are read at a time. Read one extra frame
+   to interpolate across the chunk boundary. A fast voice needs more
    for a block and reads again on the way. */
 enum { source_chunk = 512 };
 
@@ -259,9 +259,9 @@ unsigned sound_mix_span(const struct sound_format *format, struct sound_player *
         unsigned k = 0;
         source_frames(format, player, span, next, base, last, source);
         /* At the output's own rate a voice that is on a frame stays on one,
-           and its samples can be copied. Not while the processor rounds
-           down: there the loop makes -0 of a zero with a smaller sample
-           behind it, and both ways have to give the same bits. */
+           and its samples can be copied. When rounding down, the loop produces
+           -0 for a zero followed by a negative sample. Skip the copy in
+           this mode so the two paths give identical bits. */
         enum { MXCSR_RC_MASK = 0x6000, MXCSR_RC_DOWN = 0x2000 };
         if (player->step == frame_unit && !fraction && frames <= source_chunk &&
             (__builtin_ia32_stmxcsr() & MXCSR_RC_MASK) != MXCSR_RC_DOWN) {
@@ -303,7 +303,7 @@ static int16_t quantize(double value)
 
 /* The four further speakers' sums and all six speakers' samples of the one
    block that is being rendered (struct sound_mix; under the device's lock). */
-static struct sound_pair centre_low[sound_block_frames], rear[sound_block_frames];
+static struct sound_pair center_low[sound_block_frames], rear[sound_block_frames];
 static int16_t speakers[sound_output_most_channels * sound_block_frames];
 
 /* The next COUNT frames of everything that plays. Without an output, or
@@ -317,11 +317,11 @@ static void render(unsigned count)
         memset(mix->dry, 0, count * sizeof(*mix->dry));
         for (unsigned i = 0; i < sound_rooms; ++i)
             memset(mix->send[i], 0, count * sizeof(*mix->send[i]));
-        mix->centre_low = mix->rear = NULL;
+        mix->center_low = mix->rear = NULL;
         if (sound_output_channels() == 6) {
-            mix->centre_low = centre_low;
+            mix->center_low = center_low;
             mix->rear = rear;
-            memset(centre_low, 0, count * sizeof(*centre_low));
+            memset(center_low, 0, count * sizeof(*center_low));
             memset(rear, 0, count * sizeof(*rear));
         }
     }
@@ -332,13 +332,13 @@ static void render(unsigned count)
     sound_voice_mix(mix, count);
     if (mix) {
         sound_bus_mix(mix, count);
-        if (mix->centre_low) {
+        if (mix->center_low) {
             for (unsigned i = 0; i < count; ++i) {
                 int16_t *frame = speakers + sound_output_most_channels * i;
                 frame[speaker_front_left] = quantize(mix->dry[i].left);
                 frame[speaker_front_right] = quantize(mix->dry[i].right);
-                frame[speaker_centre] = quantize(mix->centre_low[i].left);
-                frame[speaker_low] = quantize(mix->centre_low[i].right);
+                frame[speaker_center] = quantize(mix->center_low[i].left);
+                frame[speaker_low] = quantize(mix->center_low[i].right);
                 frame[speaker_rear_left] = quantize(mix->rear[i].left);
                 frame[speaker_rear_right] = quantize(mix->rear[i].right);
             }

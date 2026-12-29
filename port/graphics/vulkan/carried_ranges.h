@@ -53,7 +53,7 @@ static int port_vk_carry_all_busy;                /* the ranges overflowed the t
 /* what is counted for the notes (port_vulkan_carry_counts, in this order) */
 enum
 {
-	PORT_CARRY_PARKED,      /* colour images parked with pixels carried, including swizzled ones */
+	PORT_CARRY_PARKED,      /* color images parked with pixels carried, including swizzled ones */
 	PORT_CARRY_FILLED,      /* images filled over carried bytes */
 	PORT_CARRY_SETTLED,     /* times carried bytes came to the memory, with a wait if needed */
 	PORT_CARRY_REUSED,      /* parked images taken up again */

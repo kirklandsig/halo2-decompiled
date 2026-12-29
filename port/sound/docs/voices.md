@@ -67,5 +67,5 @@ wait, `catch_up` for cuts and `mix_talker` for playback in `voice_source.c`.
 
 From one player's microphone to the other's mix a voice takes about 0.15 s, on one PC.
 The team's radio has a default limit of 10 s per transmission. On the speakers
-the game sends radio speech to [the front pair and the centre](mixing.md#placed-sounds)
+the game sends radio speech to [the front pair and the center](mixing.md#placed-sounds)
 at full level, whatever the distance.

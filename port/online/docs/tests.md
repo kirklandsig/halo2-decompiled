@@ -159,7 +159,7 @@ came back. Only a PC that slept, or got its other address outside a game, may st
 also says what each copy sent a second in the map, how fast each copy's game ran, how far the copies had the players from where the
 host had them, and the most memory each copy held. The relay delays and loses nothing unless asked to.
 
-**What everybody looks like,** in every game: the name, colours and emblem, the weapon in each hand, camouflage and an
+**What everybody looks like,** in every game: the name, colors and emblem, the weapon in each hand, camouflage and an
 overshield (`full_house_test_looks.h`). It has to be the same on all copies. Every copy also has to get each announcement of the
 host's once: who killed whom, a flag taken, a new leader (`full_house_test_messages.h`).
 

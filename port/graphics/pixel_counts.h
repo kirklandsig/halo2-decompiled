@@ -25,7 +25,7 @@ enum port_vulkan_pixel_count
 	/* The rest is counted under the check alone (HALO2_PORT_GRAPHICS_CHECK),
 	   which compares the images with the memory at each presented frame. */
 
-	/* the colour images' pixels one step from the memory's in a byte, two to
+	/* the color images' pixels one step from the memory's in a byte, two to
 	   four, and more; then, of the first two, those where the software path
 	   marked a blend at the same coordinates on any target in the frame (PORT_CLOSE_BLEND) */
 	PORT_VKP_NEAR, PORT_VKP_SMALL, PORT_VKP_FAR, PORT_VKP_NEAR_BLENDED, PORT_VKP_SMALL_BLENDED,

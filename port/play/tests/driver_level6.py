@@ -265,7 +265,7 @@ def gallery_doors_in_turn():
     """Each door of the last room's gallery is gone to in its turn, and the unit goes through the one that opens. It
     clears any previous grid search before approaching the door."""
     w = Waits("halls6", since=5000)
-    went, w.d.approach = [], lambda goal, box, *a, **k: went.append(geometry.centre(box)[1])
+    went, w.d.approach = [], lambda goal, box, *a, **k: went.append(geometry.center(box)[1])
     for tick, pos, doors, y in ((5010, (127.0, 0.0, 26.5), (0.0, 0.0), 6.4),
                                 (5600, (122.5, 6.4, 28.0), (0.0, 0.0), None),
                                 (6210, (122.5, 6.4, 28.0), (0.0, 0.0), -6.4),

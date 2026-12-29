@@ -134,7 +134,7 @@ static void port_vk_recording_begin(struct port_vk_recording *draw, struct port_
 #define PORT_VK_WIDE static inline __attribute__((always_inline))
 
 /* Lanes 0 to 2 hold the three corners' x, y, z, w and fog values. Lane 3 is unused.
-   Colours and texture coordinates stay in the source triangle or vertex array.
+   Colors and texture coordinates stay in the source triangle or vertex array.
    The wide writer gathers indexed corners directly from the vertices (port_vulkan_pixel_draw_places).
    The z-plane calculation and the fallback writer still use a port_triangle. */
 struct port_vk_corners
@@ -222,7 +222,7 @@ PORT_VK_WIDE void port_vk_copy_colors_and_texcoords(struct port_vk_corners const
 struct port_vk_wide
 {
 	__m128 fx, fy;                /* corner positions less a half, as the planes take them */
-	__m128i step_x, step_y;       /* the same in the rasteriser's steps */
+	__m128i step_x, step_y;       /* the same in the rasterizer's steps */
 	__m128 over;                  /* one over each w, and over the size of the area in steps */
 	float area_sign;
 	float corners_z;              /* the corners' z on the card (port_vk_one_corners_z) */

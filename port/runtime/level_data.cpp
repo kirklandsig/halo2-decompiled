@@ -47,7 +47,7 @@ enum
 {
 	k_beam_sprite_limit = 256,		/* sprite_strip_draw in src/rendering/render_device.cpp */
 	k_sky_node_limit = 32,			/* k_sky_cache_node_limit in src/rendering/render_lights_shadows_sky.cpp */
-	k_node_limit = k_animation_node_limit,	/* bones, and the blends of bones behind them */
+	k_node_limit = k_animation_node_limit,	/* bones followed by blends of bones */
 	k_character_kind_count = k_character_default_team_count,	/* the game has one default team for each kind */
 	k_no_limit = 0x7fffffff
 };
@@ -131,8 +131,9 @@ static bool skeleton_cut_links_down(t_bone *bones, long count)
 }
 
 /* Repair the paths up the skeleton and return true if any parent changed.
-   The first bone has no parent. It becomes the parent of each bone with a missing parent and of one bone
-   in each cycle among the remaining bones. The game follows these links as it mixes animations. */
+   Bone 0 becomes the root. A bone with an invalid parent points to the root.
+   If a chain loops, redirect the bone where the walk started. This can change
+   bones leading into a cycle as well as a bone in the cycle itself. */
 template <typename t_bone>
 static bool skeleton_mend_parents(t_bone *bones, long count)
 {
@@ -307,7 +308,7 @@ static void sky_fit(s_level_memory const *memory, s_sky_model_view const *sky)
 			"this level has a sky with more than 32 bones: the rest of them are left out");
 }
 
-/* Fits the markers of a model. A marker that names a bone behind the last one is tied to the first bone instead. In
+/* Fits the markers of a model. If a marker's index is past the last bone, attach it to the first bone instead. In
    first person the game puts the hands on the weapon by markers (first_person_arms_attach_to_weapon). */
 static void render_model_fit_markers(s_level_memory const *memory, s_render_model_tag_view *model)
 {
@@ -497,8 +498,8 @@ bool __fastcall port_level_tell_why(char const *why)
 }
 
 /* Returns true if the two blocks of a level's data fit side by side into the memory that the level asks for. The start of
-   the level's file gives the sizes. The console reads the blocks anyway: over what lies behind the memory, over each other,
-   or so little that the list of the tags is missing. */
+   the level's file gives the sizes. The console reads the blocks even if they extend past the allocated memory,
+   overlap each other or contain too little data for the tag list. */
 bool __fastcall port_level_blocks_fit(s_cache_header const *header)
 {
 	dword size = (dword)header->tag_memory_size;
@@ -508,12 +509,10 @@ bool __fastcall port_level_blocks_fit(s_cache_header const *header)
 		second_block_size(header) <= size - first) || port_level_tell_why(k_damaged_words);
 }
 
-/* Returns true if the game can use the loaded data. Fits the data to the game's tables.
-   The list of tags has to be in memory. The console goes through the whole list as soon as a level loads
-   (texture_cache_load_shared_data). It skips empty entries but can crash if an entry names an unknown group.
-   That is not checked here.
-   If the file names a scenario, the game needs both the scenario and the common settings in memory to start it.
-   A file without a scenario can load without either record. */
+/* Return true if the tag list fits in memory, a named scenario and its common
+   settings are present when required, and each nonempty tag passes level_tag_fit.
+   That function adjusts selected data to fit the game's tables. It accepts unknown
+   groups, which can still cause a crash in texture_cache_load_shared_data. */
 bool __fastcall port_level_data_fits(s_cache_tags_header const *tags, void const *memory, dword size)
 {
 	s_level_memory const level_memory = { (dword)memory, size, tags->instances, tags->instance_count };

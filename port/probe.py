@@ -12,7 +12,7 @@ no such error, the probe records the last nonblank line or "(no message)" and us
 Otherwise it groups failures by that error:
 
   inline assembly  an __asm block or line
-  jump past an initialisation
+  jump past an initialization
                    a goto or a case that passes a variable's first value
   Microsoft language rule
                    another rule that Microsoft's compiler does not hold the source to
@@ -74,7 +74,7 @@ CLANG_COMMON = [
     "-Wno-c++11-narrowing",                                    # a case written 0x8007000e for a signed number
     "-fno-exceptions", "-fno-rtti",                            # the game uses neither
     "-fcheck-new",                                             # an object is made only where there was memory for it
-    # what clang's optimiser takes for impossible, and the game does:
+    # what clang's optimizer takes for impossible, and the game does:
     "-fno-strict-aliasing",                                    # a float is read as a long
     "-fno-strict-overflow",                                    # a sum or an address wraps
     "-fno-delete-null-pointer-checks",                         # "this" is null
@@ -390,7 +390,7 @@ ASM_WORD = r"\b__?asm\b"
 # each kind by what the compilers say; the first that fits is taken
 KINDS = tuple((kind, re.compile(words)) for kind, words in (
     ("inline assembly", r"inline assembly"),
-    ("jump past an initialisation", r"jump to (case )?label|crosses initiali[sz]ation|cannot jump from"),
+    ("jump past an initialization", r"jump to (case )?label|crosses initiali[sz]ation|cannot jump from"),
     ("Microsoft language rule", r"cannot call constructor|ambiguating new declaration"),
     ("layout", r"negative size|size '-\d+' of array|static assertion failed"),
     ("keyword", r"invalid suffix|'__(?!m\d)\w+'"),
@@ -847,7 +847,7 @@ def options():
     ap.add_argument("--objects", action="store_true",
                     help="make objects, in build/port/TAG/obj, and list the names they need that none of them defines "
                          "(undefined.txt)")
-    ap.add_argument("--opt", choices=("0", "1", "2"), default="1", help="with --objects: the optimisation level (default: 1)")
+    ap.add_argument("--opt", choices=("0", "1", "2"), default="1", help="with --objects: the optimization level (default: 1)")
     how = ap.add_argument_group("the compiler")
     how.add_argument("--compiler", choices=("gcc", "clang"), default="gcc")
     how.add_argument("--target", choices=tuple(CLANG_TARGETS), default="msvc",

@@ -258,14 +258,14 @@ class Run(object):
                 pass
         finally:
             release_interrupt(held)
-        signalled = time.monotonic()
+        signaled = time.monotonic()
         if self.wait(TIME_GRACE):
-            self.ended.update(status=self.proc.returncode, seconds=time.monotonic() - signalled, killed=False)
+            self.ended.update(status=self.proc.returncode, seconds=time.monotonic() - signaled, killed=False)
             return
         again = bool(self.pressed)
         self.kill()
         self.wait(None)
-        self.ended.update(status=None, seconds=time.monotonic() - signalled, killed=True, again=again)
+        self.ended.update(status=None, seconds=time.monotonic() - signaled, killed=True, again=again)
 
     def read_threads(self, pid):
         """Record the threads before sending the signal. Retry up to SNAPSHOT_TRIES readings while the main

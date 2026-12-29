@@ -3,7 +3,7 @@ Start with Goals.play and Goals.act for the order of actions. Goals.passed recor
 import math
 
 from driver import levels, look
-from driver.geometry import box, centre, flat, half_turn, inside, local
+from driver.geometry import box, center, flat, half_turn, inside, local
 from driver.levels import level3, level4
 from driver.look import Look, floats
 from driver.runs import RUN_STATE
@@ -191,7 +191,7 @@ class Goals:
     def nearly_inside(self, pos, goal, volume, foes):
         """Whether the unit is so near the goal's volume that it goes on in, whatever its shield: within 2.5 of the
         middle and at the volume's height. Not at volume 17 while an enemy within 7.0 sees it."""
-        if volume is None or flat(pos, centre(volume)) >= 2.5 or \
+        if volume is None or flat(pos, center(volume)) >= 2.5 or \
                 not -1.0 <= local(pos, volume)[2] <= volume.extent[2] + 1.0:
             return False
         return goal != 17 or not any(self.sees(a) and math.dist(a.place, pos) <= 7.0 for a in foes)
@@ -339,14 +339,14 @@ class Goals:
     def passed(self, seconds, tick, pos, note):
         """The goal is done: on to the next one, with a walk that begins again. note tells the log how it was passed.
         A run through fire gets its whole time again. It ends instead before a goal of FIGHT_FOR, and one with a time
-        of its own (rush_for) ends once the enemies of ARMOURED are behind the unit. Past a door that shuts behind the
+        of its own (rush_for) ends once the enemies of ARMORED are behind the unit. Past a door that shuts behind the
         unit (DOOR_SHUTS) the trail back is forgotten."""
         s = self.s
         goal = self.goal
         s["passed"].append((goal, tick))
         s["goal"] += 1
         fought = s["goal"] < len(self.goals) and self.goal in levels.FIGHT_FOR
-        behind = "rush_for" in s and goal in levels.ARMOURED and self.goal not in levels.ARMOURED
+        behind = "rush_for" in s and goal in levels.ARMORED and self.goal not in levels.ARMORED
         if "rush" in s and (fought or behind):
             self.log("t%d the run is over: the way to volume %s is fought for" % (tick, self.goal) if fought else
                      "t%d the run is over: the strong ones are behind the unit" % tick)

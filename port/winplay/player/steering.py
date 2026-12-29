@@ -53,7 +53,7 @@ class Steering:
         """Return STEPS and NOTE, steering around holes if the first step sets the move stick without an explicit time.
         Turn toward the nearer side of the rim. This applies to fights, retreats and fetches too."""
         holes = self.ways["holes"] if self.ways and not self.ways_off and self.frame is not None else ()
-        u = r.get("unit centre") if r and holes else None
+        u = r.get("unit center") if r and holes else None
         stick = move_stick_of(steps)
         if u is None or stick is None:
             return steps, note
@@ -74,7 +74,7 @@ class Steering:
             if abs(u[2] - at[2]) > HOLE_HIGH or away - rim > far:
                 continue
             hole_way = bearing(u, at)
-            # NEED is the angle from the hole's centre to a tangent, or a right angle inside the rim.
+            # NEED is the angle from the hole's center to a tangent, or a right angle inside the rim.
             side, need = angle_change(go, hole_way), 90.0 if away <= rim else math.degrees(math.asin(rim / away))
             if abs(side) < need:
                 go = hole_way - math.copysign(need, side)
@@ -101,7 +101,7 @@ class Steering:
     def walk_to(self, view, pad, now, second, r, goal, words, least=1, most=LEVEL_SEARCH_READS, **extra):
         """One push straight at GOAL. WORDS say what it is for, with {left} for how far off that is and {reads} for the
         push's length."""
-        u = r["unit centre"]
+        u = r["unit center"]
         left = flat(u, goal)
         reads = reads_for(left, self.pace(), most, least)
         self.walk_by(view, pad, now, second, r, angle_change(angles(r["direction"])[1], bearing(u, goal)), reads,

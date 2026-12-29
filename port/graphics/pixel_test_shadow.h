@@ -18,12 +18,12 @@ enum
 enum { SHADOW_NEVER = 0x200 };
 
 /* a shadow map of 64 x 32 over the memory of a linear texture: a depth surface, with the header render_target_create
-   makes, and the colour target that surface_select_with_viewport puts over the same memory
+   makes, and the color target that surface_select_with_viewport puts over the same memory
    (g_render_shadow_map_color_surface) */
 struct shadow_target
 {
 	D3DTexture *memory;
-	D3DSurface depth, colour;
+	D3DSurface depth, color_target;
 };
 
 /* Allocate the map and put both surface headers over its memory. */
@@ -31,7 +31,8 @@ static void make_shadow_target(shadow_target *target)
 {
 	memset(target, 0, sizeof(*target));
 	target->memory = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
-	make_depth_and_colour_targets(&target->depth, &target->colour, target->memory ? target->memory->Data : 0, 64, 32);
+	make_depth_and_color_targets(&target->depth, &target->color_target,
+		target->memory ? target->memory->Data : 0, 64, 32);
 }
 
 /* A map of two depths for the reads: the depth cleared to 1.0, then a quad over the map's left half under the depth test
@@ -40,7 +41,7 @@ static void make_shadow_target(shadow_target *target)
 static void draw_shadow_quad(shadow_target *target, float w)
 {
 	D3DDevice_SetTexture(0, NULL);
-	D3DDevice_SetRenderTarget(&target->colour, &target->depth);
+	D3DDevice_SetRenderTarget(&target->color_target, &target->depth);
 	set_viewport(0, 0, 64, 32);
 	D3DDevice_Clear(0, NULL, CLEAR_DEPTH | CLEAR_STENCIL, 0, 1.0f, 0);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0);
@@ -59,12 +60,12 @@ static void draw_shadow_quad(shadow_target *target, float w)
    and 2 for a color target in rows. */
 static void test_shadow_surface_in_game_memory(void)
 {
-	static D3DSurface game_depth, game_colour;
+	static D3DSurface game_depth, game_color;
 	enum { SIDE = 128 };   /* 128 words per row give a pitch of 512 bytes. */
-	make_depth_and_colour_targets(&game_depth, &game_colour, 0x02b1b000, SIDE, SIDE);
+	make_depth_and_color_targets(&game_depth, &game_color, 0x02b1b000, SIDE, SIDE);
 	TEST_CHECK("pixel", "a shadow map's depth surface in the game's own physical memory (entry 9's "
-		"place in the game, below the device's window) is taken as a depth target, as a colour target "
-		"there is", port_surface_taken(&game_depth) == 1 && port_surface_taken(&game_colour) == 2);
+		"place in the game, below the device's window) is taken as a depth target, as a color target "
+		"there is", port_surface_taken(&game_depth) == 1 && port_surface_taken(&game_color) == 2);
 }
 
 struct shadow_read
@@ -196,7 +197,7 @@ static void test_shadow_map(void)
 		D3DTexture_UnlockRect(memory, 0);
 	}
 	TEST_CHECK("pixel", "a shadow map: the depth surface of the game's own format (0x2e) is drawn into with "
-		"colour writes off, through a colour target over the same memory: its words hold the quad's depth "
+		"color writes off, through a color target over the same memory: its words hold the quad's depth "
 		"and the clear's", memory != NULL && words);
 	test_shadow_surface_in_game_memory();
 	test_shadow_reads(&map);
@@ -403,7 +404,7 @@ static bool eye_pixels_match(D3DTexture *texture)
    at one corner. */
 static void test_eye_plane_without_depth(shadow_target *target)
 {
-	D3DDevice_SetRenderTarget(&target->colour, NULL);
+	D3DDevice_SetRenderTarget(&target->color_target, NULL);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
@@ -441,7 +442,7 @@ static void test_light_pass_depth(void)
 {
 	static shadow_target target;
 	make_shadow_target(&target);
-	D3DDevice_SetRenderTarget(&target.colour, &target.depth);
+	D3DDevice_SetRenderTarget(&target.color_target, &target.depth);
 	set_viewport(0, 0, 64, 32);
 	D3DDevice_Clear(0, NULL, CLEAR_DEPTH | CLEAR_STENCIL, 0, 1.0f, 0);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0);

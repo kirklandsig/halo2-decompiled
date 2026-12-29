@@ -21,14 +21,14 @@
      to 95 (render_view_set_constants writes twelve at -96; interface_quad_set_material five at
      81). render_view_set_constants's registers -86 and -85 are the window's scale
      and offset (half the width and minus half the height, 16777215 for
-     the depth; the centre plus 0.5): g_vertex_shader_builtin_code's last instructions
+     the depth; the center plus 0.5): g_vertex_shader_builtin_code's last instructions
      multiply the position by -86, by the reciprocal of its w, and add
      -85, so a program's position output is already in the window, its
      depth in 24-bit steps.
    - Immediate drawing writes input registers: 0 the position, 3 a
-     texture coordinate, 9 a colour (interface_quad_draw_corners), and the colour is
+     texture coordinate, 9 a color (interface_quad_draw_corners), and the color is
      read back by the program as one input (g_vertex_shader_builtin_code moves input 9 to the
-     first colour output).
+     first color output).
 
    The field layout follows the public, open-source descriptions of the
    graphics unit's vertex programs. The port describes it here in its own
@@ -432,7 +432,7 @@ static float port_fog_end(float fog)
 	return fog - fog == 0.0f ? fog : fog > 0.0f ? 1.0f : 0.0f;
 }
 
-/* Clamp a colour component to [0, 1], preserving NaNs and the sign of zero. */
+/* Clamp a color component to [0, 1], preserving NaNs and the sign of zero. */
 static inline __attribute__((always_inline)) float port_vertex_channel(float value)
 {
 	return value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value;

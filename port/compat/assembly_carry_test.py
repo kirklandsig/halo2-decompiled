@@ -5,7 +5,7 @@ The game sometimes sets a register in one __asm block and reads it in the next.
 Clang can insert instructions between the blocks that overwrite the register.
 
 Find blocks in src/ and include/ that read a register before setting it. Compile the
-affected files for Linux and Windows at -O0 and with the player's optimisation flags.
+affected files for Linux and Windows at -O0 and with the player's optimization flags.
 In each assembly listing, trace the register back to its last write. Report a compiler
 write, a label that interrupts the search, or a missing write.
 
@@ -107,7 +107,7 @@ def blocks(text):
     Group consecutive statements without braces as the compiler does.
     """
     text = re.sub(r"/\*.*?\*/|//[^\n]*", " ", text.replace("\\\n", "\n"), flags=re.S)
-    found, joins, end = [], False, 0    # joins: the last block had no braces, so a statement right behind it belongs to it
+    found, joins, end = [], False, 0    # joins is true if the previous block can take another unbraced statement.
     for statement in re.finditer(r"\b_?_asm\b\s*(\{([^}]*)\}|[^\n{]*)", text):
         in_braces = statement[2] is not None
         code = statement[2] if in_braces else statement[1]

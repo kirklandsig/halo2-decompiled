@@ -54,13 +54,13 @@ __declspec(noinline) static void emit_primitive_close(void)
 	device->push = PORT_STORE(push + 2);
 }
 
-/* immediate_draw_line_strip's shape: one word at 0x1964, a packed colour */
-__declspec(noinline) static void write_colour(DWORD colour)
+/* immediate_draw_line_strip's shape: one word at 0x1964, a packed color */
+__declspec(noinline) static void write_color(DWORD packed_color)
 {
 	struct port_device_words *device = push_device();
 	DWORD volatile *push = begin_direct_write(device);
 	push[0] = D3DPUSH_ENCODE(PUSH_COLOR, 1);
-	push[1] = colour;
+	push[1] = packed_color;
 	device->push = PORT_STORE((DWORD *)(push + 2));
 }
 
@@ -199,10 +199,10 @@ int main()
 	TEST_CHECK("record", "on: push_buffer_reserve's check fails as well (pointer + 6 >= limit + 0x80 words)",
 		device && !vertex_data_fits(device));
 
-	/* frame 1: the end of a primitive twice, and a colour */
+	/* frame 1: the end of a primitive twice, and a color */
 	emit_primitive_close();
 	emit_primitive_close();
-	write_colour(0xff00ff00);
+	write_color(0xff00ff00);
 	D3DDevice_Swap(0);
 	/* frame 2: the visibility test and a primitive of 12 words */
 	write_visibility();
@@ -227,7 +227,7 @@ int main()
 		"twice a frame",
 		r && r->count_min == 1 && r->count_max == 1 && r->times == 3 && r->frames == 2 && r->most == 2 &&
 		r->small_values == 1 && !r->large_values);
-	r = find((void *)&write_colour, PUSH_COLOR, 0);
+	r = find((void *)&write_color, PUSH_COLOR, 0);
 	TEST_CHECK("record", "immediate_draw_line_strip's shape: 0x1964, one word, a large value",
 		r && r->times == 1 && r->count_max == 1 && r->large_values);
 	r = find((void *)&write_visibility, PORT_PUSH_REPORT_CLEAR, 0);

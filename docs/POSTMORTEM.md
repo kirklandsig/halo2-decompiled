@@ -77,10 +77,10 @@ the [README](../README.md#the-community) says more about each.
 | @Roasted-Codes | 20 October | 31 | The first contributor matches in the physics library, more than 200 functions there |
 | @ccgman123 | 21 October | 36 | Matches, careful near-miss notes, faster searches |
 | @marioag0412 | 21 October | 33 | Matches across the game, render states |
-| @alosec | 25 October | 16 | Behaviour fixes, a macOS port that finished all thirteen campaign levels |
+| @alosec | 25 October | 16 | Behavior fixes, a macOS port that finished all thirteen campaign levels |
 | @averycpawelek | 27 October | 16 | About 150 matches in the physics library, unit code |
 | @NiceLikeTryce | 1 December | 51 | The 911-entry script table, which made 894 functions reachable |
-| @kierzo89 | 2 December | 2 | Tests that compare behaviour with retail |
+| @kierzo89 | 2 December | 2 | Tests that compare behavior with retail |
 | @ultragi-st | 2 December | 16 | Eleven matches and big score cuts |
 | DigitalEpidemic | 8 December | 7 | Matches, macOS support, faster checks |
 | Scarlet-Noble | 8 December | 15 | Class tables and globals of the whole-game build |

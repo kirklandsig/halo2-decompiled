@@ -101,9 +101,9 @@ def volume_text(v):
             inside, "once" if v["times inside"] == 1 else "%d times" % v["times inside"], v["seconds inside"]))]
     facts = v["volume"]
     if facts:
-        lines.append("The volume: %s of the level's %s; its box %s; its centre %.2f from the player when first read%s." % (
-            v["index"], shown(facts.get("count")), listed(facts["extents"], "%.2f", " by "), facts["centre to the player"],
-            shown(facts.get("centre to the flag"), ", %.2f from the flag", "")))
+        lines.append("The volume: %s of the level's %s; its box %s; its center %.2f from the player when first read%s." % (
+            v["index"], shown(facts.get("count")), listed(facts["extents"], "%.2f", " by "), facts["center to the player"],
+            shown(facts.get("center to the flag"), ", %.2f from the flag", "")))
     if began is not None:
         lines.append("The way: %d way points from %d points of the player's path, %d loop(s) left out; %d walks, %d turns, %d "
                      "steps aside, %d stalls." % tuple(v[k] for k in (
@@ -112,7 +112,7 @@ def volume_text(v):
         lines.append("Carried up out of the box's top at run second %.0f, to %.2f above its floor; the player stood still." % (
             v["lifted at run second"], v["lift top"]))
     if v["carried at run second"] is not None:
-        lines.append("Carried out of the box with no push of ours at run second %.0f, at most %.2f from its centre (flat); the "
+        lines.append("Carried out of the box with no push of ours at run second %.0f, at most %.2f from its center (flat); the "
                      "player stood still." % (v["carried at run second"], v["carried most"]))
     if v["another level at run second"] is not None:
         lines.append("Another level from run second %.0f (the level's volume count changed): the answer stopped." %

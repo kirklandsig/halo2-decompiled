@@ -18,7 +18,7 @@ what comes back and what they write. Returned pointers are left out, and two NaN
 result. So it finds the last digit of a float that the port rounds elsewhere than the console.
 
 The input is numbers, for the records that a function is given and for the game's variables that it uses. What a word has to
-be is learnt by trying: console_code/learn.h finds the pointers, counts and indices, truths.h the bytes that have to be 0 or
+be is found by trial. console_code/learn.h finds the pointers, counts and indices, truths.h the bytes that have to be 0 or
 1. The console's code suggests which registers a function takes its arguments in (registers.py). Which argument is in which
 is tried too (ways.h). If no choice scores above zero, the test tries other registers.
 
@@ -51,9 +51,9 @@ MIN_OUTPUT_CHANGES = 20
 # A function needs this many instructions of float arithmetic of its own to be compared, unless --all or --show asks for it.
 MIN_FLOAT_OPERATIONS = 2
 # What console_code/test.c says instead of a count of differences
-NO_WAY, SEVERAL_WAYS, NOT_LEARNT, NO_TIME = -1, -2, -3, -4
+NO_WAY, SEVERAL_WAYS, NOT_LEARNED, NO_TIME = -1, -2, -3, -4
 WHY_NOT = {NO_WAY: "no way to call it found", SEVERAL_WAYS: "more than one way to call it fits",
-           NOT_LEARNT: "made-up input leads it nowhere",
+           NOT_LEARNED: "made-up input leads it nowhere",
            NO_TIME: "it wrote over the test, ended the program or took too long"}
 # The letters of simple types in a decorated name, with the type codes that Signature explains
 KINDS = {"M": "f", "X": "v", "C": "b", "D": "b", "E": "b", "F": "s", "G": "s", "H": "i", "I": "i", "J": "i", "K": "i"}

@@ -25,9 +25,10 @@ The port has no game files in it. You need your own copy, in one of two forms:
 Choose the disc image or `default.xbe` when the game asks. It remembers your choice for the next start. With an image
 it asks once more: **play from the image**, the usual way, or **copy its files**, 4 to 5 GB. Copy when the image is on a
 slow disk or on one that you take out. Once the copy finishes, the game no longer needs the image.
-If you play straight from the image and later move or delete it, the game asks for it again.
+If you move the image you play from, choose it again. See [how startup finds your copy](../link/first_start.c)
+and [what it checks in an image](../link/disc_copy.c).
 You can also drop the image or the folder on the program. `play.sh` and
-`play.cmd` start the same game.
+`play.cmd` start the same game. If the PC uses the wrong graphics card, [choose one by name](trouble.md).
 `READ ME FIRST.txt` has the controls and says what your PC needs ([the packages of each Linux
 system](../link/docs/player_folder.md#what-the-folders-need)). On Linux run `sh play.sh --menu` in a terminal in that
 folder to put the game into the desktop's menu.

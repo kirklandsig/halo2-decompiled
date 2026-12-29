@@ -376,7 +376,7 @@ port/graphics/graphics_own.c	3	one thing written twice; a number without a meani
 port/graphics/graphics_passed.c	3	a comment that is wrong; one thing written twice
 port/graphics/graphics_pixel.c	3	a comment that is wrong; a function's comment; one thing written twice; a number without a meaning
 port/graphics/graphics_pixel.h	3	a comment that is wrong; one thing written twice; a function's comment
-port/graphics/graphics_pixel_colour.c	4	one thing written twice; a function's comment
+port/graphics/graphics_pixel_colors.c	4	one thing written twice; a function's comment
 port/graphics/graphics_pixel_lanes.h	3	a function's comment; one thing written twice; a number without a meaning
 port/graphics/graphics_pixel_lanes_dots.h	4	a number without a meaning
 port/graphics/graphics_pixel_lanes_flat.h	4	one thing written twice
@@ -385,7 +385,7 @@ port/graphics/graphics_pixel_lanes_passes.h	4	code that is harder than what it d
 port/graphics/graphics_pixel_lanes_reads.h	3	a comment that is wrong; a function's comment; a name; a number without a meaning
 port/graphics/graphics_plan.c	3	a comment that is wrong; one thing written twice; something left over
 port/graphics/graphics_plan.h	3	the file's first comment; a comment that is wrong; one thing written twice
-port/graphics/graphics_plan_colour.c	3	a function's comment; one thing written twice; something left over
+port/graphics/graphics_plan_color.c	3	a function's comment; one thing written twice; something left over
 port/graphics/graphics_plan_levels.c	4	a name
 port/graphics/graphics_plan_unchanged.c	3	a number without a meaning; code that is harder than what it does
 port/graphics/graphics_planes.c	4	one thing written twice
@@ -1171,13 +1171,13 @@ port/sound/waits_test.c	4	a name; a number without a meaning
 port/sound/wave_file.c	4	a function's comment
 port/speed/host/alpha_kill_test.c	4	a comment that is wrong
 port/speed/host/card_bytes_test.c	4	a name; one thing written twice
-port/speed/host/colour_program_test.c	4	a function's comment; code that is harder than what it does
+port/speed/host/color_program_test.c	4	a function's comment; code that is harder than what it does
 port/speed/host/half_rows_test.c	4	a function's comment; a name
 port/speed/host/hidden_blocks_test.c	3	a comment that is wrong; a name; a number without a meaning
 port/speed/host/joined_draws_test.c	4	a name; a number without a meaning
 port/speed/host/level_bound_test.c	4	a name; a number without a meaning
 port/speed/host/named_corners_test.c	3	a function's comment; a number without a meaning; code that is harder than what it does
-port/speed/host/one_colour_test.c	4	one thing written twice
+port/speed/host/one_color_test.c	4	one thing written twice
 port/speed/host/quiet_card.c	4	one thing written twice
 port/speed/host/row_reads_test.c	3	a function's comment; a name; one thing written twice; code that is harder than what it does
 port/speed/host/sampler.c	4	a comment that is wrong

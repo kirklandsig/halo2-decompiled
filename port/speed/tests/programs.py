@@ -14,7 +14,7 @@ GRAPHICS = os.path.join(ROOT, "port", "graphics")
 DRAWING_FILES = ["graphics_%s.c" % name for name in (
     "triangles", "triangles_cut", "triangles_named", "planes", "raster", "raster_plain", "raster_list", "raster_hidden",
     "queue", "queue_triangles", "queue_state", "queue_rows", "queue_visibility", "bands", "meets", "threads", "census",
-    "pixel", "samplers", "texel_reads", "pixel_colour", "plan", "plan_colour", "plan_levels", "plan_unchanged", "wide",
+    "pixel", "samplers", "texel_reads", "pixel_colors", "plan", "plan_color", "plan_levels", "plan_unchanged", "wide",
     "combiners", "combiners_eight", "kept", "texels")]
 # and the one of the device's other files that it takes a hash from
 SHARED_FILES = ["graphics_files.c"]

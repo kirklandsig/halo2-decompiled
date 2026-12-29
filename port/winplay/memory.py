@@ -23,7 +23,7 @@ OBJECT_HEADERS = "g_object_headers"
 HEADER_FORMAT = "<hBBII"
 HEADER_SIZE = struct.calcsize(HEADER_FORMAT)
 HEADER_TYPE, HEADER_DATA = 3, 8  # offsets of the object type and data pointer
-UNIT_CENTRE = 0x30
+UNIT_CENTER = 0x30
 DEVICE_GROUP_SIZE = 12
 TAG_ENTRY_SIZE, TAG_DEFINITION = 16, 8  # bytes per tag and offset of its definition pointer
 # Each entry gives (global, uses pool, record size, pointer offset).
@@ -34,7 +34,7 @@ WATCH_RECORDS = {"@": (OBJECT_HEADERS, True, HEADER_SIZE, HEADER_DATA),
                  "#": (OBJECT_HEADERS, True, HEADER_SIZE, None),
                  "%": ("g_device_groups", True, DEVICE_GROUP_SIZE, None),
                  "!": TAG_RECORD}
-# the kinds of value; "unit" is an object's handle, and its value that object's centre
+# the kinds of value; "unit" is an object's handle, and its value that object's center
 WATCH_KINDS = {"u8": "<B", "u16": "<H", "u32": "<I", "i32": "<i", "u64": "<Q", "i16": "<h", "f32": "<f", "f32x2": "<2f",
                "f32x3": "<3f", "f32x4": "<4f", "unit": "<i"}
 WATCH_EVERY = 1.0               # seconds between two reads (--watch-every)
@@ -266,7 +266,7 @@ class Watcher:
             return None
         got = struct.unpack(form, raw)
         if kind == "unit":
-            return self.unit_centre(got[0])
+            return self.unit_center(got[0])
         return got[0] if len(got) == 1 else list(got)
 
     # ---- the objects
@@ -277,10 +277,10 @@ class Watcher:
         the same slot. This lookup ignores the salt, so an old handle can give a different object."""
         return self.record("@", handle)
 
-    def unit_centre(self, handle):
-        """The centre of the object of a handle, or None."""
+    def unit_center(self, handle):
+        """The center of the object of a handle, or None."""
         obj = self.object_address(handle)
-        raw = self._read(self.mem, obj + UNIT_CENTRE, 12) if obj else None
+        raw = self._read(self.mem, obj + UNIT_CENTER, 12) if obj else None
         return list(struct.unpack("<3f", raw)) if raw else None
 
     def object_type(self, handle):

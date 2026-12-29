@@ -755,7 +755,7 @@ static int port_script_any_tap_down(void)
 }
 
 /* Carries out a focus step's order just before a read of the first pad: taps
-   the direction pad once towards the row, when the pad's last tap is over and
+   the direction pad once toward the row, when the pad's last tap is over and
    the screen takes buttons. A row that is not there yet is waited for. The
    order stays after the row is reached. It ends when another screen is
    ready in front, the pad takes a step other than mark, or any pad gives

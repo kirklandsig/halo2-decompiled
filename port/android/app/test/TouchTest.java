@@ -18,6 +18,7 @@ final class TouchTest {
     private static final float PIXELS_PER_MM = pixelsPerMm(PHONE_DPI);
     private static final int FINGER_ID_COUNT = Integer.SIZE; // One bit per finger in Touch.
     private static final int B_PRESSURE = A_PRESSURE + B - A;
+    private static final int TAP_DURATION_MS = 40, EXPECTED_PRESS_MS = 66;
     private static final int STICK_DEAD_ZONE = 9000;
     // How often the tests of the camera speeds read the stick, and the drag that takes all of it at the usual speed.
     private static final int READS_PER_SECOND = 30, FULL_STICK_MM_PER_SECOND = 80;
@@ -205,23 +206,27 @@ final class TouchTest {
                 + SCREENS.size() / 2 + " screens");
     }
 
+    // The two stick clicks are in the button word. The eight buttons from A on have pressures.
+    private static int[] onlyButton(int button) {
+        int[] expected = neutral.clone();
+        if (button < A)
+            expected[BUTTONS] = 1 << button;
+        else
+            expected[A_PRESSURE + button - A] = 255;
+        return expected;
+    }
+
     private static void menus() {
-        // Sample on either side of Touch's SHORTEST_PRESS_MS.
-        final int beforeTapEndsMs = 60, afterTapEndsMs = 70;
         for (int i = 0; i < MOVE; i++) {
             Touch touch = phone();
             press(touch, FINGER_ID_COUNT - 1, i);
-            int[] expected = neutral.clone();
-            if (i < A)
-                expected[BUTTONS] = 1 << i;
-            else
-                expected[A_PRESSURE + i - A] = 255;
+            int[] expected = onlyButton(i);
             assert Arrays.equals(touch.snapshot(0), expected);
             touch.up(FINGER_ID_COUNT - 1, false);
-            assert Arrays.equals(touch.snapshot(beforeTapEndsMs), expected);
-            assert touch.needsSample(beforeTapEndsMs);
-            assert Arrays.equals(touch.snapshot(afterTapEndsMs), neutral);
-            assert !touch.needsSample(afterTapEndsMs);
+            assert Arrays.equals(touch.snapshot(EXPECTED_PRESS_MS - 1), expected);
+            assert touch.needsSample(EXPECTED_PRESS_MS - 1);
+            assert Arrays.equals(touch.snapshot(EXPECTED_PRESS_MS), neutral);
+            assert !touch.needsSample(EXPECTED_PRESS_MS);
         }
         Touch touch = phone();
         press(touch, 3, LEFT);
@@ -245,7 +250,97 @@ final class TouchTest {
         touch.down(1, x, y, now);
         touch.snapshot(now);
         touch.up(1, false);
-        return touch.snapshot(now + 40);
+        return touch.snapshot(now + TAP_DURATION_MS);
+    }
+
+    // Read at both touches and lifts as Overlay does, and every 33 ms while the second finger rests.
+    // With the old press on release the first snapshot with Jump came 160 ms after landing on both screens.
+    private static void doubleTapDelay(Screen screen) {
+        TouchLayout layout = new TouchLayout();
+        layout.doubleTapRight = Action.JUMP;
+        Touch touch = screen.touch(layout);
+        float x = screen.width() * .6f, y = screen.height() / 2f;
+        assert touch.hit(x, y) == LOOK;
+        assert tap(touch, x, y, 0)[A_PRESSURE] == 0;
+        int land = 100, lift = land + 160, delay = -1;
+        touch.down(1, x, y, land);
+        for (int now = land; now < lift; now += 33) {
+            if (now != land)
+                touch.sample(.033f);
+            if (touch.snapshot(now)[A_PRESSURE] != 0 && delay < 0)
+                delay = now - land;
+        }
+        touch.up(1, false);
+        int onLift = touch.snapshot(lift)[A_PRESSURE];
+        if (onLift != 0 && delay < 0)
+            delay = lift - land;
+        System.out.println(screen.width() + " by " + screen.height() + ", double tap to first press " + delay + " ms");
+        assert delay == 0 && onLift == 0;
+    }
+
+    private static void heldButtons() {
+        for (int button = CROUCH; button <= FIRE; button++) {
+            TouchLayout layout = new TouchLayout();
+            layout.setTapToHold(button, true);
+            Touch touch = phone(TouchLayout.read(layout.text()));
+            Place p = touch.places[button];
+            tap(touch, p.x, p.y, 0);
+            assert Arrays.equals(touch.snapshot(500), onlyButton(button)) && p.lit() : button;
+            assert Arrays.equals(tap(touch, p.x, p.y, 600), neutral) && !p.lit() : button;
+        }
+        System.out.println("PASS each of the ten buttons stays lit and pressed until the next tap");
+    }
+
+    private static void heldTriggers(Screen screen) {
+        TouchLayout layout = TouchLayout.read("HOLD=GRENADE,FIRE TAPS=GRENADE,NOTHING");
+        Touch touch = screen.touch(layout);
+        for (int button : new int[]{GRENADE, FIRE}) {
+            int pressure = button == FIRE ? RIGHT_TRIGGER : LEFT_TRIGGER;
+            Place p = touch.places[button];
+            for (int now : new int[]{0, 500}) {
+                int expected = now == 0 ? 255 : 0;
+                touch.down(0, p.x, p.y, now);
+                assert touch.snapshot(now)[pressure] == expected;
+                touch.move(0, p.x - 50, p.y);
+                touch.sample(.033f);
+                int[] state = touch.snapshot(now + 33);
+                assert state[pressure] == expected && state[RIGHT_X] < -STICK_DEAD_ZONE;
+                touch.up(0, false);
+                touch.sample(.033f);
+                assert touch.snapshot(now + 400)[pressure] == expected;
+                assert touch.needsSample(now + 400) == (expected != 0);
+            }
+            touch.cancel();
+        }
+
+        // The second landing toggles the left trigger and the same finger can steer.
+        float x = screen.width() * .4f, y = screen.height() / 2f;
+        tap(touch, x, y, 0);
+        touch.down(1, x, y, 100);
+        assert touch.snapshot(100)[LEFT_TRIGGER] == 255;
+        touch.move(1, x + 50, y);
+        assert touch.snapshot(150)[LEFT_X] > 0;
+        touch.up(1, false);
+        assert touch.snapshot(500)[LEFT_TRIGGER] == 255;
+        tap(touch, x, y, 600);
+        assert tap(touch, x, y, 700)[LEFT_TRIGGER] == 0;
+
+        Place trigger = touch.places[GRENADE];
+        tap(touch, trigger.x, trigger.y, 900);
+        assert touch.snapshot(1000)[LEFT_TRIGGER] == 255;
+        layout.toggle(GRENADE);
+        assert touch.snapshot(1010)[LEFT_TRIGGER] == 0 && !trigger.latched;
+        // A hidden button still gets an ordinary short press, never an invisible hold.
+        tap(touch, x, y, 1100);
+        assert tap(touch, x, y, 1200)[LEFT_TRIGGER] == 255;
+        assert touch.snapshot(1300)[LEFT_TRIGGER] == 0;
+        layout.toggle(GRENADE);
+        tap(touch, trigger.x, trigger.y, 1400);
+        assert touch.snapshot(1500)[LEFT_TRIGGER] == 255;
+        layout.setTapToHold(GRENADE, false);
+        assert touch.snapshot(1510)[LEFT_TRIGGER] == 0 && !trigger.latched;
+        System.out.println("PASS Tap to hold on both triggers while aiming and steering on " + screen.width()
+                + " by " + screen.height() + ", hiding or turning it off lets go");
     }
 
     private static void crouching() {
@@ -254,10 +349,12 @@ final class TouchTest {
         Touch touch = phone(layout);
         int crouch = 1 << CROUCH;
         tap(touch, 900, 500, 0);
-        assert tap(touch, 900, 500, 100)[BUTTONS] == crouch;
-        assert touch.snapshot(206)[BUTTONS] == 0;
+        final int secondDown = 100;
+        assert tap(touch, 900, 500, secondDown)[BUTTONS] == crouch;
+        assert touch.snapshot(secondDown + EXPECTED_PRESS_MS - 1)[BUTTONS] == crouch;
+        assert touch.snapshot(secondDown + EXPECTED_PRESS_MS)[BUTTONS] == 0;
 
-        layout.tapToCrouch = true;
+        layout.setTapToHold(CROUCH, true);
         Place button = touch.places[CROUCH];
         assert tap(touch, button.x, button.y, 300)[BUTTONS] == crouch;
         assert button.latched && button.owner < 0 && touch.snapshot(2000)[BUTTONS] == crouch;
@@ -280,9 +377,9 @@ final class TouchTest {
         assert tap(touch, 900, 500, 3300)[BUTTONS] == 0;
 
         tap(touch, button.x, button.y, 3500);
-        layout.tapToCrouch = false;
+        layout.setTapToHold(CROUCH, false);
         assert touch.snapshot(3550)[BUTTONS] == 0 && !button.latched;
-        layout.tapToCrouch = true;
+        layout.setTapToHold(CROUCH, true);
         assert touch.snapshot(3600)[BUTTONS] == 0;
         touch.down(2, button.x, button.y, 3700);
         touch.up(2, true);
@@ -293,18 +390,41 @@ final class TouchTest {
         System.out.println("PASS taps and double taps share Crouch, changing back to hold or canceling lets go");
     }
 
+    // Both the Crouch button and a double tap must preserve full forward movement in every snapshot.
+    // Several snapshots can arrive before the game reads the press and reduces movement once (devices_test.c).
+    private static void runningCrouch() {
+        TouchLayout layout = new TouchLayout();
+        layout.setTapToHold(CROUCH, true);
+        layout.doubleTapRight = Action.CROUCH;
+        Touch touch = phone(layout);
+        touch.down(0, 900, 500, 0);
+        touch.move(0, 900, 0);
+        Place button = touch.places[CROUCH];
+        assert tap(touch, button.x, button.y, 10)[BUTTONS] == 1 << CROUCH;
+        assert touch.snapshot(60)[LEFT_Y] == 32767 && touch.snapshot(200)[LEFT_Y] == 32767;
+        assert tap(touch, button.x, button.y, 300)[BUTTONS] == 0;
+        tap(touch, 1900, 500, 500);
+        int[] state = tap(touch, 1900, 500, 600);
+        assert state[BUTTONS] == 1 << CROUCH && state[LEFT_Y] == 32767 && state[TOUCH_FLAG] == 1;
+        assert touch.snapshot(1000)[LEFT_Y] == 32767;
+        System.out.println("PASS both ways to tap Crouch leave a full run for the game to sample");
+    }
+
     private static void doubleTaps() {
         Touch usual = phone();
         assert Arrays.equals(tap(usual, 900, 500, 0), neutral);
         assert Arrays.equals(tap(usual, 900, 500, 100), neutral);
         Touch touch = withTaps();
         assert Arrays.equals(tap(touch, 900, 500, 0), neutral);
-        touch.down(1, 920, 510, 150);
-        assert Arrays.equals(touch.snapshot(150), neutral);
+        final int secondDown = 150, released = secondDown + TAP_DURATION_MS;
+        touch.down(1, 920, 510, secondDown);
+        assert touch.snapshot(secondDown)[A_PRESSURE] == 255;
         touch.up(1, false);
-        assert touch.snapshot(190)[A_PRESSURE] == 255 && touch.needsSample(190);
-        assert touch.snapshot(255)[A_PRESSURE] == 255 && Arrays.equals(touch.snapshot(256), neutral);
-        assert !touch.needsSample(256);
+        assert touch.snapshot(released)[A_PRESSURE] == 255 && touch.needsSample(released);
+        assert touch.snapshot(secondDown + EXPECTED_PRESS_MS - 1)[A_PRESSURE] == 255;
+        assert Arrays.equals(touch.snapshot(secondDown + EXPECTED_PRESS_MS), neutral);
+        assert !touch.needsSample(secondDown + EXPECTED_PRESS_MS);
+        assert Arrays.equals(tap(touch, 920, 510, 250), neutral);   // A third tap cannot reuse the second.
         assert Arrays.equals(tap(touch, 1900, 500, 300), neutral);
         assert tap(touch, 1900, 500, 400)[B_PRESSURE] == 255;
         // A cutout shifts the sticks' dividing line, but the right half of the screen starts at its center.
@@ -328,6 +448,14 @@ final class TouchTest {
 
     private static void missedTaps() {
         Touch touch = withTaps();
+        // A stroke that came back before the first sample still moved too far.
+        touch.down(1, 900, 500, 0);
+        touch.move(1, 910, 500);
+        touch.move(1, 900, 500);
+        touch.up(1, false);
+        touch.snapshot(40);
+        assert Arrays.equals(tap(touch, 900, 500, 100), neutral);
+        touch.cancel();
         assert Arrays.equals(tap(touch, 900, 500, 0), neutral);
         assert Arrays.equals(tap(touch, 900, 500, 291), neutral);  // 251 ms after release
         assert Arrays.equals(tap(touch, 900, 500 + 6 * PIXELS_PER_MM, 400), neutral);
@@ -335,10 +463,11 @@ final class TouchTest {
         float middle = PHONE_WIDTH / 2f;
         assert Arrays.equals(tap(touch, middle - 1, 500, 500), neutral);
         assert Arrays.equals(tap(touch, middle + 1, 500, 600), neutral);
+        touch.cancel();
         touch.down(1, middle + 1, 500, 700);
         touch.up(1, false);
         assert Arrays.equals(touch.snapshot(861), neutral);  // held too long
-        assert Arrays.equals(tap(touch, 900, 500, 1000), neutral);
+        assert Arrays.equals(tap(touch, middle + 1, 500, 1000), neutral);
         touch.down(1, 900, 500, 1100);
         touch.up(1, true);
         assert Arrays.equals(touch.snapshot(1120), neutral);
@@ -353,7 +482,9 @@ final class TouchTest {
         Touch touch = withTaps();
         for (int now : new int[]{0, 100}) {
             touch.down(31, 900, 500, now);
+            assert touch.snapshot(now)[A_PRESSURE] == (now == 0 ? 0 : 255);
             touch.down(0, 1900, 500, now + 10);
+            assert touch.snapshot(now + 10)[B_PRESSURE] == (now == 0 ? 0 : 255);
             touch.up(now == 0 ? 31 : 0, false);
             assert touch.snapshot(now + 40)[B_PRESSURE] == (now == 0 ? 0 : 255);
             touch.up(now == 0 ? 0 : 31, false);
@@ -372,31 +503,36 @@ final class TouchTest {
         System.out.println("PASS both thumbs can double tap together, even where the sticks divide the screen differently");
     }
 
+    private enum Overlap { NO_OVERLAP, FIRST_LIFTS_FIRST, SECOND_LIFTS_FIRST }
+
     private static void differentFingers() {
         Touch touch = withTaps();
-        for (int overlap : new int[]{0, 1, 2}) {
+        for (Overlap overlap : Overlap.values()) {
             touch.cancel();
             touch.down(0, 900, 500, 0);
-            if (overlap == 0) {
+            if (overlap == Overlap.NO_OVERLAP) {
                 touch.up(0, false);
                 touch.snapshot(40);
             }
             touch.down(1, 900, 500, 60);
-            if (overlap == 1)
+            if (overlap == Overlap.FIRST_LIFTS_FIRST)
                 touch.up(0, false);
             touch.up(1, false);
             assert Arrays.equals(touch.snapshot(100), neutral);
-            if (overlap == 2)
+            if (overlap == Overlap.SECOND_LIFTS_FIRST)
                 touch.up(0, false);
-            if (overlap != 0)
+            if (overlap != Overlap.NO_OVERLAP)
                 assert Arrays.equals(tap(touch, 900, 500, 150), neutral);
         }
-        // An overlapping contact on the second tap spoils the pair too.
+        // A finger arriving after the press cannot take it back.
+        touch.cancel();
+        tap(touch, 900, 500, 200);
         touch.down(1, 900, 500, 250);
+        assert touch.snapshot(250)[A_PRESSURE] == 255;
         touch.down(0, 920, 500, 260);
         touch.up(0, false);
         touch.up(1, false);
-        assert Arrays.equals(touch.snapshot(290), neutral);
+        assert touch.snapshot(290)[A_PRESSURE] == 255;
         System.out.println("PASS different finger IDs never form a pair and overlapping free fingers on one side cannot tap");
     }
 
@@ -431,22 +567,31 @@ final class TouchTest {
         assert touch.snapshot(140)[B_PRESSURE] == 255;
         touch.cancel();
 
-        // Aim with two short strokes, returning to the starting point before each release.
-        // Also try a still tap followed by a stroke. Each stroke must turn the view immediately.
-        for (int now : new int[]{0, 100, 200, 300}) {
+        // Neither a stroke that came back nor a tiny one that turned the view can start a pair.
+        int now = 0;
+        for (int pixels : new int[]{10, 2, 0}) {
             touch.down(1, 1900, 500, now);
-            if (now != 200) {
+            if (pixels != 0) {
                 // Even a two-pixel stroke counts if it has already turned the view.
-                touch.move(1, now == 300 ? 1902 : 1910, 500);
+                touch.move(1, 1900 + pixels, 500);
                 touch.sample(1f / READS_PER_SECOND);
                 assert touch.snapshot(now + 20)[RIGHT_X] > STICK_DEAD_ZONE;
                 touch.move(1, 1900, 500);
                 touch.sample(1f / READS_PER_SECOND);
             }
             touch.up(1, false);
-            assert touch.snapshot(now + 40)[B_PRESSURE] == 0;
+            assert touch.snapshot(now + TAP_DURATION_MS)[B_PRESSURE] == 0;
+            now += 100;
         }
-        System.out.println("PASS double taps while steering and firing, but no tap from the finger that turned the view");
+        // The last touch was still. Its partner can turn the view and stay down past the tap limit.
+        touch.down(1, 1900, 500, now);
+        assert touch.snapshot(now)[B_PRESSURE] == 255;
+        touch.move(1, 1950, 500);
+        touch.sample(.033f);
+        assert touch.snapshot(now + 33)[RIGHT_X] > STICK_DEAD_ZONE;
+        touch.up(1, false);
+        assert touch.snapshot(now + 300)[B_PRESSURE] == 0;
+        System.out.println("PASS a stroke cannot start a pair, but the second touch can turn the view");
     }
 
     private static void fingers() {
@@ -731,7 +876,13 @@ final class TouchTest {
         counters();
         pictures();
         menus();
+        heldButtons();
+        for (Screen screen : new Screen[]{new Screen(2340, 1080, 400, false), new Screen(1080, 2340, 400, false)}) {
+            doubleTapDelay(screen);
+            heldTriggers(screen);
+        }
         crouching();
+        runningCrouch();
         doubleTaps();
         missedTaps();
         twoHalves();

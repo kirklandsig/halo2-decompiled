@@ -83,8 +83,8 @@ def watch_syntax():
 
 
 @check
-def watch_unit_centre():
-    """The first player's unit is read as its centre: its handle from the players' data, the unit through the object headers;
+def watch_unit_center():
+    """The first player's unit is read as its center: its handle from the players' data, the unit through the object headers;
     none for no unit or an object that is not there."""
     mem = ScriptMemory()
     w, shift = watcher_of(mem, **{"g_player_records": 0x410000, memory.OBJECT_HEADERS: 0x410010})
@@ -92,7 +92,7 @@ def watch_unit_centre():
     mem.word(0x600000 + memory.POOL_DATA, 0x610000)  # its data: the first player
     mem.word(0x410010 + shift, 0x620000)        # the object headers' pool
     mem.word(0x620000 + memory.POOL_DATA, 0x630000)
-    mem.put(0x640000 + memory.UNIT_CENTRE, struct.pack("<3f", 1.5, -2.0, 3.25))
+    mem.put(0x640000 + memory.UNIT_CENTER, struct.pack("<3f", 1.5, -2.0, 3.25))
     spec = memory.watch_specs(["player"])[0][0]
     for handle, want in ((0x12ab00cd, None), (0x7fff00cd, [1.5, -2.0, 3.25]), (-1, None)):
         mem.word(0x610000 + 0x2c, handle)

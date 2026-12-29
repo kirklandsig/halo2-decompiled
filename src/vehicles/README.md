@@ -1,15 +1,14 @@
 # Vehicles: wheels, hover points, steering and flipping
 
-A vehicle is an object that a character can ride and drive. For the physics library it is a rigid body like a crate. What
-makes it drive is worked out here in each tick, a step of the game's clock. Two things carry a vehicle. A *hover point* casts
-a ray to the ground and pushes the vehicle up. A *friction point*, such as a wheel, is a sphere that rests on the ground,
-bears weight and resists sliding. The code also calls it a *contact*. Both sit at *markers*, named places on the model. A
-vehicle's settings are its *definition*, a record in the map's data.
+The physics library treats each vehicle as a rigid body. Its *definition* in the map sets how it drives.
+A *hover point* casts a ray to the ground and pushes up. A *friction point* or *contact*, such as a wheel,
+bears weight and resists sliding. Both sit at *markers*, named places on the model.
 
 ## How it works
 
-1. The driver's stick and buttons arrive through the code of the [characters](../characters/README.md) and stand in the
-   vehicle's record.
+1. [`player_control_read_gamepad`](../players/player_control_gamepad_input.cpp) reads the sticks.
+   [`player_apply_unit_controls`](../players/player_interaction.cpp) sets the driver's controls.
+   [`unit_update_control_input`](../characters/unit_object_type.cpp) copies them to the vehicle when the seat animation allows.
 2. [`vehicle_on_simulation_tick`](vehicles.cpp) runs once in each tick, before the physics step. It skips the drive of a
    vehicle that is attached to another object, broken by damage or at rest without input.
 3. [`vehicle_update_controls`](vehicles.cpp) turns the input into braking, boost and steering. Then
@@ -17,8 +16,8 @@ vehicle's settings are its *definition*, a record in the map's data.
    and hover points are now and which wheels are destroyed.
 4. The *drive* for the vehicle's type sets the wheels' speed and direction, or a thrust. There are five: a differential drive,
    which runs its two sides at different speeds, steered wheels, hover, skating (gliding on hover points with changing grip)
-   and flight. All are in [vehicles.cpp](vehicles.cpp), from `vehicle_update_differential_drive` on. The first two also work
-   out engine and gears (`vehicle_update_engine`).
+   and flight. In [vehicles.cpp](vehicles.cpp), the first two use `vehicle_update_engine` for engine and gears.
+   For flight, `vehicle_update_flight_physics` calculates thrust, lift and the torque that steers and banks the vehicle.
 5. [`vehicle_compute_ground_forces`](vehicle_ground_forces.cpp) adds up what the ground does. A hover point lifts more the
    closer it is to the ground. A wheel pushes back when it is pressed in, and its friction works against *slip*, the
    part of its motion that rolling does not explain.
@@ -26,8 +25,9 @@ vehicle's settings are its *definition*, a record in the map's data.
    and gives the body its new velocities. The [physics world](../physics/README.md) then moves it like any other body.
 7. After the drive, the vehicle updates its ground effects, the animation of its suspension and its time in the air.
 
-**Flipping.** [`vehicle_is_overturned`](vehicle_overturn_test.cpp) decides whether a player nearby is offered a seat or a
-chance to turn the vehicle upright. [`unit_action_vehicle_flip`](../characters/unit_actions.cpp) picks the axis and direction.
+**Flipping.** [`vehicle_is_overturned`](vehicle_overturn_test.cpp) tests the angle of the vehicle's up axis.
+[`player_evaluate_vehicle_interaction`](../players/player_interaction.cpp) checks whether a nearby player can
+take a seat or try to turn the vehicle upright. [`unit_action_vehicle_flip`](../characters/unit_actions.cpp) picks the axis and direction.
 [`vehicle_update_flip_recovery`](vehicles.cpp) then spins the vehicle until it is nearly upright, for two seconds at most.
 
 **Tricks.** A flying vehicle can roll or loop. [`vehicle_start_trick`](vehicle_trick_start.cpp) starts it, for a player, a

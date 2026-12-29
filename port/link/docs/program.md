@@ -69,10 +69,10 @@ Three things are arranged at run time:
   console; the runtime passes that on, so that the graphics card's copies of the old contents are
   dropped.
 
-## An optimised game build
+## An optimized game build
 
-`--game-opt 1|2|3|s` optimises the game's files and the port's C++ files. The player's build uses
-`--game-opt 2 --port-opt 3`. The second option sets the optimisation level for the port's C files.
+`--game-opt 1|2|3|s` optimizes the game's files and the port's C++ files. The player's build uses
+`--game-opt 2 --port-opt 3`. The second option sets the optimization level for the port's C files.
 [What takes time in a frame](../../speed/docs/numbers.md) depends on how the picture is drawn.
 
 Plain `-O2` would hang before the title screen: the game waits in places for memory that another thread writes, plain
@@ -173,7 +173,7 @@ For status 7, look for `no Windows program` in `summary.txt`.
 
 **The two builds must agree for network play.** `two_programs_test.py` compares the game functions in the
 Linux and Windows objects. It checks for different library calls, which may round differently. In an
-unoptimised build it also checks the order of calls. For example, if `a()` and `b()` in `memcpy(a(), b(), size)`
+unoptimized build it also checks the order of calls. For example, if `a()` and `b()` in `memcpy(a(), b(), size)`
 run in different orders, put the calls on separate lines. A full build also warns if fewer than 98% of the
 functions compared have the same instructions. Look for `NOT THE SAME GAME ON BOTH SYSTEMS` in the summary.
 If no other check failed, `link.py` ends with status 8. Both programs are there, but a network game

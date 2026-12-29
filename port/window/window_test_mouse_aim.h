@@ -5,6 +5,8 @@
    checks to make. aim_tilting checks phone tilt alone. The last
    check in mode_aim combines both turns when direct mouse aiming is on.
    mode_aim_map checks sensitivity and a reversed vertical mouse axis.
+   aim_menu_keys checks who gets the buttons during scripts and pauses.
+   aim_test_layouts and aim_test_seats check weapon and vehicle actions.
 
    window_test_aim.cpp supplies one simulated player for mouse_look.cpp.
    Each test frame reads the gamepad before applying the player's turn. */
@@ -13,6 +15,9 @@ bool port_mouse_aims(long player_index);
 void port_mouse_look(long player_index, float *yaw_delta, float *pitch_delta);
 void aim_test_player(long port);
 void aim_test_far_player();
+void aim_test_no_unit();
+bool aim_test_layouts();
+bool aim_test_seats();
 void aim_test_update();
 void aim_test_zoom(float magnification);
 void aim_test_stun(float amount, float most);
@@ -107,6 +112,35 @@ static void aim_tilt(double right, double down)
 	aim_frame();
 }
 
+/* Check that W still drives the stick when a script holds the camera, even in
+   a scene without a unit. Only a menu or pause takes the buttons. */
+static void aim_menu_keys(int port)
+{
+	reported_screen = PORT_WINDOW_MENU;
+	aim_test_script(true, 0);
+	aim_frame();
+	push_key(KEY_W, true);
+	aim_frame();
+	TEST_CHECK("aim", "a script stops the phone turning but W still pushes the stick",
+		!aim_test_phone_may_turn() && sticks_are(0, 32767, 0, 0) && !g_state.Gamepad.wButtons);
+	aim_test_no_unit();
+	aim_frame();
+	aim_frame();
+	TEST_CHECK("aim", "the scene keeps W on the stick", sticks_are(0, 32767, 0, 0) && !g_state.Gamepad.wButtons);
+	push_key(KEY_W, false);
+	aim_test_player(port);
+	aim_test_pause(true);
+	aim_frame();
+	push_key(KEY_W, true);
+	aim_frame();
+	TEST_CHECK("aim", "a pause takes W for Up and stops the phone turning",
+		!aim_test_phone_may_turn() && g_state.Gamepad.wButtons == PAD_UP && !g_state.Gamepad.sThumbLY);
+	push_key(KEY_W, false);
+	aim_test_pause(false);
+	aim_frame();
+	reported_screen = PORT_WINDOW_PLAY;
+}
+
 /* Check how phone tilt turns the view and what scripts see.
    Zoom, pauses and script restrictions affect tilt as they affect
    mouse motion. The game's vertical inversion setting has no effect
@@ -138,13 +172,23 @@ static void aim_tilting(int port)
 	aim_test_script(false, 0);
 	aim_frame();
 	TEST_CHECK("aim", "a pause and a script hold a tilted phone's turn, and a blocked direction it alone", aim_turned(0, 50));
+	reported_screen = PORT_WINDOW_MENU;
 	aim_test_menu(true);
 	aim_tilt(50, 50);
 	bool told_of_menu = !aim_test_phone_may_turn();
+	push_key(KEY_W, true);
+	aim_frame();
+	bool moves_menu = g_state.Gamepad.wButtons == PAD_UP && g_state.Gamepad.sThumbLY == 0;
 	aim_test_menu(false);
 	aim_frame();
 	TEST_CHECK("aim", "a menu over a game that goes on holds a tilted phone's turn, and the phone's part is told",
 		aim_turned(0, 0) && told_of_menu && aim_test_phone_may_turn());
+	aim_frame();
+	TEST_CHECK("aim", "the same report changes W to Up and releases it on return to play",
+		moves_menu && !g_state.Gamepad.wButtons && !g_state.Gamepad.sThumbLY);
+	push_key(KEY_W, false);
+	aim_frame();
+	reported_screen = PORT_WINDOW_PLAY;
 	aim_test_player(port);
 }
 
@@ -162,6 +206,11 @@ static void aim_not_asked_for()
 		aim_turned(0, 0) && g_state.Gamepad.sThumbRX > STICK_DEAD_ZONE &&
 		g_state.Gamepad.sThumbRY < -STICK_DEAD_ZONE);
 	TEST_CHECK("aim", "not asked for: the scripts have seen no look of the mouse's own", aim_test_seen() == 0);
+	/* The stick keeps the mouse's last speed until the next sample. Let the mouse come to rest. */
+	present_test_frame();
+	host_usleep(30000);
+	aim_frame();
+	aim_menu_keys(0);
 	aim_tilting(0);
 	TEST_CHECK("aim", "a player who tilts a phone keeps the help with the aim", !port_mouse_aims(0));
 }
@@ -308,6 +357,10 @@ static void mode_aim(bool on)
 		return;
 	}
 	TEST_CHECK("aim", "the player of the window's port aims with the mouse", port_mouse_aims(0));
+	TEST_CHECK("aim", "one weapon and two follow the controller's zoom, grenade and trigger layouts", aim_test_layouts());
+	TEST_CHECK("aim", "each drive covers driver, gunner, both and neither, then the gun tests cover secondary fire",
+		aim_test_seats());
+	aim_test_player(port);
 	aim_angles(port);
 	aim_given_once();
 	aim_not_allowed();
@@ -330,4 +383,11 @@ static void mode_aim_map()
 	aim_frame();
 	TEST_CHECK("aim", "the mouse's speed is the measure, and mousey~ in a map turns up and down round",
 		aim_turned(250, -100));
+	/* The game reports the situation even with no mouse motion. */
+	push_button(3, true);
+	aim_frame();
+	aim_frame();
+	TEST_CHECK("aim", "the right click in the play map presses zoom alone",
+		g_state.Gamepad.wButtons == PAD_RIGHT_STICK && !g_state.Gamepad.bAnalogButtons[_gamepad_button_left_trigger]);
+	push_button(3, false);
 }

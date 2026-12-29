@@ -39,7 +39,7 @@ def search_stair_progress():
 
 @check
 def search_circles():
-    """The grid and edge plans rotate and translate the centres and preserve the radii and order."""
+    """The grid and edge plans rotate and translate the centers and preserve the radii and order."""
     lv = quiet_answer()
     lv.frame, lv.index = ([10, 20, 1], math.pi / 2), 9
     lv.ways = {"avoid": {9: [(2, 3, 0.75)]}, "holes": [(1, 0, 4, 0.5)]}
@@ -84,13 +84,13 @@ def volume_watch_roles():
     """Read the box fields in order, including the object for other volumes and the count for script waits."""
     specs = volume.volume_specs(1)
     other = volume.volume_specs_all(2)[1]
-    roles = VOLUME_ROLES[:VOLUME_ROLES.index("unit centre")]
+    roles = VOLUME_ROLES[:VOLUME_ROLES.index("unit center")]
     assert tuple(other) == roles[1:]
     assert other == {role: specs[role] for role in other}
     answer = volume.VolumeAnswer({})
     answer.newest_read = Mock()
     answer.read([], after=1)
-    answer.newest_read.assert_called_once_with([], 1, (*roles[2:], "unit centre"))
+    answer.newest_read.assert_called_once_with([], 1, (*roles[2:], "unit center"))
     lv = quiet_answer()
     lv.watch_value = Mock(return_value=None)
     assert lv.read_box(1) == dict.fromkeys(roles)
@@ -197,11 +197,11 @@ def level_damage():
 
 @check
 def level_loose_weapon_fields():
-    """A loose weapon has a centre and flags, with -1 for an unrecognised field."""
+    """A loose weapon has a center and flags, with -1 for an unrecognized field."""
     world = ArmsWorld([0, 0, 1], {}, (), lying=[[1, 2, 3], [10, 0]])
     watcher = ArmsWatcher(world)
     weapon = watcher.object_address(LOOSE_WEAPON_INDEX)
-    assert watcher.read_at(weapon + memory.UNIT_CENTRE, 12) == struct.pack("<3f", 1, 2, 3)
+    assert watcher.read_at(weapon + memory.UNIT_CENTER, 12) == struct.pack("<3f", 1, 2, 3)
     assert watcher.read_at(weapon + weapons.ITEM_FLAGS, 4) == struct.pack("<I", LOOSE_WEAPON_FLAGS)
     assert watcher.read_at(weapon + 1, 4) == struct.pack("<i", -1)
 
@@ -211,8 +211,8 @@ def volume_stall_progress():
     """A stall resets progress even on the last point or a direct walk with no waypoints."""
     for count, expected in ((0, 0), (1, 0), (2, 1)):
         answer = volume.VolumeAnswer({})
-        answer.centre = [5, 0, 1]
-        answer.way = [[3, 0, 1], answer.centre][:count]
+        answer.center = [5, 0, 1]
+        answer.way = [[3, 0, 1], answer.center][:count]
         answer.goal_best, answer.goal_best_at, answer.blocked = 1.0, 0.0, 2
         second = volume.VOLUME_STALL + 1
         answer.act(None, None, second, second, at_east(0))
@@ -382,7 +382,7 @@ def level_missing_unit_fields():
     for index, team in enumerate((None, -1, 1, 2, 3, 4, 5)):
         obj = (index + 1) * 0x1000
         objects.append((index, riding.OBJECT_BIPED, obj))
-        records[obj + memory.UNIT_CENTRE] = struct.pack("<3f", index, 0, 0)
+        records[obj + memory.UNIT_CENTER] = struct.pack("<3f", index, 0, 0)
         if team is not None:
             records[obj + common.OBJECT_TEAM] = struct.pack("<h", team)
         if team != 4:

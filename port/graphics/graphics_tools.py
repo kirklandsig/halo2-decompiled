@@ -54,7 +54,7 @@ GAME_OPT = "-O1"
 
 LINK = ["clang", "--target=i686-linux-gnu", "-no-pie"]
 # the device starts a thread (the vertical blank), loads the host's Vulkan loader by name when the drawing backend is
-# asked for, and its vertex stage and rasteriser use the C library's float functions (the whole game's link, through the
+# asked for, and its vertex stage and rasterizer use the C library's float functions (the whole game's link, through the
 # C++ driver, has that library already)
 LINK_LIBS = ["-lpthread", "-ldl", "-lm"]
 

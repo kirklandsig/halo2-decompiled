@@ -28,6 +28,7 @@ public class View {
         invalidate();
     }
     public void setAlpha(float value) { alpha = value; }
+    public float getAlpha() { return alpha; }
     public int getWidth() { return width; }
     public int getHeight() { return height; }
     public boolean hasWindowFocus() { return focused; }

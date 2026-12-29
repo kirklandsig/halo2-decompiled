@@ -13,7 +13,7 @@ from matching.permute import context, helpers, mutations, typed_mutations
 from permute_samples import HEADER, PARAMS, body, outputs, parses, rng, sample_context
 
 
-def test_mutate_favours_the_edits_that_worked_before():
+def test_mutate_favors_the_edits_that_worked_before():
     """Argument swaps have weight 6. Require them in over a quarter of 300 single-edit trials."""
     body = '\n\tlong a = 1;\n\tlong b = 2;\n\tx = a + b;\n\tf(a, b);\n'
     firsts = [typed_mutations.mutate(body, random.Random(s), count=1) for s in range(300)]

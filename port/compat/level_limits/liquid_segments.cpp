@@ -35,8 +35,8 @@ static long points_of(short exponent, bool reduced)
 static long noises_of(short exponent)
 {
 	enum { EXTRA_VALUES = 32, EXTRA_RATES = 16 };
-	struct { s_liquid_arc_noise noise; real behind[EXTRA_VALUES]; } record;
-	struct { s_liquid_arc arc; real behind[EXTRA_VALUES]; } definition;
+	struct { s_liquid_arc_noise noise; real guard[EXTRA_VALUES]; } record;
+	struct { s_liquid_arc arc; real extra_rates[EXTRA_VALUES]; } definition;
 	long count = 0;
 
 	memset(&record, 0, sizeof(record));
@@ -47,9 +47,9 @@ static long noises_of(short exponent)
 	for (long i = 0; i < LEVELS + EXTRA_RATES; i++)
 		rates[i] = 0.5f;
 	liquid_noise_advance(&record.noise, &definition.arc, 1.0f);
-	for (long i = 0; i < (long)NUMBEROF(record.behind); i++)
+	for (long i = 0; i < (long)NUMBEROF(record.guard); i++)
 	{
-		if (record.behind[i] != 0.0f)
+		if (record.guard[i] != 0.0f)
 			return NONE;
 	}
 	for (long i = 0; i < LEVELS; i++)

@@ -43,7 +43,7 @@ static double port_vk_level_seconds = -1.0;
 static int port_vk_level_most = -1;      /* of a level's shapes, the likeliest so many */
 static int port_vk_level_done;           /* the level that is there has its shapes on the list */
 static int port_vk_level_knew;           /* of the file's shapes, those made with the level's */
-static int port_vk_level_extra;          /* of the shapes put on the list, those that do not count towards the most */
+static int port_vk_level_extra;          /* of the shapes put on the list, those that do not count toward the most */
 static int port_vk_level_limit;          /* the most now: port_vk_level_most, or fewer when the menus come again */
 
 /* the shape and the pipeline of a pass whose states are set, as at a draw;
@@ -347,7 +347,7 @@ static struct port_vk_level_told
 	int place;                           /* how many before it are not there. From port_vk_level_most
 	                                        on it is past the level's allowance: if it was drawn
 	                                        before, it may still get a place, which does not
-	                                        count towards the most (port_vk_level_extra) */
+	                                        count toward the most (port_vk_level_extra) */
 } *port_vk_level_told;
 static int port_vk_level_told_count, port_vk_level_told_room;
 
@@ -401,7 +401,7 @@ static int port_vk_level_put(struct port_vk_shape_record const *record, int sure
 	return 1;
 }
 
-/* Recognise a returning level by the combined hashes of its passes.
+/* Recognize a returning level by the combined hashes of its passes.
    The game can load different levels at the same address.
 
    The menus repeatedly draw much the same shapes. Once their visits total

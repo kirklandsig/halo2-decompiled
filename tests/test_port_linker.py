@@ -378,7 +378,7 @@ def test_frame_report(tmp_path, monkeypatch):
     link.args.frame = 5
     monkeypatch.setattr(run_report, "frame_numbers", lambda path: (3, 2, 1, 2))
     writer.say_picture(frame)
-    words = "frame 5: 3 x 2, 1 pixels not black (16.7%), 2 distinct colours"
+    words = "frame 5: 3 x 2, 1 pixels not black (16.7%), 2 distinct colors"
     assert writer.rows[-2] == ("frame", "", words, "run/frame.bmp", "")
     assert writer.notes[-1] == "the frame file: " + words
 

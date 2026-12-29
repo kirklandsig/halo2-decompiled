@@ -120,11 +120,11 @@ static bool arrives(const s_namesake &own, const s_namesake &copy, const char *w
 		read_back(file_in(copy, "auxilary.bin"), PROFILE) == CAMPAIGN_NUMBER;
 }
 
-/* what comes: a save with the player's name or with another, in a folder before the player's own or behind it */
+/* The incoming save may share the player's name or have another. Its folder sorts before or after the player's. */
 static const struct s_arrival { const char *what; s_namesake own, copy; } g_arrivals[] = {
 	{"a copy with the player's name, in a folder before theirs", {"u:\\00000002", L"Profile: Halo0001", L"Profile: Halo0001"},
 		{"u:\\00000001", L"Profile: Halo0001", L"Profile: Halo0001 2"}},
-	{"a copy with the player's name, in a folder behind theirs", {"u:\\00000001", L"Profile: Halo0001", L"Profile: Halo0001"},
+	{"a copy with the player's name in a folder that sorts after the original", {"u:\\00000001", L"Profile: Halo0001", L"Profile: Halo0001"},
 		{"u:\\00000002", L"Profile: Halo0001", L"Profile: Halo0001 2"}},
 	{"a copy with a name of its own", {"u:\\00000001", L"Profile: Halo0001", L"Profile: Halo0001"},
 		{"u:\\00000002", L"Profile: Other", L"Profile: Other"}}};

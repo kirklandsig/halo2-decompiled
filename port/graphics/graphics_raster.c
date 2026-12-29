@@ -1,4 +1,4 @@
-/* port/graphics/graphics_raster.c: the software rasteriser. It draws the
+/* port/graphics/graphics_raster.c: the software rasterizer. It draws the
    triangles of a draw, as graphics_triangles.c puts them together, into a
    target's memory: the headless device's drawing, and the reference the
    drawing backend's pipeline is checked against (graphics_vulkan.c draws
@@ -7,17 +7,17 @@
 
    The rules both follow, the common ones of the public graphics
    interfaces (the backend's device follows them itself):
-   - A pixel is drawn when its centre is inside the triangle. The game's
-     programs put a pixel's centre at its corner plus a half: render_view_set_constants
+   - A pixel is drawn when its center is inside the triangle. The game's
+     programs put a pixel's center at its corner plus a half: render_view_set_constants
      adds 0.5 to the window offset it gives the program (register -85).
    - A corner's position is rounded to steps of 1/256 of a pixel.
      The normal rounding mode takes the nearest step with ties to even,
      as the backend's software device does. The software rasterizer
      follows the current rounding mode.
-   - A centre exactly on an edge is drawn for the triangle whose top or
+   - A center exactly on an edge is drawn for the triangle whose top or
      left edge it is, so two triangles that share an edge draw each pixel
      along it once.
-   - The colour is the corners' colours, weighed by where the centre lies
+   - The color is the corners' colors, weighed by where the center lies
      (plane equations through the three corners, taken from the first
      corner, in single precision), as a byte. Both paths subtract
      PORT_RASTER_NUDGE (graphics_raster.h), or 1/1024 of a byte step,
@@ -27,7 +27,7 @@
      separately. The test's frame of 300 random triangles and 21
      polygons with varying colors must match byte for byte.
    - A triangle whose corners have different positive w (a 3D draw: the game's
-     programs leave w in the position output) has its colours and texture
+     programs leave w in the position output) has its colors and texture
      coordinates weighed through 1/w: each corner's share of the pixel on
      the screen times its 1/w, over the sum of the three, so a texture
      lies still on a surface that goes into the depth. The shares come
@@ -37,7 +37,7 @@
    - A triangle with a corner far outside the window is cut at the guard
      lines first, for both paths (port_clip_guard, graphics_triangles_cut.c), so
      the backend's device is never given one it would cut itself.
-   Without the pixel stage each pixel gets the colour; with it (a pixel
+   Without the pixel stage each pixel gets the color; with it (a pixel
    program, a blend, the alpha test, the depth or the stencil test set:
    graphics_pixel.c) the stencil and depth tests normally come first.
    The color goes through the textures and the program, then the alpha
@@ -46,9 +46,9 @@
    from KEEP and the alpha test or pixel kill is on. A pixel that passes writes
    depth if depth writes are enabled and applies the stencil pass
    operation if the stencil test is enabled.
-   Then the colour word's bytes the game's write mask covers alone
+   Then the color word's bytes the game's write mask covers alone
    (D3DRS_COLORWRITEENABLE: one bit per byte of the word, 0x1010101 the
-   four, 0x10101 the three colours without the alpha at the top).
+   four, 0x10101 the three colors without the alpha at the top).
 
    The target's rows are divided into blocks of PORT_RASTER_BAND_ROWS rows.
    The bands take blocks in turn. With three bands, for example, band 0
@@ -80,7 +80,7 @@
 /* ---- what a draw's pixels read ---- */
 
 /* List the groups of four inputs the pixel program reads and return their count.
-   Group 0 holds the second colour. Each stage with a texture mode needs its
+   Group 0 holds the second color. Each stage with a texture mode needs its
    coordinates, and dot-product modes 11 and 12 also need stages 1 through 3.
    The stages of one color (ALIKE, a bit each) come last, as pixels side by side
    need no place for them: *WEIGHED counts the groups before.
@@ -137,7 +137,7 @@ static inline __attribute__((always_inline)) int port_pixel_groups_used(struct p
 
    A draw's pattern is read when the device draws or queues it, and only
    one with a hole goes further; the thread that draws a band holds it the
-   way it holds the fog's colour. The pattern is applied to every triangle
+   way it holds the fog's color. The pattern is applied to every triangle
    the stage gets, those made from points and lines too (whether the
    hardware does that is not known). */
 static __thread DWORD const *port_raster_holes_held;   /* the rows of the draw this thread draws, or none */
@@ -188,9 +188,9 @@ static unsigned port_raster_compare_bits(DWORD function)
    in two groups of four. The loops handle these steps:
 
    - the depths of a group's columns, their clip and their test against
-     the words there; a group whose columns are all kept is a span at
-     once, the others' columns wait behind each other, over the triangle's
-     rows in the band, until they fill one. A triangle draws each pixel
+     the words there. A full group forms a span at once. Otherwise
+     we collect the remaining columns in row order across the band
+     until they fill a span. A triangle draws each pixel
      once, so the order of its pixels changes no byte (a draw whose own
      reads depend on that order goes a column at a time:
      port_raster_plan_own). A triangle's last pixels, too few for a span,
@@ -199,7 +199,7 @@ static unsigned port_raster_compare_bits(DWORD function)
    - the span's shares of the three corners and its inputs, a part a
      vector (only those the draw's program and stages read);
    - after the pixel stage, the alpha test, the blend, the depth's write
-     and the colour word's bytes, a part a vector.
+     and the color word's bytes, a part a vector.
 
    Each lane takes the column's own steps, on the same numbers in the
    same order. An edge's value at a column is a whole number; the loop of
@@ -508,7 +508,7 @@ static __attribute__((noinline)) void port_raster_count_triangle(struct port_tri
 
 /* the wide walk makes a triangle's pixel numbers at its first pixel in the
    band past the depth and stencil tests: many of the triangles a band goes
-   through have none there, hidden or between the pixels' centres.
+   through have none there, hidden or between the pixels' centers.
 
    Weighed through 1/w, as nearly every mesh is, a pixel takes the corners'
    own numbers and each flat stage has its level at each pixel, so no plane
@@ -517,22 +517,22 @@ static __attribute__((noinline)) void port_raster_count_triangle(struct port_tri
    counts are asked for). */
 static int port_raster_late_value = -1;   /* HALO2_PORT_RASTER_LATE: 0, before its rows (for a comparison) */
 
-/* ---- a triangle of one colour ----
+/* ---- a triangle of one color ----
 
-   The menus lay panels of one colour over the screen, and the game fades
-   it, with a texture of one colour (port_plan_alike_of), or none, and the
-   same colour at the three corners. Where every part the pixels read is
+   The menus lay panels of one color over the screen, and the game fades
+   it, with a texture of one color (port_plan_alike_of), or none, and the
+   same color at the three corners. Where every part the pixels read is
    the same at the corners (its changes across and down worked out as 0, so
    each pixel's sum is the first corner's number to the last bit), every
-   stage's texture is one colour, and nothing asks for a level or a place
-   at the pixel, the colour of the triangle's first whole group is worked
+   stage's texture is one color, and nothing asks for a level or a place
+   at the pixel, the color of the triangle's first whole group is worked
    out as any other and kept for the rest. With no alpha, depth or stencil
    test and all color bytes writable, an additive blend whose two factors
    depend on the source or the blend color alone takes one product and one
    sum a part, a run of whole groups at a time (PORT_W(still_run)): an eighth
    of the time of a pass over the screen. Any other blend goes through the
-   steps of every pixel from the colour on.
-   HALO2_PORT_RASTER_STILL=0: every group works its own colour out. */
+   steps of every pixel from the color on.
+   HALO2_PORT_RASTER_STILL=0: every group works its own color out. */
 static int port_raster_still_value = -1;
 
 /* (its test counts what goes each of the two ways) */
@@ -695,7 +695,7 @@ static inline __attribute__((always_inline)) void port_raster_levels_begin(struc
 	w->planes = NULL;
 	if (!port_triangle_planes(w->triangle, w->pixel, &w->levels, w->spreads))
 		return;
-	/* without the stages of one colour, and the coordinates a cube map's
+	/* without the stages of one color, and the coordinates a cube map's
 	   or a dot-product read's level comes from where no such level is
 	   asked for */
 	w->levels.stages &= ~w->alike;
@@ -1083,7 +1083,7 @@ static void port_wide_counts(struct port_pixel_counts *counts, unsigned long *ge
 }
 
 /* The check keeps two copies of just this band's rows. Each saved row
-   holds the rectangle's colour bytes followed by a full depth row, if any. */
+   holds the rectangle's color bytes followed by a full depth row, if any. */
 struct port_band_rows
 {
 	BYTE *original, *plain;
@@ -1137,7 +1137,7 @@ static inline __attribute__((always_inline)) int port_wide_next_row(struct port_
 	return 0;
 }
 
-/* Save the colour and any depth bytes of a live row. */
+/* Save the color and any depth bytes of a live row. */
 static inline __attribute__((always_inline)) void port_wide_save_row(struct port_band_rows const *rows,
 	struct port_band_row const *row, BYTE *to)
 {
@@ -1157,7 +1157,7 @@ static inline __attribute__((always_inline)) void port_wide_restore_row(struct p
 
 enum
 {
-	PORT_DIFFERENT_COLOUR = 1, PORT_DIFFERENT_DEPTH = 2, PORT_DIFFERENT_PIXELS = 4, PORT_DIFFERENT_COUNTS = 8
+	PORT_DIFFERENT_COLOR = 1, PORT_DIFFERENT_DEPTH = 2, PORT_DIFFERENT_PIXELS = 4, PORT_DIFFERENT_COUNTS = 8
 };
 
 /* Compare the wide walk with the plain walk and return a mask of
@@ -1175,12 +1175,12 @@ static inline __attribute__((always_inline)) int port_wide_compare(struct port_b
 	while (port_wide_next_row(draw, rows, &row))
 	{
 		if (memcmp(row.plain, row.color, rows->color_bytes) != 0)
-			differs |= PORT_DIFFERENT_COLOUR;
+			differs |= PORT_DIFFERENT_COLOR;
 		if (row.depth && memcmp(row.plain + rows->color_bytes, row.depth, rows->depth_bytes) != 0)
 			differs |= PORT_DIFFERENT_DEPTH;
 	}
 	port_wide_counts(draw->pixel->counts, wide_counts, NULL);
-	/* A stage of one colour weighs no two levels, and pixels that stay as they are need not read any. Keep the wide count
+	/* A stage of one color weighs no two levels, and pixels that stay as they are need not read any. Keep the wide count
 	   for them. */
 	if (port_pixel_plan_alike(draw->plan) || port_pixel_plan_dark_texels(draw->plan))
 		plain_counts[PORT_WIDE_COUNT_WEIGHED] = wide_counts[PORT_WIDE_COUNT_WEIGHED];
@@ -1203,7 +1203,7 @@ static inline __attribute__((always_inline)) void port_wide_report_band(struct p
 		fprintf(stderr, "graphics: raster wide check: band %u of %u, %u triangles, differs in%s%s%s%s (modes %lu %lu %lu %lu, "
 			"kinds %d %d %d %d, depth %d, blend %d %lx %lx, alpha test %d, reads %x, written %lu %lu)\n",
 			draw->band, draw->bands, draw->triangles->count,
-			differs & PORT_DIFFERENT_COLOUR ? " colour" : "", differs & PORT_DIFFERENT_DEPTH ? " depth" : "",
+			differs & PORT_DIFFERENT_COLOR ? " color" : "", differs & PORT_DIFFERENT_DEPTH ? " depth" : "",
 			differs & PORT_DIFFERENT_PIXELS ? " pixels" : "", differs & PORT_DIFFERENT_COUNTS ? " counts" : "",
 			(unsigned long)pixel->texture_modes[0], (unsigned long)pixel->texture_modes[1],
 			(unsigned long)pixel->texture_modes[2], (unsigned long)pixel->texture_modes[3],

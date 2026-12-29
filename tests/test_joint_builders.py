@@ -1,84 +1,17 @@
-"""Pytest compares ragdoll and hinge solver output against retail.
+"""Check how the ragdoll and hinge builders turn joint angles and friction into
+limits on motion.
 
 The solver_images fixture requires the local retail XBE and a full checker
 build. Unicorn runs each builder and its callees in both images.
 No retail executable bytes are stored in the tests.
 """
 import random
-import struct
 
 import pytest
 
 pytest.importorskip('unicorn')
-from unicorn import UC_HOOK_CODE
-from unicorn.x86_const import (
-    UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX,
-    UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP,
-    UC_X86_REG_EIP, UC_X86_REG_EFLAGS, UC_X86_REG_FPCW, UC_X86_REG_FPTAG,
-    UC_X86_REG_FPSW, UC_X86_REG_MXCSR,
-)
-from test_solver_rows import (
-    HEAP, STACK, STOP, PAIR, OUTPUT, TERMS, OPS, case, solver_images,  # noqa: F401
-)
-
-JOINT, ENTITY_A, ENTITY_B = HEAP + 0x4000, HEAP + 0x5000, HEAP + 0x5200
-
-
-def address(symbols, name):
-    hits = {s.va for s in symbols.find(name)}
-    assert len(hits) == 1, ('rebuild the full checker image', name, hits)
-    return hits.pop()
-
-
-def put(data, va, fmt, *values):
-    struct.pack_into('<' + fmt, data, va - HEAP, *values)
-
-
-def words(uc, va, count):
-    return struct.unpack('<' + 'I' * count, uc.mem_read(va, 4 * count))
-
-
-def return_from_hook(uc, argument_bytes=0):
-    sp = uc.reg_read(UC_X86_REG_ESP)
-    ret, = words(uc, sp, 1)
-    uc.reg_write(UC_X86_REG_ESP, sp + 4 + argument_bytes)
-    uc.reg_write(UC_X86_REG_EIP, ret)
-
-
-def execute(uc, entry, data, args, this=None, hooks=(), precision=0x37f):
-    """Call entry with the supplied heap and stack arguments and return the resulting heap.
-
-    A method receives this in ECX and pops its arguments. hooks pairs entry
-    addresses with Unicorn callbacks. precision sets the x87 control word.
-    """
-    if not any(lo == 0 for lo, hi, permissions in uc.mem_regions()):
-        uc.mem_map(0, 4096)
-    uc.mem_write(0, b'\xff' * 4)
-    uc.mem_write(HEAP, bytes(data))
-    sp = STACK + 32768
-    uc.mem_write(sp, struct.pack('<' + 'I' * (len(args) + 1), STOP, *args))
-    saved = [UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP]
-    for reg in saved + [UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX]:
-        uc.reg_write(reg, 0x12345678)
-    if this is not None:
-        uc.reg_write(UC_X86_REG_ECX, this)
-    uc.reg_write(UC_X86_REG_ESP, sp)
-    uc.reg_write(UC_X86_REG_EFLAGS, 2)
-    uc.reg_write(UC_X86_REG_FPCW, precision)
-    uc.reg_write(UC_X86_REG_FPTAG, 0xffff)
-    uc.reg_write(UC_X86_REG_FPSW, 0)
-    uc.reg_write(UC_X86_REG_MXCSR, 0x1f80)
-    handles = [uc.hook_add(UC_HOOK_CODE, callback, begin=va, end=va) for va, callback in hooks]
-    try:
-        uc.emu_start(entry, STOP, count=100000)
-    finally:
-        for handle in handles:
-            uc.hook_del(handle)
-    assert uc.reg_read(UC_X86_REG_EIP) == STOP
-    assert uc.reg_read(UC_X86_REG_ESP) == sp + 4 + (4 * len(args) if this is not None else 0)
-    assert all(uc.reg_read(reg) == 0x12345678 for reg in saved)
-    assert bytes(uc.mem_read(0, 4)) == b'\xff' * 4
-    return bytes(uc.mem_read(HEAP, len(data)))
+from test_solver_rows import HEAP, PAIR, OUTPUT, case, solver_images  # noqa: F401
+from test_constraint_families import JOINT, ENTITY_A, ENTITY_B, address, put, execute
 
 
 @pytest.mark.parametrize('va,name', [
@@ -140,5 +73,3 @@ def test_swing_limits_and_degenerate_axes(solver_images, precision):
         expected = execute(retail, 0x312e00, data, args, JOINT, precision=precision)
         actual = execute(compiled, target, data, args, JOINT, precision=precision)
         assert actual == expected, (seed, precision)
-
-

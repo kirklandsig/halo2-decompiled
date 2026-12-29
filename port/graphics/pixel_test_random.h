@@ -170,7 +170,7 @@ static void check_filtered_frame(void)
 		apart == 0 && kept_out > 1000 && drawn > 1000);
 }
 
-/* Random texels read between their centres, through the linear and the point filters, under the four address modes,
+/* Random texels read between their centers, through the linear and the point filters, under the four address modes,
    magnified and minified, with the alpha test on in half the rows.
 
    A pixel steps 37/64 of a texel, or 2 5/16 texels where the texture is minified. Both paths get exactly these places.
@@ -279,7 +279,7 @@ static void draw_blends(void)
 	unsigned long apart = frame_apart(&most);
 	/* where the host device blends, its unit rounds in steps of its own */
 	TEST_CHECK("pixel", "random sources blended over random ground under every blend factor and operation, "
-		"the blend colour and a colour write mask among them: the frame the backend drew is the software "
+		"the blend color and a color write mask among them: the frame the backend drew is the software "
 		"path's pixel for pixel where the shaders blend themselves (at most a few steps apart where the "
 		"card blends)",
 		g_checking && !port_vulkan_blending_shapes() ? most <= 4 : apart == 0);
@@ -302,7 +302,7 @@ static bool texels_four_pixels_wide(int quad)
 	return differ;
 }
 
-/* Device format codes from g_texture_hardware_format_table. Y is grey, AY8 uses it for alpha too. */
+/* Device format codes from g_texture_hardware_format_table. Y is gray, AY8 uses it for alpha too. */
 enum
 {
 	SWIZZLED_A8 = 0x19, SWIZZLED_Y8 = 0x00, SWIZZLED_AY8 = 0x01, SWIZZLED_A8Y8 = 0x1a,

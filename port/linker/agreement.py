@@ -244,7 +244,7 @@ def list_bodies(link):
     Return unlisted names and names with more forms than listed."""
     columns = ("symbol", "mangled", "kind", "forms", "each form's size and files", "the link keeps", "in the known list")
     why = "a Linux-named object reaches its own copy of a class table another way than another file's" if not link.microsoft else \
-        "an optimised file's copy depends on what else the file holds; the unoptimised link lists them" if link.args.game_opt \
+        "an optimized file's copy depends on what else the file holds; the unoptimized link lists them" if link.args.game_opt \
         else ""
     if why:
         link.write_list("bodies.tsv", columns, ())

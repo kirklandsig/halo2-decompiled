@@ -1,4 +1,4 @@
-/* port/graphics/vulkan/channel_clear.h: a clear of some channels of a colour
+/* port/graphics/vulkan/channel_clear.h: a clear of some channels of a color
    target, drawn as a rectangle. A card's clear writes all four channels
    (clears.h has those); a pipeline's write mask names the ones to write, so
    the target's pixels need not go through the memory.
@@ -61,7 +61,7 @@ int port_vulkan_clear_some(struct port_target const *target, DWORD x, DWORD y, D
 			(port_vk_ring_turn() && port_vk_begin())))
 	{
 		float const half = (float)PORT_HOST_VIEWPORT_HALF;
-		/* centred on the window's corner: the scale is the half size, the
+		/* centered on the window's corner: the scale is the half size, the
 		   offset 0 */
 		VkViewport const view = { -half, -half, 2.0f * half, 2.0f * half, 0.0f, 1.0f };
 		VkRect2D scissor;

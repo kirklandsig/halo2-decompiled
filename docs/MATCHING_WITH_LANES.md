@@ -64,7 +64,7 @@ reads the code and writes a plan that answers six questions.
    naming the files you intend to change.
 
 Plan one round per theme. Start a second round only if a lane has found
-a new way to organise the code.
+a new way to organize the code.
 
 Two habits make the planning sessions pay off:
 
@@ -222,7 +222,7 @@ them. The compiler packs objects in increasing size order. Frames up to
 the slots with the most references per byte lowest. See the
 [frame slot rules](C2_ORDER_RULES.md#3-frame-slots).
 
-Reordering uninitialised declarations alone leaves the slots in place.
+Reordering uninitialized declarations alone leaves the slots in place.
 The following changes can move them.
 
 - Locals in separate `{}` blocks can share or separate slots. At `0x306580`,

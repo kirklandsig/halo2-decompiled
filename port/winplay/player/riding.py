@@ -12,7 +12,7 @@ import math
 import struct
 
 from winplay.geometry import angle_change, bearing, flat, frame_to_world, off_leg
-from winplay.memory import OBJECT_UNIT_TYPES, UNIT_CENTRE
+from winplay.memory import OBJECT_UNIT_TYPES, UNIT_CENTER
 from winplay.player.common import GAME_TICKS_PER_SECOND, OBJECT_PARENT, PLAYER_UNIT_HANDLE, USE_WAIT, VOLUME_COUNT_SPEC
 from winplay.player.pushes import release_sticks
 
@@ -133,7 +133,7 @@ class Riding:
             if raw is None or len(raw) != VEHICLE_READ_SIZE:
                 continue
             at, facing, up, velocity_vector = (VECTOR3.unpack_from(raw, o) for o in (
-                UNIT_CENTRE, VEHICLE_FACING, VEHICLE_UP, VEHICLE_VELOCITY))
+                UNIT_CENTER, VEHICLE_FACING, VEHICLE_UP, VEHICLE_VELOCITY))
             child, parent = struct.unpack_from("<2i", raw, FIRST_CHILD)
             if parent != -1 or up[2] <= BOARD_MIN_UP or math.hypot(*velocity_vector) >= BOARD_MAX_SPEED or \
                     unit_flag(raw, UNIT_DEAD_FLAG) or unit_flag(raw, VEHICLE_CLOSED) or \
@@ -162,7 +162,7 @@ class Riding:
     def air_step(self, view, pad, now, second, r):
         """Try to board for a flight before a script asks for it, while the unit has no wait or route to follow.
         Return True if retreating or boarding takes this step."""
-        to = self.air_asked(r["unit centre"]) if self.current_way is None and self.ways and self.ways["flies"] else None
+        to = self.air_asked(r["unit center"]) if self.current_way is None and self.ways and self.ways["flies"] else None
         return to is not None and self.fight is None and (
             self.retreat_step(view, pad, now, second, r) or self.board_step(view, pad, now, second, r, to))
 
@@ -172,7 +172,7 @@ class Riding:
         pressing the action button or waiting between attempts. Return False if there is no flight
         to take or no eligible vehicle left to try."""
         vol = self.index if vol is None else vol
-        way, u, push = self.fly_way(vol), r["unit centre"], (view, pad, now, second, r)
+        way, u, push = self.fly_way(vol), r["unit center"], (view, pad, now, second, r)
         if not way or vol in self.flown or flat(u, way[-1]) <= FLY_AWAY < flat(way[0], way[-1]):
             return False
         b = self.boarding
@@ -238,7 +238,7 @@ class Riding:
             if self.flight is not None:
                 self.got_out(view, pad, now, second, r)
             return False
-        raw = self.watcher.read_at(seat["address"] + UNIT_CENTRE, VECTOR3.size)
+        raw = self.watcher.read_at(seat["address"] + UNIT_CENTER, VECTOR3.size)
         look, rule = self.look_now(), self.look_rule(second)
         if raw is None or look is None:
             return True
@@ -325,7 +325,7 @@ class Riding:
         Mark the destination as reached only if the last waypoint is current and the unit
         is within FLY_AWAY of it horizontally. Clear the walking track because the unit
         cannot retrace the flight on foot."""
-        f, u = self.flight, r["unit centre"]
+        f, u = self.flight, r["unit center"]
         there = flat(u, f["way"][-1]) <= FLY_AWAY and f["at"] >= len(f["way"]) - 1
         if there:
             self.flown.add(f["volume"])

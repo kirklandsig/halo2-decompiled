@@ -144,7 +144,7 @@ class Boarding:
 
     def run(self, longest, look=None):
         """The way into a vehicle, with LONGEST seconds to start approaches: a generator of waits. LOOK(vehicle) is
-        called before each step towards it."""
+        called before each step toward it."""
         probe, walker, late = self.probe, self.walker, self.probe.now + longest
         walker.patient = True
         while probe.now < late and not self.drives() and not (self.total and self.tries >= self.total):

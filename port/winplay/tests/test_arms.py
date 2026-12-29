@@ -352,7 +352,7 @@ def blade_weapon_switch():
     lv._push = lambda *args, **kw: messages.append(args[-1])
     lv.take_up = lambda *args: messages.append("pickup")
     here = [0.0, 0.0, 0.0]
-    push = (None, None, 0.0, 1.0, {"unit centre": here})
+    push = (None, None, 0.0, 1.0, {"unit center": here})
     blade = ({"object": 3}, [(0.0, 4, here)])
     assert lv.fetch_blade(*push, *blade)
     assert messages == ["the level: the other weapon in hand, to give it up for a blade"]
@@ -383,7 +383,7 @@ def pickup_wait():
     assert not lv.begin_fetch(end, {}) and lv.fetch is None
     lv.cut = {"goes": {}, "walk": None, "asked": 7, "asked at": 1.0}
     for second, pending in ((end - 0.1, 7), (end, 8)):
-        assert lv.cut_walk(None, None, 0.0, second, {"unit centre": [0, 0, 0]}, 12, [20, 0, 0], 1.0, "a blade")
+        assert lv.cut_walk(None, None, 0.0, second, {"unit center": [0, 0, 0]}, 12, [20, 0, 0], 1.0, "a blade")
         assert lv.cut["asked"] == pending, lv.cut
     assert len(requests) == 1 and requests[0]["near"] is True, requests
 
@@ -393,7 +393,7 @@ def pickup_wait():
     for key, accepted in ((12, False), ("thing", True)):
         lv.cut = {"goes": {}, "walk": None, "asked": None}
         for second in (1.0, 2.0):
-            assert lv.cut_walk(None, None, 0.0, second, {"unit centre": [0, 0, 0]}, key, [20, 0, 0], 1.0, "goal")
+            assert lv.cut_walk(None, None, 0.0, second, {"unit center": [0, 0, 0]}, key, [20, 0, 0], 1.0, "goal")
         assert requests[-1]["near"] is True and (lv.cut["walk"] is not None) == accepted, lv.cut
 
 
@@ -430,7 +430,7 @@ def fetch_run(whole=True, rounds=((40, 60), (0, 0)), lying=(60, 120), kind=ArmsW
 
 def place(x, y):
     """The unit's read at (X, Y)."""
-    return {"unit centre": [x, y, 1.0], "direction": [1.0, 0.0, 0.0]}
+    return {"unit center": [x, y, 1.0], "direction": [1.0, 0.0, 0.0]}
 
 
 class BesideAWeapon:

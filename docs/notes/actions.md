@@ -56,7 +56,7 @@ weapon is tracking, the player clears the pair and timer immediately.
 `players_update_spawns_and_actions` then passes the modified input to
 `player_apply_unit_controls`. It converts yaw and pitch to a facing vector, accounts
 for the seat, projects horizontal movement if the player walks on the ground and applies
-the resulting control record.
+the resulting control record. For the trigger, follow [the shot from the unit to the target](../../src/weapons/README.md#how-does-a-bullet-hit).
 
 ## Actions already in progress
 

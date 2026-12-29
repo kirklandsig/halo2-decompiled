@@ -20,7 +20,7 @@ The format is
 JSON report uploaded as a GitHub Actions artifact named `<version>_report`
 (for example `retail_report`). Byte counts (`total_code`, `matched_code`, …)
 are JSON strings; function counts are JSON numbers; percents are JSON numbers.
-Projects that cannot run objdiff synthesise the same `measures` object. Fire
+Projects that cannot run objdiff synthesize the same `measures` object. Fire
 Emblem 8 (JP) does that in
 [`scripts/gen-report.py`](https://github.com/laqieer/fireemblem8j/blob/main/scripts/gen-report.py).
 

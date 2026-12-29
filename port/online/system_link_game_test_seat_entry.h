@@ -17,7 +17,7 @@
    1. It is open to such a unit (seat_offered_to).
    2. One of its entry markers, four at most, is in reach
       (vehicle_seat_is_in_reach 0xc6fb0). For that the marker must be near enough
-      to the player's eyes, the player must look towards it, the marker must face
+      to the player's eyes, the player must look toward it, the marker must face
       the player, and their relative speed must be low enough
       (vehicle_seat_accepts_approach 0xc9040; how much of each is allowed is in
       the seat's definition).
@@ -460,8 +460,8 @@ static void seat_entries_report(void)
 		const s_object_common_datum *body = (const s_object_common_datum *)object;
 		vector3f left;
 		cross3f_staged(&body->up, &body->forward, &left);
-		point3f centre;
-		object_get_world_position(vehicle, &centre);
+		point3f center;
+		object_get_world_position(vehicle, &center);
 		long count = vehicle_seats(object);
 		for (long s = 0; s < count; s++)
 		{
@@ -476,7 +476,7 @@ static void seat_entries_report(void)
 			for (short m = 0; m < found; m++)
 			{
 				vector3f offset;
-				vector3d_from_points3d(&centre, &markers[m].matrix.position, &offset);
+				vector3d_from_points3d(&center, &markers[m].matrix.position, &offset);
 				const vector3f *facing = &markers[m].matrix.forward;
 				printf("%s at (%.2f %.2f %.2f) facing (%.2f %.2f %.2f)", m ? "," : ":",
 					dot3f(&offset, &body->forward), dot3f(&offset, &left), dot3f(&offset, &body->up),

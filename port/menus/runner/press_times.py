@@ -315,7 +315,7 @@ def share(part, whole):
 
 
 def frame_lines(rows, most=10):
-    """Summarise all timed presses, then list up to MOST in descending order of elapsed time."""
+    """Summarize all timed presses, then list up to MOST in descending order of elapsed time."""
     timed = sorted((r for r in rows if r.get("frames")), key=lambda r: -r["frames"]["seconds"])
     if not timed:
         return []

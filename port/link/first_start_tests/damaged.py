@@ -1,4 +1,4 @@
-"""Maps that the game gives up reading, and what the player is told of each."""
+"""What the player is told about a bad font table or a map the game gives up reading."""
 
 import os
 
@@ -58,6 +58,21 @@ def spoiled(path):
     return make_folder(path, files)
 
 
+def check_font_table(check, image):
+    """Distinguish an empty table from one that cannot be read as a file."""
+    p = Place("font table", image)
+    folder = make_folder(p.base / "game", game_files())
+    table = folder / "maps/fonts/font_table.txt"
+    table.write_bytes(b" \n")
+    got = p.start(folder)
+    check("Linux: an empty font table", got[0] == 0 and "font_table.txt names no font" in got[2], got)
+    table.unlink()
+    table.mkdir()
+    got = p.start(folder)
+    check("Linux: an unreadable font table", got[0] == 0 and "SAY|port link: game data: font_table.txt cannot be read" in got[2]
+          and "names no font" not in got[2], got)
+
+
 def check_damaged(check, image):
     p = Place("given up", image)
     folder = spoiled(p.base / "my game")
@@ -66,6 +81,9 @@ def check_damaged(check, image):
         got = p.start(folder, PORT_TEST_GIVEN_UP="|".join("d:\\maps\\" + f for f in files) + "|t:\\maps\\a.map")
         return [line for line in got[2].splitlines() if line.startswith("END|")]
     check_given_up(check, "Linux", said)
+    # The checksum of a.map takes one block. At the eight-second limit the reader still checks it.
+    got = p.start(folder, PORT_TEST_GIVEN_UP=r"d:\maps\a.map", PORT_TEST_MAP_SECONDS="8")
+    check("Linux: checksum at the time limit", got[0] == 0 and "END|port link: game data: a.map is damaged" in got[2], got)
     got = p.start(folder, PORT_TEST_GIVEN_UP="d:\\maps\\shared.map|d:\\maps\\a.map")
     lines = got[2].splitlines()[-2:]
     check("Linux: two maps, one window", lines[0].startswith("END|port link: game data: shared.map is damaged") and
@@ -85,6 +103,12 @@ def check_damaged(check, image):
     whole = make_folder(p.base / "whole", files)
     got = p.start(whole, PORT_TEST_GIVEN_UP="|".join("d:\\maps\\" + f for f, _, _ in GIVEN_UP if "maps/" + f in files))
     check("Linux: a whole copy, given up for the disk's sake", got[0] == 0 and got[2] == "", got)
+    for copy, advice in ((whole, "Copy the file again, to a disk of this PC."),
+                         (damaged, "Copy the image of your disc to a disk of this PC.")):
+        got = p.start(copy, PORT_TEST_GIVEN_UP=r"d:\maps\a.map", PORT_TEST_MAP_SECONDS="9")
+        check("Linux: slow checksum in %s" % copy.name, got[0] == 0 and got[2].splitlines()[-1:] == [
+            "END|port link: game data: the game could not use a.map, and the file is read too slowly to say why. "
+            "The game's own words for it are a dirty or damaged disc. " + advice], got)
     for what, copy in (("the image", damaged), ("the folder", whole)):
         got = p.start(copy, PORT_TEST_GIVEN_UP="d:\\maps\\shared.map|d:\\maps\\a.map", PORT_TEST_UNPLUGGED="%s unplugged" % copy)
         check("Linux: %s is gone with its drive: the runtime says so, and no line here" % what, got[0] == 0 and

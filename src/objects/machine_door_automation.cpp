@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-// Scripts enable or disable automatic opening and closing independently for each door.
+// Scripts switch automatic opening and closing on or off for each door.
+// For the proximity test, see machine_tick in machine_object_type.cpp.
 // If the door is asleep, either setter wakes it and its parents so the new settings take effect.
 
 #include "machine_object_type.h"

@@ -16,16 +16,19 @@ and, on some models, the body only when the player looks down far enough.
 2. **First person.** [`camera_apply_player_look`](unit_cameras.cpp) takes the player's view angles from
    [player_control_view.cpp](../players/player_control_view.cpp) and looks from the unit's eyes. A vehicle seat can instead use
    the position and direction of a named point on the vehicle, the camera marker. Zoom narrows the field of view.
-3. **Following.** [`camera_follow_update`](unit_cameras.cpp) moves the camera along a *track*, a list of places around the unit
-   or its vehicle, as the player looks up or down.
+3. **Following.** [`player_control_get_camera`](../players/player_control_view.cpp) starts at the rider's eyes.
+   A third-person steering seat uses [the root body's center of mass](../characters/unit_eye_position.cpp)
+   or, without a body, the vehicle's position.
+   As the player looks up or down, [`camera_follow_update`](unit_cameras.cpp) picks a distance and offset
+   along a *track*, a list of places around the unit or vehicle.
 4. **Spectator.** [`camera_spectator_initialize`](camera_director_and_spectator.cpp) picks a random angle and distance.
    It tries the player's current unit, then the previous one, then another player. Outside multiplayer the camera can also watch scenery.
    [`camera_spectator_on_update`](camera_director_and_spectator.cpp) normally looks for another target after 3 seconds,
    or 15 in multiplayer. Once more than a second has passed, a new press of A can start the search early.
 5. **The observer.** [`camera_observer_submit_command`](../maps/resource_requests.cpp) stores the command, and
    [`camera_observer_update_all`](../maps/resource_requests.cpp) moves the view toward the position and orientation in the command.
-   [`camera_observer_build_view`](camera_observer_motion.cpp) places the camera and pulls it closer if a wall is in the way. In first
-   person and in scripted views, the kicks and shakes of [camera_effects.cpp](../effects/camera_effects.cpp) come on top.
+   `camera_observer_build_view` places the camera. [`camera_shorten_distance_for_walls`](camera_observer_motion.cpp) pulls it closer.
+   In first person and in scripted views, the kicks and shakes of [camera_effects.cpp](../effects/camera_effects.cpp) come on top.
 6. **Arms and weapons.** Each tick, [`first_person_users_tick_all`](first_person_users.cpp) compares both hands with the unit's
    weapons and rebuilds the slot for each hand whose weapon has changed. [`first_person_user_animate_weapons`](first_person_users.cpp)
    then updates sway and recoil and advances the animations. When the weapon fires, reloads or is drawn,

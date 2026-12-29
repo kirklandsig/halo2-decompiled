@@ -1,4 +1,8 @@
-"""Compare bounding-volume queries in the retail and compiled images.
+"""Check when c_physlib_bounding_volume_agent tests the shape inside a bounding
+volume for a collision.
+
+test_bounding_agent_stateful_queries follows one agent through successive
+hits and misses. test_bounding_agent_free_queries runs standalone queries.
 
 Pytest runs both images in Unicorn. A hook supplies shape types and child
 agent responses. Each image runs its own queries, collectors and timer
@@ -144,47 +148,52 @@ class Run:
         self.uc.reg_write(r.UC_X86_REG_ECX, collector)
         self.uc.reg_write(r.UC_X86_REG_EIP, self.words(self.words(collector)[0] + 4)[0])
 
-    def hook(self, machine, pc, size, unused):
-        if size == 2 and bytes(machine.mem_read(pc, 2)) == b'\x0f\x31':
-            # Replace RDTSC with a repeatable counter near 32-bit wraparound.
-            # The image has written the label and will store EAX as the time.
-            mark = self.words(self.cursor)[0]
-            label = self.words(mark)[0]
-            text = bytes(machine.mem_read(label, 32)).split(b'\0', 1)[0]
-            value = (0xfffffff0 + self.seed + 97 * len(self.timer_events)) & 0xffffffff
-            self.timer_events.append((text, value))
-            machine.reg_write(r.UC_X86_REG_EAX, value)
-            machine.reg_write(r.UC_X86_REG_EDX, 0xdeadbeef)
-            machine.reg_write(r.UC_X86_REG_EIP, pc + 2)
-            return
-        if pc == RESUME:
-            self.next_contact()
-            return
-        table_index = None
-        if HANDLERS <= pc < HANDLERS + 0x4000:
-            table_index, pair_offset = divmod(pc - HANDLERS, 4096)
-            sp = machine.reg_read(r.UC_X86_REG_ESP)
-            a, b = self.words(sp + 4, 2)
-            first = self.words(self.words(a)[0] + 4)[0]
-            second = self.words(self.words(b)[0] + 4)[0]
-            assert pair_offset == 4 * (32 * first + second)
-            self.trace.append(('dispatch', table_index, first, second))
-            pc = [CREATE, FREE_QUERY, FREE_QUERY, FREE_CAST][table_index]
-        if pc not in (TYPE, CREATE, QUERY, QUERY_CLOSEST, QUERY_PROCESS, CAST, CLEAN, FILTER, FREE_QUERY, FREE_CAST):
-            return
+    def record_timer(self, machine, pc):
+        # Replace RDTSC with a repeatable counter near 32-bit wraparound.
+        # The image has written the label and will store EAX as the time.
+        mark = self.words(self.cursor)[0]
+        label = self.words(mark)[0]
+        text = bytes(machine.mem_read(label, 32)).split(b'\0', 1)[0]
+        value = (0xfffffff0 + self.seed + 97 * len(self.timer_events)) & 0xffffffff
+        self.timer_events.append((text, value))
+        machine.reg_write(r.UC_X86_REG_EAX, value)
+        machine.reg_write(r.UC_X86_REG_EDX, 0xdeadbeef)
+        machine.reg_write(r.UC_X86_REG_EIP, pc + 2)
+
+    def dispatch_pair(self, machine, pc):
+        table_index, pair_offset = divmod(pc - HANDLERS, 4096)
         sp = machine.reg_read(r.UC_X86_REG_ESP)
-        this = machine.reg_read(r.UC_X86_REG_ECX)
-        if pc == TYPE:
-            self.trace.append(('type', this))
-            self.finish(sp, 0, self.words(this + 4)[0])
-            return
-        if pc == CLEAN:
-            assert this not in self.released
-            self.released.append(this)
-            self.trace.append(('cleanup', this))
-            machine.mem_write(this + 4, struct.pack('<I', self.words(this + 4)[0] + 1))
-            self.finish(sp, 0)
-            return
+        a, b = self.words(sp + 4, 2)
+        first = self.words(self.words(a)[0] + 4)[0]
+        second = self.words(self.words(b)[0] + 4)[0]
+        assert pair_offset == 4 * (32 * first + second)
+        self.trace.append(('dispatch', table_index, first, second))
+        return [CREATE, FREE_QUERY, FREE_QUERY, FREE_CAST][table_index]
+
+    def query_bounds(self, machine, sp, cleanup, collector, is_cast):
+        if is_cast:
+            # The closest-point collector starts with early_out and the
+            # stored distance at FLT_MAX (0x7f7fffff), and has_hit clear.
+            assert self.words(collector + 4)[0] == 0x7f7fffff
+            assert machine.mem_read(collector + 8, 1) == b'\0'
+            assert self.words(collector + 28)[0] == 0x7f7fffff
+        else:
+            assert machine.mem_read(collector + 4, 1) == b'\0'
+        # The child body must reload its parent's key after the callback.
+        if self.seed % 2:
+            machine.mem_write(A + 4, struct.pack('<I', (self.seed * 65537 + self.step) & 0xffffffff))
+            machine.mem_write(WRAPPER + 16, struct.pack('<I', INNER2 if self.step % 2 else INNER))
+        # The collector accepts the first point unconditionally. A NaN
+        # there prevents later distances from comparing smaller. A NaN
+        # later in the sequence cannot replace a finite distance.
+        distances = ([2.0, -1.0, 0.0, float('nan'), -3.0] if self.seed % 3 else
+                     [float('nan'), -2.0, float('inf')]) if self.hit else []
+        # A cast reports one point per distance. An overlap reports
+        # only a body pair, so a single placeholder queues that call.
+        self.pending = [sp, cleanup, collector, distances if is_cast else ([0] if self.hit else []), is_cast]
+        self.next_contact()
+
+    def query_body(self, machine, pc, sp, this):
         is_cast = pc in (CAST, FREE_CAST)
         # All callbacks here take two bodies and the query input. A filter
         # stops there. Other calls add a manager, collision output or collector.
@@ -216,27 +225,7 @@ class Run:
         self.trace.append(('bounds' if bounding else 'child', pc, is_cast, body_data,
                            self.words(other, 4), args[4] == collector if is_cast else False))
         if bounding:
-            if is_cast:
-                # The closest-point collector starts with early_out and the
-                # stored distance at FLT_MAX (0x7f7fffff), and has_hit clear.
-                assert self.words(collector + 4)[0] == 0x7f7fffff
-                assert machine.mem_read(collector + 8, 1) == b'\0'
-                assert self.words(collector + 28)[0] == 0x7f7fffff
-            else:
-                assert machine.mem_read(collector + 4, 1) == b'\0'
-            # The child body must reload its parent's key after the callback.
-            if self.seed % 2:
-                machine.mem_write(A + 4, struct.pack('<I', (self.seed * 65537 + self.step) & 0xffffffff))
-                machine.mem_write(WRAPPER + 16, struct.pack('<I', INNER2 if self.step % 2 else INNER))
-            # The collector accepts the first point unconditionally. A NaN
-            # there prevents later distances from comparing smaller. A NaN
-            # later in the sequence cannot replace a finite distance.
-            distances = ([2.0, -1.0, 0.0, float('nan'), -3.0] if self.seed % 3 else
-                         [float('nan'), -2.0, float('inf')]) if self.hit else []
-            # A cast reports one point per distance. An overlap reports
-            # only a body pair, so a single placeholder queues that call.
-            self.pending = [sp, cleanup, collector, distances if is_cast else ([0] if self.hit else []), is_cast]
-            self.next_contact()
+            self.query_bounds(machine, sp, cleanup, collector, is_cast)
         else:
             assert collector == OUTPUT
             if is_cast:
@@ -246,6 +235,32 @@ class Run:
             if is_cast and args[4]:
                 machine.mem_write(START_OUTPUT, struct.pack('<I', self.words(START_OUTPUT)[0] + 1))
             self.finish(sp, cleanup)
+
+    def hook(self, machine, pc, size, unused):
+        if size == 2 and bytes(machine.mem_read(pc, 2)) == b'\x0f\x31':
+            self.record_timer(machine, pc)
+            return
+        if pc == RESUME:
+            self.next_contact()
+            return
+        if HANDLERS <= pc < HANDLERS + 0x4000:
+            pc = self.dispatch_pair(machine, pc)
+        if pc not in (TYPE, CREATE, QUERY, QUERY_CLOSEST, QUERY_PROCESS, CAST, CLEAN, FILTER, FREE_QUERY, FREE_CAST):
+            return
+        sp = machine.reg_read(r.UC_X86_REG_ESP)
+        this = machine.reg_read(r.UC_X86_REG_ECX)
+        if pc == TYPE:
+            self.trace.append(('type', this))
+            self.finish(sp, 0, self.words(this + 4)[0])
+            return
+        if pc == CLEAN:
+            assert this not in self.released
+            self.released.append(this)
+            self.trace.append(('cleanup', this))
+            machine.mem_write(this + 4, struct.pack('<I', self.words(this + 4)[0] + 1))
+            self.finish(sp, 0)
+            return
+        self.query_body(machine, pc, sp, this)
 
     def call(self, va, args, this=0):
         """Run the entry identified by its retail address and check the

@@ -104,7 +104,7 @@ class LevelChanges:
             self.press_through(seconds, tick, OPENING)
 
     def through_opening(self):
-        """Whether play begins behind the third level's opening scene: after the levels before it, or by the level list."""
+        """Return whether play starts after level 3's opening scene, either from level 2 or via the level list."""
         return self.o["resume"] in (-1, level3.GOALS[0])
 
     def begin_after_scene(self, seconds, tick, prev_tick, count, reads):

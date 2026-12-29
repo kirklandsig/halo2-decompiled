@@ -200,7 +200,7 @@ def table_tsv(rows):
                 ("top before", number(row["top before"], "0x%x")), ("as expected", row["as expected"]),
                 ("top after", number(row["top after"], "0x%x")), ("frame", frame.get("number", "")),
                 ("frame second", number(frame.get("second"), "%.1f")), ("lit", frame.get("lit", "")),
-                ("colours", frame.get("colours", "")), ("checksum", frame.get("crc", "")),
+                ("colors", frame.get("colors", "")), ("checksum", frame.get("crc", "")),
                 ("read second", number(read.get("second"), "%.1f")), ("read frame", number(read.get("frame"))),
                 ("read on", number(read.get("on"), "0x%x")), ("frames down", read.get("most", "")),
                 ("moves", read.get("moves", "")), ("saves after", number(row.get("saves after"))),

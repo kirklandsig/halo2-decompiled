@@ -770,7 +770,7 @@ def _literal_spans(text):
 
 def _arg_orders(texts):
     """Return (weight, list of original argument indices) for each distinct changed argument list.
-    A swap has weight 1, tripled for neighbours and doubled for arguments of the same kind.
+    A swap has weight 1, tripled for neighbors and doubled for arguments of the same kind.
     Moving one argument two or more places has weight 1. Keep the first order for each result."""
     n, seen, found = len(texts), {tuple(texts)}, []
     for i in range(n):

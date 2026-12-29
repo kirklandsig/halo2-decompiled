@@ -157,7 +157,7 @@ static uint32_t port_shader_depth_word(struct port_fragment *f)
 
 /* Discard pixels whose bit in the repeating 32 by 32 stipple pattern is zero.
    port_stipple_rows reverses each row's bits so bit 0 is column 0.
-   Discarded pixels write nothing and do not count towards visibility.
+   Discarded pixels write nothing and do not count toward visibility.
    Return the label of the block where the remaining pixels continue. */
 uint32_t port_shader_stipple(struct port_fragment *f, uint32_t frag_coord)
 {
@@ -214,7 +214,7 @@ static void port_shader_early_depth_test(struct port_fragment *f, uint32_t whole
 
 /* ---- a fragment shader, part by part ---- */
 
-/* Append the colour output, pixel position and optional depth output and return their count. */
+/* Append the color output, pixel position and optional depth output and return their count. */
 int port_fragment_outputs(struct port_fragment *f, uint32_t *interface)
 {
 	struct port_spirv *s = &f->s;
@@ -227,7 +227,9 @@ int port_fragment_outputs(struct port_fragment *f, uint32_t *interface)
 	interface[n++] = f->frag_coord;
 	if (f->key->depth)
 	{
+		/* Equal passes need the same depth across programs, even with depth writes masked off. */
 		f->depth_output = port_declare(s, s->p_out_float, STORAGE_OUTPUT);
+		PORT_OP(s, &s->notes, OP_DECORATE, f->depth_output, DECORATION_INVARIANT);
 		PORT_OP(s, &s->notes, OP_DECORATE, f->depth_output, DECORATION_BUILT_IN, BUILT_IN_FRAG_DEPTH);
 		interface[n++] = f->depth_output;
 	}
@@ -378,7 +380,7 @@ void port_fragment_textures(struct port_fragment *f)
 }
 
 /* the draw's targets, read back as input attachments (dimension SubpassData, without a sampler): with
-   key->blend the target's colour, binding 6, the first of them; with key->depth_read the depth buffer's depth part,
+   key->blend the target's color, binding 6, the first of them; with key->depth_read the depth buffer's depth part,
    binding 7, the second */
 static void port_fragment_targets(struct port_fragment *f)
 {
@@ -446,7 +448,7 @@ static void port_fragment_loads(struct port_fragment *f)
 /* Build the color vector for the shader's output and return its ID. Subtract PORT_RASTER_NUDGE from each part first, so
    that a value halfway between two bytes goes to the lower byte, as in the software rasterizer. out then holds the IDs
    of the lowered parts. */
-uint32_t port_shader_colour(struct port_spirv *s, uint32_t out[4])
+uint32_t port_shader_color(struct port_spirv *s, uint32_t out[4])
 {
 	uint32_t nudge = port_const_f(s, PORT_RASTER_NUDGE), vector;
 	int c;
@@ -501,13 +503,13 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 		if (key->depth_read)
 			port_shader_early_depth_test(f, whole);
 	}
-	/* the colours, the coordinates and their levels of detail, then the pixel program */
+	/* the colors, the coordinates and their levels of detail, then the pixel program */
 	block = port_shader_weigh(f, f->loaded, f->frag_coord);
 	port_fragment_lods(f, block);
 	if (key->program)
 		port_fragment_program(f, out);
 	else
-		memcpy(out, f->loaded[0], sizeof(out));      /* the vertex colour */
+		memcpy(out, f->loaded[0], sizeof(out));      /* the vertex color */
 	if (key->alpha_function)
 		port_fragment_alpha_test(f, out[3]);
 	/* the depth word as the fraction the depth buffer holds for it (graphics_shader.h, PORT_DEPTH_STEP) */
@@ -522,7 +524,7 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 		port_shader_blend(f, out);
 	if (key->stencils)
 		out[0] = out[2];
-	PORT_OP(s, &s->code, OP_STORE, f->output, port_shader_colour(s, out));
+	PORT_OP(s, &s->code, OP_STORE, f->output, port_shader_color(s, out));
 	return port_shader_end(s, count);
 }
 

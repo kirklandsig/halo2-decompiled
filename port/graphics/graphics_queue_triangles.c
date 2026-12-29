@@ -11,8 +11,8 @@
    vertex indices identify a triangle in struct port_band_triangles.
 
    Start at port_queued_triangles_put, which gives a place in the queue a new
-   draw's triangles. port_queued_triangles_add puts a small draw's behind
-   those that are there ("small draws joined" in graphics_queue.c). Both
+   draw's triangles. port_queued_triangles_add appends a small draw's
+   triangles to that list ("small draws joined" in graphics_queue.c). Both
    number the vertices first and then copy them.
 
    A place in the queue keeps its memory from draw to draw, so without a bound
@@ -24,7 +24,8 @@
    PORT_QUEUED_LEAST. Large draws can bring the total to PORT_QUEUED_MOST
    even with small draws between them. A new draw's buffer that would go past that waits
    until the queue is drawn to its end and the memory of every other place in
-   the queue is given back. A small draw that would is not put behind another.
+   the queue is given back. The queue skips the merge if adding a small draw
+   would exceed that limit.
 
    If the queue cannot get memory for a draw, the device draws it at once
    (port_raster_alone in graphics_queue.c). It first tries to fit the whole
@@ -184,8 +185,8 @@ static inline __attribute__((always_inline)) void port_vertex_of_triangle(struct
 		&t->fog[k]);
 }
 
-/* Copies the vertices and triangles just numbered (port_numbered) into Q's memory, behind those it has, and adds them to
-   Q's counts. The caller has made room for them. Out of line, so that a sampled run shows the copy under this name. */
+/* Appends the newly numbered vertices and triangles (port_numbered) to Q's arrays and updates both counts.
+   The caller has made room for them. Out of line, so that a sampled run shows the copy under this name. */
 static __attribute__((noinline)) void port_queued_triangles_copy(struct port_queued_triangles *q,
 	struct port_triangle_list const *list)
 {
@@ -242,9 +243,9 @@ void port_queued_triangles_free(struct port_queued_triangles *q)
 	port_queued_room_is(q, 0);
 }
 
-/* Sets where the vertices lie: behind the CORNERS bytes for the corners' numbers, which have room for draws that may join and
-   go up to a cache line. */
-static void port_queued_vertices_behind(struct port_queued_triangles *q, size_t corners)
+/* Set the vertex pointer just past the CORNERS bytes reserved for corner indices.
+   This space includes room for draws that may join and is rounded up to a cache line. */
+static void port_queued_set_vertex_start(struct port_queued_triangles *q, size_t corners)
 {
 	q->band_list.vertices = (struct port_band_vertex const *)(void const *)((BYTE const *)q->band_list.corners + corners);
 }
@@ -288,7 +289,7 @@ int port_queued_triangles_put(struct port_queued_triangles *q, struct port_trian
 	if (!port_number_vertices(list, 0) ||
 		!port_queued_room_for(q, corners + (size_t)port_numbered.used * sizeof(*q->band_list.vertices)))
 		return 0;
-	port_queued_vertices_behind(q, corners);
+	port_queued_set_vertex_start(q, corners);
 	q->band_list.count = q->used = 0;
 	port_queued_triangles_copy(q, list);
 	return 1;
@@ -308,7 +309,7 @@ int port_queued_triangles_add(struct port_queued_triangles *q, struct port_trian
 		   they fit in the minimum buffer size of 16 KiB. */
 		if (port_queued_bytes + q->room > PORT_QUEUED_MOST || !port_queued_memory(q, 2 * q->room, has))
 			return 0;
-		port_queued_vertices_behind(q, corners);
+		port_queued_set_vertex_start(q, corners);
 	}
 	port_queued_triangles_copy(q, list);
 	return 1;

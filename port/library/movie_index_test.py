@@ -27,7 +27,7 @@ def main():
         folder.mkdir()
         # The extra word precedes the track tables. Reading the index one word early
         # would count part of the header as sound and miss the last packet.
-        picture = movie_test.one_colour(128, 128, 128)
+        picture = movie_test.one_color(128, 128, 128)
         packet = movie_test.sound_packet([movie_test.STEREO_TONES])
         data = movie_test.film([picture] * 4, [packet] * 4, channels=2, width=16, height=16, revision=b"k")
         (folder / "stereo.bik").write_bytes(data)

@@ -11,11 +11,14 @@ and plain `Name` on ARM (`port/compat/symbol_names.h`).
     PORT_EXPORT(GetTickCount, "_GetTickCount@0");
     DWORD WINAPI port_GetTickCount(void) { ... }
 
-`PORT_EXPORT` (`runtime.h`) declares `port_<Name>` with the type of the platform header's `<Name>`, so a definition
-that disagrees with the header does not compile. For calls declared in the game's own source,
-`runtime.h` repeats the declarations and the definitions use `PORT_SYMBOL` directly.
-See `QueryPerformanceCounter` in `clock_threads.c` and
-`src/physics_library/base/physlib_processor_clock.cpp`.
+Follow `GetTickCount` from [`player_predict_spawn_resources`](../../../src/players/player_lifecycle.cpp)
+to [`port_GetTickCount`](../clock_threads.c). It converts elapsed nanoseconds to milliseconds.
+On Linux, [monotonic.h](../monotonic.h) reads the clock with `clock_gettime`.
+
+The game declares `GetTickCount` itself, but the [platform header](../../platform/system_threads.h)
+declares it too. In that case [`PORT_EXPORT`](../runtime.h) checks the definition against the header's type.
+For a call declared only by the game, such as [`QueryPerformanceCounter`](../../../src/physics_library/base/physlib_processor_clock.cpp),
+`runtime.h` repeats the declaration and [clock_threads.c](../clock_threads.c) uses `PORT_SYMBOL` directly.
 
 ## The calls, by family
 

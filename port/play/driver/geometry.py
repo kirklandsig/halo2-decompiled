@@ -91,7 +91,7 @@ def unit_inside(p, b):
     return inside(p, b) and inside((p[0], p[1], p[2] + UNIT_MIDDLE), b)
 
 
-def centre(b):
+def center(b):
     vf, vl, vu, vp, ve = b
     return tuple(vp[i] + vf[i] * ve[0] / 2 + vl[i] * ve[1] / 2 + vu[i] * ve[2] / 2 for i in range(3))
 

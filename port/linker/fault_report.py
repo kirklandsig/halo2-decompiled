@@ -145,7 +145,7 @@ def fault_note(sig, ip, addr, err=None, trap=None, at_zero=0, insn=None, operand
                runtime=None):
     """Describe the fault. at_zero counts names the final link leaves unresolved.
     insn and operand describe the instruction and its memory operand. said gives the reason for an abort.
-    overflow is the stack pointer if stack_overflow_at recognises the fault.
+    overflow is the stack pointer if stack_overflow_at recognizes the fault.
     runtime is the matching dict from runtime_overflows, if any."""
     if sig == ABORT_SIGNAL:
         return "the run stopped itself (abort, signal 6)%s" % (": " + said if said else "")
@@ -237,7 +237,7 @@ def fault_description(names, errs, f, at_zero=0):
         elif before:
             said = "its last words before the signal: %r" % before[-1][:200]
 
-    # The runtime can recognise a large stack frame's probe even when it falls outside the handler's range.
+    # The runtime can recognize a large stack frame's probe even when it falls outside the handler's range.
     overflow = regs.get("esp") if stack_overflow_at(sig, addr, ferr, ftrap, regs.get("esp")) else None
     runtime = None
     if sig in MEMORY_FAULTS and addr is not None:

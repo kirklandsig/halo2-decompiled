@@ -1,7 +1,7 @@
 # Saves
 
 How the runtime protects a save, when a full disk puts the old save at risk, and how the program ends.
-For the folders to back up see [Where the saves are](../../docs/saves.md).
+[`port_drive_folder`](../paths.c) maps `u:` to the [folder to back up](../../docs/saves.md).
 
 ## Saved games
 
@@ -9,7 +9,9 @@ A save is a folder under `u:`. `savename.port` holds its display name. The save'
 a game type or a playlist. A profile's campaign is in a separate file, `auxilary.bin`.
 
 A new save takes the first free number from `00000001` up, written as eight uppercase hex digits.
-The game can also list a copy with another folder name, such as `00000001 - Copy`. The name must fit in
+When a search first finds a signed save in a Windows copy folder such as `00000001 - Copy`, it tries to move
+the folder to the first free number after resolving duplicate display names. If the move fails, the copy
+keeps its path. Other folder names stay as the player chose them. To appear in the list a folder name must fit in
 15 bytes and must not begin with a dot (`port_save_is_listed` in `save_folders.c`).
 A search sorts saves by folder name, byte by byte, so the profiles appear in the same order on every system.
 
@@ -68,7 +70,7 @@ A search sorts saves by folder name, byte by byte, so the profiles appear in the
   take the original's name at startup. A copy that sorts second could get a number in `savename.port` before
   the runtime can put it in the main file too.
 
-  A sync program may use a temporary name such as `~syncthing~profile.tmp`. `port_save_is_own_file` recognises
+  A sync program may use a temporary name such as `~syncthing~profile.tmp`. `port_save_is_own_file` recognizes
   the game's main files by name, including their `.port-` versions. A temporary file with another name cannot
   stand in for the main file.
 - **Links, and folders that OneDrive keeps the same.** Where the player has put a link in the place of a save's file, the
@@ -105,7 +107,7 @@ A search sorts saves by folder name, byte by byte, so the profiles appear in the
   If there is no room for a separate file, the runtime may overwrite the old one. For files up to 4 MB
   `port_save_gather` tries to collect the changes in memory and write them at close. If it cannot, writes go
   straight to the file. An interruption during an overwrite can damage the old save.
-- **One call at a time.** `port_save_begin` in `save_folders.c` serialises creates, deletes and searches with a
+- **One call at a time.** `port_save_begin` in `save_folders.c` serializes creates, deletes and searches with a
   lock shared by the program's threads. A folder that the game [holds as long as it
   runs](files.md#when-a-drive-fails) needs no further lock. Any other folder is locked for the call. If another
   program has that lock, the call waits up to two seconds, then goes on without it.
@@ -121,7 +123,7 @@ A search sorts saves by folder name, byte by byte, so the profiles appear in the
   without tying the save to a PC.
 
 A missing or empty `savename.port` keeps a save out of the list. Its files stay. A nonempty name the game does
-not recognise can still reach the game, which calls the save damaged and offers to delete it.
+not recognize can still reach the game, which calls the save damaged and offers to delete it.
 
 ### What cannot be read just now
 
@@ -136,7 +138,7 @@ missing. The log names the folder, and the next search or the next start asks ag
 
 | What cannot be read | What happens until it can |
 | --- | --- |
-| a save's display name | the save is not in the game's list, no new save is made, no other save is deleted, and no save gets a number behind its name, which could be that one's. If the start could still read every name, a copy that came while the game runs under the name of another save is not in the list either |
+| a save's display name | The game omits the save from its list. The port blocks save creation and deletion and avoids appending numbers to other names, since a numbered name could match the unreadable one. If the start could still read every name, a copy that came while the game runs under the name of another save is not in the list either |
 | a save's file, or a newer one beside it | the save is listed, and the game reads the file that has the save's name, if it can. Nothing takes that file's place |
 | a save's folder | the same. A delete or a new name that was cut off there waits |
 | the folder of all saves | the game shows no saves, and the player is told why |

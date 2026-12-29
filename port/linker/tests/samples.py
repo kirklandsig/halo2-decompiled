@@ -765,7 +765,7 @@ def check_watch_growth(link, out, image, unlink):
     if again != {"port_test_absent": GROWTH_WHY["port_test_absent"]} or added.read_text().count("port_test_absent") != 2 or \
             len(sampler.watches) != len(GROWTH_WANT) or len(sampler.watch_bad) != len(GROWTH_WHY):
         faults.append("given again: %s, %s" % (again, added.read_text()[-200:]))
-    # a sample that finds the program ended leaves no row of nothing behind the last values
+    # If the program has ended, sampling must not append an empty row after the last values.
     gone, count = subprocess.Popen(["true"]), len(sampler.watched)
     gone.wait()
     sampler.module = None

@@ -65,10 +65,14 @@ and have no body below them.
 For a global such as `g_4c1a14`, the name itself gives the retail address in
 hex. These globals need no row in `config/globals.csv`.
 
-To look up an old name such as `function_163ba0`, see
-[RENAMES.tsv](RENAMES.tsv). Its last column gives the new name.
+Find an old name such as `function_163ba0` in column two of [RENAMES.tsv](RENAMES.tsv).
+Column three gives its replacement. Repeat for later renames.
+Use `git diff COMMIT` with the earlier revision to see the source edits. To compare the port's
+machine code and references across renames in changed game files, run
+[`python3 port/compat/same_code.py COMMIT`](../port/compat/same_code.py).
+A difference need not change behavior. For a new rename see [Naming and readability](DECOMPILING.md#naming-and-readability).
 
-For an old link such as `src/weapons/projectiles.cpp`, look up the path in the first
+For an old link such as `src/projectiles.cpp`, look up the path in the first
 column of [FOLDERS.tsv](FOLDERS.tsv). The second gives the current path,
 `src/weapons/projectiles.cpp`. If the file itself changed name, look up
 the name in `RENAMES.tsv` first. Both tables use the current `physlib_`
@@ -102,6 +106,14 @@ use a short "view" of a larger record that names only the members it needs.
 Both use `CHECK_LAYOUT`, which stops compilation if its condition is false.
 A union gives the same bytes more than one meaning.
 
+### Tags
+
+A tag is a record of game data in a map. Its [table entry](../include/maps/cache_tag_instances.h)
+gives its address and a [group code](../include/maps/tag_groups.h) that tells you which layout to use.
+Look under the subject in `include/`. For a weapon (`weap`), follow the `magazines`, `triggers` and
+`barrels` pointers in [`s_weapon_definition`](../include/weapons/weapon_definition.h) to their definitions
+in the same header.
+
 ## Why the code looks the way it does
 
 The aim is for the original compiler to produce the same machine code as retail.
@@ -113,9 +125,14 @@ is measured and what the compiler does.
 
 | Comment | What it means |
 | --- | --- |
-| `// @retail 0x163ba0` | the function below is the one at this address of the retail executable |
-| `// @stub 0x3e2330` | the empty function below stands in for the library function at this address, which is not part of this source (`src/stubs/`) |
+| `// @retail 0x163ba0` | the checker compares the function below with the one at this virtual address in the original Xbox executable |
+| `// @stub 0x3e2330` | the function stands in for the one at this address. The checker skips its body |
 | `// @flags /O2 ...` | compiler options for this file, read from the first 30 lines |
+
+An `@retail` address can be followed by `deleting`, `destructor`, `vcall`, `adjustor`,
+`standard` or `abstract`. Some marks stand alone because the compiler generates the function.
+[Marking functions](DECOMPILING.md#stand-ins-marking-functions) explains each form.
+[`standins.py`](../tools/standins.py) reads the address marks.
 
 The build starts with `/GL /Gr` and adds the options from the first `@flags`
 line it finds in the first 30 lines. If there is none, it uses the file's

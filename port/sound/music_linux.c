@@ -15,7 +15,7 @@ struct av_packet { void *buf; int64_t pts, dts; uint8_t *data; int size; };
 struct av_frame { uint8_t *data[8]; int linesize[8]; uint8_t **extended_data; int width, height, nb_samples, format; };
 /* The sample formats: 16-bit or float, the channels together or apart. */
 enum { format_s16 = 1, format_float = 3, format_s16_planar = 6, format_float_planar = 8 };
-/* The room the library wants behind a buffer it reads. */
+/* Bytes of zero padding the library requires after the input data. */
 enum { buffer_padding = 64 };
 /* The library decodes the music in frames of 2,048 pairs. Each piece of the game's begins with two frames of silence,
    which the encoder put there and the console's decoder left out. */
@@ -184,9 +184,9 @@ static int16_t sample(const struct av_frame *frame, unsigned channels, unsigned 
     return 0;
 }
 
-/* Fills the library's packet with a block of COUNT bytes. With BYTES NULL the block is empty behind its head,
-   which says that one frame begins in it and that nothing of the held frame is still to come. Returns 0 if
-   memory runs out. */
+/* Fills the library's packet with a block of COUNT bytes. If BYTES is NULL, the header signals one
+   new frame and no continuation of the previous frame. All bytes after the header are zero.
+   Returns 0 if memory runs out. */
 static int fill_packet(struct decoder *d, const uint8_t *bytes, unsigned count)
 {
     if (library.new_packet(d->packet, (int)count) < 0)

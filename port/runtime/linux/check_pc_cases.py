@@ -34,7 +34,9 @@ AUR = ("\n\nMissing too, and not in pacman's lists: these are in the AUR, the pa
        "helper such as yay or paru installs:\n    ")
 DEBIAN = "    sudo dpkg --add-architecture i386\n    sudo apt update\n    sudo apt install "
 
-# a pad that numbers its buttons in a way of its own (by the numbers make_pc gives every pad), and the beginning of a line for it
+# OWN_KEYS: the keys of a pad that numbers its buttons in a way of its own. PAD_LINE: the beginning of a line for it in a library's
+# list of gamepads. \x00 is a byte of its own. The digits behind it are the pad's bus (3), maker (0x1234), model (0x5678) and
+# version (0x0111), each with its low byte first: the numbers make_gamepads gives a pad.
 OWN_KEYS = "fff00000000 0 0 0 0"
 PAD_LINE = b"\x0003000000341200007856000011010000,A Pad,a:b1,\0"
 # the keys an Xbox pad says it has, as a 64-bit kernel writes them
@@ -68,7 +70,7 @@ ORDER = {
     "system": "ubuntu", "machine": "x86_64", "library": "glibc 2.39", "loader": 0,
     "lacks": (),              # libraries that are here in their 64-bit form alone
     "without": {},            # what a library needs in turn and lacks
-    "x32": False,             # whether those are here in a developer's third form
+    "x32": False,             # whether the libraries in lacks are here in the x32 form, which is of no use to the game
     "listed": True,           # whether ldconfig lists them
     "ostree": False,          # a system whose own part is one image
     "fixed": False,           # one that mounts its own part read-only
@@ -83,11 +85,11 @@ ORDER = {
     "pads": (("event5", 0o644),), "line": None, "room": 90000, "writes": True, "log": None, "runs": False,
     "desktop": True, "window": False,
     "started": "with words",  # or "a double click": the program and the copy found by the script itself
-    "program": "starts",      # the game's program: None: not given
-    "data": True, "needs": 34,  # data: whether play.sh has written down a copy of the game
-    "copy": ("Maps", "Default.xbe"),  # the player's own files, in letters of any case
+    "program": "starts",      # what the game's program does: a word of PROGRAMS in check_pc_checks.py; "nothing": its file is not there; None: not given
+    "data": True, "needs": 34,  # data: whether the game's program has written down the copy of last time
+    "copy": ("Maps", "Default.xbe"),  # the player's own files, in letters of any case; "an image": one file, the image of the disc
     "films": True,            # and the folder of the films among them
-    "xbe": False,             # whether a setting names the executable
+    "xbe": False,             # whether a setting names the executable; True: in the environment; "in the file": in the settings file
     "file": None,             # the player's settings file; COPY in it: the copy, with the mark a Windows editor puts first
     "home": "set",            # "listed": the list of users alone has it; "none": nothing does
 }
@@ -97,7 +99,8 @@ WRONG_COPY = "there is no maps folder in /made/up folder. Start the game with pl
 NO_EXECUTABLE = "the game's executable, default.xbe, is not beside the maps folder. The menus work"
 BAD_EXECUTABLE = "the game's executable, default.xbe, is not one this program can read"
 SHUT_EXECUTABLE = "the game's executable, default.xbe, cannot be opened"
-# what the program says of two map packs, one of them not whole (map_packs.c); the folder is for the screen alone
+# what the program says of two map packs, one of them not whole (map_packs.c); the folder is for the screen alone. The x fills the
+# line that answer() in check_pc_checks.py begins with "port link: game data: "
 PACK_FOLDER = "The folder: /made/up/content/a pack"
 PACKS = "x\nport runtime: map packs: 2 found with 4 maps, 3 of them good.\n" \
     "port runtime: map packs: fault: pack 2: the file of one of its maps is missing. Copy the pack again. " + PACK_FOLDER + "\n" \
@@ -413,7 +416,7 @@ INSTEAD = [
     ("The graphics drivers' loader (Vulkan) is not", ["The graphics drivers' loader"]),
     ("No graphics card's driver", ["A graphics card's driver"]), ("Your account may not", ["Your account may use"]),
     ("The game's music will", ["The music's decoder"]),
-    # (with no library at all nothing is said of the films' decoder but there)
+    # (with no libavcodec that loads, nothing is said of the films. The exception is one beside the program: that case has its own line)
     ("The game's music will be silent: its decoder", ["Your copy has the game's films"]),
     ("The sound card's library", ["The sound library"]), ("No sound library", ["The sound library"]),
     ("The library that plays the game's music (libavcodec)", ["The library that plays the game's music is here"]),

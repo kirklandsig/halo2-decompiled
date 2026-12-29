@@ -10,7 +10,7 @@ import pytest
 pytest.importorskip('unicorn')
 from unicorn import UC_HOOK_CODE
 from unicorn import x86_const as r
-from test_solver_rows import HEAP, STACK, STOP, solver_images  # noqa: F401
+from test_solver_rows import HEAP, STACK, STOP, symbol, solver_images  # noqa: F401
 
 # A and B are collidables. EA and EB are their entities, XA and XB their
 # replacements. IA and IB are islands. MA, MB, MX and MY are the four motions.
@@ -19,12 +19,6 @@ IA, IB, SHAPEA, SHAPEB, MA, MB, MX, MY = [HEAP+x for x in (0x1000,0x1100,0x1200,
 DISPATCH, NEXT_DISPATCH, TABLES, NEXT_TABLES = [HEAP+x for x in (0x1800,0x1900,0x2000,0x3400)]
 CREATORS, OLD, OUTPUT, HANDLES, INFO, AGENT, FILTER, VT = [HEAP+x for x in (0x4800,0x5800,0x5c00,0x6000,0x6800,0x6900,0x6a00,0x6c00)]
 CREATE, SHAPE, MOTION, FILTER_CALL, RELEASE, HANDLER, NEXT_HANDLER = [STOP+x for x in range(16,128,16)]
-
-
-def symbol(mapping,name):
-    hits={s.va for s in mapping.find(name)}
-    assert len(hits)==1,(name,hits)
-    return hits.pop()
 
 
 def initial(seed, overlap):

@@ -1,7 +1,11 @@
-"""Check the Python parts of other tests: the menu runner (menu_*.py), the relay
-of home_network_test.py, and online_host_test.py.
+"""Check the Python tools for test builds, menus, network relays and host tests.
 
-Start with HomeNetwork for shared PCs and the relay. MenuPlans checks
+BuildNames checks how builds handle a failed symbol lookup. PartsHeaders
+checks how the full house and system link tests select headers with --online.
+Only the check for direct and nested header overrides needs clang++.
+It stops at compilation.
+
+HomeNetwork checks shared PCs and the relay in home_network_test.py. MenuPlans checks
 which steps to take and PlannerSteps checks how the runner takes them.
 CopyFiles, ScreenReaders, MenuReport and Fighting check the other menu tools.
 These tests use made-up screens, memory and packets. HostChecks tests
@@ -452,7 +456,7 @@ class PlannerSteps(WithCopy):
             plan.read_list = lambda: dict(items=items, focus=start, data=2)
             plan.profile_step(3, [PROFILE_LIST], settled=True)
             self.assertEqual(plan.profile_move, [3, 1, (start, items[start]["index"]), button])
-            self.assertEqual(plan.notes[-1], (3, "tap %s (step 1, the list of profiles: from item %d towards item %d)"
+            self.assertEqual(plan.notes[-1], (3, "tap %s (step 1, the list of profiles: from item %d toward item %d)"
                                             % (button, start + 1, target + 1)))
 
     def test_profile_scroll(self):
@@ -739,7 +743,7 @@ class ScreenReaders(WithCopy):
                                  ([linux, one], " (one: Windows program under Wine, msvcrt.dll; the rest Linux programs)"),
                                  ([one, linux, two], " (one, two: Windows programs under Wine, msvcrt.dll; the rest Linux programs)")):
             with patch.object(menu_run, "Names", side_effect=lambda image: image), \
-                    patch.object(menu_run, "summarise", side_effect=lambda copy, names, ended: [names]):
+                    patch.object(menu_run, "summarize", side_effect=lambda copy, names, ended: [names]):
                 lines = menu_run.summary(args, copies, readers, menu_copies.CacheSlots(), "run", 5, None, 6)
             self.assertEqual(lines[0], "menu run run: tag test, %d copies%s, software graphics, loopback network, "
                              "limit 10 s, 6.0 s in all" % (len(copies), programs))
@@ -842,16 +846,16 @@ class MenuReport(WithCopy):
         self.copy.profiles_start = [("same", "A"), ("deleted", ""), ("lost", "B"), ("changed", "C")]
         end = [("lost", ""), ("new", ""), ("same", "A"), ("changed", "D")]
         with patch.object(menu_report, "profile_accounts", return_value=end):
-            line, = menu_report.summarise_profile_files(self.copy)
+            line, = menu_report.summarize_profile_files(self.copy)
             self.assertTrue(line.endswith("(lost forgot B; new is new; changed now remembers D; deleted is gone)"), line)
             self.copy.profiles_start = end
-            self.assertTrue(menu_report.summarise_profile_files(self.copy)[0].endswith(", the same"))
+            self.assertTrue(menu_report.summarize_profile_files(self.copy)[0].endswith(", the same"))
 
     def test_game_transitions(self):
         self.copy.state_log = [(0, SESSION_IN_GAME), (2, SESSION_POST_GAME), (3, menu_screens.SESSION_PRE_GAME),
                                (4, SESSION_IN_GAME), (6, None), (7, SESSION_IN_GAME), (8, SESSION_POST_GAME),
                                (9, SESSION_IN_GAME)]
-        self.assertEqual(menu_report.summarise_session(self.copy)[-4:], [
+        self.assertEqual(menu_report.summarize_session(self.copy)[-4:], [
             "  game 1: in the game from 0.0 s; post-game (the results) from 2.0 s, 2.0 s in the game; "
             "the lobby again from 3.0 s",
             "  game 2: in the game from 4.0 s; out of it at 6.0 s with no post-game state "
@@ -863,7 +867,7 @@ class MenuReport(WithCopy):
     def test_online_errors(self):
         self.copy.lines = [(0, "  prefix port online: ERROR: one  \r"), (1, "port online: other"),
                            (2, "port online: two port online: ERROR: ")]
-        self.assertEqual(menu_report.summarise(self.copy, None, 3)[-3:], [
+        self.assertEqual(menu_report.summarize(self.copy, None, 3)[-3:], [
             "  the port's error lines: 2", "        0.0 s  port online: ERROR: one",
             "        2.0 s  port online: two port online: ERROR:"])
 
@@ -872,16 +876,16 @@ class MenuReport(WithCopy):
         self.copy.status = 1
         names = SimpleNamespace(where=str)
         self.copy.lines = [(0, "port windows: still running after 10 s")]
-        self.assertIn("still going when the run ended (10 s)", menu_report.summarise_windows(self.copy, names, 10)[0])
+        self.assertIn("still going when the run ended (10 s)", menu_report.summarize_windows(self.copy, names, 10)[0])
         self.copy.lines += [(t, "port windows: an interrupt from the program") for t in (1, 2)]
-        self.assertIn("ended itself at 1.0 s", menu_report.summarise_windows(self.copy, names, 10)[0])
+        self.assertIn("ended itself at 1.0 s", menu_report.summarize_windows(self.copy, names, 10)[0])
         crash = "port windows: crash: exception 0x00000001 at 0x%08x (image base 0x00000000)"
         self.copy.lines += [(t, crash % t) for t in (3, 4)]
-        lines = menu_report.summarise_windows(self.copy, names, 10)
+        lines = menu_report.summarize_windows(self.copy, names, 10)
         self.assertIn("stopped at 3.0 s", lines[0])
         self.assertEqual(lines[1], "  exception 0x00000001 at 3")
         self.copy.status = None
-        self.assertIn("still running", menu_report.summarise_windows(self.copy, names, 10)[0])
+        self.assertIn("still running", menu_report.summarize_windows(self.copy, names, 10)[0])
 
     def test_caller_limit(self):
         names = SimpleNamespace(where=str)
@@ -889,11 +893,11 @@ class MenuReport(WithCopy):
         expected = " <- ".join(str(i) for i in range(16))
         self.copy.lines = [(0, "port link: signal 0x0000000b at 0x00000040, address 0x00000000")]
         self.copy.lines.extend((1, "port link: frame " + a) for a in addresses)
-        self.assertEqual(menu_report.summarise_end(self.copy, names, 10)[-1], "  frame chain: " + expected)
+        self.assertEqual(menu_report.summarize_end(self.copy, names, 10)[-1], "  frame chain: " + expected)
         self.copy.windows = ("game.exe", 0)
         main = "port windows: the main thread at 0x00000040 (image base 0x00000000)"
         self.copy.lines = [(0, main + "; stack: " + " ".join(addresses))]
-        self.assertEqual(menu_report.summarise_windows(self.copy, names, 10)[-1].split(": ")[-1], expected)
+        self.assertEqual(menu_report.summarize_windows(self.copy, names, 10)[-1].split(": ")[-1], expected)
 
     def test_linux_stack_and_steps(self):
         # The report looks up the byte before each return address, so 17 and 18 are both in "one" and 33 is
@@ -903,7 +907,7 @@ class MenuReport(WithCopy):
                            (2, frame % 17), (2, frame % 18), (3, "unrelated"), (3, frame % 33), (3, frame % 17),
                            (4, "port runtime: gamepad script: start")]
         names = SimpleNamespace(where={16: "one", 17: "one", 32: "two", 64: "here"}.__getitem__)
-        lines = menu_report.summarise(self.copy, names, 10)
+        lines = menu_report.summarize(self.copy, names, 10)
         self.assertIn("  frame chain: one <- two <- one", lines)
         self.assertIn("  gamepad script steps: 1", lines)
         self.assertIn("        4.0 s  start", lines)

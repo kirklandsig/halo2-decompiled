@@ -15,7 +15,7 @@ int __fastcall matrix4x3_concatenate(transform4x3f const *, transform4x3f const 
 quaternionf *__fastcall quaternion_from_matrix3x3(matrix3x3 const *, quaternionf *out) { return out; }
 void __fastcall orientation_from_matrix4x3(transform4x3f const *, rigid_transform_scaled *out) { out->scale = 1.0f; }
 
-/* The object's record with the places of its bones and the pose behind it. */
+/* The object record is followed by the bone matrices and then the pose. */
 static struct s_made_object
 {
 	byte object[sizeof(s_object_common_datum)];

@@ -47,8 +47,8 @@ tries one candidate at random. It can win beyond the limit or with a score of ze
 
 - [actor_firing_position_request.cpp](actor_firing_position_request.cpp) shows the whole search in one short function.
 - [firing_position_scoring.cpp](firing_position_scoring.cpp) shows why a place wins.
-- [actor_firing_position_update.cpp](actor_firing_position_update.cpp) shows when an actor in a firefight leaves its
-  place.
+- [actor_firing_position_update.cpp](actor_firing_position_update.cpp) handles moves during a ranged attack.
+- [`actor_behavior_cover_tick`](../behaviors/actor_behavior_take_cover.cpp) decides when to leave cover.
 - [dynamic_firing_points.cpp](dynamic_firing_points.cpp) shows how places around an object are made and shared.
 - [How an enemy decides to take cover](../behaviors/README.md#how-an-enemy-decides-to-take-cover) shows what comes
   before the search. [movement](../movement/README.md) finds the way to the winner.

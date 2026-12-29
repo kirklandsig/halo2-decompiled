@@ -3,7 +3,7 @@
 
 level 81
 
-# Walking points give the centre of the player's character (the unit) in world coordinates.
+# Walking points give the center of the player's character (the unit) in world coordinates.
 start 0 0 0 0
 
 # Follow planned routes across open ground on foot. Enter the halls (structure 1) through volume 0

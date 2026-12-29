@@ -211,7 +211,7 @@ within the last half second. So the sensor rests in menus, films and scenes that
 and whenever the app is not in front. With `zoomed` it runs in the whole level, since it takes a moment to start.
 
 **The help with the aim stays**, unlike with the mouse. The player's thumb is still on a stick, whose help the game
-gives as before: the view slows down on a target only for the stick's part of the turn, and a shot bends towards it.
+gives as before: the view slows down on a target only for the stick's part of the turn, and a shot bends toward it.
 
 ## Whether the player can look around
 

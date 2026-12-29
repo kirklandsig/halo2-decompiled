@@ -58,6 +58,8 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
     // Takes whether the player can look around in the game now. The hints that say where to drag are shown only then,
     // since they would cover the words of the game's menus.
     void setMayLook(boolean now) {
+        if (!now && touch.releaseHolds())
+            send(SystemClock.uptimeMillis());
         if (mayLook == now)
             return;
         mayLook = now;
@@ -151,7 +153,8 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
         int index = event.getActionIndex();
         int id = event.getPointerId(index);
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
-            if (!skipFinger)
+            // A film can hide the controls mid-gesture. Keep taking releases, but no new fingers.
+            if (!skipFinger && getAlpha() != 0)
                 touch.down(id, event.getX(index), event.getY(index), now);
             skipFinger = false;
         }
@@ -196,10 +199,8 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
     protected void onDraw(Canvas canvas) {
         if (area == null)
             return;
-        for (int i = 0; i < MOVE; i++) {
-            Place p = touch.places[i];
-            picture.button(canvas, i, p, p.owner >= 0);
-        }
+        for (int i = 0; i < MOVE; i++)
+            picture.button(canvas, i, touch.places[i]);
         Place stick = touch.places[MOVE];
         if (stick.owner >= 0) {
             float dx = stick.lastX - stick.x, dy = stick.lastY - stick.y;

@@ -177,19 +177,19 @@ static void clear_for_unblended_texture_draws(void)
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
 }
 
-/* The depth buffer's memory read as a colour texture, as the title menus read it once a frame. Each texel is then the
+/* The depth buffer's memory read as a color texture, as the title menus read it once a frame. Each texel is then the
    depth buffer's word: the stencil in the blue, the 24 bits of depth in the green, the red and the alpha.
 
    The depth and the stencil are cleared to one value and in a rectangle to another, and a 64 x 32 corner is drawn on
    the back buffer, a texel a pixel. Each pixel must hold the word that a lock gives afterwards. On a card with compute
    shaders the backend makes the words from its depth image on the host device: no image comes to the memory before the
    lock */
-static void test_depth_buffer_read_as_colours(void)
+static void test_depth_buffer_read_as_colors(void)
 {
-	enum { DEPTH_ON_DEVICE, DEPTH_IN_MEMORY, DEPTH_COLOUR_COUNTS };
+	enum { DEPTH_ON_DEVICE, DEPTH_IN_MEMORY, DEPTH_COLOR_COUNTS };
 	static D3DTexture words;
 	D3DLOCKED_RECT locked;
-	unsigned long made_before[DEPTH_COLOUR_COUNTS], made_after[DEPTH_COLOUR_COUNTS];
+	unsigned long made_before[DEPTH_COLOR_COUNTS], made_after[DEPTH_COLOR_COUNTS];
 	unsigned long targets_before[PORT_BACKEND_COUNTS], targets_after[PORT_BACKEND_COUNTS];
 	depth_word_errors errors = {};
 	memset(&words, 0, sizeof(words));
@@ -219,14 +219,14 @@ static void test_depth_buffer_read_as_colours(void)
 		}
 	/* the two cleared values are both in the corner read */
 	bool const read = errors.wrong == 0 && locked_row(locked, 0)[0] != locked_row(locked, 10)[20];
-	TEST_CHECK("pixel", g_computing ? "the depth buffer's memory read as a 32-bit colour texture: each pixel holds the "
+	TEST_CHECK("pixel", g_computing ? "the depth buffer's memory read as a 32-bit color texture: each pixel holds the "
 		"depth buffer's word, the words made from the depth image on the host device, with no image copied to "
-		"the memory for the read" : "the depth buffer's memory read as a 32-bit colour texture: each pixel holds "
+		"the memory for the read" : "the depth buffer's memory read as a 32-bit color texture: each pixel holds "
 		"the depth buffer's word",
 		read && (g_computing ? made_after[DEPTH_ON_DEVICE] == made_before[DEPTH_ON_DEVICE] + 1 &&
 			targets_after[COPIES_BACK] == targets_before[COPIES_BACK] :
 			made_after[DEPTH_ON_DEVICE] == made_before[DEPTH_ON_DEVICE]));
-	printf("note the depth buffer read as a colour texture: words made on the host device %lu, left to the memory "
+	printf("note the depth buffer read as a color texture: words made on the host device %lu, left to the memory "
 		"%lu, images copied to the memory before the lock %lu; %lu pixels wrong (the first %08lx, wanted %08lx)\n",
 		made_after[DEPTH_ON_DEVICE] - made_before[DEPTH_ON_DEVICE],
 		made_after[DEPTH_IN_MEMORY] - made_before[DEPTH_IN_MEMORY],
@@ -241,30 +241,31 @@ static void lay_target(D3DSurface *target, DWORD data, DWORD width, DWORD height
 }
 
 /* Give the depth and color targets the same rows so both see the same words. */
-static void make_depth_and_colour_targets(D3DSurface *depth, D3DSurface *colour, DWORD data, DWORD width, DWORD height)
+static void make_depth_and_color_targets(D3DSurface *depth, D3DSurface *color_target,
+	DWORD data, DWORD width, DWORD height)
 {
-	lay_target(colour, data, width, height);
-	*depth = *colour;
+	lay_target(color_target, data, width, height);
+	*depth = *color_target;
 	depth->Format = DEPTH_SURFACE;
 }
 
 struct depth_strip_targets
 {
-	D3DSurface depth, colour, strip;
+	D3DSurface depth, color_target, strip;
 };
 
-/* Places the depth target, its matching colour target for the clears and a 16-row strip over the same memory. */
+/* Places the depth target, its matching color target for the clears and a 16-row strip over the same memory. */
 static void make_depth_strip_targets(depth_strip_targets *targets, D3DTexture *memory)
 {
-	make_depth_and_colour_targets(&targets->depth, &targets->colour, memory ? memory->Data : 0, 64, 32);
-	targets->strip = targets->colour;
+	make_depth_and_color_targets(&targets->depth, &targets->color_target, memory ? memory->Data : 0, 64, 32);
+	targets->strip = targets->color_target;
 	targets->strip.Size = surface_size_word(64, 16);
 }
 
 /* Clear the depth target under the strip to two distinct depth and stencil values. */
 static void clear_strip_depth(depth_strip_targets *targets)
 {
-	D3DDevice_SetRenderTarget(&targets->colour, &targets->depth);
+	D3DDevice_SetRenderTarget(&targets->color_target, &targets->depth);
 	clear_depth_rectangles(64, 32);
 }
 
@@ -292,8 +293,8 @@ static void set_solid_draw_states(void)
 	D3DDevice_SetTexture(0, NULL);
 }
 
-/* Draws the colour quad on the strip without clearing the depth words underneath. */
-static void draw_colour_quad_on_strip(D3DSurface *strip)
+/* Draws the color quad on the strip without clearing the depth words underneath. */
+static void draw_color_quad_on_strip(D3DSurface *strip)
 {
 	D3DDevice_SetRenderTarget(strip, NULL);
 	set_viewport(0, 0, 64, 16);
@@ -330,11 +331,11 @@ static bool strip_preserves_depth_words(D3DTexture *memory, DWORD const *depth_w
 	return words && depth_words[0] != depth_words[10 * 64 + 20];
 }
 
-/* Checks that a colour target over a depth target changes only the words inside its quad.
-   In every frame the title menus put a 160 x 120 colour target over the first light pass's shadow map.
+/* Checks that a color target over a depth target changes only the words inside its quad.
+   In every frame the title menus put a 160 x 120 color target over the first light pass's shadow map.
    Here the strip covers the first 16 rows of a 64 x 32 target. With compute shaders and the backend's check off,
    the host device carries the depth words without copying an image to memory before the lock. */
-static void test_colour_target_over_depth_target(void)
+static void test_color_target_over_depth_target(void)
 {
 	D3DTexture *memory = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 	static depth_strip_targets targets;
@@ -351,7 +352,7 @@ static void test_colour_target_over_depth_target(void)
 		prepare_depth_words(&targets, memory, depth_words);
 		port_backend_counts(targets_before);
 		carried_before = port_vulkan_depth_carried();
-		draw_colour_quad_on_strip(&targets.strip);
+		draw_color_quad_on_strip(&targets.strip);
 		carried_after = port_vulkan_depth_carried();
 		port_backend_counts(targets_drawn);
 		words = strip_preserves_depth_words(memory, depth_words, &errors);
@@ -359,10 +360,10 @@ static void test_colour_target_over_depth_target(void)
 		plain_program(MODE_CUBE, FIRST_TEXTURE_REGISTER);
 		D3DResource_Release(memory);
 	}
-	TEST_CHECK("pixel", g_computing && !g_checking ? "a depth target's image parked for a colour target over its memory: "
-		"the memory holds the colour target's quad where it drew and the depth target's words elsewhere, the depth "
+	TEST_CHECK("pixel", g_computing && !g_checking ? "a depth target's image parked for a color target over its memory: "
+		"the memory holds the color target's quad where it drew and the depth target's words elsewhere, the depth "
 		"image's words carried on the host device, with no image copied to the memory before the lock" :
-		"a depth target's image parked for a colour target over its memory: the memory holds the colour target's "
+		"a depth target's image parked for a color target over its memory: the memory holds the color target's "
 		"quad where it drew and the depth target's words elsewhere",
 		words && (g_computing && !g_checking ? carried_after == carried_before + 1 &&
 			targets_drawn[COPIES_BACK] == targets_before[COPIES_BACK] : carried_after == carried_before));
@@ -493,10 +494,10 @@ static void draw_busy_textures(D3DTexture *a, D3DTexture *b, float x)
 }
 
 /* Writes every third row of A through the original lock pointer, starting at the given row. */
-static void rewrite_busy_rows(D3DLOCKED_RECT const &locked, long row, DWORD colour)
+static void rewrite_busy_rows(D3DLOCKED_RECT const &locked, long row, DWORD row_color)
 {
 	for (long y = row; y < 32; y += 3)
-		write_row(locked, y, colour);
+		write_row(locked, y, row_color);
 }
 
 /* Counts pixels that differ from A's three successive patterns or B's unchanged pattern. */
@@ -656,7 +657,7 @@ static void test_lock_waits_for_the_draws(void)
 		after[PORT_VKP_UPLOADS] - before[PORT_VKP_UPLOADS], (unsigned long)wrong);
 }
 
-/* A rectangle in one colour, as a fan of four corners at w 1 */
+/* A rectangle in one color, as a fan of four corners at w 1 */
 static void fan(float x0, float y0, float x1, float y1, DWORD color)
 {
 	float const xs[4] = { x0, x1, x1, x0 }, ys[4] = { y0, y0, y1, y1 };

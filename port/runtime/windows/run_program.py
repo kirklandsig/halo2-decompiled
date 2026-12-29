@@ -100,8 +100,8 @@ def own(mark, images):
 
 
 def batch_word(word, called=False):
-    """a word of a batch file's command, whole; called: behind "call",
-    which reads the line a second time"""
+    """Quote one argument for a batch command. Set called for arguments
+    after "call", which makes the interpreter read the line twice."""
     if '"' in word or "\n" in word or not word.isascii():
         raise ValueError("a word the start file cannot hold: %r" % word)
     word = word.replace("%", "%%%%" if called else "%%")

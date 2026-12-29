@@ -216,7 +216,7 @@ struct port_vk_one
 	float z_plane[5];             /* with the depth on z, the window z's, the depth offset in it */
 	float corners_z;              /* the corners' z on the card (port_vk_one_corners_z) */
 	float lods[PORT_TEXTURE_STAGES];
-	long step_x[3], step_y[3];    /* through 1/w: its corners in the rasteriser's steps (0 also where too far out) */
+	long step_x[3], step_y[3];    /* through 1/w: its corners in the rasterizer's steps (0 also where too far out) */
 	/* one over each corner's w, and over the area in those steps with the area's sign (not through 1/w: 1, 1, 1, and
 	   one over the planes' denominator) */
 	float over_w[3], over_area;

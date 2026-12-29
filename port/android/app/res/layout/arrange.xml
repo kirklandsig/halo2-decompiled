@@ -30,6 +30,8 @@
                 </LinearLayout>
                 <Button android:id="@+id/toggle_button" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:text="@string/hide_button" />
+                <Button android:id="@+id/tap_to_hold" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:text="@string/hold_off" android:visibility="gone" />
                 <TextView android:id="@+id/covered" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:gravity="center" android:textColor="#FF8A80" />
                 <LinearLayout android:orientation="horizontal"

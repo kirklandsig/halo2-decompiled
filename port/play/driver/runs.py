@@ -1,7 +1,7 @@
 """Decide when the unit should run past enemies without fighting or retreating."""
 
 from driver import levels
-from driver.geometry import centre, flat, local
+from driver.geometry import center, flat, local
 from driver.levels import level3
 from driver.retreat import RETURN_STATE, SHIELD_LOW
 
@@ -10,7 +10,7 @@ RUNS_WITH = 0.6                             # the usual shield needed to begin a
 RUN_AGAIN = 100                             # ticks to wait before a last-stretch run or one after repeated retreats
 RUN_STATE = ("rush", "rush_for", "rush_heals")
 REST_NEAR = 7.0                             # a run low on shield rests in the goal's cover, if that is so near
-STRONG_FOR = 900                            # tick limit for a run past enemies that attacks from the front cannot hurt (ARMOURED)
+STRONG_FOR = 900                            # tick limit for a run past enemies that attacks from the front cannot hurt (ARMORED)
 
 
 class Runs:
@@ -22,7 +22,7 @@ class Runs:
     def rush(self, seconds, tick, pos, goal, volume):
         """Begin, continue or end a run past enemies. Return True while the unit runs.
         A run begins on the last stretch to a goal of RUSH, at the lower end of the sloping platform, past enemies of
-        ARMOURED, or after three retreats at a goal of TURNED_BACK. One that another part began with run_for goes on
+        ARMORED, or after three retreats at a goal of TURNED_BACK. One that another part began with run_for goes on
         here."""
         s = self.s
         for k in ("rush", "rushed"):
@@ -52,7 +52,7 @@ class Runs:
         # RUSH_DRY goals require empty weapons except at level four's last volume.
         if self.weapon_first(tick, pos) or goal in levels.RUSH_DRY and goal != 1065 and not self.dry():
             return False
-        self.run_for(seconds, tick, pos, "%.1f from volume %s" % (flat(pos, centre(volume)), goal))
+        self.run_for(seconds, tick, pos, "%.1f from volume %s" % (flat(pos, center(volume)), goal))
         return True
 
     def rests_on_run(self, seconds, tick, pos, fw):
@@ -74,7 +74,7 @@ class Runs:
             return goal in levels.RUSH and runs
         reach, height = levels.RUSH[goal], local(pos, volume)[2]
         below, above = (5.0, 6.0) if reach >= 60.0 else (1.5, 1.5)
-        return flat(pos, centre(volume)) < reach + (3.0 if runs else 0.0) and -below <= height <= volume.extent[2] + above
+        return flat(pos, center(volume)) < reach + (3.0 if runs else 0.0) and -below <= height <= volume.extent[2] + above
 
     def off_slope_platform(self, seconds, tick, pos, goal):
         """Start a run off the third level's sloping platform before it carries the unit back up.
@@ -94,14 +94,14 @@ class Runs:
         return True
 
     def past_strong_ones(self, seconds, tick, pos, goal):
-        """Start a timed run past nearby enemies that attacks from the front cannot hurt (ARMOURED).
+        """Start a timed run past nearby enemies that attacks from the front cannot hurt (ARMORED).
         Return True when the run starts. Wait until none of them blocks the path toward the next
         known waypoint ahead of the unit."""
         s = self.s
-        if goal not in levels.ARMOURED or "origin" not in s or s.get("take") or tick - s.get("rushed", -10000) < 60 or \
+        if goal not in levels.ARMORED or "origin" not in s or s.get("take") or tick - s.get("rushed", -10000) < 60 or \
                 self.shield_now() < 0.7:
             return False
-        hard = [a.place for a in self.foes(pos, 9.0) if a.squad in levels.ARMOURED[goal]]
+        hard = [a.place for a in self.foes(pos, 9.0) if a.squad in levels.ARMORED[goal]]
         left = [w for w in levels.WAYS.get(goal, ()) if w[0] > self.frame(pos)[0] + 1.0]
         if not hard or not left:
             return False

@@ -13,7 +13,7 @@ from winplay.player import choosing, common, level, scripts_read, stands, way_fi
 from winplay.tests.support import HERE, change, check, put_back
 from winplay.tests.test_goals import way_text
 from winplay.tests.worlds import (
-    DEFAULT_BOXES, EYE_ABOVE_CENTRE, first_walk, last_rows, level_report_text, read_machine_at, stand_in_ways,
+    DEFAULT_BOXES, EYE_ABOVE_CENTER, first_walk, last_rows, level_report_text, read_machine_at, stand_in_ways,
     volume_box)
 from winplay.tests.level_worlds import LevelWorld, StairWorld, StandWorld, WallWorld, level_world_run, stair_level
 
@@ -115,7 +115,7 @@ def places_from_start(settings, places):
 def stair_places(settings):
     """Return the route through stair_level() in the player's start frame.
     Go round the platform's east end, past the deck and up both flights. Heights are relative to the
-    lowest floor, where the unit's centre starts 1.0 above ground."""
+    lowest floor, where the unit's center starts 1.0 above ground."""
     world = [(1.0, -4.8, 0.0), (3.6, -4.8, 0.0), (3.6, 0.75, 0.0), (0.7, 0.75, 0.0), (-0.7, 0.75, 0.65), (-1.6, 0.75, 1.1),
              (-2.2, 0.8, 1.0), (-2.2, 1.9, 1.0), (-0.9, 1.9, 1.5), (0.4, 1.9, 2.0)]
     return places_from_start(settings, world)
@@ -191,13 +191,13 @@ def way_start_line():
     must pass within 30 s of the first run's."""
     settings = stair_level()
     places, (x, y, z) = stair_places(settings), settings["start"]
-    # The simulation starts at eye height. The way file records the unit's centre.
-    centre = (x, y, z - EYE_ABOVE_CENTRE)
-    w2, a2 = stair_run(stand_in_ways({7: places}, start=(*centre, 0.0)), settings)
+    # The simulation starts at eye height. The way file records the unit's center.
+    center = (x, y, z - EYE_ABOVE_CENTER)
+    w2, a2 = stair_run(stand_in_ways({7: places}, start=(*center, 0.0)), settings)
     s2 = a2.level.summary()["way file"]
     assert w2.passed and s2["frame from"] == "the way file's start line" and \
         s2["first read"] == [0.0, 0.0, 0.0, 0.0], (w2.passed, s2)
-    w3, a3 = stair_run(stand_in_ways({7: [[q[1], -q[0], q[2]] for q in places]}, start=(*centre, 90.0)), settings)
+    w3, a3 = stair_run(stand_in_ways({7: [[q[1], -q[0], q[2]] for q in places]}, start=(*center, 90.0)), settings)
     s3 = a3.level.summary()["way file"]
     assert w3.passed and abs(w3.passed[0][1] - w2.passed[0][1]) < 30.0 and abs(s3["first read"][3] + 90.0) < 0.1, (
         w3.passed, w2.passed, s3)
@@ -209,7 +209,7 @@ def way_joined_by_height():
     The way includes another place directly above it at the height of the upper floor."""
     settings = stair_level()
     x, y, z = settings["start"]
-    over = stand_in_ways({7: stair_places(settings) + [[0.7 - x, 0.75 - y, 2.0]]}, start=(x, y, z - EYE_ABOVE_CENTRE, 0.0))
+    over = stand_in_ways({7: stair_places(settings) + [[0.7 - x, 0.75 - y, 2.0]]}, start=(x, y, z - EYE_ABOVE_CENTER, 0.0))
     w, a = stair_run(over, dict(settings, start=[1.2, 0.75, z]))
     n = first_walk(a)
     assert w.passed and n["joined"] in (4, 5), (w.passed, n)

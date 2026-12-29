@@ -297,7 +297,7 @@ static __attribute__((noinline)) unsigned long PORT_W(still_run)(struct port_ras
 	PORT_TEST_STILL(&test_run_pixels, count * PORT_WIDE_LANES);
 	if (!blend)
 	{
-		wide_ivec word = PORT_W(pack_colour)(adds);
+		wide_ivec word = PORT_W(pack_color)(adds);
 		for (; at < end; at += PORT_WIDE_LANES)
 			port_w_store(at, word);
 		return count * PORT_WIDE_LANES;

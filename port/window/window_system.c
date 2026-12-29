@@ -226,7 +226,7 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 		port_window_on_event();
 		port_window_on_resize();
 		port_system_size_came(wparam);
-		port_system_keep_display(wparam != PORT_SYSTEM_MINIMISED);
+		port_system_keep_display(wparam != PORT_SYSTEM_MINIMIZED);
 		port_system_hold_follows();
 		port_system_draw_last();
 		break;

@@ -27,8 +27,8 @@ PORT_W_INLINE wide_ivec PORT_W(count)(void)
 #endif
 }
 
-/* pixels waiting to be finished: up to a span, and room for one more
-   group's lanes behind it */
+/* Space for up to a span of waiting pixels followed by one more
+   group of lanes. */
 struct __attribute__((aligned(32))) PORT_W(waiting)
 {
 	int column[2 * PORT_WIDE_LANES], row[2 * PORT_WIDE_LANES], depth[2 * PORT_WIDE_LANES];
@@ -109,9 +109,10 @@ static __attribute__((noinline)) unsigned PORT_W(covered)(struct port_raster_cor
    What stays the same over the triangle is worked out first (edges_of). Each
    row then finds its columns (row_near, or row_far where the edges' values
    are too large for 32 bits), and each group of them loses lanes to the
-   edges, the pattern of holes, the depth and the stencil. What is left goes
-   to the pixel stage: a whole group at once (whole_out), else behind the
-   lanes that wait until they fill one (part_out). One kind of group is not
+   edges, the pattern of holes, the depth and the stencil. A whole group goes
+   straight to the pixel stage (whole_out). For a partial group, wait appends
+   the surviving lanes to the waiting pixels. Once a span is full, part_out
+   draws it and moves any remaining pixels to the front. One kind of group is not
    shaded: where the texels of a group before it have shown that the row
    keeps its colors, leave_group writes only its depths and stencils. Every
    step is a part of rows_of's loop, so each form has them all in one
@@ -675,7 +676,7 @@ PORT_W_INLINE unsigned long PORT_W(whole_out)(struct port_raster_wide const *w, 
 		return PORT_W(out_apart)(w, whole);
 	if (w->still)
 	{
-		/* one colour */
+		/* one color */
 		if (w->still == PORT_STILL_WANTED)
 			PORT_W(still_begin)(w, whole);
 		if (w->still != PORT_STILL_BLEND_READY)

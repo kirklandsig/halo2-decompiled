@@ -4,9 +4,9 @@
 
 #include "online_host.h"
 
-/* Return the current headset counters for this talker. All counters
-   are zero for a missing or unknown talker. Voice mail uses the same
-   counters as players, starting at PORT_VOICE_MAIL_EAR. */
+/* Return the stored headset counters for this talker index, or zeros for
+   a negative or out-of-range index. Unregistering a talker leaves the
+   counters intact. Voice mail indices start at PORT_VOICE_MAIL_EAR. */
 static port_voice_heard voice_heard_now(long talker)
 {
 	port_voice_heard heard = {};

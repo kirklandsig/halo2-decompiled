@@ -77,7 +77,7 @@ def level_saves():
 
 @check
 def level_save_fresh():
-    """Keep a save request pending while the checkpoint is too old. Honour it once at the first fresh checkpoint."""
+    """Keep a save request pending while the checkpoint is too old. Honor it once at the first fresh checkpoint."""
     lv = answer_of(LevelWorld([0.0, 0.0, 1.6], {}, (9,)))
     lv.save_at = {33}
 

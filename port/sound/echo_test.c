@@ -98,7 +98,7 @@ int main(int argc, char **argv)
     for (unsigned i = 0; i < returns; ++i)
         made[i] = room_return(i);
     static WAVEFORMATEX format = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
-    DSMIXBINVOLUMEPAIR pairs[2] = {{bin_rooms, 0}, {bin_centre, 0}};
+    DSMIXBINVOLUMEPAIR pairs[2] = {{bin_rooms, 0}, {bin_center, 0}};
     DSMIXBINS bins = {sound_output_channels() == 6 ? 2 : 1, pairs};
     DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), 0, 0, &format, &bins, 0};
     DirectSoundCreateBuffer(&desc, &made[returns]);

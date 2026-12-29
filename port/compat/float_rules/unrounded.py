@@ -48,7 +48,7 @@ class Unrounded:
         # memory: the lines whose results are stored. direct: (line, use) where the unrounded result is available
         # unless read_back requires a rounded read
         self.memory, self.direct = in_memory(function, on, stored, (before, self.after))
-        # by name: the line that stores it in its field, and the one use behind that still reads it unrounded, or None
+        # For each name, record the store to its field and the one later use that reads it unrounded, if any.
         self.back = read_back(function, on) if function.whole else {}
         self.exact = set()       # values of which the double form of the rounded float is asked for
 
@@ -82,26 +82,26 @@ class Unrounded:
     def text(self):
         out = [self.line(i) for i in range(len(self.f.lines))]
         # (only now: line() has noted in exact what is asked for)
-        behind = self.exact_forms()
-        text, late = [], []      # late: what a block's phis need, behind the last of them
+        after_line = self.exact_forms()
+        text, late = [], []      # Emit the extra instructions for a block's phis after its last phi.
         for i, new in enumerate(out):
             if " = phi " in self.f.lines[i]:
                 text.append(new[0])
-                late += new[1:] + behind.get(i, [])
+                late += new[1:] + after_line.get(i, [])
             else:
-                text += late + new + behind.get(i, [])
+                text += late + new + after_line.get(i, [])
                 late = []
         return text
 
     def exact_forms(self):
-        """by line: the double forms of rounded values that stand behind it"""
-        behind, lines = {}, self.f.lines
+        """Group conversions of rounded floats to double by the line they should follow."""
+        after_line, lines = {}, self.f.lines
         for name in sorted(self.exact):
             i = self.f.defined.get(name)
             if i is None:        # an argument: at the head of the first block
                 i = 1 if len(lines) > 1 and LABEL.match(lines[1]) else 0
-            behind.setdefault(i, []).append('  %%"%s.exact" = fpext float %s to double' % (plain(name), name))
-        return behind
+            after_line.setdefault(i, []).append('  %%"%s.exact" = fpext float %s to double' % (plain(name), name))
+        return after_line
 
     def line(self, i):
         """what stands in the place of line i"""

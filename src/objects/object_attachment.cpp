@@ -3,6 +3,7 @@
    moves through the map or leaves the game. Clusters are regions of the map joined by portals.
    An object's bounding sphere normally selects its clusters. A flag can select the whole map instead.
    The game links an object to at most 256 clusters.
+   Updates the active garbage count as objects join or leave the active set. object_base_type.cpp keeps the list.
    Also creates scenario objects, tests visibility for cleanup and sends a local player's melee hit to the host.
    A structure is a section of the level that loads as a whole. A distributed client is a machine in a network
    game that leaves decisions to the host. An object's replication entity is the record that keeps the other

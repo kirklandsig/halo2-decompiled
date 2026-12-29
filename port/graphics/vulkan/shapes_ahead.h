@@ -6,21 +6,23 @@
 
 /* ---- the list ----
 
-   Three kinds of shapes stand on it, one kind behind the other:
+   Entries from earlier runs occupy the first slots. When the pixel stage starts,
+   graphics_shapes.c reads the last run's shapes first, in the order draws used them.
+   At the first clear with a depth buffer, port_vk_own_begin adds the game's passes
+   that need no material (graphics_own.c). These have room of their own even on
+   the first run. A pass already in the file keeps its slot. Level materials and
+   requests from draws share the remaining slots.
 
-   - those of earlier runs. The keys of pipelines draws ask for go to a file (graphics_shapes.c), and the next run
-     reads it when the pixel stage starts, the last run's first, in the order it used them;
-   - those of the game's own passes, which it draws with no material (graphics_own.c). They are known before anything is
-     loaded and come at the first clear with a depth buffer (port_vk_own_begin), while the game still reads its files,
-     also on a computer's very first start. They come before what is left of the file's, and their places are kept
-     free of it;
-   - those of a level's materials, and behind them what its draws ask for. They are made first, by several threads, while
-     the game waits behind its loading screen; what the time is too short for is made after it, beside the game. The next
-     level's take their places. Among them are open shapes (port_vk_open_shape). A draw can take one and
-     ask for its own. It waits if a worker is still making the open pipeline.
+   Workers choose the waiting entry with the lowest turn (port_vk_shapes_next).
+   The game's own passes take priority over the remaining file entries. Level
+   shapes take priority over both. Workers start them during loading and continue
+   while the game runs. A draw can give an existing entry turn zero or request
+   a new shape at turn zero. If the list is full, port_vk_shapes_ask can reuse
+   a vacant slot in the level's part of the list.
 
    A draw takes a ready pipeline from the list (port_vk_shapes_take). If its pipeline is missing,
-   it can draw with an open shape and ask a worker to build its own pipeline. Without an open shape,
+   it can draw with an open shape (port_vk_open_shape) and ask a worker to build its own pipeline.
+   It waits if a worker is still making the open pipeline. Without an open shape,
    the draw waits if a worker is already building the pipeline. Otherwise it cancels any pending
    request and builds the pipeline itself.
    The tables of shapes and of pipelines are the drawing thread's alone: the other threads only fill the list, under
@@ -538,9 +540,9 @@ static int port_vk_shapes_take(struct port_vk_shape_record const *record, VkPipe
    one after it. (In 25 minutes of short games, nine pipelines of ten would else
    be made for the second time or more.) So those are put aside while the new
    list is made. A shape on it takes the pipeline that is there
-   (port_vk_aside_take). Of the rest as many stay, behind the level's and the
-   newest first, as there is room for with all of the new level made
-   (port_vk_aside_settle) */
+   (port_vk_aside_take). After reserving room for the entire new level,
+   port_vk_aside_settle appends as many of the remaining pipelines as
+   will fit, newest first. */
 #define PORT_VK_ASIDE_ROOM 512
 static struct port_vk_aside
 {

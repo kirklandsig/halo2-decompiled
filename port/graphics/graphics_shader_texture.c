@@ -11,7 +11,7 @@
 #include "graphics_plan.h"
 
 /* Fields in each stage's three uniform vectors, in port_vk_pixel_uniforms order.
-   The border colour fills the last vector. */
+   The border color fills the last vector. */
 enum
 {
 	PORT_TEXEL_WIDTH, PORT_TEXEL_HEIGHT, PORT_TEXEL_ADDRESS_U, PORT_TEXEL_ADDRESS_V,
@@ -187,7 +187,7 @@ static uint32_t port_shader_image_fetch(struct port_fragment *f, struct port_sha
 	return texel;
 }
 
-/* Fetch a texel and apply any shadow comparison before filtering or substituting the border colour. */
+/* Fetch a texel and apply any shadow comparison before filtering or substituting the border color. */
 static uint32_t port_shader_fetch(struct port_fragment *f, struct port_shader_read const *read, uint32_t x, uint32_t y)
 {
 	uint32_t texel = port_shader_image_fetch(f, read, f->s.t_vec4, x, y);
@@ -329,7 +329,7 @@ void port_shader_store_reciprocals(int stage, float const divisors[4], float *u)
 	}
 }
 
-/* The two sizes and two neighbouring texel coordinates on each axis, before addressing. */
+/* The two sizes and two neighboring texel coordinates on each axis, before addressing. */
 struct port_shader_level_coords
 {
 	uint32_t bases[2], sizes[2];   /* level 0 and the level being read */
@@ -521,7 +521,7 @@ static uint32_t port_shader_level_size(struct port_spirv *s, uint32_t size, uint
 		size);
 }
 
-/* The border colour always occupies a full vector supplied by the draw. */
+/* The border color always occupies a full vector supplied by the draw. */
 static uint32_t port_shader_border(struct port_fragment *f, DWORD stage)
 {
 	return port_uniform_vector(f, port_shader_texel_vector_index(stage, PORT_TEXEL_BORDER));
@@ -681,8 +681,8 @@ static uint32_t port_shader_level(struct port_fragment *f, DWORD stage, struct p
 		if (quick)
 		{
 			port_shader_quick_places(s, low, size, size_f, wraps[k], addressed.coordinates[k]);
-			/* A packed neighbour wraps. Where clamping would repeat the first texel,
-			   give its neighbour zero weight. Multiplying by zero preserves a NaN weight. */
+			/* A packed neighbor wraps. Where clamping would repeat the first texel,
+			   give its neighbor zero weight. Multiplying by zero preserves a NaN weight. */
 			if ((fixed & PORT_FIXED_FOURS) && !wraps[k])
 				weight[k] = port_select(s, port_binary_bool(s, OP_OR, port_relation(s, OP_FLESS, low, zero),
 					port_relation(s, OP_FGREATEREQUAL, low, port_sub(s, size_f, port_const_f(s, 1.0f)))),
@@ -901,7 +901,7 @@ static void port_shader_read_spread(struct port_fragment *f, DWORD stage, uint32
 			at = port_select(s, spread->more[k], port_const_f(s, port_spread_at[i][k]), at);
 		if (i)
 		{
-			uint32_t behind = port_new_id(s);
+			uint32_t sample_block = port_new_id(s);
 			/* (the block this branch ends, for the joining below) */
 			uint32_t from = port_new_id(s);
 			PORT_OP(s, &s->code, OP_BRANCH, from);
@@ -909,8 +909,8 @@ static void port_shader_read_spread(struct port_fragment *f, DWORD stage, uint32
 			spread->ends[i] = from;
 			spread->joined[i] = port_new_id(s);
 			PORT_OP(s, &s->code, OP_MERGE, spread->joined[i], 0);
-			PORT_OP(s, &s->code, OP_BRANCH_IF, spread->more[i + 1], behind, spread->joined[i]);
-			PORT_OP(s, &s->code, OP_LABEL, behind);
+			PORT_OP(s, &s->code, OP_BRANCH_IF, spread->more[i + 1], sample_block, spread->joined[i]);
+			PORT_OP(s, &s->code, OP_LABEL, sample_block);
 		}
 		port_shader_sample_lod(f, stage, PORT_IMAGE_FLAT, port_add(s, u, port_mul(s, spread->step[0], at)),
 			port_add(s, v, port_mul(s, spread->step[1], at)), 0, texel);

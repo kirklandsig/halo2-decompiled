@@ -148,4 +148,4 @@ Windows in the host layer's test:
 | the C library may end the program for an `fopen` mode it does not know | the mode is read here; an unknown one fails |
 
 The game needs [64-bit Windows](memory.md#the-fixed-places). For file names with letters outside the system's
-code page it needs Windows 10 version 1903 or later, which honours the manifest's request for UTF-8.
+code page it needs Windows 10 version 1903 or later, which honors the manifest's request for UTF-8.

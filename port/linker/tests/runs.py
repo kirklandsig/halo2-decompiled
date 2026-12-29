@@ -387,7 +387,7 @@ def check_cleanup(link, out):
         (root / d).mkdir()
         (root / d / "made.bin").write_bytes(b"y")
     frame = out / "cleanup-frame.bmp"
-    # 4 x 2 pixels, rows bottom up: three black, two of one colour, three others
+    # 4 x 2 pixels, rows bottom up: three black, two of one color, three others
     px = [0, 0, 0, 0x00102030, 0x00102030, 0x00ff0000, 0x0000ff00, 0xff0000ff]
     frame.write_bytes(b"BM" + struct.pack("<IHHI", 54 + 32, 0, 0, 54) +
                       struct.pack("<IiiHHIIiiII", 40, 4, 2, 1, 32, 0, 32, 0, 0, 0, 0) +
@@ -410,7 +410,7 @@ def check_cleanup(link, out):
         return failed("cleanup: frame numbers %s (expected (4, 2, 5, 5)), left %s (expected ['q', 'u']), "
                       "note %r" % (numbers, left, note))
     shutil.rmtree(root)
-    return passed("cleanup: %s; a made-up frame: %d x %d, %d pixels not black, %d colours" % ((note,) + numbers))
+    return passed("cleanup: %s; a made-up frame: %d x %d, %d pixels not black, %d colors" % ((note,) + numbers))
 
 
 def check_output(link, out):

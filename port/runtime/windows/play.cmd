@@ -13,8 +13,8 @@ setlocal EnableDelayedExpansion
 if not exist "!HERE!halo2-port.exe" goto noprogram
 rem A folder dropped on this file comes without quotation marks when its name has no
 rem space, and the command interpreter then reads the signs ^& ^^ %% , ; = in the name
-rem itself. The line it was started with, CMDCMDLINE, has the name whole, behind this
-rem file's own: the program reads it there
+rem itself. This script takes the text after its name in CMDCMDLINE and passes
+rem it in HALO2_PORT_DROPPED. The program extracts the first name from that text.
 set "LINE=!CMDCMDLINE!"
 if defined LINE set "HALO2_PORT_DROPPED=!LINE:*%~nx0" =!"
 if "!HALO2_PORT_DROPPED!"=="!LINE!" set "HALO2_PORT_DROPPED="
@@ -57,7 +57,7 @@ set "STATUS=2"
 :done
 echo.
 if not defined RECOMPLAUNCHER pause
-rem What stands behind a sign ^& in a dropped folder's name would be started as a
-rem command after this file: this ends the command interpreter with it
+rem Exit the command interpreter so it cannot run the text after ^& in a
+rem dropped folder's name as another command when this file finishes.
 if defined HALO2_PORT_DROPPED exit !STATUS!
 exit /b !STATUS!

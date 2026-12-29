@@ -147,9 +147,9 @@ static void test_bytes(const char *path)
 	remove(path);
 }
 
-/* Checks writing, renaming and replacing a file. Leaves second on disk
-   holding "line one\nvalue 42 text\n" for the file tests that follow in
-   test_files. */
+/* Check writing, renaming and replacing a file. A text stream reads SECOND
+   as "line one\nvalue 42 text\n". On Windows each newline occupies two bytes
+   on disk (CR LF). */
 static void test_moved_file(const char *first, const char *second)
 {
 	char line[64];
@@ -373,7 +373,7 @@ static void test_write_protected_file(const char *root)
 	TEST_CHECK("unlink", "deletes a read-only file, as on Linux", good && unlink(path) == 0 && stat(path, &status) != 0);
 }
 
-/* A file's length set: longer, with zeros behind what it held and the position left alone, and shorter. */
+/* Check that extending a file adds zeros without moving the file position, then check truncation. */
 static void test_file_length(const char *root)
 {
 	static char path[1100];

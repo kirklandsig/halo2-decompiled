@@ -683,8 +683,8 @@ void vkCmdResetQueryPool(VkCommandBuffer c, VkQueryPool p, uint32_t first, uint3
 void vkCmdBeginQuery(VkCommandBuffer c, VkQueryPool p, uint32_t q, VkFlags f) { (void)c; (void)p; (void)q; (void)f; COUNT(vkCmdBeginQuery); }
 void vkCmdEndQuery(VkCommandBuffer c, VkQueryPool p, uint32_t q) { (void)c; (void)p; (void)q; COUNT(vkCmdEndQuery); }
 
-/* the answers as the specification lays them out: a number of 64 or 32 bits,
-   with this flag another behind it that says whether the answer is there */
+/* Each query result is a 32-bit or 64-bit number. With this flag, a second
+   number of the same width follows it and indicates whether the result is available. */
 #define VK_QUERY_RESULT_WITH_AVAILABILITY_BIT 0x4
 /* Writes the same pixel count for each occlusion query, marking each result available if asked. */
 static void answer(unsigned char *to, uint32_t n, VkDeviceSize step, VkFlags f)

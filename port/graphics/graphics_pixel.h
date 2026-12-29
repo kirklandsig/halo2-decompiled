@@ -352,7 +352,7 @@ static inline __attribute__((always_inline)) DWORD port_pixel_lookup_needs(DWORD
    amount across each pixel, so its level of detail is worked out at each pixel of each stage that is on, in
    both paths with the same single-precision steps from the same numbers: the triangle's plane of 1/w
    (port_triangle_depth_plane's five) and its planes of u/w and v/w on each stage, three numbers each (at the
-   first corner, the change across one pixel in x and in y), both in the rasteriser's arithmetic. At a pixel, q
+   first corner, the change across one pixel in x and in y), both in the rasterizer's arithmetic. At a pixel, q
    = 1/w and p = u/w from their planes (summed as the depth is), then w = 1 / q, once for all stages, u = p * w,
    and u's change across the pixel is (p's change - u * q's change) * w, in x and in y; the same for v. The
    stage's texel scale, level bias and levels then give the level of detail as for a triangle, through
@@ -525,7 +525,7 @@ void port_pixel_plan_span_shade(struct port_pixel_plan *plan, unsigned band, uns
    The plain rasterizer does this once per triangle in each band.
    port_wide_alone does it for each group of pixels with planes. */
 void port_pixel_plan_lods_triangle(struct port_pixel_plan *plan, unsigned band, struct port_lod_planes const *planes);
-/* with the alpha test on, how close the colour's alpha, as the byte the
+/* with the alpha test on, how close the color's alpha, as the byte the
    test compares, is to its reference: PORT_CLOSE_ALPHA within one step,
    PORT_CLOSE_ALPHA_FOUR within four, else 0 */
 unsigned port_pixel_alpha_close(struct port_pixel_state const *state, float const color[4]);
@@ -556,7 +556,7 @@ struct port_pixel_counts
 	unsigned long near_cut;             /* triangles the near plane cut (the depth test on w) */
 	unsigned long stencil_draws;        /* draws with the stencil test on */
 	unsigned long stencil_tested_out;   /* pixels the stencil test kept out */
-	unsigned long perspective;          /* triangles whose colours and texture coordinates were weighed through 1/w */
+	unsigned long perspective;          /* triangles whose colors and texture coordinates were weighed through 1/w */
 	unsigned long cube_lookups;         /* pixels read from a cube map */
 	unsigned long dot_lookups;          /* attempted dot-product texture lookups, even with the sampler off */
 	unsigned long fog_reads;            /* draws with fog on whose pixel program reads the fog register */
@@ -616,7 +616,7 @@ extern struct port_pixel_unread port_pixel_unread;
    and render_targets_initialize makes entry 9 so (render_target_create_permanent(9, 512, 512, 1, true): 512 x
    512, a linear surface of four bytes a pixel). The level's light passes draw a shadow map into it (render mode
    10, surface_select_with_viewport's target 9: g_render_shadow_map_color_surface, format 0x12, over the same
-   memory as the colour target, entry 9 as the depth target, the depth cleared to 1.0) and read it back as a
+   memory as the color target, entry 9 as the depth target, the depth cleared to 1.0) and read it back as a
    texture under D3DRS_SHADOWFUNC (render mode 11, shadow_compare_states_begin). The device takes its word as
    0x2a's: the depth in the top 24 bits, the stencil in the low 8 */
 #define PORT_SHADOW_FORMAT 0x2e

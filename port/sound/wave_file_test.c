@@ -1,6 +1,6 @@
-/* A wave file that cannot be opened for a while, for test_clock.py: a device
-   records a block, the next one finds a folder in the file's place, and the
-   third finds the file again and has to go on behind the first one's block.
+/* Test appending to a wave file after a failed open (test_clock.py).
+   The first device writes a block. The second finds a folder in place of
+   the file. The third must append its block immediately after the first.
    Prints OPENED with a 1 or a 0 for each of the three, then DONE. */
 #define _GNU_SOURCE
 #include "wave_file.h"

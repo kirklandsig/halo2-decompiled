@@ -70,8 +70,8 @@ COMPARED = re.compile(r"^  %s = fcmp [^\n]*\bdouble (%s), (%s)" % (NAME, VALUE, 
 
 def of_copies(body):
     """The steps of a function that read a variable to which the source has copied a number from memory: from a field
-    (real x = v->x), a global variable or a parameter. Behind the optimiser nothing tells them from steps that read that
-    memory itself."""
+    (real x = v->x), a global variable or a parameter. After optimization these reads are indistinguishable from
+    direct reads of the same memory."""
     own = {name for name in OWN_FLOAT.findall(body) if not name.endswith(".addr")}
     loaded = dict(LOADED_FROM.findall(body))
     copies = {place for value, place in PLACED.findall(body)
@@ -123,7 +123,7 @@ def with_uses_named(text):
 # unit hands them the unrounded number.
 KEEP_VALUE_NAMES = ["-fno-discard-value-names"]
 READING = KEEP_VALUE_NAMES + ["-finline-hint-functions", "-fno-builtin-fabs", "-fno-builtin-floor", "-fno-builtin-ceil"]
-# what its optimiser is told ahead of the roundings: compile_rounded says why
+# what its optimizer is told ahead of the roundings: compile_rounded says why
 FIRST_RUN = ("-inline-threshold=1000", "-inlinehint-threshold=1000", "-unroll-full-max-count=4", "-unroll-threshold=24",
              "-unroll-allow-partial=false", "-unroll-runtime=false", "-disable-vector-combine", "-instcombine-code-sinking=0",
              "-simplifycfg-hoist-common=false")
@@ -134,12 +134,12 @@ A_CALL = '"port-a-call"'         # what as_calls() marks a function with
 
 
 def before_optimiser(text, whole):
-    """What clang reads out of a file of the game, as its optimiser is to get it."""
+    """What clang reads out of a file of the game, as its optimizer is to get it."""
     return text if whole else as_calls(with_uses_named(float_order.before(text)))
 
 
 def after_optimiser(text, whole):
-    """What the optimiser has left, with the console's roundings settled."""
+    """What the optimizer has left, with the console's roundings settled."""
     text = text if whole else float_order.after(text)
     return float_order.without_marks(free_to_inline(convert(text, whole)[0]))
 
@@ -185,19 +185,19 @@ def compile_rounded(command, whole, rule=None):
     handle, middle = tempfile.mkstemp(suffix=".ll", prefix=".float-unit-", dir=os.path.dirname(target) or ".")
     os.close(handle)
     to_text = ["-S", "-emit-llvm"]
-    optimise = ["-fno-vectorize", "-fno-slp-vectorize", "-funroll-loops"] + [
+    optimize = ["-fno-vectorize", "-fno-slp-vectorize", "-funroll-loops"] + [
         w for option in FIRST_RUN for w in ("-mllvm", option)]
     first, last = [w for w in command if w != "-c"], code_writer(command)
     first[first.index("-o") + 1] = middle
-    first += to_text + READING + optimise
+    first += to_text + READING + optimize
     if rule:
         first += ["-MD", "-MF", rule]
     try:
         done = subprocess.run(first + ([] if whole else ["-Xclang", "-disable-llvm-passes"]))
         if done.returncode == 0 and not whole:
             rewritten(middle, lambda text: before_optimiser(text, whole))
-            optimiser = [w for w in last if w != "-c"] + to_text + KEEP_VALUE_NAMES + optimise
-            done = subprocess.run(optimiser + ["-x", "ir", middle, "-o", middle])
+            optimizer = [w for w in last if w != "-c"] + to_text + KEEP_VALUE_NAMES + optimize
+            done = subprocess.run(optimizer + ["-x", "ir", middle, "-o", middle])
         if done.returncode == 0:
             rewritten(middle, lambda text: after_optimiser(text, whole))
             done = subprocess.run(last + ["-x", "ir", middle, "-o", target])

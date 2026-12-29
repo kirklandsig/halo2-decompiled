@@ -28,7 +28,7 @@ static void port_test(void)
 	limit_check(loads() && told == 0 && in_the_game(&made_data.character_settings)->type == 19,
 		"a character of the last kind is loaded as it is");
 	limit_check(is_mended_with(made_data.character_settings.type, k_character_default_team_count, 0),
-		"one of a kind behind it gets the first kind");
+		"the first invalid character type falls back to type 0");
 	limit_check(is_mended_with(made_data.character_settings.type, (dword)-1, 0), "so does one below zero");
 	made_data.character.general_settings.address = NULL;
 	limit_check(loads() && told > 0 && character->general_settings.address &&

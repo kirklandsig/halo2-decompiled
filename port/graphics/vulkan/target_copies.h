@@ -1,17 +1,15 @@
 /* port/graphics/vulkan/target_copies.h makes copies on the card so a draw can read a target as a texture.
    Start at port_vk_target_snapshot for the draw's own target as it looks before the draw.
    port_vk_target_levels combines targets that each hold one mip level.
-   port_vk_depth_colour supplies a depth buffer's words as colors or its depths as floats.
+   port_vk_depth_color supplies a depth buffer's words as colors or its depths as floats.
    The texture table keeps these copies for reuse.
    port_vk_depth_carry also copies a depth image's words to the carry buffer when the image is parked.
    Part of graphics_vulkan.c. */
 
 static void port_vk_texture_layout(VkCommandBuffer commands, struct port_vulkan_texture *texture, uint32_t layout);
 
-enum { PORT_VK_LINEAR_ARGB8888 = 0x12, PORT_VK_LINEAR_XRGB8888 = 0x1e };
-
-/* what the copy holds: a colour target as it was before the draw; the targets that are a texture's levels; a depth
-   buffer's words as colours; its depths as floats */
+/* what the copy holds: a color target as it was before the draw; the targets that are a texture's levels; a depth
+   buffer's words as colors; its depths as floats */
 enum { PORT_VK_COPY_TARGET, PORT_VK_COPY_LEVELS, PORT_VK_COPY_DEPTH, PORT_VK_COPY_RAW };
 
 /* Finds a reusable copy of this size, format and level count, or returns NULL.
@@ -217,7 +215,7 @@ static struct
    A draw of the menus reads such a texture once a frame. The card
    makes the words or depths itself (card_words.h) and copies them into an image kept for each depth buffer
    and format, which serves again until the depth image changes */
-static struct port_vulkan_texture *port_vk_depth_colour(struct port_sampler const *s,
+static struct port_vulkan_texture *port_vk_depth_color(struct port_sampler const *s,
 	struct port_vulkan_image *held, uint64_t draw, DWORD format)
 {
 	int const raw = format == PORT_SHADOW_FORMAT;

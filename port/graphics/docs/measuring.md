@@ -23,8 +23,10 @@ Give each log or table the name of a file to write; [Settings](../../docs/settin
 so the notes are updated. Start the game and check that the log says "Vulkan backend on"
 and "every frame checked against the device's memory".
 In `frame.bmp.txt` look for "frames checked against the memory" and "frames that differed".
-The first count should grow and the second should stay at zero. The notes also count depth
-buffers and swizzled targets. Differences of one step in colour or depth are counted separately.
+The first should grow and the second stay at zero. One-step color and depth differences count separately.
+For selected differences the [checker](../vulkan/check.h) prints `graphics: check: frame` with pixel coordinates
+and values on standard error. It compares images at presentation, so a fault shared by both paths can pass.
+To trace individual draws, follow [`port_target_dispatch`](../graphics_target_draw.c). The report has no draw number.
 
 **To find shapes missing from the list**, set `HALO2_PORT_GRAPHICS=vulkan` and
 `HALO2_PORT_SHAPES_WHY=1`. Give `HALO2_PORT_SHAPES` the name of a file that does

@@ -1,4 +1,4 @@
-/* port: what everybody sees of a player, in the full house: its name, colours
+/* port: what everybody sees of a player, in the full house: its name, colors
    and emblem, the weapon in each hand, whether it is camouflaged and whether it
    has an overshield. full_house_test.cpp and full_house_plans_test.cpp include
    this file.
@@ -43,7 +43,7 @@
 
 enum
 {
-	LOOK_NAME = 0,			/* a number made from the name, the colours, the emblem and the team */
+	LOOK_NAME = 0,			/* a number made from the name, the colors, the emblem and the team */
 	LOOK_EMBLEM = 1,		/* the emblem on its body, -1 without one */
 	LOOK_WEAPON = 2,		/* what it holds in its first hand (the weapon's tag), -1: nothing, */
 	LOOK_SECOND_WEAPON = 3,		/* and in the other */
@@ -94,8 +94,8 @@ static long look_at_the_weapon(const s_unit_record *unit, long hand)
 	return weapon ? ((const s_object_common_datum *)weapon)->definition_index : NONE;
 }
 
-/* a number for the name, the colours, the model, the emblem and the team of a
-   player's settings; what is behind the name's end is nobody's to see */
+/* Hash the player's name, colors, model, emblem and team.
+   Ignore anything after the name's terminating zero. */
 static long look_at_the_settings(const s_player_datum *player)
 {
 	const dword fnv_offset_basis = 2166136261UL;

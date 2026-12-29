@@ -40,7 +40,7 @@ from menu_copies import CACHE_SLOTS, LINK, ROOT, CacheSlots, Copy, DesktopCopy, 
 from menu_planner import Guests, Planner                                                                    # noqa: E402
 from menu_plans import GAME_PLANS, GAME_SECONDS, HOST_GAME, JOIN_FAILURES, MOVE_WAIT, PLANS, QUIT_AFTER, QUIT_SECONDS, \
     QUIT_STAGGER, RESULTS_SECONDS, SETTLE, SIGN_IN_SCREEN, TO_MAIN_MENU, TO_SYSTEM_LINK, plan_of                # noqa: E402, F401
-from menu_report import TIME_SIGNAL, WINDOWS_GRACE_SECONDS, summarise                                       # noqa: E402
+from menu_report import TIME_SIGNAL, WINDOWS_GRACE_SECONDS, summarize                                       # noqa: E402
 from menu_screens import ALL_DATA_KINDS, LOBBY_SCREEN, RESULTS_SCREEN, SESSION_IN_GAME, SESSION_MANAGER, SESSION_MARK, \
     SESSION_OBJECT, SESSION_POST_GAME, SESSION_PRE_GAME, WINDOW_MANAGER, AccountList, ChoiceDialog, Names, PauseList, \
     ProfileList, Results, ResultsScreen, Screens, Session, first_data_addresses, image_symbols                # noqa: E402, F401
@@ -144,7 +144,7 @@ def options():
     ap.add_argument("--env", action="append", default=[], metavar="NAME=VALUE", help="more environment for every copy")
     ap.add_argument("--windows", action="store_true",
                     help="the copies as Windows programs under Wine: the tag's Windows image (port/link.py "
-                         "--windows); no copy is signalled or stopped, each ends itself")
+                         "--windows); no copy is signaled or stopped, each ends itself")
     ap.add_argument("--windows-copy", action="append", default=[], metavar="NAME",
                     help="the copy NAME as a Windows program under Wine, the others as POSIX programs "
                          "(repeatable): a mixed run")
@@ -532,7 +532,7 @@ def end_copies(copies, limit, early):
     own deadline (LIMIT, by the clock)."""
     for c in copies:
         if c.proc.poll() is None:
-            c.signalled = True
+            c.signaled = True
             if not is_windows_copy(c):
                 c.proc.send_signal(TIME_SIGNAL)
             elif early and not c.ask_end():
@@ -573,7 +573,7 @@ def summary(args, copies, readers, cache, run_dir, ended, why, seconds):
     for c in copies:
         cache.look(c, seconds)
         windows = is_windows_copy(c)
-        lines += summarise(c, names[windows], ended)
+        lines += summarize(c, names[windows], ended)
         others = [o.name for o in copies if o is not c]
         lines += readers[windows].frame_times.lines(
             c.name, [join + (others,) for join in (c.planner.join_windows if c.planner else [])])
@@ -614,10 +614,10 @@ def main():
     wine, preferred = None, 0
     if on_windows:
         # only a prefix that needs no update: no Wine service is started here
-        command, no_randomisation, why_not = whole_game.wine_command()
+        command, no_randomization, why_not = whole_game.wine_command()
         if not command:
             sys.exit("--windows: not run under Wine: %s" % why_not)
-        wine, preferred = (command, no_randomisation), image_symbols(images[True])[1]
+        wine, preferred = (command, no_randomization), image_symbols(images[True])[1]
     run_dir = run_folder(args)
     copies = []
     for name in scripts:

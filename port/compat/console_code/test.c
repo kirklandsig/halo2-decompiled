@@ -38,7 +38,7 @@ enum { INPUTS_SHOWN = 3, NUMBERS_SHOWN = 12 };
 /* how often a function's differences may be searched for a byte that is a bool */
 enum { MOST_BOOL_SEARCHES = 60 };
 /* what a line says instead of a count of differences (console_code_test.py, WHY_NOT) */
-enum { NO_WAY = -1, SEVERAL_WAYS = -2, NOT_LEARNT = -3, NO_TIME = -4 };
+enum { NO_WAY = -1, SEVERAL_WAYS = -2, NOT_LEARNED = -3, NO_TIME = -4 };
 
 static void tell_shape(struct function const *f)
 {
@@ -116,7 +116,7 @@ static int differences(struct function const *f, unsigned many, int told, unsign
 	int differ = 0;
 	find_port_way(f);
 	if (!learn(f))
-		return NOT_LEARNT;
+		return NOT_LEARNED;
 
 	/* If no calling convention scores above zero, try again with possible bool bytes limited to 0 and 1. */
 	for (only_truths = 0; best.score <= 0 && only_truths < 2; only_truths++)

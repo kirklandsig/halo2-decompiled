@@ -2,7 +2,7 @@
 """Find references before the start or at or beyond the end of a variable
 in the object files passed to port/link.py.
 
-Some game code relies on the order of neighbouring variables. For example,
+Some game code relies on the order of neighboring variables. For example,
 it may declare an array of 256 words and write the 300th. A different link
 can put another variable there.
 
@@ -10,9 +10,9 @@ A relocation gives a symbol and a byte offset. We check offsets in code
 and initial values against the largest definition of each variable in the
 link.
 
-Optimised code can form an address outside a variable without using it
+Optimized code can form an address outside a variable without using it
 there. For example, an index starting at 12 can be added to an address
-8 bytes before a table. port/link.py runs this check only for unoptimised
+8 bytes before a table. port/link.py runs this check only for unoptimized
 game builds. For the port's C files, even at -O0, it checks only initial
 values.
 
@@ -90,11 +90,11 @@ def read_file(path):
         return None
 
 
-def outside(paths, jobs=1, optimised=()):
+def outside(paths, jobs=1, optimized=()):
     """Return (distinct out-of-bounds Places, references checked, unread paths).
-    Skip references to variables of unknown size. For paths in optimised,
+    Skip references to variables of unknown size. For paths in optimized,
     skip references from code but still check initial values."""
-    paths, optimised = list(paths), set(optimised)
+    paths, optimized = list(paths), set(optimized)
     if jobs > 1 and len(paths) > 100:
         with concurrent.futures.ProcessPoolExecutor(jobs) as pool:
             results = list(pool.map(read_file, [str(p) for p in paths], chunksize=16))
@@ -113,7 +113,7 @@ def outside(paths, jobs=1, optimised=()):
     found = set()
     for path, got in zip(paths, results):
         for section, name, at, code in (got[1] if got else ()):
-            if code and path in optimised:
+            if code and path in optimized:
                 continue
             total += name in size
             if name in size and not 0 <= at < size[name]:

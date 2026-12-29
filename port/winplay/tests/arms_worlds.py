@@ -11,7 +11,7 @@ import sys
 from types import SimpleNamespace
 
 from winplay.driver_rules import arms, with_rules
-from winplay.driver_rules.armoured import Armoured
+from winplay.driver_rules.armoured import Armored
 from winplay.driver_rules.arms import Arms
 from winplay.paths import PLAY, load_script
 
@@ -123,7 +123,7 @@ class Field:
     def __init__(self):
         self.heads, self.records = {}, {}
         self.parts = SimpleNamespace(
-            levels=SimpleNamespace(ARMOURED={}), set_backs=sys.modules["driver"].set_backs, weapons=sys.modules["driver"].weapons,
+            levels=SimpleNamespace(ARMORED={}), set_backs=sys.modules["driver"].set_backs, weapons=sys.modules["driver"].weapons,
             watches=SimpleNamespace(
                 DEFINITIONS=watches.DEFINITIONS, magazine_specs=lambda i: ["kind%d" % i], weapon_specs=lambda i: ("h%d" % i, "c%d" % i, "s%d" % i)))
         self.reads = {watches.POOL: self.POOL, watches.DEFINITIONS: self.TABLE}
@@ -185,19 +185,19 @@ class Field:
             driver = type("Driver", (Driver,), {"field": self})
         else:
             driver = type("Striker", (Driver,), {"field": self, "fight": fight_method})
-        d = with_rules(driver, self.parts, (Arms, Armoured))()
+        d = with_rules(driver, self.parts, (Arms, Armored))()
         d.s.update(state)
         return d
 
 
 class Fight:
-    """A unit at the goal "there" beside an armoured enemy (squad 62) and a soft one (squad 68), and what each of its fights
+    """A unit at the goal "there" beside an armored enemy (squad 62) and a soft one (squad 68), and what each of its fights
     was given: whom it was shown, how far it steps back, the driver's table, and how far it fires."""
 
     def __init__(self):
         field = Field()
         self.foe, self.soft = Actor(5, 62, 3, (1.0, 0.0, 0.0), 3, 0.8), Actor(6, 68, 7, (2.0, 0.0, 0.0), 3, 0.9)
-        self.seen, self.away, self.listed, self.reach, self.table = [], [], [], [], field.parts.levels.ARMOURED
+        self.seen, self.away, self.listed, self.reach, self.table = [], [], [], [], field.parts.levels.ARMORED
         self.around = []
         self.unit = field.unit(fight_method=self.blow, goal=1, later_step={}, fight={"blows": 0, "target": 5},
                                actors=[self.foe, self.soft])

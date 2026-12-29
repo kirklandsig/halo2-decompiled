@@ -10,7 +10,7 @@ import math
 import re
 
 from driver import watches
-from driver.geometry import SPEED, box, centre, flat, inside
+from driver.geometry import SPEED, box, center, flat, inside
 from driver.look import LET_GO
 from driver.walk import WALK_STATE
 
@@ -99,7 +99,7 @@ class Level2:
     "wait0" and "wait3": "until_line", the number of the script's last line as the held ones were given back; "still",
     the samples in a row in which the unit stood; "at72", the tick script 72 was first seen; "dropped", the tick the
     lines left over were dropped.
-    "walk0" and "walk3": "centre0", how many pushes were made toward volume 0's middle; "z0", the unit's height there;
+    "walk0" and "walk3": "center0", how many pushes were made toward volume 0's middle; "z0", the unit's height there;
     "seen3", True once it was in volume 3.
     "last" and "last0" are the unit's place at the sample before. "walk0_from", "wait3_from" and "walk3_from" are the
     ticks from which give_back_late counts."""
@@ -221,7 +221,7 @@ class Level2:
         """The walk to within 0.25 of volume 5's middle, which lies across the console's face: a walk at it ends
         against the console, inside. One that something stopped short of the box goes back and round by the
         places of CONTROL_ROUND."""
-        s, l2, c = self.s, self.s["l2"], centre(volume)
+        s, l2, c = self.s, self.s["l2"], center(volume)
         there, away = inside(pos, volume), flat(pos, c)
         if l2["phase"] == "wait":
             l2["phase"] = "walk"
@@ -255,7 +255,7 @@ class Level2:
         """Walk into volume 0, on the lift, once the lines given back are made. Go on to its middle: otherwise the lift's
         top leaves the unit short of volume 3. Try up to three pushes toward the middle. Give the next held lines
         back once the push is over and 30 ticks have passed since entry or the start of the last such push."""
-        s, l2, c = self.s, self.s["l2"], centre(volume)
+        s, l2, c = self.s, self.s["l2"], center(volume)
         if l2["phase"] == "wait0":
             why = self.lines_are_made(tick, pos)
             if why:
@@ -270,9 +270,9 @@ class Level2:
             return
         if self.wait_for_push(tick):
             return
-        if flat(pos, c) > 0.35 and l2.get("centre0", 0) < 3:
-            l2["centre0"] = l2.get("centre0", 0) + 1
-            self.push(pos, fw, c, short_push_ticks(flat(pos, c), 30), tick, "centre")
+        if flat(pos, c) > 0.35 and l2.get("center0", 0) < 3:
+            l2["center0"] = l2.get("center0", 0) + 1
+            self.push(pos, fw, c, short_push_ticks(flat(pos, c), 30), tick, "center")
             s["inside_since"] = tick
         elif tick - s["inside_since"] >= 30:
             self.forget_walk()
@@ -316,7 +316,7 @@ class Level2:
         The stand can end sooner. The level counts the unit after a few ticks, and a car then carries it away. The sign
         of that is a unit that was in the volume and is now at least 5.0 horizontally from its middle and still
         at least 3.5 above where it stood in volume 0. The box's floor is where the unit stands."""
-        s, l2, away = self.s, self.s["l2"], flat(pos, centre(volume))
+        s, l2, away = self.s, self.s["l2"], flat(pos, center(volume))
         up = pos[2] - l2.get("z0", pos[2])
         if l2["phase"] == "wait3":
             last = self.count_still_samples(pos)

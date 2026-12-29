@@ -10,9 +10,9 @@ The subfolder [math](math/README.md) holds vectors, rotations, shapes, colors, c
 ## How it works
 
 1. **Records in pools.** [`data_new`](record_pool.cpp) makes a pool with room for a fixed number of records.
-   [`record_pool_allocate`](record_pool.cpp) hands one out and returns its index. The low 16 bits of the index name the place. The high 16
-   hold a salt, a number that changes with each new record. [`record_pool_lookup`](record_pool.cpp) compares it with the record's own and
-   returns nothing if the old record is gone. So other code can keep an index and ask whether the thing still exists.
+   [`record_pool_allocate`](record_pool.cpp) returns an index or `NONE` when full. [Effects and particles](../effects/README.md#how-it-works) handle failure differently.
+   The low 16 bits name the slot, the high 16 a salt that changes with each allocation.
+   [`record_pool_lookup`](record_pool.cpp) checks the salt to reject an index left over from an earlier use.
 2. **Names as numbers.** Markers, animations, menu labels and other names are numbers, called string identifiers.
    [string_handles.h](../../include/base/string_handles.h) lists those that the code uses. The highest byte is the length of the string.
 3. **Work in the background.** [`async_queue_start`](async.cpp) starts one worker thread at startup. A function such as

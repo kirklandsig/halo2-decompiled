@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Sounds that scripts start: one sound several times, on an object or without a position, or a sound at an
-   angle around the player's camera. */
+   angle around the player's camera. For music changes see hs_looping_sound_set_alternate in hs_game_evaluators.cpp
+   and looping_sound_start_or_continue in looping_sounds.cpp. */
 
 #include "base_definitions.h"
 #include "globals.h"

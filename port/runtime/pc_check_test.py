@@ -782,7 +782,7 @@ class Suite:
         for _ in range(4):
             run = kind(case, OUT / library, first_port)
             run.library = library
-            run.run(images, self.wine, builder.runtime_tests.no_randomisation)
+            run.run(images, self.wine, builder.runtime_tests.no_randomization)
             if not any("did not come back" in problem for problem in run.problems):
                 break
         return run

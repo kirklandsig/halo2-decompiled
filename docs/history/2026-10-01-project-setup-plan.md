@@ -6,7 +6,7 @@
 
 **Architecture:** Plain Python tools under `tools/`, sharing two readers: `xbe.py` for the retail image, and `pe.py` with `linkmap.py` for the test image.
 - `functions.py` finds every retail function.
-- `libsig.py` recognises Xbox SDK library code by byte signature.
+- `libsig.py` recognizes Xbox SDK library code by byte signature.
 - `inventory.py` writes `config/functions.csv`.
 - `build.py` compiles `src/` with per-file flags into one LTCG image, with generated stand-in callers.
 - `check.py` compares that image with retail, function by function, using exact extents and exact address masks.
@@ -2011,7 +2011,7 @@ This is the procedure for one function, written for a person or a subagent.
 2. **Find related source.** It may be:
    - the function of the same name in the Halo CE decompilation
      (punpckhdq/halo, CC0);
-   - a neighbouring matched function;
+   - a neighboring matched function;
    - the structures in `include/`.
 3. **Write the function** in the `src/` file it belongs to, or
    `src/unknown_<va>.cpp`.

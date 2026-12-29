@@ -20,7 +20,7 @@ def window(start, end, frames, main, others, device=0.0):
             "fps": frames / float(end - start), "main busy": main, "others": others, "device": device}
 
 
-def analysed(out, name, **kept):
+def analyzed(out, name, **kept):
     """Write a simulated run's speed.json in the folder NAME under OUT.
     Create the folder if needed. KEPT supplies fields and can replace the default header and function list."""
     os.makedirs(os.path.join(out, name), exist_ok=True)
@@ -34,7 +34,7 @@ def compared():
     The shaders' time is over the whole run."""
     out = scratch("compared")
     for name, others, device, frames, shaders in (("a", 1.5, 1.0, 10, 500), ("b", 0.5, 0.5, 20, 250)):
-        analysed(out, name, windows=[window(0, 10, frames, 0.5, others, device)], functions=[
+        analyzed(out, name, windows=[window(0, 10, frames, 0.5, others, device)], functions=[
             ["host device threads (llvmpipe)", "(anonymous)", JIT, shaders], ["main thread", "f", "a stage", 7]])
     text = side_by_side.compare_runs(["a", "b"], out)
     check("--compare: processor-seconds a frame, the host device's among them, not twice",
@@ -49,7 +49,7 @@ def compared_parts():
     out = scratch("compared-parts")
     slices = [window(0, 30, 300, 0.5, 0.5), window(30, 60, 60, 0.5, 1.5), window(60, 90, 90, 1.0, 2.0),
               window(90, 120, 30, 0.2, 0.2)]
-    analysed(out, "a", windows=[window(0, 120, 480, 0.5, 1.0)], slices=slices)
+    analyzed(out, "a", windows=[window(0, 120, 480, 0.5, 1.0)], slices=slices)
     text, part = side_by_side.compare_runs(["a"], out, (30.0, 90.0)), side_by_side.part_of(
         {"slices": slices}, (40.0, 120.0))
     check("--compare --span: the part's frames, frames a second and processor-seconds a frame",

@@ -6,7 +6,7 @@
    graphics_vertex.h      the vertex stage and the vertex streams
    graphics_raster.h      triangles: put together, cut, culled, and drawn in software
    graphics_pixel.h       the software pixel stage: samplers, a draw's state, its counts
-   graphics_target.h      colour targets, depth buffers, the frame
+   graphics_target.h      color targets, depth buffers, the frame
    graphics_shader.h      the backend's shaders: a draw's shape, what it hands them
    graphics_vulkan.h      the Vulkan backend as the device calls it
    graphics_shapes.h      the shapes made ahead of their first draw, and the files that keep them

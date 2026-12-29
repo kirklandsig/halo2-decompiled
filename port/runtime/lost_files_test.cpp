@@ -449,7 +449,7 @@ static void copy_is_read_on()
 	TEST_CHECK("ReadFile", "a map's copy whose disk is pulled out: the read waits, and has the right bytes once it is back",
 		good && GetTickCount() - begun >= AWAY_MS - 20);
 	good = ReadFile(file, g_page, PIECE, &done, NULL) && done == PIECE && page_is('e');
-	TEST_CHECK("ReadFile", "and the next one goes on behind it", good);
+	TEST_CHECK("ReadFile", "the next read continues where the last one ended", good);
 	back_again(back);
 
 	pull_out();
@@ -666,7 +666,7 @@ static void own_files_wait_with_the_copies(const char *copy)
 	back_again(back);
 	DWORD done = 0;
 	const bool good = ReadFile(file, g_page, PIECE, &done, NULL) && done == PIECE && page_is('d');
-	TEST_CHECK("ReadFile", "and the next one goes on behind it", good);
+	TEST_CHECK("ReadFile", "the next read continues where the last one ended", good);
 	back = pull_out_for_a_moment();
 	const HANDLE other = test_open("d:\\maps\\own.map", GENERIC_READ, OPEN_EXISTING);
 	TEST_CHECK("CreateFileA", "an open waits too", other != INVALID_HANDLE_VALUE && reads(other, 0, 'a'));
@@ -949,9 +949,9 @@ static void save_over_the_old_one_waits()
 	TEST_CHECK("WriteFile", "the same with no room for a second file, so that the old save is written over", all_good);
 }
 
-/* Checks a write behind the end of a save that is written over the old one, when the disk goes away just before it. What the
-   game wrote until then is still in memory (port_save_gather, save_full_disk.c) and has to reach the disk too. The game
-   writes so for a renamed profile: it makes the file without room for the signature and writes that behind the end
+/* Checks what happens if the disk goes away just before a write extends a save being overwritten in place. What the
+   game wrote until then is still in memory (port_save_gather, save_full_disk.c) and has to reach the disk too. When the
+   game renames a profile, it creates the file without space for the signature and then appends it
    (saved_game_file_copy_create and saved_game_file_write, saved_game_file_tasks.cpp). */
 static void signature_behind_the_old_end()
 {
@@ -970,7 +970,7 @@ static void signature_behind_the_old_end()
 		reads(file, OLD_LENGTH, 't');
 	CloseHandle(file);
 	DeleteFileA(g_campaign);
-	TEST_CHECK("WriteFile", "the same with a write behind the old end: each part is in its place", good);
+	TEST_CHECK("WriteFile", "a write past the old end preserves each part", good);
 }
 
 /* a disk that is there and fails is not waited for. (output_checks.py looks for the line that tells the player) */

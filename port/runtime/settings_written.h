@@ -116,9 +116,8 @@ static const char *const port_settings_head[] = {
 	"The settings of Halo 2 (native port): what your PC has to be told. The game's own settings are in its menus, as on the "
 	"console. Each one here is a line NAME = value.",
 	"",
-	"A line that begins with # is not read. To change a setting, take the # in front of its name away, put your value "
-	"behind the =, save this file and start the game again. The value that stands there now is the one the game takes by "
-	"itself; where there is none, the game chooses.",
+	"A line that begins with # is not read. To change a setting, remove the # before its name. Enter your value after "
+	"the = sign, save this file and restart the game. The value shown is the default. If it is blank, the game chooses.",
 	"",
 	"Names of folders and files are written as they are, with spaces and the letters of any language. One that is no whole "
 	"path is looked for beside this file.",
@@ -146,7 +145,7 @@ static int port_write_whole(int file, const char *data, size_t length)
 	return 0;
 }
 
-/* Cuts the file to its first BEFORE bytes, writes TEXT behind them, flushes
+/* Keep the first BEFORE bytes of the file, append TEXT, flush
    the file and closes it. Returns 0, or errno's number for the first error.
    port_file_flush ignores EINVAL and EBADF from fsync.
    With BEFORE 0 the file is a new one, and nothing is cut.
@@ -255,8 +254,8 @@ static size_t port_letter_size(enum port_letters letters)
 }
 
 /* Cuts the zeros at the end of the file off TEXT and off *LENGTH, the file's length in bytes. Returns 1, also when there
-   are none. Returns 0 and changes nothing if other letters follow the zeros: what is behind them cannot be told, and
-   nothing is to be added.
+   are none. If any text follows the zeros, we cannot interpret it reliably. Return 0 without changing anything
+   so the caller knows not to append to the file.
    A power cut during an addition leaves such zeros: the system had the file's new length on the disk by then, and not
    yet the bytes. */
 static int port_settings_drop_zeros(struct port_text *text, size_t *length, enum port_letters letters)

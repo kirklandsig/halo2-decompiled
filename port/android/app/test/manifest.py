@@ -41,3 +41,10 @@ texts = ElementTree.parse("res/values/strings.xml")
 names = [item.text.replace("\\'", "'") for item in texts.findall("string-array[@name='languages']/item")]
 assert names == ["The phone's language", "English", "日本語", "Deutsch", "Français", "Español", "Italiano", "한국어", "中文"], names
 print("PASS one language button, the phone first and each language in its own words")
+
+# The hint must distinguish steering on the other half from holding a button on either half.
+# TouchTest.differentFingers and steering check the corresponding gestures.
+assert any(view.get(android + "text") == "@string/double_tap_about" for view in page.iter("TextView"))
+hint = texts.findtext("string[@name='double_tap_about']")
+assert "other half" in hint and "either half" in hint, hint
+print("PASS the double tap hint explains where to steer and when a button can stay down")

@@ -34,11 +34,11 @@
    the queue. A draw refused a place is made at once, in pieces if its
    own buffer cannot hold the whole list. No draw may be lost.
 
-   Prints "waiting_bands: <scenes> scenes, <draws> draws, <met> of them behind
-   an earlier one they meet, <passes> behind some rows, <opened> bands opened,
-   <slept> sleeps, <called> called, <waited> waits by a second thread, <wrong>
-   wrong". <met> draws had to wait for the whole of an earlier one. <passes>
-   counts draws with dependencies on particular rows, even if those rows
+   Prints "waiting_bands: <scenes> scenes, <draws> draws, <met> draws waiting
+   for a whole earlier draw, <passes> draws depending on specific rows,
+   <opened> bands opened, <slept> sleeps, <called> called, <waited> waits
+   by a second thread, <wrong> wrong". Each draw counts at most once in
+   each of <met> and <passes>. A draw counts in <passes> even if the rows
    are ready when needed. <opened> is how often a waiting band was opened
    again. <slept> and <called> are how often a thread went to sleep and was
    called back to work. */
@@ -212,7 +212,7 @@ static void test_clear(struct port_target *target)
 		}
 }
 
-/* a draw's state: a texel times the first colour, and a constant; the texture
+/* a draw's state: a texel times the first color, and a constant; the texture
    most often what the draw before wrote (BEFORE), else anything, the depth
    buffers among it */
 static void test_random_state(struct test_memory *m, struct port_pixel_state *p, struct test_place target, struct test_place before)
@@ -442,7 +442,7 @@ int main(int argc, char **argv)
 	if (port_raster_queue_notes)
 		port_raster_notes();
 	/* (HALO2_PORT_RASTER_PIPE=check: what it found) */
-	wrong += (unsigned)port_pipe_changed;
+	wrong += (unsigned)port_pipe_totals.check_failures;
 	if (refuses && test_refused < 10 * scenes)
 	{
 		fprintf(stderr, "waiting_bands: only %u lists refused\n", test_refused);
@@ -460,8 +460,9 @@ int main(int argc, char **argv)
 	slept = port_pipe_slept;
 	called = port_pipe_called;
 	pthread_mutex_unlock(&port_pipe_lock);
-	printf("waiting_bands: %u scenes, %u draws, %lu of them behind an earlier one they meet, %lu behind some rows, %lu bands opened, "
-		"%lu sleeps, %lu called, %lu waits by a second thread, %u wrong\n", scenes, scenes * TEST_DRAWS,
-		port_pipe_waited_meet, port_pipe_followed, port_pipe_opened, slept, called, test_waited, wrong);
+	printf("waiting_bands: %u scenes, %u draws, %lu draws waiting for a whole earlier draw, %lu draws depending on specific rows, "
+		"%lu bands opened, %lu sleeps, %lu called, %lu waits by a second thread, %u wrong\n", scenes, scenes * TEST_DRAWS,
+		port_pipe_totals.whole_waits, port_pipe_totals.row_waits, port_pipe_opened,
+		slept, called, test_waited, wrong);
 	return wrong != 0;
 }

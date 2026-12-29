@@ -1,9 +1,8 @@
 # Level scripts and cutscenes
 
-A level can bring scripts along: small programs that wait until a player enters a room, bring in enemies, open a door or start a cutscene.
-They arrive in the map file as a tree of expressions, where each call names a function and its arguments. The folder holds the interpreter
-(names with `hs`), the hundreds of built-in functions, and what scripts lean on: trigger volumes, cutscenes and values that change over time.
-A thread is one running script. It remembers its unfinished calls, so it can sleep and go on later.
+A level's scripts can open doors, bring in enemies or start cutscenes. The map stores a tree of expressions.
+A built-in call identifies its function by number. The interpreter (`hs`) keeps each script's unfinished calls
+on a thread so it can sleep and resume.
 
 ## How it works
 
@@ -32,7 +31,9 @@ black bars. [`cutscene_update`](cutscene_state.cpp) times bars, titles and the s
 ## Where to start
 
 - [hs_script_execution.cpp](hs_script_execution.cpp) shows how a call sleeps and goes on. Begin at `hs_thread_run`.
-- [hs_game_evaluators.cpp](hs_game_evaluators.cpp) shows what a script can do. Its [header](../../include/scripts/hs_game_evaluators.h) lists the functions by subject.
+- Find the built-in's slot in [`g_hs_functions_table`](hs_evaluation.cpp) (911 slots). For example, slot 32 points to
+  `g_hs_volume_has_object_signature` in [hs_game_evaluators.cpp](hs_game_evaluators.cpp). Its evaluator is `hs_volume_has_object`.
+  See [the subject index](../../include/scripts/hs_game_evaluators.h) and [the remaining declarations](../../include/scripts/hs_script_execution.h).
 - [ai_script_commands.cpp](ai_script_commands.cpp) shows how scripts spawn squads and give orders. The squads themselves are in [ai/squads](../ai/squads/README.md).
 - [trigger_volumes.cpp](trigger_volumes.cpp) shows how a box follows an object and what counts as inside.
 - [cutscene_camera_motion.cpp](cutscene_camera_motion.cpp) shows the scripted camera. The other views are in [cameras](../cameras/README.md).

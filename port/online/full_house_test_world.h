@@ -46,7 +46,7 @@ static void world_anew(void)
 	world_seen_until = 0;
 }
 
-/* Return true if the crate has ground within one unit below its centre
+/* Return true if the crate has ground within one unit below its center
    and all four sides. A crate on the rim of a pit may tip over. */
 static bool world_on_ground(long thing, const real *at)
 {

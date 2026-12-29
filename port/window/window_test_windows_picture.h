@@ -12,7 +12,7 @@
 #define FRAME_PITCH_MAX (640 * 4 + 64)
 static unsigned char test_frame[FRAME_PITCH_MAX * 480];
 
-/* Fill test_frame with a colour pattern that depends on position and seed.
+/* Fill test_frame with a color pattern that depends on position and seed.
    Rows start pitch bytes apart. The window must ignore the fourth byte
    of each pixel and any padding between rows. */
 static void make_frame(unsigned width, unsigned height, unsigned pitch, unsigned seed)
@@ -53,11 +53,11 @@ static inline __attribute__((always_inline)) int read_window_pixel(void *dc, uns
 
 /* Unpack the pixel into blue, green and red bytes in frame order.
    GetPixel puts red in the low byte. */
-static inline __attribute__((always_inline)) void unpack_pixel(uint32_t pixel, unsigned char colour[3])
+static inline __attribute__((always_inline)) void unpack_pixel(uint32_t pixel, unsigned char color[3])
 {
-	colour[0] = (unsigned char)(pixel >> 16);
-	colour[1] = (unsigned char)(pixel >> 8);
-	colour[2] = (unsigned char)pixel;
+	color[0] = (unsigned char)(pixel >> 16);
+	color[1] = (unsigned char)(pixel >> 8);
+	color[2] = (unsigned char)pixel;
 }
 
 /* Compare the three visible bytes, ignoring the frame's fourth byte. */
@@ -201,7 +201,7 @@ static long compare_window(unsigned width, unsigned height, unsigned pitch, unsi
 }
 
 /* Count pixels that differ from the fitted frame or its black bars.
-   The tests use whole scale factors so the expected colours are exact.
+   The tests use whole scale factors so the expected colors are exact.
    A mismatch in the reported window size or picture rectangle counts
    as every pixel wrong. Return -1 if the window cannot be read. */
 static long compare_fitted(unsigned width, unsigned height, unsigned pitch)
@@ -248,7 +248,7 @@ static void note_window_shape(const char *area, const char *when)
 	int got_outer = test_window && system_window_rect(test_window, &outer);
 	int got_desk = system_window_rect(system_desktop(), &desk);
 	snprintf(text, sizeof(text), "%s: the window's inside %s%ld x %ld, its outer rectangle %s(%ld, %ld) to "
-		"(%ld, %ld), minimised %s; the desktop %s%ld x %ld", when, got_inside ? "" : "(not read) ",
+		"(%ld, %ld), minimized %s; the desktop %s%ld x %ld", when, got_inside ? "" : "(not read) ",
 		(long)(inside.right - inside.left), (long)(inside.bottom - inside.top), got_outer ? "" : "(not read) ",
 		(long)outer.left, (long)outer.top, (long)outer.right, (long)outer.bottom,
 		test_window && system_iconic(test_window) ? "yes" : "no", got_desk ? "" : "(not read) ",
@@ -363,7 +363,7 @@ static void mode_frames(void)
 #define TEST_STYLE_INDEX (-16)
 #define TEST_STYLE_CAPTION 0x00c00000u
 #define TEST_STYLE_SIZING 0x00040000u
-#define TEST_STYLE_MINIMISES 0x00020000u
+#define TEST_STYLE_MINIMIZES 0x00020000u
 
 /* ---- the picture's filter (docs/picture.md, "Sharp or smooth pixels"),
    compared with the rule in window_test_filter.h ---- */

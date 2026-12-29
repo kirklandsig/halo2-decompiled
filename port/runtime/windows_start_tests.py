@@ -15,7 +15,7 @@ four programs. Each is run
 
 The two with _main are also run by windows/run_program.py (RUNNER_RUNS), and, linked once more with a player's start
 in it (launch_windows.c), by a double click and in the other ways a player may start the program (ALONE_RUNS), twice
-from one folder, and behind the start file of a player's folder, play.cmd (PLAY_RUNS)."""
+from one folder, and through play.cmd in the player's folder (PLAY_RUNS)."""
 
 import collections
 import concurrent.futures
@@ -697,7 +697,7 @@ ALONE_RUNS = [
     ("by another build's play.cmd", "halo2-port.exe", True, {"HALO2_PORT_START_FILE": "port build: another"}, False, "play-fine",
      "other build"),
 ]
-# The runs of the same program behind play.cmd (port/runtime/windows/play.cmd), by Wine's command interpreter. Each row
+# Wine's command interpreter runs play.cmd (port/runtime/windows/play.cmd) to start the same program. Each row
 # has: the start, the mode, the status the program is to end with (0 where the mode has its own), play.cmd's own status,
 # the words it must say, the words it must not say, whether a crash is in log.txt afterwards, and whether log-before.txt
 # must hold one.
@@ -1009,7 +1009,7 @@ class StartProgram:
         problems, said = second_start_problems(self.launching, self.library, build.wine, build.env)
         self.part.log.append(said)
         self.record("a second start", problems)
-        self.record_each("behind play.cmd", *start_file_problems(self.launching, self.program, self.library, build.wine, build.env))
+        self.record_each("through play.cmd", *start_file_problems(self.launching, self.program, self.library, build.wine, build.env))
 
     def record_each(self, where, runs, said):
         self.part.log.append(said)
@@ -1134,7 +1134,7 @@ def summary(parts):
     runs, wrong = sum(part.runs for part in parts), sum(len(part.wrong_runs) for part in parts)
     names = [run[0] or "checks" for run in RUNS] + ["trace", "shell"] + \
         ["started " + run[0] for run in ALONE_RUNS] + ["a second start"] + \
-        ["behind play.cmd, " + run[0] for run in PLAY_RUNS if isinstance(run, tuple)] + \
+        ["through play.cmd, " + run[0] for run in PLAY_RUNS if isinstance(run, tuple)] + \
         ["by run_program.py, " + run[0] for run in RUNNER_RUNS]
     return "the start-up (with msvcrt.dll and ucrtbase.dll, main as _main and as \"main\") under Wine: %d programs, %d of %d " \
            "runs as they must be (%s)" % (len(parts), runs - wrong, runs, ", ".join(names))

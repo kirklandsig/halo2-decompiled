@@ -1,5 +1,6 @@
-"""Compare motion deactivator construction, prismatic joint description
-construction and field import with retail.
+"""Check how the motion deactivator constructors set a body's rest thresholds.
+For a sliding joint, check how the description constructor sets defaults
+and how import_fields copies the description's settings into the joint.
 
 On Windows run pytest -p no:faulthandler tests/test_constraint_initialization.py
 with Unicorn, the retail XBE and a full checker build. test_solver_rows supplies
@@ -11,14 +12,8 @@ import struct
 import pytest
 
 pytest.importorskip('unicorn')
-from unicorn import UC_HOOK_CODE
-from unicorn.x86_const import (
-    UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX,
-    UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP,
-    UC_X86_REG_EIP, UC_X86_REG_EFLAGS, UC_X86_REG_FPCW, UC_X86_REG_FPTAG,
-    UC_X86_REG_FPSW, UC_X86_REG_MXCSR,
-)
-from test_solver_rows import HEAP, STACK, STOP, solver_images  # noqa: F401
+from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EIP, UC_X86_REG_ESP
+from test_solver_rows import HEAP, STOP, run_call, solver_images  # noqa: F401
 
 OBJECT, SOURCE, SHAPE, TABLE = (HEAP + 256, HEAP + 1024, HEAP + 1536, HEAP + 2048)
 CALLBACK = STOP + 128
@@ -39,16 +34,7 @@ def symbol_address(symbols, prefix):
     return hits.pop()
 
 
-def execute(uc, entry, kind, seed):
-    """Run one CASES entry with inputs selected by seed. Return the heap
-    bytes prepared for comparison and the arguments or object state recorded
-    by the callback. The constructed object remains in emulated memory.
-    """
-    # The /GX constructor links its exception frame through fs:[0]. Unicorn's
-    # flat segment base is zero; provide the thread's initial chain terminator.
-    if not any(lo == 0 for lo, hi, permissions in uc.mem_regions()):
-        uc.mem_map(0, 4096)
-    uc.mem_write(0, struct.pack('<I', 0xffffffff))
+def initial_fields(kind, seed):
     rng = random.Random(seed)
     data = bytearray(rng.getrandbits(8) for _ in range(4096))
     # The largest source record is the 160-byte prismatic joint description.
@@ -63,6 +49,15 @@ def execute(uc, entry, kind, seed):
         struct.pack_into('<I', data, SOURCE - HEAP + 12, SHAPE if seed % 2 else 0)
     if kind == 'import':
         struct.pack_into('<I', data, OBJECT - HEAP, TABLE)
+    return data
+
+
+def execute(uc, entry, kind, seed):
+    """Run one CASES entry with inputs selected by seed. Return the heap
+    bytes prepared for comparison and the arguments or object state recorded
+    by the callback. The constructed object remains in emulated memory.
+    """
+    data = initial_fields(kind, seed)
     uc.mem_write(HEAP, bytes(data))
     observed = []
 
@@ -91,28 +86,8 @@ def execute(uc, entry, kind, seed):
         machine.reg_write(UC_X86_REG_ESP, sp + 4 + consumed)
         machine.reg_write(UC_X86_REG_EIP, ret)
 
-    hook = uc.hook_add(UC_HOOK_CODE, callback, begin=CALLBACK, end=CALLBACK)
     args = [] if kind == 'description' else [SOURCE]
-    sp = STACK + 32768
-    uc.mem_write(sp, struct.pack('<' + 'I' * (len(args) + 1), STOP, *args))
-    saved = [UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP]
-    for reg in saved + [UC_X86_REG_EAX, UC_X86_REG_EDX]:
-        uc.reg_write(reg, 0x12345678)
-    uc.reg_write(UC_X86_REG_ECX, OBJECT)
-    uc.reg_write(UC_X86_REG_ESP, sp)
-    uc.reg_write(UC_X86_REG_EFLAGS, 2)
-    uc.reg_write(UC_X86_REG_FPCW, 0x37f)
-    uc.reg_write(UC_X86_REG_FPTAG, 0xffff)
-    uc.reg_write(UC_X86_REG_FPSW, 0)
-    uc.reg_write(UC_X86_REG_MXCSR, 0x1f80)
-    try:
-        uc.emu_start(entry, STOP, count=10000)
-    finally:
-        uc.hook_del(hook)
-    assert uc.reg_read(UC_X86_REG_EIP) == STOP
-    assert bytes(uc.mem_read(0, 4)) == b'\xff' * 4
-    assert uc.reg_read(UC_X86_REG_ESP) == sp + 4 * (len(args) + 1)
-    assert all(uc.reg_read(reg) == 0x12345678 for reg in saved)
+    run_call(uc, entry, args, OBJECT, [(CALLBACK, callback)], instruction_budget=10000)
     if kind != 'import':
         assert uc.reg_read(UC_X86_REG_EAX) == OBJECT
     assert len(observed) == (seed % 2 if kind == 'entity' else int(kind == 'import'))

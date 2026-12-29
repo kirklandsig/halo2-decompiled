@@ -119,9 +119,10 @@ PORT_W_INLINE int PORT_W(dark_look)(struct PORT_W(dark_line) const *line, int k)
 /* Return how far the ROW keeps its colors from the group at column LEFT to the pixel at column RIGHT: 1 for all of the way,
    0 if nothing is known. It is a share of the texels that lie between the two, not of the pixels, which perspective spreads
    unevenly over them.
-   The texels of the group at LEFT have just left it as it is. FIRST and LAST are the inputs of the groups at the two ends
-   (PORT_W(span)'s), a vector each, with stage N's four coordinates from vector 8 + 4 * N on. This reads the coordinates
-   of the stages in port_wide_dark_stages at LEFT and at RIGHT. The caller has seen to it that both ends lie in the
+   FIRST and LAST are the two end groups' arrays of 25 input vectors. Stage N's four
+   coordinate vectors start at index 8 + 4 * N. For each stage in port_wide_dark_stages
+   read u and v from the first lane of FIRST at LEFT and the last lane of LAST at RIGHT.
+   The group at LEFT kept its colors. The caller has checked that both ends lie in the
    triangle. For each stage whose coordinates it interpolates,
    every corner has a q of 1 and absolute values of u and v at most REACH (port_raster_dark_reach). */
 float PORT_W(dark_way)(struct port_pixel_plan const *plan, unsigned band, long left, long right, long row,

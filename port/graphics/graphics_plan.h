@@ -13,11 +13,11 @@
                             way, which every shorter one is held against; with
      graphics_samplers.c    a stage's texture and its states made one record,
      graphics_texel_reads.c   its texels and filtered reads, one place at a time, and
-     graphics_pixel_colour.c  the colour program, one pixel at a time
+     graphics_pixel_colors.c   the color program, one pixel at a time
      graphics_plan.c        what is worked out once a draw; its head names the
                             files that take a draw's pixels through it
      graphics_wide.c        a draw's pixels four or eight side by side
-     graphics_combiners.c   a draw's colour program as machine code for four
+     graphics_combiners.c   a draw's color program as machine code for four
                             pixels, and
      graphics_combiners_eight.c  for eight, as code or as a list of steps
      graphics_kept.c        textures' levels kept worked out
@@ -41,10 +41,10 @@ enum port_texel_kind
 	PORT_TEXEL_ARGB1555,   /* 0x02, 0x10 */
 	PORT_TEXEL_XRGB1555,   /* 0x03, 0x1c */
 	PORT_TEXEL_RGB565,     /* 0x05, 0x11 */
-	PORT_TEXEL_Y8,         /* 0x00, 0x13: a grey, alpha 1 */
-	PORT_TEXEL_AY8,        /* 0x01, 0x1b: a grey that is the alpha too */
+	PORT_TEXEL_Y8,         /* 0x00, 0x13: a gray, alpha 1 */
+	PORT_TEXEL_AY8,        /* 0x01, 0x1b: a gray that is the alpha too */
 	PORT_TEXEL_A8,         /* 0x19, 0x1f: an alpha alone (white) */
-	PORT_TEXEL_A8Y8,       /* 0x1a, 0x20: alpha above a grey */
+	PORT_TEXEL_A8Y8,       /* 0x1a, 0x20: alpha above a gray */
 	PORT_TEXEL_P8,         /* 0x0b: an index into the stage's palette */
 	PORT_TEXEL_DEPTH24,    /* 0x2e: a 24-bit depth above the stencil byte, read through the
 	                          shadow compare (port_shadow_test). PORT_SHADOW_RAW gives the depth itself. */
@@ -77,7 +77,7 @@ static inline DWORD port_size_bits(DWORD size)
 	return size <= 1 ? 0 : 32 - (DWORD)__builtin_clz(size - 1);
 }
 
-/* a colour word (alpha, red, green, blue from the top byte) to the four
+/* a color word (alpha, red, green, blue from the top byte) to the four
    parts, red first */
 static inline __attribute__((always_inline)) void port_word_color(DWORD word, float out[4])
 {
@@ -87,7 +87,7 @@ static inline __attribute__((always_inline)) void port_word_color(DWORD word, fl
 	out[3] = port_over_255[word >> 24];
 }
 
-/* a 16-bit 5-6-5 colour to 8-bit parts (the top bits repeated below) */
+/* a 16-bit 5-6-5 color to 8-bit parts (the top bits repeated below) */
 static inline void port_565(unsigned value, unsigned rgb[3])
 {
 	unsigned r = (value >> 11) & 31, g = (value >> 5) & 63, b = value & 31;
@@ -237,7 +237,7 @@ void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind);
 extern int port_pixel_ahead;
 void port_pixel_note(char const *message);
 
-/* ---- a pixel, one at a time (graphics_pixel.c, graphics_pixel_colour.c) ---- */
+/* ---- a pixel, one at a time (graphics_pixel.c, graphics_pixel_colors.c) ---- */
 
 void port_combine(struct port_pixel_state const *state, float registers[16][4], float out[4]);
 /* Run a pixel's texture stages at the coordinates TEXTURE and put each result in its register (T0 to T3).
@@ -300,14 +300,14 @@ enum
    This works for ordinary products and dot products alike. */
 enum { PORT_PLAN_AB, PORT_PLAN_CD, PORT_PLAN_SUM, PORT_PLAN_AB_BLUE, PORT_PLAN_CD_BLUE };
 
-/* an input: the slot whose colour (or alpha in each part) the colour lanes
+/* an input: the slot whose color (or alpha in each part) the color lanes
    read, and the slot and lane (the alpha, 3, or the blue, 2) the alpha
    lane reads */
 struct port_plan_input
 {
 	unsigned char color_slot, color_alpha, alpha_slot, alpha_lane;
-	/* the same read in fewer steps (each the same bits): 1 when the colour
-	   lanes and the alpha lane read one register's colour and alpha (the
+	/* the same read in fewer steps (each the same bits): 1 when the color
+	   lanes and the alpha lane read one register's color and alpha (the
 	   register as it is), 2 when they read one register's alpha (it in
 	   every lane), else 0; and whether every lane, or none, is clamped,
 	   and whether no lane's sign is flipped */
@@ -369,7 +369,7 @@ enum
 	PORT_FINAL_INPUT_MASK = PORT_INPUT_REGISTER | PORT_INPUT_ALPHA | PORT_INPUT_INVERT
 };
 
-/* a final combiner input: a slot's colour (or alpha in each part), zero,
+/* a final combiner input: a slot's color (or alpha in each part), zero,
    V1 + R0 or E times F; inverted or not */
 enum { PORT_PLAN_FINAL_SLOT, PORT_PLAN_FINAL_ZERO, PORT_PLAN_FINAL_SUM, PORT_PLAN_FINAL_EF };
 /* The final combiner's inputs in the plan's order: E and F come first, since A to D can read their product. */
@@ -435,7 +435,7 @@ enum port_flat_read
 {
 	PORT_FLAT_NONE,
 	PORT_FLAT_BLOCKS,     /* compressed blocks */
-	PORT_FLAT_SWIZZLED,   /* 32-bit texels, a palette's indices or greys, in the swizzled order */
+	PORT_FLAT_SWIZZLED,   /* 32-bit texels, a palette's indices or grays, in the swizzled order */
 	PORT_FLAT_ROWS,       /* 32-bit texels in rows (rows_words) */
 	PORT_FLAT_PAIRS       /* pairs in the swizzled order */
 };
@@ -463,7 +463,7 @@ struct port_plan_texture
 	   parts, from the red on, are the red (0: they differ) */
 	port_wide_fetch fetch;
 	port_wide_fetch_volume fetch_volume;
-	int alpha_one, grey;
+	int alpha_one, gray;
 	/* a light's depth map whose compared texels the lanes read side by side
 	   (PORT_W(shadow)): 1, and the masks its whole texels are and'ed with
 	   (as a level's wrap_u and wrap_v) */
@@ -525,8 +525,8 @@ static inline int port_wide_reads(struct port_plan_texture const *t)
 	return t->fetch || t->fetch_volume || t->apart;
 }
 
-/* where a span's levels hold a stage's count of reads, with its two steps
-   behind it (PORT_PIXEL_LEVELS) */
+/* Index of the stage's read count in the span's levels (PORT_PIXEL_LEVELS).
+   The next two entries hold the steps in u and v. */
 #define PORT_PIXEL_SPREAD(stage) (PORT_TEXTURE_STAGES + 3 * (stage))
 
 #define PORT_SPAN 4                  /* the pixels a span shades together */
@@ -540,7 +540,7 @@ struct __attribute__((aligned(64))) port_plan_band
 	port_vec r[PORT_PLAN_SLOTS];
 	struct port_pixel_state shadow;
 	struct port_pixel_counts shadow_counts;
-	unsigned long compared, colour_different, lod_different, finish_different, bytes_compared, bytes_different;
+	unsigned long compared, color_different, lod_different, finish_different, bytes_compared, bytes_different;
 	/* the span's registers, each part of each a vector of the span's
 	   pixels (s[slot][part][pixel]), with the draw's constants in their
 	   slots */
@@ -646,22 +646,22 @@ struct port_pixel_plan
 	/* how the draw's spans go (PORT_WIDE_PLAIN and so on), the inputs they read
 	   (PORT_WIDE_READS_...), the texture registers no stage sets, which
 	   start at 0; and the draw's program for eight pixels, from the span's
-	   registers to its colours: as machine code, or as a list of steps where
+	   registers to its colors: as machine code, or as a list of steps where
 	   none is written (port_mix_of; both NULL: the span goes through the
 	   combiners for four) */
 	int wide;
 	unsigned wide_reads, wide_zero;
-	void (*code_eight)(void *s, void *colours);
+	void (*code_eight)(void *s, void *output_colors);
 	struct port_mix_do const *steps;
 	/* The stages that discard a pixel when the texel's alpha is at least
 	   -PORT_ALPHA_KILLED and less than PORT_ALPHA_KILLED. See port_plan_kill_of. */
 	unsigned kill;
-	/* the stages (a bit each) whose texture is one colour, and its parts
+	/* the stages (a bit each) whose texture is one color, and its parts
 	   (port_plan_alike_of) */
 	unsigned alike;
 	float alike_value[PORT_TEXTURE_STAGES][4];
-	/* the draw leaves a pixel's colour as it was where a texel or a
-	   corner's colour is black or has an alpha of 0, or two texels are
+	/* the draw leaves a pixel's color as it was where a texel or a
+	   corner's color is black or has an alpha of 0, or two texels are
 	   black together (port_pixel_plan_dark): 1, the parts of each stage's
 	   texel and then of V0 and V1 that must all be 0 (a bit each; 0: it
 	   does not say), the pairs of stages, the stages in the order they
@@ -726,7 +726,7 @@ void port_plan_level_of(struct port_plan_level *l, struct port_sampler const *s,
 void port_plan_report_difference(char const *what, struct port_pixel_state const *state, float const plan_value[4],
 	float const reference[4]);
 
-/* Unpack a colour word into red, green, blue and alpha for the plan. */
+/* Unpack a color word into red, green, blue and alpha for the plan. */
 static inline __attribute__((always_inline)) port_vec port_plan_color(DWORD word)
 {
 	float parts[4];
@@ -745,7 +745,7 @@ static inline __attribute__((always_inline)) void port_plan_shade_reference(stru
 	port_pixel_shade(&b->shadow, diffuse, specular, texture, fog, reference);
 }
 
-/* graphics_plan_colour.c */
+/* graphics_plan_color.c */
 void port_plan_program_of(struct port_pixel_plan *plan, struct port_pixel_state const *state);
 unsigned port_plan_registers_of(struct port_pixel_plan const *plan);
 void port_plan_combine(struct port_pixel_plan const *plan, port_vec *r, float out[4]);
@@ -758,13 +758,13 @@ void port_wide_band_begin(struct port_pixel_plan const *plan, unsigned band, str
 
 /* ---- a level's words (graphics_wide.c and graphics_kept.c read them) ---- */
 
-/* a block's four colours and eight alphas as words */
+/* a block's four colors and eight alphas as words */
 struct __attribute__((aligned(32))) port_wide_parts
 {
 	uint32_t alphas[8], colors[4];
 };
 
-/* Expand the two RGB565 endpoints into the four colours of a compressed block.
+/* Expand the two RGB565 endpoints into the four colors of a compressed block.
    DXT1 uses the midpoint and transparent black when the first endpoint
    is no greater than the second. Otherwise interpolate in thirds.
 
@@ -840,7 +840,7 @@ static inline __attribute__((always_inline)) DWORD port_swizzled_texel_offset(
 	return s->depth > 1 ? port_swizzle3(x, y, 0, s->width, s->height, s->depth) : port_swizzle(x, y, s->width, s->height);
 }
 
-/* four colour words in the order the graphics card's image takes them */
+/* four color words in the order the graphics card's image takes them */
 static inline __attribute__((always_inline)) __m128i port_bytes_red_first(__m128i v)
 {
 	__m128i const low = _mm_set1_epi32(0xff);
@@ -863,7 +863,7 @@ static inline __attribute__((always_inline)) void port_wide_block_texels(uint32_
 	ends = bytes[kind == PORT_TEXEL_DXT1 ? 0 : 2];
 	bits = bytes[kind == PORT_TEXEL_DXT1 ? 1 : 3];
 	port_wide_colors_of(&parts, ends, kind);
-	/* (the four colours turned once, before the sixteen choices) */
+	/* (the four colors turned once, before the sixteen choices) */
 	if (red_first)
 		_mm_store_si128((__m128i *)parts.colors, port_bytes_red_first(_mm_load_si128((__m128i const *)parts.colors)));
 	for (k = 0; k < 16; k++, bits >>= 2)
@@ -921,7 +921,7 @@ static inline int port_wide_kind(int kind)
 /* a stage's OWN, from its PARTS */
 int port_wide_own(struct port_plan_texture const *t);
 
-/* ---- a draw's colour program (graphics_combiners.c, graphics_combiners_eight.c) ---- */
+/* ---- a draw's color program (graphics_combiners.c, graphics_combiners_eight.c) ---- */
 
 /* A step's work on the vectors A, B and C and the step's number.
    ADD, SUB, MUL and MUL_ADD (A times B, plus C) are sums and products.
@@ -943,10 +943,10 @@ int port_wide_own(struct port_plan_texture const *t);
 #define PORT_DO_NAME(name) PORT_DO_##name,
 enum { PORT_DO_WORKS(PORT_DO_NAME) PORT_DO_COUNT };
 
-/* A, B, C and INTO are vectors counted from the span's registers on, the kept
-   values behind them (struct port_wide_register); PORT_DO_OUT's INTO is the
-   colour's part. SECOND: the lower of two bounds, or what is added to a
-   product with a NUMBER */
+/* A, B, C and INTO index vectors in struct port_wide_register, starting with
+   the span's registers and continuing with the kept values. For PORT_DO_OUT,
+   INTO selects the color component. SECOND: the lower of two bounds, or what
+   is added to a product with a NUMBER */
 struct port_mix_do
 {
 	unsigned short work, into, a, b, c;

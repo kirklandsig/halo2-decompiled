@@ -62,7 +62,7 @@ def edit(old, new, text=BEFORE):
 ])
 def test_each_class(old, new, expected):
     text = edit(old, new) if old != '\tif (!thing->flags || thing->size < 4)\n' else edit(old, new)
-    # Declare thing_grow in both versions so the linter recognises an
+    # Declare thing_grow in both versions so the linter recognizes an
     # existing helper. invented_call has no declaration.
     found = classes(BEFORE.replace('#include "a.h"', '#include "a.h"\nvoid thing_grow(s_thing *thing);'),
                     text.replace('#include "a.h"', '#include "a.h"\nvoid thing_grow(s_thing *thing);'))

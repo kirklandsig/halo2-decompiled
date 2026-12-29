@@ -39,7 +39,7 @@ A liquid draws its arcs as strips of sprites. `liquid_create_or_retarget` needs 
 nonzero marker name to create an instance. The liquid definition selects its behavior.
 
 - Kind 0 starts invisible. An effect sets its opacity, clamped to 0 through 1.
-- Kind 1 draws towards a target point, initially the origin. Its fade starts at game
+- Kind 1 draws toward a target point, initially the origin. Its fade starts at game
   time zero. After the first third of a second of the game, a new instance is invisible
   until a projectile restarts its fade.
 - Kind 2 always returns `NONE`. On a projectile with a valid owner, it searches the

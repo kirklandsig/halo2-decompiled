@@ -83,7 +83,7 @@ SPREAD_FRAMES, SPREAD_MEAN_FRAMES = 6, 2
 # Limit the runs whose shaders take longest on the driver.
 SPREAD_FRAME_LIMITS = {"vulkan-check-card": 2, "vulkan-check-uniform": 3}
 
-# random colour programs, blends and alpha tests (combine_test.cpp): the backend's bytes have to be the software path's
+# random color programs, blends and alpha tests (combine_test.cpp): the backend's bytes have to be the software path's
 # for every pixel
 COMBINE_TEST = "combine_test.cpp"
 COMBINE_MODES = ("headless", "vulkan", "vulkan-check")
@@ -113,7 +113,7 @@ MERGE_MODES = ("vulkan", "vulkan-check")
 # one for small triangles and ten for clears, textures and render passes.
 MERGE_CHECKS = 22
 MERGE_FRAMES = 29       # presented, each compared in a run with the check
-# Repeat the checked run with packing four neighbouring texels into one disabled.
+# Repeat the checked run with packing four neighboring texels into one disabled.
 MERGE_MODES += ("vulkan-check-floats",)
 
 
@@ -234,7 +234,7 @@ def run_stipple_test(objs, log, report):
                           "the stipple's holes", stipple_summary)
 
 
-# the colours of a triangle's front and back (twosided_test.cpp), by each of the vertex stage's ways and on the backend;
+# the colors of a triangle's front and back (twosided_test.cpp), by each of the vertex stage's ways and on the backend;
 # and the gamma ramp the game sends, in the frame file and in the window's frame (gamma_test.cpp)
 SIDES_TEST = "twosided_test.cpp"
 SIDES_CHECKS = 27
@@ -299,7 +299,7 @@ def run_depth_test(objs, log, report):
 
 
 def ramp_samples(picture):
-    """Read row 100 at the centre of each band, reversing BGR to match gamma_test.cpp's RGB."""
+    """Read row 100 at the center of each band, reversing BGR to match gamma_test.cpp's RGB."""
     width, _, pixels = picture
     samples = []
     for band in range(4):
@@ -461,7 +461,7 @@ def run_combine_test(objs, log, report):
             pictures[mode], status = [], 1
             continue
         if mode != "headless" and not backend.startswith("vulkan"):
-            report.append("random colour programs (%s, %s): NOT RUN: no Vulkan here" % (COMBINE_TEST, mode))
+            report.append("random color programs (%s, %s): NOT RUN: no Vulkan here" % (COMBINE_TEST, mode))
             continue
         pictures[mode] = numbered_checksums(lines, "combine")
         counts = frames_checked(lines, missing=4)
@@ -476,7 +476,7 @@ def run_combine_test(objs, log, report):
             wrong.append("not the software path's picture: frames %s" % ", ".join(others))
         status |= bool(wrong)
         report.extend("  FAIL combine (%s): %s" % (mode, what) for what in wrong)
-    report.append("random colour programs (%s): %d runs, %d pictures, %s" % (
+    report.append("random color programs (%s): %d runs, %d pictures, %s" % (
         COMBINE_TEST, len(results), sum(len(made) for made in pictures.values()),
         "the same on both paths" if not status else "NOT the same on both paths"))
     return status

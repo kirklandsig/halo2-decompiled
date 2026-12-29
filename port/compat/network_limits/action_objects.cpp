@@ -53,7 +53,7 @@ static void port_test(void)
 	g_object_headers = &objects;
 	limit_check(takes(NONE, NONE, NONE), "an action without an object is taken");
 	limit_check(takes(last_object, last_object, last_object), "one with objects that have a place is taken");
-	limit_check(!takes(first_invalid_object, NONE, NONE), "one that uses an object behind the last place is refused");
+	limit_check(!takes(first_invalid_object, NONE, NONE), "an action with an object index past the last slot is refused");
 	limit_check(!takes(NONE, first_invalid_object, NONE), "one that strikes such an object is refused");
 	limit_check(!takes(NONE, NONE, first_invalid_object) && !takes(NONE, NONE, 0x7fffffff),
 		"one that aims at such an object is refused");

@@ -91,7 +91,7 @@ struct port_test_block { unsigned char bytes[1024]; };
 static port_test_block block_a, block_b;
 
 /* Check the stack pointer across one statement, keeping any earlier mismatch.
-   Both readings must be in the caller, even in an unoptimised build. */
+   Both readings must be in the caller, even in an unoptimized build. */
 #define CHECK_STACK(differs, statement) \
 	do { \
 		long sp_a_, sp_b_; \
@@ -992,7 +992,7 @@ static void t_linux_names(void)
 		} else if (n == l_cxa_atexit)
 			success = "registered before main; see the lines after the run";
 		else if (n == l_guard_acquire || n == l_guard_release)
-			success = "the initialiser ran once in two calls";
+			success = "the initializer ran once in two calls";
 		report_comparison(linux_names[n], linux_calls[n], counted, linux_sp_differs[n], linux_bad_line[n], success);
 	}
 }

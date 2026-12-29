@@ -51,7 +51,7 @@ from xiso_extract import MAGIC, PARTITION_OFFSETS, SECTOR  # noqa: E402
 TAG = "window-demo"
 # both the game's files and the port's own (port/link/docs/program.md). An option after
 # -- comes later on the link's command line, so it counts
-OPTIMISED = ["--game-opt", "2", "--port-opt", "3"]
+OPTIMIZED = ["--game-opt", "2", "--port-opt", "3"]
 # the default map (window_map.c) for a person: what to press, the map's own pairs, the part of the gamepad they drive, and
 # what that does in the game's own layout. demo_test.py checks the pairs against the map
 CONTROLS = [
@@ -61,8 +61,8 @@ CONTROLS = [
     ("I, J, K, L", ["-righty:i", "-rightx:j", "+righty:k", "+rightx:l"], "right stick", "look, without a mouse"),
     ("left mouse button", ["righttrigger:mouseleft"], "right trigger", "fire"),
     ("right mouse button", ["lefttrigger:mouseright"], "left trigger", "throw a grenade; fire the left hand's weapon"),
-    ("space, enter", ["a:space", "a:enter"], "A", "jump; choose in a menu"),
-    ("Q, backspace", ["b:q", "b:backspace"], "B", "strike; go back in a menu"),
+    ("space, enter", ["a:space", "a:enter"], "A", "jump"),
+    ("Q, backspace", ["b:q", "b:backspace"], "B", "strike"),
     ("E, R", ["x:e", "x:r"], "X", "reload; held, take a weapon, get in, use"),
     ("1, mouse wheel", ["y:1", "y:wheelup", "y:wheeldown"], "Y", "the other weapon; 1 held, one for the left hand"),
     ("G", ["rightshoulder:g"], "black", "the other kind of grenade"),
@@ -84,7 +84,7 @@ WINDOWS_LIBRARY = "msvcrt"
 WINDOWS_IMAGE = "image-%s.exe" % WINDOWS_LIBRARY    # as the link names it
 # makes the folder that a player gets of the programs that were built
 PLAYER_FOLDER = ROOT / "port" / "link" / "player_folder.py"
-# the films' decoder for Windows as port/library/film_decoder_build.sh leaves it: two libraries, and the licence text and
+# the films' decoder for Windows as port/library/film_decoder_build.sh leaves it: two libraries, and the license text and
 # the note that have to go wherever they go
 FILM_DECODER_LIBRARIES = ("avcodec-*.dll", "avutil-*.dll")
 FILM_DECODER_TEXTS = ("film-decoder-licence.txt", "film-decoder.txt")
@@ -95,12 +95,14 @@ OPENING_SCENE = [
     "into its cache: that takes from under a minute to three and a half minutes at the",
     "first start. Later starts have the copy already."]
 # printed above that; the player's page has its own, longer
-FIRST_STEPS = [
-    "At the game's title press Escape (start). Then the arrow keys move, Enter chooses and",
-    "Backspace goes back. A new profile's name is picked on the screen's own keyboard, not",
-    "typed; Escape there takes the name offered. To leave a game press Escape and take the",
-    "last line of the menu that opens. The main menu has no line that ends the program:",
-    "close the window there."]
+MENU_KEYS = [
+    "At the title press Escape. In menus use W, A, S, D or the arrows to move, Space, Enter",
+    "or a left click to choose, Escape, Backspace or B to go back. Tab or Y presses Y,",
+    "X presses X, Q presses white and E presses black."]
+FIRST_STEPS = MENU_KEYS + [
+    "Pick letters on the screen's keyboard and press Escape to accept the name.",
+    "To leave a game press Escape and take the last line of the menu that opens.",
+    "The main menu has no line that ends the program. Close the window there."]
 # the window's ways to draw (window_library_draw.c, HALO2_PORT_WINDOW_RENDERER)
 RENDERERS = ("auto", "accelerated", "software", "surface")
 # the picture's filters (window_draw.c, HALO2_PORT_WINDOW_FILTER)
@@ -168,9 +170,9 @@ def window_choices(args, environment):
 
 
 def build_options(args):
-    """the link's options for how the program is built: optimised
-    (OPTIMISED), or none with --unoptimised"""
-    return [] if args.unoptimised else list(OPTIMISED)
+    """the link's options for how the program is built: optimized
+    (OPTIMIZED), or none with --unoptimized"""
+    return [] if args.unoptimized else list(OPTIMIZED)
 
 
 def players_options(args):
@@ -186,9 +188,9 @@ def players_options(args):
 def build_said(args):
     """Say in words how the program is built (build_options), for the lines printed at the start.
     A --game-opt or --port-opt given after -- is named, since it is the one that counts."""
-    given = [word for word in args.link if word.split("=", 1)[0] in OPTIMISED[::2]]
-    return ("unoptimised (--unoptimised)" if args.unoptimised else
-            "optimised, the game's files and the port's own (--unoptimised for the other)") + \
+    given = [word for word in args.link if word.split("=", 1)[0] in OPTIMIZED[::2]]
+    return ("unoptimized (--unoptimized)" if args.unoptimized else
+            "optimized, the game's files and the port's own (--unoptimized for the other)") + \
         ("; %s given after -- counts" % ", ".join(given) if given else "")
 
 
@@ -418,12 +420,12 @@ def command_line():
                     "build 5\"): the window's title and the log's first line say it, and play.cmd says when the "
                     "program beside it is another build's")
     ap.add_argument("--film-decoder", metavar="DIR", help="with --windows-folder: the folder that "
-                    "port/library/film_decoder_build.sh made for Windows; its two libraries, their licence text and "
+                    "port/library/film_decoder_build.sh made for Windows; its two libraries, their license text and "
                     "their note go beside the program, so the game's films play on the Windows PC (without them it "
                     "passes the films over)")
-    ap.add_argument("--unoptimised", action="store_true", help="build the program as the link does without its "
-                    "options for an optimised one, for a debugger (default: optimised, %s; a change of this compiles "
-                    "every file again, unless --tag names another folder)" % " ".join(OPTIMISED))
+    ap.add_argument("--unoptimized", action="store_true", help="build the program as the link does without its "
+                    "options for an optimized one, for a debugger (default: optimized, %s; a change of this compiles "
+                    "every file again, unless --tag names another folder)" % " ".join(OPTIMIZED))
     ap.add_argument("--tag", default=TAG, help="the link's output folder under build/port (default %s)" % TAG)
     ap.add_argument("--controls", action="store_true", help="print the default controls and stop")
     ap.add_argument("--frames", nargs="+", metavar="LOG", help="print the frames' table, every row, and the "
@@ -563,7 +565,7 @@ def programs_said(windows_seconds, linux_seconds):
 def main():
     args = command_line().parse_args()
     if args.controls:
-        print("\n".join(controls_table()))
+        print("\n".join(controls_table() + [""] + MENU_KEYS))
         return 0
     if args.frames:
         return print_frames(args.frames)

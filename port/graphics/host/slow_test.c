@@ -584,7 +584,7 @@ static void test_custom_limit_selects_only_the_longer_frame(void)
 	test_check("another limit", test_lines(said, "a slow frame,") == 1 && strstr(said, "105 ms, those before it") != NULL);
 }
 
-/* Check how the software path accounts for vertices, rasterising and waiting for drawing threads. */
+/* Check how the software path accounts for vertices, rasterizing and waiting for drawing threads. */
 static void test_software_drawing_separates_work_from_thread_waits(struct port_slow_frame *f)
 {
 	char text[TEST_LINE_ROOM];

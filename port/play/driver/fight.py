@@ -123,7 +123,7 @@ class Fight:
         ambush = self.ambush(pos)
         hidden = [x for x in foes if self.out_of_reach(x.actor, pos) or
                   not (ambush and x.away <= AMBUSH_REACH) and self.hidden(x.actor, x.away, tick)]
-        no_use = tuple(levels.ARMOURED.get(goal, ()))
+        no_use = tuple(levels.ARMORED.get(goal, ()))
         if goal in level3.UNDYING and not any((self.device(n) or 0.0) >= DOOR_OPENING for n in UNDYING_DOORS):
             no_use += tuple(level3.UNDYING_SQUADS)
         foes = [x for x in foes if x not in hidden and (x.away <= arm or x.actor.squad not in no_use)]

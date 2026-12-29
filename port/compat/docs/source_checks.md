@@ -23,7 +23,7 @@ On the console even a `bool` passed on the stack gets a four-byte slot. Some fun
 read all four bytes at the address of that `bool` as a pointer. clang can copy just the
 one byte, so the other three bytes of the pointer can be wrong.
 
-The port keeps all four bytes of the proposed behaviour slot's address in the actors' choice
+The port keeps all four bytes of the proposed behavior slot's address in the actors' choice
 handlers (`t_slot_choice_argument` in `include/ai/behaviors/slot_handler.h`) and in the command
 script's call to `evaluate_argument` (`src/ai/behaviors/actor_behavior_command_script.cpp`).
 In `src/ai/behaviors/ai_joint_behaviors.cpp`, `joint_choose_behavior` still converts the address
@@ -58,7 +58,7 @@ use a build without the checks.
 
 | Check | What it reports |
 | --- | --- |
-| `bool` (in `1`) | a bool that holds neither 0 nor 1. The console tests the whole byte; clang may test the lowest bit alone, and always does without optimisation |
+| `bool` (in `1`) | a bool that holds neither 0 nor 1. The console tests the whole byte; clang may test the lowest bit alone, and always does without optimization |
 | `call` (in `1`) | a function called through a pointer of another type. Most are harmless, and `compat/type_reports.py` leaves those out |
 | `float` | a float too large for a whole number, where the two turn it into different ones |
 | `stack` | a write past a function's variables. What was overwritten is not known, so the program stops |
@@ -70,7 +70,7 @@ flags. `t_whole_byte` in `include/base/whole_byte.h` is for that.
 
 A loop that waits for another thread by reading a variable that is not `volatile` hangs once the
 compiler reads it only once. The game has one, `cache_copy_buffer_reclaim`; `compat/msvc.h` keeps
-clang from optimising that function.
+clang from optimizing that function.
 
 `python3 port/compat/plain_waits.py` looks for more in clang's intermediate code. It fails
 if it cannot read a file or finds a wait covered by neither `PORT_WAITS` in `msvc.h` nor

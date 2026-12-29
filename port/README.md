@@ -11,7 +11,11 @@ what it leaves out, under the terms of the [LICENSE](../LICENSE).
 | You want to | Go to |
 | --- | --- |
 | play | [Run it](#run-it), then [the keys and the first start](docs/playing.md) |
+| find or back up profiles and saves | [Where the saves are](docs/saves.md) |
+| build from source | [Build for Windows on Linux](#build-for-windows-on-linux) or see [all builds](docs/building.md) |
+| build for another processor | [What carries over from ARM](compat/docs/arm.md) and [the compiler targets](probe.py) |
 | know why something fails | [When something fails](docs/trouble.md) |
+| trace a picture drawn incorrectly | [Compare Vulkan and software frames](graphics/docs/measuring.md#pictures-and-measurements-of-a-run) |
 | change the code | [First steps for work](#first-steps-for-work) |
 | understand how it works | [How the pieces fit together](#how-the-pieces-fit-together) |
 | use it for another game | [For another game of the same console](docs/another_game.md): it needs that game's source |
@@ -77,9 +81,10 @@ Press Escape at the title, then follow [the steps to create a profile](docs/play
 [Building it](docs/building.md) has the tested compilers, the packages of other releases and of NVIDIA's driver, and the
 builds for [Android](android/docs/building.md) and the [Mac](macos/README.md#the-application-halo-2-portapp).
 
-### On Windows, from the source
+<a id="on-windows-from-the-source"></a>
+### Build for Windows on Linux
 
-Build on Linux. Follow [On Linux](#on-linux) through `cd halo2-decompiled`, leaving out the line that installs
+Follow [On Linux](#on-linux) through `cd halo2-decompiled`, leaving out the line that installs
 the `:i386` libraries. You need a Git clone. Then make the Windows folder and ZIP file:
 
     sudo apt install libwine:i386
@@ -93,7 +98,7 @@ Use `--linux ~/halo2` in place of `--windows ~/halo2-windows` for a Linux folder
 
 The port builds the game's code in `src/` and `include/`, leaving out the stand-ins in `src/stubs/`.
 [Reading the source](../docs/READING_THE_SOURCE.md#why-the-code-looks-the-way-it-does) explains how to
-recognise code that differs between the port and the console. The game still calls the console's libraries
+recognize code that differs between the port and the console. The game still calls the console's libraries
 by their names. Here is how the PC builds answer those calls.
 
     src/, include/                       the game, as it was written for the console
@@ -123,13 +128,13 @@ by their names. Here is how the PC builds answer those calls.
 | --- | --- |
 | [compat/](compat/README.md) | the compiler layer: Microsoft's keywords, the C library's names, the console's rounding, the ARM builds |
 | [platform/](platform/README.md) | the headers in the place of the console's libraries |
-| [runtime/](runtime/README.md) | files, saves, threads, clock, memory, gamepads, the log, the program's start, the PC checks |
+| [runtime/](runtime/README.md) | files, saves, threads, clock, memory, gamepads, `settings.txt` and its table, the log, the program's start, the PC checks |
 | [graphics/](graphics/README.md) | the graphics device, on the card by Vulkan or on the processor |
 | [sound/](sound/README.md) | the sound device, its mixer, the music, the PC's sound outputs |
 | [window/](window/README.md) | the window, keyboard and mouse, and `demo.py`, the one command that builds and plays |
 | [online/](online/README.md) | the network, the headset, and the answers of an online service that is not there |
 | [library/](library/README.md) | the other library calls: films, packed blocks, the network's memory, the physics' start-up values |
-| [`link.py`, link/](link/README.md) | build and run the program, check what it lacks and make a folder for a player. The [build steps](link/docs/program.md#how-the-link-program-is-laid-out) are in `linker/` |
+| [`link.py`, link/](link/README.md) | build and run the program, make a player folder and [find and check the player's game files](link/README.md#how-it-works). The [build steps](link/docs/program.md#how-the-link-program-is-laid-out) are in `linker/` |
 | `probe.py` | checks each game file with the compiler you choose and groups the errors ([running the probe](compat/docs/compiler.md#running-the-probe)) |
 | `test_*.py` | what the tests of several folders share: made-up discs, small programs, a Wine folder, and folders away from the player's own ([the tests](docs/tests.md)) |
 | [android/](android/README.md), [macos/](macos/README.md) | the app for phones; the game on Apple Silicon |
@@ -144,8 +149,6 @@ stay out of the program one folder deeper.
 
 ## Where to look for what
 
-Each folder's README is short and lists its pages by subject. These concern the whole port:
-
 | Page | What it has |
 | --- | --- |
 | [Playing](docs/playing.md) | the first start, the keys, how to quit, the internet |
@@ -155,6 +158,7 @@ Each folder's README is short and lists its pages by subject. These concern the 
 | [Map packs](docs/map_packs.md) | how to add your own, and what the log says of them |
 | [When something fails](docs/trouble.md) | what you see and what it is, exit statuses, virus scanners |
 | [The tests](docs/tests.md) | the main test commands for each folder |
+| `python3 port/small_tests.py` | the small tests outside those suites, from the repository's root on Linux. Put a new test's build and run command in its first comment |
 | [For another game of the same console](docs/another_game.md) | what it needs, and which files know this game |
 | [What only a Windows PC can show](docs/windows_by_hand.md) | what `check-pc.exe` looks at, and [what a person looks at](docs/windows_by_hand.md#what-a-person-looks-at) |
 | [The compiler](compat/docs/compiler.md) | which compiler, each flag and why, what other compilers do |
@@ -163,8 +167,9 @@ Each folder's README is short and lists its pages by subject. These concern the 
 
 ## First steps for work
 
-Do the steps under [On Linux](#on-linux) up to `cd halo2-decompiled`; a build alone needs neither the `:i386` packages
-nor the game's files. Then, from the repository's root:
+For game code or comments alone, see [Working](../CONTRIBUTING.md#working).
+For port code, follow [On Linux](#on-linux) through `cd halo2-decompiled`. A build alone needs neither the `:i386`
+packages nor the game's files. Run these commands from the repository root.
 
     python3 port/link.py --check-tools --game-opt 2 --reach
     python3 port/link.py --tag work --game-opt 2 --port-opt 3 --reuse --reach --loops
@@ -173,7 +178,8 @@ The first lists missing tools or prints `every tool this link needs is installed
 `build/port/work/image-run.elf` and writes `summary.txt` beside it. `--tag work` names the build folder.
 `--reach` lists reads and writes outside variables in `reach.tsv`. `--loops` lists waits for another thread
 and loops that cannot end in `loops.tsv`. Both files are beside `summary.txt`.
-After an edit:
+
+After a port code change, follow these steps.
 
 1. Run the second command again. It compiles what changed. Check `summary.txt` for new findings and variables
    reached farther than before. Look in `loops.tsv` for the functions behind the loop counts.
@@ -202,7 +208,7 @@ bytes.
 | The port reports a place marked `__assume(0)` the first time the game reaches it | by default execution continues at the next statement. Where the game needs the case the console ran, the source gives it explicitly ([more](compat/docs/source_checks.md)) |
 | Five settings change the game itself, each off until you ask | the wide picture, which the console had among its own settings; full detail in split screen; aiming with the mouse itself; [aiming by tilting a phone](android/docs/playing.md#aim-by-tilting-the-phone); and, as an experiment, a campaign for three or four on one screen |
 
-Optimised builds, for a PC and for ARM, have an extra step to [round floats as on the
+Optimized builds, for a PC and for ARM, have an extra step to [round floats as on the
 console](compat/docs/float_rounding.md).
 
 [Faults of the original game](../docs/notes/original_faults.md) lists what the game itself does wrong, and which of
@@ -245,6 +251,9 @@ Play it and report what you saw in
 - **The port shows and plays what the console did.** What makes the picture finer, the frame rate higher or the game
   another one does not go in. A setting for the player is for what a PC needs and the console did not have. The five
   [above](#how-it-differs-from-the-original-and-why) are the exceptions.
-- **A setting is one line of `runtime/settings_table.h`** ([how to add one](docs/settings.md#adding-one)).
+- **Adding a setting to `settings.txt`.** Put a `SETTING` under `GROUP` in [settings_table.h](runtime/settings_table.h)
+  and add its name to `PLAYERS` in [settings_test.py](runtime/settings_test.py). Read it with
+  [`port_setting`](runtime/host_settings.h) in C. Set the same default in the reader and the table.
+  See [how to update the settings guide](docs/settings.md#adding-one).
 - **Your copy of the game is only read.** No file of it, and nothing out of one, goes into the repository, a log or a
   report. Map files go by letters in what is written here.

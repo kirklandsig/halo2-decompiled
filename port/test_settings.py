@@ -1,3 +1,4 @@
+# This helper isolates test folders. For tests of settings.txt see port/runtime/settings_test.py.
 """port/test_settings.py: keep tests out of the player's folders.
 
 The port reads its drive and save locations from the environment. With
@@ -55,7 +56,7 @@ def is_setting(name):
 
 def without(environment=None, keep=()):
     """Copy environment (default os.environ), removing all settings
-    recognised by is_setting except those listed in keep. This removes
+    recognized by is_setting except those listed in keep. This removes
     HALO2_PORT_ROOT too unless keep includes it."""
     return {name: value for name, value in (os.environ if environment is None else environment).items()
             if name in keep or not is_setting(name)}
@@ -101,7 +102,7 @@ ET_EXEC, ET_DYN = 2, 3
 
 
 def _is_program(path):
-    """Recognise Windows and Linux programs by their file headers.
+    """Recognize Windows and Linux programs by their file headers.
     The low byte of the little-endian ELF type admits executables and
     shared objects, including position-independent executables."""
     try:

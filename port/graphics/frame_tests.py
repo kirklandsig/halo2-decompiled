@@ -74,7 +74,7 @@ SETTING_MODES = {
     # who reads a frame, a texture or a count without waiting for the draws it needs reads it too early here
     DELAY_MODE: (("pixel_test",), {"RASTER_DELAY": str(DELAY_US)}, "every band of a queued draw kept back %d us" % DELAY_US),
     EARLY_OFF_MODE: (("pixel_test",), {"VULKAN_DEPTH_READ": "0"}, "no early depth test"),
-    # the depths read as colours, the shadow maps and the carried depths are then made from floats
+    # the depths read as colors, the shadow maps and the carried depths are then made from floats
     FLOAT_DEPTH_MODE: (("pixel_test",), {"VULKAN_DEPTH_FLOAT": "1"}, "the floating-point depth buffer"),
     BYTES_MODE: (("pixel_test",), {"VULKAN_TEXTURE_BYTES": "1"}, "the textures' images of bytes, as on a card"),
     LANES_MODE: (("pixel_test",), {"VULKAN_FIRST_LANE": "0"}, "the triangle's flat numbers read by each lane, as on a card"),

@@ -1,10 +1,10 @@
 # A way file for run.py --level-way: the campaign's third level (the one with 52 trigger volumes), to its last lift.
 # Every place is in the player's start frame: x forward along the start's facing, y to its left, z up, from the unit's
-# centre at the start. Each is a place that a unit has stood at.
+# center at the start. Each is a place that a unit has stood at.
 
 level 52
 
-# the player's start: the unit's centre in the world and the view's turn in degrees (the frame of every place below)
+# the player's start: the unit's center in the world and the view's turn in degrees (the frame of every place below)
 start 60.48 -9.18 7.37 -57.5
 
 # after volume 28's wait the script waits for a machine, which comes down only while the player stands in part of that
@@ -138,7 +138,7 @@ way 17  18.60 -46.40 -4.0  19.60 -45.40 -4.0  20.80 -44.50 -4.0
 
 # then on volume 41, along the same upper floor. When 17's wait has passed its script asks for nothing for a while,
 # and up to 15 enemies are within 10: the unit walks on at once. The way leads through an opening at x 21.4 whose
-# sides are at about y -44.2 and -44.8 for the unit's centre: east through its middle, and only then south. Two more
+# sides are at about y -44.2 and -44.8 for the unit's center: east through its middle, and only then south. Two more
 # ways end at a stop: down the west walkway from 15.90 -49.40, held at 17.50 -52.85 by a door only a script opens, and
 # from there east by 18.90 -51.30, held at 20.40 -50.70
 way 41  21.70 -44.50 -4.0  22.15 -45.15 -4.0  22.50 -46.20 -4.0  23.15 -47.65 -4.0

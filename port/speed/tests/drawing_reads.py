@@ -17,7 +17,7 @@ def level_as_bytes():
     # The test covers 14 supported texel formats. Each level must reject a divisor
     # that is one too small, a volume texture and either depth or a byte pair.
     check(what + ": each over its divisor is the texel's value to the bit, nothing past the level is written, "
-          "and four together are the texel and its neighbours", *right(runs, "", 5))
+          "and four together are the texel and its neighbors", *right(runs, "", 5))
     check(what + ": every kind of texel, millions of texels, and what has no such bytes refused",
           all(r.numbers[2] == 14 and r.numbers[1] > 300000 and r.numbers[3] == 3 * r.numbers[0] for r in runs),
           [r.numbers for r in runs])
@@ -83,7 +83,7 @@ def row_reads():
     if not runs:
         return
     ok, bad = right(runs, "10000 draws, ", 9)
-    check(what + ": by rows, of one colour and far away, every pixel as its own reads give it, in ten forms", ok, bad)
+    check(what + ": by rows, of one color and far away, every pixel as its own reads give it, in ten forms", ok, bad)
     if not ok:
         return
     with open("/proc/cpuinfo") as f:

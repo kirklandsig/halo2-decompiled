@@ -109,14 +109,14 @@ enum
 	TRAIL_SUM_TO_R0 = PORT_REG_R0 << 8
 };
 
-/* The final combiner takes both colour and alpha from R0, through inputs D and G. */
+/* The final combiner takes both color and alpha from R0, through inputs D and G. */
 enum { TRAIL_FINAL_ALPHA_R0 = (PORT_INPUT_ALPHA | PORT_REG_R0) << PORT_FINAL_G_SHIFT };
 
 /* Build the trail's color and alpha stages. The blend mode determines
    whether vertex alpha fades color, alpha, both or neither. */
 static void port_level_trail_program(struct port_level_trail const *one, D3DPIXELSHADERDEF *p)
 {
-	/* The bright core takes three colour stages. A plain trail takes one. */
+	/* The bright core takes three color stages. A plain trail takes one. */
 	int const fade_stage = one->bright_core ? 3 : 1;
 	memset(p, 0, sizeof(*p));
 	p->PSTextureModes = PORT_MODE_FLAT;
@@ -133,7 +133,7 @@ static void port_level_trail_program(struct port_level_trail const *one, D3DPIXE
 	}
 
 	/* The blend mode determines how vertex alpha fades the trail.
-	   Premultiplied alpha applies the fade to both alpha and colour. */
+	   Premultiplied alpha applies the fade to both alpha and color. */
 	switch (one->blend)
 	{
 	case TRAIL_ALPHA: case TRAIL_PREMULTIPLIED:

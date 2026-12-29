@@ -2,7 +2,7 @@
 #
 # Edit the profile made at the start and choose the second entry (0x2f).
 # c_multiplayer_settings_edit_list::handle_item opens the model (0x34),
-# the four colours (each has its own screen class with ID 0x32) and the
+# the four colors (each has its own screen class with ID 0x32) and the
 # two emblem pages (emblem_screen_id selects 0x31 or 0xe9).
 #
 # B restores the previous settings (c_profile_setting_screen::on_event).
@@ -11,7 +11,7 @@
 # Times count seconds from the start of gamepad input. A d-pad tap lasts
 # one read, so the focus moves once at any frame rate.
 # [0x26 1/6] means screen 0x26 with row 1 of 6 in focus before the press.
-# ?/18 accepts any row of 18. New profiles get random colours and emblems.
+# ?/18 accepts any row of 18. New profiles get random colors and emblems.
 # With --ready the runner appends each step to a script copy the game reads.
 # It sends each press as a tap when the screen and row match or time runs out.
 # See port/menus/docs/screens.md and port/menus/docs/writing_a_path.md.
@@ -29,17 +29,17 @@
 359   press a-button 8        # multiplayer settings [0x2f 1/7]: A on its first entry (the model)
 384   press b-button 8        # model [0x34 1/2]: B back to the multiplayer settings
 409   tap dpad-down           # multiplayer settings [0x2f 1/7]: focus to its second entry
-421   press a-button 8        # multiplayer settings [0x2f 2/7]: A on the second entry (the first colour)
-446   press b-button 8        # colour [0x32 ?/18]: B back to the multiplayer settings
+421   press a-button 8        # multiplayer settings [0x2f 2/7]: A on the second entry (the first color)
+446   press b-button 8        # color [0x32 ?/18]: B back to the multiplayer settings
 471   tap dpad-down           # multiplayer settings [0x2f 2/7]: focus to its third entry
-483   press a-button 8        # multiplayer settings [0x2f 3/7]: A on the third entry (the second colour)
-508   press b-button 8        # colour [0x32 ?/18]: B back to the multiplayer settings
+483   press a-button 8        # multiplayer settings [0x2f 3/7]: A on the third entry (the second color)
+508   press b-button 8        # color [0x32 ?/18]: B back to the multiplayer settings
 533   tap dpad-down           # multiplayer settings [0x2f 3/7]: focus to its fourth entry
-545   press a-button 8        # multiplayer settings [0x2f 4/7]: A on the fourth entry (the third colour)
-570   press b-button 8        # colour [0x32 ?/18]: B back to the multiplayer settings
+545   press a-button 8        # multiplayer settings [0x2f 4/7]: A on the fourth entry (the third color)
+570   press b-button 8        # color [0x32 ?/18]: B back to the multiplayer settings
 595   tap dpad-down           # multiplayer settings [0x2f 4/7]: focus to its fifth entry
-607   press a-button 8        # multiplayer settings [0x2f 5/7]: A on the fifth entry (the fourth colour)
-632   press b-button 8        # colour [0x32 ?/18]: B back to the multiplayer settings
+607   press a-button 8        # multiplayer settings [0x2f 5/7]: A on the fifth entry (the fourth color)
+632   press b-button 8        # color [0x32 ?/18]: B back to the multiplayer settings
 657   tap dpad-down           # multiplayer settings [0x2f 5/7]: focus to its sixth entry
 669   press a-button 8        # multiplayer settings [0x2f 6/7]: A on the sixth entry (the first emblem screen)
 694   press b-button 8        # emblem [0x31 ?/64]: B back to the multiplayer settings

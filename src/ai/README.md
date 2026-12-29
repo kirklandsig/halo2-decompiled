@@ -1,10 +1,8 @@
 # Artificial intelligence: what characters notice, decide and do
 
-An actor is the mind of a character that the game controls. It controls a unit, the body that walks, drives and shoots,
-or leads a whole swarm of small creatures. Nearby actors of one team form a
-clump and share what they know. A prop is the clump's record of one object or swarm. Each actor has its own reference to
-the prop, which says how much that actor has noticed. This folder holds the life, senses, memory, aim and fire of an
-actor, six subfolders the rest.
+An actor controls a unit or leads a swarm. Nearby actors on one team form a clump and share knowledge.
+A prop is the clump's record of an object or swarm. Each actor's reference to the prop records
+how much that actor has noticed.
 
 ## How it works
 
@@ -13,7 +11,9 @@ actor, six subfolders the rest.
    in this order. In multiplayer the AI stays off. A distributed client gets the actors' controls from the host.
 2. **An actor's life.** [`actor_create_from_placement`](actor_lifecycle.cpp) creates a unit with its weapons, or a
    swarm, at a starting location of a squad. [`actor_create`](ai.cpp) makes the actor and starts its root behavior. When
-   the unit dies, [`actor_remove_and_adjust_drops`](actor_lifecycle.cpp) frees the actor and settles the drops.
+   the unit dies, [`unit_on_death`](../characters/unit_object_type.cpp) handles the weapons it carries.
+   [`actor_remove_and_adjust_drops`](actor_lifecycle.cpp) can change ammunition, grenades and the delay before
+   the weapons drop. It then frees the actor.
 3. **One turn.** [`actor_update_all`](actor_lifecycle.cpp) first notes where the active actors are and how they move.
    Then [`actor_run_behavior_tick`](actor_lifecycle.cpp) gives each one its turn: sense, judge, decide, act.
 4. **Senses and memory.** [`actor_refresh_sight_and_memory`](prop_tracking_and_hazards.cpp) goes through the actor's
@@ -27,11 +27,11 @@ actor, six subfolders the rest.
    [`actor_update_threat_and_friendly_fire`](actor_threat_assessment.cpp) turns the threat into a pressure,
    `smoothed_threat`, which rises fast and falls slowly. Triggers for cover and retreat read it.
 6. **The decision.** [`actor_behavior_run_decision_step`](behaviors/actor_behavior_choice.cpp) chooses a behavior. The
-   behavior sets a movement goal and says where to aim and whether to fire. For a swarm,
+   behavior sets a movement goal and can ask the unit to aim and fire. For a swarm,
    [`swarm_update`](swarms/swarm_update.cpp) steers the creatures. The next step is for units.
 7. **Aim and fire.** After the steering, [`actor_update_looking`](actor_aim_and_gaze.cpp) turns these wishes into
-   directions for body, weapon and eyes. [`actor_update_weapon_fire`](actor_firing_update.cpp) fires in bursts or throws
-   a planned grenade. [`actor_apply_unit_controls`](actor_lifecycle.cpp) hands the result to the unit.
+   directions for body, weapon and eyes. [`actor_update_weapon_fire`](actor_firing_update.cpp) checks `allow_fire` for a burst
+   and gives a planned grenade priority. [`actor_apply_unit_controls`](actor_lifecycle.cpp) hands the result to the unit.
 
 ### The subfolders
 
@@ -46,10 +46,11 @@ actor, six subfolders the rest.
 
 - [actor_lifecycle.cpp](actor_lifecycle.cpp) shows an actor from its first weapon to its death. Begin with
   `actor_run_behavior_tick`.
-- [actor_props.cpp](actor_props.cpp) shows how an actor notices you. See also [What an actor
-  remembers](../../docs/notes/actor_memory.md).
-- [actor_threat_assessment.cpp](actor_threat_assessment.cpp) shows how well an actor sees and hears and whom it attacks.
-  `actor_score_target` gives the points.
+- To see how an actor spots you, start with the line of sight in [`prop_ref_update_awareness`](prop_tracking_and_hazards.cpp).
+  [`prop_rate_visibility`](actor_props.cpp) checks blindness and camouflage, then
+  [`actor_rate_visual_detection`](actor_threat_assessment.cpp) tests range and direction.
+- For hearing start at [`prop_rate_audibility`](actor_props.cpp). [`actor_score_target`](actor_threat_assessment.cpp)
+  gives the points for choosing a target. See also [What an actor remembers](../../docs/notes/actor_memory.md).
 - [actor_firing_update.cpp](actor_firing_update.cpp) shows when an actor fires. See also the notes on
   [firing](../../docs/notes/firing.md) and on [aim and gaze](../../docs/notes/gaze.md).
 - [How an enemy decides to take cover](behaviors/README.md#how-an-enemy-decides-to-take-cover) follows one decision to
@@ -83,7 +84,7 @@ actor, six subfolders the rest.
 
 | File | What it holds |
 | --- | --- |
-| [ai_clumps.cpp](ai_clumps.cpp) [.h](../../include/ai/ai_clumps.h) | Groups nearby allies and shares knowledge of objects, threats and casualties |
+| [ai_clumps.cpp](ai_clumps.cpp) [.h](../../include/ai/ai_clumps.h) | Groups nearby allies and shares knowledge of objects, threats and casualties. For a survivor's response see [`actor_on_ally_death`](actor_props.cpp) |
 | [ai_clump_iterators.cpp](ai_clump_iterators.cpp) [.h](../../include/ai/ai_clump_iterators.h) | Walks over the actors of a clump and over one actor's references to props |
 | [ai_team_sides.cpp](ai_team_sides.cpp) [.h](../../include/ai/ai_team_sides.h) | Groups teams by player allegiance for shared sightings and dialogue queues |
 | [ai_assault.cpp](ai_assault.cpp) [.h](../../include/ai/ai_assault.h) | Starts a group assault after three counted losses among actors marked for assault with no gap over ten seconds. Handles its end and both callouts |
@@ -92,7 +93,7 @@ actor, six subfolders the rest.
 
 | File | What it holds |
 | --- | --- |
-| [actor_props.cpp](actor_props.cpp) [.h](../../include/ai/actor_props.h) | Allocates tracking records, rates sights and sounds and handles first notice and forgetting |
+| [actor_props.cpp](actor_props.cpp) [.h](../../include/ai/actor_props.h) | Tracks sights, sounds, first notice and forgetting. `actor_on_ally_death` can request retreat when a nearby leader dies or pursuit after a death in the actor's class |
 | [prop_tracking_and_hazards.cpp](prop_tracking_and_hazards.cpp) [.h](../../include/ai/prop_tracking_and_hazards.h) | Updates what an actor perceives, loses and remembers and picks the hazard that it watches |
 | [actor_object_knowledge.cpp](actor_object_knowledge.cpp) [.h](../../include/ai/actor_object_knowledge.h) | Compares report times, refreshes memory and restarts searches when remembered positions change |
 | [actor_threat_assessment.cpp](actor_threat_assessment.cpp) [.h](../../include/ai/actor_threat_assessment.h) | Rates sight and hearing, weighs threats, chooses combat targets and checks for friendly fire |

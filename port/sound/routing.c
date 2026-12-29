@@ -27,7 +27,7 @@ static inline __attribute__((always_inline)) unsigned speaker_for_bin(DWORD bin)
 {
     static const unsigned char speakers[] = {
         [bin_direct_front_left] = speaker_front_left, [bin_direct_front_right] = speaker_front_right,
-        [bin_centre] = speaker_centre, [bin_low] = speaker_low,
+        [bin_center] = speaker_center, [bin_low] = speaker_low,
         [bin_direct_rear_left] = speaker_rear_left, [bin_direct_rear_right] = speaker_rear_right,
         [bin_front_left] = speaker_front_left, [bin_front_right] = speaker_front_right,
         [bin_rear_left] = speaker_rear_left, [bin_rear_right] = speaker_rear_right
@@ -115,7 +115,7 @@ static struct sound_pair fold(unsigned speaker)
         return (struct sound_pair){1, 0};
     case speaker_front_right:
         return (struct sound_pair){0, 1};
-    case speaker_centre: return (struct sound_pair){surround, surround};
+    case speaker_center: return (struct sound_pair){surround, surround};
     case speaker_rear_left:
         return (struct sound_pair){surround, 0};
     case speaker_rear_right:
@@ -144,10 +144,10 @@ static struct sound_pair *own_speaker(struct sound_mix *mix, unsigned speaker, s
             gain->right = 0;
         return is_rear(speaker) ? mix->rear : mix->dry;
     }
-    if (speaker == speaker_centre || speaker == speaker_low) {
+    if (speaker == speaker_center || speaker == speaker_low) {
         double middle = (gain->left + gain->right) / 2;
-        *gain = speaker == speaker_centre ? (struct sound_pair){middle, 0} : (struct sound_pair){0, middle};
-        return mix->centre_low;
+        *gain = speaker == speaker_center ? (struct sound_pair){middle, 0} : (struct sound_pair){0, middle};
+        return mix->center_low;
     }
     return NULL;
 }
@@ -469,11 +469,11 @@ static void route_to_speakers(struct route_block *block, unsigned route, enum in
     }
     /* It is the gain before the speaker's share that glides. Both ends of the glide then take that share. */
     struct path_gain path = block_gain(block, route_paths * route, gain);
-    if (mix->centre_low && channel == own_channel && (speaker == speaker_centre || speaker == speaker_low)) {
-        sound_sum_add_middle(mix->centre_low, direct, frames, &path, speaker == speaker_low);
+    if (mix->center_low && channel == own_channel && (speaker == speaker_center || speaker == speaker_low)) {
+        sound_sum_add_middle(mix->center_low, direct, frames, &path, speaker == speaker_low);
         return;
     }
-    struct sound_pair *speaker_sums = mix->centre_low ? own_speaker(mix, speaker, &path.to) : NULL;
+    struct sound_pair *speaker_sums = mix->center_low ? own_speaker(mix, speaker, &path.to) : NULL;
     if (speaker_sums) {
         own_speaker(mix, speaker, &path.from);
     } else {
@@ -578,7 +578,7 @@ void sound_route_paths(struct sound_mix *mix, const struct route_source *input,
     }
     if (!volume && !glide)
         return;
-    if (!mix->centre_low && v->routed && input->channels == 1)
+    if (!mix->center_low && v->routed && input->channels == 1)
         block.fold_scale = front_and_rear(v, block.positional ? &block.split : NULL);
 
     /* its routes */

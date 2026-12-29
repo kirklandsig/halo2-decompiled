@@ -9,7 +9,7 @@
 
    The picture is the largest of the frame's shape that the window's inside holds, or
    of a shape a third wider with HALO2_PORT_WIDESCREEN=1, with which the game draws for
-   a wide screen (port/runtime/console.c). It is centred, with black bars round it.
+   a wide screen (port/runtime/console.c). It is centered, with black bars round it.
    HALO2_PORT_WINDOW_FIT=whole uses the largest whole multiple of the frame height
    that fits at the chosen shape. The width rounds to the nearest pixel. If no
    whole multiple fits, the picture uses the largest size that fits.
@@ -494,7 +494,7 @@ void port_window_draw(unsigned char *area, size_t area_pitch, const unsigned cha
 			port_window_black(row, area_width);
 			continue;
 		}
-		/* the frame's row nearest this row's centre. The same as the last one: that is copied */
+		/* the frame's row nearest this row's center. The same as the last one: that is copied */
 		source = ((2 * (y - top) + 1) * height) / (2 * down);
 		if (have_previous_row && source == last)
 		{
