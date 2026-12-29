@@ -20,7 +20,6 @@ from measures.rules import clock_within, is_grown, judge_level
 from measures.variant import variant_values
 from measures.variant_steps import compare_played_variant, previous_settings
 from measures.vehicles import board_vehicle, drive_vehicle
-from runner import ROOT
 from runner.memory import read_block, read_word
 
 
@@ -70,7 +69,7 @@ def game_holds(probe, name):
     got = read_game(probe.mem, probe.at)
     before = previous_settings({"what": "plays", "variant": name}, probe.results)
     verdicts = [] if before is None else compare_played_variant(variant_values(got["variant"]), before)
-    probe.said(verdicts + judge_level(probe, got, weapon_choices(ROOT)))
+    probe.said(verdicts + judge_level(probe, got, weapon_choices()))
 
 
 def game_over(probe):

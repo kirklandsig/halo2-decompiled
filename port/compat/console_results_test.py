@@ -38,7 +38,8 @@ def playlist_name_lives(compiler, folder):
     Return True if that call follows matchmaking_hopper_get_name and precedes
     LLVM's marker for the end of the buffer's lifetime. Check the marker directly
     because the bytes can survive on the stack."""
-    command = compiler.command("src/settings_and_options_screens.cpp", folder, plain_floats=True)
+    command = compiler.command(game_tests.source_tree.path_of("settings_and_options_screens.cpp"), folder,
+                               plain_floats=True)
     code = game_tests.run(command + ["-O2", "-S", "-emit-llvm", "-o", "-"]).stdout
     row = re.search(r"^define [^\n]*bind_item_row@c_playlist_saved_game_file_list.*?^}", code, re.M | re.S)
     end = row.group().index("@llvm.lifetime.end.p0(i64 32,") if row else 0

@@ -62,7 +62,7 @@ what the hardware did:
 - A pitch counts from the mixer's 48,000 frames a second and not from the sound's
   own rate: `48000 * 2^(pitch / 4096)`. The game's writer starts from -501 for a
   sound of 44,100, -4597 for 22,050 and -2396 for 32,000
-  ([its limits](../../../src/sound_driver_channel_properties.cpp)). A sound the game gives no pitch
+  ([its limits](../../../src/sound/sound_driver_channel_properties.cpp)). A sound the game gives no pitch
   plays at its own rate.
 - Between two samples the mixer draws a straight line, also over the edge of a loop
   or of two packets.
@@ -73,7 +73,7 @@ what the hardware did:
 ## Levels and the way to the speakers
 
 The game writes a level in hundredths of a decibel, `2000 * log10(gain)`
-([conversion](../../../src/sound_driver_voices_and_fades.cpp)). At -6400 and below it is silence, at
+([conversion](../../../src/sound/sound_driver_voices_and_fades.cpp)). At -6400 and below it is silence, at
 0 full level. A voice's own level, each send's and each bin's headroom multiply;
 the sums are floating point and become 16 bits once, at the end.
 
@@ -109,7 +109,7 @@ list, silent while the game leaves it out, and falls and rises in a line too.
 
 ## Placed sounds
 
-Only a voice made for it is placed ([the game's set-up](../../../src/sound_driver_voices_and_fades.cpp)).
+Only a voice made for it is placed ([the game's set-up](../../../src/sound/sound_driver_voices_and_fades.cpp)).
 The game keeps each player's listener itself and gives every place as seen by the
 player who hears the sound, so the device's listener never moves. The game also
 works out how a sound falls off with distance, its cone and its Doppler shift, and
@@ -128,9 +128,9 @@ loud on two speakers wherever it stands, and never louder than the game's number
 sound of one channel that the game shares among the speakers itself, and for another player's voice in
 a map; a side of it that has only a rear bin keeps that bin's level. Two of the game's own rules agree
 with it: it counts a sound at four speakers as the root of their squares
-([its levels](../../../src/sound_driver_channel_properties.cpp)), and on two speakers its own sends
+([its levels](../../../src/sound/sound_driver_channel_properties.cpp)), and on two speakers its own sends
 move a sound from behind to the front as loud as it is
-([its sends](../../../src/sound_stream_codecs.cpp)).
+([its sends](../../../src/sound/sound_stream_codecs.cpp)).
 
 **The centre** goes to each side at 0.7071. The game has separate centre levels
 for stereo and surround. When the game sends another player's voice evenly to
@@ -140,7 +140,7 @@ level. On two speakers each side then gets 1 + 0.7071 times that level.
 ## Filters, oscillators and envelopes
 
 **The low-pass** is the loop of two integrators that the game's two numbers belong
-to ([their writers](../../../src/sound_filter_coefficients.cpp),
+to ([their writers](../../../src/sound/sound_filter_coefficients.cpp),
 [public description](https://ccrma.stanford.edu/~jos/svf/)): `band += step * (x -
 low - damping * band)`, then `low += step * band`. The step is `2 * sin(pi * corner /
 rate)`, written as a logarithm of 4,096 steps an octave, and the damping is the
@@ -158,15 +158,15 @@ depth moves the pitch by up to 32 of the 4,096 pitch steps in an octave.
 **The envelope** counts 93.75 steps a second, 512 frames each: a rise at the start,
 and a fall after the game lets go of a sound.
 
-The game sets the [oscillators](../../../src/sound_driver_channels.cpp) and
-the [envelope](../../../src/sound_stream_codecs.cpp). The mixer applies both
+The game sets the [oscillators](../../../src/sound/sound_driver_channels.cpp) and
+the [envelope](../../../src/sound/sound_stream_codecs.cpp). The mixer applies both
 in `modulation.c`.
 
 ## Speech by radio
 
 The scripts of ten levels play some lines by radio. The game sends them through a low-pass at 1,200 Hz to
 bin 13. There one of the console's effect programs distorted the sound. The game describes the effect in seven
-numbers ([its writer](../../../src/sound_transmission_and_effects.cpp)): a level, and three for each of two equalizers,
+numbers ([its writer](../../../src/sound/sound_transmission_and_effects.cpp)): a level, and three for each of two equalizers,
 one before the distortion and one behind it: the frequency in the middle of its band, the gain there, and its quality.
 The lower the quality, the wider the band. The lines by radio ask for a level of 0.25 or 0.2,
 for 30 dB less around 120 Hz before the distortion and for 30 dB less around 80 Hz behind it. The input that reads the
@@ -182,7 +182,7 @@ click of the mixer.
 ## Rooms
 
 The game programs two rooms, for the two places nearest to the player, and fades each in and out
-([its writer](../../../src/sound_driver_channels.cpp)). A sound reaches them through bin 10, a placed one whole,
+([its writer](../../../src/sound/sound_driver_channels.cpp)). A sound reaches them through bin 10, a placed one whole,
 whichever way the listener looks. Each room comes back through four returns, two in front and two behind, whose levels
 the game sets.
 

@@ -4,7 +4,7 @@
 // @part a agree: selected fields of the render request apart from its depth group type
 // @part b differ: the depth group type
 
-#include "../../../src/visible_object_submit.cpp"
+#include "../../../src/rendering/visible_object_submit.cpp"
 #include "numbers.h"
 
 s_render_view_storage g_render_view_storage;

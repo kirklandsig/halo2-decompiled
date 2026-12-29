@@ -333,7 +333,7 @@ int __stdcall XNetQosServiceLookup(DWORD zero0, DWORD zero1, XNQOS **result)
    (online_native.cpp) and the transport starts. Without an account sign-in fails at once (online_logon_add_user)
    and g_online_logon_task_index stays NONE. With an account the sign-in
    task starts but ends without a service (online_accounts.cpp).
-   online_logon_connected() (the sign-in test, include/online_tasks.h)
+   online_logon_connected() (the sign-in test, include/network/online/online_tasks.h)
    stays false either way. Almost every other call is behind that test
    (online_task_new_if_logged_on 0x6b730, or the test itself), so it is never
    reached. A task-starting call here fails and hands back no task, and

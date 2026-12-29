@@ -48,4 +48,4 @@ Either way, a jump with a direction sets `has_jump_velocity` and saves the direc
 and both launch speeds. At takeoff, `actor_apply_jump_velocity` uses them to replace
 the velocity on foot, then clears the flag.
 
-[actor_path_maneuvers.cpp](../../src/actor_path_maneuvers.cpp) · [actor_biped_steering.cpp](../../src/actor_biped_steering.cpp)
+[actor_path_maneuvers.cpp](../../src/ai/movement/actor_path_maneuvers.cpp) · [actor_biped_steering.cpp](../../src/ai/movement/actor_biped_steering.cpp)

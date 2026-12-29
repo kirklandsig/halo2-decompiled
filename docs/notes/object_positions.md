@@ -63,9 +63,9 @@ the requested damage state and the region's present flags, the game tries the sa
 with the flags clear.
 
 Even if no choice matches, the function calls the effect and physics routines and wakes
-the object and its parents. The [effect routine](../../src/effect_instances.cpp) refreshes
+the object and its parents. The [effect routine](../../src/effects/effect_instances.cpp) refreshes
 locations only for a valid effect in the first effect slot. The
-[physics routine](../../src/havok_world.cpp) rebuilds a component that uses a physics model
+[physics routine](../../src/physics/physlib_world.cpp) rebuilds a component that uses a physics model
 only if the region changes its physics permutation.
 
-[object_transforms.cpp](../../src/object_transforms.cpp) · [object_queries.cpp](../../src/object_queries.cpp) · [object_attachment.cpp](../../src/object_attachment.cpp) · [marker_accessors.cpp](../../src/marker_accessors.cpp) · [object_search.cpp](../../src/object_search.cpp)
+[object_transforms.cpp](../../src/objects/object_transforms.cpp) · [object_queries.cpp](../../src/objects/object_queries.cpp) · [object_attachment.cpp](../../src/objects/object_attachment.cpp) · [marker_accessors.cpp](../../src/maps/marker_accessors.cpp) · [object_search.cpp](../../src/objects/object_search.cpp)

@@ -1,4 +1,4 @@
-"""Compare Havok math, pair handling and storage routines in the retail XBE and the rebuilt executable.
+"""Compare the physics library's math, pair handling and storage routines in the retail XBE and the rebuilt executable.
 
 Run with pytest tests/test_physics_helpers.py. Supply Unicorn, the retail XBE
 and a full check's build/halo2.exe, build/halo2.map and build/report.json.
@@ -37,9 +37,9 @@ TARGETS = [0x315e70, 0x315ef0, 0x372500, 0x3725e0, 0x372680, 0x3726f0, 0x372730,
            0x372790, 0x3727d0, 0x372800, 0x3728b0, 0x3728c0, 0x372a40, 0x372a80, 0x372b50]
 RETAIL_TABLES = {"pointer": 0x43e528, "records": 0x43e52c, "reference": 0x452c30,
                  "handler": 0x43e534, "handler_base": 0x41387c, "volume_notifier": 0x413888}
-CLASSES = {"pointer": "c_havok_pointer_array_service", "records": "c_havok_text_record_service",
-           "reference": "c_havok_referenced_object", "handler": "s_havok_null_pair_listener",
-           "handler_base": "c_havok_broadphase_pair_listener", "volume_notifier": "c_havok_volume_pair_notifier"}
+CLASSES = {"pointer": "c_physlib_pointer_array_service", "records": "c_physlib_text_record_service",
+           "reference": "c_physlib_referenced_object", "handler": "s_physlib_null_pair_listener",
+           "handler_base": "c_physlib_broadphase_pair_listener", "volume_notifier": "c_physlib_volume_pair_notifier"}
 
 
 def put(memory, address, fmt, *values):
@@ -228,9 +228,9 @@ def machines():
         matches = {s.va for s in mapping.symbols if s.name.startswith("??_7" + name + "@@")}
         assert len(matches) == 1, (kind, matches)
         tables[kind] = matches.pop()
-    allocator = mapping.find("g_havok_memory_allocator")
+    allocator = mapping.find("g_physlib_memory_allocator")
     assert len(allocator) == 1
-    # 0x480118 is the retail address of g_havok_memory_allocator.
+    # 0x480118 is the retail address of g_physlib_memory_allocator.
     retail = Machine(Xbe(path), {v: v for v in TARGETS}, RETAIL_TABLES, 0x480118)
     compiled = Machine(Pe(ROOT / "build/halo2.exe"), entries, tables, allocator[0].va)
     # Slot 0 in each service vtable holds its deleting destructor.

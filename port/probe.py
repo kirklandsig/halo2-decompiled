@@ -29,6 +29,7 @@ also supplies the tools and settings for a Windows build on Linux."""
 import argparse
 import collections
 import concurrent.futures
+import functools
 import hashlib
 import importlib.util
 import json
@@ -41,6 +42,8 @@ import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.append(str(ROOT / "tools"))
+import source_tree  # noqa: E402  (where a file of the game lies)
 
 # ---------------------------------------------------------------------------
 # How a game file is compiled
@@ -49,13 +52,6 @@ ROOT = Path(__file__).resolve().parent.parent
 # port/platform goes before it.
 SHIM_HEADERS = ("xtl.h", "xonline.h", "xhv.h")
 
-
-def include_arguments(compat, platform):
-    """Search the compiler and platform headers before the game's headers and empty stand-ins."""
-    return ["-include", compat + "/msvc.h", "-I" + compat, "-I" + platform, "-Iinclude", "-Ibuild/port/shim"]
-
-
-INCLUDES = include_arguments("port/compat", "port/platform")
 
 GCC_FLAGS = ["-m32", "-msse", "-msse2", "-std=gnu++98", "-fsyntax-only", "-fms-extensions", "-fshort-wchar",
              "-malign-double", "-fpermissive", "-w", "-fmax-errors=50"]
@@ -149,8 +145,8 @@ def settings(**own):
     """Return the options that command() uses for the port's Linux build.
     Each keyword argument replaces one default."""
     usual = dict(compiler="clang", target="msvc-elf", std="gnu++11", cc="fastcall", host_dirs=[], strip_asm=False,
-                 compat="port/compat", platform="port/platform", as_written=False, plain_floats=False, game_build=False,
-                 no_game_build=False)
+                 tree=ROOT, compat="port/compat", platform="port/platform", as_written=False, plain_floats=False,
+                 game_build=False, no_game_build=False)
     return argparse.Namespace(**dict(usual, **own))
 
 
@@ -162,8 +158,16 @@ def ensure_shims():
             (shim / header).write_text("")
 
 
+@functools.lru_cache(maxsize=None)
+def game_folders(tree):
+    """The options that name the folders of a tree's headers and sources, read once for all files."""
+    return ["-I" + folder for folder in source_tree.include_folders(tree)]
+
+
 def includes(args):
-    return include_arguments(args.compat, getattr(args, "platform", "port/platform"))
+    """Search the compiler and platform headers before the game's headers and empty stand-ins."""
+    return ["-include", args.compat + "/msvc.h", "-I" + args.compat, "-I" + getattr(args, "platform", "port/platform"),
+            *game_folders(getattr(args, "tree", ROOT)), "-Ibuild/port/shim"]
 
 
 def with_std(flags, std):
@@ -425,12 +429,10 @@ def strip_ms_asm(text):
 
 
 def log_name(src):
-    """A file's log name without its extension: its name for files directly in src/,
+    """A file's log name without its extension: its name for one of the game's sources,
     its path with / turned into __ for any other."""
-    rel = os.path.relpath(src, "src")
-    if rel.startswith("..") or os.sep in rel:
-        rel = src
-    return os.path.splitext(rel)[0].replace(os.sep, "__")
+    name = os.path.basename(src) if source_tree.is_source(src) else src
+    return os.path.splitext(name)[0].replace(os.sep, "__")
 
 
 def compile_file(args, src, out_dir):
@@ -848,8 +850,8 @@ def options():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--tag", default="probe", help="the log folder under build/port (default: probe)")
     ap.add_argument("--jobs", type=int, default=8, help="files compiled at once (default: 8)")
-    ap.add_argument("--files", nargs="+", default=["src/*.cpp"],
-                    help="source files or globs, from the repository's root (default: src/*.cpp)")
+    ap.add_argument("--files", nargs="+",
+                    help="source files or globs, from the repository's root (default: every game file)")
     ap.add_argument("--compare", metavar="TAG", help="which files pass or fail otherwise than in that earlier run")
     ap.add_argument("--list", action="store_true", help="every failing file with its first error")
     ap.add_argument("--objects", action="store_true",
@@ -949,7 +951,7 @@ def comparison_lines(tag, before, files, failing):
 
 def main():
     args = options()
-    files = expand_files(args.files)
+    files = expand_files(args.files) if args.files else source_tree.sources()
     if not files:
         sys.exit("no files match %s" % " ".join(args.files))
     before = results_of(args.compare) if args.compare else None

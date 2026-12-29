@@ -25,7 +25,7 @@
    - a file the menus or every level take is missing (the three below), or
      there is no level's map beside them;
    - a map file is of another build of the game, is none at all, is cut
-     short (its header, include/map_tags_and_load_progress.h, names its own length,
+     short (its header, include/maps/map_tags_and_load_progress.h, names its own length,
      which the file must have), or has its length and an empty end, as a
      copy that broke off leaves it;
    - the fonts folder is missing, empty or a file, or lacks a font its own

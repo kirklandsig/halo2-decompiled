@@ -11,7 +11,7 @@
 # Open Quit and cancel with B. As long as the guest leads, this host gets the member's
 # quit dialog (ID 0x37 on choice screen 0x7).
 # When the guest quits, network_session_remove_member in
-# src/network_session_host_and_peers.cpp gives the lead to member 0, the first remaining
+# src/network/network_session_host_and_peers.cpp gives the lead to member 0, the first remaining
 # copy. Here that is the host. Open Quit again and cancel the leader's dialog (ID 0xa1 on
 # the same screen).
 # End Game is now the last pause entry. Confirm it. After the third copy leaves, press B

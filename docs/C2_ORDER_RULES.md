@@ -55,8 +55,8 @@ The result wraps at 16 bits.
 - The review rules exclude changes whose only purpose is to shift a temporary's id.
 - When a shared inline helper first refers to several members, the helper determines their order of first
   appearance. Changing that order in the helper affects every caller. See the calls to `dot3f` in
-  `actor_find_open_direction` in [actor aim](../src/actor_aim_and_gaze.cpp) and to `cross3f_staged` in
-  `light_shape_build_projections` in [lights](../src/dynamic_lights.cpp).
+  `actor_find_open_direction` in [actor aim](../src/ai/actor_aim_and_gaze.cpp) and to `cross3f_staged` in
+  `light_shape_build_projections` in [lights](../src/rendering/dynamic_lights.cpp).
 
 ## 2. Register colouring ties
 
@@ -114,12 +114,12 @@ program (12,798 functions) show where that ends. Below, "changed" counts the fun
   they call came into their file or left it, or their constants have another place.
 
   When the check refuses the flags of the new file, the function goes to another file with its old flags or gets a
-  small one, as in [particle_tag_interface.cpp](../src/particle_tag_interface.cpp).
+  small one, as in [particle_tag_interface.cpp](../src/effects/particle_tag_interface.cpp).
 - **The order matters in two groups of functions that call each other.** With all 1,087 files of the whole-program
   pass in a random order, 42 functions change: the hand-over of a network session
-  ([network_session_host_and_peers.cpp](../src/network_session_host_and_peers.cpp),
-  [party_and_match_sessions.cpp](../src/party_and_match_sessions.cpp),
-  [network_session_client.cpp](../src/network_session_client.cpp)) and what it reaches. With all files in the order of
+  ([network_session_host_and_peers.cpp](../src/network/network_session_host_and_peers.cpp),
+  [party_and_match_sessions.cpp](../src/network/party_and_match_sessions.cpp),
+  [network_session_client.cpp](../src/network/network_session_client.cpp)) and what it reaches. With all files in the order of
   their addresses, 283 change, most of them in the characters' AI. With 60 or 200 files at random places, none did.
 - **Declarations, records and constants move freely between headers.** A file then has to include the header that
   declares what it names. Some files got a name through another header and need an include of their own.

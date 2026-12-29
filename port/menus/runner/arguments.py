@@ -3,7 +3,7 @@ import argparse
 import os
 import re
 
-from runner import GAME_SOURCE, MENUS_OUT, PLAY_RUN, PORT_OUT, WINPLAY_OUT, WINPLAY_RUN
+from runner import MENUS_OUT, PLAY_RUN, PORT_OUT, WINPLAY_OUT, WINPLAY_RUN
 from runner.pictures_drawn import DRAW_FRAMES_MOST, draw_frames_env
 from runner.ready import READY_LEAST, READY_MOST
 from runner.script_copies import PACE_LEAST
@@ -67,7 +67,6 @@ def parser(summary):
     ap.add_argument("--menus-out", help=argparse.SUPPRESS)
     ap.add_argument("--winplay-out", default=WINPLAY_OUT, help=argparse.SUPPRESS)
     ap.add_argument("--port-out", default=PORT_OUT, help=argparse.SUPPRESS)
-    ap.add_argument("--src", default=GAME_SOURCE, help=argparse.SUPPRESS)
     return ap
 
 

@@ -75,7 +75,7 @@ UNIT_INDEX = "unit=g_player_records->0x44->0x2c"
 UNIT = object_spec("unit")
 PLACE, FACING, VITALITY = UNIT + "0x64:float3", UNIT + "0x18c:float3", UNIT + "0xe4:float4"
 TEAM = UNIT + "0x138:2"
-# the numbers of the weapons in its right hand and in its left one, a byte each (include/unit_record.h), and two counts
+# the numbers of the weapons in its right hand and in its left one, a byte each (unit_record.h), and two counts
 # of a byte, the grenades of each kind
 HELD, GRENADES = UNIT + "0x212:2", UNIT + "0x23e:2"
 CHARGE_SPENT_LIMIT = 0.98   # at this fraction spent, count an energy weapon as empty
@@ -93,7 +93,7 @@ def weapon_specs(i):
     """Return the watches for weapon slot i of the unit's four slots.
     Look up each watch in reads to get the handle, the first magazine's rounds and the fraction of
     charge spent. The round count packs two 16-bit counts, reserve first and loaded second
-    (src/weapons.cpp). The fraction is 0 for a weapon with a magazine and 1 for a spent energy weapon."""
+    (src/weapons/weapons.cpp). The fraction is 0 for a weapon with a magazine and 1 for a spent energy weapon."""
     name = "wp%d" % i
     weapon = object_spec(name)
     return WeaponSpecs("%s=%s0x%x" % (name, UNIT, 0x218 + 4 * i),
@@ -149,13 +149,13 @@ def weapon_held(reads, hand=RIGHT):
     return reads.get(weapon_specs(slot).handle) if slot is not None and slot < WEAPON_SLOTS else None
 
 
-# what the unit sits in: an object's parent (include/slot_handler.h), the unit's seat there (src/units.cpp), and the
+# what the unit sits in: an object's parent (slot_handler.h), the unit's seat there (units.cpp), and the
 # parent's place, forward, up and velocity. A seated unit's own place is one in its vehicle
 RIDE, RIDE_SEAT = "ride=" + UNIT + "0x14", UNIT + "0x1fc:2"
 RIDE_OBJECT = object_spec("ride")
 RIDE_READS = [RIDE, RIDE_SEAT] + [RIDE_OBJECT + "0x%x:float3" % o for o in (0x64, 0x70, 0x7c, 0x88)]
 # the vehicle's seats, by its definition: their count and their list, SEAT_SIZE each, the flags first
-# (src/unit_object_type.cpp); a seat with one of SEAT_CLOSED is no comrade's: a place to board from, or
+# (src/characters/unit_object_type.cpp); a seat with one of SEAT_CLOSED is no comrade's: a place to board from, or
 # one that no player may take
 RIDE_ROOM = ["ridekind=" + RIDE_OBJECT + "0x0"] + [
     definition_spec("ridekind") + "0x%x" % o for o in (0x1c8, 0x1cc)]
@@ -180,8 +180,8 @@ SWITCHES, SWITCH_RECORDS = "g_scenario->0x130", 12
 SWITCH_SIZE, SWITCH_BYTES = 14, 3 * 2
 DIFFICULTY = "g_current_game->0x132:2"
 SCENE = "g_cutscene_globals->0x4"                       # whether a scene of the level plays: its byte at +5
-CHECKPOINT = "g_game_state_globals+0x2518"               # the tick of the last checkpoint (src/game_state_memory.cpp)
-# the volumes that kill (include/kill_volumes.h): one with a number other than -1 kills a unit inside it while
+CHECKPOINT = "g_game_state_globals+0x2518"               # the tick of the last checkpoint (game_state_memory.cpp)
+# the volumes that kill (include/scripts/kill_volumes.h): one with a number other than -1 kills a unit inside it while
 # that number's bit is clear
 KILL_BITS = ("g_kill_volume_globals->0x0", "g_kill_volume_globals->0x4")
 
@@ -243,7 +243,7 @@ def script_object_specs(n):
 
 
 def device_specs(n):
-    """The handle of a device, its place, its power and its position (src/devices.cpp): how far it has gone, 0 to 1."""
+    """The handle of a device, its place, its power and its position (devices.cpp): how far it has gone, 0 to 1."""
     handle, obj = script_object_specs(n)
     return DeviceSpecs(handle, obj + "0x64:float3", obj + "0x134:float", obj + "0x140:float")
 
@@ -276,10 +276,10 @@ def node_address(address, record):
     return address + struct.unpack_from("<h", record, NODE_OFFSET)[0]
 
 
-# ---- the actors (g_actors, include/squads.h)
+# ---- the actors (g_actors, include/ai/squads/squads.h)
 ACTORS_WATCHED = 32
 ACTOR_SIZE = 0x888
-# what the actors know of (the pool g_prop_references; s_prop_node_view in include/slot_handler.h): its records, how
+# what the actors know of (the pool g_prop_references; s_prop_node_view in slot_handler.h): its records, how
 # many of them may be in use, the size of one, and in it the object, how well the actor sees that, and the next one the
 # actor knows of (sights in enemies.py)
 KNOWN, KNOWN_HIGH_WATER, KNOWN_SIZE = "g_prop_references->0x44", "g_prop_references->0x38", 0x3c

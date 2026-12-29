@@ -2,7 +2,7 @@
 // integers and the order in which the squares of a wheel direction's components are added.
 // @flags -DPORT_X86_IN_C
 
-#include "../../../src/vehicle_ground_forces.cpp"
+#include "../../../src/vehicles/vehicle_ground_forces.cpp"
 #include "check.h"
 
 static void port_whole_numbers(void)

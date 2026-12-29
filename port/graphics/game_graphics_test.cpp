@@ -3,7 +3,7 @@
    push buffer reservations and releases. It creates the second with the push recorder on and checks
    that each reservation goes through the device.
 
-   test.py compiles src/texture_creation.cpp and src/push_buffer_reserve.cpp as game objects
+   test.py compiles src/rendering/texture_creation.cpp and src/rendering/push_buffer_reserve.cpp as game objects
    and links them with this test and the device. The first supplies the texture, cube, volume
    and palette creation functions, the map's palette headers, palette lookups and releases.
    The second reserves push buffer space for the game.

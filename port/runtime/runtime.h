@@ -34,8 +34,8 @@
 #define PORT_EXPORT(name, symbol) __typeof__(name) port_##name PORT_SYMBOL(name, symbol)
 
 /* calls the game declares itself (with its own types), not the platform
-   headers: havok_processor_clock.cpp (the performance counter) and
-   havok_debug_writer.cpp (debug output) */
+   headers: physlib_processor_clock.cpp (the performance counter) and
+   physlib_debug_writer.cpp (debug output) */
 int __stdcall QueryPerformanceCounter(long long *count);
 int __stdcall QueryPerformanceFrequency(long long *frequency);
 void __stdcall OutputDebugStringA(char const *text);

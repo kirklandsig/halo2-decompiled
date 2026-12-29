@@ -1,7 +1,7 @@
 /* port/checks/page_caches.c: the game's page caches under the address checker. Textures, geometry, animations and sounds
    each live in one piece of the console's memory that a manager of the game's cuts into blocks of whole pages
-   (include/physical_memory.h, src/physical_memory.cpp). The manager keeps no address, only page numbers, so the piece's
-   address is read from the global its owner keeps it in (src/texture_cache_bitmaps.cpp, geometry_cache_memory.cpp,
+   (physical_memory.h, physical_memory.cpp). The manager keeps no address, only page numbers, so the piece's
+   address is read from the global its owner keeps it in (texture_cache_bitmaps.cpp, geometry_cache_memory.cpp,
    animation_cache.cpp, sound_cache.cpp). The pages no block has are closed, and of a new block only the bytes its owner asked
    for are opened, with the rest of the 512 bytes they end in: the game reads an entry from the map file in whole sectors (the
    three callers round the size up so), on the console as here. A read or a write further past an entry's end is reported
@@ -52,7 +52,7 @@ void *PORT_CHECKS_CALL port_checks_decal(int32_t handle) PORT_CHECKS_WRAP(NAME_D
 
 volatile unsigned long port_checks_blocks_opened, port_checks_blocks_closed, port_checks_caches_marked;
 
-/* the game's page manager (include/physical_memory.h, s_page_cache_allocator:
+/* the game's page manager (include/memory/physical_memory.h, s_page_cache_allocator:
    0x70 bytes) and one of its blocks (s_physical_block: 0x18 bytes) */
 struct port_checks_manager
 {
@@ -346,7 +346,7 @@ void PORT_CHECKS_THIS port_checks_cache_pages(struct port_checks_manager *manage
 }
 
 /* the game asks where an entry of the decals' vertices lies
-   (src/render_visibility_lists.cpp): the piece starts as many pages before it as the
+   (src/rendering/render_visibility_lists.cpp): the piece starts as many pages before it as the
    entry's first page says */
 void *PORT_CHECKS_CALL port_checks_decal(int32_t handle)
 {

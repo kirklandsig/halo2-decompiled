@@ -4,7 +4,7 @@
 // The negative range has one more step than the positive range. The test covers inputs beyond both ends.
 // @part a differ: a sound effect's parameter
 
-#include "../../../src/sound_dsp_fixed_point.cpp"
+#include "../../../src/sound/sound_dsp_fixed_point.cpp"
 #include "numbers.h"
 
 static void port_test(void)

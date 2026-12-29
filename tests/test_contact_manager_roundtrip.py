@@ -31,11 +31,11 @@ EVENTS = STOP + 0x150, STOP + 0x160, STOP + 0x170
 @pytest.mark.parametrize('precision', [0x7f, 0x27f, 0x37f])
 def test_constructed_contact_manager_interface(solver_images, precision):
     retail, compiled, symbols = solver_images
-    constructor = member(symbols, '??0c_havok_contact_constraint_manager@@QAE@PAVc_havok_world_constraint_removal_view@@')
-    names = {0x30bdc0: 'c_havok_entity_constraint_list::havok_entity_add_constraint_listener',
-             0x30bcc0: 'c_havok_constraint_entity_view::havok_entity_remove_constraint_listener',
-             0x30d2b0: 's_havok_world_constraint_view::havok_world_add_constraint',
-             0x30ca30: 'c_havok_world_constraint_removal_view::havok_world_remove_constraint'}
+    constructor = member(symbols, '??0c_physlib_contact_constraint_manager@@QAE@PAVc_physlib_world_constraint_removal_view@@')
+    names = {0x30bdc0: 'c_physlib_entity_constraint_list::physlib_entity_add_constraint_listener',
+             0x30bcc0: 'c_physlib_constraint_entity_view::physlib_entity_remove_constraint_listener',
+             0x30d2b0: 's_physlib_world_constraint_view::physlib_world_add_constraint',
+             0x30ca30: 'c_physlib_world_constraint_removal_view::physlib_world_remove_constraint'}
     for seed in range(32):
         data = bytearray(65536)
         put(data, MANAGER + 4, 'H', 0x120)
@@ -67,7 +67,7 @@ def test_constructed_contact_manager_interface(solver_images, precision):
                 put(data, array + 4 * j, 'I', 0 if j == 1 else listener)
         results = []
         for uc, original in [(retail, True), (compiled, False)]:
-            uc.mem_write(0x480118 if original else address(symbols, 'g_havok_memory_allocator'), struct.pack('<I', ALLOCATOR))
+            uc.mem_write(0x480118 if original else address(symbols, 'g_physlib_memory_allocator'), struct.pack('<I', ALLOCATOR))
             heap = data
             cursor = HEAP + 0x9000
             calls, snapshots, active = [], [], []
@@ -160,12 +160,12 @@ def test_constructed_contact_manager_interface(solver_images, precision):
                 nonlocal heap
                 heap = bytearray(execute(uc, entry, heap, args, MANAGER, hooks, precision))
                 normalized = bytearray(heap)
-                tables = [(0, 'c_havok_contact_constraint_manager', 0x415074),
-                          (0x10, 'c_havok_default_contact_constraint', 0x4153c8),
-                          (0x18, 'c_havok_default_contact_constraint', 0x4153b8)]
+                tables = [(0, 'c_physlib_contact_constraint_manager', 0x415074),
+                          (0x10, 'c_physlib_default_contact_constraint', 0x4153c8),
+                          (0x18, 'c_physlib_default_contact_constraint', 0x4153b8)]
                 if destroyed:
-                    tables = [(0, 'c_havok_referenced_object', 0x452c30), (0x10, 'c_sized_reference', 0x452c30),
-                              (0x18, 's_havok_constraint_interface', 0x415340)]
+                    tables = [(0, 'c_physlib_referenced_object', 0x452c30), (0x10, 'c_sized_reference', 0x452c30),
+                              (0x18, 's_physlib_constraint_interface', 0x415340)]
                 for offset, name, table in tables:
                     normalize_table(normalized, MANAGER - HEAP + offset, original, symbols, name, table)
                 snapshots.append(normalized)

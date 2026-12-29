@@ -255,14 +255,14 @@ def a_strikes_points_go_by_the_settings():
         points = points_of_a_strike({JUGGERNAUT_PENALTY: on}, JUGGERNAUT, {0: 0, 1: 0, 2: 0}, ones, 0, 1)
         assert points == wants, (on, ones)
     assert [FIELDS[n] for n in (SLAYER_BONUS, JUGGERNAUT_PENALTY)] == [("bit", 0xf0, 0), ("bit", 0xf0, 3)]
-    code = source_in_numbers("src/game_engine_defaults.cpp")
+    code = source_in_numbers("game_engine_defaults.cpp")
     code = code[code.index("void c_kill_scoring_engine::on_player_kill("):][:1200]
     assert re.search(r"if \(options\(\)->engine_flags & 1\)\s*\{\s*long bonus_points = 0;\s*"
                      r"if \(kill_award != -1 && kill_award >= 0 && kill_award <= 14\)\s*bonus_points = 1;", code)
     assert re.search(r"if \(victim_rank / 2 == 0\)\s*bonus_points\+\+;", code)
     costs = re.search(r"->(\w+)\.(\w+) && killer != -1 && [^{]*\{\s*game_engine_add_player_score\(-1, killer\);",
-                      source_in_numbers("src/juggernaut.cpp"))
-    assert costs and bit_place("include/globals.h", *costs.groups()) == FIELDS[JUGGERNAUT_PENALTY][2]
+                      source_in_numbers("juggernaut.cpp"))
+    assert costs and bit_place("globals.h", *costs.groups()) == FIELDS[JUGGERNAUT_PENALTY][2]
 
 
 def centered_sticks():
@@ -495,9 +495,9 @@ def a_shot_goes_by_who_fires_it_and_who_takes_it():
     for file, name, settings in (
             ("hill_and_territories", "c_hill_game_engine", (HILL_HIDES, HILL_HARMS, HILL_RESISTS)),
             ("juggernaut", "c_juggernaut_engine", (JUGGERNAUT_HIDES, JUGGERNAUT_HARMS, JUGGERNAUT_RESISTS))):
-        body = source_in_numbers("src/%s.cpp" % file).split("bool %s::player_has_bonus(" % name)[1].split("\n}")[0]
+        body = source_in_numbers("%s.cpp" % file).split("bool %s::player_has_bonus(" % name)[1].split("\n}")[0]
         asks = re.findall(r"== (\d)\)\s*result = g_current_game->(\w+)\.(\w+);", body)
-        places = dict((int(kind), bit_place("include/globals.h", record, bit)) for kind, record, bit in asks)
+        places = dict((int(kind), bit_place("globals.h", record, bit)) for kind, record, bit in asks)
         assert places == {kind: FIELDS[n][2] for kind, n in enumerate(settings, 1)}, (file, asks, places)
 
 

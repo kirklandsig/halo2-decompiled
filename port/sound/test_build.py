@@ -4,8 +4,11 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "tools"))
+import source_tree  # noqa: E402
 SOUND = ROOT / "port" / "sound"
 OUT = ROOT / "build" / "port" / "sound"
 
@@ -141,16 +144,14 @@ def check_source_calls(declared, virtual):
     A call is the full or the member name followed by an opening parenthesis.
     A virtual method must also be called on the expected receiver."""
     called = set()
-    for folder in (ROOT / "src", ROOT / "include"):
-        for path in folder.rglob("*"):
-            if path.suffix in (".cpp", ".c", ".h", ".inl"):
-                called.update(re.findall(r"\b(\w+)\s*\(", strip_comments(path.read_text(errors="replace"))))
+    for path in source_tree.by_name().values():
+        called.update(re.findall(r"\b(\w+)\s*\(", strip_comments((ROOT / path).read_text(errors="replace"))))
     for call in declared | virtual:
         member = call.rsplit("_", 1)[-1].rsplit(".", 1)[-1]
         if call not in called and member not in called:
             raise RuntimeError(f"no source call for {call}")
-    media = strip_comments((ROOT / "src/sound_stream_codecs.cpp").read_text())
-    driver = strip_comments((ROOT / "src/sound_driver_channels.cpp").read_text())
+    media = strip_comments((ROOT / source_tree.path_of("sound_stream_codecs.cpp")).read_text())
+    driver = strip_comments((ROOT / source_tree.path_of("sound_driver_channels.cpp")).read_text())
     receivers = {"decoder": r"\bm_decoder", "stream": r"(?:\bstream->stream|\(\*stream\))"}
     for key in virtual:
         kind, method = key.split(".")
@@ -193,18 +194,18 @@ def game_support(game, name, log):
             body += ('void keep_send(c_sound_effects *e, s_mixbin_settings *bins) {\n'
                      '    e->c_sound_effects::add_send(0, 0, s_decibels(0ul), bins);\n}\n')
         path.write_text(body)
-        return compile_one(game + ["-fno-inline-functions", "-I" + str(ROOT / "src")], path, "game_", log)
-    return compile_one(game, ROOT / "src" / (name + ".cpp"), "game_", log)
+        return compile_one(game + ["-fno-inline-functions"], path, "game_", log)
+    return compile_one(game, ROOT / source_tree.path_of(name + ".cpp"), "game_", log)
 
 
 def startup_constants(game, log):
     # Compiles a copy of the game's float constants and returns the object.
     # Some game units start a writable global from a read-only constant that
-    # src/globals.cpp defines. The tests link those units without that file,
+    # src/main/globals.cpp defines. The tests link those units without that file,
     # so they get its float constants, copied here as the file gives them.
     lines = re.findall(r"^extern real const g_\w+ = [^;\n]+;$",
-                       (ROOT / "src/globals.cpp").read_text(errors="replace"), re.M)
+                       (ROOT / source_tree.path_of("globals.cpp")).read_text(errors="replace"), re.M)
     path = OUT / "keep_startup_constants.cpp"
-    path.write_text("/* The game's start-up constants, as src/globals.cpp defines them. */\n"
+    path.write_text("/* The game's start-up constants, as src/main/globals.cpp defines them. */\n"
                     '#include "base_definitions.h"\n' + "".join(line + "\n" for line in lines))
     return compile_one(game, path, "game_", log)

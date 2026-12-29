@@ -3,7 +3,7 @@
    "valid": the values are those of startup_test.py's made-up executable.
    Digits: the values are untouched, and port_startup_values_missing gives one of these numbers.
    "retail": the values are those of the player's own executable, and the game's solver accepts them. */
-#include "havok_solver_dispatch.h"
+#include "physlib_solver_dispatch.h"
 
 extern long g_415440;
 extern char g_415444[4], g_415448[64], g_415460[120], g_4154d8[64];
@@ -15,7 +15,7 @@ extern "C" void __cdecl _Exit(int);
 extern "C" int __cdecl port_startup_values_missing(void);
 
 /* A game error immediately fails the fixture without emitting its message. */
-void __cdecl havok_report_error_message(char const *)
+void __cdecl physlib_report_error_message(char const *)
 {
     _Exit(1);
 }
@@ -98,12 +98,12 @@ int main(int argc, char **argv)
 
     /* Run the solver once with no operations and no bodies. It checks the start-up values first and returns 0 if it
        does not accept them, else 1. */
-    s_havok_solver_step step = {};
-    s_havok_solver_velocity_accumulator last_body = {};
-    s_havok_solver_velocity_accumulator pair[2] = {};
+    s_physlib_solver_step step = {};
+    s_physlib_solver_velocity_accumulator last_body = {};
+    s_physlib_solver_velocity_accumulator pair[2] = {};
     __m128 terms[8] = {};
     struct {
-        s_havok_constraint_operation_header header;
+        s_physlib_constraint_operation_header header;
         unsigned char end[4];
     } batch = {};
     step.iteration_count = 1;
@@ -112,5 +112,5 @@ int main(int argc, char **argv)
     batch.header.bodies.a = &pair[0];
     batch.header.bodies.b = &pair[1];
     float impulse = 0;
-    return havok_solver_execute_constraints(&step, reinterpret_cast<unsigned char *>(&batch), &last_body, &impulse) == 1 ? 0 : 1;
+    return physlib_solver_execute_constraints(&step, reinterpret_cast<unsigned char *>(&batch), &last_body, &impulse) == 1 ? 0 : 1;
 }

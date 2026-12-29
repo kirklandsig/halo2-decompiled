@@ -1,4 +1,4 @@
-/* Implements the game's qsort on every host in the order of array_quicksort in src/array_sort.cpp.
+/* Implements the game's qsort on every host in the order of array_quicksort in src/base/array_sort.cpp.
    That order matters for ties in the lobby. Some game comparators give
    inconsistent results, so every scan stops at the partition boundary. */
 

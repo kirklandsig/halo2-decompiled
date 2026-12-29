@@ -3,7 +3,7 @@
 // The list of them comes over the network and is saved in a file.
 // Each game can have at most 100 maps.
 
-#include "../../../src/matchmaking_hopper_list.cpp"
+#include "../../../src/network/online/matchmaking_hopper_list.cpp"
 #include "../network_limits/limits.h"
 
 enum { MAP = 7 };

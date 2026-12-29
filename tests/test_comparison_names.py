@@ -15,7 +15,7 @@ PATTERNS = [
     re.compile(rf"\?\?(?:0|1|_7|_G|_E)({NAME})@@"),             # a constructor, a destructor or a class's table
     re.compile(rf"\?({NAME})@({NAME})@@"),                      # a method with its class
     re.compile(rf"['\"]({NAME})::~?({NAME})['\"]"),             # the same, written as in the source
-    re.compile(rf"['\"]((?:c|s|g)_havok_\w+|havok_\w+)['\"]"),  # a class, a global or a function by itself
+    re.compile(rf"['\"]((?:c|s|g)_physlib_\w+|physlib_\w+)['\"]"),  # a class, a global or a function by itself
 ]
 
 
@@ -42,5 +42,5 @@ def test_the_comparison_tests_use_names_that_the_source_has():
 
 
 def test_a_name_is_found_in_each_form():
-    text = "'??_7c_one@@6B@' '??0c_two@@QAE@XZ' '?three@c_four@@QAEXXZ' 'c_five::~c_five' 'c_six::seven' 'havok_eight'"
-    assert names_looked_up(text) == {"c_one", "c_two", "three", "c_four", "c_five", "c_six", "seven", "havok_eight"}
+    text = "'??_7c_one@@6B@' '??0c_two@@QAE@XZ' '?three@c_four@@QAEXXZ' 'c_five::~c_five' 'c_six::seven' 'physlib_eight'"
+    assert names_looked_up(text) == {"c_one", "c_two", "three", "c_four", "c_five", "c_six", "seven", "physlib_eight"}

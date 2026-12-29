@@ -24,19 +24,22 @@ README's [community list](../README.md#the-community).
 
 Follow [Build and check](../README.md#build-and-check) from the repository root.
 The full check should match all 11,326 game functions and all 1,436
-functions in Havok, the physics library. It exits 1 because a separate
+functions in the physics library. It exits 1 because a separate
 library function at `0x2cb510` differs.
 
 `orig/`, `sdk/` and `build/` are git-ignored. Never commit anything from them.
 
 ## 2. Choose something and say so
 
+The source is in folders by subject. [The map of the folders](../src/README.md) says
+where to look, and [Reading the source](READING_THE_SOURCE.md) how to find a file or a function.
+
 1. Look through the [open pull
    requests](https://github.com/kirklandsig/halo2-decompiled/pulls), so that
    you don't start on a file someone is changing.
 2. Open a **draft pull request** that says which files you are taking and what
    you want to do, for example "replace raw offsets with named fields in
-   `src/scenario_structure_change.cpp`". The maintainer's automated lanes
+   `src/maps/scenario_structure_change.cpp`". The maintainer's automated lanes
    leave those files alone. A draft with no new work for five days is
    closed. Its work and credit stay.
 
@@ -60,7 +63,7 @@ Their credit stays.
 
 For work by hand, follow [DECOMPILING.md](DECOMPILING.md). For an AI agent,
 paste this prompt in your clone. Replace "none yet" with a task such as
-"Name the fields in src/scenario_structure_change.cpp and keep every
+"Name the fields in src/maps/scenario_structure_change.cpp and keep every
 match". Without a task the agent looks for one with you first.
 
 ```text
@@ -74,7 +77,7 @@ Setup check. Stop and tell me if any step fails:
 1. Check the file named by `RETAIL_XBE`, or `orig/default.xbe` if the variable is unset. Its SHA-256 must be 03215919bb7163259257d361f4c7bf802a7ab12aa85e2689436369b5c427935d.
 2. Check that `bin/vc71/CL.Exe` exists under the Xbox SDK's `xbox` folder. Use `XDK_DIR` if set and nonempty, otherwise `sdk/xbox`.
 3. If `build/report.json` exists, move it to an unused backup name. Run `python tools/check.py` with no addresses. Expect exit 1 because library function 0x2cb510 differs.
-4. Confirm this run printed its final `address targets in ...` summary and created a new `build/report.json`. Record the `matched` lines for both game and Havok functions.
+4. Confirm this run printed its final `address targets in ...` summary and created a new `build/report.json`. Record the `matched` lines for both game and physics library functions.
 5. Copy `config/functions.csv` to `build/baseline.csv` and the new report to `build/baseline-report.json`.
 
 Finding work, if my task above is "none yet":
@@ -92,7 +95,7 @@ Work loop:
 
 Rules:
 - Never use or copy names, strings, comments or code from leaked source code, PDBs, linker maps, internal or debug builds, or datasets derived from them. Don't look up Halo 2 symbol names online. Name things by what they do. For an unknown purpose, use `function_<va>` for a function or `g_<va>` for a global, with the retail address in hex. Use `field_1c` or `unknown_1c` for an unknown member at byte offset 0x1c.
-- For Havok library code (`owner` is `third:havok` in `config/functions.csv`), follow the "Havok" section of docs/DECOMPILING.md. Start new files with `// @flags /O2 /GL-`. Keep existing files' flags. Write `__cdecl` explicitly on free functions. Never use Havok SDK headers, docs, samples or source.
+- For code of the physics library (`owner` is `third:physics_library` in `config/functions.csv`), follow the section "The physics library" of docs/DECOMPILING.md. Start new files with `// @flags /O2 /GL-`. Keep existing files' flags. Write `__cdecl` explicitly on free functions. Never use headers, docs, samples or source from the library's SDK.
 - Stay inside my task. Outside it, change only declarations, or the arguments at a call site when a fix needs it, and list every such change.
 - No false matches: never swap the arguments at a call to a function that doesn't match yet, unless you also change that function's definition and every other call site the same way. The bytes can match while the code passes the wrong values.
 - Don't add attributes the original code wouldn't have had.

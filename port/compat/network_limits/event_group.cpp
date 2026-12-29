@@ -1,9 +1,9 @@
 // Tests which groups the game accepts for multiplayer events such as a kill or a captured flag.
 // Nine groups have text and sound responses. Their numbers run from 0 through 10 with gaps at 5 and 7.
 // The four bits in the message can name any number from 0 through 15.
-// @with src/bitstream_reading_and_writing.cpp
+// @with src/base/bitstream_reading_and_writing.cpp
 
-#include "../../../src/simulation_item_events.cpp"
+#include "../../../src/network/simulation/simulation_item_events.cpp"
 #include "limits.h"
 
 /* Tells whether the game accepts an event of this group and reads back the same group. */

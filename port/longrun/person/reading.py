@@ -15,7 +15,7 @@ from person import screens
 
 MANAGER = "g_window_manager"
 # (window, offset of its current screen pointer), from front to back. top() relies on this order.
-# A window's name is its channel (e_window_channel in include/screen_widgets.h) and, where the channel has several
+# A window's name is its channel (e_window_channel in include/menus_and_screens/screen_widgets.h) and, where the channel has several
 # windows, the slot: 0 to 3 for a controller's own window, 4 for the shared one. "other" is the background.
 WINDOWS = [("0", 0x40c), ("1.4", 0x3d4), ("1.0", 0x2f4), ("2", 0x618), ("3.4", 0x2bc), ("3.0", 0x1dc), ("4", 0x450),
            ("5.4", 0x19c), ("5.3", 0x15c), ("5.2", 0x11c), ("5.1", 0xdc), ("5.0", 0x9c), ("other", 0x34)]

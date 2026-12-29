@@ -5,9 +5,9 @@
    count with the console count. The tests check that other registers survive
    the call and that simultaneous readers see time move forward.
 
-   The tests also use the game's own timing counters (src/timing_counters_and_fixups.cpp),
-   the physics library's clock (src/havok_processor_clock.cpp) and the wait
-   for memory (include/texture_cache_allocation_retry.h). They compare these
+   The tests also use the game's own timing counters (src/base/timing_counters_and_fixups.cpp),
+   the physics library's clock (src/physics_library/base/physlib_processor_clock.cpp) and the wait
+   for memory (include/rendering/texture_cache_allocation_retry.h). They compare these
    with the performance counter, which gives steady time in nanoseconds.
    For individual readings they take the time before and after each reading. */
 
@@ -16,19 +16,19 @@
 #include "base_definitions.h"
 #include "timing_counters.h"
 #include "texture_cache_allocation_retry.h"
-#include "havok_processor_clock.h"
+#include "physlib_processor_clock.h"
 
 extern "C" int __stdcall QueryPerformanceCounter(__int64 *count);
 extern "C" unsigned __int64 __cdecl port_time_stamp(void) PORT_C_LABEL("port_time_stamp");
 timing_counter *timing_counter_start(timing_counter *c);
 __int64 timing_counter_stop(timing_counter *c);
-extern unsigned __int64 g_havok_clock_ticks_per_second;
+extern unsigned __int64 g_physlib_clock_ticks_per_second;
 /* the physics library's clock as its caller has it, an object with a table:
    the reading of the counter is the table's second entry */
 #ifdef __i386__
-void clock_read(void) __asm__("?havok_clock_get_ticks@c_havok_processor_clock@@UAE_KXZ");
+void clock_read(void) __asm__("?physlib_clock_get_ticks@c_physlib_processor_clock@@UAE_KXZ");
 #else
-void clock_read(void) __asm__("?havok_clock_get_ticks@c_havok_processor_clock@@UAA_KXZ");
+void clock_read(void) __asm__("?physlib_clock_get_ticks@c_physlib_processor_clock@@UAA_KXZ");
 #endif
 static void (*const g_clock_table[2])(void) = { 0, clock_read };
 static struct { void (*const *table)(void); long rest; } g_clock = { g_clock_table, 0 };
@@ -232,8 +232,8 @@ static void check_physics_rate(void)
 	unsigned __int64 most = 0;
 	for (long i = 0; i < 200 && most < 726000000; i++)
 	{
-		g_havok_clock_ticks_per_second = 0;
-		unsigned __int64 const rate = ((c_havok_processor_clock *)&g_clock)->c_havok_processor_clock::havok_clock_get_ticks_per_second();
+		g_physlib_clock_ticks_per_second = 0;
+		unsigned __int64 const rate = ((c_physlib_processor_clock *)&g_clock)->c_physlib_processor_clock::physlib_clock_get_ticks_per_second();
 		most = rate > most ? rate : most;
 	}
 	/* the console's 733 MHz, to about one part in a hundred */

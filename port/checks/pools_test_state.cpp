@@ -4,23 +4,23 @@
    come from another file (marks.h).
 
    The game takes the state's memory:
-     game_state_cache_allocate          src/game_state_cache.cpp
+     game_state_cache_allocate          src/saves/game_state_cache.cpp
 
    The whole state is written. Each write copies every byte of the test's state, the free records with the others:
-     game_state_cache_write             to the disk (src/game_state_cache.cpp)
-     game_state_save_to_profile         to a saved game (src/game_state_memory.cpp)
-     zlib_block_compress                packed for a player who joins (src/zlib_block_compress.cpp)
+     game_state_cache_write             to the disk (src/saves/game_state_cache.cpp)
+     game_state_save_to_profile         to a saved game (src/saves/game_state_memory.cpp)
+     zlib_block_compress                packed for a player who joins (src/base/zlib_block_compress.cpp)
 
    The rest:
-     decal_vertex_cache_get_vertices    where an entry of the decals' vertices lies (src/render_visibility_lists.cpp)
+     decal_vertex_cache_get_vertices    where an entry of the decals' vertices lies (src/rendering/render_visibility_lists.cpp)
      online_message_block_free          a message gives its block of the interface's heap back by itself
-                                        (src/online_messages.cpp)
-     object_free                        an object is given back (src/object_memory_and_update.cpp)
+                                        (src/network/online/online_messages.cpp)
+     object_free                        an object is given back (src/objects/object_memory_and_update.cpp)
      cache_files_load_map and its like  a level and a structure of it are loaded and given up
-                                        (src/map_tags_and_load_progress.cpp)
+                                        (src/maps/map_tags_and_load_progress.cpp)
 
    The globals at the end are the table of objects and those that hold the address of each cache's memory, which
-   page_caches.c reads (src/texture_cache_bitmaps.cpp, geometry_cache_memory.cpp, animation_cache.cpp, sound_cache.cpp, and
+   page_caches.c reads (src/rendering/texture_cache_bitmaps.cpp, geometry_cache_memory.cpp, animation_cache.cpp, sound_cache.cpp, and
    font_character_loading.cpp for the font's pixels). */
 
 #include "base_definitions.h"
@@ -107,7 +107,7 @@ void online_message_block_free(s_online_message_block *block)
 }
 
 /* a record in the table of objects has 12 bytes, and the last 4 are the address of the object's block
-   (include/object_regions.h, s_object_header) */
+   (include/objects/object_regions.h, s_object_header) */
 void __stdcall object_free(long object_index)
 {
 	block_taken_out(port_checks_test_heap, ((void **)(g_object_headers->data + (object_index & 0xffff) * 12))[2]);

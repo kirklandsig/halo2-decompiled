@@ -50,11 +50,11 @@ void __asan_unpoison_memory_region(void const volatile *address, size_t size);
 #define PORT_CHECKS_PAGE 0x1000u
 #define PORT_CHECKS_SECTOR 512u /* the game reads a file in whole ones */
 /* the console's memory as the game addresses it: taken whole at the start
-   (src/physical_memory_stages.cpp) and handed out piece by piece from there */
+   (src/memory/physical_memory_stages.cpp) and handed out piece by piece from there */
 #define PORT_CHECKS_CONSOLE_START 0x80000000u
 #define PORT_CHECKS_CONSOLE_END 0x84000000u
 
-/* the game's record pool (include/data_array.h, s_record_pool: 0x4c bytes) */
+/* the game's record pool (include/base/data_array.h, s_record_pool: 0x4c bytes) */
 struct port_checks_pool
 {
 	char name[0x20];

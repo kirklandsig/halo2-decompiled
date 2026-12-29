@@ -1,4 +1,4 @@
-"""Pytest compares Havok's mass scaling and restoration callbacks against retail.
+"""Pytest compares the physics library's mass scaling and restoration callbacks against retail.
 
 Unicorn runs both images from solver_images with overlapping memory layouts,
 special floating-point values and different rounding modes.
@@ -89,7 +89,7 @@ def run(uc, entries, memory, control, mxcsr):
 @pytest.mark.parametrize('operation', ['scale', 'restore', 'sequence'])
 def test_mass_callbacks(solver_images, precision, layout, operation):
     retail, compiled, mapping = solver_images
-    scale, restore = symbol(mapping, 'havok_scale_masses'), symbol(mapping, 'havok_restore_masses')
+    scale, restore = symbol(mapping, 'physlib_scale_masses'), symbol(mapping, 'physlib_restore_masses')
     entries = {'scale': [(0x315280,), (scale,)],
                'restore': [(0x3152f0,), (restore,)],
                'sequence': [(0x315280, 0x3152f0), (scale, restore)]}[operation]

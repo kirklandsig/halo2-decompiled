@@ -2,7 +2,7 @@
 // angles as the tests of the game's separate direction calculations. cluster_decals.cpp is one of the files that
 // share it. A test must include a game file so that the build can find its rounding rules.
 
-#include "../../../src/cluster_decals.cpp"
+#include "../../../src/effects/cluster_decals.cpp"
 #include <string.h>
 #include "check.h"
 #include "directions.h"

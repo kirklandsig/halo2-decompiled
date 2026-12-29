@@ -3,7 +3,7 @@
    as frame pacing.
 
    This file uses the game's build flags. port/link/doubled_known.tsv selects
-   this definition over main_time_wait_for_vblank in src/main_frame_timing.cpp. */
+   this definition over main_time_wait_for_vblank in src/main/main_frame_timing.cpp. */
 
 #include "vertical_blank_counts.h"
 #include "main_frame_timing.h"

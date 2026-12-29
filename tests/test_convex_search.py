@@ -96,9 +96,9 @@ def returned_features(rng,seed):
 @pytest.mark.parametrize('precision',[0x7f,0x27f,0x37f])
 def test_penetration_fallback_against_retail(solver_images,precision):
     retail,compiled,symbols=solver_images
-    entry=address(symbols,'c_havok_convex_feature_search::havok_convex_find_penetration_features')
-    pen=address(symbols,'havok_shapes_compute_penetration')
-    zero=address(symbols,'g_havok_zero_vector')
+    entry=address(symbols,'c_physlib_convex_feature_search::physlib_convex_find_penetration_features')
+    pen=address(symbols,'physlib_shapes_compute_penetration')
+    zero=address(symbols,'g_physlib_zero_vector')
     for seed in range(144):
         rng,data,put=base_case(seed)
         a,b=1+seed%4,1+(seed//4)%4
@@ -120,8 +120,8 @@ def test_penetration_fallback_against_retail(solver_images,precision):
 @pytest.mark.parametrize('real_tetrahedron',[False,True])
 def test_closest_search_against_retail(solver_images,precision,real_tetrahedron):
     retail,compiled,symbols=solver_images
-    entry=address(symbols,'c_havok_convex_feature_search::havok_convex_find_closest_features'); pen=address(symbols,'havok_shapes_compute_penetration')
-    tetra=address(symbols,'havok_tetrahedron_select_separating_face'); zero=address(symbols,'g_havok_zero_vector')
+    entry=address(symbols,'c_physlib_convex_feature_search::physlib_convex_find_closest_features'); pen=address(symbols,'physlib_shapes_compute_penetration')
+    tetra=address(symbols,'physlib_tetrahedron_select_separating_face'); zero=address(symbols,'g_physlib_zero_vector')
     visited=set()
     tetrahedron_results=set()
     for seed in range(320):

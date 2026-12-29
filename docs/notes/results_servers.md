@@ -21,4 +21,4 @@ before unregistering the key.
 If key registration or address conversion fails, the function returns false and leaves
 the caller's address untouched. A conversion failure also undoes the new registration.
 
-[online_result_cache.cpp](../../src/online_result_cache.cpp) · [online_result_cache.h](../../include/online_result_cache.h)
+[online_result_cache.cpp](../../src/network/online/online_result_cache.cpp) · [online_result_cache.h](../../include/network/online/online_result_cache.h)

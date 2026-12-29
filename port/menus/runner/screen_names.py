@@ -1,10 +1,8 @@
 """The game source's own class name for each screen's number."""
-import glob
-import os
 import re
 
-from runner import GAME_SOURCE
-from runner.source_numbers import source_in_numbers
+from runner import ROOT
+from runner.source_numbers import game_files, source_in_numbers
 
 # the screen bases: each takes the screen id first; a class whose own constructor takes `long screen_id` first and
 # passes it on first to a screen base is one too (the profile settings screens' c_profile_setting_screen)
@@ -36,14 +34,16 @@ SCREEN_ID_SET_RE = re.compile(r"\bscreen_id\s*=\s*(\d+)\s*;")
 NUMBER_RE = re.compile(r"^(0x[0-9a-fA-F]+|\d+)$")
 
 
-def screen_texts(src):
+def screen_texts(root):
     """The text of each source file that makes a screen, with its named numbers written out."""
     out = []
-    for path in sorted(glob.glob(os.path.join(src, "*.cpp"))):
+    for name, path in game_files(root).items():
+        if not name.endswith(".cpp"):
+            continue
         with open(path, errors="replace") as f:
             text = f.read()
         if any(word in text for word in SCREEN_WORDS):
-            out.append(source_in_numbers(path))
+            out.append(source_in_numbers(name, root))
     return out
 
 
@@ -96,9 +96,9 @@ def ids_given_later(texts, constructors):
             yield from ((m.group(2), m.group(1)) for m in SCREEN_OWN_RE.finditer(text))
 
 
-def screen_names(src=GAME_SOURCE):
+def screen_names(root=ROOT):
     """Screen id -> the game source's class names for it. An id may be a number there or have a name."""
-    texts, names = screen_texts(src), {}
+    texts, names = screen_texts(root), {}
     constructors = screen_constructors(texts)
     for ids in (ids_given_to_bases, ids_given_later):
         for screen_id, cls in ids(texts, constructors):

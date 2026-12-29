@@ -4,7 +4,7 @@
    A wrapper with a result type and no return statement gets its answer from the included text.
    The assembly leaves it in eax, and the replacement has a return statement of its own. */
 
-#include "../../include/estimate_instructions.h"  /* names in the blocks: the plain instructions here */
+#include "../../include/base/math/estimate_instructions.h"  /* names in the blocks: the plain instructions here */
 
 BLOCK long real_to_long(real value)
 {

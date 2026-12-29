@@ -65,7 +65,7 @@ At costs of 64 to 70, all 301 sites pass the cost test at 71. Retail keeps 254 c
   order `(description, count)`. In the current source, `session_search_get_lowest_level` takes the hopper
   first and passes it second to `0x1931a0` (`matchmaking_hopper_lowest_matched_level`).
 - At 64, `0x14f820` matches with its callee `0xccd20` in an ordinary file. At 71 the callee needs
-  its own file with `/Ob1` (`src/unit_carried_item_removal.cpp`).
+  its own file with `/Ob1` (`src/weapons/unit_carried_item_removal.cpp`).
 - In the measured build, nine callees of functions that differed from retail cost 64 to 70. Retail calls eight of them.
 - Our matches of `0x260670` and `0xcd7b0` need `while` loops at 71, to keep the frequency of the code after them low.
   At 64 both match with plain `for` loops instead (reduced image only).
@@ -102,13 +102,13 @@ So retail's call sites show how a callee was declared:
 - A caller reloads such a register, or avoids it, although the callee never writes it: the callee was probably
   `inline`.
 
-In `src/havok_fixed_memory.cpp`, `0x22c0d0` (`allocate_aligned`) reloads EDX after calling `0x22c330`
-(`havok_fixed_memory_place_block`), which never writes EDX. The caller matches when the member is `inline`.
+In `src/physics/physlib_fixed_memory.cpp`, `0x22c0d0` (`allocate_aligned`) reloads EDX after calling `0x22c330`
+(`physlib_fixed_memory_place_block`), which never writes EDX. The caller matches when the member is `inline`.
 Without `inline`, the caller's difference score is 80.
 
 Across the listing, this test identifies 226 functions as non-`inline`. It supports 13 `inline` declarations
-on main and contradicts none. The Havok library is compiled without link-time code generation (`/GL-`),
-so its functions have no register record. The allocator above is compiled with `/GL`.
+on main and contradicts none. The physics library is compiled without link-time code generation (`/GL-`), so its
+functions have no register record. The allocator above is compiled with `/GL`.
 
 ## 5. What makes the numbers of temporaries grow
 

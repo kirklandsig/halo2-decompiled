@@ -35,7 +35,7 @@ The screens, their rows and their order are the same in every language, so a pat
 - The game types appear in engine order 2 (slayer), 4 (king of the hill), 3 (oddball), 7 (juggernaut),
   1 (capture the flag), 9 (assault, with a bomb), 8 (territories). In each cell below the number
   before the colon is the page's category id. The numbers after it are setting ids in menu
-  order (`src/game_variant_fields.cpp`).
+  order (`src/game_rules/game_variant_fields.cpp`).
 
 | Engine | Its own page | Third page | Fourth page | The lobby's options |
 | --- | --- | --- | --- | --- |
@@ -53,7 +53,7 @@ The screens, their rows and their order are the same in every language, so a pat
   settings; ten more in the table are on no page. One of them is 0xd, a team game's "no team"
   choice, so no menu can turn that on.
 - The game offers the first free name from `Halo0001` to `Halo4096` for that save type
-  (`src/saved_game_file_names.cpp`). Variants of different types can have the same name.
+  (`src/saves/saved_game_file_names.cpp`). Variants of different types can have the same name.
   The game remembers the last variant by name. If several match, the lobby's types list opens on
   the first match's type. The variant you pick is the one that plays.
 

@@ -647,7 +647,7 @@ static void drives_and_paths()
 
 /* the mapping as a C call (host_paths.h), for the compiler layer's
    fopen: game_loop.cpp reads "d:\launch.txt" with mode "r",
-   havok_stdio_reader.cpp reads with "rb", havok_stdio_writer.cpp writes "wb" */
+   physlib_stdio_reader.cpp reads with "rb", physlib_stdio_writer.cpp writes "wb" */
 static void host_names()
 {
 	DWORD count;

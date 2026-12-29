@@ -50,7 +50,7 @@ int game_shift(int value, int count);
 int game_float_to_int(float value);
 unsigned int game_float_to_unsigned(float value);
 int game_odd_volatile(char *at);
-/* src/array_sort.cpp, by its C++ names */
+/* src/base/array_sort.cpp, by its C++ names */
 typedef _Bool compare_function(const void *a, const void *b, const void *context);
 void array_quicksort(void *elements, unsigned int count, unsigned int size, compare_function *compare, const void *context)
 	__asm__("?array_quicksort~~YAXPAXKKP6A_NPBX11~Z1~Z");

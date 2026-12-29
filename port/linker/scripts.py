@@ -10,11 +10,13 @@ import struct
 import subprocess
 import zlib
 
+import source_tree
+
 from .common import ROOT, find_tool
 from .objects import NM_WRITABLE_DATA_TYPES
 
 
-# the globals that hold the game's script runtime, and the offsets its headers give (include/hs_scheduler.h, data_array.h,
+# the globals that hold the game's script runtime, and the offsets its headers give (hs_scheduler.h, data_array.h,
 # globals.h, hs.h)
 SCRIPT_GLOBALS = ("g_hs_threads", "g_hs_expression_nodes", "g_game_time_globals", "g_hs_functions_table")
 POOL_SIZE, POOL_HIGH_WATER, POOL_DATA = 0x24, 0x38, 0x44       # s_record_pool's size, high_water_index, data
@@ -28,7 +30,7 @@ HS_NODE_NEXT, HS_NODE_VALUE = 8, 0x10                          # s_hs_expression
 HS_POINTER_SIZE = 4                                           # bytes per pointer in g_hs_functions_table
 HS_EVALUATE_OFFSET = 4                                        # s_hs_builtin_signature::evaluate
 
-# e_hs_expression_node_flags in include/hs_scheduler.h
+# e_hs_expression_node_flags in include/scripts/hs_scheduler.h
 HS_PRIMITIVE, HS_SCRIPT_CALL, HS_GLOBAL_REFERENCE = 1, 2, 4
 HS_MAX_THREADS = 0x140                # k_maximum_hs_threads
 HS_FUNCTION_LIMIT = 0x1000            # reject function indexes at or above this value
@@ -38,8 +40,8 @@ HS_FRAME_LIMIT = 32                   # frames to follow per thread
 HS_TREE_DEPTH, HS_TREE_ARGUMENTS, HS_TREE_NODES = 8, 16, 256
 
 # Offsets and limits for reading a script's whole body from the level's script block.
-# HS_SCENARIO_SCRIPT_COUNT and HS_SCENARIO_SCRIPTS are offsets in s_loaded_scenario (include/globals.h).
-# A script's record is s_hs_script (include/hs_scheduler.h). Its type, return type and root node start at HS_SCRIPT_TYPE.
+# HS_SCENARIO_SCRIPT_COUNT and HS_SCENARIO_SCRIPTS are offsets in s_loaded_scenario (globals.h).
+# A script's record is s_hs_script (hs_scheduler.h). Its type, return type and root node start at HS_SCRIPT_TYPE.
 # HS_BODY_DEPTH limits the levels of calls, HS_BODY_ARGUMENTS the arguments of one call and HS_BODY_NODES the nodes of a body.
 # HS_BODY_NODES is also the most nodes a level can have (k_maximum_hs_expression_nodes).
 # HS_SCRIPTS_MOST is the most scripts a level is taken to have.
@@ -257,9 +259,9 @@ def read_script_bodies(read_mem, addrs, wanted, cache=None):
 
 
 def hs_type_names():
-    """{number: name} of the script values' types, from include/hs.h; {} where it cannot be read so."""
+    """{number: name} of the script values' types, from hs.h; {} where it cannot be read so."""
     try:
-        text = (ROOT / "include" / "hs.h").read_text(errors="replace")
+        text = (ROOT / source_tree.path_of("hs.h")).read_text(errors="replace")
     except OSError:
         return {}
     m = re.search(r"enum\s+e_hs_type\s*\{(.*?)\}", text, re.S)

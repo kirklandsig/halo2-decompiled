@@ -19,6 +19,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import loops
+import source_tree
 from .case import ROOT, failed, fresh, options_with, passed, read_test_symbols, rel, small_link, source, verdict
 
 
@@ -479,7 +480,7 @@ def check_reach(link, compile_cmd, out, compiler):
 
 def check_game_reach(link, probe, args, out):
     """Check the game's accesses against port/link/reach_known.tsv and its signature disagreements against the known names.
-    Run port/link/reach.py on src/*.cpp with port/link.py's game command for this compiler and target.
+    Run port/link/reach.py on every game file with port/link.py's game command for this compiler and target.
     This is the --reach list without the port's own files. Every game file must be read.
     A new variable or an access farther than listed fails the check. Report missing and resized variables too.
     The signature report must be present. A new disagreement or more forms than listed fails the check."""
@@ -494,7 +495,7 @@ def check_game_reach(link, probe, args, out):
         return failed("gamereach: no %s in this tree" % link.REACH_KNOWN_FILE)
     syntax_cmd, source = link.game_command(link.read_options(["--compiler", args.compiler, "--target", args.target]), probe)
     cmd = [c for c in syntax_cmd if c != "-fsyntax-only"]
-    files = link.expand_files(["src/*.cpp"])
+    files = source_tree.sources()
     rdir = out / "game-reach"
     rdir.mkdir(exist_ok=True)
     t0 = time.monotonic()
@@ -635,7 +636,7 @@ def check_work_list(link, out):
     Check that optional_line names only rows marked OPTIONAL_WHERE and returns None when none have that mark."""
     def row(name, count, weak="", by=link.NAMED_BY_GAME, group="platform"):
         return link.Missing(group, name, name, ["src/made_up.cpp"] * count, "", weak, by)
-    owners = ("game", "third:havok", "third:havok:math", "", "games", "third:other")
+    owners = ("game", "third:physics_library", "third:physics_library:math", "", "games", "third:other")
     if [owner for owner in owners if link.game_owner(owner)] != list(owners[:3]):
         return failed("worklist: wrong owners for game definitions")
     rows = [row("two", 2), row("asked", 9, "weak", link.NAMED_BY_PORT), row("host", 9, group="runtime"), row("nine", 9),

@@ -1,7 +1,6 @@
 """Read a running lobby game's rules, clock, scores, players and objects.
 Start with read_game for one reading of the game and Level for objects in the map.
 weapon_choices and start_choices read the game's source to find which weapons the settings select."""
-import os
 import re
 import struct
 
@@ -155,10 +154,10 @@ def limit_of(values):
     return next((values[i] for i in range(1, 10) if i in values), 0)
 
 
-def weapon_choices(root):
+def weapon_choices():
     """game_engine_apply_weapon_set's switch, from the source: {value of setting 0x53: {the listed weapon a map names:
     the one that is placed} or one number for all of them}; -1 is nothing. (Value 19 draws one of 2 to 18 by lot.)"""
-    text = source_in_numbers(os.path.join(root, "src", "game_engine_shared_rules.cpp"))
+    text = source_in_numbers("game_engine_shared_rules.cpp")
     text = text[text.index("\nlong game_engine_apply_weapon_set("):]
     text = text[:text.index("\n}")]
     out = {}
@@ -172,10 +171,10 @@ def weapon_choices(root):
     return out
 
 
-def start_choices(root):
+def start_choices():
     """multiplayer_weapon_from_setting's switch, from the source: {value of settings 0x59 and 0x5e: the listed weapon a
     life begins with}. (0 is the type's own, 1 none, 2 one drawn by lot.)"""
-    text = source_in_numbers(os.path.join(root, "src", "multiplayer_starting_weapons.cpp"))
+    text = source_in_numbers("multiplayer_starting_weapons.cpp")
     return dict((int(value), int(listed))
                 for value, listed in re.findall(r"case (\d+):\s*result = runtime->[\w>-]+\[(\d+)\]", text))
 

@@ -275,12 +275,12 @@ class BatchSieve:
         with open(tu_path, 'w', encoding='utf-8', newline='') as f:
             f.write(tu)
         obj = os.path.join(self.folder, f'{self.stem}_batch.obj')
-        includes = ['/I', os.path.join(self.root, 'include'), '/I', os.path.join(self.root, 'src')]
         self.compiles += 1
         # the last batch's object must not pass for this one's (a compiler that exits 0 without writing)
         build.remove_if_present(obj)
         try:
-            build.run_tool('CL.Exe', ['/c', *build.compile_flags(build.source_flags(flags)), *includes, tu_path,
+            build.run_tool('CL.Exe', ['/c', *build.compile_flags(build.source_flags(flags)),
+                                      *build.include_flags(self.root), tu_path,
                                       '/Fo' + obj], self.root, self.xdk, lease=lease, compiler_output=obj)
         except SystemExit as exc:
             build.remove_if_present(obj)

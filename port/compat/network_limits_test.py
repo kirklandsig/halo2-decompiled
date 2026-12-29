@@ -46,8 +46,9 @@ def missing_and_extra():
     The first contains pairs found only in the source.
     The second contains pairs found only in decoders.tsv."""
     listed = {tuple(line.split("\t")[:2]) for line in Path(FOLDER, "decoders.tsv").read_text().splitlines() if line[:1] != "#"}
-    files = sorted([*limits.game_tests.ROOT.glob("src/*.cpp"), *limits.game_tests.ROOT.glob("include/*.h")])
-    there = {(path.name, name) for path in files for name in decoders(path.read_text(encoding="utf-8", errors="replace"))}
+    files = limits.game_tests.source_tree.by_name(limits.game_tests.ROOT)
+    there = {(file, name) for file, path in files.items()
+             for name in decoders((limits.game_tests.ROOT / path).read_text(encoding="utf-8", errors="replace"))}
     return sorted(there - listed), sorted(listed - there)
 
 

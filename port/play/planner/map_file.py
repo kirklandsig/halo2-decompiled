@@ -8,7 +8,7 @@ import menu_fight
 from driver.watches import BOX_FIELDS, VOLUME_SIZE, box_spec
 
 # A tag is a data record such as a model or a collision shape. The map file's header
-# (include/map_tags_and_load_progress.h, s_cache_header) gives the location of the tags, the size
+# (include/maps/map_tags_and_load_progress.h, s_cache_header) gives the location of the tags, the size
 # of their two parts, and the size of the memory they are read into, the second part at its end
 TAG_PLACE = 0x10
 TAGS_HEADER = 0x20      # the tags' own header; its first word points just past it
@@ -16,7 +16,7 @@ INSTANCE = 16           # a tag's entry: its group, its number, its address, its
 INSTANCE_ADDRESS = 8
 LIST_COUNT_LIMIT = 100000      # reject counts at or above this value
 # the scenario's lists (count, address): the machines, their types, the trigger volumes, the structures
-# (src/scenario_structure_change.cpp), and the sizes of an entry of each
+# (src/maps/scenario_structure_change.cpp), and the sizes of an entry of each
 MACHINES, MACHINE_SIZE, TYPES, TYPE_SIZE = 0xa8, 0x48, 0xb0, 0x28
 TYPE_TAG_INDEX = 4
 WEAPONS, WEAPON_SIZE = 0x90, 0x54       # (a placed one begins as a machine does: type, script object, flags, place)
@@ -24,15 +24,15 @@ VOLUMES, VOLUME_CARRIER = 0x108, 4
 BOX_FIELD_SIZE = struct.calcsize("<3f")
 STRUCTURES, STRUCTURE_SIZE = 0x210, 0x44
 LOADED_SECTION_POINTER, COLLISION_MESH_POINTER = 4, 0x18
-# Placement fields shared by machines and weapons (include/scenario_object_placement.h).
+# Placement fields shared by machines and weapons (include/maps/scenario_object_placement.h).
 OBJECT_POSITION, OBJECT_YAW = 0x08, 0x14
 STRUCTURE_MASK, ORIGIN_STRUCTURE, STRUCTURE_POLICY = 0x26, 0x2c, 0x30
 USE_STRUCTURE_MASK, ALL_STRUCTURES = 2, 0xffff
-# A machine adds power and position groups, device flags and its own flags (src/devices.cpp,
-# src/machine_object_type.cpp). The two flag words use the same bit for different purposes.
+# A machine adds power and position groups, device flags and its own flags (src/objects/devices.cpp,
+# src/objects/machine_object_type.cpp). The two flag words use the same bit for different purposes.
 DEVICE_GROUPS, DEVICE_FLAGS, MACHINE_FLAGS = 0x34, 0x38, 0x3c
 DEVICE_INITIALLY_OPEN, MACHINE_NOT_AUTOMATIC = 1, 1
-# a model's nodes: each one's parent, place and turn at rest (src/object_transforms.cpp reads the parents there)
+# a model's nodes: each one's parent, place and turn at rest (src/objects/object_transforms.cpp reads the parents there)
 NODES, NODE_SIZE = 0x78, 0x5c
 # Bytes to search for the machine's model reference and the model's collision reference.
 MACHINE_MODEL_SPAN, MODEL_COLLISION_SPAN = 0xc0, 0x100
@@ -127,7 +127,7 @@ class MapFile:
 
     def machine(self, index):
         """(type, script object number, place, turn about the upright, flags) of a placed machine. Flag 1: a door
-        that does not open by itself for a unit (src/machine_object_type.cpp, machine_place); without a number no
+        that does not open by itself for a unit (machine_object_type.cpp, machine_place); without a number no
         script can open it either."""
         at = self.machine_at(index)
         kind, name = self.get(at, "<hh")

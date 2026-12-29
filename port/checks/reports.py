@@ -10,11 +10,14 @@ Begin with report, the last function: it does all of this, one step after the ot
 import bisect
 import collections
 import re
+import sys
 from pathlib import Path
 
 from race_reports import race_findings, race_limits
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "tools"))
+import source_tree  # noqa: E402
 KNOWN = ROOT / "port" / "checks" / "known.tsv"
 
 MINIMAL_LINE = re.compile(r"^(\w+) at 0x([0-9a-f]+)$")
@@ -181,7 +184,7 @@ def findings(text):
 
 def map_functions(path):
     """The functions of a Windows program by its map, in the order of their addresses: [(address, name, source file)]."""
-    rows = []
+    rows, game_files = [], source_tree.by_name()
     for line in open(path, errors="replace"):
         m = MAP_LINE.match(line)
         if m:
@@ -189,7 +192,7 @@ def map_functions(path):
             if source.startswith("port/"):
                 source += ".c" if (ROOT / (source + ".c")).exists() else ".cpp"
             else:
-                source = "src/%s.cpp" % source
+                source = game_files.get(source + ".cpp", source)
             rows.append((int(m.group(2), 16), plain_function(m.group(1)), source))
     return sorted(rows)
 

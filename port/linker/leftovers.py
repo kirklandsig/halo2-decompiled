@@ -6,7 +6,9 @@ whose original sources are gone. Reports from the earlier link can also survive 
 import re
 from pathlib import Path
 
-from .common import delete, expand_files, stem_of
+import source_tree
+
+from .common import delete, stem_of
 from .port_files import port_link_files, port_object_stem
 
 LISTED_RE = re.compile(r"(?:\d{5}_)?(.+)\.o")   # an object in objects.rsp: a copy has its number before the name
@@ -14,8 +16,8 @@ OWN_OBJECTS = {"work-call"}                     # the sound work counter the lin
 
 
 def game_names(files=()):
-    """Object stems for every src/*.cpp file and any additional files supplied by the caller."""
-    return set(stem_of(file) for file in expand_files(["src/*.cpp"]) + list(files))
+    """Object stems for every game file and any additional files supplied by the caller."""
+    return set(stem_of(file) for file in source_tree.sources() + list(files))
 
 
 def port_names():

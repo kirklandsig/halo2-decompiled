@@ -50,7 +50,7 @@ file calls, its searches in a folder, the films and the music, the start-up load
 
 At startup the game opens six files on `z:` and `n:`. Each is a slot for one map copied from `d:` as needed.
 Slots 0 and 1 hold the two shared maps, 2 the menu, 3 a multiplayer map and 4 and 5 campaign maps
-(`include/cache_file_slots.h`). A lobby waits for the copies it needs.
+(`include/maps/cache_file_slots.h`). A lobby waits for the copies it needs.
 
 - **Which copies stay.** At startup `port_menu_copy_empty` clears the menu copy's header so the menu and music
   fade in after the film. `HALO2_PORT_KEEP_COPIES=1` skips this step for test runs.
@@ -68,10 +68,10 @@ Slots 0 and 1 hold the two shared maps, 2 the menu, 3 a multiplayer map and 4 an
   (`port_make_writable` in `files.c`), and so is one on the log on Linux and on the lock file on Windows. A drive's own
   folder keeps its mark: the player is told.
 - **How fast a copy goes.** The game normally advances a copy one step per picture. In the menus
-  `map_copy_advance_for_picture` in `include/map_copy_pace.h` asks for the next piece as soon as the last one finishes.
+  `map_copy_advance_for_picture` in `map_copy_pace.h` asks for the next piece as soon as the last one finishes.
   The loading screen can copy several pieces between pictures. It sleeps until the file thread finishes a piece
   or the next picture is due. Pieces are up to 1 MB, or 256 KB at the lowest priority
-  (`src/cache_copy_state_machine.cpp`). During play and for steps such as retries the pace stays one step per picture.
+  (`cache_copy_state_machine.cpp`). During play and for steps such as retries the pace stays one step per picture.
 - **Writing to disk.** After at least 4 MB the file thread asks `port_flusher` in `map_copies.c` to flush the
   copy in the background. It waits up to 150 ms. After a timeout it skips that initial wait for the next four
   flushes. If it writes another 16 MB while a flush runs, it waits up to 50 ms for that flush. At 32 MB it waits
@@ -80,10 +80,10 @@ Slots 0 and 1 hold the two shared maps, 2 the menu, 3 a multiplayer map and 4 an
   so the game cannot mark the copy complete in its header.
 - **The order.** The menu comes first, then the first shared map, the start of the campaign when selected, the
   second shared map and the map the game is waiting for. A request of equal or higher priority can interrupt a
-  copy (`include/map_types.h`).
+  copy (`include/maps/map_types.h`).
 - **Keeping a cache between runs.** Keep `z/preferences.dat` with the slot files. Each slot's header identifies
   its map. The preferences hold the cache's language and game build number. If either differs at startup,
-  `src/map_cache_startup.cpp` deletes all six copies. `global_preferences_write_if_changed` queues a write when
+  `src/maps/map_cache_startup.cpp` deletes all six copies. `global_preferences_write_if_changed` queues a write when
   the preferences have changed and the previous write has finished.
 
 ## When a drive fails

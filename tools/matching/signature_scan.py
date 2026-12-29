@@ -156,7 +156,7 @@ def scan(md, marked, rows, report, image, linkmap, retail, standin_calls, wanted
 
 def main():
     ap = argparse.ArgumentParser(description=DESCRIPTION)
-    ap.add_argument('addresses', nargs='*', help='retail addresses to scan (default: every unmatched game and Havok function)')
+    ap.add_argument('addresses', nargs='*', help='retail addresses to scan (default: every unmatched game and physics library function)')
     ap.add_argument('--all', action='store_true', help='print signatures that differ only in how arguments split between registers and the stack')
     args = ap.parse_args()
     retail_path = check.verified_retail_path()

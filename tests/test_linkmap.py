@@ -66,7 +66,7 @@ def test_plain_name_of_a_this_adjustor_thunk_is_its_members_with_the_offset():
     # After the member name, VC7.1 encodes access and then the adjustment to this.
     # G/H mean private, O/P protected and W/X public.
     assert plain_name('??_Ec_object@@W7AEPAXI@Z') == "c_object::`deleting destructor'`adjustor{0x8}'"
-    assert plain_name('?f@c_havok_game_filter_view@@WM@AEPAV1@K@Z') == "c_havok_game_filter_view::f`adjustor{0xc}'"
+    assert plain_name('?f@c_physlib_game_filter_view@@WM@AEPAV1@K@Z') == "c_physlib_game_filter_view::f`adjustor{0xc}'"
     assert plain_name('?f@c@@GBA@AEXXZ') == "c::f`adjustor{0x10}'"
     assert plain_name('?f@c@@UAEXXZ') == 'c::f'
 

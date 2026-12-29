@@ -395,10 +395,8 @@ HOST_CALLS = ["port_host_path", "port_host_saves_rest", "port_host_game_waits",
 def game_source_words():
     """every word of the game's source"""
     words = set()
-    for folder in ("src", "include"):
-        for path in (ROOT / folder).rglob("*"):
-            if path.suffix in (".cpp", ".h"):
-                words.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", path.read_text(errors="replace")))
+    for path in tools.source_tree.by_name().values():
+        words.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", (ROOT / path).read_text(errors="replace")))
     return words
 
 
@@ -414,7 +412,7 @@ def screen_exports(runtime, log):
     source = tools.OUT / "symbol_check.cpp"
     source.write_text("\n".join([
         '#include <xtl.h>',
-        '/* the game declares these itself (havok_processor_clock.cpp, havok_debug_writer.cpp) */',
+        '/* the game declares these itself (physlib_processor_clock.cpp, physlib_debug_writer.cpp) */',
         'extern "C" int __stdcall QueryPerformanceCounter(__int64 *count);',
         'extern "C" int __stdcall QueryPerformanceFrequency(__int64 *frequency);',
         'extern "C" void __stdcall OutputDebugStringA(char const *text);',

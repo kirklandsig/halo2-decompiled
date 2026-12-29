@@ -3,7 +3,7 @@
 // Records the trigger pressures as well. The triggers stay released, so both are always 0.
 // @part a agree: a gamepad's sticks
 
-#include "../../../src/input_gamepad_mapping.cpp"
+#include "../../../src/players/input_gamepad_mapping.cpp"
 #include "numbers.h"
 
 s_input_globals g_input_globals;

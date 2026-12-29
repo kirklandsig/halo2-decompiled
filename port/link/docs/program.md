@@ -1,6 +1,6 @@
 # How the program is put together
 
-By default `port/link.py` builds `src/*.cpp` with clang's `msvc-elf` target. It uses Microsoft's C++ conventions
+By default `port/link.py` builds every file of the game with clang's `msvc-elf` target. It uses Microsoft's C++ conventions
 for names, member calls, class layouts, structure packing and stack alignment, in ELF objects a Linux linker
 can read. The port's C++ files use the game's command. For C files the Linux build looks for `RUNTIME_CC`
 in the folder's Python files and uses `PORT_C_FLAGS` in `port/linker/commands.py` if it finds no command.

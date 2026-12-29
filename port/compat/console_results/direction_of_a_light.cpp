@@ -1,6 +1,6 @@
 // Checks how the renderer turns a light's two angles into a direction by comparing each component with the console.
 
-#include "../../../src/render_lights_shadows_sky.cpp"
+#include "../../../src/rendering/render_lights_shadows_sky.cpp"
 #include "check.h"
 #include "directions.h"
 

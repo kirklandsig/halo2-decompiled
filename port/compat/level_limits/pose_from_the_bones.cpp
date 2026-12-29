@@ -1,7 +1,7 @@
 // Tests how a pose is worked out from the places of an object's bones. An object that is drawn with more bones than its
 // model says has a place for each, but the model gives parents only for its own bones. So only those get a pose.
 
-#include "../../../src/object_transforms.cpp"
+#include "../../../src/objects/object_transforms.cpp"
 #include "record_pool_test.h"
 
 enum { DEFINITION, MODEL, TAGS, PLACES = 8 };

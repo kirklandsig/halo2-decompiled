@@ -2,7 +2,7 @@
 // The rating is part of the target's tracking record, and an actor can see a target before that record exists.
 // The target is 4 units away, inside the stalking range of 1.6 to 15, so the distance is no reason to refuse.
 
-#include "../../../src/actor_behavior_stalk.cpp"
+#include "../../../src/ai/behaviors/actor_behavior_stalk.cpp"
 #include "check.h"
 #include "one_actor.h"
 

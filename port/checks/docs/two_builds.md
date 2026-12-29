@@ -79,7 +79,7 @@ has been held against the console's results.
 
 One place in the game's source came to light this way: a contact block whose distance nobody set, so that crates which
 settle on each other lay elsewhere in each build. The console's stack holds 0 there, and
-`src/havok_weld_entry_append.cpp` sets it.
+`src/physics_library/compound_contacts/physlib_weld_entry_append.cpp` sets it.
 
 **The Windows program.** `--windows` plays the player's Linux program and the player's Windows program, both at `-O2`
 with the console's roundings, the Windows one under Wine, in the prefix that `port/winplay` keeps. The program is

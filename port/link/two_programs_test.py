@@ -49,7 +49,8 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.append(str(ROOT / "port"))
+sys.path += [str(ROOT / "port"), str(ROOT / "tools")]
+import source_tree  # noqa: E402
 from linker.commands import load_probe  # noqa: E402
 import whole  # noqa: E402
 
@@ -266,8 +267,9 @@ def compare(pairs, jobs=1, in_order=False):
 
 
 def show(rows, words="only on Linux: %s; only on Windows: %s", limit=20):
+    game_files = source_tree.by_name()
     for where, name, left, right in rows[:limit]:
-        print("  src/%s.cpp: %s: %s" % (where, name, words % tuple(
+        print("  %s: %s: %s" % (game_files.get(where + ".cpp", where), name, words % tuple(
             side if isinstance(side, str) else ", ".join(side) or "nothing" for side in (left, right))))
     if len(rows) > limit:
         print("  and %d more" % (len(rows) - limit))

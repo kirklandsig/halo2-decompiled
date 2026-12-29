@@ -3,7 +3,7 @@
 One machine works out every hit: the host, or the only console if there is no network. It draws a
 number from the definition of the damage and scales it. The shield takes the hit first, and what it
 cannot hold goes on to the body. An empty body is dead. The other machines are told how it ended.
-Nearly all of this stands in [damage.cpp](../../src/damage.cpp).
+Nearly all of this stands in [damage.cpp](../../src/weapons/damage.cpp).
 
 Shield and body are fractions. `shield_vitality` and `body_vitality` are 1 when full, however strong
 the object is. Its strength in points is `maximum_shield_vitality` and `maximum_body_vitality`. For a
@@ -11,7 +11,7 @@ unit the difficulty changes that strength (`object_shield_capacity`, `object_bod
 
 ## How a shield fills up again
 
-[`object_advance_timers`](../../src/damage.cpp) does it, once a tick for each object that is awake.
+[`object_advance_timers`](../../src/weapons/damage.cpp) does it, once a tick for each object that is awake.
 
 1. A hit starts a wait. `damage_apply_to_shield` puts the ticks into `shield_stun_ticks`. The time is
    `shield_stun_time` of the model, or of the character if the game controls it.
@@ -23,11 +23,11 @@ unit the difficulty changes that strength (`object_shield_capacity`, `object_bod
 4. Each tick then adds `shield_recharge_rate` times the length of a tick. The rate is the part of a
    full shield that comes back in a second. For a unit the difficulty has a factor here too.
 5. At 1 it stops. In multiplayer the rules set another limit: nothing without shields, 3 with extra
-   shields, less with a handicap ([`game_engine_get_maximum_shield`](../../src/game_engine_shared_rules.cpp)).
+   shields, less with a handicap ([`game_engine_get_maximum_shield`](../../src/game_rules/game_engine_shared_rules.cpp)).
 
 The times and rates are part of each level's data. The source has their names, in `s_damage_info`
-([model_tag.h](../../include/model_tag.h)) and `s_character_vitality_settings`
-([character_tag_accessors.h](../../include/character_tag_accessors.h)).
+([model_tag.h](../../include/objects/model_tag.h)) and `s_character_vitality_settings`
+([character_tag_accessors.h](../../include/ai/character_tag_accessors.h)).
 
 Three things change this:
 
@@ -35,7 +35,7 @@ Three things change this:
   three. While it charges it lets nothing through. In multiplayer what is above the limit drains
   away again, two full shields in 90 seconds (`k_overcharge_drain_seconds`).
 - A script can hold a shield back for a time or for good (`object_delay_shield_recharge` and
-  `hs_object_suspend_shield_recharge` in [hs_game_evaluators.cpp](../../src/hs_game_evaluators.cpp)).
+  `hs_object_suspend_shield_recharge` in [hs_game_evaluators.cpp](../../src/scripts/hs_game_evaluators.cpp)).
 - Under one campaign modifier the shields of players never fill by themselves. Each kill with an
   ordinary blow adds a full shield instead, up to three (`_campaign_modifier_shields_by_melee`).
 
@@ -43,7 +43,7 @@ The body recovers in the same way with values of its own, but only up to `body_r
 
 ## From the hit to the damage code
 
-A `s_damage_event` ([damage_event.h](../../include/damage_event.h)) describes the hit: the definition, who
+A `s_damage_event` ([damage_event.h](../../include/weapons/damage_event.h)) describes the hit: the definition, who
 is behind it, the place, the direction and the scale. It goes to one of two functions.
 
 - `damage_apply_to_object` hits one object.
@@ -53,16 +53,16 @@ is behind it, the place, the direction and the scale. It goes to one of two func
 
 | What hits | Function |
 | --- | --- |
-| A shot, or a grenade that bounces | [`projectile_resolve_collision`](../../src/projectiles.cpp) |
+| A shot, or a grenade that bounces | [`projectile_resolve_collision`](../../src/weapons/projectiles.cpp) |
 | An explosion of a shot or a grenade | `projectile_trigger_explosion`, same file |
-| A blow or a sword | [`unit_strike_melee`](../../src/unit_object_type.cpp), then `unit_apply_melee_damage` |
-| A crash | [`havok_collision_apply_speed_damage`](../../src/impact_damage_events.cpp), `havok_collision_apply_transferred_damage` |
-| A deep fall, in a campaign only. It kills outright | [`biped_check_fatal_descent`](../../src/bipeds.cpp) |
+| A blow or a sword | [`unit_strike_melee`](../../src/characters/unit_object_type.cpp), then `unit_apply_melee_damage` |
+| A crash | [`physlib_collision_apply_speed_damage`](../../src/weapons/impact_damage_events.cpp), `physlib_collision_apply_transferred_damage` |
+| A deep fall, in a campaign only. It kills outright | [`biped_check_fatal_descent`](../../src/characters/bipeds.cpp) |
 | A script or a rule that kills | `damage_apply_default_kill` |
 
 ## How large it is
 
-[`damage_calculate_base_amount`](../../src/damage.cpp) makes the number in this order.
+[`damage_calculate_base_amount`](../../src/weapons/damage.cpp) makes the number in this order.
 
 1. A random value between `damage_lower` and `damage_upper` of the definition.
 2. The scale of the hit moves it toward `minimum_damage`. The scale falls with the distance from a
@@ -71,7 +71,7 @@ is behind it, the place, the direction and the scale. It goes to one of two func
 4. A character controlled by the game can have a factor for its shots. Its blows and the blasts of its
    grenades do not get it.
 5. In multiplayer comes the factor between two players
-   ([`game_engine_damage_scale_between_players`](../../src/game_engine_shared_rules.cpp)): the attacker's
+   ([`game_engine_damage_scale_between_players`](../../src/game_rules/game_engine_shared_rules.cpp)): the attacker's
    handicap, 1.5 for a damage bonus, 0.5 for resistance, 0.1 against somebody who has just come back,
    and 0 against a teammate without friendly fire. In a campaign the difficulty scales what enemies
    deal.
@@ -113,7 +113,7 @@ In `damage_apply_to_body` it empties the body at once. Three things follow from 
 - In a campaign the players themselves are exempt.
 
 The report marks the kill with `k_damage_lethal_region`, and the tables after a game count it
-(`game_engine_record_kill` in [multiplayer_score_tracking.cpp](../../src/multiplayer_score_tracking.cpp)).
+(`game_engine_record_kill` in [multiplayer_score_tracking.cpp](../../src/game_rules/multiplayer_score_tracking.cpp)).
 
 ## Stun
 
@@ -121,9 +121,9 @@ The word stands for three things.
 
 - The wait before a shield or a body recovers, as above.
 - In multiplayer a hit can slow a player's walk, turn and jump for a time (`stun_strength`, set in
-  `unit_on_damaged` in [unit_object_type.cpp](../../src/unit_object_type.cpp)).
+  `unit_on_damaged` in [unit_object_type.cpp](../../src/characters/unit_object_type.cpp)).
 - Some bodies can be knocked out by a hit that drains shields, or by a vehicle
-  ([`biped_start_stun`](../../src/bipeds.cpp)).
+  ([`biped_start_stun`](../../src/characters/bipeds.cpp)).
 
 ## The end
 
@@ -147,18 +147,18 @@ takes more than 40 percent of the killer's damage. A driver gets one for the kil
 - In every type of multiplayer game the host decides (`_session_simulation_distributed`). The code has
   a second kind, in which every machine works out every hit itself (`_session_simulation_synchronous`).
   It is meant for a campaign, but a campaign starts on one machine only
-  ([`network_session_start_game`](../../src/network_session_start_game.cpp)).
+  ([`network_session_start_game`](../../src/network/network_session_start_game.cpp)).
 - A guest's machine shows its own shots, but they do no damage there. The host has the shot too and
   works out the hit.
 - A blow is different. The machine of the player who strikes says whom it hit
-  (`simulation_event_request_melee_damage` in [object_attachment.cpp](../../src/object_attachment.cpp)). The
+  (`simulation_event_request_melee_damage` in [object_attachment.cpp](../../src/objects/object_attachment.cpp)). The
   host checks that the attacker is alive and applies the damage.
 - The host sends shield and body as 8 bits each, and one more bit that says whether it may fill
-  ([`simulation_object_write_update`](../../src/simulation_objects.cpp)). With that bit the guest's machine
+  ([`simulation_object_write_update`](../../src/network/simulation/simulation_objects.cpp)). With that bit the guest's machine
   runs the filling by itself until the next message.
 - A second message tells how the hit looked: the definition, the attacker, the direction, the amounts
   and the flinch
-  ([`simulation_event_send_damage_aftermath`](../../src/simulation_event_senders.cpp)). It kills nobody.
+  ([`simulation_event_send_damage_aftermath`](../../src/network/simulation/simulation_event_senders.cpp)). It kills nobody.
   Death comes with the state of the object, and `damage_force_object_death` plays it out.
 
 [Damage that goes wrong](original_faults.md#weapons-and-damage) has the cases where the numbers are off.

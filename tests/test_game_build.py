@@ -11,6 +11,7 @@ import pytest
 
 import game_build
 import sdk_tools
+import source_tree
 from game_build import unresolved
 
 LINK = '''object_surface_lighting.obj : error LNK2001: unresolved external symbol "void __fastcall depth_range_apply_parameters(void)" (?depth_range_apply_parameters@@YIXXZ)
@@ -63,5 +64,5 @@ def test_the_whole_game_build_finds_what_the_stand_ins_hide_from_it():
     hidden = [name for path in sorted(source.glob('stubs/*.cpp'))
               for name in re.findall(r'^CONSOLE_ONLY\([^=\n]*?(\w+)\s*=', path.read_text(encoding='utf-8'), re.M)]
     assert hidden, 'src/stubs hides nothing any more: this test can go'
-    game = '\n'.join(path.read_text(encoding='utf-8') for path in source.glob('*.cpp'))
+    game = '\n'.join(Path(game_build.ROOT, path).read_text(encoding='utf-8') for path in source_tree.sources())
     assert [name for name in hidden if not re.search(rf'PORT_ONLY\([^=\n]*\b{name}\s*=', game)] == []

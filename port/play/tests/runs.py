@@ -198,12 +198,12 @@ def whole_run_stop():
     reached, stop = rep["summary"]["reached"], rep["summary"]["stop"]
     assert (reached["frames"], reached["frames_last_changed"], reached["draw calls"]) == (12, 2.5, 40), reached
     assert stop["signal"] == 11 and stop["what"] == "a write at address 0x10", stop
-    assert stop["at"]["function"] == "havok_island_solve_constraints" and stop["at"]["offset"] == "0x2d", stop
-    assert stop["at"]["source"] == "src/havok_island_constraint_solver.cpp", stop
+    assert stop["at"]["function"] == "physlib_island_solve_constraints" and stop["at"]["offset"] == "0x2d", stop
+    assert stop["at"]["source"] == "src/physics_library/constraints/physlib_island_constraint_solver.cpp", stop
     assert [c["function"] for c in stop["chain"]] == ["function_3193c0",
-                                                      "c_havok_island_integrator::havok_island_integrate"], stop
+                                                      "c_physlib_island_integrator::physlib_island_integrate"], stop
     told = s.read(s.file("w", "report.txt"))
-    assert "havok_island_solve_constraints+0x2d (src/havok_island_constraint_solver.cpp)" in told, told
+    assert "physlib_island_solve_constraints+0x2d (src/physics_library/constraints/physlib_island_constraint_solver.cpp)" in told, told
     assert os.path.exists(s.file("w", "script-bodies.txt")), "script-bodies.txt not kept"
 
 
@@ -248,7 +248,7 @@ def report_written_again():
     s = StandIn("again", QUICK_LINK)
     assert s.run("w", "--seconds", "3", "--no-data", "--frames", "1")[0] == 0
     code, text = s.run("w", "--report-only")
-    assert code == 0 and "havok_island_solve_constraints" in text, text
+    assert code == 0 and "physlib_island_solve_constraints" in text, text
     assert os.path.exists(s.file("w", "frames")) and folders.clean(s.play) >= 1
     assert not os.path.exists(s.file("w", "frames")) and os.path.exists(s.file("w", "report.txt"))
 
@@ -339,10 +339,10 @@ def ended_row():
     assert s["ended"] == {"kind": "exit", "words": "the program ended through exit with status 3 after 9 s"}
     s = stop_of("b", [], note)
     assert s["text"] == "the run ended by itself with status 3 after 9 s" and "ended" not in s, s
-    s = stop_of("c", [("signal", "11", "havok_island_solve_constraints+0x2d (src/havok_island_constraint_solver.cpp)",
+    s = stop_of("c", [("signal", "11", "physlib_island_solve_constraints+0x2d (src/physics_library/constraints/physlib_island_constraint_solver.cpp)",
                        "a fault"),
                       ("ended", "signal", "signal 11 in the game's code")], note)
-    assert s["signal"] == 11 and s["at"]["function"] == "havok_island_solve_constraints", s
+    assert s["signal"] == 11 and s["at"]["function"] == "physlib_island_solve_constraints", s
     assert s["ended"]["kind"] == "signal", s
     s = stop_of("d", [("ended", "time limit")], note)
     assert s["text"] == "time limit" and s["ended"]["words"] == "", s

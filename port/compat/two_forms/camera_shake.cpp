@@ -2,7 +2,7 @@
 // With GAME_BUILD on, the angles share one random draw and the offsets share another.
 // @part a differ: the camera shake
 
-#include "../../../src/camera_effects.cpp"
+#include "../../../src/effects/camera_effects.cpp"
 #include "numbers.h"
 
 static s_camera_effects_globals port_effects;

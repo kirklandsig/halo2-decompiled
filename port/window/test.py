@@ -36,7 +36,8 @@ from test_tools import (ABSENT_LIBRARY, asked_for, CHANGES, changes_check, drive
     STATE_SETTING, symbols, TEST_MAP, TEST_ROOM, walk_value, WINDOW, windows_cc)  # noqa: E402
 from wine_test import wine_checks  # noqa: E402
 
-sys.path.append(str(ROOT / "port"))
+sys.path += [str(ROOT / "port"), str(ROOT / "tools")]
+import source_tree  # noqa: E402  (tools/source_tree.py)
 import test_settings  # noqa: E402  (port/test_settings.py)
 
 # the window's host code: the host's own 32-bit ABI, the stack realigned on
@@ -68,7 +69,7 @@ TEST_WRAPPED = ("clock_gettime", "pthread_mutex_lock")
 # the game's side of the aim mode: made-up records under mouse_look.cpp, and
 # the one function of the game's own that it calls there (its file has others,
 # which the linker leaves out)
-TEST_AIM = ("port/window/window_test_aim.cpp", "src/player_control_view.cpp")
+TEST_AIM = ("port/window/window_test_aim.cpp", source_tree.path_of("player_control_view.cpp"))
 # the window library with a renderer that
 # can fail for a while (window_test_lost.c), on Linux
 TEST_LOST = "window_test_lost.c"

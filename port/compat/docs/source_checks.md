@@ -13,7 +13,7 @@ An `__assume` of anything else is tested only in a game that [`port/checks`](../
 false one is a finding.
 
 Look into each new `__assume(0) reached` line. The next statement may use a value no case set.
-Check which case the console program runs. `LIGHT_DEPTH_MODE` in `include/render_pass_states.h` is an
+Check which case the console program runs. `LIGHT_DEPTH_MODE` in `include/rendering/render_pass_states.h` is an
 example of how to write that choice.
 
 ## Parameters that carry more than their type
@@ -23,9 +23,9 @@ read all four bytes at the address of that `bool` as a pointer. clang can copy j
 one byte, so the other three bytes of the pointer can be wrong.
 
 The game build uses a four-byte type for the actors' slot handlers (`t_slot_choice_argument`
-in `include/slot_handler.h`) and the
-command script's call (`src/actor_behavior_command_script.cpp`). One call still shortens such an address, the joint
-behaviour's (`joint_choose_behavior`, `src/ai_joint_behaviors.cpp`), and does no harm: nothing below it reads the
+in `include/ai/behaviors/slot_handler.h`) and the
+command script's call (`actor_behavior_command_script.cpp`). One call still shortens such an address, the joint
+behaviour's (`joint_choose_behavior`, `ai_joint_behaviors.cpp`), and does no harm: nothing below it reads the
 address.
 
 `python3 port/compat/narrow_parameters.py` lists reads wider or narrower than the declared
@@ -58,7 +58,7 @@ numbers are not those of the player's program. Give it a tag of its own: a compa
 | `stack` | a write past a function's variables. What was overwritten is not known, so the program stops |
 
 Where a `bool` holds a number, the PC version may need the whole byte, such as a kind of damage with two
-flags. `t_whole_byte` in `include/whole_byte.h` is for that.
+flags. `t_whole_byte` in `include/base/whole_byte.h` is for that.
 
 ## Waits on plain memory
 

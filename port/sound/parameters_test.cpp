@@ -1,10 +1,10 @@
 /* Calls the game's own functions that set a channel's oscillators, filter and
    envelope and a voice's room effects, for processing_test.cpp. Fixed numbers
    take the place of a sound's own. This file includes
-   src/sound_driver_channels.cpp, which alone declares the oscillators' records,
+   src/sound/sound_driver_channels.cpp, which alone declares the oscillators' records,
    and takes that file's place in the program. The functions for the envelope
    and the room effects are in other files of the game. */
-#include "../../src/sound_driver_channels.cpp"
+#include "../../src/sound/sound_driver_channels.cpp"
 
 s_bink_sound_settings *g_sound_driver_globals;
 static s_sound_driver_globals driver;

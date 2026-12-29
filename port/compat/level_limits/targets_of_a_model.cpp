@@ -3,7 +3,7 @@
 // A blast beside an object splits its force among those that face it, such as the two halves of a door.
 // A model of a level can have more than 32.
 
-#include "../../../src/damage.cpp"
+#include "../../../src/weapons/damage.cpp"
 #include "record_pool_test.h"
 
 enum { OBJECT };

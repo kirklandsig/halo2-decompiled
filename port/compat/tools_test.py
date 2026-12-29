@@ -233,10 +233,11 @@ class DriverTests(unittest.TestCase):
 
     def test_console_result_helpers(self):
         source = Path(__file__).with_name("console_results_helpers_test.cpp")
+        folders = [word for folder in game_tests.source_tree.include_folders()
+                   for word in ("-iquote", game_tests.ROOT / folder)]
         with tempfile.TemporaryDirectory() as folder:
             program = Path(folder, "helpers")
-            subprocess.run(["clang++", "-std=c++11", "-fms-extensions", "-iquote", game_tests.ROOT / "include",
-                            source, "-o", program], check=True)
+            subprocess.run(["clang++", "-std=c++11", "-fms-extensions", *folders, source, "-o", program], check=True)
             subprocess.run([program], check=True)
 
     def test_stack_fill_is_a_call(self):

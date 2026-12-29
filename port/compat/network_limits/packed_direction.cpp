@@ -2,10 +2,10 @@
 // A message packs a direction into an index of 17 bits. It names a face of a solid and a point on that
 // face. The solid has 20 faces, but the bits can name 32. Both readers must use the last point on
 // face 19 for faces 20 through 31.
-// @with src/bitstream_reading_and_writing.cpp
+// @with src/base/bitstream_reading_and_writing.cpp
 
-#include "../../../src/direction_dequantization.cpp"
-#include "../../../src/bitstream_vectors.cpp"
+#include "../../../src/base/math/direction_dequantization.cpp"
+#include "../../../src/base/bitstream_vectors.cpp"
 #include "limits.h"
 
 static real zero[3], up[3] = { 0.0f, 0.0f, 1.0f };

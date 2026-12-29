@@ -38,7 +38,7 @@ if bit 0 of `status_low` at offset `0x16c` is set. The [object tick](object_tick
 this pass after physics and again after deferred updates.
 
 `weapon_fire_pending_barrels` fires each pending barrel once and clears its pending flag.
-It then clears the weapon's flag. A [remote fire event](../../src/weapon_fire_event.cpp)
+It then clears the weapon's flag. A [remote fire event](../../src/network/simulation/weapon_fire_event.cpp)
 calls this function directly after attempting the shot and starting recovery.
 
 `weapon_barrel_create_projectiles` starts each selected muzzle at its marker, a named
@@ -50,4 +50,4 @@ Only the first muzzle to reach the projectile count calculation gets the extra s
 The barrel can also damage objects around the origin even when there is no projectile.
 Distributed clients skip this area damage.
 
-[object_regions.cpp](../../src/object_regions.cpp) · [weapons.cpp](../../src/weapons.cpp) · [object_lifecycle.cpp](../../src/object_lifecycle.cpp) · [unit_actions.cpp](../../src/unit_actions.cpp)
+[object_regions.cpp](../../src/objects/object_regions.cpp) · [weapons.cpp](../../src/weapons/weapons.cpp) · [object_lifecycle.cpp](../../src/objects/object_lifecycle.cpp) · [unit_actions.cpp](../../src/characters/unit_actions.cpp)

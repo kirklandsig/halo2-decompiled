@@ -1,9 +1,9 @@
 // Tests that a character's behaviors stay on their four levels. A group chooses an action or another group, which goes one
 // level deeper, and scripts start groups too. A group on the fourth level would have no place for its action, so the game
 // leaves it out and takes the next choice.
-// @with src/actor_behavior.cpp
+// @with src/ai/behaviors/actor_behavior.cpp
 
-#include "../../../src/actor_behavior_choice.cpp"
+#include "../../../src/ai/behaviors/actor_behavior_choice.cpp"
 #include "record_pool_test.h"
 
 enum { LEVELS = k_actor_behavior_depth };

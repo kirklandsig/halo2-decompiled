@@ -57,11 +57,11 @@ def _fill(*owners):
 
 
 def test_fill_from_neighbours():
-    assert _fill('third:havok', None, 'third:havok') == ['third:havok'] * 3
+    assert _fill('third:physics_library', None, 'third:physics_library') == ['third:physics_library'] * 3
     assert _fill('xdk:xvoice', None, None, 'xdk:xvoice') == ['xdk:xvoice'] * 4
 
-    assert _fill('third:havok', None, 'game') == ['third:havok', 'game', 'game']
-    assert _fill(None, 'third:havok') == ['game', 'third:havok']
+    assert _fill('third:physics_library', None, 'game') == ['third:physics_library', 'game', 'game']
+    assert _fill(None, 'third:physics_library') == ['game', 'third:physics_library']
     assert _fill('xdk:xvoice', None) == ['xdk:xvoice', 'game']
     assert _fill('game', None, 'game') == ['game'] * 3
 
@@ -133,9 +133,9 @@ TEXT = (0x10000, 0x400000)
 
 def test_game_end_turns_game_rows_above_it_into_library_code():
     rows = _rows((0x12000, 'game'), (0x2cb8bf, 'game'), (0x2cb8c0, 'game'), (0x2cb900, 'xdk:libcmt'),
-                 (0x2cc000, 'third:havok'), (0x2cd000, 'game'), (0x500000, 'game'))
+                 (0x2cc000, 'third:physics_library'), (0x2cd000, 'game'), (0x500000, 'game'))
     apply_owners(rows, {'game_end': '0x2cb8c0', 'ranges': []}, TEXT)
-    assert [r['owner'] for r in rows] == ['game', 'game', 'other:library', 'xdk:libcmt', 'third:havok',
+    assert [r['owner'] for r in rows] == ['game', 'game', 'other:library', 'xdk:libcmt', 'third:physics_library',
                                           'other:library', 'game']  # last: outside .text
 
 

@@ -56,13 +56,14 @@ from linker.commands import base_command  # noqa: E402
 from linker.common import environment, load_file  # noqa: E402
 from linker.names import demangle_all  # noqa: E402
 import whole  # noqa: E402
+import source_tree  # noqa: E402  (tools/source_tree.py, which linker puts in reach)
 OUT = ROOT / "build" / "port" / "same-objects-test"
 # what a game file's compile reads of the tree, and the file that has its command
 READ, COMMAND = ("src", "include", "port/compat", "port/platform"), "port/probe.py"
 MATCHING, GAME = "matching build", "game build"
 # Give each function and variable its own section so that growth in one cannot shift offsets in another.
-# Ignore changes to line numbers.
-COMPARE_FLAGS = ["-O0", "-ffunction-sections", "-fdata-sections", "-D__LINE__=0"]
+# Ignore changes to line numbers, and to the path that a file tells of itself.
+COMPARE_FLAGS = ["-O0", "-ffunction-sections", "-fdata-sections", "-D__LINE__=0", '-D__FILE__=""']
 INCLUDE_RE = re.compile(rb'^[ \t]*#[ \t]*include[ \t]*["<]([^">\n]+)[">]', re.M)
 SHOWN = 12
 
@@ -79,7 +80,7 @@ class Tree:
         self.commands = {}
         for build in (MATCHING, GAME):
             args = argparse.Namespace(compiler="clang", target="msvc-elf", host_headers=False, game_build=False,
-                                      no_game_build=build == MATCHING)
+                                      no_game_build=build == MATCHING, tree=self.root)
             self.commands[build] = [c for c in base_command(args, probe)[0] if c != "-fsyntax-only"] + COMPARE_FLAGS
         command = self.commands[GAME]
         self.folders = [c[2:] for c in command if c.startswith("-I")]
@@ -89,7 +90,7 @@ class Tree:
         for name in probe.SHIM_HEADERS:
             if not (shims / name).exists():
                 (shims / name).write_text("")
-        self.files = sorted("src/" + p.name for p in (self.root / "src").glob("*.cpp"))
+        self.files = {os.path.basename(path): path for path in source_tree.sources(self.root)}
         self.cache = {}
 
     def digest_and_includes(self, name):
@@ -112,18 +113,18 @@ class Tree:
             self.cache[name] = hashlib.sha1(data).hexdigest(), found
         return self.cache[name]
 
-    def reads(self, name):
-        """Map the source file and its forced and nested includes to their digests.
-        Follow includes even inside conditional blocks. An unreadable file has digest None."""
-        digests, pending = {}, [name] + self.forced
+    def reads(self, path):
+        """Return the source file and its forced and nested includes as sorted (name, digest) pairs.
+        Follow includes even inside conditional blocks. An unreadable file has an empty digest."""
+        digests, pending = {}, [path] + self.forced
         while pending:
             here = pending.pop()
             if here in digests:
                 continue
-            digest, includes = self.digest_and_includes(here) or (None, ())
+            digest, includes = self.digest_and_includes(here) or ("", ())
             digests[here] = digest
             pending.extend(includes)
-        return digests
+        return sorted((os.path.basename(path), digest) for path, digest in digests.items())
 
 
 def commit_tree(name, folder):
@@ -233,7 +234,7 @@ Found = collections.namedtuple("Found", "changed only differ broken")
 
 def object_path(folder, name):
     """Return the path of a source file's object in one side of the comparison."""
-    return folder / (re.sub(r"\W", "_", name) + ".o")
+    return folder / (Path(name).stem + ".o")
 
 
 def compile_one(tree, build, name, objects):
@@ -251,12 +252,13 @@ def compare(without, with_, builds, out, jobs):
     """Compile affected files in both trees and compare their objects for each build.
     without is the tree without the change and with_ is the tree with it.
     Objects that differ stay in out. The others are deleted.
+    A file is the same in both trees by its name, whatever folder it is in.
     Each Found record lists files recompiled (changed) and files in just one tree (only).
     differ maps files to object differences. broken gives the first error for files that compile in just one tree."""
-    previous = set(without.files)
-    both = [f for f in with_.files if f in previous]
-    only = sorted(set(with_.files) ^ previous)
-    files_with_changed_inputs = [f for f in both if without.reads(f) != with_.reads(f)]
+    both = [(without.files[name], path) for name, path in with_.files.items() if name in without.files]
+    only = sorted(path for one, other in ((without, with_), (with_, without)) for name, path in one.files.items()
+                  if name not in other.files)
+    files_with_changed_inputs = [(was, now) for was, now in both if without.reads(was) != with_.reads(now)]
     got = {}
     for build in builds:
         changed = both if without.commands[build] != with_.commands[build] else files_with_changed_inputs
@@ -264,9 +266,10 @@ def compare(without, with_, builds, out, jobs):
         for folder in folders:
             folder.mkdir(parents=True, exist_ok=True)
         with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
-            made = [[pool.submit(compile_one, tree, build, f, folder) for tree, folder in zip((without, with_), folders)] for f in changed]
+            made = [[pool.submit(compile_one, tree, build, path, folder)
+                     for tree, path, folder in zip((without, with_), paths, folders)] for paths in changed]
             differ, broken = {}, {}
-            for name, (old, new) in zip(changed, made):
+            for (_, name), (old, new) in zip(changed, made):
                 (before, error_before), (after, error_after) = old.result(), new.result()
                 if (error_before is None) != (error_after is None):
                     broken[name] = "no longer compiles: %s" % error_after if error_after else "compiles now, and did not: %s" % error_before

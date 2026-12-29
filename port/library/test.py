@@ -10,7 +10,8 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.append(str(ROOT / "port"))
+sys.path += [str(ROOT / "port"), str(ROOT / "tools")]
+import source_tree  # noqa: E402  (tools/source_tree.py)
 import test_settings  # noqa: E402  (port/test_settings.py)
 LIBRARY = ROOT / "port" / "library"
 OUT = ROOT / "build" / "port" / "library"
@@ -56,6 +57,10 @@ def names(obj, flag, log):
     return {line.split()[0] for line in out.splitlines() if line.split()}
 
 
+def game_file(name):
+    return ROOT / source_tree.path_of(name + ".cpp")
+
+
 def game_flags(base, target="msvc-elf"):
     sys.dont_write_bytecode = True
     spec = importlib.util.spec_from_file_location("game_probe", base / "probe.py")
@@ -65,7 +70,7 @@ def game_flags(base, target="msvc-elf"):
                                   compat=str(base / "compat"), platform=str(base / "platform"),
                                   host_dirs=[], game_build=True)
     cmd = probe.command(settings, "-", OUT)
-    return [s for s in cmd[:-1] if s != "-fsyntax-only"] + ["-O1", "-I" + str(ROOT / "src")]
+    return [s for s in cmd[:-1] if s != "-fsyntax-only"] + ["-O1"]
 
 
 def link(family, objects, log, wrapped=()):
@@ -101,7 +106,7 @@ def page_delete_checks(base, pages, holder, log):
     # The whole-game link selects the host member convention for Linux-named objects.
     linux_pages = compile_one(RUNTIME_CC + ["-D__thiscall=__attribute__((cdecl))"],
                               LIBRARY / "pages.c", log, "-linux")
-    linux_holder = compile_one(game_flags(base, "linux"), ROOT / "src/network_memory_initialize.cpp", log, "-linux")
+    linux_holder = compile_one(game_flags(base, "linux"), game_file("network_memory_initialize"), log, "-linux")
     pairs = ((pages, holder, "??2@YAPAXI@Z", MICROSOFT_SCALAR_DELETE),
              (linux_pages, linux_holder, "_Znwj", "_ZdlPv"))
     delete_names = {delete_name for _, _, _, delete_name in pairs}
@@ -120,7 +125,7 @@ def disc_objects(base, log):
 def measure(family, game, base, log):
     native = [compile_one(RUNTIME_CC + ["-Wall", "-Wextra", "-Werror"], LIBRARY / (n + ".c"), log)
               for n in SOURCES[family]]
-    callers = [compile_one(game, ROOT / "src" / (n + ".cpp"), log) for n in CALLERS[family]]
+    callers = [compile_one(game, game_file(n), log) for n in CALLERS[family]]
     exports = set.union(*(names(o, "--defined-only", log) for o in native))
     imports = set.union(*(names(o, "--undefined-only", log) for o in callers))
     game_names = imports | set.union(*(names(o, "--defined-only", log) for o in callers))
@@ -136,7 +141,7 @@ def measure(family, game, base, log):
         support += disc_objects(base, log)
     if family == "compression":
         for n in ("loop_allocator", "loop_allocator_zlib"):
-            support.append(compile_one(game, ROOT / "src" / (n + ".cpp"), log))
+            support.append(compile_one(game, game_file(n), log))
         for n in ("clock_threads", "game_waits"):
             support.append(compile_one(host, base / "runtime" / (n + ".c"), log))
     if family == "pages":
@@ -161,8 +166,8 @@ def measure(family, game, base, log):
 
 def measure_startup(game, base, log):
     native = compile_one(RUNTIME_CC + ["-Wall", "-Wextra", "-Werror"], LIBRARY / "startup.c", log)
-    units = ("havok_solver_operation_writers", "havok_solver_startup_values", "havok_solver_startup", "havok_iterative_constraint_solver", "havok_system_time")
-    callers = [compile_one(game, ROOT / "src" / (name + ".cpp"), log) for name in units]
+    units = ("physlib_solver_operation_writers", "physlib_solver_startup_values", "physlib_solver_startup", "physlib_iterative_constraint_solver", "physlib_system_time")
+    callers = [compile_one(game, game_file(name), log) for name in units]
     runtime = compile_one(RUNTIME_CC + ["-I" + str(base / "platform")], base / "compat/msvc_runtime.c", log)
     fixture = compile_one(game, LIBRARY / "startup_test.cpp", log)
     binary = link("startup", [native, fixture, *callers, runtime, *disc_objects(base, log)], log)

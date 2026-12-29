@@ -22,4 +22,4 @@ listeners below its base or above its top out of range. Even so, a loop with a p
 only if a listener is within the maximum distance of the source itself, and the detail sounds
 of a loop always use the distance to a point.
 
-[sound_emitter.cpp](../../src/sound_emitter.cpp) · [sound_emitter.h](../../include/sound_emitter.h) · [sound_source_updates.cpp](../../src/sound_source_updates.cpp)
+[sound_emitter.cpp](../../src/objects/sound_emitter.cpp) · [sound_emitter.h](../../include/objects/sound_emitter.h) · [sound_source_updates.cpp](../../src/sound/sound_source_updates.cpp)

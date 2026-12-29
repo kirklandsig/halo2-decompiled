@@ -140,28 +140,17 @@ def prepare_scratch(scratch):
     # Give the remaining objects the current timestamp to avoid rebuilding
     # everything for a newer header. This assumes the cached objects already
     # reflect the copied headers and build configuration.
-    obj_dir = os.path.join(scratch, 'build', 'obj')
+    obj_dir, sources = os.path.join(scratch, 'build', 'obj'), build.source_objects(scratch)
     for dirpath, _, names in os.walk(obj_dir):
         for name in names:
             if not name.endswith('.obj'):
                 continue
             path = os.path.join(dirpath, name)
-            source = _object_source(name[:-len('.obj')], scratch)
-            if source and os.path.getmtime(source) > os.path.getmtime(path):
+            source = sources.get(name)
+            if source and os.path.getmtime(os.path.join(scratch, source)) > os.path.getmtime(path):
                 os.remove(path)
             else:
                 os.utime(path, None)
-
-
-def _object_source(stem, root):
-    """Return the source path for build/obj/<stem>.obj under root, or None if it has no corresponding .cpp file."""
-    if stem.startswith('stubs_'):
-        path = os.path.join(root, 'src', 'stubs', stem[len('stubs_'):] + '.cpp')
-    elif stem.startswith('standard_'):
-        path = os.path.join(root, 'src', stem[len('standard_'):] + '.cpp')
-    else:
-        path = os.path.join(root, 'src', stem + '.cpp')
-    return path if os.path.exists(path) else None
 
 
 def new_scratch():

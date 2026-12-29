@@ -1,8 +1,8 @@
 /* port/runtime/host_paths.h: console paths as the host has them, and the
    time since a save was written, as plain C calls for the port's host code.
    The game opens some files through the C library (fopen of "d:\launch.txt"
-   in game_loop.cpp, the streams of havok_stdio_reader.cpp and
-   havok_stdio_writer.cpp). The compiler layer's fopen maps the name with
+   in game_loop.cpp, the streams of physlib_stdio_reader.cpp and
+   physlib_stdio_writer.cpp). The compiler layer's fopen maps the name with
    port_host_path first, so those files are where CreateFileA finds them.
 
    C calling convention on both sides, since a game object has another one by

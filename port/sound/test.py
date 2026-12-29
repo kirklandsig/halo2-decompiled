@@ -32,6 +32,7 @@ from test_speakers import host_speakers_part, speaker_files_part, speakers_part 
 from test_threads import priorities_part, threads_part, voices_part, waits_part  # noqa: E402
 from test_windows import WindowsBench  # noqa: E402
 from test_witness import Witness  # noqa: E402  (port/test_witness.py)
+import source_tree  # noqa: E402  (tools/source_tree.py, which test_build.py puts in reach)
 
 # the game's files that call the device
 CALLERS = ("sound_driver_initialization", "sound_driver_channels", "sound_driver_voices_and_fades", "sound_effects_image",
@@ -67,8 +68,8 @@ class Device:
         self.host = RUNTIME_CC[:-2] + [f"-I{OUT / 'include'}", f"-I{args.platform}", "-Wall", "-Wextra", "-Werror",
                                        "-Wno-unused-parameter"]
         self.game = GAME_CXX + ["-include", args.compat / "msvc.h", f"-I{args.compat}", f"-I{args.platform}",
-                                f"-I{ROOT / 'include'}"]
-        self.callers = {name: compile_one(self.game, ROOT / "src" / (name + ".cpp"), "game_", log) for name in CALLERS}
+                                *(f"-I{ROOT / folder}" for folder in source_tree.include_folders())]
+        self.callers = {name: compile_one(self.game, ROOT / source_tree.path_of(name + ".cpp"), "game_", log) for name in CALLERS}
         self.direct, virtual = inventory(header, self.nm, self.callers.values(), log)
         self.expected = set(self.direct) | virtual
         self.census = (f"{len(self.direct)} named calls from {len(self.callers)} game objects and {len(virtual)} virtual "

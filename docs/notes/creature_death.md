@@ -23,4 +23,4 @@ Type 1 only tells the flock which member died.
 It skips a zero count. Otherwise it decrements the count and calls
 `damage_destroy_object` when the result reaches zero or below.
 
-[creature_object_type.cpp](../../src/creature_object_type.cpp) · [damage.cpp](../../src/damage.cpp) · [creature_controller_events.cpp](../../src/creature_controller_events.cpp)
+[creature_object_type.cpp](../../src/characters/creature_object_type.cpp) · [damage.cpp](../../src/weapons/damage.cpp) · [creature_controller_events.cpp](../../src/ai/swarms/creature_controller_events.cpp)

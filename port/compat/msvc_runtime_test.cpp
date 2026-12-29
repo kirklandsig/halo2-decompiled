@@ -806,7 +806,7 @@ static void test_files(void)
 	}
 }
 
-/* the launch file as the game reads it (src/game_loop.cpp): a console
+/* the launch file as the game reads it (src/main/game_loop.cpp): a console
    path, opened in text mode, with CR LF line ends, which Microsoft's
    library turns into LF and Linux's keeps; fscanf's "\n" skips
    the CR as white space and the game cuts the line at its first CR,
@@ -840,7 +840,7 @@ static void test_launch_file(void)
    32-bit program's memory can be, counts as set. The game's binary file
    writer tests its FILE * before it closes it by converting it to an
    unsigned long and comparing that with 0
-   (if ((unsigned long)file > 0 && owns_file), havok_stdio_writer.cpp).
+   (if ((unsigned long)file > 0 && owns_file), physlib_stdio_writer.cpp).
    A signed comparison would leave such a file open. Every compiler reads
    the form. The pointers are volatile so that the comparison is made when
    the test runs. */

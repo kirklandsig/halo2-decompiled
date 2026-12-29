@@ -1,6 +1,6 @@
 # From bodies to animation nodes
 
-`havok_component_update_node_matrices` returns immediately for a single root body or an empty
+`physlib_component_update_node_matrices` returns immediately for a single root body or an empty
 body list. The caller supplies an `updated` bit set and a height offset.
 
 The function skips links with no node and bodies whose motion follows keyframes. A set bit
@@ -21,15 +21,15 @@ the pass saves the pose relative to the parent for both updated and restored nod
 
 `object_nodes_build_from_pose` leaves a biped's matrices alone if its ragdoll is frozen.
 Otherwise, if the object has a physics component and physics is active, it calls
-`havok_component_update_node_matrices` with a cleared mask. Bipeds use the ragdoll height
+`physlib_component_update_node_matrices` with a cleared mask. Bipeds use the ragdoll height
 offset. Other objects use zero. The pose builder then fills the local poses from the render
 model's default pose and the animation, unless the object keeps its poses or is a biped in
 ragdoll mode. It builds the root if it is unmarked and each unmarked descendant from its
 parent's matrix and its own local pose.
 
 The machine branch of `object_update_after_physics` skips the pose builder. It calls
-`havok_component_update_node_matrices` directly with a cleared mask and zero offset only
+`physlib_component_update_node_matrices` directly with a cleared mask and zero offset only
 if the machine has a physics component, physics is active and the component has a movable
 body.
 
-[havok_components.cpp](../../src/havok_components.cpp) · [object_memory_and_update.cpp](../../src/object_memory_and_update.cpp) · [object_transforms.cpp](../../src/object_transforms.cpp)
+[physlib_components.cpp](../../src/physics/physlib_components.cpp) · [object_memory_and_update.cpp](../../src/objects/object_memory_and_update.cpp) · [object_transforms.cpp](../../src/objects/object_transforms.cpp)

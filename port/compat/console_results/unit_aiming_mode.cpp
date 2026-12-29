@@ -3,7 +3,7 @@
 // A recorded animation can set any byte value. The console tests all
 // eight bits, so only zero gives the biped its own speed.
 
-#include "../../../src/bipeds.cpp"
+#include "../../../src/characters/bipeds.cpp"
 #include <new>
 #include "check.h"
 
@@ -11,7 +11,7 @@
    Capture the speed multiplier before the physics code applies it. */
 s_tag_instance *g_tag_instances;
 vector3f *g_real_math_zero_vector3d;
-s_record_pool *g_object_headers, *g_havok_components;
+s_record_pool *g_object_headers, *g_physlib_components;
 s_physics_globals *g_physics_globals;
 static real port_speed_scale;
 
@@ -43,13 +43,13 @@ static void port_test(void)
 	static s_biped_definition definition;
 	static s_record_pool objects, components;
 	static s_biped biped;
-	/* The component borrows the test body. Its normal destructor would release it through Havok. */
-	alignas(s_havok_component) static byte storage[sizeof(s_havok_component)];
-	s_havok_component *component = ::new (storage) s_havok_component();
-	static hkRigidBody body;
+	/* The component borrows the test body. Its normal destructor would release it through the physics library. */
+	alignas(s_physlib_component) static byte storage[sizeof(s_physlib_component)];
+	s_physlib_component *component = ::new (storage) s_physlib_component();
+	static c_physlib_rigid_body_view body;
 	static s_physics_globals physics;
 	static s_biped_movement_input movement;
-	static s_havok_component_rigid_body rigid_body;
+	static s_physlib_component_rigid_body rigid_body;
 	static s_tag_instance tag;
 	static vector3f zero;
 	int const index = 100; /* The speed depends on the object index modulo 137. A multiple of 137 would leave the scale at 1. */
@@ -63,7 +63,7 @@ static void port_test(void)
 	g_tag_instances = &tag;
 	g_real_math_zero_vector3d = &zero;
 	g_physics_globals = &physics;
-	g_havok_components = &components;
+	g_physlib_components = &components;
 	components.data = storage;
 	component->rigid_bodies.data = &rigid_body;
 	rigid_body.rigid_body = &body;

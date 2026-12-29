@@ -1,7 +1,7 @@
 // Tests that pathfinding lists scenery before machines and skips slots that turn negative
 // when the game converts the placement number to a signed short.
 
-#include "../../../src/pathfinding_object_owners.cpp"
+#include "../../../src/ai/movement/pathfinding_object_owners.cpp"
 #include "../network_limits/limits.h"
 
 enum { ROOM = 8, NEGATIVE_SLOTS = 0x8000, SCENERY = 11, MACHINE = 22 };

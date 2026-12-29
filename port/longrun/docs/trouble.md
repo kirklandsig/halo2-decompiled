@@ -100,7 +100,7 @@ which counts the game's waits.
 ## What the game asks for when a gamepad goes
 
 The case `gamepads` tries most of these. A gamepad is required if a player is signed in on it
-or a window needs it (`controller_flag_for_reconnect` in `src/player_slot_state.cpp`).
+or a window needs it (`controller_flag_for_reconnect` in `src/players/player_slot_state.cpp`).
 
 | where | a required gamepad | a gamepad nobody needs |
 | --- | --- | --- |

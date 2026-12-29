@@ -12,7 +12,7 @@ from person.notes import Notes
 from person.reading import CAMPAIGN, SLOT_SETTINGS, SLOTS
 from rules import progress
 
-# the levels a profile has come to (include/player_profile_storage.h: a number for each difficulty), and the last ones there are
+# the levels a profile has come to (player_profile_storage.h: a number for each difficulty), and the last ones there are
 PROFILE_LEVELS, LAST_LEVELS = SLOT_SETTINGS + 0xec, (805, 801, 705, 701)
 LOOK_SPEED_DIRECTION_CHANGE_ROW = 5
 

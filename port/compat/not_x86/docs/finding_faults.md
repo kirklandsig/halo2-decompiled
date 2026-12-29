@@ -46,19 +46,18 @@ caller and the function itself.
 `source.py` corrects two such calls and two cases of passing a record by value
 in the copies compiled for ARM. Its list `KINDS` covers four files.
 
-- `src/havok_transform_shape_bounds.cpp` hands a float over as a whole number, the tolerance of a
-  shape's bounds. Such a call shows as a crash "at a small address" in a function that
-  takes a float before a pointer.
-- `src/havok_tree_overlap.cpp` reads the collision filter's answer through the pointer that
-  the function returns. The answer is a small class, which the function writes where a
-  hidden pointer says; an x86 function returns that pointer as well, ARM's does not. It
-  shows as a crash at a wild address just after a call.
-- `src/havok_world_creation.cpp` and `src/havok_world_object_dispatch.cpp` hand a record of one
-  byte over by value, and there its class has a constructor for copies. Such a record goes
-  as the address of a copy. The functions' own files have a class without one, and take
-  the value itself: they read a byte of the address, and "no" arrives as "yes" unless that
-  byte is 0. Nothing crashes. `source.py` removes the copy constructor from
-  the two callers' copies of the source.
+- `src/physics_library/shapes/physlib_transform_shape_bounds.cpp` hands a float over as a whole number, the
+  tolerance of a shape's bounds. Such a call shows as a crash "at a small address" in a function that takes a
+  float before a pointer.
+- `src/physics_library/compound_contacts/physlib_tree_overlap.cpp` reads the collision filter's answer through the
+  pointer that the function returns. The answer is a small class, which the function writes where a hidden pointer
+  says; an x86 function returns that pointer as well, ARM's does not. It shows as a crash at a wild address just
+  after a call.
+- `src/physics/physlib_world_creation.cpp` and `src/physics_library/dynamics/physlib_world_object_dispatch.cpp` hand a
+  record of one byte over by value, and there its class has a constructor for copies. Such a record goes as the
+  address of a copy. The functions' own files have a class without one, and take the value itself: they read a byte of
+  the address, and "no" arrives as "yes" unless that byte is 0. Nothing crashes. `source.py` removes the copy
+  constructor from the two callers' copies of the source.
 
 **What to compare first.** Compare the random seed and the checksums of the game's
 tables tick by tick, which `port/checks/states.py` writes down ([Two builds

@@ -1,4 +1,4 @@
-"""Compare Havok wrapper-agent construction and five forwarded calls with retail.
+"""Compare the construction of the physics library's wrapper agents and five forwarded calls with retail.
 
 Run pytest tests/test_wrapper_agent_constructor.py with Unicorn and the
 solver_images fixture. Shape callbacks change the inputs during construction
@@ -18,12 +18,12 @@ INPUT, TABLES, CHILD, MANAGER, OUTPUT, START_OUTPUT = [HEAP + x for x in (0x300,
 DISPATCH, ALTERNATE, HANDLERS = HEAP + 0x2000, HEAP + 0x6000, STOP + 0x1000
 TYPE, QUERY1, QUERY2, QUERY3, QUERY4, QUERY7 = [STOP + x for x in (0x10, 0x20, 0x30, 0x40, 0x50, 0x60)]
 TARGETS = {
-    0x2e63a0: 'c_havok_wrapper_agent::c_havok_wrapper_agent',
-    0x2e6450: 'c_havok_wrapper_agent::get_penetrations',
-    0x2e6510: 'c_havok_wrapper_agent::get_closest_points',
-    0x2e65d0: 'c_havok_wrapper_agent::linear_cast',
-    0x2e6690: 'c_havok_wrapper_agent::process_collision',
-    0x2e6740: 'c_havok_wrapper_agent::update_filter',
+    0x2e63a0: 'c_physlib_wrapper_agent::c_physlib_wrapper_agent',
+    0x2e6450: 'c_physlib_wrapper_agent::get_penetrations',
+    0x2e6510: 'c_physlib_wrapper_agent::get_closest_points',
+    0x2e65d0: 'c_physlib_wrapper_agent::linear_cast',
+    0x2e6690: 'c_physlib_wrapper_agent::process_collision',
+    0x2e6740: 'c_physlib_wrapper_agent::update_filter',
 }
 
 
@@ -33,7 +33,7 @@ def entries(symbols):
     """
     result = {}
     for va, name in TARGETS.items():
-        found = {s.va for s in symbols.find(name) if va != 0x2e63a0 or 'PBUs_havok_child_query_body@@' in s.name}
+        found = {s.va for s in symbols.find(name) if va != 0x2e63a0 or 'PBUs_physlib_child_query_body@@' in s.name}
         assert len(found) == 1, (name, found)
         result[va] = found.pop()
     return result
@@ -43,7 +43,7 @@ def entries(symbols):
 def test_wrapper_constructor_and_forwarding(solver_images, precision):
     retail, compiled, symbols = solver_images
     compiled_entries = entries(symbols)
-    compiled_table = next(s.va for s in symbols.symbols if s.name == '??_7c_havok_wrapper_agent@@6B@')
+    compiled_table = next(s.va for s in symbols.symbols if s.name == '??_7c_physlib_wrapper_agent@@6B@')
     for seed in range(96):
         rng = random.Random(seed)
         data = bytearray(b'\xcd' * 65536)

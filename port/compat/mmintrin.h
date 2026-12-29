@@ -1,4 +1,4 @@
-/* Provide the MMX type and five intrinsics used by havok_sweep_box_slots.cpp
+/* Provide the MMX type and five intrinsics used by physlib_sweep_box_slots.cpp
    to shift 16-bit box endpoint indices when boxes enter or leave the sweep.
    The game accesses the vector through m64_u16 and m64_i32 members.
    Plain C operations on those elements avoid the MMX registers. */

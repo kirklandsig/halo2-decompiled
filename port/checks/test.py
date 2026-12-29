@@ -40,7 +40,7 @@ import test_settings  # noqa: E402  (port/test_settings.py)
 # a fault mended: its number in faults_test.cpp, the checker's word that found it, the kind of
 # finding that must not come any more, and what it was
 FAULTS = (
-    (1, "bool", "bool", "a sound's count of pitch ranges read as a bool (src/sound_playback.cpp, sound_definition_can_play)"),
+    (1, "bool", "bool", "a sound's count of pitch ranges read as a bool (sound_playback.cpp, sound_definition_can_play)"),
 )
 
 

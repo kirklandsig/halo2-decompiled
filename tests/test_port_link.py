@@ -440,11 +440,11 @@ def test_included_files(tmp_path):
     (tmp_path / "b.h").write_text('#include "a.h"\n')
     tree = same.Tree(tmp_path, same.ROOT)
     tree.forced = ["missing.h"]
-    digests = tree.reads("a.h")
-    assert set(digests) == {"a.h", "b.h", "missing.h"}
-    assert digests["missing.h"] is None
+    digests = dict(tree.reads("a.h"))
+    assert digests.keys() == {"a.h", "b.h", "missing.h"}
+    assert digests["missing.h"] == ""
     assert digests["a.h"] and digests["b.h"] and digests["a.h"] != digests["b.h"]
-    assert tree.reads("b.h") == digests
+    assert dict(tree.reads("b.h")) == digests
 
 
 def test_object_report(capsys):

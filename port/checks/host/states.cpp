@@ -173,7 +173,7 @@ void states_run_ticks(long count, real *elapsed) __asm__("__wrap_?game_loop_run_
 void states_real_wait(void) __asm__("__real_?main_time_wait_for_vblank@@YIXXZ");
 void states_wait(void) __asm__("__wrap_?main_time_wait_for_vblank@@YIXXZ");
 extern __int64 g_main_time_wait_begin_vblank_count, g_main_time_wait_end_vblank_count;
-/* src/main_frame_timing.cpp, whose third field says that a frame waits for the screen's next blank */
+/* src/main/main_frame_timing.cpp, whose third field says that a frame waits for the screen's next blank */
 struct s_frame_timing
 {
 	short frame_interval, requested_interval;

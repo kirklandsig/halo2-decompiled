@@ -30,14 +30,13 @@ from measures.profile import (
 from measures.variant import COMMON, FIELDS, NOT_OFFERED, OFFERED, SHARED, VARIANT_AT, VARIANT_SIZE, variant_values
 from measures.walking import walking_controls
 from measures.words import is_finished, measurement_faults, measurement_lines
-from runner import ROOT
 from runner.facts import EDITED_VARIANT, TAGS, TAG_DATA, TAG_SIZE, VARIANT_ENGINE
 from runner.gamepads import PADS
 from runner.memory import write_memory
 from runner.screens import MANAGER, POOL_DATA, POOL_MAXIMUM
 from runner.source_numbers import source_in_numbers
 from tests.common import (
-    check, field_places, hold_places, read_file, replaced, scratch_root, scripts, variant_setting_fields)
+    check, field_places, hold_places, read_source, replaced, scratch_root, scripts, variant_setting_fields)
 from tests.made_up import PlayedLevel
 
 
@@ -52,7 +51,7 @@ def the_settings_readings_are_where_the_source_keeps_them():
         assert settings[setting] == field, "setting 0x%x is %s, not %s" % (setting, settings[setting], field)
     offered = set(COMMON).union(*OFFERED.values())
     assert len(offered) == 92 and offered <= set(FIELDS), len(offered)
-    text = source_in_numbers("src/player_slot_state.cpp")
+    text = source_in_numbers("player_slot_state.cpp")
     made = text[text.index("\nvoid player_slot_apply_gamepad_settings("):]
     made = made[:made.index("\n}")]
     for name, speeds in (("horizontal", SPEEDS_ACROSS), ("vertical", SPEEDS_UP)):
@@ -64,7 +63,7 @@ def the_settings_readings_are_where_the_source_keeps_them():
         cases[int(case)] = dict((int(a), int(b)) for a, b in re.findall(r"button_map\[(\d+)\] = (\d+);", body))
     assert (cases[1], cases[2], cases[3]) == LAYOUTS[1:], cases
     # (what a player looks like ends with the emblem's flag, right behind the emblem's two parts)
-    emblem_flag = re.search(r"byte emblems\[2\];\s*bool (\w+);", source_in_numbers("include/screen_widgets.h")).group(1)
+    emblem_flag = re.search(r"byte emblems\[2\];\s*bool (\w+);", source_in_numbers("screen_widgets.h")).group(1)
     holds = [("offsetof(s_player_profile_settings, controller_flags)", FLAGS_AT),
              ("offsetof(s_player_profile_settings, button_layout)", BUTTONS_AT),
              ("offsetof(s_player_profile_settings, thumbstick_layout)", STICKS_AT),
@@ -326,8 +325,8 @@ def every_value_put_into_a_variant_is_one_the_game_keeps():
     """Check that each {variant puts} in a script uses a setting for that game type and a value in range.
     The game calls game_variant_validate_or_reset when it saves and loads a variant.
     A value outside the allowed range causes the game to replace the variant with its defaults."""
-    text = read_file(os.path.join(ROOT, "src", "game_variant_validation.cpp"))
-    constants = text + "".join(read_file(os.path.join(ROOT, "include", header)) for header in (
+    text = read_source("game_variant_validation.cpp")
+    constants = text + "".join(read_source(header) for header in (
         "saved_game_variant_types.h", "game_variant_validation.h", "globals.h"))
     bounds = dict(re.findall(r"\b(_match_engine_\w+|k_variant_\w+)\s*=\s*(0x[0-9a-f]+|\d+)\b", constants))
     number = lambda word: int(bounds.get(word, word), 0)

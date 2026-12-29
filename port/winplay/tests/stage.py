@@ -11,7 +11,7 @@ import shutil
 import tempfile
 
 from winplay import wine
-from winplay.paths import ROOT
+from winplay.paths import source_tree
 from winplay.tests.support import scratch_folder
 
 
@@ -432,7 +432,8 @@ class Stage:
             with open(path, "w") as f:
                 f.write(text)
             os.chmod(path, 0o755)
-        self.source = sorted(n for n in os.listdir(os.path.join(ROOT, "src")) if n.endswith(".cpp"))[0][:-4]
+        self.source_path = source_tree.sources()[0]
+        self.source = os.path.basename(self.source_path)[:-len(".cpp")]
 
     def env(self, mode="limit", pad_line="1"):
         """The environment for a run of the harness: the stand-ins' settings, and a display, a window and a sound output that

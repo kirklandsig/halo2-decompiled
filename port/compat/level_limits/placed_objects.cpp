@@ -1,7 +1,7 @@
 // Tests that the game still binds a path node to a lift among the first 2,000 placed objects when the level reports
 // more. The collection routine returns the full count but has room to store only the first 2,000 object indices.
 
-#include "../../../src/path_node_bindings.cpp"
+#include "../../../src/ai/movement/path_node_bindings.cpp"
 #include "record_pool_test.h"
 
 enum { ROOM = k_path_placed_object_limit, LIFT = 1, FAR_MORE = 30000 };

@@ -4,7 +4,7 @@
 // @part a agree: objects in a cluster
 // @part b differ: objects in no cluster
 
-#include "../../../src/ai_clumps.cpp"
+#include "../../../src/ai/ai_clumps.cpp"
 #include "numbers.h"
 
 s_record_pool *g_actors, *g_clumps, *g_object_headers;

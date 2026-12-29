@@ -2,7 +2,7 @@
 // one that was hit. The game has places for 16 of them, and the scripts of a level can attach more in a row. The hit
 // then does not reach the outer ones. A blast skips the chain and hits each object by itself.
 
-#include "../../../src/damage.cpp"
+#include "../../../src/weapons/damage.cpp"
 #include "record_pool_test.h"
 
 enum { PLACES = k_maximum_damage_objects_in_chain, OBJECTS = 60, HIT = 0, DEFINITION = 0, EFFECT = 1 };
@@ -59,7 +59,7 @@ static void port_test(void)
 	{
 		headers[i].object = (s_object_common_datum *)memory_before_a_wall(sizeof(s_unit_record));
 		DAMAGE_OBJECT(i)->type = _object_kind_scenery;
-		DAMAGE_OBJECT(i)->havok_component_index = NONE;
+		DAMAGE_OBJECT(i)->physlib_component_index = NONE;
 		DAMAGE_OBJECT(i)->first_child_object_index = NONE;
 	}
 	tags[DEFINITION].bytes = memory_before_a_wall(sizeof(s_object_definition));

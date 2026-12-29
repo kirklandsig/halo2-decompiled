@@ -8,7 +8,7 @@ struct port_file; /* save_files.h */
 
 /* the copies, and the length the game gives each file
    (g_cache_file_limits_table and cache_file_path_from_slot,
-   src/cache_file_slots.cpp) */
+   src/maps/cache_file_slots.cpp) */
 #define PORT_MAP_COPIES 6
 struct port_map_copy
 {

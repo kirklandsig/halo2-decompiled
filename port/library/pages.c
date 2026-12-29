@@ -21,7 +21,7 @@ void port_pages_unlock(void);
 #include "../compat/symbol_names.h"
 
 struct c_page_allocator;
-/* The method table of the game's page heap (c_page_allocator in include/page_heap.h).
+/* The method table of the game's page heap (c_page_allocator in include/memory/page_heap.h).
    free_pages takes the address, the size in bytes and a number that has no use.
    allocate_pages takes the alignment in bytes less one, the size in bytes and a number that has no use. */
 struct page_methods {
@@ -287,7 +287,7 @@ const struct allocator_methods c_network_page_allocator __asm__("??_7c_network_p
 /* Initializes an empty allocator with the network allocator's methods.
    It borrows the game's two size tables and page heap.
    The unused parameters retain their positions in the game's constructor call
-   in src/network_memory_initialize.cpp. The numbering starts at small. */
+   in src/network/network_memory_initialize.cpp. The numbering starts at small. */
 struct c_paged_heap_allocator *__thiscall c_paged_heap_allocator(
 	struct c_paged_heap_allocator *, void *, void *, long, long, long, long, void *, void *, long, long, long, long, long)
 	__asm__("??0c_paged_heap_allocator@@QA" PORT_CC("E") "@PAX0JJJJ00JJJJJ@Z");

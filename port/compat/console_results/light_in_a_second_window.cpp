@@ -2,11 +2,11 @@
 // The console lights the object once per picture at the first window's level. Parts at another
 // level find no light and look flat. HALO2_PORT_SPLIT_SCREEN_DETAIL asks light_transfer_light_object
 // to light the object again for that window. With the setting off, the console's result must stand.
-// @with src/spherical_harmonics.cpp src/matrix4x3.cpp src/matrix_products.cpp
+// @with src/rendering/spherical_harmonics.cpp src/base/math/matrix4x3.cpp src/base/math/matrix_products.cpp
 //
 // The model is made up: two levels of detail with one part each, and light numbers of their own for each level.
 
-#include "../../../src/fullscreen_passes.cpp"
+#include "../../../src/rendering/fullscreen_passes.cpp"
 #include "check.h"
 
 s_structure_bsp_tag *g_loaded_level_section;

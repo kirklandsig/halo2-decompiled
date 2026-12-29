@@ -1,11 +1,11 @@
 // Test how many surfaces and corners the game uses when it makes the pieces that fly as a surface breaks.
 // The game follows edges to neighboring surfaces and has room for 1,024 surfaces in all.
 // Both the effect and the collision query take at most 8 corners from a surface, even if it has more.
-// @with src/collision_bsp_queries.cpp
+// @with src/physics/collision_bsp_queries.cpp
 
-#include "../../../src/breakable_surface_effects.cpp"
-#include "../../../include/collision_shape_tests.h"
-#include "../../../include/collision_bsp_queries.h"
+#include "../../../src/effects/breakable_surface_effects.cpp"
+#include "../../../include/physics/collision_shape_tests.h"
+#include "../../../include/physics/collision_bsp_queries.h"
 #include "../network_limits/limits.h"
 
 enum { GLASS = 0, SURFACES = k_maximum_shattered_surfaces + 2, CORNERS = 12, ROOM = k_prism_vertex_limit };

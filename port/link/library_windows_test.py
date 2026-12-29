@@ -76,7 +76,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.append(str(ROOT / "port"))
+sys.path += [str(ROOT / "port"), str(ROOT / "tools")]
+import source_tree  # noqa: E402  (tools/source_tree.py)
 import test_programs  # noqa: E402  (port/test_programs.py)
 import test_settings  # noqa: E402  (port/test_settings.py)
 from linker.commands import with_host_fp  # noqa: E402
@@ -97,7 +98,7 @@ SUPPORT = {"movie": (("runtime", "memory"), ("runtime", "errors"), *DISC),
 FACTORY = {"pages": ("network_memory_initialize", "pages_test_factory")}
 # the loader's family: its one file and the game files its fixture needs (measure_startup's list)
 STARTUP_SOURCES = ("startup",)
-STARTUP_UNITS = ("havok_solver_operation_writers", "havok_solver_startup_values", "havok_solver_startup", "havok_iterative_constraint_solver", "havok_system_time")
+STARTUP_UNITS = ("physlib_solver_operation_writers", "physlib_solver_startup_values", "physlib_solver_startup", "physlib_iterative_constraint_solver", "physlib_system_time")
 # {family: (the name of a call its fixture watches, the observer, the observer's name for the real one)}, as
 # a Windows object names them. None stands for MICROSOFT_SCALAR_DELETE of port/library/test.py, the game's
 # scalar delete. Family.wrap_calls uses these, and the head of this file has the reason.
@@ -175,7 +176,7 @@ class Commands:
         self.log = []
         settings = argparse.Namespace(compiler="clang", cc="fastcall", std="gnu++11", target="msvc",
                                       compat="port/compat", platform="port/platform", host_dirs=[], game_build=True)
-        self.game = [c for c in probe.command(settings, "-", OUT)[:-1] if c != "-fsyntax-only"] + ["-O1", "-Isrc"] + SECTIONS
+        self.game = [c for c in probe.command(settings, "-", OUT)[:-1] if c != "-fsyntax-only"] + ["-O1"] + SECTIONS
         self.library = with_host_fp([c for c in probe.WINDOWS_PORT_CC if c != "-w"], host_fp) + STRICT + SECTIONS
         self.library_over_stand_ins = self.library + ["-I" + probe.WINDOWS_HOST_HEADERS]
         self.runtime = with_host_fp(list(runtime_test.WINDOWS_CC), host_fp) + SECTIONS
@@ -357,7 +358,7 @@ class Tree:
             raise NotBuilt("the start-up's %s does not compile" % bad)
 
     def game_object(self, name):
-        return self.commands.compiled("src/%s.cpp" % name, self.commands.game)[0]
+        return self.commands.compiled(source_tree.path_of(name + ".cpp"), self.commands.game)[0]
 
     def names(self, obj, flag):
         p = self.commands.run([self.tools["nm"], "-g", flag, "-P", obj])

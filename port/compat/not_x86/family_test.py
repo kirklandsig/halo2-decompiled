@@ -32,6 +32,8 @@ sys.dont_write_bytecode = True
 import film_in_app
 import made_of
 from link_arm import GAME_COPY, IMAGE_PAGES, HERE, ROOT, load, tool
+sys.path.append(str(ROOT / "tools"))
+import source_tree  # noqa: E402
 
 LARGE_PAGE_ARGS = ["-p", "16384"]
 FAMILIES = {
@@ -114,7 +116,7 @@ class FamilyTests:
         if source.endswith(".cpp"):
             settings = self.probe.settings(target=self.target, cc="cdecl", game_build=True)
             words = [w for w in self.probe.command(settings, source, self.out) if w != "-fsyntax-only"]
-            cmd = words[:-1] + ["-Isrc", "-I" + str(self.out), "-ffunction-sections", "-O1"] + list(defines) + [words[-1]]
+            cmd = words[:-1] + ["-I" + str(self.out), "-ffunction-sections", "-O1"] + list(defines) + [words[-1]]
             done = self.probe.arm_object(cmd, obj, self.env)
             if done.returncode:
                 raise RuntimeError(done.stderr)
@@ -185,7 +187,7 @@ class FamilyTests:
             sources.remove("network_memory_initialize")
             made.objects.append(self.build("port/library/pages_test_factory.cpp"))
             made.wraps.append(self.page_delete)
-        made.objects += [self.build("src/" + name + ".cpp") for name in sources]
+        made.objects += [self.build(source_tree.path_of(name + ".cpp")) for name in sources]
         return made
 
     @functools.cached_property

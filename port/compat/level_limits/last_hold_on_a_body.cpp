@@ -2,7 +2,7 @@
 // step. The console releases the reference first. If it is the last reference, the body is already gone when the
 // console asks.
 
-#include "../../../src/havok_world_step.cpp"
+#include "../../../src/physics/physlib_world_step.cpp"
 #include "../network_limits/limits.h"
 
 /* Each step queues one body. Its record must outlive it so we can check the order of calls after destruction. */
@@ -12,28 +12,28 @@ static struct
 	bool awake, gone, invalid_call, updated;
 } step_result;
 
-class c_test_body : public c_havok_reference_counted
+class c_test_body : public c_physlib_reference_counted
 {
 public:
 	virtual ~c_test_body() { step_result.gone = true; }
 	void operator delete(void *) {}
 };
 
-hkWorld *g_physics_simulation_world;
-long g_havok_world_entity_count;
-short g_havok_entity_iteration_depth;
-byte *g_havok_component_listener;
+c_physlib_game_world *g_physics_simulation_world;
+long g_physlib_world_entity_count;
+short g_physlib_entity_iteration_depth;
+byte *g_physlib_component_listener;
 s_game_time_globals *g_game_time_globals;
-static s_havok_step_body_queue queue;
+static s_physlib_step_body_queue queue;
 
-bool __cdecl havok_object_is_cache_resident(long) { return false; }
-void __cdecl havok_set_tree_agent_reuse(s_havok_tree_reuse_flag) {}
-void c_havok_world_stepper::havok_world_simulate_step(s_havok_step_timing const *) {}
-void __fastcall havok_memory_relieve_pressure(void) {}
-void __fastcall havok_recover_pending_islands() {}
-void __fastcall havok_trim_crowded_islands() {}
-void __fastcall havok_release_queued_entities(s_havok_entity_release_queue *) {}
-bool __fastcall havok_island_entity_iterator_next(s_havok_island_entity_iterator *) { return false; }
+bool __cdecl physlib_object_is_cache_resident(long) { return false; }
+void __cdecl physlib_set_tree_agent_reuse(s_physlib_tree_reuse_flag) {}
+void c_physlib_world_stepper::physlib_world_simulate_step(s_physlib_step_timing const *) {}
+void __fastcall physlib_memory_relieve_pressure(void) {}
+void __fastcall physlib_recover_pending_islands() {}
+void __fastcall physlib_trim_crowded_islands() {}
+void __fastcall physlib_release_queued_entities(s_physlib_entity_release_queue *) {}
+bool __fastcall physlib_island_entity_iterator_next(s_physlib_island_entity_iterator *) { return false; }
 
 /* Record a call on the wrong body or after the last hold was released. */
 static void check_body(void const *body)
@@ -41,15 +41,15 @@ static void check_body(void const *body)
 	step_result.invalid_call |= body != step_result.body || step_result.gone;
 }
 
-hkBool hkRigidBody::body_is_simulating(void) const
+c_physlib_boolean c_physlib_rigid_body_view::body_is_simulating(void) const
 {
-	hkBool result;
+	c_physlib_boolean result;
 
 	check_body(this);
 	result.m_bool = step_result.awake;
 	return result;
 }
-void __fastcall havok_entity_request_late_update(hkEntity const *entity)
+void __fastcall physlib_entity_request_late_update(c_physlib_entity_view const *entity)
 {
 	check_body(entity);
 	step_result.updated = true;
@@ -60,7 +60,7 @@ void __fastcall havok_entity_request_late_update(hkEntity const *entity)
    the step holds the last reference. */
 static bool step_handles_body_correctly(c_test_body *body, short holds, bool awake)
 {
-	static c_havok_reference_counted *bodies[1];
+	static c_physlib_reference_counted *bodies[1];
 
 	bodies[0] = body;
 	body->reference_count = holds;
@@ -68,20 +68,20 @@ static bool step_handles_body_correctly(c_test_body *body, short holds, bool awa
 	queue.retained_entities = bodies;
 	queue.retained_entity_count = 1;
 	queue.last_released_index = NONE;
-	havok_world_step();
+	physlib_world_step();
 	return !step_result.invalid_call && step_result.updated == !awake && step_result.gone == (holds == 1);
 }
 
 static void port_test(void)
 {
 	static s_game_time_globals time;
-	static s_havok_world_islands world;
+	static s_physlib_world_islands world;
 	alignas(c_test_body) static byte room[4][sizeof(c_test_body)];
 
 	time.seconds_per_tick = 1.0f / 30.0f;
 	g_game_time_globals = &time;
-	g_physics_simulation_world = (hkWorld *)&world;
-	g_havok_component_listener = (byte *)&queue;
+	g_physics_simulation_world = (c_physlib_game_world *)&world;
+	g_physlib_component_listener = (byte *)&queue;
 
 	limit_check(step_handles_body_correctly(::new (room[0]) c_test_body(), 2, false),
 		"a sleeping body that something else holds is updated");

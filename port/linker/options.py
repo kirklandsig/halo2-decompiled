@@ -25,8 +25,7 @@ def add_build_options(ap):
     add = ap.add_argument
     add("--tag", default="link", help="the link's folder under build/port (default: link)")
     add("--jobs", type=int, default=8, help="files compiled at once (default: 8; 0: one for each processor)")
-    add("--files", nargs="+", default=["src/*.cpp"],
-        help="source files or globs, from the repository's root (default: src/*.cpp)")
+    add("--files", nargs="+", help="source files or globs, from the repository's root (default: every game file)")
     add("--compiler", choices=("gcc", "clang"), default="clang", help="game compiler (default: clang)")
     add("--target", choices=("msvc-elf", "linux"), default="msvc-elf",
         help="clang's target, as port/probe.py names it: the port's compiler (the default), or the PC's own names and calls")

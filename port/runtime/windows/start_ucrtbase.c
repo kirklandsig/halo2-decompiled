@@ -68,8 +68,8 @@ port_c_file *__cdecl port_windows_c_library_stdout(void)
    Without them a link takes sprintf and vsprintf from ntdll.dll's export
    list, which are other calls. The game asks for little: atexit for the
    destructors of its static objects (clang registers them so), printf with
-   "%s" (havok_debug_writer.cpp), fscanf with "%*s\n%*s\n" (game_loop.cpp),
-   sprintf with "%02x%c" and vsprintf with "0x%x" (havok_string_format). So the
+   "%s" (physlib_debug_writer.cpp), fscanf with "%*s\n%*s\n" (game_loop.cpp),
+   sprintf with "%02x%c" and vsprintf with "0x%x" (physlib_string_format). So the
    DLL's option words are 0, its standard rules: these formats come out alike
    under any of them. */
 

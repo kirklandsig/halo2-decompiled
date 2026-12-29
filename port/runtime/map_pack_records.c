@@ -69,7 +69,7 @@ static const char *const port_fault_words[] = {
 };
 
 /* The game's search in its list for a map's number (level_find_multiplayer_map,
-   src/level_catalog.cpp): the address of the entry, or 0. Only while the game asks
+   src/maps/level_catalog.cpp): the address of the entry, or 0. Only while the game asks
    for the packages is there a list, and it has the disc's own maps alone. By the game's name
    and defined weakly, as its screens in gamepad_script_screens.h: a program without
    the game has no list. */
@@ -112,7 +112,7 @@ struct port_record
 
 /* ---- what is a record ---- */
 
-/* the game's checksum with one byte more (crc32_add_bytes, src/crc.cpp) */
+/* the game's checksum with one byte more (crc32_add_bytes, src/base/crc.cpp) */
 static uint32_t port_sum_add(uint32_t sum, unsigned char byte)
 {
 	int bit;

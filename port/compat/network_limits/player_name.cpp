@@ -1,7 +1,7 @@
 // Tests that a message on the screen cuts off a player's name that has no end. A name has room for 32 letters with its
 // end.
 
-#include "../../../src/game_engine_event_responses.cpp"
+#include "../../../src/game_rules/game_engine_event_responses.cpp"
 #include "limits.h"
 
 s_record_pool *g_player_records;

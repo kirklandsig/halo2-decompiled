@@ -2,7 +2,7 @@
    mode: the made-up records of one player, and mouse_look.cpp at work on
    them. The rules for the scripts are the game's own
    (player_control_update_action_flags, linked from
-   src/player_control_view.cpp). A phone's tilt is made up too, since the
+   src/players/player_control_view.cpp). A phone's tilt is made up too, since the
    runtime of a PC has none. */
 
 #define port_gamepad_tilt aim_test_tilt

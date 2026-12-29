@@ -1,9 +1,9 @@
 // Tests that the reader accepts only breakable surface groups 0 through 7.
 // Each group holds 32 surfaces, such as window panes. A map has room for eight groups.
 // The message uses a signed 16-bit number, so it can also name a negative group.
-// @with src/bitstream_reading_and_writing.cpp
+// @with src/base/bitstream_reading_and_writing.cpp
 
-#include "../../../src/simulation_unit_events.cpp"
+#include "../../../src/network/simulation/simulation_unit_events.cpp"
 #include "limits.h"
 #include <stdint.h>
 

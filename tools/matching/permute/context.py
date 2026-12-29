@@ -8,6 +8,7 @@ The lookups use patterns and can miss declarations or confuse scopes.
 import os
 import re
 
+import source_tree
 from reduced import _skip_literal, match_brace
 from xbe import ROOT
 
@@ -141,20 +142,16 @@ def _open_paren(text, close):
     return None
 
 
-def _with_includes(text, root, seen):
+def _with_includes(text, root, files, seen):
     """Return text followed by its quoted includes, recursively.
-    Look under root/include first, then root/src. Record paths in seen
-    so a header contributes its declarations only once."""
+    files maps the names of the files under root to their paths. Record names
+    in seen so a header contributes its declarations only once."""
     parts = [text]
     for name in re.findall(r'^[ \t]*#[ \t]*include[ \t]*"([^"]+)"', text, re.M):
-        for folder in ('include', 'src'):
-            path = os.path.normpath(os.path.join(root, folder, name))
-            if os.path.isfile(path):
-                if path not in seen:
-                    seen.add(path)
-                    with open(path, encoding='utf-8', errors='replace') as f:
-                        parts.append(_with_includes(f.read(), root, seen))
-                break
+        if name in files and name not in seen:
+            seen.add(name)
+            with open(os.path.join(root, files[name]), encoding='utf-8', errors='replace') as f:
+                parts.append(_with_includes(f.read(), root, files, seen))
     return '\n'.join(parts)
 
 
@@ -171,7 +168,7 @@ def function_context(text, start, root=ROOT):
             if m:
                 ret = re.sub(r'\b(?:static|inline|virtual|__\w+)\b', ' ', m.group('ret'))
                 returns = _normal(ret.replace('*', ' '), ret.count('*')) if ret.strip() else ''
-    return Context(params, returns, _with_includes(text, root, set()), text, start)
+    return Context(params, returns, _with_includes(text, root, source_tree.by_name(root), set()), text, start)
 
 
 def _normal(type_, stars=0):

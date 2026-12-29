@@ -153,15 +153,15 @@ long __stdcall zlib_pack_buffer(unsigned char *destination, long *destination_si
    tables that are made anew when the network shuts down. So here new T()
    becomes new T, which clears nothing. */
 #ifdef __cplusplus
-#define c_havok_processor_clock() c_havok_processor_clock
-#define c_havok_array_service() c_havok_array_service
-#define c_havok_immovable_body_filter() c_havok_immovable_body_filter
+#define c_physlib_processor_clock() c_physlib_processor_clock
+#define c_physlib_array_service() c_physlib_array_service
+#define c_physlib_immovable_body_filter() c_physlib_immovable_body_filter
 #define c_simulation_event_dispatcher() c_simulation_event_dispatcher
 #define c_simulation_entity_database() c_simulation_entity_database
 #endif
 
 /* The game's assembly blocks have these macros in the place of their
-   reciprocal instructions (include/estimate_instructions.h). Each calls a routine of
+   reciprocal instructions (include/base/math/estimate_instructions.h). Each calls a routine of
    runtime/reciprocal_blocks.h, which gives the instruction's result or a
    table's and preserves the flags and all other registers. The self-move
    behind the call tells clang which register changes. The FROM forms push
@@ -194,7 +194,7 @@ void __cdecl port_rcpss_xmm0_from(void);   /* rcpss xmm0, a real in memory */
 #define max(a, b) (((a) > (b)) ? (a) : (b))
 #endif
 
-/* Give real_truncate in include/real_math_types.h the portable version
+/* Give real_truncate in include/base/math/real_math_types.h the portable version
    of the x86 conversion instruction. With PORT_CONSOLE_FLOATS, its own
    C code converts the rounded float to long instead. */
 #if defined(PORT_X86_IN_C_H) && !defined(PORT_CONSOLE_FLOATS)
@@ -223,15 +223,15 @@ static inline float port_rounded(float x)
 
 /* Some headers in include/ let the game ask the port for something. Each
    of these switches says that the port answers that header's calls. */
-/* include/mouse_aim.h: port/window/mouse_look.cpp */
+/* include/players/mouse_aim.h: port/window/mouse_look.cpp */
 #define PORT_MOUSE_LOOK
-/* include/map_copy_signal.h: port/runtime/clock_threads.c */
+/* include/maps/map_copy_signal.h: port/runtime/clock_threads.c */
 #define PORT_MAP_COPY_SIGNAL
-/* include/campaign_players.h, split_screen_detail.h and game_notes.h: port/runtime/console.c */
+/* include/players/campaign_players.h, split_screen_detail.h and game_notes.h: port/runtime/console.c */
 #define PORT_CAMPAIGN_PLAYERS
 #define PORT_SPLIT_SCREEN_DETAIL
 #define PORT_GAME_NOTES
-/* include/level_limits.h: port/runtime/level_data.cpp and level_parts.cpp */
+/* include/maps/level_limits.h: port/runtime/level_data.cpp and level_parts.cpp */
 #define PORT_LEVEL_DATA
 
 #endif /* PORT_MSVC_H */

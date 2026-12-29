@@ -10,10 +10,10 @@ import trouble
 from person import reading, vehicles
 from person.scenes import SCENE_BEGINS
 from rules import progress
-from tests.checks import ROOT, check
+from tests.checks import ROOT, check, source_tree
 
 HEADERS = ("globals.h", "screen_widgets.h", "window_channels.h", "player_slots.h", "input_gamepads.h", "base_definitions.h",
-           "game_state_memory.h", "havok_components.h")
+           "game_state_memory.h", "physlib_components.h")
 # (the game's record, its field, where the player looks for it)
 PLACES = [
     ("c_channel_window", "focus", "%d + (int)offsetof(c_channel_window, current)" % reading.FOCUS),
@@ -32,17 +32,17 @@ PLACES = [
     ("s_player_slots_storage", "reconnect", reading.ASKED_BACK),
     ("s_game_state_globals", "has_selected_save", progress.STORE_SAVED),
     ("s_game_state_globals", "last_save_tick", progress.STORE_TIME),
-    ("s_havok_component", "rigid_bodies", vehicles.PARTS),
-    ("s_havok_component_rigid_body", "rigid_body", vehicles.PART_BODY),
-    ("hkRigidBody", "m_motion", vehicles.MOTION),
-    ("c_havok_body_motion_state", "m_linear_velocity", vehicles.LINEAR_VELOCITY),
-    ("c_havok_body_motion_state", "m_angular_velocity", vehicles.ANGULAR_VELOCITY)]
+    ("s_physlib_component", "rigid_bodies", vehicles.PARTS),
+    ("s_physlib_component_rigid_body", "rigid_body", vehicles.PART_BODY),
+    ("c_physlib_rigid_body_view", "m_motion", vehicles.MOTION),
+    ("c_physlib_body_motion_state", "m_linear_velocity", vehicles.LINEAR_VELOCITY),
+    ("c_physlib_body_motion_state", "m_angular_velocity", vehicles.ANGULAR_VELOCITY)]
 # (the game's record, its field, the global whose offset in SCENE_BEGINS must be that field's)
 SCENE_FIELDS = (("s_ai_globals", "vocalizations_enabled", "g_ai_shared_state"),
                 ("s_current_game", "includes_camera_visibility", "g_current_game"),
                 ("s_looping_sound_globals", "allows_cutscene_loop_details", "g_object_looping_sound_globals"))
 SIZES = [("s_input_controller_sample", reading.INPUT_STATE_SIZE), ("s_player_slot_view", reading.SLOT_SIZE),
-         ("s_havok_component", vehicles.BODY_SIZE)]
+         ("s_physlib_component", vehicles.BODY_SIZE)]
 
 
 def field_check(index, record, field, offset):
@@ -68,9 +68,7 @@ def game_places(folder):
 
 def game_names():
     """Check that the globals the scripts look up still have declarations under their own names."""
-    text = "".join(source.read_text(errors="replace")
-                   for folder, pattern in (("include", "*.h"), ("src", "*.cpp"))
-                   for source in sorted((ROOT / folder).glob(pattern)))
+    text = "".join((ROOT / path).read_text(errors="replace") for path in source_tree.headers() + source_tree.sources())
 
     def there(name):
         # A macro can redirect a name into another record. In globals.h the g_player_slots macro

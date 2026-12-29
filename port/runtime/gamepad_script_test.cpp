@@ -44,11 +44,11 @@ static int close(int fd) { return _close(fd); }
    not a host call; the C convention) */
 extern "C" unsigned __cdecl port_gamepad_script_ports(void);
 
-/* the game declares the counter itself (havok_processor_clock.cpp) */
+/* the game declares the counter itself (physlib_processor_clock.cpp) */
 extern "C" int __stdcall QueryPerformanceCounter(__int64 *count);
 extern "C" int __stdcall QueryPerformanceFrequency(__int64 *frequency);
 
-/* the game's time globals (include/globals.h). The script reads them through
+/* the game's time globals (include/main/globals.h). The script reads them through
    the game's own name for the pointer to them: the first byte (a level runs),
    the tick count at +8, and the ticks a second and the speed scale, from which
    it estimates how many ticks the game can have run */

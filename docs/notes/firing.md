@@ -59,4 +59,4 @@ actor converts the interval between shots to ticks and waits at least two ticks.
 special shot is held back (`special_pending`), the actor instead holds the primary trigger
 down and releases it on the tick that would fire.
 
-[ai.cpp](../../src/ai.cpp) · [actor_firing_update.cpp](../../src/actor_firing_update.cpp)
+[ai.cpp](../../src/ai/ai.cpp) · [actor_firing_update.cpp](../../src/ai/actor_firing_update.cpp)

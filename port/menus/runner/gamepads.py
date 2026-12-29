@@ -3,7 +3,7 @@ from runner.memory import read_block
 
 # Each of four gamepads has a byte per button counting consecutive reads down, up to 255.
 # input_read_gamepads clears the count on release. Analog counts use the previous read's pressure.
-# tests/readings.py checks the offsets against include/input_gamepads.h.
+# tests/readings.py checks the offsets against include/players/input_gamepads.h.
 INPUT = "g_input_globals"
 INPUT_STATES, INPUT_STATE_SIZE, INPUT_PADS = 0x24, 0x48, 4
 # in a state: the counts of the analog and of the digital buttons

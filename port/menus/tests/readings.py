@@ -44,8 +44,8 @@ from runner.source_numbers import named_numbers, source_in_numbers
 from runner.watch import Watch
 from runner.windows_program import WindowsProgram
 from tests.common import (
-    PLAY, Skip, build_stand_in, check, hold_places, place_read, read_file, scratch_root, scripts,
-    variant_setting_fields, written)
+    PLAY, Skip, build_stand_in, check, hold_places, place_read, read_file, read_source, scratch_root,
+    scripts, variant_setting_fields, written)
 from tests.made_up import FakeMemory
 from tests.script_links import source_function
 from winplay.image import IMAGE_BASE
@@ -107,7 +107,7 @@ enum e_screen
                                    ("either", "k_screen_either", ""), ("unknown", "_screen_nowhere", "")):
             text += "\nc_%s::c_%s(long channel) :\n\tc_ui_screen(%s, channel)\n{\n%s}\n" % (name, name, number, body)
         written(os.path.join(source, "made_up.cpp"), text)
-        names = screen_names(source)
+        names = screen_names(d)
         assert names == {0x40: "c_first", 0x41: "c_second", 0x42: "c_second", 0x50: "c_last", 0x44: "c_plain"}, names
 
 
@@ -146,7 +146,7 @@ def read_buttons_follow_the_games_order():
     runtime's names put A, B, X, Y first among the analog buttons and the
     d-pad up, down, left, right, start and back at bits 0x01 to 0x20.
     Also check how many focus moves a count of reads stands for (dpad_moves)."""
-    text = read_file(os.path.join(ROOT, "src", "input_gamepads.cpp"))
+    text = read_source("input_gamepads.cpp")
     analog = [int(x, 0) for x in re.search(r"g_input_analog_button_index_table\[[^]]*\]\s*=\s*\{([^}]*)\}", text).group(
         1).split(",")]
     masks = [int(x, 0) for x in re.search(r"g_input_digital_button_mask_table\[[^]]*\]\s*=\s*\{([^}]*)\}", text).group(
@@ -277,7 +277,7 @@ def session_offsets_in_the_consoles_layout():
         ("offsetof(s_player_slot_sign_in_view, sign_in_profile) + offsetof(s_player_slot_profile, controller_index)", SLOT_OWNER),
         ("sizeof(s_player_slot_sign_in_view)", SLOT_SIZE)])
     # the signed-in bit: the flags' bit-fields before signed_in take 4 bits
-    header = read_file(os.path.join(ROOT, "include", "player_slots.h"))
+    header = read_source("player_slots.h")
     view = header[header.index("struct s_player_slot_view\n"):]
     fields = re.search(r"struct\s*\{(.*?)\}", view[view.index("dword flags;"):], re.S).group(1)
     before = fields[:fields.index("signed_in")]
@@ -305,7 +305,7 @@ def team_offsets_in_the_consoles_layout():
          ("offsetof(s_saved_game_storage_cache, builtin_files)", BUILTIN_FILES),
          ("sizeof(s_saved_game_builtin_file)", BUILTIN_SIZE),
          ("offsetof(s_saved_game_builtin_file, data)", BUILTIN_DATA), ("k_saved_game_builtin_file_count", BUILTIN_MAX)])
-    screens = "src/menu_screens.cpp"
+    screens = "menu_screens.cpp"
     handicap = re.search(r"handicap = (\(\(\w+ \*\)g_player_slots\)\[\w+\]\.\w+);", source_in_numbers(screens)).group(1)
     assert place_read(screens, handicap) == SLOT_HANDICAP, handicap
     for name in (GAME_OPTIONS, TAGS, SAVED_CACHE):
@@ -317,7 +317,7 @@ def team_bits_from_the_source():
     """Checks the runner's team bits against the game's variant flags, pause menu, settings and defaults.
     In a custom game the pause menu allows a switch when the variant permits switching and either enables teams
     or allows no team. Also checks the length of the finish countdown."""
-    header = read_file(os.path.join(ROOT, "include", "game_variant_validation.h"))
+    header = read_source("game_variant_validation.h")
     view = header[header.index("dword rule_flags;", header.index("struct s_game_variant\n")):]
     view = view[:view.index("};")]
     bit, bits = 0, {}
@@ -341,7 +341,7 @@ def team_bits_from_the_source():
     assert (keep, rules) == (0xffff8f9b, 0xf9a)
     assert keep & 0x60 == 0 and rules & 0x60 == 0
     assert re.search(r"#define k_game_finish_countdown_seconds 7\.0f",
-                     read_file(os.path.join(ROOT, "include", "game_loop.h")))
+                     read_source("game_loop.h"))
 
 
 @check
@@ -371,7 +371,7 @@ def session_player_records_in_the_consoles_layout():
         ("offsetof(c_network_game_session, leader_index)", SESSION_LEADER_MEMBER),
         ("offsetof(c_window_manager, edited_variant)", EDITED_VARIANT)])
     peers = "network_session_host_and_peers.cpp"
-    session = read_file(os.path.join(ROOT, "src", peers))
+    session = read_source(peers)
     # the leader: the pause list's end game asks whether this copy's member is the leader's, and removing the leader's
     # member makes member 0 the leader
     leader = source_function("network_session_leader_query.cpp", "network_session_is_led_locally")
@@ -387,10 +387,9 @@ def session_player_records_in_the_consoles_layout():
     # host_member_index, and a copy that takes the session over keeps
     # host_member_index as the previous host and sets it to its own member
     assert "network_session_add_local_player(session, session->local_member_index, slot, identity);" in session
-    hosts = "src/" + peers
-    leave = named_numbers(os.path.join(ROOT, hosts))["_network_message_type_leave_session"]
+    leave = named_numbers(peers)["_network_message_type_leave_session"]
     assert ("network_session_send_to_member(session, session->host_member_index, 2, %s," % leave
-            in source_in_numbers(hosts))
+            in source_in_numbers(peers))
     took = source_function(peers, "void __stdcall network_session_become_host")
     assert "long previous_host = session->host_member_index;" in took and \
         "session->host_member_index = session->local_member_index;" in took, took
@@ -400,7 +399,7 @@ def session_player_records_in_the_consoles_layout():
         "team = slot->team;" in body, body
     # The host tests the teams bit in the rule flags located by team_offsets_in_the_consoles_layout.
     assert VARIANT_FLAGS == 0x48
-    host = source_in_numbers("src/session_local_users.cpp")
+    host = source_in_numbers("session_local_users.cpp")
     body = host[host.index("void network_session_interface_update_player_properties("):]
     body = body[:body.index("\n}")]
     assert re.search(r"if \(team == -1\)\s*properties\.team = team;\s*"
@@ -727,10 +726,10 @@ def the_built_in_variants_are_read():
 def a_game_without_its_fonts_is_told_of():
     """The styles that have a font are counted, by the numbers of the game's own header, and a path goes wrong only when
     the last count is none: before the fonts are set up all styles seem to have the first one."""
-    header = read_file(os.path.join(ROOT, "include", "font_loading.h"))
+    header = read_source("font_loading.h")
     for name, value in (("k_font_table_slot_count", TEXT_STYLES), ("k_unused_font_table_slot", NO_FONT)):
         assert re.search(r"\b%s = %d," % (name, value), header), (name, value)
-    source = read_file(os.path.join(ROOT, "src", "font_loading.cpp"))
+    source = read_source("font_loading.cpp")
     assert re.search(r"\blong %s\[k_font_table_slot_count\];" % FONT_TABLE, source)
     mem = FakeMemory(0x1000)
     for fonts in ([0] * TEXT_STYLES, [0, 1, 2] + [NO_FONT] * (TEXT_STYLES - 3), [NO_FONT] * TEXT_STYLES):

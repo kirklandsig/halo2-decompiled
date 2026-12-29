@@ -4,15 +4,15 @@ This guide supplements [DECOMPILING.md](DECOMPILING.md). It explains how to
 divide up near misses, test variants and recognise compiler behaviour from
 the differences in the listings.
 
-The examples come from the Havok matches of 2026-11-16 (#1204 to #1228).
-The compiler rules come from measurements on MSVC 7.1 (13.10.3077) with
-this project's flags. The function addresses let you check the examples.
+The examples come from the matches of the physics library on 2026-11-16 (#1204
+to #1228). The compiler rules come from measurements on MSVC 7.1 (13.10.3077)
+with this project's flags. The function addresses let you check the examples.
 
 ## The setup in one paragraph
 
 One Claude Code session coordinates four to eight background subagents,
-called lanes here. The Havok runs used Claude Fable 5.2 or, when unavailable,
-Claude Opus 5.5, both with default settings.
+called lanes here. The runs for the physics library used Claude Fable 5.2 or,
+when unavailable, Claude Opus 5.5, both with default settings.
 
 Each lane gets a short list of functions and a theme. Lanes never edit the
 repository or run git. They write complete variants of a source file in a
@@ -28,26 +28,26 @@ plans how the lanes will work. In Fable 5.2's plan mode the model may only
 read until it returns a written plan. The plan answers six questions.
 
 1. **How is this code built, and how quickly can we score a variant reliably?**
-   Check the file's `@flags`. Havok uses `/GL-`, so the compiler emits the
-   machine code in the `.obj` file. Read the function from that COFF object
-   and compare it with retail, ignoring the address bytes the linker fills in.
-   This takes about two seconds per variant.
-   Most game files use `/GL`, which leaves code generation to the linker.
+   Check the file's `@flags`. The physics library uses `/GL-`, so the compiler
+   emits the machine code in the `.obj` file. Read the function from that COFF
+   object and compare it with retail, ignoring the address bytes the linker
+   fills in. This takes about two seconds per variant. Most game files use
+   `/GL`, which leaves code generation to the linker.
    `python tools/check.py --fast <va>` links a smaller program containing the
    function and its dependencies. This takes 10 to 40 seconds per variant.
-   The time per variant sets the batch size, about 200 for Havok and 8 to
-   12 for game code.
+   The time per variant sets the batch size, about 200 for the physics library
+   and 8 to 12 for game code.
 2. **Does the cheap score agree with the project's check?** Calibrate before
    any lane starts: score a dozen functions that are already matched (they must
    come out matched) and a handful of unmatched ones (the number must equal
    what `tools/check.py` prints). A backend that disagrees is fixed or dropped
    in the planning session, not discovered by a lane three hours in.
-3. **Which other functions must we check?** For Havok, check every other
-   marked function in the file. For game code, the linker can change functions
-   in other files too. Save the full check's `build/report.json` before editing.
-   Run the full check again after editing and compare the two reports by
-   address. The target must improve, every previous match must hold and every
-   other score must stay the same.
+3. **Which other functions must we check?** For the physics library, check every
+   other marked function in the file. For game code, the linker can change
+   functions in other files too. Save the full check's `build/report.json`
+   before editing. Run the full check again after editing and compare the two
+   reports by address. The target must improve, every previous match must hold
+   and every other score must stay the same.
 4. **Which functions, and grouped by what?** Not by score. The session reads
    the first divergence of each open function and sorts them by cause: wrong
    callee-saved register, wrong scratch register, wrong stack slot, operand
@@ -60,8 +60,9 @@ read until it returns a written plan. The plan answers six questions.
    already known for each function, and a time box. Themed lanes found the
    matches. Lanes told only "try again" found almost nothing.
 6. **Which functions are others working on?** Check the open pull requests
-   and exclude those functions before starting any lane. The Havok runs also
-   checked the issue where contributors claimed unfinished functions.
+   and exclude those functions before starting any lane. The runs for the
+   physics library also checked the issue where contributors claimed
+   unfinished functions.
 
 The plan also fixes the stop rule (one round per theme; a second round only
 where a lane reports a new structural lead) so the work ends instead of
@@ -166,8 +167,8 @@ it. Four uses:
 
   ```cpp
   long &sum = offset;
-  sum = HAVOK_LEAF_READ_TWO_BYTES(p + 1) << 16;
-  sum += HAVOK_LEAF_READ_TWO_BYTES(p + 3);
+  sum = PHYSLIB_LEAF_READ_TWO_BYTES(p + 1) << 16;
+  sum += PHYSLIB_LEAF_READ_TWO_BYTES(p + 3);
   ```
 
 - **Choosing the destination of an SSE operation.** Intrinsic operands are
@@ -176,9 +177,9 @@ it. Four uses:
   Matched in `0x306b90`:
 
   ```cpp
-  __m128 signs = _mm_add_ps(axis_direction, _mm_mul_ps(havok_box_face_broadcast_side(side_value), nudge));
+  __m128 signs = _mm_add_ps(axis_direction, _mm_mul_ps(physlib_box_face_broadcast_side(side_value), nudge));
   __m128 &kept = signs;
-  kept = _mm_and_ps(kept, *(__m128 const *)g_havok_vector_sign_mask);
+  kept = _mm_and_ps(kept, *(__m128 const *)g_physlib_vector_sign_mask);
   ```
 
 - **Keeping a pointer chain in one register** (`entity->owner->island` all in
@@ -282,6 +283,6 @@ lookups separate. The function matched and every other score stayed the same.
   and `0x3072f0`. The differences depended on the context in which the
   compiler inlined a helper. All three functions match in the finished tree.
 - The authors report working without the Xbox Development Kit (XDK) and
-  leaving the full Havok check to the maintainers. They used
+  leaving the full check of the physics library to the maintainers. They used
   `tools/check.py --fast` for verification. In this tree even the fast check
   requires the XDK compiler and libraries.

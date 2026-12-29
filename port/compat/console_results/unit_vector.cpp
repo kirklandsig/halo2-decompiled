@@ -2,7 +2,7 @@
 // original length. It stands in the file that sets up the lights.
 // The shared cases distinguish rounding at the root from rounding each sum.
 
-#include "../../../src/render_light_setup.cpp"
+#include "../../../src/rendering/render_light_setup.cpp"
 #include "check.h"
 #include "unit_vectors.h"
 

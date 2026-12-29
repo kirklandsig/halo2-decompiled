@@ -2,7 +2,6 @@
 Start with MadeUpField for the rules of flag captures, bomb planting and overtime.
 The tests also check marker visibility and carrier settings. They compare the
 memory layouts and rules the runner uses with the game's source."""
-import glob
 import itertools
 import math
 import os
@@ -25,15 +24,15 @@ from measures.markers import (
 from measures.probe import Probe
 from measures.variant import FIELDS, OFFERED, VARIANT_AT
 from measures.words import measurement_faults
-from runner import ROOT
 from runner.gamepads import BUTTONS
 from runner.source_numbers import source_in_numbers
-from tests.common import bit_place, check, field_places, hold_places, place_read, read_file, replaced
+import source_tree
+from tests.common import bit_place, check, field_places, hold_places, place_read, read_source, replaced
 from tests.made_up import (
     ROUND_ACTIVE, ROUND_FINISHED, ROUND_FORMAT, TIME_LIMIT, PlayedGame, advance_steps, walking_sticks)
 
 # the source of the rules of flags and bombs
-CARRYING = "src/ctf_assault.cpp"
+CARRYING = "ctf_assault.cpp"
 
 
 def failed_measurement_names(results):
@@ -124,14 +123,14 @@ def a_flags_time_and_the_button_that_drops_it_are_the_sources():
     assert place_read(CARRYING, ceiling, "s_ctf_options") == lies_for
     assert re.search(r"->cannot_be_stowed\)\)\s*\{[^}]*if \(action->buttons & %d\)\s*"
                      r"player_drop_hand_weapon\(player_index, true\);" % 0x4010000,
-                     source_in_numbers("src/player_lifecycle.cpp"))
+                     source_in_numbers("player_lifecycle.cpp"))
     assert re.search(r"SET_FLAG\(\w+->action_buttons, 16,\s*\w+\[7\] != 0\);",
-                     source_in_numbers("src/player_control_gamepad_input.cpp"))
+                     source_in_numbers("player_control_gamepad_input.cpp"))
 
 
 class MadeUpField:
     """Simulate a flat level for steps that carry a flag or a bomb. The runner's sticks move and turn the players.
-    Each tick applies some rules of c_ctf_assault_engine (src/ctf_carrier_scoring.cpp, src/ctf_assault.cpp).
+    Each tick applies some rules of c_ctf_assault_engine (ctf_carrier_scoring.cpp, ctf_assault.cpp).
     WRONG names the faults to simulate. Side 0 has its base at -20 and side 1 at 20.
     Each side's flag or bomb is [place, carrier]. PLAYERS gives each player's starting position.
     HAS maps each carrier's player number to the side that owns the flag or bomb."""
@@ -403,8 +402,8 @@ def a_carrier_scores_by_where_its_own_flag_is():
         assert found == wants, (on, own_away, wrong, got)
     assert re.search(r"if \(\(g_current_game->engine_flags & %d\) &&\s+\S+->team_mode != 1 &&\s+"
                      r"\S+->team_mode != 2 &&\s+\S+->engine_index != %d\)" % (1 << FIELDS[0x35][2], ASSAULT),
-                     source_in_numbers("src/ctf_carrier_scoring.cpp"))
-    assert "CHECK_OFFSET(s_current_game, team_mode, 0x240);" in read_file(os.path.join(ROOT, "include", "globals.h"))
+                     source_in_numbers("ctf_carrier_scoring.cpp"))
+    assert "CHECK_OFFSET(s_current_game, team_mode, 0x240);" in read_source("globals.h")
     assert [FIELDS[n] for n in (0x35, 0x32, 0x3f)] == [("bit", 0xf0, 3), ("long", 0x240 - VARIANT_AT),
                                                        ("word", 0x244 - VARIANT_AT)]
 
@@ -520,14 +519,14 @@ def a_round_goes_on_while_somebody_has_a_flag():
     assert ("->overtime_ticks = real_to_long((real)g_game_time_globals->ticks_per_second * %d.0f);" % EXTRA_SECONDS
             in source_in_numbers(CARRYING))
     assert ("CHECK_OFFSET(s_map_item_constants, pickup_radius, 0x%x);" % REACH
-            in read_file(os.path.join(ROOT, "include", "multiplayer_starting_weapons.h")))
+            in read_source("multiplayer_starting_weapons.h"))
 
 
 @check
 def the_flag_and_bomb_table_is_where_the_source_keeps_it():
     """The offsets in the types' own table, under the console's layout of s_ctf_assault_state: the goals, their bounds, the
     seconds, the state and the charge; and the bits of the state."""
-    text = read_file(os.path.join(ROOT, "include", "ctf_assault_engine.h"))
+    text = read_source("ctf_assault_engine.h")
     hold_places(["ctf_assault_engine.h"], [
         ("offsetof(s_ctf_assault_state, first_goal_markers)", GOALS_AT[0]),
         ("offsetof(s_ctf_assault_state, second_goal_markers)", GOALS_AT[1]),
@@ -623,8 +622,8 @@ def check_marker_layout():
     places = field_places("hud_marker.h", "s_hud_marker", [
         "never_fades", "label_index", "base_height", "maximum_lift", "screen_height_offset", "ignored_object_index"])
     assert not places or list(places.values()) == [0, 4, 0x14, 0x18, 0x1c, 0x20], places
-    calls = [name for name in glob.glob(os.path.join(ROOT, "src", "*.cpp")) if "->draw_player_hud(" in read_file(name)]
-    code = " ".join(read_file(calls[0]).split())
+    calls = [name for name in map(os.path.basename, source_tree.sources()) if "->draw_player_hud(" in read_source(name)]
+    code = " ".join(read_source(calls[0]).split())
     assert len(calls) == 1 and (
         "void %s(long user_index) { c_game_engine_interface *engine = game_engine_get(); "
         "if (engine && user_index != NONE) { engine->draw_player_hud(user_index); } }" %
@@ -645,9 +644,9 @@ def check_carrier_settings():
     bits = {}
     for engines, name, own in (((CTF, ASSAULT), "ctf_assault", "c_ctf_assault_engine"),
                                ((ODDBALL,), "team_ball_scoring", "c_ball_possession_engine")):
-        body = source_in_numbers("src/%s.cpp" % name).split("bool %s::player_has_bonus(" % own)[1].split("\n}")[0]
+        body = source_in_numbers("%s.cpp" % name).split("bool %s::player_has_bonus(" % own)[1].split("\n}")[0]
         bonus_rules = {int(kind): what for kind, what in re.findall(r"type == (\d)\)\s*result = ([^;]*);", body)}
-        declared = CARRYING if name == "ctf_assault" else "include/globals.h"
+        declared = CARRYING if name == "ctf_assault" else "globals.h"
         bits.update((e, tuple(bit_place(declared, *re.search(r"(\w+)\.(\w+)$", bonus_rules[kind]).groups())
                               for kind in (1, 3))) for e in engines)
         assert bonus_rules[2].endswith("== 0"), bonus_rules
@@ -657,7 +656,7 @@ def check_carrier_settings():
         assert {speed, hides, harm, takes} <= set(OFFERED[engine]), engine
     for name, way in (("game_engine_defaults", "c_ball_possession_engine::get_player_speed_multiplier("),
                       ("ctf_assault", "c_ctf_assault_engine::get_player_speed_multiplier(")):
-        body = source_in_numbers("src/%s.cpp" % name).split(way)[1].split("\n}")[0]
+        body = source_in_numbers("%s.cpp" % name).split(way)[1].split("\n}")[0]
         assert ([float(x) for x in re.findall(r"result = ([\d.]+)f;", body)] ==
                 [1.0] + [CARRIER_SPEEDS[n] for n in (1, 2, 0)]), way
     for way, may in (((ODDBALL, -1, 0), True), ((CTF, 0, 0), False), ((CTF, 1, 0), True),

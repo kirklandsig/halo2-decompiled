@@ -1,8 +1,8 @@
 // Checks that a reply to the game browser fills the rest of the player name field with zeros after the UTF-8 name.
 
-#include "../../../src/network_session_description.cpp"
-#include "../../../src/utf8_string.cpp"
-#include "../../../src/unicode_strings.cpp"
+#include "../../../src/network/network_session_description.cpp"
+#include "../../../src/base/utf8_string.cpp"
+#include "../../../src/base/unicode_strings.cpp"
 #include "check.h"
 
 static char sent[k_description_name_bytes];

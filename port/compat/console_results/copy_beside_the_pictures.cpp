@@ -1,10 +1,10 @@
 // Checks how fast a map copies to disk during loading, in the menus and in a level.
-// include/map_copy_pace.h sets this pace. The test simulates the clock, the disk and the pictures.
+// include/maps/map_copy_pace.h sets this pace. The test simulates the clock, the disk and the pictures.
 // The loading screen lets the disk set the pace. The menus copy one piece per picture.
 // In a level the game still takes one step per picture, as in the original. Each piece takes two steps.
 
-#include "../../../src/main_loop_frame.cpp"
-#include "../../../src/loading.cpp"
+#include "../../../src/main/main_loop_frame.cpp"
+#include "../../../src/maps/loading.cpp"
 #include "check.h"
 
 enum

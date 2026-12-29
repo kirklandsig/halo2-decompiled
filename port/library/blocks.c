@@ -6,7 +6,7 @@
 #include "format.h"
 #include <string.h>
 
-/* The two records as the game declares them (include/zlib_inflate_streams.h).
+/* The two records as the game declares them (include/base/zlib_inflate_streams.h).
    For every new stream the game sets the tables, the window and the checksum's
    callback, and puts mode back to block_fresh. */
 struct s_block_state {

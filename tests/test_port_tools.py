@@ -23,8 +23,8 @@ def tool_imports(monkeypatch):
 def test_probe_includes():
     from port import probe
 
-    tail = ["-Iinclude", "-Ibuild/port/shim"]
-    assert probe.includes(probe.settings()) == probe.INCLUDES == [
+    tail = [*("-I" + folder for folder in probe.source_tree.include_folders()), "-Ibuild/port/shim"]
+    assert probe.includes(probe.settings()) == [
         "-include", "port/compat/msvc.h", "-Iport/compat", "-Iport/platform", *tail]
     args = probe.settings(compat="compiler", platform="headers")
     assert probe.includes(args) == ["-include", "compiler/msvc.h", "-Icompiler", "-Iheaders", *tail]

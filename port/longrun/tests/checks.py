@@ -1,8 +1,11 @@
 """One check's line, and where the tests find the repository."""
 
 import pathlib
+import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.append(str(ROOT / "tools"))
+import source_tree  # noqa: E402
 
 
 def check(good, what, more=""):

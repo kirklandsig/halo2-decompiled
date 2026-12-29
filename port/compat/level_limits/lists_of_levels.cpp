@@ -1,7 +1,7 @@
 // Tests that the menus list at most 20 campaign levels and 50 multiplayer maps when the main menu's level supplies more.
 // The test counts the campaign levels that the game sends to the sorter and the records that it requests for the maps.
 
-#include "../../../src/level_catalog.cpp"
+#include "../../../src/maps/level_catalog.cpp"
 #include "../network_limits/limits.h"
 
 enum { ENTRIES = 60, CAMPAIGN = 1 };

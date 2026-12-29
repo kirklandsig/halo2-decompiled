@@ -42,7 +42,7 @@ BENT = 0.2                     # of the rounds that were aimed beside so many ma
 CHARGES = 2.0                  # an overshield grows for so long on the host, which tells the others of it when it is full (0xd5de0)
 SHOWN = 0.75                   # of the rounds that went, the copies that only look on have to show so many between them
 
-# The object kinds in include/object_kinds.h that full_house_test_world.h records.
+# The object kinds in include/objects/object_kinds.h that full_house_test_world.h records.
 OBJECT_VEHICLE, OBJECT_WEAPON, OBJECT_EQUIPMENT = 1, 2, 3
 OBJECT_SCENERY, OBJECT_MACHINE, OBJECT_CONTROL, OBJECT_CRATE = 6, 7, 8, 11
 WORLD = {OBJECT_VEHICLE: "vehicle", OBJECT_WEAPON: "weapon", OBJECT_EQUIPMENT: "grenade", OBJECT_SCENERY: "scenery",

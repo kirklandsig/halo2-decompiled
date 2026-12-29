@@ -1,7 +1,7 @@
-"""Compare the references collected from a Havok world in both game images.
+"""Compare the references collected from a physics world in both game images.
 
 Pytest supplies the retail and rebuilt images through solver_images. Unicorn
-runs havok_world_collect_references and its array helpers. The test supplies
+runs physlib_world_collect_references and its array helpers. The test supplies
 the allocator callbacks and the virtual call that identifies a constraint's kind.
 """
 import struct
@@ -190,15 +190,15 @@ class Run:
     (False, True, False), (True, True, False), (False, False, True), (True, False, True)])
 def test_owner_gathering(solver_images, precision, grow, alias, mutate):
     retail, compiled, mapping = solver_images
-    entries = [0x30d480, symbol(mapping, 'havok_world_collect_references')]
-    allocators = [0x480118, symbol(mapping, 'g_havok_memory_allocator')]
-    helpers = [(0x30c650, 'insert', 's_havok_object_pointer_array::havok_pointer_array_insert_range'),
-               (0x30ced0, 'first', 'havok_world_collect_bodies'),
-               (0x30cf70, 'parts', 'havok_world_collect_noncontact_constraints'),
-               (0x30d0c0, 'actions', 'havok_world_collect_actions'),
-               (0x2d9160, 'reserve', 'havok_array_set_capacity'),
-               (0x2d91d0, 'grow', 'havok_array_double_capacity'),
-               (0x2d8db0, 'copy', 'havok_memory_copy_bytes')]
+    entries = [0x30d480, symbol(mapping, 'physlib_world_collect_references')]
+    allocators = [0x480118, symbol(mapping, 'g_physlib_memory_allocator')]
+    helpers = [(0x30c650, 'insert', 's_physlib_object_pointer_array::physlib_pointer_array_insert_range'),
+               (0x30ced0, 'first', 'physlib_world_collect_bodies'),
+               (0x30cf70, 'parts', 'physlib_world_collect_noncontact_constraints'),
+               (0x30d0c0, 'actions', 'physlib_world_collect_actions'),
+               (0x2d9160, 'reserve', 'physlib_array_set_capacity'),
+               (0x2d91d0, 'grow', 'physlib_array_double_capacity'),
+               (0x2d8db0, 'copy', 'physlib_memory_copy_bytes')]
     helpers = [{va: label for va, label, _ in helpers},
                {symbol(mapping, name): label for _, label, name in helpers}]
     for seed in range(96):

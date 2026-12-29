@@ -431,7 +431,7 @@ def standard_source(source_text, marked, prefix, classes=()):
 
 
 def standard_object(stem):
-    """The name of the object build() builds from standard_source for src/<stem>.cpp."""
+    """The name of the object build() builds from standard_source for <stem>.cpp."""
     return f'standard_{stem}.obj'
 
 

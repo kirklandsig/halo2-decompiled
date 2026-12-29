@@ -28,4 +28,4 @@ The next two matrices use quadratic and cubic terms. The same 49 slots hold each
 `square_matrix_multiply_vector` adds up each row's dot product in the output itself. Keep the
 output separate from the input or the rows will read values already overwritten.
 
-[matrix4x3.cpp](../../src/matrix4x3.cpp) · [spherical_harmonics.cpp](../../src/spherical_harmonics.cpp)
+[matrix4x3.cpp](../../src/base/math/matrix4x3.cpp) · [spherical_harmonics.cpp](../../src/rendering/spherical_harmonics.cpp)

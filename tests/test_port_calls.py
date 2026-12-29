@@ -4,25 +4,25 @@ Run pytest tests/test_port_calls.py. A few places in src/ ask the port something
 such a function also has to answer in a program without the port, such as the one tools/game_build.py makes.
 And what a header declares for the PC version alone says how it is called.
 """
-import glob
 import os
 import re
 
+import source_tree
 from xbe import ROOT
 
 
-def read_all(folder):
-    texts = []
-    for path in sorted(glob.glob(os.path.join(ROOT, folder, '*'))):
-        if path.endswith(('.cpp', '.h')):
-            with open(path, encoding='utf-8') as file:
-                texts.append(file.read())
-    return '\n'.join(texts)
+def read(path):
+    with open(os.path.join(ROOT, path), encoding='utf-8') as file:
+        return file.read()
+
+
+def read_all(paths):
+    return '\n'.join(map(read, paths))
 
 
 def test_every_call_into_the_port_has_an_answer_without_it():
-    called = set(re.findall(r'\b(port_\w+)\s*\(', read_all('src')))
-    answered = set(re.findall(r'^inline [^\n(]*\b(port_\w+)\s*\(', read_all('include'), re.M))
+    called = set(re.findall(r'\b(port_\w+)\s*\(', read_all(source_tree.sources())))
+    answered = set(re.findall(r'^inline [^\n(]*\b(port_\w+)\s*\(', read_all(source_tree.headers()), re.M))
 
     assert called, 'no call found: has the prefix changed?'
     assert called <= answered, f'no answer in include/ for a program without the port: {sorted(called - answered)}'
@@ -55,9 +55,8 @@ def test_the_pc_versions_headers_say_how_each_function_is_called():
     """The game's functions take their arguments in registers unless they say otherwise. A program that is built with
     another rule would look for a function of another name, or hand it the arguments where it does not look."""
     declared = []
-    for path in sorted(glob.glob(os.path.join(ROOT, 'include', '*.h'))):
-        with open(path, encoding='utf-8') as file:
-            declared += [(os.path.basename(path), function) for function in port_only_declarations(file.read())]
+    for path in source_tree.headers():
+        declared += [(os.path.basename(path), function) for function in port_only_declarations(read(path))]
 
     assert len(declared) > 20, 'hardly a declaration found: has the form of the headers changed?'
     silent = [f'{name}: {function}' for name, function in declared

@@ -5,7 +5,6 @@ Start with a_campaigns_steps_are_held_to_its_saves for saves, reverts, restarts 
 subtitles, the skipped scene, the checkpoint and the levels that a profile opens.
 PlayedGame needs a lobby variant to build its memory. The campaign steps ignore that variant.
 """
-import os
 import re
 import zlib
 
@@ -18,11 +17,10 @@ from measures.layout import (
 from measures.probe import Probe, probe_name
 from measures.profile import LANGUAGE_COUNT, SUBTITLES_AT
 from measures.words import measurement_faults
-from runner import ROOT
 from runner.screens import POOL_DATA, POOL_HIGH_WATER
 from runner.session import PLAYER_SLOTS, SLOT_COUNT, SLOT_FLAGS, SLOT_SIGNED_IN, SLOT_SIZE
 from runner.source_numbers import source_in_numbers
-from tests.common import check, hold_places, place_read, read_file, replaced
+from tests.common import check, hold_places, place_read, read_source, replaced
 from tests.made_up import PlayedGame, walking_sticks
 
 
@@ -48,10 +46,10 @@ def install_scene(game):
 
 def read_subtitle_colour(drawing):
     """Read the subtitle RGB values from the game source and darken them as text_set_color does."""
-    code = read_file(os.path.join(ROOT, drawing))
+    code = read_source(drawing)
     colour = [float(x)
               for x in re.findall(r"= (0\.\d+|1\.0)f;\s*\w+\.green = (0\.\d+)f;\s*\w+\.blue = (1\.0)f;", code)[0]]
-    layout = read_file(os.path.join(ROOT, "src", "text_layout.cpp"))
+    layout = read_source("text_layout.cpp")
     max_brightness = float(re.search(r"#define k_maximum_text_brightness (0\.\d+)f", layout).group(1))
     assert min(colour) > max_brightness
     return [x * max_brightness / min(colour) for x in colour]
@@ -62,7 +60,7 @@ def a_scenes_lines_are_held_to_the_profiles():
     """Check that {campaign subtitles} accepts lines drawn as the profiles ask and reports any other drawing.
     One signed in player who wants them is enough. The automatic choice goes by the languages.
     The subtitle's color is read from the game's source, and the offsets of the scene's fields are held to it."""
-    drawing, controls = "src/cutscene_draw.cpp", "src/player_control_gamepad_input.cpp"
+    drawing, controls = "cutscene_draw.cpp", "player_control_gamepad_input.cpp"
     colour = read_subtitle_colour(drawing)
     line = re.search(r"s_cutscene_subtitle \*subtitle = &(g_cutscene_globals->\w+);",
                      source_in_numbers(drawing)).group(1)
@@ -274,7 +272,7 @@ def the_later_levels_open_for_a_profile():
     of levels. The offsets of both fields and a level's size are held to the game's headers. An "opens" or "plays" without
     its number, a "plays" with a difficulty the game does not have and a "skips" with a number ask for no measurement."""
     headers = ("player_profile_storage.h", "level_definitions.h")
-    hold_places([os.path.join(ROOT, "include", name) for name in headers],
+    hold_places(headers,
                 [("offsetof(s_player_profile, furthest_levels)", FURTHEST_LEVEL),
                  ("offsetof(s_level_datum, map_id)", LEVEL_ID), ("sizeof(s_level_datum)", LEVEL_SIZE)])
 

@@ -6,6 +6,8 @@ import os
 import shutil
 import subprocess
 
+import source_tree
+
 from . import ROOT
 
 SHORT_LINE = 118                # The longest line printed with --short, in characters. run_program.py puts it in SAID_MOST.
@@ -80,11 +82,9 @@ def expand_files(patterns):
 
 
 def stem_of(src):
-    """The name of a source file's object, without its ending."""
-    rel = os.path.relpath(src, "src")
-    if rel.startswith("..") or os.sep in rel:
-        rel = src
-    return os.path.splitext(rel)[0].replace(os.sep, "__")
+    """The name of a source file's object, without its ending: a game file's own name, any other file's path."""
+    name = os.path.basename(src) if source_tree.is_source(src) else src
+    return os.path.splitext(name)[0].replace(os.sep, "__")
 
 
 def run(cmd, **kw):

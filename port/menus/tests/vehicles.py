@@ -4,7 +4,6 @@ carry an objective. a_vehicle_is_tried_from_every_side simulates the search
 for the driver's seat. The seat and carrier tests also check the game's source."""
 import itertools
 import math
-import os
 import re
 import struct
 import types
@@ -18,11 +17,10 @@ from measures.variant import FIELDS
 from measures.vehicles import (
     OFFER, OFFERS_SEAT, RIDES, SEATS_LISTED, SEAT_SIZE, STEERS, Boarding, board_vehicle, drive_vehicle, offered)
 from measures.walking import Walker
-from runner import ROOT
 from runner.facts import TAGS
 from runner.screens import POOL_DATA
 from runner.source_numbers import source_in_numbers
-from tests.common import check, place_read, read_file, replaced
+from tests.common import check, place_read, read_source, replaced
 from tests.made_up import PlayedGame, advance_steps, walking_sticks
 from tests.things_carried import failed_measurement_names
 
@@ -314,9 +312,7 @@ def the_seat_a_player_is_offered_is_read():
         game.put(record, "<hhi", kind, seat, thing)
         assert offered(probe, Level(probe)) == want, (kind, seat, thing, offered(probe, Level(probe)))
 
-    def text(*path):
-        return read_file(os.path.join(ROOT, *path))
-    builder, interaction = "src/player_control_action_builder.cpp", "src/player_interaction.cpp"
+    builder, interaction = "player_control_action_builder.cpp", "player_interaction.cpp"
     offer = re.search(r"player_find_interaction_target\(\w+, &?(\w+->\w+)\);", source_in_numbers(builder)).group(1)
     assert place_read(builder, offer, "s_player_control_action_state") == OFFER, offer
     code = source_in_numbers(interaction)
@@ -326,15 +322,15 @@ def the_seat_a_player_is_offered_is_read():
     seat = re.search(r"(?:\*\(short \*\)&)?(candidate\.\w+) = \(short\)seat_index;", code).group(1)
     assert [place_read(interaction, words, "s_target_candidate")
             for words in ("candidate.priority", seat, "candidate.object_index")] == [0, 2, 4], seat
-    code = text("include", "units.h")
+    code = read_source("units.h")
     assert (re.search(r"struct s_seat_definition_flags\s*\{\s*dword hides_rider : 1;"
                       r"\s*dword \w+ : 1;\s*dword can_steer : 1;", code)
             and STEERS == 1 << 2)
     assert "CHECK_SIZE(s_unit_seat_definition, 0x%x);" % SEAT_SIZE in code
     assert ("CHECK_OFFSET(s_unit_definition, unit.seats.address, 0x%x);" % SEATS_LISTED
-            in text("include", "object_tag_definitions.h"))
+            in read_source("object_tag_definitions.h"))
     assert ("#define UNIT_SEATS(definition) (*(s_unit_seat_definition **)((definition) + "
-            "offsetof(s_unit_definition, unit.seats.address)))" in text("src", "unit_object_type.cpp"))
+            "offsetof(s_unit_definition, unit.seats.address)))" in read_source("unit_object_type.cpp"))
 
 
 def check_drive(road, wrong, *case):
@@ -389,12 +385,12 @@ def the_vehicle_steps_judge_a_made_up_level():
     results, ticks = road.play(board_vehicle(road.probe, 4))
     assert (failed_measurement_names(results) == ["the driver's seat"]
             and "0 tries" in str(results)), (ticks, results)
-    code = read_file(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp"))
+    code = read_source("game_engine_shared_rules.cpp")
     code = code[code.index("static inline bool game_engine_carrier_barred_from_vehicles()"):][:500]
     order = [code.index(words) for words in (
             "mode == _match_engine_capture_the_flag || mode == _match_engine_assault",
             "!g_current_game->flag_and_bomb_rules.carrier_can_use_vehicles", "mode == _match_engine_oddball",
             "!g_current_game->oddball_rules.carrier_can_use_vehicles")]
     assert order == sorted(order), order
-    # The bit of carrier_can_use_vehicles in flag_and_bomb_rules (twice) and in oddball_rules (include/globals.h).
+    # The bit of carrier_can_use_vehicles in flag_and_bomb_rules (twice) and in oddball_rules (include/main/globals.h).
     assert [FIELDS[RIDES[e]][2] for e in (CTF, ASSAULT, ODDBALL)] == [4, 4, 0]

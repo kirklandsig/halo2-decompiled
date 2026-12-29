@@ -3,7 +3,7 @@
 
     python3 port/compat/not_x86/arm64_test.py
 
-arm64.py builds arm64_test_game.cpp and src/array_sort.cpp with four-byte pointers. They call native 64-bit C
+arm64.py builds arm64_test_game.cpp and the game's array_sort.cpp with four-byte pointers. They call native 64-bit C
 and receive calls from it. The C side comprises arm64_test.c, port/compat/msvc_runtime.c and low_memory.c.
 The last supplies the heap and stacks below 4 GB.
 
@@ -26,7 +26,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 import arm64
-from link_arm import HERE, ROOT, load, tool
+from link_arm import HERE, ROOT, load, source_tree, tool
 
 OUT = ROOT / "build" / "port" / "arm64-test"
 ENV = dict(os.environ, LC_ALL="C", LANG="C")
@@ -46,9 +46,9 @@ def cache_flags(probe, settings):
                          ("animation_cache", "s_animation_cache_load::done"),
                          ("texture_cache_bitmaps", "s_texture_cache_entry::resident")):
         check = OUT / (source + ".cpp")
-        check.write_text('#include "src/%s.cpp"\nstatic_assert(__is_volatile(decltype(%s)), "plain completion flag");\n'
-                         % (source, flag))
-        run(probe.command(settings, str(check), OUT) + ["-I."])
+        check.write_text('#include "%s"\nstatic_assert(__is_volatile(decltype(%s)), "plain completion flag");\n'
+                         % (ROOT / source_tree.path_of(source + ".cpp"), flag))
+        run(probe.command(settings, str(check), OUT))
 
 
 def check_call_rewrite():
@@ -139,7 +139,7 @@ def main():
     status = 0
     for level in ("0", "2"):
         game = []
-        for source in (HERE + "/arm64_test_game.cpp", "src/array_sort.cpp"):
+        for source in (HERE + "/arm64_test_game.cpp", source_tree.path_of("array_sort.cpp")):
             obj = OUT / ("%s-O%s.o" % (Path(source).stem, level))
             cmd = [word for word in probe.command(settings, source, OUT) if word != "-fsyntax-only"]
             done = probe.arm_object(cmd[:-1] + ["-O" + level, cmd[-1]], obj, ENV)

@@ -5,11 +5,11 @@
    is 0 when the game's function gave what the console gives, and the test
    reads what the checker said besides.
 
-   1  src/sound_playback.cpp, sound_definition_can_play: a sound's count of pitch
+   1  src/sound/sound_playback.cpp, sound_definition_can_play: a sound's count of pitch
       ranges, 2 in the first level's data, was read as a bool. */
 
 #if PORT_CHECKS_FAULT == 1
-#include "../../src/sound_playback.cpp"
+#include "../../src/sound/sound_playback.cpp"
 
 /* what the function reads of the game's other files, and the constant one
    of the file's own globals starts from before main */

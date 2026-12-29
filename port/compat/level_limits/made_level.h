@@ -2,18 +2,18 @@
    vehicle, one beam of light, one sky, one character and one weapon. The game reads the data into its memory above 2 GB,
    so the addresses in it are those that it gets there. A test changes a number in made_data or made_start, lets the game
    load the level and looks at what the game has then (in_the_game).
-   Include it after src/map_tags_and_load_progress.cpp. */
+   Include it after src/maps/map_tags_and_load_progress.cpp. */
 
-#include "../../../include/light_beams.h"
-#include "../../../include/model_tag.h"
-#include "../../../include/render_model_tag.h"
-#include "../../../include/structure_geometry.h"
-#include "../../../include/animation_graph_lookups.h"
-#include "../../../include/vehicle_tag_definition.h"
-#include "../../../include/vehicle_ground_forces.h"
-#include "../../../include/character_tag_accessors.h"
-#include "../../../include/render_lights_shadows_sky.h"
-#include "../../../include/weapon_definition.h"
+#include "../../../include/effects/light_beams.h"
+#include "../../../include/objects/model_tag.h"
+#include "../../../include/rendering/render_model_tag.h"
+#include "../../../include/maps/structure_geometry.h"
+#include "../../../include/animation/animation_graph_lookups.h"
+#include "../../../include/vehicles/vehicle_tag_definition.h"
+#include "../../../include/vehicles/vehicle_ground_forces.h"
+#include "../../../include/ai/character_tag_accessors.h"
+#include "../../../include/rendering/render_lights_shadows_sky.h"
+#include "../../../include/weapons/weapon_definition.h"
 #include "../network_limits/limits.h"
 #if GAME_BUILD
 #include "../../runtime/level_data.cpp"

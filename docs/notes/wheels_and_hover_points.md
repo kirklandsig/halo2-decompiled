@@ -38,4 +38,4 @@ of the level, such as a conveyor belt. A contact counts as gripping if it is com
 a usable rolling direction and the speed used for friction does not exceed the selected
 sliding speed. The vertical component of the vehicle's up axis must exceed `slope_none`.
 
-[vehicle_ground_forces.cpp](../../src/vehicle_ground_forces.cpp) · [vehicle_physics_setup.cpp](../../src/vehicle_physics_setup.cpp)
+[vehicle_ground_forces.cpp](../../src/vehicles/vehicle_ground_forces.cpp) · [vehicle_physics_setup.cpp](../../src/vehicles/vehicle_physics_setup.cpp)

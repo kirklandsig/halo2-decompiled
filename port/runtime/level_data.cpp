@@ -12,10 +12,10 @@
    A level goes back to the menu only where the console could not play it either.
    The functions that answer false say why. The player is told.
 
-   include/level_limits.h declares the functions at the end. While a level loads,
-   src/map_tags_and_load_progress.cpp calls port_level_blocks_fit before it reads
+   include/maps/level_limits.h declares the functions at the end. While a level loads,
+   src/maps/map_tags_and_load_progress.cpp calls port_level_blocks_fit before it reads
    the level and port_level_data_fits after that. level_parts.cpp does the same
-   for the parts that a level is read in. include/game_state_read_back.h calls
+   for the parts that a level is read in. include/saves/game_state_read_back.h calls
    port_level_tell_why for a checkpoint that is lost.
    The file is built as a game file is, so it uses the game's own records. */
 
@@ -40,14 +40,14 @@
 
 enum
 {
-	k_beam_sprite_limit = 256,		/* sprite_strip_draw in src/render_device.cpp */
-	k_sky_node_limit = 32,			/* k_sky_cache_node_limit in src/render_lights_shadows_sky.cpp */
+	k_beam_sprite_limit = 256,		/* sprite_strip_draw in src/rendering/render_device.cpp */
+	k_sky_node_limit = 32,			/* k_sky_cache_node_limit in src/rendering/render_lights_shadows_sky.cpp */
 	k_node_limit = k_animation_node_limit,	/* bones, and the blends of bones behind them */
 	k_character_kind_count = k_character_default_team_count,	/* the game has one default team for each kind */
 	k_no_limit = 0x7fffffff
 };
 
-/* the groups that include/tag_groups.h does not name */
+/* the groups that include/maps/tag_groups.h does not name */
 enum
 {
 	_level_tag_model = 'hlmt',
@@ -347,7 +347,7 @@ static void weapon_fit(s_level_memory const *memory, s_weapon_definition *weapon
 }
 
 /* The arms that a kind of character has in first person, an entry of s_tag_header_globals::player_representations. It is a
-   view of s_first_person_representation in src/first_person_users.cpp. */
+   view of s_first_person_representation in src/cameras/first_person_users.cpp. */
 struct s_character_arms
 {
 	byte unknown00[4];

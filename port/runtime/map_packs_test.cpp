@@ -3,8 +3,8 @@
    the tests. Each search includes the packs from earlier tests.
 
    The tests use the calls that content_find_first and content_find_next
-   make in src/online_content.cpp and that level_load_map_patch makes in
-   src/multiplayer_map_packages.cpp.
+   make in src/network/online/online_content.cpp and that level_load_map_patch makes in
+   src/maps/multiplayer_map_packages.cpp.
 
    The tests make the packs, their maps and the shared map file
    (map_pack_test_files.h). A record tells the game of one map.

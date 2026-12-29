@@ -1,9 +1,9 @@
 // Check the word a caller receives from a function or a script. A function's byte result must be
 // zero-extended and its short result sign-extended, regardless of the contents of the stack.
 // A script must pass the whole word through unchanged when the caller requests the same type.
-// @with src/hs_evaluation.cpp
+// @with src/scripts/hs_evaluation.cpp
 
-#include "../../../src/hs_script_execution.cpp"
+#include "../../../src/scripts/hs_script_execution.cpp"
 #include <string.h>
 #include "check.h"
 

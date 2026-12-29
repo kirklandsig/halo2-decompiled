@@ -488,7 +488,7 @@ static void close_file_pair(FILE *mine, FILE *host)
 }
 
 /* Checks fscanf, fgets and fclose the way the game reads its launch file
-   (src/game_loop.cpp): it skips two words and reads the third line with its end.
+   (src/main/game_loop.cpp): it skips two words and reads the third line with its end.
    Then come a scanned number, a read cut short, the end of the file, an empty file
    and files that end before the third line. */
 static void t_launch_file(void)
@@ -640,8 +640,8 @@ static void check_debug_reads(FILE *mine, FILE *host)
 }
 
 /* Compares the debug file writer's and reader's calls with the PC's own on a second file
-   (src/havok_stdio_writer.cpp, src/havok_stdio_reader.cpp). Checks the file position
-   after seeks, what a reader sees after a flush and what a read past the end returns. */
+   (src/physics_library/base/physlib_stdio_writer.cpp, src/physics_library/base/physlib_stdio_reader.cpp).
+   Checks the file position after seeks, what a reader sees after a flush and what a read past the end returns. */
 static void t_debug_files(void)
 {
 	FILE *mine = port_test_host_fopen("runtime-debug-a.bin", "wb");
@@ -662,7 +662,8 @@ static void t_debug_files(void)
 }
 
 /* Formats text in a buffer by passing a variable argument list to vsprintf, as the game
-   does (src/havok_string_format_and_compare.cpp). host_format does the same with the PC's own vsprintf. */
+   does (src/physics_library/base/physlib_string_format_and_compare.cpp). host_format does the same with
+   the PC's own vsprintf. */
 static int __cdecl game_format(char *buffer, const char *format, ...)
 {
 	va_list arguments;

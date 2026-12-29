@@ -688,7 +688,7 @@ static void test_campaign_players()
 	setenv("HALO2_PORT_CAMPAIGN_PLAYERS", "", 1);
 }
 
-/* what the game asks before its first picture of a level (include/split_screen_detail.h) */
+/* what the game asks before its first picture of a level (include/rendering/split_screen_detail.h) */
 static void test_split_screen_detail()
 {
 	TEST_CHECK("port_split_screen_full_detail", "a split screen has the console's detail by default", !port_split_screen_full_detail());
@@ -698,7 +698,7 @@ static void test_split_screen_detail()
 	TEST_CHECK("port_split_screen_full_detail", "and 0 the console's", !port_split_screen_full_detail());
 }
 
-/* what the game says in the log (include/game_notes.h): two texts, the first twice. output_checks.py looks for them */
+/* what the game says in the log (game_notes.h): two texts, the first twice. output_checks.py looks for them */
 static void test_game_notes()
 {
 	static char const first[] = "a first note of the test's";

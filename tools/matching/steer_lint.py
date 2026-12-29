@@ -17,6 +17,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import source_tree
 from reduced import find_body, match_brace
 from xbe import ROOT
 
@@ -81,15 +82,13 @@ def functions(text):
 
 
 def known_calls(text, root=ROOT):
-    """Collect names followed by '(' in the old source and root/include/*.h.
+    """Collect names followed by '(' in the old source and the headers of the tree at root.
     Declarations and macro definitions count too. The linter uses these names
     to recognize calls to existing helpers."""
     names = set(CALL.findall(text))
-    folder = os.path.join(root, 'include')
-    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
-        if name.endswith('.h'):
-            with open(os.path.join(folder, name), encoding='utf-8', errors='replace') as f:
-                names |= set(CALL.findall(f.read()))
+    for path in source_tree.headers(root):
+        with open(os.path.join(root, path), encoding='utf-8', errors='replace') as f:
+            names |= set(CALL.findall(f.read()))
     return names
 
 
@@ -468,9 +467,16 @@ def _git(*args):
                           errors='replace', check=True).stdout
 
 
+def _source_at(commit, path):
+    """The text of a source in an earlier commit, in whatever folder it was there, or nothing where it had none."""
+    there = {os.path.basename(p): p for p in _git('ls-tree', '-r', '--name-only', commit, '--', 'src').splitlines()}
+    name = os.path.basename(path)
+    return _git('show', f'{commit}:{there[name]}') if name in there else ''
+
+
 def main():
     ap = argparse.ArgumentParser(description=DESCRIPTION)
-    ap.add_argument('paths', nargs='*', help='sources to compare (default: every changed src/*.cpp)')
+    ap.add_argument('paths', nargs='*', help='sources to compare (default: every changed one under src/)')
     ap.add_argument('--base', default='HEAD', help='compare the working tree with the point HEAD left this commit '
                     '(git merge-base REV HEAD; default HEAD)')
     ap.add_argument('--old', help='compare this file ...')
@@ -497,12 +503,8 @@ def main():
                                if p.endswith('.cpp')]
         for path in paths:
             rel = os.path.relpath(os.path.abspath(path), ROOT).replace(os.sep, '/')
-            try:
-                old = _git('show', f'{base}:{rel}')
-            except subprocess.CalledProcessError:
-                old = ''
             with open(os.path.join(ROOT, rel), encoding='utf-8', errors='replace') as f:
-                clean &= report(rel, lint_text(old, f.read(), addresses=addresses), counts=counts)
+                clean &= report(rel, lint_text(_source_at(base, rel), f.read(), addresses=addresses), counts=counts)
     print(summary(counts))
     sys.exit(0 if clean else 1)
 

@@ -44,7 +44,9 @@ import sys
 
 # (other folders' tests load this file by its path)
 sys.path += [str(folder) for folder in pathlib.Path(__file__).resolve().parents[:2]]
+sys.path.append(str(pathlib.Path(__file__).resolve().parents[2] / "tools"))
 import graphics_tools  # noqa: E402
+import source_tree  # noqa: E402  (tools/source_tree.py)
 import test_settings  # noqa: E402  (port/test_settings.py)
 from alone_tests import run_alone_tests  # noqa: E402
 from card_tests import (
@@ -101,10 +103,12 @@ FAULTS_PARTS = {"headless": ["filter", "kill", "caster", "room", "wrap", "half",
 
 # the game's built-in vertex program, which draw_test.cpp and others run: its words are read from the game's source (the
 # array vertex_shader_get_program hands out when a shader has no program of its own) into a header in OUT
-GAME_PROGRAM = ("src/render_device.cpp", "g_vertex_shader_builtin_code")
+# (port/macos/graphics/build.py reads this line)
+GAME_PROGRAM = ("render_device.cpp", "g_vertex_shader_builtin_code")
 
 # the test that runs the game's own graphics code on the device, and the game's sources it links
-GAME_TESTS = {"game_graphics_test.cpp": ["src/texture_creation.cpp", "src/push_buffer_reserve.cpp"]}
+GAME_TESTS = {"game_graphics_test.cpp": [source_tree.path_of("texture_creation.cpp"),
+                                         source_tree.path_of("push_buffer_reserve.cpp")]}
 
 # the device's C files: host code for the host's own 32-bit ABI, as port/runtime's (-mstackrealign: the game keeps the
 # stack aligned to 4 bytes, the host's code may assume 16), its floats in SSE registers, as the software drawing rounds in
@@ -180,10 +184,8 @@ def readable(symbol):
 
 def game_source_words():
     words = set()
-    for base in ("src", "include"):
-        for path in (ROOT / base).rglob("*"):
-            if path.suffix in (".c", ".cpp", ".h", ".hpp", ".inl") and path.is_file():
-                words.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", path.read_text(errors="replace")))
+    for path in source_tree.by_name().values():
+        words.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", (ROOT / path).read_text(errors="replace")))
     return words
 
 
@@ -231,7 +233,8 @@ def write_game_program():
     """Write the game's built-in vertex program to OUT/game_program.h and return True.
     Copy the hexadecimal words from the game's source. Return False if the array is missing
     or the number of words differs from its declared size."""
-    path, name = GAME_PROGRAM
+    file, name = GAME_PROGRAM
+    path = source_tree.path_of(file)
     text = (ROOT / path).read_text(errors="replace")
     m = re.search(r"\b%s\[(\d+)\]\s*=\s*\{([^}]*)\}" % re.escape(name), text)
     words = re.findall(r"0x[0-9a-fA-F]+", m.group(2)) if m else []

@@ -35,4 +35,4 @@ bitmap flag `0x20` overrides entries 10 and 11 with `0x33` in row 0 or `0x36` in
 The draw selects vertex format 36. `screen_quad_fill_vertices` copies four vertices of 20 bytes
 each from its third argument into its first. It ignores the middle argument and returns true.
 
-[interface_rectangle.h](../../include/interface_rectangle.h) · [render_device.cpp](../../src/render_device.cpp) · [quad_vertex_copy.cpp](../../src/quad_vertex_copy.cpp) · [color_packing.cpp](../../src/color_packing.cpp) · [texture_creation.cpp](../../src/texture_creation.cpp) · [texture_cache_bitmaps.cpp](../../src/texture_cache_bitmaps.cpp)
+[interface_rectangle.h](../../include/menus_and_screens/interface_rectangle.h) · [render_device.cpp](../../src/rendering/render_device.cpp) · [quad_vertex_copy.cpp](../../src/rendering/quad_vertex_copy.cpp) · [color_packing.cpp](../../src/base/math/color_packing.cpp) · [texture_creation.cpp](../../src/rendering/texture_creation.cpp) · [texture_cache_bitmaps.cpp](../../src/rendering/texture_cache_bitmaps.cpp)

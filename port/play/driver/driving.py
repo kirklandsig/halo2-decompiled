@@ -66,7 +66,7 @@ class Driving:
     turn, "over" those on its side, "held" how often something held it, "back" the tick until which
     it goes backward, "bumps" what held it. In the fourth level the move stick only goes ahead or back: the vehicle
     turns the way the view does. The fifth level's goes where the stick points, counted from the view
-    (vehicle_update_direct_steering in src/vehicles.cpp), so its gun can point elsewhere. "aimed" is the enemy it
+    (vehicle_update_direct_steering in vehicles.cpp), so its gun can point elsewhere. "aimed" is the enemy it
     last pointed at, as (record, tick, place)."""
 
     def ride(self, seconds, tick, reads, pos):

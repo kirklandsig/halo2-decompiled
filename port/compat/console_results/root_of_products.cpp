@@ -4,7 +4,7 @@
 // port/compat/game_tests.py requires a game file in each test, so that the rounding rules are found.
 // sound_speaker_gains.cpp is that file here. The test calls none of its functions.
 
-#include "../../../src/sound_speaker_gains.cpp"
+#include "../../../src/sound/sound_speaker_gains.cpp"
 #include <string.h>
 #include "check.h"
 

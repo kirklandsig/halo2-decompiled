@@ -6,6 +6,7 @@ Other modules also use strip_source to blank comments and split_top to split par
 
 import bisect
 import collections
+import functools
 import glob
 import hashlib
 import io
@@ -13,6 +14,8 @@ import json
 import os
 import re
 from pathlib import Path
+
+import source_tree
 
 from .common import ROOT
 from .names import ADDR_NAME_RE
@@ -143,15 +146,10 @@ class SourceIndex:
     def scan(self, record=None, reuse=False):
         """Index the source files and headers below. Save each file's facts if record is supplied.
         With reuse, load saved facts only when both the file and source_index.py match their saved hashes."""
-        # Index top-level game sources first so their declarations keep precedence.
-        files, seen = [], set()
-        for pattern in ("src/*.cpp", "src/**/*.cpp", "include/**/*.h", "src/*.h",
-                        "port/compat/**/*.h", "port/platform/**/*.h"):
-            for path in glob.iglob(str(ROOT / pattern), recursive=True):
-                rel = os.path.relpath(path, ROOT)
-                if rel not in seen:
-                    seen.add(rel)
-                    files.append(rel)
+        # The game's sources come before the stand-ins of src/stubs/, so that their declarations keep precedence.
+        found = [sorted(os.path.relpath(path, ROOT) for path in glob.iglob(str(ROOT / pattern), recursive=True))
+                 for pattern in ("src/stubs/*.cpp", "port/compat/**/*.h", "port/platform/**/*.h")]
+        files = source_tree.sources(ROOT) + found[0] + source_tree.headers(ROOT) + found[1] + found[2]
         by = scanner_hash()
         old = self.read_record(record, by) if record is not None and reuse else {}
         now = {}
@@ -304,7 +302,7 @@ class SourceIndex:
         return seen
 
     def direct_includes(self, rel):
-        """The files a file's own #include "..." lines find, beside it or in include/, looked for once."""
+        """The files a file's own #include "..." lines find, beside it or among the game's, looked for once."""
         if rel not in self._found:
             if rel not in self.includes:         # a file scan does not read
                 try:
@@ -313,14 +311,19 @@ class SourceIndex:
                     self.includes[rel] = []
             found = self._found[rel] = []
             for h in self.includes[rel]:
-                for cand in (os.path.join(os.path.dirname(rel), h), os.path.join("include", h)):
-                    cand = os.path.normpath(cand)
-                    if cand not in self._there:
-                        self._there[cand] = os.path.exists(os.path.join(ROOT, cand))
-                    if self._there[cand]:
-                        found.append(cand)
-                        break
+                beside = os.path.normpath(os.path.join(os.path.dirname(rel), h))
+                if beside not in self._there:
+                    self._there[beside] = os.path.exists(os.path.join(ROOT, beside))
+                if self._there[beside]:
+                    found.append(beside)
+                elif h in self._game_files:
+                    found.append(self._game_files[h])
         return self._found[rel]
+
+    @functools.cached_property
+    def _game_files(self):
+        """{a game file's name: its path}"""
+        return source_tree.by_name(ROOT)
 
     def visible_decl(self, name, src, is_def):
         """Return (file, line) for a global visible from src. If is_def, prefer its definition in src.

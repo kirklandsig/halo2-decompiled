@@ -87,4 +87,4 @@ unused header slots above the highest occupied slot. Either shortage suffices.
 | Continue | `0x19999` | `0xcc` |
 | Critical | `0x6666` | `0x33` |
 
-[object_memory_and_update.cpp](../../src/object_memory_and_update.cpp) · [garbage.cpp](../../src/garbage.cpp) · [object_creation.cpp](../../src/object_creation.cpp) · [object_placement_data.h](../../include/object_placement_data.h) · [object_datum.h](../../include/object_datum.h) · [object_tag_definitions.h](../../include/object_tag_definitions.h)
+[object_memory_and_update.cpp](../../src/objects/object_memory_and_update.cpp) · [garbage.cpp](../../src/objects/garbage.cpp) · [object_creation.cpp](../../src/objects/object_creation.cpp) · [object_placement_data.h](../../include/objects/object_placement_data.h) · [object_datum.h](../../include/objects/object_datum.h) · [object_tag_definitions.h](../../include/objects/object_tag_definitions.h)

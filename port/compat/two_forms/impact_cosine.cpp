@@ -2,7 +2,7 @@
 // The x87 instruction takes the literal angle 45 in radians.
 // @part a agree: the cosine of an impact
 
-#include "../../../src/impacts.cpp"
+#include "../../../src/weapons/impacts.cpp"
 #include "numbers.h"
 
 static void port_test(void)

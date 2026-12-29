@@ -1,7 +1,7 @@
 """A weapon in each hand: when the unit takes a second one beside the first, and the left hand's trigger.
 
 The game lets go of the left weapon at a blow, and with one in that hand the left trigger fires it and throws no
-grenade (src/player_control_gamepad_input.cpp). So the driver strikes with both hands full only once they are empty."""
+grenade (player_control_gamepad_input.cpp). So the driver strikes with both hands full only once they are empty."""
 from driver import watches
 from driver.geometry import flat
 

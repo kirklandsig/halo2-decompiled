@@ -1,7 +1,7 @@
 // Checks that an actor in cover requests that its weapon be lowered and uses the aim-while-moving mode
 // when its target has no tracking record.
 
-#include "../../../src/actor_behavior_cover_regroup.cpp"
+#include "../../../src/ai/behaviors/actor_behavior_cover_regroup.cpp"
 #include "check.h"
 #include "one_actor.h"
 

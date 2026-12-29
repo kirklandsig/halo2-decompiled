@@ -1,6 +1,6 @@
 """Makes map packs for the tests of the game's own map packs, from the player's own files.
 
-A pack with one map is what the game reads (src/multiplayer_map_packages.cpp): a folder with a file `patch.lvl`, which
+A pack with one map is what the game reads (multiplayer_map_packages.cpp): a folder with a file `patch.lvl`, which
 says what the map is called and shows its picture, and the map's own file. For several maps, write_several puts
 one record per map in `patch_v3.lvl` and names an absent map in `patch.lvl`. Players' packs have another `patch_v3.lvl`,
 of which only the lengths and two numbers are known (port/docs/map_packs.md). write_reported makes one of these lengths.
@@ -12,7 +12,7 @@ import binascii
 import os
 import struct
 
-# patch.lvl: s_map_package (src/multiplayer_map_packages.cpp)
+# patch.lvl: s_map_package (src/maps/multiplayer_map_packages.cpp)
 PATCH_TYPE, NEW_MAP = 2, 1                  # the type of the file and the kind of the package the game takes
 PATCH_BYTES, LANGUAGES = 0x2d3fc, 9
 SUM_AT, KIND_AT, PATH_AT, ID_AT = 0x4, 0x8, 0xc, 0x10c
@@ -23,7 +23,7 @@ NOBODYS_ID = 79999                          # the map that a pack with several m
 HIDDEN = 1                                  # the flag of a map that the menu hides until the campaign's last level is finished
 PICTURE_ROW, PICTURE_ROWS = 0x370, 207      # 220 points of 4 bytes, and the rows
 
-# a map file's header (include/map_tags_and_load_progress.h)
+# a map file's header (include/maps/map_tags_and_load_progress.h)
 HEADER_BYTES, VERSION_AT, BUILD_AT, BUILD_BYTES, TYPE_AT, MULTIPLAYER = 0x800, 0x4, 0x120, 0x20, 0x140, 1
 # its length; when it was made, and when each of the shared files was that it goes with; the sum of all behind the header
 LENGTH_AT, MADE_AT, NEEDED_AT, TIME_BYTES, TOTAL_AT = 0x8, 0x178, 0x180, 8, 0x2d0

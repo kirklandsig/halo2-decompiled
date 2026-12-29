@@ -37,14 +37,14 @@ the bit is zero. Other join types leave it untouched.
 ## Host election
 
 A host that leaves, or that looks for a better one, compares the members in pairs with
-[`network_session_member_is_better_host`](../../src/network_session_host_choice.cpp): first who reaches
+[`network_session_member_is_better_host`](../../src/network/network_session_host_choice.cpp): first who reaches
 more of the others, then who has fewer players, then who has the better mix of upload rate and round
 trip. A host that means to stay gives way only to a better one that reaches everybody. If the host is
 gone, the machines that are left vote
-([`network_session_handle_election`](../../src/network_session_host_and_peers.cpp)): first the newer list of
+([`network_session_handle_election`](../../src/network/network_session_host_and_peers.cpp)): first the newer list of
 members, then who reaches more machines, then the higher upload rate, then the earlier place in the
 list. The winner then looks for a better host in the first way.
-[`network_session_estimate_hosting_capacity`](../../src/network_session_codecs.cpp) makes nobody the host.
+[`network_session_estimate_hosting_capacity`](../../src/network/network_session_codecs.cpp) makes nobody the host.
 It looks for the best member by rules of its own, and the game takes from it only the bandwidth and the
 number of players that this member could carry.
 
@@ -66,4 +66,4 @@ The peer supplies its own receive time when it decodes the reply.
 The comparison callback `time_synchronize_clear` sets all four timestamps in the second
 message to `NONE` and returns true.
 
-[join_and_election_messages.cpp](../../src/join_and_election_messages.cpp) · [network_session_records.h](../../include/network_session_records.h) · [network_session_host_and_peers.cpp](../../src/network_session_host_and_peers.cpp) · [session_message_dispatch.cpp](../../src/session_message_dispatch.cpp)
+[join_and_election_messages.cpp](../../src/network/join_and_election_messages.cpp) · [network_session_records.h](../../include/network/network_session_records.h) · [network_session_host_and_peers.cpp](../../src/network/network_session_host_and_peers.cpp) · [session_message_dispatch.cpp](../../src/network/session_message_dispatch.cpp)

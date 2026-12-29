@@ -70,7 +70,7 @@ class Platform:
     def platform(self, tick, reads, pos):
         """Tracks the platform's position, its body's frame and how long it has stood still in s["platform"].
         "place" is the object's position and "body" its first node's Axes in world space.
-        Volumes 84, 85, 86 and 116 use the body's frame (src/trigger_volumes.cpp)."""
+        Volumes 84, 85, 86 and 116 use the body's frame (src/scripts/trigger_volumes.cpp)."""
         s, p = self.s, self.s.get("platform")
         if p and p["tick"] <= tick < p["tick"] + 60:
             return

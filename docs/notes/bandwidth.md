@@ -82,4 +82,4 @@ statistics even for an inactive channel. An active channel also gets a sample wi
 packet delay and the acknowledgement stream's average round trip time. The latter is zero
 unless the connection is established and has an acknowledgement stream.
 
-[session_channel_observer.cpp](../../src/session_channel_observer.cpp)
+[session_channel_observer.cpp](../../src/network/session_channel_observer.cpp)

@@ -3,7 +3,7 @@
 // If it needs more bits than the whole pool holds, it gets none and all its parts show.
 // A piece of a level can claim as many as 65,535 parts.
 
-#include "../../../src/visibility_query.cpp"
+#include "../../../src/rendering/visibility_query.cpp"
 #include "../network_limits/limits.h"
 
 enum { ROOM = k_visibility_query_pool_words * 32 };

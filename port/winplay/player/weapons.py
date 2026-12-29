@@ -3,7 +3,7 @@ it, and whether a player may take it.
 
 For a weapon without a magazine, the part used of its charge is kept in the weapon, and a whole charge counts here
 as so many rounds. Unless the unit can wield a pair, the game gives no second weapon of a kind it holds. One replaces
-another of its kind only when it has more charge left (src/unit_object_type.cpp). A definition can name another that
+another of its kind only when it has more charge left (unit_object_type.cpp). A definition can name another that
 counts as its kind, and one with a flag set is no player's, however many rounds it has."""
 
 import math
@@ -19,7 +19,7 @@ DEFINITION_FLAGS, BARRED = 0x12c, 1 << 29
 DEFINITION_MAGAZINES, DEFINITION_TRIGGERS, DEFINITION_LIKE = 0x2c0, 0x2c8, 0x304
 TRIGGER_BEHAVIOR = 6            # what a trigger does while it is held
 # A stowed item has no parent but still belongs to the unit: the game hides it and keeps its carried flag set.
-# One may also be taken from a machine and from a crate (src/player_interaction.cpp)
+# One may also be taken from a machine and from a crate (src/players/player_interaction.cpp)
 ITEM_FLAGS, ITEM_KEPT = 0x12c, 1
 OBJECT_CRATE = 11
 ITEM_HOLDERS = (OBJECT_MACHINE, OBJECT_CRATE)

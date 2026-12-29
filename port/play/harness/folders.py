@@ -10,13 +10,13 @@ import struct
 from harness import PLAY_OUT, ROOT
 from harness.script_copy import DIFFICULTIES, DIFFICULTY_DEFAULT
 
-# the game's copies of the maps on both, and on z: its preferences and fonts (src/cache_file_cleanup.cpp)
+# the game's copies of the maps on both, and on z: its preferences and fonts (src/maps/cache_file_cleanup.cpp)
 CACHE_DRIVES = ("z", "n")
 SAVES_DRIVES = ("u", "t")   # the player's profile, with the campaign's state once the player has saved and quit
 LOCKS = "locks"
 CACHE_PREFERENCES, CACHE_PREFERENCES_KEPT = "preferences.dat", "preferences.kept"
 # the preferences file's size, and the place of the campaign difficulty chosen last (s_global_preferences,
-# include/saved_preferences.h)
+# include/saves/saved_preferences.h)
 PREFERENCES_SIZE, PREFERENCES_DIFFICULTY = 0x1fc, 0x174
 
 
@@ -186,7 +186,7 @@ def remembered_difficulty(args):
 
 def forget_preferences(folder):
     """Delete the live preferences files and return their count. The game rewrites them when a game starts.
-    Without the stored language and version, the game clears cached maps at startup (src/map_cache_startup.cpp)."""
+    Without the stored language and version, the game clears cached maps at startup (src/maps/map_cache_startup.cpp)."""
     files = kept_preferences(folder)
     for path in files:
         os.unlink(path)

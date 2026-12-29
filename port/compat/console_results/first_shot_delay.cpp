@@ -1,7 +1,7 @@
 // Check the delay before an actor's first shot. The console returns the difficulty factor in an SSE register
 // and rounds the adjusted delay in seconds before multiplying by the tick rate (port/compat/float_returns.txt).
 
-#include "../../../src/actor_firing_patterns.cpp"
+#include "../../../src/ai/actor_firing_patterns.cpp"
 #include <string.h>
 #include "check.h"
 #include "one_actor.h"

@@ -17,6 +17,7 @@ import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 import build_lock
+import source_tree
 import standins
 from inventory import read_rows
 from sdk_tools import TOOL_TIMEOUT, run_tool, tool_arg
@@ -242,18 +243,25 @@ def file_flags(text, name, config):
     return config.get('files', {}).get(name, config['default'])
 
 
-def source_names(root):
-    """Return the .cpp names directly under src/ in link order.
-    Follow config/source_order.txt, then append unlisted files alphabetically."""
-    src = os.path.join(root, 'src')
-    if not os.path.isdir(src):
-        return []
+def source_paths(root):
+    """Return the paths of the game's sources, such as 'src/ai/ai.cpp', in link order.
+    Follow the names in config/source_order.txt, then append unlisted files by name."""
     listed = os.path.join(root, 'config', 'source_order.txt')
     place = {}
     if os.path.exists(listed):
         lines = _read(listed, 'source order', lambda text: [n.strip() for n in text.splitlines()])
         place = {n: i for i, n in enumerate(n for n in lines if n and not n.startswith('#'))}
-    return sorted((n for n in os.listdir(src) if n.endswith('.cpp')), key=lambda n: (place.get(n, len(place)), n))
+    return sorted(source_tree.sources(root), key=lambda path: place.get(os.path.basename(path), len(place)))
+
+
+def in_tree(root, path):
+    """The file or folder that a path such as 'src/ai/ai.cpp' leads to from root."""
+    return os.path.join(root, *path.split('/'))
+
+
+def stem_of(path):
+    """A file's name without its folder and its ending: 'ai' for 'src/ai/ai.cpp'."""
+    return os.path.splitext(os.path.basename(path))[0]
 
 
 # path -> ((modification time, size), text or None, {what: parsed result})
@@ -318,11 +326,11 @@ def save_parse_cache(path):
 
 
 def marked_sources(root=ROOT):
-    """Every function marked "// @retail 0x..." in src/*.cpp, in file order.
+    """Every function marked "// @retail 0x..." in the game's sources, in link order.
     Stubs ("// @stub 0x...") are not among them: they are not checked and get no stand-in."""
     marked = []
-    for name in source_names(root):
-        found = _read(os.path.join(root, 'src', name), 'scan', lambda text: scan(text, f'src/{name}'))
+    for path in source_paths(root):
+        found = _read(in_tree(root, path), 'scan', lambda text: scan(text, path))
         marked += [m for m in found if not m.stub]
     return marked
 
@@ -335,7 +343,7 @@ def stub_paths(root):
 
 
 def stub_object(name):
-    return f'stubs_{os.path.splitext(name)[0]}.obj'
+    return f'stubs_{stem_of(name)}.obj'
 
 
 def stub_sources(root=ROOT):
@@ -349,9 +357,9 @@ def stub_sources(root=ROOT):
 
 def source_objects(root=ROOT):
     """Map linker object names to their source paths."""
-    sources = source_names(root)
-    out = {f'{os.path.splitext(n)[0]}.obj': f'src/{n}' for n in sources}
-    out.update({standard_object(os.path.splitext(n)[0]): f'src/{n}' for n in sources})
+    sources = source_paths(root)
+    out = {f'{stem_of(path)}.obj': path for path in sources}
+    out.update({standard_object(stem_of(path)): path for path in sources})
     out.update({stub_object(name): f'src/stubs/{name}' for name, _ in stub_paths(root)})
     return out
 
@@ -391,10 +399,9 @@ def tu_inputs(root, headers=None):
     whole tree at root: the class names its sources and headers declare, the
     classes with a vtable, and the functions retail calls from outside LTCG
     (outside_callees). headers, if given, lists the headers to read."""
-    src = os.path.join(root, 'src')
     if headers is None:
         headers = header_paths(root)
-    parsed = [os.path.join(src, name) for name in source_names(root)] + headers
+    parsed = [in_tree(root, path) for path in source_paths(root)] + headers
     classes = set().union(*(_read(path, 'declared', standins.class_names) for path in parsed))
     bodies = (_read(path, 'class bodies', standins.class_bodies) for path in parsed)
     polymorphic = standins.polymorphic_classes(bodies)
@@ -417,7 +424,7 @@ def build(root=ROOT, xdk=None, units=None, image=None, include=(), jobs=1, reuse
 
     root is the source tree and xdk is the SDK's xbox directory.
     With units=None, build the full image. Otherwise units selects sources
-    by paths such as 'src/foo.cpp' and 'src/stubs/bar.cpp' for a reduced link.
+    by paths such as 'src/ai/foo.cpp' and 'src/stubs/bar.cpp' for a reduced link.
     image overrides build/halo2.exe or build/reduced.img. The map goes beside it.
 
     include names symbols to pull in with /INCLUDE, along with the library
@@ -445,9 +452,9 @@ def build(root=ROOT, xdk=None, units=None, image=None, include=(), jobs=1, reuse
 
 def _build(root, xdk, units, exe, include, jobs, reuse, timings, lease):
     # the map names an object by its file name alone, so a source must not share one with a D3D member
-    clash = sorted(n for n in source_names(root) if os.path.splitext(n)[0].lower() in D3D_OBJECTS)
+    clash = [path for path in source_paths(root) if stem_of(path).lower() in D3D_OBJECTS]
     if clash:
-        raise SystemExit(f'src/{clash[0]} builds an object with the name of a {D3D_LIBRARY} member that the build '
+        raise SystemExit(f'{clash[0]} builds an object with the name of a {D3D_LIBRARY} member that the build '
                          'links as an object (D3D_OBJECTS in tools/build.py); rename the source.')
     d3d = d3d_objects(root, xdk, lease=lease)
     plan = BuildPlan(root, xdk, jobs, timings, lease)
@@ -463,9 +470,12 @@ def _build(root, xdk, units, exe, include, jobs, reuse, timings, lease):
 
 
 def header_paths(root):
-    return [os.path.join(folder, name) for base in ('include', 'src')
-            for folder, _, files in os.walk(os.path.join(root, base))
-            for name in files if name.endswith('.h')]
+    return [in_tree(root, path) for path in source_tree.headers(root)]
+
+
+def include_flags(root):
+    """The compiler's /I for each folder of the game's headers and sources."""
+    return [word for folder in source_tree.include_folders(root) for word in ('/I', in_tree(root, folder))]
 
 
 def newest_header(headers):
@@ -505,7 +515,7 @@ class BuildPlan:
             self.config = json.load(f)
         headers = header_paths(root)
         self.newest = newest_header(headers)
-        self.includes = ['/I', os.path.join(root, 'include'), '/I', os.path.join(root, 'src')]
+        self.includes = include_flags(root)
         self.timings = {} if timings is None else timings
         self.timings.update(compile=0.0, compiled=0, link=None)
         self.pending = []
@@ -546,17 +556,17 @@ class BuildPlan:
         self.objects.append(obj)
 
     def sources(self, units):
-        """Add the selected src/*.cpp files. For a marked source, compile a
+        """Add the selected sources of the game. For a marked source, compile a
         generated translation unit that includes it and its stand-in callers.
         Keep both files as dependencies of the object."""
-        for name in source_names(self.root):
-            if units is not None and f'src/{name}' not in units:
+        for source_path in source_paths(self.root):
+            if units is not None and source_path not in units:
                 continue
-            path = os.path.join(self.root, 'src', name)
-            stem = os.path.splitext(name)[0]
+            path = in_tree(self.root, source_path)
+            stem = stem_of(path)
             text = _read(path)
-            flags = file_flags(text, name, self.config)
-            marked = self.markers.get(f'src/{name}')
+            flags = file_flags(text, os.path.basename(path), self.config)
+            marked = self.markers.get(source_path)
             compiled, depends = path, [path, self.config_path]
             if marked:
                 compiled = os.path.join(self.gen, f'{stem}_tu.cpp')

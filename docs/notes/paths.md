@@ -58,4 +58,4 @@ For a segment on an object with path coordinates of its own, the modifier comes 
 function converts the end of the segment from world coordinates, although the search passes it
 in the object's.
 
-[path.cpp](../../src/path.cpp) · [path_search_heap.cpp](../../src/path_search_heap.cpp) · [path_transitions.cpp](../../src/path_transitions.cpp)
+[path.cpp](../../src/ai/movement/path.cpp) · [path_search_heap.cpp](../../src/ai/movement/path_search_heap.cpp) · [path_transitions.cpp](../../src/ai/movement/path_transitions.cpp)

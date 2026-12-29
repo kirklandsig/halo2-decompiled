@@ -7,6 +7,6 @@
 # it is defined); the name (as the objects have it); how many forms it has; why.
 # When the game's source corrects one, delete its row; add a row only for a name read through and explained.
 kind	name	forms	why
-body	??1c_havok_sphere_shape@@UAE@XZ	3	not a fault: the files name the sphere's base class three ways; each base's destructor ends in the same release of the object
+body	??1c_physlib_sphere_shape@@UAE@XZ	3	not a fault: the files name the sphere's base class three ways; each base's destructor ends in the same release of the object
 body	??2c_contact_query_bounds_volume@@SIPAXI@Z	2	not a fault: the same allocation and size, written out in one file and through a helper in the others
 body	?game_ticks_to_seconds@@YIMJ@Z	2	not a fault: the same product, kept in a local first in one file

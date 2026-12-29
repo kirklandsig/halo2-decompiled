@@ -2,7 +2,7 @@
 // house. A level has a list of them, and the game picks those near the camera for each view. The console has room for 32.
 // The PC version has room for 256, and drops fall in the rest.
 
-#include "../../../src/view_projection_and_weather.cpp"
+#include "../../../src/rendering/view_projection_and_weather.cpp"
 #include "../network_limits/limits.h"
 
 enum { CONSOLE_ROOM = k_nearby_weather_volume_limit, ROOM = 8 * CONSOLE_ROOM, PLACES = 20000 };

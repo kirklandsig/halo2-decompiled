@@ -72,7 +72,7 @@ include the headers alike. Each header's comments have the details.
 | `host_wave.h` | `port_host_wave_calls(library)` | Windows: the system's calls for sound in and out, loaded once for the sound output and the voice headset |
 
 On Windows `port_host_fopen` opens a text stream unless the mode includes `b`. The game opens `d:\launch.txt`
-with `r` and ends the script name at the first carriage return, newline or tab (`src/game_loop.cpp`).
+with `r` and ends the script name at the first carriage return, newline or tab (`src/main/game_loop.cpp`).
 
 ## Handles
 

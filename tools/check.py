@@ -23,7 +23,7 @@ from check_targets import (Identity, NEAR, StandinCalls, Targets, compare, dword
                            points_inside, relative_targets, resolve, settle_statuses, straddling_offsets,
                            targets_summary)
 from library_code import LibraryCode
-from inventory import HAVOK, check_retail, in_scope_owner, read_rows, write_rows
+from inventory import PHYSLIB, check_retail, in_scope_owner, read_rows, write_rows
 from linkmap import plain_name
 from xbe import FUNCTIONS_CSV, ROOT, Xbe, retail_xbe_path
 
@@ -548,7 +548,7 @@ def print_summary(rows, report, demoted):
               f'({matched} of {total} bytes, {100 * matched / max(total, 1):.2f}%)')
 
     summary('game functions', [r for r in rows.values() if r['owner'] == 'game'])
-    summary('Havok functions', [r for r in rows.values() if r['owner'] == HAVOK])
+    summary('physics library functions', [r for r in rows.values() if r['owner'] == PHYSLIB])
     summary('functions in scope', [r for r in rows.values() if in_scope_owner(r['owner'])])
     print(targets_summary(report.values(), demoted))
 

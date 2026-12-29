@@ -8,7 +8,7 @@
 #include "sums.h"
 
 /* These bins have special uses in the sound device. The game names
-   many of them in include/sound_mixbins.h. Bins 0 through 9 feed the
+   many of them in include/sound/sound_mixbins.h. Bins 0 through 9 feed the
    speakers and bin 10 feeds the rooms. The direct bins and bins 6
    through 9 feed the same four corners, but only bins 6 through 9 take
    the front and rear shares of a placed sound. Bins 11 through 30 feed

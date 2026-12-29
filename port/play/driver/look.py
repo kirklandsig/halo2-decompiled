@@ -1,7 +1,7 @@
 """How the game turns the view for a push of the look stick, so that the driver can ask how to push for a turn.
 
-The rule is the game's (src/input_gamepads.cpp, src/input_gamepad_mapping.cpp, and player_control_read_gamepad in
-src/player_control_gamepad_input.cpp): each axis of the stick loses a dead zone;
+The rule is the game's (input_gamepads.cpp, input_gamepad_mapping.cpp, and player_control_read_gamepad in
+player_control_gamepad_input.cpp): each axis of the stick loses a dead zone;
 the two together are stretched from the stick's round to a square; what is left goes through a curve to a share of the
 player's look speed; and an axis held past a threshold speeds up over some time. Near a target its aim help slows the
 view. The curve, the speeds and the times are read from the running game; none is written down here. The move stick
@@ -22,7 +22,7 @@ VIEW = "g_player_control_globals->0x24:float2"          # the view's own yaw and
 # 1 - slowdown * strength, and the strength counts as 1 right at a target. The second number is not used here.
 HELP = SETTINGS + "0x0:float2"
 READS = [VIEW, HELP, COUNT] + list(RAMPS) + CURVE + [SPEED, HELD]
-DEAD = 9000.0 / 32767.0                                 # the dead zone (src/input_gamepads.cpp)
+DEAD = 9000.0 / 32767.0                                 # the dead zone (src/players/input_gamepads.cpp)
 # the lines that take back what is still to come and let both sticks go: a push whose end is taken back goes on
 LET_GO = ("+0 drop", "+0 stick left 0 0", "+0 stick right 0 0")
 

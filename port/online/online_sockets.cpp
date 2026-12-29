@@ -325,7 +325,7 @@ static int port_send_broadcast(int s, port_net_frame *frame, const char *buffer,
 }
 
 /* ---- sockets ------------------------------------------------------------
-   The callers (network_socket.cpp, transport.cpp, include/network_socket.h):
+   The callers (network_socket.cpp, transport.cpp, include/network/network_socket.h):
    - transport_start_network_libraries 0x8d840 starts the sockets with
      WSAStartup(2.0) and goes on only on 0; it reads nothing back.
    - transport_endpoint_open_for_type 0xb53e0 asks for three kinds: datagrams
@@ -339,7 +339,7 @@ static int port_send_broadcast(int s, port_net_frame *frame, const char *buffer,
      waits for it); WSAEHOSTUNREACH means no route (transport_endpoint_send,
      transport_endpoint_send_to: -1); anything else is -3. The other reasons are
      the host's own error numbers, which can equal neither.
-   - transport_endpoint_set_nonblocking (include/network_socket.h) passes
+   - transport_endpoint_set_nonblocking (include/network/network_socket.h) passes
      FIONBIO and 1; network_link_open_endpoint 0x92ae0 needs SO_BROADCAST
      to be set; transport_endpoint_open_for_type reads SO_RCVBUF and only tests
      it for 0.

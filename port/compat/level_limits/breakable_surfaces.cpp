@@ -2,7 +2,7 @@
 // breakable surfaces and each piece in it can have 8. A network game keeps up to 256 of them in step,
 // in groups of 32.
 
-#include "../../../src/breakable_surface_groups.cpp"
+#include "../../../src/network/simulation/breakable_surface_groups.cpp"
 #include "../network_limits/limits.h"
 
 enum

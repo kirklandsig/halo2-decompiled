@@ -2,14 +2,14 @@
 // their own hands. The model of the weapon, the model of the arms and the weapon's animations each have bones, and the game
 // finds a bone of a model in the animations by its name. What is too much is left out as the level is loaded. A bone that
 // only the animations lack hangs on its parent, and the weapon is seen.
-// @with src/animation_graph_lookups.cpp src/first_person_users.cpp
+// @with src/animation/animation_graph_lookups.cpp src/cameras/first_person_users.cpp
 
-#include "../../../src/map_tags_and_load_progress.cpp"
+#include "../../../src/maps/map_tags_and_load_progress.cpp"
 #include "made_level.h"
-#include "../../../include/first_person_storage.h"
-#include "../../../include/matrix4x3.h"
-#include "../../../include/scratch_pose.h"
-#include "../../../include/value_limits.h"
+#include "../../../include/cameras/first_person_storage.h"
+#include "../../../include/base/math/matrix4x3.h"
+#include "../../../include/animation/scratch_pose.h"
+#include "../../../include/base/math/value_limits.h"
 
 enum { ROOM = MAXIMUM_FIRST_PERSON_NODES };
 

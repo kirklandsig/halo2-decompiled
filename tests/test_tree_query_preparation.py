@@ -77,7 +77,7 @@ def inputs(kind, seed, traversal):
         elif seed % 11 == 0:
             values[seed % 4] = [float('nan'), float('inf'), -0.0][seed % 3]
         put(data, QUERY, '4f', *values)
-    # Command bytes follow src/havok_bounds_tree_volume_queries.cpp.
+    # Command bytes follow src/physics_library/shapes/physlib_bounds_tree_volume_queries.cpp.
     # The cases cover termination, leaf encodings, offsets, rescaling,
     # skips, narrow and wide bounds, and two ways to visit both children.
     streams = [
@@ -164,9 +164,9 @@ def execute(uc, entry, walker, data, kind, precision, traversal, alias):
 
 
 NAMES = {
-    0x2dd930: 'havok_tree_collect_in_planes', 0x2ddbd0: 'havok_tree_collect_in_sphere',
-    0x2dc220: 'c_havok_tree_plane_query::havok_tree_collect_within_planes',
-    0x2dce60: 'c_havok_tree_sphere_collector::havok_tree_collect_touching_sphere',
+    0x2dd930: 'physlib_tree_collect_in_planes', 0x2ddbd0: 'physlib_tree_collect_in_sphere',
+    0x2dc220: 'c_physlib_tree_plane_query::physlib_tree_collect_within_planes',
+    0x2dce60: 'c_physlib_tree_sphere_collector::physlib_tree_collect_touching_sphere',
 }
 
 

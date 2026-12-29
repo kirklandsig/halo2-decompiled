@@ -23,10 +23,10 @@ blocks if they are as small or smaller.
 The search needs one 196,608-byte workspace. The writer calls the supplied allocation and release functions
 with the game's context, or uses host memory if both are absent. Supplying only one is an error.
 The reader handles stored, fixed and dynamic blocks and uses the window and table space the game
-already allocated. [Upload writer](../../../src/online_storage.cpp), [simulation
-view](../../../src/simulation_remote_machine_view.cpp), [outer writer](../../../src/zlib_block_compress.cpp), [outer
-reader](../../../src/zlib_block_decompress.cpp), [decoder setup and reset](../../../src/zlib_inflate_streams.cpp), [game
-stream loop](../../../src/zlib_inflate_loop.cpp), [RFC 1950 container](https://www.rfc-editor.org/rfc/rfc1950), [RFC
+already allocated. [Upload writer](../../../src/network/online/online_storage.cpp), [simulation
+view](../../../src/network/simulation/simulation_remote_machine_view.cpp), [outer writer](../../../src/base/zlib_block_compress.cpp), [outer
+reader](../../../src/base/zlib_block_decompress.cpp), [decoder setup and reset](../../../src/base/zlib_inflate_streams.cpp), [game
+stream loop](../../../src/base/zlib_inflate_loop.cpp), [RFC 1950 container](https://www.rfc-editor.org/rfc/rfc1950), [RFC
 1951 compressed format](https://www.rfc-editor.org/rfc/rfc1951).
 
 **Space limits.** The writer cannot make dynamic Huffman blocks, so a stream that fits with dynamic codes

@@ -3,7 +3,7 @@
 // The console pushes all four bytes, and the evaluator needs the full address.
 // @part a differ: the slot a script's behaviour hands on
 
-#include "../../../src/actor_behavior_command_script.cpp"
+#include "../../../src/ai/behaviors/actor_behavior_command_script.cpp"
 #include "numbers.h"
 
 s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count];

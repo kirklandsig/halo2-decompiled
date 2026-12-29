@@ -24,19 +24,19 @@
 #include "map_packs.h"
 #include "map_pack_layout.h"
 
-/* the largest multiplayer map (cache_file_get_maximum_size, src/cache_file_size_limits.cpp) */
+/* the largest multiplayer map (cache_file_get_maximum_size, src/maps/cache_file_size_limits.cpp) */
 #define MAP_LARGEST 0x5000000ul
-/* where the memory for a map's data begins (k_cache_tag_memory_base_address, include/map_tags_and_load_progress.h) */
+/* where the memory for a map's data begins (k_cache_tag_memory_base_address, map_tags_and_load_progress.h) */
 #define TAG_MEMORY 0x80061000u
 /* A match sends the first 127 letters of a map's path to the other players (k_session_scenario_path_length). In front of
    the file's name stand the 20 of "t:\content\0001117d\" */
 #define NAME_MOST (127 - 20)
 
-/* the build whose maps the game loads (version_is_compatible, src/version_compatibility.cpp) */
+/* the build whose maps the game loads (version_is_compatible, src/saves/version_compatibility.cpp) */
 static const char port_game_build[] = "02.09.27.09809";
 
 /* the shared files, in the order of a header's bytes for them
-   (cache_file_slot_from_type, src/cache_file_slots.cpp) */
+   (cache_file_slot_from_type, src/maps/cache_file_slots.cpp) */
 static const char *const port_shared_maps[SHARED_MAPS] = {"mainmenu.map", "shared.map", "single_player_shared.map"};
 
 /* ---- whether the game can play it ---- */
@@ -265,7 +265,7 @@ static const char *port_rows_read(const struct port_map_data *data, const unsign
 {
 	const uint32_t place = (uint32_t)port_word_at(bitmap + BITMAP_PLACE);
 	const uint32_t stored_row_length = (uint32_t)port_word_at(bitmap + BITMAP_LENGTH) / PATCH_ROWS;
-	const int shared = (int)(place >> 30) - 1; /* -1: the map's own file (cache_location_file_type, src/cache_file_reads.cpp) */
+	const int shared = (int)(place >> 30) - 1; /* -1: the map's own file (cache_location_file_type, cache_file_reads.cpp) */
 	struct port_disc_file file = data->file;
 	char path[PORT_PATH_SIZE];
 	int row, whole = 1;

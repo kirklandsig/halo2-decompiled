@@ -12,10 +12,10 @@ from runner.session import (
     SLOT_FLAGS, SLOT_SIGNED_IN, SLOT_SIZE, read_session_players, session_players_words)
 
 # (tests/readings.py holds the offsets here to the source.)
-# The game's time globals (include/globals.h): whether a level runs, and its ticks from 0
+# The game's time globals (include/main/globals.h): whether a level runs, and its ticks from 0
 TIME_GLOBALS = "g_game_time_globals"
 TIME_ACTIVE, TIME_TICK = 0x0, 0x8
-# The session's game variant (s_game_variant, include/game_variant_validation.h): its game engine, 1 to 9, and three
+# The session's game variant (s_game_variant, game_variant_validation.h): its game engine, 1 to 9, and three
 # bits of its flags. The pause list offers a change of teams only when bit 6 and one of the others are set
 # (mp_pause_game_can_change_teams); every type's default clears bits 5 and 6 (variant_defaults_initialize), and the
 # menus write them as settings 0xd and 0x16.
@@ -48,7 +48,7 @@ TAG_SIZE, TAG_DATA = 0x10, 0x8
 SAVED_CACHE = "g_saved_game_storage_cache"
 BUILTIN_COUNT, BUILTIN_FILES, BUILTIN_SIZE, BUILTIN_DATA, BUILTIN_MAX = 0x0, 0x4, 0x1e4, 0x4, 101
 
-# The font of each text style (include/font_loading.h): a number, or NO_FONT where the game's list of fonts has none for it
+# The font of each text style (include/menus_and_screens/text/font_loading.h): a number, or NO_FONT where the game's list of fonts has none for it
 FONT_TABLE, TEXT_STYLES, NO_FONT = "g_font_index_table", 11, -2
 
 

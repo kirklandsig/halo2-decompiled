@@ -1,7 +1,7 @@
 /* This is the game's side of check_members (../linux_names.py). It tests how a link
    with Linux names handles these objects and class members:
    - The game builds a function table by hand from __stdcall functions, as
-     src/virtual_memory.cpp does. In such a link a member call passes the object as the first
+     src/memory/virtual_memory.cpp does. In such a link a member call passes the object as the first
      argument on the stack, which those functions do not expect. So the port replaces the
      object (port/link/member_tables.cpp).
    - The port's C code implements a class under Microsoft names, as it does for

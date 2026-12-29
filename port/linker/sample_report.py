@@ -55,7 +55,7 @@ def write_script_bodies(out, bodies, name_of, addrs):
                 "every body again when the script block does (another map). One node a line, a call's arguments "
                 "one step in below it: a call by its "
                 "evaluator's name and function index, a script call by its index, a global by its index, a "
-                "constant by its type (include/hs.h) and value; '...' where a limit (%d levels of calls, %d "
+                "constant by its type (include/scripts/hs.h) and value; '...' where a limit (%d levels of calls, %d "
                 "arguments a call, %d nodes a body) or an unreadable node cut it.\n" % (
                     asked, HS_BODY_DEPTH, HS_BODY_ARGUMENTS, HS_BODY_NODES))
         for seconds, gt, count, i, (stype, rtype, root, n, expr, name) in bodies.rows:

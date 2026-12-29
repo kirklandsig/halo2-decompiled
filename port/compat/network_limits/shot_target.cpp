@@ -2,8 +2,8 @@
 // list of targets. The message can name index 31, but most models have only a few targets.
 // A missing index or one past the list must select the body.
 
-#include "../../../src/projectiles.cpp"
-#include "../../../include/simulation_event_shots.h"
+#include "../../../src/weapons/projectiles.cpp"
+#include "../../../include/network/simulation/simulation_event_shots.h"
 #include "limits.h"
 
 enum { TARGET_OBJECT_INDEX = 0x10000, MODEL_TARGET_COUNT = 2, FIRST_NAME = 100 };

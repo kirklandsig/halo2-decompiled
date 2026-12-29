@@ -1,9 +1,9 @@
 // Tests how many matrices a piece of a model gets as it is drawn. A piece can have a list of the bones that move it, and the
 // model says for each piece how many matrices to keep room for. A list that is longer loses its end. A bone that was left
 // out of the model as the level loaded has no matrix, and the first bone stands for it.
-// @with src/render_model_matrices.cpp
+// @with src/rendering/render_model_matrices.cpp
 
-#include "../../../src/render_model_matrix_set.cpp"
+#include "../../../src/rendering/render_model_matrix_set.cpp"
 #include "../network_limits/limits.h"
 
 enum { BONES = 4, LISTED = 200 };

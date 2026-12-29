@@ -26,9 +26,9 @@ The project is set up when all five hold:
 ## Constraints
 
 - **No proprietary files in the repository.** That means no game files,
-  XBEs, SDK files, Havok or Bink code, or leaked material. Contributors
-  supply the retail XBE (`orig/default.xbe`) and XDK 5849 (`sdk/xbox`, or
-  `XDK_DIR`).
+  XBEs, SDK files, the physics library or Bink code, or leaked material.
+  Contributors supply the retail XBE (`orig/default.xbe`) and XDK 5849
+  (`sdk/xbox`, or `XDK_DIR`).
 - **Windows only, for the build.** The SDK's compiler is a Windows program.
   The analysis tools (inventory, ready queue) are plain Python with capstone,
   and run anywhere.
@@ -57,8 +57,8 @@ become starts of their own. Padding (`int3`, `lea` no-ops) is trimmed.
    with retail, with the member's COFF relocations masked.
 2. **XDK LTCG libraries** (D3D8, XGRAPHICS): the functions in the `D3D` and
    `XPP` sections.
-3. **Third party:** Havok (its address range), Bink, the WMA decoder and
-   zlib inside D3DX, found by sections and address ranges.
+3. **Third party:** the physics library (its address range), Bink, the WMA
+   decoder and zlib inside D3DX, found by sections and address ranges.
 4. Everything else is **game**.
 
 **Style.** It is `speed` when the function is aligned to 16 bytes, has
@@ -110,8 +110,8 @@ inventory records the evidence, because style decides a file's flags.
    every relative field that the linker resolved.
 5. Calls to code we do not decompile go to stubs, compiled **without**
    `/GL` so that they keep the standard conventions retail uses for them.
-   This covers Havok, and SDK functions while their libraries are not
-   linked.
+   This covers the physics library, and SDK functions while their libraries
+   are not linked.
 
 ### 4. Check: `tools/check.py` (built from today's `tools/matching/match.py`)
 
@@ -166,7 +166,7 @@ mechanically (orders, types, temporaries) and test each variant.
 ## Not in scope now
 
 - Matching data sections, and placing functions at their retail addresses.
-- Third-party code (Havok, Bink): stubbed, not decompiled.
+- Third-party code (the physics library, Bink): stubbed, not decompiled.
 - The native port.
 
 ## Risks

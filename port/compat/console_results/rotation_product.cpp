@@ -1,9 +1,9 @@
 // Check the product of two rotations and the effect of a unit rotation on a vector. Compare the four quaternion
 // components and the three spatial components with the console.
-// @with src/havok_quaternion_rotation.cpp
+// @with src/physics_library/base/physlib_quaternion_rotation.cpp
 
-#include "../../../include/base_definitions.h"
-#include "../../../src/havok_quaternion_product.cpp"
+#include "../../../include/base/base_definitions.h"
+#include "../../../src/physics_library/base/physlib_quaternion_product.cpp"
 #include <string.h>
 #include "check.h"
 
@@ -56,19 +56,19 @@ static void port_test(void)
 
 	for (int i = 0; i < rows; i++)
 	{
-		__attribute__((aligned(16))) c_havok_rotation_quaternion first, second, product;
-		__attribute__((aligned(16))) s_havok_quaternion rotation;
-		__attribute__((aligned(16))) s_havok_quaternion_rotated_vector vector, rotated;
+		__attribute__((aligned(16))) c_physlib_rotation_quaternion first, second, product;
+		__attribute__((aligned(16))) s_physlib_quaternion rotation;
+		__attribute__((aligned(16))) s_physlib_quaternion_rotated_vector vector, rotated;
 		float out[7];
 
 		memcpy(&first, port_turns[i].first, sizeof(first));
 		memcpy(&second, port_turns[i].second, sizeof(second));
-		product.havok_quaternion_multiply(first, second);
+		product.physlib_quaternion_multiply(first, second);
 		memcpy(out, &product, sizeof(product));
 
 		memcpy(&rotation, port_turns[i].rotation, sizeof(rotation));
 		memcpy(&vector, port_turns[i].vector, sizeof(vector));
-		rotated.havok_quaternion_rotate_vector(rotation, vector);
+		rotated.physlib_quaternion_rotate_vector(rotation, vector);
 		memcpy(out + 4, &rotated, 3 * sizeof(float));
 
 		wrong += memcmp(out, port_turns[i].expected, sizeof(out)) != 0;

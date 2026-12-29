@@ -1,9 +1,9 @@
 /* The game's own Doppler shift and its own writer of a channel's pitch, for
    processing_test.cpp: they give a stream of the device its pitch. */
-#include "../../src/sound_playback.cpp"
+#include "../../src/sound/sound_playback.cpp"
 /* The pitch writer's view of a channel's record gets a name of its own. */
 #define s_sound_channel s_sound_updated_channel
-#include "../../src/sound_driver_channel_properties.cpp"
+#include "../../src/sound/sound_driver_channel_properties.cpp"
 #undef s_sound_channel
 
 s_sound_system_clock_view *g_sound_system_globals;

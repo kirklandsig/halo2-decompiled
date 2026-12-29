@@ -2,7 +2,7 @@
 // A fog has two others at most, and the rest are left out. At most 24 places around the viewer can have a fog that
 // changes, and the others keep theirs.
 
-#include "../../../src/fog_ramp_blending.cpp"
+#include "../../../src/rendering/fog_ramp_blending.cpp"
 #include "../network_limits/limits.h"
 
 enum { PLACES = 40, ROOM = k_ramped_fog_entry_limit, FOGS = 5, LINKS = 200 };

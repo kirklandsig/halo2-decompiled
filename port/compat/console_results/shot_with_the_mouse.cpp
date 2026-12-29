@@ -1,9 +1,9 @@
 // Checks aim assistance and target tracking for shots at a target beside the crosshair.
 // Three kinds of shot record the target and time: one with the mouse, one with a gamepad, and one whose target carries
-// k_aim_tracking_only, the mark of a mouse shot from another machine (include/mouse_aim.h). Only the gamepad shot with
+// k_aim_tracking_only, the mark of a mouse shot from another machine (include/players/mouse_aim.h). Only the gamepad shot with
 // aim assistance bends toward the target.
 
-#include "../../../src/aim_assist.cpp"
+#include "../../../src/players/aim_assist.cpp"
 #include "check.h"
 
 s_record_pool *g_object_headers, *g_player_records;

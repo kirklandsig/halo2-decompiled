@@ -39,4 +39,4 @@ item home and clear its flags for away, planted and fully charged.
 The flag owner's local players see icon 6 when the flag is held or 5 when it is dropped.
 A planted bomb warns local players on the target team with icon 8.
 
-[ctf_assault_engine.h](../../include/ctf_assault_engine.h) · [ctf_assault.cpp](../../src/ctf_assault.cpp)
+[ctf_assault_engine.h](../../include/game_rules/ctf_assault_engine.h) · [ctf_assault.cpp](../../src/game_rules/ctf_assault.cpp)

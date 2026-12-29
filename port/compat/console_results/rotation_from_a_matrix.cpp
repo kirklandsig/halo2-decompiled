@@ -1,7 +1,7 @@
 // Check conversion of a rotation matrix to a quaternion. The console keeps the trace, square root
 // and scale unrounded until it stores the four quaternion components.
 
-#include "../../../src/havok_quaternion_from_rotation.cpp"
+#include "../../../src/physics_library/base/physlib_quaternion_from_rotation.cpp"
 #include <string.h>
 #include "check.h"
 
@@ -38,7 +38,7 @@ static unsigned long const port_matrices[][32] =
 /* Convert three columns of four floats and copy the four quaternion components to the result. */
 static void port_convert_matrix(float const *elements, float *result)
 {
-	__attribute__((aligned(16))) hkRotation matrix;
+	__attribute__((aligned(16))) s_physlib_rotation matrix;
 	__attribute__((aligned(16))) c_component_rotation quaternion;
 
 	memcpy(&matrix, elements, sizeof(matrix));
@@ -65,7 +65,7 @@ static void port_test(void)
 
 		/* Keep the scaled off-diagonal entries and restore the original diagonal magnitudes. Their sum, the trace,
 		   is then positive, so the game takes its first path and starts from the scalar part. */
-		for (int i = 0; i < NUMBEROF(elements); i += k_havok_rotation_diagonal_stride)
+		for (int i = 0; i < NUMBEROF(elements); i += k_physlib_rotation_diagonal_stride)
 			elements[i] = in[i] < 0.0f ? 0.0f - in[i] : in[i];
 		port_convert_matrix(elements, out + 8);
 
@@ -76,9 +76,9 @@ static void port_test(void)
 		for (int i = 0; i < NUMBEROF(elements); i++)
 			elements[i] = in[i + 4] * 0.25f;
 		memcpy(&word, &in[12], sizeof(word));
-		int const axis = (word >> 3) % k_havok_matrix_columns;
-		elements[axis * k_havok_rotation_diagonal_stride] += 3.0f;
-		for (int i = 0; i < NUMBEROF(elements); i += k_havok_rotation_diagonal_stride)
+		int const axis = (word >> 3) % k_physlib_matrix_columns;
+		elements[axis * k_physlib_rotation_diagonal_stride] += 3.0f;
+		for (int i = 0; i < NUMBEROF(elements); i += k_physlib_rotation_diagonal_stride)
 			elements[i] -= 1.0f;
 		port_convert_matrix(elements, out + 12);
 

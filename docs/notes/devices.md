@@ -26,4 +26,4 @@ in order. The color starts at `0x3c` in the placement and `0x1cc` in the fixture
 for power and position come from `device_apply_scenario_placement`, which runs first for every
 device.
 
-[device_control.cpp](../../src/device_control.cpp) · [scenario_light_fixtures.cpp](../../src/scenario_light_fixtures.cpp)
+[device_control.cpp](../../src/objects/device_control.cpp) · [scenario_light_fixtures.cpp](../../src/objects/scenario_light_fixtures.cpp)

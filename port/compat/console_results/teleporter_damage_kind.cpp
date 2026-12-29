@@ -2,7 +2,7 @@
 // _damage_unannounced, which is 0x29.
 // The console declares the field as bool, which can make clang retain only the low bit.
 
-#include "../../../src/player_lifecycle.cpp"
+#include "../../../src/players/player_lifecycle.cpp"
 #include "check.h"
 
 static void port_test(void)

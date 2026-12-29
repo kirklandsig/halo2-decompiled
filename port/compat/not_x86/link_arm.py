@@ -40,6 +40,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.append(str(ROOT / "tools"))
+import source_tree  # noqa: E402
 sys.dont_write_bytecode = True
 ENV = dict(os.environ, LC_ALL="C", LANG="C")
 
@@ -300,7 +302,7 @@ class ArmLink:
             self.made.update(self.sources.read(folder))
             return
         self.sources.forget(own_folder)
-        made = self.tree.read_files(sorted("src/" + path.name for path in (ROOT / "src").glob("*.cpp")))
+        made = self.tree.read_files(source_tree.sources())
         (own_folder / "reserved-x18").unlink(missing_ok=True)
         done = subprocess.run([sys.executable, "port/probe.py", "--compiler", "clang", "--target", self.target, "--objects",
                                "--opt", "2", "--tag", own_folder.name, "--jobs", str(args.jobs)],

@@ -47,7 +47,7 @@ WATCH_ALIASES = {"camera": ("g_render_view_storage:f32x3", "g_render_view_storag
 NAMED_OBJECTS, NAMED_MOST = "g_object_indices_by_name", 0x280
 OWN_NAMES = tuple(sorted(set(w[0] for w in WATCH_RECORDS.values()))) + (
     NAMED_OBJECTS, "g_globals_tag", "g_input_gamepad_globals", "g_player_control_globals")
-# Offsets in s_record_pool (include/data_array.h). No slot at or above the high-water index is in use.
+# Offsets in s_record_pool (include/base/data_array.h). No slot at or above the high-water index is in use.
 POOL_MAXIMUM, POOL_HIGH_WATER, POOL_DATA = 0x20, 0x38, 0x44
 OBJECT_UNIT_TYPES = (0, 1)      # a biped and a vehicle
 OBJECT_MOST = 4096

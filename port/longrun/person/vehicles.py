@@ -10,13 +10,13 @@ from person.body import (
 from person.things import target_handle
 from rules.presses import AT_THE_GUN, DRIVES, GETS_IN, GETS_OUT, SITS_BESIDE, UPRIGHT
 
-FORWARD = 0x70                  # s_object_common_datum.forward in include/object_datum.h
+FORWARD = 0x70                  # s_object_common_datum.forward in include/objects/object_datum.h
 VECTOR = struct.Struct("<3f")
 HORIZONTAL_VELOCITY = struct.Struct("<2f")
 
 # BODY gives the object's index in the physics component pool.
 # Follow the component's PARTS to a rigid body, then its MOTION to linear and angular velocity.
-BODIES, BODY, BODY_SIZE = "g_havok_components", 0xb4, 0xa0
+BODIES, BODY, BODY_SIZE = "g_physlib_components", 0xb4, 0xa0
 PARTS, PART_BODY, MOTION = 0x70, 0x40, 0x3c
 LINEAR_VELOCITY, ANGULAR_VELOCITY = 0x40, 0x50
 THROW, SPINS = 4.0, (2.0, 2.5, 1.6, 3.0)        # Upward speed and the spin rates to try in order.

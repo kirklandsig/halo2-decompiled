@@ -9,7 +9,7 @@
 
 enum
 {
-	/* a record: patch.lvl (s_map_package, src/multiplayer_map_packages.cpp) */
+	/* a record: patch.lvl (s_map_package, src/maps/multiplayer_map_packages.cpp) */
 	PATCH_BYTES = 0x2d3fc,
 	PATCH_SUM = 0x4,
 	PATCH_KIND = 0x8,
@@ -30,9 +30,9 @@ enum
 	PATCH_TYPE = 2,    /* the type of file that the game takes for one */
 	PATCH_NEW_MAP = 1, /* the one kind of package it knows */
 	MAP_NUMBER_MOST = 0x7fffffff, /* the game has a map's number in a signed long, and none below zero */
-	PATCH_HIDDEN = 1,  /* the flag of a map that the menu can hide (c_custom_game_maps_list, src/profile_and_variant_screens.cpp) */
+	PATCH_HIDDEN = 1,  /* the flag of a map that the menu can hide (c_custom_game_maps_list, profile_and_variant_screens.cpp) */
 
-	/* a map's header (include/map_tags_and_load_progress.h and s_copy_header_view, include/cache_copy_globals.h) */
+	/* a map's header (map_tags_and_load_progress.h and s_copy_header_view, cache_copy_globals.h) */
 	MAP_HEADER_BYTES = 0x800,
 	MAP_VERSION = 0x4,
 	MAP_LENGTH = 0x8,
@@ -61,21 +61,21 @@ enum
 	TAG_BYTES = 0x10,
 	TAG_ADDRESS = 0x8,
 
-	/* the scenario (s_loaded_scenario, include/globals.h): what kind of map it is, and a list of one for the menu, in
+	/* the scenario (s_loaded_scenario, globals.h): what kind of map it is, and a list of one for the menu, in
 	   which stands the list with the map's entry. A list is its length and its address */
 	SCENARIO_TYPE = 0x10,
 	SCENARIO_MULTIPLAYER = 1,
 	SCENARIO_MENU = 0x398,
 	MENU_MAPS = 0x10,
 
-	/* the entry, as the main menu has one for each map (s_multiplayer_level_entry, include/level_definitions.h) */
+	/* the entry, as the main menu has one for each map (s_multiplayer_level_entry, include/maps/level_definitions.h) */
 	ENTRY_BYTES = 0xc64,
 	ENTRY_MAP_ID = 0x0,
 	ENTRY_PICTURE = 0x8, /* the tag of the picture */
 	ENTRY_NAMES = 0xc,
 	ENTRY_ORDER = 0xc4c, /* the order, the flags and the teams, as in a record */
 
-	/* a picture's tag, and one picture of its list (s_bitmap_tag, s_bitmap_element, include/bitmap_sequences.h) */
+	/* a picture's tag, and one picture of its list (s_bitmap_tag, s_bitmap_element, bitmap_sequences.h) */
 	BITMAP_LIST = 0x44,
 	BITMAP_BYTES = 0x74,
 	BITMAP_WIDTH = 0x4,

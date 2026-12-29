@@ -3,10 +3,10 @@
 // between clusters. What a cluster or a door names beyond the limits is taken from it. A part with more than 512 clusters
 // is refused, and so is one that does not go where the level's data leaves room for it.
 
-#include "../../../src/map_tags_and_load_progress.cpp"
-#include "../../../include/sound_portal_paths.h"
-#include "../../../include/structure_cluster_portals.h"
-#include "../../../include/structure_geometry.h"
+#include "../../../src/maps/map_tags_and_load_progress.cpp"
+#include "../../../include/sound/sound_portal_paths.h"
+#include "../../../include/maps/structure_cluster_portals.h"
+#include "../../../include/maps/structure_geometry.h"
 #include "../network_limits/limits.h"
 #if GAME_BUILD
 #include "../../runtime/level_data.cpp"

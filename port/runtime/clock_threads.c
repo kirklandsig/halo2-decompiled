@@ -7,14 +7,14 @@
    port_WaitForSingleObject selects the wait for each type of handle.
    port_copy_wait and port_copy_finished are the port's own calls. With them
    the loading screen waits for the thread that copies a map
-   (include/map_copy_signal.h).
+   (include/maps/map_copy_signal.h).
 
    What the callers rely on:
    - GetTickCount: milliseconds that only move forward and wrap at 32 bits;
      the game keeps differences (main_menu_music.cpp, online_session_search.cpp)
      and next-due times (animation_cache.cpp, unicode_strings.cpp), and seeds
      random numbers with it (transport_random.cpp).
-   - havok_processor_clock.cpp uses QueryPerformanceCounter and
+   - physlib_processor_clock.cpp uses QueryPerformanceCounter and
      QueryPerformanceFrequency to measure processor ticks per second.
      The performance counter's starting value cancels out.
    - timing_ticks_to_seconds assumes 733,333,333 processor ticks per second
@@ -93,7 +93,7 @@ int __stdcall port_QueryPerformanceFrequency(long long *frequency)
 
 /* Gives the game a processor time stamp from the monotonic clock at 11 ticks per 15 nanoseconds.
    The game converts rdtsc ticks to seconds at the console's rate. A faster host counter shortens
-   the texture cache's memory waits (include/texture_cache_allocation_retry.h). A reset after sleep
+   the texture cache's memory waits (include/rendering/texture_cache_allocation_retry.h). A reset after sleep
    can prolong a wait until the counter catches up with the starting count.
 
    Scaling whole groups of 15 nanoseconds and the remainder separately keeps the multiplication
@@ -144,7 +144,7 @@ __asm__(
 );
 #endif
 
-/* debug output (havok_debug_writer.cpp passes zero-terminated text): the host's
+/* debug output (physlib_debug_writer.cpp passes zero-terminated text): the host's
    standard error (the port's choice) */
 void __stdcall port_OutputDebugStringA(char const *text) PORT_SYMBOL(OutputDebugStringA, "_OutputDebugStringA@4");
 void __stdcall port_OutputDebugStringA(char const *text)

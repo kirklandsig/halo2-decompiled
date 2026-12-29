@@ -1,7 +1,7 @@
 """port/checks/pools_test.py: the game's pools, caches, heaps and level data under the address checker, and some plain faults
 that the checkers find without this folder's marks (in a block of the host's allocator, on the stack, a shift, a division).
-A small program is made of the game's own code for pools, page caches and heaps (src/record_pool.cpp, physical_memory.cpp,
-loop_allocator.cpp) and its calls round a load (src/game_state_modules.cpp), built as run.py builds
+A small program is made of the game's own code for pools, page caches and heaps (record_pool.cpp, physical_memory.cpp,
+loop_allocator.cpp) and its calls round a load (game_state_modules.cpp), built as run.py builds
 the game's files, with the files that mark its memory in front of the pool functions as in the game's link. Each case of
 pools_test.cpp does one thing with a record or with a block, and the test reads what the checkers said: a finding where one
 is due, of the kind and in the function that are due, and none where the game does nothing wrong. test.py runs it."""
@@ -9,7 +9,8 @@ is due, of the kind and in the function that are due, and none where the game do
 import concurrent.futures
 
 from testing import (
-    CHECKS, HOST_CC, HOST_LINK, OUT, ROOT, check, checked_words, game_command, link_copy, must, run)
+    CHECKS, HOST_CC, HOST_LINK, OUT, ROOT, check, checked_words, game_command, link_copy, must, run,
+    source_tree)
 
 
 SIDE_BY_SIDE = 6            # compilers and cases of the program at once
@@ -112,7 +113,7 @@ def pools_program(marks, found, probe, log, side_by_side):
                    "game_state_modules", "loop_allocator")
     # each source with the command that builds it (pools_test_host.c has the stack probe that the page manager's file asks for)
     compiled = [(game, CHECKS / "pools_test.cpp"), (game, CHECKS / "pools_test_state.cpp")]
-    compiled += [(game, ROOT / "src" / (name + ".cpp")) for name in of_the_game]
+    compiled += [(game, ROOT / source_tree.path_of(name + ".cpp")) for name in of_the_game]
     compiled += [(host, source) for source in marks + (CHECKS / "pools_test_host.c",)]
 
     def make(step):

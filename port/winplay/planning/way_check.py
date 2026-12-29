@@ -18,7 +18,7 @@ LEG_LONGER, LEG_ROOM = 1.35, 3.0    # route length multiplier and horizontal sea
 # FOOT_ROOM is the sideways offset. FOOT_OVER and FOOT_UNDER set the vertical range from the unit's centre.
 FOOT_ROOM, FOOT_OVER, FOOT_UNDER = 0.25, 0.2, 1.2
 # NEAR_WAY limits which weapons appear in the report. TAKEN_WITHIN estimates the reach for taking rounds
-# from a matching weapon (unit radius plus 0.3 in src/player_interaction.cpp).
+# from a matching weapon (unit radius plus 0.3 in src/players/player_interaction.cpp).
 NEAR_WAY, TAKEN_WITHIN = 3.0, 0.66
 WEAPONS_AT, WEAPON_BYTES = 0x90, 0x54   # the level's list of weapons and the size of one record
 WEAPON_POSITION_AT, WEAPON_ROUNDS_AT = 0x08, 0x4c

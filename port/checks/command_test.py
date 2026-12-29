@@ -20,7 +20,7 @@ import subprocess
 import sys
 from unittest import mock
 
-from testing import CHECKS, HOST_CC, OUT, ROOT, check, must, run
+from testing import CHECKS, HOST_CC, OUT, ROOT, check, must, run, source_tree
 
 sys.path.append(str(ROOT / "port"))
 from linker.link_copies import LINK_NAME_CHARS  # noqa: E402
@@ -259,8 +259,8 @@ def names_gone(names):
         types = re.findall(r"[TUV]([a-z]\w+)@", rest) + ([owner] if owner else [])
         wanted.setdefault(function, []).append((name, types))
     head = re.compile(r"^[^\s/#][^;{}]*?\b(%s)\([^;{}]*\)[^;{}()]*\{" % "|".join(wanted), re.M)
-    for source in (ROOT / "src").glob("*.cpp"):
-        for found in head.finditer(source.read_text(errors="replace")):
+    for source in source_tree.sources():
+        for found in head.finditer((ROOT / source).read_text(errors="replace")):
             words = set(re.findall(r"\w+", found.group(0)))
             wanted[found.group(1)] = [(name, types) for name, types in wanted[found.group(1)] if not words.issuperset(types)]
     return [name for rest in wanted.values() for name, _ in rest]
@@ -432,6 +432,6 @@ def test_minimal(checks, reports, log):
     check(p.returncode == 0 and got == {("shift", "cases_shift", 1), ("overflow", "cases_overflow", 1),
                                         ("bounds", "cases_bounds", 1), ("bool", "cases_bool", 1)},
           "minimal: each fault is written once with its kind, and the map gives its function; what is right is not", text)
-    check({f["file"] for f in found} == {"src/damage.cpp"} and
+    check({f["file"] for f in found} == {source_tree.path_of("damage.cpp")} and
           {row[2] for row in reports.map_functions(places) if row[1].lstrip("_") == "main"} == {"port/checks/undefined.c"},
           "minimal: the object's name in the map gives the source file, the game's and the port's")

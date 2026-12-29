@@ -1,6 +1,6 @@
 // Checks that a melee hit on a breakable surface passes the entire damage kind byte to the shatter code.
 
-#include "../../../src/unit_object_type.cpp"
+#include "../../../src/characters/unit_object_type.cpp"
 #include "check.h"
 #include "one_object.h"
 #include "damage_kinds.h"

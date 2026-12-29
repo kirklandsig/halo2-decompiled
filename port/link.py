@@ -6,7 +6,7 @@
     python3 port/link.py --compiler clang --tag work --windows                             # both systems' programs
     python3 port/link.py --check-tools                                                     # what it needs on this PC
 
-By default the build takes src/*.cpp, port/*/*.c and port/*/*.cpp. It excludes port tests and their helpers.
+By default the build takes every game file, port/*/*.c and port/*/*.cpp. It excludes port tests and their helpers.
 The Linux program (image-run.elf), summary.txt and reports such as undefined.tsv go under build/port/<tag>/.
 Windows programs go in its windows/ subfolder.
 

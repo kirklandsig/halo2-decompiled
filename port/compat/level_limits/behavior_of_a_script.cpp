@@ -1,10 +1,10 @@
 // Tests which behaviors a level's script can start in a character. The script gives a number of the game's own list, and
 // some numbers have no behavior, or one that only proposes others. The game goes on with the script's next order then.
 
-#include "../../../src/command_scripts.cpp"
+#include "../../../src/ai/squads/command_scripts.cpp"
 #include "record_pool_test.h"
 
-/* Numbers of the list in include/actor_behavior.h: _behavior_at_rest, _behavior_combat, _behavior_smash_obstacle and 13,
+/* Numbers of the list in actor_behavior.h: _behavior_at_rest, _behavior_combat, _behavior_smash_obstacle and 13,
    which has no name there. NOT_WRITTEN is a number that no behavior has. */
 enum { ACTION = 2, GROUP = 14, PROPOSAL = 8, WITHOUT_BEHAVIOR = 13, NOT_WRITTEN = -77 };
 

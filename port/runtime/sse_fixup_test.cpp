@@ -738,7 +738,7 @@ static void multiply_unaligned(const void *at, unsigned char *xmm0)
 /* ---- the game's shape of the fault ----
 
    The game reads objects that it built in a char buffer with moves that need
-   a 16-byte boundary, as havok_tree_walk_ray_cells does with a leaf
+   a 16-byte boundary, as physlib_tree_walk_ray_cells does with a leaf
    (port/online/docs/system_link_game.md, "What can stop a game or a player").
    The build reads a plain __m128 with moves that take any address
    (-fmax-type-align, port/probe.py), so only a type that states its alignment

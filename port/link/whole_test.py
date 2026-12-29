@@ -38,8 +38,9 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "build" / "port" / "whole-test"
 sys.path.append(str(ROOT / "port"))
-import linker  # noqa: E402,F401  (puts port/link/ in reach)
+import linker  # noqa: E402,F401  (puts port/link/ and tools/ in reach)
 import object_files  # noqa: E402
+import source_tree  # noqa: E402
 import whole  # noqa: E402
 from linker import link_copies  # noqa: E402
 from linker.commands import ONLINE_NATIVE_DEFINE, base_command, load_probe  # noqa: E402
@@ -339,7 +340,7 @@ def check_known():
     for name in missing:
         ident = bare_name(dem.get(name, name))
         # (src/stubs has empty bodies for the matching build, which no link of the port takes)
-        written = [p.name for p, t in texts.items() if p.parent == ROOT / "src" and has_body(t, ident)]
+        written = [path for path in source_tree.sources() if has_body(texts[ROOT / path], ident)]
         check("known: %s is written nowhere" % ident, not written, written)
     linux = {"_ZTV24c_network_page_allocator": "??_7c_network_page_allocator@@6B@", "g_render_globals_definition": "?g_render_globals_definition@@3PAEA",
              "_Z24session_lobby_leave_bothb": "?session_lobby_leave_both@@YIX_N@Z", "_Z15function_199e2fb": None}
@@ -417,7 +418,7 @@ def made_tree(name):
     Return its folder. link_made_game writes the game's two files into its src/."""
     tree = OUT / ("tree-" + name)
     tree.mkdir(parents=True, exist_ok=True)
-    for folder in ("port", "include"):
+    for folder in ("port", "include", "tools"):
         if (tree / folder).exists():
             shutil.rmtree(tree / folder)
         shutil.copytree(ROOT / folder, tree / folder, ignore=shutil.ignore_patterns("__pycache__"))

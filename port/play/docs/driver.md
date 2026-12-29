@@ -139,7 +139,7 @@ friendly one. Normally the driver looks within 9.0. With a weapon whose rounds b
 begins from 16 away, before a group is near, and aims at the feet (`fight_reach`,
 `aims_below`). It fights if the unit took a hit in the last 150 ticks, an enemy is
 within 4.0, or three enemies see the unit. It reads what each enemy knows
-(`include/props.h`). It favours nearby enemies that see the unit and usually keeps its
+(`include/ai/props.h`). It favours nearby enemies that see the unit and usually keeps its
 target until another comes much closer. It leaves a target alone if four full bursts do
 no harm while the target stays in place. Where a script waits for the group to fall, the
 driver can try again. A script can also protect an enemy from death for a while: its
@@ -159,12 +159,12 @@ fires at them lower and at arm's length too, for a blow goes over them. It throw
 no grenade and does not go to look for them. It walks on past those on another floor,
 and past all of them once it has nothing left to fire (`out_of_reach`). They head
 straight for their target and ask nothing about walls
-(`src/swarm_creature_steering.cpp`), so in a corner they run against one for as long as
+(`src/ai/swarms/swarm_creature_steering.cpp`), so in a corner they run against one for as long as
 the target is behind it. That is the original's own.
 
 **Aim.** How the look stick turns the view is the game's own rule
-(`src/input_gamepads.cpp`, `input_gamepad_mapping.cpp` and `player_control_read_gamepad`
-in `src/player_control_gamepad_input.cpp`), and the driver does the same sums with
+(`src/players/input_gamepads.cpp`, `input_gamepad_mapping.cpp` and `player_control_read_gamepad`
+in `src/players/player_control_gamepad_input.cpp`), and the driver does the same sums with
 numbers read from the running game (`look.py`): a dead zone, a stretch of the two axes
 together, a curve to a share of the look speed, and a speeding up while an axis is held.
 Each sample of a fight works out the push again, to where the target will be when the
@@ -218,7 +218,7 @@ looks at it and holds the action button. `boarding.py` walks to within 0.25 of t
 beside the seat, or tries from within 1.25 of the seat where it comes no nearer. The game
 checks the distance from the eye to the seat's marker, the aim, the angle of approach and
 the relative speed against the seat's limits (`vehicle_seat_accepts_approach` in
-`src/unit_object_type.cpp`). The driver then follows a planned road (`ROAD`) by turning the
+`src/characters/unit_object_type.cpp`). The driver then follows a planned road (`ROAD`) by turning the
 view to a place ahead. It lets go of the stick as the vehicle tips over, backs out when it
 is held, goes round what held it and round other vehicles, slows before lips in the floor,
 and gets out when nothing helps. One that lies on its side beside the unit is turned up

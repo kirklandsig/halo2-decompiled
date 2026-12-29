@@ -2,9 +2,9 @@
 // A short read or a checkpoint whose header never matches must send the player to the menu
 // and leave the running game's data intact. After a checkpoint the player also hears why.
 // After a core file only the log says it.
-// @with src/game_state_cache.cpp
+// @with src/saves/game_state_cache.cpp
 
-#include "../../../src/game_state_memory.cpp"
+#include "../../../src/saves/game_state_memory.cpp"
 #include "../network_limits/limits.h"
 #include "game_state_test.h"
 

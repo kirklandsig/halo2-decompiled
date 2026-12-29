@@ -7,7 +7,7 @@ import struct
 from person.body import POOL_DATA, POOL_HIGH_WATER
 from person.hands import GaveUp
 
-# (global pointer, byte offset, value) from cutscene_begin in src/cutscene_begin_end.cpp
+# (global pointer, byte offset, value) from cutscene_begin in src/scripts/cutscene_begin_end.cpp
 SCENE_BEGINS = (
     ("g_cutscene_globals", 0x4, 1), ("g_cutscene_globals", 0x5, 1),
     ("g_local_player_assignments", 0x6, 1),
@@ -23,7 +23,7 @@ CUTSCENE_LEVEL, TRIGGER_VOLUME = 6, 53
 FIRST_SCRIPT, MIDDLE_SETUP_SCRIPT, TRIGGER_SCRIPT = 377, 391, 296
 THREADS, THREAD_NOW, SCENARIO, STRUCTURE = \
     "g_hs_threads", "g_hs_running_thread_index", "g_scenario", "g_scenario_loaded_structure"
-# include/hs_scheduler.h, k_maximum_hs_threads and s_hs_thread
+# include/scripts/hs_scheduler.h, k_maximum_hs_threads and s_hs_thread
 MAX_THREADS, THREAD_SIZE = 0x140, 0x418
 THREAD_FLAGS, THREAD_SCRIPT, THREAD_STACK = 0x3, 0x4, 0x18
 VOLUMES, VOLUME_SIZE, VOLUME_PLACE = 0x10c, 0x44, 0x24             # a volume's corner, then its extents

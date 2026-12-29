@@ -35,35 +35,35 @@ SYMBOLS = ("g_loaded_level_section", "g_structure_collision_bsp", "g_player_reco
            "g_game_time_globals", "g_render_view_storage", "menu_pad_reads")
 
 # the structure (g_loaded_level_section): its instances' definitions and the instances
-# (include/globals.h's s_structure_bsp_tag and include/structure_geometry.h's s_structure_geometry_instance)
+# (include/main/globals.h's s_structure_bsp_tag and include/maps/structure_geometry.h's s_structure_geometry_instance)
 SECTIONS, SECTION_SIZE, SECTION_MESH = 0x13c, 0xc8, 0x70
 INSTANCES, INSTANCE_SIZE, INSTANCE_SECTION = 0x140, 0x58, 0x34
 MAX_INSTANCES = 4096
 # a collision mesh (g_structure_collision_bsp, and a section's + 0x70): planes, surfaces of 8
-# bytes, edges of 12, vertices of 16 (src/decal_placement.cpp's
+# bytes, edges of 12, vertices of 16 (src/effects/decal_placement.cpp's
 # s_decal_mesh_view and its records)
 MESH_PLANES, MESH_FACES, MESH_EDGES, MESH_VERTICES = 0x08, 0x28, 0x30, 0x38
 MESH_RECORD_LIMIT = 200000  # reject a whole block at or above this count
 MAX_FACE_EDGES = 64
 PLANE_INDEX_MASK = 0x7fff
 PLANE_REVERSE_NORMAL = 0x8000
-# the data arrays (include/data_array.h), a player (include/player_datum.h)
-# and an object (include/object_datum.h)
+# the data arrays (include/base/data_array.h), a player (include/players/player_datum.h)
+# and an object (include/objects/object_datum.h)
 POOL_HIGH_WATER, POOL_DATA = 0x38, 0x44
 PLAYER_SIZE, PLAYER_UNIT = 0x21c, 0x2c
 HEADER_SIZE, HEADER_OBJECT = 12, 8
 OBJECT_CENTRE, OBJECT_POSITION, OBJECT_BODY = 0x30, 0x64, 0xec
-# a unit's weapons (src/units.cpp), and a weapon's first magazine: its
-# rounds not loaded and loaded (src/weapons.cpp)
+# a unit's weapons (src/characters/units.cpp), and a weapon's first magazine: its
+# rounds not loaded and loaded (src/weapons/weapons.cpp)
 UNIT_WEAPONS, WEAPON_ROUNDS = 0x218, 0x22a
 FIRST_LOCAL_PLAYER = 0xc    # s_local_player_assignments.players_by_user[0]
 GAME_TIME_FIELD = 8               # s_game_time_globals.game_time
 # the first local player's control entry: its view's angles
-# (include/globals.h's s_player_control_globals_view)
+# (include/main/globals.h's s_player_control_globals_view)
 CONTROL_ENTRY, CONTROL_FACING = 0x14, 0x10
-# the engine's globals: each player's score (include/game_engine_shared_rules.h), and
-# the game's options: its score and time limits (include/globals.h,
-# src/game_engine_authority_transfer.cpp)
+# the engine's globals: each player's score (include/game_rules/game_engine_shared_rules.h), and
+# the game's options: its score and time limits (include/main/globals.h,
+# src/game_rules/game_engine_authority_transfer.cpp)
 SCORES, SCORE_SIZE, SCORE_PLAYERS = 0x304 + 4, 0x1c, 16
 OPTIONS_SCORE = 0x18c   # and the time limit, in seconds, behind it
 # Steer only while ROUND_STATE is ROUND_PLAYED and REQUESTED_ROUND_STATE is not FINISHED.
@@ -670,7 +670,7 @@ class Fighter:
     def player(self, index, data):
         m = self.memory
         raw = m.bytes(data + index * PLAYER_SIZE, PLAYER_UNIT + 4)
-        # (a record starts with its salt, which is 0 in a free place: include/data_array.h)
+        # (a record starts with its salt, which is 0 in a free place: include/base/data_array.h)
         if raw is None or raw[:2] == b"\0\0":
             return None
         unit, = struct.unpack_from("<i", raw, PLAYER_UNIT)

@@ -12,10 +12,10 @@ Nothing of FFmpeg is compiled in, and of its libraries only libavcodec and libav
 When the decoder is not installed, or a film's file is missing or is no film, opening it returns a null handle and one
 line on standard error says why. The game then gives its memory back and says that no film plays: the film after the
 start is passed over, the menu that was left alone starts its idle time again, and the script that asked for a film goes
-on. Nothing else changes. The game's side: [playback setup and update](../../../src/movie_player.cpp), [the film after
-the start](../../../src/main_requests.cpp), [the idle menu](../../../src/user_interface_attract_mode.cpp),
-[loading](../../../src/loading.cpp), [menu dispatch](../../../src/window_manager.cpp), [the script's
-call](../../../src/hs_game_evaluators.cpp).
+on. Nothing else changes. The game's side: [playback setup and update](../../../src/rendering/movie_player.cpp), [the film after
+the start](../../../src/main/main_requests.cpp), [the idle menu](../../../src/menus_and_screens/user_interface_attract_mode.cpp),
+[loading](../../../src/maps/loading.cpp), [menu dispatch](../../../src/menus_and_screens/window_manager.cpp), [the script's
+call](../../../src/scripts/hs_game_evaluators.cpp).
 
 The numbers in this table are addresses in the console's program: behind a call its own, in the second column the
 function of the game that makes it.
@@ -34,9 +34,9 @@ function of the game that makes it.
 | Copy the frame (0x3e2830) | Frame preparation at 0x1568d0 passes locked pixels, pitch, height, offsets and flags | Write the picture decoded last as 32-bit pixels. Return 1 when a picture was written, 0 for another pixel format or when there is nothing to write. |
 | Close (0x3e2ff0) | Playback cleanup at 0x156560, its release callback at 0x1566c0, and lifecycle cleanup at 0x155f10 | Stop the sound at once, release the stream, the decoders and the file, and give the film's memory back through the release callback. Null and a handle that is no open film are left alone: lifecycle cleanup passes whatever its handle holds. Return void. Each caller clears its own handle. |
 
-All but the first are called in [movie_player.cpp](../../../src/movie_player.cpp), and close also in
-[game_state_module_callbacks.cpp](../../../src/game_state_module_callbacks.cpp). The first is in
-[bink_initialization.cpp](../../../src/bink_initialization.cpp).
+All but the first are called in [movie_player.cpp](../../../src/rendering/movie_player.cpp), and close also in
+[game_state_module_callbacks.cpp](../../../src/saves/game_state_module_callbacks.cpp). The first is in
+[bink_initialization.cpp](../../../src/rendering/bink_initialization.cpp).
 
 ## The record
 

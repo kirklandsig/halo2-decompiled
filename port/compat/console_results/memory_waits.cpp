@@ -2,8 +2,8 @@
 // The game assumes 733,333,333 ticks per second. The port supplies that rate through msvc.h.
 // @with port/runtime/clock_threads.c port/runtime/game_waits.c port/compat/msvc_runtime.c
 
-#include "../../../src/timing_counters_and_fixups.cpp"
-#include "../../../include/texture_cache_allocation_retry.h"
+#include "../../../src/base/timing_counters_and_fixups.cpp"
+#include "../../../include/rendering/texture_cache_allocation_retry.h"
 #include "check.h"
 
 /* Give the cache one page and make every request for memory fail. */

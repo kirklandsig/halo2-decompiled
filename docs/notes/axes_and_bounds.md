@@ -16,4 +16,4 @@ connects corners that differ in one bit. `box3f_get_edges` writes four edges on 
 four joining the faces and four on the upper face. It ignores `maximum_edge_count`. The
 destination needs room for all 12.
 
-[euler_vector_conversion.cpp](../../src/euler_vector_conversion.cpp) · [render_lights_shadows_sky.cpp](../../src/render_lights_shadows_sky.cpp) · [box3f_points_and_edges.cpp](../../src/box3f_points_and_edges.cpp)
+[euler_vector_conversion.cpp](../../src/base/math/euler_vector_conversion.cpp) · [render_lights_shadows_sky.cpp](../../src/rendering/render_lights_shadows_sky.cpp) · [box3f_points_and_edges.cpp](../../src/base/math/box3f_points_and_edges.cpp)

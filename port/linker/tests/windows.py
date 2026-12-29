@@ -17,6 +17,7 @@ import sys
 import time
 import types
 
+import source_tree
 import version_resource
 
 from .case import ROOT, failed, fresh, passed, small_link, verdict
@@ -72,7 +73,7 @@ class PortFilesForWindows:
 
     def __init__(self, link, probe, options, folder):
         self.link, self.probe, self.options, self.folder = link, probe, options, folder / "windows"
-        self.out, self.game = folder, "\n".join(p.read_text(errors="replace") for p in sorted((ROOT / "src").glob("*.cpp")))
+        self.out, self.game = folder, "\n".join((ROOT / path).read_text(errors="replace") for path in source_tree.sources())
         self.scratch = {}                   # {port file: the file built in its place}
 
     def lacked(self, sources=()):
@@ -328,10 +329,11 @@ def check_start_names(link, probe, out):
     # the host's C headers stand in for Windows's, as in the probe's msvc targets; of the game's headers it reads one, by a
     # name in quotes
     headers = [word for d in probe.host_include_dirs() if "/lib/gcc/" not in d for word in ("-idirafter", d)]
+    folders = [word for folder in source_tree.include_folders() for word in ("-iquote", folder)]
     got = {}
     for target, more in (("i686-linux-gnu", []), ("i686-pc-windows-msvc", headers)):
         obj = out / ("start-%s.o" % target)
-        p = link.run(["clang++", "--target=" + target, "-fms-extensions", "-w", "-iquote", "include"] + more + [
+        p = link.run(["clang++", "--target=" + target, "-fms-extensions", "-w"] + folders + more + [
             "-c", "port/link/start.cpp", "-o", str(obj)])
         got[target] = p.stderr[-500:] if p.returncode else sorted(link.coff_symbols_of(nm, [obj])[obj][0] & {"main", "_main"})
         obj.unlink(missing_ok=True)

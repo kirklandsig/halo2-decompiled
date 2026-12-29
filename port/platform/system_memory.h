@@ -65,7 +65,7 @@ void WINAPI XPhysicalAlloc(SIZE_T size, DWORD address, DWORD alignment, DWORD pr
 void WINAPI XPhysicalProtect(LPVOID address, SIZE_T size, DWORD protection);
 void WINAPI MmFreeContiguousMemory(PVOID address);
 
-/* XMemAlloc and XMemFree are the game's own (src/xmemalloc_overrides.cpp).
+/* XMemAlloc and XMemFree are the game's own (src/memory/xmemalloc_overrides.cpp).
    They choose an allocator by dwAllocatorId in the attributes: the sound
    driver's, the voice pool or, for any other, the default heap behind
    XMemAllocDefault and XMemFreeDefault. Sound driver requests with

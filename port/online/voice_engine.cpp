@@ -445,7 +445,7 @@ HRESULT __stdcall XHVEngineCreate(XHV_RUNTIME_PARAMS *parameters, XHVEngine **en
 /* Accepts every processing mode and ignores it.
    The modes are pointers from the game's g_voice_processing_mode_table.
    Each points to an object in the console's library. A build from source
-   leaves the table empty (src/view_limits.cpp). The game itself drops
+   leaves the table empty (src/cameras/view_limits.cpp). The game itself drops
    the frames of a player whose voice is off or not allowed
    (voice_send_local_chat_data 0x53a20). */
 HRESULT __stdcall XHVEngine::EnableProcessingMode(XHV_PROCESSING_MODE mode) { (void)mode; return S_OK; }

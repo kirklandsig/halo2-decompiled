@@ -31,4 +31,4 @@ sets mask 8. These bits accumulate across bounces. A geometry instance can cause
 without setting either hit bit. The optional outputs `normal` and `material_type` describe
 the last surface hit. Without a hit they stay untouched.
 
-[physics_point_motion.cpp](../../src/physics_point_motion.cpp) · [physics_point_motion.h](../../include/physics_point_motion.h)
+[physics_point_motion.cpp](../../src/physics/physics_point_motion.cpp) · [physics_point_motion.h](../../include/physics/physics_point_motion.h)

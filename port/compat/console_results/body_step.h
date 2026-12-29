@@ -4,18 +4,18 @@
    The distance is stored in the fourth component alongside the previous center. */
 
 static real const port_seconds_per_step = 1.0f / 30.0f;
-unsigned long const g_havok_motion_xyz_mask[4] = { 0xffffffff, 0xffffffff, 0xffffffff, 0 };
+unsigned long const g_physlib_motion_xyz_mask[4] = { 0xffffffff, 0xffffffff, 0xffffffff, 0 };
 
 /* The sweep calculation needs no rotation result. */
-void c_havok_rotation_quaternion::havok_quaternion_multiply(c_havok_rotation_quaternion const &,
-	c_havok_rotation_quaternion const &)
+void c_physlib_rotation_quaternion::physlib_quaternion_multiply(c_physlib_rotation_quaternion const &,
+	c_physlib_rotation_quaternion const &)
 {
 	components = _mm_setzero_ps();
 }
-void s_havok_rotation_quaternion::havok_quaternion_normalize() {}
-void s_havok_motion_rotation_matrix::havok_rotation_from_quaternion(__m128 const *) {}
-void s_havok_quaternion_rotated_vector::havok_quaternion_rotate_vector(s_havok_quaternion const &,
-	s_havok_quaternion_rotated_vector const &)
+void s_physlib_rotation_quaternion::physlib_quaternion_normalize() {}
+void s_physlib_motion_rotation_matrix::physlib_rotation_from_quaternion(__m128 const *) {}
+void s_physlib_quaternion_rotated_vector::physlib_quaternion_rotate_vector(s_physlib_quaternion const &,
+	s_physlib_quaternion_rotated_vector const &)
 {
 	v = _mm_setzero_ps();
 }

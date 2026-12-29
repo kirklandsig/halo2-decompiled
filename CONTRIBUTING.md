@@ -3,9 +3,9 @@
 Thanks for helping. This is a matching decompilation: a function is done
 when the original compiler turns our source back into the retail XBE's exact
 bytes, and `tools/check.py` decides that automatically. Every function of the
-game and of Havok is done, so a change to the source has to keep every match.
-The repository preserves the original game: new features belong in a fork, and
-we are glad to hear about yours.
+game and of the physics library is done, so a change to the source has to keep
+every match. The repository preserves the original game: new features belong
+in a fork, and we are glad to hear about yours.
 
 Please read [LEGAL.md](LEGAL.md) and [PROVENANCE.md](PROVENANCE.md) before
 contributing. For a step-by-step start, including a prompt to paste into an AI
@@ -26,10 +26,10 @@ symbols, names, strings, comments or other material from:
 - material obtained in breach of a non-disclosure agreement;
 - stolen development material;
 - proprietary SDK/XDK files;
-- Havok SDK material: headers, documentation, samples or source, including
-  versions that were once free to download. The project's Havok code is
-  written from the retail executable, and must not contain or copy Havok
-  SDK material.
+- the SDK of the physics library: its headers, documentation, samples or
+  source, including versions that were once free to download. The project's
+  own code for that library is written from the retail executable, and must
+  not contain or copy anything from its SDK.
 
 Sources that are acceptable, where appropriate:
 

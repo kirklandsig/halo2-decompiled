@@ -199,7 +199,7 @@ BODY_WANT = [r"== script 0 of 3, read at [0-9.]+ s \(game time 40\): type 0, ret
 
 
 class MadeUpScripts:
-    """A made-up process memory with a scenario of two scripts, laid out as include/hs_scheduler.h says: script 0 calls function 9
+    """A made-up process memory with a scenario of two scripts, laid out as hs_scheduler.h says: script 0 calls function 9
     with a real 2.5 and a long -70000, script 1 calls script 0. read is as a run's: None where nothing lies."""
 
     ADDRESSES = {"g_hs_threads": 0x1000, "g_hs_expression_nodes": 0x1004, "g_game_time_globals": 0x1008, "g_hs_functions_table": 0x1100}
